@@ -28,7 +28,7 @@ make plan-review STORY=N   # three reviewers; on a pass the Story's Tasks are re
   target, or a playtest check the owner can run. When the last Task merges,
   `make plan-check` restates it on the Story for someone to verify.
 - Each **Task** is one pull request and names the failing test that proves it
-  (`Test: ...`); `make duel DUEL_ISSUE=<task>` implements it, test first.
+  (`Test: ...`); `make duel DUEL_ISSUE=<task>` may implement it, test first.
   `make ship SHIP_ISSUE=<task>` adds a reviewer that checks the diff against the plan; a
   deviation is listed in the pull request's For AI section, or it is a finding.
 - Plans are short because they are read: design in a page, no code.

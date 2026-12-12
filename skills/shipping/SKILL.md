@@ -2,12 +2,10 @@
 
 Read [shipping](../../docs/shipping.md) and [review](../../docs/review.md).
 
-Product work: Story, plan, plan review, then `make duel DUEL_ISSUE=<task>
-DUEL_RUNTIME=<runtime>` per Task (`make next` prints it; `DUEL_TASK=<file>` for ad hoc
-work). The driver commits each red-test, green-code and test-trim step; read its summary
-and diff, film the change, then ship. `make ship SHIP_ISSUE=<task>` of a planned Task
-wants those commits. Game code ships only for a Bug or a dueled issue
-(`SHIP_ISSUE=N`, no waiver); `make take` and `make duel` refuse an issue that merged work may
+Product work: a branch, focused tests, film the change, then `make ship SHIP_ISSUE=<task>`.
+Game code ships only for a Task or a Bug (`SHIP_ISSUE=N`). `make duel DUEL_ISSUE=<task>` is
+optional, for a well-scoped Task or bugfix given to a cheap model (Haiku, ember).
+`make take` and `make duel` refuse an issue that merged work may
 have done already (`STILL_NEEDED='<what is left>'` to go on).
 For a rendering or map change, `make compare` (bookmarked cameras, before and
 after, one montage each; [Compare](../../docs/showcase.md#compare)) checks it on

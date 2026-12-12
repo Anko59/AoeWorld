@@ -136,13 +136,13 @@ writes; a shared title word is not a match), or a body saying `merged in #N: che
 refuse and list them. Close
 the issue if it is done, or rerun with `STILL_NEEDED='<what is left>'`: the text is posted on the
 issue as a comment and the command goes on. `make next` and
-`make take` print the duel command for the issue.
+`make take` print the command that starts it.
 
 ## Duel
 
-Story, plan, plan review, then `make duel DUEL_ISSUE=<task>` per Task, then read the diff or
-film it, then `make ship SHIP_ISSUE=<task>` ([shipping](shipping.md#tester-and-implementer-make-duel)).
-The driver composes the task text: the issue title, the Task body, then the Story's title,
+Optional: `make duel DUEL_ISSUE=<task>` hands a well-scoped Task or bugfix to a cheap model,
+test first ([shipping](shipping.md#tester-and-implementer-make-duel)); the main lane is a
+branch, focused tests and `make ship SHIP_ISSUE=<task>`. The driver composes the task text: the issue title, the Task body, then the Story's title,
 success measure and reviewed plan. It refuses a Story that needs a plan without a current
 `plan-passed` (the hash check of [Plans](#plans)), a `plan-vetoed` Story, a Goal and a Story
 with Tasks.
@@ -156,11 +156,7 @@ Goal, an untyped issue or a Story with open children it writes `Refs #N`, so the
 merge never closes a tree it only advances (give an untyped issue a type for the merge to close it). A change that edits game code, whatever its lane,
 is refused without `SHIP_ISSUE=N`; `SHIP_ISSUE=none:<reason>` is accepted only for a change
 without game code (harness, docs, a bump), and its reason goes in the For AI section.
-The issue leads the code: ship refuses a branch with a commit written before its Task was
-filed (a Bug may be fixed from code found before it was filed). Code written first was a prototype; record it as an Experiment and duel the Task on a
-fresh branch. Only the branch's own commits count: those no other Task branch (`task/*`) on origin holds,
-so a child stacked on an open parent is not judged by the parent's commits; a pushed prototype
-branch does not hide them.
+Neither the duel's commits nor a passed plan is required: any branch ships through the review and CI.
 
 ## Roadmap
 
@@ -246,7 +242,7 @@ with the decision); refuses a dirty tree or a branch holding recordings, saves, 
 over 64 KiB anywhere in its history (the tag publishes every commit); pushes the tag `exp/N` through the
 harness (the pre-push hook still runs); comments the report, decision first; closes the issue. Adopt files a
 Task (default) under the same parent, or a Story under the Goal, with `Source: experiment #N`; it ships
-like any game code, through a duel that may start from the tagged code. Inconclusive files a linked
+like any game code, and may start from the tagged code. Inconclusive files a linked
 follow-up Experiment. A decision that changes direction also gets an [ADR](adr/index.md). `make roadmap`
 marks Experiments, `make next` ranks them like Tasks, `make roadmap-health` lists those past their Timebox
 and adopted ones still Todo or Backlog after 7 days.

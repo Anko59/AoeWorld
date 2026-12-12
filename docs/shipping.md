@@ -312,8 +312,9 @@ pass. No agent runs a merge command.
 
 ## Tester and implementer: make duel
 
-Product work is Story, plan, plan review, then one duel per Task, then read the
-diff or film it, then ship ([planning](planning.md#plans)):
+Optional: the main lane is a branch, focused tests and `make ship`. The duel hands a
+well-scoped Task or bugfix to a cheap model (Haiku, ember), test first, then you read the
+diff or film it and ship ([planning](planning.md#duel)):
 
 ```sh
 make duel DUEL_ISSUE=<task> DUEL_RUNTIME=codex   # a Task, or an S Story with no Tasks
@@ -469,10 +470,8 @@ can move during a duel: read the change with the three-dot diff
 `duel` and all `DUEL_*` variables are main-session only; protected harness work follows the
 same tests-first order by hand. This is local evidence, not a sealed CI proof.
 
-A change that edits game code (`game_prefixes` of `gates/lanes.json`, outside harness paths,
-manifests and Markdown), whatever its lane, ships for a Bug, or for an issue `make duel` accepts
-with its `Harness-Phase: tests` and `Harness-Phase: implementation` commits (`test-trim` is
-noted). No waiver, and an unreadable issue tree refuses rather than skips.
+A change that edits game code (`game_prefixes` of `gates/lanes.json`) names its issue with
+`SHIP_ISSUE=N`; the duel's commits are not required (a `test-trim` or `Duel-Fold` is noted).
 
 See [delivery timeline](timeline.md) for `make timeline`, stage journals and historical limits.
 

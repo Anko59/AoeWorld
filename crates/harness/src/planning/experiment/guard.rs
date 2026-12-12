@@ -1,7 +1,7 @@
 //! What keeps an experiment out of the product (docs/planning.md#experiments): `make ship` refuses
 //! an `exp/` branch, `make report` refuses a branch that carries recordings, saves or large binary
 //! files anywhere in its history (the rule of the public repository: game recordings never go to
-//! Git). An adopted Task has no exemption: it is dueled like any game code.
+//! Git). An adopted Task ships like any game code.
 use std::path::Path;
 
 pub(crate) type Result<T> = std::result::Result<T, String>;

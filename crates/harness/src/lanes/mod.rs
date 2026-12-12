@@ -81,8 +81,7 @@ pub(crate) struct Rules {
     /// File names that are agent instructions wherever they are.
     pub(crate) instruction_names: Vec<String>,
     pub(crate) harness_prefixes: Vec<String>,
-    /// Folders of game code: what ships only for a Bug or a dueled Task of a planned Story
-    /// (docs/planning.md). A harness path or a manifest inside them is not game code.
+    /// Folders of game code: what ships only for an issue, `SHIP_ISSUE=N` (docs/planning.md). A harness path or a manifest inside them is not game code.
     #[serde(default)]
     pub(crate) game_prefixes: Vec<String>,
     pub(crate) manifest_names: Vec<String>,

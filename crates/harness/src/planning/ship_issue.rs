@@ -48,8 +48,7 @@ pub(crate) fn judge(
     if let Some(path) = product {
         return Err(format!(
             "ship: the change edits {path}, game code, which ships for an issue of the roadmap{}: \
-             a Task dueled with `make duel` (planned through `make story` and `make plan` when big) \
-             or a Bug (`make issue` with `type: Bug`), then SHIP_ISSUE=N",
+             a Task or a Bug (`make issue` with `type: Bug`), then SHIP_ISSUE=N",
             if none.is_some() {
                 ", so SHIP_ISSUE=none is refused"
             } else {

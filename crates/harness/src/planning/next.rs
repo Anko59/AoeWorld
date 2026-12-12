@@ -41,13 +41,15 @@ pub(crate) fn ready(issue: &Issue) -> bool {
         && issue.assignees.is_empty()
 }
 
-/// The command that starts `issue`: the duel of a Task, `make experiment` for an Experiment.
+/// The command that starts `issue`: `make take` (then a branch, focused tests and `make ship`),
+/// `make experiment` for an Experiment.
 pub(crate) fn hint(issue: &Issue) -> String {
-    if issue.kind == "Experiment" {
-        format!("make experiment ISSUE={}", issue.number)
+    let kind = if issue.kind == "Experiment" {
+        "experiment"
     } else {
-        super::duel::hint(issue.number)
-    }
+        "take"
+    };
+    format!("make {kind} ISSUE={}", issue.number)
 }
 
 /// The ready issues, best first.
@@ -133,7 +135,7 @@ pub(crate) fn hand_out(
             Ok(None) => {}
             Err(error) => eprintln!("staleness check of #{} skipped: {error}", issue.number),
         }
-        println!("{}\nduel: {}", describe(issue, issues), hint(issue));
+        println!("{}\nstart: {}", describe(issue, issues), hint(issue));
         handed = true;
         break;
     }

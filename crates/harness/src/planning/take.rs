@@ -199,7 +199,7 @@ pub(crate) fn command(root: &std::path::Path) -> Result<()> {
     let graphql = |query: &str, variables: &Value| super::graphql(root, query, variables);
     let branch = take(&graphql, &issues, (&owner, &name), number)?;
     println!(
-        "make take: #{number} is yours, In progress.\nbranch: {branch}\nduel: {}",
+        "make take: #{number} is yours, In progress.\nbranch: {branch}\nthen focused tests and make ship; optional for a well-scoped Task given to a cheap model: {}",
         super::duel::hint(number)
     );
     Ok(())
