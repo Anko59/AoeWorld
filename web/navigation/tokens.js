@@ -17,7 +17,7 @@ export function initTokens() {
   layer.id = 'strategic-tokens'; layer.hidden = true;
   document.body.append(layer);
   const nodes = new Map();
-  let armies = [], economy = [], bridges = [], portraits = new Map(), hits = [];
+  let armies = [], economy = [], bridges = [], roads = null, portraits = new Map(), hits = [];
   const zones = new Map();
   function button(key, className) {
     let node = nodes.get(key);
@@ -67,7 +67,16 @@ export function initTokens() {
     },
     update(a, e, b, art = []) {
       portraits = new Map(rows(art, 3).map(([id, kind, rgb]) => [id, [kind, rgb]]));
-      armies = rows(a, ARMY_LAYOUT_FIELDS); economy = rows(e, 13); bridges = rows(b, 5);
+      armies = rows(a, ARMY_LAYOUT_FIELDS); economy = rows(e, 13);
+      // Keep finished road footprints in world space. A pan changes only
+      // their transform. Bridge widths stay in screen pixels.
+      bridges = []; roads = null;
+      for (const [x0, y0, x1, y1, kind] of rows(b, 5)) {
+        if (kind === 23) {
+          roads ??= new Path2D();
+          roads.rect(x0, y0, x1 - x0, y1 - y0);
+        } else bridges.push([x0, y0, x1, y1]);
+      }
       const live = new Set([...armies.map(r => `a${r[0]}`), ...economy.map(r => `e${r[0]}`)]);
       for (const [key, node] of nodes) if (!live.has(key)) { node.remove(); nodes.delete(key); }
     },
@@ -78,17 +87,18 @@ export function initTokens() {
         && Math.abs(y - h.y) <= h.height / 2)?.id ?? NaN;
     },
     mine() { const c = teamColours[document.getElementById('playground')?.dataset.playerColour] ?? teamColours.blue; return parseInt(c.slice(1), 16); },
-    drawRoads(context, project) {
+    drawRoads(context, project, plane) {
+      if (roads) {
+        context.save();
+        plane();
+        context.fillStyle = '#d6b57b';
+        context.fill(roads);
+        context.restore();
+      }
       if (!bridges.length) return;
       context.save();
       const decks = new Path2D();
-      for (const [x0, y0, x1, y1, kind] of bridges) {
-        if (kind === 23) {
-          const corners = [[x0,y0],[x1,y0],[x1,y1],[x0,y1]].map(project);
-          context.fillStyle = '#d6b57b'; context.beginPath(); context.moveTo(...corners[0]);
-          for (const p of corners.slice(1)) context.lineTo(...p);
-          context.closePath(); context.fill(); continue;
-        }
+      for (const [x0, y0, x1, y1] of bridges) {
         decks.moveTo(...project([x0, y0]));
         decks.lineTo(...project([x1, y1]));
       }

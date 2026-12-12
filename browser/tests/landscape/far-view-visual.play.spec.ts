@@ -269,3 +269,60 @@ test("strategic portraits use the prepared crop on their first draw", async ({
   ]);
   expect(result.atlasDraws).toBe(0);
 });
+
+test("panning draws all road tiles together and keeps bridge strokes in screen pixels", async ({
+  page,
+}) => {
+  await page.route("**/roads-test", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<body></body>" }),
+  );
+  await page.goto("/roads-test");
+  const frames = await page.evaluate(async () => {
+    // @ts-expect-error Served browser module.
+    const { initTokens } = await import("/navigation/tokens.js");
+    const tokens = initTokens();
+    const canvas = document.createElement("canvas");
+    canvas.width = 400;
+    canvas.height = 150;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Missing test context");
+    const roads = [];
+    for (let x = 0; x < 128; x++) roads.push(x, 0, x + 1, 10, 23);
+    tokens.update([], [], [...roads, 0, 30, 128, 30, 7]);
+    let fills = 0;
+    context.fill = new Proxy(context.fill, {
+      apply(target, self, args) {
+        fills++;
+        return Reflect.apply(target, self, args);
+      },
+    });
+    function sample(ctx: CanvasRenderingContext2D, offset: number) {
+      ctx.clearRect(0, 0, 400, 150);
+      fills = 0;
+      tokens.drawRoads(
+        ctx,
+        ([x, y]: [number, number]) => [2 * x + offset, 3 * y + 10],
+        () => ctx.setTransform(2, 0, 0, 3, offset, 10),
+      );
+      const pixel = (x: number, y: number) =>
+        ctx.getImageData(x + offset, y, 1, 1).data[3];
+      return [
+        pixel(3, 17),
+        pixel(253, 17),
+        pixel(6, 100),
+        pixel(6, 104),
+        ctx.getTransform().isIdentity,
+        fills,
+      ];
+    }
+    const a = sample(context, 0);
+    const b = sample(context, 80);
+    tokens.update([], [], []);
+    return [a, b, sample(context, 80)];
+  });
+  expect(frames).toEqual([
+    [255, 255, 255, 0, true, 1],
+    [255, 255, 255, 0, true, 1],
+    [0, 0, 0, 0, true, 0],
+  ]);
+});
