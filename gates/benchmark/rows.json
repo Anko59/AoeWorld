@@ -133,7 +133,6 @@
   {"path": "counters.departure_delay", "label": "Total ticks spent waiting on staggered departures at restoration", "kind": "effect", "better": "neither"},
   {"path": "counters.shared_prospects", "label": "Local resource surveys reused within a town meeting", "kind": "effect", "better": "neither"},
   {"path": "counters.deferred_castle_zones", "label": "First castle zone surveys deferred in quiet AI realms", "kind": "effect", "better": "neither"},
-  {"path": "counters.diverted_rides", "label": "Unseen AI formations riding a certified diversion on their longer turn", "kind": "effect", "better": "neither"},
   {"path": "counters.castle_watches", "label": "AI castle inspections deferred on peaceful ground", "kind": "effect", "better": "neither"},
   {"path": "counters.castle_rolls", "label": "AI castles taking a fresh local census", "kind": "effect", "better": "neither"},
   {"path": "counters.escort_turns", "label": "Soldier acquisition turns covered by a sleeping column", "kind": "effect", "better": "neither"},
