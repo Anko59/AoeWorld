@@ -104,6 +104,7 @@
   {"path": "counters.sector_support", "label": "soldiers sharing the target choice of a neighbour", "kind": "effect", "better": "neither"},
   {"path": "counters.local_starts", "label": "short tactical land routes started during order issue", "kind": "effect", "better": "neither"},
   {"path": "counters.field_steps", "label": "unwatched approach steps banked on a battle turn", "kind": "effect", "better": "neither"},
+  {"path": "counters.hidden_cameras", "label": "unit views skipped for lack of sight across ticks", "kind": "effect", "better": "neither"},
   {"path": "counters.outpost_rallies", "label": "idle soldiers joining the target of a sentry", "kind": "effect", "better": "neither"},
   {"path": "counters.outpost_relays", "label": "idle soldiers following a sentry in the same sector", "kind": "effect", "better": "neither"},
   {"path": "counters.outpost_turns", "label": "AI acquisition turns delegated or deferred until the next report", "kind": "effect", "better": "neither"},

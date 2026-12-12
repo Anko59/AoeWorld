@@ -76,8 +76,12 @@ pub(crate) struct Vision {
     /// Players a person plays: a mover none of them sees may step less often
     /// (`formation/steering/stride.rs`). Set by the host, never hashed.
     pub(crate) human_seats: Vec<PlayerId>,
-    /// What those players' clients show (`views.rs`). Set by the host, never hashed.
-    pub(crate) human_views: Vec<views::HumanView>,
+    /// Full subscriptions, including fogged views, for the recording.
+    human_views: Vec<views::HumanView>,
+    /// Unit views that need detailed simulation this tick (see `views.rs`).
+    watched_views: Vec<views::HumanView>,
+    /// Unit views skipped for lack of sight, counted once per tick.
+    pub(crate) hidden_cameras: u64,
     /// Per player, the region its view at unit zoom left last, watched until
     /// its tick (`views.rs`).
     pub(crate) recent_views: Vec<(PlayerId, TileRect, u64)>,
