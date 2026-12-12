@@ -149,8 +149,23 @@ impl GameWorld {
                 }
                 continue;
             };
-            if seen || !self.office_set_down(index, to) {
-                let _ = self.issue_move(id, to);
+            if (seen || !self.office_set_down(index, to))
+                && self.issue_move(id, to).is_err()
+                && self.units[index].order.is_none()
+            {
+                // Construction blocked both the landing and the walk during
+                // the trip (#1884): release the worker and its reservation,
+                // so it stands idle (or keeps carrying) and is rehired.
+                self.economy.stewards.transfers.remove(&id);
+                self.economy.stewards.manual.remove(&id);
+                let state = &mut self.units[index].state;
+                if state.task == crate::UnitTask::Moving {
+                    state.task = if state.carried.is_some() {
+                        crate::UnitTask::Carrying
+                    } else {
+                        crate::UnitTask::Idle
+                    };
+                }
             }
             changed.push(id);
         }
