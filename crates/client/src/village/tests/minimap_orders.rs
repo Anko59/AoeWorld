@@ -18,6 +18,35 @@ use wasm_bindgen::prelude::wasm_bindgen;
 use wasm_bindgen_test::wasm_bindgen_test;
 use web_sys::WebSocket;
 
+#[wasm_bindgen_test]
+async fn recenter_without_a_live_scout_keeps_the_players_town_in_view() {
+    use crate::playground::game::controls::navigation::{center_on_primary, primary_position};
+
+    let mut client = fixture(1.0).await;
+    client.village.viewer.set(Some(PlayerId(1)));
+    let mut foreign = building(9, 40, 40);
+    foreign.player = PlayerId(2);
+    client.village.buildings.insert(0, foreign);
+    client.camera.center = [300.0, 400.0];
+    center_on_primary(&mut client);
+    assert_eq!(client.camera.center, [98.5, 98.5]);
+
+    let mut scout = client.units[&EntityId(1)];
+    client.units.clear();
+    assert_eq!(primary_position(&client), None);
+    center_on_primary(&mut client);
+    assert_eq!(client.camera.center, [100.0, 100.0]);
+    assert_eq!(client.selected.building_id, None);
+
+    scout.hp = 0;
+    client.units.insert(scout.id, scout);
+    client.village.buildings.clear();
+    client.camera.center = [230.0, 304.0];
+    assert_eq!(primary_position(&client), None);
+    center_on_primary(&mut client);
+    assert_eq!(client.camera.center, [230.0, 304.0]);
+}
+
 #[wasm_bindgen(inline_js = "
 export function record_frames(socket) {
   socket.frames = [];

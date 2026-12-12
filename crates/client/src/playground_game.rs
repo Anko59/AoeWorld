@@ -172,12 +172,6 @@ pub(super) fn reconnect(shared: Rc<RefCell<Client>>) {
     let _ = connect(shared);
 }
 
-pub(super) fn center_on_primary(client: &mut Client) {
-    if let Some(primary) = client.primary {
-        map::center_on_world(client, position_at(client, primary));
-    }
-}
-
 pub(super) fn send_order(client: &mut Client, point: ScreenPoint, queued: bool) {
     village::orders::at_pointer(client, point, queued);
 }
