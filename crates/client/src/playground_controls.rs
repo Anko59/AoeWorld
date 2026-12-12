@@ -1,4 +1,4 @@
-use super::{Client, Drag, center_on_primary, map, position_at, reconnect, send_order};
+use super::{Client, Drag, map, position_at, reconnect, send_order};
 use aoe_core::{Camera, ScreenPoint};
 use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
@@ -366,7 +366,7 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 super::village::orders::cancel_move_mode(&mut client);
             }
             2 => toggle_grid(&mut client),
-            3 => center_on_primary(&mut client),
+            3 => navigation::center_on_primary(&mut client),
             5 => super::village::orders::focus_town_center(&mut client, true),
             7 | 8 => super::village::selection::idle(&mut client, action == 8),
             10..=39 => groups::key(&mut client, action),
@@ -397,7 +397,7 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             let target = shared.clone();
             let callback = Closure::<dyn FnMut(Event)>::new(move |_| match action {
                 0 => toggle_grid(&mut target.borrow_mut()),
-                1 => center_on_primary(&mut target.borrow_mut()),
+                1 => navigation::center_on_primary(&mut target.borrow_mut()),
                 2 => reconnect(target.clone()),
                 3 => {
                     if let Some(game) = target.borrow().document.get_element_by_id("playground") {

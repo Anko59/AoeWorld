@@ -128,18 +128,20 @@ test("rapid viewport changes ignore stale subscription frames", async ({
     x: box.x + box.width / 2,
     y: box.y + box.height / 2,
   };
+  // The server subscription keeps a wide guard around the view, so only a long
+  // run of drags in one direction leaves it (the camera starts on the town,
+  // not in a corner) and forces new subscriptions; then drag back.
   const pans: Array<[number, number]> = [
-    [120, 40],
-    [-180, 70],
-    [90, -100],
-    [-140, -50],
-    [160, 80],
-    [-110, 30],
+    ...Array.from({ length: 14 }, (): [number, number] => [0.45, 0.3]),
+    ...Array.from({ length: 14 }, (): [number, number] => [-0.45, -0.3]),
   ];
-  for (const [dx, dy] of pans) {
+  for (const [fx, fy] of pans) {
     await page.mouse.move(center.x, center.y);
     await page.mouse.down({ button: "middle" });
-    await page.mouse.move(center.x + dx, center.y + dy);
+    await page.mouse.move(
+      center.x + fx * box.width,
+      center.y + fy * box.height,
+    );
     await page.mouse.up({ button: "middle" });
   }
   await expect

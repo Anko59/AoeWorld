@@ -20,8 +20,9 @@ test.beforeEach(async ({ page }) => {
   await page.clock.install();
 });
 
-for (const resumed of [false, true]) {
-  test(`${resumed ? "resumed" : "new"} live match keeps waiting for terrain past 90 seconds`, async ({
+for (const mode of ["new", "resumed", "resumed without a scout"]) {
+  const resumed = mode !== "new";
+  test(`${mode} live match keeps waiting for terrain past 90 seconds`, async ({
     page,
   }) => {
     if (resumed) {
@@ -83,7 +84,7 @@ for (const resumed of [false, true]) {
     await expect(page.locator("#loading-phase")).toHaveText(
       "Opening terrain · 2 chunks remaining",
     );
-    await page.evaluate(() => {
+    await page.evaluate((missingScout) => {
       const scene = document.getElementById("scene");
       if (!scene) throw new Error("scene missing");
       scene.dataset["chunksPending"] = "0";
@@ -96,15 +97,33 @@ for (const resumed of [false, true]) {
       if (!primary) throw new Error("primary missing");
       primary.setAttribute("cx", "64");
       primary.setAttribute("cy", "64");
-      primary.setAttribute("visibility", "visible");
-    });
+      primary.setAttribute("visibility", missingScout ? "hidden" : "visible");
+      if (missingScout) {
+        primary.setAttribute("cx", "0");
+        primary.setAttribute("cy", "0");
+        document.getElementById("recenter")?.addEventListener("click", () => {
+          minimap.dataset["cameraX"] = "0";
+        });
+      }
+    }, mode === "resumed without a scout");
     await page.clock.fastForward(1000);
     await expect(page.locator("#loading-screen")).toBeVisible();
     await page.locator("#scene").evaluate((scene) => {
       scene.dataset["viewPainted"] = "true";
     });
+    if (mode === "resumed without a scout") {
+      // Before the first snapshot focuses the town the marker is hidden too:
+      // the loading screen keeps waiting until the client reports the focus.
+      await page.clock.fastForward(1000);
+      await expect(page.locator("#loading-screen")).toBeVisible();
+      await page.locator("#scene").evaluate((scene) => {
+        scene.dataset["townFocused"] = "true";
+      });
+    }
     await page.clock.fastForward(1000);
     await expect(page.locator("#start-sequence")).toBeHidden();
+    const map = page.locator("#minimap");
+    await expect(map).toHaveAttribute("data-camera-x", "64");
     await expect(page.locator("body")).toHaveAttribute(
       "data-start-state",
       "game",

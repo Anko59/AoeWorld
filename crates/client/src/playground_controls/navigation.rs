@@ -1,4 +1,4 @@
-use super::{Client, general_alone, map, pan, pixel_scale, position_at};
+use super::{Client, general_alone, map, pan, pixel_scale};
 use crate::playground::game::village::{construction, diplomacy, orders, selection};
 use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::{JsCast, closure::Closure, prelude::wasm_bindgen};
@@ -155,10 +155,22 @@ pub(super) fn interrupt_reveal(client: &mut Client) {
     }
 }
 
+// A restored seat can outlive its scout, or have it inside a building.
+pub(in super::super) fn primary_position(client: &Client) -> Option<[f64; 2]> {
+    let unit = client.units.get(&client.primary?)?;
+    (unit.hp > 0).then(|| super::super::position_of(client, unit))
+}
+
+pub(in super::super) fn center_on_primary(client: &mut Client) {
+    if let Some(position) = primary_position(client) {
+        map::center_on_world(client, position);
+    } else {
+        orders::focus_town_center(client, false);
+    }
+}
+
 fn frame_state(client: &Client, delta_ms: f64) -> [f64; 16] {
-    let primary = client
-        .primary
-        .map_or([f64::NAN; 2], |id| position_at(client, id));
+    let primary = primary_position(client).unwrap_or([f64::NAN; 2]);
     [
         f64::from(client.config.width_tiles),
         f64::from(client.config.height_tiles),

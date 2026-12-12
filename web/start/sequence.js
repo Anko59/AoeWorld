@@ -285,18 +285,23 @@ export function initStartSequence({ readJson, start, cancel }) {
       terrain && connected ? 'Your landscape is ready' : phase);
     if (terrain && connected) {
       const primary = el('minimap-primary');
-      const start = [Number(primary.getAttribute('cx')) * Number(minimap.dataset.worldWidth) / 256,
-        Number(primary.getAttribute('cy')) * Number(minimap.dataset.worldHeight) / 256];
       const camera = [Number(minimap.dataset.cameraX), Number(minimap.dataset.cameraY)];
-      if (primary.getAttribute('visibility') !== 'visible' || !start.every(Number.isFinite)
-        || !camera.every(Number.isFinite)) return;
-      // A geographic map's centre may be water. Use the game's own start
-      // control, then keep the painting up until that view has presented.
-      if (!waiting.centered && Math.hypot(camera[0] - start[0], camera[1] - start[1]) > 0.01) {
-        waiting.centered = true;
-        waiting.frame = scene.dataset.frame;
-        el('recenter').click();
-        return;
+      if (!camera.every(Number.isFinite)) return;
+      // The first snapshot focuses the town. A dead or garrisoned scout has
+      // no map position, even if a previous marker left coordinates behind.
+      const visibility = primary.getAttribute('visibility');
+      // Before the first snapshot the marker is hidden too: wait for the town focus.
+      if (visibility === 'hidden' && scene.dataset.townFocused !== 'true') return;
+      if (visibility !== 'hidden') {
+        const start = [Number(primary.getAttribute('cx')) * Number(minimap.dataset.worldWidth) / 256,
+          Number(primary.getAttribute('cy')) * Number(minimap.dataset.worldHeight) / 256];
+        if (visibility !== 'visible' || !start.every(Number.isFinite)) return;
+        if (!waiting.centered && Math.hypot(camera[0] - start[0], camera[1] - start[1]) > 0.01) {
+          waiting.centered = true;
+          waiting.frame = scene.dataset.frame;
+          el('recenter').click();
+          return;
+        }
       }
       if (waiting.resumed) window.aoeNavigation?.strategic?.skipReveal?.();
       waiting = null;
@@ -312,7 +317,7 @@ export function initStartSequence({ readJson, start, cancel }) {
     }
   }
   const observer = new MutationObserver(checkTerrain);
-  observer.observe(el('playground'), { subtree: true, attributes: true, attributeFilter: ['data-controller-ready', 'data-chunks-pending', 'data-chunks-failed', 'data-frame', 'data-view-painted'] });
+  observer.observe(el('playground'), { subtree: true, attributes: true, attributeFilter: ['data-controller-ready', 'data-chunks-pending', 'data-chunks-failed', 'data-frame', 'data-view-painted', 'data-town-focused'] });
   observer.observe(el('minimap'), { attributes: true, attributeFilter: ['data-map-hash'] });
   observer.observe(el('connection'), { childList: true, subtree: true, characterData: true });
   function returnToSetup() {
