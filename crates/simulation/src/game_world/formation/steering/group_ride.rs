@@ -68,51 +68,6 @@ enum Ride {
 }
 
 impl GameWorld {
-    /// Local replay experiment. Set before the first tick.
-    pub fn set_ride_interval(&mut self, ticks: u64) {
-        self.formations.ride_interval = Some(ticks);
-    }
-
-    /// Only a distant AI column already handed to the regular path
-    /// scheduler may take the longer clock. A human or an ordinary ride
-    /// keeps the usual cadence. A fight, view or deck ends the ride.
-    pub(super) fn ride_interval(&self, leader: EntityId) -> u64 {
-        if self.formations.ride_interval.is_none() {
-            return GROUP_RIDE_TICKS;
-        };
-        let Some(g) = self.formations.get(&leader) else {
-            return GROUP_RIDE_TICKS;
-        };
-        self.group_ride_interval(g)
-    }
-
-    pub(super) fn group_ride_interval(&self, g: &Group) -> u64 {
-        let Some(interval) = self.formations.ride_interval else {
-            return GROUP_RIDE_TICKS;
-        };
-        if g.tactical_leg
-            && g.breach.is_none()
-            && !g.continuing_after_building
-            && g.queue.is_empty()
-            && !self.vision.human_seats.is_empty()
-            && g.members
-                .first()
-                .and_then(|m| self.lookup.get(&m.id))
-                .is_some_and(|&i| {
-                    !self
-                        .vision
-                        .human_seats
-                        .contains(&self.units[i].state.player)
-                })
-        {
-            interval
-        } else {
-            GROUP_RIDE_TICKS
-        }
-    }
-}
-
-impl GameWorld {
     /// Cumulative refusal counts.
     pub fn group_ride_refusals(&self) -> impl Iterator<Item = (&'static str, u64)> {
         NAMES.into_iter().zip(self.ride_refusals)
@@ -258,7 +213,7 @@ impl GameWorld {
             .iter()
             .copied()
             .filter(|&leader| {
-                let turn = self.config.ticks(self.ride_interval(leader));
+                let turn = self.config.ticks(GROUP_RIDE_TICKS);
                 (self.tick.0 + u64::from(leader.0)).is_multiple_of(turn)
             })
             .collect::<Vec<_>>();
@@ -331,7 +286,7 @@ impl GameWorld {
             .formations
             .get(&leader)
             .ok_or(Refusal::MissingCarrier)?;
-        let ticks = u128::from(self.config.ticks(self.ride_interval(leader)));
+        let ticks = u128::from(self.config.ticks(GROUP_RIDE_TICKS));
         let mut speeds = self.member_speeds();
         let mut moves: Vec<RideMove> = Vec::with_capacity(group.members.len());
         for member in &group.members {
@@ -394,7 +349,7 @@ impl GameWorld {
         moves: Vec<RideMove>,
         changed: &mut Vec<EntityId>,
     ) {
-        let interval = self.ride_interval(leader) as u16;
+        let interval = GROUP_RIDE_TICKS as u16;
         let Some(group) = self.formations.get_mut(&leader) else {
             return;
         };

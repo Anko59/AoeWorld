@@ -27,14 +27,18 @@ enum Decision {
 }
 
 impl GameWorld {
+    /// Vary the column period. The game always marches in columns, so a
+    /// zero period is not a mode and is ignored.
     pub fn set_column_turn(&mut self, ticks: u64) {
-        self.formations.column_turn = ticks;
+        if ticks > 0 {
+            self.formations.column_turn = ticks;
+        }
     }
 
     /// Run before fair route service so sleeping armies consume no searches.
     pub(crate) fn advance_columns(&mut self, changed: &mut Vec<EntityId>) {
         let turn = self.formations.column_turn;
-        if turn == 0 || self.vision.human_seats.is_empty() {
+        if self.vision.human_seats.is_empty() {
             return;
         }
         let probe = self.planning_probe.clone();
@@ -214,7 +218,7 @@ impl GameWorld {
         }
         // A march through enemy fortifications is exposed to fire,
         // including a plain move that will not attack back.
-        let margin = 10;
+        let margin = self.column_contact_margin(group);
         let area = TileRect::from_xywh(
             bounds.min.x - margin,
             bounds.min.y - margin,

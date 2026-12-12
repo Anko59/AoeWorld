@@ -74,7 +74,6 @@ pub struct RouteMetrics {
     pub(crate) departure_delay: u64,
     pub(crate) shared_prospects: u64,
     pub(crate) deferred_castle_zones: u64,
-    pub(crate) diverted_rides: u64,
     pub(crate) castle_watches: u64,
     pub(crate) castle_rolls: u64,
     pub(crate) escort_turns: u64,

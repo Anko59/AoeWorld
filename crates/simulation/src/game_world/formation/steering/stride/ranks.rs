@@ -8,8 +8,7 @@ impl GameWorld {
     /// bodies spend their distance in a single sweep of at most half a tile.
     /// Leave combatants, detachments, ships and player orders on full rate.
     pub(super) fn rank_turn(&self, leader: EntityId, group: &Group) -> Option<u64> {
-        if self.formations.column_turn == 0
-            || self.vision.human_seats.is_empty()
+        if self.vision.human_seats.is_empty()
             || group.breach.is_some()
             || group.continuing_after_building
             || group.members.len() < 3

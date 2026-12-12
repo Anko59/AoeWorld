@@ -10,8 +10,7 @@ impl GameWorld {
         player: PlayerId,
         destination: WorldPosition,
     ) -> bool {
-        self.formations.column_turn != 0
-            && !self.formations.assembling
+        !self.formations.assembling
             && !self.vision.human_seats.is_empty()
             && !self.vision.human_seats.contains(&player)
             && !self.watched_tile(destination.tile_floor())

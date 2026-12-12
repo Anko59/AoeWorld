@@ -103,3 +103,37 @@ fn distant_ai_soldiers_finish_a_fight_together_and_share_the_next_look() {
         assert!(!w.has_collective_look(id));
     }
 }
+
+/// A distant soldier whose own order still marches rejoins that march's
+/// slots. It is never laid out as a second march about the same marker.
+#[test]
+fn a_distant_soldier_whose_own_march_is_live_is_not_regrouped() {
+    let mut w = world();
+    w.set_human_seats(&[PlayerId(5)]);
+    let player = PlayerId(0);
+    let goal = at(150, 40);
+    let marching: Vec<_> = (40..46)
+        .map(|x| w.spawn_militia(player, at(x, 40)).unwrap())
+        .collect();
+    w.prepare_navigation(&|| false).unwrap();
+    w.issue_formation_move(
+        player,
+        &marching,
+        aoe_core::Formation::Line,
+        goal,
+        false,
+        true,
+    )
+    .unwrap();
+    let marker = w.formations.iter().next().unwrap().1.marker;
+    assert_ne!(marker.order_id, 0);
+    let live: BTreeSet<u32> = [marker.order_id].into();
+    let straggler = w.spawn_militia(player, at(60, 60)).unwrap();
+    let resume = Resume::new(goal, marker);
+    assert!(w.returning_march(straggler, resume, &live).is_none());
+    // With no live march of that order it is regrouped, as before.
+    assert!(
+        w.returning_march(straggler, resume, &BTreeSet::new())
+            .is_some()
+    );
+}

@@ -53,8 +53,10 @@ impl GameWorld {
     /// staggered by leader as their turns are.
     pub(super) fn doze_riders(&mut self, riding: &[EntityId]) {
         for &leader in riding {
-            let interval = self.ride_interval(leader);
-            let turn = self.config.ticks(interval).max(1);
+            let turn = self
+                .config
+                .ticks(super::group_ride::GROUP_RIDE_TICKS)
+                .max(1);
             // Placed this tick: a rider on its due turn (`place_riding_groups`).
             if (self.tick.0 + u64::from(leader.0)).is_multiple_of(turn) {
                 let attack = self.formations.get(&leader).is_some_and(|g| g.attack_move);
@@ -64,9 +66,6 @@ impl GameWorld {
                     crate::game_world::Pass::RiderGroupsPlacedPlain
                 };
                 self.passes.record(pass, 1);
-                if interval > super::group_ride::GROUP_RIDE_TICKS {
-                    self.route_metrics.diverted_rides += 1;
-                }
             }
             let wake = self.next_turn(leader, turn);
             self.doze_group(leader, wake, self.tick.0, false, true);
@@ -162,8 +161,7 @@ impl GameWorld {
         // An unwatched rider with a ready route does not need a second
         // mover alarm just to march an invisible anchor between turns.
         // Leave an already striding carrier on its own paid alarm.
-        let anchor = self.formations.column_turn != 0
-            && watch.is_some()
+        let anchor = watch.is_some()
             && group.column_since.is_none()
             && self.active_movers.contains(leader)
             && !self.units[carrier].state.planning

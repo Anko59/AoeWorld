@@ -16,9 +16,6 @@ pub struct Options {
     /// Map tiles within which a new order uses local route planning.
     #[arg(long, default_value_t = 0, value_parser = clap::value_parser!(u32).range(0..=512))]
     pub approach_tiles: u32,
-    /// Reference ticks between placements of unseen AI groups after a diversion.
-    #[arg(long, default_value_t = 16, value_parser = clap::value_parser!(u64).range(16..=120))]
-    pub diverted_ticks: u64,
     #[arg(long)]
     save: PathBuf,
     #[arg(long)]
@@ -71,9 +68,6 @@ fn once(
         .map_err(|e| e.to_string())?;
     runtime.block_on(async {
         service.set_replay_march(options.column_ticks, options.approach_tiles).await;
-        if options.diverted_ticks != 16 {
-            service.set_ride_interval(options.diverted_ticks).await;
-        }
         let initial = service.inspect_scale_world(|w| w.canonical_hash()).await;
         let mut progress = progress::Progress::default();
         service.inspect_scale_world(|w| progress.sample(w)).await;
@@ -269,7 +263,7 @@ pub fn run(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     };
     let cpu_spread = self::spread(&runs, "total_cpu_ms_per_tick", "mean_ms")?;
     let repeat_hashes_agree = runs.iter().all(|run| run["hashes"] == runs[0]["hashes"]);
-    let report = json!({"diverted_ticks": options.diverted_ticks, "column_ticks": options.column_ticks, "approach_tiles": options.approach_tiles, "revision": git(&["rev-parse", "HEAD"]), "dirty": !git(&["status", "--porcelain"]).is_empty(),
+    let report = json!({"column_ticks": options.column_ticks, "approach_tiles": options.approach_tiles, "revision": git(&["rev-parse", "HEAD"]), "dirty": !git(&["status", "--porcelain"]).is_empty(),
         "cpu_clock": "CLOCK_THREAD_CPUTIME_ID", "counter": "PERF_COUNT_HW_INSTRUCTIONS",
         "instructions_counted": counted.is_ok(), "instructions_not_counted_because": counted.err(), "exclude_kernel": true, "exclude_hv": true,
         "inherit": false, "pinned_counter": true, "multiplexed": false, "rayon_workers": options.workers, "parallel_census": options.workers == 1 && !options.no_parallel_census, "ticks": recording.ticks.len(),

@@ -13,7 +13,6 @@ pub(crate) struct Formations {
     pub(crate) approach_tiles: Option<u32>,
     pub(crate) columns: [u64; 14],
     pub(crate) assembling: bool,
-    pub(in crate::game_world::formation::steering) ride_interval: Option<u64>,
     pub(in crate::game_world::formation) active: BTreeMap<EntityId, Group>,
     inactive: BTreeMap<EntityId, Inactive>,
     by_chunk: BTreeMap<ChunkCoord, BTreeSet<(PlayerId, EntityId)>>,

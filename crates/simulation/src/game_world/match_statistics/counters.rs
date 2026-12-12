@@ -105,7 +105,6 @@ impl GameWorld {
             "deferred_castle_zones".to_owned(),
             routes.deferred_castle_zones,
         );
-        counters.insert("diverted_rides".to_owned(), routes.diverted_rides);
         counters.insert("castle_watches".to_owned(), routes.castle_watches);
         counters.insert("castle_rolls".to_owned(), routes.castle_rolls);
         counters.insert("escort_turns".to_owned(), routes.escort_turns);

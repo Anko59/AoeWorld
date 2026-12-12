@@ -156,10 +156,6 @@ impl GameplayService {
         world.set_local_approach(approach);
     }
 
-    pub async fn set_ride_interval(&self, ticks: u64) {
-        self.world.write().await.set_ride_interval(ticks);
-    }
-
     pub(crate) async fn memory_usage(&self) -> MemoryUsage {
         let worlds = WORLDS
             .lock()

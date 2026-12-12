@@ -125,19 +125,26 @@ pub(super) fn wide_world() -> GameWorld {
     world
 }
 
-/// The game marches unseen armies on column turns (`Formations::new`). The
-/// ride mechanism that sits beside the columns (group rides, their cadence and
-/// refusals, the lone-step and carrier counters) is tested with them off.
-pub(super) fn pin_rides(world: &mut GameWorld) {
-    world.set_column_turn(0);
-    world.set_local_approach(aoe_map::CHUNK_TILES as u32);
-}
-
-/// A wide world that plays the old ride mechanism (see `pin_rides`).
-pub(super) fn riding_world() -> GameWorld {
-    let mut world = wide_world();
-    pin_rides(&mut world);
+/// Columns skip a group with a leg queued behind its current one. That group
+/// keeps the ordinary tactical clock, which is where an unwatched group still
+/// rides in the game (a shift-queued march). Queues a short last hop.
+pub(super) fn queue_after(
+    world: &mut GameWorld,
+    player: PlayerId,
+    ids: &[EntityId],
+    goal: (i32, i32),
+    attack_move: bool,
+) {
     world
+        .issue_formation_move(
+            player,
+            ids,
+            aoe_core::Formation::Line,
+            center(goal.0, goal.1 + 6),
+            true,
+            attack_move,
+        )
+        .expect("a queued last hop");
 }
 
 pub(super) fn center(x: i32, y: i32) -> WorldPosition {

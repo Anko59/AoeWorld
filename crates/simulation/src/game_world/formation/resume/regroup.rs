@@ -50,12 +50,9 @@ impl GameWorld {
             && !self.watched_tile(goal);
         // Soldiers whose own order still marches rejoin its slots, never a
         // second group laid out about the same marker.
-        if !distant
-            && (marker.order_id == 0
-                || marching.contains(&marker.order_id)
-                || reach(at) < 16
-                || reach(slot) > 16)
-        {
+        // Regrouped marches carry order 0, which never names a live march.
+        let live = marker.order_id != 0 && marching.contains(&marker.order_id);
+        if live || (!distant && (marker.order_id == 0 || reach(at) < 16 || reach(slot) > 16)) {
             return None;
         }
         Some(March {

@@ -38,7 +38,7 @@ fn moving(w: &GameWorld, ids: &[EntityId]) -> usize {
 /// pieces are crossed riding, and only the final stretch steers members.
 #[test]
 fn a_group_rides_across_a_leg_joint() {
-    let mut w = riding_world();
+    let mut w = wide_world();
     let ids = unseen_army(&mut w);
     let destination = center(400, 52);
     w.issue_formation_move(
@@ -50,6 +50,7 @@ fn a_group_rides_across_a_leg_joint() {
         false,
     )
     .unwrap();
+    queue_after(&mut w, PlayerId(0), &ids, (400, 52), false);
     let leader = *w.formations.keys().next().unwrap();
     let tail = *ids.last().unwrap();
     let mut rode = 0;

@@ -109,6 +109,48 @@ fn attack_move_kills_ten_enemies_then_resumes_to_the_slots() {
     assert_eq!((within_1, within_2), (60, 60));
 }
 
+/// The same fight with a person far away: both armies are unseen AI soldiers,
+/// so a finished fight returns each to its own group's slots and never lays
+/// a second march over a group that still marches.
+#[test]
+fn unseen_attack_move_fight_ends_on_the_own_slots_with_no_second_march() {
+    let mut w = wide_world();
+    w.set_human_seats(&[PlayerId(2)]);
+    w.set_human_views(&[crate::HumanView {
+        player: PlayerId(2),
+        region: aoe_core::TileRect::from_xywh(5, 200, 20, 20),
+        unit_zoom: true,
+    }]);
+    let ids = block(&mut w, PlayerId(0), (40, 40), 10, 60);
+    let foes = block(&mut w, PlayerId(1), (90, 40), 5, 10);
+    let to = center(140, 43);
+    w.issue_formation_move(PlayerId(0), &ids, Formation::Line, to, false, true)
+        .unwrap();
+    let slots = ids
+        .iter()
+        .map(|&id| (id, w.formation_destination_slot(id).unwrap()))
+        .collect::<Vec<_>>();
+    for _ in 0..4000 {
+        w.advance();
+    }
+    assert!(foes.iter().all(|&f| w.unit(f).is_none_or(|u| u.hp == 0)));
+    let mut apart = Vec::new();
+    for (id, slot) in slots {
+        let Some(u) = w.unit(id).filter(|u| u.hp > 0) else {
+            continue;
+        };
+        assert!(!u.moving, "{id:?} is still moving");
+        apart.push(tiles_between(u.position, slot));
+    }
+    apart.sort_unstable();
+    // A final placement leaves a soldier within a few tiles of its slot. A
+    // second march laid out about the marker would put it far from it.
+    assert!(
+        apart.last().is_some_and(|&d| d <= 6),
+        "survivors' tiles from their slots: {apart:?}"
+    );
+}
+
 #[test]
 fn forty_against_forty_melee_strike_count() {
     let (hits, alive) = melee_clash(10);

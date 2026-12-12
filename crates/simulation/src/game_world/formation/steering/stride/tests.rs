@@ -354,9 +354,17 @@ fn simultaneous_column_turns_are_independent_of_worker_count() {
                 let mut ids = Vec::new();
                 for y in (36..180).step_by(12) {
                     for (p, x, to) in [(PlayerId(1), 65, 110), (PlayerId(2), 87, 47)] {
+                        // Plain moves: an attack-mover with an enemy this near steers every tick.
                         let unit = w.spawn_kind(p, UnitKind::Militia, at(x, y)).unwrap();
-                        w.issue_formation_move(p, &[unit], Formation::Line, at(to, y), false, true)
-                            .unwrap();
+                        w.issue_formation_move(
+                            p,
+                            &[unit],
+                            Formation::Line,
+                            at(to, y),
+                            false,
+                            false,
+                        )
+                        .unwrap();
                         ids.push(unit);
                     }
                 }
@@ -371,37 +379,6 @@ fn simultaneous_column_turns_are_independent_of_worker_count() {
             })
     }
     assert_eq!(play(1), play(6));
-}
-
-#[test]
-fn a_diverted_company_keeps_the_new_path_until_a_person_looks() {
-    let (mut w, [_, member]) = march(true);
-    let leader = w.units[w.lookup[&member]].formation.unwrap();
-    w.set_column_turn(36);
-    w.set_ride_interval(48);
-    assert_eq!(w.ride_interval(leader), 16);
-    w.formations.get_mut(&leader).unwrap().tactical_leg = true;
-    assert_eq!(w.ride_interval(leader), 48);
-    let start = w.unit(member).unwrap().position;
-    for _ in 0..96 {
-        w.advance();
-    }
-    assert!(w.route_metrics.diverted_rides > 0);
-    assert!(w.unit(member).unwrap().position.x > start.x + 1024);
-    assert!(w.formations[&leader].tactical_leg);
-    let at = w.unit(member).unwrap().position.tile_floor();
-    w.set_human_views(&[crate::HumanView {
-        player: PlayerId(0),
-        region: aoe_core::TileRect::from_xywh(at.x - 12, at.y - 12, 24, 24),
-        unit_zoom: true,
-    }]);
-    let trips = w.route_metrics.diverted_rides;
-    let x = w.unit(member).unwrap().position.x;
-    for _ in 0..40 {
-        w.advance();
-    }
-    assert_eq!(w.route_metrics.diverted_rides, trips);
-    assert!(w.unit(member).unwrap().position.x > x);
 }
 
 #[test]

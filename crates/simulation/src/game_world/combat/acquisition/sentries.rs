@@ -8,15 +8,14 @@ impl GameWorld {
     /// Formation alarms serve a sleeping escort. The remaining soldiers
     /// take their ordinary turns, including rechecks after detachment.
     pub(super) fn patrol_rotation(&mut self, tick: u64, period: u64) -> Vec<EntityId> {
-        let (mut ids, escorts) =
-            if self.formations.column_turn == 0 || self.vision.human_seats.is_empty() {
-                (self.combat.quiet.awake.turn(tick, period), 0)
-            } else {
-                self.combat
-                    .quiet
-                    .awake
-                    .unescorted_turn(tick, period, &self.formations.escorted)
-            };
+        let (mut ids, escorts) = if self.vision.human_seats.is_empty() {
+            (self.combat.quiet.awake.turn(tick, period), 0)
+        } else {
+            self.combat
+                .quiet
+                .awake
+                .unescorted_turn(tick, period, &self.formations.escorted)
+        };
         self.route_metrics.escort_turns += escorts;
         if !self.vision.human_seats.is_empty() {
             let before = ids.len();
