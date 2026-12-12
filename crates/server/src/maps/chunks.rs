@@ -1,6 +1,8 @@
 use super::request_cancellation;
 use crate::{AppState, GameplayService, map_store, terrain_cache};
-use aoe_map::{CompactChunk, LandscapeChunk, MapPackage};
+use aoe_map::{
+    CompactChunk, EnvironmentPageProvider, LandscapeChunk, MapChunkGenerator, MapPackage,
+};
 use aoe_sdk::TerrainObservation;
 use axum::http::StatusCode;
 use std::{
@@ -21,6 +23,19 @@ struct ChunkSource {
     packages: Arc<RwLock<BTreeMap<String, MapPackage>>>,
     providers: Arc<RwLock<crate::page_residency::Registry>>,
     directory: Option<PathBuf>,
+}
+
+/// Each background or HTTP chunk job repeatedly samples the same source
+/// pages. Keep the bounded worker memo only for this job, so hot samples
+/// need no shared residency lock and later jobs still verify reloaded pages.
+pub(super) fn landscape_worker(
+    package: &MapPackage,
+    provider: Arc<dyn EnvironmentPageProvider>,
+) -> Result<MapChunkGenerator, StatusCode> {
+    let source = package
+        .generator_with_page_provider(provider)
+        .map_err(|_| StatusCode::NOT_FOUND)?;
+    Ok(source.navigation_preparation_worker())
 }
 
 impl ChunkSource {
@@ -82,9 +97,7 @@ impl ChunkSource {
             .map_err(|_| StatusCode::NOT_FOUND)?;
         let work = move || {
             let generator = if let Some(provider) = provider {
-                package
-                    .generator_with_page_provider(provider)
-                    .map_err(|_| StatusCode::NOT_FOUND)?
+                landscape_worker(&package, provider)?
             } else {
                 package.generator()
             };
