@@ -208,8 +208,15 @@ samples and environment in versioned JSON plus a Markdown summary. No
 dedicated hardware or reviewed timing baseline is available yet, so hardware
 qualification remains **not established**.
 
-The browser bundle uses the `wasm-release` Cargo profile: size-oriented
-optimization, full link-time optimization, and one code generation unit.
+The browser bundle uses the `wasm-release` Cargo profile with full link-time
+optimization and one code generation unit. Its default is size optimization
+(`"z"`). For frame preparation in `aoe-rendering` and native sprite inflation
+in `miniz_oxide`, use level 2. On the 309,873-unit Asia save in Chromium at
+1920×1080 with a GTX 1660 Ti, the median draw time at 0.25 zoom on frames
+with no texture uploads fell from 24.5 to 17.9 ms. In that comparison
+the gameplay size check went from 512,887 to 532,283 gzip bytes. This
+shared-machine measurement does not qualify hardware performance.
+
 `make build-wasm` produces this profile before binding the browser module;
 native server and benchmark builds retain their existing profiles. Browser
 E2E checks exercise the resulting shipped bundle. The gameplay bundle is

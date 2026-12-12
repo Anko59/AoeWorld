@@ -40,6 +40,14 @@ opt-level = "z"
 lto = "fat"
 codegen-units = 1
 
+# Spend speed optimizations on per-frame geometry and sprite decompression.
+# Keep the rest of the web bundle optimized for size.
+[profile.wasm-release.package.aoe-rendering]
+opt-level = 2
+
+[profile.wasm-release.package.miniz_oxide]
+opt-level = 2
+
 [profile.dev]
 incremental = false
 # The harness builds the workspace in this profile in CI (ci-select, ci-check)
