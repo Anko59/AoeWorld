@@ -218,7 +218,10 @@ impl GameWorld {
                 || build.is_some();
             // An unwatched gatherer on its trips banks loads without moving
             // or carrying (`gathering/remote.rs`): that is progress.
-            let on_trip = gather.is_some_and(|task| task.remote.is_some());
+            // A worker on a timed commute (`order/commute.rs`) stands where
+            // it set out until its appointment: that is not a stall either.
+            let on_trip = gather.is_some_and(|task| task.remote.is_some())
+                || self.economy.commuting.contains_key(&worker);
             if !busy || on_trip {
                 // Starting a job after long idle deserves a full interval.
                 (entry.since, entry.stalled) = (now, false);
