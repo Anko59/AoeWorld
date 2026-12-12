@@ -1,5 +1,5 @@
 //! `make duel DUEL_ISSUE=N` (docs/planning.md#duel): the duel's task text is composed from the
-//! Task and the reviewed plan of its Story, and `make ship` asks for the duel's commits.
+//! Task and the reviewed plan of its Story. It is optional: `make ship` reads its notes only.
 use super::{
     plan::{
         body, check, conform, hold,
@@ -12,8 +12,6 @@ use serde_json::Value;
 use std::path::Path;
 
 pub(crate) type Result<T> = std::result::Result<T, String>;
-
-const PHASES: [&str; 2] = ["tests", "implementation"];
 
 /// The command that duels issue `number`, with the calling runtime when it is known.
 pub(crate) fn hint(number: u64) -> String {
@@ -168,64 +166,6 @@ pub(crate) fn prepare(root: &Path) -> Result<String> {
     Ok(path)
 }
 
-/// What `make ship` says of the duel for a change of game code: the notes for the pull
-/// request's For AI section, or the refusal. `phases` are the `Harness-Phase` trailers of the
-/// branch's commits. There is no waiver.
-pub(crate) fn judge(issue: u64, phases: &[String]) -> Result<Vec<String>> {
-    let has = |p: &str| phases.iter().any(|x| x == p);
-    let missing: Vec<&str> = PHASES.iter().copied().filter(|p| !has(p)).collect();
-    if !missing.is_empty() {
-        return Err(format!(
-            "ship: the change edits game code for #{issue}, and the branch has no commit with `Harness-Phase: {}`. Run `{}` on a clean branch (the tester and the implementer commit them), read the diff, then ship again. Only a Bug ships game code without the duel.",
-            missing.join("` and `Harness-Phase: "),
-            hint(issue)
-        ));
-    }
-    Ok(if has("test-trim") {
-        vec!["Duel: the tests were trimmed (`Harness-Phase: test-trim`).".to_owned()]
-    } else {
-        Vec::new()
-    })
-}
-
-/// Where game code may ship from: a Bug, or an issue `make duel` accepts ([`refusal`]), which
-/// then needs the duel's commits. `Ok(true)` wants the duel.
-pub(crate) fn placement(issue: Option<&Issue>, issues: &[Issue], number: u64) -> Result<bool> {
-    let Some(issue) = issue else {
-        return Err(format!(
-            "ship: the change edits game code, and #{number} is not an open issue of the roadmap tree (`make roadmap`): name a Bug or a Task"
-        ));
-    };
-    if issue.kind == "Bug" {
-        return Ok(false);
-    }
-    match refusal(issue, issues) {
-        Some(why) => Err(format!("ship: the change edits game code: {why}")),
-        None => Ok(true),
-    }
-}
-
-/// Refuses a branch with a commit written before issue `issue` was filed (`created`, GitHub's
-/// time; `authored`, the branch's author times in seconds, one per line): the issue and its plan
-/// lead the code, a Story filed after a prototype does not. Author times survive a rebase or a
-/// cherry-pick; a prototype whose code may not merge is an Experiment.
-pub(crate) fn older_than_issue(issue: u64, created: &str, authored: &str) -> Result<()> {
-    let Some(filed) = crate::perf_comment::epoch_seconds(created) else {
-        return Ok(());
-    };
-    let oldest = authored
-        .lines()
-        .filter_map(|l| l.trim().parse::<i64>().ok())
-        .min();
-    match oldest {
-        Some(at) if at < filed => Err(format!(
-            "ship: the branch has a commit written {} minutes before #{issue} was filed: the issue and its plan come first. Code written before its issue was a prototype: record it as an Experiment (`make experiment`, `make report`), then duel the Task on a fresh branch off dev.",
-            (filed - at) / 60
-        )),
-        _ => Ok(()),
-    }
-}
-
 /// The values of the trailer `key` on the commits in `merge_base..head`.
 pub(crate) fn trailers(
     root: &Path,
@@ -250,61 +190,18 @@ pub(crate) fn notes_text(notes: &[String]) -> String {
     notes.iter().map(|n| format!("\n- {n}")).collect()
 }
 
-/// The author times of this branch's own commits: those above `merge_base` that no other Task
-/// branch on origin (`task/*`, a duel's) holds. A branch stacked on an open parent without
-/// `SHIP_BASE` carries the parent's commits, written before its own issue; they are judged with
-/// the parent. A prototype or Experiment branch is not a Task branch, so code built on it counts. When every commit is
-/// on another branch (a parent whose child is pushed), all of them count.
-pub(crate) fn own_author_times(root: &Path, merge_base: &str) -> Result<String> {
-    let range = format!("{merge_base}..HEAD");
-    let all = crate::ship::git::git(root, &["log", "--format=%at", &range])?;
-    let branch = crate::ship::git::branch(root).unwrap_or_default();
-    let exclude = format!("--exclude=origin/{branch}");
-    let own = crate::ship::git::git(
-        root,
-        &[
-            "log",
-            "--format=%at",
-            &range,
-            "--not",
-            &exclude,
-            "--remotes=origin/task/*",
-        ],
-    )?;
-    Ok(if own.trim().is_empty() { all } else { own })
-}
-
-/// [`ship_check`] for the issue the shipping agent closes, if any.
+/// The duel's notes for the pull request's For AI section, read from the branch's trailers. The
+/// duel is optional (docs/planning.md#duel): a branch without its commits ships the same way.
 pub(crate) fn ship_notes(root: &Path, options: &crate::ship::Options) -> Result<Vec<String>> {
-    match options.contributor.as_ref().and_then(|c| c.issue) {
-        Some(issue) => ship_check(root, issue, &options.base),
-        None => Ok(Vec::new()),
+    let (_, merge_base) = crate::ship::git::base(root, &options.base, false)?;
+    let mut notes = Vec::new();
+    if trailers(root, &merge_base, "HEAD", "Harness-Phase")?
+        .iter()
+        .any(|p| p == "test-trim")
+    {
+        notes.push("Duel: the tests were trimmed (`Harness-Phase: test-trim`).".to_owned());
     }
-}
-
-/// The `make ship` check: nothing to do unless the change edits game code
-/// ([`crate::lanes::product_path`], whatever its lane); then the issue must be a Bug, or one
-/// `make duel` accepts with the duel's commits on the branch. An unreadable tree refuses: the
-/// rule has no waiver, so it does not fail open.
-pub(crate) fn ship_check(root: &Path, issue: u64, base: &str) -> Result<Vec<String>> {
-    let (_, merge_base) = crate::ship::git::base(root, base, false)?;
-    let (merge_base, head) = (merge_base.as_str(), "HEAD");
-    let Some(path) = crate::lanes::product_path(root, merge_base, head)? else {
-        return Ok(Vec::new());
-    };
-    let issues = tree::load(root, false).map_err(|error| {
-        format!("ship: the change edits {path}, game code, and the issue tree could not be read ({error}); ship again when GitHub answers")
-    })?;
-    let found = issues.iter().find(|i| i.number == issue);
-    if !placement(found, &issues, issue)? {
-        return Ok(Vec::new());
-    }
-    let authored = own_author_times(root, merge_base)?;
-    let created = found.map_or("", |i| i.created.as_str());
-    older_than_issue(issue, created, &authored)?;
-    let phases = trailers(root, merge_base, head, "Harness-Phase")?;
-    let mut notes = judge(issue, &phases)?;
-    for fold in trailers(root, merge_base, head, "Duel-Fold")? {
+    for fold in trailers(root, &merge_base, "HEAD", "Duel-Fold")? {
         notes.push(format!("Test fold (assertions kept): {fold}"));
     }
     Ok(notes)

@@ -8,8 +8,8 @@ The provider-neutral task guides in `skills/` route focused work to the same
 canonical documentation and commands. Claude Code, Codex, DeepSeek Harness and pi
 are judged by the same hooks; see [agent runtimes](docs/agent-runtimes.md).
 
-Product work: Story, plan, plan review, `make duel DUEL_ISSUE=<task>` per Task, read the
-diff, ship. Tests live in test files.
+Product work: branch, focused tests, `make ship SHIP_ISSUE=<task>`. `make duel` is optional,
+for a well-scoped Task or bugfix given to a cheap model. Tests live in test files.
 
 Before committing, run `make hooks-install`, `make hooks-check`, `make fmt-check` and
 `make structure-check`. Ship is light; CI compiles and tests: run focused tests yourself when you

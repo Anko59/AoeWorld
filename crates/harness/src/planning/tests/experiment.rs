@@ -127,7 +127,7 @@ fn next_ranks_experiments_like_tasks_and_names_their_command() {
     let ranked: Vec<u64> = next::rank(&issues).iter().map(|i| i.number).collect();
     assert_eq!(ranked, [7, 8]);
     assert_eq!(next::hint(&issues[1]), "make experiment ISSUE=7");
-    assert!(next::hint(&issues[0]).starts_with("make duel DUEL_ISSUE=8"));
+    assert_eq!(next::hint(&issues[0]), "make take ISSUE=8");
     assert!(
         crate::planning::duel::refusal(&issues[1], &issues)
             .unwrap()
