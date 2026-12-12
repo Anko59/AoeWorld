@@ -145,7 +145,14 @@ fn solve(
     let mut proof = generator
         .navigation_resolution(overlay, origin, goal, cancelled)?
         .ok_or(EnvironmentPageError::Unavailable)?;
-    let mut budget = allowance.unwrap_or(u32::MAX);
+    // A marching order can start on a proved, reversible corridor while
+    // its actual destination stays in the order. The scout caller already
+    // accepts a short prefix. An ordinary march with no useful prefix must
+    // continue the same proof until the destination question is settled.
+    let mut checkpoints = [160, 480, 1_920, 2_560]
+        .into_iter()
+        .map(|chunks| chunks * grid::CELLS as u32);
+    let mut budget = allowance.unwrap_or_else(|| checkpoints.next().unwrap_or(u32::MAX));
     let mut partial = false;
     let end = loop {
         match proof.poll(generator, &mut budget, None, cancelled)? {
@@ -155,7 +162,15 @@ fn solve(
                 partial = true;
                 break proof.advance_front();
             }
-            None => budget = u32::MAX,
+            None => {
+                if let Some(tile) = proof.staging_tile(generator, cancelled)? {
+                    partial = true;
+                    break Some(tile);
+                }
+                // A river bend can initially put every useful step farther
+                // away. Keep the frontier and look again after the detour.
+                budget = checkpoints.next().unwrap_or(u32::MAX);
+            }
         }
     };
     let via = match end {

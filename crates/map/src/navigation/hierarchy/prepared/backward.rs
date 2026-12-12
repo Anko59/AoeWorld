@@ -82,6 +82,61 @@ impl Resolution {
         (chunk_of(tile) != chunk_of(self.origin) && self.best_component.is_some()).then_some(tile)
     }
 
+    /// On a long AI march, a prefix is useful only if it cannot strand
+    /// the order on a one-way drop or send it back to the same chunk.
+    /// A shared guide can start anywhere in the first component and aim
+    /// anywhere in the last one. For a fixed start, the squared distance
+    /// saved is affine in the goal. Check the worst possible start at
+    /// each goal corner to prove progress for every pair of actual tiles.
+    pub(crate) fn staging_tile(
+        &self,
+        generator: &MapChunkGenerator,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Option<TileCoord>> {
+        let Some(tile) = self.advance_front() else {
+            return Ok(None);
+        };
+        let side = CHUNK_TILES as usize;
+        let key = chunk_of(self.destination);
+        for at in [0, side - 1, grid::CELLS - side, grid::CELLS - 1] {
+            let goal = grid::tile(key, at);
+            let start = closest_in_chunk(chunk_of(self.origin), goal);
+            let after = squared_distance(tile, goal);
+            // Require at least eight tiles of progress. The extra margin
+            // also covers integer rounding in the square root.
+            if squared_distance(start, goal) <= after + 16 * (after.isqrt() + 1) + 64 {
+                return Ok(None);
+            }
+        }
+        let ground = Ground::new(generator, self.atlas.overlay(), cancelled);
+        let mut cursor = self.best_component;
+        while let Some((to, other)) = cursor {
+            if cancelled() {
+                return Err(EnvironmentPageError::Cancelled);
+            }
+            cursor = self.parents.get(&(to, other)).copied().flatten();
+            let Some((from, label)) = cursor else {
+                return Ok((to == chunk_of(self.origin)).then_some(tile));
+            };
+            // Different labels inside one chunk are directed transitions.
+            if from == to {
+                return Ok(None);
+            }
+            let here = ground.portals(from)?;
+            let there = ground.portals(to)?;
+            let returns = here.portals().any(|p| {
+                p.bidirectional
+                    && chunk_of(p.cross) == to
+                    && here.label(grid::index(p.tile)) == label
+                    && there.label(grid::index(p.cross)) == other
+            });
+            if !returns {
+                return Ok(None);
+            }
+        }
+        Ok(None)
+    }
+
     /// Every graph read by this proof, including branches that lost. An
     /// edit off the final path can still change a future choice of path.
     pub(crate) fn witnesses(&self) -> impl Iterator<Item = (Key, [u8; 32])> + '_ {
