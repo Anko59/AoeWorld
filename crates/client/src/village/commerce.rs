@@ -22,6 +22,11 @@ pub(super) fn report(
     let mut market = None;
     let mut researching: aoe_protocol::TechMask = 0;
     let mut candidate: [Option<&GameplayBuildingState>; 32] = [None; 32];
+    // For completed owned sites, training depends only on the kind (including
+    // imported kinds), a full queue and an existing or queued Steward.
+    // Research still considers each actual queue and building id below.
+    let mut seen = [[[false; 2]; 2]; 256];
+    let mut producers = Vec::new();
     for b in buildings {
         if b.player != owner || b.hp == 0 {
             continue;
@@ -31,6 +36,13 @@ pub(super) fn report(
         }
         if b.construction != ConstructionState::Complete {
             continue;
+        }
+        let full = b.production_queue.len() >= aoe_protocol::MAX_PRODUCTION_QUEUE;
+        let steward = production::has_steward(b);
+        let known = &mut seen[b.kind as usize][usize::from(full)][usize::from(steward)];
+        if !*known {
+            producers.push((b, steward));
+            *known = true;
         }
         if b.kind == BuildingKind::Market && market.is_none() {
             market = Some(b.id);
@@ -64,24 +76,21 @@ pub(super) fn report(
         }
     }
     for kind in UnitKind::ALL {
-        v.push(unit_code(buildings, player, owner, kind));
+        v.push(unit_code(&producers, player, owner, kind));
     }
     v
 }
 
 fn unit_code(
-    buildings: &[GameplayBuildingState],
+    producers: &[(&GameplayBuildingState, bool)],
     player: Option<&GameplayPlayerState>,
     owner: PlayerId,
     kind: UnitKind,
 ) -> f64 {
     use availability::Availability::{Construction, Ready, Requirement, Unavailable};
     let mut best: Option<(bool, bool, u8)> = None;
-    for b in buildings {
-        if b.player != owner || b.hp == 0 || b.construction != ConstructionState::Complete {
-            continue;
-        }
-        let code = if kind == UnitKind::Steward && production::has_steward(b) {
+    for &(b, steward) in producers {
+        let code = if kind == UnitKind::Steward && steward {
             availability::Availability::Unavailable
         } else {
             availability::training(b, player, owner, kind)

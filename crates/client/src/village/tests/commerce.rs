@@ -129,3 +129,38 @@ fn far_research_hides_age_and_prerequisite_locks_but_keeps_resource_locks() {
     player.researched |= Tech::Forging.bit();
     assert_eq!(code(&player, Tech::IronCasting), 5.0);
 }
+
+#[wasm_bindgen_test]
+fn repeated_town_centers_distinguish_steward_and_queue_capacity() {
+    use crate::building_ui::availability::Availability;
+
+    let mut player = player();
+    player.age = Age::Imperial;
+    let unit_codes = |sites: &[_]| {
+        let data = report(sites, Some(&player), PlayerId(0), u32::MAX);
+        let units = &data[data.len() - UnitKind::ALL.len()..];
+        [
+            units[UnitKind::Steward as usize],
+            units[UnitKind::Villager as usize],
+        ]
+    };
+    let mut occupied = building(1);
+    occupied.production_queue = vec![training(UnitKind::Steward)];
+    let mut full = building(2);
+    full.production_queue = vec![training(UnitKind::Villager); aoe_protocol::MAX_PRODUCTION_QUEUE];
+    let ready = Availability::Ready.number();
+    let mut sites = vec![occupied, full];
+    for id in 3..103 {
+        let mut copy = sites[id % 2].clone();
+        copy.id = aoe_core::EntityId(id as u32);
+        sites.push(copy);
+    }
+    assert_eq!(
+        unit_codes(&sites),
+        [Availability::QueueFull.number(), ready]
+    );
+    sites.push(building(103));
+    assert_eq!(unit_codes(&sites), [ready, ready]);
+    sites.reverse();
+    assert_eq!(unit_codes(&sites), [ready, ready]);
+}
