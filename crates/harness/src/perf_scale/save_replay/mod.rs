@@ -11,10 +11,10 @@ use std::{collections::BTreeMap, fs, path::PathBuf, process::Command};
 #[derive(Args, Debug)]
 pub struct Options {
     /// Elapsed world ticks between strategic turns.
-    #[arg(long, default_value_t = 24, value_parser = clap::value_parser!(u64).range(1..=120))]
+    #[arg(long, default_value_t = 36, value_parser = clap::value_parser!(u64).range(1..=120))]
     pub column_ticks: u64,
     /// Map tiles within which a new order uses local route planning.
-    #[arg(long, default_value_t = 32, value_parser = clap::value_parser!(u32).range(0..=512))]
+    #[arg(long, default_value_t = 0, value_parser = clap::value_parser!(u32).range(0..=512))]
     pub approach_tiles: u32,
     /// Reference ticks between placements of unseen AI groups after a diversion.
     #[arg(long, default_value_t = 16, value_parser = clap::value_parser!(u64).range(16..=120))]

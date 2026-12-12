@@ -1,5 +1,5 @@
 //! Group movement regressions; measurements use the ordinary movement phase.
-use super::far_orders::{center, wide_world};
+use super::far_orders::{center, riding_world, wide_world};
 use super::*;
 
 fn army(w: &mut GameWorld, count: usize) -> Vec<EntityId> {

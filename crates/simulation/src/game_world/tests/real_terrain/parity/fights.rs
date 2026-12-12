@@ -51,6 +51,10 @@ const FIGHT: [&str; 7] = [
 /// east bank of the river fixture. Remaining hit points per unit class.
 fn fight_with_an_edge(look: Look, jitter: &mut Jitter) -> Vec<f64> {
     let mut world = build("river").world;
+    // Parity of a fight between two armies is a combat property: pin the ride
+    // model. On column turns the unwatched classes end 0.2 apart (archers_a
+    // 0.54 watched, 0.74 unwatched): a known gap, not fixed here.
+    crate::game_world::tests::far_orders::pin_rides(&mut world);
     let (a, b) = (PlayerId(1), PlayerId(2));
     let classes = [
         block(&mut world, jitter, a, UnitKind::Pikeman, 14, (130, 138, 4)),

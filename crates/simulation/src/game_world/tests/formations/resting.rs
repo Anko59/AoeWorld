@@ -292,7 +292,7 @@ fn riding_groups_play_the_same_game_at_any_worker_count() {
             .build()
             .unwrap();
         pool.install(|| {
-            let mut w = wide_world();
+            let mut w = riding_world();
             w.set_human_seats(&[PlayerId(7)]);
             w.prepare_navigation(&|| false).unwrap();
             for g in 0..6_i32 {

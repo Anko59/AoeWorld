@@ -38,7 +38,7 @@ fn moving(w: &GameWorld, ids: &[EntityId]) -> usize {
 /// pieces are crossed riding, and only the final stretch steers members.
 #[test]
 fn a_group_rides_across_a_leg_joint() {
-    let mut w = wide_world();
+    let mut w = riding_world();
     let ids = unseen_army(&mut w);
     let destination = center(400, 52);
     w.issue_formation_move(

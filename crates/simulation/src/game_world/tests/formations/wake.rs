@@ -19,7 +19,7 @@ fn rides(w: &GameWorld) -> bool {
 
 /// An unwatched twenty-militia march along row 50 to x = 230, ridden once.
 fn rider(attack_move: bool) -> (GameWorld, Vec<EntityId>) {
-    let mut w = wide_world();
+    let mut w = riding_world();
     w.set_human_seats(&[PlayerId(1)]);
     let ids = (0..20)
         .map(|n| {

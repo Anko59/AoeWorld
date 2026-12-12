@@ -3,6 +3,7 @@
 //! original player's selection. It is never enough on its own, since the
 //! same selection can have acquired personal orders in the meantime.
 use super::*;
+use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct March {
@@ -15,7 +16,12 @@ struct March {
 }
 
 impl GameWorld {
-    fn returning_march(&self, id: EntityId, resume: Resume) -> Option<March> {
+    fn returning_march(
+        &self,
+        id: EntityId,
+        resume: Resume,
+        marching: &BTreeSet<u32>,
+    ) -> Option<March> {
         let marker = resume.marker;
         if !marker.attack_move
             || self.combat.patrols.contains_key(&id)
@@ -42,7 +48,14 @@ impl GameWorld {
             && !self.vision.human_seats.contains(&unit.player)
             && !self.watched_tile(at)
             && !self.watched_tile(goal);
-        if !distant && (marker.order_id == 0 || reach(at) < 16 || reach(slot) > 16) {
+        // Soldiers whose own order still marches rejoin its slots, never a
+        // second group laid out about the same marker.
+        if !distant
+            && (marker.order_id == 0
+                || marching.contains(&marker.order_id)
+                || reach(at) < 16
+                || reach(slot) > 16)
+        {
             return None;
         }
         Some(March {
@@ -64,9 +77,14 @@ impl GameWorld {
     ) {
         self.route_metrics.resuming_units += ready.len() as u64;
         let mut batches: Vec<Vec<(EntityId, Resume)>> = Vec::new();
+        let marching: BTreeSet<u32> = self
+            .formations
+            .iter()
+            .map(|(_, group)| group.marker.order_id)
+            .collect();
         let mut last = BTreeMap::new();
         for (id, resume) in ready {
-            let at = match self.returning_march(id, resume) {
+            let at = match self.returning_march(id, resume, &marching) {
                 Some(key) => {
                     let i = last.entry(key).or_insert(batches.len());
                     if *i < batches.len()

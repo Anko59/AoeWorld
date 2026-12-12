@@ -1,5 +1,5 @@
 //! The whole-population pass counters: diagnostics that count and change nothing.
-use super::super::far_orders::{center, wide_world};
+use super::super::far_orders::{center, riding_world, wide_world};
 use super::*;
 
 mod idle;
@@ -19,7 +19,7 @@ fn visits(world: &GameWorld, name: &str) -> u64 {
 /// An unwatched twenty-militia march along row 50 under a human seat (player
 /// 1), plain or attack-move.
 fn ridden_march(attack_move: bool) -> GameWorld {
-    let mut w = wide_world();
+    let mut w = riding_world();
     w.set_human_seats(&[PlayerId(1)]);
     let ids: Vec<_> = (0..20)
         .map(|n| {

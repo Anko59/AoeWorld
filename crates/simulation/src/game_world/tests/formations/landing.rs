@@ -164,7 +164,7 @@ fn a_member_beyond_a_turns_reach_lands_partway_and_the_group_rides_on() {
 
 #[test]
 fn a_rider_walled_off_from_its_slot_re_forms_with_its_group() {
-    let mut w = wide_world();
+    let mut w = riding_world();
     w.set_human_seats(&[PlayerId(1)]);
     let mut ids = (0..12)
         .map(|n| {

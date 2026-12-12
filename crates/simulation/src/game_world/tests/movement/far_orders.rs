@@ -125,6 +125,21 @@ pub(super) fn wide_world() -> GameWorld {
     world
 }
 
+/// The game marches unseen armies on column turns (`Formations::new`). The
+/// ride mechanism that sits beside the columns (group rides, their cadence and
+/// refusals, the lone-step and carrier counters) is tested with them off.
+pub(super) fn pin_rides(world: &mut GameWorld) {
+    world.set_column_turn(0);
+    world.set_local_approach(aoe_map::CHUNK_TILES as u32);
+}
+
+/// A wide world that plays the old ride mechanism (see `pin_rides`).
+pub(super) fn riding_world() -> GameWorld {
+    let mut world = wide_world();
+    pin_rides(&mut world);
+    world
+}
+
 pub(super) fn center(x: i32, y: i32) -> WorldPosition {
     WorldPosition::from_tile_center(TileCoord::new(x, y)).expect("tile center")
 }

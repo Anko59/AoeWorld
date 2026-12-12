@@ -29,6 +29,19 @@ pub(crate) struct Formations {
     pub(crate) sleeping_carriers: usize,
 }
 
+impl Formations {
+    /// The game's march settings, measured on the owner's asia14 save
+    /// (12-12): unseen AI columns take a strategic turn every 36 ticks, and
+    /// every new order beyond the start tile uses the march planner.
+    pub(crate) fn new() -> Self {
+        Self {
+            column_turn: 36,
+            approach_tiles: Some(0),
+            ..Self::default()
+        }
+    }
+}
+
 #[derive(Debug)]
 struct Inactive {
     group: Group,

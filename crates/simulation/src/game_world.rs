@@ -26,7 +26,7 @@ mod diplomacy;
 mod economy;
 mod facing;
 #[path = "game_world/formation/mod.rs"]
-mod formation;
+pub(crate) mod formation;
 mod hash;
 mod match_statistics;
 pub use match_statistics::{
@@ -283,7 +283,7 @@ impl GameWorld {
             local_refinement_left: 4,
             move_queues: BTreeMap::new(),
             waypoint_order: 0,
-            formations: Default::default(),
+            formations: crate::game_world::formation::Formations::new(),
             destinations: spacing::Destinations::default(),
             planning_budget: None,
             fast_route_budget: None,
