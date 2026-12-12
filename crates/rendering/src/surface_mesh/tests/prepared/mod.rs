@@ -20,6 +20,53 @@ fn terrain() -> Vec<crate::SceneTerrain> {
 }
 
 #[wasm_bindgen_test]
+fn prepared_terrain_batched_materials_match_individual_faces_at_each_density() {
+    let mut art = fixture::art();
+    let dds = TerrainTopology::Dds {
+        size: [1024; 2],
+        period: [10; 2],
+        level: 0,
+    };
+    let template = art.terrain[0][0];
+    art.terrain_topology[0] = Some(dds);
+    art.terrain[0] = (0..dds.dds_frames().expect("valid density levels"))
+        .map(|index| GameFrame {
+            stream: 1 + index as u32,
+            atlas: AtlasAddress {
+                page: index as u32,
+                ..template.atlas
+            },
+            ..template
+        })
+        .collect();
+    let tiles = terrain();
+    let mut faces = projected_surface_triangles(&tiles, camera());
+    assert!(faces.len() > directory::MATERIALS);
+    for (index, face) in faces.iter_mut().enumerate() {
+        face.material = [0, 2, 6, 9, 13, 16, 19, 255][index % 8];
+    }
+    for zoom in [0.16, 6.4, 0.16] {
+        let view = crate::SceneCamera { zoom, ..camera() };
+        let plan = PreparedTerrain::new(&mut art, &tiles, &faces, view);
+        if zoom < 1.0 {
+            // Level five has one active cell after 16 + 4 + 1 + 1 + 1.
+            assert_eq!(plan.required(), [24]);
+        } else {
+            assert!(plan.required().len() > 1);
+        }
+        for (mut single, batched) in faces.iter().copied().zip(plan.surfaces(&art)) {
+            apply_terrain_textures(std::slice::from_mut(&mut single), &art);
+            assert_eq!(format!("{single:?}"), format!("{batched:?}"));
+        }
+        let away = crate::SceneCamera {
+            center: [10000.0; 2],
+            ..view
+        };
+        assert!(scene_terrain_frames(&mut art, &tiles, away).is_empty());
+    }
+}
+
+#[wasm_bindgen_test]
 fn prepared_terrain_keeps_materials_and_demand_across_actor_streaming() {
     let mut art = fixture::art();
     let topology = TerrainTopology::Dds {

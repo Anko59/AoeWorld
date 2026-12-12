@@ -9,7 +9,7 @@
 //! Junctions retain every observation and evaluate cumulative weights in that
 //! same order, so omitted zero-share layers cannot change an edge colour.
 //! Displayed vertices only: no resident-world map. Built roads (18) stay hard-edged.
-use super::*;
+use super::{appearance::Palette, *};
 pub(crate) mod support;
 mod thin;
 
@@ -327,7 +327,7 @@ pub(super) fn assign(triangles: &mut [ProjectedSurfaceTriangle], terrain: &[Scen
 
 /// Selects the three sheets of a mixed face. Such a face always samples by
 /// world tile, so its packet has room for the shares and the noise is anchored.
-pub(super) fn texture(triangle: &mut ProjectedSurfaceTriangle, art: &GameArt) -> bool {
+pub(super) fn texture(triangle: &mut ProjectedSurfaceTriangle, sheets: &Palette<'_>) -> bool {
     if triangle.mix == [0; 6] && triangle.appearance & support::FULL == 0 {
         return false;
     }
@@ -348,13 +348,11 @@ pub(super) fn texture(triangle: &mut ProjectedSurfaceTriangle, art: &GameArt) ->
         over
     } else if full || bed || triangle.mix[3..] == [0; 3] {
         triangle.mix[3..].fill(0);
-        if art.terrain[6].is_empty() { 2 } else { 6 }
+        sheets.bed()
     } else {
         middle
     };
-    let frame = |material| {
-        appearance::terrain_texture_frame(art, material, triangle.texture_tile).map(|f| f.atlas)
-    };
+    let frame = |material| sheets.address(material, triangle.texture_tile);
     let third = if shore { base } else { over };
     let (Some(a), Some(b), Some(c)) = (frame(base), frame(second), frame(third)) else {
         triangle.mix = [0; 6];
