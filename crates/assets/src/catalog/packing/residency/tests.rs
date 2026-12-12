@@ -1,6 +1,28 @@
 use super::*;
 
 #[test]
+fn growth_for_repeated_visible_cells_preserves_placements_and_respects_the_cap() {
+    let mut cache = FrameCache::new(8, 1, 14).expect("three available pairs");
+    let first = cache
+        .reserve(1, [2044; 2], true, true)
+        .expect("first cell")
+        .placement;
+    for layers in [12, 14] {
+        assert!(cache.grow());
+        assert_eq!(cache.layer_count(), layers);
+        let next = cache
+            .reserve(u64::from(layers), [2044; 2], true, false)
+            .expect("extra pair");
+        assert!(next.evicted.is_empty());
+        assert_eq!(next.placement.expect("fresh pair").page, layers - 2);
+        assert_eq!(cache.lookup(1), first);
+    }
+    assert!(!cache.grow());
+    assert_eq!(cache.layer_count(), 14);
+    assert_eq!(cache.len(), 3);
+}
+
+#[test]
 fn native_frame_cache_preserves_pixels_and_aligns_colour_mask_pages() {
     let mut cache = FrameCache::new(8, 1, 10).unwrap();
     let placement = cache

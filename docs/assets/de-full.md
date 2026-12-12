@@ -39,6 +39,16 @@ can overlap the new allocation (below 1 GiB of atlas payload, or 896 MiB with
 the current eight startup layers). Driver allocations, framebuffers and upload scratch are additional.
 The renderer's independent absolute cap remains 64 layers / 1 GiB.
 
+On WebGPU a loop of recently evicted animation cells can trigger the first
+expansion even when the allocator still has eviction candidates. In a
+two-second window, at least 32 visible reloads must total at least 4 MiB of
+aligned colour and mask writes. A reload counts only within 12 seconds of
+eviction. A 4,096-slot table keeps the most recent ID and time per slot.
+Collisions forget an eviction. This step takes the standard 16-layer atlas
+from 256 to 384 MiB and discards the table. Further growth still requires
+exhausting unpinned space. WebGL2 and Canvas keep their existing growth rule
+because they retain a CPU copy.
+
 Missing animation phases use a resident cell from the same pose, facing and
 DAT part, retaining that cell's geometry. If any visible layer has neither its
 current cell nor a valid substitute, presentation keeps the previous complete

@@ -16,6 +16,7 @@ pub(super) mod far;
 mod pixels;
 mod prepare;
 mod retry;
+mod reuse;
 mod runtime;
 pub(super) use prepare::prepare;
 use retry::Retry;
@@ -55,6 +56,7 @@ pub(crate) struct NativeFrames {
     sources: demand::Sources,
     detailed: bool,
     cache: FrameCache,
+    reuse: reuse::Reuse,
     encoded: Vec<Option<Encoded>>,
     inflight: Vec<u16>,
     retries: Vec<Retry>,
@@ -153,6 +155,7 @@ impl NativeFrames {
             sources: demand::Sources::default(),
             detailed: false,
             cache,
+            reuse: Default::default(),
             encoded,
             inflight: Vec::with_capacity(MAX_REQUESTS),
             retries,
@@ -198,6 +201,7 @@ impl NativeFrames {
         let metadata = size_of::<Self>()
             + self.directory.capacity()
             + self.cache.metadata_bytes()
+            + self.reuse.metadata_bytes()
             + self.sources.metadata_bytes()
             + self.cells.capacity() * size_of::<Cell>()
             + self.chunks.capacity() * size_of::<FrameChunk>()
