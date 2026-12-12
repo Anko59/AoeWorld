@@ -195,6 +195,7 @@ fn build_session(
     viewers: &BTreeMap<PlayerId, ViewerState>,
     view: &View,
     nearby: &Nearby,
+    waypoints: bool,
     (scratch, near): &mut (Scratch, Vec<u32>),
 ) -> Option<SessionBuild> {
     let Subscription {
@@ -230,14 +231,18 @@ fn build_session(
     let slots = frame.current(world, &lens, scratch);
     // The frame already holds each unit's owner and health this tick, so
     // only the viewer's living units are looked up in the world.
-    let move_queues = destinations(
-        world,
-        slots
-            .iter()
-            .map(|slot| frame.state(*slot))
-            .filter(|state| state.player == view.viewer && state.hp > 0)
-            .map(|state| state.id),
-    );
+    let move_queues = if waypoints {
+        destinations(
+            world,
+            slots
+                .iter()
+                .map(|slot| frame.state(*slot))
+                .filter(|state| state.player == view.viewer && state.hp > 0)
+                .map(|state| state.id),
+        )
+    } else {
+        Vec::new()
+    };
     Some(SessionBuild {
         session_id: view.session_id,
         revision,
@@ -321,7 +326,8 @@ pub(super) fn build(
     changes: &BTreeMap<PlayerId, BTreeSet<EntityId>>,
     (previous, generation): (Option<Arc<UnitFrame>>, u64),
 ) -> Option<Built> {
-    build_passes(world, slots, views, changes, (previous, generation), false)
+    let last = (previous, generation);
+    build_passes(world, slots, views, changes, last, &BTreeMap::new(), false)
 }
 
 /// `build`, with the sessions pass optionally run as three sequential passes
@@ -333,6 +339,7 @@ pub(super) fn build_passes(
     views: &[View],
     changes: &BTreeMap<PlayerId, BTreeSet<EntityId>>,
     (previous, generation): (Option<Arc<UnitFrame>>, u64),
+    seats: &BTreeMap<u64, observation::Seat>,
     split: bool,
 ) -> Option<Built> {
     let started = std::time::Instant::now();
@@ -377,7 +384,10 @@ pub(super) fn build_passes(
     let scores = (diplomacy_due && views.iter().any(|view| !view.ai))
         .then(|| super::diplomacy::scores::Scores::new(world, slots));
     let one = |scratch: &mut (Scratch, Vec<u32>), view: &View| {
-        let mut built = build_session(world, &frame, &viewers, view, &nearby, scratch)?;
+        // Recurring Rust decisions do not read waypoint markers. First looks
+        // and connected clients still get their complete private queues.
+        let waypoints = !seats.contains_key(&view.session_id);
+        let mut built = build_session(world, &frame, &viewers, view, &nearby, waypoints, scratch)?;
         if diplomacy_due {
             built.diplomacy = Some(super::diplomacy::view(
                 world,
