@@ -1,6 +1,38 @@
 use super::*;
 use aoe_rendering::{GameArt, SceneCamera, resource_sprite_bounds, scene_resource_frame};
 
+/// Resource tiles arrive in the same order on most frames. A new landscape
+/// owns a fresh table. Fog or depletion can move a different tile into a slot.
+#[derive(Default)]
+pub(super) struct ResourceHeights(Vec<(aoe_core::TileCoord, Option<f64>)>);
+
+impl ResourceHeights {
+    pub(super) fn resident_bytes(&self) -> usize {
+        self.0.capacity() * size_of::<(aoe_core::TileCoord, Option<f64>)>()
+    }
+
+    pub(super) fn contact(
+        &mut self,
+        slot: usize,
+        tile: aoe_core::TileCoord,
+        scene: &scene::PreparedScene,
+    ) -> Option<f64> {
+        if let Some(&(cached, height)) = self.0.get(slot)
+            && cached == tile
+        {
+            return height;
+        }
+        let height = scene.height([f64::from(tile.x) + 0.5, f64::from(tile.y) + 0.5]);
+        if let Some(entry) = self.0.get_mut(slot) {
+            *entry = (tile, height);
+        } else if slot == self.0.len() && slot < 16_384 {
+            // At most 384 KiB per scene. Overflow still draws every tree.
+            self.0.push((tile, height));
+        }
+        height
+    }
+}
+
 pub(in super::super) fn scene_resources(client: &Client) -> Vec<SceneResource> {
     scene_resources_for(client, &scene::prepare(client))
 }
@@ -11,6 +43,8 @@ pub(in super::super) fn scene_resources_for(
 ) -> Vec<SceneResource> {
     let visible = resident_visible_tiles(client);
     let now = super::super::now();
+    let mut heights = scene.resource_heights.borrow_mut();
+    let hovered = client.village.hovered_resource.get();
     let starting: Vec<_> = client.resources.rendered_starting_nodes(now).collect();
     let resources = client
         .terrain_chunks
@@ -23,17 +57,19 @@ pub(in super::super) fn scene_resources_for(
                 .map(|node| (node, node.starting_visual_family() as u8)),
         )
         .filter(|(resource, _)| {
-            scene_kind(resource, &client.resources, now).is_some()
+            visible.contains(resource.tile)
                 && client.fog.state([resource.tile.x, resource.tile.y]) > 0
-                && resource.tile.x >= visible.min.x
-                && resource.tile.x < visible.max.x
-                && resource.tile.y >= visible.min.y
-                && resource.tile.y < visible.max.y
         })
-        .map(|(resource, visual_family)| SceneResource {
-            highlight: if client.resources.visible(resource.id)
-                && client.village.hovered_resource.get() == Some(resource.id)
-            {
+        .filter_map(|(resource, family)| {
+            Some((
+                resource,
+                family,
+                scene_kind(resource, &client.resources, now)?,
+            ))
+        })
+        .enumerate()
+        .map(|(slot, (resource, visual_family, kind))| SceneResource {
+            highlight: if hovered == Some(resource.id) && client.resources.visible(resource.id) {
                 client.hover_mode
             } else {
                 0
@@ -43,14 +79,11 @@ pub(in super::super) fn scene_resources_for(
                 f64::from(resource.tile.x) + 0.5,
                 f64::from(resource.tile.y) + 0.5,
             ],
-            kind: scene_kind(resource, &client.resources, now).unwrap_or(resource.kind as u8),
+            kind,
             visual_variant: resource.visual_variant,
             visual_family,
-            elevation_meters: scene
-                .height([
-                    f64::from(resource.tile.x) + 0.5,
-                    f64::from(resource.tile.y) + 0.5,
-                ])
+            elevation_meters: heights
+                .contact(slot, resource.tile, scene)
                 .unwrap_or_else(|| elevation_at_tile(client, resource.tile.x, resource.tile.y)),
         });
     let camera = SceneCamera {
@@ -61,8 +94,10 @@ pub(in super::super) fn scene_resources_for(
     };
     select_visible_resources(
         resources
-            .chain(decorations::scenery(scene))
-            .filter(|r| client.fog.state(r.position.map(|v| v.floor() as i32)) > 0)
+            .chain(
+                decorations::scenery(scene)
+                    .filter(|r| client.fog.state(r.position.map(|v| v.floor() as i32)) > 0),
+            )
             // An owner's order is visible even when its destination is unexplored.
             .chain(super::super::village::rally::marker(client)),
         &client.art,

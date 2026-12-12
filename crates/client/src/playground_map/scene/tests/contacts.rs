@@ -2,6 +2,44 @@ use super::*;
 use wasm_bindgen_test::wasm_bindgen_test;
 
 #[wasm_bindgen_test]
+fn resource_contacts_follow_tile_changes_and_the_current_scene() {
+    let camera = Camera {
+        center: [32.0, 32.0],
+        zoom: 1.0,
+        viewport: [1280.0, 720.0],
+        focus_elevation_meters: 0.0,
+    };
+    let tile = aoe_core::TileCoord::new(32, 32);
+    let outside = aoe_core::TileCoord::new(0, 0);
+    for level in [0.0, 8.0] {
+        let scene = PreparedScene::new(
+            camera,
+            vec![SceneTerrain {
+                position: [32.5, 32.5],
+                material: 0,
+                appearance: None,
+                elevation_meters: level,
+                surface: SceneTerrainSurface::flat(level),
+            }],
+        );
+        let expected = scene.height([32.5, 32.5]);
+        assert!(expected.is_some());
+        let before = scene.resident_bytes();
+        {
+            let mut heights = scene.resource_heights.borrow_mut();
+            assert_eq!(heights.contact(0, tile, &scene), expected);
+            assert_eq!(heights.contact(0, tile, &scene), expected);
+            assert_eq!(heights.contact(0, outside, &scene), None);
+            assert_eq!(heights.contact(0, tile, &scene), expected);
+            let bytes = heights.resident_bytes();
+            assert_eq!(heights.contact(16_384, tile, &scene), expected);
+            assert_eq!(heights.resident_bytes(), bytes);
+        }
+        assert!(scene.resident_bytes() > before);
+    }
+}
+
+#[wasm_bindgen_test]
 fn unique_contact_keys_preserve_reference_bucket_triangle_order() {
     let terrain = (0..64)
         .flat_map(|y| {
