@@ -200,6 +200,67 @@ fn the_state_census_counts_contact_watch_and_movers() {
     assert_eq!((census.commuters, census.commuters_unwatched), (0, 0));
 }
 
+#[test]
+fn a_fogged_subscription_cannot_mask_another_view_or_a_fog_toggle() {
+    let config = WorldConfig::new(256, 256, Seed(7)).expect("map");
+    let mut world = GameWorld::new(config).expect("world");
+    let at = |tile| aoe_core::WorldPosition::from_tile_center(tile).expect("position");
+    let tile = TileCoord::new(200, 200);
+    world
+        .spawn_militia(PlayerId(0), at(TileCoord::new(8, 8)))
+        .expect("far scout");
+    world.spawn_militia(PlayerId(1), at(tile)).expect("owner");
+    let view = crate::HumanView {
+        player: PlayerId(0),
+        region: TileRect::from_xywh(192, 192, 16, 16),
+        unit_zoom: true,
+    };
+    let owner = crate::HumanView {
+        player: PlayerId(1),
+        ..view
+    };
+    world.set_human_views(&[view, owner]);
+    assert_eq!(world.human_views(), &[view, owner]);
+    assert_eq!(world.vision.watched_views, [owner]);
+    assert!(world.watched_tile(tile));
+    world.set_human_views(&[view]);
+    world.tick.0 += world.config.ticks(40);
+    assert!(!world.watched_tile(tile));
+    world.set_fog_disabled(true);
+    world.set_human_views(&[view]);
+    assert!(world.watched_tile(tile));
+    world.set_human_views(&[]);
+    assert!(world.human_views().is_empty());
+}
+
+#[test]
+fn sight_in_the_margin_watches_the_whole_view_and_preserves_zoom_grace() {
+    let config = WorldConfig::new(256, 256, Seed(5)).expect("map");
+    let mut world = GameWorld::new(config).expect("world");
+    let view = crate::HumanView {
+        player: PlayerId(0),
+        region: TileRect::from_xywh(96, 96, 16, 16),
+        unit_zoom: true,
+    };
+    let observer = world.allocate_entity_id().expect("scout");
+    let far_corner = TileCoord::new(111, 111);
+    // The margin ends at 128, exclusive. One page beyond cannot wake it.
+    world.update_observer(observer, Some((view.player, TileCoord::new(128, 128), 0)));
+    world.set_human_views(&[view]);
+    assert!(!world.watched_tile(far_corner));
+    world.update_observer(observer, Some((view.player, TileCoord::new(80, 80), 0)));
+    world.set_human_views(&[view]);
+    assert!(world.watched_tile(far_corner));
+    world.set_human_views(&[crate::HumanView {
+        unit_zoom: false,
+        ..view
+    }]);
+    world.tick.0 = world.config.ticks(40);
+    assert!(world.watched_tile(far_corner));
+    world.tick.0 = world.config.ticks(200);
+    assert!(!world.watched_tile(far_corner));
+}
+
 /// A panning client leaves one grace region behind, not one per subscription.
 #[test]
 fn a_panning_view_keeps_one_grace_region_and_it_expires() {

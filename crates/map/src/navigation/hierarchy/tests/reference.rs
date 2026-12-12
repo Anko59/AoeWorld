@@ -362,3 +362,75 @@ fn short_bend_across_a_chunk_seam_pays_for_the_local_detour() {
     };
     assert_eq!(route(&terrain).cost, route(&generator).cost);
 }
+
+#[test]
+fn a_long_march_can_stage_without_certifying_the_waypoint_as_its_goal() {
+    use crate::navigation::long_routes_tests::flat_terrain_with_water_wall;
+    use crate::{RoutePlanner, RoutePlannerPoll};
+    use aoe_core::TileRect;
+    let generator = flat_terrain_with_water_wall(1024, -1, 0);
+    let answers = crate::PortalAnswers::default();
+    let terrain = Army(&generator, &answers);
+    let mut overlay = ResourceOverlay::default();
+    // Interrupt the initial ray, then force a detour around a long wall.
+    overlay
+        .add_footprint(TileRect::from_xywh(18, 60, 1, 1))
+        .expect("rock");
+    overlay
+        .add_footprint(TileRect::from_xywh(512, 0, 1, 997))
+        .expect("wall");
+    let start = TileCoord::new(4, 60);
+    let goal = TileCoord::new(920, 60);
+    let walk = |overlay: &ResourceOverlay, budget: u32| {
+        let mut planner = RoutePlanner::new(start, goal, crate::MAX_ROUTE_PLANNER_WORK);
+        let mut at = start;
+        let mut staged = false;
+        let mut crossed = false;
+        for _ in 0..8000 {
+            let before = planner.work();
+            let result = planner.poll(&terrain, overlay, budget, &|| false);
+            assert!(planner.work() - before <= budget);
+            if planner.scout_limited() {
+                assert_eq!(planner.certified_destination(), None);
+                staged = true;
+            }
+            match result {
+                RoutePlannerPoll::Path(path) => {
+                    assert_eq!(path.tiles.first(), Some(&at));
+                    for &tile in path.tiles.iter().skip(1) {
+                        let offset = (tile.x - at.x, tile.y - at.y);
+                        assert!(
+                            crate::route_neighbor_clear(&terrain, overlay, at, offset, &|| false)
+                                .expect("step")
+                        );
+                        if tile.x == 512 {
+                            assert!(tile.y >= 997);
+                            crossed = true;
+                        }
+                        at = tile;
+                    }
+                }
+                RoutePlannerPoll::Pending => {}
+                RoutePlannerPoll::Complete | RoutePlannerPoll::Unreachable => {
+                    assert!(staged);
+                    return (at, crossed, result);
+                }
+                other => panic!("unexpected march outcome {other:?}"),
+            }
+        }
+        panic!("no terminal answer");
+    };
+    assert_eq!(walk(&overlay, 64), (goal, true, RoutePlannerPoll::Complete));
+    assert_eq!(walk(&overlay, 1), (goal, true, RoutePlannerPoll::Complete));
+    overlay
+        .add_footprint(TileRect::from_xywh(512, 997, 1, 27))
+        .expect("close");
+    assert_eq!(
+        walk(&overlay, 64),
+        (
+            TileCoord::new(511, 60),
+            false,
+            RoutePlannerPoll::Unreachable
+        )
+    );
+}

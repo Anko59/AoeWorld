@@ -319,9 +319,10 @@ impl RoutePlanner {
                 let Some(&end) = corridor.last() else {
                     return Err(Terminal::InvalidDestination);
                 };
-                // A scout only saw a prefix. It learned nothing about
-                // disconnection, even if the march ends before the goal.
-                self.resolved_destination = (!self.scout && end != self.destination).then_some(end);
+                // Keep the true destination after a provisional leg. Only
+                // a completed proof can certify a different final tile.
+                self.resolved_destination =
+                    (!limited && !self.scout && end != self.destination).then_some(end);
                 self.resolved_disconnection = self
                     .resolved_destination
                     .map(|_| Box::new((from, overlay.navigation_stamp())));
