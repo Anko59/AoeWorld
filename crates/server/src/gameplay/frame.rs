@@ -4,7 +4,7 @@ use aoe_core::{EntityId, PlayerId, Tick, TileRect};
 use aoe_protocol::{GameplayUnitState, MAX_SUBSCRIBED_UNITS};
 use aoe_simulation::GameWorld;
 use rayon::prelude::*;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 const ABSENT: u32 = u32::MAX;
 const PART: usize = 1 << 12;
@@ -84,13 +84,35 @@ impl Marks {
     }
 }
 
+/// Entity ids are allocated sequentially and already bound the simulation's
+/// UnitIndex. Frame slots remain stable when storage ranks change.
+struct Slots(Vec<u32>);
+
+impl Slots {
+    fn get(&self, id: &EntityId) -> Option<&u32> {
+        self.0.get(id.0 as usize).filter(|&&slot| slot != ABSENT)
+    }
+
+    fn insert(&mut self, id: EntityId, slot: u32) {
+        let at = id.0 as usize;
+        if at >= self.0.len() {
+            self.0.resize(at + 1, ABSENT);
+        }
+        self.0[at] = slot;
+    }
+
+    fn remove(&mut self, id: &EntityId) {
+        self.0[id.0 as usize] = ABSENT;
+    }
+}
+
 pub(super) struct UnitFrame {
     parts: Vec<Vec<GameplayUnitState>>,
     owner: Vec<u16>,
     /// Whether the slot's unit is in its owner's lists.
     listed: Vec<bool>,
     rank: Vec<usize>,
-    index: HashMap<EntityId, u32>,
+    index: Slots,
     own: BTreeMap<PlayerId, Owned>,
     free: Vec<u32>,
     tick: Tick,
@@ -180,7 +202,7 @@ impl UnitFrame {
             .collect::<Vec<_>>();
         // Remove old list entries first: swap-removal may assign their ranks
         // to another changed id in this same batch.
-        for (id, kept) in changes.iter().zip(&kept) {
+        for ((id, kept), state) in changes.iter().zip(&kept).zip(&converted) {
             if let Some(&slot) = frame.index.get(id) {
                 if !kept {
                     let owner = PlayerId(frame.owner[slot as usize]);
@@ -189,7 +211,7 @@ impl UnitFrame {
                     }
                     frame.listed[slot as usize] = false;
                 }
-                if world.unit(*id).is_none() {
+                if state.is_none() {
                     frame.index.remove(id);
                     frame.free.push(slot);
                 }
@@ -249,7 +271,7 @@ impl UnitFrame {
             owner: Vec::with_capacity(count),
             listed: vec![false; count],
             rank: (0..count).collect(),
-            index: HashMap::with_capacity(count),
+            index: Slots(vec![ABSENT; count]),
             own: BTreeMap::new(),
             free: Vec::new(),
             tick: world.tick(),

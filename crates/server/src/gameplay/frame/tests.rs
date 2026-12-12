@@ -60,7 +60,7 @@ impl UnitFrame {
         let mut count = 0;
         for unit in world.units() {
             count += 1;
-            let slot = self.index[&unit.id];
+            let slot = *self.index.get(&unit.id).expect("live frame slot");
             assert_eq!(
                 *self.state(slot),
                 super::super::economy::unit_state(world, &unit),
@@ -80,7 +80,8 @@ impl UnitFrame {
                 }
             }
         }
-        assert_eq!(count, self.index.len());
+        let occupied = self.index.0.iter().filter(|&&slot| slot != ABSENT).count();
+        assert_eq!(count, occupied);
         for (player, own) in &self.own {
             let mut expected = owners.remove(player).unwrap_or_default();
             expected.sort_unstable();
@@ -185,9 +186,24 @@ fn missing_tick_rebuilds_once_instead_of_losing_earlier_changes() {
     let frame = UnitFrame::build(&world, 1, 2, Some(frame)).unwrap();
     frame.assert_matches_world(&world);
     assert_eq!(frame.visited(), world.unit_count());
-    assert!(!frame.unchanged_since(Some(1), frame.index[&first]));
+    let slot = *frame.index.get(&first).expect("rebuilt slot");
+    assert!(!frame.unchanged_since(Some(1), slot));
     world.advance();
     let frame = UnitFrame::build(&world, 1, 3, Some(frame)).unwrap();
     frame.assert_matches_world(&world);
     assert_eq!(frame.visited(), 0);
+}
+
+#[test]
+fn a_recycled_frame_slot_is_reachable_only_through_its_new_id() {
+    let mut index = Slots(vec![ABSENT; 2]);
+    let first = EntityId(1);
+    let next = EntityId(70_000);
+    assert_eq!(index.get(&next), None);
+    index.insert(first, 0);
+    index.remove(&first);
+    index.insert(next, 0);
+    assert_eq!(index.get(&first), None);
+    assert_eq!(index.get(&EntityId(69_999)), None);
+    assert_eq!(index.get(&next), Some(&0));
 }

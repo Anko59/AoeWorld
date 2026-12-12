@@ -183,18 +183,21 @@ fn run_managers(ctx: &mut Context<'_>) {
 /// rising to full health, or a wound given by someone else far from our army,
 /// is not one.
 pub fn note_damage(ctx: &mut Context<'_>) {
-    let mut seen: Vec<(u32, u16, Tile)> =
-        ctx.enemies.iter().map(|e| (e.id, e.hp, e.tile())).collect();
-    for building in ctx.enemy_buildings().to_vec() {
-        let entry = (building.id, building.hp, building.center());
-        match seen.iter_mut().find(|(id, ..)| *id == building.id) {
-            Some(known) => *known = entry,
-            None => seen.push(entry),
-        }
-    }
+    // A building supersedes a unit with the same id. Index once, even
+    // when the realm remembers thousands of enemy buildings.
+    let seen: std::collections::BTreeMap<_, _> = ctx
+        .enemies
+        .iter()
+        .map(|unit| (unit.id, (unit.hp, unit.tile())))
+        .chain(
+            ctx.enemy_buildings()
+                .iter()
+                .map(|building| (building.id, (building.hp, building.center()))),
+        )
+        .collect();
     let reach = f64::from(ctx.config.hit_reach);
     let board = &mut *ctx.board;
-    for &(id, hp, place) in &seen {
+    for (&id, &(hp, place)) in &seen {
         let before = board.enemy_hp.insert(id, hp);
         if before.is_none_or(|before| hp >= before) {
             continue;
@@ -208,9 +211,7 @@ pub fn note_damage(ctx: &mut Context<'_>) {
         }
     }
     if board.enemy_hp.len() > 4096 {
-        board
-            .enemy_hp
-            .retain(|id, _| seen.iter().any(|(seen_id, ..)| seen_id == id));
+        board.enemy_hp = seen.into_iter().map(|(id, (hp, _))| (id, hp)).collect();
     }
 }
 

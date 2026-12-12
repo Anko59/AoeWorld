@@ -383,3 +383,25 @@ async fn resource_backpressure_keeps_the_session_and_publishes_once_there_is_roo
     }
     panic!("resources were never published after the queue drained");
 }
+
+#[test]
+fn amounts_skip_held_values_and_report_new_depleted_and_regrowing_nodes_in_id_order() {
+    use aoe_protocol::ResourceAmount;
+
+    let node = |id, remaining| ResourceAmount { id, remaining };
+    let held = [
+        node(2, 100),
+        node(4, 20),
+        node(7, 0),
+        node(8, 2),
+        node(9, 3),
+    ];
+    let known = [node(1, 25), node(4, 0), node(7, 4), node(8, 2), node(12, 9)];
+    assert_eq!(changed_amounts(&[], &known), known);
+    assert!(changed_amounts(&held, &[]).is_empty());
+    assert!(changed_amounts(&held, &held).is_empty());
+    assert_eq!(
+        changed_amounts(&held, &known),
+        [node(1, 25), node(4, 0), node(7, 4), node(12, 9)]
+    );
+}
