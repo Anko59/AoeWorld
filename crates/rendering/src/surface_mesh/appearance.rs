@@ -115,12 +115,58 @@ pub(super) fn texture_subdivisions(size: i32, cells: usize) -> i32 {
     divisions
 }
 
+type Sheet<'a> = (usize, &'a [GameFrame], Option<crate::TerrainTopology>);
+
+/// During a pan thousands of faces use the same few active mip ranges.
+/// Keep the table local to this density choice. A single streamed cliff
+/// should not have to resolve every material in the pack.
+pub(super) struct Palette<'a> {
+    art: &'a GameArt,
+    sheets: Option<[Option<Sheet<'a>>; directory::MATERIALS]>,
+}
+
+impl<'a> Palette<'a> {
+    fn new(art: &'a GameArt, faces: usize) -> Self {
+        let sheets = (faces >= directory::MATERIALS)
+            .then(|| std::array::from_fn(|m| terrain_group(art, m as u8)));
+        Self { art, sheets }
+    }
+
+    fn sheet(&self, material: u8) -> Option<Sheet<'a>> {
+        if let Some(sheets) = &self.sheets
+            && let Some(sheet) = sheets.get(usize::from(material))
+        {
+            return *sheet;
+        }
+        terrain_group(self.art, material)
+    }
+
+    pub(super) fn bed(&self) -> u8 {
+        if self.art.terrain[6].is_empty() { 2 } else { 6 }
+    }
+
+    pub(super) fn address(&self, material: u8, tile: [i32; 2]) -> Option<AtlasAddress> {
+        self.frame(material, tile).map(|frame| frame.atlas)
+    }
+
+    fn frame(&self, material: u8, tile: [i32; 2]) -> Option<GameFrame> {
+        let (_, frames, topology) = self.sheet(material)?;
+        if let [only] = frames {
+            return Some(*only);
+        }
+        frames
+            .get(frame_index(topology, tile, frames.len()))
+            .copied()
+    }
+}
+
 pub(crate) fn apply_terrain_textures(triangles: &mut [ProjectedSurfaceTriangle], art: &GameArt) {
     #[cfg(feature = "frame-bench")]
     crate::frame_cost::add(
         crate::frame_cost::Counter::TexturedTriangles,
         triangles.len(),
     );
+    let sheets = Palette::new(art, triangles.len());
     let planar = art
         .terrain_topology
         .iter()
@@ -135,8 +181,8 @@ pub(crate) fn apply_terrain_textures(triangles: &mut [ProjectedSurfaceTriangle],
         // If the bank sheet is only the pack's generic grass placeholder,
         // use neutral rock detail rather than a green vertical beach face.
         if triangle.skirt && !water_material(triangle.material) {
-            let bank = terrain_texture_frame(art, triangle.material, triangle.texture_tile);
-            let grass = terrain_texture_frame(art, 0, triangle.texture_tile);
+            let bank = sheets.frame(triangle.material, triangle.texture_tile);
+            let grass = sheets.frame(0, triangle.texture_tile);
             if bank
                 .zip(grass)
                 .is_some_and(|(bank, grass)| bank.atlas == grass.atlas)
@@ -166,7 +212,7 @@ pub(crate) fn apply_terrain_textures(triangles: &mut [ProjectedSurfaceTriangle],
             triangle.tint = 0;
         }
         triangle.appearance &= !super::landscape::NATIVE_ICE;
-        if mix::texture(triangle, art) {
+        if mix::texture(triangle, &sheets) {
             if !art.water_depth[2].0.is_empty() {
                 triangle.appearance |= super::landscape::NATIVE_ICE;
             }
@@ -207,8 +253,8 @@ pub(crate) fn apply_terrain_textures(triangles: &mut [ProjectedSurfaceTriangle],
         let tiled = triangle.mode() == directory::TILED;
         let distinct = |first: u8, second: u8, a: &AtlasAddress, b: &AtlasAddress| {
             if tiled {
-                terrain_group(art, first).map(|group| group.0)
-                    != terrain_group(art, second).map(|group| group.0)
+                sheets.sheet(first).map(|group| group.0)
+                    != sheets.sheet(second).map(|group| group.0)
             } else {
                 a != b
             }
@@ -228,12 +274,12 @@ pub(crate) fn apply_terrain_textures(triangles: &mut [ProjectedSurfaceTriangle],
             } else {
                 0
             };
-            let a = terrain_texture_frame(art, primary, triangle.texture_tile).map(|f| f.atlas);
+            let a = sheets.address(primary, triangle.texture_tile);
             // Restore reviewed native leaf litter, retaining its coordinate-stable
             // accent selection, not claiming periodic seams. Packs without optional
             // forest art fall back to a dirt bed.
-            let bed = if art.terrain[6].is_empty() { 2 } else { 6 };
-            let b = terrain_texture_frame(art, bed, triangle.texture_tile).map(|f| f.atlas);
+            let bed = sheets.bed();
+            let b = sheets.address(bed, triangle.texture_tile);
             triangle.texture_materials = Some([primary, bed, primary]);
             triangle.texture_uv = a;
             // Identical coherent addresses need one sample, not three reads of
@@ -247,8 +293,7 @@ pub(crate) fn apply_terrain_textures(triangles: &mut [ProjectedSurfaceTriangle],
         let materials = triangle.texture_materials.unwrap_or([triangle.material; 3]);
         let mut frames = [None; 3];
         for index in 0..3 {
-            frames[index] = terrain_texture_frame(art, materials[index], triangle.texture_tile)
-                .map(|frame| frame.atlas);
+            frames[index] = sheets.address(materials[index], triangle.texture_tile);
         }
         triangle.texture_uv = frames[0];
         triangle.texture_blend = match frames {

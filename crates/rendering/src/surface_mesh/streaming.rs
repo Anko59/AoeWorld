@@ -57,6 +57,7 @@ pub fn scene_terrain_frames(
         }
         let mut required = BTreeSet::new();
         let mut bytes = 0;
+        let mut complete = [false; directory::MATERIALS];
         for tile in terrain {
             #[cfg(feature = "frame-bench")]
             crate::frame_cost::add(crate::frame_cost::Counter::TerrainDemandTiles, 1);
@@ -76,6 +77,12 @@ pub fn scene_terrain_frames(
                 else {
                     continue;
                 };
+                // A coarse mip often fits a single cell. The first visible
+                // tile that references the sheet already demands all of it.
+                if complete[usize::from(material)] {
+                    continue;
+                }
+                complete[usize::from(material)] = frames.len() == 1;
                 let Some((grid, period)) = t.grid() else {
                     continue;
                 };

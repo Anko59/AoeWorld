@@ -29,11 +29,11 @@ impl PreparedTerrain {
     pub(crate) fn textured(art: &GameArt, surfaces: &[ProjectedSurfaceTriangle]) -> Self {
         let streamed_cliffs = art.environment.iter().any(|c| c.unit_id == 264);
         let mut surfaces = surfaces.to_vec();
-        for face in &mut surfaces {
-            // Cliff packets contain physical LRU addresses. Resolve just these
-            // faces at submission, after uploads/evictions, including cold art.
-            if !(streamed_cliffs && cliff(face)) {
-                apply_terrain_textures(std::slice::from_mut(face), art);
+        // Share the material lookup across each run. Cliff packets contain
+        // physical LRU addresses and must still resolve at submission.
+        for run in surfaces.split_mut(|face| streamed_cliffs && cliff(face)) {
+            if !run.is_empty() {
+                apply_terrain_textures(run, art);
             }
         }
         Self {
