@@ -78,6 +78,44 @@ fn unique_contact_keys_preserve_reference_bucket_triangle_order() {
 }
 
 #[wasm_bindgen_test]
+fn contacts_in_a_fine_mesh_only_visit_nearby_faces_and_preserve_edge_ties() {
+    let terrain = (-8..8)
+        .flat_map(|y| {
+            (-8..8).map(move |x| SceneTerrain {
+                position: [f64::from(x) + 0.5, f64::from(y) + 0.5],
+                material: 0,
+                appearance: None,
+                elevation_meters: 0.0,
+                surface: SceneTerrainSurface::flat(0.0),
+            })
+        })
+        .collect();
+    let scene = PreparedScene::new(
+        Camera {
+            center: [0.0; 2],
+            zoom: 1.0,
+            viewport: [2048.0, 1024.0],
+            focus_elevation_meters: 0.0,
+        },
+        terrain,
+    );
+    // Two tiles on each axis plus the shared border, two faces per tile.
+    assert!(scene.buckets.iter().all(|indices| indices.len() <= 18));
+    for y in -6..=6 {
+        for x in -6..=6 {
+            let point = [f64::from(x) * 0.5, f64::from(y) * 0.5];
+            let expected = scene
+                .triangles
+                .iter()
+                .filter(|t| !t.skirt)
+                .find_map(|t| triangle_height(t.points.map(|p| p.world), point));
+            assert!(expected.is_some());
+            assert_eq!(scene.height(point), expected);
+        }
+    }
+}
+
+#[wasm_bindgen_test]
 fn contacts_follow_projected_coarse_triangles_instead_of_fine_height() {
     let terrain = (0..128)
         .flat_map(|y| {

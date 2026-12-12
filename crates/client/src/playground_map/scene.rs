@@ -290,7 +290,9 @@ impl PreparedScene {
                 let (min, max) = bounds(triangle);
                 (max[0] - min[0]).max(max[1] - min[1])
             })
-            .fold(8.0_f64, f64::max);
+            // A fine mesh only needs nearby tiles for a ground contact.
+            // Keep the full face span as a lower bound at coarser zooms.
+            .fold(2.0_f64, f64::max);
         let mut bucket_keys = WorldKeyIndex::default();
         let mut buckets = Vec::<Vec<usize>>::new();
         for (index, triangle) in triangles.iter().enumerate().filter(|(_, t)| !t.skirt) {
