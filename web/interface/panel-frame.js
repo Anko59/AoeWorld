@@ -4,6 +4,14 @@
 // per art pixel. Only the selection panel stretches, by mirroring a plain
 // strip of its frame between two fixed end caps; chains stay on the caps.
 export const FRAME_SCALE = .5;
+// The menu owns the artwork. Overlays outside it also need its height.
+// Publish both when the art loads so a pan needn't query the whole document.
+export function setFrameMode(native) {
+  const mode = native ? 'native' : 'none';
+  document.getElementById('bottom-panel').dataset.frame = mode;
+  document.documentElement.dataset.bottomFrame = mode;
+}
+
 // Art pixels, relative to each frame's opaque bounds. Interiors are the
 // usable parchment, slate or rhombus areas; they feed the CSS layout.
 export const FRAME_SPECS = {

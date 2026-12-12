@@ -15,7 +15,7 @@ const teamColours = { blue:'#4191f5', red:'#f54141', green:'#32be41', yellow:'#f
 export function initTokens() {
   const layer = document.createElement('div');
   layer.id = 'strategic-tokens'; layer.hidden = true;
-  document.body.append(layer);
+  (document.getElementById('playground') ?? document.body).append(layer);
   const nodes = new Map();
   let armies = [], economy = [], bridges = [], roads = null, portraits = new Map(), hits = [];
   const zones = new Map();

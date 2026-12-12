@@ -3,7 +3,7 @@ export function initMapKey() {
   key.id = 'strategic-map-key'; key.hidden = true;
   key.setAttribute('aria-label','Map legend and distance scale');
   key.innerHTML = '<div><span class="forest">Forests</span><span class="fishing-ground">Fishing grounds</span><span class="fields">Fields</span><span class="water">Water</span><span class="holdings">Your holdings</span></div><div class="map-scale"><i></i><b></b></div>';
-  document.body.append(key);
+  (document.getElementById('playground') ?? document.body).append(key);
   let previous = '';
   return {
     show(value) { key.hidden = !value; },
