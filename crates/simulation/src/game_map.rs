@@ -15,7 +15,7 @@ impl GameWorld {
         let config = cavalry_config(WorldConfig::new(width, width, Seed(package.request.seed))?);
         Ok(Self {
             statistics: None,
-            clearance: Mutex::new(Default::default()),
+            clearance: Default::default(),
             terrain: Terrain::from_package(&package),
             config,
             tick: Tick(0),
@@ -46,7 +46,7 @@ impl GameWorld {
             local_refinement_left: 4,
             move_queues: BTreeMap::new(),
             waypoint_order: 0,
-            formations: Default::default(),
+            formations: crate::game_world::formation::Formations::new(),
             destinations: Default::default(),
             idle_spacing: Default::default(),
             passes: Default::default(),
@@ -89,7 +89,7 @@ impl GameWorld {
         let config = cavalry_config(WorldConfig::new(width, width, Seed(package.request.seed))?);
         Ok(Self {
             statistics: None,
-            clearance: Mutex::new(Default::default()),
+            clearance: Default::default(),
             terrain: Terrain::from_prepared_package(
                 &package,
                 elevation_pages,
@@ -127,7 +127,7 @@ impl GameWorld {
             local_refinement_left: 4,
             move_queues: BTreeMap::new(),
             waypoint_order: 0,
-            formations: Default::default(),
+            formations: crate::game_world::formation::Formations::new(),
             destinations: Default::default(),
             idle_spacing: Default::default(),
             passes: Default::default(),
@@ -158,7 +158,7 @@ impl GameWorld {
         let config = cavalry_config(WorldConfig::new(width, width, Seed(package.request.seed))?);
         Ok(Self {
             statistics: None,
-            clearance: Mutex::new(Default::default()),
+            clearance: Default::default(),
             terrain: Terrain::from_page_provider(&package, provider)
                 .map_err(|_| GameWorldError::InvalidTerrain)?,
             config,
@@ -190,7 +190,7 @@ impl GameWorld {
             local_refinement_left: 4,
             move_queues: BTreeMap::new(),
             waypoint_order: 0,
-            formations: Default::default(),
+            formations: crate::game_world::formation::Formations::new(),
             destinations: Default::default(),
             idle_spacing: Default::default(),
             passes: Default::default(),

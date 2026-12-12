@@ -153,6 +153,58 @@ pub(super) fn classified(ground: &dyn RegionGround, key: (i32, i32), size: (i32,
 impl Input {
     pub const STEP_OFFSETS: [(i32, i32); 8] = NEIGHBOURS;
 
+    /// Water has no gates or directed steps. Read the chunk and one-cell
+    /// halo once. Neighbouring bits also say whether both orthogonal
+    /// corners of a diagonal can carry the hull.
+    pub fn from_water(key: (i32, i32), size: (i32, i32), wet: impl Fn(TileCoord) -> bool) -> Self {
+        const SIDE: usize = CHUNK as usize;
+        let origin = origin(key);
+        let mut rows = [0u64; SIDE + 2];
+        for (y, row) in rows.iter_mut().enumerate() {
+            let ty = origin.y + y as i32 - 1;
+            if !(0..size.1).contains(&ty) {
+                continue;
+            }
+            for x in 0..SIDE + 2 {
+                let tx = origin.x + x as i32 - 1;
+                if (0..size.0).contains(&tx) && wet(TileCoord::new(tx, ty)) {
+                    *row |= 1 << x;
+                }
+            }
+        }
+        let mut steps = [None; CELLS];
+        for y in 0..SIDE {
+            let middle = rows[y + 1];
+            let west = middle << 1;
+            let east = middle >> 1;
+            let north = rows[y];
+            let south = rows[y + 2];
+            // Bit positions follow NEIGHBOURS. Exclude both halo bits
+            // when enumerating origins, but keep them for destinations.
+            let links = [
+                north & west & (north << 1),
+                north,
+                north & east & (north >> 1),
+                west,
+                east,
+                south & west & (south << 1),
+                south,
+                south & east & (south >> 1),
+            ];
+            let mut active = (middle >> 1) & ((1 << SIDE) - 1);
+            while active != 0 {
+                let x = active.trailing_zeros() as usize;
+                active &= active - 1;
+                let mut mask = 0u8;
+                for (i, row) in links.iter().enumerate() {
+                    mask |= (((row >> (x + 1)) & 1) as u8) << i;
+                }
+                steps[y * SIDE + x] = Some(mask);
+            }
+        }
+        Self::from_open_steps(&steps)
+    }
+
     /// Capture a 32x32 terrain chunk with no gates or radius restrictions.
     /// A step mask includes neighbours in the halo outside the chunk.
     pub fn from_open_steps(steps: &[Option<u8>; CELLS]) -> Self {

@@ -67,6 +67,7 @@ impl GameWorld {
             );
             self.wake_formations_in_view(watched);
             self.wake_trips_in_view(watched);
+            self.reveal_commutes();
         }
         for view in old.iter().filter(|v| v.unit_zoom && !views.contains(v)) {
             let zoomed_out = views

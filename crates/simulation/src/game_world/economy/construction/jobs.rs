@@ -6,6 +6,7 @@ use std::ops::Deref;
 #[derive(Debug, Default)]
 pub(crate) struct Builders {
     tasks: BTreeMap<EntityId, BuildTask>,
+    pub(super) assigned: crate::game_world::IdSet,
     pub(super) awake: BTreeSet<EntityId>,
     pub(super) members: BTreeMap<EntityId, BTreeSet<EntityId>>,
     pub(super) dirty: BTreeSet<EntityId>,
@@ -30,12 +31,14 @@ impl Builders {
         self.dirty.insert(task.building);
         self.members.entry(task.building).or_default().insert(id);
         self.awake.insert(id);
+        self.assigned.insert(id);
         self.tasks.insert(id, task);
         old
     }
 
     pub(crate) fn remove(&mut self, id: &EntityId) -> Option<BuildTask> {
         let task = self.tasks.remove(id)?;
+        self.assigned.remove(*id);
         self.dirty.insert(task.building);
         self.awake.remove(id);
         self.unhold(*id);

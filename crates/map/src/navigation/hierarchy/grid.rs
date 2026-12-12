@@ -103,53 +103,10 @@ impl Grid {
                         .is_none_or(|node| !ground.overlay.blocks_node(node))
             });
         }
-        let edge = |a: usize, b: usize| {
-            if bridged && let Some(clear) = ground.overlay.bridge_edge(tile(key, a), tile(key, b)) {
-                return clear;
-            }
-            let (Some(a), Some(b)) = (cells[a], cells[b]) else {
-                return false;
-            };
-            a.passable
-                && b.passable
-                && a.walkable_surface
-                && b.walkable_surface
-                && (i32::from(a.game_height_level) - i32::from(b.game_height_level)).abs() <= 1
-        };
-        for at in 0..CELLS {
-            if (ground.cancelled)() {
-                return Err(EnvironmentPageError::Cancelled);
-            }
-            if !grid.open[at] {
-                continue;
-            }
-            let from = tile(key, at);
-            for (direction, (dx, dy)) in OFFSETS.iter().copied().enumerate() {
-                let to = TileCoord::new(from.x + dx, from.y + dy);
-                if !inside(key, to) {
-                    continue;
-                }
-                let next = index(to);
-                if !grid.open[next] || !edge(at, next) {
-                    continue;
-                }
-                if dx != 0
-                    && dy != 0
-                    && !(bridged && ground.overlay.bridge_edge(from, to) == Some(true))
-                {
-                    let horizontal = index(TileCoord::new(to.x, from.y));
-                    let vertical = index(TileCoord::new(from.x, to.y));
-                    if !grid.open[horizontal]
-                        || !grid.open[vertical]
-                        || !edge(at, horizontal)
-                        || !edge(at, vertical)
-                    {
-                        continue;
-                    }
-                }
-                grid.edges[at][direction] =
-                    step_cost(from, to, cells[next].is_some_and(|cell| cell.mud)) as u16;
-            }
+        if bridged {
+            grid.deck_steps(ground, key, &cells)?;
+        } else {
+            grid.land_steps(ground, key, &cells)?;
         }
         grid.flat = grid.open.iter().all(|open| *open)
             && (0..CELLS).all(|at| {
@@ -165,6 +122,95 @@ impl Grid {
                 })
             });
         Ok(grid)
+    }
+
+    fn land_steps(
+        &mut self,
+        ground: &Ground<'_>,
+        key: Key,
+        cells: &[Option<crate::WalkCell>],
+    ) -> Result<()> {
+        let mut surface = crate::navigation::surface::Surface::new();
+        for (at, cell) in cells.iter().enumerate() {
+            if let Some(cell) = cell
+                && self.open[at]
+                && cell.walkable_surface
+            {
+                surface.include(
+                    at % CHUNK_TILES as usize + 1,
+                    at / CHUNK_TILES as usize + 1,
+                    cell.game_height_level,
+                );
+            }
+        }
+        for (at, mut mask) in surface.masks().into_iter().enumerate() {
+            if (ground.cancelled)() {
+                return Err(EnvironmentPageError::Cancelled);
+            }
+            let from = tile(key, at);
+            while mask != 0 {
+                let bit = mask.trailing_zeros() as usize;
+                mask &= mask - 1;
+                let dest = Self::neighbor(at, bit);
+                self.edges[at][bit] =
+                    step_cost(from, tile(key, dest), cells[dest].is_some_and(|c| c.mud)) as u16;
+            }
+        }
+        Ok(())
+    }
+
+    fn deck_steps(
+        &mut self,
+        ground: &Ground<'_>,
+        key: Key,
+        cells: &[Option<crate::WalkCell>],
+    ) -> Result<()> {
+        let edge = |a: usize, b: usize| {
+            if let Some(clear) = ground.overlay.bridge_edge(tile(key, a), tile(key, b)) {
+                return clear;
+            }
+            let (Some(a), Some(b)) = (cells[a], cells[b]) else {
+                return false;
+            };
+            a.passable
+                && b.passable
+                && a.walkable_surface
+                && b.walkable_surface
+                && (i32::from(a.game_height_level) - i32::from(b.game_height_level)).abs() <= 1
+        };
+        for at in 0..CELLS {
+            if (ground.cancelled)() {
+                return Err(EnvironmentPageError::Cancelled);
+            }
+            if !self.open[at] {
+                continue;
+            }
+            let from = tile(key, at);
+            for (direction, (dx, dy)) in OFFSETS.iter().copied().enumerate() {
+                let to = TileCoord::new(from.x + dx, from.y + dy);
+                if !inside(key, to) {
+                    continue;
+                }
+                let next = index(to);
+                if !self.open[next] || !edge(at, next) {
+                    continue;
+                }
+                if dx != 0 && dy != 0 && ground.overlay.bridge_edge(from, to) != Some(true) {
+                    let horizontal = index(TileCoord::new(to.x, from.y));
+                    let vertical = index(TileCoord::new(from.x, to.y));
+                    if !self.open[horizontal]
+                        || !self.open[vertical]
+                        || !edge(at, horizontal)
+                        || !edge(at, vertical)
+                    {
+                        continue;
+                    }
+                }
+                self.edges[at][direction] =
+                    step_cost(from, to, cells[next].is_some_and(|cell| cell.mud)) as u16;
+            }
+        }
+        Ok(())
     }
 
     fn neighbor(at: usize, direction: usize) -> usize {

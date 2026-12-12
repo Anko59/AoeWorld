@@ -10,7 +10,7 @@ mod repair;
 const RADIUS: i32 = super::super::super::steward::STEWARD_RULES.radius_tiles;
 const ORTHOGONAL: u16 = 5;
 const DIAGONAL: u16 = 7;
-const REACH: u16 = RADIUS as u16 * ORTHOGONAL;
+pub(super) const REACH: u16 = RADIUS as u16 * ORTHOGONAL;
 
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct TerrainKey {
@@ -341,6 +341,19 @@ impl Field {
         local_index(self.terrain.bounds, tile)
     }
 
+    /// Costs before the reach cutoff. Map fields already have a row-major
+    /// grid. Only unblocked uniform terrain needs a temporary one.
+    pub(super) fn raster(&self) -> std::borrow::Cow<'_, [u16]> {
+        match &self.costs {
+            Some(costs) => std::borrow::Cow::Borrowed(costs),
+            None => std::borrow::Cow::Owned(
+                tiles(self.terrain.bounds)
+                    .map(|tile| self.straight_cost(tile))
+                    .collect(),
+            ),
+        }
+    }
+
     pub(super) fn cost(&self, tile: TileCoord) -> Option<u16> {
         if !self.terrain.bounds.contains(tile) {
             return None;
@@ -408,12 +421,12 @@ impl Field {
     }
 
     /// Region labels of the tiles `owned` (row by row over the box).
-    pub(super) fn regions(&self, owned: &[bool]) -> Option<Vec<u32>> {
+    pub(super) fn regions(&self, owned: impl FnOnce() -> Vec<bool>) -> Option<Vec<u32>> {
         let ground = self.ground.as_ref()?;
         let steps = ground
             .iter()
-            .zip(owned)
-            .map(|(&mask, &mine)| mask.filter(|_| mine))
+            .zip(owned())
+            .map(|(&mask, mine)| mask.filter(|_| mine))
             .collect::<Vec<_>>();
         Some(aoe_map::clipped_region_labels(
             self.terrain.bounds.width() as usize,

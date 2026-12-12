@@ -318,6 +318,7 @@ fn riding_groups_play_the_same_game_at_any_worker_count() {
                     g % 2 == 0,
                 )
                 .unwrap();
+                queue_after(&mut w, PlayerId(g as u16 % 3), &ids, (200, row), g % 2 == 0);
             }
             let mut hashes = Vec::new();
             let mut riding_ticks = 0;

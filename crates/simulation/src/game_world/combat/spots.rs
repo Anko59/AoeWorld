@@ -6,6 +6,53 @@ use crate::{GameWorld, UnitKind};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, WorldPosition};
 
 impl GameWorld {
+    /// March directly towards the contact ring of a distant unit. There is
+    /// little point in resolving an exact free slot while the target can
+    /// move several tiles before the pursuer gets there. Check the static
+    /// destination here, then let the ordinary walk plan and prove the way.
+    pub(super) fn field_rendezvous(
+        &self,
+        unit: &crate::GameUnit,
+        goal: &Goal,
+        min: i64,
+        range: i64,
+    ) -> Option<WorldPosition> {
+        let Goal::Unit(at, _) = *goal else {
+            return None;
+        };
+        let d = goal.distance_squared(unit.position);
+        if d <= (range + 3 * i64::from(FIXED_SUBUNITS_PER_TILE)).pow(2)
+            || unit.kind.is_naval()
+            || self.vision.human_seats.is_empty()
+            || !self.holdable(unit.id)
+            || self.watched_tile(at.tile_floor())
+            || !super::office::plain_weapon(unit.kind)
+        {
+            return None;
+        }
+        if self.melee_attack_positions(unit) {
+            return self.melee_positions(unit, range, goal).next();
+        }
+        let stop = direct_firing_tile(unit.position, at, d.isqrt(), range)?;
+        let valid = |p: &WorldPosition| {
+            let t = p.tile_floor();
+            (min * min..=range * range).contains(&goal.distance_squared(*p))
+                && self.config.valid_ground_position(*p)
+                && !self.economy.blocked_tiles.contains(&t)
+                && self
+                    .unit_tile_passable(unit.kind, t, &|| false)
+                    .unwrap_or(false)
+                && self.body_position_clear(unit.kind, *p)
+                && self.melee_point_reachable(unit, *p)
+        };
+        if valid(&stop) {
+            return Some(stop);
+        }
+        let mut rim = circle_positions(at, range as i32 - 1);
+        rim.sort_unstable_by_key(|&p| (squared(p, unit.position), p.y, p.x));
+        rim.into_iter().find(valid)
+    }
+
     pub(super) fn retains_attack_destination(
         &self,
         unit: crate::GameUnit,

@@ -10,6 +10,10 @@ impl GameWorld {
         &self,
         u: &GameUnit,
     ) -> Option<TargetArea> {
+        self.acquisition_view(u).map(|(area, _)| area)
+    }
+
+    pub(super) fn acquisition_view(&self, u: &GameUnit) -> Option<(TargetArea, u8)> {
         let (_, _, los) = self.unit_observer(u)?;
         let sight = i64::from(los) * MELEE_RANGE_SUBUNITS;
         let (min, max) = if u.stance == CombatStance::StandGround {
@@ -26,18 +30,21 @@ impl GameWorld {
             };
             (min, sight)
         };
-        Some(TargetArea {
-            player: u.player,
-            source: Goal::Unit(u.position, u.kind.collision_radius()),
-            min,
-            max,
-            sight: if u.stance == CombatStance::StandGround {
-                max
-            } else {
-                sight
+        Some((
+            TargetArea {
+                player: u.player,
+                source: Goal::Unit(u.position, u.kind.collision_radius()),
+                min,
+                max,
+                sight: if u.stance == CombatStance::StandGround {
+                    max
+                } else {
+                    sight
+                },
+                actor: u.id,
+                ram: u.kind.is_ram(),
             },
-            actor: u.id,
-            ram: u.kind.is_ram(),
-        })
+            los,
+        ))
     }
 }

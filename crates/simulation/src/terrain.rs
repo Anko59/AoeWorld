@@ -37,6 +37,8 @@ impl UniformGrass {
 }
 
 #[derive(Debug)]
+// One per world: boxing the large generator would buy nothing.
+#[allow(clippy::large_enum_variant)]
 pub enum Terrain {
     Uniform(UniformGrass),
     Map {

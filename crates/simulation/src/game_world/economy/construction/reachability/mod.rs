@@ -153,7 +153,7 @@ impl GameWorld {
                 continue;
             }
             tried += 1;
-            match self.issue_task_move(id, position(tile)?) {
+            match self.issue_commute(id, position(tile)?) {
                 Ok(_) => return Ok(()),
                 Err(error @ GameWorldError::Environment(_)) => return Err(error),
                 Err(error) => failure = error,

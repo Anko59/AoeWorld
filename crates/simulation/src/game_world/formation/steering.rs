@@ -5,6 +5,7 @@ use super::*;
 use crate::game_world::movement_step::settling::GIVE_UP_AFTER_TICKS;
 
 mod arrive;
+mod columns;
 mod contact;
 mod doze;
 mod group_ride;

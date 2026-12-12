@@ -43,6 +43,11 @@ impl RegionGround for Water<'_> {
     fn available(&self) -> bool {
         !self.failed.get()
     }
+    fn chunk(&self, key: (i32, i32), size: (i32, i32)) -> Option<aoe_map::RegionChunk> {
+        Some(aoe_map::RegionChunk::from_water(key, size, |tile| {
+            self.wet(tile)
+        }))
+    }
     fn tile(&self, tile: TileCoord) -> RegionTile {
         if self.wet(tile) {
             RegionTile::Open

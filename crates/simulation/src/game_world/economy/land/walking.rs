@@ -14,6 +14,7 @@ mod groups;
 mod holes;
 mod office;
 mod patches;
+mod raster;
 mod shape;
 
 use field::Field;
@@ -265,47 +266,7 @@ impl Walking {
     pub(in super::super) fn regions(&self, id: EntityId) -> Option<(TileRect, Vec<u32>)> {
         let index = self.index(id)?;
         let field = &self.fields[index].active.field;
-        Some((field.terrain.bounds, field.regions(&self.owned(index))?))
-    }
-
-    /// Whether office `index` owns each tile of its box, row by row: `owns`
-    /// for every tile, with the rivals and patch blocks looked up once per
-    /// box and block instead of once per tile (#978).
-    fn owned(&self, index: usize) -> Vec<bool> {
-        let (id, field) = (self.sources[index].0, &self.fields[index].active.field);
-        let r = field.terrain.bounds;
-        let expanded = TileRect::from_xywh(r.min.x - 1, r.min.y - 1, r.width() + 2, r.height() + 2);
-        // A field with a cost at a tile is listed on that tile's page, so the
-        // offices listed on the box's pages are every candidate of its tiles.
-        let mut rivals = pages(expanded, LOCALITY)
-            .flat_map(|cell| self.nearby.get(&cell).into_iter().flatten().copied())
-            .filter(|&i| i != index)
-            .collect::<Vec<_>>();
-        rivals.sort_unstable();
-        rivals.dedup();
-        let rivals = rivals
-            .into_iter()
-            .map(|i| (self.sources[i].0, self.fields[i].active.field.as_ref()))
-            .collect::<Vec<_>>();
-        let mut block = (None, None);
-        field::tiles(r)
-            .map(|tile| {
-                let key = page(tile, BLOCK_TILES);
-                if block.0 != Some(key) {
-                    block = (Some(key), self.patch_owners.block(tile));
-                }
-                if let Some(owner) = block.1.and_then(|owners| owners[patches::slot(tile)]) {
-                    return owner == id;
-                }
-                field.cost(tile).is_some_and(|mine| {
-                    rivals.iter().all(|&(rival, other)| {
-                        other
-                            .cost(tile)
-                            .is_none_or(|theirs| (mine, id) < (theirs, rival))
-                    })
-                })
-            })
-            .collect()
+        Some((field.terrain.bounds, field.regions(|| self.owned(index))?))
     }
 
     fn candidates(&self, at: TileCoord) -> impl Iterator<Item = (EntityId, &Field)> {
@@ -366,6 +327,26 @@ impl ZoneCache {
     /// Whether the Steward groups are still staggering their first looks.
     pub(in crate::game_world) fn staggering(&self, tick: u64) -> bool {
         tick < self.first_looks_until
+    }
+
+    /// Reopen a restored AI office on its own second, independent of
+    /// the tick phase already assigned by the office registry. The clock
+    /// disappears with the normal initial walking-field interval.
+    pub(in crate::game_world) fn opens_later(
+        &self,
+        now: u64,
+        hz: u32,
+        id: aoe_core::EntityId,
+    ) -> bool {
+        if !self.staggering(now) {
+            return false;
+        }
+        let seconds = groups::FIRST_LOOK_SECONDS;
+        let start = self
+            .first_looks_until
+            .saturating_sub((seconds + 2) * u64::from(hz));
+        let phase = (u64::from(id.0.wrapping_mul(2654435761)) * seconds) >> 32;
+        now < start.saturating_add(phase * u64::from(hz))
     }
 
     fn latest(&self, rect: TileRect) -> u64 {

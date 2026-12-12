@@ -204,6 +204,7 @@ impl GameWorld {
                 world: self,
                 player,
                 shared: true,
+                march: false,
             };
             aoe_map::route_neighbor_clear(&terrain, overlay, from, offset, &|| false)
                 .unwrap_or(false)
@@ -231,6 +232,7 @@ impl GameWorld {
                     world: self,
                     player,
                     shared: true,
+                    march: false,
                 },
                 overlay,
                 origin,
@@ -247,6 +249,23 @@ impl GameWorld {
                 &|| false,
             ),
         }
+    }
+
+    /// Short trips pay for precise corners and approach costs. For an
+    /// entire march keep the same routing policy across all continuations,
+    /// even as its final leg comes within a chunk of the destination.
+    pub(crate) fn local_approach(&self, planner: &RoutePlanner) -> bool {
+        let a = planner.origin();
+        let b = planner.destination();
+        a.x.abs_diff(b.x).max(a.y.abs_diff(b.y))
+            <= self
+                .formations
+                .approach_tiles
+                .unwrap_or(aoe_map::CHUNK_TILES as u32)
+    }
+
+    pub fn set_local_approach(&mut self, tiles: u32) {
+        self.formations.approach_tiles = Some(tiles);
     }
 
     pub(crate) fn poll_world_route_planner(
@@ -273,6 +292,9 @@ impl GameWorld {
                     world: self,
                     player,
                     shared: true,
+                    march: !self.vision.human_seats.is_empty()
+                        && !self.vision.human_seats.contains(&player)
+                        && !self.local_approach(planner),
                 },
                 overlay,
                 budget,
@@ -315,6 +337,9 @@ impl GameWorld {
                     world: self,
                     player,
                     shared: true,
+                    march: !self.vision.human_seats.is_empty()
+                        && !self.vision.human_seats.contains(&player)
+                        && !self.local_approach(planner),
                 },
                 overlay,
                 budget,
@@ -350,6 +375,7 @@ impl GameWorld {
                     world: self,
                     player,
                     shared: false,
+                    march: false,
                 },
                 overlay,
                 budget,

@@ -129,3 +129,20 @@ fn a_survey_joins_the_standing_network_instead_of_the_castle() {
         "a survey over a built network took {second} operations, the first {first}"
     );
 }
+
+#[test]
+fn a_remote_survey_reaches_a_distant_work_point() {
+    let (mut w, v, _) = setup();
+    w.set_human_seats(&[PlayerId(1)]);
+    w.set_fog_disabled(true);
+    let far = TileRect::from_xywh(170, 90, 2, 2);
+    w.insert_building(PlayerId(0), BuildingKind::Mill, far, true)
+        .unwrap();
+    let access = TileRect::from_xywh(169, 89, 4, 4);
+    let roads = w.vassal_network(v);
+    assert!(
+        roads.iter().any(|&(kind, t, _)| kind == BuildingKind::Road
+            && access.contains(t)
+            && !far.contains(t))
+    );
+}

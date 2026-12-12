@@ -53,6 +53,11 @@ pub(crate) struct Home {
     pub(super) rebalance_after: u64,
     /// The tick by which the next full visit is due even without demand.
     pub(crate) visit_by: u64,
+    /// Next broad review. A workforce change may call for hiring sooner.
+    council_at: u64,
+    /// Next common retry for unemployed villagers, and whether the
+    /// treasury could not buy a field when they last tried.
+    labour: Option<(u64, bool)>,
     pub(super) rebalance_cursor: Option<EntityId>,
     pub(super) assigned_at: BTreeMap<EntityId, u64>,
     pub(super) repair_sites: BTreeMap<EntityId, usize>,
@@ -85,6 +90,12 @@ impl Home {
     pub(super) fn restart_sweeps(&mut self) {
         // Ownership answers are kept only while the zone stays put.
         self.owned = Default::default();
+        self.council_at = 0;
+        // The catchment can gain sites or lose workers on a boundary
+        // change. Reopen a standing appointment at the new census.
+        if let Some((deadline, _)) = &mut self.labour {
+            *deadline = 0;
+        }
         self.census_done = false;
         (self.scan_chunk, self.scan_offset) = (0, 0);
         self.building_scan.swept = false;
@@ -160,6 +171,8 @@ impl GameWorld {
                 repair_after: None,
                 rebalance_after: 0,
                 visit_by: 0,
+                council_at: 0,
+                labour: None,
                 rebalance_cursor: None,
                 assigned_at: BTreeMap::new(),
                 repair_sites: BTreeMap::new(),
@@ -302,6 +315,7 @@ impl GameWorld {
                     h.navy = navy::Fleet::default();
                     h.worker_after = None;
                     h.unemployed.clear();
+                    h.labour = None;
                     h.scan_chunk = 0;
                     h.scan_offset = 0;
                     h.census_done = false;

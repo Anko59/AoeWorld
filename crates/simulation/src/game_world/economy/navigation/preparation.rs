@@ -11,8 +11,27 @@ pub(super) struct PlayerMap<'a> {
     /// Reuses and keeps portal routes; false for a probe, which must not
     /// change what later searches find.
     pub(super) shared: bool,
+    pub(super) march: bool,
 }
 impl RouteTerrain for PlayerMap<'_> {
+    fn march_graph(&self) -> Option<(&aoe_map::PortalAnswers, u64, &MapChunkGenerator)> {
+        self.march.then_some((
+            &self.world.portal_answers,
+            self.world.tick.0,
+            self.generator,
+        ))
+    }
+
+    fn march_mask(&self, overlay: &ResourceOverlay, at: TileCoord) -> Option<u8> {
+        match &self.world.terrain {
+            crate::Terrain::Map { overlay: live, .. } if std::ptr::eq(overlay, live) => self
+                .world
+                .known_route_mask(self.generator, at)
+                .map(|mask| mask as u8),
+            _ => None,
+        }
+    }
+
     fn route_generator(&self) -> Option<&MapChunkGenerator> {
         Some(self.generator)
     }

@@ -26,7 +26,7 @@ mod diplomacy;
 mod economy;
 mod facing;
 #[path = "game_world/formation/mod.rs"]
-mod formation;
+pub(crate) mod formation;
 mod hash;
 mod match_statistics;
 pub use match_statistics::{
@@ -216,7 +216,7 @@ pub struct GameWorld {
     pub(crate) waypoint_order: u32,
     pub(crate) destinations: spacing::Destinations,
     pub(crate) terrain: Terrain,
-    pub(crate) clearance: Mutex<clearance::Field>,
+    pub(crate) clearance: clearance::Field,
     /// Candidate resource nodes per generator chunk (`chunk_resource_nodes`).
     pub(crate) resource_chunks: Mutex<crate::game_cache::ResourceCache>,
     /// No route budget in play (#978): each search takes its own slice. A
@@ -252,7 +252,7 @@ impl GameWorld {
     fn from_valid_config(config: WorldConfig) -> Self {
         Self {
             terrain: Terrain::uniform(config.seed.0),
-            clearance: Mutex::new(Default::default()),
+            clearance: Default::default(),
             config,
             statistics: None,
             tick: Tick(0),
@@ -283,7 +283,7 @@ impl GameWorld {
             local_refinement_left: 4,
             move_queues: BTreeMap::new(),
             waypoint_order: 0,
-            formations: Default::default(),
+            formations: crate::game_world::formation::Formations::new(),
             destinations: spacing::Destinations::default(),
             planning_budget: None,
             fast_route_budget: None,
@@ -414,6 +414,7 @@ impl GameWorld {
     pub fn active_mover_count(&self) -> usize {
         self.active_movers.len()
             + self.formations.waiting.len()
+            + self.formations.sleeping_carriers
             + self.agenda.pending(agenda::Phase::Mover)
     }
 
@@ -431,8 +432,7 @@ impl GameWorld {
             .and_then(|index| self.units[*index].order)
     }
 
-    /// Returns the typed terminal reason for the most recent stopped movement,
-    /// if the unit stopped because route execution failed.
+    /// Terminal reason if route execution failed on the last stopped move.
     pub fn movement_failure(&self, id: EntityId) -> Option<GameWorldError> {
         self.lookup
             .get(&id)

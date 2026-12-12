@@ -1,0 +1,270 @@
+//! Meet the forward connectivity search from its proposed endpoint. If the
+//! incoming component graph empties without meeting it, no member of that
+//! graph can be reached from the origin. Exclude them and try the next
+//! nearest candidate, keeping all settled forward work and chunk credits.
+use super::*;
+
+// The reverse tree can reject a small island cheaply. On a closed river
+// separating two continents, the forward tree alone can certify the best
+// reachable tile. Reserve most of the planner's allowance for that tree
+// instead of paying to traverse both continents, then starting over.
+// Count completed labels, never poll boundaries or physical cache hits.
+const REVERSE_PROBES: usize = (crate::MAX_ROUTE_PLANNER_WORK / 16 / CHUNK_WORK) as usize;
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(super) struct Reverse {
+    pub(super) reached: BTreeSet<Component>,
+    pub(super) rejected: BTreeSet<Component>,
+    frontier: BTreeSet<(i64, TileCoord, Option<Component>)>,
+    next: BTreeMap<Component, Option<Component>>,
+    pub(super) join: Option<Component>,
+    // Each scanned chunk contributes its best remaining tile. Rejection
+    // only has to reopen the chunk whose candidate was removed.
+    pub(super) candidates: BTreeSet<(i64, i32, i32)>,
+    turn: bool,
+}
+
+impl Reverse {
+    pub(super) fn len(&self) -> usize {
+        self.reached.len()
+            + self.frontier.len()
+            + self.rejected.len()
+            + self.next.len()
+            + self.candidates.len()
+    }
+
+    pub(super) fn update_hash(&self, hash: &mut blake3::Hasher) {
+        hash.update(b"reverse-components");
+        hash.update(&[u8::from(self.turn)]);
+        hash.update(&(self.candidates.len() as u64).to_le_bytes());
+        for &(distance, y, x) in &self.candidates {
+            hash.update(&distance.to_le_bytes());
+            hash.update(&y.to_le_bytes());
+            hash.update(&x.to_le_bytes());
+        }
+        for group in [&self.reached, &self.rejected] {
+            hash.update(&(group.len() as u64).to_le_bytes());
+            for &((x, y), label) in group {
+                hash.update(&x.to_le_bytes());
+                hash.update(&y.to_le_bytes());
+                hash.update(&label.to_le_bytes());
+            }
+        }
+        hash.update(&(self.frontier.len() as u64).to_le_bytes());
+        let parent = |hash: &mut blake3::Hasher, item: Option<Component>| {
+            hash.update(&[u8::from(item.is_some())]);
+            if let Some(((x, y), label)) = item {
+                hash.update(&x.to_le_bytes());
+                hash.update(&y.to_le_bytes());
+                hash.update(&label.to_le_bytes());
+            }
+        };
+        parent(hash, self.join);
+        hash.update(&(self.next.len() as u64).to_le_bytes());
+        for (&key, &value) in &self.next {
+            parent(hash, Some(key));
+            parent(hash, value);
+        }
+        for &(distance, tile, next) in &self.frontier {
+            parent(hash, next);
+            hash.update(&distance.to_le_bytes());
+            hash.update(&tile.x.to_le_bytes());
+            hash.update(&tile.y.to_le_bytes());
+        }
+    }
+}
+
+impl Resolution {
+    /// An actual forward tree, independent of tentative steps from
+    /// the far side. A scout with no progress must yield to the scheduler.
+    pub(crate) fn advance_front(&self) -> Option<TileCoord> {
+        let tile = TileCoord::new(self.best.2, self.best.1);
+        (chunk_of(tile) != chunk_of(self.origin) && self.best_component.is_some()).then_some(tile)
+    }
+
+    /// Every graph read by this proof, including branches that lost. An
+    /// edit off the final path can still change a future choice of path.
+    pub(crate) fn witnesses(&self) -> impl Iterator<Item = (Key, [u8; 32])> + '_ {
+        self.chunks
+            .iter()
+            .map(|&key| (key, self.overlay().navigation_key(key)))
+    }
+
+    /// Convert the two component trees to the ordered entrances on a single
+    /// connected walk. A same-chunk arc is a directed step between labels.
+    pub(crate) fn entrances(
+        &self,
+        generator: &MapChunkGenerator,
+        end: TileCoord,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Vec<TileCoord>> {
+        let join = self.reverse.join.or(self.best_component);
+        let mut path = Vec::new();
+        let mut cursor = join;
+        while let Some(at) = cursor {
+            path.push(at);
+            cursor = self.parents.get(&at).copied().flatten();
+        }
+        path.reverse();
+        let mut next = self.reverse.join;
+        while let Some(at) = next {
+            next = self.reverse.next.get(&at).copied().flatten();
+            if let Some(component) = next {
+                path.push(component);
+            }
+        }
+        let mut via = Vec::new();
+        let ground = Ground::new(generator, self.atlas.overlay(), cancelled);
+        for pair in path.windows(2) {
+            if cancelled() {
+                return Err(EnvironmentPageError::Cancelled);
+            }
+            let ((from, label), (to, other)) = (pair[0], pair[1]);
+            let here = ground.portals(from)?;
+            if from == to {
+                let at = here
+                    .labels()
+                    .position(|v| v == other)
+                    .ok_or(EnvironmentPageError::Invalid)?;
+                via.push(grid::tile(to, at));
+                continue;
+            }
+            let there = ground.portals(to)?;
+            let p = here
+                .portals()
+                .filter(|p| {
+                    p.crossing_cost > 0
+                        && chunk_of(p.cross) == to
+                        && here.label(grid::index(p.tile)) == label
+                        && there.label(grid::index(p.cross)) == other
+                })
+                .min_by_key(|p| (squared_distance(p.cross, end), p.tile, p.cross))
+                .ok_or(EnvironmentPageError::Invalid)?;
+            via.extend([p.tile, p.cross]);
+        }
+        // The final walk within the destination component is per order.
+        via.dedup();
+        Ok(via)
+    }
+
+    pub(super) fn candidate_rank(&self) -> (i64, i32, i32) {
+        self.reverse
+            .candidates
+            .first()
+            .copied()
+            .unwrap_or(self.best)
+            .min(self.best)
+    }
+
+    pub(super) fn begin_candidate(&mut self) {
+        let rank = self.candidate_rank();
+        self.reverse.candidates.remove(&rank);
+        self.candidate = TileCoord::new(rank.2, rank.1);
+        self.phase = 2;
+        let distance = squared_distance(self.origin, self.candidate);
+        // Old entries may have different priorities after a rejection, but
+        // still describe valid directed paths on the same captured ground.
+        if self.parents.is_empty() {
+            self.heap.insert((distance, self.origin, None));
+        }
+        self.reverse
+            .frontier
+            .insert((distance, self.candidate, None));
+        self.reverse.turn = false;
+    }
+
+    pub(super) fn incoming_key(&self) -> Option<Key> {
+        // Keep any reached labels as possible joins for the forward tree.
+        // Pausing this frontier does not establish a disconnection.
+        if self.reverse.turn
+            && !self.heap.is_empty()
+            && self.reverse.reached.len() + self.reverse.rejected.len() < REVERSE_PROBES
+        {
+            self.reverse
+                .frontier
+                .first()
+                .map(|(_, at, _)| chunk_of(*at))
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn walk_component(&mut self, ground: &Ground<'_>) -> Result<()> {
+        if self.incoming_key().is_none() {
+            self.reverse.turn = true;
+            return self.component_step(ground);
+        }
+        self.reverse.turn = false;
+        if let Some((_, entry, next)) = self.reverse.frontier.pop_first() {
+            self.incoming_step(ground, entry, next)?;
+        }
+        if self.reverse.frontier.is_empty() && self.outcome.is_none() {
+            self.reverse
+                .rejected
+                .extend(std::mem::take(&mut self.reverse.reached));
+            self.reverse.next.clear();
+            let key = chunk_of(self.candidate);
+            self.geometric
+                .insert((squared_distance(self.candidate, self.destination), key));
+            self.phase = 1;
+        }
+        Ok(())
+    }
+
+    fn incoming_step(
+        &mut self,
+        ground: &Ground<'_>,
+        entry: TileCoord,
+        next: Option<Component>,
+    ) -> Result<()> {
+        let key = chunk_of(entry);
+        if !self.atlas.contains(key) {
+            return Ok(());
+        }
+        let chunk = ground.portals(key)?;
+        let label = chunk.label(grid::index(entry));
+        let component = (key, label);
+        if label == 0
+            || self.reverse.rejected.contains(&component)
+            || !self.reverse.reached.insert(component)
+        {
+            return Ok(());
+        }
+        self.reverse.next.insert(component, next);
+        if self.parents.contains_key(&component) {
+            self.reverse.join = Some(component);
+            self.atlas.remember(
+                &self.parents,
+                Some(component),
+                self.destination,
+                self.candidate,
+            );
+            self.outcome = Some(ResolutionOutcome::Destination(Some(self.candidate)));
+            return Ok(());
+        }
+        let mut enqueue = |tile| {
+            self.reverse.frontier.insert((
+                squared_distance(tile, self.origin),
+                tile,
+                Some(component),
+            ));
+        };
+        for (from, to) in chunk.links() {
+            if to == label
+                && let Some(at) = chunk.labels().position(|local| local == from)
+            {
+                enqueue(grid::tile(key, at));
+            }
+        }
+        for portal in chunk.portals() {
+            // A one-way portal has a positive outgoing entry at the source
+            // and a zero-cost incoming entry at the destination.
+            if (portal.bidirectional || portal.crossing_cost == 0)
+                && chunk.label(grid::index(portal.tile)) == label
+            {
+                enqueue(portal.cross);
+            }
+        }
+        Ok(())
+    }
+}

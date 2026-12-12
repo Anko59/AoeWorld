@@ -62,6 +62,51 @@ fn unseen_movers_stride_or_ride_and_cover_the_same_ground() {
 }
 
 #[test]
+fn visible_ai_ranks_spend_their_walk_without_parking_player_or_engaged_soldiers() {
+    let (mut w, [_, member]) = march(true);
+    w.set_column_turn(36);
+    let view = crate::HumanView {
+        player: PlayerId(0),
+        region: TileRect::from_xywh(50, 80, 120, 40),
+        unit_zoom: true,
+    };
+    w.set_human_views(&[view]);
+    let leader = w.units[w.lookup[&member]].formation.unwrap();
+    let can_bank = |w: &GameWorld| w.rank_turn(leader, &w.formations[&leader]).is_some();
+    for _ in 0..4 {
+        if can_bank(&w) {
+            break;
+        }
+        w.advance();
+    }
+    assert!(can_bank(&w));
+    w.set_human_seats(&[PlayerId(0), PlayerId(1)]);
+    assert!(!can_bank(&w));
+    w.set_human_seats(&[PlayerId(0)]);
+    w.set_human_views(&[view]);
+    w.combat.chased.push(member);
+    assert!(!can_bank(&w));
+    w.combat.chased.clear();
+    let start = w.unit(member).unwrap().position;
+    for _ in 0..80 {
+        w.advance();
+    }
+    assert!(w.route_metrics.rank_turns >= 10);
+    assert!(w.unit(member).unwrap().position.x > start.x + 3 * 1024);
+    let at = w.unit(member).unwrap().position;
+    w.spawn_kind(
+        PlayerId(0),
+        UnitKind::Militia,
+        WorldPosition::new(at.x + 2048, at.y),
+    )
+    .unwrap();
+    for _ in 0..4 {
+        assert!(!can_bank(&w));
+        w.advance();
+    }
+}
+
+#[test]
 fn a_mover_on_a_screen_at_unit_zoom_steps_every_tick() {
     let (mut w, [walker, _]) = march(true);
     w.set_human_views(&[crate::HumanView {
@@ -150,4 +195,225 @@ fn a_view_wakes_a_dozing_rider_at_once() {
     }]);
     assert!(w.formations.dozing(&leader).is_none());
     assert!(w.formations.active.contains_key(&leader));
+}
+
+#[test]
+fn distant_columns_advance_on_schedule_and_hand_over_on_view() {
+    let (mut w, [_, member]) = march(true);
+    let leader = w.units[w.lookup[&member]].formation.unwrap();
+    w.set_column_turn(20);
+    let x = w.unit(member).unwrap().position.x;
+    for _ in 0..100 {
+        w.advance();
+    }
+    assert!(w.unit(member).unwrap().position.x > x + 2 * 1024);
+    assert!(w.formations[&leader].column_since.is_some());
+    assert!(!w.active_movers.contains(leader));
+    assert!((4..=6).contains(&w.formations.columns[1]));
+    assert!(w.formations.escorted.contains(member));
+    w.set_human_views(&[crate::HumanView {
+        player: PlayerId(0),
+        region: aoe_core::TileRect::from_xywh(50, 80, 120, 40),
+        unit_zoom: true,
+    }]);
+    let x = w.unit(member).unwrap().position.x;
+    for _ in 0..40 {
+        w.advance();
+    }
+    assert!(w.formations[&leader].column_since.is_none());
+    assert!(!w.formations.escorted.contains(member));
+    assert!(w.unit(member).unwrap().position.x > x);
+}
+
+#[test]
+fn distant_small_orders_share_a_column_without_losing_their_members() {
+    let mut w = GameWorld::new(WorldConfig::new(256, 256, aoe_core::Seed(10)).unwrap()).unwrap();
+    w.set_human_seats(&[PlayerId(0)]);
+    w.set_column_turn(16);
+    let at = |x, y| WorldPosition::new(x * 1024, y * 1024);
+    let mut ids = Vec::new();
+    for y in 62..67 {
+        let id = w
+            .spawn_kind(PlayerId(1), UnitKind::Militia, at(62, y))
+            .unwrap();
+        w.issue_formation_move(
+            PlayerId(1),
+            &[id],
+            Formation::Line,
+            at(144, 64),
+            false,
+            false,
+        )
+        .unwrap();
+        ids.push(id);
+    }
+    for _ in 0..80 {
+        w.advance();
+    }
+    assert_eq!(w.formations.columns[7], 5);
+    assert_eq!(w.formations.len(), 1);
+    for id in ids {
+        assert!(w.unit(id).unwrap().position.x > 62 * 1024);
+    }
+}
+
+#[test]
+fn fresh_reinforcements_leave_the_marching_column_and_its_clock_alone() {
+    let (mut w, [_, member]) = march(true);
+    w.set_column_turn(24);
+    w.advance();
+    let leader = w.units[w.lookup[&member]].formation.unwrap();
+    let original = w.formations[&leader].column_since.unwrap();
+    let recruit = w
+        .spawn_kind(
+            PlayerId(1),
+            UnitKind::Militia,
+            WorldPosition::new(54 * 1024, 110 * 1024),
+        )
+        .unwrap();
+    let near = WorldPosition::new(161 * 1024, 102 * 1024);
+    w.issue_formation_move(
+        PlayerId(1),
+        &[recruit, member],
+        Formation::Line,
+        near,
+        false,
+        false,
+    )
+    .unwrap();
+    assert_eq!(w.formations[&leader].column_since, Some(original));
+    assert_eq!(w.formations[&leader].members.len(), 3);
+    assert_eq!(w.units[w.lookup[&recruit]].formation, Some(recruit));
+    assert_eq!(w.formations.columns[11], 1);
+    assert_eq!(w.formations.columns[12], 1);
+    let far = WorldPosition::new(64 * 1024, 176 * 1024);
+    w.issue_formation_move(PlayerId(1), &[member], Formation::Line, far, false, false)
+        .unwrap();
+    assert_eq!(w.units[w.lookup[&member]].formation, Some(member));
+    assert_eq!(w.formations[&leader].members.len(), 2);
+}
+
+#[test]
+fn a_person_can_still_take_one_soldier_out_of_a_distant_army() {
+    let (mut w, [_, member]) = march(true);
+    w.set_human_seats(&[PlayerId(1)]);
+    w.set_column_turn(24);
+    w.advance();
+    let leader = w.units[w.lookup[&member]].formation.unwrap();
+    let near = WorldPosition::new(161 * 1024, 102 * 1024);
+    w.issue_formation_move(PlayerId(1), &[member], Formation::Line, near, false, false)
+        .unwrap();
+    assert_eq!(w.units[w.lookup[&member]].formation, Some(member));
+    assert_eq!(w.formations[&leader].members.len(), 2);
+    assert_eq!(w.formations.columns[11], 0);
+}
+
+#[test]
+fn an_old_mover_alarm_cannot_advance_a_sleeping_column() {
+    let (mut w, [_, member]) = march(true);
+    w.set_column_turn(24);
+    let leader = w.units[w.lookup[&member]].formation.unwrap();
+    w.agenda.schedule(Phase::Mover, leader, w.tick.0 + 1);
+    w.advance();
+    assert!(w.formations[&leader].column_since.is_some());
+    assert_eq!(w.agenda.due(Phase::Mover, leader), None);
+    assert!(w.wake_oracle().is_empty());
+}
+
+#[test]
+fn an_unwatched_short_march_cannot_arrive_at_issue() {
+    let (mut w, [_, member]) = march(true);
+    let at = w.unit(member).unwrap().position;
+    let goal = WorldPosition::new(at.x + 7 * 1024, at.y);
+    w.issue_formation_move(PlayerId(1), &[member], Formation::Line, goal, false, false)
+        .unwrap();
+    w.set_column_turn(24);
+    w.advance();
+    assert_eq!(w.unit(member).unwrap().position, at);
+    for _ in 0..240 {
+        w.advance();
+    }
+    assert!(path::distance(w.unit(member).unwrap().position, goal) < 1024);
+    assert!(w.wake_oracle().is_empty());
+}
+
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn simultaneous_column_turns_are_independent_of_worker_count() {
+    fn play(workers: usize) -> Vec<Vec<crate::GameUnit>> {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut w = GameWorld::new(WorldConfig::new(256, 256, aoe_core::Seed(10)).unwrap())
+                    .unwrap();
+                w.set_human_seats(&[PlayerId(0)]);
+                w.set_column_turn(8);
+                let at = |x, y| WorldPosition::new(x * 1024, y * 1024);
+                let mut ids = Vec::new();
+                for y in (36..180).step_by(12) {
+                    for (p, x, to) in [(PlayerId(1), 65, 110), (PlayerId(2), 87, 47)] {
+                        // Plain moves: an attack-mover with an enemy this near steers every tick.
+                        let unit = w.spawn_kind(p, UnitKind::Militia, at(x, y)).unwrap();
+                        w.issue_formation_move(
+                            p,
+                            &[unit],
+                            Formation::Line,
+                            at(to, y),
+                            false,
+                            false,
+                        )
+                        .unwrap();
+                        ids.push(unit);
+                    }
+                }
+                let mut history = Vec::new();
+                for _ in 0..180 {
+                    w.advance();
+                    history.push(ids.iter().filter_map(|&id| w.unit(id)).collect());
+                }
+                assert!(w.route_metrics.column_proposals > 24);
+                assert!(w.formations.columns[1] > 24);
+                history
+            })
+    }
+    assert_eq!(play(1), play(6));
+}
+
+#[test]
+fn a_diverted_company_takes_the_earned_detour_back_to_sleep() {
+    let (mut w, [_, member]) = march(true);
+    let leader = w.units[w.lookup[&member]].formation.unwrap();
+    w.set_column_turn(36);
+    w.formations.get_mut(&leader).unwrap().tactical_leg = true;
+    for _ in 0..96 {
+        w.advance();
+    }
+    w.wake_parked_formation(leader);
+    let g = &w.formations[&leader];
+    assert!(g.progress >= 2048);
+    let at = g.anchor;
+    let goal = g.destination;
+    let mid = WorldPosition::new(at.x, at.y + 8 * 1024);
+    let i = w.lookup[&leader];
+    let order = w.units[i].order.as_mut().unwrap();
+    order.waypoint = mid;
+    order.origin = at;
+    order.travelled = 0;
+    order.segment_length = 8192;
+    w.units[i].route = std::collections::VecDeque::from([goal]);
+    w.advance();
+    assert_eq!(w.route_metrics.rejoined_columns, 1);
+    assert_eq!(w.formations[&leader].anchor, at);
+    assert!(w.formations[&leader].follow_corridor);
+    assert!(w.formations[&leader].column_since.is_some());
+    assert_eq!(w.units[i].route.front(), Some(&mid));
+    assert_eq!(w.units[i].route.back(), Some(&goal));
+    for _ in 0..20 {
+        w.advance();
+    }
+    let after = w.formations[&leader].anchor;
+    assert_eq!(after.x, at.x);
+    assert!(after.y > at.y && after.y <= mid.y);
 }

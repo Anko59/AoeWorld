@@ -123,3 +123,53 @@ fn vassal_caps_reserve_pause_and_completed_land_stops_spending() {
         Err(EconomyError::NotOwner)
     );
 }
+
+#[test]
+fn a_paused_ai_castle_keeps_paid_roads_and_plans_again_on_resume() {
+    let (mut w, id, _) = setup();
+    let owner = PlayerId(0);
+    w.set_fog_disabled(true);
+    w.set_human_seats(&[PlayerId(1)]);
+    w.set_diplomacy_ai_seats(&[owner]);
+    w.issue_vassal_settings(owner, id, crate::VassalSettings::new(50, 50, 0))
+        .unwrap();
+    let tile = TileCoord::new(89, 96);
+    let paid = w
+        .insert_building(
+            owner,
+            BuildingKind::Road,
+            TileRect::from_xywh(tile.x, tile.y, 1, 1),
+            false,
+        )
+        .unwrap();
+    // Give only castle offices their turns. No construction step
+    // completes the foundation while its place in the report is tested.
+    for _ in 0..60 {
+        w.tick.0 += 1;
+        w.advance_vassals(&mut Vec::new());
+    }
+    let status = w.vassal_status(id).unwrap();
+    assert_eq!(status.wait, crate::VassalWait::Paused);
+    assert!(!status.developed);
+    assert!(w.route_metrics.paused_plans > 0);
+    assert!(w.route_metrics.paused_sites > 0);
+    assert!(!w.vassal_planning_pending(id));
+    assert_eq!(status.total, 0);
+    assert!(
+        status
+            .planned
+            .recent
+            .into_iter()
+            .flatten()
+            .any(|job| job.tile == tile && job.kind == BuildingKind::Road)
+    );
+    assert!(!w.building(paid).unwrap().is_complete());
+    w.issue_vassal_settings(owner, id, crate::VassalSettings::default())
+        .unwrap();
+    for _ in 0..40 {
+        w.tick.0 += 1;
+        w.advance_vassals(&mut Vec::new());
+    }
+    assert!(w.vassal_status(id).unwrap().total > 0);
+    assert!(w.building(paid).is_some());
+}

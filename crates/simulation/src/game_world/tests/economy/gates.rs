@@ -245,3 +245,28 @@ fn a_gate_in_a_crowded_chunk_opens_only_for_its_owner_near_it() {
         "an owned unit within two tiles opens it"
     );
 }
+
+#[test]
+fn the_last_body_of_a_crowd_can_open_a_gate_and_its_conversion_closes_it() {
+    let mut game = world();
+    let rect = aoe_core::TileRect::from_xywh(98, 99, 4, 1);
+    let query = aoe_core::TileRect::from_xywh(96, 97, 8, 5);
+    for n in 0..40 {
+        let tile = TileCoord::new(96 + n % 8, 96 + n / 8);
+        if tile.y != 99 {
+            let at = WorldPosition::from_tile_center(tile).unwrap();
+            game.spawn_militia(PlayerId(1), at).unwrap();
+        }
+    }
+    let near = WorldPosition::from_tile_center(TileCoord::new(98, 101)).unwrap();
+    let id = game.spawn_militia(PlayerId(0), near).unwrap();
+    assert!(game.gate_wanted_open(query, rect, Some(PlayerId(0))));
+    assert!(!game.gate_wanted_open(query, rect, None));
+    assert!(game.convert_unit(id, PlayerId(1), &mut Vec::new()));
+    assert!(!game.gate_wanted_open(query, rect, Some(PlayerId(0))));
+    let middle = WorldPosition::from_tile_center(TileCoord::new(100, 99)).unwrap();
+    let id = game.spawn_militia(PlayerId(1), middle).unwrap();
+    assert!(game.gate_wanted_open(query, rect, None));
+    game.kill_unit(game.lookup[&id]);
+    assert!(!game.gate_wanted_open(query, rect, None));
+}

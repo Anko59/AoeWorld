@@ -1,6 +1,5 @@
 {
   "entries": [
-    {"count":2,"expr":"LIMIT","file":"crates/map/src/overlay.rs","kind":"use"},
     {"count":1,"expr":"MAX_FOOTPRINT_TILES","file":"crates/map/src/overlay.rs","kind":"use"},
     {"count":1,"expr":"MAX_OBSTACLE_TILES","file":"crates/map/src/overlay.rs","kind":"use"},
     {"count":2,"expr":"MAX_RESOURCE_OVERLAY_CHANGES","file":"crates/map/src/overlay.rs","kind":"use"},
@@ -94,7 +93,7 @@
     {"count":1,"expr":".truncate(8)","file":"crates/simulation/src/game_world/economy/steward/jobs.rs","kind":"take"},
     {"count":1,"expr":"QUOTA_DIVISOR","file":"crates/simulation/src/game_world/economy/steward/jobs.rs","kind":"use"},
     {"count":1,"expr":"s.home.navy.fish.len() == KNOWN_FISH","file":"crates/simulation/src/game_world/economy/steward/navy/mod.rs","kind":"cmp"},
-    {"count":2,"expr":"CANDIDATES","file":"crates/simulation/src/game_world/economy/steward/search.rs","kind":"use"},
+    {"count":1,"expr":"CANDIDATES","file":"crates/simulation/src/game_world/economy/steward/search.rs","kind":"use"},
     {"count":1,"expr":"VASSAL_LIMIT","file":"crates/simulation/src/game_world/economy/vassal/mod.rs","kind":"use"},
     {"count":1,"expr":"*budget < steps","file":"crates/simulation/src/game_world/formation/anchor/taut.rs","kind":"cmp"},
     {"count":1,"expr":"*budget > 0","file":"crates/simulation/src/game_world/formation/anchor/taut.rs","kind":"cmp"},

@@ -6,7 +6,7 @@ use aoe_core::TileCoord;
 #[path = "guidance/components.rs"]
 mod components;
 
-const GUIDANCE_AFTER_WORK: u32 = 16_384;
+pub(super) const GUIDANCE_AFTER_WORK: u32 = 16_384;
 // Keep first-use local legs cheap, then certify connectivity while a long
 // trip still has walking distance to hide the bounded global work.
 const GUIDANCE_AFTER_TILES: i32 = 64;

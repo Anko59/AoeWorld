@@ -47,7 +47,7 @@ fn farm_food_progress_survives_saving_at_another_tick_rate() {
     saved.set_tick_hz(10);
     let farm = completed_farm(&mut saved);
     advance(&mut saved, 30);
-    assert_eq!(saved.deplete_farm(farm), Some(174));
+    assert_eq!(saved.deplete_farm(farm, 1), Some((1, 174)));
     advance(&mut saved, 14);
     assert_eq!(saved.farm_food_ready(farm), Some(0));
 
@@ -329,4 +329,33 @@ fn farming_sleep_on_and_off_agree_through_a_reseed() {
     let (off, none) = run(false);
     assert_eq!(on, off);
     assert!(slept > 1_000 && none == 0, "slept {slept}, off {none}");
+}
+
+#[test]
+fn a_load_is_the_same_as_each_food_harvested_at_the_same_tick() {
+    let mut batch = world();
+    let mut pieces = world();
+    batch.set_tick_hz(10);
+    pieces.set_tick_hz(10);
+    let farm = completed_farm(&mut batch);
+    assert_eq!(farm, completed_farm(&mut pieces));
+    for elapsed in [
+        17, 45, 24, 401, 42, 900, 23, 1000, 910, 610, 705, 809, 688, 999, 540, 990, 1200, 999, 580,
+    ] {
+        advance(&mut batch, elapsed);
+        advance(&mut pieces, elapsed);
+        let got = batch.deplete_farm(farm, 21);
+        let mut expected = None;
+        for i in 1..=21 {
+            let Some((taken, left)) = pieces.deplete_farm(farm, 1) else {
+                break;
+            };
+            assert_eq!(taken, 1);
+            expected = Some((i, left));
+        }
+        assert_eq!(got, expected);
+        assert_eq!(batch.canonical_hash(), pieces.canonical_hash());
+        assert_eq!(batch.farm_food_ready(farm), pieces.farm_food_ready(farm));
+    }
+    assert_eq!(batch.building(farm).unwrap().food_remaining, Some(0));
 }

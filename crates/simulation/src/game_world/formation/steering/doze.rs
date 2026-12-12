@@ -52,8 +52,11 @@ impl GameWorld {
     /// Riders that keep riding doze until their next placement turn,
     /// staggered by leader as their turns are.
     pub(super) fn doze_riders(&mut self, riding: &[EntityId]) {
-        let turn = self.config.ticks(group_ride::GROUP_RIDE_TICKS).max(1);
         for &leader in riding {
+            let turn = self
+                .config
+                .ticks(super::group_ride::GROUP_RIDE_TICKS)
+                .max(1);
             // Placed this tick: a rider on its due turn (`place_riding_groups`).
             if (self.tick.0 + u64::from(leader.0)).is_multiple_of(turn) {
                 let attack = self.formations.get(&leader).is_some_and(|g| g.attack_move);
@@ -121,7 +124,14 @@ impl GameWorld {
     /// banking its slot walk from `since` if `bank`. With `watch`, it watches
     /// the chunks of its contact ground (`contact_area`) for an enemy or a
     /// view.
-    fn doze_group(&mut self, leader: EntityId, wake: u64, since: u64, bank: bool, watch: bool) {
+    pub(super) fn doze_group(
+        &mut self,
+        leader: EntityId,
+        wake: u64,
+        since: u64,
+        bank: bool,
+        watch: bool,
+    ) {
         let Some(group) = self.formations.active.get(&leader) else {
             return;
         };
@@ -148,7 +158,29 @@ impl GameWorld {
         } else {
             None
         };
-        let doze = Doze { owner, since, bank };
+        // An unwatched rider with a ready route does not need a second
+        // mover alarm just to march an invisible anchor between turns.
+        // Leave an already striding carrier on its own paid alarm.
+        let anchor = watch.is_some()
+            && group.column_since.is_none()
+            && self.active_movers.contains(leader)
+            && !self.units[carrier].state.planning
+            && self.units[carrier].order.is_some();
+        if anchor {
+            self.active_movers.remove(leader);
+            self.agenda.cancel(Phase::Mover, leader);
+        }
+        let escort = group.column_since.is_some()
+            && watch.is_some()
+            && !self.vision.human_seats.is_empty()
+            && !self.vision.human_seats.contains(&owner);
+        let doze = Doze {
+            escort,
+            owner,
+            since,
+            bank,
+            anchor,
+        };
         self.formations.doze(leader, watch, doze);
         self.agenda.schedule(Phase::Group, leader, wake);
     }
@@ -157,6 +189,18 @@ impl GameWorld {
     /// slot walk of the ticks it slept.
     pub(super) fn end_doze(&mut self, leader: EntityId, doze: Doze) {
         self.agenda.cancel(Phase::Group, leader);
+        if doze.anchor
+            && let Some(&carrier) = self.lookup.get(&leader)
+            && let Some(group) = self.formations.get(&leader)
+        {
+            // The carrier took its normal step on entry. Pay only the
+            // skipped ticks, including on an early wake due to contact.
+            let elapsed = self.tick.0.saturating_sub(doze.since + 1);
+            let credit = group.pace.0.saturating_mul(elapsed);
+            if self.units.bank_speed_carry(carrier, credit) {
+                self.formations.columns[13] += elapsed;
+            }
+        }
         if doze.bank {
             self.bank_slot_walks(leader, self.tick.0.saturating_sub(doze.since));
         }

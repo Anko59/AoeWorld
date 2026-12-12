@@ -26,6 +26,10 @@ impl Economy {
             h.update(&[u8::from(d.network_dirty), u8::from(d.census)]);
             h.update(&d.status.settings.percentages());
             h.update(&d.next_work.to_le_bytes());
+            if d.inspection != 0 {
+                h.update(b"inspection");
+                h.update(&d.inspection.to_le_bytes());
+            }
             h.update(&(d.members.len() as u64).to_le_bytes());
             for unit in &d.members {
                 h.update(&unit.0.to_le_bytes());

@@ -125,6 +125,28 @@ pub(super) fn wide_world() -> GameWorld {
     world
 }
 
+/// Columns skip a group with a leg queued behind its current one. That group
+/// keeps the ordinary tactical clock, which is where an unwatched group still
+/// rides in the game (a shift-queued march). Queues a short last hop.
+pub(super) fn queue_after(
+    world: &mut GameWorld,
+    player: PlayerId,
+    ids: &[EntityId],
+    goal: (i32, i32),
+    attack_move: bool,
+) {
+    world
+        .issue_formation_move(
+            player,
+            ids,
+            aoe_core::Formation::Line,
+            center(goal.0, goal.1 + 6),
+            true,
+            attack_move,
+        )
+        .expect("a queued last hop");
+}
+
 pub(super) fn center(x: i32, y: i32) -> WorldPosition {
     WorldPosition::from_tile_center(TileCoord::new(x, y)).expect("tile center")
 }

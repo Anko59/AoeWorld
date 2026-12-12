@@ -140,6 +140,27 @@ fn decoded_static_chunks_answer_every_tile_as_the_packed_view() {
         view.cells(),
         (0..grid::CELLS).map(packed).collect::<Vec<_>>()
     );
+    for (x, y, w, h) in [
+        (0, 0, 31, 31),
+        (0, 0, 7, 7),
+        (8, 8, 7, 7),
+        (24, 24, 7, 7),
+        (0, 7, 0, 20),
+        (31, 31, 0, 0),
+    ] {
+        let min = TileCoord::new(x, y);
+        let max = TileCoord::new(x + w, y + h);
+        let expected = (0..grid::CELLS)
+            .filter_map(|i| packed(i)?.node)
+            .filter(|n| (x..=x + w).contains(&n.tile.x) && (y..=y + h).contains(&n.tile.y))
+            .collect::<Vec<_>>();
+        assert_eq!(view.resources(min, max), expected);
+        assert_eq!(stored.resources(min, max), expected);
+        assert_eq!(
+            NavigationChunk::decode(&bytes).unwrap().resources(min, max),
+            expected
+        );
+    }
     // The first passes read packed bytes until the chunk is decoded.
     for _ in 0..3 {
         for at in 0..grid::CELLS {

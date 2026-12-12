@@ -19,6 +19,9 @@ pub(super) fn observe_tiles(
     tiles: &[TileCoord],
 ) {
     for tile in tiles {
+        if !overlay.has_changed_resource(*tile) {
+            continue;
+        }
         let base = (tile.y as u64) << 19 | (tile.x as u64) << 1;
         // Starting trees carry their species in bits 40..: every family is a
         // separate identity for the same tile.

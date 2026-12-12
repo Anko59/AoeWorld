@@ -6,6 +6,20 @@ use aoe_core::TileCoord;
 /// poll memoizes them), and a step's cost may depend only on its target tile
 /// and on whether the step is diagonal.
 pub trait RouteTerrain {
+    /// Live land movement can share a component corridor on its exact ground.
+    fn march_graph(&self) -> Option<(&crate::PortalAnswers, u64, &MapChunkGenerator)> {
+        None
+    }
+
+    /// Short blocked approaches can finish on a local patch of land.
+    fn bend_radius(&self) -> u32 {
+        24
+    }
+
+    fn march_mask(&self, _overlay: &ResourceOverlay, _at: TileCoord) -> Option<u8> {
+        None
+    }
+
     /// Adapters with cheap shared ground/edge answers can omit the temporary
     /// per-poll maps. This changes neither search work charges nor outcomes.
     fn memoize_route_queries(&self) -> bool {

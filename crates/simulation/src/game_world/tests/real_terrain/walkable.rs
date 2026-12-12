@@ -263,3 +263,39 @@ fn walkable_dense_army_halting_against_a_forest_edge_never_leaves_the_ground() {
         army_stays_on_ground("forest", (40, 40), center(74, 30), watcher);
     }
 }
+
+#[test]
+fn a_distant_muster_defers_its_search_and_moves_on_legal_ground() {
+    let mut f = build("forest");
+    let w = &mut f.world;
+    w.set_human_seats(&[PlayerId(1)]);
+    w.set_column_turn(24);
+    let ids = (37..41)
+        .map(|y| {
+            let id = w
+                .spawn_kind(PlayerId(0), UnitKind::Militia, center(50, y))
+                .unwrap();
+            w.issue_formation_move(
+                PlayerId(0),
+                &[id],
+                aoe_core::Formation::Line,
+                center(68, 38),
+                false,
+                false,
+            )
+            .unwrap();
+            id
+        })
+        .collect::<Vec<_>>();
+    for _ in 0..80 {
+        w.advance();
+        for &id in &ids {
+            assert_eq!(off_ground(w, &w.unit(id).unwrap()), None);
+        }
+    }
+    assert!(w.route_metrics.deferred_musters > 0);
+    assert!(
+        ids.iter()
+            .all(|&id| w.unit(id).unwrap().position.x > center(50, 37).x)
+    );
+}

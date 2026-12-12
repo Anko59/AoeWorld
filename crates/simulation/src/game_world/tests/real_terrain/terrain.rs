@@ -22,6 +22,31 @@ impl EnvironmentPageProvider for Pages {
     }
 }
 
+#[test]
+fn restored_page_backed_games_use_the_live_march_settings() {
+    let (package, elevation, water) = super::super::economy::fixture::flat_fixture(false);
+    let hash = package.content_hash;
+    let pages = elevation
+        .into_iter()
+        .map(EnvironmentPage::Elevation)
+        .chain(water.into_iter().map(EnvironmentPage::Water))
+        .map(Arc::new)
+        .collect();
+    let provider = Arc::new(Pages(pages));
+    let original = GameWorld::from_page_provider(package.clone(), provider.clone())
+        .expect("page-backed world");
+    let save = original.snapshot(hash).expect("save");
+    // Match resume_with on a stored map. No replay setter may be needed.
+    let mut resumed = GameWorld::from_page_provider(package, provider).expect("live map");
+    resumed.set_tick_hz(10);
+    resumed.set_human_seats(&[PlayerId(0)]);
+    resumed
+        .restore_snapshot(&save, hash, &|| false)
+        .expect("restore");
+    assert_eq!(resumed.formations.column_turn, 36);
+    assert_eq!(resumed.formations.approach_tiles, Some(0));
+}
+
 pub(super) fn river(detour: bool) -> GameWorld {
     let (package, elevation, mut water) = super::super::economy::fixture::flat_fixture(true);
     let mut environment = package.environment;
@@ -140,7 +165,17 @@ pub(super) fn river(detour: bool) -> GameWorld {
 
 #[test]
 fn villagers_cross_an_off_grid_diagonal_bridge_both_ways() {
+    crossing(river(false));
+}
+
+#[test]
+fn ai_march_repairs_the_off_grid_bridge_approach() {
     let mut w = river(false);
+    crate::game_world::tests::economy::fixture::watch_ai_march(&mut w);
+    crossing(w);
+}
+
+fn crossing(mut w: GameWorld) {
     w.set_fog_disabled(true);
     let span = aoe_core::BridgeSpan::new(TileCoord::new(83, 65), TileCoord::new(92, 71)).unwrap();
     if let Terrain::Map { overlay, .. } = &mut w.terrain {

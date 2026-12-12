@@ -87,3 +87,11 @@ impl GameWorld {
         self.economy.walk_pace.sample(taken * 1_000 / straight);
     }
 }
+
+impl GameWorld {
+    pub(in crate::game_world) fn count_woodlot(&mut self, worker: EntityId) {
+        self.economy
+            .gatherers
+            .update_progress(&worker, |task| task.woodlot = true);
+    }
+}

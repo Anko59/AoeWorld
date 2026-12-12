@@ -93,6 +93,37 @@ impl NavigationChunk {
             None => super::water::run_at(&self.water, at),
         }
     }
+    pub(super) fn resources(&self, min: TileCoord, max: TileCoord) -> Vec<crate::ResourceNode> {
+        if let Some(packed) = &self.packed {
+            return packed.view().resources(min, max);
+        }
+        let start = grid::index(min);
+        let last = grid::index(max);
+        let first = self
+            .nodes
+            .partition_point(|node| usize::from(node.at) < start);
+        let mut run = self
+            .runs
+            .partition_point(|run| usize::from(run.end) <= start);
+        let mut nodes = Vec::new();
+        for n in &self.nodes[first..] {
+            if usize::from(n.at) > last {
+                break;
+            }
+            let node = n.node(self.key);
+            if node.tile.x < min.x || node.tile.x > max.x {
+                continue;
+            }
+            while self.runs[run].end <= n.at {
+                run += 1;
+            }
+            if self.runs[run].flags & 1 != 0 {
+                nodes.push(node);
+            }
+        }
+        nodes
+    }
+
     pub(super) fn cell(&self, at: usize) -> Option<WalkCell> {
         if let Some(packed) = &self.packed {
             return packed.view().cell(at);

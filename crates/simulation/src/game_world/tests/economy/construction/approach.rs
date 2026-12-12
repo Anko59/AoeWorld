@@ -182,3 +182,80 @@ fn a_site_its_named_builders_cannot_reach_is_refused_before_it_is_placed() {
         "with no builder named the site is queued for the villager inside"
     );
 }
+
+fn commuting_builder() -> (GameWorld, EntityId, EntityId) {
+    let (mut w, _, _) = village();
+    w.set_human_seats(&[PlayerId(1)]);
+    let id = villager_at(&mut w, 90, 100);
+    fixture::survey(&mut w, PlayerId(0), at(100, 100), 6);
+    let site = w
+        .issue_build(PlayerId(0), &[id], BuildingKind::House, at(100, 100), false)
+        .unwrap();
+    (w, id, site)
+}
+
+#[test]
+fn distant_commute_pays_the_walk_before_building() {
+    let (mut w, id, site) = commuting_builder();
+    let (due, end) = w.economy.commuting[&id];
+    let start = w.unit(id).unwrap().position;
+    assert!(due > w.tick.0 + 1);
+    while w.tick.0 + 1 < due {
+        w.advance();
+        assert_eq!(w.unit(id).unwrap().position, start);
+        assert_eq!(w.building(site).unwrap().work_done, 0);
+    }
+    w.advance();
+    assert_eq!(w.unit(id).unwrap().position, end);
+    assert_eq!(w.route_metrics.commute_arrivals, 1);
+    assert!(!w.economy.commuting.contains_key(&id));
+    finish(&mut w, site, 1000);
+}
+
+#[test]
+fn distant_commute_never_lands_on_a_new_occupant() {
+    let (mut w, id, _) = commuting_builder();
+    let (due, end) = w.economy.commuting[&id];
+    let p = end.tile_floor();
+    let occupant = villager_at(&mut w, p.x, p.y);
+    while w.tick.0 < due {
+        w.advance();
+    }
+    assert_eq!(w.unit(occupant).unwrap().position.tile_floor(), p);
+    assert_ne!(w.unit(id).unwrap().position.tile_floor(), p);
+    assert_eq!(w.route_metrics.commute_fallbacks, 1);
+}
+
+#[test]
+fn new_orders_supersede_a_distant_commute() {
+    let (mut w, id, _) = commuting_builder();
+    let (due, end) = w.economy.commuting[&id];
+    w.advance();
+    w.issue_move(id, WorldPosition::from_tile_center(at(85, 100)).unwrap())
+        .unwrap();
+    assert!(!w.economy.commuting.contains_key(&id));
+    while w.tick.0 <= due {
+        w.advance();
+    }
+    assert_ne!(w.unit(id).unwrap().position, end);
+    assert_eq!(w.route_metrics.commute_arrivals, 0);
+}
+
+#[test]
+fn watching_a_commute_restores_the_route_before_arrival() {
+    let (mut w, id, _) = commuting_builder();
+    let (due, end) = w.economy.commuting[&id];
+    w.advance();
+    w.advance();
+    w.set_human_views(&[crate::HumanView {
+        player: PlayerId(1),
+        unit_zoom: true,
+        region: aoe_core::TileRect::from_xywh(95, 98, 8, 8),
+    }]);
+    w.advance();
+    assert!(w.tick.0 < due);
+    assert!(!w.economy.commuting.contains_key(&id));
+    assert_ne!(w.unit(id).unwrap().position, end);
+    assert_eq!(w.route_metrics.commute_fallbacks, 1);
+    assert!(w.movement_order(id).is_some());
+}

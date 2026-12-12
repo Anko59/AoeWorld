@@ -10,7 +10,6 @@
 use super::super::targeting::{BuildingTargets, Look, TargetArea, TargetProbe};
 use crate::{GameUnit, GameWorld, UnitKind, UnitTask};
 use aoe_core::{CombatStance, EntityId};
-use std::collections::BTreeMap;
 
 #[cfg(test)]
 mod tests;
@@ -19,23 +18,24 @@ mod tests;
 pub(super) struct Looked {
     /// The unit as the look saw it.
     pub(super) state: GameUnit,
-    /// `enemy_within_look`, for a marcher.
     pub(super) within: Option<bool>,
-    look: Option<(TargetArea, BuildingTargets, TargetProbe)>,
+    pub(super) view: Option<(TargetArea, u8)>,
+    look: Option<(bool, BuildingTargets, TargetProbe)>,
 }
 
 impl Looked {
-    /// The look's probe, while it answers the loop's look of `u`.
+    pub(super) fn area(&self, marching: bool) -> Option<TargetArea> {
+        (self.look?.0 == marching).then_some(self.view?.0)
+    }
+
     pub(super) fn fits(
         &self,
         world: &GameWorld,
-        u: &GameUnit,
         area: &TargetArea,
         buildings: BuildingTargets,
     ) -> Option<TargetProbe> {
-        let (seen, mode, probe) = self.look?;
-        (self.state == *u
-            && seen == *area
+        let (_, mode, probe) = self.look?;
+        (self.view?.0 == *area
             && mode == buildings
             && probe
                 .target
@@ -45,28 +45,43 @@ impl Looked {
 }
 
 impl GameWorld {
+    /// Batch consecutive turns. Keep one result per input
+    /// position, including skipped turns, for ordered application.
     pub(super) fn prefetch_acquisition(
         &mut self,
         ids: &[EntityId],
         idle_period: u64,
-    ) -> BTreeMap<EntityId, Looked> {
-        if ids.is_empty() {
-            return BTreeMap::new();
-        }
-        let world = &*self;
-        let looks = crate::game_world::parallel::par_map_each(ids, |&id| {
+    ) -> impl Iterator<Item = Option<Looked>> + use<> {
+        let chunks: Vec<_> = ids.chunks(64).collect();
+        let reads = crate::game_world::parallel::par_map_each(&chunks, |chunk| {
             let mut scratch = Look::in_place();
-            let looked = world.look_ahead(&mut scratch, id, idle_period);
-            (looked, scratch)
+            let turns = chunk
+                .iter()
+                .map(|&id| self.look_ahead(&mut scratch, id, idle_period))
+                .collect::<Vec<_>>();
+            (turns, scratch.scanned())
         });
-        let mut out = BTreeMap::new();
-        for (&id, (looked, scratch)) in ids.iter().zip(looks) {
-            self.absorb_look(scratch);
-            if let Some(looked) = looked {
-                out.insert(id, looked);
-            }
+        let mut batches = Vec::with_capacity(reads.len());
+        for (turns, scanned) in reads {
+            self.combat.stats.targeting_scanned += scanned;
+            batches.push(turns);
         }
-        out
+        batches.into_iter().flatten()
+    }
+
+    pub(super) fn turn_area(
+        &self,
+        u: &GameUnit,
+        mut area: TargetArea,
+        marching: bool,
+    ) -> TargetArea {
+        if marching {
+            let range = self
+                .native_attack_ranges(u.player, &self.unit_state_stats(u))
+                .1;
+            area.max = area.max.min(range);
+        }
+        area
     }
 
     /// The reads `advance_acquisition` would make for `id` now. It mirrors
@@ -88,10 +103,13 @@ impl GameWorld {
         let mut looked = Looked {
             state: u,
             within: None,
+            view: None,
             look: None,
         };
         if (u.moving || u.planning) && !self.combat.attackers.contains_key(&id) {
-            let within = self.enemy_within_look(&u);
+            let view = self.acquisition_view(&u)?;
+            looked.view = Some(view);
+            let within = self.enemy_within_area(view.0);
             looked.within = Some(within);
             if !within {
                 return Some(looked);
@@ -117,16 +135,12 @@ impl GameWorld {
         {
             return Some(looked);
         }
-        let mut area = self.acquisition_area(&u)?;
-        if marching {
-            let range = self
-                .native_attack_ranges(u.player, &self.unit_state_stats(&u))
-                .1;
-            area.max = area.max.min(range);
-        }
+        let (area, los) = looked.view.or_else(|| self.acquisition_view(&u))?;
+        let area = self.turn_area(&u, area, marching);
+        looked.view = Some((area, los));
         let buildings = self.acquisition_buildings(id, index, marching, building_attack);
         let probe = self.acquire_target_in(scratch, &area, buildings);
-        looked.look = Some((area, buildings, probe));
+        looked.look = Some((marching, buildings, probe));
         Some(looked)
     }
 }

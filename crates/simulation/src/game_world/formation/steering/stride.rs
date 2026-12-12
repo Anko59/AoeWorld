@@ -1,12 +1,14 @@
 //! With a human seat, a mover no human client shows at unit zoom steps on
 //! every `STRIDE`-th tick only and banks each skipped tick's movement in its
 //! carry, so it covers the same ground in fewer, longer steps. Fighters and
-//! anything on a screen (`visibility/views.rs`) step every tick.
+//! player-controlled troops on screen step every tick. In the column trial,
+//! peaceful AI ranks can interpolate their slots behind a full-rate anchor.
 //! A formation strides on its leader's phase, so an unseen group steps as one
 //! block, and its targets are prepared, on one tick in four; in sixteen once
 //! its leader waits for a route or has none left (`stride_of`).
 use super::*;
 use crate::game_world::agenda::Phase;
+mod ranks;
 
 /// Reference ticks between two steps of an unseen mover (`WorldConfig::ticks`).
 pub(crate) const STRIDE: u64 = 4;
@@ -25,6 +27,8 @@ enum Turn {
     SitsOut,
     /// Unseen and not fighting, it steers because it is its turn.
     Due,
+    /// Keep a visible AI anchor on its route while the ranks bank their walk.
+    Ranks(u64),
     /// A member is seen or fighting: it steers every tick.
     Steers,
 }
@@ -51,10 +55,16 @@ impl GameWorld {
         chased.dedup();
         self.combat.chased = chased;
         movers.retain(|&id| {
+            if !self.economy.commuting.is_empty() && self.advance_commute(id, changed) {
+                return false;
+            }
             // A probe row keeps unwatched riders still too.
             let rides = self.lookup.get(&id).copied().is_some_and(|index| {
                 !self.unwatched_still_unit(index) && self.ride(index, changed)
             });
+            if !rides && self.bank_field_approach(id) {
+                return false;
+            }
             let park = rides || self.park_unseen(id, false);
             if park {
                 let wake = self.rides.wake_of(id);
@@ -63,6 +73,53 @@ impl GameWorld {
             }
             !park
         });
+    }
+
+    /// Distant combatants use the same path and movement credit. Put the
+    /// final approach on the battle clock too, so no collision proposal or
+    /// target search runs until the next step. A wake can interrupt it.
+    fn bank_field_approach(&mut self, id: EntityId) -> bool {
+        let Some(&index) = self.lookup.get(&id) else {
+            return false;
+        };
+        let actor = &self.units[index];
+        let u = &actor.state;
+        let Some(enemy) = u.attack_target else {
+            return false;
+        };
+        if actor.formation.is_some()
+            || actor.order.is_none()
+            || actor.obstruction.is_some()
+            || u.planning
+            || u.kind.is_naval()
+            || !self.holdable(id)
+            || !self.holdable(enemy)
+        {
+            return false;
+        }
+        let now = self.tick.0;
+        let stride = self.config.ticks(20).max(1);
+        let phase = (now + u64::from(id.0)) % stride;
+        if phase == 0 {
+            return false;
+        }
+        let Some(goal) = self.attack_goal(enemy, u.player) else {
+            return false;
+        };
+        let (_, range) = self.native_attack_ranges(u.player, &self.unit_state_stats(u));
+        if goal.distance_squared(u.position) <= (range + 512).pow(2) {
+            return false;
+        }
+        let left = stride - phase;
+        if !self.bank_rest(index, id, false) {
+            return false;
+        }
+        for _ in 1..left {
+            self.bank_rest(index, id, false);
+        }
+        self.agenda.schedule(Phase::Mover, id, now + left);
+        self.route_metrics.field_steps += left;
+        true
     }
 
     /// Attributes the movers that step this tick, after the parked ones left:
@@ -230,7 +287,9 @@ impl GameWorld {
         match (unseen, off_turn) {
             (true, true) => Turn::SitsOut,
             (true, false) => Turn::Due,
-            (false, _) => Turn::Steers,
+            (false, _) => self
+                .rank_turn(leader, group)
+                .map_or(Turn::Steers, Turn::Ranks),
         }
     }
 
@@ -264,15 +323,27 @@ impl GameWorld {
                 self.group_turn(leader, group)
             });
         let (mut resting, mut steering, mut on_turn) = (Vec::new(), Vec::new(), Vec::new());
+        let mut ranks = Vec::new();
         for (&(&leader, _), turn) in candidates.iter().zip(verdicts) {
             match turn {
                 Turn::SitsOut => resting.push(leader),
+                Turn::Ranks(wake) => ranks.push((leader, wake)),
                 Turn::Due => {
                     on_turn.push(leader);
                     steering.push(leader);
                 }
                 Turn::Steers => steering.push(leader),
             }
+        }
+        for (leader, wake) in ranks {
+            self.route_metrics.rank_turns += 1;
+            self.doze_group(
+                leader,
+                wake,
+                self.tick.0,
+                !self.waits_for_route(leader),
+                false,
+            );
         }
         self.formations.on_turn = on_turn;
         (resting, steering)

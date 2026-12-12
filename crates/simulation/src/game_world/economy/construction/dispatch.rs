@@ -93,6 +93,7 @@ impl GameWorld {
                 .retain(|id, _| working.contains_key(id));
         }
         let automatic = std::mem::replace(&mut self.economy.stewards.automatic, true);
+        let mut rosters = BTreeMap::new();
         self.economy.dispatch.cursor = cursor;
         for id in sites {
             let Some(player) = self.economy.buildings.get(&id).map(|b| b.player) else {
@@ -123,6 +124,7 @@ impl GameWorld {
                 limit.saturating_sub(*active),
                 borrow_limit.saturating_sub(*borrowed),
                 province,
+                &mut rosters,
                 changed,
             );
             *active += assigned;
@@ -153,6 +155,7 @@ impl GameWorld {
         capacity: usize,
         borrow_capacity: usize,
         province: Option<u64>,
+        rosters: &mut BTreeMap<PlayerId, Vec<(EntityId, TileCoord)>>,
         changed: &mut Vec<EntityId>,
     ) -> (usize, usize) {
         let Some(b) = self
@@ -179,6 +182,7 @@ impl GameWorld {
         // Otherwise builders continuing nearby skip it and never free a slot.
         if self.foundation_has_blocker(id) {
             self.clear_foundation(id, changed);
+            rosters.remove(&player);
             return (0, 0);
         }
         // A full crew still takes villagers its Steward found no work for:
@@ -200,21 +204,42 @@ impl GameWorld {
         )
         .clamp(self.config.width_tiles, self.config.height_tiles);
         let mut candidates = Vec::new();
-        // Read each bucket member in place: a works site's reach covers tens
-        // of thousands of units, and the candidates are ordered below by
-        // their whole key, so the visiting order does not matter.
-        self.visit_units_in_rect(area, |u| {
-            let distance = foundations::footprint_gap(u.position.tile_floor(), target);
-            if u.player != player
-                || u.kind != UnitKind::Villager
-                || u.hp == 0
-                || distance > (reach as u64).pow(2)
-                || self.embarked(u.id)
-            {
-                return;
+        // A province may post hundreds of works. Snapshot the owner's residents
+        // once per pass, not every soldier from every site in the province.
+        // Clearing a footprint can displace residents and drops that list.
+        let roster = rosters.entry(player).or_insert_with(|| {
+            self.economy
+                .villagers
+                .get(&player)
+                .into_iter()
+                .flatten()
+                .filter_map(|&id| {
+                    let unit = &self.units[*self.lookup.get(&id)?].state;
+                    (unit.hp > 0
+                        && unit.player == player
+                        && unit.kind == UnitKind::Villager
+                        && !self.embarked(id)
+                        && !self.economy.builders.contains_key(&id))
+                    .then(|| (id, unit.position.tile_floor()))
+                })
+                .collect()
+        });
+        self.route_metrics.crew_searches += 1;
+        for &(worker, at) in roster.iter() {
+            if !area.contains(at) {
+                continue;
             }
+            let distance = foundations::footprint_gap(at, target);
+            if distance > (reach as u64).pow(2) {
+                continue;
+            }
+            // Recheck the live assignment, since an earlier site can hire this worker.
+            let Some(&index) = self.lookup.get(&worker) else {
+                continue;
+            };
+            let u = &self.units[index].state;
             if self.economy.builders.contains_key(&u.id) {
-                return;
+                continue;
             }
             if u.carried.is_some()
                 || u.attack_target.is_some()
@@ -222,7 +247,7 @@ impl GameWorld {
                 || self.economy.garrison_orders.contains_key(&u.id)
                 || self.steward_has_held_job(u.id)
             {
-                return;
+                continue;
             }
             let gathering = self.economy.gatherers.contains_key(&u.id);
             let manual = self.economy.stewards.manual.contains(&u.id);
@@ -234,12 +259,12 @@ impl GameWorld {
                 .provinces
                 .contains(province, u.position.tile_floor())
             {
-                return;
+                continue;
             }
             if let Some(steward) = steward
                 && !self.economy.steward_homes[&steward].covers(footprint, 1)
             {
-                return;
+                continue;
             }
             // Idle first, then Steward-managed gatherers, then the player's own.
             let tier = if idle {
@@ -249,13 +274,13 @@ impl GameWorld {
             } else if gathering && distance <= (MANUAL_REACH as u64).pow(2) {
                 2
             } else {
-                return;
+                continue;
             };
             if jobless_only && (tier != 0 || !self.steward_found_no_work(u.id)) {
-                return;
+                continue;
             }
             candidates.push((tier, distance, u.id));
-        });
+        }
         let wanted = if jobless_only {
             need - assigned
         } else {

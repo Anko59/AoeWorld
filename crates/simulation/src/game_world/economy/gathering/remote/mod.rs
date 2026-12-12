@@ -113,7 +113,7 @@ impl GameWorld {
             let Some(task) = self.economy.gatherers.get(&id) else {
                 return;
             };
-            let (kind, tile) = (task.kind, task.tile);
+            let (kind, tile, woodlot) = (task.kind, task.tile, task.woodlot);
             let remaining = self.task_remaining(task).unwrap_or_default();
             let amount = self
                 .harvest(
@@ -127,7 +127,15 @@ impl GameWorld {
                 .map_or(0, |(cargo, _)| cargo);
             if amount > 0 {
                 let load = CarriedResource { kind, amount };
-                self.record_worker_delivery(trip.unit.player, trip.unit.kind, load, Some(tile));
+                let player = trip.unit.player;
+                let wood = |w: &GameWorld| w.player_economy(player).map_or(0, |p| p.stockpile.wood);
+                let before = if woodlot { wood(self) } else { 0 };
+                self.record_worker_delivery(player, trip.unit.kind, load, Some(tile));
+                if woodlot {
+                    let paid = wood(self).saturating_sub(before);
+                    self.route_metrics.woodlot_paid += u64::from(paid);
+                    self.route_metrics.woodlot_returns += u64::from(paid > 0);
+                }
             }
             trip.due = trip.due.saturating_add(trip.period);
         }
@@ -189,23 +197,21 @@ impl GameWorld {
         (from, kind, fish): (TileCoord, ResourceKind, bool),
     ) -> Option<crate::GameBuilding> {
         // From the work site: a parked gatherer may stand elsewhere.
-        let ship = unit.kind == UnitKind::FishingShip;
-        self.dropoff_order(unit.player, from, kind)
+        if unit.kind != UnitKind::FishingShip {
+            let id = self.nearest_land_dropoff(unit.player, from, kind, fish)?;
+            return self.building(id).map(|b| b.into_owned());
+        }
+        self.trip_dock_order(unit.player, from, kind)
             .into_iter()
             .filter_map(|id| self.building(id))
             .find(|b| {
-                let dock = b.kind == crate::BuildingKind::Dock;
-                if ship {
-                    dock && crate::game_world::economy::placement::perimeter(b.footprint)
-                        .into_iter()
-                        .any(|tile| {
-                            self.unit_tile_passable(unit.kind, tile, &|| false)
-                                .unwrap_or(false)
-                                && !self.naval_route_disconnected(from, tile)
-                        })
-                } else {
-                    !dock || fish
-                }
+                crate::game_world::economy::placement::perimeter(b.footprint)
+                    .into_iter()
+                    .any(|tile| {
+                        self.unit_tile_passable(unit.kind, tile, &|| false)
+                            .unwrap_or(false)
+                            && !self.naval_route_disconnected(from, tile)
+                    })
             })
             .map(|b| b.into_owned())
     }
@@ -215,7 +221,13 @@ impl GameWorld {
     /// drop-off for it; false when it does not qualify.
     /// `walked`: ticks of a trip timed before, kept towards the first one;
     /// `ahead`: ticks of the way to work it had still to walk.
-    fn start_trips(&mut self, id: EntityId, index: usize, walked: u64, ahead: u64) -> bool {
+    pub(super) fn start_trips(
+        &mut self,
+        id: EntityId,
+        index: usize,
+        walked: u64,
+        ahead: u64,
+    ) -> bool {
         let Some(task) = self.economy.gatherers.get(&id) else {
             return false;
         };
@@ -252,11 +264,15 @@ impl GameWorld {
         if task.phase == GatherPhase::Approaching {
             // To the work spot it holds (`office_approach`), else the site.
             let from = unit.position.tile_floor();
-            let to = task
-                .office_spot
-                .map(|(at, _)| at)
-                .or(task.work_position)
-                .map_or(task.tile, |at| at.tile_floor());
+            let to = if task.farm.is_some() {
+                // A parked farmer holds its departure tile. Pay the walk to the field.
+                task.tile
+            } else {
+                task.office_spot
+                    .map(|(at, _)| at)
+                    .or(task.work_position)
+                    .map_or(task.tile, |at| at.tile_floor())
+            };
             let tiles = from.x.abs_diff(to.x).max(from.y.abs_diff(to.y));
             way_there = self.office_walk_ticks(&unit, u64::from(tiles));
             let at_work = self.working_task(task);
@@ -267,8 +283,17 @@ impl GameWorld {
             self.units[index].state.task = at_work;
         }
         let unit = self.units[index].state;
+        // An entire restored village used to leave its fields on one
+        // tick. Spread departures across the first second once, keeping
+        // paid travel and the complete period of each subsequent trip.
+        let delay = if self.order_diagnostics.restoring_jobs {
+            u64::from(id.0) % u64::from(self.config.tick_hz)
+        } else {
+            0
+        };
+        self.route_metrics.departure_delay += delay;
         let trip = RemoteTrip {
-            due: self.tick.0 + way_there + (work + walk).saturating_sub(walked),
+            due: self.tick.0 + delay + way_there + (work + walk).saturating_sub(walked),
             period: work + walk,
             load,
             dropoff: dropoff.id,
@@ -317,6 +342,13 @@ impl GameWorld {
         }
         let &index = self.lookup.get(&id)?;
         let unit = &self.units[index].state;
+        // Restoring player stock runs after orders. Do not book a
+        // delivery now, and keep the player's own original approach.
+        if self.order_diagnostics.restoring_jobs
+            && (unit.carried.is_some() || self.vision.human_seats.contains(&unit.player))
+        {
+            return None;
+        }
         (matches!(unit.kind, UnitKind::Villager | UnitKind::FishingShip)
             && !self.watched_tile(unit.position.tile_floor())
             && !self.watched_tile(task.tile))

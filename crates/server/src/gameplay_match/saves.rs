@@ -373,6 +373,13 @@ fn resume_with<R>(
     world.set_limits(MatchRules::default().limits(seats.len()));
     // A save holds reference ticks; it resumes at `tick_hz`.
     world.set_tick_hz(tick_hz);
+    // Reconstitute unseen AI work trips when we reissue saved jobs.
+    let humans: Vec<_> = seats
+        .iter()
+        .enumerate()
+        .filter_map(|(i, seat)| seat.human.then_some(PlayerId(i as u16)))
+        .collect();
+    world.set_human_seats(&humans);
     let saved = &loaded.file.world;
     let report = restore(&mut world, saved, content_hash, cancelled).map_err(|error| {
         MatchError::Navigation(format!("the saved game cannot be restored: {error}"))

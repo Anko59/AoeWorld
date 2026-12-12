@@ -8,6 +8,7 @@ use std::{
     sync::Arc,
 };
 
+mod decks;
 #[cfg(test)]
 #[path = "navigation/tests/monotone.rs"]
 mod monotone_tests;
@@ -19,18 +20,23 @@ type Key = (i32, i32);
 const SHARDS: usize = 64;
 type ChunkTable = BTreeMap<Key, Arc<CollisionChunk>>;
 type Shard = Arc<ChunkTable>;
+type PortalShard = Arc<BTreeMap<Key, [u8; 32]>>;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 struct CollisionChunk {
     stamp: [u8; 32],
     occupied: Occupied,
     depleted: BTreeSet<u64>,
-    bridges: BTreeMap<TileCoord, u16>,
+    bridges: decks::Decks,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct CollisionSnapshot {
     shards: Arc<[Shard; SHARDS]>,
+    // A portal graph reads its chunk and one tile beyond its edges. Keep
+    // this projection separate so a border change only copies one shard
+    // of the authoritative collision table.
+    graphs: Arc<[PortalShard; SHARDS]>,
     stamp: [u8; 32],
     bridge_tiles: usize,
     /// The chunks holding a deck tile. Nearly every tile of a map is far
@@ -92,6 +98,7 @@ impl Default for CollisionSnapshot {
         let empty = Arc::default();
         Self {
             shards: Arc::new(std::array::from_fn(|_| Arc::clone(&empty))),
+            graphs: Arc::new(std::array::from_fn(|_| Arc::default())),
             stamp: [0; 32],
             bridge_tiles: 0,
             bridge_chunks: Arc::default(),
@@ -122,6 +129,25 @@ impl CollisionSnapshot {
 
     fn chunk(&self, key: Key) -> Option<&Arc<CollisionChunk>> {
         self.shards[Self::shard(key)].get(&key)
+    }
+
+    fn update_graphs(&mut self, tile: TileCoord, change: &[u8; 32]) {
+        let low = key(TileCoord::new(tile.x - 1, tile.y - 1));
+        let high = key(TileCoord::new(tile.x + 1, tile.y + 1));
+        let shards = Arc::make_mut(&mut self.graphs);
+        for y in low.1..=high.1 {
+            for x in low.0..=high.0 {
+                let at = (x, y);
+                let shard = Arc::make_mut(&mut shards[Self::shard(at)]);
+                let stamp = shard.entry(at).or_default();
+                for (local, byte) in stamp.iter_mut().zip(change) {
+                    *local ^= byte;
+                }
+                if *stamp == [0; 32] {
+                    shard.remove(&at);
+                }
+            }
+        }
     }
 
     fn chunk_mut(&mut self, key: Key) -> &mut CollisionChunk {
@@ -191,8 +217,7 @@ impl ResourceOverlay {
             .snapshot
             .bridge_chunk(key(tile))?
             .bridges
-            .get(&tile)
-            .copied()
+            .mask(tile)
     }
 
     /// Capture collision only, sharing its table independently of resource
@@ -200,6 +225,8 @@ impl ResourceOverlay {
     pub(crate) fn navigation_snapshot(&self) -> Self {
         Self {
             remaining: BTreeMap::new(),
+            starting_chunks: Default::default(),
+            changed_tiles: Default::default(),
             replenished: 0,
             revision: self.revision,
             navigation_state: Box::new(CollisionState {
@@ -272,18 +299,17 @@ impl ResourceOverlay {
         if domain == 4 {
             if snapshot
                 .chunk(key(tile))
-                .is_some_and(|chunk| chunk.bridges.contains_key(&tile))
+                .is_some_and(|chunk| chunk.bridges.mask(tile).is_some())
             {
                 snapshot.bridge_tiles -= 1;
             } else {
                 snapshot.bridge_tiles += 1;
             }
         }
+        snapshot.update_graphs(tile, change.as_bytes());
         let chunk = snapshot.chunk_mut(key(tile));
         if domain == 4 {
-            if chunk.bridges.remove(&tile).is_none() {
-                chunk.bridges.insert(tile, identity as u16);
-            }
+            chunk.bridges.toggle(tile, identity as u16);
         } else if domain == 2 {
             if !chunk.depleted.remove(&identity) {
                 chunk.depleted.insert(identity);
@@ -319,12 +345,13 @@ impl ResourceOverlay {
         }
     }
 
+    /// Identity of the complete set of collision deltas visible from the
+    /// chunk's portal build. Each delta includes absolute tile coordinates.
     pub(crate) fn navigation_key(&self, key: Key) -> [u8; 32] {
-        let mut hash = blake3::Hasher::new();
-        for stamp in self.navigation_stamps(key) {
-            hash.update(&stamp);
-        }
-        *hash.finalize().as_bytes()
+        self.navigation_state.snapshot.graphs[CollisionSnapshot::shard(key)]
+            .get(&key)
+            .copied()
+            .unwrap_or_default()
     }
 
     /// The collision fingerprint of `key` alone: zero while it reads as the
@@ -334,35 +361,6 @@ impl ResourceOverlay {
             .snapshot
             .chunk(key)
             .map_or([0; 32], |chunk| chunk.stamp)
-    }
-
-    /// Whether `key` and its neighbours read as the empty overlay's: the
-    /// static graph answers it, with no `navigation_key` hash to compare.
-    pub(crate) fn navigation_unchanged(&self, key: Key) -> bool {
-        self.navigation_stamps(key).all(|stamp| stamp == [0; 32])
-    }
-
-    /// The stamps of `key` and its eight neighbours: portals read both
-    /// sides of each border.
-    fn navigation_stamps(&self, key: Key) -> impl Iterator<Item = [u8; 32]> + '_ {
-        [
-            (0, 0),
-            (0, -1),
-            (-1, 0),
-            (1, 0),
-            (0, 1),
-            (-1, -1),
-            (-1, 1),
-            (1, -1),
-            (1, 1),
-        ]
-        .into_iter()
-        .map(move |(dx, dy)| {
-            self.navigation_state
-                .snapshot
-                .chunk((key.0 + dx, key.1 + dy))
-                .map_or([0; 32], |chunk| chunk.stamp)
-        })
     }
 
     pub(crate) fn rebuild_navigation(&mut self) {

@@ -202,19 +202,30 @@ impl GameWorld {
         for node in starting_history(overlay, origin, max) {
             history.entry(node.tile).or_insert(node);
         }
-        let mut nodes = Vec::new();
-        for dy in 0..BLOCK_TILES {
-            for dx in 0..BLOCK_TILES {
-                let tile = TileCoord::new(origin.x.saturating_add(dx), origin.y.saturating_add(dy));
-                if let Some(node) = history
-                    .get(&tile)
-                    .copied()
-                    .or_else(|| generator.object_at(tile))
-                {
-                    nodes.push(node);
+        let nodes = if let Some(mut nodes) = generator.prepared_resources(origin, max) {
+            if !history.is_empty() {
+                nodes.retain(|node| !history.contains_key(&node.tile));
+                nodes.extend(history.into_values());
+                nodes.sort_unstable_by_key(|node| (node.tile.y, node.tile.x));
+            }
+            nodes
+        } else {
+            let mut nodes = Vec::new();
+            for dy in 0..BLOCK_TILES {
+                for dx in 0..BLOCK_TILES {
+                    let tile =
+                        TileCoord::new(origin.x.saturating_add(dx), origin.y.saturating_add(dy));
+                    if let Some(node) = history
+                        .get(&tile)
+                        .copied()
+                        .or_else(|| generator.object_at(tile))
+                    {
+                        nodes.push(node);
+                    }
                 }
             }
-        }
+            nodes
+        };
         let nodes = Arc::new(nodes);
         // A poisoned cache only costs re-builds, never correctness.
         if let Ok(mut cache) = self.resource_chunks.lock() {

@@ -1,6 +1,8 @@
 use super::*;
 use crate::game_path::segment_length;
 
+mod regiment;
+
 impl GameWorld {
     /// One route, one scheduler slot and one bounded waypoint FIFO per army.
     #[track_caller]
@@ -63,7 +65,7 @@ impl GameWorld {
         attack_move: bool,
         prepared: Option<PreparedFormationMove>,
     ) -> Result<(), EconomyError> {
-        let (selection, leg) = match prepared {
+        let (selection, mut leg) = match prepared {
             Some(prepared) => (prepared.selection, prepared.leg),
             None => (
                 self.plan_formation_move(player, ids, destination, attack_move),
@@ -72,14 +74,27 @@ impl GameWorld {
         };
         let Prepared {
             named,
-            ids,
-            centroid,
+            mut ids,
+            mut centroid,
             destination,
         } = selection?;
         self.route_metrics.attribution.group_members_left_out += (named - ids.len()) as u64;
         let destination = destination?;
         for &id in &ids {
             self.demand_attempt(id, destination);
+        }
+        if !queued && self.army_objective(player, destination) {
+            let count = ids.len();
+            ids.retain(|&id| !self.on_objective(id, form, attack_move, destination));
+            if ids.len() != count {
+                self.formations.columns[11] += (count - ids.len()) as u64;
+                if ids.is_empty() {
+                    return Ok(());
+                }
+                self.formations.columns[12] += ids.len() as u64;
+                centroid = self.formation_members(player, &ids)?.1;
+                leg = None;
+            }
         }
         let leader = ids[0];
         let existing = self.units[self.lookup[&leader]].formation.unwrap_or(leader);
@@ -181,7 +196,22 @@ impl GameWorld {
         let previous = self.take_planner(index);
         let previous_caller = self.units[index].route_caller;
         self.route_metrics.attribution.group_orders += 1;
-        let planned = self.order_route(index, origin, destination, breach.is_some(), None);
+        // A column discards tactical planning on entry. Give it a pending
+        // origin instead. If anything forces a tactical turn, the regular
+        // fair service will see a waiting request in that same tick.
+        let planned = if self.strategic_leg(player, origin, requested_destination)
+            && breach.is_none()
+            && self.has_route_navigation()
+            && self.saved_route_for(leader, true).is_none()
+        {
+            self.route_metrics.strategic_legs += 1;
+            self.route_metrics.deferred_musters += u64::from(self.formations.assembling);
+            self.units[index].route_renewals = 0;
+            self.units[index].route_caller = Some(std::panic::Location::caller());
+            Ok((origin, VecDeque::new(), None, true, false))
+        } else {
+            self.order_route(index, origin, destination, breach.is_some(), None)
+        };
         let (waypoint, route, planner, planning, fast_tried) = match planned {
             Ok(plan) => plan,
             Err(error) => {
@@ -294,25 +324,51 @@ impl GameWorld {
         self.active_movers.insert(id);
     }
 
+    /// Members of the same kind and player share their physical cap for
+    /// this scan. Keep the road bonus and the formation limit per body.
+    pub(super) fn member_speeds(&self) -> impl FnMut(UnitKind, PlayerId) -> (u64, u64) + '_ {
+        let mut last = None;
+        move |kind, player| {
+            if let Some((key, speed)) = last
+                && key == (kind, player)
+            {
+                return speed;
+            }
+            let speed = self.movement_speed(kind, player);
+            last = Some(((kind, player), speed));
+            speed
+        }
+    }
+
     pub(super) fn group_speed(&self, group: &Group) -> ((u64, u64), bool) {
         let end = group.path.points.last().copied().unwrap_or(group.anchor);
         let mut front_near_end = path::squared(group.anchor, end) <= (4 * 1024_i64).pow(2);
-        let speed = group
-            .members
-            .iter()
-            .inspect(|_| self.group_work.members(1))
-            .filter_map(|m| self.unit(m.id).map(|u| (m, u)))
-            .map(|(member, u)| {
-                front_near_end |= member.following_corridor
-                    && path::squared(u.position, end) <= (4 * 1024_i64).pow(2);
-                let own = self.movement_speed(u.kind, u.player);
-                let pace = group.limited_speed(own);
-                self.road_speed(u.kind, u.position, pace)
-            })
-            .min_by(|a, b| {
-                (u128::from(a.0) * u128::from(b.1)).cmp(&(u128::from(b.0) * u128::from(a.1)))
-            })
-            .unwrap_or((0, 1));
+        let mut speeds = self.member_speeds();
+        let mut slowest: Option<(u64, u64)> = None;
+        let slower = |a: (u64, u64), b: (u64, u64)| {
+            u128::from(a.0) * u128::from(b.1) < u128::from(b.0) * u128::from(a.1)
+        };
+        for member in &group.members {
+            self.group_work.members(1);
+            let Some(&i) = self.lookup.get(&member.id) else {
+                continue;
+            };
+            let u = &self.units[i].state;
+            if !front_near_end && member.following_corridor {
+                front_near_end = path::squared(u.position, end) <= (4 * 1024_i64).pow(2);
+            }
+            let pace = group.limited_speed(speeds(u.kind, u.player));
+            // A road can only raise a member's speed. Once a slower or
+            // equal member sets the pace this tile cannot affect it.
+            if slowest.is_some_and(|best| !slower(pace, best)) {
+                continue;
+            }
+            let actual = self.road_speed(u.kind, u.position, pace);
+            if slowest.is_none_or(|best| slower(actual, best)) {
+                slowest = Some(actual);
+            }
+        }
+        let speed = slowest.unwrap_or((0, 1));
         (speed, front_near_end)
     }
 

@@ -30,6 +30,7 @@ impl GameWorld {
         let mut changed = Vec::new();
         // One tick budget in all: what issued orders left of it (at least the
         // reserve) is shared here; orders issued later this tick get none.
+        self.advance_columns(&mut changed);
         let fair_budget = self.planning_budget.take().unwrap_or(u32::MAX);
         let lookahead_budget = self.serve_route_searches(fair_budget, &mut changed);
         let mut scratch = std::mem::take(&mut self.movement_scratch);

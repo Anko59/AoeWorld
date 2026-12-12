@@ -16,6 +16,36 @@ pub(super) fn class_of(stats: &UnitCombat) -> u8 {
 /// Melee units reach one tile.
 const MELEE_RANGE: u8 = 1;
 
+/// All shifts within two tiles, ordered by squared distance, then x and y.
+/// The first feasible slot wins even when the original ray was clipped.
+pub(super) const SLOT_SHIFTS: [(i32, i32); 25] = [
+    (0, 0),
+    (-1, 0),
+    (0, -1),
+    (0, 1),
+    (1, 0),
+    (-1, -1),
+    (-1, 1),
+    (1, -1),
+    (1, 1),
+    (-2, 0),
+    (0, -2),
+    (0, 2),
+    (2, 0),
+    (-2, -1),
+    (-2, 1),
+    (-1, -2),
+    (-1, 2),
+    (1, -2),
+    (1, 2),
+    (2, -1),
+    (2, 1),
+    (-2, -2),
+    (-2, 2),
+    (2, -2),
+    (2, 2),
+];
+
 impl Group {
     /// The offset from the anchor that steering aims `member` at now: its
     /// file slot when packed, blended from where it stood while forming.
@@ -306,17 +336,15 @@ impl GameWorld {
             // destination would send its member on a long detour: pull it
             // back along the line to the last point it can reach directly.
             let base = self.slot_reach(kind, group.destination, desired);
-            let goal = std::iter::once(base)
-                .chain((1..=2).flat_map(|ring: i32| {
-                    (-ring..=ring)
-                        .flat_map(move |y| (-ring..=ring).map(move |x| (x, y)))
-                        .filter(move |&(x, y)| x.abs().max(y.abs()) == ring)
-                        .map(move |(x, y)| WorldPosition::new(base.x + x * 1024, base.y + y * 1024))
-                }))
-                .filter(|&point| {
-                    free(point) && self.slot_reach(kind, group.destination, point) == point
+            let goal = SLOT_SHIFTS
+                .iter()
+                .map(|&(x, y)| WorldPosition::new(base.x + x * 1024, base.y + y * 1024))
+                .find(|&point| {
+                    // A clipped ray needs retesting at its new sample spacing.
+                    free(point)
+                        && ((point == base && base == desired)
+                            || self.slot_reach(kind, group.destination, point) == point)
                 })
-                .min_by_key(|&point| (path::squared(point, base), point.x, point.y))
                 .unwrap_or(base);
             member.offset = offset;
             member.goal = goal;

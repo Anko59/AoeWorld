@@ -1,4 +1,4 @@
-use crate::{MapChunkGenerator, ResourceKind, ResourceNode};
+use crate::{MapChunkGenerator, ResourceNode};
 use aoe_core::{TileCoord, TileRect};
 use std::collections::BTreeMap;
 
@@ -29,6 +29,10 @@ pub const MAX_FOOTPRINT_TILES: u64 = 4_096;
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ResourceOverlay {
     remaining: BTreeMap<u64, u16>,
+    starting_chunks: BTreeMap<(i32, i32), Vec<u64>>,
+    // One bit per tile in each 8x8 cell with changes. This only rules out
+    // empty tiles, never decides the order of the amount records.
+    changed_tiles: std::collections::HashMap<u32, u64>,
     revision: u64,
     replenished: u64,
     navigation_state: Box<navigation::CollisionState>,
@@ -136,7 +140,7 @@ impl ResourceOverlay {
         {
             return Err(ResourceOverlayError::InvalidSnapshot);
         }
-        self.remaining.insert(node.id, node.initial_amount);
+        self.store_amount(node.id, node.initial_amount);
         self.navigation_toggle(node.tile, 3, node.id);
         Ok(())
     }
@@ -147,41 +151,47 @@ impl ResourceOverlay {
             .filter_map(|(id, _)| ResourceNode::starting_from_id(*id))
     }
 
-    /// Starting resources whose tiles lie in the inclusive rectangle, in the
-    /// same identity order as `starting_nodes`. Identities are family-major, then kind and row, so each
-    /// (family, kind, row) is one contiguous range.
+    fn starting_chunk(at: TileCoord) -> (i32, i32) {
+        (
+            at.y.div_euclid(crate::CHUNK_TILES),
+            at.x.div_euclid(crate::CHUNK_TILES),
+        )
+    }
+
+    /// The saved identities are family-major. Keep their order within
+    /// a block, including exhausted first entries on a shared tile.
+    /// Empty local blocks cost one lookup independent of the number of
+    /// rows, resource kinds, visual families and harvested nodes.
     pub fn starting_nodes_in(
         &self,
         min: TileCoord,
         max: TileCoord,
     ) -> impl Iterator<Item = ResourceNode> + '_ {
-        const LIMIT: i32 = 1 << 18;
-        let (x0, x1) = (min.x.max(0), max.x.min(LIMIT - 1));
-        let (y0, y1) = (min.y.max(0), max.y.min(LIMIT - 1));
-        let rows = (y0..=y1).filter(move |_| x0 <= x1);
-        [
-            (0_u64, ResourceKind::Food),
-            (0, ResourceKind::Gold),
-            (0, ResourceKind::Stone),
-            (1, ResourceKind::Wood),
-            (2, ResourceKind::Wood),
-            (3, ResourceKind::Wood),
-            (4, ResourceKind::Wood),
-        ]
-        .into_iter()
-        .flat_map(move |(family, kind)| {
-            rows.clone().flat_map(move |y| {
-                let first = ResourceNode::starting_id(TileCoord::new(x0, y), kind)
-                    .map(|id| id | (family << 40));
-                let last = ResourceNode::starting_id(TileCoord::new(x1, y), kind)
-                    .map(|id| id | (family << 40));
-                first.zip(last).into_iter().flat_map(move |(first, last)| {
-                    self.remaining
-                        .range(first..=last)
-                        .filter_map(|(id, _)| ResourceNode::starting_from_id(*id))
-                })
-            })
-        })
+        let low = Self::starting_chunk(min);
+        let high = Self::starting_chunk(max);
+        let mut found = Vec::new();
+        let mut take = |ids: &[u64]| {
+            found.extend(
+                ids.iter()
+                    .filter_map(|&id| ResourceNode::starting_from_id(id))
+                    .filter(|n| {
+                        (min.x..=max.x).contains(&n.tile.x) && (min.y..=max.y).contains(&n.tile.y)
+                    }),
+            );
+        };
+        if low == high {
+            if let Some(ids) = self.starting_chunks.get(&low) {
+                take(ids);
+            }
+        } else if min.x <= max.x && min.y <= max.y {
+            for (&(_, cx), ids) in self.starting_chunks.range(low..=high) {
+                if (low.1..=high.1).contains(&cx) {
+                    take(ids);
+                }
+            }
+            found.sort_unstable_by_key(|n| n.id);
+        }
+        found.into_iter()
     }
 
     pub fn resource_by_id_with_cancel(
@@ -201,6 +211,39 @@ impl ResourceOverlay {
 
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+
+    fn change_bit(tile: TileCoord) -> (u32, u64) {
+        let (x, y) = (tile.x as u32, tile.y as u32);
+        ((x >> 3) | ((y >> 3) << 15), 1 << ((y & 7) * 8 + (x & 7)))
+    }
+
+    fn store_amount(&mut self, id: u64, remaining: u16) {
+        // Amounts, including zero and regrown stock, are never removed.
+        if self.remaining.insert(id, remaining).is_none() {
+            let tile = TileCoord::new(
+                ((id >> 1) & 0x3_ffff) as i32,
+                ((id >> 19) & 0x3_ffff) as i32,
+            );
+            if id >= STARTING_IDS {
+                let ids = self
+                    .starting_chunks
+                    .entry(Self::starting_chunk(tile))
+                    .or_default();
+                let at = ids.partition_point(|&known| known < id);
+                ids.insert(at, id);
+            }
+            let (cell, bit) = Self::change_bit(tile);
+            *self.changed_tiles.entry(cell).or_default() |= bit;
+        }
+    }
+
+    /// Does this tile have a recorded amount for any resource identity?
+    pub fn has_changed_resource(&self, tile: TileCoord) -> bool {
+        let (cell, bit) = Self::change_bit(tile);
+        self.changed_tiles
+            .get(&cell)
+            .is_some_and(|bits| bits & bit != 0)
     }
 
     /// Sparse mutable amount without resolving immutable terrain or pages.
@@ -352,7 +395,7 @@ impl ResourceOverlay {
         }
         if depletion.removed > 0 || depletion.added > 0 {
             self.replenished += u64::from(depletion.added);
-            self.remaining.insert(depletion.id, depletion.remaining);
+            self.store_amount(depletion.id, depletion.remaining);
             self.revision = depletion.revision;
         }
     }

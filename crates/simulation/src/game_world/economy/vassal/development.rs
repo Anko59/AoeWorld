@@ -98,7 +98,10 @@ impl GameWorld {
             .filter_map(|site| self.building(site).map(|b| (site, super::work::job(&b))))
             .collect();
         let waiting_work = work.open.is_empty() && work.repairs.is_empty();
-        let developed = work.deficits.is_empty() && waiting_work && d.pending.is_none();
+        let developed = work.deficits.is_empty()
+            && waiting_work
+            && d.pending.is_none()
+            && !self.works_paused(d);
         let has_soldiers = !d.soldiers.is_empty();
         work.deficits
             .sort_unstable_by_key(|(index, site)| (site.after_bridge(), site.tier, *index));

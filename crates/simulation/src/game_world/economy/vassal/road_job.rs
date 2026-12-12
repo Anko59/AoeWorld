@@ -256,6 +256,9 @@ impl Planner {
     /// Takes up to `operations` steps of the plan: the result once it is done.
     pub(super) fn poll(&mut self, w: &GameWorld, operations: usize) -> Option<Vec<Site>> {
         let mut view = View::new(w, &mut self.net, self.reads.take().unwrap_or_default());
+        if let Some(search) = &mut self.search {
+            search.begin_poll();
+        }
         if !std::mem::replace(&mut self.seeded, true) {
             view.seed_network();
         }
@@ -379,6 +382,14 @@ impl GameWorld {
             .iter()
             .copied()
             .filter(|id| u64::from(id.0) % period == phase)
+            .filter(|id| {
+                !self
+                    .economy
+                    .vassals
+                    .domains
+                    .get(id)
+                    .is_some_and(|d| self.works_paused(d))
+            })
             .collect::<Vec<_>>();
         let mut polls = active
             .into_iter()
@@ -405,6 +416,19 @@ impl GameWorld {
                 self.economy.vassals.planning.remove(&id);
                 continue;
             };
+            if result.is_some()
+                && self.economy.vassals.domains.get(&id).is_some_and(|d| {
+                    !self.vision.human_seats.is_empty()
+                        && !self.vision.human_seats.contains(&d.player)
+                })
+            {
+                if let Some(domain) = self.economy.vassals.domains.get_mut(&id) {
+                    domain.inspection = 0;
+                }
+                self.route_metrics.ai_plans += 1;
+                self.route_metrics.ai_road_sites +=
+                    result.as_ref().map_or(0, |sites| sites.len() as u64);
+            }
             self.finish_vassal_poll(id, pending, result);
         }
     }

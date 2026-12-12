@@ -82,13 +82,27 @@ impl GameWorld {
                 centroid,
                 destination: Ok(destination),
                 ..
-            }) if !queued => Some(
-                self.plan_formation_leg(player, ids, *centroid, *destination, form, attack_move)
+            }) if !queued
+                && !(self.army_objective(player, *destination)
+                    && ids
+                        .iter()
+                        .any(|&id| self.on_objective(id, form, attack_move, *destination))) =>
+            {
+                Some(
+                    self.plan_formation_leg(
+                        player,
+                        ids,
+                        *centroid,
+                        *destination,
+                        form,
+                        attack_move,
+                    )
                     .map(|mut leg| {
                         self.layout_formation_leg(ids, &mut leg.group);
                         leg
                     }),
-            ),
+                )
+            }
             _ => None,
         };
         Some(PreparedFormationMove { selection, leg })
@@ -189,6 +203,9 @@ impl GameWorld {
             })
             .collect();
         let group = Group {
+            column_since: None,
+            tactical_leg: false,
+            follow_corridor: false,
             form,
             members,
             anchor: origin,

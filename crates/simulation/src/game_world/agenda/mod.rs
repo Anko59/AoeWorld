@@ -118,7 +118,6 @@ impl Agenda {
     }
 
     /// The tick `key` wakes in `phase`, if it is asleep there.
-    #[cfg(test)]
     pub(crate) fn due(&self, phase: Phase, key: EntityId) -> Option<u64> {
         let wheel = &self.wheels[phase as usize];
         wheel

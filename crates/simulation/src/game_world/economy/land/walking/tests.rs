@@ -308,6 +308,44 @@ fn a_box_scan_of_ownership_matches_asking_tile_by_tile() {
 }
 
 #[test]
+fn raw_ownership_keeps_ties_at_clipped_edges_with_mixed_fields() {
+    use crate::BuildingKind;
+    use aoe_core::{Seed, WorldConfig};
+
+    let player = PlayerId(0);
+    let mut world = GameWorld::new(WorldConfig::new(384, 160, Seed(7)).unwrap()).unwrap();
+    world.set_fog_disabled(true);
+    world
+        .insert_building(
+            player,
+            BuildingKind::StoneWall,
+            TileRect::from_xywh(240, 80, 1, 1),
+            true,
+        )
+        .unwrap();
+    let sources = [
+        (EntityId(10), TileRect::from_xywh(181, 78, 4, 4)),
+        (EntityId(20), TileRect::from_xywh(15, 78, 4, 4)),
+        (EntityId(30), TileRect::from_xywh(365, 131, 4, 4)),
+    ];
+    let walking = install(&mut world, player, &sources);
+    assert!(walking.fields[0].active.field.grid_bytes() > 0);
+    assert_eq!(walking.fields[1].active.field.grid_bytes(), 0);
+    assert_eq!(
+        walking.raw_owner(TileCoord::new(100, 80)),
+        Some(EntityId(10))
+    );
+    for (index, &(id, _)) in sources.iter().enumerate() {
+        let bounds = walking.fields[index].active.field.terrain.bounds;
+        let scanned = walking.owned(index);
+        assert_eq!(scanned.len(), (bounds.width() * bounds.height()) as usize);
+        for (tile, mine) in field::tiles(bounds).zip(scanned) {
+            assert_eq!(mine, walking.raw_owner(tile) == Some(id), "{id:?} {tile:?}");
+        }
+    }
+}
+
+#[test]
 fn a_field_over_bounds_that_cut_through_its_office_does_not_index_past_them() {
     let world = build("river").world;
     let player = PlayerId(0);

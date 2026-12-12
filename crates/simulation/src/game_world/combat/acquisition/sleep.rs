@@ -48,6 +48,14 @@ fn chunks(bounds: TileRect) -> impl Iterator<Item = ChunkCoord> {
 }
 
 impl Quiet {
+    pub(crate) fn leave_patrol(&mut self, id: EntityId) {
+        self.awake.delegated.remove(id);
+    }
+
+    pub(crate) fn reset_patrols(&mut self) {
+        self.awake.delegated.clear();
+    }
+
     /// Asleep or parked: out of the rotation.
     #[cfg(test)]
     pub(crate) fn resting(&self, id: EntityId) -> bool {
@@ -272,7 +280,7 @@ impl GameWorld {
     /// Any unit or building of another player in a touched chunk, hidden or
     /// out of range, keeps this query awake; sampled dense buckets cannot hide
     /// a threat. Read from the chunk summaries, never the units or tiles.
-    pub(super) fn quiet_region(&self, player: PlayerId, bounds: TileRect) -> bool {
+    pub(crate) fn quiet_region(&self, player: PlayerId, bounds: TileRect) -> bool {
         chunks(bounds).all(|chunk| {
             !self.enemies_present(&self.chunks.presence, chunk, player)
                 && !self.enemies_present(&self.vision.building_chunks, chunk, player)

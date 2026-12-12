@@ -129,7 +129,7 @@ impl StewardSettings {
 }
 
 /// Replay-only inclusive spans around the parts of a Steward or Vassal pass.
-pub const STEWARD_SPANS: [&str; 33] = [
+pub const STEWARD_SPANS: [&str; 34] = [
     "steward_walk",
     "steward_members",
     "steward_transfers",
@@ -144,6 +144,7 @@ pub const STEWARD_SPANS: [&str; 33] = [
     "steward_support",
     "steward_rebalance",
     "steward_idle",
+    "steward_grove",
     "steward_job",
     "steward_census",
     "steward_j_reclaim_farm",

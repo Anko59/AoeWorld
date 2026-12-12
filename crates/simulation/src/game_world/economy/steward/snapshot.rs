@@ -39,6 +39,9 @@ pub(super) struct Snapshot {
     pub farm_first: bool,
     /// Only reused within this authoritative pass; accepted jobs retain state.
     pub offers: [Vec<aoe_map::ResourceNode>; 4],
+    /// Local requests answered during this visit. A miss can be retried on
+    /// the next visit, with that worker's own starting tile.
+    pub prospects: std::collections::BTreeMap<(u8, i32, i32), Option<aoe_map::ResourceNode>>,
     /// Per-visit memos of the job search, dropped whenever a job is given
     /// (`forget_jobs`): builders per building, idle unloaded villagers with
     /// their tiles, and the starting-village rule.
@@ -89,8 +92,12 @@ impl GameWorld {
                 } else {
                     home.covers(footprint, 0)
                 }
+                && home.building_scan.known.insert(id)
+                && let Some((when, _)) = &mut home.labour
+                && *when > self.tick.0
             {
-                home.building_scan.known.insert(id);
+                *when = self.tick.0;
+                self.route_metrics.labour_wakes += 1;
             }
         }
     }
@@ -219,8 +226,16 @@ impl GameWorld {
         }
         if let Some(domain) = domain
             && let Some(home) = self.economy.steward_homes.get_mut(&domain)
+            && home.members.insert(unit)
+            && home.walking.is_none()
+            && !self.vision.human_seats.is_empty()
+            && !self.vision.human_seats.contains(&home.player)
+            && home.visit_by > self.tick.0
+            && !self.economy.gatherers.contains_key(&unit)
+            && !self.economy.builders.contains_key(&unit)
         {
-            home.members.insert(unit);
+            self.route_metrics.town_recalls += 1;
+            home.visit_by = self.tick.0;
         }
     }
 

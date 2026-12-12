@@ -50,6 +50,17 @@ impl GameWorld {
             }
             hash.update(&group.progress.to_le_bytes());
             hash.update(&group.rides_from.to_le_bytes());
+            if group.column_since.is_some() || group.follow_corridor || group.tactical_leg {
+                hash.update(b"army march");
+                hash.update(&[
+                    u8::from(group.follow_corridor),
+                    u8::from(group.tactical_leg),
+                    u8::from(group.column_since.is_some()),
+                ]);
+                if let Some(at) = group.column_since {
+                    hash.update(&at.to_le_bytes());
+                }
+            }
             hash.update(&group.gap.to_le_bytes());
             hash.update(&group.narrow_gap.to_le_bytes());
             hash.update(&group.form_start.to_le_bytes());

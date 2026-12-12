@@ -226,6 +226,48 @@ impl<'a> View<'a> {
             .collect()
     }
 
+    /// Enumerate a rectangle inside one prepared chunk in tile order.
+    /// Search the first possible record once. The walk runs and resource
+    /// offsets are both sorted, so absent cells need no point decoding.
+    pub(super) fn resources(self, min: TileCoord, max: TileCoord) -> Vec<crate::ResourceNode> {
+        let start = grid::index(min);
+        let last = grid::index(max);
+        let count = usize::from(u16_at(self.bytes, 10));
+        let offset = |i| usize::from(u16_at(self.bytes, self.nodes + i * NODE + 8));
+        let mut lo = 0;
+        let mut hi = count;
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if offset(mid) < start {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        let mut nodes = Vec::new();
+        if lo == count || offset(lo) > last {
+            return nodes;
+        }
+        let mut run = self.run_at(self.runs, RUN, usize::from(u16_at(self.bytes, 8)), start);
+        for i in lo..count {
+            let at = offset(i);
+            if at > last {
+                break;
+            }
+            let x = grid::tile(self.key(), at).x;
+            if x < min.x || x > max.x {
+                continue;
+            }
+            while usize::from(u16_at(self.bytes, run)) <= at {
+                run += RUN;
+            }
+            if self.bytes[run + 4] & 1 != 0 {
+                nodes.push(self.node(i));
+            }
+        }
+        nodes
+    }
+
     pub(super) fn node(self, index: usize) -> crate::ResourceNode {
         let at = self.nodes + index * NODE;
         use crate::{ObjectKind::*, ResourceKind::*};

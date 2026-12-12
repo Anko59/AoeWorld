@@ -50,6 +50,7 @@ fn a_group_rides_across_a_leg_joint() {
         false,
     )
     .unwrap();
+    queue_after(&mut w, PlayerId(0), &ids, (400, 52), false);
     let leader = *w.formations.keys().next().unwrap();
     let tail = *ids.last().unwrap();
     let mut rode = 0;

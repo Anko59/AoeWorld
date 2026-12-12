@@ -48,3 +48,59 @@ fn an_unwatched_farmer_banks_the_watched_food_within_fifteen_percent_without_rou
         "unwatched farm return routes (watched {watched_routes})"
     );
 }
+
+fn saved_field(x: i32, human: PlayerId) -> (GameWorld, EntityId) {
+    let (mut original, builder, _, farm) = mill_and_farm();
+    finish(&mut original, farm, 700);
+    original.issue_stop(PlayerId(0), builder).unwrap();
+    let worker = villager_at(&mut original, x, 107);
+    original.issue_farm(PlayerId(0), worker, farm).unwrap();
+    let mut fresh = world();
+    fresh.set_human_seats(&[human]);
+    fresh.set_unwatched_trips(true);
+    let (restored, report) =
+        crate::game_world::tests::snapshot_roundtrip::roundtrip(&original, fresh);
+    assert_eq!(report.units_lost + report.buildings_lost, 0);
+    assert_eq!(stock(&original), stock(&restored));
+    (restored, worker)
+}
+
+#[test]
+fn restored_trips_still_pay_the_walk_to_the_field() {
+    fn first_load(x: i32) -> usize {
+        let (mut game, worker) = saved_field(x, PlayerId(1));
+        assert_eq!(game.route_metrics.restored_trips, 1);
+        assert!(game.movement_order(worker).is_none());
+        let before = stock(&game).0;
+        (1..=6000)
+            .find(|_| {
+                game.advance();
+                stock(&game).0 > before
+            })
+            .expect("the farmer must deliver")
+    }
+    let near = first_load(104);
+    let far = first_load(155);
+    assert!(
+        near > 1 && far > near,
+        "first load nearby {near}, distant {far}"
+    );
+}
+
+#[test]
+fn a_persons_saved_farmer_keeps_its_physical_approach() {
+    let (game, worker) = saved_field(145, PlayerId(0));
+    assert_eq!(game.route_metrics.restored_trips, 0);
+    assert!(game.movement_order(worker).is_some());
+}
+
+#[test]
+fn the_departure_delay_is_paid_only_on_the_first_trip() {
+    let (mut game, worker) = saved_field(104, PlayerId(1));
+    let delay = u64::from(worker.0) % u64::from(game.config.tick_hz);
+    assert_eq!(game.route_metrics.departure_delay, delay);
+    let food = stock(&game).0;
+    advance(&mut game, 4000);
+    assert!(stock(&game).0 > food);
+    assert_eq!(game.route_metrics.departure_delay, delay);
+}

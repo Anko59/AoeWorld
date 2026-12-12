@@ -193,6 +193,7 @@ fn a_rider_walled_off_from_its_slot_re_forms_with_its_group() {
         false,
     )
     .unwrap();
+    queue_after(&mut w, PlayerId(0), &ids, (220, 52), false);
     // While the group is still on its way, the walled member must have left
     // its side of the wall.
     for _ in 0..5000 {

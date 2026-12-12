@@ -96,9 +96,15 @@ impl GameWorld {
                 // and defence use the existing interval between visits.
                 domain.next_work = now.saturating_add(PASS_TICKS);
                 let player = domain.player;
-                let goals = marches.get_or_insert_with(|| self.works_march_destinations());
-                self.visit_vassal(id, changed, goals.get(&player));
-                observed = true;
+                if order.is_none() && self.peaceful_opening(id) {
+                    self.route_metrics.reserve_rolls += 1;
+                } else if order.is_none() && self.castle_at_rest(id) {
+                    self.route_metrics.castle_watches += 1;
+                } else {
+                    let goals = marches.get_or_insert_with(|| self.works_march_destinations());
+                    self.visit_vassal(id, changed, goals.get(&player));
+                    observed = true;
+                }
             }
             self.publish_castellan_report(id, observed);
         }

@@ -1,4 +1,6 @@
+mod posture;
 use super::*;
+pub use posture::GroupProbe;
 
 impl GameWorld {
     pub(crate) fn validate_group_order_size(count: usize) -> Result<(), EconomyError> {
@@ -88,6 +90,44 @@ impl GameWorld {
     ) -> Result<WorldPosition, EconomyError> {
         let bucket = self.formation_bucket(ids);
         let player = self.unit(ids[0]).ok_or(EconomyError::UnknownEntity)?.player;
+        // For a distant objective use the centre if it is on the
+        // ground of its nearest member. A convex hull can also contain
+        // a wall, a lake or another island. Rally on the member then.
+        let local_muster = self.formations.assembling
+            && !self.vision.human_seats.contains(&player)
+            && !self.watched_tile(centroid.tile_floor())
+            && ids.iter().all(|id| {
+                let u = &self.units[self.lookup[id]].state;
+                path::squared(u.position, centroid) <= (12_i64 * 1024).pow(2)
+                    && !u.kind.is_naval()
+                    && u.kind != crate::UnitKind::Villager
+            });
+        if (local_muster || self.army_objective(player, centroid))
+            && ids.iter().all(|id| {
+                !self.watched_tile(self.units[self.lookup[id]].state.position.tile_floor())
+            })
+            && let Some((distance, _, u)) = ids
+                .iter()
+                .map(|&id| {
+                    let u = &self.units[self.lookup[&id]].state;
+                    (path::squared(u.position, centroid), id, u)
+                })
+                .min_by_key(|&(distance, id, _)| (distance, id))
+            && self.body_position_clear(u.kind, u.position)
+        {
+            let at = centroid.tile_floor();
+            if distance <= 1024_i64.pow(2)
+                && self.body_position_clear(u.kind, centroid)
+                && self.building_step_clear(u.position.tile_floor(), at)
+                && matches!(
+                    self.unit_position_step_clear(u.kind, u.position, centroid),
+                    Ok(true)
+                )
+            {
+                return Ok(centroid);
+            }
+            return Ok(u.position);
+        }
         // The army starts in the land region most of its members stand in: a
         // spread selection's centroid can fall in a sealed pocket (the middle
         // of a village), and an order from there reached nothing.
@@ -204,6 +244,9 @@ impl GameWorld {
         known: Option<Option<aoe_core::TileCoord>>,
     ) -> Result<WorldPosition, EconomyError> {
         let bucket = self.formation_bucket(ids);
+        if known.is_none() && self.strategic_leg(player, origin, destination) {
+            return Ok(destination);
+        }
         let frontier = match known {
             Some(frontier) => frontier,
             None => {
@@ -246,34 +289,49 @@ impl GameWorld {
             .max()
             .unwrap_or(0);
         let distance = path::distance(origin, frontier);
-        // Search the approach band occupied by this layout, in half-tile
-        // increments. If no complete layout fits, ordinary tight packing
-        // still places the block at the frontier.
+        // A retreat translates one rigid layout. Rotate it once and test
+        // the last blocked slot first at the next half-tile step. Preserve
+        // slot order for the reachability query on an open layout.
+        let rotation = layout::Rotation::new(heading);
+        let offsets: Vec<_> = slots
+            .into_iter()
+            .map(|p| rotation.oriented(WorldPosition::new(0, 0), p))
+            .collect();
+        let mut tiles = Vec::with_capacity(offsets.len());
+        let mut blocker = None;
         for retreat in 0..=(extent + i64::from(gap)) / 512 {
             let anchor = path::step(
                 frontier,
                 origin,
                 (retreat * 512).min(distance).min(i64::from(i32::MAX)) as i32,
             );
-            let points: Vec<_> = slots
-                .iter()
-                .map(|&offset| layout::oriented(anchor, offset, heading))
-                .collect();
-            // Open ground first, then every slot's reachability from one
-            // closure of the origin: one closure per slot made a 500-soldier
-            // order take two minutes on a 100k-unit map (#865 ladder).
-            let open = points.iter().all(|&point| {
-                self.config.valid_map_position(point) && self.body_position_clear(largest, point)
-            });
-            if open {
-                let tiles: Vec<_> = points.iter().map(|point| point.tile_floor()).collect();
-                if self
-                    .land_reachable_each(player, bucket, origin.tile_floor(), &tiles)?
-                    .into_iter()
-                    .all(|reached| reached)
+            let point = |p: WorldPosition| {
+                WorldPosition::new(anchor.x.saturating_add(p.x), anchor.y.saturating_add(p.y))
+            };
+            let open =
+                |p| self.config.valid_map_position(p) && self.body_position_clear(largest, p);
+            if blocker.is_none_or(|i: usize| open(point(offsets[i]))) {
+                tiles.clear();
+                let previous = blocker.take();
+                for (i, &offset) in offsets.iter().enumerate() {
+                    let p = point(offset);
+                    if previous != Some(i) && !open(p) {
+                        blocker = Some(i);
+                        break;
+                    }
+                    tiles.push(p.tile_floor());
+                }
+                if blocker.is_none()
+                    && self
+                        .land_reachable_each(player, bucket, origin.tile_floor(), &tiles)?
+                        .into_iter()
+                        .all(|reached| reached)
                 {
                     return Ok(anchor);
                 }
+            }
+            if anchor == origin {
+                break;
             }
         }
         Ok(frontier)
@@ -298,139 +356,6 @@ impl GameWorld {
             )
         });
         (diameter * 2 + step + 16, diameter + step + 16)
-    }
-
-    /// Apply a posture now, retaining an existing group's route and FIFO.
-    pub fn issue_formation(
-        &mut self,
-        player: PlayerId,
-        ids: &[EntityId],
-        form: Formation,
-    ) -> Result<(), EconomyError> {
-        let (ids, centroid) = self.formation_members(player, ids)?;
-        let carrier = self.units[self.lookup[&ids[0]]].formation.unwrap_or(ids[0]);
-        if self
-            .formations
-            .get(&carrier)
-            .is_some_and(|group| group.members.iter().map(|m| m.id).eq(ids.iter().copied()))
-        {
-            self.wake_parked_formation(carrier);
-            let Some(mut group) = self.formations.remove(&carrier) else {
-                return Err(EconomyError::UnknownEntity);
-            };
-            group.form = form;
-            self.reset_group_detours(&mut group);
-            self.assign_group_slots(&mut group);
-            group.settled = false;
-            self.formations.insert(carrier, group);
-            for &id in &ids {
-                self.vassal_player_override(id);
-            }
-            return Ok(());
-        }
-        let at = self.formation_origin(&ids, centroid)?;
-        self.issue_formation_move(player, &ids, form, at, false, false)
-    }
-}
-
-/// Diagnostics for the real-match probe: where a formation order of the
-/// given units starts, its members' nominal speeds and the farthest slot.
-#[derive(Clone, Debug)]
-pub struct GroupProbe {
-    pub origin: WorldPosition,
-    /// Kinds of the members with their speed (subunits per tick, as a ratio).
-    pub speeds: Vec<(UnitKind, (u64, u64))>,
-    /// The slowest member's kind and speed: the group's nominal pace.
-    pub slowest: (UnitKind, (u64, u64)),
-    /// Farthest slot from the formation centre at its destination (subunits).
-    pub extent: i64,
-}
-
-impl GameWorld {
-    pub(crate) fn group_size(&self, leader: EntityId) -> Option<usize> {
-        self.formations
-            .get(&leader)
-            .map(|group| group.members.len())
-    }
-
-    /// Read-only: what `issue_formation_move` would start from. Never
-    /// changes state or counters.
-    pub fn probe_group(
-        &self,
-        player: PlayerId,
-        ids: &[EntityId],
-        form: Formation,
-    ) -> Result<GroupProbe, EconomyError> {
-        let (ids, centroid) = self.formation_members(player, ids)?;
-        let origin = self.formation_origin(&ids, centroid)?;
-        let mut speeds = Vec::<(UnitKind, (u64, u64))>::new();
-        for id in &ids {
-            let kind = self.units[self.lookup[id]].state.kind;
-            if !speeds.iter().any(|(k, _)| *k == kind) {
-                speeds.push((kind, self.movement_speed(kind, player)));
-            }
-        }
-        let slowest = *speeds
-            .iter()
-            .min_by(|a, b| {
-                (u128::from(a.1.0) * u128::from(b.1.1))
-                    .cmp(&(u128::from(b.1.0) * u128::from(a.1.1)))
-            })
-            .ok_or(EconomyError::UnknownEntity)?;
-        let extent = layout::slots(form, ids.len())
-            .iter()
-            .map(|p| (i64::from(p.x).pow(2) + i64::from(p.y).pow(2)).isqrt())
-            .max()
-            .unwrap_or(0);
-        Ok(GroupProbe {
-            origin,
-            speeds,
-            slowest,
-            extent,
-        })
-    }
-}
-
-impl GameWorld {
-    /// Coordinate any ordinary player formation at a common pace (subunits
-    /// per tick, as a ratio). This does not replace its route, slots or FIFO.
-    pub fn issue_formation_pace(
-        &mut self,
-        player: PlayerId,
-        id: EntityId,
-        pace: Option<(u64, u64)>,
-    ) -> Result<(), EconomyError> {
-        let unit = self.unit(id).ok_or(EconomyError::UnknownEntity)?;
-        if unit.player != player {
-            return Err(EconomyError::NotOwner);
-        }
-        let leader = self.units[self.lookup[&id]]
-            .formation
-            .ok_or(EconomyError::InvalidTarget)?;
-        let group = self
-            .formations
-            .get_mut(&leader)
-            .ok_or(EconomyError::InvalidTarget)?;
-        // Q32 is the ordinary formation speed representation. None releases
-        // the coordination without replacing the route, slots or FIFO.
-        let normalized = if let Some((n, d)) = pace {
-            if n == 0 || d == 0 {
-                return Err(EconomyError::InvalidTarget);
-            }
-            let fixed = (u128::from(n) * u128::from(FRACTION) / u128::from(d))
-                .min(u128::from(u64::MAX)) as u64;
-            if fixed == 0 {
-                return Err(EconomyError::InvalidTarget);
-            }
-            Some((fixed, FRACTION))
-        } else {
-            None
-        };
-        if group.speed_limit != normalized {
-            group.speed_limit = normalized;
-            self.wake_parked_formation(leader);
-        }
-        Ok(())
     }
 }
 

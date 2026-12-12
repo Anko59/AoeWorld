@@ -145,6 +145,7 @@ impl GameWorld {
     pub(crate) fn stop_movement(&mut self, index: usize) {
         self.units[index].obstruction = None;
         let id = self.units[index].state.id;
+        self.economy.commuting.remove(&id);
         self.leave_group(id);
         self.combat.quiet.wake(id);
         self.combat.healing.wake(id);
@@ -338,7 +339,8 @@ impl GameWorld {
         self.update_observer(id, None);
         self.units.swap_remove(index);
         if let Some(moved) = self.units.get(index) {
-            self.lookup.insert(moved.state.id, index);
+            self.lookup
+                .insert(moved.state.id, index, moved.state.player);
             self.collisions.reindex(moved.state.id, index);
         }
     }

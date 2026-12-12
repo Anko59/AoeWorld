@@ -75,7 +75,7 @@ fn order_planner(order: &super::MovementOrder) -> RoutePlanner {
 }
 
 /// A fresh planner for a leg from `from` to `to`.
-fn leg_planner(from: aoe_core::TileCoord, to: aoe_core::TileCoord) -> RoutePlanner {
+pub(crate) fn leg_planner(from: aoe_core::TileCoord, to: aoe_core::TileCoord) -> RoutePlanner {
     RoutePlanner::new(from, to, MAX_ROUTE_WORK_PER_ORDER)
 }
 

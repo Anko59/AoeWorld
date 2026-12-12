@@ -2,6 +2,97 @@ use super::*;
 use crate::STEWARD_RULES;
 
 impl GameWorld {
+    fn low_timber(&self, player: PlayerId) -> bool {
+        self.player_economy(player)
+            .is_some_and(|p| p.stockpile.wood < BuildingKind::Farm.rules().cost.wood)
+    }
+
+    /// The common retry is a deadline. An affordable field, an observer
+    /// or a new building in the domain can release all waiting hands sooner.
+    pub(super) fn market_due(&self, home: &super::super::Home) -> bool {
+        home.labour.is_some_and(|(at, short)| {
+            self.tick.0 >= at
+                || (short && !self.low_timber(home.player))
+                || self.vision.human_seats.contains(&home.player)
+                || self.watched_tile(home.center.tile_floor())
+        })
+    }
+
+    /// The work board closes between worker events in an unseen AI town.
+    /// Spread housekeeping over 25 to 35 seconds, including the watchdog,
+    /// construction and new resource discovery. Keep promised job retries.
+    pub(super) fn adjourn_town(&mut self, id: EntityId, meeting: bool) {
+        let home = &self.economy.steward_homes[&id];
+        let seats = &self.vision.human_seats;
+        if home.unemployed.is_empty()
+            && home.labour.is_some()
+            && let Some(home) = self.economy.steward_homes.get_mut(&id)
+        {
+            home.labour = None;
+        }
+        let home = &self.economy.steward_homes[&id];
+        if seats.is_empty()
+            || seats.contains(&home.player)
+            || home.walking.is_some()
+            || !home.census_done
+            || self.watched_tile(home.center.tile_floor())
+        {
+            return;
+        }
+        let seconds = 25 + u64::from(id.0 % 11);
+        let audit = if meeting {
+            self.tick.0 + seconds * u64::from(self.config.tick_hz)
+        } else {
+            home.council_at
+        };
+        let deadline = home
+            .unemployed
+            .values()
+            .filter(|u| u.retry_at > self.tick.0)
+            .map(|u| u.retry_at)
+            .min()
+            .unwrap_or(audit)
+            .min(audit);
+        if deadline > home.visit_by {
+            self.route_metrics.town_recesses += 1;
+        }
+        if let Some(h) = self.economy.steward_homes.get_mut(&id) {
+            h.visit_by = deadline;
+            h.council_at = audit;
+        }
+    }
+
+    /// The final state of a changed worker, already fetched for publication.
+    /// A stopped worker may need a new job even without a tile change.
+    pub(crate) fn report_waiting_worker(&mut self, unit: &crate::GameUnit) {
+        if !matches!(unit.kind, UnitKind::Villager | UnitKind::FishingShip)
+            || unit.hp == 0
+            || unit.moving
+            || unit.planning
+            || !matches!(unit.task, crate::UnitTask::Idle | crate::UnitTask::Carrying)
+            || self.vision.human_seats.is_empty()
+            || self.vision.human_seats.contains(&unit.player)
+            || self.economy.gatherers.contains_key(&unit.id)
+            || self.economy.builders.contains_key(&unit.id)
+        {
+            return;
+        }
+        let offices = &self.economy.stewards;
+        if let Some(id) = offices
+            .controlled
+            .get(&unit.id)
+            .map(|p| p.0)
+            .or_else(|| offices.member_of.get(&unit.id).and_then(|p| p.0))
+            && let Some(home) = self.economy.steward_homes.get_mut(&id)
+            && home.walking.is_none()
+            && home.visit_by > self.tick.0
+            && !home.unemployed.contains_key(&unit.id)
+        {
+            self.route_metrics.town_recalls += 1;
+            home.visit_by = self.tick.0;
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn steward_wants_visit(&self, id: EntityId) -> bool {
         let office = crate::OfficeId::new(id, crate::OfficeRank::Prefect);
@@ -40,7 +131,30 @@ impl GameWorld {
         };
         // A restored domain waits for its zone: visited before it, the Steward
         // would claim by distance alone and stop what the zone then takes away.
-        if self.economy.walking.staggering(now)
+        let seats = &self.vision.human_seats;
+        let radial = home.walking.is_none() && !seats.is_empty() && !seats.contains(&home.player);
+        if radial
+            && !home.census_done
+            && home.visit_by == 0
+            && self.realm_knows_map(home.player)
+            && self
+                .economy
+                .walking
+                .opens_later(now, self.config.tick_hz, id)
+        {
+            let at = home.center.tile_floor();
+            let r = STEWARD_RULES.radius_tiles;
+            if !self.watched_rect(aoe_core::TileRect::from_xywh(
+                at.x - r,
+                at.y - r,
+                2 * r + 1,
+                2 * r + 1,
+            )) {
+                return false;
+            }
+        }
+        if !radial
+            && self.economy.walking.staggering(now)
             && home.walking.is_none()
             && self
                 .economy
@@ -50,7 +164,7 @@ impl GameWorld {
         {
             return false;
         }
-        if now >= home.visit_by || home.walk_recheck || !home.census_done {
+        if now >= home.visit_by || home.walk_recheck || !home.census_done || self.market_due(home) {
             return true;
         }
         // The owner changed the domain's settings: they apply on this turn.
@@ -61,6 +175,12 @@ impl GameWorld {
             && settings != home.settings
         {
             return true;
+        }
+        // One dispatch at the regular full visit instead of probing the
+        // entire workforce every second. Transfers and changes of orders
+        // are still dealt with immediately.
+        if radial && !self.watched_tile(home.center.tile_floor()) {
+            return false;
         }
         // The watchdog's interval ran out for a busy worker without progress.
         // Once a visit marked it stalled, later checks wait for full visits:
@@ -131,6 +251,34 @@ impl GameWorld {
         // (`bulk.rs`).
         let bulk = self.steward_domain_unwatched(s);
         let mut searched = false;
+        // A stale vacancy list is retired together. Only the neighbours
+        // of a worker who actually tried every kind of work can share a
+        // refusal. First attempts have a smaller radius. Cargo, interruptions and people in a
+        // human town keep their own search. Never cache beyond this visit.
+        let pool = bulk && s.home.walking.is_none() && !self.vision.human_seats.contains(&s.player);
+        let home = &self.economy.steward_homes[&id];
+        let due = self.market_due(home);
+        let earlier = home.labour;
+        let clearing = pool && self.realm_knows_map(s.player);
+        let timber = self.low_timber(s.player);
+        if due {
+            if earlier.is_some_and(|(at, short)| at > now && short && !timber) {
+                self.route_metrics.labour_wakes += 1;
+            }
+            self.route_metrics.labour_rounds += 1;
+            if let Some(home) = self.economy.steward_homes.get_mut(&id) {
+                home.labour = None;
+            }
+        }
+        let seconds = if earlier.is_none() {
+            6 + u64::from(id.0 % 4)
+        } else {
+            23 + u64::from(id.0 % 9)
+        };
+        let retry_at = earlier
+            .filter(|_| !due)
+            .map_or(now + seconds * u64::from(self.config.tick_hz), |(at, _)| at);
+        let mut empty = BTreeSet::new();
         for worker in ids {
             if !self.steward_worker_idle(worker, id) {
                 continue;
@@ -143,7 +291,12 @@ impl GameWorld {
                 .unemployed
                 .get(&worker)
                 .is_some_and(|u| {
-                    u.retry_at > now && (u.offer == offer || now < u.tried_at + full_visit)
+                    if earlier.is_some_and(|(at, _)| at == u.retry_at) {
+                        !due
+                    } else {
+                        !due && u.retry_at > now
+                            && (u.offer == offer || now < u.tried_at + full_visit)
+                    }
                 })
             {
                 continue;
@@ -153,19 +306,66 @@ impl GameWorld {
             }
             s.avoid = self.economy.steward_homes[&id].stalls.get(&worker).copied();
             let span = self.steward_span("steward_job");
-            let job = if bulk && searched {
-                match self.steward_bulk_job(worker, s, budget, work) {
-                    Some(None) => self.steward_job(worker, s, budget, work),
-                    found => found.flatten(),
-                }
+            let is_new = !self.economy.steward_homes[&id]
+                .unemployed
+                .contains_key(&worker);
+            let retry = pool
+                && s.avoid.is_none()
+                && (!is_new || self.realm_knows_map(s.player))
+                && !self.economy.steward_homes[&id]
+                    .held_jobs
+                    .contains_key(&worker);
+            let block = retry
+                .then(|| self.unit(worker))
+                .flatten()
+                .filter(|u| u.carried.is_none())
+                .map(|u| {
+                    let tile = u.position.tile_floor();
+                    {
+                        let width = if clearing {
+                            32
+                        } else if is_new {
+                            8
+                        } else {
+                            16
+                        };
+                        (is_new, tile.x.div_euclid(width), tile.y.div_euclid(width))
+                    }
+                });
+            let quick = if bulk && searched {
+                self.steward_bulk_job(worker, s, budget, work)
             } else {
                 searched = true;
-                self.steward_job(worker, s, budget, work)
+                Some(None)
+            };
+            let job = match quick {
+                Some(None) if block.is_some_and(|k| empty.contains(&k)) => {
+                    if clearing {
+                        self.route_metrics.labour_neighbours += 1;
+                    }
+                    if is_new {
+                        self.route_metrics.first_surveys += 1;
+                    } else {
+                        self.route_metrics.shared_retries += 1;
+                    }
+                    None
+                }
+                Some(None) => {
+                    let result = self.steward_job(worker, s, budget, work);
+                    if result.is_none()
+                        && let Some(key) = block
+                    {
+                        empty.insert(key);
+                    }
+                    result
+                }
+                found => found.flatten(),
             };
             drop(span);
             s.avoid = None;
             if let Some(kind) = job {
                 s.forget_jobs();
+                empty.clear();
                 self.economy.stewards.relocated.remove(&worker);
                 if let Some(home) = self.economy.steward_homes.get_mut(&id) {
                     home.unemployed.remove(&worker);
@@ -176,7 +376,13 @@ impl GameWorld {
                 if let Some(home) = self.economy.steward_homes.get_mut(&id) {
                     let entry = home.unemployed.entry(worker).or_default();
                     entry.tries = entry.tries.saturating_add(1);
-                    entry.retry_at = now + (period << (entry.tries - 1).min(5));
+                    if clearing && block.is_some() {
+                        entry.retry_at = retry_at;
+                        home.labour = Some((retry_at, timber));
+                        self.route_metrics.labour_waits += 1;
+                    } else {
+                        entry.retry_at = now + (period << (entry.tries - 1).min(5));
+                    }
                     entry.offer = offer;
                     entry.tried_at = now;
                 }

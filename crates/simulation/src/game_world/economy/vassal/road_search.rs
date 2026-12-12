@@ -11,12 +11,33 @@ const DIRS: [(i32, i32); 4] = [(0, -1), (-1, 0), (1, 0), (0, 1)];
 const TURN: u32 = 3;
 type State = (TileCoord, u8);
 type Priority = Reverse<(u32, u32, i32, i32, u8)>;
+
+/// Each incoming direction has its own cost and traceback. Heading 4
+/// denotes a start and always has cost zero and no parent.
+#[derive(Clone, Copy)]
+struct Arrival {
+    cost: u32,
+    from: TileCoord,
+    heading: u8,
+    bridge: bool,
+}
+
+#[derive(Default)]
+struct Tile {
+    arrivals: [Option<Arrival>; 4],
+    /// The cheapest full expansion of this tile in one poll.
+    expanded_at: usize,
+    expanded_cost: u32,
+}
+
 pub(super) struct Search {
     pub(super) node: TileRect,
     tier: u8,
     aim: Option<TileCoord>,
+    aim_weight: u32,
     heap: BinaryHeap<Priority>,
-    best: Lookup<State, (u32, Option<(State, bool)>)>,
+    best: Lookup<TileCoord, Tile>,
+    poll_start: usize,
     settled: usize,
     phase: u8,
     at: Option<State>,
@@ -36,8 +57,18 @@ impl Search {
             node,
             tier,
             aim,
+            // A Vassal can build a good road without proving a cheapest
+            // route. Bias AI surveys towards the standing network.
+            aim_weight: if !view.w.vision.human_seats.is_empty()
+                && !view.w.vision.human_seats.contains(&view.player)
+            {
+                8
+            } else {
+                1
+            },
             heap: BinaryHeap::new(),
             best: Lookup::default(),
+            poll_start: 0,
             settled: 0,
             phase: 0,
             at: None,
@@ -63,14 +94,52 @@ impl Search {
             .filter(|t| view.walkable(**t) && !view.dead.contains(*t))
         {
             search.record((t, 4), 0, None);
-            search.best.insert((t, 4), (0, None));
+            search.best.entry(t).or_default();
             search.heap.push(Reverse((search.h(t), 0, t.y, t.x, 4)));
+        }
+        // Try straight runs toward the nearest join first. Leave the
+        // heap untouched for a river or an obstacle that needs a detour.
+        if search.aim_weight > 1
+            && search.aim.is_some()
+            && let Some(&Reverse((_, _, y, x, _))) = search.heap.peek()
+        {
+            search.tiles.push(TileCoord::new(x, y));
+            search.phase = 4;
         }
         search
     }
+
+    /// Even one live building can change a bridge probe between polls.
+    /// Settled counts increase strictly on each expansion, so one stamp
+    /// invalidates every earlier expansion without clearing the table.
+    pub(super) fn begin_poll(&mut self) {
+        self.poll_start = self.settled;
+    }
+
+    fn relax(&mut self, (to, d): State, total: u32, parent: State, bridge: bool) {
+        if self.aim_weight > 1 && self.best.contains_key(&to) {
+            return;
+        }
+        let previous = &mut self.best.entry(to).or_default().arrivals[usize::from(d)];
+        if previous.is_some_and(|arrival| arrival.cost <= total) {
+            return;
+        }
+        *previous = Some(Arrival {
+            cost: total,
+            from: parent.0,
+            heading: parent.1,
+            bridge,
+        });
+        self.record((to, d), total, Some((parent, bridge)));
+        self.heap
+            .push(Reverse((total + self.h(to), total, to.y, to.x, d)));
+    }
+
     fn h(&self, t: TileCoord) -> u32 {
-        self.aim
-            .map_or(0, |a| ((t.x - a.x).abs() + (t.y - a.y).abs()) as u32)
+        self.aim_weight
+            * self
+                .aim
+                .map_or(0, |a| ((t.x - a.x).abs() + (t.y - a.y).abs()) as u32)
     }
     fn fold(&mut self, word: u64) {
         self.history = (self.history ^ word)
@@ -90,6 +159,7 @@ impl Search {
     }
     pub(super) fn hash(&self, h: &mut blake3::Hasher) {
         h.update(&self.history.to_le_bytes());
+        h.update(&self.aim_weight.to_le_bytes());
         h.update(
             format!(
                 "{:?}",
@@ -112,10 +182,16 @@ impl Search {
     pub(super) fn step(&mut self, view: &mut View<'_>) -> Option<bool> {
         match self.phase {
             0 => self.expand(view),
+            4 => {
+                self.approach_network(view);
+                None
+            }
             1 => {
                 let at = self.at?;
-                if let Some((_, Some((prev, bridge)))) = self.best.get(&at).copied() {
-                    if bridge {
+                if at.1 != 4 {
+                    let arrival = self.best[&at.0].arrivals[usize::from(at.1)]?;
+                    let prev = (arrival.from, arrival.heading);
+                    if arrival.bridge {
                         self.spans.push((prev.0, at.0));
                         self.banks.extend([prev.0, at.0]);
                     }
@@ -164,21 +240,54 @@ impl Search {
             }
         }
     }
+    /// One edge per poll operation, including the handoff to search.
+    /// No construction until an actual network tile has been reached.
+    fn approach_network(&mut self, view: &mut View<'_>) {
+        if let (Some(&at), Some(goal)) = (self.tiles.last(), self.aim) {
+            if view.goals.contains(&at) {
+                if !view.rooted {
+                    view.goals.clear();
+                    view.goals.insert(at);
+                    view.rooted = true;
+                }
+                self.tiles.reverse();
+                self.phase = 2;
+                return;
+            }
+            let step_x = TileCoord::new(at.x + (goal.x - at.x).signum(), at.y);
+            let step_y = TileCoord::new(at.x, at.y + (goal.y - at.y).signum());
+            for to in [step_x, step_y] {
+                if to != at
+                    && !view.dead.contains(&to)
+                    && view.walkable(to)
+                    && view.crossable(at, to)
+                {
+                    self.tiles.push(to);
+                    return;
+                }
+            }
+        }
+        self.tiles.clear();
+        self.phase = 0;
+    }
+
     fn expand(&mut self, view: &mut View<'_>) -> Option<bool> {
         let Some(Reverse((_, cost, y, x, heading))) = self.heap.pop() else {
             // Everything this search reached is cut off from the network
             // (asia-10: such floods were 78% of all road-search work, each
             // repeated for every endpoint in the same pocket).
-            view.dead.extend(self.best.keys().map(|&(tile, _)| tile));
+            view.dead.extend(self.best.keys().copied());
             return Some(false);
         };
         self.fold_state(2, (TileCoord::new(x, y), heading), u64::from(cost));
         let tile = TileCoord::new(x, y);
         let here = (tile, heading);
-        if self.best.get(&here).is_none_or(|(c, _)| *c < cost) {
+        let record = self.best.get_mut(&tile)?;
+        if heading != 4 && record.arrivals[usize::from(heading)]?.cost < cost {
             return None;
         }
-        if view.goals.contains(&tile) {
+        let seen = record.expanded_at > self.poll_start;
+        if !seen && view.goals.contains(&tile) {
             if !view.rooted {
                 view.goals.clear();
                 view.goals.insert(tile);
@@ -193,7 +302,20 @@ impl Search {
         if self.settled > EXPANSIONS {
             return Some(false);
         }
-        if let Some(&(other, len)) = view.fixed.get(&tile) {
+        // A cheaper or equal expansion already offered the fixed bridge at
+        // no turn penalty and every open edge at most TURN above its cost.
+        // Only going straight can beat those offers. Keep every pop, fold
+        // and settled count so both cadence and strict ties stay identical.
+        let straight_only = seen && heading != 4 && record.expanded_cost <= cost;
+        if straight_only {
+            if cost - record.expanded_cost >= TURN {
+                return None;
+            }
+        } else {
+            record.expanded_at = self.settled;
+            record.expanded_cost = cost;
+        }
+        if !straight_only && let Some(&(other, len)) = view.fixed.get(&tile) {
             let d = match ((other.x - tile.x).signum(), (other.y - tile.y).signum()) {
                 (-1, _) => 1,
                 (1, _) => 2,
@@ -201,16 +323,13 @@ impl Search {
                 _ => 0,
             };
             // Crossing a bridge already laid costs only its walk.
-            let total = cost + len.max(1);
-            if self.best.get(&(other, d)).is_none_or(|(c, _)| total < *c) {
-                self.record((other, d), total, Some((here, true)));
-                self.best.insert((other, d), (total, Some((here, true))));
-                self.heap
-                    .push(Reverse((total + self.h(other), total, other.y, other.x, d)));
-            }
+            self.relax((other, d), cost + len.max(1), here, true);
         }
         for (d, (dx, dy)) in DIRS.into_iter().enumerate() {
             let d = d as u8;
+            if straight_only && heading != d {
+                continue;
+            }
             let turn = if heading != 4 && heading != d {
                 TURN
             } else {
@@ -252,14 +371,7 @@ impl Search {
             if view.dead.contains(&to) {
                 continue;
             }
-            let total = cost + step + turn;
-            let state = (to, d);
-            if self.best.get(&state).is_none_or(|(c, _)| total < *c) {
-                self.record(state, total, Some((here, bridge)));
-                self.best.insert(state, (total, Some((here, bridge))));
-                self.heap
-                    .push(Reverse((total + self.h(to), total, to.y, to.x, d)));
-            }
+            self.relax((to, d), cost + step + turn, here, bridge);
         }
 
         None
@@ -300,3 +412,7 @@ fn nearest_goal(goals: &BTreeSet<TileCoord>, start: TileCoord) -> Option<TileCoo
     scan(&mut right);
     Some(best)
 }
+
+#[cfg(test)]
+#[path = "../../tests/economy/vassal/planning/headings.rs"]
+mod tests;

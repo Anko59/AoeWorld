@@ -4,7 +4,7 @@ use serde::{
     Deserialize, Deserializer, Serialize,
     de::{SeqAccess, Visitor},
 };
-use std::{collections::BTreeMap, fmt};
+use std::fmt;
 
 pub const RESOURCE_OVERLAY_SCHEMA_VERSION: u16 = 3;
 
@@ -65,7 +65,7 @@ impl ResourceOverlay {
         {
             return Err(ResourceOverlayError::InvalidSnapshot);
         }
-        let mut remaining = BTreeMap::new();
+        let mut overlay = Self::default();
         let mut starting = Self::default();
         let mut depleted_count = 0;
         let mut previous = None;
@@ -90,7 +90,7 @@ impl ResourceOverlay {
             }
             depleted_count += u64::from(change.remaining < node.initial_amount);
             net_removed += u64::from(node.initial_amount - change.remaining);
-            remaining.insert(change.id, change.remaining);
+            overlay.store_amount(change.id, change.remaining);
             previous = Some(change.id);
         }
         // Every operation changes at least one unit. Total harvested stock is
@@ -102,12 +102,8 @@ impl ResourceOverlay {
         {
             return Err(ResourceOverlayError::InvalidSnapshot);
         }
-        let mut overlay = Self {
-            remaining,
-            revision: snapshot.revision,
-            replenished: snapshot.replenished,
-            ..Self::default()
-        };
+        overlay.revision = snapshot.revision;
+        overlay.replenished = snapshot.replenished;
         overlay.rebuild_navigation();
         Ok(overlay)
     }

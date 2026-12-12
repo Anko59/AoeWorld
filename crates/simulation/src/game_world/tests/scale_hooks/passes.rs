@@ -1,5 +1,5 @@
 //! The whole-population pass counters: diagnostics that count and change nothing.
-use super::super::far_orders::{center, wide_world};
+use super::super::far_orders::{center, queue_after, wide_world};
 use super::*;
 
 mod idle;
@@ -37,6 +37,7 @@ fn ridden_march(attack_move: bool) -> GameWorld {
         attack_move,
     )
     .unwrap();
+    queue_after(&mut w, PlayerId(0), &ids, (230, 52), attack_move);
     w
 }
 
@@ -62,14 +63,12 @@ fn pass_counts_split_movers_by_kind() {
         let kind = if attack_move { "attack" } else { "plain" };
         let other = if attack_move { "plain" } else { "attack" };
         let placed = format!("rider_groups_placed_{kind}");
-        let (carriers, groups) = (visits(&w, "carrier_steps_riding"), visits(&w, &placed));
+        // A rider's anchor sleeps while its route is ready (`doze_group`), so
+        // its carrier steps only when it has no ready route.
+        let groups = visits(&w, &placed);
         for _ in 0..64 {
             w.advance();
         }
-        assert!(
-            visits(&w, "carrier_steps_riding") > carriers,
-            "{kind}: no riding carrier stepped in 64 riding ticks"
-        );
         assert!(
             visits(&w, &placed) > groups,
             "{kind}: no riding group was placed in 64 riding ticks"

@@ -376,12 +376,12 @@ impl Ground<'_> {
     }
 
     fn lookup_portals(&self, key: Key) -> Result<Arc<ChunkPortals>> {
-        if self.overlay.navigation_unchanged(key)
+        let stamp = self.overlay.navigation_key(key);
+        if stamp == [0; 32]
             && let Some(graph) = self.generator.static_navigation_graph(key)
         {
             return Ok(graph);
         }
-        let stamp = self.overlay.navigation_key(key);
         if let Ok(mut cache) = self.generator.portal_cache().lock()
             && let Some(found) = cache.chunk(key, stamp)
         {

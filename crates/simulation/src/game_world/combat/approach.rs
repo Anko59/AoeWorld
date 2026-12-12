@@ -57,6 +57,7 @@ pub(crate) enum SearchWait {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct AttackSearch {
+    rendezvous: bool,
     pub(crate) destination: Option<WorldPosition>,
     /// The local search hit its cap and the far fallback decided.
     pub(crate) far: bool,
@@ -82,6 +83,7 @@ impl AttackSearch {
     fn none() -> Self {
         Self {
             destination: None,
+            rendezvous: false,
             far: false,
             detour: false,
             wait: None,
@@ -117,10 +119,8 @@ impl GameWorld {
         id: EntityId,
         goal: &Goal,
     ) -> Result<AttackSearch, GameWorldError> {
-        // A search the tick prefetched on the phase snapshot is used while
-        // its free spot is still free; an attacker earlier in this loop may
-        // have taken it, which the snapshot could not see, and then it runs
-        // here. Far tiles and a crowd's preferred spot are kept as computed.
+        // Revalidate reserved spots in order. A rendezvous is a preference
+        // until the pursuer closes in, like a distant or crowded goal.
         self.combat.stats.attack_searches += 1;
         // When its spot was taken, the next free spot the prefetch proved
         // stands in for a fresh search: in a large melee most attackers
@@ -157,6 +157,7 @@ impl GameWorld {
             None => self.attack_search_core(id, goal)?,
         };
         self.keep_sealed(id, goal, search);
+        self.route_metrics.field_rallies += u64::from(search.rendezvous);
         #[cfg(test)]
         if search.wait == Some(SearchWait::Crowded) {
             self.combat.waits += 1;
@@ -173,6 +174,12 @@ impl GameWorld {
         let unit = self.unit(id).ok_or(GameWorldError::UnknownEntity)?;
         let stats = self.unit_state_stats(&unit);
         let (min, range) = self.native_attack_ranges(unit.player, &stats);
+        if let Some(at) = self.field_rendezvous(&unit, goal, min, range) {
+            return Ok(AttackSearch {
+                rendezvous: true,
+                ..AttackSearch::to(Some(at), false)
+            });
+        }
         let origin = unit.position.tile_floor();
         let shared = self.shares_building_contact(&unit, goal);
         if shared && let Some(point) = self.building_contact_point(&unit, goal, (min, range)) {

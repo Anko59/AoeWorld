@@ -115,7 +115,9 @@ impl GameWorld {
         } else {
             &tiles[..]
         };
-        let cache = self.economy.movement_ground[1]
+        let cache = self
+            .economy
+            .water_ground
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         // The search's own read order, so stopping at a closed tile never
@@ -140,7 +142,10 @@ impl GameWorld {
         if matches!(self.terrain, crate::Terrain::Uniform(_)) {
             return Ok(!kind.is_naval() && self.terrain.crossable(from, to, self.config));
         }
-        let cache = &self.economy.movement_ground[usize::from(kind.is_naval())];
+        if !kind.is_naval() {
+            return self.land_step(from, to);
+        }
+        let cache = &self.economy.water_ground;
         if let Some(clear) = cache
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -148,12 +153,7 @@ impl GameWorld {
         {
             return Ok(clear);
         }
-        let clear = if !kind.is_naval() {
-            self.unit_tile_passable(kind, to, &|| false)?
-                && self
-                    .terrain
-                    .crossable_with_cancel(from, to, self.config, &|| false)?
-        } else {
+        let clear = {
             let wet = |tile| self.unit_tile_passable(kind, tile, &|| false);
             wet(to)?
                 && (from.x == to.x

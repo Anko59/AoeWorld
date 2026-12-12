@@ -10,6 +10,12 @@ use std::{collections::BTreeMap, fs, path::PathBuf, process::Command};
 
 #[derive(Args, Debug)]
 pub struct Options {
+    /// Elapsed world ticks between strategic turns.
+    #[arg(long, default_value_t = 36, value_parser = clap::value_parser!(u64).range(1..=120))]
+    pub column_ticks: u64,
+    /// Map tiles within which a new order uses local route planning.
+    #[arg(long, default_value_t = 0, value_parser = clap::value_parser!(u32).range(0..=512))]
+    pub approach_tiles: u32,
     #[arg(long)]
     save: PathBuf,
     #[arg(long)]
@@ -49,16 +55,19 @@ fn once(
     recording: &Recording,
     counting: aoe_server::replay::ReplayCounting,
 ) -> Result<Value, String> {
+    let begin = std::time::Instant::now();
     let (service, restored) = GameplayService::from_saved_replay(
         &options.save,
         &options.package_directory,
         recording.tick_hz,
     )?;
+    eprintln!("Replay restore {:.3}s", begin.elapsed().as_secs_f64());
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(|e| e.to_string())?;
     runtime.block_on(async {
+        service.set_replay_march(options.column_ticks, options.approach_tiles).await;
         let initial = service.inspect_scale_world(|w| w.canonical_hash()).await;
         let mut progress = progress::Progress::default();
         service.inspect_scale_world(|w| progress.sample(w)).await;
@@ -79,6 +88,19 @@ fn once(
         let mut census = [0u64; 8];
         let kills = |w: &aoe_simulation::GameWorld| w.players().map(|p| w.player_combat_totals(p.player)).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
         let first_kills = service.inspect_scale_world(|w| kills(w)).await;
+        let economy = |w: &aoe_simulation::GameWorld| {
+            let mut stock = [0u64;4];
+            let mut population = 0u64;
+            for p in w.players() {
+                let b=p.stockpile;
+                population+=u64::from(p.population_used);
+                for (x,y) in stock.iter_mut().zip([b.food,b.wood,b.gold,b.stone]) { *x+=u64::from(y); }
+            }
+            json!({"tick":w.tick().0,"stock_food_wood_gold_stone":stock, "population":population,
+                "delivered": w.players().map(|p| w.recent_deliveries(p.player).iter().sum::<u64>()).sum::<u64>(),
+                "census":w.state_census()})
+        };
+        let first_economy = service.inspect_scale_world(|w| economy(w)).await;
         let first_counters = service.inspect_scale_world(|w| w.counters()).await;
         let mut fight = [0u64; 17];
         let mut timing_commands = BTreeMap::<String, (u64, u64)>::new();
@@ -105,7 +127,7 @@ fn once(
                     total.instructions += row.instructions; total.largest_task += row.largest_task;
                 }
                 for (path, calls) in &timing.navigation_calls { *navigation_calls.entry(path.clone()).or_default() += *calls; }
-                raw.push(json!({"tick": tick.tick, "instructions": timing.instructions, "phases_instructions": timing.phases_instructions, "cpu_ns": timing.cpu_ns, "phases_cpu_ns": timing.phases_cpu_ns, "navigation_calls": timing.navigation_calls}));
+                raw.push(json!({"tick": tick.tick, "instructions": timing.instructions, "phases_instructions": timing.phases_instructions, "cpu_ns": timing.cpu_ns, "wall_ns": timing.wall_ns, "phases_cpu_ns": timing.phases_cpu_ns, "navigation_calls": timing.navigation_calls}));
             }).await.map_err(|e| e.to_string())?;
             for (name, (count, instructions)) in &timing_commands {
                 let row = kinds.entry(name.clone()).or_default();
@@ -166,6 +188,7 @@ fn once(
                 routes
             })
             .await;
+        let last_economy = service.inspect_scale_world(|w| economy(w)).await;
         let last_kills = service.inspect_scale_world(|w| kills(w)).await;
         // Every engine counter's growth over the replay (`GameWorld::counters`): a counter
         // added to the game reaches this report with no harness edit.
@@ -181,9 +204,9 @@ fn once(
         let combat_quality = json!({"attacker_ticks": fight[0], "hits": fight[1], "attack_searches": fight[2], "first_hits": fight[3], "acquisition_turns": fight[5], "acquisition_looks": fight[6], "attackers_waiting": fight[7], "turns_idle": fight[8], "turns_march_awake": fight[9], "turns_march_slept": fight[10], "turns_busy": fight[11], "roaming_rehomed": fight[12], "roaming_woken_alarm": fight[13], "roaming_woken_sight": fight[14], "roaming_woken_event": fight[15], "combat_visits": fight[16], "first_hit_wait_ticks_mean": fight[4] as f64 / fight[3].max(1) as f64, "kills_in_window": last_kills.0 - first_kills.0, "losses_in_window": last_kills.1 - first_kills.1});
         Ok(json!({ "combat_quality": combat_quality, "parallel_phase_instructions_mean": parallel_phase_mean, "parallel_sites": parallel_sites, "order_attribution": attribution, "refused_commands": refused, "initial_hash": hex(&initial), "total_cpu_ms_per_tick": cpu.summary(), "total_wall_ms_per_tick": wall.summary(), "phases_cpu_ms": phases_cpu_summary, "total_instructions_per_tick": counts::summary(&total), "phases_instructions": phase_summary,
             "first_divergence_tick": divergence, "final_hash": hashes.last().ok_or("empty replay")?["hash"],
-            "movement_progress": progress.summary(last.tick + extended.len() as u64 + 1), "counters": counters,
+            "load_counters": first_counters, "movement_progress": progress.summary(last.tick + extended.len() as u64 + 1), "counters": counters,
             "navigation_calls": navigation_calls, "routes": routes, "queue_series": queue_series,
-            "hashes": hashes, "raw": raw, "commands": commands, "restore": format!("{restored:?}") }))
+            "hashes": hashes, "raw": raw, "economy": [first_economy, last_economy], "commands": commands, "restore": format!("{restored:?}") }))
     })
 }
 fn spread(runs: &[Value], series: &str, mean: &str) -> Result<f64, String> {
@@ -240,7 +263,7 @@ pub fn run(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     };
     let cpu_spread = self::spread(&runs, "total_cpu_ms_per_tick", "mean_ms")?;
     let repeat_hashes_agree = runs.iter().all(|run| run["hashes"] == runs[0]["hashes"]);
-    let report = json!({"revision": git(&["rev-parse", "HEAD"]), "dirty": !git(&["status", "--porcelain"]).is_empty(),
+    let report = json!({"column_ticks": options.column_ticks, "approach_tiles": options.approach_tiles, "revision": git(&["rev-parse", "HEAD"]), "dirty": !git(&["status", "--porcelain"]).is_empty(),
         "cpu_clock": "CLOCK_THREAD_CPUTIME_ID", "counter": "PERF_COUNT_HW_INSTRUCTIONS",
         "instructions_counted": counted.is_ok(), "instructions_not_counted_because": counted.err(), "exclude_kernel": true, "exclude_hv": true,
         "inherit": false, "pinned_counter": true, "multiplexed": false, "rayon_workers": options.workers, "parallel_census": options.workers == 1 && !options.no_parallel_census, "ticks": recording.ticks.len(),

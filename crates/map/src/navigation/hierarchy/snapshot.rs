@@ -176,6 +176,57 @@ impl MapChunkGenerator {
             })
             .unwrap_or(0)
     }
+    /// Enumerate immutable nodes in row-major order. Prepared maps already
+    /// contain a sorted resource stream. Other maps compose the chunk.
+    pub fn chunk_resource_nodes(
+        &self,
+        key: (i32, i32),
+    ) -> std::result::Result<Vec<crate::ResourceNode>, EnvironmentPageError> {
+        if self.has_static_navigation() {
+            if self
+                .static_navigation()
+                .get()
+                .and_then(|s| s.index(key))
+                .is_none()
+            {
+                return Ok(Vec::new());
+            }
+            let low = grid::tile(key, 0);
+            let high = grid::tile(key, grid::CELLS - 1);
+            if let Some(nodes) = self.prepared_resources(low, high) {
+                return Ok(nodes);
+            }
+        }
+        Ok(self
+            .navigation_cells(key, &|| false)?
+            .into_iter()
+            .flatten()
+            .filter_map(|cell| cell.node)
+            .collect())
+    }
+
+    /// Immutable resources in an inclusive rectangle inside one navigation
+    /// chunk. An unprepared map or an unsupported rectangle returns None,
+    /// so the caller can use ordinary terrain reads.
+    pub fn prepared_resources(
+        &self,
+        min: TileCoord,
+        max: TileCoord,
+    ) -> Option<Vec<crate::ResourceNode>> {
+        let key = chunk_of(min);
+        if min.x > max.x || min.y > max.y || chunk_of(max) != key {
+            return None;
+        }
+        let snapshot = self.static_navigation().get()?;
+        let at = snapshot.index(key)?;
+        Some(match &snapshot.chunks {
+            Chunks::Owned(chunks) => chunks[at].resources(min, max),
+            Chunks::Packed { storage, records } => {
+                View::new(&storage.bytes()[records[at].clone()]).resources(min, max)
+            }
+        })
+    }
+
     pub fn has_static_navigation(&self) -> bool {
         self.static_navigation().get().is_some()
     }

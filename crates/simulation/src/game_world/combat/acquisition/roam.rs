@@ -101,9 +101,9 @@ impl GameWorld {
     pub(in crate::game_world::combat) fn sleep_roaming_acquisition(
         &mut self,
         u: &GameUnit,
+        view: Option<(TargetArea, u8)>,
     ) -> bool {
-        let (Some(area), Some((_, _, los))) = (self.acquisition_area(u), self.unit_observer(u))
-        else {
+        let Some((area, los)) = view.or_else(|| self.acquisition_view(u)) else {
             return false;
         };
         let roam = Roam {

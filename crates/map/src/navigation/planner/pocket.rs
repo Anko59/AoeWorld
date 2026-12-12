@@ -220,6 +220,9 @@ impl RoutePlanner {
         &mut self,
         overlay: &ResourceOverlay,
     ) -> Option<(TileCoord, TileCoord)> {
+        if self.marching {
+            return None;
+        }
         self.refresh_region_proof(overlay);
         if self.terminal.is_some() || self.current_region_proof(overlay) {
             return None;

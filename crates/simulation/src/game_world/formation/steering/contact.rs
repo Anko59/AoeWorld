@@ -10,6 +10,7 @@
 //! the same ground. A plain-move group reads no enemy: a hit, an order or a
 //! view wakes it, so it watches only the chunks its members stand in.
 use super::super::combat::look_chunks;
+use super::group_ride::GROUP_RIDE_TICKS;
 use super::*;
 use crate::game_world::combat::office::CLASH_TILES;
 use crate::game_world::unit_index::presence::PRESENCE_CELL_TILES;
@@ -46,10 +47,33 @@ impl GameWorld {
 
     /// Tiles the contact area extends beyond the group's bounds.
     pub(crate) fn contact_margin(&self, group: &Group) -> i32 {
+        self.contact_margin_over(group, GROUP_RIDE_TICKS)
+    }
+
+    /// Tiles of ground round a column that must hold no enemy for it to walk
+    /// a coarse turn. A march through enemy fortifications is exposed to fire,
+    /// including a plain move that will not attack back. An attack-move group
+    /// with an enemy within a fight's reach steers every tick, as a watched
+    /// group does, so a fight is decided the same either way. Measured on the
+    /// parity fight: at 10 tiles the unwatched archers end 0.2 apart from the
+    /// watched ones, at 40 they match.
+    pub(super) fn column_contact_margin(&self, group: &Group) -> i32 {
+        const PLAIN_TILES: i32 = 10;
+        const FIGHT_TILES: i32 = 40;
+        if group.attack_move {
+            FIGHT_TILES.max(self.contact_margin_over(group, self.formations.column_turn))
+        } else {
+            PLAIN_TILES
+        }
+    }
+
+    /// `contact_margin` for a group that looks again after `turn` reference
+    /// ticks. A column turn is longer than a ride turn, so it reaches further.
+    pub(super) fn contact_margin_over(&self, group: &Group, turn: u64) -> i32 {
         if group.attack_move {
             // An enemy may reach it before its next look: both paces over one
-            // ride turn, plus two tiles of margin (a wake, not a refusal).
-            let ticks = u128::from(self.config.ticks(super::group_ride::GROUP_RIDE_TICKS));
+            // turn, plus two tiles of margin (a wake, not a refusal).
+            let ticks = u128::from(self.config.ticks(turn));
             let (num, den) = group.pace;
             // Closing speed: the group's own pace plus an enemy's, taken as up
             // to twice the group's (cavalry against marching infantry).
@@ -66,14 +90,23 @@ impl GameWorld {
 
     /// The widest sight among `group`'s members, in tiles.
     fn group_sight(&self, group: &Group) -> i32 {
-        group
-            .members
-            .iter()
-            .filter_map(|m| self.lookup.get(&m.id))
-            .filter_map(|&index| self.unit_observer(&self.units[index].state))
-            .map(|(_, _, los)| i32::from(los))
-            .max()
-            .unwrap_or(DEFAULT_SIGHT)
+        let mut last = None;
+        let mut widest = None;
+        for member in &group.members {
+            let Some(&i) = self.lookup.get(&member.id) else {
+                continue;
+            };
+            let unit = &self.units[i].state;
+            let key = (unit.player, unit.kind, unit.holds_relic);
+            if last == Some(key) {
+                continue;
+            }
+            if let Some((_, _, los)) = self.unit_observer(unit) {
+                last = Some(key);
+                widest = widest.max(Some(i32::from(los)));
+            }
+        }
+        widest.unwrap_or(DEFAULT_SIGHT)
     }
 
     /// The first enemy of `player` in `area`: a living unit not on a deck,
@@ -84,6 +117,9 @@ impl GameWorld {
                 continue;
             }
             for &id in self.chunks.get(&chunk).into_iter().flatten() {
+                if self.lookup.bucket_owner(id) == player {
+                    continue;
+                }
                 let Some(&index) = self.lookup.get(&id) else {
                     continue;
                 };
