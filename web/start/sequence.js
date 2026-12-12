@@ -290,6 +290,8 @@ export function initStartSequence({ readJson, start, cancel }) {
       // The first snapshot focuses the town. A dead or garrisoned scout has
       // no map position, even if a previous marker left coordinates behind.
       const visibility = primary.getAttribute('visibility');
+      // Before the first snapshot the marker is hidden too: wait for the town focus.
+      if (visibility === 'hidden' && scene.dataset.townFocused !== 'true') return;
       if (visibility !== 'hidden') {
         const start = [Number(primary.getAttribute('cx')) * Number(minimap.dataset.worldWidth) / 256,
           Number(primary.getAttribute('cy')) * Number(minimap.dataset.worldHeight) / 256];
@@ -315,7 +317,7 @@ export function initStartSequence({ readJson, start, cancel }) {
     }
   }
   const observer = new MutationObserver(checkTerrain);
-  observer.observe(el('playground'), { subtree: true, attributes: true, attributeFilter: ['data-controller-ready', 'data-chunks-pending', 'data-chunks-failed', 'data-frame', 'data-view-painted'] });
+  observer.observe(el('playground'), { subtree: true, attributes: true, attributeFilter: ['data-controller-ready', 'data-chunks-pending', 'data-chunks-failed', 'data-frame', 'data-view-painted', 'data-town-focused'] });
   observer.observe(el('minimap'), { attributes: true, attributeFilter: ['data-map-hash'] });
   observer.observe(el('connection'), { childList: true, subtree: true, characterData: true });
   function returnToSetup() {

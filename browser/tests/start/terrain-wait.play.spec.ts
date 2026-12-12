@@ -111,6 +111,15 @@ for (const mode of ["new", "resumed", "resumed without a scout"]) {
     await page.locator("#scene").evaluate((scene) => {
       scene.dataset["viewPainted"] = "true";
     });
+    if (mode === "resumed without a scout") {
+      // Before the first snapshot focuses the town the marker is hidden too:
+      // the loading screen keeps waiting until the client reports the focus.
+      await page.clock.fastForward(1000);
+      await expect(page.locator("#loading-screen")).toBeVisible();
+      await page.locator("#scene").evaluate((scene) => {
+        scene.dataset["townFocused"] = "true";
+      });
+    }
     await page.clock.fastForward(1000);
     await expect(page.locator("#start-sequence")).toBeHidden();
     const map = page.locator("#minimap");

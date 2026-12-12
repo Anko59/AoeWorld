@@ -167,6 +167,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                     super::village::building_panel::refresh_catalog,
                 );
                 client.village.focused = focused;
+                mark_town_focused(&client);
                 client.primary = Some(primary_unit_id);
                 client.token = Some(resume_token);
                 storage::save_token(Some(resume_token));
@@ -265,6 +266,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                     if !capture::current().has_camera() {
                         village::orders::focus_town_center(&mut client, false);
                     }
+                    mark_town_focused(&client);
                 }
                 let Client {
                     units,
@@ -475,4 +477,15 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
         _onclose: onclose,
     });
     Ok(())
+}
+
+/// Tells the loading screen whether the first snapshot has focused the town,
+/// so a hidden scout marker before that snapshot is not read as "no scout".
+fn mark_town_focused(client: &Client) {
+    let value = if client.village.focused {
+        "true"
+    } else {
+        "false"
+    };
+    let _ = client.canvas.set_attribute("data-town-focused", value);
 }
