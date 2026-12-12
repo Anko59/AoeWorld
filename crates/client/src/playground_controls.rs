@@ -31,10 +31,6 @@ pub(super) fn backing_size(width: f64, height: f64, ratio: f64) -> [u32; 2] {
     ]
 }
 
-fn pixel_scale(client: &Client) -> f64 {
-    f64::from(client.canvas.width()) / f64::from(client.canvas.client_width().max(1))
-}
-
 fn point(client: &mut Client, event: &PointerEvent) -> ScreenPoint {
     // Layout can change between animation callbacks. Synchronize projection
     // and backing pixels before retaining a pointer for the next frame.
@@ -104,15 +100,15 @@ fn pan(client: &mut Client, delta: [f64; 2]) {
     client.camera = pan_camera(client.camera, delta);
 }
 
-pub(super) fn edge_pan(client: &mut Client, delta_ms: f64) {
-    navigation::frame(client, delta_ms);
+pub(super) fn edge_pan(client: &mut Client, delta_ms: f64, pixel_scale: f64) {
+    navigation::frame(client, delta_ms, pixel_scale);
     if client.drag.as_ref().is_some_and(|drag| drag.middle) {
         return;
     }
     let Some(pointer) = client.pointer else {
         return;
     };
-    let band = 16.0 * pixel_scale(client);
+    let band = 16.0 * pixel_scale;
     let width = client.camera.viewport[0];
     let height = client.camera.viewport[1];
     let edge = [
@@ -135,7 +131,7 @@ pub(super) fn edge_pan(client: &mut Client, delta_ms: f64) {
     if length == 0.0 {
         return;
     }
-    let scale = 1_600.0 * pixel_scale(client) * delta_ms / 1_000.0 / length;
+    let scale = 1_600.0 * pixel_scale * delta_ms / 1_000.0 / length;
     pan(client, [edge[0] * scale, edge[1] * scale]);
 }
 

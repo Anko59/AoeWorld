@@ -5,9 +5,8 @@ use crate::resource_state::ResourceStateCache;
 use aoe_core::{ScreenPoint, TileCoord};
 use aoe_protocol::UnitKind;
 
-pub(in super::super) fn values(client: &Client) -> Vec<f64> {
+pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
     super::rally::present(client);
-    let scale = f64::from(client.canvas.client_width()) / f64::from(client.canvas.width());
     let owner = owner(client);
     let mut values = vec![0.0; 9];
     values[0] = f64::from(u8::from(

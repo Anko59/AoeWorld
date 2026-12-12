@@ -3,7 +3,7 @@ import { isolatedTest as test } from "../../../server.js";
 import { building, inputFixture, selectWorker } from "../input/fixture.js";
 
 for (const selection of ["Villager", "TownCenter"]) {
-  test(`${selection} HUD batches canvas geometry reads before panel writes, including after resize`, async ({
+  test(`${selection} HUD reuses frame geometry throughout the UI stage, including after resize`, async ({
     page,
   }, info) => {
     await inputFixture(
@@ -46,7 +46,8 @@ for (const selection of ["Villager", "TownCenter"]) {
         before: { name: string; value: number }[];
         after: string[];
       }[] = [];
-      let inUi = false,
+      let inFrame = false,
+        inUi = false,
         written = false;
       let row: (typeof rows)[number] = { before: [], after: [] };
       try {
@@ -61,8 +62,8 @@ for (const selection of ["Villager", "TownCenter"]) {
             configurable: true,
             get() {
               const value = getter.call(canvas) as number;
-              if (inUi) {
-                if (written) row.after.push(name);
+              if (inFrame) {
+                if (inUi) row.after.push(name);
                 else row.before.push({ name, value });
               }
               return value;
@@ -80,14 +81,16 @@ for (const selection of ["Villager", "TownCenter"]) {
             written = true;
           };
           api.aoeTelemetry.mark = (section) => {
-            if (section === 12) {
-              inUi = true;
+            if (section === 0) {
+              inFrame = true;
+              inUi = false;
               written = false;
               row = { before: [], after: [] };
             }
+            if (section === 12) inUi = true;
             mark(section);
             if (section === 19) {
-              inUi = false;
+              inFrame = false;
               if (written) {
                 rows.push(row);
                 if (rows.length === 2) canvas.style.width = "50vw";
@@ -98,7 +101,7 @@ for (const selection of ["Villager", "TownCenter"]) {
         });
         return rows;
       } finally {
-        inUi = false;
+        inFrame = false;
         api.aoeInterface.numeric = numeric;
         api.aoeTelemetry.mark = mark;
         for (const reset of restore) reset();

@@ -111,9 +111,10 @@ pub(super) fn now() -> f64 {
         .map_or(0.0, |performance| performance.now())
 }
 
-pub(super) fn resize(client: &mut Client) {
-    let width = client.canvas.client_width().max(1) as f64;
-    let height = client.canvas.client_height().max(1) as f64;
+/// Share this layout snapshot through the frame, including after HUD writes.
+pub(super) fn resize(client: &mut Client) -> [i32; 2] {
+    let css = [client.canvas.client_width(), client.canvas.client_height()];
+    let [width, height] = css.map(|size| f64::from(size.max(1)));
     let ratio = web_sys::window().map_or(1.0, |window| window.device_pixel_ratio());
     let backing = controls::backing_size(width, height, ratio);
     let viewport = [f64::from(backing[0]), f64::from(backing[1])];
@@ -132,6 +133,7 @@ pub(super) fn resize(client: &mut Client) {
     if changed {
         client.renderer.resize(backing[0], backing[1]);
     }
+    css
 }
 
 pub(super) fn position_at(client: &Client, id: EntityId) -> [f64; 2] {
@@ -201,7 +203,8 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             return;
         }
         let update = perf::Scope::stage(0);
-        resize(&mut client);
+        let css = resize(&mut client);
+        let pixel_scale = f64::from(client.canvas.width()) / f64::from(css[0].max(1));
         let frame_interval_ms = if client.last_frame == 0.0 {
             16.0
         } else {
@@ -210,7 +213,7 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
         let delta_ms = frame_interval_ms.clamp(0.0, 100.0);
         client.last_frame = time;
         client.resources.expire_effects(time);
-        controls::edge_pan(&mut client, delta_ms);
+        controls::edge_pan(&mut client, delta_ms, pixel_scale);
         let center = client.camera.center;
         client.terrain_ahead = client.pan_motion.observe(center, time);
         #[cfg(feature = "frame-bench")]
@@ -418,13 +421,13 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
         drop(draw);
         let ui_stage = perf::Scope::stage(5);
         let ui = perf::Scope::new(3);
-        controls::navigation::present(&client);
-        village::waypoints::present(&client);
+        controls::navigation::present(&client, pixel_scale);
+        village::waypoints::present(&client, css[0]);
         if time - client.village.last_hud >= 250.0 {
             controls::groups::update(&client);
             client.village.last_hud = time;
             status::update(&client);
-            village::hud::update(&client);
+            village::hud::update(&client, css);
         }
         crate::web::numeric::set_coordinates(
             &client.document,

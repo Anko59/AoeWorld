@@ -61,7 +61,7 @@ fn flag_count(
     if visible { -1.0 } else { 0.0 }
 }
 
-pub(in super::super) fn update(client: &Client) {
+pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
     let owner = owner(client);
     let mut fighters = super::selection::owned_units(client)
         .filter(|unit| super::orders::can_choose_stance(unit.kind));
@@ -82,9 +82,6 @@ pub(in super::super) fn update(client: &Client) {
     // native-art flag, actor and idle counts, upkeep rate and shortage. Each actor
     // record contains nineteen numbers. Production rows follow the actors.
     // Decode immediately in JS; never retain a view of WASM memory.
-    // One geometry snapshot precedes every panel write. Later panels share it
-    // instead of forcing layout after the numeric HUD has changed the DOM.
-    let css_viewport = [client.canvas.client_width(), client.canvas.client_height()];
     let viewport = css_viewport.map(|size| f64::from(size.max(1)));
     let panel_scale = f64::from(css_viewport[0]) / f64::from(client.canvas.width());
     let scale = [
@@ -416,7 +413,7 @@ pub(in super::super) fn update(client: &Client) {
             ]);
         }
     }
-    let details = super::presentation::values(client);
+    let details = super::presentation::values(client, panel_scale);
     village_update(&values, map::feedback::connection_label(client), &details);
     super::relics::update(client);
     super::building_panel::update(client, panel_scale);

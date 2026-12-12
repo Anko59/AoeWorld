@@ -40,7 +40,10 @@ async fn seeding_and_animal_tasks_have_distinct_numeric_hud_tags() {
     )
     .call0(&wasm_bindgen::JsValue::UNDEFINED)
     .unwrap();
-    crate::playground::game::village::hud::update(&client);
+    crate::playground::game::village::hud::update(
+        &client,
+        [client.canvas.client_width(), client.canvas.client_height()],
+    );
     let window = web_sys::window().unwrap();
     let captured = js_sys::Reflect::get(&window, &"__seedingHUD".into()).unwrap();
     js_sys::Reflect::set(&window, &"aoeInterface".into(), &previous).unwrap();
@@ -110,7 +113,10 @@ async fn movement_cursor_uses_selected_domains_and_accepts_any_in_mixed_selectio
             for move_cursor in [false, true] {
                 client.village.move_cursor = move_cursor;
                 assert_eq!(
-                    crate::playground::game::village::presentation::values(&client)[3],
+                    crate::playground::game::village::presentation::values(
+                        &client,
+                        f64::from(client.canvas.client_width()) / f64::from(client.canvas.width())
+                    )[3],
                     expected,
                     "{water:?} {material:?}, move mode {move_cursor}"
                 );

@@ -432,7 +432,10 @@ async fn completed_farm_has_a_work_cursor_for_a_selected_villager() {
     farm.footprint = TileRect::from_xywh(99, 99, 3, 3);
     farm.food_remaining = Some(175);
     client.pointer = Some(ScreenPoint { x: 640.0, y: 360.0 });
-    let values = crate::playground::game::village::presentation::values(&client);
+    let values = crate::playground::game::village::presentation::values(
+        &client,
+        f64::from(client.canvas.client_width()) / f64::from(client.canvas.width()),
+    );
     assert_eq!(
         values[3], 2.0,
         "a usable farm must not show forbidden feedback"
