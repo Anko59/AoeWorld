@@ -1,5 +1,5 @@
 use super::deliver::deliver_on;
-use super::fanout::{self, Built, View};
+use super::fanout::{self, Built, View, build_passes};
 use super::{GameplayService, PendingCommand, Session};
 use aoe_core::PlayerId;
 use aoe_protocol::GameplayServerMessage;
@@ -221,8 +221,7 @@ impl GameplayService {
         // Views are read once the previous delivery has settled each
         // session's baselines (it holds the lock until then).
         let started = std::time::Instant::now();
-        let mut held =
-            BTreeMap::<u64, (Option<(u64, u64)>, Vec<aoe_protocol::ResourceAmount>)>::new();
+        let mut held = BTreeMap::new();
         let views = {
             let sessions = self.sessions.lock().await;
             sessions
@@ -293,7 +292,7 @@ impl GameplayService {
         let seat_ids: std::collections::BTreeSet<u64> = seats.keys().copied().collect();
         let split = self.fanout_probe.split_kinds();
         let built = tokio::task::spawn_blocking(move || {
-            let built = fanout::build_passes(&world, &slots, &views, &changes, last, split);
+            let built = build_passes(&world, &slots, &views, &changes, last, &seats, split);
             built.map(|mut built| {
                 let seen =
                     fanout::observation::take_observations(&world, &slots, &mut built, &seats);
