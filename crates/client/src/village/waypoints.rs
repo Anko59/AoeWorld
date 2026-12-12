@@ -20,13 +20,13 @@ pub(in super::super) fn ping(client: &Client, destination: aoe_core::WorldPositi
 }
 
 #[inline(never)]
-pub(in super::super) fn present(client: &Client) {
+pub(in super::super) fn present(client: &Client, css_width: i32) {
     if client.village.move_queues.is_empty() || client.selected.units.is_empty() {
         waypoints_update(&[]);
         return;
     }
     let mut values = Vec::new();
-    let scale = f64::from(client.canvas.client_width()) / f64::from(client.canvas.width());
+    let scale = f64::from(css_width) / f64::from(client.canvas.width());
     let selected: std::collections::HashSet<_> = client.selected.units.iter().copied().collect();
     let mut shared = std::collections::HashMap::new();
     for queue in &client.village.move_queues {

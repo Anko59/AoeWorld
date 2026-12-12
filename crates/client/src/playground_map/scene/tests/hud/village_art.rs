@@ -10,7 +10,10 @@ fn native_art_flag(client: &Client) -> f64 {
     )
     .call0(&wasm_bindgen::JsValue::UNDEFINED)
     .unwrap();
-    crate::playground::game::village::hud::update(client);
+    crate::playground::game::village::hud::update(
+        client,
+        [client.canvas.client_width(), client.canvas.client_height()],
+    );
     let window = web_sys::window().unwrap();
     let captured = js_sys::Reflect::get(&window, &"__artHUD".into()).unwrap();
     js_sys::Reflect::set(&window, &"aoeInterface".into(), &previous).unwrap();

@@ -1,4 +1,4 @@
-use super::{Client, general_alone, map, pan, pixel_scale};
+use super::{Client, general_alone, map, pan};
 use crate::playground::game::village::{construction, diplomacy, orders, selection};
 use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::{JsCast, closure::Closure, prelude::wasm_bindgen};
@@ -169,7 +169,7 @@ pub(in super::super) fn center_on_primary(client: &mut Client) {
     }
 }
 
-fn frame_state(client: &Client, delta_ms: f64) -> [f64; 16] {
+fn frame_state(client: &Client, delta_ms: f64, pixel_scale: f64) -> [f64; 16] {
     let primary = primary_position(client).unwrap_or([f64::NAN; 2]);
     [
         f64::from(client.config.width_tiles),
@@ -182,7 +182,7 @@ fn frame_state(client: &Client, delta_ms: f64) -> [f64; 16] {
         client.camera.viewport[1],
         client.camera.zoom,
         delta_ms,
-        pixel_scale(client),
+        pixel_scale,
         0.0,
         0.0,
         f64::NAN,
@@ -192,8 +192,8 @@ fn frame_state(client: &Client, delta_ms: f64) -> [f64; 16] {
 }
 
 #[inline(never)]
-pub(super) fn frame(client: &mut Client, delta_ms: f64) {
-    let mut input = frame_state(client, delta_ms);
+pub(super) fn frame(client: &mut Client, delta_ms: f64, pixel_scale: f64) {
+    let mut input = frame_state(client, delta_ms, pixel_scale);
     navigation_frame(&mut input);
     if input[15].is_finite() {
         client.camera.zoom = input[15].clamp(1.0 / 4096.0, 3.0);
@@ -209,8 +209,8 @@ pub(super) fn frame(client: &mut Client, delta_ms: f64) {
     }
 }
 
-pub(in super::super) fn present(client: &Client) {
+pub(in super::super) fn present(client: &Client, pixel_scale: f64) {
     // Publish the same final camera used by this frame, after keyboard,
     // minimap and edge panning have all been applied.
-    navigation_present(&frame_state(client, 0.0)[..11]);
+    navigation_present(&frame_state(client, 0.0, pixel_scale)[..11]);
 }
