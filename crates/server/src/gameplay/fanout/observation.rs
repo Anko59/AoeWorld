@@ -12,11 +12,11 @@ use std::collections::BTreeMap;
 
 /// The observation of `build`'s viewer, or `None` when its view was over the
 /// entity limit.
-pub(in crate::gameplay) fn from_build(
+fn from_build(
     world: &GameWorld,
     slots: &[Slot],
     built: &Built,
-    build: &SessionBuild,
+    build: SessionBuild,
     region: TileRect,
     held: Option<(u64, u64)>,
 ) -> Option<Observation> {
@@ -66,12 +66,12 @@ pub(in crate::gameplay) fn from_build(
         buildings_full,
         building_removals,
         players: viewer.players.values().cloned().collect(),
-        move_queues: build.move_queues.clone(),
-        animals: build.animals.clone(),
-        projectiles: build.projectiles.clone(),
-        relics: build.relics.clone(),
+        move_queues: build.move_queues,
+        animals: build.animals,
+        projectiles: build.projectiles,
+        relics: build.relics,
         diplomacy,
-        fog: build.fog.as_ref().map(|(fog, _)| fog.clone()),
+        fog: build.fog.map(|(fog, _)| fog),
         // The amounts the realm knows change with its vision or a depletion.
         resources_full: true,
         resources: resource_marks(world, viewer.vision)
@@ -126,33 +126,28 @@ pub(in crate::gameplay) fn take_observations(
         .partition(|build| seats.contains_key(&build.session_id));
     built.sessions = rest;
     let taken: Vec<Taken> = own
-        .par_iter()
+        .into_par_iter()
         .filter_map(|build| {
-            let seat = &seats[&build.session_id];
+            let session = build.session_id;
+            let seat = seats.get(&session)?;
+            let vision = built.viewers.get(&build.viewer)?.vision;
             let mut observation =
                 from_build(world, slots, built, build, seat.region, seat.resources)?;
-            let vision = built.viewers.get(&build.viewer)?.vision;
             // A seat that holds amounts is told only those that changed.
             let known = observation.resources.take();
             if let Some(known) = &known {
                 if seat.resources.is_some() {
-                    let changes = known
-                        .iter()
-                        .filter(|amount| {
-                            seat.resident
-                                .binary_search_by_key(&amount.id, |held| held.id)
-                                .map_or(true, |at| seat.resident[at] != **amount)
-                        })
-                        .copied()
-                        .collect();
-                    observation.resources = Some(changes);
+                    observation.resources = Some(crate::gameplay::resources::changed_amounts(
+                        &seat.resident,
+                        known,
+                    ));
                     observation.resources_full = false;
                 } else {
                     observation.resources = Some(known.clone());
                 }
             }
             Some(Taken {
-                session: build.session_id,
+                session,
                 observation,
                 vision,
                 resources: resource_marks(world, vision),
@@ -184,8 +179,8 @@ impl GameplayService {
         let world = self.world.clone().read_owned().await;
         let slots = self.slots.clone();
         tokio::task::spawn_blocking(move || {
-            let built = super::build(&world, &slots, &[view], &BTreeMap::new(), (None, 0))?;
-            let build = built.sessions.first()?;
+            let mut built = super::build(&world, &slots, &[view], &BTreeMap::new(), (None, 0))?;
+            let build = built.sessions.pop()?;
             from_build(&world, &slots, &built, build, region, None)
         })
         .await

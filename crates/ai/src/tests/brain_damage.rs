@@ -113,3 +113,29 @@ fn health_remembered_for_enemies_out_of_sight_is_dropped_when_the_table_grows_to
         vec![901]
     );
 }
+
+#[test]
+fn the_building_wins_a_shared_id_and_the_memory_limit_drops_only_unseen_targets() {
+    let mut board = Blackboard::default();
+    board.enemy_hp.extend((1..=4096).map(|id| (id, 1200)));
+    let mut target = foreign_building(901, BuildingKind::Barracks, (64, 64));
+    target.hp = 900;
+    let nearby = enemy(999, UnitKind::Spearman, (62, 62));
+    let remote = enemy(901, UnitKind::Spearman, (250, 250));
+    let hp = nearby.hp;
+    let mut visible = world(vec![target], vec![nearby, remote]);
+    observe(&visible, &mut board, true);
+    assert_eq!(board.enemy_hp.len(), 4096);
+    assert_eq!(board.enemy_hp[&901], 900);
+    assert_eq!(stat(&board, "attack_hits"), Some(2));
+
+    let newcomer = enemy(5000, UnitKind::Spearman, (60, 60));
+    let new_hp = newcomer.hp;
+    visible.enemies.push(newcomer);
+    observe(&visible, &mut board, true);
+    assert_eq!(
+        board.enemy_hp,
+        [(901, 900), (999, hp), (5000, new_hp)].into()
+    );
+    assert_eq!(stat(&board, "attack_hits"), Some(2));
+}

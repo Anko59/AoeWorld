@@ -16,7 +16,7 @@ mod herds;
 #[path = "resources/store.rs"]
 mod store;
 pub(super) use feed::Journal;
-pub(super) use feed::{ResourceUpdate, send_resources};
+pub(super) use feed::{ResourceUpdate, changed_amounts, send_resources};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ResourceLifecycleError {

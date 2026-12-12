@@ -4,6 +4,24 @@ use std::collections::{BTreeMap, VecDeque};
 
 const MAX_JOURNAL_CHANGES: usize = 1_024;
 
+/// Both amount lists come from ordered resource maps. Visit each held
+/// record at most once and publish only current, new or changed amounts.
+pub(in crate::gameplay) fn changed_amounts(
+    mut held: &[ResourceAmount],
+    known: &[ResourceAmount],
+) -> Vec<ResourceAmount> {
+    let mut changes = Vec::new();
+    for amount in known {
+        while held.first().is_some_and(|old| old.id < amount.id) {
+            held = &held[1..];
+        }
+        if held.first() != Some(amount) {
+            changes.push(*amount);
+        }
+    }
+    changes
+}
+
 #[derive(Default)]
 pub(in crate::gameplay) struct Journal {
     changes: VecDeque<(u64, ResourceAmount)>,
@@ -145,16 +163,7 @@ impl GameplayService {
                     .resource_revision
                     .and_then(|from| journal.since(from, revision));
                 let state = if !world.fog_disabled() {
-                    let changes = known
-                        .iter()
-                        .filter(|c| {
-                            session
-                                .resident_resources
-                                .binary_search_by_key(&c.id, |old| old.id)
-                                .map_or(true, |i| session.resident_resources[i] != **c)
-                        })
-                        .copied()
-                        .collect::<Vec<_>>();
+                    let changes = changed_amounts(&session.resident_resources, known);
                     let from_revision = session.resource_revision.filter(|from| {
                         *from < revision
                             && !changes.is_empty()
