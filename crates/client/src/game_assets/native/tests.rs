@@ -10,6 +10,37 @@ mod recovery;
 mod runtime;
 
 #[wasm_bindgen_test]
+fn native_reuse_requires_recent_visible_reloads_in_volume() {
+    let mut reuse = reuse::Reuse::default();
+    assert_eq!(reuse.metadata_bytes(), 0);
+    for id in 1..=64 {
+        assert!(!reuse.visible(id, 1 << 20, 10.0));
+        reuse.evict(id, 10.0);
+    }
+    let bytes = reuse.metadata_bytes();
+    assert!(bytes > 0 && bytes <= 64 * 1024);
+    // No false hits from a collision or a single repeated large frame.
+    reuse.evict(4097, 11.0);
+    assert!(!reuse.visible(1, 1 << 20, 100.0));
+    for _ in 0..64 {
+        assert!(!reuse.visible(4097, 1 << 20, 100.0));
+    }
+    for id in 2..=33 {
+        assert!(!reuse.visible(id, 32768, 6400.0));
+    }
+    assert!(reuse.visible(34, 3 * 1024 * 1024, 6450.0));
+    // Old bursts cannot accumulate. The table still has an unconsumed key.
+    assert!(!reuse.visible(35, 4 * 1024 * 1024, 9800.0));
+    for id in 1..=5000 {
+        reuse.evict(id, 9900.0);
+    }
+    assert_eq!(reuse.metadata_bytes(), bytes);
+    for id in 4900..=5000 {
+        assert!(!reuse.visible(id, 4 * 1024 * 1024, 22000.0));
+    }
+}
+
+#[wasm_bindgen_test]
 fn native_identity_keeps_every_pixel_input_and_first_semantic_number() {
     let mut value = manifest::fixture();
     value["frames"] = serde_json::Value::Array(vec![value["frames"][0].clone(); 5]);

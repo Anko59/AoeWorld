@@ -64,6 +64,21 @@ impl FrameCache {
     pub fn layer_count(&self) -> u16 {
         self.layers
     }
+
+    /// Add space for visible cells without relocating any existing pixels.
+    /// The caller must have permission to resize the renderer's atlas.
+    pub fn grow(&mut self) -> bool {
+        let pairs = self.occupied.len();
+        let maximum = usize::from((self.limit - self.base) / 2);
+        if pairs >= maximum {
+            return false;
+        }
+        let next = (pairs * 2).min(maximum);
+        self.occupied.resize(next, [0; GRID]);
+        self.layers = self.base + next as u16 * 2;
+        true
+    }
+
     pub fn len(&self) -> usize {
         self.entries.len()
     }
@@ -200,12 +215,7 @@ impl FrameCache {
                 .min_by_key(|(_, (key, entry))| (entry.touched, *key))
                 .map(|(index, _)| index);
             let Some(victim) = victim else {
-                let pairs = self.occupied.len();
-                let maximum = usize::from((self.limit - self.base) / 2);
-                if required && allow_growth && pairs < maximum {
-                    let next = (pairs * 2).min(maximum);
-                    self.occupied.resize(next, [0; GRID]);
-                    self.layers = self.base + next as u16 * 2;
+                if required && allow_growth && self.grow() {
                     continue;
                 }
                 return Ok(Reservation {

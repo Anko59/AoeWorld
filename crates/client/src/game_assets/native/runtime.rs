@@ -102,6 +102,9 @@ impl NativeFrames {
         let mut uploads = 0;
         let mut uploaded_bytes = 0;
         if renderer.atlas_updates_ready().map_err(error)? {
+            // Only WebGPU can grow without also retaining a larger CPU atlas.
+            let gpu = matches!(renderer, aoe_rendering::GameRenderer::WebGpu(_));
+            let now = retry::now();
             for (id, current) in required
                 .iter()
                 .map(|&id| (id, true))
@@ -125,16 +128,21 @@ impl NativeFrames {
                     continue;
                 }
                 let previous_layers = self.cache.layer_count();
+                let can_grow = renderer.atlas_growth_ready().map_err(error)?;
+                // Allow one early expansion from four to eight native pairs.
+                // Further growth still requires a fully pinned visible set.
+                let watch = gpu && previous_layers == 16;
+                if watch && current && self.reuse.visible(id, bytes, now) && can_grow {
+                    self.cache.grow();
+                }
                 let reserved = self
                     .cache
-                    .reserve(
-                        u64::from(id),
-                        cell.size,
-                        current,
-                        renderer.atlas_growth_ready().map_err(error)?,
-                    )
+                    .reserve(u64::from(id), cell.size, current, can_grow)
                     .map_err(error)?;
                 for evicted in reserved.evicted {
+                    if watch {
+                        self.reuse.evict(evicted as u32, now);
+                    }
                     art.resident[evicted as usize - 1] = None;
                     changed = true;
                 }
@@ -142,6 +150,7 @@ impl NativeFrames {
                     continue;
                 };
                 if self.cache.layer_count() != previous_layers {
+                    self.reuse = Default::default();
                     renderer
                         .grow_game_atlas(u32::from(self.cache.layer_count()))
                         .map_err(error)?;
