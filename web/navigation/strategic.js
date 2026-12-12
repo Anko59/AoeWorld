@@ -177,7 +177,7 @@ export function initStrategic(fog, actors) {
     mapKey.update(zoom, scale);
     canvas.dataset.holdingRuns = String(holdingsLayer.draw(context, plane, zoom, layers.enabled.ownership));
     context.setTransform(1, 0, 0, 1, 0, 0);
-    if (layers.enabled.roads) tokens.drawRoads(context, project);
+    if (layers.enabled.roads) tokens.drawRoads(context, project, plane);
     // One screen-space grid arbitrates every symbol: HUD, places, army tokens, then unit groups.
     space.clear(); layout.reserve(space);
     const holdings = settlements.draw(context, project, layers.enabled.ownership, width, height, scale, plane, zoom, space);
