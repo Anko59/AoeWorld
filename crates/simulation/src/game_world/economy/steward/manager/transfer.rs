@@ -16,6 +16,7 @@ impl GameWorld {
     /// Moves villagers to the nearest other active Steward of the same player
     /// that has room (including reservations for travelling arrivals). A worker that
     /// cannot be sent stays where it is.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn steward_send_away(
         &mut self,
         from: EntityId,

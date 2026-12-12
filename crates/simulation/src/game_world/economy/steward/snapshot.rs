@@ -92,14 +92,12 @@ impl GameWorld {
                 } else {
                     home.covers(footprint, 0)
                 }
+                && home.building_scan.known.insert(id)
+                && let Some((when, _)) = &mut home.labour
+                && *when > self.tick.0
             {
-                if home.building_scan.known.insert(id)
-                    && let Some((when, _)) = &mut home.labour
-                    && *when > self.tick.0
-                {
-                    *when = self.tick.0;
-                    self.route_metrics.labour_wakes += 1;
-                }
+                *when = self.tick.0;
+                self.route_metrics.labour_wakes += 1;
             }
         }
     }
@@ -228,18 +226,16 @@ impl GameWorld {
         }
         if let Some(domain) = domain
             && let Some(home) = self.economy.steward_homes.get_mut(&domain)
+            && home.members.insert(unit)
+            && home.walking.is_none()
+            && !self.vision.human_seats.is_empty()
+            && !self.vision.human_seats.contains(&home.player)
+            && home.visit_by > self.tick.0
+            && !self.economy.gatherers.contains_key(&unit)
+            && !self.economy.builders.contains_key(&unit)
         {
-            if home.members.insert(unit)
-                && home.walking.is_none()
-                && !self.vision.human_seats.is_empty()
-                && !self.vision.human_seats.contains(&home.player)
-                && home.visit_by > self.tick.0
-                && !self.economy.gatherers.contains_key(&unit)
-                && !self.economy.builders.contains_key(&unit)
-            {
-                self.route_metrics.town_recalls += 1;
-                home.visit_by = self.tick.0;
-            }
+            self.route_metrics.town_recalls += 1;
+            home.visit_by = self.tick.0;
         }
     }
 
