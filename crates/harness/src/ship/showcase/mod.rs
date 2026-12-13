@@ -8,7 +8,7 @@
 mod bridge;
 mod browser;
 mod capture;
-mod check;
+pub(crate) mod check;
 mod media;
 mod mounts;
 mod narration;

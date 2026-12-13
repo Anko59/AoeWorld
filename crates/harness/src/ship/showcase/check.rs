@@ -74,3 +74,20 @@ pub(crate) fn check_voice_requirement(
     }
     Ok(())
 }
+
+/// An unreadable video only when the probe succeeded; else the probe failed and its last line says why.
+pub(crate) fn probe_failure(video: &std::path::Path, succeeded: bool, text: &str) -> String {
+    let last = text
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|l| !l.is_empty() && !l.starts_with("make"));
+    match succeeded {
+        true => format!("{} is not a readable video", video.display()),
+        false => format!(
+            "the video probe of {} failed, not the video: {}",
+            video.display(),
+            last.unwrap_or("no output")
+        ),
+    }
+}
