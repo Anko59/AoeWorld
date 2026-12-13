@@ -102,7 +102,11 @@ fn real_naval_and_land_research_and_unit_icons_resolve() {
     let dat = read_bounded(&root.join("resources/_common/dat/empires2_x2_p1.dat")).unwrap();
     let dat = crate::dat::de_survey::inflate(&dat).unwrap();
     let techs = crate::dat::de_survey::technology_icons(&dat).unwrap();
-    assert_eq!(techs.len(), 105, "every current research slot has art");
+    assert_eq!(
+        techs.len(),
+        536,
+        "every researchable DAT technology has art"
+    );
     assert_eq!(
         techs
             .iter()
@@ -122,5 +126,13 @@ fn real_naval_and_land_research_and_unit_icons_resolve() {
         assert_eq!(count(id), 1, "tech {id}");
     }
     let selected = unit_catalog::resolve(root).unwrap();
-    resolve(root, &selected, &mut blake3::Hasher::new()).unwrap();
+    let icons = resolve(root, &selected, &mut blake3::Hasher::new()).unwrap();
+    for id in [
+        321, 322, 1173, 64, 1452, 1162, 1165, 1161, 1167, 1013, 1014, 1012,
+    ] {
+        assert!(
+            icons.technologies.iter().any(|&(tech, _)| tech == id),
+            "tech {id} keeps its icon"
+        );
+    }
 }
