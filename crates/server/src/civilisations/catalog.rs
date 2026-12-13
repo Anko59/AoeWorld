@@ -1,4 +1,4 @@
-use super::{Civilisation, CivilisationPack};
+use super::{Civilisation, CivilisationPack, homelands::SeatCivilisations};
 use aoe_simulation::civilisation::CivilisationRules;
 use std::{
     collections::BTreeMap,
@@ -69,6 +69,14 @@ impl Catalog {
             }
         }
         drop(slots);
+        for civilisation in &pack.civilisations {
+            if super::homelands::homeland(&civilisation.name).is_none() {
+                tracing::warn!(
+                    name = %civilisation.name,
+                    "civilisation has no homeland; seats take it only by choice"
+                );
+            }
+        }
         let civs = pack
             .civilisations
             .into_iter()
@@ -96,7 +104,7 @@ impl Catalog {
         };
         if choices.len() != seats {
             return Err(format!(
-                "choose a civilisation or Random for each of the {seats} seats"
+                "choose a civilisation or Homeland for each of the {seats} seats"
             ));
         }
         if let Some(id) = choices
@@ -121,14 +129,10 @@ impl Catalog {
         Ok(())
     }
 
-    /// Call after validating the request. Slot order and the match seed are
-    /// the only inputs to Random, so replay and worker order cannot affect it.
-    pub(crate) fn select(
-        &self,
-        choices: Option<&[Option<u16>]>,
-        seats: usize,
-        seed: u64,
-    ) -> Vec<CivilisationRules> {
+    /// Call after validating the request. Seats keep an explicit choice; the
+    /// others take their homeland's civilisation from the chosen ruleset once
+    /// their start is known (`SeatCivilisations::for_seat`).
+    pub(crate) fn seats(&self, choices: Option<&[Option<u16>]>, seats: usize) -> SeatCivilisations {
         let era = choices
             .into_iter()
             .flatten()
@@ -148,25 +152,25 @@ impl Catalog {
                 },
                 |(civ, _)| civ.era.as_str(),
             );
-        let ids: Vec<_> = self
+        let roster = self
             .civs
             .values()
             .filter(|(civ, _)| civ.era == era)
-            .map(|(civ, _)| civ.id)
+            .map(|(_, rules)| rules.clone())
             .collect();
-        if ids.is_empty() {
-            return Vec::new();
-        }
-        let mut random = crate::gameplay_match::Rng::new(seed);
-        (0..seats)
+        let chosen = (0..seats)
             .map(|seat| {
-                let drawn = ids[random.below(ids.len())];
-                let id = choices
-                    .and_then(|choices| choices.get(seat).copied().flatten())
-                    .unwrap_or(drawn);
-                self.civs[&id].1.clone()
+                let id = choices.and_then(|choices| choices.get(seat).copied().flatten())?;
+                Some(self.civs[&id].1.clone())
             })
-            .collect()
+            .collect();
+        SeatCivilisations { chosen, roster }
+    }
+
+    /// The compiled rules of the civilisations `ids`, in order.
+    #[cfg(test)]
+    pub(crate) fn chosen(&self, ids: &[u16]) -> Vec<CivilisationRules> {
+        ids.iter().map(|id| self.civs[id].1.clone()).collect()
     }
 }
 

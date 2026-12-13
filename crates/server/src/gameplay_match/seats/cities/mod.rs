@@ -65,15 +65,23 @@ fn load(path: &Path) -> Result<Vec<City>, crate::map_store::MapStoreError> {
     Ok(read(bytes.as_slice())?)
 }
 
-struct MapCoordinates {
+pub(in crate::gameplay_match) struct MapCoordinates {
     request: MapRequest,
     side_meters: f64,
     side_tiles: f64,
 }
 
 impl MapCoordinates {
+    pub(in crate::gameplay_match) fn new(request: MapRequest, estimate: MapEstimate) -> Self {
+        Self {
+            request,
+            side_meters: estimate.effective_side_meters as f64,
+            side_tiles: estimate.tiles_per_side as f64,
+        }
+    }
+
     /// Convert a starting tile to a unit direction for great-circle ranking.
-    fn location(&self, x: f64, y: f64) -> [f64; 3] {
+    pub(in crate::gameplay_match) fn location(&self, x: f64, y: f64) -> [f64; 3] {
         let east_fraction = x / self.side_tiles - 0.5;
         let north_fraction = 0.5 - y / self.side_tiles;
         // The global equirectangular square spans 360° east and 180° north.
@@ -155,23 +163,31 @@ pub(in crate::gameplay_match) fn names(
 ) -> BTreeMap<PlayerId, String> {
     let atlas = match load(&geodata_cache.join(GAZETTEER)) {
         Ok(cities) if !cities.is_empty() => cities,
-        Ok(_) => return BTreeMap::new(),
+        Ok(_) => {
+            tracing::error!("city gazetteer has no cities; seats get fallback realm names");
+            return BTreeMap::new();
+        }
         Err(error) => {
-            tracing::warn!(%error, "city gazetteer unavailable; using fallback realm names");
+            tracing::error!(%error, "city gazetteer unavailable; seats get fallback realm names");
             return BTreeMap::new();
         }
     };
-    let map = MapCoordinates {
-        request,
-        side_meters: estimate.effective_side_meters as f64,
-        side_tiles: estimate.tiles_per_side as f64,
-    };
+    let starts = town_centres(world, &MapCoordinates::new(request, estimate), humans.len());
+    assign_cities(&atlas, starts, humans)
+}
+
+/// Each seat's first Town Center as a unit direction on the Earth sphere.
+pub(in crate::gameplay_match) fn town_centres(
+    world: &GameWorld,
+    map: &MapCoordinates,
+    seats: usize,
+) -> BTreeMap<PlayerId, [f64; 3]> {
     let mut starts = BTreeMap::new();
     for building in world
         .buildings()
         .filter(|b| b.kind == BuildingKind::TownCenter && b.is_complete())
     {
-        if usize::from(building.player.0) >= humans.len() {
+        if usize::from(building.player.0) >= seats {
             continue;
         }
         let rect = building.footprint;
@@ -181,7 +197,32 @@ pub(in crate::gameplay_match) fn names(
             .entry(building.player)
             .or_insert_with(|| map.location(x, y));
     }
-    assign_cities(&atlas, starts, humans)
+    starts
+}
+
+/// Fetch the gazetteer through the map worker when the cache lacks it, so
+/// seats are named after real cities. The error says why they will not be.
+pub(in crate::gameplay_match) async fn ensure_gazetteer(
+    worker: Option<std::path::PathBuf>,
+    geodata_cache: std::path::PathBuf,
+) -> Result<(), String> {
+    let path = geodata_cache.join(GAZETTEER);
+    if std::fs::metadata(&path).is_ok_and(|metadata| metadata.is_file() && metadata.len() > 0) {
+        return Ok(());
+    }
+    let Some(worker) = worker else {
+        return Err(format!(
+            "{} is missing and no map worker can fetch it; run `make geodata-cities`",
+            path.display()
+        ));
+    };
+    tokio::task::spawn_blocking(move || {
+        crate::map_worker::acquire_city_gazetteer(&worker, &geodata_cache)
+    })
+    .await
+    .map_err(|_| "the gazetteer download task failed".to_owned())?
+    .map(|path| tracing::info!(path = %path.display(), "cached GeoNames city gazetteer"))
+    .map_err(|error| format!("could not fetch the GeoNames city gazetteer: {error}"))
 }
 
 /// Stable place names for seats without geographic data, including synthetic

@@ -1,6 +1,6 @@
 use super::{MatchError, MatchRules, place_villages, rules, seats, valid_slot_count, warmup};
 use crate::{AppState, Config, GameplayService, gameplay::SlotSetup, map_store};
-use aoe_core::PlayerId;
+use aoe_core::{PlayerId, TileCoord};
 use aoe_map::{EnvironmentPageProvider, MapPackage};
 use aoe_simulation::{GameWorld, GameWorldError};
 use std::{
@@ -18,6 +18,14 @@ impl MatchPaths {
         Self {
             packages: state.map_package_directory.clone(),
             geodata: state.geodata_cache_directory.clone(),
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn local(packages: PathBuf, geodata: PathBuf) -> Self {
+        Self {
+            packages: Some(packages),
+            geodata,
         }
     }
 }
@@ -112,14 +120,38 @@ impl GameplayService {
             "map navigation prepared"
         );
         world.set_limits(rules.limits(humans.len()));
-        for (index, civilisation) in rules.civilisations.iter().enumerate() {
-            world.set_civilisation_rules(PlayerId(index as u16), civilisation.clone())?;
-        }
+        // A seat's civilisation is its choice, or its homeland's: installed
+        // where its village is first tried, before it owns any unit.
+        let map = seats::cities::MapCoordinates::new(request, estimate);
+        let mut install =
+            |world: &mut GameWorld, player: PlayerId, tile: TileCoord| -> Result<(), MatchError> {
+                if world.civilisation_rules(player).is_none()
+                    && let Some(civilisation) =
+                        rules.civilisations.for_seat(usize::from(player.0), || {
+                            map.location(f64::from(tile.x) + 0.5, f64::from(tile.y) + 0.5)
+                        })
+                {
+                    world.set_civilisation_rules(player, civilisation.clone())?;
+                }
+                Ok(())
+            };
         let starts = match &rules.start_tiles {
-            Some(tiles) => {
-                seats::place_explicit(&mut world, humans.len(), tiles, placed, cancelled)?
-            }
-            None => place_villages(&mut world, humans.len(), rules.seed, placed, cancelled)?,
+            Some(tiles) => seats::place_explicit(
+                &mut world,
+                humans.len(),
+                tiles,
+                placed,
+                cancelled,
+                &mut install,
+            )?,
+            None => place_villages(
+                &mut world,
+                humans.len(),
+                rules.seed,
+                placed,
+                cancelled,
+                &mut install,
+            )?,
         };
         let names = seats::cities::names(&world, request, estimate, humans, &paths.geodata);
         let terrain = warmup::camera(&world, &starts, humans, &content_hash_hex, cancelled)?;
@@ -146,3 +178,6 @@ impl GameplayService {
         Ok((service, seeded))
     }
 }
+
+#[cfg(test)]
+mod tests;

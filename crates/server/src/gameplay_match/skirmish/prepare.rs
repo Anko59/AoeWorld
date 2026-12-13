@@ -37,10 +37,21 @@ pub(super) async fn prepare(
     let started = Instant::now();
     let mut rules = MatchRules::default().with_seed(seed);
     rules.relic_victory = request.relic_victory;
-    if resume.is_none()
-        && let Some(catalog) = &state.skirmish.catalog
-    {
-        rules.civilisations = catalog.select(request.civilisations.as_deref(), humans.len(), seed);
+    if resume.is_none() {
+        if let Some(catalog) = &state.skirmish.catalog {
+            rules.civilisations = catalog.seats(request.civilisations.as_deref(), humans.len());
+        }
+        let gazetteer = crate::gameplay_match::seats::cities::ensure_gazetteer(
+            state.map_worker.clone(),
+            state.geodata_cache_directory.clone(),
+        );
+        if let Err(warning) = gazetteer.await {
+            tracing::error!(%warning, "seats get fallback realm names, not real cities");
+            let mut inner = state.skirmish.lock();
+            if inner.status.id == id {
+                inner.status.warning = Some(warning);
+            }
+        }
     }
     let (service, (restore_us, restore_phases_us)) = saves::build(
         package,

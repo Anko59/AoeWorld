@@ -145,6 +145,14 @@ fn execute_inner(
                 },
             )?),
         }),
+        WorkerRequest::AcquireCityGazetteer { cache_root } => {
+            let policy = crate::DownloadPolicy {
+                cache_quota_bytes: crate::DEFAULT_CACHE_QUOTA_BYTES,
+                job_acquisition_budget_bytes: crate::DEFAULT_JOB_ACQUISITION_BUDGET_BYTES,
+            };
+            let path = crate::SourceCache::new(cache_root, policy)?.acquire_city_gazetteer()?;
+            Ok(WorkerResponse::CityGazetteer { path })
+        }
         WorkerRequest::ListOverviewSources => Ok(WorkerResponse::KnownSources {
             sources: vec![etopo_2022_60s_surface()],
         }),
