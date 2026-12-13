@@ -131,7 +131,6 @@ impl GameWorld {
             || (!matches!(u.task, UnitTask::Idle) && building_attack.is_none() && !marching)
             || (building_attack.is_some()
                 && !(self.tick.0 + u64::from(id.0)).is_multiple_of(self.config.ticks(4)))
-            || self.civic_scout_stays_clear(&u)
         {
             return Some(looked);
         }

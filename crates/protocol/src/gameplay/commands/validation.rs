@@ -1,19 +1,6 @@
 use super::*;
 
 pub(in crate::gameplay) fn validate(message: &ClientMessage) -> Result<(), Error> {
-    if let ClientMessage::CivicOrder { at, receiver, .. } = message {
-        let valid = |tile: &TileCoord| tile.x >= 0 && tile.y >= 0;
-        if !valid(at)
-            || match receiver {
-                aoe_core::CivicReceiver::Realm => false,
-                aoe_core::CivicReceiver::Region(tile) | aoe_core::CivicReceiver::Local(tile) => {
-                    !valid(tile)
-                }
-            }
-        {
-            return Err(Error::InvalidEconomyState);
-        }
-    }
     if let ClientMessage::MatchChatOrder { body, .. } = message
         && !body.valid()
     {

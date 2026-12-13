@@ -4,7 +4,6 @@ use aoe_map::{EnvironmentPageError, GroundMaterial, LandBucket, WaterKind};
 use std::collections::BTreeMap;
 
 mod demo;
-mod ground;
 mod lifecycle;
 mod persistence;
 mod victory;
@@ -178,13 +177,6 @@ impl GameWorld {
 
     pub fn ground_relics(&self) -> impl Iterator<Item = (EntityId, WorldPosition)> + '_ {
         self.relics.ground.iter().map(|(&id, &at)| (id, at))
-    }
-
-    pub(in crate::game_world) fn ground_relics_in(
-        &self,
-        area: aoe_core::TileRect,
-    ) -> impl Iterator<Item = (EntityId, WorldPosition)> + '_ {
-        self.relics.ground.in_rect(area)
     }
 }
 

@@ -3,8 +3,6 @@ mod bridge;
 pub use bridge::{BridgeSpan, raster_bridge_line, snap_bridge_start};
 #[cfg(test)]
 mod chat_tests;
-mod civic;
-pub use civic::{CivicGoal, CivicReceiver};
 mod clamp;
 mod combat;
 mod diplomacy;

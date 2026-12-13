@@ -1,9 +1,9 @@
 use crate::{AppState, GameplayService, maps::controller_token};
-use aoe_core::{EntityId, PlayerId, TileRect};
-use aoe_simulation::{CivicCard, IntelContact};
+use aoe_core::{PlayerId, TileRect};
+use aoe_simulation::IntelContact;
 use axum::{
     Json, Router,
-    extract::{Path, Query, State},
+    extract::{Query, State},
     http::{HeaderMap, StatusCode},
     routing::get,
 };
@@ -13,28 +13,7 @@ use std::cmp::Reverse;
 static READERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(8);
 
 pub(super) fn routes() -> Router<AppState> {
-    Router::new()
-        .route("/match/offices/{headquarters}", get(report))
-        .route("/match/intelligence", get(intelligence))
-}
-
-async fn report(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Path(headquarters): Path<u32>,
-) -> Result<Json<Vec<CivicCard>>, StatusCode> {
-    let _reader = READERS
-        .try_acquire()
-        .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
-    let (service, player) = controller(&state, &headers).await?;
-    let world = service
-        .world
-        .try_read()
-        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
-    world
-        .civic_cards(player, EntityId(headquarters))
-        .map(Json)
-        .ok_or(StatusCode::NOT_FOUND)
+    Router::new().route("/match/intelligence", get(intelligence))
 }
 
 #[derive(Deserialize)]
@@ -78,7 +57,7 @@ async fn intelligence(
         2 * view.radius + 1,
     )
     .clamp(config.width_tiles, config.height_tiles);
-    let mut contacts = world.civic_intelligence(player, area).contacts;
+    let mut contacts = world.naval_sightings(player, area).contacts;
     contacts.sort_unstable_by_key(|contact| {
         (
             Reverse(contact.seen),

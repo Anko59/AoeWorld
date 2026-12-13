@@ -148,7 +148,6 @@ fn run_managers(ctx: &mut Context<'_>) {
     run(ctx, 2, |c| {
         ManagementManager::default().lead(c, &CombatManager::default())
     });
-    run(ctx, 4, crate::play::relics::step);
     run(ctx, 2, military::rally);
     run(ctx, 2, |c| ScoutManager::default().step(c));
     run(ctx, 1, constructor::fund_market);
@@ -335,13 +334,6 @@ pub fn on_rejected(ctx: &mut Context<'_>, tracked: &Tracked, result: CommandResu
             } else {
                 mem.bad_resources.insert(*resource);
             }
-        }
-        Order::Civic {
-            goal: aoe_core::CivicGoal::Settle,
-            at,
-            ..
-        } => {
-            release_plan(mem, &[], (at.x, at.y), Some(BuildingKind::TownCenter));
         }
         Order::Build {
             builders,

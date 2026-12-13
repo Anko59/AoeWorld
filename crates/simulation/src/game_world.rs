@@ -43,9 +43,8 @@ mod navy;
 mod office;
 pub use navy::NavyGoal;
 pub use office::{
-    ArmyGoal, CivicCard, CivicGoal, CivicOutcomes, Goal, IntelContact, IntelContactKind,
-    IntelDiscovery, IntelDiscoveryKind, IntelReport, Intent, Office, OfficeAlert, OfficeId,
-    OfficeRank, OfficeReport, OfficeThreat, Territory, WorksGoal,
+    ArmyGoal, Goal, IntelContact, IntelContactKind, IntelReport, Intent, Office, OfficeAlert,
+    OfficeId, OfficeRank, OfficeReport, OfficeThreat, Territory, WorksGoal,
 };
 mod orders;
 pub use orders::{ISSUER_SPANS, OrderDemand, OrderIssuer, OrderRedundancy};

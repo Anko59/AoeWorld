@@ -44,7 +44,7 @@ fn navy_scouts_share_a_counted_fleet_on_the_owners_threat_map() {
     advance(&mut world, ticks);
     let area = TileRect::from_xywh(water.x - 6, water.y - 6, 20, 20);
     let total: u32 = world
-        .civic_intelligence(player, area)
+        .naval_sightings(player, area)
         .contacts
         .into_iter()
         .filter(|sighting| {
@@ -53,7 +53,7 @@ fn navy_scouts_share_a_counted_fleet_on_the_owners_threat_map() {
         .map(|sighting| sighting.size)
         .sum();
     assert_eq!(total, 2);
-    assert!(world.civic_intelligence(enemy, area).contacts.is_empty());
+    assert!(world.naval_sightings(enemy, area).contacts.is_empty());
 }
 
 #[test]

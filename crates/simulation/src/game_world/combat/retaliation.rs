@@ -22,7 +22,6 @@ impl GameWorld {
             || self.economy.gatherers.contains_key(&unit.id)
             || self.economy.builders.contains_key(&unit.id)
             || unit.stance == CombatStance::NoAttack
-            || self.civic_scout_stays_clear(&unit)
         {
             return;
         }

@@ -82,9 +82,6 @@ impl Office {
                 for sighting in &mut report.contacts {
                     sighting.seen = at(sighting.seen);
                 }
-                for discovery in &mut report.discoveries {
-                    discovery.seen = at(discovery.seen);
-                }
             }
         }
     }

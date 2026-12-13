@@ -6,18 +6,6 @@ impl Order {
     pub fn message(&self, sequence: u64) -> Option<GameplayClientMessage> {
         use GameplayClientMessage as M;
         Some(match self.clone() {
-            Order::Civic {
-                headquarters,
-                goal,
-                at,
-                receiver,
-            } => M::CivicOrder {
-                sequence,
-                headquarters,
-                goal,
-                at,
-                receiver,
-            },
             Order::Relic(action) => M::RelicOrder { sequence, action },
             Order::DiplomacyMessage { player, message } => M::DiplomacyMessageOrder {
                 sequence,
