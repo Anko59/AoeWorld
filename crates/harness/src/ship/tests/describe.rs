@@ -250,13 +250,16 @@ fn a_failed_probe_is_reported_as_the_probe_not_the_video() {
     use super::super::showcase::check::probe_failure;
     let video = std::path::Path::new("/v/a.webm");
     assert_eq!(
-        probe_failure(video, true, ""),
+        probe_failure(
+            video,
+            "Invalid data found when processing input\nmake: *** Error 1\n"
+        ),
         "/v/a.webm is not a readable video"
     );
     let refused = "resource admission: MemAvailable 3001868 KiB is below the 3145728 KiB floor; refusing immediately\nmake: *** [video-probe] Error 76\n";
-    let message = probe_failure(video, false, refused);
+    let message = probe_failure(video, refused);
     assert!(
-        message.contains("failed, not the video") && message.contains("MemAvailable"),
+        message.contains("was refused, not the video") && message.contains("MemAvailable"),
         "{message}"
     );
 }
