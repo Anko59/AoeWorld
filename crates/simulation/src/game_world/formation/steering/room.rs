@@ -16,7 +16,7 @@ impl GameWorld {
     /// file at the wall: twice its own width ahead, one width behind.
     pub(super) fn marching_files(
         &self,
-        group: &Group,
+        group: &mut Group,
         heading: WorldPosition,
         probes: (u8, u8, u8),
     ) -> usize {
@@ -60,13 +60,29 @@ impl GameWorld {
         } else {
             0
         };
-        let room = (-(back / SPAN)..=far / SPAN)
-            .map(|k| {
-                let progress = (group.progress + k * SPAN).clamp(0, group.path.end());
-                self.corridor_room(group, progress, &mut cursor)
-            })
-            .min()
-            .unwrap_or(1);
+        // Sampled once per cell of route, not per tick: the samples lie on a
+        // fixed grid along the route, and only a new cell, a longer or shorter
+        // block or a new route asks again.
+        let key = (
+            group.progress / SPAN,
+            back / SPAN,
+            group.path.end(),
+            group.path.points.len(),
+        );
+        let room = match group.room_cache {
+            Some((cached, room)) if cached == key => room,
+            _ => {
+                let room = (-(back / SPAN)..=far / SPAN)
+                    .map(|k| {
+                        let at = ((key.0 + k) * SPAN).clamp(0, group.path.end());
+                        self.corridor_room(group, at, &mut cursor)
+                    })
+                    .min()
+                    .unwrap_or(1);
+                group.room_cache = Some((key, room));
+                room
+            }
+        };
         if room * 1024 >= width {
             return count;
         }
