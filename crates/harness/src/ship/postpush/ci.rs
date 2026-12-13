@@ -188,6 +188,15 @@ pub(in crate::ship) fn outcome<T>(
     result: Result<T>,
 ) -> Result<T> {
     let review = grade.map_or_else(|| "review unavailable".into(), |g| format!("review {g}/10"));
+    // A busy lock keeps its type and its own line, so make ship exits 75 and a rerun finishes
+    // the publication with the passed review (#1821).
+    let result = match result {
+        Err(error) if error.is::<crate::jobs::lock::Busy>() => {
+            eprintln!("ship: {review}; the PR remains a draft until a rerun takes the lock");
+            return Err(error);
+        }
+        other => other,
+    };
     let state = match read(root, head) {
         Ok(state) => state,
         Err(error) => {

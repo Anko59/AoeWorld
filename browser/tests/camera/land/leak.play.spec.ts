@@ -56,21 +56,21 @@ for (const layout of layouts) {
       const close = await shot(page);
       return { whole: whole.image, close: close.image };
     };
-    const twice = async (kind: "truth" | "under" | "over") => {
-      const first = await draw(kind);
-      const second = await draw(kind);
-      return (zoom: "whole" | "close"): [PNG, PNG] => [
-        first[zoom],
-        second[zoom],
-      ];
+    const thrice = async (kind: "truth" | "under" | "over") => {
+      const captures = [await draw(kind), await draw(kind), await draw(kind)];
+      return (zoom: "whole" | "close"): PNG[] =>
+        captures.map((capture) => capture[zoom]);
     };
-    const truth = await twice("truth");
-    const under = await twice("under");
-    const over = await twice("over");
+    const truth = await thrice("truth");
+    const under = await thrice("under");
+    const over = await thrice("over");
     for (const zoom of ["whole", "close"] as const) {
       // The same land twice: a stray pixel at most, or nothing can be compared.
-      for (const scene of [truth, under, over])
-        expect(differing(...scene(zoom)), zoom).toBeLessThanOrEqual(4);
+      for (const scene of [truth, under, over]) {
+        const [first, second] = scene(zoom);
+        if (!first || !second) throw new Error(`${zoom}: no capture`);
+        expect(differing(first, second), zoom).toBeLessThanOrEqual(4);
+      }
       expect(contradicted(truth(zoom), over(zoom)), zoom).toBeGreaterThan(50);
       // Scaling blends neighbours: hidden land must not be among them.
       expect(contradicted(truth(zoom), under(zoom)), zoom).toBe(0);

@@ -290,11 +290,13 @@ export function differing(a: PNG, b: PNG) {
 
 /** Pixels on which no capture of one scene equals any capture of another. A
  * pixel that a renderer draws differently by chance in one capture still equals
- * the other scene in the second one; a difference that comes from the scene
+ * the other scene in another one (#1734: three captures, since a fractional-scale
+ * pixel can settle two ways twice); a difference that comes from the scene
  * stays, even where the captures of one scene disagree. */
-export function contradicted(a: [PNG, PNG], b: [PNG, PNG]) {
+export function contradicted(a: readonly PNG[], b: readonly PNG[]) {
   const [first] = a;
-  for (const { width, height } of [a[1], ...b])
+  if (!first) return Infinity;
+  for (const { width, height } of [...a, ...b])
     if (width !== first.width || height !== first.height) return Infinity;
   const same = (x: PNG, y: PNG, at: number) =>
     x.data.compare(y.data, at, at + 4, at, at + 4) === 0;
