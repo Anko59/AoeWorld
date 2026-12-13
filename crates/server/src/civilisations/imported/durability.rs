@@ -10,7 +10,11 @@ fn change(
     command: NativeEffectCommand,
 ) -> Option<(NativeUnitStat, NativeStatChange)> {
     let (stat, value) = effects::attribute_change(id, class, command)?;
-    matches!(stat, NativeUnitStat::HitPoints | NativeUnitStat::Armour(_)).then_some((stat, value))
+    matches!(
+        stat,
+        NativeUnitStat::HitPoints | NativeUnitStat::Armour(_) | NativeUnitStat::Projectiles
+    )
+    .then_some((stat, value))
 }
 
 fn age_hp_factor(civ: &Civilisation, id: u16, class: i16) -> u32 {

@@ -1,9 +1,36 @@
 //! DAT salvo counts and spawning widths of land artillery and boarding ships.
 use super::{Projectile, ProjectileKind, flight_ticks, projectile_roll};
+use crate::civilisation::{NativeUnitStat, native_stat_value};
 use crate::{GameWorld, UnitKind};
 use aoe_core::{FIXED_SUBUNITS_PER_TILE, Tick, WorldPosition};
 
 impl GameWorld {
+    /// Researched DAT "total missiles" bonuses (attribute 102) loose extra
+    /// projectiles at the same aim point, each rolling its own accuracy.
+    pub(super) fn launch_bonus_projectiles(&mut self, shot: Projectile) {
+        let Some(kind) = shot.source else {
+            return;
+        };
+        let researched = self.player_economy(shot.player).map_or(0, |p| p.researched);
+        let (effects, researched) = if kind.is_imported() {
+            match self.imported_unit_with_research(shot.player, kind, researched) {
+                Some((row, researched)) => (row.stat_effects.as_slice(), researched),
+                None => return,
+            }
+        } else {
+            (self.stock_unit_effects(shot.player, kind), researched)
+        };
+        let extra = (native_stat_value(effects, NativeUnitStat::Projectiles, researched, 0) / 100)
+            .clamp(0, 8) as usize;
+        let slots = self.economy.limits.projectiles - self.combat.projectiles.len();
+        for _ in 0..extra.min(slots) {
+            let id = self.combat.next_projectile;
+            if !self.insert_projectile(Projectile { id, ..shot }) {
+                break;
+            }
+        }
+    }
+
     pub(super) fn launch_volley(&mut self, shot: Projectile, speed: u16) {
         // IDs 280/550/588 use a separate projectile 369 with no attack
         // entries. IDs 2626/2627/2628 duplicate their primary hook.

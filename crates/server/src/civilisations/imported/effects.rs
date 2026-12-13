@@ -49,7 +49,7 @@ fn attribute_effect(
     Some(NativeUnitEffect { tech, stat, change })
 }
 
-pub(super) fn attribute_change(
+pub(in crate::civilisations) fn attribute_change(
     id: u16,
     unit_class: i16,
     (op, object, class, attribute, value): NativeEffectCommand,
@@ -68,6 +68,8 @@ pub(super) fn attribute_change(
         10 => NativeUnitStat::Reload,
         12 => NativeUnitStat::Range,
         23 => NativeUnitStat::DisplayedRange,
+        // Total missiles; attribute 107 only raises its cap, which this honours.
+        102 if op == 4 => NativeUnitStat::Projectiles,
         _ => return None,
     };
     let amount = if matches!(stat, NativeUnitStat::Attack(_) | NativeUnitStat::Armour(_)) {

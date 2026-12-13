@@ -412,7 +412,9 @@ impl CivilisationRules {
                     && row.effects.iter().all(|effect| {
                         matches!(
                             effect.stat,
-                            NativeUnitStat::HitPoints | NativeUnitStat::Armour(_)
+                            NativeUnitStat::HitPoints
+                                | NativeUnitStat::Armour(_)
+                                | NativeUnitStat::Projectiles
                         ) && (self.imported_research(effect.tech).is_some()
                             || matches!(
                                 effect.tech,

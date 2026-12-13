@@ -3,6 +3,7 @@ use aoe_simulation::{BrowserContent, BuildingKind, Stockpile, Tech, browser_cont
 use std::collections::BTreeMap;
 
 mod blast;
+mod missiles;
 mod passive;
 
 fn invented(id: u16, name: &str, can_research: bool) -> Civilisation {
