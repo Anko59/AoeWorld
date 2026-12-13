@@ -128,11 +128,12 @@ fn a_snapshot_with_overfull_cells_cannot_certify_an_ordered_group_step() {
         .unwrap();
     let mut crowd = Vec::new();
     for _ in 0..33 {
-        crowd.push(
-            world
-                .spawn_kind(PlayerId(1), crate::UnitKind::Militia, center(100, 100))
-                .unwrap(),
-        );
+        let unit = world
+            .spawn_kind(PlayerId(1), crate::UnitKind::Militia, center(100, 100))
+            .unwrap();
+        // Busy bodies stay where they are; idle ones would spread out at once.
+        world.issue_move(unit, center(100, 130)).unwrap();
+        crowd.push(unit);
     }
     world
         .issue_formation_move(

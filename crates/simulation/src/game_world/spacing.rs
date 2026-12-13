@@ -7,8 +7,9 @@ mod destinations;
 pub(crate) use destinations::Destinations;
 mod idle;
 pub(crate) use idle::IdleSpacing;
-
-/// The largest step of one visit (once per four ticks); a visit steps by half
+/// The step of one visit is one of 24 lengths from this value down to an eighth
+/// of it, on 16 headings (a stack opens by the longest, a gentle overlap by the
+/// shortest that clears it). A visit happens once per four ticks.
 /// the deepest overlap it sees, so a stack opens in a few visits, not dozens.
 const PUSH: i64 = 128;
 
@@ -31,7 +32,11 @@ impl GameWorld {
         // Tile membership selects candidates, never a required unit spacing.
         let mut indices = self
             .idle_spacing
-            .take_candidates((self.tick.0 % 4) as usize)
+            .take_candidates(
+                (self.tick.0 % 4) as usize,
+                self.tick.0 / 4,
+                self.next_entity_id,
+            )
             .into_iter()
             .filter_map(|id| self.lookup.get(&id).copied())
             .collect::<Vec<_>>();
@@ -64,34 +69,26 @@ impl GameWorld {
             {
                 continue;
             }
-            let (mut x, mut y) = (0, 0);
-            let mut coincident = false;
+            let salt = self.tick.0.wrapping_add(u64::from(unit.id.0));
             // Working villagers keep their gentle legacy nudge: the work
             // timings of a crowded mine depend on where they stand.
             let working = unit.task == crate::UnitTask::Gathering;
-            let push = if working { 32 } else { PUSH };
             // Idle bodies come from the exact, uncapped idle index. Only a
             // gatherer also yields to walking friends, found in the crowd mirror.
-            let (neighbours, complete): (Vec<EntityId>, bool) =
-                if unit.task == crate::UnitTask::Gathering {
-                    (
-                        self.spacing_neighbours(
-                            unit.position,
-                            self.tick.0.wrapping_add(u64::from(unit.id.0)),
-                        )
-                        .collect(),
-                        true,
-                    )
-                } else {
-                    self.idle_spacing.nearby(
-                        unit.position.tile_floor(),
-                        self.tick.0.wrapping_add(u64::from(unit.id.0)),
-                    )
-                };
+            let (mut neighbours, complete): (Vec<EntityId>, bool) = if working {
+                (self.spacing_neighbours(unit.position, salt).collect(), true)
+            } else {
+                self.idle_spacing.nearby(unit.position.tile_floor(), salt)
+            };
+            // Cell order follows history; the answer must not.
+            neighbours.sort_unstable();
             if !complete {
                 // A stack is only partly seen: stay awake until a whole look.
-                self.idle_spacing.keep_awake(unit.id);
+                self.idle_spacing.wake(unit.id);
             }
+            let (mut px, mut py) = (0_i64, 0_i64);
+            // The bodies this one gives way to: (x, y, reach) of each.
+            let mut lowers: Vec<(i64, i64, i64)> = Vec::new();
             for id in neighbours {
                 if id == unit.id {
                     continue;
@@ -104,21 +101,41 @@ impl GameWorld {
                     && other.state.moving
                     && other.state.player == unit.player
                     && !unit.kind.is_naval()
-                    && unit.task == crate::UnitTask::Gathering;
+                    && working;
                 if other.state.hp == 0 || (other.order.is_some() && !yield_to_mover) {
                     continue;
                 }
-                let (mut dx, mut dy) = delta(unit.position, other.state.position);
+                if unit.kind.is_naval() != other.state.kind.is_naval() {
+                    continue;
+                }
+                let (ox, oy) = (
+                    i64::from(other.state.position.x),
+                    i64::from(other.state.position.y),
+                );
                 let clearance =
                     i64::from(unit.kind.collision_radius() + other.state.kind.collision_radius());
+                if !working {
+                    // Lower numbers hold their ground and higher numbers give
+                    // way: a pair never pushes each other back and forth, so the
+                    // lowest body of a pack is fixed and each next one settles
+                    // around those. A body within a sixteenth of its neighbour's
+                    // reach is at rest: the pack stops at the edge of the overlap.
+                    if id < unit.id {
+                        lowers.push((ox, oy, clearance - clearance / 16));
+                    }
+                    continue;
+                }
+                // Working villagers keep their gentle legacy nudge: the work
+                // timings of a crowded mine depend on where they stand.
                 let preferred = clearance + if yield_to_mover { 96 } else { 0 };
-                if unit.kind.is_naval() != other.state.kind.is_naval()
-                    || dx * dx + dy * dy >= preferred * preferred
-                {
+                let (mut dx, mut dy) = (
+                    i64::from(unit.position.x) - ox,
+                    i64::from(unit.position.y) - oy,
+                );
+                if dx * dx + dy * dy >= preferred * preferred {
                     continue;
                 }
                 if dx == 0 && dy == 0 {
-                    coincident = true;
                     // Antisymmetric integer directions break perfect overlaps.
                     let low = unit.id.0.min(id.0);
                     let high = unit.id.0.max(id.0);
@@ -128,81 +145,49 @@ impl GameWorld {
                     (dx, dy) = (direction.0 * sign, direction.1 * sign);
                 }
                 let scale = dx.abs().max(dy.abs());
-                let amp = (((preferred - (dx * dx + dy * dy).isqrt()) / 2) + 1).clamp(1, push);
-                x += dx * amp / scale;
-                y += dy * amp / scale;
+                px += dx * 32 / scale;
+                py += dy * 32 / scale;
             }
-            let (mut x, mut y) = (x.clamp(-push, push) as i32, y.clamp(-push, push) as i32);
-            if (x, y) == (0, 0) {
-                if !coincident {
-                    continue;
-                }
-                // Pair directions can cancel in a stack: step out along this
-                // unit's own direction, which changes every visit.
-                let turn = (u64::from(unit.id.0)
-                    .wrapping_mul(0x9e37_79b9)
-                    .wrapping_add(self.tick.0.wrapping_mul(0x85eb_ca6b))
-                    >> 7) as usize;
-                let (dx, dy) = [
-                    (1, 0),
-                    (1, 1),
-                    (0, 1),
-                    (-1, 1),
-                    (-1, 0),
-                    (-1, -1),
-                    (0, -1),
-                    (1, -1),
-                ][turn % 8];
-                (x, y) = (dx * push as i32 / 2, dy * push as i32 / 2);
-            }
+            let steps = if working {
+                let (x, y) = (px.clamp(-32, 32) as i32, py.clamp(-32, 32) as i32);
+                vec![(x, y), (x, 0), (0, y)]
+            } else {
+                separation_candidates(unit.position, &lowers)
+            };
+            let squeezes = if working { 1 } else { 2 };
             let mut moved = false;
-            // A pack that stayed jammed through several visits lets this unit
-            // slide through its overlapped neighbours; terrain stays solid.
-            let squeeze = !working && self.idle_spacing.stalled(unit.id);
-            // Try the combined push, each axis, a shorter step and each 45
-            // degree turn: walls and resource footprints constrain separation
-            // and never become penetrable, but a jammed pack must find a gap.
-            let (turn_left, turn_right) = (
-                ((x - y) * 181 / 256, (x + y) * 181 / 256),
-                ((x + y) * 181 / 256, (y - x) * 181 / 256),
-            );
-            let steps = [
-                (x, y),
-                (x, 0),
-                (0, y),
-                (x / 2, y / 2),
-                turn_left,
-                turn_right,
-            ];
-            for (dx, dy) in steps.into_iter().take(if working { 3 } else { 6 }) {
-                if (dx, dy) == (0, 0) {
-                    continue;
+            'attempts: for squeeze in [false, true].into_iter().take(squeezes) {
+                for &(dx, dy) in &steps {
+                    if (dx, dy) == (0, 0) {
+                        continue;
+                    }
+                    let at = WorldPosition::new(unit.position.x + dx, unit.position.y + dy);
+                    if !self.separation_clear(index, at, squeeze) {
+                        continue;
+                    }
+                    self.units[index].state.previous_position = unit.position;
+                    self.units[index].state.position = at;
+                    let after = self.units[index].state;
+                    self.track_unit_step(unit.id, unit.position.tile_floor(), &after);
+                    if self.units[index].bucket != ChunkCoord::from_position(at) {
+                        self.move_bucket(index, ChunkCoord::from_position(at));
+                    }
+                    if unit.position.tile_floor() != at.tile_floor() {
+                        self.update_unit_vision(unit.id);
+                    }
+                    // Still beside its neighbours, who may now overlap it:
+                    // everyone near looks again next turn.
+                    self.idle_spacing.wake(unit.id);
+                    self.idle_spacing.wake_around(at.tile_floor());
+                    changed.push(unit.id);
+                    moved = true;
+                    break 'attempts;
                 }
-                let at = WorldPosition::new(unit.position.x + dx, unit.position.y + dy);
-                if !self.separation_clear(index, at, squeeze) {
-                    continue;
-                }
-                self.units[index].state.previous_position = unit.position;
-                self.units[index].state.position = at;
-                let after = self.units[index].state;
-                self.track_unit_step(unit.id, unit.position.tile_floor(), &after);
-                if self.units[index].bucket != ChunkCoord::from_position(at) {
-                    self.move_bucket(index, ChunkCoord::from_position(at));
-                }
-                if unit.position.tile_floor() != at.tile_floor() {
-                    self.update_unit_vision(unit.id);
-                }
-                // Still beside its neighbours: look again next turn.
-                self.idle_spacing.note_push(unit.id);
-                self.idle_spacing.wake_pushed(unit.id);
-                self.idle_spacing.wake_around(at.tile_floor(), false);
-                changed.push(unit.id);
-                moved = true;
-                break;
             }
-            if !moved {
-                // Overlapped but hemmed in: try again a few visits later.
-                self.idle_spacing.retry(unit.id);
+            if !moved && !working && !steps.is_empty() {
+                // Blocked for now: it stays awake until the way opens, so a
+                // restored save (which wakes every unit once) plays the same.
+                self.idle_spacing.wake(unit.id);
             }
         }
     }
@@ -241,9 +226,68 @@ impl GameWorld {
         self.work_separation_clear(unit.id, tile) && self.work_position_preserved(unit.id, at)
     }
 }
-fn delta(a: WorldPosition, b: WorldPosition) -> (i64, i64) {
-    (
-        i64::from(a.x) - i64::from(b.x),
-        i64::from(a.y) - i64::from(b.y),
-    )
+
+/// Where an idle unit may step to be less deep inside the bodies it gives way
+/// to, best first. Every candidate listed buries it strictly less than it is
+/// now, so a unit only ever improves against bodies that stay put, and the
+/// lowest-numbered body of a pack never moves: a crowd converges instead of
+/// passing its overlaps around.
+fn separation_candidates(position: WorldPosition, lowers: &[(i64, i64, i64)]) -> Vec<(i32, i32)> {
+    const DIRECTIONS: [(i64, i64); 16] = [
+        (256, 0),
+        (181, 181),
+        (0, 256),
+        (-181, 181),
+        (-256, 0),
+        (-181, -181),
+        (0, -256),
+        (181, -181),
+        (236, 98),
+        (98, 236),
+        (-98, 236),
+        (-236, 98),
+        (-236, -98),
+        (-98, -236),
+        (98, -236),
+        (236, -98),
+    ];
+    let burial = |x: i64, y: i64| -> i64 {
+        lowers
+            .iter()
+            .map(|&(ox, oy, reach)| {
+                let (dx, dy) = (x - ox, y - oy);
+                let squared = dx * dx + dy * dy;
+                if squared >= reach * reach {
+                    0
+                } else {
+                    reach - squared.isqrt()
+                }
+            })
+            .sum()
+    };
+    let (x, y) = (i64::from(position.x), i64::from(position.y));
+    let here = burial(x, y);
+    if here == 0 {
+        return Vec::new();
+    }
+    let mut ranked = Vec::new();
+    for (shell, length) in [4 * PUSH, 2 * PUSH, PUSH, PUSH / 2, PUSH / 4, PUSH / 8]
+        .into_iter()
+        .enumerate()
+    {
+        for (heading, (ux, uy)) in DIRECTIONS.into_iter().enumerate() {
+            let (dx, dy) = (ux * length / 256, uy * length / 256);
+            let depth = burial(x + dx, y + dy);
+            if depth < here {
+                // Clear of every body: the shortest such step. Otherwise the least buried.
+                let rank = if depth == 0 { 0 } else { 1 + depth };
+                ranked.push((rank, 7 - shell, heading, dx as i32, dy as i32));
+            }
+        }
+    }
+    ranked.sort_unstable();
+    ranked
+        .into_iter()
+        .map(|(_, _, _, dx, dy)| (dx, dy))
+        .collect()
 }

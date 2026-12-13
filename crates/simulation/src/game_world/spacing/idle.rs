@@ -2,74 +2,38 @@
 use super::cells::{Cell, OFFSETS, adjacent, key};
 use aoe_core::{EntityId, TileCoord};
 use std::collections::{BTreeSet, HashMap};
-use std::ops::Bound::{Excluded, Unbounded};
 const IDLE_VISITS_PER_TICK: usize = 32;
 /// Bodies one visit inspects in a cell: far above a settled crowd (about six
 /// per tile).
 /// Record threshold: cell
 const NEAR_WINDOW: usize = 96;
-/// Pushes a unit takes before neighbours stop waking it.
-/// Record threshold: unit
-const PUSH_BUDGET: u16 = 64;
-/// One unit's settling record: pushes taken, and failed visits (a hemmed-in
-/// unit retries a few times, then sleeps until a neighbour changes).
-#[derive(Clone, Copy, Debug, Default)]
-struct Settle {
-    pushes: u16,
-    stalls: u8,
-}
 #[derive(Debug, Default)]
 pub(crate) struct IdleSpacing {
     cells: HashMap<u64, Cell>,
     slots: Vec<usize>,
     candidates: [BTreeSet<EntityId>; 4],
-    cursor: [Option<EntityId>; 4],
     /// Idle units that may overlap a neighbour: set when a unit arrives, is
     /// born or is pushed beside them. A visit drains the set, so a settled
     /// crowd costs nothing and a stacked one costs work proportional to its
-    /// overlaps, with no per-tick cap. Derived from positions, so it is not
-    /// hashed: a restored world wakes every idle unit once.
+    /// overlaps, with no per-tick cap. It is a function of the positions, so it is not
+    /// hashed or saved: a restore wakes every unit once, and a unit that is asleep
+    /// never has a lower-numbered idle body inside its radius that it can leave.
     dirty: [BTreeSet<EntityId>; 4],
-    /// Per unit, since its last arrival nearby (see `wake_pushed`).
-    settle: Vec<Settle>,
     #[cfg(test)]
     pub(crate) inspected_units: usize,
     #[cfg(test)]
     pub(crate) adjacent_visits: usize,
+    #[cfg(test)]
+    pub(crate) woken_visits: usize,
 }
 impl IdleSpacing {
-    /// An arrival, birth or release: the unit and its budget start afresh.
+    /// Wake every idle unit in the tile and its occupied neighbours.
     pub(crate) fn wake(&mut self, id: EntityId) {
         self.dirty[id.0 as usize % 4].insert(id);
-        if let Some(settle) = self.settle.get_mut(id.0 as usize) {
-            *settle = Settle::default();
-        }
-    }
-
-    /// A neighbour was pushed: look again, until this unit has spent its
-    /// settling budget. Only a new arrival nearby renews the budget, so a
-    /// pack that jostles without converging goes quiet instead of cycling.
-    pub(crate) fn wake_pushed(&mut self, id: EntityId) {
-        let at = id.0 as usize;
-        if at >= self.settle.len() {
-            self.settle.resize(at + 1, Settle::default());
-        }
-        if self.settle[at].pushes >= PUSH_BUDGET {
-            return;
-        }
-        self.dirty[at % 4].insert(id);
-    }
-
-    pub(crate) fn note_push(&mut self, id: EntityId) {
-        let at = id.0 as usize;
-        if at >= self.settle.len() {
-            self.settle.resize(at + 1, Settle::default());
-        }
-        self.settle[at].pushes = self.settle[at].pushes.saturating_add(1);
     }
 
     /// Wake every idle unit in the tile and its occupied neighbours.
-    pub(crate) fn wake_around(&mut self, tile: TileCoord, arrival: bool) {
+    pub(crate) fn wake_around(&mut self, tile: TileCoord) {
         let Some(cell) = self.cells.get(&key(tile)) else {
             return;
         };
@@ -95,36 +59,7 @@ impl IdleSpacing {
             }
         }
         for id in woken {
-            if arrival {
-                self.wake(id);
-            } else {
-                self.wake_pushed(id);
-            }
-        }
-    }
-
-    /// Revisit a unit that saw only part of a stack, within its settling budget.
-    pub(crate) fn keep_awake(&mut self, id: EntityId) {
-        self.note_push(id);
-        self.wake_pushed(id);
-    }
-
-    /// True after two failed visits: the pack around the unit is jammed.
-    pub(crate) fn stalled(&self, id: EntityId) -> bool {
-        self.settle
-            .get(id.0 as usize)
-            .is_some_and(|s| s.stalls >= 2)
-    }
-
-    /// A visit that overlapped but could not step: look again, a few times.
-    pub(crate) fn retry(&mut self, id: EntityId) {
-        let at = id.0 as usize;
-        if at >= self.settle.len() {
-            self.settle.resize(at + 1, Settle::default());
-        }
-        if self.settle[at].stalls < 8 {
-            self.settle[at].stalls += 1;
-            self.dirty[at % 4].insert(id);
+            self.wake(id);
         }
     }
 
@@ -152,35 +87,38 @@ impl IdleSpacing {
         (found, complete)
     }
 
-    pub(crate) fn take_candidates(&mut self, phase: usize) -> Vec<EntityId> {
+    /// The units to visit this tick: every woken one, plus a slice of the idle
+    /// units that have neighbours. The slice is a window of the id space picked
+    /// by the tick alone, so it needs no state a snapshot would have to keep.
+    pub(crate) fn take_candidates(
+        &mut self,
+        phase: usize,
+        turn: u64,
+        id_bound: u64,
+    ) -> Vec<EntityId> {
         let mut batch: Vec<_> = std::mem::take(&mut self.dirty[phase]).into_iter().collect();
+        #[cfg(test)]
+        {
+            self.woken_visits = batch.len();
+        }
         let candidates = &self.candidates[phase];
         if candidates.len() <= IDLE_VISITS_PER_TICK {
-            self.cursor[phase] = None;
             batch.extend(candidates.iter().copied());
             return batch;
         }
-        let start = self.cursor[phase].map_or(Unbounded, Excluded);
-        let scanned: Vec<_> = candidates
-            .range((start, Unbounded))
-            .chain(candidates.iter())
-            .take(IDLE_VISITS_PER_TICK)
-            .copied()
-            .collect();
-        self.cursor[phase] = scanned.last().copied();
-        batch.extend(scanned);
+        let cycle = candidates.len().div_ceil(IDLE_VISITS_PER_TICK) as u64;
+        let window = turn % cycle;
+        let span = id_bound + 1;
+        let (from, to) = (window * span / cycle, (window + 1) * span / cycle);
+        batch.extend(
+            candidates
+                .range(EntityId(from as u32)..EntityId(to as u32))
+                .copied(),
+        );
         batch
     }
-    pub(crate) fn update_hash(&self, hash: &mut blake3::Hasher) {
-        for cursor in self.cursor {
-            hash.update(&cursor.map_or(u64::MAX, |id| u64::from(id.0)).to_le_bytes());
-        }
-    }
+
     pub(crate) fn insert(&mut self, id: EntityId, tile: TileCoord) {
-        self.enter(id, tile, true);
-    }
-    /// Join the index; a step of a unit already there is not an arrival.
-    fn enter(&mut self, id: EntityId, tile: TileCoord, arrival: bool) {
         if self.contains(id) {
             return;
         }
@@ -190,13 +128,9 @@ impl IdleSpacing {
             .get(&key(tile))
             .is_some_and(|c| c.units.len() > 1 || c.adjacent != 0)
         {
-            if arrival {
-                self.wake(id);
-            } else {
-                self.wake_pushed(id);
-            }
+            self.wake(id);
         }
-        self.wake_around(tile, arrival);
+        self.wake_around(tile);
     }
     fn place(&mut self, id: EntityId, tile: TileCoord) {
         let at = id.0 as usize;
@@ -344,12 +278,12 @@ impl IdleSpacing {
             let busy = cell.adjacent != 0;
             self.cells.insert(key(to), cell);
             if busy {
-                self.wake_pushed(id);
+                self.wake(id);
             }
-            self.wake_around(to, false);
+            self.wake_around(to);
             return;
         }
         self.remove(id, from);
-        self.enter(id, to, false);
+        self.insert(id, to);
     }
 }

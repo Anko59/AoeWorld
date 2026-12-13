@@ -58,6 +58,35 @@ fn a_large_stack_at_rest_opens_up_without_a_per_tick_cap() {
     assert!(after * 40 < before, "rest-spawn pairs {before} -> {after}");
 }
 
+/// A save taken while a stack is still opening must play on exactly like the
+/// game that was never saved: the pass keeps no state a snapshot cannot rebuild.
+#[test]
+fn a_restore_mid_separation_plays_on_like_the_uninterrupted_game() {
+    use super::super::snapshot_roundtrip::{flat, roundtrip};
+    let build = || {
+        let (mut w, start) = flat();
+        w.set_fog_disabled(true);
+        let (x, y) = (start.x + 6, start.y + 6);
+        mixed(&mut w, 0, 40, (x, y), 0);
+        mixed(&mut w, 0, 20, (x + 1, y), 0);
+        w
+    };
+    let mut straight = build();
+    run(&mut straight, 600);
+    let mut saved = build();
+    run(&mut saved, 120);
+    let (mut restored, _) = roundtrip(&saved, flat().0);
+    run(&mut restored, 480);
+    // Where every unit stands is the game; a save does not keep the step each
+    // unit last took, so the hash of the trailing positions is not compared.
+    let positions = |w: &GameWorld| {
+        (0..60)
+            .map(|n| w.unit(EntityId(n)).map(|u| u.position))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(positions(&restored), positions(&straight));
+}
+
 #[test]
 fn a_mass_move_to_one_tile_ends_without_overlaps() {
     let mut w = world();

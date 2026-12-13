@@ -140,8 +140,7 @@ fn twenty_thousand_stacked_units_have_a_fixed_neighbour_inspection_bound() {
     w.issue_move(moving, at(40, 30)).unwrap();
     run(&mut w, 100);
     let position = w.unit(moving).unwrap().position;
-    // The stack now opens up around it, so the mover may still be in the jam.
-    assert_ne!(position, at(30, 30));
+    assert!(position.x > 32 * FIXED_SUBUNITS_PER_TILE);
     assert!(w.spacing_neighbours(position, 0).any(|id| id == moving));
 }
 

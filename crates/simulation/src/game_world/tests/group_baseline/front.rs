@@ -194,7 +194,7 @@ fn attack_move_front_engages_alone_while_the_rest_march_on() {
     );
     assert!(front.max_hit_distance <= 100, "{front:?}");
     assert!(front.group_pace * 100 >= front.speed * 90, "{front:?}");
-    assert_eq!((front.cleared, front.engaged_total), (Some(313), 24));
+    assert_eq!((front.cleared, front.engaged_total), (Some(312), 24));
     // Every one of the 24 survives and stands at its slot.
     assert!(ids.iter().all(|&id| {
         w.unit(id).is_some_and(|u| u.hp > 0 && !u.moving)
