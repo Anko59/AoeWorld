@@ -7,6 +7,7 @@ pub struct PreparedTerrain {
     surfaces: Vec<ProjectedSurfaceTriangle>,
     required: Vec<u32>,
     streamed_cliffs: bool,
+    pub(crate) packets: std::cell::RefCell<crate::game_renderer::GroundPackets>,
 }
 
 impl PreparedTerrain {
@@ -40,6 +41,7 @@ impl PreparedTerrain {
             surfaces,
             required: Vec::new(),
             streamed_cliffs,
+            packets: Default::default(),
         }
     }
 
@@ -50,18 +52,36 @@ impl PreparedTerrain {
     pub fn resident_bytes(&self) -> usize {
         self.surfaces.capacity() * size_of::<ProjectedSurfaceTriangle>()
             + self.required.capacity() * size_of::<u32>()
+            + self.packets.borrow().resident_bytes()
+    }
+
+    pub(crate) fn geometry(&self) -> &[ProjectedSurfaceTriangle] {
+        &self.surfaces
+    }
+
+    pub(crate) fn streamed(&self, face: &ProjectedSurfaceTriangle) -> bool {
+        self.streamed_cliffs && cliff(face)
+    }
+
+    pub(crate) fn resolve(
+        &self,
+        art: &GameArt,
+        mut face: ProjectedSurfaceTriangle,
+    ) -> ProjectedSurfaceTriangle {
+        if self.streamed(&face) {
+            apply_terrain_textures(std::slice::from_mut(&mut face), art);
+        }
+        face
     }
 
     pub(crate) fn surfaces<'a>(
         &'a self,
         art: &'a GameArt,
     ) -> impl Iterator<Item = ProjectedSurfaceTriangle> + 'a {
-        self.surfaces.iter().copied().map(|mut face| {
-            if self.streamed_cliffs && cliff(&face) {
-                apply_terrain_textures(std::slice::from_mut(&mut face), art);
-            }
-            face
-        })
+        self.surfaces
+            .iter()
+            .copied()
+            .map(|face| self.resolve(art, face))
     }
 }
 

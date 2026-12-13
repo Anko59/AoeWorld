@@ -2,7 +2,10 @@
 use super::*;
 use crate::surface_mesh::{FARM_FIELD, UNSEEDED_FARM_FIELD};
 pub(super) mod contacts;
+mod packets;
+pub(crate) use packets::GroundPackets;
 
+#[derive(PartialEq)]
 pub(super) struct BuildingGround {
     centers: Vec<[f64; 2]>,
     farms: Vec<[f64; 2]>,
