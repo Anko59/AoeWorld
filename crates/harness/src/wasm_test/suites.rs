@@ -93,13 +93,7 @@ pub(crate) fn run_selected() -> Result<()> {
         String::from_utf8_lossy(&captured.stderr)
     );
     print!("{output}");
-    if !matches!(captured.exit, CaptureExit::Success) {
-        return Err(format!(
-            "make test-wasm-focused: cargo test ended with {:?}",
-            captured.exit
-        )
-        .into());
-    }
+    crate::process::report_captured("cargo", captured, CARGO_DEADLINE)?;
     if selected_nothing(&output) {
         return Err(format!(
             "make test-wasm-focused: AOE_WASM_TEST_FILTER={filter} selected no test of {package}; name a test or module path (for example `playground::game::map`)"
