@@ -110,6 +110,7 @@ fn towns(world: &mut GameWorld) -> Vec<March> {
         Some(93),
         &AtomicUsize::new(0),
         &|| false,
+        &mut super::super::seats::default_rules,
         &mut |_, _, found, _| starts.push(found),
     )
     .unwrap();

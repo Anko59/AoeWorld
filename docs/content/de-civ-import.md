@@ -41,10 +41,10 @@ civilisation and team bonus descriptions, and each playable tech tree. Keep thes
 the catalogue once at startup when the pack is present. Set
 `AOE_CIVILISATIONS=0` to run a local game using the generic rules.
 
-Choose a civilisation for yourself and each opponent in Game Setup. Random
-uses the match seed and seat order. A match uses one era's rules. Random
-draws within the named seats' era, or from the standard roster if every seat
-is Random. Saves keep the name, choice and compiled numeric rules. The
+Choose a civilisation for yourself and each opponent in Game Setup. A seat
+left on Homeland plays the civilisation whose homeland (a few historical
+centres per civilisation, in `crates/server/src/civilisations/homelands.rs`) is nearest its start on the real map. A match uses one era's rules: Homeland seats
+choose within the named seats' era, or from the standard roster. Saves keep the name, choice and compiled numeric rules. The
 scoreboard, diplomacy list and the selected unit or building identify the
 civilisation of its owner. The local catalogue supplies emblems, descriptions
 and the full technology tree. The gameplay menu uses the saved or newly

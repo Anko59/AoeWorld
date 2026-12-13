@@ -196,6 +196,7 @@ pub(super) fn place_villages(
     seed: Option<u64>,
     placed_count: &AtomicUsize,
     cancelled: &dyn Fn() -> bool,
+    install: Install<'_>,
 ) -> Result<Vec<aoe_core::EntityId>, MatchError> {
     place_villages_observed(
         world,
@@ -203,6 +204,7 @@ pub(super) fn place_villages(
         seed,
         placed_count,
         cancelled,
+        install,
         &mut |_, _, _, _| {},
     )
 }
@@ -214,6 +216,7 @@ pub(super) fn place_villages_observed(
     seed: Option<u64>,
     placed_count: &AtomicUsize,
     cancelled: &dyn Fn() -> bool,
+    install: Install<'_>,
     observe: &mut dyn FnMut(usize, TileCoord, TileCoord, f64),
 ) -> Result<Vec<aoe_core::EntityId>, MatchError> {
     let side = world.config().width_tiles;
@@ -248,11 +251,11 @@ pub(super) fn place_villages_observed(
         let player = PlayerId(index as u16);
         let near: Vec<TileCoord> = candidates().take(48).collect();
         let near = dry(world, &masses, near);
-        let mut found = settle(world, player, near.into_iter(), true, cancelled)?;
+        let mut found = settle(world, player, near.into_iter(), true, cancelled, install)?;
         if found.is_none() {
             let near: Vec<TileCoord> = candidates().take(2_000).collect();
             let near = dry(world, &masses, near);
-            found = settle(world, player, near.into_iter(), false, cancelled)?;
+            found = settle(world, player, near.into_iter(), false, cancelled, install)?;
         }
         if found.is_none() {
             // The ideal point lies in the sea or on bare cliffs (a country on a
@@ -282,13 +285,20 @@ pub(super) fn place_villages_observed(
                 }
                 far.extend(batch.iter().copied());
                 // Pass one wants a large walkable region around the tile.
-                found = settle(world, player, batch.into_iter(), true, cancelled)?;
+                found = settle(world, player, batch.into_iter(), true, cancelled, install)?;
                 if found.is_some() {
                     break 'region;
                 }
             }
             if found.is_none() {
-                found = settle(world, player, far.iter().copied(), false, cancelled)?;
+                found = settle(
+                    world,
+                    player,
+                    far.iter().copied(),
+                    false,
+                    cancelled,
+                    install,
+                )?;
             }
         }
         let (tile, scout) = found.ok_or(MatchError::NoStart(index))?;
@@ -311,6 +321,22 @@ pub(super) fn place_villages_observed(
     Ok(scouts)
 }
 
+/// Installs a seat's rules before its first village attempt at a tile: the
+/// civilisation of a seat may depend on where it starts. Called again for
+/// later attempts, so it must keep rules already installed.
+pub(super) type Install<'a> =
+    &'a mut dyn FnMut(&mut GameWorld, PlayerId, TileCoord) -> Result<(), MatchError>;
+
+/// Installs nothing: the seats play the default rules.
+#[cfg(test)]
+pub(super) fn default_rules(
+    _: &mut GameWorld,
+    _: PlayerId,
+    _: TileCoord,
+) -> Result<(), MatchError> {
+    Ok(())
+}
+
 /// Settles a village for `player` on the first of `tiles` that takes it.
 /// `require_region` keeps only sites connected to a large walkable region.
 fn settle(
@@ -319,6 +345,7 @@ fn settle(
     tiles: impl Iterator<Item = TileCoord>,
     require_region: bool,
     cancelled: &dyn Fn() -> bool,
+    install: Install<'_>,
 ) -> Result<Option<(TileCoord, aoe_core::EntityId)>, MatchError> {
     let mut tiles = tiles.peekable();
     while tiles.peek().is_some() {
@@ -343,6 +370,7 @@ fn settle(
             batch
         };
         for tile in batch {
+            install(world, player, tile)?;
             match world.initialize_village(player, tile) {
                 Ok(scout) => return Ok(Some((tile, scout))),
                 Err(EconomyError::InvalidFootprint) => {}
@@ -386,6 +414,7 @@ pub(super) fn place_explicit(
     tiles: &[TileCoord],
     placed: &AtomicUsize,
     cancelled: &dyn Fn() -> bool,
+    install: Install<'_>,
 ) -> Result<Vec<aoe_core::EntityId>, MatchError> {
     if count == 0 || tiles.len() != count {
         return Err(MatchError::SlotCount);
@@ -406,8 +435,15 @@ pub(super) fn place_explicit(
             .step_by(2)
             .flat_map(|radius| ring_tiles(*tile, radius))
             .filter(|candidate| usable(side, 32, &actual, *candidate));
-        let (settled, scout) = settle(world, PlayerId(i as u16), candidates, false, cancelled)?
-            .ok_or(MatchError::NoStart(i))?;
+        let (settled, scout) = settle(
+            world,
+            PlayerId(i as u16),
+            candidates,
+            false,
+            cancelled,
+            install,
+        )?
+        .ok_or(MatchError::NoStart(i))?;
         actual.push(settled);
         scouts.push(scout);
         placed.store(scouts.len(), Ordering::Release);

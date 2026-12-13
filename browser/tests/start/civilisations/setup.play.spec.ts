@@ -105,7 +105,7 @@ test("compares the two chosen civilisations", async ({ page, request }) => {
   const opponentChoice = page.getByRole("button", {
     name: /AI opponent 1 civilisation/,
   });
-  await expect(opponentChoice).toContainText("Random");
+  await expect(opponentChoice).toContainText("Homeland");
   await opponentChoice.click();
   await picker.getByRole("button", { name: /Riverfolk/ }).click();
   await page.getByRole("button", { name: "Start Game", exact: true }).click();
@@ -198,7 +198,7 @@ test("lists the whole roster as emblem cards and remembers choices by seat", asy
   await expect(picker.locator("[data-civilisation-id]:visible")).toHaveCount(1);
   await picker.getByRole("button", { name: /Hillfolk/ }).click();
   await expect(opponent).toContainText("Hillfolk");
-  await expect(player).toContainText("Random");
+  await expect(player).toContainText("Homeland");
   await page.reload();
   await page
     .getByRole("button", { name: "Single Player", exact: true })

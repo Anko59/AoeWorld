@@ -19,6 +19,9 @@ enum WorkerOutput {
         points: Vec<GeographicPoint>,
         distortion: ProjectionDistortion,
     },
+    CityGazetteer {
+        path: std::path::PathBuf,
+    },
 }
 
 #[derive(Deserialize, Serialize)]
@@ -175,6 +178,31 @@ pub(super) fn geographic_footprint(
         return Err("map worker returned an unexpected footprint response".to_owned());
     };
     Ok(ProjectedFootprint { points, distortion })
+}
+
+/// Download the GeoNames gazetteer into the geodata cache; seats are named
+/// after its cities. The worker keeps a present file and only fetches once.
+pub(crate) fn acquire_city_gazetteer(
+    worker: &Path,
+    cache_root: &Path,
+) -> Result<std::path::PathBuf, String> {
+    let input = serde_json::to_vec(&serde_json::json!({
+        "operation": "acquire_city_gazetteer",
+        "cache_root": cache_root,
+    }))
+    .map_err(|error| format!("could not encode gazetteer request: {error}"))?;
+    let output = execution::execute_with_deadline(
+        worker,
+        input,
+        &AtomicBool::new(false),
+        std::time::Duration::from_secs(120),
+    )?;
+    let WorkerOutput::CityGazetteer { path } = serde_json::from_slice(&output)
+        .map_err(|error| format!("invalid gazetteer response: {error}"))?
+    else {
+        return Err("map worker returned an unexpected gazetteer response".to_owned());
+    };
+    Ok(path)
 }
 
 #[cfg(test)]

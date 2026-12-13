@@ -10,8 +10,11 @@ async fn each_joined_ai_mirror_receives_its_own_civilisation_rules() {
     use aoe_simulation::civilisation::CivilisationRules;
 
     let mut rules = MatchRules::default().with_seed(7);
-    rules.civilisations = (1..=3).map(CivilisationRules::new).collect();
-    rules.civilisations[1].set_tech_available(aoe_simulation::Tech::Loom, false);
+    rules.civilisations.chosen = (1..=3).map(CivilisationRules::new).map(Some).collect();
+    rules.civilisations.chosen[1]
+        .as_mut()
+        .unwrap()
+        .set_tech_available(aoe_simulation::Tech::Loom, false);
     let state = match_state_with_rules(rules).await;
     let game = state.gameplay.read().await.clone();
     for slot in game

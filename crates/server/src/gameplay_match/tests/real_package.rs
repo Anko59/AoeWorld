@@ -40,6 +40,7 @@ fn france_hundred_seats_place_within_twenty_seconds() {
         None,
         &AtomicUsize::new(0),
         &|| false,
+        &mut super::super::seats::default_rules,
         &mut |index, ideal, tile, seconds| {
             eprintln!("village {index} ideal {ideal:?} -> {tile:?} {seconds:.2}s");
             rows.push(seconds);
@@ -84,6 +85,7 @@ fn france_starts_vary_by_seed_and_share_one_land_mass() {
             Some(seed),
             &AtomicUsize::new(0),
             &|| false,
+            &mut super::super::seats::default_rules,
             &mut |_, _, tile, _| tiles.push(tile),
         );
         let Ok(scouts) = placed else {

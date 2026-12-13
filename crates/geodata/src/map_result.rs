@@ -51,6 +51,10 @@ pub enum WorkerRequest {
         #[serde(default)]
         vegetation_corrections: Option<VegetationPatchDocument>,
     },
+    /// Download the GeoNames city gazetteer seat names come from, once.
+    AcquireCityGazetteer {
+        cache_root: PathBuf,
+    },
     ListOverviewSources,
     ListPotentialBiomeSources,
     ListHydeSources,
@@ -78,6 +82,9 @@ pub enum WorkerRequest {
 #[derive(Debug, Eq, PartialEq, Serialize)]
 #[serde(tag = "operation", rename_all = "snake_case")]
 pub enum WorkerResponse {
+    CityGazetteer {
+        path: PathBuf,
+    },
     KnownSources {
         sources: Vec<KnownSource>,
     },

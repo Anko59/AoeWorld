@@ -121,7 +121,7 @@ pub struct MatchRules {
     pub seed: Option<u64>,
     /// Optional local start anchors for reproducible scenario benchmarks.
     pub start_tiles: Option<Vec<TileCoord>>,
-    pub(super) civilisations: Vec<aoe_simulation::civilisation::CivilisationRules>,
+    pub(super) civilisations: crate::civilisations::SeatCivilisations,
 }
 
 impl MatchRules {
@@ -157,7 +157,7 @@ impl MatchRules {
             relic_victory: false,
             seed: None,
             start_tiles: None,
-            civilisations: Vec::new(),
+            civilisations: Default::default(),
         })
     }
 

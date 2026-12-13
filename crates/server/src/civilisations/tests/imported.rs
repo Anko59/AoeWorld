@@ -49,7 +49,7 @@ fn compiles_structure_durability_by_class_and_exact_object() {
         Default::default(),
     )
     .unwrap();
-    let profiles = catalog.select(Some(&[Some(1)]), 1, 4);
+    let profiles = catalog.chosen(&[1]);
     let unique = profiles[0]
         .imported_technologies()
         .find(|(_, row)| row.native_id == 1401)
@@ -185,7 +185,7 @@ fn all_seats_share_native_slots_and_compile_elite_effects_and_sites() {
         Default::default(),
     )
     .unwrap();
-    let profiles = catalog.select(Some(&[Some(1), Some(2)]), 2, 4);
+    let profiles = catalog.chosen(&[1, 2]);
     let kind = UnitKind::from_imported_land(1).unwrap();
     let elite_kind = UnitKind::from_imported_land(2).unwrap();
     let native = profiles[0].imported_unit(kind).unwrap();
@@ -213,7 +213,7 @@ fn all_seats_share_native_slots_and_compile_elite_effects_and_sites() {
 }
 
 #[test]
-fn random_uses_the_named_civilisations_era() {
+fn homeland_seats_use_the_named_civilisations_era() {
     let standard = invented(1, "Northlanders", true);
     let mut chronicles = invented(2, "Riverfolk", true);
     chronicles.era = "antiquity".into();
@@ -226,8 +226,11 @@ fn random_uses_the_named_civilisations_era() {
     )
     .unwrap();
     assert!(catalog.validate(Some(&[Some(1), Some(2)]), 2).is_err());
-    assert_eq!(catalog.select(Some(&[Some(2), None]), 2, 4)[1].id(), 2);
-    assert_eq!(catalog.select(Some(&[None, None]), 2, 4)[1].id(), 1);
+    let east = || [1.0, 0.0, 0.0];
+    let seats = catalog.seats(Some(&[Some(2), None]), 2);
+    assert_eq!(seats.for_seat(1, east).unwrap().id(), 2);
+    let seats = catalog.seats(Some(&[None, None]), 2);
+    assert_eq!(seats.for_seat(1, east).unwrap().id(), 1);
 }
 
 #[test]
@@ -290,7 +293,7 @@ fn companion_rows_keep_castle_training_open_and_gate_the_secondary_site() {
         Default::default(),
     )
     .unwrap();
-    let profiles = catalog.select(Some(&[Some(1)]), 1, 4);
+    let profiles = catalog.chosen(&[1]);
     let profile = &profiles[0];
     let (tech, _) = profile.imported_technologies().next().unwrap();
     let castle = profile
@@ -363,7 +366,7 @@ fn compiles_stat_research_for_native_object_ids_and_classes() {
         Default::default(),
     )
     .unwrap();
-    let profiles = catalog.select(Some(&[Some(1)]), 1, 4);
+    let profiles = catalog.chosen(&[1]);
     let effects = |slot| {
         profiles[0]
             .imported_unit(UnitKind::from_imported_land(slot).unwrap())
@@ -438,7 +441,7 @@ fn castle_unique_research_carries_its_supported_native_stat_effect() {
         Default::default(),
     )
     .unwrap();
-    let rules = &catalog.select(Some(&[Some(1)]), 1, 4)[0];
+    let rules = &catalog.chosen(&[1])[0];
     let (tech, research) = rules.imported_technologies().next().unwrap();
     assert_eq!(research.native_id, technology);
     assert_eq!(research.site, BuildingKind::Castle);
