@@ -1,5 +1,6 @@
 use aoe_sdk::{
-    Age, BuildingKind, EntityId, GroundRelic, Order, RelicView, TileCoord, UnitKind, WorldPosition,
+    Age, BuildingKind, EntityId, GroundRelic, Order, RelicAction, RelicView, TileCoord, UnitKind,
+    WorldPosition,
 };
 
 use crate::tests::fake::{FakeWorld, building, unit_of};
@@ -10,6 +11,69 @@ fn relic(id: u32, x: i32, y: i32) -> GroundRelic {
         id: EntityId(id),
         position: WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap(),
     }
+}
+
+fn church(monks: Vec<crate::view::Unit>, relics: RelicView, gold: u32) -> FakeWorld {
+    let mut world = FakeWorld::new(
+        monks,
+        vec![
+            building(1, BuildingKind::TownCenter, (45, 45)),
+            building(2, BuildingKind::Monastery, (52, 52)),
+        ],
+    );
+    world.economy = Some(with_age(eco(500, 500, gold, 1, 10), Age::Castle, &[]));
+    world.relics = Some(relics);
+    world
+}
+
+#[test]
+fn a_monk_picks_up_the_visible_relic_nearest_to_the_monastery() {
+    let monk = unit_of(13, UnitKind::Monk, (50, 50));
+    let ground = vec![relic(20, 57, 50), relic(21, 53, 51), relic(22, 210, 230)];
+    let world = church(
+        vec![monk],
+        RelicView {
+            ground,
+            ..RelicView::default()
+        },
+        500,
+    );
+    let (_, orders) = play_fresh(&world);
+    assert!(orders.orders.contains(&Order::Relic(RelicAction::PickUp {
+        monk: EntityId(13),
+        relic: EntityId(21),
+    })));
+}
+
+#[test]
+fn a_relic_carrier_garrisons_in_the_monastery() {
+    let monk = unit_of(13, UnitKind::Monk, (50, 50));
+    let world = church(
+        vec![monk],
+        RelicView {
+            carriers: vec![EntityId(13)],
+            ..RelicView::default()
+        },
+        500,
+    );
+    let (_, orders) = play_fresh(&world);
+    assert!(orders.orders.contains(&Order::Garrison {
+        unit: EntityId(13),
+        building: EntityId(2),
+    }));
+}
+
+#[test]
+fn a_monastery_without_a_monk_trains_one() {
+    let world = church(Vec::new(), RelicView::default(), 500);
+    let (_, orders) = play_fresh(&world);
+    assert!(orders.orders.iter().any(|order| matches!(
+        order,
+        Order::Train {
+            building,
+            kind: UnitKind::Monk
+        } if building.0 == 2
+    )));
 }
 
 #[test]
