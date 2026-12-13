@@ -19,7 +19,7 @@ fn world_with(recruits: &[Unit]) -> FakeWorld {
 fn rally_at(world: &mut FakeWorld, board: &mut Blackboard, tick: u64) -> Recorder {
     world.tick = tick;
     let config = Config::default();
-    let (done, seat) = with_context(world, &[], board, &config, |ctx| military::rally(ctx));
+    let (done, seat) = with_context(world, &[], board, &config, military::rally);
     done.expect("the order budget holds");
     seat
 }
