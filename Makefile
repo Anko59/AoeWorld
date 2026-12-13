@@ -264,7 +264,7 @@ fmt-check:
 
 .PHONY: workflow-lint
 workflow-lint: resource-bootstrap
-	@$(RESOURCE_RUN) docker run --rm --init --memory=256m --memory-swap=256m --user $(UID):$(GID) $(call BIND_MOUNT,$(ROOT),/repo,ro) -w /repo $(ACTIONLINT_IMAGE) -shellcheck= -pyflakes=
+	@$(RESOURCE_RUN) docker run $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) $(call BIND_MOUNT,$(ROOT),/repo,ro) -w /repo $(ACTIONLINT_IMAGE) -shellcheck= -pyflakes=
 
 fmt:
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- fmt
@@ -352,11 +352,12 @@ pre-commit:
 
 # CI's static job runs these two halves as parallel legs.
 preflight-checks: disk-precheck
-	@$(MAKE) --no-print-directory deny build-wasm
+	@$(MAKE) --no-print-directory deny build-wasm workflow-lint
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- preflight --part checks
 
 # The checks that compile nothing: CI's leg for a change without Rust code (docs/ci-selection.md).
 preflight-light: $(LIGHT_PREREQ)
+	@$(MAKE) --no-print-directory workflow-lint
 	@$(LIGHT_GATE) preflight --part light
 
 preflight-unit: resource-bootstrap
