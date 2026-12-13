@@ -317,8 +317,8 @@
    "x": 2630,
    "y": 3200,
    "zoom": 1,
-   "note": "Mekong bank: palm and jungle stands, jungle plants and fern; fish in the river.",
-   "verified": true
+   "note": "Mekong bank: palm and jungle stands, jungle plants and fern; fish in the river. Did not settle in headless compare.",
+   "verified": false
   },
   {
    "name": "asia-desert",

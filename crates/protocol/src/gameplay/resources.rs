@@ -55,7 +55,9 @@ impl ResourceState {
                     && (change.id >> 37 == 0
                         || (change.id & (1 << 37) != 0
                             && if (change.id >> 38) & 3 == 1 {
-                                (1..=4).contains(&(change.id >> 40))
+                                // Wood species codes of `ResourceVisualFamily`
+                                // (fish 5 and 6 are not trees).
+                                matches!(change.id >> 40, 1..=4 | 7..=22)
                             } else {
                                 change.id >> 40 == 0
                             }))
