@@ -187,3 +187,34 @@ async function feedbackWorld(
   });
 }
 import { disabledFog } from "../wire/fog.js";
+
+test("a failed terrain chunk does not block a different camera destination", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await feedbackWorld(page);
+  let failedAt = 0;
+  let attempts = 0;
+  await page.route(`**/maps/${hash}/chunks/256/256`, async (route) => {
+    attempts++;
+    failedAt ||= Date.now();
+    await route.abort("failed");
+  });
+  await page.goto("/?play=1");
+  await expect(page.locator("#playground")).toHaveAttribute(
+    "data-assets",
+    "aoe2-local",
+  );
+  await page.locator("#recenter").click();
+  await expect(page.locator("#connection")).toHaveText(
+    "Some terrain could not be loaded; retrying.",
+  );
+  const destination = page.waitForRequest(`**/maps/${hash}/chunks/384/128`);
+  await page.evaluate(() => {
+    location.hash = "x=12288.5&y=4096.5&zoom=1";
+  });
+  await destination;
+  expect(Date.now() - failedAt).toBeLessThan(5000);
+  expect(attempts).toBe(1);
+  await expect(page.locator("#connection")).toHaveText("connected");
+});

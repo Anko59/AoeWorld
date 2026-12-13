@@ -92,7 +92,6 @@ pub(crate) struct MapHeightBounds {
     pub(super) failures: feedback::TerrainFailures,
     pending: bool,
     retry_after: f64,
-    chunk_retry_after: f64,
     candidates: Option<(Camera, i32, i32, Vec<(i32, i32)>)>,
     probes: std::collections::BTreeMap<(i32, i32), (i16, i16)>,
     probe_order: std::collections::VecDeque<(i32, i32)>,
@@ -252,18 +251,19 @@ pub(super) fn candidate_chunks(
     nearest.into_iter().map(|(_, x, y)| (x, y)).collect()
 }
 
-pub(super) fn chunk_retry_pending(client: &Client) -> bool {
-    super::super::now() < client.terrain_bounds.chunk_retry_after
-}
-
-pub(super) fn request_candidates(client: &mut Client, budget: usize) -> Vec<(i32, i32)> {
-    if chunk_retry_pending(client) {
-        return Vec::new();
-    }
+pub(super) fn request_candidates(client: &mut Client, budget: usize, now: f64) -> Vec<(i32, i32)> {
+    let needed = |client: &Client, coordinate: &(i32, i32)| {
+        !client.terrain_chunks.contains_key(coordinate)
+            && !client
+                .terrain_bounds
+                .failures
+                .chunks
+                .deferred(coordinate, now)
+    };
     if super::super::strategic::active(client) {
         return super::super::village::construction::strategic::chunks(client)
             .into_iter()
-            .filter(|c| !client.terrain_chunks.contains_key(c))
+            .filter(|c| needed(client, c))
             .take(budget)
             .collect();
     }
@@ -279,7 +279,7 @@ pub(super) fn request_candidates(client: &mut Client, budget: usize) -> Vec<(i32
         .iter()
         .copied()
         .filter(|coordinate| {
-            !client.terrain_chunks.contains_key(coordinate)
+            needed(client, coordinate)
                 && (pending_focus == Some(*coordinate)
                     || client
                         .terrain_bounds
@@ -300,7 +300,7 @@ pub(super) fn request_candidates(client: &mut Client, budget: usize) -> Vec<(i32
             MAX_HEIGHT_PROBES,
         );
         for key in candidates {
-            if !client.terrain_chunks.contains_key(&key)
+            if needed(client, &key)
                 && !requested.contains(&key)
                 && may_be_visible_from(client, ahead, key)
             {
@@ -459,10 +459,6 @@ fn chunk_overlaps_vertical(
             .world_to_screen_at_height(min.map(f64::from), f64::from(high))
             .y
             <= camera.viewport[1] + margin
-}
-
-pub(super) fn defer_failed_chunks(client: &mut Client) {
-    client.terrain_bounds.chunk_retry_after = super::super::now() + 5_000.0;
 }
 
 pub(super) fn remember_probe(

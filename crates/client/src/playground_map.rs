@@ -147,7 +147,7 @@ pub(super) fn request_visible(shared: Rc<RefCell<Client>>) {
                 || !client.terrain_requests.complete((x, y), request.id)
             {
                 // Retired success/error cannot evict a replacement slot, insert
-                // stale geometry or cause the normal five-second failure backoff.
+                // stale geometry or delay a fresh request for this coordinate.
                 return;
             }
             client.capture.chunk_received((x, y), result.is_err());
@@ -169,7 +169,6 @@ pub(super) fn request_visible(shared: Rc<RefCell<Client>>) {
                     if feedback::chunk_is_visible(&client, (x, y)) {
                         feedback::terrain_failed(&mut client);
                     }
-                    heights::defer_failed_chunks(&mut client);
                 }
             }
         });
@@ -403,10 +402,11 @@ fn terrain_material(material: GroundMaterial) -> u8 {
 }
 
 fn visible_chunks(client: &mut Client) -> Vec<Request<Option<AbortController>>> {
-    if heights::chunk_retry_pending(client) {
+    let now = super::now();
+    if client.terrain_bounds.failures.chunks.saturated(now) {
         return Vec::new();
     }
-    let demanded = heights::request_candidates(client, MAX_REQUESTED_CHUNKS);
+    let demanded = heights::request_candidates(client, MAX_REQUESTED_CHUNKS, now);
     let update = client
         .terrain_requests
         .reconcile(&demanded, Option::is_some, || AbortController::new().ok());
