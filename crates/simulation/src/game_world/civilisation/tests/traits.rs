@@ -163,3 +163,34 @@ fn researched_regeneration_heals_units_wounded_before_the_research() {
     assert_eq!(regenerating_militia(rules.clone(), false).0, 10);
     assert_eq!(regenerating_militia(rules, true).0, 40);
 }
+
+#[test]
+fn a_restored_wounded_unit_keeps_regenerating_like_the_uninterrupted_run() {
+    let mut rules = CivilisationRules::new(1);
+    rules.set_unit_traits(UnitKind::Militia, traits(|t| t.regeneration = 1_500));
+    let mut world = world_with(rules, CivilisationRules::new(2));
+    let militia = world
+        .spawn_kind(OWN, UnitKind::Militia, position(30, 30))
+        .unwrap();
+    let index = world.lookup[&militia];
+    world.units[index].state.hp = 10;
+    world.note_wounded(OWN, militia);
+    let second = u64::from(world.config.tick_hz);
+    // Mid-heal: a quarter point gained, the next not yet.
+    for _ in 0..10 * second + 3 {
+        world.advance();
+    }
+    let snapshot = world.snapshot([0; 32]).unwrap();
+    let mut restored = GameWorld::new(world.config).unwrap();
+    restored
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    for _ in 0..30 * second {
+        world.advance();
+        restored.advance();
+    }
+    let hp = world.unit(militia).unwrap().hp;
+    assert!(hp > 12, "the uninterrupted unit healed");
+    assert_eq!(restored.unit(militia).unwrap().hp, hp);
+    assert_eq!(restored.canonical_hash(), world.canonical_hash());
+}

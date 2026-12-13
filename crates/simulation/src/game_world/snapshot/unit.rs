@@ -40,6 +40,11 @@ impl GameWorld {
             report.units_lost += 1;
             return;
         }
+        // The unit spawned at full health, so the derived regeneration set
+        // learns of its saved wound here; the seat's rules are installed.
+        if record.garrison_in.is_none() && state.hp > 0 && state.hp < state.max_hp {
+            self.note_wounded(state.player, id);
+        }
         report.units += 1;
     }
 
