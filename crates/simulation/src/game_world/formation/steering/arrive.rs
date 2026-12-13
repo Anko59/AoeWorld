@@ -16,6 +16,8 @@ impl GameWorld {
         let anchor = group.anchor.tile_floor();
         let mut landing = TileRect::from_xywh(anchor.x, anchor.y, 1, 1);
         let mut moves = Vec::with_capacity(group.members.len());
+        // Terrain and building landings, counted once the group has landed.
+        let mut beside = [0_u64; 2];
         for (at, member) in group.members.iter().enumerate() {
             if member.arrived {
                 continue;
@@ -40,7 +42,8 @@ impl GameWorld {
             let taken = moves.iter().map(|&(_, _, to)| to);
             let stands = self.units[index].state.position;
             match reason {
-                Some(Refusal::Terrain | Refusal::Building) => {
+                Some(reason @ (Refusal::Terrain | Refusal::Building)) => {
+                    beside[reason as usize - Refusal::Terrain as usize] += 1;
                     goal = self
                         .beside_final_slot(kind, goal, group.destination, taken.clone())
                         .or_else(|| {
@@ -65,6 +68,9 @@ impl GameWorld {
             self.ride_refusals[reason as usize] += 1;
             return false;
         }
+        // These two rows count members set beside their slot, not refusals.
+        self.ride_refusals[Refusal::Terrain as usize] += beside[0];
+        self.ride_refusals[Refusal::Building as usize] += beside[1];
         let Some(group) = self.formations.get_mut(&leader) else {
             return false;
         };
