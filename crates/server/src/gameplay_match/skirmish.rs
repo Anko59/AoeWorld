@@ -80,6 +80,9 @@ pub(crate) struct Status {
     content_hash: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
+    /// A degraded but playable start, e.g. seats without real city names.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    warning: Option<String>,
     /// AI host processes running for the current match.
     ai_hosts: usize,
     /// The person paused the match clock.

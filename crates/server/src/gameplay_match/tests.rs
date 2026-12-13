@@ -12,7 +12,15 @@ fn a_seeded_flat_match_scout_clears_the_starting_traffic() {
     let mut world = GameWorld::from_prepared_map(package, pages, vec![], vec![], vec![]).unwrap();
     world.prepare_navigation(&|| false).unwrap();
     let placed = std::sync::atomic::AtomicUsize::new(0);
-    let scouts = place_villages(&mut world, 2, Some(3), &placed, &|| false).unwrap();
+    let scouts = place_villages(
+        &mut world,
+        2,
+        Some(3),
+        &placed,
+        &|| false,
+        &mut super::seats::default_rules,
+    )
+    .unwrap();
     let id = scouts[0];
     let rect = world
         .buildings()
@@ -80,6 +88,8 @@ fn ideal_starts_spread_over_the_whole_map() {
 pub(crate) mod ai_seats;
 #[path = "tests/headless.rs"]
 mod headless;
+#[path = "tests/homeland_report.rs"]
+mod homeland_report;
 #[path = "tests/real_package.rs"]
 mod real_package;
 #[path = "tests/route_quality.rs"]
@@ -96,9 +106,15 @@ fn explicit_benchmark_starts_remain_local_and_never_fall_back_to_mainland() {
     .unwrap();
     let mut world = GameWorld::from_prepared_map(package, pages, vec![], vec![], vec![]).unwrap();
     let starts = [TileCoord::new(60, 60), TileCoord::new(200, 200)];
-    let units =
-        super::seats::place_explicit(&mut world, 2, &starts, &AtomicUsize::new(0), &|| false)
-            .unwrap();
+    let units = super::seats::place_explicit(
+        &mut world,
+        2,
+        &starts,
+        &AtomicUsize::new(0),
+        &|| false,
+        &mut super::seats::default_rules,
+    )
+    .unwrap();
     assert_eq!(units.len(), 2);
     for (i, at) in starts.iter().enumerate() {
         assert!(world.buildings().any(|b| {
@@ -128,8 +144,15 @@ fn explicit_benchmark_starts_reject_count_bounds_and_overlap() {
             GameWorld::from_prepared_map(package.clone(), pages.clone(), vec![], vec![], vec![])
                 .unwrap();
         assert!(
-            super::seats::place_explicit(&mut world, 2, &starts, &AtomicUsize::new(0), &|| false)
-                .is_err()
+            super::seats::place_explicit(
+                &mut world,
+                2,
+                &starts,
+                &AtomicUsize::new(0),
+                &|| false,
+                &mut super::seats::default_rules
+            )
+            .is_err()
         );
     }
 }

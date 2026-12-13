@@ -18,18 +18,21 @@ async fn a_saved_match_resumes_with_the_same_seats_units_and_buildings() {
     let directory = std::env::temp_dir().join(format!("aoe-saves-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&directory);
     let rules = MatchRules {
-        civilisations: [16, 21, 9]
-            .into_iter()
-            .map(|id| {
-                let mut rules = CivilisationRules::new(id);
-                rules.set_name(format!("Civilisation {id}"));
-                let mut scout = *aoe_simulation::unit_combat(UnitKind::Scout);
-                scout.hp = 50 + id;
-                rules.set_unit(scout);
-                rules.set_tech_available(Tech::Loom, id != 21);
-                rules
-            })
-            .collect(),
+        civilisations: crate::civilisations::SeatCivilisations {
+            chosen: [16, 21, 9]
+                .into_iter()
+                .map(|id| {
+                    let mut rules = CivilisationRules::new(id);
+                    rules.set_name(format!("Civilisation {id}"));
+                    let mut scout = *aoe_simulation::unit_combat(UnitKind::Scout);
+                    scout.hp = 50 + id;
+                    rules.set_unit(scout);
+                    rules.set_tech_available(Tech::Loom, id != 21);
+                    Some(rules)
+                })
+                .collect(),
+            roster: Vec::new(),
+        },
         ..MatchRules::default()
     };
     let (mut service, _) = GameplayService::from_match_rules(
@@ -67,7 +70,11 @@ async fn a_saved_match_resumes_with_the_same_seats_units_and_buildings() {
     assert_eq!(resumed.slots[1].name.as_deref(), Some("Lyon"));
     {
         let world = resumed.world.read().await;
-        for (seat, expected) in resumed.slots.iter().zip(&rules.civilisations) {
+        for (seat, expected) in resumed
+            .slots
+            .iter()
+            .zip(rules.civilisations.chosen.iter().flatten())
+        {
             let restored = world.civilisation_rules(seat.player).unwrap();
             assert_eq!(restored, expected);
             assert_eq!(

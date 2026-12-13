@@ -1,0 +1,95 @@
+use super::*;
+use crate::civilisations::SeatCivilisations;
+use aoe_map::{MAP_GENERATOR_VERSION, MapRequest, Ratio};
+use aoe_simulation::civilisation::CivilisationRules;
+
+fn civilisation(id: u16, name: &str) -> CivilisationRules {
+    let mut rules = CivilisationRules::new(id);
+    rules.set_name(name.to_owned());
+    rules
+}
+
+fn city(id: u32, name: &str, latitude: f64, longitude: f64, population: u64) -> String {
+    format!(
+        "{id}\t{name}\t{name}\t\t{latitude}\t{longitude}\tP\tPPL\tFR\t\t\t\t\t\t{population}\t\t0\tEurope/Paris\t2026-01-01\n"
+    )
+}
+
+/// A new match near Paris: seats keep an explicit civilisation, the others
+/// take the nearest homeland's, and every seat is named after a real city.
+#[test]
+fn a_new_match_gives_seats_their_homeland_civilisation_and_a_real_city() {
+    let geodata = tempfile::tempdir().unwrap();
+    let gazetteer = [
+        city(1, "Paris", 48.8566, 2.3522, 2_100_000),
+        city(2, "Boulogne-Billancourt", 48.835, 2.24, 120_000),
+        city(3, "Saint-Denis", 48.936, 2.357, 110_000),
+        city(4, "Tokyo", 35.68, 139.69, 9_000_000),
+    ]
+    .concat();
+    std::fs::write(geodata.path().join("cities15000.txt"), gazetteer).unwrap();
+    // The default request is centred on Paris.
+    let request = MapRequest {
+        requested_side_meters: 1_000,
+        compression: Ratio::new(1, 1).unwrap(),
+        ..MapRequest::default()
+    };
+    let package = MapPackage::new(MAP_GENERATOR_VERSION, request, Vec::new()).unwrap();
+    let roster = vec![
+        civilisation(1, "Britons"),
+        civilisation(2, "Franks"),
+        civilisation(5, "Japanese"),
+    ];
+    let rules = MatchRules {
+        civilisations: SeatCivilisations {
+            chosen: vec![Some(roster[2].clone()), None, None],
+            roster,
+        },
+        ..MatchRules::default()
+    };
+    let paths = MatchPaths {
+        packages: None,
+        geodata: geodata.path().to_owned(),
+    };
+    let (service, _) = GameplayService::from_match_rules_stored(
+        package,
+        None,
+        &[true, false, false],
+        &rules,
+        &AtomicUsize::new(0),
+        &|| false,
+        &paths,
+    )
+    .unwrap();
+    let world = service.world.try_read().unwrap();
+    let civ = |seat: u16| world.civilisation_rules(PlayerId(seat)).unwrap().name();
+    assert_eq!(civ(0), Some("Japanese"));
+    assert_eq!(civ(1), Some("Franks"));
+    assert_eq!(civ(2), Some("Franks"));
+    let names: Vec<_> = service
+        .slots
+        .iter()
+        .map(|slot| slot.name.as_deref().unwrap())
+        .collect();
+    // AI seats choose first: the most populous city within 250 km.
+    assert!(names[1..].contains(&"Paris"), "{names:?}");
+    for name in names {
+        assert!(
+            ["Paris", "Boulogne-Billancourt", "Saint-Denis"].contains(&name),
+            "{name}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_missing_gazetteer_without_a_worker_is_reported() {
+    let geodata = tempfile::tempdir().unwrap();
+    let error = seats::cities::ensure_gazetteer(None, geodata.path().to_owned())
+        .await
+        .unwrap_err();
+    assert!(error.contains("make geodata-cities"), "{error}");
+    std::fs::write(geodata.path().join("cities15000.txt"), "1\tParis\n").unwrap();
+    seats::cities::ensure_gazetteer(None, geodata.path().to_owned())
+        .await
+        .unwrap();
+}

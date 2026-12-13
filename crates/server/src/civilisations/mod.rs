@@ -2,6 +2,7 @@
 mod bindings;
 mod catalog;
 mod compile;
+mod homelands;
 mod imported;
 mod pack;
 mod passive;
@@ -10,6 +11,9 @@ mod routes;
 mod tests;
 
 pub(crate) use catalog::Catalog;
+pub(crate) use homelands::SeatCivilisations;
+#[cfg(test)]
+pub(crate) use homelands::homeland;
 pub(crate) use routes::routes;
 
 pub use pack::{

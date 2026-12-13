@@ -278,3 +278,17 @@ fn the_planning_guide_lists_every_area_source_and_priority_value() {
         }
     }
 }
+
+#[test]
+fn ship_issue_must_name_an_open_issue() {
+    let open = Facts {
+        open: true,
+        ..Facts::default()
+    };
+    assert!(ship_issue::named(7, Ok(open)).is_ok());
+    let closed = ship_issue::named(7, Ok(Facts::default())).unwrap_err();
+    assert!(closed.contains("closed issue"), "{closed}");
+    let missing =
+        ship_issue::named(999_999, Err("issue #999999 was not found".into())).unwrap_err();
+    assert!(missing.contains("not a readable issue"), "{missing}");
+}

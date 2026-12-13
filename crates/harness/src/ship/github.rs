@@ -409,20 +409,19 @@ pub(super) fn attach_video(root: &Path, url: &str, options: &Options) -> Result<
     let repository = git::origin_repository(root)?;
     let body = body.display().to_string();
     let video = video.display().to_string();
-    gh(
+    // `gh pr edit` is the only upload path and reads the PR's Project items: when it fails, the
+    // ship goes on without the video rather than leaving the PR a draft. The body was already
+    // written over REST, so the upload only appends the asset.
+    if let Err(error) = gh(
         root,
-        &[
-            "pr",
-            "edit",
-            url,
-            "--repo",
-            &repository,
-            "--body-file",
-            &body,
-            "--attach",
-            &video,
-        ],
-    )?;
+        &["pr", "edit", url, "--repo", &repository, "--attach", &video],
+    ) {
+        eprintln!(
+            "ship: the video upload failed ({error}); the pull request goes on without it: \
+             attach {video} by hand"
+        );
+        return Ok(());
+    }
     let remote_body = gh(
         root,
         &[

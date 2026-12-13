@@ -313,3 +313,33 @@ fn each_stop_names_the_tree_it_judged_and_is_logged_in_order() {
     assert!(lines[0].contains("0123456789ab") && lines[0].ends_with("FAIL -> block"));
     assert!(lines[1].contains("fedcba987654") && lines[1].ends_with("PASS -> allow"));
 }
+
+#[test]
+fn a_red_run_is_run_again_never_replayed() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let red = shared_run(
+        root,
+        Scope::Static,
+        Duration::from_secs(30),
+        || Ok("tree".into()),
+        |fingerprint| Run {
+            scope: Scope::Static,
+            ..run_named(Verdict::Fail, &fingerprint)
+        },
+    );
+    assert_eq!(red.verdict, Verdict::Fail);
+    // #1806: the same fingerprint after a fix outside the tree (a formatter, a cache) runs the
+    // gates again instead of replaying the old failure.
+    let rerun = shared_run(
+        root,
+        Scope::Static,
+        Duration::from_secs(30),
+        || Ok("tree".into()),
+        |fingerprint| Run {
+            scope: Scope::Static,
+            ..run_named(Verdict::Pass, &fingerprint)
+        },
+    );
+    assert_eq!(rerun.verdict, Verdict::Pass);
+}

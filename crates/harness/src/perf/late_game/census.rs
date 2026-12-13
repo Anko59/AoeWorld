@@ -63,7 +63,8 @@ impl Census {
             returning: world
                 .units()
                 .filter(|u| u.task == UnitTask::Returning)
-                .count(),
+                .count()
+                + world.trips_on_return_leg(),
             moving: world.units().filter(|u| u.moving).count(),
             marching_army: world
                 .units()

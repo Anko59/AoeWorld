@@ -25,7 +25,7 @@ export function initSeats(roster) {
     const { button, image, name, label } = buttons[seat];
     const civ = selected(seat);
     showEmblem(image, civ);
-    name.textContent = civ?.name ?? 'Random';
+    name.textContent = civ?.name ?? 'Homeland';
     button.setAttribute('aria-label', label + ' civilisation: ' + name.textContent);
   }
   function bind(button, seat, label) {

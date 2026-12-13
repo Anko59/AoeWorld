@@ -71,6 +71,9 @@ pub(crate) fn notes(
     let Some(contributor) = options.contributor.as_deref().filter(|_| !options.no_pr) else {
         return Ok(Vec::new());
     };
+    if let Some(number) = contributor.issue {
+        named(number, crate::lanes::issue::of_issue(root, number))?;
+    }
     let (_, merge_base) =
         crate::ship::git::base(root, &options.base, false).map_err(|e| e.to_string())?;
     let product = crate::lanes::product_path(root, &merge_base, "HEAD")
@@ -81,4 +84,17 @@ pub(crate) fn notes(
         contributor.issue,
         contributor.no_issue.as_deref(),
     )
+}
+
+/// `SHIP_ISSUE=N` must name an open issue: a typo or a closed issue is refused before any gate.
+pub(crate) fn named(number: u64, read: Result<Facts, String>) -> Result<(), String> {
+    match read {
+        Ok(facts) if facts.open => Ok(()),
+        Ok(_) => Err(format!(
+            "ship: SHIP_ISSUE={number} names a closed issue; name the open issue this change delivers"
+        )),
+        Err(error) => Err(format!(
+            "ship: SHIP_ISSUE={number} is not a readable issue ({error}); check the number"
+        )),
+    }
 }

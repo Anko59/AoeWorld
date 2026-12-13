@@ -36,7 +36,7 @@ fn invented(id: u16, name: &str, can_research: bool) -> Civilisation {
 }
 
 #[test]
-fn selects_named_and_seeded_random_seats_in_canonical_order() {
+fn named_seats_keep_their_choice_and_the_others_take_a_homeland() {
     let catalog = Catalog::from_pack(
         CivilisationPack {
             dat_blake3: "b".repeat(64),
@@ -50,13 +50,19 @@ fn selects_named_and_seeded_random_seats_in_canonical_order() {
     .unwrap();
     let choices = [Some(8), Some(3), None, None];
     catalog.validate(Some(&choices), 4).unwrap();
-    let selected = catalog.select(Some(&choices), 4, 1700);
-    assert_eq!(selected, catalog.select(Some(&choices), 4, 1700));
+    let seats = catalog.seats(Some(&choices), 4);
+    assert_eq!(seats, catalog.seats(Some(&choices), 4));
+    let east = || [1.0, 0.0, 0.0];
+    let selected: Vec<_> = (0..4)
+        .map(|seat| seats.for_seat(seat, east).unwrap().clone())
+        .collect();
     assert_eq!(selected[0].id(), 8);
     assert_eq!(selected[1].id(), 3);
     assert!(!selected[0].tech_available(Tech::Loom));
     assert!(selected[1].tech_available(Tech::Loom));
-    assert_eq!(selected.len(), 4);
+    // Invented civilisations have no homeland: seats are dealt the roster.
+    assert_eq!(selected[2].id(), 3);
+    assert_eq!(selected[3].id(), 8);
     assert!(catalog.validate(Some(&[Some(9)]), 1).is_err());
     assert!(catalog.validate(Some(&choices), 3).is_err());
 }
@@ -159,6 +165,7 @@ fn town_center_uses_construction_cost_and_operating_stats() {
 }
 
 mod durability;
+mod homelands;
 mod imported;
 mod prices;
 mod production;
