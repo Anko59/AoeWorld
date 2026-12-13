@@ -74,11 +74,11 @@ impl Ground {
         i16::from_le_bytes(self.height)
     }
 
-    fn water(self) -> bool {
+    pub(crate) fn water(self) -> bool {
         self.flags & Self::WATER != 0
     }
 
-    fn dry(self) -> bool {
+    pub(crate) fn dry(self) -> bool {
         self.flags & Self::DRY != 0
     }
 }
@@ -207,6 +207,8 @@ impl ResourceCatalog {
     }
 
     pub(crate) fn ground_chunk(&self, chunk: (i32, i32)) -> Option<&[Ground; 1024]> {
+        #[cfg(test)]
+        CHUNK_LOOKUPS.with(|n| n.set(n.get() + 1));
         self.ground.get(&chunk).map(Arc::as_ref)
     }
 
@@ -220,10 +222,17 @@ impl ResourceCatalog {
         self.ground_at(tile).map(Ground::passable)
     }
 
+    #[cfg(test)]
     pub(crate) fn dock_terrain(&self, tile: TileCoord) -> Option<(bool, bool)> {
         let ground = self.ground_at(tile)?;
         Some((ground.dry(), ground.water()))
     }
+}
+
+// Chunk-map lookups this thread made, for tests that pin a search's cost.
+#[cfg(test)]
+thread_local! {
+    pub(crate) static CHUNK_LOOKUPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]

@@ -7,6 +7,8 @@ use aoe_protocol::{
 
 #[path = "build_site.rs"]
 mod build_site;
+#[path = "build_site_scale.rs"]
+mod build_site_scale;
 #[path = "dock.rs"]
 mod dock;
 #[path = "land.rs"]
