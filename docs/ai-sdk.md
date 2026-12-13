@@ -281,6 +281,8 @@ reserve and waiting for the server's count before adding another entry.
 blocked diagonals remain barriers. `world.land_frontier(x, y, tx, ty)` finds the nearest
 reachable tile toward the goal. `world.land_known(x, y)` checks for exact endpoint data.
 Rust callers can use `World::land_reachable` to check a connection without building a path.
+The Rust AI searches a march's route once and takes each later hop from the rest of it.
+`World::resources_in(kind, area)` (Rust) is `resources` on one area, read from its chunks only.
 `client.focus_view((x, y))` centers a bounded subscription on a tile, and `client.focus_view()`
 restores the connection's original view policy. The example AI briefly surveys large idle
 settlements to learn exact terrain for jobs while the army is away.

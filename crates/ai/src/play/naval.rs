@@ -50,7 +50,8 @@ impl NavalManager {
             return Ok(());
         }
         let reach = f64::from(ctx.config.max_gather_distance);
-        let nodes = ctx.resources(ResourceKind::Food).to_vec();
+        // Fish in reach of home: the map around home, not every explored node.
+        let nodes = ctx.resources_near(ResourceKind::Food, home, ctx.config.max_gather_distance);
         let fish: Vec<Node> = nodes
             .into_iter()
             .filter(|n| n.remaining > 0 && water_food(ctx, n) && dist(n.tile(), home) <= reach)

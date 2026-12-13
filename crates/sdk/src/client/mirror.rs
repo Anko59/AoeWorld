@@ -222,10 +222,12 @@ pub(crate) fn desired_region(world: &World, policy: ViewPolicy) -> Option<TileRe
                 // ground: even buildings beside our soldiers appear fogged.
                 // Use the army's mean rather than its bounding box so fresh
                 // reinforcements at home do not pull the view off the front.
+                // Read in place: no list of every own unit is made for it.
                 let (x, y, count) = world
-                    .my_units(None)
-                    .into_iter()
-                    .filter(|u| u.is_military() && u.alive())
+                    .units
+                    .values()
+                    .map(|state| world.wrap_unit(*state))
+                    .filter(|u| u.mine && u.is_military() && u.alive())
                     .fold((0_i64, 0_i64, 0_i64), |(x, y, n), u| {
                         let tile = u.tile();
                         (x + i64::from(tile.x), y + i64::from(tile.y), n + 1)

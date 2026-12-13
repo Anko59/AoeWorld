@@ -12,7 +12,7 @@ use aoe_protocol::{
     GameplayServerMessage as M, GameplayUnitState, MoveQueue, ProjectileState, RelicView,
     ResourceAmount, ResourceState,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::Mirror;
 
@@ -156,37 +156,72 @@ impl Mirror {
     }
 }
 
-/// The `Tick` frame that takes the model from what it holds to `observation`.
-fn tick_message(world: &World, revision: u64, tick: Tick, observation: &Observation) -> M {
-    let changed_units = observation
-        .units
+/// How the complete list `seen` differs from the entries `held`: the entries
+/// that are new or changed, in the order `seen` gives them, and the ids held
+/// that it no longer names, ascending.
+///
+/// Both run by id, so one walk along each answers it. The first version asked
+/// the ordered map about every entry and built a set of the list's ids to ask
+/// about every key: three searches per unit, at every observation of a realm
+/// with thousands of them. A list out of order is still answered that way.
+pub(super) fn difference<T: PartialEq + Clone>(
+    held: &BTreeMap<EntityId, T>,
+    seen: &[T],
+    id: impl Fn(&T) -> EntityId,
+) -> (Vec<T>, Vec<EntityId>) {
+    if !seen.windows(2).all(|pair| id(&pair[0]) < id(&pair[1])) {
+        return difference_by_lookup(held, seen, id);
+    }
+    let (mut changed, mut removed) = (Vec::new(), Vec::new());
+    let mut held = held.iter().peekable();
+    for entry in seen {
+        let key = id(entry);
+        while let Some((&older, _)) = held.next_if(|(older, _)| **older < key) {
+            removed.push(older);
+        }
+        match held.next_if(|(same, _)| **same == key) {
+            Some((_, value)) if value == entry => {}
+            _ => changed.push(entry.clone()),
+        }
+    }
+    removed.extend(held.map(|(&id, _)| id));
+    (changed, removed)
+}
+
+/// `difference` for a list in any order, one search per entry and per key.
+pub(super) fn difference_by_lookup<T: PartialEq + Clone>(
+    held: &BTreeMap<EntityId, T>,
+    seen: &[T],
+    id: impl Fn(&T) -> EntityId,
+) -> (Vec<T>, Vec<EntityId>) {
+    let changed = seen
         .iter()
-        .filter(|unit| world.units.get(&unit.id) != Some(unit))
-        .copied()
+        .filter(|entry| held.get(&id(entry)) != Some(entry))
+        .cloned()
         .collect();
-    let kept: BTreeSet<EntityId> = observation.units.iter().map(|unit| unit.id).collect();
-    let removals = world
-        .units
+    let kept: BTreeSet<EntityId> = seen.iter().map(&id).collect();
+    let removed = held
         .keys()
         .filter(|id| !kept.contains(id))
         .copied()
         .collect();
-    let changed_buildings = observation
-        .buildings
-        .iter()
-        .filter(|building| world.buildings.get(&building.id) != Some(building))
-        .cloned()
-        .collect();
-    let known: BTreeSet<EntityId> = observation.buildings.iter().map(|b| b.id).collect();
-    let building_removals = if observation.buildings_full {
-        world
-            .buildings
-            .keys()
-            .filter(|id| !known.contains(id))
-            .copied()
-            .collect()
+    (changed, removed)
+}
+
+/// The `Tick` frame that takes the model from what it holds to `observation`.
+fn tick_message(world: &World, revision: u64, tick: Tick, observation: &Observation) -> M {
+    let (changed_units, removals) = difference(&world.units, &observation.units, |unit| unit.id);
+    let (changed_buildings, building_removals) = if observation.buildings_full {
+        difference(&world.buildings, &observation.buildings, |b| b.id)
     } else {
-        observation.building_removals.clone()
+        // A few changed buildings: ask about each, and leave the rest alone.
+        let changed = observation
+            .buildings
+            .iter()
+            .filter(|building| world.buildings.get(&building.id) != Some(building))
+            .cloned()
+            .collect();
+        (changed, observation.building_removals.clone())
     };
     let changed_players = observation
         .players
@@ -204,3 +239,7 @@ fn tick_message(world: &World, revision: u64, tick: Tick, observation: &Observat
         building_removals,
     }
 }
+
+#[cfg(test)]
+#[path = "observation_tests.rs"]
+mod tests;

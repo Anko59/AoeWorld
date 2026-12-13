@@ -11,6 +11,8 @@ pub(super) fn refresh_memory(board: &mut Blackboard, world: &dyn View, tick: u64
     if board.land_revision != revision {
         board.land_revision = revision;
         board.land_failures.clear();
+        // A remembered route was proven on the land as it was known then.
+        board.march_routes.clear();
     } else {
         board.land_failures.retain(|_, until| *until > tick);
     }
@@ -95,9 +97,65 @@ impl Context<'_> {
         !self.land_routes.contains_key(&key) && !self.board.land_failures.contains_key(&key)
     }
 
+    /// A proven land route from `origin` to `target` for a march that goes
+    /// there hop by hop.
+    ///
+    /// The first hop searches the whole way and the route is remembered. The
+    /// group then stands on that route, or a few tiles off it, and asks for
+    /// the way to the same target again: the rest of the remembered route is
+    /// still proven, so only the short link onto it is searched. Every hop
+    /// used to search from its new origin to the far target, and those long
+    /// searches were a fifth of a late seat's decisions.
+    pub fn march_route(&mut self, origin: Tile, target: Tile) -> Option<Vec<Tile>> {
+        if let Some(route) = self.land_routes.get(&(origin, target)) {
+            return route.clone();
+        }
+        let join = self.config.march_route_join_tiles;
+        // The nearest tile of a remembered route to this target; of equally
+        // near ones the farthest along the route used last.
+        let mut nearest: Option<(i32, usize, usize)> = None;
+        for (index, (goal, path)) in self.board.march_routes.iter().enumerate() {
+            if *goal != target {
+                continue;
+            }
+            for (step, tile) in path.iter().enumerate() {
+                let apart = (tile.0 - origin.0).abs().max((tile.1 - origin.1).abs());
+                if apart <= join && nearest.is_none_or(|(best, _, _)| apart <= best) {
+                    nearest = Some((apart, index, step));
+                }
+            }
+        }
+        if let Some((apart, index, step)) = nearest {
+            let onto = self.board.march_routes[index].1[step];
+            let link = if apart == 0 {
+                Some(vec![origin])
+            } else {
+                self.land_route(origin, onto)
+            };
+            if let Some(mut route) = link {
+                let remembered = self.board.march_routes.remove(index);
+                route.extend_from_slice(&remembered.1[step + 1..]);
+                self.board.march_routes.push(remembered);
+                self.board.bump("march_routes_continued");
+                return Some(route);
+            }
+        }
+        let route = self.land_route(origin, target)?;
+        // A route of one hop is walked at once: nothing will ask for its rest.
+        let memory = self.config.march_route_memory;
+        if memory > 0 && route.len() > self.config.march_hop_tiles as usize {
+            let routes = &mut self.board.march_routes;
+            if routes.len() >= memory {
+                routes.remove(0);
+            }
+            routes.push((target, route.clone()));
+        }
+        Some(route)
+    }
+
     /// A short proven land hop, shared by marching and rallying soldiers.
     pub fn land_hop(&mut self, origin: Tile, target: Tile) -> Tile {
-        let Some(path) = self.land_route(origin, target) else {
+        let Some(path) = self.march_route(origin, target) else {
             return origin;
         };
         let (mut length, mut stop) = (0.0, origin);

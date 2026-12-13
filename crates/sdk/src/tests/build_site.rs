@@ -151,3 +151,172 @@ fn refused_sites_are_skipped_and_far_ones_ignored() {
         Some(near)
     );
 }
+
+/// A grove, a clearing with houses and one cut tree on the two flat chunks:
+/// the world, and every rectangle that blocks a site in it.
+fn town_in_a_grove() -> (World, Vec<TileRect>) {
+    let id = |t: TileCoord| ((t.y as u64) << 19) | ((t.x as u64) << 1);
+    let trees: Vec<_> = (64..96)
+        .flat_map(|y| (64..128).map(move |x| TileCoord::new(x, y)))
+        .filter(|t| (t.x * 7 + t.y * 13) % 11 == 0 && !(84..108).contains(&t.x))
+        .map(|t| (id(t), t))
+        .collect();
+    let mut world = flat_with_trees(&trees);
+    let cut = trees[trees.len() / 2];
+    world.apply(M::ResourceState(aoe_protocol::ResourceState {
+        subscription_revision: 1,
+        from_revision: Some(0),
+        revision: 1,
+        changes: vec![aoe_protocol::ResourceAmount {
+            id: cut.0,
+            remaining: 0,
+        }],
+        snapshot_page: None,
+    }));
+    let mut blocked: Vec<TileRect> = trees
+        .iter()
+        .filter(|tree| **tree != cut)
+        .map(|(_, t)| TileRect::from_xywh(t.x, t.y, 1, 1))
+        .collect();
+    // One footprint straddles the chunk edge, one leaves the explored chunks.
+    for (id, (x, y, w, h)) in [
+        (41, (86, 70, 3, 3)),
+        (42, (94, 78, 4, 4)),
+        (43, (124, 90, 6, 9)),
+    ] {
+        let mut b = building(id, ME, ConstructionState::Complete);
+        b.footprint = TileRect::from_xywh(x, y, w, h);
+        blocked.push(b.footprint);
+        world.buildings.insert(EntityId(id), b);
+    }
+    (world, blocked)
+}
+
+#[test]
+fn the_summed_table_blocks_the_sites_a_scan_of_every_obstacle_blocked() {
+    let (world, blocked) = town_in_a_grove();
+    let overlaps = |a: TileRect, b: TileRect| {
+        a.min.x < b.max.x && a.max.x > b.min.x && a.min.y < b.max.y && a.max.y > b.min.y
+    };
+    // The search as it was: each candidate compared with every obstacle.
+    let scan = |kind: BuildingKind, near: TileCoord, radius: i32, gap: i32| {
+        for r in 0..=radius {
+            for dy in -r..=r {
+                for dx in -r..=r {
+                    let rect =
+                        TileRect::from_xywh(near.x + dx, near.y + dy, kind.side(), kind.depth());
+                    let grown = TileRect::new(
+                        TileCoord::new(rect.min.x - gap, rect.min.y - gap),
+                        TileCoord::new(rect.max.x + gap, rect.max.y + gap),
+                    );
+                    // The two chunks are flat and explored; nothing else is known.
+                    let known = rect.min.x >= 64 && rect.min.y >= 64 && rect.max.x <= 128;
+                    if dx.abs().max(dy.abs()) == r
+                        && known
+                        && rect.max.y <= 96
+                        && !blocked.iter().any(|other| overlaps(*other, grown))
+                    {
+                        return Some(rect.min);
+                    }
+                }
+            }
+        }
+        None
+    };
+    let (mut found, mut refused) = (0, 0);
+    for kind in [
+        BuildingKind::House,
+        BuildingKind::Barracks,
+        BuildingKind::TownCenter,
+    ] {
+        for near in [(70, 70), (88, 72), (96, 80), (126, 92), (64, 64), (110, 95)] {
+            for (radius, gap) in [(0, 0), (1, 2), (5, 0), (9, 1), (40, 2), (40, 5)] {
+                let near = TileCoord::new(near.0, near.1);
+                let site = world.find_build_site(kind, near, radius, gap, &[]);
+                assert_eq!(
+                    site,
+                    scan(kind, near, radius, gap),
+                    "{kind:?} near {near:?} r{radius} gap{gap}"
+                );
+                found += usize::from(site.is_some());
+                refused += usize::from(site.is_none());
+            }
+        }
+    }
+    assert!(
+        found > 20 && refused > 20,
+        "{found} found, {refused} refused"
+    );
+}
+
+#[test]
+fn resources_around_a_place_are_those_of_the_whole_list_that_stand_there() {
+    let (mut world, _) = town_in_a_grove();
+    // A live window that has not seen half of what it covers.
+    world.apply(M::FogState(FogState {
+        revision: 1,
+        tick: Tick(2),
+        region: TileRect::from_xywh(70, 66, 20, 20),
+        disabled: false,
+        tiles: (0..400).map(|i| if i % 20 < 9 { 0 } else { 2 }).collect(),
+        overview: Vec::new(),
+    }));
+    let all = world.resources(None);
+    let mut some = 0;
+    for (x, y, w, h) in [
+        (0, 0, 400, 400),
+        (64, 64, 64, 32),
+        (60, 60, 20, 20),
+        (95, 70, 2, 30),
+        (96, 64, 1, 1),
+        (100, 100, 30, 30),
+        (-50, -50, 120, 130),
+        (80, 80, 0, 0),
+    ] {
+        let area = TileRect::from_xywh(x, y, w, h);
+        for kind in [
+            None,
+            Some(crate::ResourceKind::Wood),
+            Some(crate::ResourceKind::Gold),
+        ] {
+            let expected: Vec<_> = all
+                .iter()
+                .filter(|n| area.contains(n.tile) && kind.is_none_or(|k| n.kind == k))
+                .cloned()
+                .collect();
+            assert_eq!(
+                world.resources_in(kind, area),
+                expected,
+                "{area:?} {kind:?}"
+            );
+            some += expected.len();
+        }
+    }
+    assert!(some > 200 && all.len() > 50, "{some} of {}", all.len());
+}
+
+#[test]
+fn a_tile_is_visible_now_exactly_when_its_visibility_says_visible() {
+    let (mut world, _) = town_in_a_grove();
+    let window = |world: &mut World| {
+        world.apply(M::FogState(FogState {
+            revision: 1,
+            tick: Tick(2),
+            region: TileRect::from_xywh(70, 66, 20, 20),
+            disabled: false,
+            tiles: (0..400).map(|i| (i % 3) as u8).collect(),
+            overview: Vec::new(),
+        }));
+    };
+    window(&mut world);
+    let mut visible = 0;
+    for y in 50..110 {
+        for x in 50..140 {
+            let tile = TileCoord::new(x, y);
+            let expected = world.visibility(tile) == Visibility::Visible;
+            assert_eq!(world.fog.visible_now(tile), expected, "{tile:?}");
+            visible += usize::from(expected);
+        }
+    }
+    assert!((100..400).contains(&visible), "{visible} visible tiles");
+}

@@ -2,8 +2,10 @@
 //! (`ai/aoe_ai/context.py`).
 mod civilisation;
 mod enemies;
+mod ids;
 mod land;
 mod manager;
+mod resources;
 
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,6 +17,7 @@ use crate::config::Config;
 use crate::geometry::{clamp_tile, dist};
 use crate::seat::Seat;
 use crate::view::{Building, Economy, Node, Tile, Unit, View};
+pub use ids::Ids;
 
 /// Tile distances one memo keeps before starting over.
 const DROPOFF_MEMO: usize = 65_536;
@@ -188,22 +191,20 @@ impl<'a> Context<'a> {
                 distances: BTreeMap::new(),
             };
         }
-        let managers: BTreeSet<u32> = units
-            .iter()
-            .map(|u| u.id)
-            .chain(
+        let managers = Ids::new(
+            units.iter().map(|u| u.id).chain(
                 buildings
                     .iter()
                     .flat_map(|b| b.garrison.iter().map(|g| g.0)),
-            )
-            .collect();
-        board.generals.retain(|i| managers.contains(i));
-        let building_ids: BTreeSet<u32> = buildings.iter().map(|b| b.id).collect();
+            ),
+        );
+        board.generals.retain(|i| managers.contains(*i));
+        let building_ids = Ids::new(buildings.iter().map(|b| b.id));
         board
             .seated
-            .retain(|i, target| managers.contains(i) && building_ids.contains(target));
-        board.manager_settings.retain(|i, _| managers.contains(i));
-        board.general_training.retain(|i, _| managers.contains(i));
+            .retain(|i, target| managers.contains(*i) && building_ids.contains(*target));
+        managers.prune(&mut board.manager_settings);
+        managers.prune(&mut board.general_training);
         // Until a Town Center is complete, Vassal workers are free to rebuild one.
         let recovering = centers.is_empty();
         let reserved_workers = if recovering {
@@ -211,9 +212,9 @@ impl<'a> Context<'a> {
         } else {
             board.vassal_workers.values().flatten().copied().collect()
         };
-        let army_ids: BTreeSet<u32> = army.iter().filter(|u| u.alive).map(|u| u.id).collect();
-        board.marched.retain(|i, _| army_ids.contains(i));
-        board.march_sent.retain(|i, _| army_ids.contains(i));
+        let army_ids = Ids::new(army.iter().filter(|u| u.alive).map(|u| u.id));
+        army_ids.prune(&mut board.marched);
+        army_ids.prune(&mut board.march_sent);
         land::refresh_memory(board, world, tick);
         Self {
             world,
@@ -300,24 +301,6 @@ impl<'a> Context<'a> {
             .iter()
             .filter(|b| b.kind == kind && (b.complete || !complete))
             .count()
-    }
-
-    pub fn resources(&mut self, kind: ResourceKind) -> &[Node] {
-        let i = slot(kind);
-        if self.resources[i].is_none() {
-            let bad = &mut self.board.bad_resources;
-            if bad.len() > 8192 {
-                bad.clear(); // bounded: refused nodes are learned again if still bad
-            }
-            let nodes = self
-                .world
-                .resources(kind)
-                .into_iter()
-                .filter(|n| !bad.contains(&n.id))
-                .collect();
-            self.resources[i] = Some(nodes);
-        }
-        self.resources[i].as_deref().unwrap_or_default()
     }
 
     /// Tiles from a node to the nearest finished building that takes it.
