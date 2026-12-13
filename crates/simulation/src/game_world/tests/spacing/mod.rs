@@ -4,6 +4,7 @@ use super::*;
 mod avoidance;
 mod performance;
 mod settling;
+mod stacking;
 
 fn at(x: i32, y: i32) -> WorldPosition {
     WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap()
@@ -139,7 +140,8 @@ fn twenty_thousand_stacked_units_have_a_fixed_neighbour_inspection_bound() {
     w.issue_move(moving, at(40, 30)).unwrap();
     run(&mut w, 100);
     let position = w.unit(moving).unwrap().position;
-    assert!(position.x > 32 * FIXED_SUBUNITS_PER_TILE);
+    // The stack now opens up around it, so the mover may still be in the jam.
+    assert_ne!(position, at(30, 30));
     assert!(w.spacing_neighbours(position, 0).any(|id| id == moving));
 }
 

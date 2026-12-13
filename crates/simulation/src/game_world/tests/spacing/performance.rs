@@ -2,16 +2,29 @@
 use super::*;
 
 #[test]
-fn dense_idle_separation_has_a_fixed_tick_budget() {
+fn dense_idle_separation_costs_work_in_proportion_to_overlaps_and_then_none() {
     let mut w = world();
     w.set_fog_disabled(true);
     for _ in 0..2_000 {
         w.spawn_villager(PlayerId(0), at(30, 30)).unwrap();
     }
-    for _ in 0..16 {
+    // No per-tick cap: a quarter of the stack is looked at on the first tick.
+    w.advance();
+    let first = w.idle_spacing.inspected_units;
+    assert!(first >= 250, "{first} visits");
+    // A settled crowd is asleep: after the pack has spread, no unit is visited
+    // unless a neighbour moves.
+    let mut total = 0;
+    for _ in 0..4_000 {
         w.advance();
-        assert!(w.idle_spacing.inspected_units <= 32);
+        total += w.idle_spacing.inspected_units;
     }
+    let mut late = 0;
+    for _ in 0..8 {
+        w.advance();
+        late += w.idle_spacing.inspected_units;
+    }
+    assert!(total > 0 && late <= 8 * 32, "{late} visits when settled");
 }
 
 #[test]
