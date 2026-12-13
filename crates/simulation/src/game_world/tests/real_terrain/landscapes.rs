@@ -103,7 +103,7 @@ fn run(case: &str, count: usize, limit: u32) {
             // Current-output pins also retain work for the complete report.
             let expected = match case {
                 // Nearest-first slot selection stops probing after a match.
-                "forest" => (3282, 1027, 2047520),
+                "forest" => (3324, 1027, 2664021),
                 "town" => (3740, 1193, 2336756),
                 "crossing" => (3278, 1933, 2842097),
                 "bridge" => (479, 354, 12365),

@@ -345,12 +345,12 @@ impl GameWorld {
                 && forward_to_slot >= 0
                 // Return to the slot when the way to it is clear, not only in
                 // the open: a tree in view is no reason to stay in file.
-                && self.static_clearance(unit.kind, unit.position.tile_floor()) >= 3
+                && self.static_clearance(unit.kind, unit.position.tile_floor()) >= 4
                 && self.static_clearance(unit.kind, ideal.tile_floor()) >= 3
                 && self.body_step_clear(
                     unit.kind,
                     unit.position,
-                    path::step(unit.position, ideal, 2 * 1024),
+                    path::step(unit.position, ideal, 6 * 1024),
                 )
             {
                 member.following_corridor = false;

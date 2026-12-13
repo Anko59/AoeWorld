@@ -6,6 +6,8 @@ use super::*;
 
 /// Impassable tiles in a row that make a wall rather than a clump.
 const WALL_TILES: i32 = 3;
+/// Route length between two samples of the room, under a wall's depth.
+const SPAN: i64 = 6 * 1024;
 
 impl GameWorld {
     /// Files the block marches in: all of its members across wherever the
@@ -30,19 +32,37 @@ impl GameWorld {
         if deck {
             return (i32::from(clearance.min(trailing)) * 1024 / group.narrow_gap).max(1) as usize;
         }
-        let far = i64::from(width) + 8 * 1024;
+        let far = 2 * i64::from(width) + 8 * 1024;
         let mut cursor = group.path_cursor;
         let (end, _) = group
             .path
             .point((group.progress + far).min(group.path.end()), &mut cursor);
-        if !near && self.static_clearance(UnitKind::Militia, end.tile_floor()) == 15 {
+        if !near
+            && group.packing_files >= count
+            && self.static_clearance(UnitKind::Militia, end.tile_floor()) == 15
+        {
             return count;
         }
         let mut cursor = group.path_cursor;
-        let room = [-far / 2, 0, far / 4, far / 2, far]
-            .into_iter()
-            .map(|delta| {
-                let progress = (group.progress + delta).clamp(0, group.path.end());
+        // A packed block is as long as its files: look back to its rearmost
+        // member, so the ranks reopen only once the whole block is past the
+        // wall (a position on the route, not a timer). Samples lie closer
+        // than a wall is deep, so none slips between two of them.
+        let back = if group.packing_files < count {
+            group
+                .members
+                .iter()
+                .filter(|m| !m.arrived && !m.detached)
+                .map(|m| group.progress - m.progress)
+                .max()
+                .unwrap_or(0)
+                .clamp(0, 64 * 1024)
+        } else {
+            0
+        };
+        let room = (-(back / SPAN)..=far / SPAN)
+            .map(|k| {
+                let progress = (group.progress + k * SPAN).clamp(0, group.path.end());
                 self.corridor_room(group, progress, &mut cursor)
             })
             .min()
@@ -51,12 +71,9 @@ impl GameWorld {
             return count;
         }
         // The corridor's own tile is the half-tile margin.
-        let files = (room - 1).max(1) * 1024 / group.narrow_gap;
-        if near {
-            files.max((i32::from(clearance) * 1024 / group.narrow_gap).max(1)) as usize
-        } else {
-            files as usize
-        }
+        // The room alone sets the files: a count that followed the clearance
+        // of the moment would rerank the block at every step of the approach.
+        ((room - 1).max(1) * 1024 / group.narrow_gap) as usize
     }
 
     /// Tiles a body can stand on across the corridor at `progress`, reaching
