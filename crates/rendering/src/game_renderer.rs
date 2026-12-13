@@ -18,6 +18,7 @@ use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, ImageData};
 pub(crate) mod fog;
 #[path = "game_renderer/ground/mod.rs"]
 mod ground;
+pub(crate) use ground::GroundPackets;
 pub use ground::apply_building_foundations;
 #[path = "game_renderer/perf.rs"]
 mod perf;
@@ -358,9 +359,15 @@ impl GameRenderer {
         fog_active: bool,
         light: &dyn Fn([f64; 2]) -> f32,
     ) -> Result<bool, String> {
-        let surfaces = surfaces.surfaces(art);
+        // The regular GPU terrain pass precedes every shadow and object.
+        // Grid lines and Canvas consume the faces, and diagnostic quads can
+        // interleave with them, so keep those in the shared layer builder.
+        let retained = !grid && !terrain.is_empty() && !matches!(self, Self::Canvas { .. });
+        let faces = surfaces
+            .surfaces(art)
+            .take(if retained { 0 } else { usize::MAX });
         let mut layers =
-            self.world_layers(surfaces, art, terrain, resources, units, camera, animation);
+            self.world_layers(faces, art, terrain, resources, units, camera, animation);
         let fog_span = perf::Stage::new(6);
         fog::shade_objects(&mut layers, art, resources, units, animation, light);
         drop(fog_span);
@@ -376,6 +383,10 @@ impl GameRenderer {
                 _ => unreachable!(),
             };
             instances.clear();
+            if retained {
+                let _terrain = perf::Stage::new(3);
+                surfaces.append_ground(&mut instances, art, units, camera, depth_origin, light);
+            }
             let fog_span = perf::Stage::new(6);
             world_layers::pack_world(&mut instances, &layers, camera, depth_origin, grid, light);
             drop(fog_span);
