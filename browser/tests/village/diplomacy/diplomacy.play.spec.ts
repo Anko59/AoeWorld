@@ -124,12 +124,32 @@ test("Lyon answers through the diplomacy log and surrenders after its Town Cente
   await expect(log).toContainText("You → Lyon: Send 100 food");
   await expect(log).toContainText("Lyon → You: Accepted · Send 100 food");
 
+  // The surrender toast lasts 8 s and may come while the panel is still open:
+  // record that it was shown instead of polling for it afterwards (#1810).
+  await page.evaluate(() => {
+    const notice = document.getElementById("diplomacy-notice");
+    if (!notice) throw new Error("#diplomacy-notice is missing");
+    new MutationObserver(() => {
+      if (
+        !notice.hidden &&
+        notice.textContent?.includes("Lyon surrendered to you.")
+      )
+        Reflect.set(window, "surrenderNoticed", true);
+    }).observe(notice, {
+      attributes: true,
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+  });
   await stance.selectOption({ label: "Enemy" });
   await expect(stance).toHaveValue("0");
   await page.getByRole("button", { name: "Close diplomacy" }).click();
-  await expect(
-    page.getByRole("status").filter({ hasText: "Lyon surrendered to you." }),
-  ).toBeVisible({ timeout: 30_000 });
+  await expect
+    .poll(() => page.evaluate(() => Reflect.get(window, "surrenderNoticed")), {
+      timeout: 30_000,
+    })
+    .toBe(true);
   await page.getByRole("button", { name: "Diplomacy", exact: true }).click();
   await expect(log).toContainText("Lyon surrendered to you.");
 });

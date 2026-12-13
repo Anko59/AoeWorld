@@ -27,6 +27,8 @@ pub(crate) use spots::ParkedSpots;
 pub(crate) struct RemoteTrip {
     pub(crate) due: u64,
     period: u64,
+    /// Ticks of the round-trip walk between work and the drop-off.
+    walk: u64,
     load: u16,
     dropoff: EntityId,
     researched: u128,
@@ -41,6 +43,19 @@ impl GameWorld {
     /// gatherers between their banked loads; both now keep the trip.
     pub fn set_unwatched_trips(&mut self, enabled: bool) {
         self.economy.no_trips = !enabled;
+    }
+
+    /// Unwatched gatherers whose banked trip is on its way home with a load
+    /// (the last half of the walk): the `Returning` villagers of the trips
+    /// that never take that task (the late-game benchmark census).
+    pub fn trips_on_return_leg(&self) -> usize {
+        let now = self.tick.0;
+        self.economy
+            .gatherers
+            .values()
+            .filter_map(|task| task.remote)
+            .filter(|trip| trip.due.saturating_sub(now) <= trip.walk / 2)
+            .count()
     }
 
     /// Runs the trips of an unwatched gatherer on its visit. False: it takes
@@ -295,6 +310,7 @@ impl GameWorld {
         let trip = RemoteTrip {
             due: self.tick.0 + delay + way_there + (work + walk).saturating_sub(walked),
             period: work + walk,
+            walk,
             load,
             dropoff: dropoff.id,
             researched: self.player_economy(unit.player).map_or(0, |p| p.researched),

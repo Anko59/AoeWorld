@@ -1,7 +1,7 @@
 //! Stop rule. When a session or agent stops, run the registry's static
 //! stop-cadence gates the change selects (`make check-fast` in spirit). A
-//! fingerprint of the change caches the result, so stopping again without a
-//! change is another red round, not another wait. Agents are held for five red
+//! fingerprint of the change caches a passing result; a red one runs again, so
+//! stopping again without a change is another red round. Agents are held for five red
 //! rounds, then directed to record evidence, split unfinished work, recover the
 //! last green commit and continue. The main session is told once per red change.
 use super::{
@@ -199,12 +199,16 @@ pub(crate) fn respond(
     }
 }
 
+/// A passing run of this exact change. A red run is never replayed: the gates run again, so a
+/// fixed tree is never held on an old failure (#1806); a red stop costs one run of the gates.
 fn cached(root: &Path, fingerprint: &str, scope: Scope) -> Option<Run> {
     with_state(root, |state| {
         state
             .runs
             .iter()
-            .find(|r| r.fingerprint == fingerprint && r.scope == scope)
+            .find(|r| {
+                r.fingerprint == fingerprint && r.scope == scope && r.verdict == Verdict::Pass
+            })
             .cloned()
     })
     .ok()

@@ -208,3 +208,21 @@ fn jobs_that_passed_do_not_end_the_watch_while_the_run_is_still_going() {
         "{error}"
     );
 }
+
+#[test]
+fn a_busy_lock_after_the_review_exits_75_for_a_rerun() {
+    // #1821: the final step found the lock busy; make ship must exit 75 with the busy line,
+    // not 1, so a retry loop reruns it and the reviewed PR leaves draft.
+    let busy: crate::ship::Result<()> = Err(Box::new(crate::jobs::lock::Busy(
+        "`make ship (draft push)` on other in /work/other".into(),
+    )));
+    let error = crate::ship::postpush::ci::outcome(
+        std::path::Path::new("/nonexistent"),
+        "abc",
+        Some(9),
+        busy,
+    )
+    .unwrap_err();
+    assert_eq!(crate::jobs::lock::exit_code(error.as_ref()), 75);
+    assert!(error.to_string().starts_with("busy:"), "{error}");
+}
