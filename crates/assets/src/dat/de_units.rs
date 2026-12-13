@@ -14,6 +14,8 @@ pub fn disabled(bytes: &[u8]) -> Result<BTreeSet<i16>, Error> {
 pub struct Unit {
     pub id: i16,
     pub name: String,
+    /// Genie unit class (15 tree, 11 miscellaneous, 9 prey, 38 bird, ...).
+    pub class: i16,
     pub icon: i16,
     pub standing: i16,
     pub dying: i16,
@@ -38,7 +40,8 @@ fn parse(bytes: &[u8], at: usize, id: i16) -> Result<Unit, Error> {
     if !matches!(kind, 10 | 20 | 25 | 30 | 40 | 50 | 60 | 70 | 80) || r.i16()? != id {
         return Err(r.fail("unit identity"));
     }
-    r.skip(10)?;
+    r.skip(8)?; // language name and creation strings
+    let class = r.i16()?;
     let standing = r.i16()?;
     r.skip(2)?;
     let dying = r.i16()?;
@@ -83,6 +86,7 @@ fn parse(bytes: &[u8], at: usize, id: i16) -> Result<Unit, Error> {
     let mut unit = Unit {
         id,
         name,
+        class,
         icon,
         standing,
         dying,
@@ -160,6 +164,28 @@ fn parse(bytes: &[u8], at: usize, id: i16) -> Result<Unit, Error> {
     }
     Ok(unit)
 }
+/// Every validated unit record, first occurrence (Gaia) per id, for local
+/// inventories. Records are found by the same validated layout as `find`.
+pub fn all(bytes: &[u8]) -> Result<BTreeMap<i16, Unit>, Error> {
+    if bytes.get(..8) != Some(b"VER 8.9\0") {
+        return Err(invalid("DE unit", 0, "unsupported version"));
+    }
+    let mut found = BTreeMap::new();
+    for (at, head) in bytes.windows(3).enumerate() {
+        if !matches!(head[0], 10 | 20 | 25 | 30 | 40 | 50 | 60 | 70 | 80) {
+            continue;
+        }
+        let id = i16::from_le_bytes([head[1], head[2]]);
+        if id >= 0
+            && !found.contains_key(&id)
+            && let Ok(unit) = parse(bytes, at, id)
+        {
+            found.insert(id, unit);
+        }
+    }
+    Ok(found)
+}
+
 /// First validated civilization record, plus every referenced corpse record.
 pub fn find(bytes: &[u8], ids: &[i16]) -> Result<BTreeMap<i16, Unit>, Error> {
     if bytes.get(..8) != Some(b"VER 8.9\0") || ids.len() > 256 {
