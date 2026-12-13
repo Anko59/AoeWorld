@@ -5,6 +5,7 @@ use crate::game_world::match_statistics::{BattleImpact, Credit, Death};
 mod blast;
 mod held;
 mod native;
+mod reflect;
 use aoe_core::{EntityId, PlayerId, Tick};
 use blast::BlastImpact;
 use native::{TargetClasses, Weapon};
@@ -250,14 +251,20 @@ impl GameWorld {
                 .unwrap_or_else(|| {
                     super::table::damage_components(attack, kind, melee, pierce, bonus)
                 });
+            let (victim_kind, victim_hp) = (victim.kind, victim.hp);
+            let quarters = |world: &Self, hp: u16| {
+                u32::from(hp) * 4 + u32::from(world.combat.hp_quarters[target.0 as usize])
+            };
+            let before = quarters(self, victim_hp);
             let hp = self.apply_combat_damage(
                 source,
                 target,
                 Some(victim.player),
-                self.units[victim_index].state.hp,
+                victim_hp,
                 raw,
                 &power,
             );
+            let dealt = before - quarters(self, hp);
             let victim = &mut self.units[victim_index].state;
             victim.hp = hp;
             if !allied {
@@ -300,6 +307,17 @@ impl GameWorld {
                 self.retaliate(victim_index, attacker_id, changed);
             }
             changed.push(self.units[victim_index].state.id);
+            if hp > 0 {
+                self.note_wounded(victim_player, target);
+            }
+            if hostile && kind == super::DamageKind::Melee && power.area_hundredths.is_none() {
+                self.reflect_damage(
+                    attacker_id,
+                    (target, victim_player, victim_kind),
+                    dealt,
+                    changed,
+                );
+            }
         } else if let Some(animal) = self.animal(target) {
             let before = animal.hp;
             let hp = self.apply_combat_damage(source, target, None, before, attack, &power);

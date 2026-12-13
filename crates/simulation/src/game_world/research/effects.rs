@@ -224,6 +224,7 @@ impl GameWorld {
             }
             self.apply_triggered_upgrades(player, tech, changed);
             self.refresh_stock_unit_effects(player, tech, changed);
+            self.note_wounded_of(player, tech);
             self.refresh_native_building_hp(player, tech, researched);
             return;
         }
@@ -348,6 +349,7 @@ impl GameWorld {
         self.upgrade_garrisoned_units(player, tech);
         self.apply_triggered_upgrades(player, tech, changed);
         self.refresh_stock_unit_effects(player, tech, changed);
+        self.note_wounded_of(player, tech);
         if matches!(
             tech,
             Tech::TownWatch

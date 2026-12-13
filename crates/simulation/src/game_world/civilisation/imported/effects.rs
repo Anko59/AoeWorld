@@ -18,6 +18,14 @@ pub enum NativeUnitStat {
     BlastDamage,
     /// Extra projectiles loosed with every attack (DAT attribute 102).
     Projectiles,
+    /// Hit points healed per minute (DAT attribute 109).
+    Regeneration,
+    /// Combat ability bit flags (DAT attribute 63), see `traits`.
+    CombatAbility,
+    /// Share of received melee damage dealt back to the attacker (118).
+    DamageReflection,
+    /// Share of incoming bonus damage that is ignored (24).
+    BonusResistance,
 }
 
 impl NativeUnitStat {
@@ -37,7 +45,7 @@ pub enum NativeStatChange {
 }
 
 impl NativeStatChange {
-    pub(super) fn apply(self, value: i64) -> i64 {
+    pub(crate) fn apply(self, value: i64) -> i64 {
         match self {
             Self::Set(amount) => i64::from(amount),
             Self::Add(amount) => value + i64::from(amount),

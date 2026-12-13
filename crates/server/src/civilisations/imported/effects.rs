@@ -2,7 +2,7 @@ use super::{Civilisation, NativeObject};
 use crate::civilisations::NativeEffectCommand;
 use aoe_simulation::{
     Tech,
-    civilisation::{NativeStatChange, NativeUnitEffect, NativeUnitStat},
+    civilisation::{NativeStatChange, NativeTraits, NativeUnitEffect, NativeUnitStat},
 };
 
 pub(super) fn unit_effects(
@@ -70,7 +70,10 @@ pub(in crate::civilisations) fn attribute_change(
         23 => NativeUnitStat::DisplayedRange,
         // Total missiles; attribute 107 only raises its cap, which this honours.
         102 if op == 4 => NativeUnitStat::Projectiles,
-        _ => return None,
+        // Only ability flags 1 and 2 have a runtime; adding another flag
+        // (Bessian Metalworking's armour damage, 4) is not applied.
+        63 if op == 4 && (value as i32) & 3 == 0 => return None,
+        _ => trait_stat(attribute)?,
     };
     let amount = if matches!(stat, NativeUnitStat::Attack(_) | NativeUnitStat::Armour(_)) {
         // The upper byte names the class. The low byte is the magnitude
@@ -108,4 +111,52 @@ fn stat_change(op: u8, amount: i32) -> Option<NativeStatChange> {
         5 if amount != 10_000 => NativeStatChange::Multiply(amount),
         _ => return None,
     })
+}
+
+/// DAT attributes of traits a unit has no field for: regeneration (109),
+/// combat ability flags (63), damage reflection (118) and bonus damage
+/// resistance (24).
+fn trait_stat(attribute: i16) -> Option<NativeUnitStat> {
+    Some(match attribute {
+        109 => NativeUnitStat::Regeneration,
+        63 => NativeUnitStat::CombatAbility,
+        118 => NativeUnitStat::DamageReflection,
+        24 => NativeUnitStat::BonusResistance,
+        _ => return None,
+    })
+}
+
+/// Match-start traits of DAT object `id`: the civilisation's own bonus
+/// commands folded over a zero base, in the hundredths research uses.
+pub(super) fn unit_traits(civ: &Civilisation, id: u16, unit: &NativeObject) -> NativeTraits {
+    let mut traits = NativeTraits::default();
+    for &(op, object, class, attribute, value) in &civ.passive {
+        if !matches!(op, 0 | 4 | 5)
+            || !value.is_finite()
+            || !super::super::passive::matches_object(id, unit.unit_class, object, class)
+        {
+            continue;
+        }
+        let Some(stat) = trait_stat(attribute) else {
+            continue;
+        };
+        let slot = match stat {
+            NativeUnitStat::Regeneration => &mut traits.regeneration,
+            NativeUnitStat::CombatAbility => &mut traits.ability,
+            NativeUnitStat::DamageReflection => &mut traits.reflection,
+            _ => &mut traits.bonus_resistance,
+        };
+        let hundredths = f64::from(value) * 100.0;
+        let next = match op {
+            0 => hundredths,
+            4 => f64::from(*slot) + hundredths,
+            _ => f64::from(*slot) * f64::from(value),
+        };
+        *slot = next.round().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32;
+    }
+    traits.regeneration = traits.regeneration.clamp(0, 1_000_000);
+    traits.ability = traits.ability.clamp(0, 25_500);
+    traits.reflection = traits.reflection.clamp(0, 10_000);
+    traits.bonus_resistance = traits.bonus_resistance.clamp(-10_000, 10_000);
+    traits
 }

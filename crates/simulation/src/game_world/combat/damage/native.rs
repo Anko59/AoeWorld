@@ -2,7 +2,9 @@ use super::{
     super::{DamageKind, classes::profiles},
     HitPower,
 };
-use crate::civilisation::{NativeUnitEffect, NativeUnitStat, native_stat_value};
+use crate::civilisation::{
+    IGNORE_ARMOUR, NativeUnitEffect, NativeUnitStat, RESIST_IGNORE_ARMOUR, native_stat_value,
+};
 use crate::{BuildingKind, GameWorld, UnitKind};
 use aoe_core::{EntityId, PlayerId};
 
@@ -58,7 +60,21 @@ impl GameWorld {
             }
             TargetClasses::Building(_, _, _, effects, researched) => (effects, researched, false),
         };
-        let armour = |id| -> i32 {
+        // Combat ability 1 (Wootz Steel) ignores melee and pierce armour
+        // unless the defender has ability 2.
+        let bypass = match weapon {
+            Weapon::Unit(kind, _) => {
+                self.unit_abilities(source, kind) & IGNORE_ARMOUR != 0
+                    && match victim {
+                        TargetClasses::Unit(player, kind) => {
+                            self.unit_abilities(player, kind) & RESIST_IGNORE_ARMOUR == 0
+                        }
+                        TargetClasses::Building(..) => true,
+                    }
+            }
+            Weapon::Building(..) => false,
+        };
+        let listed = |id| -> i32 {
             let modified = |base| {
                 effective_class(
                     defence_effects,
@@ -100,6 +116,19 @@ impl GameWorld {
             };
             amount + if id == BUILDING && masonry { 3 } else { 0 }
         };
+        let armour = |id| {
+            let amount = match victim {
+                TargetClasses::Unit(player, kind) => {
+                    self.team_stat(player, kind, NativeUnitStat::Armour(id), listed(id))
+                }
+                TargetClasses::Building(..) => listed(id),
+            };
+            if bypass && matches!(id, MELEE | PIERCE) {
+                amount.min(0)
+            } else {
+                amount
+            }
+        };
 
         let primary = match power.kind {
             DamageKind::Melee => MELEE,
@@ -108,6 +137,12 @@ impl GameWorld {
         let (effects, researched, imported_attacker) = match weapon {
             Weapon::Unit(kind, researched) => self.damage_effects(source, kind, researched),
             _ => (&[][..], 0, false),
+        };
+        let team_attack = |id, value| match weapon {
+            Weapon::Unit(kind, _) => {
+                self.team_stat(source, kind, NativeUnitStat::Attack(id), value)
+            }
+            Weapon::Building(..) => value,
         };
         let (base, bonuses) = if let Some(native) = native_attack {
             let mut base = 0_i32;
@@ -119,6 +154,7 @@ impl GameWorld {
                 } else {
                     effective_class(effects, NativeUnitStat::Attack(id), researched, amount)
                 };
+                let effective = team_attack(id, effective);
                 let damage = (effective - armour(id)).max(0);
                 if id == primary {
                     base = base.saturating_add(damage);
@@ -136,9 +172,25 @@ impl GameWorld {
                         prior.stat == effect.stat && researched & prior.tech.bit() != 0
                     })
                 {
-                    let amount = effective_class(effects, effect.stat, researched, 0);
+                    let amount =
+                        team_attack(id, effective_class(effects, effect.stat, researched, 0));
                     if amount > 0 {
                         bonuses = bonuses.saturating_add((amount - armour(id)).max(0));
+                    }
+                }
+            }
+            // A class only an ally's team bonus gives this unit.
+            if let Weapon::Unit(kind, _) = weapon {
+                for id in self.team_attack_classes(source, kind) {
+                    let researched_class = effects.iter().any(|effect| {
+                        effect.stat == NativeUnitStat::Attack(id)
+                            && researched & effect.tech.bit() != 0
+                    });
+                    if !native.attacks.iter().any(|&(class, _)| class == id) && !researched_class {
+                        let amount = team_attack(id, 0);
+                        if amount > 0 {
+                            bonuses = bonuses.saturating_add((amount - armour(id)).max(0));
+                        }
                     }
                 }
             }
@@ -155,6 +207,19 @@ impl GameWorld {
                     .map(|&(id, n)| (i32::from(n) - armour(id as i16)).max(0))
                     .sum(),
             )
+        };
+        // Bonus damage resistance (attribute 24, Sicilian units) scales
+        // every class but the primary one.
+        let resistance = match victim {
+            TargetClasses::Unit(player, kind) => self
+                .unit_trait_if_any(player, kind, NativeUnitStat::BonusResistance)
+                .min(100),
+            TargetClasses::Building(..) => 0,
+        };
+        let bonuses = if resistance == 0 {
+            bonuses
+        } else {
+            (i64::from(bonuses) * (100 - resistance) / 100).clamp(0, i64::from(i32::MAX)) as i32
         };
         let bonus = bonuses.min(i32::from(u16::MAX)) as u16;
         let extra = match weapon {

@@ -58,6 +58,7 @@ impl Civilisation {
             ));
         }
         team::compile_creation(self, slots, rules);
+        team::compile_stats(self, slots, rules);
         rewards::compile(self, slots, rules);
         let active: Vec<_> = self.tree.iter().filter(|node| node.available).collect();
         let techs = research::compile_slots(self, &active, slots)?;
@@ -69,6 +70,7 @@ impl Civilisation {
             if let Some(unit) = self.objects.get(&id) {
                 let effects = effects::unit_effects(self, id, unit, |id| techs.get(&id).copied());
                 rules.set_stock_unit_effects(kind, effects);
+                rules.set_unit_traits(kind, effects::unit_traits(self, id, unit));
             }
         }
         let mut gates = BTreeMap::new();
@@ -86,6 +88,7 @@ impl Civilisation {
             if node.kind == TreeKind::Unit
                 && let Some(&kind) = slots.units.get(&node.id)
             {
+                rules.set_unit_traits(kind, effects::unit_traits(self, node.id, row));
                 let alternate_site = alternate_castle_site(&active, node, &gates);
                 let required = node.trigger_tech.and_then(technology).or_else(|| {
                     (alternate_site.is_none() && !row.enabled)
