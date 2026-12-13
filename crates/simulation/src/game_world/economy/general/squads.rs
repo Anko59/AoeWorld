@@ -157,6 +157,20 @@ impl GameWorld {
                 squad.final_leg = true;
             }
         }
+        // An unreachable contact (walled in, across water) never consumes the
+        // march: the army, and the commander behind it, go on to the objective
+        // the army was sent to.
+        let ids: Vec<EntityId> = troops.iter().map(|u| u.id).collect();
+        let goal = match self.economy.generals.armies[&g].destination {
+            Some(destination)
+                if destination != to
+                    && !ids.is_empty()
+                    && !self.contact_reachable(player, &ids, goal, attack_move) =>
+            {
+                self.config.snap_ground_position(destination)
+            }
+            _ => goal,
+        };
         if !pending.is_empty() {
             work.orders += 1;
             let issued = self.issue_formation_move(
@@ -167,19 +181,6 @@ impl GameWorld {
                 false,
                 attack_move,
             );
-            // An unreachable contact never consumes the march: fall back to the
-            // objective the army was sent to.
-            let issued = match (issued, self.economy.generals.armies[&g].destination) {
-                (Err(_), Some(destination)) if destination != to => self.issue_formation_move(
-                    player,
-                    &pending,
-                    aoe_core::Formation::Line,
-                    self.config.snap_ground_position(destination),
-                    false,
-                    attack_move,
-                ),
-                (issued, _) => issued,
-            };
             if issued.is_ok() {
                 changed.extend(&pending);
             }
@@ -190,6 +191,33 @@ impl GameWorld {
                 .any(|u| u.moving || u.planning || u.attack_target.is_some());
             self.follow_army(general, &troops, goal, heading, marching, changed, work);
         }
+    }
+
+    /// Whether the formation can stage an approach to `at`: the question the
+    /// old per-squad legs asked before ordering a click.
+    fn contact_reachable(
+        &self,
+        player: PlayerId,
+        ids: &[EntityId],
+        at: WorldPosition,
+        attack_move: bool,
+    ) -> bool {
+        let form = aoe_core::Formation::Line;
+        let Ok((_, centre)) = self.formation_members(player, ids) else {
+            return false;
+        };
+        let Ok(origin) = self.formation_origin(ids, centre) else {
+            return false;
+        };
+        // A reply other than the requested point is a frontier: the ground is
+        // cut off (a wall or building to breach is still a way in).
+        if attack_move {
+            return self
+                .formation_leg(player, origin, at, form, ids, true)
+                .is_ok_and(|(point, breach)| point == at || breach.is_some());
+        }
+        self.formation_goal_from(player, origin, at, form, ids, None)
+            .is_ok_and(|point| point == at)
     }
 
     /// The commander is ordered once per objective, as an ordinary one-member
@@ -227,9 +255,18 @@ impl GameWorld {
         let at = along(general.position);
         let travelling = general.moving || general.planning;
         if !fresh && marching && travelling && at > centre + (front - centre) / 2 + 2048 {
-            if let Some(&index) = self.lookup.get(&general.id) {
-                self.stop_unit_orders(index);
-                changed.push(general.id);
+            // He falls back into the army rather than waiting for it in the open.
+            let n = troops.len().max(1) as i64;
+            let middle = self.config.snap_ground_position(WorldPosition::new(
+                (troops.iter().map(|u| i64::from(u.position.x)).sum::<i64>() / n) as i32,
+                (troops.iter().map(|u| i64::from(u.position.y)).sum::<i64>() / n) as i32,
+            ));
+            let heading_to = self.movement_goal(general.id).unwrap_or(general.position);
+            if distance(heading_to, middle) > (6 * 1024_i64).pow(2) {
+                work.orders += 1;
+                if self.issue_move(general.id, middle).is_ok() {
+                    changed.push(general.id);
+                }
             }
             return;
         }
