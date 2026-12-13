@@ -382,6 +382,8 @@ impl GameWorld {
         cell: ChunkCoord,
     ) -> Vec<(bool, EntityId, Goal)> {
         let size = PRESENCE_CELL_TILES;
+        let coarse =
+            !self.vision.human_seats.is_empty() && !self.vision.human_seats.contains(&player);
         let rect = TileRect::from_xywh(cell.x * size, cell.y * size, size, size);
         if !self.enemy_buildings_near(rect, player) {
             return Vec::new();
@@ -396,10 +398,14 @@ impl GameWorld {
                 if out.contains_key(&id) {
                     continue;
                 }
+                // A distant AI seat's sight is projected onto reports of
+                // five-tile squares (`Scouts`), a disc that misses a house
+                // beside the road its soldiers can plainly see; a soldier's
+                // own sight (`sees`) judges its buildings instead.
                 if let Some(b) = self
                     .building(id)
                     .filter(|b| self.is_enemy(player, b.player) && b.hp > 0)
-                    && self.visibility(player, tile) == TileVisibility::Visible
+                    && (coarse || self.visibility(player, tile) == TileVisibility::Visible)
                 {
                     out.insert(
                         id,
