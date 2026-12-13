@@ -49,12 +49,12 @@ fn queued_march_replay() -> Vec<[u8; 32]> {
         }
         let x = w.unit(g).unwrap().position.tile_floor().x;
         reached_first |= (125..=129).contains(&x);
-        if x >= 151 {
+        if x >= 125 {
             break;
         }
     }
     assert!(reached_first);
-    assert!(w.unit(g).unwrap().position.tile_floor().x >= 151);
+    assert!(w.unit(g).unwrap().position.tile_floor().x >= 125);
     assert!(w.unit(a).unwrap().position.tile_floor().x > 130);
     assert!(w.unit(b).unwrap().position.tile_floor().x > 130);
     assert_eq!(w.general_status(g).unwrap().army_size, 2);

@@ -214,21 +214,7 @@ impl GameWorld {
             .ok_or(EconomyError::UnknownEntity)
     }
 
-    /// Lay the army out around the nearest reachable frontier. The whole
-    /// front must fit outside a wall: centring the block on its nearest tile
-    /// would squeeze front rows against the wall and leave them pressing.
-    pub(crate) fn formation_goal(
-        &self,
-        player: PlayerId,
-        origin: WorldPosition,
-        destination: WorldPosition,
-        form: Formation,
-        ids: &[EntityId],
-    ) -> Result<WorldPosition, EconomyError> {
-        self.formation_goal_from(player, origin, destination, form, ids, None)
-    }
-
-    /// `formation_goal` when the caller already asked the regions: `known`
+    /// The frontier layout when the caller already asked the regions: `known`
     /// is `Some(frontier)` for a destination proven unreachable, so neither
     /// the reachability query nor the frontier walk runs twice (#978: an
     /// attack move to unreachable ground walked the frontier in

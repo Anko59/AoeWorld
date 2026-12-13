@@ -57,7 +57,7 @@ fn decide(w: &mut GameWorld) {
     w.advance_generals(&mut Vec::new());
 }
 #[test]
-fn march_uses_shared_formation_with_role_ordering() {
+fn march_uses_one_shared_formation() {
     let (mut w, _) = setup();
     let kinds = [
         UnitKind::Archer,
@@ -75,16 +75,18 @@ fn march_uses_shared_formation_with_role_ordering() {
     w.issue_move(g, at(145, 103)).unwrap();
     advance(&mut w, 3000);
     assert_eq!(w.general_status(g).unwrap().state, GeneralState::Marching);
-    let slots: Vec<_> = ids
+    let leaders: std::collections::BTreeSet<_> = ids
         .iter()
-        .map(|&id| w.formation_destination_slot(id).unwrap())
+        .map(|&id| w.units[w.lookup[&id]].formation)
         .collect();
-    assert!(slots[3].x > slots[1].x, "scouts ahead");
-    assert!(slots[1].x > slots[0].x, "infantry shields archers");
-    assert!(slots[0].x > slots[2].x, "siege at rear");
+    assert_eq!(
+        leaders.len(),
+        1,
+        "one shared formation, as a plain attack-move"
+    );
     assert!(
-        slots[4].y.abs_diff(103 * 1024 + 512) > 1024,
-        "cavalry flanks"
+        ids.iter()
+            .all(|&id| w.formation_destination_slot(id).is_some())
     );
 }
 #[test]

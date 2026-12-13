@@ -12,6 +12,9 @@ mod reinforcement;
 mod squads;
 mod status;
 pub use status::{GeneralStatus, SquadKind, SquadStatus};
+#[cfg(test)]
+#[path = "tests/head_to_head.rs"]
+mod head_to_head_tests;
 mod stances;
 mod survey;
 use stances::StanceOverride;
@@ -58,6 +61,8 @@ pub(crate) struct Army {
     /// Objective whose final commander leg is admitted. Squad changes do not invalidate it.
     pub routed: Option<WorldPosition>,
     pub commander_march: Option<(WorldPosition, WorldPosition)>,
+    /// Objective the commander was last sent behind; a nearby new one keeps his order.
+    pub follow: Option<WorldPosition>,
     /// The player is moving the General alone; the army holds and is not led.
     pub solo: bool,
     /// The player pressed Train: recruits are bought until the army is full.
@@ -76,6 +81,8 @@ pub(crate) struct Manager {
     /// Creation censuses exclude them; ordinary General orders never readmit them.
     pub manual: BTreeMap<EntityId, u64>,
     pub work: GeneralWork,
+    /// Armies a General has sent home (cumulative); the benchmark counter.
+    pub retreats: u64,
     pub appearance_changes: BTreeSet<EntityId>,
 }
 pub(super) fn role(kind: UnitKind) -> Option<usize> {
@@ -152,6 +159,7 @@ impl GameWorld {
                 retreat_until: 0,
                 routed: None,
                 commander_march: None,
+                follow: None,
                 solo: false,
                 training: false,
                 mix: DEFAULT_MIX,
@@ -238,6 +246,7 @@ impl GameWorld {
         a.routed = None;
         a.layout = None;
         a.commander_march = None;
+        a.follow = None;
         for squad in &mut a.squads {
             squad.march = None;
             squad.final_leg = false;
@@ -269,6 +278,7 @@ impl GameWorld {
             a.routed = None;
             a.layout = None;
             a.commander_march = None;
+            a.follow = None;
             a.solo = false;
             self.set_army_intent(id, Some(crate::ArmyGoal::Defend(destination)));
         }

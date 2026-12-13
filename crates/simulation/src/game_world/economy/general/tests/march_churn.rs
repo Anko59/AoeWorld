@@ -91,6 +91,8 @@ fn an_idle_army_keeps_its_offensive_click_when_the_enemy_moves() {
         });
     };
     decide(&mut w);
+    // The commander settles behind the line once; after that nothing is renewed.
+    decide(&mut w);
     assert_eq!(w.general_status(g).unwrap().state, GeneralState::Fighting);
     let before = w.order_demand()[crate::OrderIssuer::General as usize].orders;
     assert!(before > 0);

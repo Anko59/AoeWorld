@@ -90,38 +90,18 @@ impl Army {
     }
 }
 
-fn offset(arm: usize, number: usize, counts: &[usize; 4], scout: bool) -> WorldPosition {
-    let width = counts[arm].clamp(1, 4);
-    let infantry_rows = counts[0].div_ceil(4).max(1) as i32;
-    let archer_rows = counts[1].div_ceil(4).max(1) as i32;
-    let side = (2 * (number % width) as i32 - (width as i32 - 1)) * 4;
-    let row = (number / width) as i32 * 8;
-    let (side, along) = match arm {
-        0 => (side, 8 - row),
-        1 => (side, 4 - infantry_rows * 8 - row),
-        2 => (
-            if number.is_multiple_of(2) { -20 } else { 20 },
-            (if scout { 16 } else { 8 }) - (number / 2) as i32 * 8,
-        ),
-        _ => (side, 8 - (infantry_rows + archer_rows) * 8 - row),
-    };
-    WorldPosition::new(side * 1024, along * 1024)
-}
-
-struct Leg<'a> {
-    squad: Option<usize>,
-    ids: &'a [EntityId],
-    objective: WorldPosition,
-    desired: WorldPosition,
-    finish: WorldPosition,
-    final_leg: bool,
-    retreat: bool,
-    pace: (u64, u64),
-}
+/// How far behind the army's final position the commander stands.
+const BEHIND: i64 = 24 * 1024;
+/// A new objective this close to the army's current one keeps its order.
+const NEAR_OBJECTIVE: i64 = 16 * 1024;
+/// A soldier this close to the objective needs no new click.
+const ARRIVED: i64 = 12 * 1024;
 
 impl GameWorld {
-    /// The slowest selection leads through its ordinary route. Other squads,
-    /// including the commander, take short offensive legs along that route.
+    /// The army marches as one ordinary formation, exactly as a plain
+    /// attack-move would: one group, one pace, one arrival. The commander
+    /// walks apart on a plain move that keeps him at or behind its centre, so he
+    /// neither leads nor charges (#1934).
     pub(super) fn march_squads(
         &mut self,
         g: EntityId,
@@ -132,338 +112,231 @@ impl GameWorld {
         work: &mut GeneralWork,
     ) {
         let Some(general) = self.unit(g) else { return };
-        let available: BTreeSet<_> = army.iter().map(|u| u.id).collect();
-        let heading = self.economy.generals.armies[&g]
-            .layout
-            .map(|(_, h)| h)
-            .unwrap_or(WorldPosition::new(
-                to.x - general.position.x,
-                to.y - general.position.y,
-            ));
-        if let Some(army) = self.economy.generals.armies.get_mut(&g) {
-            army.layout = Some((to, heading));
-        }
-        let mut counts = [0; 4];
-        for squad in &self.economy.generals.armies[&g].squads {
-            counts[squad.arm] += 1;
-        }
-        let mut numbers = [0; 4];
-        let mut plans: Vec<_> = self.economy.generals.armies[&g]
-            .squads
+        let player = general.player;
+        let a = &self.economy.generals.armies[&g];
+        let attack_move = a.owner_march.unwrap_or(true) && !retreat;
+        // A contact that has only drifted a few tiles is the objective the army
+        // already marches on: its attack-move meets the enemy there. Re-clicking
+        // the whole army at every step of a moving enemy would cancel its orders.
+        let held = a
+            .commander_march
+            .map(|(objective, _)| objective)
+            .filter(|&objective| distance(objective, to) <= NEAR_OBJECTIVE * NEAR_OBJECTIVE);
+        let same = held.is_some();
+        let to = held.unwrap_or(to);
+        let heading = a.layout.map(|(_, h)| h).unwrap_or(WorldPosition::new(
+            to.x - general.position.x,
+            to.y - general.position.y,
+        ));
+        let goal = self.config.snap_ground_position(to);
+        let troops: Vec<GameUnit> = army.iter().copied().filter(|u| u.id != g).collect();
+        let busy = |w: &Self, u: &GameUnit| {
+            u.moving
+                || u.planning
+                || u.attack_target.is_some()
+                || w.combat.resuming.contains_key(&u.id)
+                || w.formation(u.id).is_some()
+        };
+        let mut pending: Vec<EntityId> = troops
             .iter()
-            .enumerate()
-            .filter_map(|(at, squad)| {
-                let number = numbers[squad.arm];
-                numbers[squad.arm] += 1;
-                let ids: Vec<_> = squad
-                    .members
-                    .iter()
-                    .copied()
-                    .filter(|id| available.contains(id))
-                    .collect();
-                if ids.is_empty() {
-                    return None;
-                }
-                let scout = ids
-                    .iter()
-                    .any(|&id| self.unit(id).is_some_and(|u| role(u.kind) == Some(4)));
-                Some((Some(at), ids, offset(squad.arm, number, &counts, scout)))
-            })
+            .filter(|u| !same || (!busy(self, u) && distance(u.position, goal) > ARRIVED * ARRIVED))
+            .map(|u| u.id)
             .collect();
-        if available.contains(&g) {
-            plans.push((None, vec![g], WorldPosition::new(0, 0)));
-        }
-        let Some((guide, pace)) = plans
-            .iter()
-            .enumerate()
-            .filter_map(|(at, (_, ids, _))| {
-                ids.iter()
-                    .filter_map(|&id| self.unit(id))
-                    .map(|u| self.movement_speed(u.kind, u.player))
-                    .min_by(|a, b| {
-                        (u128::from(a.0) * u128::from(b.1))
-                            .cmp(&(u128::from(b.0) * u128::from(a.1)))
-                    })
-                    .map(|speed| (at, speed))
-            })
-            .min_by(|a, b| {
-                (u128::from(a.1.0) * u128::from(b.1.1))
-                    .cmp(&(u128::from(b.1.0) * u128::from(a.1.1)))
-            })
-        else {
-            return;
-        };
-        let guide_goal = self.general_offset_point(to, heading, plans[guide].2);
-        self.admit_general_leg(
-            g,
-            Leg {
-                squad: plans[guide].0,
-                ids: &plans[guide].1,
-                objective: to,
-                desired: guide_goal,
-                finish: guide_goal,
-                final_leg: true,
-                retreat,
-                pace,
-            },
-            changed,
-            work,
-        );
-        let Some((checkpoint, route_heading)) = plans[guide]
-            .1
-            .iter()
-            .find_map(|&id| self.movement_checkpoint(id, 64 * 1024))
-        else {
-            // A pending route has no waypoint yet. Sending the rest to the
-            // guide's current position would march advanced bodies backwards.
-            return;
-        };
-        let guide_army = &self.economy.generals.armies[&g];
-        let guide_final = plans[guide]
-            .0
-            .map_or(guide_army.commander_march, |at| guide_army.squads[at].march)
-            .map_or(guide_goal, |(_, goal)| goal);
-        let guide_route_final = plans[guide].0.map_or(guide_army.routed == Some(to), |at| {
-            guide_army.squads[at].final_leg
-        });
-        let final_leg = guide_route_final && checkpoint == guide_final;
-        for (at, (squad, ids, offset)) in plans.iter().enumerate() {
-            if at == guide {
-                continue;
-            }
-            // Intermediate legs stay in a compact band around the shared
-            // corridor; the wide battle layout belongs only at the objective.
-            let relative =
-                WorldPosition::new(offset.x.clamp(-4096, 4096), offset.y.clamp(-4096, 4096));
-            let final_goal = self.general_offset_point(to, heading, *offset);
-            let near_objective = ids.iter().all(|&id| {
-                self.unit(id).is_some_and(|u| {
-                    (i64::from(u.position.x - final_goal.x).pow(2)
-                        + i64::from(u.position.y - final_goal.y).pow(2))
-                        <= (64_i64 * 1024).pow(2)
-                })
-            });
-            let final_leg = final_leg || near_objective;
-            let goal = if final_leg {
-                self.general_offset_point(to, heading, *offset)
-            } else {
-                self.general_offset_point(checkpoint, route_heading, relative)
-            };
-            self.admit_general_leg(
-                g,
-                Leg {
-                    squad: *squad,
-                    ids,
-                    objective: to,
-                    desired: goal,
-                    finish: final_goal,
-                    final_leg,
-                    retreat,
-                    pace,
-                },
-                changed,
-                work,
-            );
-        }
-    }
-
-    fn general_offset_point(
-        &self,
-        centre: WorldPosition,
-        heading: WorldPosition,
-        offset: WorldPosition,
-    ) -> WorldPosition {
-        let length = (i64::from(heading.x).pow(2) + i64::from(heading.y).pow(2))
-            .isqrt()
-            .max(1);
-        self.config.clamp_ground_position(WorldPosition::new(
-            centre.x
-                + ((i64::from(heading.x) * i64::from(offset.y)
-                    - i64::from(heading.y) * i64::from(offset.x))
-                    / length) as i32,
-            centre.y
-                + ((i64::from(heading.y) * i64::from(offset.y)
-                    + i64::from(heading.x) * i64::from(offset.x))
-                    / length) as i32,
-        ))
-    }
-
-    fn admit_general_leg(
-        &mut self,
-        g: EntityId,
-        leg: Leg<'_>,
-        changed: &mut Vec<EntityId>,
-        work: &mut GeneralWork,
-    ) {
-        let Leg {
-            squad,
-            ids,
-            objective,
-            desired,
-            finish,
-            final_leg,
-            retreat,
-            pace,
-        } = leg;
-        let army = &self.economy.generals.armies[&g];
-        let attack_move = army.owner_march.unwrap_or(true);
-        let admitted = squad.map_or(army.commander_march, |at| army.squads[at].march);
-        let same = admitted.is_some_and(|(to, _)| to == objective);
-        let saved_final = same
-            && admitted.is_some_and(|(_, finish)| {
-                ids.iter().any(|&id| self.movement_goal(id) == Some(finish))
-            });
-        if saved_final && let Some(army) = self.economy.generals.armies.get_mut(&g) {
-            if let Some(at) = squad {
-                army.squads[at].final_leg = true;
-            } else {
-                army.routed = Some(objective);
-            }
-        }
-        let active = ids.iter().any(|&id| {
-            self.unit(id).is_some_and(|u| {
-                u.moving
-                    || u.planning
-                    || u.attack_target.is_some()
-                    || self.combat.resuming.contains_key(&id)
-            })
-        });
-        let final_leg = if same {
-            saved_final || !active
-        } else {
-            final_leg
-        };
-        let general = self.unit(g).unwrap();
-        let dx = i64::from(objective.x - general.position.x);
-        let dy = i64::from(objective.y - general.position.y);
-        let length = (dx * dx + dy * dy).isqrt();
-        let ahead = length >= 1024
-            && ids.iter().any(|&id| {
-                self.unit(id).is_some_and(|u| {
-                    i64::from(u.position.x - general.position.x) * dx
-                        + i64::from(u.position.y - general.position.y) * dy
-                        > length * 12 * 1024
-                })
-            });
-        let pace_limit = (!final_leg || squad.is_none() || ahead).then_some(pace);
         if retreat {
-            for &id in ids {
+            // The whole army, commander included, falls back together.
+            for u in army {
                 self.general_override_stance(
                     g,
-                    id,
+                    u.id,
                     aoe_core::CombatStance::Defensive,
                     stances::Reason::Retreat,
                 );
             }
-        }
-        for &id in ids {
-            if self.formation(id).is_some() {
-                let _ = self.issue_formation_pace(general.player, id, pace_limit);
+            if !same || !busy(self, &general) {
+                pending.push(g);
             }
-        }
-        let occupied = |w: &Self, id| {
-            w.formation(id).is_some()
-                || w.unit(id).is_some_and(|u| {
-                    u.moving
-                        || u.planning
-                        || u.attack_target.is_some()
-                        || w.combat.resuming.contains_key(&id)
-                })
-        };
-        if same && active && ids.iter().all(|&id| occupied(self, id)) {
-            return;
-        }
-        // Reinforcements join the admitted click. If combat consumed a queued
-        // continuation, a completed cohort gets its final ordinary click next.
-        let desired = if same && active {
-            ids.iter()
-                .find_map(|&id| self.movement_goal(id))
-                .unwrap_or(finish)
-        } else if same {
-            finish
-        } else {
-            desired
-        };
-        let Some(player) = self.unit(ids[0]).map(|u| u.player) else {
-            return;
-        };
-        let Ok((_, centre)) = self.formation_members(player, ids) else {
-            return;
-        };
-        let Ok(origin) = self.formation_origin(ids, centre) else {
-            return;
-        };
-        let resolve = |point| {
-            let at = self.config.snap_ground_position(point);
-            let form = aoe_core::Formation::Line;
-            if attack_move
-                && let Ok((approach, breach)) =
-                    self.formation_leg(player, origin, at, form, ids, true)
-            {
-                // Preserve the destination behind the wall. The formation
-                // will stage its approach and keep the march's final marker.
-                return Ok(if breach.is_some() { at } else { approach });
-            }
-            self.formation_goal(player, origin, at, form, ids)
-        };
-        let Ok(goal) = resolve(desired) else {
-            return;
-        };
-        let Ok(finish) = (if desired == finish {
-            Ok(goal)
-        } else {
-            resolve(finish)
-        }) else {
-            return;
-        };
-        let retained =
-            same && (active || (saved_final && admitted.is_some_and(|(_, old)| old == goal)));
-        let pending: Vec<_> = ids
-            .iter()
-            .copied()
-            .filter(|&id| !(retained && occupied(self, id)))
-            .collect();
-        if pending.is_empty() {
-            return;
-        }
-        if !self.formation_matches(ids, goal, attack_move) {
-            work.orders += 1;
-            if self
-                .issue_formation_move(
-                    player,
-                    &pending,
-                    aoe_core::Formation::Line,
-                    goal,
-                    false,
-                    attack_move,
-                )
-                .is_err()
-            {
-                return;
-            }
-            if !final_leg && goal != finish {
-                // Continue the shared anchor through a bend. A physical centroid
-                // recomputed on a bridge can fall outside its single lane.
-                work.orders += 1;
-                let _ = self.issue_formation_move(
-                    player,
-                    &pending,
-                    aoe_core::Formation::Line,
-                    finish,
-                    true,
-                    attack_move,
-                );
-            }
-            let _ = self.issue_formation_pace(player, pending[0], pace_limit);
-            changed.extend(&pending);
         }
         if let Some(army) = self.economy.generals.armies.get_mut(&g) {
-            if let Some(at) = squad {
-                army.squads[at].march = Some((objective, finish));
-                army.squads[at].final_leg = final_leg;
-            } else {
-                army.commander_march = Some((objective, finish));
-                army.routed = final_leg.then_some(objective);
+            army.layout = Some((to, heading));
+            army.commander_march = Some((to, goal));
+            army.routed = Some(to);
+            for squad in &mut army.squads {
+                squad.march = Some((to, goal));
+                squad.final_leg = true;
+            }
+        }
+        // An unreachable contact (walled in, across water) never consumes the
+        // march: the army, and the commander behind it, go on to the objective
+        // the army was sent to.
+        let ids: Vec<EntityId> = troops.iter().map(|u| u.id).collect();
+        let lead = match self.economy.generals.armies[&g].destination {
+            Some(destination)
+                if destination != to
+                    && !ids.is_empty()
+                    && !self.contact_reachable(player, &ids, goal, attack_move) =>
+            {
+                destination
+            }
+            _ => to,
+        };
+        let goal = self.config.snap_ground_position(lead);
+        if !pending.is_empty() {
+            work.orders += 1;
+            let issued = self.issue_formation_move(
+                player,
+                &pending,
+                aoe_core::Formation::Line,
+                goal,
+                false,
+                attack_move,
+            );
+            if issued.is_ok() {
+                changed.extend(&pending);
+            }
+        }
+        if !retreat {
+            let marching = troops
+                .iter()
+                .any(|u| u.moving || u.planning || u.attack_target.is_some());
+            self.follow_army(general, &troops, lead, heading, marching, changed, work);
+        }
+    }
+
+    /// Whether the formation can stage an approach to `at`: the question the
+    /// old per-squad legs asked before ordering a click.
+    fn contact_reachable(
+        &self,
+        player: PlayerId,
+        ids: &[EntityId],
+        at: WorldPosition,
+        attack_move: bool,
+    ) -> bool {
+        let form = aoe_core::Formation::Line;
+        let Ok((_, centre)) = self.formation_members(player, ids) else {
+            return false;
+        };
+        let Ok(origin) = self.formation_origin(ids, centre) else {
+            return false;
+        };
+        // A reply other than the requested point is a frontier: the ground is
+        // cut off (a wall or building to breach is still a way in).
+        if attack_move {
+            return self
+                .formation_leg(player, origin, at, form, ids, true)
+                .is_ok_and(|(point, breach)| point == at || breach.is_some());
+        }
+        self.formation_goal_from(player, origin, at, form, ids, None)
+            .is_ok_and(|point| point == at)
+    }
+
+    /// The commander is ordered once per objective, as an ordinary one-member
+    /// formation at the army's slowest pace, to a point behind where the army
+    /// will stand. A General found in the army's front quarter halts and lets
+    /// it pass; one left behind by a stalled march is ordered on again.
+    #[allow(clippy::too_many_arguments)]
+    fn follow_army(
+        &mut self,
+        general: GameUnit,
+        troops: &[GameUnit],
+        objective: WorldPosition,
+        heading: WorldPosition,
+        marching: bool,
+        changed: &mut Vec<EntityId>,
+        work: &mut GeneralWork,
+    ) {
+        let player = general.player;
+        let fresh = self.economy.generals.armies[&general.id]
+            .follow
+            .is_none_or(|old| {
+                // A General alone goes exactly where he is sent (a recall, his
+                // return); an army's commander tolerates a nearby new objective.
+                if troops.is_empty() {
+                    old != objective
+                } else {
+                    distance(old, objective) > (20 * 1024_i64).pow(2)
+                }
+            });
+        let len = (i64::from(heading.x).pow(2) + i64::from(heading.y).pow(2))
+            .isqrt()
+            .max(1);
+        let along = |p: WorldPosition| {
+            (i64::from(p.x) * i64::from(heading.x) + i64::from(p.y) * i64::from(heading.y)) / len
+        };
+        let n = troops.len().max(1) as i64;
+        let centre = troops.iter().map(|u| along(u.position)).sum::<i64>() / n;
+        let front = troops
+            .iter()
+            .map(|u| along(u.position))
+            .max()
+            .unwrap_or(centre);
+        let at = along(general.position);
+        let travelling = general.moving || general.planning;
+        let returning = self.general_returning(general.id);
+        if !fresh
+            && !returning
+            && marching
+            && travelling
+            && at > centre + (front - centre) / 2 + 2048
+        {
+            // He falls back into the army rather than waiting for it in the open.
+            let n = troops.len().max(1) as i64;
+            let middle = self.config.snap_ground_position(WorldPosition::new(
+                (troops.iter().map(|u| i64::from(u.position.x)).sum::<i64>() / n) as i32,
+                (troops.iter().map(|u| i64::from(u.position.y)).sum::<i64>() / n) as i32,
+            ));
+            let heading_to = self.movement_goal(general.id).unwrap_or(general.position);
+            if distance(heading_to, middle) > (6 * 1024_i64).pow(2) {
+                work.orders += 1;
+                if self.issue_move(general.id, middle).is_ok() {
+                    changed.push(general.id);
+                }
+            }
+            return;
+        }
+        let stopped = !travelling && self.formation(general.id).is_none();
+        if !(fresh || (stopped && marching && (troops.is_empty() || at < centre))) {
+            return;
+        }
+        // Never farther back than half the way to the objective: a General who
+        // backs off from a nearby contact blinds the army to it.
+        let to_go = distance(general.position, objective).isqrt();
+        let behind = if troops.is_empty() || returning {
+            0
+        } else {
+            BEHIND.min(to_go / 2)
+        };
+        // Exact, not a tile centre: a recalled General stops within an eighth of a
+        // tile of the spot he left.
+        let post = self.config.clamp_ground_position(WorldPosition::new(
+            (i64::from(objective.x) - i64::from(heading.x) * behind / len) as i32,
+            (i64::from(objective.y) - i64::from(heading.y) * behind / len) as i32,
+        ));
+        if !fresh && distance(general.position, post) <= (12 * 1024_i64).pow(2) {
+            return;
+        }
+        let pace = troops
+            .iter()
+            .chain(std::iter::once(&general))
+            .map(|u| self.movement_speed(u.kind, u.player))
+            .min_by(|a, b| {
+                (u128::from(a.0) * u128::from(b.1)).cmp(&(u128::from(b.0) * u128::from(a.1)))
+            });
+        work.orders += 1;
+        if self
+            .issue_formation_move(
+                player,
+                &[general.id],
+                aoe_core::Formation::Line,
+                post,
+                false,
+                false,
+            )
+            .is_ok()
+        {
+            let _ = self.issue_formation_pace(player, general.id, pace);
+            changed.push(general.id);
+            if let Some(a) = self.economy.generals.armies.get_mut(&general.id) {
+                a.follow = Some(objective);
             }
         }
     }

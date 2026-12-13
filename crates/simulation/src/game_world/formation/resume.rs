@@ -257,6 +257,7 @@ impl GameWorld {
 
     /// A bounded look-ahead point on an admitted movement route. Controllers
     /// can issue ordinary intermediate orders without a second pathfinder.
+    #[cfg(test)]
     pub(crate) fn movement_checkpoint(
         &self,
         id: EntityId,
