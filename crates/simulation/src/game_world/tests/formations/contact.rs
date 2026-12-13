@@ -217,3 +217,106 @@ fn distant_attackers_do_not_reserve_all_engagements_around_an_enemy() {
     assert_eq!(w.unit(marcher).unwrap().attack_target, Some(target));
     assert!(w.combat.attackers[&marcher].resume.is_some());
 }
+
+/// A march of `count` militia along row 50 toward x = 230 past an enemy house
+/// three tiles off the road. Returns the world, the army and the house.
+fn march_past_house(human: bool, count: i32) -> (GameWorld, Vec<EntityId>, EntityId) {
+    let mut w = wide_world();
+    w.set_human_seats(&[PlayerId(if human { 0 } else { 1 })]);
+    let ids = (0..count)
+        .map(|n| {
+            w.spawn_kind(
+                PlayerId(0),
+                UnitKind::Militia,
+                center(30 + n % 5, 50 + n / 5),
+            )
+            .unwrap()
+        })
+        .collect::<Vec<_>>();
+    w.prepare_navigation(&|| false).unwrap();
+    let house = w
+        .insert_building(
+            PlayerId(2),
+            BuildingKind::House,
+            aoe_core::TileRect::from_xywh(120, 56, 2, 2),
+            true,
+        )
+        .unwrap();
+    w.issue_formation_move(
+        PlayerId(0),
+        &ids,
+        Formation::Line,
+        center(230, 52),
+        false,
+        true,
+    )
+    .unwrap();
+    queue_after(&mut w, PlayerId(0), &ids, (230, 52), true);
+    (w, ids, house)
+}
+
+/// An attack-move army marching past an enemy building within sight attacks
+/// it before the march ends, whoever owns the seat.
+#[test]
+fn an_attack_move_army_engages_a_building_it_passes_on_the_march() {
+    let mut missed = Vec::new();
+    for (human, count) in [(true, 20), (false, 20), (true, 300), (false, 300)] {
+        let (mut w, ids, house) = march_past_house(human, count);
+        let mut engaged = false;
+        for _ in 0..6000 {
+            w.advance();
+            engaged |= ids
+                .iter()
+                .any(|id| w.unit(*id).is_some_and(|u| u.attack_target == Some(house)));
+            if engaged
+                || w.unit(ids[0])
+                    .is_none_or(|u| u.position.tile_floor().x > 200)
+            {
+                break;
+            }
+        }
+        if !engaged {
+            missed.push((human, count));
+        }
+    }
+    assert!(
+        missed.is_empty(),
+        "(own seat is human, units) that passed the house without attacking it: {missed:?}"
+    );
+}
+
+/// A second building on the road is engaged too: the army's resumed march
+/// (after the first diversion) still sees buildings in its sight.
+#[test]
+fn an_attack_move_army_engages_every_building_of_a_town_it_passes() {
+    for human in [true, false] {
+        let (mut w, ids, first) = march_past_house(human, 20);
+        let second = w
+            .insert_building(
+                PlayerId(2),
+                BuildingKind::House,
+                aoe_core::TileRect::from_xywh(150, 50, 2, 2),
+                true,
+            )
+            .unwrap();
+        let mut hit = std::collections::BTreeSet::new();
+        for _ in 0..12000 {
+            w.advance();
+            for id in &ids {
+                if let Some(target) = w.unit(*id).and_then(|u| u.attack_target) {
+                    hit.insert(target);
+                }
+            }
+            if hit.len() == 2
+                || w.unit(ids[0])
+                    .is_none_or(|u| u.position.tile_floor().x > 200)
+            {
+                break;
+            }
+        }
+        assert!(
+            hit.contains(&first) && hit.contains(&second),
+            "human={human}: attacked {hit:?} of {first:?} and {second:?}"
+        );
+    }
+}
