@@ -200,3 +200,24 @@ fn only_a_full_order_queue_says_the_queue_is_full() {
         assert!(!order_message(result, None).contains("queue"));
     }
 }
+
+#[wasm_bindgen_test]
+fn terrain_retry_follows_the_failed_coordinate_until_a_whole_window_fails() {
+    let mut failed = FailedChunks::default();
+    failed.record((0, 0), 250.0);
+    assert!(failed.deferred(&(0, 0), 5000.0));
+    assert!(!failed.deferred(&(1, 0), 5000.0));
+    assert!(!failed.saturated(5000.0));
+    for x in 1..64 {
+        failed.record((x, 0), 1000.0);
+    }
+    assert!(failed.saturated(5100.0));
+    assert!(!failed.saturated(5250.0));
+    assert!(!failed.deferred(&(0, 0), 5250.0));
+    assert!(failed.deferred(&(1, 0), 5250.0));
+    assert!(!failed.record((0, 0), 5400.0));
+    assert!(failed.saturated(5500.0));
+    assert!(failed.remove(&(3, 0)));
+    assert!(!failed.saturated(5500.0));
+    assert_eq!(failed.iter().next(), Some(&(0, 0)));
+}

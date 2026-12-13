@@ -9,28 +9,55 @@ use std::collections::VecDeque;
 const MAX_FAILED_CHUNKS: usize = 64;
 
 #[derive(Default)]
-pub(crate) struct FailedChunks(VecDeque<(i32, i32)>);
+pub(crate) struct FailedChunks(VecDeque<FailedChunk>);
+
+struct FailedChunk {
+    coordinate: (i32, i32),
+    retry_after: f64,
+}
 
 impl FailedChunks {
     pub fn insert(&mut self, coordinate: (i32, i32)) -> bool {
-        if self.contains(&coordinate) {
+        self.record(coordinate, super::super::now())
+    }
+
+    pub(super) fn record(&mut self, coordinate: (i32, i32), now: f64) -> bool {
+        let retry_after = now + 5_000.0;
+        if let Some(failure) = self.0.iter_mut().find(|f| f.coordinate == coordinate) {
+            failure.retry_after = retry_after;
             return false;
         }
         if self.len() == MAX_FAILED_CHUNKS {
             self.0.pop_front();
         }
-        self.0.push_back(coordinate);
+        self.0.push_back(FailedChunk {
+            coordinate,
+            retry_after,
+        });
         true
+    }
+
+    // Only a whole window of recent failures should stop unrelated traffic.
+    // Keep outstanding requests in that case, as cancelling would lose progress.
+    pub(super) fn saturated(&self, now: f64) -> bool {
+        self.len() == MAX_FAILED_CHUNKS && self.0.iter().all(|f| now < f.retry_after)
+    }
+
+    pub(super) fn deferred(&self, coordinate: &(i32, i32), now: f64) -> bool {
+        self.0
+            .iter()
+            .any(|f| &f.coordinate == coordinate && now < f.retry_after)
     }
 
     pub fn remove(&mut self, coordinate: &(i32, i32)) -> bool {
         let old_len = self.len();
-        self.0.retain(|value| value != coordinate);
+        self.0.retain(|f| &f.coordinate != coordinate);
         self.len() != old_len
     }
 
+    #[cfg(test)]
     pub fn contains(&self, coordinate: &(i32, i32)) -> bool {
-        self.0.contains(coordinate)
+        self.iter().any(|c| c == coordinate)
     }
 
     pub fn len(&self) -> usize {
@@ -42,7 +69,7 @@ impl FailedChunks {
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &(i32, i32)> {
-        self.0.iter()
+        self.0.iter().map(|f| &f.coordinate)
     }
 }
 
