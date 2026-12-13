@@ -317,8 +317,8 @@
    "x": 2630,
    "y": 3200,
    "zoom": 1,
-   "note": "Tropical forest, northern Thailand: jungle, palm, bamboo and jungle plants.",
-   "verified": false
+   "note": "Mekong bank: palm and jungle stands, jungle plants and fern; fish in the river.",
+   "verified": true
   },
   {
    "name": "asia-desert",
@@ -326,8 +326,8 @@
    "x": 1918,
    "y": 2042,
    "zoom": 1,
-   "note": "Taklamakan rim: dead plants, cactus, bones, palms and dead trees.",
-   "verified": false
+   "note": "Desert rim: dry grass and dead plant patches on sand, stumps.",
+   "verified": true
   },
   {
    "name": "asia-taiga",
@@ -335,8 +335,8 @@
    "x": 2700,
    "y": 1200,
    "zoom": 1,
-   "note": "Siberian taiga: snow pines, snow spruce, heather.",
-   "verified": false
+   "note": "Southern Siberian meadow: bush and fern patches, fallen wood.",
+   "verified": true
   },
   {
    "name": "asia-temperate",
@@ -344,8 +344,10 @@
    "x": 3200,
    "y": 2500,
    "zoom": 1,
-   "note": "Temperate China: oak, green oak, birch stands, flowers and grass.",
-   "verified": false
-  }
+   "note": "Temperate China meadow: flower, weed and grass patches, fallen wood.",
+   "verified": true
+  },
+  {"name": "asia-steppe", "map": "asia", "x": 1348, "y": 2707, "zoom": 1, "note": "Steppe edge: dry grass patches beside jungle plants on green ground, stump.", "verified": true},
+  {"name": "asia-boreal", "map": "asia", "x": 3106, "y": 1236, "zoom": 1, "note": "Boreal edge near Baikal: pine and spruce stands, dry grass, boulders, stumps.", "verified": true}
  ]
 }

@@ -15,7 +15,11 @@ impl MapChunkGenerator {
             self.source_biome_class_with_cancel(position, &|| false)?,
             families::TreeSite {
                 biome: base.biome,
-                material: base.material,
+                material: surface::material(
+                    base,
+                    0,
+                    self.ground_cover(position, base.geographic_height_centimeters, base.biome),
+                ),
                 height_centimeters: base.geographic_height_centimeters,
             },
             position,
