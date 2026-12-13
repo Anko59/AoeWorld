@@ -100,3 +100,31 @@ async fn prepared_actor_culling_keeps_the_authoritative_and_selected_offscreen_u
     assert_eq!(client.village.buildings.len(), 2);
     client.canvas.remove();
 }
+
+#[wasm_bindgen_test]
+async fn leading_edge_gathers_art_without_adding_draw_or_pick_targets() {
+    let mut scene = contact_scene();
+    let mut client = client(&scene).await;
+    let mut approaching = *client.units.values().next().unwrap();
+    approaching.id = EntityId(9001);
+    approaching.position =
+        aoe_core::WorldPosition::new(1000 * aoe_core::FIXED_SUBUNITS_PER_TILE, 0);
+    client.units.insert(approaching.id, approaching);
+    let mut distant = building(9002);
+    distant.footprint = TileRect::from_xywh(1000, 0, 2, 2);
+    client.village.buildings = vec![building(2), distant];
+    scene.actor_extents = Some(client.art.scene_actor_extents());
+    let current = units(&client, &scene);
+    let (painted, ahead) = unit_scene::gather(&client, &scene, Some([1000.0, 0.0]));
+    assert!(painted == current);
+    assert_eq!(
+        painted.iter().map(|u| u.id).collect::<Vec<_>>(),
+        [EntityId(1), EntityId(2)]
+    );
+    assert_eq!(
+        ahead.iter().map(|u| u.id).collect::<Vec<_>>(),
+        [EntityId(9001), EntityId(9002)]
+    );
+    assert!(unit_scene::gather(&client, &scene, None).1.is_empty());
+    client.canvas.remove();
+}

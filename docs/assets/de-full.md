@@ -56,12 +56,22 @@ frame while input, networking and uploads continue. Residency changes invalidate
 the render identity without discarding its displayed positions. Terrain cell
 addresses and their shader directory must both be queued before presentation.
 
+In a wide detailed view with a populated frame, the client can also look for
+art along the predicted pan. When the camera settles, it samples a band half
+a viewport wide on each side for a short time. Only actors the client already
+knows about contribute. Missing visible layers come first, followed by up to
+64 hints and then improvements to poses with usable substitutes. Offscreen
+hints neither add draw or pick targets nor change viewport subscriptions.
+
 Encoded cache data plus request reservations are capped at 96 MiB, with at most
 four concurrent requests and 64 MiB in flight. A render turn decodes/uploads
 at most sixteen cells / 8 MiB, allowing one individually bounded larger cell.
-Paired uploads reserve two queue slots before either plane is written. Encoded
-chunks turn over by LRU even when their remaining cells are still wanted, so a
-working set larger than the encoded budget cannot prevent new requests.
+Paired uploads reserve two queue slots before either plane is written. When a
+chunk leaves demand, spare capacity can keep its encoded bytes for 20 seconds
+to cover a pan back. A reply that arrives after demand ends gets no grace
+period. Empty demand or leaving detailed view releases the encoded cache.
+Requests reclaim out-of-demand chunks first, then the least recently used
+chunks still wanted. A working set larger than the budget cannot block them.
 Requests are hashed and bounded before decompression; stale completions belong
 to their original asset state. WebGPU and WebGL2 receive subrectangle uploads;
 Canvas and context restoration retain the same current physical pixels.
