@@ -281,6 +281,9 @@ reserve and waiting for the server's count before adding another entry.
 blocked diagonals remain barriers. `world.land_frontier(x, y, tx, ty)` finds the nearest
 reachable tile toward the goal. `world.land_known(x, y)` checks for exact endpoint data.
 Rust callers can use `World::land_reachable` to check a connection without building a path.
+The Rust SDK expands each tile at most once in a detailed route search. This
+bounds work around obstacles and can choose a slightly longer detour. The
+region graph still supplies a route when the detailed search runs out of budget.
 `client.focus_view((x, y))` centers a bounded subscription on a tile, and `client.focus_view()`
 restores the connection's original view policy. The example AI briefly surveys large idle
 settlements to learn exact terrain for jobs while the army is away.
