@@ -192,7 +192,7 @@ fn a_mixed_army_with_rams_and_cavalry_enters_a_one_tile_pass() {
         },
         600,
     );
-    assert_ne!(row.failures, usize::MAX, "{}", row.diagnosis);
+    assert_eq!(row.arrived, row.total, "{}", row.diagnosis);
 }
 
 /// By hand: `make test-native-focused

@@ -6,7 +6,13 @@ use super::*;
 
 /// Impassable tiles in a row that make a wall rather than a clump.
 const WALL_TILES: i32 = 3;
-/// Route length between two samples of the room, under a wall's depth.
+/// A run this long is a wall wherever it stands, even one tile deep. A shorter
+/// run (a building, a blob of tree clumps) is one only where it lasts
+/// `DEPTH_TILES` tiles of route in a row: a clump is not a street's wall.
+const LONG_WALL_TILES: i32 = 5;
+const DEPTH_TILES: usize = 3;
+/// Route length of one cell of the room cache; inside it every tile of route
+/// is sampled, so a wall of any depth is seen.
 const SPAN: i64 = 6 * 1024;
 
 impl GameWorld {
@@ -46,8 +52,7 @@ impl GameWorld {
         let mut cursor = group.path_cursor;
         // A packed block is as long as its files: look back to its rearmost
         // member, so the ranks reopen only once the whole block is past the
-        // wall (a position on the route, not a timer). Samples lie closer
-        // than a wall is deep, so none slips between two of them.
+        // wall (a position on the route, not a timer).
         let back = if group.packing_files < count {
             group
                 .members
@@ -76,13 +81,22 @@ impl GameWorld {
                 // Every tile of route in every cell: a wall one tile thick
                 // would slip between samples six tiles apart.
                 let tiles = SPAN / 1024;
-                let room = (-(back / SPAN) * tiles..=(far / SPAN + 1) * tiles)
-                    .map(|j| {
-                        let at = (key.0 * SPAN + j * 1024).clamp(0, group.path.end());
-                        self.corridor_room(group, at, &mut cursor)
-                    })
+                // Beyond either end of the route the samples repeat: once each.
+                let mut ats: Vec<i64> = (-(back / SPAN) * tiles..=(far / SPAN + 1) * tiles)
+                    .map(|j| (key.0 * SPAN + j * 1024).clamp(0, group.path.end()))
+                    .collect();
+                ats.dedup();
+                let rooms: Vec<(i32, i32)> = ats
+                    .into_iter()
+                    .map(|at| self.corridor_room(group, at, &mut cursor))
+                    .collect();
+                let long = rooms.iter().map(|r| r.1).min().unwrap_or(1);
+                let lasting = rooms
+                    .windows(DEPTH_TILES)
+                    .map(|w| w.iter().map(|r| r.0).max().unwrap_or(1))
                     .min()
-                    .unwrap_or(1);
+                    .unwrap_or(long);
+                let room = long.min(lasting);
                 group.room_cache = Some((key, room));
                 room
             }
@@ -98,18 +112,26 @@ impl GameWorld {
 
     /// Tiles a body can stand on across the corridor at `progress`, reaching
     /// from the corridor to the nearest wall on either side and no farther than
-    /// one and a half half-widths of the block plus four tiles. Obstacles short of a wall do not count against
+    /// one and a half half-widths of the block plus four tiles. Obstacles
+    /// short of a wall (fewer than `WALL_TILES` in a row) do not count against
     /// the room: the members walk around them.
-    pub(super) fn corridor_room(&self, group: &Group, progress: i64, cursor: &mut usize) -> i32 {
+    /// Returns the room to a wall of `WALL_TILES` and the room to one of
+    /// `LONG_WALL_TILES`.
+    pub(super) fn corridor_room(
+        &self,
+        group: &Group,
+        progress: i64,
+        cursor: &mut usize,
+    ) -> (i32, i32) {
         let (point, tangent) = group.path.corridor_point(progress, cursor);
         let (tx, ty) = (i64::from(tangent.x), i64::from(tangent.y));
         let length = (tx * tx + ty * ty).isqrt().max(1);
         let (nx, ny) = (-ty * 1024 / length, tx * 1024 / length);
         // Beyond the block's own width: clumps inside it cost room.
         let reach = (group.half_width * 3 / 2 / 1024 + 4).max(4);
-        let mut free = 1;
+        let (mut short, mut long) = (1, 1);
         for side in [-1_i64, 1] {
-            let mut run = 0;
+            let (mut run, mut short_open) = (0, true);
             for step in 1..=reach {
                 self.group_work.collision(1);
                 let at = WorldPosition::new(
@@ -118,17 +140,19 @@ impl GameWorld {
                 );
                 if self.static_clearance(UnitKind::Militia, at.tile_floor()) == 0 {
                     run += 1;
-                    if run >= WALL_TILES {
+                    short_open &= run < WALL_TILES;
+                    if run >= LONG_WALL_TILES {
                         break;
                     }
                 } else {
                     // Free tiles past a clump count; the clump's own do not.
-                    free += 1;
+                    long += 1;
+                    short += i32::from(short_open);
                     run = 0;
                 }
             }
         }
-        free
+        (short, long)
     }
 }
 
