@@ -430,5 +430,7 @@ fn forget_destination(mem: &mut Blackboard, tile: Tile, units: &[u32]) {
     mem.bad_moves.insert(tile);
     for unit in units {
         mem.marched.remove(unit);
+        // A refused order is no commitment: ask again at once, elsewhere.
+        mem.march_sent.remove(unit);
     }
 }

@@ -40,6 +40,7 @@ pub fn march(
 ) -> Result<(), OrderBudgetExhausted> {
     let config = ctx.config;
     let pause = (config.march_pause_seconds * ctx.hz()) as i64;
+    let stall = (config.march_stall_seconds * ctx.hz()) as i64;
     let side = config.march_group_tiles;
     let recalling = purpose == Purpose::Recall;
     let attacking = matches!(purpose, Purpose::Attack | Purpose::Counter);
@@ -58,7 +59,18 @@ pub fn march(
         }
         let replace = (recalling && last < ctx.board.raid_started)
             || (purpose == Purpose::Counter && last < ctx.board.attack_launch_tick as i64);
-        if !(replace || (soldier.idle && tick - last >= pause)) {
+        // A soldier told to go to this goal and still standing where the order
+        // found it keeps that order: the server accepted it and a route is
+        // being found or the way is jammed. Asking again every pause only
+        // piled up formation orders (#1928); it is asked again after the stall
+        // interval. One that moved on gets its next hop at once.
+        let committed = ctx
+            .board
+            .march_sent
+            .get(&soldier.id)
+            .is_some_and(|sent| sent.0 == soldier.tile() && sent.2 == goal);
+        let wait = if committed { stall.max(pause) } else { pause };
+        if !(replace || (soldier.idle && tick - last >= wait)) {
             continue;
         }
         let independent = attacking
@@ -139,10 +151,10 @@ pub fn march(
         // nothing from it again: the server accepted it and they did not
         // move. Repeating it was a third of the formation orders (#978).
         let sent = &ctx.board.march_sent;
-        if soldiers
-            .iter()
-            .all(|u| sent.get(&u.id) == Some(&(u.tile(), target)))
-        {
+        if soldiers.iter().all(|u| {
+            sent.get(&u.id)
+                .is_some_and(|s| (s.0, s.1) == (u.tile(), target))
+        }) {
             continue;
         }
         let marched = &ctx.board.marched;
@@ -159,9 +171,13 @@ pub fn march(
                 attack_move: attacking,
             };
             ctx.order_or_stop("formation_move", order)?;
+            ctx.board
+                .bump(&format!("formation_moves_{}", purpose.name()));
             for unit in members {
                 ctx.board.marched.insert(unit.id, ctx.tick);
-                ctx.board.march_sent.insert(unit.id, (unit.tile(), target));
+                ctx.board
+                    .march_sent
+                    .insert(unit.id, (unit.tile(), target, goal));
                 ctx.board
                     .march_progress
                     .insert(unit.id, (unit.tile(), ctx.tick));

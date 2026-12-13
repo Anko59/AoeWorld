@@ -121,6 +121,9 @@ impl ManagementManager {
             }
             let led = u32::from(general.army_size.unwrap_or(0));
             if led < cfg.general_attack_army {
+                if led < cfg.general_retreat_army {
+                    ctx.board.generals_marching.remove(&general.id);
+                }
                 if led < cfg.general_retreat_army && dist(at, home) > 14.0 {
                     let hop = ctx.land_hop(at, home);
                     let order = Order::Move {
@@ -160,6 +163,11 @@ impl ManagementManager {
             let hop = ctx.unrefused(hop);
             formation_move(ctx, general.id, hop)?;
             ctx.board.bump("general_marches");
+            // A General setting out with his army is an attack launched, once
+            // per outing, not once per hop.
+            if ctx.board.generals_marching.insert(general.id) {
+                ctx.board.bump("attacks_launched");
+            }
         }
         Ok(())
     }
