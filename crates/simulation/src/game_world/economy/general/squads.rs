@@ -90,8 +90,8 @@ impl Army {
     }
 }
 
-/// How far behind the rearmost soldier the commander may fall before he catches up.
-const LAG: i64 = 12 * 1024;
+/// How far behind the army's final position the commander stands.
+const BEHIND: i64 = 24 * 1024;
 /// A soldier this close to the objective needs no new click.
 const ARRIVED: i64 = 12 * 1024;
 
@@ -159,81 +159,123 @@ impl GameWorld {
         }
         if !pending.is_empty() {
             work.orders += 1;
-            if self
-                .issue_formation_move(
+            let issued = self.issue_formation_move(
+                player,
+                &pending,
+                aoe_core::Formation::Line,
+                goal,
+                false,
+                attack_move,
+            );
+            // An unreachable contact never consumes the march: fall back to the
+            // objective the army was sent to.
+            let issued = match (issued, self.economy.generals.armies[&g].destination) {
+                (Err(_), Some(destination)) if destination != to => self.issue_formation_move(
                     player,
                     &pending,
                     aoe_core::Formation::Line,
-                    goal,
+                    self.config.snap_ground_position(destination),
                     false,
                     attack_move,
-                )
-                .is_ok()
-            {
+                ),
+                (issued, _) => issued,
+            };
+            if issued.is_ok() {
                 changed.extend(&pending);
             }
         }
         if !retreat {
-            self.follow_army(general, &troops, goal, heading, changed, work);
+            let marching = troops
+                .iter()
+                .any(|u| u.moving || u.planning || u.attack_target.is_some());
+            self.follow_army(general, &troops, goal, heading, marching, changed, work);
         }
     }
 
-    /// Keep the commander at or behind the army's centre, measured
-    /// along its heading. One order when he has drifted, none otherwise.
+    /// The commander is ordered once per objective, as an ordinary one-member
+    /// formation at the army's slowest pace, to a point behind where the army
+    /// will stand. A General found in the army's front quarter halts and lets
+    /// it pass; one left behind by a stalled march is ordered on again.
+    #[allow(clippy::too_many_arguments)]
     fn follow_army(
         &mut self,
         general: GameUnit,
         troops: &[GameUnit],
         objective: WorldPosition,
         heading: WorldPosition,
+        marching: bool,
         changed: &mut Vec<EntityId>,
         work: &mut GeneralWork,
     ) {
-        let length = (i64::from(heading.x).pow(2) + i64::from(heading.y).pow(2))
+        let player = general.player;
+        let fresh = self.economy.generals.armies[&general.id]
+            .follow
+            .is_none_or(|old| distance(old, objective) > (20 * 1024_i64).pow(2));
+        let len = (i64::from(heading.x).pow(2) + i64::from(heading.y).pow(2))
             .isqrt()
             .max(1);
-        let (hx, hy) = (i64::from(heading.x), i64::from(heading.y));
-        let along = |p: WorldPosition| (i64::from(p.x) * hx + i64::from(p.y) * hy) / length;
-        let follow = if troops.is_empty() {
-            objective
-        } else {
-            let n = troops.len() as i64;
-            let cx = troops.iter().map(|u| i64::from(u.position.x)).sum::<i64>() / n;
-            let cy = troops.iter().map(|u| i64::from(u.position.y)).sum::<i64>() / n;
-            let centre = WorldPosition::new(cx as i32, cy as i32);
-            let rear = troops.iter().map(|u| along(u.position)).min().unwrap_or(0);
-            let at = along(general.position);
-            // Anywhere from the army's centre back to a straggler's tail is fine.
-            if at <= along(centre) && at >= rear - LAG {
-                return;
-            }
-            centre
+        let along = |p: WorldPosition| {
+            (i64::from(p.x) * i64::from(heading.x) + i64::from(p.y) * i64::from(heading.y)) / len
         };
-        if general.planning {
+        let n = troops.len().max(1) as i64;
+        let centre = troops.iter().map(|u| along(u.position)).sum::<i64>() / n;
+        let front = troops
+            .iter()
+            .map(|u| along(u.position))
+            .max()
+            .unwrap_or(centre);
+        let at = along(general.position);
+        let travelling = general.moving || general.planning;
+        if !fresh && marching && travelling && at > centre + (front - centre) / 2 + 2048 {
+            if let Some(&index) = self.lookup.get(&general.id) {
+                self.stop_unit_orders(index);
+                changed.push(general.id);
+            }
             return;
         }
-        let current = self.movement_goal(general.id).unwrap_or(general.position);
-        if distance(current, follow) <= (6 * 1024_i64).pow(2)
-            || (!general.moving
-                && !general.planning
-                && distance(general.position, follow) <= (6 * 1024_i64).pow(2))
-        {
+        let stopped = !travelling && self.formation(general.id).is_none();
+        if !(fresh || (stopped && marching && (troops.is_empty() || at < centre))) {
             return;
         }
-        let follow = self.config.snap_ground_position(follow);
+        // Never farther back than half the way to the objective: a General who
+        // backs off from a nearby contact blinds the army to it.
+        let to_go = distance(general.position, objective).isqrt();
+        let behind = if troops.is_empty() {
+            0
+        } else {
+            BEHIND.min(to_go / 2)
+        };
+        let post = self.config.snap_ground_position(WorldPosition::new(
+            (i64::from(objective.x) - i64::from(heading.x) * behind / len) as i32,
+            (i64::from(objective.y) - i64::from(heading.y) * behind / len) as i32,
+        ));
+        if !fresh && distance(general.position, post) <= (12 * 1024_i64).pow(2) {
+            return;
+        }
+        let pace = troops
+            .iter()
+            .chain(std::iter::once(&general))
+            .map(|u| self.movement_speed(u.kind, u.player))
+            .min_by(|a, b| {
+                (u128::from(a.0) * u128::from(b.1)).cmp(&(u128::from(b.0) * u128::from(a.1)))
+            });
         work.orders += 1;
         if self
             .issue_formation_move(
-                general.player,
+                player,
                 &[general.id],
                 aoe_core::Formation::Line,
-                follow,
+                post,
                 false,
                 false,
             )
             .is_ok()
         {
+            let _ = self.issue_formation_pace(player, general.id, pace);
             changed.push(general.id);
+            if let Some(a) = self.economy.generals.armies.get_mut(&general.id) {
+                a.follow = Some(objective);
+            }
         }
     }
 }

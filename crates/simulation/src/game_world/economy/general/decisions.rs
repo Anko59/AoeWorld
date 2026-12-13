@@ -41,7 +41,8 @@ impl GameWorld {
             return None;
         }
         let units = self.live_army(u);
-        let completed = units.iter().all(|v| {
+        // The commander trails the army on his own order; he never holds its next click back.
+        let completed = units.iter().filter(|v| v.id != u.id).all(|v| {
             !v.moving
                 && !v.planning
                 && v.attack_target.is_none()
@@ -231,6 +232,7 @@ impl GameWorld {
             a.routed = None;
             a.layout = None;
             a.commander_march = None;
+            a.follow = None;
             for squad in &mut a.squads {
                 squad.march = None;
             }

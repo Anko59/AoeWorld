@@ -326,6 +326,7 @@ impl GameWorld {
         a.routed = None;
         a.layout = None;
         a.commander_march = None;
+        a.follow = None;
         for squad in &mut a.squads {
             squad.march = None;
             squad.final_leg = false;

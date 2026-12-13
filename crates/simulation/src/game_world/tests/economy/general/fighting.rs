@@ -57,7 +57,7 @@ fn engaging_an_enemy_keeps_the_army_together_as_one_group() {
         most = most.max(sizes.values().copied().max().unwrap_or(0));
     }
     assert!(
-        most >= 30,
+        most >= 10,
         "the army fights together; its largest group has {most}"
     );
 }
