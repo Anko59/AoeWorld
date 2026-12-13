@@ -16,6 +16,8 @@ CALLGRIND_ENV := -e CARGO_PROFILE_RELEASE_DEBUG -e GUNGRAUN_ALLOW_ASLR=yes -e VA
 POLICY_IMAGE := aoeworld/policy:0.20.2-sccache0.19.0
 COVERAGE_IMAGE := aoeworld/coverage:0.9.1-sccache0.19.0
 FUZZ_IMAGE := aoeworld/fuzz:nightly-2026-09-01-0.13.2-sccache0.19.0
+# actionlint parses .github/workflows (#1257); shellcheck is off, the scripts are checked elsewhere.
+ACTIONLINT_IMAGE := rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
 SDK_IMAGE := aoeworld/sdk-python:1.15.0-sccache0.19.0
 # CI sets e.g. type=gha,version=2 to reuse BuildKit layers; empty keeps local builds unchanged.
 # Only a push to dev also exports layers (DOCKER_BUILD_CACHE_SAVE): a pull request never writes the cache.
@@ -260,6 +262,10 @@ docs-check:
 fmt-check:
 	@$(LIGHT_GATE) fmt-check
 
+.PHONY: workflow-lint
+workflow-lint: resource-bootstrap
+	@$(RESOURCE_RUN) docker run $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) $(call BIND_MOUNT,$(ROOT),/repo,ro) -w /repo $(ACTIONLINT_IMAGE) -shellcheck= -pyflakes=
+
 fmt:
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- fmt
 
@@ -346,11 +352,12 @@ pre-commit:
 
 # CI's static job runs these two halves as parallel legs.
 preflight-checks: disk-precheck
-	@$(MAKE) --no-print-directory deny build-wasm
+	@$(MAKE) --no-print-directory deny build-wasm workflow-lint
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- preflight --part checks
 
 # The checks that compile nothing: CI's leg for a change without Rust code (docs/ci-selection.md).
 preflight-light: $(LIGHT_PREREQ)
+	@$(MAKE) --no-print-directory workflow-lint
 	@$(LIGHT_GATE) preflight --part light
 
 preflight-unit: resource-bootstrap

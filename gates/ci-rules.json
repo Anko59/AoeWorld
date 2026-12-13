@@ -26,7 +26,7 @@
     }
   },
   "static_parts": {
-    "light": ["fmt-check", "structure-check", "architecture-check", "docs-check"],
+    "light": ["fmt-check", "structure-check", "architecture-check", "docs-check", "workflow-lint"],
     "checks": ["lint", "deny", "build-wasm"],
     "unit": ["test-unit", "perf-smoke"]
   },

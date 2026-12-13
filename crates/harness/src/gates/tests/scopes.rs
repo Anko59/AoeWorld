@@ -41,7 +41,8 @@ fn a_bump_lists_the_checks_that_compile_and_the_npm_bump_the_browser_check() {
             "docs-check",
             "fmt-check",
             "lint",
-            "structure-check"
+            "structure-check",
+            "workflow-lint"
         ])
     );
     let npm = gates(&["browser/package.json"]);

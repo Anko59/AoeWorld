@@ -78,7 +78,15 @@ fn preflight(paths: &[&str]) -> Vec<String> {
 #[test]
 fn a_python_ai_fix_reruns_only_the_static_gates() {
     let gates = preflight(&["ai/aoe_ai/play/management.py"]);
-    assert_eq!(gates, ids(&["docs-check", "fmt-check", "structure-check"]));
+    assert_eq!(
+        gates,
+        ids(&[
+            "docs-check",
+            "fmt-check",
+            "structure-check",
+            "workflow-lint"
+        ])
+    );
 }
 
 #[test]

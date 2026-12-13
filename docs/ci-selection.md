@@ -79,9 +79,9 @@ Unit scope is the changed crates plus every crate that depends on them, edges of
 
 `native-coverage`, `qualification` and `exhaustive` run on the daily full run, on a run started by hand (`workflow_dispatch` on `dev` or `main`) and on a pull request into `main` (the release candidate), never on a pull request into `dev` and never on a push to `dev` (the skip reason says so).
 
-The **static legs** are the matrix of the `static` job: `light` (`make preflight-light`: format, structure, architecture
-and documentation checks, no compile), `checks` (`make preflight-checks`: those plus `deny`, the wasm build and
-clippy) and `unit` (`make preflight-unit`: `test-unit` for the unit scope, then `perf-smoke` when the scope holds the
+The **static legs** are the matrix of the `static` job: `light` (`make preflight-light`: format, structure, architecture,
+documentation and workflow (`make workflow-lint`, actionlint) checks, no compile), `checks` (`make preflight-checks`:
+those plus `deny`, the wasm build and clippy) and `unit` (`make preflight-unit`: `test-unit` for the unit scope, then `perf-smoke` when the scope holds the
 simulation, the server or the protocol, or a harness performance module changed). The workflow reads
 `static_parts` and `unit_scope` from the `select` outputs; `AOE_UNIT_SCOPE` carries the scope to the leg.
 

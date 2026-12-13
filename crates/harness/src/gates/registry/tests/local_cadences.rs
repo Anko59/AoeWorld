@@ -23,7 +23,8 @@ fn only_checks_that_compile_nothing_run_on_the_local_cadences() {
     let registry = registry();
     // Format, structure, architecture, documentation (`make preflight-light`); the fixture
     // report, which only the local machine can run (it reads packages CI does not have); and the
-    // browser's TypeScript and lint checks, which compile no Rust and take 14 s in 276 MB.
+    // browser's TypeScript and lint checks, which compile no Rust and take 14 s in 276 MB; and
+    // actionlint over the workflows (#1257).
     assert_eq!(
         local_gates(&registry),
         BTreeSet::from([
@@ -33,6 +34,7 @@ fn only_checks_that_compile_nothing_run_on_the_local_cadences() {
             "docs-check",
             "fmt-check",
             "structure-check",
+            "workflow-lint",
         ])
     );
 }
