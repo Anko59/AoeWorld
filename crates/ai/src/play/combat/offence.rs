@@ -133,7 +133,7 @@ impl CombatManager {
                 let goal = if target.visible {
                     target.center()
                 } else {
-                    self.approach(ctx, &target, middle)
+                    self.stand_off(ctx, &target, middle)
                 };
                 match marching.iter_mut().find(|(g, _)| *g == goal) {
                     Some((_, members)) => members.push(unit.clone()),
@@ -145,6 +145,22 @@ impl CombatManager {
             march(ctx, members, middle, *goal, purpose)?;
         }
         Ok(())
+    }
+
+    /// The approach tile of a target the army cannot see, chosen once and kept
+    /// while the target stands and the server accepts it: `approach` follows
+    /// where the army is, so each decision named a new tile and renewed every
+    /// soldier's order (#1928).
+    fn stand_off(&self, ctx: &mut Context<'_>, building: &Building, origin: Tile) -> Tile {
+        if let Some((id, tile)) = ctx.board.attack_goal
+            && id == building.id
+            && !ctx.board.bad_moves.contains(&tile)
+        {
+            return tile;
+        }
+        let tile = self.approach(ctx, building, origin);
+        ctx.board.attack_goal = Some((building.id, tile));
+        tile
     }
 
     /// A tile just outside the building toward `origin`: a move onto the

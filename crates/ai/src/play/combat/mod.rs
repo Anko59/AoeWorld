@@ -166,6 +166,25 @@ impl CombatManager {
             members.extend(reinforcements.iter().map(|u| u.id));
             field.extend(reinforcements);
         }
+        // Recruits that mustered at home while the army was away are the next
+        // wave, not a hoard: once a muster is as strong as a launch it joins
+        // the attack and marches on the same target (#1928).
+        let size = ctx.config.attack_army_size as usize;
+        let waiting: Vec<Unit> = available
+            .iter()
+            .filter(|u| !ctx.board.attack_members.contains(&u.id))
+            .cloned()
+            .collect();
+        if waiting.len() >= size {
+            let wave = self.assembled(ctx, &waiting);
+            if wave.len() >= size {
+                let mem = &mut *ctx.board;
+                mem.attack_members.extend(wave.iter().map(|u| u.id));
+                mem.attack_launch_size += wave.len() as u32;
+                mem.bump("attack_waves");
+                field.extend(wave);
+            }
+        }
         field
     }
 

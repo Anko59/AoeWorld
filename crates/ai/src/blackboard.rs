@@ -109,8 +109,8 @@ pub struct Blackboard {
     pub marched: BTreeMap<u32, u64>,
     /// soldier id -> (last progress tile, tick)
     pub march_progress: BTreeMap<u32, (Tile, u64)>,
-    /// soldier id -> (its tile, the hop) of its last march order
-    pub march_sent: BTreeMap<u32, (Tile, Tile)>,
+    /// soldier id -> (its tile, the hop, the goal) of its last march order
+    pub march_sent: BTreeMap<u32, (Tile, Tile, Tile)>,
     /// villager id -> (resource node, tick) of its last gather order
     pub gather_sent: BTreeMap<u32, (u64, u64)>,
     /// scout id -> tick of its last move order
@@ -138,7 +138,12 @@ pub struct Blackboard {
     pub attack_launch_size: u32,
     pub attack_launch_tick: u64,
     pub attack_target: Option<u32>,
+    /// The tile the army stands off a hidden target at: kept while the target
+    /// stands, so a goal that drifts with the army does not renew every order.
+    pub attack_goal: Option<(u32, Tile)>,
     pub attacking: bool,
+    /// Generals that marched their army out and have not come home since.
+    pub generals_marching: BTreeSet<u32>,
     pub attack_members: BTreeSet<u32>,
     pub search_index: usize,
     /// Destinations a move order was refused for.
@@ -243,7 +248,9 @@ impl Default for Blackboard {
             attack_launch_size: 0,
             attack_launch_tick: 0,
             attack_target: None,
+            attack_goal: None,
             attacking: false,
+            generals_marching: BTreeSet::new(),
             attack_members: BTreeSet::new(),
             search_index: 0,
             bad_moves: BTreeSet::new(),
