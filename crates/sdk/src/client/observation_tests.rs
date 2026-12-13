@@ -25,7 +25,13 @@ fn one_walk_finds_the_changes_and_removals_the_lookups_found() {
         let ids = 1 + dice.roll(40) as u32;
         let mut some = |ids: u32| -> Vec<(u32, u8)> {
             (0..ids)
-                .filter_map(|id| (dice.roll(3) > 0).then(|| (id, dice.roll(3) as u8)))
+                .filter_map(|id| {
+                    if dice.roll(3) > 0 {
+                        Some((id, dice.roll(3) as u8))
+                    } else {
+                        None
+                    }
+                })
                 .collect()
         };
         let held: BTreeMap<EntityId, (u32, u8)> = some(ids)
