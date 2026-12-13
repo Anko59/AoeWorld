@@ -170,6 +170,10 @@ pub struct Config {
     pub worker_view_revisit_seconds: u64,
     pub land_retry_seconds: u64,
     pub land_cache_entries: usize,
+    /// Proven march routes a seat remembers, and how far from one a group may
+    /// stand and still join it by a short proven link.
+    pub march_route_memory: usize,
+    pub march_route_join_tiles: i32,
 
     // --- combat ---
     pub attack_army_size: u32,
@@ -364,6 +368,8 @@ impl Default for Config {
             worker_view_revisit_seconds: 30,
             land_retry_seconds: 10,
             land_cache_entries: 1024,
+            march_route_memory: 16,
+            march_route_join_tiles: 16,
             attack_army_size: 12,
             army_muster_tiles: 16,
             retreat_fraction: 0.4,

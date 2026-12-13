@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use aoe_sdk::{EntityId, Event, Order, UnitTask};
 
-use crate::context::{Context, OrderBudgetExhausted};
+use crate::context::{Context, Ids, OrderBudgetExhausted};
 use crate::geometry::{centroid, dist, near_any};
 use crate::view::{Tile, Unit};
 
@@ -253,8 +253,9 @@ impl CombatManager {
     /// Stop only stationary soldiers after the normal stall interval, letting
     /// the next decision plan a fresh route without interrupting a working one.
     pub fn recover_marches(&self, ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
-        let live: BTreeSet<u32> = ctx.army.iter().filter(|u| u.alive).map(|u| u.id).collect();
-        ctx.board.march_progress.retain(|id, _| live.contains(id));
+        // The live army, by id: one walk prunes the progress of the dead.
+        let live = Ids::new(ctx.army.iter().filter(|u| u.alive).map(|u| u.id));
+        live.prune(&mut ctx.board.march_progress);
         let stall = ctx.config.march_stall_seconds * ctx.hz();
         // Soldiers in contact with enemies are held up by the fight, not stuck.
         let tiles: Vec<Tile> = ctx
