@@ -22,7 +22,7 @@ fn wood(w: &mut GameWorld, xs: std::ops::Range<i32>, ys: std::ops::Range<i32>) {
 
 fn refused(w: &GameWorld) -> u64 {
     w.group_ride_refusals()
-        .filter(|(reason, _)| matches!(*reason, "terrain" | "segment" | "refused"))
+        .filter(|(reason, _)| matches!(*reason, "segment" | "refused"))
         .map(|(_, total)| total)
         .sum()
 }
@@ -101,14 +101,8 @@ fn a_formed_rider_on_open_ground_is_never_refused() {
 #[test]
 fn a_final_slot_in_a_wood_is_taken_beside_it() {
     let (w, _) = march_beside_a_wood(center(150, 53), 120..160);
-    let arrived_in_wood = w
-        .group_ride_refusals()
-        .find(|(reason, _)| *reason == "terrain")
-        .map_or(0, |(_, total)| total);
-    assert_eq!(
-        arrived_in_wood, 0,
-        "a final slot in the wood refused arrival"
-    );
+    // The "terrain" row counts members set beside a wood slot: not a refusal.
+    assert_eq!(refused(&w), 0, "a final slot in the wood refused arrival");
 }
 
 #[test]

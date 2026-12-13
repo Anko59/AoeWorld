@@ -157,6 +157,31 @@ fn a_load_that_unwinds_leaves_no_count_waiting() {
 }
 
 #[test]
+fn the_running_housing_total_equals_the_full_recount() {
+    let mut world = world();
+    let owner = OWNERS[0];
+    let recount = |world: &mut GameWorld| {
+        let running = space(world, owner);
+        world.refresh_population_cap(owner);
+        assert_eq!(running, space(world, owner));
+    };
+    for n in 0..6 {
+        place(&mut world, owner, n, n % 2 == 0);
+        recount(&mut world);
+    }
+    // Removing a foundation changes nothing; removing a finished house
+    // takes its share away.
+    let ids: Vec<_> = world.player_buildings(owner).map(|b| b.id).collect();
+    for id in ids {
+        world.remove_building(id);
+        recount(&mut world);
+    }
+    assert_eq!(space(&world, owner), 0);
+    place(&mut world, owner, 9, true);
+    assert_eq!(space(&world, owner), 5);
+}
+
+#[test]
 fn restoring_units_looks_at_no_training_queue() {
     let (mut saved, start) = flat();
     saved.initialize_village(PlayerId(0), start).unwrap();

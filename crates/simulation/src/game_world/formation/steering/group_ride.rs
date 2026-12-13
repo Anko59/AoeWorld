@@ -35,6 +35,8 @@ pub(super) enum Refusal {
     Refused,
 }
 
+/// `terrain` and `building` count members the arrival set beside a final slot
+/// in a wood or a building; every other name is a refusal.
 const NAMES: [&str; Refusal::Refused as usize + 1] = [
     "no_human",
     "probe_still",

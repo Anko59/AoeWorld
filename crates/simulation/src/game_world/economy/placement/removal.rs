@@ -26,7 +26,8 @@ impl GameWorld {
             building.hp == 0,
             self.statistics_tick(),
         );
-        if !building.is_complete() {
+        let complete = building.is_complete();
+        if !complete {
             self.unindex_foundation(id, building.player, building.footprint);
         }
         if building.kind == BuildingKind::Bridge
@@ -101,7 +102,9 @@ impl GameWorld {
         self.combat.tower_ready.remove(&id);
         self.combat.tower_targets.remove(&id);
         self.combat.target_rounds.remove(&id);
-        self.refresh_population_cap(building.player);
+        if complete {
+            self.housing_changed(building.player, building.kind, false);
+        }
         self.update_observer(id, None);
         self.remember_changed_buildings();
     }
