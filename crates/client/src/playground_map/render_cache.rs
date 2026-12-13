@@ -39,7 +39,7 @@ impl<'a> NativeCoverage<'a> {
             keep,
         }
     }
-    pub(crate) fn prioritize(&self, required: &mut [u32]) {
+    pub(crate) fn prioritize(&self, required: &mut [u32]) -> usize {
         // Stable two-way partition: no general comparison sort is needed for
         // the binary cold/covered priority, and each group retains its order.
         let mut warm = Vec::new();
@@ -54,6 +54,7 @@ impl<'a> NativeCoverage<'a> {
             }
         }
         required[cold..].copy_from_slice(&warm);
+        cold
     }
     pub(crate) fn ready(&self, art: &aoe_rendering::GameArt, required: &[u32]) -> bool {
         required
@@ -63,6 +64,108 @@ impl<'a> NativeCoverage<'a> {
                 !blocks || resident(art, id) || resident(art, fallback)
             })
     }
+}
+
+fn leading(view: aoe_core::Camera, ahead: [f64; 2]) -> bool {
+    ahead != view.center
+        && crate::strategic::lod_for_viewport(view.zoom * 0.5, view.viewport)
+            != crate::strategic::Lod::Sprites
+}
+
+/// The tail has usable pixels for every semantic user, protected by
+/// NativeCoverage::keep. Prefer the first pose beyond the leading edge
+/// to a better pose already covered. Neither can delay presentation.
+fn prioritize_lead(
+    required: &mut Vec<u32>,
+    cold: usize,
+    prefetch: &mut Vec<u32>,
+    choices: &[(u32, u32, bool)],
+) {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut edge = Vec::new();
+    for &(id, fallback, blocks) in choices {
+        if blocks && fallback == 0 && seen.insert(id) {
+            edge.push(id);
+            if edge.len() == 64 {
+                break;
+            }
+        }
+    }
+    if !edge.is_empty() {
+        edge.extend(required.drain(cold..));
+        edge.append(prefetch);
+        *prefetch = edge;
+    }
+}
+
+#[derive(Default)]
+struct Survey {
+    camera: Option<aoe_core::Camera>,
+    since: usize,
+}
+impl Survey {
+    fn sample(&mut self, camera: aoe_core::Camera, now: usize) -> bool {
+        if self.camera != Some(camera) {
+            self.camera = Some(camera);
+            self.since = now;
+        }
+        // Keep requesting the band across successive updates, including
+        // the turn that accepts each response. A gap drops unused replies.
+        (300..=1850).contains(&now.saturating_sub(self.since))
+    }
+}
+
+pub(in super::super) fn lead_center(client: &mut Client) -> Option<[f64; 2]> {
+    if client.native.is_none() || !client.rendered_frame.prefetch_ready() {
+        return None;
+    }
+    if leading(client.camera, client.terrain_ahead) {
+        client.rendered_frame.survey = Survey::default();
+        return Some(client.terrain_ahead);
+    }
+    if client.rendered_frame.previous.as_ref().is_none_or(|frame| {
+        frame.camera.center != client.camera.center
+            || frame.camera.zoom != client.camera.zoom
+            || frame.camera.viewport != client.camera.viewport
+    }) {
+        client.rendered_frame.survey = Survey::default();
+        return None;
+    }
+    if crate::strategic::lod_for_viewport(client.camera.zoom * 0.5, client.camera.viewport)
+        != crate::strategic::Lod::Sprites
+        && client
+            .rendered_frame
+            .survey
+            .sample(client.camera, client.last_frame as usize)
+    {
+        return Some(client.camera.center);
+    }
+    None
+}
+
+pub(in super::super) fn lead(
+    client: &Client,
+    ahead: &[SceneUnit],
+    mut camera: SceneCamera,
+    required: &mut Vec<u32>,
+    cold: usize,
+    prefetch: &mut Vec<u32>,
+) {
+    if ahead.is_empty() {
+        return;
+    }
+    if camera.center == client.terrain_ahead {
+        camera.viewport = camera.viewport.map(|v| v * 2.0);
+    }
+    camera.center = client.terrain_ahead;
+    let choices = aoe_rendering::scene_native_substitutes(
+        &client.art,
+        ahead,
+        &[],
+        camera,
+        client.last_frame as usize,
+    );
+    prioritize_lead(required, cold, prefetch, &choices);
 }
 
 struct RenderedFrame<S> {
@@ -87,6 +190,7 @@ struct SelectionRepaint<S> {
 /// Remembers only the last successfully rendered, currently visible frame.
 pub(crate) struct RenderFrameCache<S> {
     previous: Option<RenderedFrame<S>>,
+    survey: Survey,
     invalidated: bool,
 }
 
@@ -94,6 +198,7 @@ impl<S> Default for RenderFrameCache<S> {
     fn default() -> Self {
         Self {
             previous: None,
+            survey: Survey::default(),
             invalidated: false,
         }
     }
@@ -183,6 +288,7 @@ impl<S> RenderFrameCache<S> {
 
     pub(crate) fn clear(&mut self) {
         self.previous = None;
+        self.survey = Survey::default();
         self.invalidated = false;
     }
 

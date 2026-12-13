@@ -1,5 +1,5 @@
 //! An animated source may need other chunks on its next pose. Retain its
-//! fetched bytes while visible, without keeping downloads from earlier views.
+//! fetched bytes while visible and briefly across a camera reversal.
 use super::*;
 use std::mem::size_of;
 
@@ -41,11 +41,29 @@ impl Sources {
     }
 }
 
+// Spare capacity can cover a short pan out and back. The next request
+// can always reclaim this space immediately.
+const REVISIT_MS: f64 = 20_000.0;
+
 impl NativeFrames {
     pub(super) fn retain_demand(
         &mut self,
         frames: impl Iterator<Item = u32>,
     ) -> Result<(), JsValue> {
+        self.retain_at(frames, retry::now())
+    }
+
+    pub(super) fn retain_at(
+        &mut self,
+        frames: impl Iterator<Item = u32>,
+        now: f64,
+    ) -> Result<(), JsValue> {
+        // A scene without any native layers releases the whole working set.
+        let mut frames = frames.peekable();
+        if frames.peek().is_none() {
+            self.encoded.fill_with(|| None);
+            return Ok(());
+        }
         let mut wanted = [0_u32; (2 * MAX_CHUNKS).div_ceil(32)];
         let mut mark = |chunk: u16| {
             let at = usize::from(chunk);
@@ -67,7 +85,10 @@ impl NativeFrames {
             }
         }
         for (index, entry) in self.encoded.iter_mut().enumerate() {
-            if wanted[index / 32] & (1 << (index % 32)) == 0 {
+            let Some(chunk) = entry else { continue };
+            if wanted[index / 32] & (1 << (index % 32)) != 0 {
+                chunk.expires = None;
+            } else if now >= *chunk.expires.get_or_insert(now + REVISIT_MS) {
                 *entry = None;
             }
         }

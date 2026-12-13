@@ -1,5 +1,6 @@
 //! Viewport actor preparation; authoritative world storage remains complete.
 use super::*;
+use aoe_rendering::SceneUnit;
 
 fn visible_height(
     client: &Client,
@@ -27,6 +28,44 @@ pub(in super::super::super) fn units(
     client: &Client,
     scene: &PreparedScene,
 ) -> Vec<aoe_rendering::SceneUnit> {
+    gather(client, scene, None).0
+}
+
+/// Share the ownership, fog and animation pass with the leading edge. Only
+/// the first list may reach rendering and picking. Offscreen art hints
+/// need no terrain query or durable state.
+pub(in super::super::super) fn gather(
+    client: &Client,
+    scene: &PreparedScene,
+    lead: Option<[f64; 2]>,
+) -> (Vec<SceneUnit>, Vec<SceneUnit>) {
+    let focus = client.camera.focus_elevation_meters;
+    let entering = |position| {
+        let Some(center) = lead else {
+            return false;
+        };
+        let [w, h] = client.camera.viewport;
+        if center == client.camera.center {
+            let p = client.camera.world_to_screen_at_height(position, focus);
+            return (-0.5 * w..=1.5 * w).contains(&p.x)
+                && (-0.5 * h..=1.5 * h).contains(&p.y)
+                && (!(0.0..=w).contains(&p.x) || !(0.0..=h).contains(&p.y));
+        }
+        let inside = |camera: aoe_core::Camera| {
+            let p = camera.world_to_screen_at_height(position, focus);
+            (0.0..=w).contains(&p.x) && (0.0..=h).contains(&p.y)
+        };
+        inside(aoe_core::Camera {
+            center,
+            ..client.camera
+        }) && !inside(client.camera)
+    };
+    let contact = |position, building| match visible_height(client, scene, position, building) {
+        Some(height) => Some((height, false)),
+        None if entering(position) => Some((focus as f32, true)),
+        None => None,
+    };
+    let mut ahead = Vec::new();
     let player = super::super::super::village::owner(client);
     let mut units = client
         .units
@@ -40,7 +79,7 @@ pub(in super::super::super) fn units(
         })
         .flat_map(|unit| {
             let (position, travelled) = client.presentation.pose(*unit);
-            let Some(height) = visible_height(client, scene, position, false) else {
+            let Some((height, hint)) = contact(position, false) else {
                 return [None, None];
             };
             let (shown, pose) = actors::shown_pose(client, unit);
@@ -60,15 +99,23 @@ pub(in super::super::super) fn units(
                 elevation_meters: height,
             }
             .with_actor_frame(facing);
-            if let Some(body) = civilisations::unit(client, unit, travelled, body) {
-                return [Some(body), None];
+            let pair = if let Some(body) = civilisations::unit(client, unit, travelled, body) {
+                [Some(body), None]
+            } else {
+                // DAT unit 440 has a detonation effect and no corpse unit.
+                let has_body =
+                    unit.kind != aoe_protocol::UnitKind::Petard || unit.death_tick.is_none();
+                [
+                    has_body.then_some(body),
+                    actors::death_effect(client, unit, body),
+                ]
+            };
+            if hint {
+                ahead.extend(pair.into_iter().flatten());
+                [None, None]
+            } else {
+                pair
             }
-            // DAT unit 440 has a detonation effect and no corpse unit.
-            let has_body = unit.kind != aoe_protocol::UnitKind::Petard || unit.death_tick.is_none();
-            [
-                has_body.then_some(body),
-                actors::death_effect(client, unit, body),
-            ]
         })
         .flatten()
         .collect::<Vec<_>>();
@@ -81,7 +128,7 @@ pub(in super::super::super) fn units(
         .chain(remembered.map(|a| (a, false)))
     {
         let position = animal.position.as_tiles();
-        let Some(height) = visible_height(client, scene, position, false) else {
+        let Some((height, hint)) = contact(position, false) else {
             continue;
         };
         let base_pose = crate::unit_visuals::animal_pose(&animal);
@@ -122,7 +169,11 @@ pub(in super::super::super) fn units(
             elevation_meters: height,
         }
         .with_actor_frame(frame);
-        units.push(unit);
+        if hint {
+            ahead.push(unit);
+        } else {
+            units.push(unit);
+        }
     }
     let ground = crate::playground::game::village::relics::ground(client);
     let remembered = client.village.relic_sightings.hidden(&client.fog, ground);
@@ -133,10 +184,11 @@ pub(in super::super::super) fn units(
         .chain(remembered.map(|r| (r, false)))
     {
         let position = relic.position.as_tiles();
-        let Some(height) = visible_height(client, scene, position, false) else {
+        let Some((height, hint)) = contact(position, false) else {
             continue;
         };
-        units.push(aoe_rendering::SceneUnit {
+        let target = if hint { &mut ahead } else { &mut units };
+        target.push(aoe_rendering::SceneUnit {
             kind: aoe_rendering::SceneUnitKind::actor(crate::unit_visuals::Pose::RelicStand as u16),
             id: relic.id,
             position,
@@ -163,9 +215,13 @@ pub(in super::super::super) fn units(
             continue;
         }
         let position = super::super::super::village::building_center(building);
-        let Some(height) = visible_height(client, scene, position, true) else {
+        let Some((height, hint)) = contact(position, true) else {
             continue;
         };
+        if hint && building.kind.is_gate() {
+            continue;
+        }
+        let units = if hint { &mut ahead } else { &mut units };
         let kind = crate::building_ui::gate_kind(
             building.kind,
             building.flags.gate_open(),
@@ -198,7 +254,7 @@ pub(in super::super::super) fn units(
             elevation_meters: height,
         };
         let first = units.len();
-        let native = civilisations::append_building(client, building, unit, false, &mut units);
+        let native = civilisations::append_building(client, building, unit, false, units);
         if building.kind.is_gate() {
             if !aoe_rendering::scene_building_visible(
                 &client.art,
@@ -224,6 +280,10 @@ pub(in super::super::super) fn units(
         if !native {
             units.push(unit);
         }
+    }
+    if lead.is_some() {
+        // Conservative bounds also retain origins just outside the picture.
+        ahead.extend(units.iter().filter(|u| entering(u.position)).copied());
     }
     for (building, expiry) in &client.village.rubble {
         if *expiry <= client.village.tick || building.kind == aoe_protocol::BuildingKind::Bridge {
@@ -260,7 +320,7 @@ pub(in super::super::super) fn units(
     order(&mut units);
     projectiles::append(client, scene, &mut units);
     super::super::super::village::building_panel::preview(client, &mut units);
-    units
+    (units, ahead)
 }
 
 /// Equal-ID art layers retain their submission order. Scene identities are

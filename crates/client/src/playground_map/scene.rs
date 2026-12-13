@@ -8,7 +8,7 @@ mod civilisations;
 pub(crate) use civilisations::{far_building_key, preview_building};
 #[path = "scene/units.rs"]
 mod unit_scene;
-pub(in super::super) use unit_scene::units;
+pub(in super::super) use unit_scene::{gather, units};
 #[path = "scene/bridges.rs"]
 mod bridges;
 #[path = "scene/foundations.rs"]
