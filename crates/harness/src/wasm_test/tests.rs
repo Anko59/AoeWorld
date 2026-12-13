@@ -29,6 +29,18 @@ fn focused_wasm_arguments_select_only_the_requested_library_tests() {
     }
 }
 
+#[test]
+fn a_focused_wasm_run_that_selects_no_test_is_refused() {
+    assert!(suites::selected_nothing("no tests to run!\n"));
+    assert!(suites::selected_nothing(
+        "running 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 filtered out\n"
+    ));
+    assert!(!suites::selected_nothing(
+        "running 2 tests\ntest playground::game::map::a ... ok\ntest playground::game::map::b ... ok\n"
+    ));
+    assert!(!suites::selected_nothing("Compiling aoe-client\n"));
+}
+
 fn context_count(output: &str) -> Option<usize> {
     retry::context_failures(output).map(|names| names.len())
 }

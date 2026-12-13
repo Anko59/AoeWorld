@@ -79,13 +79,39 @@ pub(crate) fn run_selected() -> Result<()> {
         .to_str()
         .ok_or("non-UTF-8 WebDriver configuration path")?;
     let arguments = arguments.iter().map(String::as_str).collect::<Vec<_>>();
-    crate::process::run_with_env(
+    let captured = capture_in(
+        &root,
         "cargo",
         &arguments,
         &runner_environment(&remote, capabilities, &address),
         CARGO_DEADLINE,
-    )?;
+        &Cancellation::default(),
+    );
+    let output = format!(
+        "{}{}",
+        String::from_utf8_lossy(&captured.stdout),
+        String::from_utf8_lossy(&captured.stderr)
+    );
+    print!("{output}");
+    crate::process::report_captured("cargo", captured, CARGO_DEADLINE)?;
+    if selected_nothing(&output) {
+        return Err(format!(
+            "make test-wasm-focused: AOE_WASM_TEST_FILTER={filter} selected no test of {package}; name a test or module path (for example `playground::game::map`)"
+        )
+        .into());
+    }
     Ok(())
+}
+
+/// Whether a wasm-bindgen-test run selected no test: it says `no tests to run!`, or every
+/// `running N tests` line has N = 0.
+pub(super) fn selected_nothing(output: &str) -> bool {
+    let counts: Vec<&str> = output
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("running "))
+        .filter_map(|r| r.split_whitespace().next())
+        .collect();
+    output.contains("no tests to run!") || (!counts.is_empty() && counts.iter().all(|n| *n == "0"))
 }
 
 /// What one suite printed and how it ended.

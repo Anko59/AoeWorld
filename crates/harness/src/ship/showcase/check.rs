@@ -74,3 +74,21 @@ pub(crate) fn check_voice_requirement(
     }
     Ok(())
 }
+
+/// An unreadable video only when the probe succeeded; else the probe failed and its last line says why.
+/// Why a probe gave no duration: a resource refusal (build pool or memory admission) is named as
+/// one, with its line; anything else is an unreadable video.
+pub(crate) fn probe_failure(video: &std::path::Path, text: &str) -> String {
+    let refused = ["resource admission:", "build pool busy", "retry later"];
+    match text
+        .lines()
+        .map(str::trim)
+        .find(|l| refused.iter().any(|r| l.contains(r)))
+    {
+        Some(line) => format!(
+            "the video probe of {} was refused, not the video: {line}",
+            video.display()
+        ),
+        None => format!("{} is not a readable video", video.display()),
+    }
+}

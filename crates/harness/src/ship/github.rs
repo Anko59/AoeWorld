@@ -397,7 +397,7 @@ pub(super) fn probe_video(root: &Path, video: &Path) -> Result<(u32, bool)> {
         String::from_utf8_lossy(&output.stderr)
     );
     describe::parse_probe(&text)
-        .ok_or_else(|| format!("{} is not a readable video", video.display()).into())
+        .ok_or_else(|| super::showcase::check::probe_failure(&video, &text).into())
 }
 
 /// Attaches the showcase video to the pull request at `url` and puts it in the `What` section of
