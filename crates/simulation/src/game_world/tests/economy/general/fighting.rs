@@ -37,14 +37,13 @@ fn tiles(a: WorldPosition, b: WorldPosition) -> i64 {
 }
 
 #[test]
-fn engaging_an_enemy_splits_the_army_into_groups_of_at_most_twenty() {
+fn engaging_an_enemy_keeps_the_army_together_as_one_group() {
     let (mut w, _) = setup();
     let army = muster(&mut w, 60, 100, 100);
     let g = soldier(&mut w, UnitKind::General, 104, 108);
     enemies(&mut w, 4, 124, 104, 3);
     w.issue_move(g, at(160, 106)).unwrap();
     let mut most = 0;
-    let mut groups_seen = 0;
     for _ in 0..600 {
         w.advance();
         let mut sizes = std::collections::BTreeMap::new();
@@ -56,13 +55,11 @@ fn engaging_an_enemy_splits_the_army_into_groups_of_at_most_twenty() {
             }
         }
         most = most.max(sizes.values().copied().max().unwrap_or(0));
-        groups_seen = groups_seen.max(sizes.len());
     }
     assert!(
-        groups_seen >= 3,
-        "60 soldiers fight as {groups_seen} groups"
+        most >= 30,
+        "the army fights together; its largest group has {most}"
     );
-    assert!(most <= 20, "largest fighting group has {most}");
 }
 
 #[test]

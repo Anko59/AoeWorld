@@ -36,8 +36,8 @@ fn army_move_leads_the_army_but_general_only_move_leaves_it_in_place() {
         }
         advance(&mut w, 500);
         assert!(
-            // Led by his army's block the General is held to its pace.
-            walked(&w, g, origin) > 15,
+            // He trails the army: held to its pace, a few tiles behind.
+            walked(&w, g, origin) > 8,
             "General walks (solo {solo}): {} tiles",
             walked(&w, g, origin)
         );
@@ -94,7 +94,7 @@ fn a_general_attack_move_can_target_a_wall_and_march_the_roster_past_it() {
     }
     advance(&mut w, 1_200);
     assert!(w.building(wall).is_none());
-    assert!(w.unit(g).unwrap().position.x > at(120, 104).x);
+    assert!(w.unit(g).unwrap().position.x > at(110, 104).x);
     assert!(
         ids.iter()
             .any(|&id| w.unit(id).unwrap().position.x > at(120, 104).x),

@@ -192,14 +192,16 @@ impl DecisionView {
                 .iter()
                 .map(|(_, strength)| strength)
                 .sum::<u64>();
-        let hurt = self.commander.hp * 3 < self.commander.max_hp
-            || self.army.iter().map(|unit| u64::from(unit.hp)).sum::<u64>() * 3
-                < self
-                    .army
-                    .iter()
-                    .map(|unit| u64::from(unit.max_hp))
-                    .sum::<u64>();
-        enemy * 4 > friendly * 5 || (enemy > 0 && hurt)
+        // The commander's own wounds never send the army home (#1934): he
+        // stands behind the line and falls back alone. A worn-down army
+        // leaves only when the enemy still matches what remains of it.
+        let hurt = self.army.iter().map(|unit| u64::from(unit.hp)).sum::<u64>() * 3
+            < self
+                .army
+                .iter()
+                .map(|unit| u64::from(unit.max_hp))
+                .sum::<u64>();
+        enemy * 4 > friendly * 5 || (hurt && enemy * 2 > friendly)
     }
 }
 
@@ -222,6 +224,7 @@ impl GameWorld {
         let Some(a) = self.economy.generals.armies.get_mut(&u.id) else {
             return;
         };
+        let leaving = state == GeneralState::Retreating && a.state != GeneralState::Retreating;
         a.state = state;
         a.retreat_until = retreat_until;
         if reset_march {
@@ -232,6 +235,7 @@ impl GameWorld {
                 squad.march = None;
             }
         }
+        self.economy.generals.retreats += u64::from(leaving);
         self.reconcile_general_stances(u.id, state);
         let army = self.live_army(u);
         if let Some(to) = march {
@@ -262,6 +266,7 @@ impl GameWorld {
                             && !unit.moving
                             && !unit.planning
                             && unit.attack_target.is_none()
+                            && self.formation(unit.id).is_none()
                     })
                 })
                 .collect();

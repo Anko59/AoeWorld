@@ -27,6 +27,10 @@ impl GameWorld {
         counters.insert("groups_visited".to_owned(), self.group_visits());
         counters.insert("members_steered".to_owned(), self.members_steered());
         counters.insert("hidden_cameras".to_owned(), self.vision.hidden_cameras);
+        counters.insert(
+            "general_retreats".to_owned(),
+            self.economy.generals.retreats,
+        );
         let skipped = self
             .passes
             .visited(crate::game_world::Pass::ClashLooksSkipped);

@@ -185,6 +185,7 @@ impl GameWorld {
             .map(|g| g.destination)
     }
 
+    #[cfg(test)]
     pub(crate) fn formation_matches(
         &self,
         ids: &[EntityId],

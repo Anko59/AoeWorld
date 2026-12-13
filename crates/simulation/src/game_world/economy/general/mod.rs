@@ -12,6 +12,9 @@ mod reinforcement;
 mod squads;
 mod status;
 pub use status::{GeneralStatus, SquadKind, SquadStatus};
+#[cfg(test)]
+#[path = "tests/head_to_head.rs"]
+mod head_to_head_tests;
 mod stances;
 mod survey;
 use stances::StanceOverride;
@@ -76,6 +79,8 @@ pub(crate) struct Manager {
     /// Creation censuses exclude them; ordinary General orders never readmit them.
     pub manual: BTreeMap<EntityId, u64>,
     pub work: GeneralWork,
+    /// Armies a General has sent home (cumulative); the benchmark counter.
+    pub retreats: u64,
     pub appearance_changes: BTreeSet<EntityId>,
 }
 pub(super) fn role(kind: UnitKind) -> Option<usize> {

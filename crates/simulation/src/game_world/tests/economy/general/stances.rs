@@ -21,11 +21,29 @@ fn army() -> (GameWorld, EntityId, Vec<(EntityId, CombatStance)>) {
 }
 
 fn retreat(w: &mut GameWorld, g: EntityId) {
-    w.units[w.lookup[&g]].state.hp = 1;
+    // A broken army, not a wounded commander, goes home (#1934).
+    let friends: Vec<_> = w
+        .units()
+        .filter(|u| u.player == PlayerId(0))
+        .map(|u| u.id)
+        .collect();
+    for id in friends {
+        w.units[w.lookup[&id]].state.hp = 1;
+    }
     w.spawn_kind(PlayerId(1), UnitKind::Militia, at(110, 104))
         .unwrap();
     decide(w);
     assert_eq!(w.general_status(g).unwrap().state, GeneralState::Retreating);
+}
+
+#[test]
+fn a_wounded_general_alone_does_not_send_the_army_home() {
+    let (mut w, g, _) = army();
+    w.units[w.lookup[&g]].state.hp = 1;
+    w.spawn_kind(PlayerId(1), UnitKind::Militia, at(110, 104))
+        .unwrap();
+    decide(&mut w);
+    assert_eq!(w.general_status(g).unwrap().state, GeneralState::Fighting);
 }
 
 fn restored(w: &GameWorld, members: &[(EntityId, CombatStance)]) {

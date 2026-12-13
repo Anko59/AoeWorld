@@ -1,0 +1,162 @@
+//! A General-led army against the same army on a plain attack-move (#1934).
+use super::*;
+use aoe_core::{Seed, TileCoord, WorldConfig};
+
+fn at(x: i32, y: i32) -> WorldPosition {
+    WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap()
+}
+
+#[derive(Debug, Default)]
+struct Outcome {
+    friends: usize,
+    enemies: usize,
+    ticks: u64,
+    /// Share (percent) of the army within sight of the enemy when blows began.
+    arrived_at_contact: usize,
+    /// Share (percent) of the army closer to the enemy than the General then; 100 means he is last.
+    ahead_of_general: usize,
+    retreat_tick: Option<u64>,
+    arrived_at_retreat: usize,
+}
+
+const MIX: [UnitKind; 6] = [
+    UnitKind::Militia,
+    UnitKind::Archer,
+    UnitKind::Spearman,
+    UnitKind::Knight,
+    UnitKind::Militia,
+    UnitKind::Archer,
+];
+
+fn share(part: usize, whole: usize) -> usize {
+    part * 100 / whole.max(1)
+}
+
+fn battle(led: bool, size: i32) -> Outcome {
+    let mut w = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    w.set_fog_disabled(true);
+    let mut friends = Vec::new();
+    let mut enemies = Vec::new();
+    for n in 0..size {
+        let (x, y) = (n % 10, n / 10);
+        let kind = MIX[(n % 6) as usize];
+        friends.push(w.spawn_kind(PlayerId(0), kind, at(30 + x, 90 + y)).unwrap());
+        enemies.push(
+            w.spawn_kind(PlayerId(1), kind, at(140 + x, 90 + y))
+                .unwrap(),
+        );
+    }
+    let mut ordered = friends.clone();
+    let general = led.then(|| {
+        let g = w
+            .spawn_kind(PlayerId(0), UnitKind::General, at(35, 97))
+            .unwrap();
+        ordered.push(g);
+        g
+    });
+    let goal = at(140 + 5, 90 + size / 20);
+    w.issue_player_formation_move(
+        PlayerId(0),
+        &ordered,
+        aoe_core::Formation::Line,
+        goal,
+        false,
+        true,
+    )
+    .unwrap();
+    let mut out = Outcome::default();
+    let mut contact = false;
+    let alive = |w: &GameWorld, ids: &[EntityId]| {
+        ids.iter()
+            .filter_map(|&id| w.unit(id))
+            .filter(|u| u.hp > 0)
+            .collect::<Vec<_>>()
+    };
+    let arrived = |w: &GameWorld| {
+        let f = alive(w, &friends);
+        let e = alive(w, &enemies);
+        let near = f
+            .iter()
+            .filter(|u| {
+                e.iter()
+                    .any(|v| distance(u.position, v.position) <= (14 * 1024_i64).pow(2))
+            })
+            .count();
+        share(near, f.len())
+    };
+    for _ in 0..4000 {
+        w.advance();
+        let f = alive(&w, &friends);
+        let e = alive(&w, &enemies);
+        if f.is_empty() || e.is_empty() {
+            break;
+        }
+        out.ticks = w.tick.0;
+        let hurt = f.iter().chain(&e).any(|u| u.hp < u.max_hp);
+        if hurt && !contact {
+            contact = true;
+            out.arrived_at_contact = arrived(&w);
+            if let Some(g) = general.and_then(|g| w.unit(g)) {
+                let cx = e.iter().map(|u| i64::from(u.position.x)).sum::<i64>() / e.len() as i64;
+                let cy = e.iter().map(|u| i64::from(u.position.y)).sum::<i64>() / e.len() as i64;
+                let centre = WorldPosition::new(cx as i32, cy as i32);
+                let ahead = f
+                    .iter()
+                    .filter(|u| distance(u.position, centre) < distance(g.position, centre))
+                    .count();
+                out.ahead_of_general = share(ahead, f.len());
+            }
+        }
+        if let Some(g) = general
+            && out.retreat_tick.is_none()
+            && w.general_status(g)
+                .is_some_and(|s| s.state == GeneralState::Retreating)
+        {
+            out.retreat_tick = Some(w.tick.0);
+            out.arrived_at_retreat = arrived(&w);
+        }
+    }
+    out.friends = alive(&w, &friends).len();
+    out.enemies = alive(&w, &enemies).len();
+    out
+}
+
+/// Before #1934, on 150 a side the led army had 36% of its soldiers within
+/// reach of the enemy when blows began (plain attack-move: 100%), the
+/// General marched at the front, and 77 soldiers survived against 118.
+#[test]
+fn a_led_army_fights_at_least_as_well_as_the_same_army_on_attack_move() {
+    for size in [60, 120] {
+        let led = battle(true, size);
+        let plain = battle(false, size);
+        assert_eq!(
+            (led.enemies, plain.enemies),
+            (0, 0),
+            "{size}: both win\n{led:?}\n{plain:?}"
+        );
+        assert!(
+            led.arrived_at_contact >= 90,
+            "{size}: the led army arrives together\n{led:?}"
+        );
+        assert!(
+            led.ahead_of_general >= 50,
+            "{size}: the General stays at or behind the army's centre\n{led:?}"
+        );
+        assert_eq!(
+            led.retreat_tick, None,
+            "{size}: a winning army stays\n{led:?}"
+        );
+        assert!(
+            led.friends * 100 >= plain.friends * 95,
+            "{size}: survivors {} against {}\n{led:?}\n{plain:?}",
+            led.friends,
+            plain.friends
+        );
+        assert!(
+            led.ticks * 100 <= plain.ticks * 105,
+            "{size}: time to win {} against {}",
+            led.ticks,
+            plain.ticks
+        );
+    }
+}
