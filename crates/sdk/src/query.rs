@@ -1,4 +1,5 @@
 //! Queries over a [`World`]: what a bot asks before it decides.
+use crate::catalog::Ground;
 use crate::{
     model::{
         Animal, Building, BuildingKind, ConstructionState, Economy, ResourceKind, ResourceNode,
@@ -300,6 +301,9 @@ impl World {
             .copied()
             .filter(|tile| (tile.x - near.x).abs().max((tile.y - near.y).abs()) <= max_radius)
             .collect();
+        // Candidates and their footprints stay within `reach` of `near`; the
+        // chunks under them are looked up once each, as the search needs them.
+        let mut chunks = SiteChunks::new(self, area);
         for radius in 0..=max_radius {
             for dy in -radius..=radius {
                 for dx in -radius..=radius {
@@ -308,7 +312,9 @@ impl World {
                     }
                     let origin = TileCoord::new(near.x + dx, near.y + dy);
                     let rect = TileRect::from_xywh(origin.x, origin.y, side, depth);
-                    if !avoid.contains(&origin) && self.site_is_free(kind, rect, gap, &blocked) {
+                    if !avoid.contains(&origin)
+                        && self.site_is_free(kind, rect, gap, &blocked, &mut chunks)
+                    {
                         return Some(origin);
                     }
                 }
@@ -323,6 +329,7 @@ impl World {
         rect: TileRect,
         gap: i32,
         blocked: &[TileRect],
+        chunks: &mut SiteChunks<'_>,
     ) -> bool {
         if rect.min.x < 2
             || rect.min.y < 2
@@ -334,20 +341,21 @@ impl World {
         let (mut dry, mut wet) = (false, false);
         for y in rect.min.y..rect.max.y {
             for x in rect.min.x..rect.max.x {
-                let tile = TileCoord::new(x, y);
-                if !self.fog.explored_exactly(tile) {
+                let (explored, ground) = chunks.tile(TileCoord::new(x, y));
+                if !explored {
                     return false;
                 }
+                let Some(ground) = ground else {
+                    return false;
+                };
                 if kind == BuildingKind::Dock {
-                    let Some((land, water)) = self.catalog.dock_terrain(tile) else {
-                        return false;
-                    };
+                    let (land, water) = (ground.dry(), ground.water());
                     if !land && !water {
                         return false;
                     }
                     dry |= land;
                     wet |= water;
-                } else if self.catalog.passable(tile) != Some(true) {
+                } else if !ground.passable() {
                     return false;
                 }
             }
@@ -368,6 +376,55 @@ impl World {
             .into_iter()
             .filter(|b| b.state.construction == ConstructionState::UnderConstruction)
             .collect()
+    }
+}
+
+/// The fog and ground chunks under one build-site search, each looked up the
+/// first time a tile in it is read: a tile read is then an array index, not
+/// two ordered-map walks.
+struct SiteChunks<'a> {
+    world: &'a World,
+    /// Chunk coordinates of the first cached chunk, and the cache's width.
+    first: (i32, i32),
+    width: i32,
+    cache: Vec<Option<ChunkPair<'a>>>,
+}
+
+/// One chunk's exact-fog bits (`None`: never seen) and ground (`None`: unread).
+type ChunkPair<'a> = (Option<&'a [u8; 1024]>, Option<&'a [Ground; 1024]>);
+
+impl<'a> SiteChunks<'a> {
+    const SIDE: i32 = 32;
+
+    /// A lazy cache of the chunks under `area`, clipped to the map.
+    fn new(world: &'a World, area: TileRect) -> Self {
+        let chunk = |t: i32| t.max(0).div_euclid(Self::SIDE);
+        let (x, y) = (chunk(area.min.x), chunk(area.min.y));
+        let last = |t: i32, side: i32| chunk((t - 1).min(side - 1));
+        let (cols, rows) = (
+            last(area.max.x, world.width) - x + 1,
+            last(area.max.y, world.height) - y + 1,
+        );
+        Self {
+            world,
+            first: (x, y),
+            width: cols.max(0),
+            cache: vec![None; (cols.max(0) * rows.max(0)) as usize],
+        }
+    }
+
+    /// Whether `tile` is explored exactly, and its ground if that chunk is read.
+    /// `tile` lies inside the map: the caller has rejected edge sites.
+    fn tile(&mut self, tile: TileCoord) -> (bool, Option<Ground>) {
+        let key = (tile.x.div_euclid(Self::SIDE), tile.y.div_euclid(Self::SIDE));
+        let slot = (key.1 - self.first.1) * self.width + key.0 - self.first.0;
+        let world = self.world;
+        let (fog, ground) = *self.cache[slot as usize]
+            .get_or_insert_with(|| (world.fog.exact_chunk(key), world.catalog.ground_chunk(key)));
+        let at =
+            (tile.y.rem_euclid(Self::SIDE) * Self::SIDE + tile.x.rem_euclid(Self::SIDE)) as usize;
+        let explored = world.fog.disabled() || fog.is_some_and(|bits| bits[at] != 0);
+        (explored, ground.map(|tiles| tiles[at]))
     }
 }
 

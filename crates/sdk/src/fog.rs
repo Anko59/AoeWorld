@@ -108,6 +108,8 @@ impl FogMemory {
     }
 
     pub(crate) fn exact_chunk(&self, chunk: (i32, i32)) -> Option<&[u8; 1024]> {
+        #[cfg(test)]
+        crate::catalog::CHUNK_LOOKUPS.with(|n| n.set(n.get() + 1));
         self.explored.get(&chunk).map(Box::as_ref)
     }
 
