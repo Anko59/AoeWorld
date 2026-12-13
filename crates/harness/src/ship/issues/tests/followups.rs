@@ -97,6 +97,7 @@ fn ship_files_findings_as_one_task_per_side() {
         &stub.root,
         "https://github.com/project/checkout/pull/42",
         &review,
+        None,
     )
     .unwrap();
     let calls = stub.calls();
@@ -150,6 +151,7 @@ fn matching_findings_keep_the_highest_severity_and_untrusted_details_are_sanitis
         &stub.root,
         "https://github.com/project/checkout/pull/42",
         &review,
+        None,
     )
     .unwrap();
     let body = stub.bodies();
@@ -188,6 +190,7 @@ fn bodies_are_bounded_and_the_other_side_is_filed_after_a_failure() {
         &stub.root,
         "https://github.com/project/checkout/pull/42",
         &report(findings),
+        None,
     )
     .unwrap();
     let calls = stub.calls();
@@ -240,10 +243,55 @@ fn a_second_ship_of_the_same_pull_request_comments_its_findings_on_the_open_task
         &stub.root,
         "https://github.com/project/checkout/pull/42",
         &report(vec![finding]),
+        None,
     )
     .unwrap();
     let calls = stub.calls();
     assert!(calls.contains("<issue>\n<comment>\n<7>"), "{calls}");
     assert!(!calls.contains("<issue>\n<create>"), "{calls}");
     assert!(stub.bodies().contains("second round finding"));
+}
+
+#[test]
+fn with_an_issue_minor_findings_are_one_comment_on_it_and_only_major_ones_open_a_task() {
+    let stub = Stub::new(&serde_json::json!([]));
+    let finding = |severity, claim: &str| Finding {
+        id: claim.into(),
+        reporter: 0,
+        round: 1,
+        reported: Reported {
+            file: "crates/server/a.rs".into(),
+            line: Some(3),
+            severity,
+            category: "correctness".into(),
+            claim: claim.into(),
+            trigger: String::new(),
+            expected_vs_actual: String::new(),
+            evidence: String::new(),
+        },
+        votes: vec![],
+        status: Status::Confirmed,
+        members: vec![],
+    };
+    let review = report(vec![
+        finding(Severity::Minor, "small slip"),
+        finding(Severity::Nit, "a nit"),
+        finding(Severity::Major, "real bug"),
+    ]);
+    let url = "https://github.com/project/checkout/pull/42";
+    file(&stub.root, url, &review, Some(7)).unwrap();
+    let calls = stub.calls();
+    assert!(calls.contains("<issue>\n<comment>\n<7>"), "{calls}");
+    assert_eq!(calls.matches("<issue>\n<create>").count(), 1, "{calls}");
+    let bodies = stub.bodies();
+    let (comment, task) = bodies.split_once("===").unwrap();
+    assert!(
+        comment.contains("small slip") && comment.contains("a nit"),
+        "{comment}"
+    );
+    assert!(!comment.contains("real bug"), "{comment}");
+    assert!(
+        task.contains("real bug") && !task.contains("small slip"),
+        "{task}"
+    );
 }

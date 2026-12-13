@@ -478,9 +478,7 @@ pub(crate) fn ship_with(
                     }
                 };
                 postpush::cleanup::after_publication(root, &evidence.base_branch, publish)?;
-                if let Err(error) = issues::followups::file(root, &url, report) {
-                    eprintln!("warning: could not file follow-ups ({error}); file them by hand");
-                }
+                issues::followups::after(root, &url, report, contributor.as_ref());
                 eprintln!("{}", stack::next_steps(options.parent.as_ref(), &url));
             }
         }
