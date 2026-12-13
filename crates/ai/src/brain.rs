@@ -119,6 +119,9 @@ fn run_managers(ctx: &mut Context<'_>) {
         Ok(())
     });
     let remaining_combat = 14_u32.saturating_sub(ctx.orders);
+    // Before the rest, so the busier managers do not spend the decision's
+    // orders first: an army stopped by water waits for this one (#1928).
+    run(ctx, 1, |c| BridgeManager::default().step(c));
     run(ctx, 1, |c| {
         diplomacy::seek_support(c);
         Ok(())
@@ -175,7 +178,6 @@ fn run_managers(ctx: &mut Context<'_>) {
         run(ctx, train_orders, military::train);
     }
     run(ctx, 1, |c| NavalManager::default().step(c));
-    run(ctx, 1, |c| BridgeManager::default().step(c));
 }
 
 /// Count a blow of ours landing: an enemy unit or building whose hit points

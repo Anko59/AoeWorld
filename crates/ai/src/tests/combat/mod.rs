@@ -10,6 +10,7 @@ mod navigation;
 mod orders;
 mod predator;
 mod raid;
+mod rally;
 
 use aoe_sdk::{BuildingKind, Event, Order, UnitKind};
 

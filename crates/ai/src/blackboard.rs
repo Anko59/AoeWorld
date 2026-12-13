@@ -102,6 +102,8 @@ pub struct Blackboard {
     pub scout_index: usize,
     pub scout_radius: i32,
     pub scout_stage: u32,
+    /// soldier id -> (tile, tick it was first seen idle there) while rallying
+    pub rally_stuck: BTreeMap<u32, (Tile, u64)>,
     pub march_goal: Option<Tile>,
     pub march_anchor: Option<Tile>,
     pub march_since: u64,
@@ -218,6 +220,7 @@ impl Default for Blackboard {
             scout_index: 0,
             scout_radius: 0,
             scout_stage: 0,
+            rally_stuck: BTreeMap::new(),
             march_goal: None,
             march_anchor: None,
             march_since: 0,

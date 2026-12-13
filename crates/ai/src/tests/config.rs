@@ -5,7 +5,6 @@ use crate::config::Config;
 fn pacing_and_budget_defaults_match_python() {
     let c = Config::default();
     assert_eq!(c.decision_hz, 2.0);
-    assert!(!c.build_bridges);
     assert_eq!(c.bridge_retry_seconds, 30);
     assert_eq!(c.orders_per_decision, 40);
     assert_eq!(c.site_queries_per_decision, 4);

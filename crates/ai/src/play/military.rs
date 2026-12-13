@@ -237,7 +237,14 @@ fn queue(ctx: &mut Context<'_>, building: u32, kind: UnitKind) -> Done {
 
 // ----- rally ----------------------------------------------------------------
 /// Between the Town Center and the map centre: toward where trouble comes from.
-fn rally_point(ctx: &Context<'_>, home: Tile) -> Tile {
+fn rally_point(ctx: &mut Context<'_>, home: Tile) -> Tile {
+    rally_points(ctx, home, 1)[0]
+}
+
+/// Up to `slots` gathering tiles around the rally point, each one the server
+/// has not refused and a walk from `home` reaches: recruits sent to a tile
+/// inside a ring of buildings only stood outside it (#1928).
+fn rally_points(ctx: &mut Context<'_>, home: Tile, slots: usize) -> Vec<Tile> {
     let size = ctx.world.map_size();
     let (cx, cy) = (size.0.div_euclid(2), size.1.div_euclid(2));
     let offset = f64::from(ctx.config.rally_offset);
@@ -246,7 +253,7 @@ fn rally_point(ctx: &Context<'_>, home: Tile) -> Tile {
         |from: i32, to: i32| from + (f64::from(to - from) / d * offset).round_ties_even() as i32;
     let point = (toward(home.0, cx), toward(home.1, cy));
     // Walk the point off anything the server refused as a destination.
-    let bad = &ctx.board.bad_moves;
+    let mut found: Vec<Tile> = Vec::new();
     for (dx, dy) in [
         (0, 0),
         (2, 0),
@@ -263,11 +270,22 @@ fn rally_point(ctx: &Context<'_>, home: Tile) -> Tile {
         (0, -5),
     ] {
         let candidate = clamp_tile((point.0 + dx, point.1 + dy), size, 3);
-        if !bad.contains(&candidate) {
-            return candidate;
+        if ctx.board.bad_moves.contains(&candidate) || found.contains(&candidate) {
+            continue;
+        }
+        // An unanswered query (the decision's budget is spent) does not block.
+        if candidate != home && ctx.land_access(home, candidate) == Some(false) {
+            continue;
+        }
+        found.push(candidate);
+        if found.len() >= slots {
+            break;
         }
     }
-    clamp_tile(point, size, 3)
+    if found.is_empty() {
+        found.push(clamp_tile(point, size, 3));
+    }
+    found
 }
 
 /// Set one changed server-owned rally per decision, cycling over training sites.
@@ -329,17 +347,43 @@ pub fn rally(ctx: &mut Context<'_>) -> Done {
     if ctx.board.raid_until > ctx.tick as i64 {
         return Ok(());
     }
-    let point = rally_point(ctx, home);
+    let points = rally_points(ctx, home, RALLY_SLOTS);
     if ctx.board.attacking && ctx.board.attack_members.is_empty() {
         return Ok(());
     }
-    let troops: Vec<_> = ctx
-        .army
-        .iter()
-        .filter(|u| {
-            u.alive && !ctx.board.attack_members.contains(&u.id) && dist(u.tile(), point) > 5.0
-        })
-        .cloned()
-        .collect();
-    march(ctx, &troops, home, point, Purpose::Rally)
+    let slot = |id: u32| points[id as usize % points.len()];
+    let stall = ctx.config.march_stall_seconds * ctx.hz();
+    let tick = ctx.tick;
+    let mut troops: Vec<_> = Vec::new();
+    let mut watched = BTreeMap::new();
+    for unit in ctx.army.iter().filter(|u| u.alive) {
+        if ctx.board.attack_members.contains(&unit.id) || dist(unit.tile(), slot(unit.id)) <= 5.0 {
+            continue;
+        }
+        // Idle on the same tile for the whole stall interval, near the point
+        // or not: the way is jammed, and more orders will not clear it.
+        let since = match ctx.board.rally_stuck.get(&unit.id) {
+            Some(&(tile, since)) if tile == unit.tile() && unit.idle => since,
+            _ => tick,
+        };
+        watched.insert(unit.id, (unit.tile(), since));
+        if tick.saturating_sub(since) >= stall {
+            ctx.board.bump("rally_settled");
+            continue;
+        }
+        troops.push(unit.clone());
+    }
+    ctx.board.rally_stuck = watched;
+    for (index, point) in points.iter().enumerate() {
+        let group: Vec<_> = troops
+            .iter()
+            .filter(|u| u.id as usize % points.len() == index)
+            .cloned()
+            .collect();
+        march(ctx, &group, home, *point, Purpose::Rally)?;
+    }
+    Ok(())
 }
+
+/// Gathering tiles recruits are spread over.
+const RALLY_SLOTS: usize = 4;
