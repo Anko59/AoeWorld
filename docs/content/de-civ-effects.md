@@ -49,8 +49,8 @@ bonus names below refer to the current installed tree.
 | Japanese | Fishing Ship age-based work | Kataparuto pack cycle | Galley-line sight on imported actors |
 | Chinese | Starting villagers and starting deficits, age-based research discount and Town Center population | Great Wall structure HP and Rocketry substitution | Farm food |
 | Byzantines | Age-based building HP, fire warship coverage and free scouting techs | Greek Fire alternate actors and structure blast, Logistica actor coverage | Monk healing rate |
-| Persians | Age-based Town Center and Dock work, earlier Parthian Tactics | Citadels structure substitution, attack and incoming damage | Knight damage classes |
-| Saracens | Market fee and Transport Ship capacity | Bimaristan area healing | Building damage on archers and skirmishers |
+| Persians | Age-based Town Center and Dock work, earlier Parthian Tactics | Citadels structure substitution, attack and incoming damage | |
+| Saracens | Market fee and Transport Ship capacity | Bimaristan area healing | |
 | Turks | Free Chemistry and light cavalry line, discount coverage on all relevant research sites | Artillery on Bombard Towers | Creation time coverage on all gunpowder actors |
 | Vikings | Free Wheelbarrow and Hand Cart | | Dock price |
 | Mongols | | Nomads population after destruction | Scout sight on imported variants |
@@ -61,14 +61,14 @@ bonus names below refer to the current installed tree.
 | Huns | Housing exemption and deficit, nomad start, Trebuchet precision | Marauders alternate site, Atheism victory and relic rules | |
 | Koreans | Free archer armour and tower upgrades, including unbound Bombard Tower | Eupseong tower range, Shinkichon extra fire | |
 | Italians | Research discount coverage and earlier site handling | Pirotechnia pass-through damage and moving-target accuracy | Condottiero access |
-| Hindustanis | | Grand Trunk Road gold sources, fees and Market effects | Cavalry building damage |
+| Hindustanis | | Grand Trunk Road gold sources, fees and Market effects | |
 | Inca | Housing and Settlement population, villager Blacksmith eligibility | Andean Sling minimum range | Starting Llama |
 | Magyars | Wolf kill and free melee attack research | | |
 | Slavs | Free Arson and Gambesons | | Production buildings add population |
 | Portuguese | Berry wood and Feitoria income | Circumnavigation exploration and ship time, Arquebus moving-target accuracy | All research time |
 | Ethiopians | Free Pikeman | Royal Heirs incoming mounted damage and Torsion Engines dimensions | Outpost stone cost |
 | Malians | Gold yield | | |
-| Berbers | Age-dependent villager movement | Kasbah allied Castle throughput and Maghrebi Camels regeneration | Genitour access |
+| Berbers | Age-dependent villager movement | Kasbah allied Castle throughput | Genitour access |
 | Khmer | Building prerequisite exemption, direct farm income and House garrison | | Scorpion range |
 | Malay | Age research time, free infantry armour, Fish Trap yield | Thalassocracy Dock replacement | |
 | Burmese | Free lumber research | | Relic visibility |
@@ -78,11 +78,11 @@ bonus names below refer to the current installed tree.
 | Cumans | TC build limit and earlier Workshop/Ram progression | Steppe Husbandry training speed, Cuman Mercenaries limited allied recruitment | Palisade HP |
 | Lithuanians | Food from new Town Centers, relic count scaling | Hill Forts Town Center range | |
 | Burgundians | Earlier eco and Cavalier eligibility | Vineyards farming gold, Flemish Revolution transformation | Relic food |
-| Sicilians | Extra farm research yield, incoming bonus-damage reduction, Donjon replaces towers | First Crusade spawn and resistance | Transport price and imported-variant sight |
-| Poles | Folwark replacing Mill and first food credit, villager regeneration, stone mining gold | | Scout-line damage against ranged units |
+| Sicilians | Extra farm research yield, Donjon replaces towers | First Crusade spawn and resistance | Transport price and imported-variant sight |
+| Poles | Folwark replacing Mill and first food credit, stone mining gold | | |
 | Bohemians | Free mining research, earlier Chemistry and Hand Cannoneer, Monastery research on villagers | Hussite Reforms Monastery research price conversion | |
-| Dravidians | Shore fisher and Fishing Ship carry | Medical Corps regeneration and Wootz Steel armour bypass | Dock population |
-| Bengalis | Villagers on age advance, elephant bonus-damage and conversion resistance, ship regeneration | Mahayana fractional population | Trade food |
+| Dravidians | Shore fisher and Fishing Ship carry | | Dock population |
+| Bengalis | Villagers on age advance, elephant conversion resistance | Mahayana fractional population | Trade food |
 | Gurjaras | Starting bushes, livestock garrison and food, mounted bonus damage scaling | | |
 | Romans | Repair rate, doubled armour technologies | Comitatenses training time and charge | Scorpion minimum range |
 | Armenians | Mule Cart research effectiveness, early infantry upgrades, first church Relic, extra naval projectiles | Fereters healing | Sight on imported infantry |
@@ -92,9 +92,9 @@ bonus names below refer to the current installed tree.
 | Spartans | Free Polemarchs and food yield, early elite prerequisite | Helot Levies throughput, Xyphos and Agoge proximity, Peloponnesian League Fort gold, Skeuophoroi charge, Ephorate and Morai exclusivity | Barracks research time |
 | Shu | Lumber food and research cost coverage | Coiled Serpent Array proximity | Imported foot-archer sight |
 | Wu | Food on military buildings, infantry regeneration and free Careening/Dry Dock | Red Cliffs Tactics fire and the Sitting Tiger armour bypass | |
-| Wei | Villager on economic research | Tuntian military food | Cavalry bonus damage |
+| Wei | Villager on economic research | Tuntian military food | |
 | Jurchens | No meat decay, early Siege Engineers, research duration and friendly fire | Fortified Bastions regeneration and Thunderclap Bombs death/projectile explosions | Gunpowder sight on imported variants |
-| Khitans | Pastures, doubled attack upgrades and earlier heavy cavalry archers, upgrade duration | Lamellar Armor damage reflection, Ordo Cavalry regeneration | Bonus damage |
+| Khitans | Pastures, doubled attack upgrades and earlier heavy cavalry archers, upgrade duration | Ordo Cavalry regeneration | |
 | Macedonians | Uphill damage reduction, Recruitment Doctrines and armour applicability | Veteran Chiliarchs research modifiers, Pezhetairoi minimum range, Ends of the World aura and Sarissophoroi charge | Individual Fortified Outpost upgrade |
 | Thracians | Free Elite Skirmisher, regeneration, early Battle Drills, elevation permissions, tower work/drop-off and hunting gold | Odomantian Raiders kill gold, Dii Plunderers attack income, Bessian Metalworking armour loss and Peltasts pass-through | Imported building sight |
 | Puru | Stone food and conservation, Oyster work, out-of-combat healing and age scaling | Leaf-Headed Shafts distance damage, Vedic Teachings work scaling and Skandhavaras individual Fort upgrade | Cart movement |
@@ -102,8 +102,18 @@ bonus names below refer to the current installed tree.
 | Mapuche | Extra berry drop-off, Settlement train and upgrade sites, mounted kill gold, enemy Castle visibility | Malon pass-through, Butalmapu allied unit prices | Imported variant sight |
 | Tupi | Starting credits, Settlement garrison and unit death refund | Curare poison | Tower and Castle population |
 | Saxons | Resources on finished camps, price based on controlled structures, building arrows | Clerical Recruitment train speed, Shield Wall proximity | Repair rate |
-| Varangians | Animal gathering gold, stronger Bloodlines and Caravan, Varangian gold | Gothikon periodic axes | Knight-line bonus damage |
+| Varangians | Animal gathering gold, stronger Bloodlines and Caravan, Varangian gold | Gothikon periodic axes | |
 | Danes | Food drop-off yield and razing bounty | Hamask health-dependent damage, Northmen’s Fury actor coverage | Imported siege sight |
+
+## Unit traits and team stats now applied
+
+Four DAT attributes that no unit field held are now unit traits, from a
+match-start bonus or from research: regeneration (109, HP per minute,
+healed once a second), combat ability flags 1 and 2 (63, armour bypass and
+its resistance), melee damage reflection (118) and bonus damage resistance
+(24). Team attack and armour class commands (9 and 8) reach the provider and
+its mutual allies. Ability flag 4 (armour damage, Bessian Metalworking) and
+the aura flags have no runtime yet.
 
 ## Native harvesting effects now applied
 

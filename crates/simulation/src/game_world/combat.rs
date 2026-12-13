@@ -154,6 +154,8 @@ pub(crate) struct Combat {
     /// Enemies per chunk and viewer, shared by the looks of one combat step.
     pub(crate) contacts: targeting::contacts::ContactCache,
     pub(crate) healers: BTreeSet<EntityId>,
+    /// Wounded units of seats with regeneration (derived, rebuilt on restore).
+    pub(crate) regenerating: BTreeSet<EntityId>,
     pub(crate) healing: castle::Rest,
     pub(crate) projectiles: BTreeMap<u64, Projectile>,
     /// `projectiles` by impact tick, so a tick reads only those that land.

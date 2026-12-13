@@ -82,6 +82,8 @@ pub(crate) struct Economy {
     pub(crate) gather_effects: Vec<Option<crate::civilisation::GatherEffects>>,
     pub(crate) harvest_progress: BTreeMap<(PlayerId, u8), gathering::HarvestProgress>,
     pub(crate) team_bonuses: BTreeMap<PlayerId, crate::civilisation::TeamBonuses>,
+    /// Allied team stat bonuses per seat (derived, `civilisation::team_stats`).
+    pub(crate) team_stats: BTreeMap<PlayerId, crate::civilisation::TeamStats>,
     /// Owners whose population space is counted when the bulk load under way
     /// ends (`GameWorld::count_housing_once`); `None` outside one.
     pub(crate) housing_due: Option<BTreeSet<PlayerId>>,

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 mod blast;
 mod missiles;
 mod passive;
+mod traits;
 
 fn invented(id: u16, name: &str, can_research: bool) -> Civilisation {
     Civilisation {

@@ -37,6 +37,7 @@ impl GameWorld {
             .resize_with(self.economy.civilisations.len().max(index + 1), || None);
         self.economy.civilisations[index] = Some(SeatRules {
             castle_unique_units: rules.castle_unit_families().into_keys().collect(),
+            trait_stats: rules.trait_stats(),
             rules,
             digest: *blake3::hash(&bytes).as_bytes(),
             automatic_research,

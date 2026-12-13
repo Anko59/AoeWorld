@@ -167,14 +167,17 @@ impl Quiet {
 
     /// The seeker's sight was recomputed (it stepped, or its sight changed):
     /// an exact proof ends, a roaming one only with another sight.
+    #[inline]
     pub(crate) fn sighted(&mut self, id: EntityId, los: Option<u8>) {
-        if self.jobs.is_empty() && self.parked.is_empty() {
+        // A step changes sight for active movers too. A clear mark rules
+        // out both a parked fighter and a sleep job, as in wake_now.
+        if !self.awake.stirred.contains(id) {
             return;
         }
-        if los.is_some() && self.roam_of(id).map(|roam| roam.los) == los {
-            return;
-        }
-        if self.roam_of(id).is_some() {
+        if let Some(roam) = self.roam_of(id) {
+            if Some(roam.los) == los {
+                return;
+            }
             self.roaming.woken[1] += 1;
         }
         self.rouse(id);

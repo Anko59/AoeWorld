@@ -85,6 +85,7 @@ impl GameWorld {
         self.run_incendiary_blasts(changed);
         self.answer_ally_attacks(changed);
         self.advance_healing(changed);
+        self.advance_regeneration(changed);
         self.combat.contacts.close();
     }
 

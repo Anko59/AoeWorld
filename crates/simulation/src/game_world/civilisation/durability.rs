@@ -44,6 +44,22 @@ impl CivilisationRules {
         })
     }
 
+    /// Building kinds with researched regeneration, and their effects.
+    pub(crate) fn regenerating_buildings(
+        &self,
+        researched: u128,
+    ) -> impl Iterator<Item = (BuildingKind, &[NativeUnitEffect])> {
+        self.building_durability
+            .iter()
+            .filter(move |(_, row)| {
+                row.effects.iter().any(|effect| {
+                    effect.stat == NativeUnitStat::Regeneration
+                        && researched & effect.tech.bit() != 0
+                })
+            })
+            .map(|(&kind, row)| (kind, row.effects.as_slice()))
+    }
+
     pub fn building_durability(&self, kind: BuildingKind) -> &[NativeUnitEffect] {
         self.building_durability
             .get(&kind)

@@ -9,12 +9,15 @@ mod bonuses;
 pub use blast::NativeBlast;
 pub use bonuses::{CreationTarget, GatherSource};
 pub(crate) use bonuses::{GATHER_SOURCES, GatherEffects, TeamBonuses, scale_creation_time};
+pub(crate) use team_stats::TeamStats;
 mod damage;
 mod durability;
 mod imported;
 mod prices;
 mod rewards;
+mod team_stats;
 mod throughput;
+mod traits;
 mod world;
 pub use damage::NativeDamage;
 pub(crate) use imported::effects::{set_unit_max_hp, value as native_stat_value};
@@ -24,6 +27,8 @@ pub use imported::{
     TrainingSite, TriggeredUpgrade, UnitUpgrade,
 };
 pub use prices::{NativePriceEffect, NativePrices, PriceTarget, unit_production_price};
+pub use traits::NativeTraits;
+pub(crate) use traits::{IGNORE_ARMOUR, RESIST_IGNORE_ARMOUR};
 
 /// Bound on the browser roster endpoint's binary response.
 pub const MAX_NATIVE_ROSTER_BYTES: usize = 2 * 1024 * 1024;
@@ -86,6 +91,8 @@ pub struct CivilisationRules {
     prices: NativePrices,
     combat_rewards: rewards::NativeCombatRewards,
     creation_effects: BTreeMap<CreationTarget, Vec<(Option<Tech>, u32)>>,
+    unit_traits: BTreeMap<UnitKind, traits::NativeTraits>,
+    team_unit_stats: team_stats::TeamStats,
 }
 
 impl CivilisationRules {
@@ -110,6 +117,8 @@ impl CivilisationRules {
             prices: NativePrices::default(),
             combat_rewards: rewards::NativeCombatRewards::default(),
             creation_effects: BTreeMap::new(),
+            unit_traits: BTreeMap::new(),
+            team_unit_stats: BTreeMap::new(),
         }
     }
 
@@ -360,6 +369,9 @@ impl CivilisationRules {
             && self
                 .starting_scout
                 .is_none_or(|kind| kind.is_imported() && self.unit_available(kind))
+            && self.team_stats_valid()
+            && self.unit_traits.len() <= 256
+            && self.unit_traits.values().all(|row| row.valid())
             && self.triggered_upgrades.len() <= 64
             && self.triggered_upgrades.iter().all(|effect| {
                 effect.upgrade.from != effect.upgrade.to && self.unit_available(effect.upgrade.to)
@@ -415,6 +427,7 @@ impl CivilisationRules {
                             NativeUnitStat::HitPoints
                                 | NativeUnitStat::Armour(_)
                                 | NativeUnitStat::Projectiles
+                                | NativeUnitStat::Regeneration
                         ) && (self.imported_research(effect.tech).is_some()
                             || matches!(
                                 effect.tech,
@@ -449,6 +462,8 @@ pub(crate) struct SeatRules {
     pub(super) digest: [u8; 32],
     pub(super) automatic_research: Vec<Tech>,
     pub(super) castle_unique_units: BTreeSet<UnitKind>,
+    /// Traits any unit of this seat can have, so hits skip the lookup (`traits`).
+    pub(super) trait_stats: u8,
 }
 
 #[cfg(test)]

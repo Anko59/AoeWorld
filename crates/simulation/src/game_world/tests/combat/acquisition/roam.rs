@@ -105,3 +105,24 @@ fn an_ally_arriving_near_a_sleeping_marcher_does_not_wake_it() {
     w.spawn_villager(PlayerId(1), at(70, 40)).unwrap();
     assert!(w.combat.quiet.resting(id));
 }
+
+#[test]
+fn same_sight_preserves_a_roaming_proof_and_lost_or_changed_sight_wakes_once() {
+    for changed in [false, true] {
+        let mut w = world();
+        let id = marcher(&mut w);
+        assert!(sleeps_marching(&mut w, id));
+        let los = w.unit_observer(&w.unit(id).unwrap()).unwrap().2;
+        let quiet = &mut w.combat.quiet;
+        quiet.take_rehomed();
+        quiet.sighted(id, Some(los));
+        assert!(quiet.resting(id));
+        let next = changed.then_some(los + 1);
+        quiet.sighted(id, next);
+        assert!(!quiet.resting(id));
+        quiet.sighted(id, next);
+        assert_eq!(quiet.take_rehomed().1[1], 1);
+        // The next acquisition pass checks the rotation and resting sets.
+        w.advance();
+    }
+}
