@@ -14,17 +14,66 @@ pub(super) struct BlastImpact {
 }
 
 impl GameWorld {
-    /// The point a blast spreads from and the struck hull's radius: the struck
-    /// unit's position and collision radius, or the impact point with no hull.
-    pub(in crate::game_world::combat) fn splash_origin(
+    /// Where a blast on `victim` is measured from, and the extra reach its
+    /// hull adds. Only ships spread from a struck ship's hull, edge to edge:
+    /// the point is the struck ship's position and the extra is both ships'
+    /// radii. Everything else is measured from the impact point, as before.
+    pub(in crate::game_world::combat) fn splash_hull(
         &self,
         struck: Option<EntityId>,
         impact: WorldPosition,
+        victim: UnitKind,
     ) -> (WorldPosition, i64) {
-        match struck.and_then(|id| self.unit(id)) {
-            Some(unit) => (unit.position, i64::from(unit.kind.collision_radius())),
+        let hull = struck
+            .and_then(|id| self.unit(id))
+            .filter(|ship| ship.kind.is_naval() && victim.is_naval());
+        match hull {
+            Some(ship) => (
+                ship.position,
+                i64::from(ship.kind.collision_radius()) + i64::from(victim.collision_radius()),
+            ),
             None => (impact, 0),
         }
+    }
+
+    /// Tiles around `at` out to `margin` subunits, clamped to the map.
+    pub(in crate::game_world::combat) fn splash_rect(
+        &self,
+        at: WorldPosition,
+        margin: i32,
+    ) -> TileRect {
+        let min = WorldPosition::new(at.x - margin, at.y - margin).tile_floor();
+        let max = WorldPosition::new(at.x + margin, at.y + margin).tile_floor();
+        TileRect::new(
+            TileCoord::new(min.x.max(0), min.y.max(0)),
+            TileCoord::new(
+                (max.x + 1).min(self.config.width_tiles),
+                (max.y + 1).min(self.config.height_tiles),
+            ),
+        )
+    }
+
+    /// Tiles a blast of `radius` subunits can reach: around the impact, and
+    /// around a struck ship's hull, where ships' hulls reach in from outside.
+    pub(in crate::game_world::combat) fn splash_bounds(
+        &self,
+        struck: Option<EntityId>,
+        impact: WorldPosition,
+        radius: i32,
+    ) -> TileRect {
+        let reach = radius + 2 * UnitKind::LARGEST_COLLISION_RADIUS;
+        let around = self.splash_rect(impact, reach);
+        let Some(ship) = struck
+            .and_then(|id| self.unit(id))
+            .filter(|ship| ship.kind.is_naval())
+        else {
+            return around;
+        };
+        let hull = self.splash_rect(ship.position, reach);
+        TileRect::new(
+            TileCoord::new(around.min.x.min(hull.min.x), around.min.y.min(hull.min.y)),
+            TileCoord::new(around.max.x.max(hull.max.x), around.max.y.max(hull.max.y)),
+        )
     }
 
     pub(in crate::game_world::combat) fn resolve_native_projectile_blast(
@@ -113,9 +162,7 @@ impl GameWorld {
         };
         let bounds = around(centre, radius);
         // The blast spreads from the struck unit's hull when there is one.
-        let (origin, struck_radius) = self.splash_origin(primary_target, centre);
-        // A hull may reach into the blast from outside by both bodies' radii.
-        let unit_bounds = around(origin, radius + 2 * UnitKind::LARGEST_COLLISION_RADIUS);
+        let unit_bounds = self.splash_bounds(primary_target, centre, radius);
         let mut victims = BTreeMap::new();
         let rate = |owner: PlayerId,
                     profile: Option<&crate::civilisation::NativeDamage>,
@@ -143,12 +190,12 @@ impl GameWorld {
             self.query(unit_bounds).0
         };
         for unit in units {
+            // Ships reach edge to edge from a struck ship's hull; the rest is
+            // measured from the impact point.
+            let (origin, extra) = self.splash_hull(primary_target, centre, unit.kind);
             let dx = i64::from(unit.position.x) - i64::from(origin.x);
             let dy = i64::from(unit.position.y) - i64::from(origin.y);
-            // Edge to edge, as in Age of Empires II: the blast reaches a unit
-            // when the gap between the two hulls is within its radius. Touching
-            // ships spread apart while idle, so a centre test would miss them.
-            let reach = i64::from(radius) + struck_radius + i64::from(unit.kind.collision_radius());
+            let reach = i64::from(radius) + extra;
             if Some(unit.id) != primary_target
                 && unit.id != source.0
                 && unit.hp > 0

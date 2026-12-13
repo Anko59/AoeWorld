@@ -45,8 +45,6 @@ impl GameWorld {
         }
         let radius = i64::from(FIXED_SUBUNITS_PER_TILE) * hundredths / 100;
         let radius_i32 = radius as i32;
-        // Splash reaches a unit's edge: a body may reach in from outside the
-        // radius by its own collision radius, so the search widens to match.
         let rect = |at: WorldPosition, margin: i32| {
             let min = WorldPosition::new(at.x - margin, at.y - margin).tile_floor();
             let max = WorldPosition::new(at.x + margin, at.y + margin).tile_floor();
@@ -59,10 +57,7 @@ impl GameWorld {
             )
         };
         let bounds = rect(p.to, radius_i32);
-        // The blast spreads from the struck unit's hull when the target is a unit.
-        let (origin, struck_radius) = self.splash_origin(Some(p.target), p.to);
-        // Hulls reach in from outside the radius by both bodies' radii.
-        let unit_bounds = rect(origin, radius_i32 + 2 * UnitKind::LARGEST_COLLISION_RADIUS);
+        let unit_bounds = self.splash_bounds(Some(p.target), p.to, radius_i32);
         let mut hits = Vec::new();
         let chunk_size = aoe_core::SPATIAL_CHUNK_TILES;
         for y in unit_bounds.min.y / chunk_size..=(unit_bounds.max.y - 1) / chunk_size {
@@ -72,16 +67,20 @@ impl GameWorld {
                 };
                 hits.extend(ids.iter().filter_map(|&id| {
                     let u = self.unit(id)?;
+                    // Ships reach edge to edge from a struck ship's hull; the
+                    // rest is measured from the impact point, as before.
+                    let (origin, extra) = self.splash_hull(Some(p.target), p.to, u.kind);
                     let dx = i64::from(u.position.x) - i64::from(origin.x);
                     let dy = i64::from(u.position.y) - i64::from(origin.y);
                     let d = dx * dx + dy * dy;
-                    // Edge to edge: the gap between the two hulls must be within
-                    // the radius, and within half of it for full damage.
-                    let body = i64::from(u.kind.collision_radius()) + struck_radius;
-                    let reach = radius + body;
-                    let inner = radius / 2 + body;
+                    let reach = radius + extra;
                     let within = d <= reach * reach && u.hp > 0 && !self.embarked(id);
-                    within.then_some((id, d <= inner * inner))
+                    let full = if extra == 0 {
+                        d <= radius * radius / 4
+                    } else {
+                        d <= (radius / 2 + extra).pow(2)
+                    };
+                    within.then_some((id, full))
                 }));
             }
         }
