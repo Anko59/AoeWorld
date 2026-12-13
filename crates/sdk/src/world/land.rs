@@ -10,6 +10,8 @@ use std::{
 };
 
 mod ground;
+#[cfg(test)]
+mod tests;
 use ground::KnownLand;
 
 /// A tile coordinate's two halves, mixed (as `aoe_simulation`'s tile maps do).
@@ -99,7 +101,7 @@ impl World {
             if !land.regions.reachable(&ground, ANY_PLAYER, from, to) {
                 return None;
             }
-            let route = search_land(&ground, &mut land.regions, from, to)
+            let route = search_land(from, to, |at| land.regions.sparse_steps(&ground, at))
                 .or_else(|| land.regions.sparse_route(&ground, ANY_PLAYER, from, to))?;
             // Small paths are the ones most likely to be requested again.
             if route.len() <= 256 {
@@ -204,10 +206,9 @@ impl World {
 }
 
 fn search_land(
-    ground: &KnownLand<'_>,
-    regions: &mut Regions,
     from: TileCoord,
     goal: TileCoord,
+    mut steps_at: impl FnMut(TileCoord) -> u8,
 ) -> Option<Vec<TileCoord>> {
     let mut records = Records::default();
     records.insert(from, (0, None));
@@ -220,13 +221,21 @@ fn search_land(
     while let Some(Reverse((_, inverse, y, x))) = open.pop() {
         let at = TileCoord::new(x, y);
         let cost = u32::MAX - inverse;
-        if records.get(&at).map(|record| record.0) != Some(cost) {
+        let Some((best, _)) = records.get_mut(&at) else {
+            continue;
+        };
+        if *best != cost {
             continue;
         }
         if at == goal {
             return Some(trace(&records, at));
         }
-        let steps = regions.sparse_steps(ground, at);
+        // The doubled heuristic can rediscover a tile by cheaper detours
+        // many times. Expand it once. Every step costs at least ten, so
+        // zero closes the tile to both relaxations and stale heap entries
+        // while retaining its parent for the walk back.
+        *best = 0;
+        let steps = steps_at(at);
         for (bit, (dx, dy)) in RegionChunk::STEP_OFFSETS.into_iter().enumerate() {
             if steps & (1 << bit) == 0 {
                 continue;

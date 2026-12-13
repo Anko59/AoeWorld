@@ -1,6 +1,9 @@
 use aoe_core::{EntityId, PlayerId, Tick, TileCoord, TileRect, WorldPosition};
 use aoe_protocol::*;
 
+#[path = "economy/fishing_wire.rs"]
+mod fishing_wire;
+
 fn player() -> GameplayPlayerState {
     GameplayPlayerState {
         player: PlayerId(0),
