@@ -45,28 +45,43 @@ impl GameWorld {
         }
         let radius = i64::from(FIXED_SUBUNITS_PER_TILE) * hundredths / 100;
         let radius_i32 = radius as i32;
-        let min = WorldPosition::new(p.to.x - radius_i32, p.to.y - radius_i32).tile_floor();
-        let max = WorldPosition::new(p.to.x + radius_i32, p.to.y + radius_i32).tile_floor();
-        let bounds = TileRect::new(
-            TileCoord::new(min.x.max(0), min.y.max(0)),
-            TileCoord::new(
-                (max.x + 1).min(self.config.width_tiles),
-                (max.y + 1).min(self.config.height_tiles),
-            ),
-        );
+        // Splash reaches a unit's edge: a body may reach in from outside the
+        // radius by its own collision radius, so the search widens to match.
+        let rect = |at: WorldPosition, margin: i32| {
+            let min = WorldPosition::new(at.x - margin, at.y - margin).tile_floor();
+            let max = WorldPosition::new(at.x + margin, at.y + margin).tile_floor();
+            TileRect::new(
+                TileCoord::new(min.x.max(0), min.y.max(0)),
+                TileCoord::new(
+                    (max.x + 1).min(self.config.width_tiles),
+                    (max.y + 1).min(self.config.height_tiles),
+                ),
+            )
+        };
+        let bounds = rect(p.to, radius_i32);
+        // The blast spreads from the struck unit's hull when the target is a unit.
+        let (origin, struck_radius) = self.splash_origin(Some(p.target), p.to);
+        // Hulls reach in from outside the radius by both bodies' radii.
+        let unit_bounds = rect(origin, radius_i32 + 2 * UnitKind::LARGEST_COLLISION_RADIUS);
         let mut hits = Vec::new();
         let chunk_size = aoe_core::SPATIAL_CHUNK_TILES;
-        for y in bounds.min.y / chunk_size..=(bounds.max.y - 1) / chunk_size {
-            for x in bounds.min.x / chunk_size..=(bounds.max.x - 1) / chunk_size {
+        for y in unit_bounds.min.y / chunk_size..=(unit_bounds.max.y - 1) / chunk_size {
+            for x in unit_bounds.min.x / chunk_size..=(unit_bounds.max.x - 1) / chunk_size {
                 let Some(ids) = self.chunks.get(&aoe_core::ChunkCoord { x, y }) else {
                     continue;
                 };
                 hits.extend(ids.iter().filter_map(|&id| {
                     let u = self.unit(id)?;
-                    let dx = i64::from(u.position.x) - i64::from(p.to.x);
-                    let dy = i64::from(u.position.y) - i64::from(p.to.y);
+                    let dx = i64::from(u.position.x) - i64::from(origin.x);
+                    let dy = i64::from(u.position.y) - i64::from(origin.y);
                     let d = dx * dx + dy * dy;
-                    (d <= radius * radius && u.hp > 0 && !self.embarked(id)).then_some((id, d))
+                    // Edge to edge: the gap between the two hulls must be within
+                    // the radius, and within half of it for full damage.
+                    let body = i64::from(u.kind.collision_radius()) + struck_radius;
+                    let reach = radius + body;
+                    let inner = radius / 2 + body;
+                    let within = d <= reach * reach && u.hp > 0 && !self.embarked(id);
+                    within.then_some((id, d <= inner * inner))
                 }));
             }
         }
@@ -91,8 +106,8 @@ impl GameWorld {
                 changed,
             );
         };
-        for (id, d) in hits {
-            hit(self, id, if d <= radius * radius / 4 { 1 } else { 2 });
+        for (id, inner) in hits {
+            hit(self, id, if inner { 1 } else { 2 });
         }
         let mut buildings = std::collections::BTreeSet::new();
         // A footprint ending at the lower bound can touch the blast circle.

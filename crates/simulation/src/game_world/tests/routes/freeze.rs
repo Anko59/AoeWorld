@@ -185,11 +185,10 @@ fn cancelling_a_proven_sealed_entrance_allows_a_fresh_move() {
     assert_eq!(world.route_accounting_error(), None);
     // Only route planning matters here; remove the background pressure
     // before checking that the original unit actually crosses the opening.
+    // They are removed rather than stopped: stopped, they would stand idle in
+    // the one-tile corridor and spread out into the way of the unit under test.
     for other in units.into_iter().skip(1) {
-        let player = world.unit(other).expect("background unit").player;
-        world
-            .issue_stop(player, other)
-            .expect("stop background unit");
+        world.remove_unit(other);
     }
     for _ in 0..200 {
         world.advance();
