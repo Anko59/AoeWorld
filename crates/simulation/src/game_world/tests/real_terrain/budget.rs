@@ -109,6 +109,44 @@ fn occupied_last_waypoint_of_a_leg_is_passed_not_searched_again() {
     );
 }
 
+/// #1937: while the blocker stays, every tick re-proposes the skipped waypoint.
+/// A search the unit already holds (pending for several ticks) must survive
+/// those repeats, or a multi-tick search never completes.
+#[test]
+fn a_pending_search_survives_repeated_skips_of_the_same_waypoint() {
+    let (mut w, id, waypoint) = leg_ending_on_an_occupied_tile();
+    let index = w.lookup[&id];
+    w.advance_movement();
+    // A search that has begun and is still pending after a slice of work.
+    let mut planner = aoe_map::RoutePlanner::new(
+        waypoint.tile_floor(),
+        TileCoord::new(45, 30),
+        crate::MAX_ROUTE_WORK_PER_ORDER,
+    );
+    let poll =
+        w.poll_world_route_planner(&mut planner, 1, &|| false, UnitKind::Archer, PlayerId(0));
+    assert!(matches!(poll, aoe_map::RoutePlannerPoll::Pending));
+    w.store_planner(index, Some(planner));
+    w.units[index].fast_route_tried = true;
+    for tick in 0..6 {
+        // No route work this tick: the search stays pending.
+        w.planning_budget = Some(0);
+        w.fast_route_budget = Some(0);
+        w.advance_movement();
+        assert!(
+            w.units[index].planner.is_some() && w.units[index].fast_route_tried,
+            "the held search is kept while the blocker stays (tick {tick}, order {:?})",
+            w.units[index].order
+        );
+    }
+    for _ in 0..40 {
+        w.refill_route_budgets();
+        w.advance_movement();
+    }
+    let at = w.unit(id).unwrap().position;
+    assert!(at.tile_floor().x >= 31, "it must get past: {at:?}");
+}
+
 /// #1937: the route wait counts from the body's last step. A skip moves
 /// nothing, so a repeat of the same failing plan must not restart the clock
 /// that ends a hopeless order.
@@ -120,8 +158,16 @@ fn skipping_the_same_waypoint_again_does_not_restart_the_route_wait() {
     w.advance_movement();
     assert!(w.unit(id).unwrap().planning, "the skip leaves it waiting");
     assert_eq!(
+        w.units[index].planning_since,
+        w.tick.0 - 1,
+        "entering the wait through a skip stamps it"
+    );
+    w.units[index].planning_since = 1;
+    w.units[index].state.planning = false;
+    w.advance_movement();
+    assert_eq!(
         w.units[index].planning_since, 1,
-        "a skip is no progress: the wait keeps its start"
+        "a repeat of the skip is no progress: the wait keeps its start"
     );
     for _ in 0..40 {
         w.refill_route_budgets();

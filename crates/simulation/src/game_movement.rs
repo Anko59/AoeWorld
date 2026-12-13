@@ -263,6 +263,8 @@ impl GameWorld {
                     .unwrap_or_else(|| self.next_map_segment(index, order));
                 match next {
                     SegmentAdvance::Planning => {
+                        let repeated_skip =
+                            order.segment_length == 0 && order.origin == current_position;
                         if skipped {
                             // An occupied waypoint was skipped without moving
                             // the body. Do not spend that unpaid segment when
@@ -273,9 +275,15 @@ impl GameWorld {
                             // from the body's own tile finds the same leg, whose
                             // last tile is the occupied one, and skips it again
                             // for ever (#1937).
+                            // A repeat of the same skip (the waypoint is already
+                            // the kept origin) keeps the search it holds: a
+                            // multi-tick search must not restart every tick
+                            // while the blocker stays.
                             if order.waypoint.tile_floor() != current_position.tile_floor() {
-                                self.clear_planner(index);
-                                self.units[index].fast_route_tried = false;
+                                if !repeated_skip {
+                                    self.clear_planner(index);
+                                    self.units[index].fast_route_tried = false;
+                                }
                             } else {
                                 order.waypoint = current_position;
                             }
@@ -287,10 +295,10 @@ impl GameWorld {
                         // tick. Keep only the fractional remainder, never a
                         // whole movement credit that could cause a later dash.
                         order.speed_carry = (speed_budget % u128::from(denominator)) as u64;
-                        // A skip moved nothing: the wait goes on from the body's
-                        // last progress (stamped where it moves), not from here,
-                        // or a repeated failing plan would never expire.
-                        if !self.units[index].state.planning && !skipped {
+                        // Entering the wait stamps it, through a skip too; a
+                        // repeat of the same skip moved nothing and must not
+                        // restart it, or a failing plan would never expire.
+                        if !self.units[index].state.planning && !(skipped && repeated_skip) {
                             self.units[index].planning_since = self.tick.0;
                         }
                         self.units[index].state.moving = false;
