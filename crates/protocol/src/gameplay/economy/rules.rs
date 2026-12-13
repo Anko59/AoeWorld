@@ -190,7 +190,10 @@ pub(crate) fn building_rule(building: &GameplayBuildingState) -> Option<&'static
             && if building.kind.is_imported() {
                 (1..=8).contains(&w) && (1..=8).contains(&h)
             } else {
-                (w == side && h == depth) || (building.kind.is_gate() && w == depth && h == side)
+                // DAT 199 occupies one tile. The built-in trap occupies 2×2.
+                (w == side && h == depth)
+                    || (building.kind == BuildingKind::FishTrap && (w, h) == (1, 1))
+                    || (building.kind.is_gate() && w == depth && h == side)
             }
     };
     if !footprint_ok {
@@ -260,7 +263,8 @@ fn carried_rule(unit: &UnitState) -> bool {
                     };
                     load.amount <= limit
                 }
-                UnitKind::FishingShip => load.kind == ResourceKind::Food && load.amount <= 15,
+                // 15 base, 15 Dravidian bonus, 5 each from Fishing Lines and Gillnets.
+                UnitKind::FishingShip => load.kind == ResourceKind::Food && load.amount <= 40,
                 _ => false,
             }
     })
