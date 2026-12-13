@@ -30,7 +30,7 @@ impl GameWorld {
                 || !self.formation_layout_clear(group, heading));
         let deck = trailing < 15 && i32::from(trailing) * 512 < group.half_width;
         if deck {
-            return (i32::from(clearance.min(trailing)) * 1024 / group.narrow_gap).max(1) as usize;
+            return files_for(i32::from(clearance.min(trailing)), group.narrow_gap);
         }
         let far = 2 * i64::from(width) + 8 * 1024;
         let mut cursor = group.path_cursor;
@@ -68,13 +68,17 @@ impl GameWorld {
             back / SPAN,
             group.path.end(),
             group.path.points.len(),
+            group.half_width,
         );
         let room = match group.room_cache {
             Some((cached, room)) if cached == key => room,
             _ => {
-                let room = (-(back / SPAN)..=far / SPAN)
-                    .map(|k| {
-                        let at = ((key.0 + k) * SPAN).clamp(0, group.path.end());
+                // Every tile of route in every cell: a wall one tile thick
+                // would slip between samples six tiles apart.
+                let tiles = SPAN / 1024;
+                let room = (-(back / SPAN) * tiles..=(far / SPAN + 1) * tiles)
+                    .map(|j| {
+                        let at = (key.0 * SPAN + j * 1024).clamp(0, group.path.end());
                         self.corridor_room(group, at, &mut cursor)
                     })
                     .min()
@@ -89,12 +93,12 @@ impl GameWorld {
         // The corridor's own tile is the half-tile margin.
         // The room alone sets the files: a count that followed the clearance
         // of the moment would rerank the block at every step of the approach.
-        ((room - 1).max(1) * 1024 / group.narrow_gap) as usize
+        files_for(room - 1, group.narrow_gap)
     }
 
     /// Tiles a body can stand on across the corridor at `progress`, reaching
     /// from the corridor to the nearest wall on either side and no farther than
-    /// the block's half width. Obstacles short of a wall do not count against
+    /// one and a half half-widths of the block plus four tiles. Obstacles short of a wall do not count against
     /// the room: the members walk around them.
     pub(super) fn corridor_room(&self, group: &Group, progress: i64, cursor: &mut usize) -> i32 {
         let (point, tangent) = group.path.corridor_point(progress, cursor);
@@ -125,5 +129,25 @@ impl GameWorld {
             }
         }
         free
+    }
+}
+
+/// Files a passage of `span` units of 1024 holds, never none: a body wider
+/// than a tile (a ram, a cavalry step) makes `gap` larger than a tile, and a
+/// block cannot be divided into no files.
+fn files_for(span: i32, gap: i32) -> usize {
+    (span.max(1) * 1024 / gap.max(1)).max(1) as usize
+}
+
+#[cfg(test)]
+mod tests {
+    use super::files_for;
+
+    #[test]
+    fn a_narrow_passage_for_wide_bodies_still_holds_one_file() {
+        assert_eq!(files_for(1, 1_400), 1);
+        assert_eq!(files_for(0, 1_400), 1);
+        assert_eq!(files_for(2, 1_100), 1);
+        assert_eq!(files_for(5, 1_024), 5);
     }
 }

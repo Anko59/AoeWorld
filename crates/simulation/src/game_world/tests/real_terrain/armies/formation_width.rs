@@ -1,6 +1,7 @@
 //! How wide a moving group is across its direction of travel, tick by tick,
 //! against the formation it was ordered into (#1935). A group is "in shape"
 //! when the 5th-95th percentile spread across travel exceeds `COLUMN_TILES`.
+use super::march::run_cell;
 use super::scene::{Cell, Scene, Shape};
 use super::*;
 use aoe_core::Formation;
@@ -97,32 +98,110 @@ fn measure_width(shape: Shape, count: usize, formation: Formation) -> [Phase; 3]
 
 /// Trees beside the route are not a narrow place: a block marching through
 /// open woods keeps the shape it was ordered into (owner 12-13, #1935). Before
-/// the fix 38% of a Line's march ticks were a column two tiles wide.
+/// the fix a Line was a column two tiles wide for 38% of its first phase and
+/// 21% of the whole march; it is now about 0% of the first phase and under 10%
+/// of the march. A Box is not asserted: it is in a column about 15% of the
+/// march with or without the fix.
 #[test]
 fn a_block_keeps_its_shape_through_open_woods() {
-    // At most 10% of the march in a column: a Line was in one about 21% of it
-    // before the fix, now 9.6%. A Box is not asserted: it is in a column about
-    // 15% of the march with or without the fix (#1935 follow-up).
-    let limit = 10;
     let phases = measure_width(Shape::Woods, 120, Formation::Line);
     let (ticks, columns) = phases
         .iter()
         .fold((0, 0), |(t, c), p| (t + p.ticks, c + p.columns));
     assert!(ticks > 1_000, "a Line marched {ticks} ticks");
     assert!(
-        columns * limit <= ticks,
+        columns * 10 <= ticks,
         "{columns} of {ticks} march ticks were a column"
     );
+    let open = phases[0];
+    assert!(
+        open.ticks > 500,
+        "the open phase lasted {} ticks",
+        open.ticks
+    );
+    assert!(
+        open.columns * 33 <= open.ticks,
+        "{} of {} open ticks were a column",
+        open.columns,
+        open.ticks
+    );
+    let mean = open.width / f64::from(open.ticks);
+    assert!(mean >= 15.0, "a Line 120 strong was {mean:.1} tiles wide");
 }
 
+/// A wall that matters can be thinner than the room samples are far apart: a
+/// 120 Line narrows before a wall one tile thick (or four deep, off the
+/// sample grid) with a three-tile gate, and every member gets through.
 #[test]
+fn a_wide_block_narrows_for_a_thin_gate_and_passes() {
+    for shape in [Shape::Gate1, Shape::Gate4] {
+        let mut scene = Scene::new(Cell {
+            shape,
+            kind: UnitKind::Champion,
+            count: 120,
+            general: false,
+        });
+        scene.order().unwrap();
+        let lead = scene.soldiers[0];
+        let mut files = None;
+        for _ in 0..12_000 {
+            scene.fixture.world.advance();
+            // Eight tiles before the wall the block is in file already.
+            if scene.fixture.world.unit(lead).unwrap().position.x >= 142 * 1024 {
+                let probe = scene.fixture.world.group_density_probe(lead);
+                files = probe
+                    .strip_prefix("files=")
+                    .and_then(|rest| rest.split_whitespace().next())
+                    .and_then(|n| n.parse::<usize>().ok());
+                break;
+            }
+        }
+        let files = files.expect("the block reached the wall");
+        assert!(files < 60, "{shape:?}: {files} files before the gate");
+    }
+    for shape in [Shape::Gate1, Shape::Gate4] {
+        let row = run_cell(
+            Cell {
+                shape,
+                kind: UnitKind::Champion,
+                count: 120,
+                general: false,
+            },
+            600,
+        );
+        assert_eq!(row.arrived, row.total, "{shape:?}: {}", row.diagnosis);
+        assert_eq!(
+            row.stuck + row.idle_short,
+            0,
+            "{shape:?}: {}",
+            row.diagnosis
+        );
+    }
+}
+
+/// Rams and cavalry have bodies wider than a tile: the file count for a
+/// one-tile pass must never be zero (it divided a block into no files).
+#[test]
+fn a_mixed_army_with_rams_and_cavalry_enters_a_one_tile_pass() {
+    let row = run_cell(
+        Cell {
+            shape: Shape::Pass,
+            kind: UnitKind::General,
+            count: 40,
+            general: false,
+        },
+        600,
+    );
+    assert_ne!(row.failures, usize::MAX, "{}", row.diagnosis);
+}
+
+/// By hand: `make test-native-focused
+/// AOE_NATIVE_TEST_PACKAGE=aoe-simulation AOE_NATIVE_TEST_FILTER=formation_width_survey`
+/// under nextest `--run-ignored only`; the table lands in `.cache/armies/width.txt`.
+#[test]
+#[ignore = "an on-demand measurement; writes .cache/armies/width.txt"]
 fn formation_width_survey() {
-    let Ok(label) = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../.cache/armies/enabled"
-    )) else {
-        return;
-    };
+    let label = "survey";
     for (shape, count, formation) in [
         (Shape::Forest, 40, Formation::Line),
         (Shape::Forest, 120, Formation::Line),

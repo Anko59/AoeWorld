@@ -124,9 +124,9 @@ pub(crate) struct Group {
     /// Derived from the hashed offsets/gap whenever ranks or membership change.
     slots_tight: bool,
     packing_files: usize,
-    /// The route's room as last sampled: (sample cell, rear cells, route, room).
+    /// The route's room as last sampled: (sample cell, rear cells, route end, route points, half width; room).
     /// Derived, never hashed or saved; see `steering/room.rs`.
-    room_cache: Option<((i64, i64, i64, usize), i32)>,
+    room_cache: Option<((i64, i64, i64, usize, i32), i32)>,
     /// Long files retain their spacing across later clearance/rank changes.
     long_files: bool,
     form_start: i64,

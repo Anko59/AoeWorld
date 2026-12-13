@@ -6,6 +6,10 @@ pub(super) enum Shape {
     River,
     Forest,
     Pass,
+    /// A wall one tile thick across the route with a three-tile gate.
+    Gate1,
+    /// The same wall four tiles deep, off the six-tile sample grid.
+    Gate4,
     /// Open country dotted with clumps of trees.
     Woods,
     /// The river again, with the goal on the near bank 150 tiles south of the
@@ -20,6 +24,8 @@ impl Shape {
             Self::Forest => "army-forest",
             Self::Pass => "army-pass",
             Self::Woods => "army-woods",
+            Self::Gate1 => "army-gate-1",
+            Self::Gate4 => "army-gate-4",
         }
     }
 }
