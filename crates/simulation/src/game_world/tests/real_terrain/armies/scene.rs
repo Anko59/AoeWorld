@@ -6,6 +6,8 @@ pub(super) enum Shape {
     River,
     Forest,
     Pass,
+    /// Open country dotted with clumps of trees.
+    Woods,
     /// The river again, with the goal on the near bank 150 tiles south of the
     /// start: a lateral slot 20 tiles wide of the goal lies across the water.
     Bank,
@@ -17,6 +19,7 @@ impl Shape {
             Self::River | Self::Bank => "army-river",
             Self::Forest => "army-forest",
             Self::Pass => "army-pass",
+            Self::Woods => "army-woods",
         }
     }
 }

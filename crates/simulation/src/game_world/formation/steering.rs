@@ -12,6 +12,7 @@ mod group_ride;
 mod landing;
 mod parking;
 mod ride;
+mod room;
 mod speed;
 mod stride;
 pub(crate) use group_ride::RideRefusals;
@@ -224,20 +225,7 @@ impl GameWorld {
             }
         }
         let heading = block_heading(group);
-        let files = if (clearance < 15
-            && i32::from(clearance) * 512 < group.half_width
-            // Hysteresis: a packed block stays packed while a narrowing lies ahead.
-            && ((group.packing_files < group.members.len()
-                && i32::from(ahead) * 512 < group.half_width)
-                || !self.formation_layout_clear(group, heading)))
-            || (trailing < 15 && i32::from(trailing) * 512 < group.half_width)
-        {
-            // Clearance is measured at a tile centre; a staircase lane is
-            // narrower than that, so one half tile is kept as a margin.
-            (i32::from(clearance.min(trailing)) * 1024 / group.narrow_gap).max(1) as usize
-        } else {
-            group.members.len()
-        };
+        let files = self.marching_files(group, heading, (clearance, ahead, trailing));
         let count = group.members.len();
         self.assign_packing_ranks(group, files.min(count), heading);
         let rotation = layout::Rotation::new(heading);
@@ -355,8 +343,15 @@ impl GameWorld {
                 && files == count
                 && !catching_up
                 && forward_to_slot >= 0
-                && self.static_clearance(unit.kind, unit.position.tile_floor()) == 15
+                // Return to the slot when the way to it is clear, not only in
+                // the open: a tree in view is no reason to stay in file.
+                && self.static_clearance(unit.kind, unit.position.tile_floor()) >= 3
                 && self.static_clearance(unit.kind, ideal.tile_floor()) >= 3
+                && self.body_step_clear(
+                    unit.kind,
+                    unit.position,
+                    path::step(unit.position, ideal, 2 * 1024),
+                )
             {
                 member.following_corridor = false;
             }
