@@ -22,6 +22,7 @@ CI uses the same caps and immediate admission; each job has its own runner. `mak
 | structure-check | `make structure-check` | — | static | [Edit, Stop, Commit, Pr, Ci, Preflight] | 120 | — | tracked file and directory audit |
 | architecture-check | `make architecture-check` | — | native | [Stop, Commit, Pr, Ci, Preflight] | 180 | — | Cargo metadata and source boundary audit |
 | docs-check | `make docs-check` | — | static | [Edit, Stop, Commit, Pr, Ci, Preflight] | 120 | — | registry table and local link validation |
+| workflow-lint | `make workflow-lint` | — | static | [Pr, Ci, Preflight] | 120 | — | actionlint parses every GitHub workflow |
 | lint | `make lint` | fmt-check | native | [Pr, Ci] | 600 | — | Clippy exit status |
 | deny | `make deny` | — | native | [Pr, Ci, Nightly] | 600 | — | Cargo advisory, source, license, and bans audit |
 | test-unit | `make test-unit` | lint | native | [Pr, Ci] | 900 | — | native unit, integration, and doctest results |

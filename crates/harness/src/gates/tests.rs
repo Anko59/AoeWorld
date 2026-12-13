@@ -404,7 +404,8 @@ fn a_change_without_rust_code_lists_only_the_checks_that_compile_nothing() {
             "architecture-check",
             "docs-check",
             "fmt-check",
-            "structure-check"
+            "structure-check",
+            "workflow-lint"
         ]
     );
     assert_eq!(docs.static_parts, ["light"]);
