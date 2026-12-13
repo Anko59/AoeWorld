@@ -213,6 +213,14 @@ test("frame telemetry runs with the overlay hidden and posts bounded stage summa
     "true",
   );
   expect(reports).toHaveLength(0);
+  // The report closes at the first frame after the clock jump and counts only the
+  // frames before it, which are still frames only once the camera has settled. Let
+  // the page render a run of frames first, or a fast jump leaves the report with
+  // none (a zero frame, still-frame or draw count).
+  await page.evaluate(async () => {
+    for (let frame = 0; frame < 60; frame++)
+      await new Promise(requestAnimationFrame);
+  });
   await page.evaluate(() => {
     const now = performance.now.bind(performance);
     performance.now = () => now() + 60_000;
