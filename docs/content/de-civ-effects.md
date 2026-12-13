@@ -46,7 +46,7 @@ bonus names below refer to the current installed tree.
 | Franks | Free Mill technologies and mounted crossbow upgrade chain | Chivalry site throughput | Knight sight on imported variants |
 | Goths | Instant paid Loom, hunter carry and conservation, Imperial population | Anarchy alternate site and Perfusion throughput | |
 | Teutons | Stock garrison capacity, Monk healing reach, free Murder Holes and Herbal Medicine | Crenellations Castle range and infantry volleys | Conversion resistance |
-| Japanese | Fishing Ship age-based work | Yasama volleys and Kataparuto pack cycle | Galley-line sight on imported actors |
+| Japanese | Fishing Ship age-based work | Kataparuto pack cycle | Galley-line sight on imported actors |
 | Chinese | Starting villagers and starting deficits, age-based research discount and Town Center population | Great Wall structure HP and Rocketry substitution | Farm food |
 | Byzantines | Age-based building HP, fire warship coverage and free scouting techs | Greek Fire alternate actors and structure blast, Logistica actor coverage | Monk healing rate |
 | Persians | Age-based Town Center and Dock work, earlier Parthian Tactics | Citadels structure substitution, attack and incoming damage | Knight damage classes |
@@ -57,7 +57,7 @@ bonus names below refer to the current installed tree.
 | Celts | Livestock capture restriction | Stronghold structure reload and healing aura | |
 | Spanish | Gold on research, moving-target cannon fire | Inquisition conversion rates | Trade yield |
 | Aztecs | Villager carry, Monk HP per Monastery research | | Relic gold |
-| Maya | Starting villager and food deficit, resource conservation | Hul’che Javelineers extra shot | Wall prices |
+| Maya | Starting villager and food deficit, resource conservation | | Wall prices |
 | Huns | Housing exemption and deficit, nomad start, Trebuchet precision | Marauders alternate site, Atheism victory and relic rules | |
 | Koreans | Free archer armour and tower upgrades, including unbound Bombard Tower | Eupseong tower range, Shinkichon extra fire | |
 | Italians | Research discount coverage and earlier site handling | Pirotechnia pass-through damage and moving-target accuracy | Condottiero access |
@@ -67,9 +67,9 @@ bonus names below refer to the current installed tree.
 | Slavs | Free Arson and Gambesons | | Production buildings add population |
 | Portuguese | Berry wood and Feitoria income | Circumnavigation exploration and ship time, Arquebus moving-target accuracy | All research time |
 | Ethiopians | Free Pikeman | Royal Heirs incoming mounted damage and Torsion Engines dimensions | Outpost stone cost |
-| Malians | Gold yield | Tigui Town Center volleys | |
+| Malians | Gold yield | | |
 | Berbers | Age-dependent villager movement | Kasbah allied Castle throughput and Maghrebi Camels regeneration | Genitour access |
-| Khmer | Building prerequisite exemption, direct farm income and House garrison | Double Crossbow projectiles | Scorpion range |
+| Khmer | Building prerequisite exemption, direct farm income and House garrison | | Scorpion range |
 | Malay | Age research time, free infantry armour, Fish Trap yield | Thalassocracy Dock replacement | |
 | Burmese | Free lumber research | | Relic visibility |
 | Vietnamese | Initial enemy Town Center visibility, economic research time, free Conscription | Paper Money lumber gold | Imperial Skirmisher upgrade access |
@@ -90,8 +90,8 @@ bonus names below refer to the current installed tree.
 | Achaemenids | Shipyard work and individual Town Center upgrades, Stable research time | Scythed Chariots and military options with mutually exclusive research, individual Town Center choices | |
 | Athenians | Repeatable policies, incremental re-selection cost, lumber food | Taxiarchs aura, Trierarchies charge, Eisphora with mutually exclusive research, Delian League aura and policies | Shipyard research time |
 | Spartans | Free Polemarchs and food yield, early elite prerequisite | Helot Levies throughput, Xyphos and Agoge proximity, Peloponnesian League Fort gold, Skeuophoroi charge, Ephorate and Morai exclusivity | Barracks research time |
-| Shu | Lumber food and research cost coverage | Coiled Serpent Array proximity and Bolt Magazine projectiles | Imported foot-archer sight |
-| Wu | Food on military buildings, infantry regeneration and free Careening/Dry Dock | Red Cliffs Tactics fire and Sitting Tiger projectiles | |
+| Shu | Lumber food and research cost coverage | Coiled Serpent Array proximity | Imported foot-archer sight |
+| Wu | Food on military buildings, infantry regeneration and free Careening/Dry Dock | Red Cliffs Tactics fire and the Sitting Tiger armour bypass | |
 | Wei | Villager on economic research | Tuntian military food | Cavalry bonus damage |
 | Jurchens | No meat decay, early Siege Engineers, research duration and friendly fire | Fortified Bastions regeneration and Thunderclap Bombs death/projectile explosions | Gunpowder sight on imported variants |
 | Khitans | Pastures, doubled attack upgrades and earlier heavy cavalry archers, upgrade duration | Lamellar Armor damage reflection, Ordo Cavalry regeneration | Bonus damage |

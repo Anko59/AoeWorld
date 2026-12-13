@@ -25,13 +25,22 @@ impl GameWorld {
             kind if kind.is_imported() => return 1,
             _ => return 0,
         };
+        let researched = self.player_economy(b.player).map_or(0, |p| p.researched);
+        // Researched DAT "total missiles" bonuses raise the total and its cap.
+        let bonus = (crate::civilisation::native_stat_value(
+            self.building_durability(b.player, b.kind),
+            crate::civilisation::NativeUnitStat::Projectiles,
+            researched,
+            0,
+        ) / 100)
+            .clamp(0, 16) as u32;
+        let maximum = maximum + bonus;
         if !b.kind.is_tower() {
             if b.kind == BuildingKind::TownCenter && b.garrison.is_empty() {
                 return 0;
             }
-            return (base as usize + b.garrison.len()).min(maximum as usize) as u8;
+            return (base as usize + bonus as usize + b.garrison.len()).min(maximum as usize) as u8;
         }
-        let researched = self.player_economy(b.player).map_or(0, |p| p.researched);
         // All current eligible reload periods divide 600 centiseconds exactly.
         let power: u32 = b
             .garrison
@@ -55,8 +64,8 @@ impl GameWorld {
                 _ => 0,
             })
             .sum();
-        (base + power / (u32::from(arrow.attack) * 600 / arrow.period_centiseconds)).min(maximum)
-            as u8
+        (base + bonus + power / (u32::from(arrow.attack) * 600 / arrow.period_centiseconds))
+            .min(maximum) as u8
     }
 
     pub(super) fn issue_building_attack(

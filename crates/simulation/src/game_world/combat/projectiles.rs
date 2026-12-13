@@ -215,6 +215,7 @@ impl GameWorld {
         };
         if self.insert_projectile(shot) && !secondary {
             self.launch_volley(shot, speed);
+            self.launch_bonus_projectiles(shot);
         }
     }
 

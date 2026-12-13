@@ -102,6 +102,11 @@ pub fn decode(compressed: &[u8]) -> Result<Dat<Vec<u8>>, Error> {
     parse(inflate(compressed)?)
 }
 
+/// Decode an already inflated DAT without copying it.
+pub fn decode_inflated(bytes: &[u8]) -> Result<Dat<&[u8]>, Error> {
+    parse(bytes)
+}
+
 fn parse<B: AsRef<[u8]>>(bytes: B) -> Result<Dat<B>, Error> {
     let raw = bytes.as_ref();
     let mut r = Reader::new(raw, 0);

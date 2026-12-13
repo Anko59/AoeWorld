@@ -100,8 +100,10 @@ pub(super) fn resolve(
             .filter(|(id, _)| [432, 200, 198, 170].contains(id))
             .map(|(id, unit)| (id, unit.icon)),
     );
-    let technologies = crate::dat::de_survey::technology_icons(&dat)?;
+    let mut technologies = crate::dat::de_survey::technology_icons(&dat)?;
     let tech_files = named_inventory(&install.join("widgetui/textures/ingame/tech"), None)?;
+    // The DAT lists researches whose art the install does not ship.
+    technologies.retain(|(_, icon)| tech_files.contains_key(icon));
     hash.update(b"DE DAT native unit interface icons\0");
     hash.update(&serde_json::to_vec(&units)?);
     hash.update(&serde_json::to_vec(&technologies)?);

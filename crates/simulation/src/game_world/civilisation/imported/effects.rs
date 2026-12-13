@@ -16,6 +16,8 @@ pub enum NativeUnitStat {
     BlastRadius,
     BlastAttackLevel,
     BlastDamage,
+    /// Extra projectiles loosed with every attack (DAT attribute 102).
+    Projectiles,
 }
 
 impl NativeUnitStat {

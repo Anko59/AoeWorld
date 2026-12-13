@@ -4,6 +4,8 @@ use std::{fs, io::Write, path::Path};
 mod buildings;
 #[path = "particles.rs"]
 mod particles;
+#[path = "skeleton.rs"]
+mod skeleton;
 #[path = "units.rs"]
 mod units;
 
@@ -14,7 +16,7 @@ pub(super) fn actors(install: &Path) {
     let dat = install.join("resources/_common/dat");
     fs::create_dir_all(&graphics).unwrap();
     fs::create_dir_all(&dat).unwrap();
-    let mut records = b"VER 8.9\0".to_vec();
+    let mut records = Vec::new();
     let particles = particles::write(install);
     let mut sources = std::collections::BTreeMap::new();
     for source in aoe_assets::catalog::units::SPRITES {
@@ -120,28 +122,6 @@ pub(super) fn actors(install: &Path) {
         records.extend([0; 30 * 7 + 4]);
     }
     fs::write(graphics.join("b_dark_house_age1_x1.sld"), super::sld()).unwrap();
-    // Current DAT research identities and synthetic DDS cells complete the icon inventory.
-    for language in [
-        7102_i32, 7204, 7176, 7100, 7098, 7261, 7246, 7282, 7068, 7076, 7082, 7150, 7209, 7013,
-        7190, 7180, 7050, 7093, 7321, 7189, 7014, 7055, 7276, 7211, 7101, 7008, 7230, 7067, 7074,
-        7081, 7172, 7208, 7022, 7034, 7103, 7217, 7260, 7414, 7233, 7207, 7259, 7417, 7096, 7263,
-        7262, 7075, 7077, 7080, 7151, 7216, 7012, 7231, 7277, // Generic technologies.
-        7210, 7258, 7450, 7411, 7415, 7409, 7039, 7051, 7378, 7374, 7278, 7163, 7186, 7063, 7462,
-        7045, 7249, 7221, 7435, 7416, 7220, 7222, 7316, 7315, 7412, 7319, 7376, 7322, 7408, 7410,
-        7015, 7017, 7023, 7054, 507005, 7314, 7372, 7373, 7377, 507003, 507004, 507006, 507007,
-        7035, 507002, 7242, 7375, 7047, 7218, 7235, 7244, 7323,
-    ] {
-        records.extend([0; 33]);
-        records.extend(language.to_le_bytes());
-        records.extend((language + 1000).to_le_bytes());
-        records.extend([0; 6]); // effect, type, and icon
-        records.extend([0; 8]);
-        records.extend([0x60, 0x0a, 4, 0]);
-        records.extend(b"TEST");
-        records.push(0);
-        records.extend(1_u16.to_le_bytes());
-        records.extend([0; 9]);
-    }
     for (directory, file) in [("units", "0_50730.dds"), ("tech", "0_test.dds")] {
         let path = install.join("widgetui/textures/ingame").join(directory);
         fs::create_dir_all(&path).unwrap();
@@ -157,7 +137,9 @@ pub(super) fn actors(install: &Path) {
         .unwrap();
     }
     let mut encoder = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::fast());
-    encoder.write_all(&records).unwrap();
+    encoder
+        .write_all(&skeleton::wrap(&records, &[0; 3]))
+        .unwrap();
     fs::write(dat.join("empires2_x2_p1.dat"), encoder.finish().unwrap()).unwrap();
 }
 
