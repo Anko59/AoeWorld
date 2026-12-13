@@ -104,7 +104,7 @@ export async function militaryAttack(
   // The raid is a live fight, not a chase: the enemy Scout trades blows with the player's
   // own Scout and is often dead (CI traces: both Dying within seconds), while the Militia
   // keeps raiding. So order the attack on a living raider read just now, preferring the
-  // Scout, and re-read before every click: a unit moves between a read and the click, and a
+  // Militia, and re-read before every click: a unit moves between a read and the click, and a
   // click that lands on the ground becomes a Move order, which never counts as Attacking.
   let ordered: Actor | undefined;
   await expect
@@ -114,7 +114,12 @@ export async function militaryAttack(
         const raiders = (await actors(page)).filter(
           (a) => !a.owned && a.hp > 0 && a.task !== "Dying",
         );
-        ordered = raiders.find((a) => a.id === scout.id) ?? raiders[0];
+        // The Militia walks slower than the Archer, so an ordered chase ends in
+        // range; the Scout outruns it and can keep out of reach for the whole window.
+        ordered =
+          raiders.find((a) => a.id === militia.id) ??
+          raiders.find((a) => a.id === scout.id) ??
+          raiders[0];
         if (!ordered) return "No living raider in view";
         await page.mouse.click(ordered.x, ordered.y, { button: "right" });
         // Wait for the Archer to take the order rather than for a fixed time.
