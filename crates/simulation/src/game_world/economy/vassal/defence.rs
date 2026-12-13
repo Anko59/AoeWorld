@@ -30,6 +30,11 @@ impl GameWorld {
         squads
     }
 
+    /// A recalled General is walking back to the spot he left.
+    pub(crate) fn general_returning(&self, id: EntityId) -> bool {
+        self.economy.vassals.returns.contains_key(&id)
+    }
+
     pub(crate) fn cancel_general_recall(&mut self, id: EntityId) {
         self.economy.vassals.recalls.remove(&id);
         self.economy.vassals.returns.remove(&id);

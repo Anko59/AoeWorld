@@ -92,6 +92,8 @@ impl Army {
 
 /// How far behind the army's final position the commander stands.
 const BEHIND: i64 = 24 * 1024;
+/// A new objective this close to the army's current one keeps its order.
+const NEAR_OBJECTIVE: i64 = 16 * 1024;
 /// A soldier this close to the objective needs no new click.
 const ARRIVED: i64 = 12 * 1024;
 
@@ -113,9 +115,15 @@ impl GameWorld {
         let player = general.player;
         let a = &self.economy.generals.armies[&g];
         let attack_move = a.owner_march.unwrap_or(true) && !retreat;
-        let same = a
+        // A contact that has only drifted a few tiles is the objective the army
+        // already marches on: its attack-move meets the enemy there. Re-clicking
+        // the whole army at every step of a moving enemy would cancel its orders.
+        let held = a
             .commander_march
-            .is_some_and(|(objective, _)| objective == to);
+            .map(|(objective, _)| objective)
+            .filter(|&objective| distance(objective, to) <= NEAR_OBJECTIVE * NEAR_OBJECTIVE);
+        let same = held.is_some();
+        let to = held.unwrap_or(to);
         let heading = a.layout.map(|(_, h)| h).unwrap_or(WorldPosition::new(
             to.x - general.position.x,
             to.y - general.position.y,
@@ -161,16 +169,17 @@ impl GameWorld {
         // march: the army, and the commander behind it, go on to the objective
         // the army was sent to.
         let ids: Vec<EntityId> = troops.iter().map(|u| u.id).collect();
-        let goal = match self.economy.generals.armies[&g].destination {
+        let lead = match self.economy.generals.armies[&g].destination {
             Some(destination)
                 if destination != to
                     && !ids.is_empty()
                     && !self.contact_reachable(player, &ids, goal, attack_move) =>
             {
-                self.config.snap_ground_position(destination)
+                destination
             }
-            _ => goal,
+            _ => to,
         };
+        let goal = self.config.snap_ground_position(lead);
         if !pending.is_empty() {
             work.orders += 1;
             let issued = self.issue_formation_move(
@@ -189,7 +198,7 @@ impl GameWorld {
             let marching = troops
                 .iter()
                 .any(|u| u.moving || u.planning || u.attack_target.is_some());
-            self.follow_army(general, &troops, goal, heading, marching, changed, work);
+            self.follow_army(general, &troops, lead, heading, marching, changed, work);
         }
     }
 
@@ -238,7 +247,15 @@ impl GameWorld {
         let player = general.player;
         let fresh = self.economy.generals.armies[&general.id]
             .follow
-            .is_none_or(|old| distance(old, objective) > (20 * 1024_i64).pow(2));
+            .is_none_or(|old| {
+                // A General alone goes exactly where he is sent (a recall, his
+                // return); an army's commander tolerates a nearby new objective.
+                if troops.is_empty() {
+                    old != objective
+                } else {
+                    distance(old, objective) > (20 * 1024_i64).pow(2)
+                }
+            });
         let len = (i64::from(heading.x).pow(2) + i64::from(heading.y).pow(2))
             .isqrt()
             .max(1);
@@ -254,7 +271,13 @@ impl GameWorld {
             .unwrap_or(centre);
         let at = along(general.position);
         let travelling = general.moving || general.planning;
-        if !fresh && marching && travelling && at > centre + (front - centre) / 2 + 2048 {
+        let returning = self.general_returning(general.id);
+        if !fresh
+            && !returning
+            && marching
+            && travelling
+            && at > centre + (front - centre) / 2 + 2048
+        {
             // He falls back into the army rather than waiting for it in the open.
             let n = troops.len().max(1) as i64;
             let middle = self.config.snap_ground_position(WorldPosition::new(
@@ -277,12 +300,14 @@ impl GameWorld {
         // Never farther back than half the way to the objective: a General who
         // backs off from a nearby contact blinds the army to it.
         let to_go = distance(general.position, objective).isqrt();
-        let behind = if troops.is_empty() {
+        let behind = if troops.is_empty() || returning {
             0
         } else {
             BEHIND.min(to_go / 2)
         };
-        let post = self.config.snap_ground_position(WorldPosition::new(
+        // Exact, not a tile centre: a recalled General stops within an eighth of a
+        // tile of the spot he left.
+        let post = self.config.clamp_ground_position(WorldPosition::new(
             (i64::from(objective.x) - i64::from(heading.x) * behind / len) as i32,
             (i64::from(objective.y) - i64::from(heading.y) * behind / len) as i32,
         ));

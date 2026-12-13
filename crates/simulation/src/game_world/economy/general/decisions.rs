@@ -42,7 +42,9 @@ impl GameWorld {
         }
         let units = self.live_army(u);
         // The commander trails the army on his own order; he never holds its next click back.
-        let completed = units.iter().filter(|v| v.id != u.id).all(|v| {
+        // Alone, his own walk is the march.
+        let alone = units.len() == 1;
+        let completed = units.iter().filter(|v| alone || v.id != u.id).all(|v| {
             !v.moving
                 && !v.planning
                 && v.attack_target.is_none()
