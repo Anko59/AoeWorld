@@ -118,6 +118,31 @@ fn a_link_that_cannot_be_proven_falls_back_to_the_whole_search() {
 }
 
 #[test]
+fn a_link_that_winds_around_an_obstacle_is_no_shortcut_onto_the_route() {
+    let mut world = world();
+    let mut board = Blackboard::default();
+    let first = hop(&mut world, &mut board, HOME, FAR);
+    // A river between the group and the route: the way onto the route goes
+    // twenty tiles down the bank and back, the way to the target does not.
+    world.route_fn = Some(Box::new(|from, to| {
+        if to == FAR {
+            return Some(FakeWorld::straight(from, to));
+        }
+        let ford = (from.0, from.1 + 20);
+        let mut around = FakeWorld::straight(from, ford);
+        around.extend(FakeWorld::straight(ford, to).into_iter().skip(1));
+        Some(around)
+    }));
+    let beside = (first.0, first.1 + 4);
+    assert_eq!(
+        hop(&mut world, &mut board, beside, FAR),
+        fresh_hop(beside, FAR)
+    );
+    assert_eq!(world.route_queries.borrow().len(), 3);
+    assert_eq!(board.stats.get("march_routes_continued"), None);
+}
+
+#[test]
 fn the_seat_remembers_a_bounded_number_of_routes_and_keeps_the_used_ones() {
     let mut world = world();
     let mut board = Blackboard::default();

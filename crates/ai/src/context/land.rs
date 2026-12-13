@@ -103,7 +103,8 @@ impl Context<'_> {
     /// The first hop searches the whole way and the route is remembered. The
     /// group then stands on that route, or a few tiles off it, and asks for
     /// the way to the same target again: the rest of the remembered route is
-    /// still proven, so only the short link onto it is searched. Every hop
+    /// still proven, so only the short link onto it is searched (a link at
+    /// most twice the straight way; a longer one means an obstacle). Every hop
     /// used to search from its new origin to the far target, and those long
     /// searches were a fifth of a late seat's decisions.
     pub fn march_route(&mut self, origin: Tile, target: Tile) -> Option<Vec<Tile>> {
@@ -132,7 +133,11 @@ impl Context<'_> {
             } else {
                 self.land_route(origin, onto)
             };
-            if let Some(mut route) = link {
+            // A link that winds far around something (a river with the route
+            // on its other bank) is no shortcut: the whole way is searched, as
+            // it always was, and may well cross elsewhere.
+            let short = |link: &Vec<Tile>| link.len() <= 2 * apart as usize + 2;
+            if let Some(mut route) = link.filter(short) {
                 let remembered = self.board.march_routes.remove(index);
                 route.extend_from_slice(&remembered.1[step + 1..]);
                 self.board.march_routes.push(remembered);
