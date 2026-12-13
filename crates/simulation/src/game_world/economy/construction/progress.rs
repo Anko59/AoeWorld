@@ -71,7 +71,7 @@ impl GameWorld {
         {
             self.combat.tower_ready.insert(id, 0);
         }
-        self.refresh_population_cap(player);
+        self.housing_changed(player, kind, true);
         if let Some(vassal) = self.retire_construction_site(id) {
             self.finish_vassal_job(vassal, id);
         }

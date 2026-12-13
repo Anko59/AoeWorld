@@ -188,7 +188,46 @@ impl GameWorld {
         load(&mut *batch.0)
     }
 
+    /// Population space one finished building of `kind` gives `player`.
+    pub(crate) fn housing_support(&self, player: PlayerId, kind: BuildingKind) -> u16 {
+        if kind.is_imported() {
+            self.civilisation_rules(player)
+                .and_then(|rules| {
+                    rules
+                        .imported_buildings()
+                        .find(|&(imported, _)| imported == kind)
+                })
+                .map_or(0, |(_, row)| row.population_support)
+        } else {
+            super::buildings::BUILDING_RULES[kind as usize].population_support
+        }
+    }
+
+    /// A building of `kind` became finished (`added`) or a finished one left
+    /// the world: moves the owner's space by its share instead of reading
+    /// every house again. Kinds that house nobody change nothing.
+    pub(crate) fn housing_changed(&mut self, player: PlayerId, kind: BuildingKind, added: bool) {
+        let support = u32::from(self.housing_support(player, kind));
+        if support == 0 {
+            return;
+        }
+        if let Some(due) = &mut self.economy.housing_due {
+            due.insert(player);
+            return;
+        }
+        if let Some(state) = self.economy.players.get_mut(&player) {
+            state.population_cap = if added {
+                state.population_cap.saturating_add(support)
+            } else {
+                state.population_cap.saturating_sub(support)
+            };
+        }
+        self.wake_player_training(player);
+    }
+
     /// Housing space from completed owned buildings, with saturating arithmetic.
+    /// Counts them all: for a bulk load, a transfer, or a check of the
+    /// running total kept by `housing_changed`.
     pub(crate) fn refresh_population_cap(&mut self, player: PlayerId) {
         if let Some(due) = &mut self.economy.housing_due {
             due.insert(player);
