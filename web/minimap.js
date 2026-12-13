@@ -101,41 +101,73 @@ export function minimapOrderPoint(rect, clientX, clientY, world, view, stretch) 
 // Work is proportional to the received actors and occupied screen pixels, never
 // world area. Ties choose the smaller owner id, independent of arrival order.
 export function aggregatePixels(actors, project, width, height, cell = 1) {
-  const pixels = new Map();
+  const pixels = new Map(), contested = new Map();
+  const columns = Math.ceil(width / cell);
   for (let at = 0; at + 4 < actors.length; at += 5) {
     const kind = actors[at], wx = actors[at + 1], wy = actors[at + 2];
     const owner = actors[at + 3], colour = actors[at + 4];
-    if (![kind, wx, wy, owner, colour].every(Number.isFinite)) continue;
+    if (!Number.isFinite(kind) || !Number.isFinite(wx) || !Number.isFinite(wy)
+      || !Number.isFinite(owner) || !Number.isFinite(colour)) continue;
     const [sx, sy] = project([wx, wy]);
     if (sx < 0 || sy < 0 || sx >= width || sy >= height) continue;
     const x = Math.floor(sx / cell), y = Math.floor(sy / cell);
-    const key = y * Math.ceil(width / cell) + x;
+    const key = y * columns + x;
     let pixel = pixels.get(key);
     if (!pixel) {
       pixel = { key, x: (x + .5) * cell, y: (y + .5) * cell, count: 0,
-        units: 0, workers: 0, buildings: 0, world: [0, 0], owners: new Map() };
+        units: 0, workers: 0, buildings: 0, world: [0, 0], owner, colour };
       pixels.set(key, pixel);
     }
+    // A single owner already has all the votes. Only split the count on
+    // seeing another player, keeping each player's first colour.
+    let votes = contested.get(key);
+    if (!votes && pixel.owner !== owner) {
+      votes = new Map([[pixel.owner, { count: pixel.count, colour: pixel.colour }]]);
+      contested.set(key, votes);
+    }
+    if (votes) {
+      const vote = votes.get(owner);
+      if (vote) vote.count++;
+      else votes.set(owner, { count: 1, colour });
+    }
     pixel.count++;
-    pixel[kind & 1 ? 'buildings' : 'units']++;
+    if (kind & 1) pixel.buildings++;
+    else pixel.units++;
     if (kind & 2) pixel.workers++;
     pixel.world[0] += wx; pixel.world[1] += wy;
-    const vote = pixel.owners.get(owner) ?? { count: 0, colour };
-    vote.count++;
-    pixel.owners.set(owner, vote);
   }
-  return [...pixels.values()].sort((a, b) => a.key - b.key).map(pixel => {
-    const [owner, vote] = [...pixel.owners].sort((a, b) => b[1].count - a[1].count || a[0] - b[0])[0];
-    delete pixel.owners;
-    return { ...pixel, owner, colour: vote.colour, world: pixel.world.map(v => v / pixel.count) };
-  });
+  for (const [key, votes] of contested) {
+    const pixel = pixels.get(key);
+    let most = 0;
+    for (const [owner, { count, colour }] of votes) {
+      if (count > most || (count === most && owner < pixel.owner)) {
+        most = count;
+        pixel.owner = owner;
+        pixel.colour = colour;
+      }
+    }
+  }
+  const result = [...pixels.values()].sort((a, b) => a.key - b.key);
+  for (const pixel of result) {
+    pixel.world[0] /= pixel.count;
+    pixel.world[1] /= pixel.count;
+  }
+  return result;
 }
 
 export function aggregateActors(actors, world, view, side) {
   side = Math.max(1, Math.min(2048, Math.floor(side)));
-  const project = point => minimapProject(point, world, view).map(v => v * side / 256);
-  return aggregatePixels(actors, project, side, side).map(pixel => ({ ...pixel,
-    size: Math.max(.65, Math.min(5, (pixel.buildings ? 4 : 2) * side * view.zoom / Math.max(...world))) }));
+  const project = point => {
+    const p = minimapProject(point, world, view);
+    p[0] *= side / 256;
+    p[1] *= side / 256;
+    return p;
+  };
+  const pixels = aggregatePixels(actors, project, side, side);
+  const size = factor => Math.max(.65, Math.min(5, factor * side * view.zoom / Math.max(...world)));
+  const building = size(4), unit = size(2);
+  for (const pixel of pixels) pixel.size = pixel.buildings ? building : unit;
+  return pixels;
 }
 
 const colours = new Map();

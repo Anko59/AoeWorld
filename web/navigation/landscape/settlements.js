@@ -14,22 +14,39 @@ const STRIDE = 10, GROUP_TILES = 128;
 const rankOf = row => (RANK[row[5]] ?? 1) * 2 + row[7];
 
 function groupSites(values) {
-  const groups = new Map();
+  const groups = [], columns = new Map();
   for (let at = 0; at + STRIDE <= values.length; at += STRIDE) {
-    const row = Array.from(values.subarray(at, at + STRIDE));
-    const [, x0, y0, x1, y1, kind, colour, owned] = row;
-    if (!row.every(Number.isFinite) || (owned !== 0 && owned !== 1)
+    let end = at;
+    while (end < at + STRIDE && Number.isFinite(values[end])) end++;
+    if (end !== at + STRIDE) continue;
+    const x0 = values[at + 1], y0 = values[at + 2], x1 = values[at + 3], y1 = values[at + 4];
+    const kind = values[at + 5], owned = values[at + 7];
+    if ((owned !== 0 && owned !== 1)
       || !(buildingKinds[kind] || nativeEntry(1, kind)) || x1 <= x0 || y1 <= y0) continue;
-    const key = `${Math.floor(x0 / GROUP_TILES)},${Math.floor(y0 / GROUP_TILES)}`;
-    let group = groups.get(key);
+    const x = Math.floor(x0 / GROUP_TILES), y = Math.floor(y0 / GROUP_TILES);
+    let column = columns.get(x);
+    if (!column) { column = new Map(); columns.set(x, column); }
+    let group = column.get(y);
     if (!group) {
-      group = { bounds: [x0, y0, x1, y1], plots: new Map(), farms: null, furrows: null,
+      group = { bounds: [x0, y0, x1, y1], pending: [], plots: new Map(), farms: null, furrows: null,
         fields: 0, borders: 0, symbols: [] };
-      groups.set(key, group);
+      column.set(y, group);
+      groups.push(group); // Keep first-seen order for equal-ranked symbols.
     }
     const box = group.bounds;
     box[0] = Math.min(box[0], x0); box[1] = Math.min(box[1], y0);
     box[2] = Math.max(box[2], x1); box[3] = Math.max(box[3], y1);
+    group.pending.push(at);
+  }
+  return groups;
+}
+
+// Each group is built at most once, when a footprint or sprite can overlap
+// the camera. Offscreen groups only need bounds and offsets into the snapshot.
+function prepareGroup(group, values) {
+  for (const at of group.pending) {
+    const x0 = values[at + 1], y0 = values[at + 2], x1 = values[at + 3], y1 = values[at + 4];
+    const kind = values[at + 5], colour = values[at + 6];
     if (kind === 5) {
       group.fields++;
       group.farms ??= new Path2D();
@@ -46,11 +63,12 @@ function groupSites(values) {
       path.rect(x0, y0, x1 - x0, y1 - y0);
     }
     if (![5, 7, 15, 20, 21, 22, 23].includes(kind)) {
+      const row = values.subarray(at, at + STRIDE);
       const rank = rankOf(row);
       (group.symbols[rank] ??= []).push(row);
     }
   }
-  return [...groups.values()];
+  group.pending = null;
 }
 
 function* visibleSymbols(groups) {
@@ -74,12 +92,15 @@ export function initSettlements() {
         while (at < values.length && snapshot[at] === values[at]) at++;
         if (at === values.length) return false;
       }
-      snapshot = Float64Array.from(values);
-      groups = groupSites(snapshot);
+      // The input can alias WASM memory. Own the latest sites immediately,
+      // but build paths and symbol rows only when the map draws them.
+      snapshot = new Float64Array(values);
+      groups = null;
       return true;
     },
     show(value) { layer.hidden = !value; },
     draw(context, project, ownership, width, height, scale, plane, zoom, space) {
+      groups ??= groupSites(snapshot);
       const visible = [];
       let fields = 0, borders = 0;
       const margin = Math.max(176 / scale, 256 * zoom);
@@ -88,6 +109,10 @@ export function initSettlements() {
         const [x0, y0, x1, y1] = group.bounds;
         const [left] = project([x0, y1]), [right] = project([x1, y0]);
         const [, top] = project([x0, y0]), [, bottom] = project([x1, y1]);
+        // Sprites can extend beyond their footprint, including just outside the view.
+        if (left > width + margin || right < -margin || top > height + margin || bottom < -margin) continue;
+        if (group.pending) prepareGroup(group, snapshot);
+        visible.push(group);
         if (left <= width && right >= 0 && top <= height && bottom >= 0) {
           if (group.farms) {
             context.fillStyle = '#baa05a'; context.fill(group.farms);
@@ -101,10 +126,6 @@ export function initSettlements() {
             context.globalAlpha = .22; context.fill(path); context.globalAlpha = 1; context.stroke(path);
           }
           if (ownership) borders += group.borders;
-        }
-        // Sprites can extend beyond their footprint, including just outside the view.
-        if (left <= width + margin && right >= -margin && top <= height + margin && bottom >= -margin) {
-          visible.push(group);
         }
       }
       context.setTransform(1, 0, 0, 1, 0, 0);

@@ -271,3 +271,150 @@ test("crowded last sightings show four type counts and a remaining unit total", 
     "0",
   );
 });
+
+test("settlement paths are built once on draw for the latest copied sites", async ({
+  page,
+}) => {
+  await page.route("**/settlement-test", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<canvas></canvas>" }),
+  );
+  await page.goto("/settlement-test");
+  const result = await page.evaluate(async () => {
+    // @ts-expect-error Served browser module, outside the tooling project.
+    const api = await import("/navigation/landscape/settlements.js");
+    const layer = api.initSettlements();
+    const context = document.createElement("canvas").getContext("2d");
+    const paths: number[] = [];
+    const rect = Path2D.prototype.rect;
+    Path2D.prototype.rect = function (x, y, w, h) {
+      paths.push(x);
+      rect.call(this, x, y, w, h);
+    };
+    const draw = (left = 0) =>
+      layer.draw(
+        context,
+        ([x, y]: [number, number]) => [x - left, y],
+        true,
+        300,
+        150,
+        1,
+        () => undefined,
+        0.1,
+      ).fields;
+    const site = new Float64Array([
+      1, 10, 5, 14, 9, 5, 0, 1, -1, 1, 2, 800, 5, 804, 9, 5, 0, 1, -1, 1,
+    ]);
+    layer.update(site);
+    site[1] = 11;
+    layer.update(site);
+    site.fill(0);
+    const hidden = paths.length;
+    const first = draw();
+    const repeated = draw();
+    const near = [...paths];
+    const distant = draw(800);
+    site.set([2, 20, 5, 24, 9, 5, 0, 1, -1, 1]);
+    layer.update(site);
+    const changed = draw();
+    site[1] = 23;
+    layer.update(site);
+    layer.reset();
+    return {
+      hidden,
+      first,
+      repeated,
+      near,
+      distant,
+      changed,
+      reset: draw(),
+      paths,
+    };
+  });
+  expect(result).toEqual({
+    hidden: 0,
+    first: 1,
+    repeated: 1,
+    near: [11],
+    distant: 1,
+    changed: 1,
+    reset: 0,
+    paths: [11, 800, 20],
+  });
+});
+
+test("minimap ownership votes need extra maps only for contested pixels", async ({
+  page,
+}) => {
+  await page.route("**/votes-test", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<title>Votes</title>" }),
+  );
+  await page.goto("/votes-test");
+  const result = await page.evaluate(async () => {
+    // @ts-expect-error Served browser module, outside the tooling project.
+    const { aggregatePixels } = await import("/minimap.js");
+    const actors: number[] = [];
+    for (let x = 0; x < 128; x++) {
+      actors.push(2, x, 0, 3, 10, 1, x + 0.5, 0, 3, 42);
+    }
+    const original = window.Map;
+    let maps = 0;
+    function votes() {
+      maps = 0;
+      window.Map = new Proxy(original, {
+        construct(target, args) {
+          maps++;
+          return Reflect.construct(target, args);
+        },
+      });
+      try {
+        return aggregatePixels(actors, (p: number[]) => p, 128, 1);
+      } finally {
+        window.Map = original;
+      }
+    }
+    const plain = votes();
+    const singleMaps = maps;
+    actors.push(1, 0, 0, 2, 20, 2, 0, 0, 2, 21, 0, 0, 0, 5, 50);
+    actors.push(0, 1, 0, 1, 40, 0, 1, 0, 1, 41, 0, 1, 0, 3, 77);
+    actors.push(1, NaN, 0, 3, 4, 1, 128, 0, 3, 4, 2, 0);
+    const mixed = votes();
+    return {
+      singleMaps,
+      maps,
+      n: mixed.length,
+      first: plain[0],
+      tie: mixed[0],
+      majority: mixed[1],
+    };
+  });
+  expect(result.first).toMatchObject({
+    key: 0,
+    owner: 3,
+    colour: 10,
+    count: 2,
+    workers: 1,
+    buildings: 1,
+    units: 1,
+    world: [0.25, 0],
+  });
+  expect(result.tie).toMatchObject({
+    key: 0,
+    owner: 2,
+    colour: 20,
+    count: 5,
+    workers: 2,
+    buildings: 2,
+    units: 3,
+    world: [0.1, 0],
+  });
+  expect(result.majority).toMatchObject({
+    key: 1,
+    owner: 3,
+    colour: 10,
+    count: 5,
+    world: [1.1, 0],
+  });
+  expect(result.n).toBe(128);
+  expect(result.singleMaps).toBeLessThanOrEqual(2);
+  expect(result.maps).toBeLessThanOrEqual(4);
+});

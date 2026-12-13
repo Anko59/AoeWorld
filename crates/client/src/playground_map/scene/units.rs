@@ -1,21 +1,26 @@
 //! Viewport actor preparation; authoritative world storage remains complete.
 use super::*;
 
-fn visible(
+fn visible_height(
     client: &Client,
     scene: &PreparedScene,
     position: [f64; 2],
-    height: f32,
     building: bool,
-) -> bool {
-    scene.actor_extents.is_none_or(|extents| {
-        crate::scene_culling::visible(
+) -> Option<f32> {
+    let contact = || {
+        scene
+            .height(position)
+            .unwrap_or_else(|| elevation_at_world(client, position)) as f32
+    };
+    match scene.actor_extents {
+        None => Some(contact()),
+        Some(extents) => crate::scene_culling::visible_height(
             client.camera,
             position,
-            f64::from(height),
             extents[usize::from(building)],
-        )
-    })
+            contact,
+        ),
+    }
 }
 
 pub(in super::super::super) fn units(
@@ -35,13 +40,9 @@ pub(in super::super::super) fn units(
         })
         .flat_map(|unit| {
             let (position, travelled) = client.presentation.pose(*unit);
-            let height = scene
-                .height(position)
-                .unwrap_or_else(|| elevation_at_world(client, position))
-                as f32;
-            if !visible(client, scene, position, height, false) {
+            let Some(height) = visible_height(client, scene, position, false) else {
                 return [None, None];
-            }
+            };
             let (shown, pose) = actors::shown_pose(client, unit);
             let unit = &shown;
             let kind = aoe_rendering::SceneUnitKind::actor(pose as u16);
@@ -80,12 +81,9 @@ pub(in super::super::super) fn units(
         .chain(remembered.map(|a| (a, false)))
     {
         let position = animal.position.as_tiles();
-        let height = scene
-            .height(position)
-            .unwrap_or_else(|| elevation_at_world(client, position)) as f32;
-        if !visible(client, scene, position, height, false) {
+        let Some(height) = visible_height(client, scene, position, false) else {
             continue;
-        }
+        };
         let base_pose = crate::unit_visuals::animal_pose(&animal);
         let pose = crate::unit_visuals::lifecycle_pose(
             base_pose,
@@ -135,12 +133,9 @@ pub(in super::super::super) fn units(
         .chain(remembered.map(|r| (r, false)))
     {
         let position = relic.position.as_tiles();
-        let height = scene
-            .height(position)
-            .unwrap_or_else(|| elevation_at_world(client, position)) as f32;
-        if !visible(client, scene, position, height, false) {
+        let Some(height) = visible_height(client, scene, position, false) else {
             continue;
-        }
+        };
         units.push(aoe_rendering::SceneUnit {
             kind: aoe_rendering::SceneUnitKind::actor(crate::unit_visuals::Pose::RelicStand as u16),
             id: relic.id,
@@ -168,12 +163,9 @@ pub(in super::super::super) fn units(
             continue;
         }
         let position = super::super::super::village::building_center(building);
-        let height = scene
-            .height(position)
-            .unwrap_or_else(|| elevation_at_world(client, position)) as f32;
-        if !visible(client, scene, position, height, true) {
+        let Some(height) = visible_height(client, scene, position, true) else {
             continue;
-        }
+        };
         let kind = crate::building_ui::gate_kind(
             building.kind,
             building.flags.gate_open(),
@@ -238,12 +230,9 @@ pub(in super::super::super) fn units(
             continue;
         }
         let position = super::super::super::village::building_center(building);
-        let height = scene
-            .height(position)
-            .unwrap_or_else(|| elevation_at_world(client, position)) as f32;
-        if !visible(client, scene, position, height, true) {
+        let Some(height) = visible_height(client, scene, position, true) else {
             continue;
-        }
+        };
         let unit = aoe_rendering::SceneUnit {
             kind: aoe_rendering::SceneUnitKind::building(crate::building_ui::age_sprite_slot(
                 building.kind,
