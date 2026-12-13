@@ -329,7 +329,13 @@ impl RoutePlanner {
         if remaining < self.leg_best.map_or(from_origin, |(_, best)| best) {
             self.leg_best = Some((closed, remaining));
         }
-        if remaining.saturating_add(LEG_PROGRESS_COST) <= from_origin {
+        // Nearer by the straight line proves nothing while the portal route
+        // is still being found: the tile can be the end of a bay, and the
+        // unit then walks in and back out (#1936, a leg 6,188 work deep ended
+        // 51 tiles into a dead end, the route 1.7 times the cheapest). The
+        // search goes on; the guidance, or the commit work, ends the leg.
+        let guidance_pending = self.hierarchy.is_some() || self.resolution.is_some();
+        if !guidance_pending && remaining.saturating_add(LEG_PROGRESS_COST) <= from_origin {
             return Some(closed);
         }
         if self.leg_work >= ROUTE_LEG_COMMIT_WORK {
@@ -338,3 +344,7 @@ impl RoutePlanner {
         None
     }
 }
+
+#[path = "legs/tests.rs"]
+#[cfg(test)]
+mod tests;

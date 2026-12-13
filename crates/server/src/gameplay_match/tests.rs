@@ -82,6 +82,8 @@ pub(crate) mod ai_seats;
 mod headless;
 #[path = "tests/real_package.rs"]
 mod real_package;
+#[path = "tests/route_quality.rs"]
+mod route_quality;
 #[path = "tests/seats.rs"]
 mod seats;
 
