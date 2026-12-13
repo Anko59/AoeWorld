@@ -228,24 +228,8 @@ pub(super) fn height_from(value: u8) -> Result<NativeHeightBand, CompactChunkErr
     }
 }
 pub(super) fn resource_family_from(value: u8) -> Result<ResourceVisualFamily, CompactChunkError> {
-    match value {
-        0 => Ok(ResourceVisualFamily::Generic),
-        1 => Ok(ResourceVisualFamily::Broadleaf),
-        2 => Ok(ResourceVisualFamily::Conifer),
-        3 => Ok(ResourceVisualFamily::DryScrub),
-        4 => Ok(ResourceVisualFamily::Tropical),
-        5 => Ok(ResourceVisualFamily::ShoreFish),
-        6 => Ok(ResourceVisualFamily::DeepFish),
-        _ => Err(CompactChunkError::InvalidEnum),
-    }
+    ResourceVisualFamily::from_code(value).ok_or(CompactChunkError::InvalidEnum)
 }
 pub(super) fn decoration_from(value: u8) -> Result<DecorationFamily, CompactChunkError> {
-    match value {
-        0 => Ok(DecorationFamily::Shrub),
-        1 => Ok(DecorationFamily::Grass),
-        2 => Ok(DecorationFamily::Stone),
-        3 => Ok(DecorationFamily::Deadwood),
-        4 => Ok(DecorationFamily::Cliff),
-        _ => Err(CompactChunkError::InvalidEnum),
-    }
+    DecorationFamily::from_code(value).ok_or(CompactChunkError::InvalidEnum)
 }

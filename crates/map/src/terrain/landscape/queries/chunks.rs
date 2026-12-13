@@ -3,7 +3,7 @@ use super::*;
 #[path = "chunks/surface.rs"]
 mod surface;
 use crate::terrain::{resource_id, resources, unsigned_noise};
-use surface::{appearance, material, soft_ground, tree_family};
+use surface::{appearance, material, soft_ground};
 #[path = "chunks/composition.rs"]
 mod composition;
 #[path = "chunks/dressing.rs"]
@@ -328,7 +328,11 @@ impl MapChunkGenerator {
                 self.geography_key,
                 self.procedural_seed,
                 self.source_biome_class_with_cancel(position, cancelled)?,
-                base.biome,
+                families::TreeSite {
+                    biome: base.biome,
+                    material: base.material,
+                    height_centimeters: base.geographic_height_centimeters,
+                },
                 position,
             );
             let value = unsigned_noise(self.geography_key, b"objects", position.x, position.y)

@@ -401,5 +401,17 @@ async fn the_atlas_streams_one_page_at_a_time_and_is_never_resident_whole() {
     assert!(log.pages.iter().all(|(_, bytes)| *bytes < GAME_ATLAS_BYTES));
 }
 
+#[wasm_bindgen_test]
+fn every_drawn_tree_and_plant_species_is_an_imported_environment_unit() {
+    let units: Vec<i32> = aoe_rendering::environment_scenery_units().collect();
+    assert!(units.len() >= 30);
+    for id in units {
+        assert!(
+            aoe_assets::catalog::ENVIRONMENT_UNIT_IDS.contains(&id),
+            "unit {id} is drawn but not imported"
+        );
+    }
+}
+
 #[path = "selection/drawn.rs"]
 mod drawn;

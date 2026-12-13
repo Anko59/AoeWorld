@@ -11,7 +11,7 @@ impl ResourceNode {
 
     /// Species is part of the current identity, including save/wire round trips.
     pub fn starting_tree(tile: TileCoord, family: ResourceVisualFamily) -> Option<Self> {
-        if !(1..=4).contains(&(family as u8)) {
+        if !family.is_tree() {
             return None;
         }
         Self::starting_from_id(
@@ -20,13 +20,11 @@ impl ResourceNode {
     }
 
     pub fn starting_visual_family(self) -> ResourceVisualFamily {
-        match self.id >> 40 {
-            1 => ResourceVisualFamily::Broadleaf,
-            2 => ResourceVisualFamily::Conifer,
-            3 => ResourceVisualFamily::DryScrub,
-            4 => ResourceVisualFamily::Tropical,
-            _ => ResourceVisualFamily::Generic,
-        }
+        u8::try_from(self.id >> 40)
+            .ok()
+            .and_then(ResourceVisualFamily::from_code)
+            .filter(|family| family.is_tree())
+            .unwrap_or(ResourceVisualFamily::Generic)
     }
 
     pub(crate) fn starting_id(tile: TileCoord, kind: ResourceKind) -> Option<u64> {
@@ -42,7 +40,10 @@ impl ResourceNode {
         if id & (1 << 37) == 0
             || id & 1 != 0
             || if kind_bits == 1 {
-                !(1..=4).contains(&family)
+                !u8::try_from(family)
+                    .ok()
+                    .and_then(ResourceVisualFamily::from_code)
+                    .is_some_and(ResourceVisualFamily::is_tree)
             } else {
                 family != 0
             }

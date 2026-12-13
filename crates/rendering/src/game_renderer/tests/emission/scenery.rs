@@ -216,7 +216,7 @@ fn decorative_rocks_use_small_native_frames_distinct_from_ore_at_both_zooms() {
 fn yellow_dressing_is_never_presented_as_a_gold_like_object() {
     let art = crate::game_renderer::species_fixture::dressing_art();
     let mut resource = piece(0);
-    resource.kind = SceneResource::GRASS;
+    resource.kind = SceneResource::PLANT;
     for variant in 0..=255 {
         resource.visual_variant = variant;
         assert!(scene_resource_frame(&art, resource).is_none());
@@ -226,7 +226,7 @@ fn yellow_dressing_is_never_presented_as_a_gold_like_object() {
 #[wasm_bindgen_test]
 fn mediterranean_dressing_plants_are_suppressed_like_meadow_grass() {
     let art = crate::game_renderer::species_fixture::dressing_art();
-    for family in [SceneResource::SHRUB, SceneResource::GRASS] {
+    for family in [SceneResource::PLANT] {
         for variant in 0..=255 {
             let mut resource = piece(0);
             resource.kind = family;

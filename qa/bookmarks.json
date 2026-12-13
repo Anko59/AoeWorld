@@ -10,6 +10,11 @@
    "center_longitude_e7": 255000000,
    "requested_side_meters": 30000
   },
+  "asia": {
+   "center_latitude_e7": 307428839,
+   "center_longitude_e7": 952463675,
+   "requested_side_meters": 10000000
+  },
   "paris-large": {
    "center_latitude_e7": 488500000,
    "center_longitude_e7": 23500000,
@@ -305,6 +310,42 @@
    "renderer": "webgl2",
    "note": "Compression 240 river network, second area",
    "verified": true
+  },
+  {
+   "name": "asia-tropical",
+   "map": "asia",
+   "x": 2630,
+   "y": 3200,
+   "zoom": 1,
+   "note": "Tropical forest, northern Thailand: jungle, palm, bamboo and jungle plants.",
+   "verified": false
+  },
+  {
+   "name": "asia-desert",
+   "map": "asia",
+   "x": 1918,
+   "y": 2042,
+   "zoom": 1,
+   "note": "Taklamakan rim: dead plants, cactus, bones, palms and dead trees.",
+   "verified": false
+  },
+  {
+   "name": "asia-taiga",
+   "map": "asia",
+   "x": 2700,
+   "y": 1200,
+   "zoom": 1,
+   "note": "Siberian taiga: snow pines, snow spruce, heather.",
+   "verified": false
+  },
+  {
+   "name": "asia-temperate",
+   "map": "asia",
+   "x": 3200,
+   "y": 2500,
+   "zoom": 1,
+   "note": "Temperate China: oak, green oak, birch stands, flowers and grass.",
+   "verified": false
   }
  ]
 }
