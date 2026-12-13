@@ -13,7 +13,6 @@ pub struct Config {
     // --- decision pacing ---
     pub decision_hz: f64,
     /// Enable the bounded known-water crossing heuristic for army targets.
-    pub build_bridges: bool,
     pub bridge_retry_seconds: u64,
     /// Bound host-issued work below the server's 100 orders/game-second budget.
     pub orders_per_decision: u32,
@@ -234,7 +233,6 @@ impl Default for Config {
         Self {
             name: "baseline".to_owned(),
             decision_hz: 2.0,
-            build_bridges: false,
             bridge_retry_seconds: 30,
             orders_per_decision: 40,
             diplomacy_detachment_size: 12,
