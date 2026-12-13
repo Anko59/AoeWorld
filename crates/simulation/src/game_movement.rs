@@ -268,12 +268,18 @@ impl GameWorld {
                             // the body. Do not spend that unpaid segment when
                             // the deferred route becomes available next tick.
                             // A retained search remains valid in the same tile.
+                            // Otherwise the skipped waypoint counts as passed:
+                            // the next leg is searched from it. Searching again
+                            // from the body's own tile finds the same leg, whose
+                            // last tile is the occupied one, and skips it again
+                            // for ever (#1937).
                             if order.waypoint.tile_floor() != current_position.tile_floor() {
                                 self.clear_planner(index);
                                 self.units[index].fast_route_tried = false;
+                            } else {
+                                order.waypoint = current_position;
                             }
                             order.origin = current_position;
-                            order.waypoint = current_position;
                             order.segment_length = 0;
                             order.travelled = 0;
                         }
@@ -281,7 +287,10 @@ impl GameWorld {
                         // tick. Keep only the fractional remainder, never a
                         // whole movement credit that could cause a later dash.
                         order.speed_carry = (speed_budget % u128::from(denominator)) as u64;
-                        if !self.units[index].state.planning {
+                        // A skip moved nothing: the wait goes on from the body's
+                        // last progress (stamped where it moves), not from here,
+                        // or a repeated failing plan would never expire.
+                        if !self.units[index].state.planning && !skipped {
                             self.units[index].planning_since = self.tick.0;
                         }
                         self.units[index].state.moving = false;
@@ -355,6 +364,12 @@ impl GameWorld {
             }
             if self.units[index].state != unit {
                 changed.push(id);
+                // Progress ends the wait: a route wait counts from the body's
+                // last step, so a repeated skip of the same occupied waypoint
+                // cannot restart the clock that ends a hopeless order.
+                if self.units[index].state.position != unit.position {
+                    self.units[index].planning_since = self.tick.0;
+                }
             }
             self.observe_unit_progress(index);
         }

@@ -432,7 +432,8 @@ impl GameWorld {
         );
         let position_changed = stored.state.position != step.state.position;
         let previous_tile = stored.state.position.tile_floor();
-        if step.state.planning && !stored.state.planning {
+        // A route wait counts from the body's last step (see `advance_movement`).
+        if position_changed || (step.state.planning && !stored.state.planning) {
             stored.planning_since = self.tick.0;
         }
         if step.member.is_some() {
