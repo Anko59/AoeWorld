@@ -1,6 +1,7 @@
 //! Local Castle mechanics, using the existing unit spatial index.
 use crate::{GameWorld, Projectile, UnitKind};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, TileCoord, TileRect, WorldPosition};
+mod regeneration;
 mod rest;
 pub(crate) use rest::Rest;
 

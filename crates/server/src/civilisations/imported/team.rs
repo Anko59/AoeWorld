@@ -1,6 +1,49 @@
 use super::{Civilisation, CivilisationRules, Slots, bindings};
 use aoe_simulation::civilisation::CreationTarget;
 
+/// Team attack and armour class commands (attributes 9 and 8) for every
+/// bound unit, including units only an ally can train.
+pub(super) fn compile_stats(civ: &Civilisation, slots: &Slots, rules: &mut CivilisationRules) {
+    use aoe_simulation::civilisation::NativeUnitStat::{Armour, Attack};
+    if civ
+        .team
+        .iter()
+        .all(|&(op, _, _, attribute, _)| !matches!(op, 0 | 4 | 5) || !matches!(attribute, 8 | 9))
+    {
+        return;
+    }
+    let units = bindings::UNITS
+        .iter()
+        .map(|&(kind, id)| (kind, bindings::unit_stats_id(kind, id)))
+        .chain(slots.units.iter().map(|(&id, &kind)| (kind, id)));
+    for (kind, id) in units {
+        let classes: Vec<i16> = civ.objects.get(&id).map_or_else(
+            || {
+                slots
+                    .object_classes
+                    .get(&id)
+                    .map_or_else(Vec::new, |set| set.iter().copied().collect())
+            },
+            |row| vec![row.unit_class],
+        );
+        let changes: Vec<_> = civ
+            .team
+            .iter()
+            .filter(|command| matches!(command.3, 8 | 9))
+            .filter_map(|&command| {
+                classes
+                    .iter()
+                    .chain(classes.is_empty().then_some(&-1_i16))
+                    .find_map(|&class| super::effects::attribute_change(id, class, command))
+            })
+            .filter(|(stat, _)| matches!(stat, Attack(_) | Armour(_)))
+            .collect();
+        if !changes.is_empty() {
+            rules.set_team_unit_stats(kind, changes);
+        }
+    }
+}
+
 pub(super) fn compile_creation(civ: &Civilisation, slots: &Slots, rules: &mut CivilisationRules) {
     // DAT player resource 86 scales all research time for the team's seats.
     let research = civ

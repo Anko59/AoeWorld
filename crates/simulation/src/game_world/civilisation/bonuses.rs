@@ -61,7 +61,7 @@ pub(super) struct Bonuses {
     team_building_sight: BTreeMap<BuildingKind, i16>,
     starting_stockpile: Option<Stockpile>,
     age_resources: [[i32; 4]; 3],
-    stock_unit_effects: BTreeMap<UnitKind, Vec<NativeUnitEffect>>,
+    pub(super) stock_unit_effects: BTreeMap<UnitKind, Vec<NativeUnitEffect>>,
     team_creation: BTreeMap<CreationTarget, u32>,
 }
 
@@ -450,6 +450,7 @@ impl GameWorld {
                 *total = multiply(*total, factor).max(1);
             }
         }
+        self.refresh_team_stats(player);
         let gather_changed = self.refresh_gather_effects(player, next.gather, yields);
         let previous = self.economy.team_bonuses.get(&player);
         let sight_changed =

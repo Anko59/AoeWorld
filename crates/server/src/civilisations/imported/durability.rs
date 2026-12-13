@@ -12,7 +12,10 @@ fn change(
     let (stat, value) = effects::attribute_change(id, class, command)?;
     matches!(
         stat,
-        NativeUnitStat::HitPoints | NativeUnitStat::Armour(_) | NativeUnitStat::Projectiles
+        NativeUnitStat::HitPoints
+            | NativeUnitStat::Armour(_)
+            | NativeUnitStat::Projectiles
+            | NativeUnitStat::Regeneration
     )
     .then_some((stat, value))
 }

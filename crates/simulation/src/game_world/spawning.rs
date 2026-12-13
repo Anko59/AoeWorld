@@ -113,6 +113,9 @@ impl GameWorld {
         }
         // A unit placed on the map joins domains like one that stepped in.
         self.management_tile_changed(id);
+        if state.hp > 0 && state.hp < state.max_hp {
+            self.note_wounded(state.player, id);
+        }
         if state.kind == UnitKind::Monk {
             self.combat.healers.insert(id);
             self.combat.healing.register(id);
