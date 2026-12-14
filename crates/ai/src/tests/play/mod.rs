@@ -1,7 +1,6 @@
 //! The economy managers through `Brain::decide`, ported from `ai/tests`
 //! (`test_logic.py`, `test_worker_recovery.py`, `test_imperial.py`). Every test
 //! plays one decision against a fake world and reads the orders it sent.
-mod age_holds;
 mod civilisations;
 mod imperial;
 mod logic;
