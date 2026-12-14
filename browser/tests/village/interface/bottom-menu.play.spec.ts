@@ -216,9 +216,9 @@ test("the selection shell shows the identity, the record and the two views", asy
 
   const identity = await page.locator("#selection-heading").boundingBox();
   const body = await page.locator("#selection-content").boundingBox();
-  expect(identity, "identity column").not.toBeNull();
-  expect(body, "content slot").not.toBeNull();
-  expect(identity!.x + identity!.width).toBeLessThanOrEqual(body!.x + 1);
+  if (!identity || !body)
+    throw new Error("Missing identity column or content slot");
+  expect(identity.x + identity.width).toBeLessThanOrEqual(body.x + 1);
 
   const cells = page.locator("#selection-record .rec-cell:visible");
   await expect(cells).toHaveCount(3);

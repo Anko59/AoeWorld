@@ -58,7 +58,8 @@
 .stat-icon { display:inline-block; background:var(--stat,none) center / contain no-repeat; }
 #selection[data-view=overview] .rec-cell.detail { display:none; }
 #selection-record:not(:has(>.rec-cell)) { display:none; }
-#selection-heading #fallen-record { margin:2px 0 0; font-size:11px; }
+/* The fallen selection's final record outlives the heading (hidden at count 0): it fills the frame. */
+#selection>#fallen-record { grid-column:1 / -1; grid-row:1 / -1; margin:2px 0 0; font-size:11px; }
 
 #selection-top { grid-column:2; grid-row:1; min-width:0; display:flex; align-items:center; gap:8px; padding-bottom:6px; }
 /* A chip that does not fit fades out at the edge instead of being cut mid-letter. */
