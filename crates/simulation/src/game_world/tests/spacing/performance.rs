@@ -23,6 +23,33 @@ fn dense_idle_separation_costs_work_in_proportion_to_overlaps_and_then_none() {
     assert_eq!(late, 0, "{late} woken visits when settled");
 }
 
+/// A walker is not in the idle index, so nothing woke the working villagers
+/// beside its way and their `yield_to_mover` nudge never ran once they settled.
+#[test]
+fn a_walker_passing_a_settled_crowd_wakes_it() {
+    let mut w = world();
+    w.set_fog_disabled(true);
+    for n in 0..6 {
+        w.spawn_villager(PlayerId(0), at(30 + n % 2, 30 + n / 2))
+            .unwrap();
+    }
+    run(&mut w, 4_000);
+    let mut quiet = 0;
+    for _ in 0..8 {
+        w.advance();
+        quiet += w.idle_spacing.woken_visits;
+    }
+    assert_eq!(quiet, 0, "the crowd must be settled first");
+    let walker = w.spawn_villager(PlayerId(0), at(30, 24)).unwrap();
+    w.issue_move(walker, at(31, 38)).unwrap();
+    let mut woken = 0;
+    for _ in 0..400 {
+        w.advance();
+        woken += w.idle_spacing.woken_visits;
+    }
+    assert!(woken > 0, "the walker passed the crowd and woke nobody");
+}
+
 #[test]
 fn isolated_idle_population_does_no_separation_work() {
     let config = WorldConfig::new(1_024, 1_024, Seed(7)).unwrap();

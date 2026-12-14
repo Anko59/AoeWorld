@@ -9,9 +9,9 @@ pub(super) const DETACH_AFTER: u16 = 120;
 const BESIDE_SLOT: i64 = 2 * 1024;
 const ACCEPT_BESIDE_AFTER: u16 = 120;
 /// A member that gave up far from its slot asks for a new route this often,
-/// at most `MAX_RETRIES` times: a jam clears, sealed ground does not.
+/// for as long as it stays there: a jam clears, and one route per stranded soldier
+/// every interval is the whole cost.
 const RETRY_EVERY: u64 = 256;
-pub(super) const MAX_RETRIES: u8 = 8;
 
 impl GameWorld {
     /// Route and member state of a unit, for local march diagnosis.
@@ -41,7 +41,6 @@ impl GameWorld {
                 m.detached,
                 m.blocked,
                 m.stalled,
-                m.retries,
                 m.following_corridor
             )),
         )
@@ -126,7 +125,6 @@ impl GameWorld {
     pub(super) fn retry_pending(&self, member: &Member) -> bool {
         member.stalled >= GIVE_UP_AFTER_TICKS
             && !member.arrived
-            && member.retries < MAX_RETRIES
             && path::squared(
                 self.units[self.lookup[&member.id]].state.position,
                 member.goal,
@@ -234,9 +232,6 @@ impl GameWorld {
         if let Some(group) = self.formations.get_mut(&leader) {
             let member = &mut group.members[at];
             member.blocked = 0;
-            if member.stalled >= GIVE_UP_AFTER_TICKS {
-                member.retries = member.retries.saturating_add(1);
-            }
         }
         if id == leader {
             let Some(replacement) = replacement else {

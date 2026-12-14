@@ -17,7 +17,6 @@ const LONE_ASK_AFTER: u16 = super::settling::PASS_AFTER_TICKS;
 /// (two tiles), so a body standing on it is asked to step off.
 const GOAL_REACH: u32 = 2048;
 const ASK_EVERY: u64 = 8;
-const ASKS_PER_TICK: usize = 8;
 const BODIES_PER_ASK: usize = 2;
 /// Contact margin in subunits: a body this close ahead counts as in the way.
 const IN_THE_WAY: i64 = 64;
@@ -239,10 +238,8 @@ impl GameWorld {
         let mut asks = std::mem::take(&mut self.yields.asks);
         asks.sort_unstable();
         asks.dedup();
-        let start = (self.tick.0 % asks.len().max(1) as u64) as usize;
-        let room = self.config.scaled_budget(ASKS_PER_TICK as u32) as usize;
-        for turn in 0..asks.len().min(room) {
-            let Some(&index) = self.lookup.get(&asks[(start + turn) % asks.len()]) else {
+        for &ask in &asks {
+            let Some(&index) = self.lookup.get(&ask) else {
                 continue;
             };
             let Some(heading) = self.yield_heading(index) else {

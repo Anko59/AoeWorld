@@ -323,6 +323,8 @@ impl GameWorld {
         }
         if previous_tile != tile && self.idle_spacing.contains(id) {
             self.idle_spacing.relocate(id, previous_tile, tile);
+        } else if previous_tile != tile && unit.moving {
+            self.idle_spacing.wake_beside(tile); // `yield_to_mover`
         }
         let (old, new) = (cell_of(previous_tile), cell_of(tile));
         if old == new {
