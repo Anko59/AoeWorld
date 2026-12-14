@@ -100,6 +100,25 @@ pub enum Order {
         unit: EntityId,
         settings: [u8; 3],
     },
+    /// Set the resource mix (food, wood, gold, stone) of a seated Governor's Stewards; held by the King.
+    GovernorFocus {
+        unit: EntityId,
+        weights: [u8; 4],
+    },
+    /// A seated Governor founds a Town Center near a tile; held by the King until done.
+    GovernorFoundTown {
+        unit: EntityId,
+        near: TileCoord,
+    },
+    /// A seated Governor trains a Steward at the Town Center at a tile.
+    GovernorTrainSteward {
+        unit: EntityId,
+        at: TileCoord,
+    },
+    /// Give a seated Governor back its own judgement.
+    GovernorRelease {
+        unit: EntityId,
+    },
     /// Set the General's unit-mix sliders, 0..=100 per role (infantry,
     /// archers, cavalry, siege, scouts).
     GeneralMix {

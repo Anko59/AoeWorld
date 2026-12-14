@@ -73,10 +73,14 @@ fn trains(building: BuildingKind, unit: UnitKind) -> bool {
             (building, unit),
             (
                 BuildingKind::Castle,
-                UnitKind::Vassal | UnitKind::General | UnitKind::Trebuchet | UnitKind::Petard
+                UnitKind::Vassal
+                    | UnitKind::Governor
+                    | UnitKind::General
+                    | UnitKind::Trebuchet
+                    | UnitKind::Petard
             ) | (
                 BuildingKind::TownCenter,
-                UnitKind::Villager | UnitKind::Steward
+                UnitKind::Villager | UnitKind::Steward | UnitKind::Governor
             ) | (BuildingKind::Barracks, UnitKind::Militia)
                 | (
                     BuildingKind::Barracks,
@@ -295,6 +299,7 @@ pub(crate) fn unit_rule(unit: &UnitState) -> Option<&'static str> {
                 UnitKind::Villager
                     | UnitKind::Vassal
                     | UnitKind::Steward
+                    | UnitKind::Governor
                     | UnitKind::General
                     | UnitKind::Monk
             )

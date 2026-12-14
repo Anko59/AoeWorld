@@ -105,6 +105,9 @@ impl GameWorld {
         if state.kind == UnitKind::Vassal {
             self.deactivate_vassal(state.id);
         }
+        if state.kind == UnitKind::Governor {
+            self.unseat_governor(state.id);
+        }
         if state.kind == UnitKind::Steward {
             self.set_steward_town_center(state.id, None);
         }
@@ -123,6 +126,9 @@ impl GameWorld {
         self.economy.garrison_timers.remove(id);
         let mut retained = Vec::new();
         for occupant in occupants {
+            if occupant.unit.kind == UnitKind::Governor {
+                self.unseat_governor(occupant.unit.id);
+            }
             if occupant.unit.kind == UnitKind::Steward {
                 self.set_steward_town_center(occupant.unit.id, None);
             }

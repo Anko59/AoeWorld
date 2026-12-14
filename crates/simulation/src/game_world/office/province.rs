@@ -16,6 +16,7 @@ pub(crate) struct Provinces {
     side: i32,
     chunks: BTreeMap<u32, Vec<Run>>,
     seats: BTreeMap<u64, TileCoord>,
+    resources: BTreeMap<u64, [u64; 4]>,
     crossings: BTreeMap<u64, Vec<(u64, ProvinceCrossing)>>,
 }
 
@@ -24,10 +25,12 @@ impl GameWorld {
     pub fn install_provinces(&mut self, atlas: ProvinceAtlas) {
         let mut chunks = BTreeMap::<_, Vec<Run>>::new();
         let mut seats = BTreeMap::new();
+        let mut resources = BTreeMap::new();
         let mut crossings = BTreeMap::new();
         let chunks_across = (atlas.side + CHUNK_TILES - 1) / CHUNK_TILES;
         for province in atlas.provinces {
             seats.insert(province.id, province.seat);
+            resources.insert(province.id, province.resources);
             crossings.insert(
                 province.id,
                 province
@@ -52,6 +55,7 @@ impl GameWorld {
             chunks_across,
             chunks,
             seats,
+            resources,
             crossings,
         };
     }
@@ -65,8 +69,13 @@ impl GameWorld {
 }
 
 impl Provinces {
-    pub(super) fn seat(&self, province: u64) -> Option<TileCoord> {
+    pub(crate) fn seat(&self, province: u64) -> Option<TileCoord> {
         self.seats.get(&province).copied()
+    }
+
+    /// Initial land resource amounts (food, wood, gold, stone) of a province.
+    pub(crate) fn resources(&self, province: u64) -> [u64; 4] {
+        self.resources.get(&province).copied().unwrap_or_default()
     }
 
     pub(crate) fn crossings(&self, province: u64) -> &[(u64, ProvinceCrossing)] {

@@ -180,6 +180,23 @@ pub(in crate::gameplay) fn apply_prepared(
         PendingAction::FarmReseed { building_id, add } => {
             world.issue_farm_reseed(player, building_id, add)
         }
+        PendingAction::Governor {
+            governor_id,
+            command,
+        } => {
+            use aoe_protocol::GovernorCommand as C;
+            use aoe_simulation::GovernorOrder as O;
+            world.issue_governor_order(
+                player,
+                governor_id,
+                match command {
+                    C::Focus { weights } => O::Focus(weights),
+                    C::FoundTown { near } => O::FoundTown(near),
+                    C::TrainSteward { at } => O::TrainSteward(at),
+                    C::Release => O::Release,
+                },
+            )
+        }
         PendingAction::StewardDismiss { steward_id } => {
             world.issue_steward_dismiss(player, steward_id)
         }
@@ -368,6 +385,7 @@ pub(in crate::gameplay) fn apply_prepared(
             CommandResult::RejectedUnknownEntity
         }
         Err(E::StewardExists) => CommandResult::RejectedStewardExists,
+        Err(E::GovernorExists) => CommandResult::RejectedGovernorExists,
         Err(E::InvalidStewardSettings) => CommandResult::RejectedInvalidStewardSettings,
         Err(E::GarrisonFull) => CommandResult::RejectedGarrisonFull,
         Err(

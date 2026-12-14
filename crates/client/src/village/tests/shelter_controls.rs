@@ -15,6 +15,7 @@ fn garrison_controls_require_a_completed_center_or_sheltered_villagers() {
         max_hp: 40,
         steward: None,
         vassal: None,
+        governor: None,
     });
     assert_eq!(shelter_controls(Some(&shelter)), (true, false));
     shelter.garrison[0].kind = UnitKind::Villager;

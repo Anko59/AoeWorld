@@ -20,6 +20,7 @@ impl UnitKind {
                 | Self::FishingShip
                 | Self::TransportShip
                 | Self::Steward
+                | Self::Governor
                 | Self::Vassal
                 | Self::TradeCart
                 | Self::TradeCog

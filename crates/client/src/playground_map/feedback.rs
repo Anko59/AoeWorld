@@ -162,6 +162,7 @@ pub(crate) fn order_message(result: CommandResult, blocker: Option<ObjectKind>) 
         Accepted => "connected",
         RejectedStewardLeash | RejectedStewardHome => "Steward order was refused.",
         RejectedStewardExists => "This Town Center already has a Steward or one in training.",
+        RejectedGovernorExists => "This province already has a Governor or one in training.",
         RejectedInvalidStewardSettings => "Steward settings are outside their allowed ranges.",
         RejectedGarrisonFull => "Cannot garrison: that building is full.",
         RejectedDisconnected => "The order was not sent. Please try again.",

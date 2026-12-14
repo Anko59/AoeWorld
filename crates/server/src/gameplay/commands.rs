@@ -69,6 +69,23 @@ impl GameplayService {
         )
         .await;
     }
+    pub async fn queue_governor(
+        &self,
+        session_id: u64,
+        sequence: u64,
+        governor_id: EntityId,
+        command: aoe_protocol::GovernorCommand,
+    ) {
+        self.queue_command(
+            session_id,
+            sequence,
+            PendingAction::Governor {
+                governor_id,
+                command,
+            },
+        )
+        .await;
+    }
     pub async fn queue_steward_dismiss(
         &self,
         session_id: u64,

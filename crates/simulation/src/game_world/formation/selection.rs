@@ -46,7 +46,7 @@ impl GameWorld {
             }
             if matches!(
                 unit.kind,
-                UnitKind::Villager | UnitKind::Vassal | UnitKind::Steward
+                UnitKind::Villager | UnitKind::Vassal | UnitKind::Steward | UnitKind::Governor
             ) || unit.kind.is_naval()
             {
                 return Err(EconomyError::WrongUnitKind);

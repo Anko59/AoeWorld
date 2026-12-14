@@ -12,6 +12,27 @@ pub struct GarrisonUnitState {
     /// Owner-only economy report of a garrisoned, active Steward.
     pub steward: Option<StewardReport>,
     pub vassal: Option<VassalReport>,
+    /// Owner-only card of a seated Governor.
+    pub governor: Option<GovernorReport>,
+}
+
+/// The standing intent of a Governor, as the King last ordered it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum GovernorIntent {
+    Focus([u8; 4]),
+    FoundTown(TileCoord),
+    TrainSteward(TileCoord),
+}
+
+/// Owner-only card of a seated Governor: its province, staffing against its design
+/// capacity of 6 Stewards and 1 Vassal, and whether the King holds its intent.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct GovernorReport {
+    pub province: u64,
+    pub stewards: u8,
+    pub vassals: u8,
+    pub held_by_king: bool,
+    pub intent: Option<GovernorIntent>,
 }
 
 /// Owner-only finite fortification progress and defence alert.
@@ -104,6 +125,8 @@ impl BuildingKind {
     }
     pub const fn admits(self, kind: UnitKind) -> bool {
         (!matches!(kind, UnitKind::Steward) || matches!(self, Self::TownCenter))
+            && (!matches!(kind, UnitKind::Governor)
+                || matches!(self, Self::TownCenter | Self::Castle))
             && !kind.is_naval()
             && !kind.is_trader()
             && self.garrison_capacity() > 0
@@ -113,6 +136,7 @@ impl BuildingKind {
                     kind,
                     UnitKind::Villager
                         | UnitKind::Steward
+                        | UnitKind::Governor
                         | UnitKind::Militia
                         | UnitKind::ManAtArms
                         | UnitKind::Spearman
@@ -145,7 +169,7 @@ pub(super) fn valid(b: &GameplayBuildingState) -> bool {
             .all(|u| u.id != b.id && b.kind.admits(u.kind) && u.hp > 0 && u.hp <= u.max_hp)
         && b.garrison
             .iter()
-            .all(|u| steward_valid(u) && vassal_valid(u))
+            .all(|u| steward_valid(u) && vassal_valid(u) && governor_valid(u))
 }
 
 /// A Steward report belongs to a Steward and stays within the managed bounds.
@@ -157,6 +181,23 @@ fn steward_valid(u: &GarrisonUnitState) -> bool {
             && r.cap <= 100
             && r.weights.iter().all(|w| *w <= 100)
             && r.weights.iter().any(|w| *w > 0)
+    })
+}
+
+fn governor_valid(u: &GarrisonUnitState) -> bool {
+    u.governor.is_none_or(|r| {
+        u.kind == UnitKind::Governor
+            && r.stewards <= 6
+            && r.vassals <= 1
+            && match r.intent {
+                Some(GovernorIntent::Focus(w)) => {
+                    w.iter().all(|v| *v <= 100) && w.iter().any(|v| *v > 0)
+                }
+                Some(GovernorIntent::FoundTown(at) | GovernorIntent::TrainSteward(at)) => {
+                    at.checked().is_ok()
+                }
+                None => !r.held_by_king,
+            }
     })
 }
 
@@ -190,6 +231,9 @@ pub(super) fn repair(b: &mut GameplayBuildingState) {
     }
     let (id, kind) = (b.id, b.kind);
     for u in &mut b.garrison {
+        if !governor_valid(u) {
+            u.governor = None;
+        }
         if !vassal_valid(u) {
             u.vassal = None;
         }

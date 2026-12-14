@@ -2,7 +2,7 @@ use super::{DamageKind, UnitCombat, UnitCost, UnitKind, UnitTraining};
 /// Indexed by `UnitKind as usize`; a test pins the order.
 /// Rows after Steward: aoe2techtree data.json (DE update 188329), DAT ids 39, 474,
 /// 329, 330, 279, 542, 5, 36, 331 (packed), 42 (unpacked), 440 and 588.
-pub const UNIT_COMBAT: [UnitCombat; 60] = [
+pub const UNIT_COMBAT: [UnitCombat; 61] = [
     UnitCombat {
         kind: UnitKind::Villager,
         hp: 25,
@@ -395,6 +395,30 @@ pub const UNIT_COMBAT: [UnitCombat; 60] = [
     super::land::LAND[9],
     super::land::LAND[10],
     super::land::LAND[11],
+    // The Governor (#1971): a hero seated in a Castle or Town Center, 1500 food,
+    // 1500 gold and 300 stone (docs/hierarchy/spec.md, section 3). It does not fight.
+    UnitCombat {
+        kind: UnitKind::Governor,
+        hp: 75,
+        attack: 0,
+        attack_kind: DamageKind::Melee,
+        melee_armour: 0,
+        pierce_armour: 0,
+        attack_period_centiseconds: 200,
+        speed_hundredths: Some(100),
+        range: 0,
+        min_range: 0,
+        los: 6,
+        training: Some(UnitTraining {
+            cost: UnitCost {
+                food: 1_500,
+                wood: 0,
+                gold: 1_500,
+                stone: 300,
+            },
+            seconds: 60,
+        }),
+    },
 ];
 
 pub(super) const fn troop(

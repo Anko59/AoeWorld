@@ -74,6 +74,7 @@ fn garrison_occupants_are_bounded_alive_sorted_and_eligible() {
         max_hp: 25,
         steward: None,
         vassal: None,
+        governor: None,
     }];
     let snapshot = |b| GameplayServerMessage::Snapshot {
         revision: 1,
@@ -87,7 +88,7 @@ fn garrison_occupants_are_bounded_alive_sorted_and_eligible() {
     assert_eq!(decode_gameplay_server(&bytes).unwrap(), valid);
     // The current tail includes occupants, then the optional raster bridge span
     // (None for this Town Center); keep the exact current wire pinned.
-    assert!(bytes.ends_with(&[1, 7, 0, 10, 25, 0, 0, 0]));
+    assert!(bytes.ends_with(&[1, 7, 0, 10, 25, 0, 0, 0, 0]));
     for invalid in [
         GarrisonUnitState {
             hp: 0,
@@ -119,6 +120,7 @@ fn garrison_occupants_are_bounded_alive_sorted_and_eligible() {
             max_hp: 25,
             steward: None,
             vassal: None,
+            governor: None,
         })
         .collect();
     assert!(decode_gameplay_server(&postcard::to_allocvec(&snapshot(center)).unwrap()).is_err());
