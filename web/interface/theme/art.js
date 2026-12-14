@@ -18,7 +18,7 @@ const BANNERS = {
 };
 const root = document.documentElement;
 const validArt = art => art && ['x', 'y', 'width', 'height', 'page_width', 'page_height'].every(key => Number.isInteger(art[key]) && art[key] >= 0)
-  && /^[\w-]+\.(?:png|svg)$/.test(art.page) && art.width > 0 && art.height > 0 && art.page_width <= 2048 && art.page_height <= 2048
+  && /^(?:(?:buildings|civilisations)/)?[\w-]+\.(?:png|svg)$/.test(art.page) && art.width > 0 && art.height > 0 && art.page_width <= 2048 && art.page_height <= 2048
   && art.x + art.width <= art.page_width && art.y + art.height <= art.page_height;
 
 // Remember the civilisation the player is looking at (setup choice, then the

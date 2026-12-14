@@ -92,14 +92,14 @@ test("single player opens skirmish with eight accessible player colours", async 
   }
 });
 
-test("a preset submits the creator request and loading waits for visible terrain", async ({
+test("the chosen location submits the creator request and loading waits for visible terrain", async ({
   page,
 }) => {
   await setup(page);
   await page.getByRole("radio", { name: "Orange", exact: true }).check();
-  await page.getByRole("button", { name: "Alps", exact: true }).click();
-  await expect(page.getByLabel("Starting latitude")).toHaveValue("46.6");
-  await expect(page.getByLabel("Starting longitude")).toHaveValue("10.5");
+  await expect(page.locator("[data-preset]")).toHaveCount(0);
+  await expect(page.getByLabel("Starting latitude")).toHaveValue("48.8566");
+  await expect(page.getByLabel("Starting longitude")).toHaveValue("2.3522");
   let original: Record<string, unknown> = {};
   let completed = false;
   let pages = 4;
@@ -159,8 +159,8 @@ test("a preset submits the creator request and loading waits for visible terrain
   await expect(estimate).toContainText("remaining");
   expect(original).toMatchObject({
     schema_version: 1,
-    center_latitude_e7: 466000000,
-    center_longitude_e7: 105000000,
+    center_latitude_e7: 488566000,
+    center_longitude_e7: 23522000,
     requested_side_meters: 480000,
     compression: { numerator: 30, denominator: 1 },
     year_ce: 600,
@@ -227,9 +227,6 @@ test("preparation errors explain the failure and Back restores the setup choices
   page,
 }) => {
   await setup(page);
-  await page
-    .getByRole("button", { name: "Brittany coast", exact: true })
-    .click();
   let original: Record<string, unknown> = {};
   await page.route("**/maps/jobs", async (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: [] });
@@ -253,7 +250,7 @@ test("preparation errors explain the failure and Back restores the setup choices
   );
   await page.getByRole("button", { name: "Back to setup" }).click();
   await expect(page.getByRole("heading", { name: "Game Setup" })).toBeVisible();
-  await expect(page.getByLabel("Starting latitude")).toHaveValue("48.39");
+  await expect(page.getByLabel("Starting latitude")).toHaveValue("48.8566");
 });
 
 test("an activation rejection allows a fresh map request after Back", async ({
@@ -289,11 +286,16 @@ test("an activation rejection allows a fresh map request after Back", async ({
     "The stored map could not be opened.",
   );
   await page.getByRole("button", { name: "Back to setup" }).click();
-  await page.getByRole("button", { name: "Alps", exact: true }).click();
+  const pickerBox = await page.locator("#world-picker").boundingBox();
+  if (!pickerBox) throw new Error("Missing world picker");
+  await page.mouse.click(
+    pickerBox.x + pickerBox.width * 0.75,
+    pickerBox.y + pickerBox.height * 0.25,
+  );
   await page.getByRole("button", { name: "Start Game", exact: true }).click();
   await expect.poll(() => requests.length).toBe(2);
   expect(requests[0]?.["center_latitude_e7"]).toBe(488566000);
-  expect(requests[1]?.["center_latitude_e7"]).toBe(466000000);
+  expect(requests[1]?.["center_latitude_e7"]).not.toBe(488566000);
 });
 
 test("skirmish offers bounded AoE map sizes and persists the selection", async ({

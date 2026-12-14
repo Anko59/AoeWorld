@@ -42,6 +42,14 @@ test("shows each seat's civilisation in play", async ({ page, request }) => {
     "data-connected",
     "true",
   );
+  const summaryBackground = await page
+    .locator("#scoreboard summary")
+    .evaluate((el) => getComputedStyle(el).backgroundImage);
+  const menuBackground = await page
+    .getByRole("button", { name: "Menu", exact: true })
+    .evaluate((el) => getComputedStyle(el).backgroundImage);
+  expect(summaryBackground).toContain("linear-gradient");
+  expect(menuBackground).toContain("linear-gradient");
   await page.getByText("Scoreboard", { exact: true }).click();
   const scoreboard = page.locator("#scoreboard-players");
   for (const [name, id] of [

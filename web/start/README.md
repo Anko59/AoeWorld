@@ -121,16 +121,17 @@ keeps loading under CPU pressure. The scene's pending chunk count is shown as
 own message. Definitive preparation/activation errors still open the
 error screen. Both new games and reloads use this wait.
 
-The **France** preset is all of mainland France (46.6 N, 2.5 E) at the
-Country size, 960 km at 30:1 (16,000 tiles a side): the map of
-`make scale-match`. Its map job reuses the source-backed package when the
-server holds it and was started with that request in `AOE_PRESET_MAPS`;
-otherwise the server prepares it like any other request.
+The Country size (960 km at 30:1, 16,000 tiles a side) centred on the
+chosen location gives a whole-country map such as the one behind
+`make scale-match` (all of mainland France from 46.6 N, 2.5 E). Its map job
+reuses the source-backed package when the server holds it and was started
+with that request in `AOE_PRESET_MAPS`; otherwise the server prepares it
+like any other request.
 
 Click the locator map to place a square, drag its centre to move it, or
-pull a corner to resize it. World view and the zoom controls change the view
+pull a corner to resize it. Scroll-wheel zoom and World view change the view
 without changing the request. The map size menu still offers the standard
-sizes, including the 30 km Tiny preset used by geographic regressions.
+sizes, including the 30 km Tiny size used by geographic regressions.
 The readout shows rounded map dimensions, a straight crossing at the base
 villager speed, and the mean nearest-enemy distance of the ideal village
 positions. Terrain and the match seed can move the actual starts. The solid

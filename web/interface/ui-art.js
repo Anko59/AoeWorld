@@ -135,7 +135,7 @@ export function initArt() {
     if (!base && !overlay && !civilisations) return;
     const data=base ?? {};
     // The theme loads its own pages on demand: its art is not preloaded with the menu atlas.
-    const families = data.families; delete data.families;
+    const families = data.families ?? overlay?.families; delete data.families;
     const themeArts = {};
     if (data.panels) { data.panels = {...data.panels}; for (const role of Object.keys(data.panels)) if (isThemeRole(role)) { themeArts[role] = data.panels[role]; delete data.panels[role]; } }
     for (const [pack, prefix, groups] of [
@@ -145,6 +145,9 @@ export function initArt() {
         data[group]={...data[group],...Object.fromEntries(
           Object.entries(pack[group]).map(([id,art]) => [id,{...art,page:`${prefix}/${art.page}`}])
         )};
+    // The buildings overlay carries theme panels too (already prefixed above):
+    // move them out of the menu atlas so the theme loads them on demand.
+    if (data.panels) for (const role of Object.keys(data.panels)) if (isThemeRole(role)) { themeArts[role] = data.panels[role]; delete data.panels[role]; }
     initThemeArt(themeArts, families);
     const arts=Object.values(data).flatMap(group => Object.values(group));
     if (!arts.length || !arts.every(validArt)) return;

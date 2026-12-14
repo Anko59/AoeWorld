@@ -5,17 +5,6 @@ export const colours = [
   ['cyan', '#00ffff'], ['purple', '#ff00ff'], ['grey', '#808080'], ['orange', '#ff8000'],
 ];
 
-export const presets = [
-  ['paris', 'Paris basin', 'Rivers & open country', 48.8566, 2.3522],
-  ['alps', 'Alps', 'Peaks & mountain valleys', 46.6, 10.5],
-  ['brittany', 'Brittany coast', 'Headlands & Atlantic shores', 48.39, -4.49],
-  ['finland', 'Finnish lakeland', 'Forests & inland waters', 61.5, 25.5],
-  ['france', 'France', 'All of mainland France · 16,000 tiles', 46.6, 2.5],
-];
-
-// A preset that names its own size: France is a whole country at 30:1.
-export const presetSizes = { france: '960' };
-
 export const cinematicShots = ['shot1-king', 'shot2-ship', 'shot3-cavalry', 'shot4-castle'];
 
 const logo = '<img class="start-wordmark" src="/art/wordmark.webp" alt="AoeWorld" width="1200" height="327">';
@@ -44,7 +33,7 @@ export function views() {
       <div class="menu-caption"><span class="eyebrow">THE ROYAL ARCHIVE</span><p>The world is yours to unfold.</p></div>
       <footer class="start-footer"><span>AOEWORLD</span><span>SINGLE PLAYER SKIRMISH</span></footer>
     </section>
-    ${setupView({ logo, colours, presets })}
+    ${setupView({ logo, colours })}
     <section id="load-menu" class="entry-screen" aria-labelledby="load-title" hidden>
       <header class="setup-heading">${logo}<span class="eyebrow">SINGLE PLAYER · SAVED GAMES</span><h1 id="load-title">Load Game</h1></header>
       <div class="walnut-panel saves-panel"><p id="saves-status" role="status"></p><ul id="saves-list"></ul>

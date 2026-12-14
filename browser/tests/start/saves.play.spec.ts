@@ -49,6 +49,33 @@ test("a saved game is listed on the main menu and resumes where it was", async (
   expect(box.x + box.width).toBeLessThanOrEqual(size.width);
   const row = page.locator(`#saves-list li[data-save="${saveId}"]`);
   await expect(row).toBeVisible();
+  const contrast = await row.evaluate((li) => {
+    const small = li.querySelector("small");
+    if (!small) throw new Error("Save detail is missing");
+    const parse = (value: string) =>
+      (value.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+    const luminance = (rgb: number[]) =>
+      rgb
+        .map((channel) => {
+          const value = channel / 255;
+          return value <= 0.03928
+            ? value / 12.92
+            : ((value + 0.055) / 1.055) ** 2.4;
+        })
+        .reduce(
+          (sum, value, index) =>
+            sum + value * ([0.2126, 0.7152, 0.0722][index] ?? 0),
+          0,
+        );
+    const foreground = luminance(parse(getComputedStyle(small).color));
+    const background = luminance(parse(getComputedStyle(li).backgroundColor));
+    const [lighter, darker] =
+      foreground >= background
+        ? [foreground, background]
+        : [background, foreground];
+    return (lighter + 0.05) / (darker + 0.05);
+  });
+  expect(contrast).toBeGreaterThanOrEqual(4.5);
   const resume = row.getByRole("button", { name: "Resume E2E save" });
   try {
     // Send a real pointer click while startup is held, bypassing Playwright's

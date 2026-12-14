@@ -116,9 +116,6 @@ test("Single Player setup creates and activates both source preparation profiles
       });
     });
     await setup(page);
-    await page
-      .getByRole("button", { name: "Paris basin", exact: true })
-      .click();
     await page.locator("#start-size").selectOption("30");
     await page.locator("#start-scale").fill("30");
     await expect(page.locator("#skirmish-estimate")).toContainText("30 km");
