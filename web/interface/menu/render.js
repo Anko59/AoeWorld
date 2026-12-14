@@ -116,6 +116,7 @@ export function commandButtons() {
     const detail = entry.tooltip
       ? [entry.label.replace(/^Research /, ''), entry.tooltip, entry.reason].filter(Boolean).join(' · ')
       : '';
+    attribute(button, 'data-tooltip-cost', (entry.costData ?? []).map((n, i) => n ? ['food', 'wood', 'gold', 'stone'][i] + ':' + n : '').filter(Boolean).join(','));
     updateButtonTooltip(button, detail, entry.title ?? title);
     if (!detail) attribute(button, 'aria-description', [entry.cost, entry.reason].filter(Boolean).join(' · '));
     if (entry.key !== undefined) attribute(button, 'aria-keyshortcuts', entry.escape ? entry.key + ' Escape' : entry.key);

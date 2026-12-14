@@ -123,7 +123,8 @@ mirror!(
         RejectedStewardLeash,
         RejectedStewardHome,
         RejectedPopulationCap,
-        RejectedInvalidStewardSettings
+        RejectedInvalidStewardSettings,
+        RejectedGovernorExists
     ]
 );
 

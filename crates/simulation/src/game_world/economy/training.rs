@@ -52,6 +52,9 @@ impl GameWorld {
         if kind == UnitKind::Steward && self.steward_reserved(building, None) {
             return Err(EconomyError::StewardExists);
         }
+        if kind == UnitKind::Governor {
+            self.governor_trainable(player, building)?;
+        }
         self.require_age(
             player,
             imported.map_or_else(|| kind.required_age(), |unit| unit.age),
@@ -214,6 +217,7 @@ impl GameWorld {
                 }
                 self.start_production_head(id);
                 self.finish_general_recruit(id, unit);
+                self.governor_places_trained(player, unit, kind, id);
                 if kind.is_trader() {
                     self.begin_trade(unit, id);
                 } else if let Some(rally) = rally {

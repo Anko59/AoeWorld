@@ -38,3 +38,19 @@ pub(super) fn wire_vassal(v: aoe_simulation::VassalStatus) -> aoe_protocol::Vass
             .map(|squad| [squad.holding, squad.moving, squad.attacking]),
     }
 }
+
+pub(super) fn wire_governor(g: aoe_simulation::GovernorStatus) -> aoe_protocol::GovernorReport {
+    use aoe_protocol::GovernorIntent as I;
+    use aoe_simulation::GovernorGoal as G;
+    aoe_protocol::GovernorReport {
+        province: g.province,
+        stewards: g.stewards,
+        vassals: g.vassals,
+        held_by_king: g.held_by_king,
+        intent: g.intent.map(|(goal, at)| match goal {
+            G::Focus(weights) => I::Focus(weights),
+            G::FoundTown => I::FoundTown(at),
+            G::TrainSteward => I::TrainSteward(at),
+        }),
+    }
+}

@@ -61,6 +61,7 @@ class UnitKind:
     TREBUCHET_UNPACKED: UnitKind
     PETARD: UnitKind
     SIEGE_ONAGER: UnitKind
+    GOVERNOR: UnitKind
     IMPORTED_LAND000: UnitKind
     IMPORTED_LAND001: UnitKind
     IMPORTED_LAND002: UnitKind
@@ -244,7 +245,6 @@ class UnitKind:
     IMPORTED_LAND180: UnitKind
     IMPORTED_LAND181: UnitKind
     IMPORTED_LAND182: UnitKind
-    IMPORTED_LAND183: UnitKind
     IMPORTED_NAVAL000: UnitKind
     IMPORTED_NAVAL001: UnitKind
     IMPORTED_NAVAL002: UnitKind

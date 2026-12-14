@@ -256,6 +256,7 @@ async fn garrison_flags_stand_only_over_buildings_with_visible_occupants() {
         max_hp: 40,
         steward: None,
         vassal: None,
+        governor: None,
     });
     assert!(hud(&client, &castle), "the owner sees its garrison");
     castle.player = PlayerId(1);

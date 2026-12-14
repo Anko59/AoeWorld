@@ -356,12 +356,30 @@ pub enum ClientMessage {
         sequence: u64,
         enabled: bool,
     },
+    /// A command to a seated Governor: it replaces the Governor's intent and is held by the King.
+    GovernorOrder {
+        sequence: u64,
+        governor_id: EntityId,
+        command: GovernorCommand,
+    },
 }
 
 pub const MAX_TRAIN_BATCH: usize = 5;
 
 fn bounded_training_batch<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<EntityId>, D::Error> {
     economy::bounded::<D, _, MAX_TRAIN_BATCH>(d)
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum GovernorCommand {
+    /// Resource mix (food, wood, gold, stone) for the province's Stewards.
+    Focus { weights: [u8; 4] },
+    /// Found a Town Center near a place.
+    FoundTown { near: TileCoord },
+    /// Train a Steward at the Town Center at a place.
+    TrainSteward { at: TileCoord },
+    /// Give the office back to its own judgement.
+    Release,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]

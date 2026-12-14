@@ -28,6 +28,7 @@ impl UnitKind {
             table[UnitKind::LightCavalry as usize] = 256;
             table[UnitKind::Steward as usize] = 308;
             table[UnitKind::Vassal as usize] = 308;
+            table[UnitKind::Governor as usize] = 308;
             table[UnitKind::General as usize] = 410;
             table[UnitKind::Cavalier as usize] = 256;
             table[UnitKind::Paladin as usize] = 256;

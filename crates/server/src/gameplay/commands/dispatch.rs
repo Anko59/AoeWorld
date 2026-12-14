@@ -288,6 +288,15 @@ impl GameplayService {
                     .queue_vassal_settings(session_id, sequence, vassal_id, settings)
                     .await
             }
+            GameplayClientMessage::GovernorOrder {
+                sequence,
+                governor_id,
+                command,
+            } => {
+                service
+                    .queue_governor(session_id, sequence, governor_id, command)
+                    .await
+            }
             GameplayClientMessage::StewardDismissOrder {
                 sequence,
                 steward_id,

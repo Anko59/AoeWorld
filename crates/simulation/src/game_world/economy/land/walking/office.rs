@@ -26,6 +26,7 @@ impl OfficeField {
         origin: TileRect,
         previous: Option<&Self>,
         blocks: &mut Option<PatchBlocks<'_>>,
+        province_clip: bool,
     ) -> Option<Self> {
         let cache = &world.economy.walking;
         let bounds = Field::bounds(world, origin);
@@ -49,6 +50,11 @@ impl OfficeField {
             reused.field.clone()
         } else {
             let terrain = TerrainKey::new(world, player, origin, bounds);
+            let terrain = if province_clip {
+                terrain.within_province(world)
+            } else {
+                terrain
+            };
             let terrain = if knows_map {
                 terrain
             } else {

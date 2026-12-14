@@ -63,6 +63,7 @@ impl Unit {
                 | UnitKind::TransportShip
                 | UnitKind::Steward
                 | UnitKind::Vassal
+                | UnitKind::Governor
                 | UnitKind::TradeCart
                 | UnitKind::TradeCog
         )

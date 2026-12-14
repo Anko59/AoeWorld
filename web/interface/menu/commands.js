@@ -15,7 +15,7 @@ const command = (id, label, art, order, key, props) => action(id, label, ['comma
 const entity = (id, label, kind, order, key, props) => action(id, label, ['entity', kind], order, key, props);
 const withCode = code => ({ disabled: code !== 1, reason: disabledReasons[code] });
 // Managers are trained one at a time: Shift must never queue five Vassals.
-const singles = ['Vassal', 'General', 'Steward'];
+const singles = ['Vassal', 'General', 'Steward', 'Governor'];
 const formations = ['Line', 'Box', 'Staggered', 'Flank'];
 const stances = ['Aggressive', 'Defensive', 'Stand Ground', 'No Attack'];
 const ageNames = ['Dark Age', 'Feudal Age', 'Castle Age', 'Imperial Age'];
@@ -110,7 +110,7 @@ function buildingCommands(card, state, shelter, rules) {
     const { cost } = rules.units[index];
     return [entity(state.primary === index ? 'train-villager' : 'train-' + id(kind),
       'Train ' + names[kind], kind, [1, index], trainingCells[kind],
-      { cost: price(cost), batch: !singles.includes(kind), ...withCode(code) })];
+      { cost: price(cost), costData: cost, batch: !singles.includes(kind), ...withCode(code) })];
   });
   const research = state.researchAvailability.flatMap((code, index) => {
     const rule = rules.techs[index], kind = techKinds[index];

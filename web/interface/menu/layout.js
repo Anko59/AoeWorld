@@ -22,7 +22,7 @@ export const trainingCells = cells({
   W: 'Steward Spearman Pikeman Halberdier Skirmisher EliteSkirmisher Knight Cavalier Paladin Mangonel Onager SiegeOnager Trebuchet TransportShip',
   E: 'CavalryArcher HeavyCavalryArcher CamelRider HeavyCamelRider Scorpion HeavyScorpion Petard TradeCog',
   R: 'HandCannoneer BombardCannon General Galley WarGalley Galleon',
-  T: 'Hulk WarHulk Carrack',
+  T: 'Hulk WarHulk Carrack Governor',
   S: 'FireGalley FireShip FastFireShip',
   D: 'DemolitionRaft DemolitionShip HeavyDemolitionShip',
   G: 'CannonGalleon EliteCannonGalleon',

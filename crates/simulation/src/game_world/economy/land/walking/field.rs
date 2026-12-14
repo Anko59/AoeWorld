@@ -4,6 +4,8 @@ use crate::{GameWorld, Terrain};
 use aoe_core::{PlayerId, TileCoord, TileRect};
 use aoe_map::{CHUNK_TILES, MapRegionGround};
 
+#[path = "field/province.rs"]
+mod province;
 #[path = "repair.rs"]
 mod repair;
 

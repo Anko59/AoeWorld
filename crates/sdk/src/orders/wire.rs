@@ -5,6 +5,14 @@ impl Order {
     /// The wire message carrying this order under `sequence`.
     pub fn message(&self, sequence: u64) -> Option<GameplayClientMessage> {
         use GameplayClientMessage as M;
+        use aoe_protocol::GovernorCommand as C;
+        fn governor(sequence: u64, unit: aoe_core::EntityId, command: C) -> GameplayClientMessage {
+            GameplayClientMessage::GovernorOrder {
+                sequence,
+                governor_id: unit,
+                command,
+            }
+        }
         Some(match self.clone() {
             Order::Relic(action) => M::RelicOrder { sequence, action },
             Order::DiplomacyMessage { player, message } => M::DiplomacyMessageOrder {
@@ -140,6 +148,16 @@ impl Order {
                 cap,
                 training,
             },
+            Order::GovernorFocus { unit, weights } => {
+                governor(sequence, unit, C::Focus { weights })
+            }
+            Order::GovernorFoundTown { unit, near } => {
+                governor(sequence, unit, C::FoundTown { near })
+            }
+            Order::GovernorTrainSteward { unit, at } => {
+                governor(sequence, unit, C::TrainSteward { at })
+            }
+            Order::GovernorRelease { unit } => governor(sequence, unit, C::Release),
             Order::VassalSettings { unit, settings } => M::VassalSettingsOrder {
                 sequence,
                 vassal_id: unit,

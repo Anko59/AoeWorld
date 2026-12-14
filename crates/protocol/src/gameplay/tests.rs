@@ -6,6 +6,7 @@ mod delete;
 mod fog;
 mod formations;
 mod garrison;
+mod governor;
 mod queues;
 mod vassal;
 
