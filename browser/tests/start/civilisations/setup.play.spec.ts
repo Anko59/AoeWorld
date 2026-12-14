@@ -332,12 +332,12 @@ test("top bar buttons are round icons that keep their accessible names", async (
   page,
 }) => {
   await stub(page, true);
+  await setup(page);
   const menu = page.getByRole("button", {
     name: "Menu",
     exact: true,
     includeHidden: true,
   });
-  const menu = page.getByRole("button", { name: "Menu", exact: true, includeHidden: true });
   await expect(menu).toHaveCSS("background-image", /blob:/);
   await expect(menu).toHaveCSS("font-size", "0px");
   for (const name of ["Chat", "Diplomacy", "Objectives"])
