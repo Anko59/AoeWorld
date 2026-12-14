@@ -38,26 +38,43 @@ pub fn step(ctx: &mut Context<'_>) -> Done {
     };
     let stage = buildorder::stage(ctx);
     if stage == Stage::ImperialAdvance && center.queued_technologies.is_empty() {
-        // Everything for the age stands: hold villagers and soldiers until it
-        // is bought, then resume while it researches.
-        ctx.saving_castle = true;
-        ctx.hold_military_training = true;
-        ctx.hold_town_center = true;
-        if !research(ctx, Tech::ImperialAge, &center)? {
-            ctx.reserve(ctx.research_price(Tech::ImperialAge));
+        // Everything for the age stands: villagers and soldiers stop only once
+        // its food is within reach, and the price is set aside until it is bought.
+        let cost = ctx.research_price(Tech::ImperialAge);
+        let within = ctx.food_within_reach(cost);
+        if within {
+            ctx.saving_castle = true;
+            ctx.hold_military_training = true;
+            ctx.hold_town_center = true;
+        }
+        if !research(ctx, Tech::ImperialAge, &center)? && within {
+            ctx.reserve(cost);
         }
         return Ok(());
     }
     if stage == Stage::CastleAdvance {
+        // Villagers stop only once the age's food is within reach; the price is
+        // then set aside, unless the age is already queued and paid for.
         ctx.saving_castle = true;
-        ctx.hold_town_center = true;
-        research(ctx, Tech::CastleAge, &center)?;
+        let cost = ctx.research_price(Tech::CastleAge);
+        let within = ctx.food_within_reach(cost);
+        if within {
+            ctx.hold_town_center = true;
+        }
+        let queued = !center.queued_technologies.is_empty();
+        if !research(ctx, Tech::CastleAge, &center)? && within && !queued {
+            ctx.reserve(cost);
+        }
         return Ok(());
     }
     if buildorder::wants_castle_food(ctx) {
         // The Feudal army may keep growing, but villagers and optional
-        // upgrades must not consume the age's food reserve meanwhile.
-        ctx.hold_town_center = true;
+        // upgrades must not consume the age's food reserve once it is in reach.
+        let cost = ctx.research_price(Tech::CastleAge);
+        if ctx.food_within_reach(cost) {
+            ctx.hold_town_center = true;
+            ctx.reserve(cost);
+        }
         if ctx.config.castle_first {
             ctx.saving_castle = true; // no soldiers until the age is bought
         }
@@ -330,7 +347,10 @@ fn first_castle_upgrade(
         return Ok(false);
     };
     let cost = ctx.research_price(row.tech);
-    ctx.hold_town_center = true;
+    // Villagers stop only once the upgrade's food is within reach, wherever it is researched.
+    if ctx.food_within_reach(cost) {
+        ctx.hold_town_center = true;
+    }
     if building.idle && ctx.can_afford(cost) {
         claim(ctx, row, &building)?;
     } else {
