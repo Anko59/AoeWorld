@@ -187,9 +187,13 @@ impl GameWorld {
                 self.tick.0.saturating_sub(o.search_tick) >= 8
             }
         });
-        if !due
-            && !(self.has_work_task(unit.id) && self.local_position_occupied(index, unit.position))
-        {
+        // A worker standing inside another body asks sooner, but still on a
+        // cadence of its own (every fourth tick), never every tick.
+        let overlapped = self.units[index].obstruction.is_some_and(|o| {
+            o.search_tick == u64::MAX || self.tick.0.saturating_sub(o.search_tick) >= 4
+        }) && self.has_work_task(unit.id)
+            && self.local_position_occupied(index, unit.position);
+        if !due && !overlapped {
             return false;
         }
         let Some(obstruction) = &mut self.units.unreported(index).obstruction else {
