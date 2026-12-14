@@ -33,8 +33,21 @@ let selection = [], selectedActors = [], alertPlace, timer, active, world, curso
 let selectionKey = '', selectionHandle, previousToken;
 const fallen = new Map();
 
+const totalListeners = new Set();
+// Kill and raze totals of the selected owned actors, once per poll (the selection shell's record).
+export function onRecordTotals(listener) {
+  totalListeners.add(listener);
+  return () => totalListeners.delete(listener);
+}
+
 function draw(data) {
   const rows = data?.records ?? [];
+  const totals = { kills: 0, razes: 0 };
+  for (const row of rows) {
+    totals.kills += row.kills || 0;
+    totals.razes += row.razes || 0;
+  }
+  for (const listener of totalListeners) listener(rows.length ? totals : null);
   writeRecords('unit-record', rows.map(row =>
     rows.length === 1 ? record(row) : `${names[row.kind] ?? row.kind} · ${record(row)}`));
   const deaths = data?.deaths ?? [];
