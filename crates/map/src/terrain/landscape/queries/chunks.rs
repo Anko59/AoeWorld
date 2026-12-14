@@ -279,6 +279,14 @@ impl MapChunkGenerator {
                 sample.historical_land_use,
                 &mut memo.corners.borrow_mut(),
             );
+            terrain.material = variety::regional(
+                variety::seed(self.geography_key, self.procedural_seed),
+                position,
+                terrain.material,
+                base.biome,
+                appearance.height_band,
+                &mut memo.corners.borrow_mut(),
+            );
         }
         let rock = if self.loose_rocks && base.passable && base.water == crate::WaterKind::None {
             let (anchor, covered) = match rocks {

@@ -168,6 +168,8 @@ fn cold_lowlands_are_summer_country_not_snow_squares() {
                     | GroundMaterial::GrassDirt
                     | GroundMaterial::LushGrass
                     | GroundMaterial::Dirt
+                    | GroundMaterial::Savannah
+                    | GroundMaterial::FlowerGrass
             )),
             "class {class}"
         );

@@ -154,7 +154,7 @@ fn source_present(manifest: &Manifest, source: &str) -> bool {
     manifest.frames.sources().contains(source)
 }
 
-const TERRAIN_ROLES: [AssetRole; 12] = [
+const TERRAIN_ROLES: [AssetRole; 16] = [
     AssetRole::TemperateGrass,
     AssetRole::DryGrass,
     AssetRole::Dirt,
@@ -167,6 +167,10 @@ const TERRAIN_ROLES: [AssetRole; 12] = [
     AssetRole::LushGrass,
     AssetRole::Gravel,
     AssetRole::Snow,
+    AssetRole::Savannah,
+    AssetRole::CrackedDesert,
+    AssetRole::JungleGrass,
+    AssetRole::FlowerGrass,
 ];
 
 /// Optional water sheets in renderer order: medium, deep, frozen, wadeable marsh.

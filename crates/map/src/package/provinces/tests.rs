@@ -136,7 +136,7 @@ fn province_census_uses_the_same_terrain_and_resource_amounts_as_play() {
                 .unwrap();
             for tile in chunk.tiles {
                 if let Some(id) = ownership.get(&tile.tile) {
-                    terrain_mix.entry(*id).or_default()[tile.terrain.material as usize] += 1;
+                    terrain_mix.entry(*id).or_default()[tile.terrain.material.base() as usize] += 1;
                 }
             }
             for resource in chunk.resources {

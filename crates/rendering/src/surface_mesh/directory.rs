@@ -23,7 +23,7 @@ mod tests;
 pub(crate) const TILED: u8 = 6;
 const SIDE: usize = GAME_ATLAS_SIDE as usize;
 const ENTRIES: usize = 2 * SIDE;
-pub(super) const MATERIALS: usize = 20;
+pub(super) const MATERIALS: usize = 24;
 const FIRST_FRAME: usize = 1 + 2 * MATERIALS;
 pub(super) const MAX_CELLS: usize = (ENTRIES - FIRST_FRAME) / 2;
 

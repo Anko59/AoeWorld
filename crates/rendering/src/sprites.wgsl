@@ -207,12 +207,12 @@ fn ground(rgb: vec3<f32>, kind: u32) -> vec3<f32> {
 
 // #if mixing
 fn mixed(texel: vec4<f32>, material: u32, appearance: u32, tint: u32) -> vec4<f32> {
-    let scene = material & 15u;
+    let scene = material;
     if (appearance & 2147483648u) != 0u && scene == 8u {
         return texel;
     }
     var kind = 0u;
-    switch material & 15u {
+    switch material {
         case 8u: { kind = 8u; }
         case 9u: { kind = 9u; }
         default: {}
