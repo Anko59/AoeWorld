@@ -21,14 +21,32 @@ pub const FAMILIES: [&str; 16] = [
     "THRACIAN",
 ];
 pub const WITHOUT_TABLE: [&str; 5] = ["GREEK", "MACEDONIAN", "PERSIAN", "PURU", "THRACIAN"];
+/// An opaque panel big enough to cut a 9-slice frame from.
+fn panel_png() -> Vec<u8> {
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, 400, 240);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let pixels: Vec<u8> = (0..400 * 240)
+        .flat_map(|i| [(i % 251) as u8, 90, 40, 255])
+        .collect();
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(&pixels)
+        .unwrap();
+    bytes
+}
 
 pub(super) fn write(install: &Path, png: &[u8]) {
     let textures = install.join("widgetui/textures");
-    let put = |file: String| {
+    let panel = panel_png();
+    let put_bytes = |file: String, bytes: &[u8]| {
         let path = textures.join(file);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, png).unwrap();
+        fs::write(path, bytes).unwrap();
     };
+    let put = |file: String| put_bytes(file, png);
     for family in FAMILIES {
         let lower = family.to_lowercase();
         let antiquity = WITHOUT_TABLE.contains(&family);
@@ -43,7 +61,14 @@ pub(super) fn write(install: &Path, png: &[u8]) {
             files.push("record_panel_table_full");
         }
         for file in files {
-            put(format!("ingame/panels/{family}/{file}.png"));
+            let big = matches!(
+                file,
+                "single-selection-panel" | "command-panel_extended" | "record_panel_table_full"
+            );
+            put_bytes(
+                format!("ingame/panels/{family}/{file}.png"),
+                if big { &panel } else { png },
+            );
         }
         let ages = if antiquity {
             ["archaic", "classical", "civic", "ant_imperial"]
@@ -141,8 +166,8 @@ pub fn check(interface: &aoe_assets::catalog::interface::Interface) {
             "topbar",
             "resource-panel",
             "menu-panel",
-            "parchment-source",
-            "stone-source",
+            "parchment",
+            "stone",
             "shield-dark",
             "shield-imperial-hover",
         ] {
@@ -151,9 +176,7 @@ pub fn check(interface: &aoe_assets::catalog::interface::Interface) {
                 "{family}-{piece}"
             );
         }
-        let table = interface
-            .panels
-            .contains_key(&format!("{family}-table-source"));
+        let table = interface.panels.contains_key(&format!("{family}-table"));
         assert_eq!(table, !WITHOUT_TABLE.contains(&family), "{family} table");
     }
     for role in [

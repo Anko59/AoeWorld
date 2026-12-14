@@ -3,6 +3,7 @@ use super::*;
 use std::io::Cursor;
 
 pub(super) mod families;
+mod nine;
 
 #[derive(serde::Serialize)]
 pub(super) enum Role {
@@ -216,6 +217,8 @@ pub(super) fn frame(source: &Source, bytes: &[u8]) -> Result<Planes, Error> {
         .any(|role| matches!(role, Role::Panel("menu-background")))
     {
         background(bytes)
+    } else if let Some(kind) = nine::Kind::of_id(&source.id) {
+        nine::cut(&decode(bytes, true)?, kind)
     } else if source.id.ends_with(".cur") {
         cursor(bytes)
     } else if source.id.ends_with(".sld") {

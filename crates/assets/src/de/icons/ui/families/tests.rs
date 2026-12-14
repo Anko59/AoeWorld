@@ -21,8 +21,8 @@ fn every_family_has_its_panels_and_eight_shields() {
             "topbar",
             "resource-panel",
             "menu-panel",
-            "parchment-source",
-            "stone-source",
+            "parchment",
+            "stone",
         ] {
             assert!(
                 roles.contains(&format!("{family}-{piece}")),
@@ -43,7 +43,7 @@ fn only_the_antiquity_families_lack_the_table() {
     let roles = themed_roles();
     let without: Vec<_> = FAMILIES
         .iter()
-        .filter(|family| !roles.contains(&format!("{family}-table-source")))
+        .filter(|family| !roles.contains(&format!("{family}-table")))
         .collect();
     assert_eq!(without, ANTIQUITY.iter().collect::<Vec<_>>());
 }
@@ -161,7 +161,10 @@ fn real_de_building_theme_sources_decode_and_civilisations_have_families() {
     add_theme(&mut sources, &root.join("widgetui/textures"));
     for source in sources.values() {
         let bytes = read_bounded(&source.path).unwrap();
-        let planes = decode(&bytes, true).unwrap_or_else(|error| panic!("{}: {error}", source.id));
+        let planes = frame(source, &bytes).unwrap_or_else(|error| panic!("{}: {error}", source.id));
+        if super::super::nine::Kind::of_id(&source.id).is_some() {
+            assert_eq!((planes.width, planes.height), (192, 192), "{}", source.id);
+        }
         assert!(
             planes.width <= 2048 && planes.height <= 2048,
             "{}",
