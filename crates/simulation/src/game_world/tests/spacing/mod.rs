@@ -4,6 +4,7 @@ use super::*;
 mod avoidance;
 mod performance;
 mod settling;
+mod stacking;
 
 fn at(x: i32, y: i32) -> WorldPosition {
     WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap()

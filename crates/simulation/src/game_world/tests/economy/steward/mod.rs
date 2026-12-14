@@ -117,8 +117,10 @@ fn roaming_steward_can_move_and_queue_orders_beyond_the_old_domain() {
 fn destruction_does_not_restrict_a_roaming_steward_or_soft_separation() {
     let (mut w, town_center) = setup();
     let start = WorldPosition::from_tile_center(TileCoord::new(195, 92)).unwrap();
-    let id = w.spawn_kind(PlayerId(0), UnitKind::Steward, start).unwrap();
+    // The lower-numbered body holds its ground and the higher one gives way,
+    // so the steward is the later of the two.
     w.spawn_villager(PlayerId(0), start).unwrap();
+    let id = w.spawn_kind(PlayerId(0), UnitKind::Steward, start).unwrap();
     advance(&mut w, 100);
     assert_ne!(
         w.unit(id).unwrap().position,

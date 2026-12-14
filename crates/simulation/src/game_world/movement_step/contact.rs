@@ -3,6 +3,10 @@ use crate::{GameUnit, GameWorld, UnitKind, UnitTask};
 use aoe_core::{TileCoord, WorldPosition};
 
 impl UnitKind {
+    /// The widest value `collision_radius` returns (ships): splash searches
+    /// add it to the blast radius so a body reaching in from outside is seen.
+    pub const LARGEST_COLLISION_RADIUS: i32 = 512;
+
     /// Shore clearance is separate from a ship's half-tile hull.
     pub const fn terrain_radius(self) -> i32 {
         if self.is_naval() {

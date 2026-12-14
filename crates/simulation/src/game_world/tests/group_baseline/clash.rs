@@ -97,11 +97,11 @@ fn attack_move_kills_ten_enemies_then_resumes_to_the_slots() {
             ("slot_within_2_tiles", within_2 as i64),
         ],
     );
-    // With no fixed reservation count, 36 soldiers deal a blow. The last
-    // enemy falls at tick 1172, and all 60 soldiers reach their slots alive.
-    assert_eq!((cleared, foes_alive), (Some(1172), 0));
+    // With no fixed reservation count, 33 soldiers deal a blow. The last
+    // enemy falls at tick 1173, and all 60 soldiers reach their slots alive.
+    assert_eq!((cleared, foes_alive), (Some(1173), 0));
     assert_eq!((survivors, own_idle, still_moving), (60, 60, 0));
-    assert_eq!((at_destination, strikers.len()), (60, 36));
+    assert_eq!((at_destination, strikers.len()), (60, 33));
     assert!(
         within_1 * 100 >= survivors * 95,
         "{within_1} of {survivors}"
@@ -157,7 +157,7 @@ fn forty_against_forty_melee_strike_count() {
     // The first blow still lands at tick 129. Without the melee target cap,
     // 47 strike in the first five seconds and all 80 eventually strike.
     assert_eq!(hits, (Some(129), 47, 80));
-    assert_eq!(alive, (0, 22));
+    assert_eq!(alive, (0, 21));
 }
 
 fn melee_clash(columns: usize) -> ((Option<u32>, usize, usize), (usize, usize)) {
