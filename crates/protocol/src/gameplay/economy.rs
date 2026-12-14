@@ -134,6 +134,9 @@ pub struct GameplayPlayerState {
     pub food_upkeep_per_minute: u32,
     /// A missed payment with no food left in the stockpile.
     pub food_upkeep_shortage: bool,
+    /// Cards of the player's field heroes, in id order.
+    #[serde(deserialize_with = "super::heroes::bounded_heroes")]
+    pub field_heroes: Vec<super::heroes::FieldHero>,
 }
 /// The most recent damage taken. A client plays a hit reaction when `tick`
 /// is newer than the one it last saw, and a swing for `attacker`.

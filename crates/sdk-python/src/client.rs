@@ -41,7 +41,6 @@ pub(crate) fn runtime() -> PyResult<&'static Runtime> {
         .as_ref()
         .map_err(|error| AoeError::new_err(format!("cannot start the network runtime: {error}")))
 }
-
 pub(crate) fn error(error: SdkError) -> PyErr {
     match error {
         SdkError::Closed(reason) => ConnectionClosed::new_err(reason),
@@ -297,6 +296,10 @@ impl Client {
     fn steward_settings(&self, unit: u32, weights: [u8; 4], cap: u8, training: bool) -> u64 {
         self.order(Order::StewardSettings { unit: EntityId(unit), weights, cap, training })
     }
+    fn abbot_attach_general(&self, unit: u32, general: u32) -> u64 { self.order(Order::AbbotAttachGeneral { unit: EntityId(unit), general: EntityId(general) }) }
+    fn abbot_attach_town(&self, unit: u32, x: i32, y: i32) -> u64 { self.order(Order::AbbotAttachTown { unit: EntityId(unit), at: TileCoord::new(x, y) }) }
+    fn abbot_collect_relics(&self, unit: u32) -> u64 { self.order(Order::AbbotCollectRelics { unit: EntityId(unit) }) }
+    fn abbot_release(&self, unit: u32) -> u64 { self.order(Order::AbbotRelease { unit: EntityId(unit) }) }
     fn governor_focus(&self, unit: u32, weights: [u8; 4]) -> u64 { self.order(Order::GovernorFocus { unit: EntityId(unit), weights }) }
     fn governor_found_town(&self, unit: u32, x: i32, y: i32) -> u64 { self.order(Order::GovernorFoundTown { unit: EntityId(unit), near: TileCoord::new(x, y) }) }
     fn governor_train_steward(&self, unit: u32, x: i32, y: i32) -> u64 { self.order(Order::GovernorTrainSteward { unit: EntityId(unit), at: TileCoord::new(x, y) }) }

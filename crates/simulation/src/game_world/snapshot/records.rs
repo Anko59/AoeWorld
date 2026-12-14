@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 72;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 73;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -117,6 +117,10 @@ pub enum Management {
         owner_march: Option<bool>,
     },
     Vassal(VassalSettings),
+    Abbot {
+        goal: Option<crate::AbbotGoal>,
+        held_by_king: bool,
+    },
 }
 
 impl WorldSnapshot {

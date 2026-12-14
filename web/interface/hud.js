@@ -6,6 +6,7 @@ import { actorKind, isBuilding, names } from '/interface/menu/catalog.js';
 import { initSteward, initVassal } from '/interface/steward/panel.js';
 import { initGeneralPanel } from '/interface/general-panel.js';
 import { initGovernor } from '/interface/governor/panel.js';
+import { initAbbot } from '/interface/abbot/panel.js';
 import { updateDetails } from '/interface/details.js';
 import { initPause } from '/interface/pause.js';
 import { initSaveGame } from '/interface/saves.js';
@@ -28,6 +29,7 @@ export function initInterface() {
   initSteward();
   initVassal();
   initGovernor();
+  initAbbot();
   initGeneralPanel();
   initArt();
   const scene = () => byId('scene');

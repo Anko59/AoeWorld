@@ -100,6 +100,10 @@ impl UnitKind {
             self,
             Self::Steward
                 | Self::Governor
+                | Self::Abbot
+                | Self::Captain
+                | Self::Merchant
+                | Self::Pioneer
                 | Self::CavalryArcher
                 | Self::CamelRider
                 | Self::Scorpion

@@ -221,6 +221,7 @@ pub(super) fn player(world: &GameWorld, viewer: PlayerId) -> Option<GameplayPlay
     let mut report = player_state(&state, world.recent_deliveries(viewer), counts);
     (report.held_tiles, report.held_share_ppm) = world.held_land(viewer);
     (report.food_upkeep_per_minute, report.food_upkeep_shortage) = world.food_upkeep(viewer);
+    report.field_heroes = vassal::field_heroes(world, viewer);
     Some(report)
 }
 
@@ -253,6 +254,7 @@ fn player_state(
         held_share_ppm: 0,
         food_upkeep_per_minute: 0,
         food_upkeep_shortage: false,
+        field_heroes: Vec::new(),
     }
 }
 pub(super) fn building_in_camera(

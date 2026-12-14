@@ -22,6 +22,7 @@ fn player(age: Age, researched: u128) -> GameplayPlayerState {
         held_share_ppm: 0,
         food_upkeep_per_minute: 0,
         food_upkeep_shortage: false,
+        field_heroes: Vec::new(),
         market_prices: MarketPrices::default(),
     }
 }

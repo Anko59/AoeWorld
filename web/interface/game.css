@@ -240,9 +240,9 @@ html[data-lod="map"] #steward-domain, html[data-lod="markers"] #steward-domain {
 
 #steward-controls:not([hidden]) { display:grid; margin-top:5px; font-size:12px; }
 #steward-controls label:has(input[type=checkbox]) { display:flex; align-items:center; gap:6px; }
-#selection-content:has(:is(#steward-controls,#general-panel,#vassal-panel,#governor-panel):not([hidden])) { display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,230px); column-gap:12px; align-items:start; }
-#selection-content:has(:is(#steward-controls,#general-panel,#vassal-panel,#governor-panel):not([hidden])) > :not(#steward-controls,#general-panel,#vassal-panel,#governor-panel) { grid-column:1; }
-#selection-content :is(#steward-controls,#general-panel,#vassal-panel,#governor-panel) { grid-column:2; grid-row:1 / span 12; margin-top:0; }
+#selection-content:has(:is(#steward-controls,#general-panel,#vassal-panel,#governor-panel,#abbot-panel):not([hidden])) { display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,230px); column-gap:12px; align-items:start; }
+#selection-content:has(:is(#steward-controls,#general-panel,#vassal-panel,#governor-panel,#abbot-panel):not([hidden])) > :not(#steward-controls,#general-panel,#vassal-panel,#governor-panel,#abbot-panel) { grid-column:1; }
+#selection-content :is(#steward-controls,#general-panel,#vassal-panel,#governor-panel,#abbot-panel) { grid-column:2; grid-row:1 / span 12; margin-top:0; }
 #steward-controls button { --button-height:22px; font-size:11px; padding:3px 6px; }
 #selection-content:has(#steward-controls:not([hidden])) #governor-panel { grid-row:13 / span 12; }
 #governor-chooser { display:flex; align-items:center; gap:6px; }
@@ -258,6 +258,12 @@ html[data-lod="map"] #steward-domain, html[data-lod="markers"] #steward-domain {
 #governor-status { margin:0; }
 #governor-orders { display:grid; grid-template-columns:repeat(4,1fr); gap:3px; margin-top:3px; }
 #governor-orders button { --button-height:22px; font-size:11px; padding:3px 2px; min-width:0; }
+#abbot-panel { padding:6px 10px; color:var(--text); font-size:11px; line-height:1.3; background:linear-gradient(135deg,#3d4350,#222730); border:1px solid #6f7a8c; box-shadow:inset 0 0 0 2px #1117,0 2px 8px #0008; }
+#abbot-panel:not([hidden]) { display:grid; align-content:start; row-gap:3px; }
+#abbot-panel[data-held="true"] { border-color:#eac24d; }
+#abbot-status { margin:0; }
+#abbot-orders { display:grid; grid-template-columns:repeat(4,1fr); gap:3px; margin-top:3px; }
+#abbot-orders button { --button-height:22px; font-size:11px; padding:3px 2px; min-width:0; }
 
 #scene[data-order-mode=build] ~ #strategic-tokens button { pointer-events:none; }
 /* A selected Castle's defensive domain is part of the selection panel. */

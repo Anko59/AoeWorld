@@ -14,6 +14,7 @@
     ["aoeSteward", ["update"]],
     ["aoeVassal", ["update"]],
     ["aoeGovernor", ["update"]],
+    ["aoeAbbot", ["update"]],
     ["aoeBuildings", ["update", "selection", "resource", "preview"]],
   ])
     for (const fn of fns) {
@@ -28,6 +29,7 @@
     O["aoeSteward.update"]([], "", []);
     O["aoeVassal.update"]([], "", "", "");
     O["aoeGovernor.update"]("", [], false);
+    O["aoeAbbot.update"]("", false);
     for (const id of [
       "building-panel",
       "production",
@@ -36,6 +38,7 @@
       "steward-controls",
       "vassal-panel",
       "governor-panel",
+      "abbot-panel",
       "general-panel",
     ])
       $("#" + id).hidden = true;
@@ -179,6 +182,14 @@
       "Province 7 · Stewards 3/6 · Vassal 1/1 · own judgement",
       [],
       false,
+    );
+    await frames();
+  };
+  H.abbot = async () => {
+    setSel(1, "Abbot", "Abbot", { unit: true });
+    O["aoeAbbot.update"](
+      "Abbot · Monks 10/10 · carrying 3 · serving the town at 128, 96 · held by the King",
+      true,
     );
     await frames();
   };

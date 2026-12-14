@@ -25,7 +25,7 @@ pub fn browser_content_for(profile: Option<&crate::civilisation::CivilisationRul
             .trainable
             .iter()
             .filter(|&&kind| profile.is_none_or(|profile| profile.unit_available(kind)))
-            .fold(0_u64, |m, k| m | (1 << *k as u8));
+            .fold(0_u128, |m, k| m | (1 << *k as u8));
         let footprint = baseline.map_or([r.side, r.depth], |base| base.footprint.map(i32::from));
         data.extend([
             footprint[0],
@@ -37,6 +37,7 @@ pub fn browser_content_for(profile: Option<&crate::civilisation::CivilisationRul
             r.requires.map_or(0, |k| k as i32 + 1),
             trainable as i32,
             (trainable >> 32) as i32,
+            (trainable >> 64) as i32,
             i32::from(r.blocks),
             i32::from(baseline.map_or(r.max_hp, |base| base.hp)),
             i32::from(r.population_support),

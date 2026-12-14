@@ -205,6 +205,7 @@ impl GameWorld {
         self.forget_steward(id);
         self.unseat_governor(id);
         self.forget_general(id);
+        self.forget_abbot(id);
         if unit.kind.is_naval() {
             self.forget_navy_holder(id);
         }

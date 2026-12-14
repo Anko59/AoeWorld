@@ -1,6 +1,7 @@
 use super::*;
 use aoe_core::{Seed, TileCoord, WorldConfig};
 
+mod abbot;
 mod bridges;
 mod delete;
 mod fog;
