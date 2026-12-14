@@ -1,0 +1,18 @@
+/* Tooltips (#2013): a parchment slip with DE stat icons. Only when the pack
+   supplied the theme art; plain-text tooltips keep working either way. */
+#button-tooltip .tt-title { font: 600 18px var(--font-heading); }
+#button-tooltip :is(.tt-cost, .tt-stats) { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0; }
+#button-tooltip .tt-item { display: inline-flex; align-items: center; gap: 4px; }
+#button-tooltip .tt-icon { width: 20px; height: 20px; background: var(--tt-icon) center / contain no-repeat; }
+#button-tooltip .tt-stats { border-top: 1px solid #8c735066; padding-top: 6px; }
+html[data-theme-art=original] #button-tooltip {
+  background: var(--ui-slip) center / 100% 100% no-repeat;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 18px 22px;
+  max-width: 440px;
+  color: var(--ink);
+  font: 15px/1.45 var(--font-body);
+  filter: drop-shadow(0 6px 10px #000b);
+}

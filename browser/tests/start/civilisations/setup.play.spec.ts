@@ -250,6 +250,9 @@ async function stub(page: Page, withPack: boolean) {
     if (!withPack) return route.fulfill({ status: 404, body: "No pack" });
     const panels: Record<string, unknown> = {
       "plank-normal": art("theme.svg"),
+      slip: art("theme.svg"),
+      "stat-food": art("theme.svg"),
+      "stat-gold": art("theme.svg"),
     };
     for (const code of CODES) {
       for (const piece of PIECES) panels[`${code}-${piece}`] = art("theme.svg");
@@ -298,6 +301,30 @@ test("the chosen civilisation switches the whole interface family", async ({
         )
         .toContain("blob:");
   }
+});
+
+test("a tooltip with cost data is a slip with stat icons", async ({ page }) => {
+  await stub(page, true);
+  await setup(page);
+  await page.evaluate(() => {
+    const button = document.createElement("button");
+    button.id = "tooltip-probe";
+    button.title = "Train Knight · 60 food · 75 gold";
+    button.dataset["tooltipCost"] = "food:60,gold:75";
+    button.textContent = "Probe";
+    button.style.cssText = "position:fixed;left:40px;top:300px;z-index:99";
+    document.body.append(button);
+  });
+  await page.locator("#tooltip-probe").hover();
+  const tip = page.locator("#button-tooltip");
+  await expect(tip).toBeVisible();
+  await expect(tip).toHaveCSS("background-image", /blob:/);
+  await expect(tip.locator(".tt-icon")).toHaveCount(2);
+  await expect(tip.locator(".tt-icon").first()).toHaveCSS(
+    "background-image",
+    /blob:/,
+  );
+  await expect(tip.locator(".tt-title")).toHaveText("Train Knight");
 });
 
 test("without a pack nothing is set and nothing is logged", async ({

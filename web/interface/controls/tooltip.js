@@ -1,3 +1,4 @@
+import { renderTooltip } from './tooltip-rows.js';
 let tooltip, anchor, savedTitle, savedDescription;
 
 function hide() {
@@ -23,7 +24,8 @@ function show(button) {
     tooltip.setAttribute('popover', 'manual');
     tooltip.setAttribute('role', 'tooltip');
   }
-  tooltip.textContent = detail;
+  if (button.dataset.tooltipCost || button.dataset.tooltipStats) renderTooltip(tooltip, detail, button.dataset.tooltipCost, button.dataset.tooltipStats);
+  else tooltip.textContent = detail;
   if (!anchor) {
     const host = button.closest('dialog[open]') ?? document.body;
     if (tooltip.parentElement !== host) host.append(tooltip);
