@@ -115,6 +115,7 @@ impl GameWorld {
             "governor_work".to_owned(),
             self.economy.offices.governor_work(),
         );
+        counters.insert("abbot_work".to_owned(), self.abbot_work());
         counters.insert("castle_rolls".to_owned(), routes.castle_rolls);
         counters.insert("escort_turns".to_owned(), routes.escort_turns);
         counters.insert("survey_legs".to_owned(), routes.survey_legs);
