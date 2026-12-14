@@ -379,3 +379,53 @@ test("map zoom glows inward from a holding's edge; continent zoom paints solid r
   expect((realm?.[0] ?? 0) - (realm?.[1] ?? 0)).toBeGreaterThan(40);
   expect(Math.abs((ground?.[0] ?? 0) - (ground?.[1] ?? 0))).toBeLessThan(12);
 });
+
+test("a fight is one badge with both sides' men, only when realms meet with 15 or more men", async ({
+  page,
+}) => {
+  await page.route("**/landscape-test", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<link rel="stylesheet" href="/interface/game.css"><canvas id="scene" style="width:1280px;height:720px"></canvas><section id="bottom-panel"><div id="commands"></div><div id="selection" data-count="0"></div></section>',
+    }),
+  );
+  await page.goto("/landscape-test");
+  const read = await page.evaluate(async () => {
+    // @ts-expect-error Served browser module.
+    const { findFights } = await import("/navigation/landscape/units.js");
+    // @ts-expect-error Served browser module.
+    const { groupArmies } = await import("/navigation/landscape/groups.js");
+    const squad = (owner: number, x: number, men: number, mine = 0) =>
+      Array.from({ length: men }, () => [
+        16 | mine,
+        x,
+        2500,
+        owner,
+        0xf54141,
+      ]).flat();
+    const summary = (records: number[]) =>
+      findFights(groupArmies(records)).map(
+        (f: { sides: { count: number }[]; more: number; yours: boolean }) => [
+          f.sides.map((s) => s.count),
+          f.more,
+          f.yours,
+        ],
+      );
+    return {
+      two: summary([...squad(1, 2500, 30, 8), ...squad(2, 2510, 20)]),
+      three: summary([
+        ...squad(1, 2500, 12),
+        ...squad(2, 2510, 20),
+        ...squad(3, 2505, 8),
+      ]),
+      few: summary([...squad(1, 2500, 8), ...squad(2, 2510, 6)]),
+      same: summary([...squad(1, 2500, 30), ...squad(1, 2510, 30)]),
+      far: summary([...squad(1, 2500, 30), ...squad(2, 2900, 30)]),
+    };
+  });
+  expect(read.two).toEqual([[[30, 20], 0, true]]);
+  expect(read.three).toEqual([[[20, 12], 1, false]]);
+  expect(read.few).toEqual([]);
+  expect(read.same).toEqual([]);
+  expect(read.far).toEqual([]);
+});
