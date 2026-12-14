@@ -1,4 +1,5 @@
 import { actorColour } from '/minimap.js';
+import { ARMY_CELL } from '/navigation/landscape/groups.js';
 
 const GREY = '#8a8a8a';
 
@@ -171,3 +172,111 @@ export function drawUnits(context, groups, project, width, height, scale, space,
   return { picks, representedUnits, labels };
 }
 
+
+// A fight is armies of different realms close enough to be in contact: their
+// centroids lie within NEAR tiles. The actor stream carries no alliances or
+// orders, so contact is the signal; a badge needs MIN_MEN across all sides.
+const NEAR = ARMY_CELL;
+const MIN_MEN = 15;
+
+
+// Armies are binned in NEAR-tile cells, so each one meets only its 3 x 3 neighbours.
+export function findFights(groups) {
+  const bins = new Map();
+  const key = (cx, cy) => cx * 100003 + cy;
+  groups.forEach((group, index) => {
+    const k = key(Math.floor(group.world[0] / NEAR), Math.floor(group.world[1] / NEAR));
+    (bins.get(k) ?? bins.set(k, []).get(k)).push(index);
+  });
+  const parent = groups.map((_, index) => index);
+  const find = i => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  groups.forEach((group, index) => {
+    const cx = Math.floor(group.world[0] / NEAR), cy = Math.floor(group.world[1] / NEAR);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      for (const other of bins.get(key(cx + dx, cy + dy)) ?? []) {
+        const rival = groups[other];
+        if (other <= index || rival.owner === group.owner) continue;
+        if (Math.hypot(rival.world[0] - group.world[0], rival.world[1] - group.world[1]) > NEAR) continue;
+        const a = find(index), b = find(other);
+        if (a !== b) parent[Math.max(a, b)] = Math.min(a, b);
+      }
+    }
+  });
+  const crowds = new Map();
+  groups.forEach((group, index) => {
+    const root = find(index);
+    (crowds.get(root) ?? crowds.set(root, []).get(root)).push(group);
+  });
+  const fights = [];
+  for (const crowd of crowds.values()) {
+    const sides = new Map();
+    for (const group of crowd) {
+      const side = sides.get(group.owner) ?? { owner: group.owner, colour: group.colour, count: 0, friendly: false };
+      side.count += group.count; side.friendly ||= group.friendly;
+      sides.set(group.owner, side);
+    }
+    const total = crowd.reduce((sum, group) => sum + group.count, 0);
+    if (sides.size < 2 || total < MIN_MEN) continue;
+    const ranked = [...sides.values()].sort((a, b) => b.count - a.count || a.owner - b.owner);
+    fights.push({
+      x: crowd.reduce((sum, group) => sum + group.world[0] * group.count, 0) / total,
+      y: crowd.reduce((sum, group) => sum + group.world[1] * group.count, 0) / total,
+      sides: ranked.slice(0, 2), more: ranked.length - 2, total,
+      yours: ranked.some(side => side.friendly),
+    });
+  }
+  return fights.sort((a, b) => b.total - a.total || a.x - b.x || a.y - b.y);
+}
+
+function swords(context, x, y, s) {
+  context.save(); context.translate(x, y); context.lineCap = 'round';
+  for (const turn of [-.785, .785]) {
+    context.save(); context.rotate(turn);
+    context.strokeStyle = '#fff6e0'; context.lineWidth = s * .13;
+    context.beginPath(); context.moveTo(0, -s * .5); context.lineTo(0, s * .3); context.stroke();
+    context.strokeStyle = '#e2b54a'; context.lineWidth = s * .12;
+    context.beginPath(); context.moveTo(-s * .17, s * .22); context.lineTo(s * .17, s * .22); context.stroke();
+    context.restore();
+  }
+  context.restore();
+}
+
+// Red disc with crossed swords at the centre of each fight, a plate with both
+// sides' men under it, and two rings when you are in it. The disc takes its
+// space before army symbols, so a fight is never hidden under one.
+export function drawFights(context, fights, project, width, height, scale, space) {
+  const u = 1 / scale;
+  let drawn = 0;
+  for (const fight of fights) {
+    const [x, y] = project([fight.x, fight.y]);
+    if (!(x >= 0 && y >= 0 && x < width && y < height)) continue;
+    const radius = .75 * Math.max(12, Math.min(34, 2 * Math.sqrt(fight.total)));
+    const px = x * scale, py = y * scale, reach = fight.yours ? radius + 15 : radius + 3;
+    const rect = [px - reach, py - reach, px + reach, py + radius + 22];
+    const under = space.owner(...rect);
+    if (under !== undefined && under < 0 && under !== -2) continue;
+    space.take(...rect, -3);
+    const r = radius * u;
+    context.beginPath(); context.arc(x, y, r, 0, Math.PI * 2);
+    context.fillStyle = fight.yours ? '#c81e12' : '#7a1d14'; context.fill();
+    context.lineWidth = 2.2 * u; context.strokeStyle = '#fff1c8'; context.stroke();
+    swords(context, x, y, r * 1.2);
+    if (fight.yours) {
+      for (const ring of [1, 2]) {
+        context.strokeStyle = `rgba(255,60,30,${.8 - ring * .25})`; context.lineWidth = 2 * u;
+        context.beginPath(); context.arc(x, y, r + ring * 7 * u, 0, Math.PI * 2); context.stroke();
+      }
+    }
+    const [a, b] = fight.sides;
+    const text = `${countText(a.count)} vs ${countText(b.count)}${fight.more > 0 ? ` +${fight.more}` : ''}`;
+    context.font = `bold ${11 * u}px Georgia,serif`;
+    context.textAlign = 'center'; context.textBaseline = 'middle';
+    const w = context.measureText(text).width + 10 * u, h = 15 * u, top = y + r + 3 * u;
+    context.fillStyle = 'rgba(20,10,6,.9)'; context.fillRect(x - w / 2, top, w, h);
+    context.fillStyle = actorColour(a.colour); context.fillRect(x - w / 2, top, 3 * u, h);
+    context.fillStyle = actorColour(b.colour); context.fillRect(x + w / 2 - 3 * u, top, 3 * u, h);
+    context.fillStyle = '#fff'; context.fillText(text, x, top + h / 2 + .5 * u);
+    drawn++;
+  }
+  return drawn;
+}

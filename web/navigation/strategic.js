@@ -7,7 +7,7 @@ import { paintTerrain } from '/navigation/landscape/terrain.js';
 import { initSettlements } from '/navigation/landscape/settlements.js';
 import { CONTINENT_ZOOM, initHoldings } from '/navigation/landscape/holdings.js';
 import { initMapKey } from '/navigation/landscape/key.js';
-import { drawUnits } from '/navigation/landscape/units.js';
+import { drawUnits, findFights, drawFights } from '/navigation/landscape/units.js';
 import { initUnitGroups } from '/navigation/landscape/groups.js';
 import { artReady, kindSprite } from '/interface/ui-art.js';
 import { onNativeCatalog, unitKind } from '/interface/menu/catalog.js';
@@ -58,6 +58,11 @@ export function initStrategic(fog, actors) {
   const cockpit = initCockpit(() => { layout.invalidate(); modelRevision++; previous = ''; if (lastState) frame(lastState); }), reveal = initReveal();
   const settlements = initSettlements(), holdingsLayer = initHoldings();
   const mapKey = initMapKey(), space = createSpace(), unitGroups = initUnitGroups();
+  let fightSource = null, fightList = [];
+  const fightsOf = groups => {
+    if (groups !== fightSource) { fightSource = groups; fightList = findFights(groups); }
+    return fightList;
+  };
   const resourceMarkers = initResourceMarkers();
   const portrait = kind => kindSprite(unitKind(kind));
   onNativeCatalog(() => { modelRevision++; if (lastState && !canvas.hidden) frame(lastState); });
@@ -215,6 +220,8 @@ export function initStrategic(fog, actors) {
     tokens.draw(context, project, layers.enabled, scale, width, height, space, portrait);
     const groups = layers.enabled.armies ? unitGroups.groups() : [];
     let labels = 0;
+    // Fights take their space before the army symbols so none hides one.
+    canvas.dataset.fights = String(level ? drawFights(context, fightsOf(groups), project, width, height, scale, space) : 0);
     ({ picks, representedUnits, labels } = drawUnits(context, groups, project, width, height, scale,
       space, portrait, realms));
     canvas.dataset.armyLabels = String(labels);
