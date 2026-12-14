@@ -61,6 +61,22 @@ impl IdleSpacing {
         }
     }
 
+    /// A walker entered `tile`, which the index does not hold: wake the bodies
+    /// in it and its eight neighbours, so a working villager beside the walker's
+    /// way gives it room on its next visit.
+    pub(crate) fn wake_beside(&mut self, tile: TileCoord) {
+        for at in std::iter::once(tile).chain(adjacent(tile)) {
+            let Some(cell) = self.cells.get(&key(at)) else {
+                continue;
+            };
+            if cell.units.len() <= NEAR_WINDOW {
+                for &id in &cell.units {
+                    self.dirty[id.0 as usize % 4].insert(id);
+                }
+            }
+        }
+    }
+
     /// Idle units in the tile and its eight neighbours. A cell of at most
     /// `NEAR_WINDOW` bodies (a settled army never exceeds it) is returned
     /// whole. A stack beyond it returns a window that rotates with `salt`,

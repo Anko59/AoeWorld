@@ -20,10 +20,10 @@ assignment and is marked *(assigned)*.
 | 3 | Attack searches | 16 per tick | `combat/approach.rs:20`, checked `approach.rs:72-77`, `combat/tick.rs:60` | world, per tick | 6 *(assigned: the melee perimeter-spot search, §4.8)* |
 | 4 | Gather repicks | 4 per tick | `game_movement.rs:42`, spent `economy/gathering/replacement.rs:21-39` | world, per tick | 4 *(assigned)* |
 | 5 | Navigation preparations | 8 per tick | `lib.rs:25`, refilled `route_scheduler/issue.rs:39`, spent `economy/navigation/preparation.rs` | world, per tick | 4 |
-| 6 | Refinements | 4 per tick (2 reserved for formation members) | `route_scheduler/issue.rs:34`, spent `movement_step/refinement.rs:215-232`, `refinement/work.rs:8-11` | world, per tick | 4 (refinement deleted) |
-| 7 | Detaches | 4 per tick (a literal) | `formation/detach.rs:188` (`.take(4)`) | world, per tick | 4 (`detach.rs` deleted) |
-| 8 | Yields | 8 asks per tick, 2 bodies per ask | `movement_step/yielding.rs:13,14,192` | world, per tick | 2 (yields deleted); §5 lists the yield cap with phase 4 |
-| 9 | Idle visits | 32 per tick, from 4 phase queues | `spacing/idle.rs:6,21-29` | world, per tick | 2 (idle push deleted, resting relaxation restored) |
+| 6 | Refinements | Count removed. A blocked mover asks again on its own eight-tick cadence | `movement_step/refinement.rs`, `refinement/work.rs` | per unit | Done |
+| 7 | Detaches | Count removed. Every due member detaches | `formation/detach.rs` | per member | Done |
+| 8 | Yields | Per-tick count removed; 2 bodies per ask and the 120-tick wait stay | `movement_step/yielding.rs` | per unit | Done |
+| 9 | Idle visits | Sweep removed. Only woken units are visited; walkers wake the bodies beside their way | `spacing/idle.rs`, `wildlife.rs` | per unit | Done |
 | 10 | Idle acquisitions | 128 per tick | `combat/acquisition.rs:7,132` | world, per tick | 6 |
 | 10 | Target inspections | 16,384 per tick, shared with towers (half for acquisition, 3/4 stop, 2,048 reserved for towers) | `combat/targeting.rs:9,11,91,151`, `acquisition.rs:32,135,197`, `towers.rs:116` | world, per tick | 6 |
 | 11 | Formation looks | 16 engagements and 128 members per look; looks every 4 ticks; 256 candidates, 2,048 inspections, 128 per bucket, 1,024 building tiles | `formation/combat.rs:5-19`, used `:65-68,166-220` | world, per tick | 6 |
@@ -54,7 +54,7 @@ Rows 1, 10 and 14 span several constants. The original inventory matched the pla
 | Army survey | 1,024 visits | `economy/general/survey.rs:33,39` | world, per decision | 6 |
 | Tower candidates | first 64 buildings | `combat/towers.rs:112` | world, per tick | 6 |
 | Gather approach | 8 failures, 8 candidates | `economy/gathering.rs:11`, `gathering/approach.rs`, `gathering/replacement.rs` | per unit | 4 *(assigned)* |
-| Detach retries | 8, every few ticks | `formation/detach.rs:14` | per unit | 4 |
+| Detach retries | Count removed; one route per stranded member every 256 ticks | `formation/detach.rs` | per unit | Done |
 | Build groups and queues | 16,384 builder IDs per message and 2,048 queued foundations per villager | `protocol/src/gameplay/economy.rs`, `economy/construction/continuation.rs` | decode and queue storage | Kept |
 | Wall length per order | Segment cap removed. Endpoints must be in the world, and stock and building storage must cover the line | `economy/wall.rs` | per order | Done |
 | Buildings, jobs, animals per player | 8,192; 65,536; 32 | `economy/limits/mod.rs:5,8`, `wildlife.rs:19` | capacity | 7b (generational ids, event-driven economy) |
