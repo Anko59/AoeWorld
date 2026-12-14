@@ -202,13 +202,56 @@ fn a_walk_to_another_steward_is_kept_only_out_of_every_view() {
 #[test]
 fn watched_walks_time_the_pace_of_unwatched_trips() {
     let (mut w, _) = camp_world(16, true);
-    assert_eq!(w.economy.walk_pace.permille(), 1_100);
+    assert_eq!(w.walk_permille(PlayerId(0)), 1_100);
     advance(&mut w, 3_000);
-    let pace = w.economy.walk_pace.permille();
+    let pace = w.walk_permille(PlayerId(0));
     assert!(
         pace != 1_100 && (900..=4_000).contains(&pace),
         "pace {pace} thousandths"
     );
+}
+
+/// A seat with walkers of its own is timed by them; a seat with none (nobody
+/// watches it) takes the pace every walker of the game took, never an
+/// optimistic constant (owner rule 12-14: no numbers from wrong behaviour).
+#[test]
+fn a_seat_without_walkers_takes_the_pace_of_the_games_walkers() {
+    let (mut w, _) = camp_world(16, true);
+    advance(&mut w, 3_000);
+    assert_ne!(w.walk_permille(PlayerId(0)), 1_100);
+    assert_eq!(
+        w.walk_permille(PlayerId(2)),
+        w.economy.walk_pace_game.permille()
+    );
+}
+
+/// The honest reference for the unwatched economy: the same camp with every
+/// villager really walking (a person watches it) against the timed trips of
+/// unwatched villagers and against unwatched villagers made to walk
+/// (`set_unwatched_trips(false)`). Prints the wood banked; run with
+/// `--run-ignored all` and `--no-capture`.
+#[test]
+#[ignore = "prints the paired office-on against office-off comparison"]
+fn office_on_against_office_off_wood_banked() {
+    for distance in [4, 8, 16, 32] {
+        let bank = |watched: bool, trips: bool| {
+            let (mut w, _) = camp_world(distance, watched);
+            w.set_unwatched_trips(trips);
+            advance(&mut w, 6_000);
+            (
+                w.player_economy(PlayerId(0)).unwrap().stockpile.wood,
+                w.walk_permille(PlayerId(0)),
+            )
+        };
+        let (walking, pace) = bank(true, true);
+        let (timed, timed_pace) = bank(false, true);
+        let (unwatched_walking, _) = bank(false, false);
+        eprintln!(
+            "distance {distance}: watched {walking} (pace {pace}), timed {timed} \
+             (pace {timed_pace}, {:+.1}%), unwatched walking {unwatched_walking}",
+            100.0 * (f64::from(timed) - f64::from(walking)) / f64::from(walking.max(1))
+        );
+    }
 }
 
 /// A work site's trip drop-off is proved once and kept (issue 1524 W2,
