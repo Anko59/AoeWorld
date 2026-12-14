@@ -5,7 +5,7 @@ import { initReveal } from '/navigation/reveal.js';
 import { initCockpit } from '/navigation/cockpit.js';
 import { paintTerrain } from '/navigation/landscape/terrain.js';
 import { initSettlements } from '/navigation/landscape/settlements.js';
-import { initHoldings } from '/navigation/landscape/holdings.js';
+import { CONTINENT_ZOOM, initHoldings } from '/navigation/landscape/holdings.js';
 import { initMapKey } from '/navigation/landscape/key.js';
 import { drawUnits } from '/navigation/landscape/units.js';
 import { initUnitGroups } from '/navigation/landscape/groups.js';
@@ -35,7 +35,7 @@ export function initStrategic(fog, actors) {
   label.hidden = true;
   initialScene.after(canvas, label);
   const context = canvas.getContext('2d', { alpha: false });
-  let terrain = null, terrainRevision = 0, previous = '', redraws = 0, picks = [], pickRadius = 0;
+  let terrain = null, greyTerrain = null, terrainRaster = null, terrainRevision = 0, previous = '', redraws = 0, picks = [], pickRadius = 0;
   let previewKey = '';
   let representedUnits = 0;
   let resources = [], resourceRevision = 0;
@@ -83,7 +83,7 @@ export function initStrategic(fog, actors) {
     window.aoeNavigation?.views?.show(value);
   }
   function ground(state) {
-    const [worldWidth, worldHeight, cx, cy, width, height, zoom] = state;
+    const [worldWidth, worldHeight, cx, cy, width, height, zoom, level] = state;
     if (canvas.width !== width || canvas.height !== height) {
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
@@ -97,7 +97,11 @@ export function initStrategic(fog, actors) {
       width / 2 - (cx - cy) * 64 * zoom, height / 2 - (cx + cy) * 32 * zoom);
     plane();
     context.imageSmoothingEnabled = true;
-    if (terrain) context.drawImage(terrain, 0, 0, worldWidth, worldHeight);
+    // Continent zoom: the ground goes grey so realms can take their colour from it.
+    const solid = level === 2 && zoom < CONTINENT_ZOOM && layers.enabled.ownership && !!terrainRaster;
+    if (solid) greyTerrain ??= paintTerrain(terrainRaster, true);
+    if (solid && greyTerrain) context.drawImage(greyTerrain, 0, 0, worldWidth, worldHeight);
+    else if (terrain) context.drawImage(terrain, 0, 0, worldWidth, worldHeight);
     else {
       context.fillStyle = '#383e3c';
       context.fillRect(0, 0, worldWidth, worldHeight);
@@ -181,7 +185,7 @@ export function initStrategic(fog, actors) {
     if (regroup) unitGroups.update(actors.records(), revision, camera, now);
     context.setTransform(1, 0, 0, 1, 0, 0);
     mapKey.update(zoom, scale);
-    canvas.dataset.holdingRuns = String(holdingsLayer.draw(context, plane, zoom, layers.enabled.ownership));
+    canvas.dataset.holdingRuns = String(holdingsLayer.draw(context, plane, zoom, layers.enabled.ownership, level, scale));
     context.setTransform(1, 0, 0, 1, 0, 0);
     if (layers.enabled.roads) tokens.drawRoads(context, project, plane);
     // One screen-space grid arbitrates every symbol: HUD, places, army symbols.
@@ -217,6 +221,9 @@ export function initStrategic(fog, actors) {
     if (level === 2) {
       const rest = settlements.bases(context, project, width, height, scale, space, realms, 'rest');
       holdings.icons += rest.icons; holdings.sprites += rest.sprites;
+      // At continent zoom each solid realm area carries its name.
+      canvas.dataset.realmNames = String(layers.enabled.ownership && zoom < CONTINENT_ZOOM
+        ? holdingsLayer.labels(context, project, scale, zoom, space, colour => settlements.realmOf(colour, realms)) : 0);
     }
     settlements.chips(context, scale);
     const fishingGrounds = layers.enabled.resources
@@ -335,6 +342,7 @@ export function initStrategic(fog, actors) {
       window.aoeTelemetry?.mark(10);
       try {
         terrain = raster ? paintTerrain(raster) : null;
+        terrainRaster = terrain ? raster : null; greyTerrain = null;
         resourceMarkers.terrain(terrain ? raster : null);
       } finally {
         window.aoeTelemetry?.mark(17);

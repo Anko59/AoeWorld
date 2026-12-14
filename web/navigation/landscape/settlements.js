@@ -85,7 +85,7 @@ export function initSettlements() {
   layer.id = 'strategic-settlements'; layer.hidden = true;
   document.body.append(layer);
   const nodes = new Map(), symbolFor = settlementSymbols();
-  let placed = [], hits = [], snapshot = new Float64Array(), groups = [], bases = null;
+  let placed = [], hits = [], snapshot = new Float64Array(), groups = [], bases = null, byColour = null;
   let live = new Set();
   // Accessible label of every drawn place.
   function touch(id, kind, native, owned) {
@@ -110,7 +110,7 @@ export function initSettlements() {
       // The input can alias WASM memory. Own the latest sites immediately,
       // but build paths and symbol rows only when the map draws them.
       snapshot = new Float64Array(values);
-      groups = null; bases = null;
+      groups = null; bases = null; byColour = null;
       return true;
     },
     show(value) { layer.hidden = !value; },
@@ -137,7 +137,8 @@ export function initSettlements() {
             if (64 * zoom >= 1) context.stroke(group.furrows);
             fields += group.fields;
           }
-          if (ownership) for (const [colour, path] of group.plots) {
+          // Map zoom: holdings show ownership; a plot is under a pixel there, so it is counted, not drawn.
+          if (ownership && level !== 2) for (const [colour, path] of group.plots) {
             context.fillStyle = context.strokeStyle = actorColour(colour);
             context.globalAlpha = .22; context.fill(path); context.globalAlpha = 1; context.stroke(path);
           }
@@ -183,6 +184,12 @@ export function initSettlements() {
       }
       prune();
       return { fields, borders, icons: placed.length, sprites };
+    },
+    // The realm that holds a colour, for the names on solid areas.
+    realmOf(colour, realms) {
+      bases ??= groupBases(snapshot);
+      byColour ??= new Map(bases.map(base => [base.colour, base.owner]));
+      return realms.get(byColour.get(colour));
     },
     // Map zoom: capitals first, then (after the armies took their room) cities,
     // towns and village dots. Each base is placed through the shared screen grid.
