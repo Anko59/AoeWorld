@@ -110,7 +110,9 @@ for (const [width, height] of [
         await expect(page.locator("#governor-panel")).toBeVisible();
         await page.evaluate(() =>
           (
-            window as unknown as { __h: { castleGovernor: () => Promise<void> } }
+            window as unknown as {
+              __h: { castleGovernor: () => Promise<void> };
+            }
           ).__h.castleGovernor(),
         );
         await page.locator("#vassal-governor-switch").click();

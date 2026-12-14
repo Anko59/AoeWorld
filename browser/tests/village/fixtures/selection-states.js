@@ -159,7 +159,10 @@
     await frames();
   };
   H.governor = async () => {
-    setSel(1, "TownCenter", "Town Center", { task: "Governing", load: "Resource drop-off" });
+    setSel(1, "TownCenter", "Town Center", {
+      task: "Governing",
+      load: "Resource drop-off",
+    });
     $("#building-panel").hidden = false;
     $("#building-hp").textContent = "2400 / 2400 HP";
     $("#building-status").textContent = "Complete";
@@ -172,7 +175,11 @@
   };
   H.castleGovernor = async () => {
     await H.castle();
-    O["aoeGovernor.update"]("Province 7 · Stewards 3/6 · Vassal 1/1 · own judgement", [], false);
+    O["aoeGovernor.update"](
+      "Province 7 · Stewards 3/6 · Vassal 1/1 · own judgement",
+      [],
+      false,
+    );
     await frames();
   };
   H.trainingGroup = async (count) => {
