@@ -4,50 +4,16 @@ use crate::{
     types::Event,
     world::World,
 };
-use aoe_sdk::{ConnectOptions, EntityId, Order, SdkError, TileCoord, ViewPolicy};
-use pyo3::{exceptions::PyException, prelude::*};
+use aoe_sdk::{ConnectOptions, EntityId, Order, TileCoord, ViewPolicy};
+use pyo3::prelude::*;
 use std::{
-    sync::{Arc, OnceLock},
+    sync::Arc,
     time::Duration,
 };
-use tokio::runtime::Runtime;
+mod errors;
+pub(crate) use errors::{error, runtime};
+pub use errors::{AoeError, ConnectionClosed, Refused};
 
-pyo3::create_exception!(_native, AoeError, PyException, "Any SDK failure.");
-pyo3::create_exception!(
-    _native,
-    ConnectionClosed,
-    AoeError,
-    "The connection to the server ended."
-);
-pyo3::create_exception!(
-    _native,
-    Refused,
-    AoeError,
-    "The server refused the slot token or the request."
-);
-
-/// The one network runtime of the process, started on first use.
-pub(crate) fn runtime() -> PyResult<&'static Runtime> {
-    static RUNTIME: OnceLock<Result<Runtime, String>> = OnceLock::new();
-    RUNTIME
-        .get_or_init(|| {
-            tokio::runtime::Builder::new_multi_thread()
-                .worker_threads(2)
-                .enable_all()
-                .thread_name("aoeworld-net")
-                .build()
-                .map_err(|error| error.to_string())
-        })
-        .as_ref()
-        .map_err(|error| AoeError::new_err(format!("cannot start the network runtime: {error}")))
-}
-pub(crate) fn error(error: SdkError) -> PyErr {
-    match error {
-        SdkError::Closed(reason) => ConnectionClosed::new_err(reason),
-        SdkError::Refused { .. } | SdkError::InvalidToken => Refused::new_err(error.to_string()),
-        other => AoeError::new_err(other.to_string()),
-    }
-}
 
 /// What one `wait_decision` call returns.
 #[pyclass(frozen, get_all, module = "aoeworld")]
@@ -467,5 +433,37 @@ impl Client {
 
 mod fleet;
 pub use fleet::Fleet;
-mod connect;
-pub use connect::connect;
+
+/// Joins the slot `slot_token` belongs to. `decision_hz` is how many decision
+/// points per game second the bot gets (the game runs 20 ticks a second);
+/// `view_padding` and `view_size` bound the map window the server describes.
+#[pyfunction]
+#[pyo3(signature = (url, slot_token, decision_hz=2.0, view_padding=28, view_size=128, fetch_terrain=true, orders_per_second=90))]
+pub fn connect(
+    py: Python<'_>,
+    url: String,
+    slot_token: String,
+    decision_hz: f32,
+    view_padding: i32,
+    view_size: i32,
+    fetch_terrain: bool,
+    orders_per_second: usize,
+) -> PyResult<Client> {
+    let options = ConnectOptions {
+        decision_hz,
+        view: ViewPolicy::Follow {
+            padding: view_padding,
+            max_side: view_size,
+        },
+        fetch_terrain,
+        orders_per_second: orders_per_second.max(1),
+        ..ConnectOptions::default()
+    };
+    let rt = runtime()?;
+    let client = py
+        .allow_threads(move || rt.block_on(aoe_sdk::Client::connect(&url, &slot_token, options)))
+        .map_err(error)?;
+    Ok(Client {
+        inner: Arc::new(client),
+    })
+}
