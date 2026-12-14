@@ -1,6 +1,7 @@
 use super::*;
-use crate::playground::game::village::{owner, picking};
+use crate::playground::game::village::{orders, owner, picking};
 use aoe_core::{ScreenPoint, TileCoord, TileRect};
+use aoe_protocol::GameplayClientMessage as Message;
 use aoe_protocol::{Age, BuildingKind, ConstructionState, GameplayBuildingState};
 use aoe_rendering::{AtlasAddress, BuildingArt, BuildingPart, GameFrame};
 
@@ -484,5 +485,7 @@ async fn road_ground_paints_only_complete_tiles_and_remains_selectable() {
 
 #[path = "../../../village/tests/minimap_orders.rs"]
 mod minimap_orders;
+#[path = "picking/remembered.rs"]
+mod remembered;
 #[path = "resource_picking.rs"]
 mod resource_picking;
