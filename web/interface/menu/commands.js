@@ -110,7 +110,7 @@ function buildingCommands(card, state, shelter, rules) {
     const { cost } = rules.units[index];
     return [entity(state.primary === index ? 'train-villager' : 'train-' + id(kind),
       'Train ' + names[kind], kind, [1, index], trainingCells[kind],
-      { cost: price(cost), batch: !singles.includes(kind), ...withCode(code) })];
+      { cost: price(cost), costData: cost, batch: !singles.includes(kind), ...withCode(code) })];
   });
   const research = state.researchAvailability.flatMap((code, index) => {
     const rule = rules.techs[index], kind = techKinds[index];
