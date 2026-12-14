@@ -117,6 +117,20 @@ impl FogMemory {
         self.visibility_memo(tile, &mut None)
     }
 
+    /// Whether `visibility(tile)` is `Visible`. Only the live window says so:
+    /// a tile outside it is remembered at best, and its chunk is not read.
+    pub(crate) fn visible_now(&self, tile: TileCoord) -> bool {
+        if self.disabled {
+            return true;
+        }
+        self.region
+            .filter(|region| region.contains(tile))
+            .is_some_and(|region| {
+                let index = (tile.y - region.min.y) * region.width() + (tile.x - region.min.x);
+                self.live.get(index as usize) == Some(&2)
+            })
+    }
+
     /// `visibility` for tiles read in row order (as node ids run): `memo`
     /// keeps the last chunk's remembered bits, so a run of tiles in one chunk
     /// looks the chunk up once.

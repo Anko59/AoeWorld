@@ -221,6 +221,7 @@ fn wanted_chunks_larger_than_the_encoded_budget_still_make_forward_progress() {
         native.encoded[i] = Some(Encoded {
             bytes: vec![0; bytes],
             touched: i as u64 + 1,
+            expires: None,
         });
     }
     native.clock = 4;
@@ -434,4 +435,35 @@ fn shared_native_cell_does_not_keep_offscreen_animation_chunks() {
     assert!(native.encoded[0].is_some());
     assert!(native.encoded[1].is_none());
     assert!(native.encoded[2].is_none());
+}
+
+#[wasm_bindgen_test]
+fn a_pan_back_can_reuse_downloads_before_they_expire() {
+    let chunks = (0..3)
+        .map(|id| FrameChunk::from_bytes(format!("frames-{id}.bin"), &[id]).unwrap())
+        .collect();
+    let mut native = NativeFrames::new(chunks, (0..3).map(|id| cell(id, 1)).collect(), 8).unwrap();
+    assert_eq!(native.requests(&[1, 2, 3]).unwrap(), vec![0, 1, 2]);
+    for id in 0..3 {
+        native.accept(id, vec![id as u8]).unwrap();
+    }
+    native.retain_at([1, 2].into_iter(), 100.0).unwrap();
+    assert!(
+        native.encoded[2].is_none(),
+        "late response for an abandoned view"
+    );
+    native.retain_at([2].into_iter(), 200.0).unwrap();
+    native.retain_at([1].into_iter(), 3200.0).unwrap();
+    assert!(native.requests(&[1]).unwrap().is_empty());
+    // A survey can precede a change of direction by several seconds.
+    for now in [7400.0, 15_000.0, 23_199.0] {
+        native.retain_at([1].into_iter(), now).unwrap();
+        assert_eq!(native.cached_bytes(), 2);
+        assert!(native.requests(&[1, 2]).unwrap().is_empty());
+    }
+    native.retain_at([1].into_iter(), 23_200.0).unwrap();
+    assert_eq!(native.cached_bytes(), 1);
+    assert_eq!(native.requests(&[1, 2]).unwrap(), vec![1]);
+    native.suspend();
+    assert_eq!(native.cached_bytes(), 0);
 }

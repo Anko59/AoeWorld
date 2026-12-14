@@ -282,7 +282,8 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 .collect();
             client.art.building_clocks = clocks;
             let interpolation = perf::Scope::stage(1);
-            let units = map::scene::units(&client, &scene);
+            let lead = map::render_cache::lead_center(&mut client);
+            let (units, ahead) = map::scene::gather(&client, &scene, lead);
             drop(interpolation);
             let culling = perf::Scope::stage(2);
             let camera = SceneCamera {
@@ -313,14 +314,15 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 time as usize,
             );
             let coverage = map::render_cache::NativeCoverage::new(&client.art, &substitutes);
-            coverage.prioritize(&mut required);
+            let cold = coverage.prioritize(&mut required);
             // Optional animation cells can stream after the first populated frame.
-            let blocking = required.len();
-            let (transient, prefetch) = if client.rendered_frame.prefetch_ready() {
+            let (transient, mut prefetch) = if client.rendered_frame.prefetch_ready() {
                 aoe_rendering::scene_native_prefetch(&client.art, &units, camera, time as usize)
             } else {
                 (Vec::new(), Vec::new())
             };
+            map::render_cache::lead(&client, &ahead, camera, &mut required, cold, &mut prefetch);
+            let blocking = required.len();
             required.extend(transient);
             drop(culling);
             #[cfg(feature = "frame-bench")]

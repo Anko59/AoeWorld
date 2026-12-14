@@ -439,3 +439,57 @@ fn offscreen_actor_facing_changes_still_invalidate() {
 
 #[path = "tests/picking.rs"]
 mod picking_tests;
+
+#[wasm_bindgen_test]
+fn lead_only_tracks_motion_in_wide_detail() {
+    let mut view = aoe_core::Camera::new([400.0, 400.0], [1920.0, 1080.0]);
+    let east = [420.0, 380.0];
+    assert!(!leading(view, east));
+    view.zoom = 0.16;
+    assert!(!leading(view, view.center));
+    assert!(leading(view, east));
+    assert!(leading(view, [380.0, 420.0]));
+}
+
+#[wasm_bindgen_test]
+fn lead_never_preempts_visible_cold_or_delays_paint() {
+    let mut art = art();
+    art.resident = vec![
+        Some(aoe_rendering::AtlasAddress::WHITE),
+        None,
+        None,
+        None,
+        None,
+    ];
+    let coverage = NativeCoverage::new(&art, &[(2, 1, true), (3, 0, true)]);
+    let mut required = vec![2, 3];
+    let cold = coverage.prioritize(&mut required);
+    let mut future = vec![5];
+    let ahead = [(4, 0, true), (2, 1, true), (4, 0, true), (5, 0, false)];
+    prioritize_lead(&mut required, cold, &mut future, &ahead);
+    assert_eq!(required, [3]);
+    assert_eq!(future, [4, 2, 5]);
+    assert_eq!(coverage.keep, [1]);
+    assert!(!coverage.ready(&art, &required));
+    art.resident[2] = Some(aoe_rendering::AtlasAddress::WHITE);
+    assert!(coverage.ready(&art, &required));
+    art.resident[0] = None;
+    assert!(!coverage.ready(&art, &required));
+}
+
+#[wasm_bindgen_test]
+fn settled_edge_keeps_demand_to_accept_downloads_then_stops() {
+    let mut budget = Survey::default();
+    let mut v = aoe_core::Camera::new([400.0, 400.0], [1920.0, 1080.0]);
+    v.zoom = 0.16;
+    assert!(!budget.sample(v, 100));
+    assert!(!budget.sample(v, 220));
+    assert!(budget.sample(v, 525));
+    assert!(budget.sample(v, 541));
+    assert!(budget.sample(v, 633));
+    assert!(budget.sample(v, 1400));
+    assert!(!budget.sample(v, 2600));
+    v.center[0] += 1.0;
+    assert!(!budget.sample(v, 3200));
+    assert!(budget.sample(v, 3600));
+}

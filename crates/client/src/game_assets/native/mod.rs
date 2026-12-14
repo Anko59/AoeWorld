@@ -49,6 +49,8 @@ impl std::hash::Hash for Cell {
 struct Encoded {
     bytes: Vec<u8>,
     touched: u64,
+    // None while demanded. Late responses have not earned any grace time.
+    expires: Option<f64>,
 }
 pub(crate) struct NativeFrames {
     chunks: Vec<FrameChunk>,
@@ -274,7 +276,9 @@ impl NativeFrames {
                     .iter()
                     .enumerate()
                     .filter_map(|(id, entry)| {
-                        entry.as_ref().map(|e| (id, e.touched, e.bytes.len()))
+                        entry
+                            .as_ref()
+                            .map(|e| (id, (e.expires.is_none(), e.touched), e.bytes.len()))
                     })
                     .min_by_key(|&(id, touched, _)| (touched, id));
                 let Some((victim, _, removed)) = victim else {
@@ -308,6 +312,7 @@ impl NativeFrames {
         self.encoded[id as usize] = Some(Encoded {
             bytes,
             touched: self.clock,
+            expires: Some(0.0),
         });
         Ok(())
     }

@@ -223,6 +223,54 @@ fn a_huge_list_of_refused_nodes_is_forgotten_so_the_memory_stays_bounded() {
 }
 
 #[test]
+fn resources_near_a_place_are_those_of_the_whole_list_within_reach_of_it() {
+    let mut world = world_with(Vec::new(), economy());
+    world.nodes = (0..400)
+        .map(|i| {
+            let kind = [ResourceKind::Food, ResourceKind::Wood][i as usize % 2];
+            node(i, kind, ((i as i32 * 37) % 120, (i as i32 * 53) % 90))
+        })
+        .collect();
+    let mut board = Blackboard::default();
+    board.bad_resources.extend([4, 40, 44]);
+    for (center, reach) in [
+        ((60, 45), 20),
+        ((0, 0), 30),
+        ((119, 89), 0),
+        ((60, 45), 200),
+    ] {
+        for asked_first in [false, true] {
+            let (lists, _) = with_context(&world, &[], &mut board, &Config::default(), |ctx| {
+                // The answer is the same whether or not the whole list was read.
+                let near = if asked_first {
+                    ctx.resources_near(ResourceKind::Food, center, reach)
+                } else {
+                    Vec::new()
+                };
+                let all = ctx.resources(ResourceKind::Food).to_vec();
+                (
+                    near,
+                    ctx.resources_near(ResourceKind::Food, center, reach),
+                    all,
+                )
+            });
+            let (first, near, all) = lists;
+            let expected: Vec<u64> = all
+                .iter()
+                .filter(|n| (n.x - center.0).abs() <= reach && (n.y - center.1).abs() <= reach)
+                .map(|n| n.id)
+                .collect();
+            let ids = |nodes: &[crate::view::Node]| nodes.iter().map(|n| n.id).collect::<Vec<_>>();
+            assert_eq!(ids(&near), expected, "{center:?} within {reach}");
+            if asked_first {
+                assert_eq!(ids(&first), expected);
+            }
+            assert!(!expected.contains(&4) && !expected.contains(&44));
+        }
+    }
+}
+
+#[test]
 fn dropoff_distance_is_to_the_nearest_finished_building_that_takes_the_resource() {
     let (units, mut buildings) = base(1);
     let mut unfinished_mill = building(600, BuildingKind::Mill, (54, 50));

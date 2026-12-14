@@ -340,6 +340,14 @@ pub trait View {
     fn relics(&self) -> Option<&aoe_sdk::RelicView>;
     fn diplomacy(&self) -> Option<&aoe_sdk::DiplomacyView>;
     fn resources(&self, kind: ResourceKind) -> Vec<Node>;
+    /// The nodes of `resources(kind)` on the tiles from `min` to `max`, both
+    /// included, in the same order.
+    fn resources_in(&self, kind: ResourceKind, min: Tile, max: Tile) -> Vec<Node> {
+        self.resources(kind)
+            .into_iter()
+            .filter(|n| (min.0..=max.0).contains(&n.x) && (min.1..=max.1).contains(&n.y))
+            .collect()
+    }
     fn visibility(&self, tile: Tile) -> Visibility;
     fn passable(&self, tile: Tile) -> Option<bool>;
     fn land_known(&self, tile: Tile) -> bool;

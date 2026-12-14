@@ -82,6 +82,13 @@ impl View for World {
             .map(Node::from)
             .collect()
     }
+    fn resources_in(&self, kind: ResourceKind, min: Tile, max: Tile) -> Vec<Node> {
+        let area = aoe_sdk::TileRect::new(coord(min), TileCoord::new(max.0 + 1, max.1 + 1));
+        World::resources_in(self, Some(kind), area)
+            .into_iter()
+            .map(Node::from)
+            .collect()
+    }
     fn visibility(&self, at: Tile) -> Visibility {
         World::visibility(self, coord(at))
     }
