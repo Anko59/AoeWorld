@@ -327,6 +327,20 @@ test("a tooltip with cost data is a slip with stat icons", async ({ page }) => {
   await expect(tip.locator(".tt-title")).toHaveText("Train Knight");
 });
 
+test("dialogs take the family's parchment frame when the pack has it", async ({
+  page,
+}) => {
+  await stub(page, true);
+  await setup(page);
+  const picker = page.locator("#civilisation-picker");
+  await expect(picker).toHaveCSS("border-image-source", /blob:/);
+  await expect(picker).toHaveCSS("border-top-width", "46px");
+  await expect(page.locator("#bottom-panel")).not.toHaveCSS(
+    "border-image-source",
+    /blob:/,
+  );
+});
+
 test("without a pack nothing is set and nothing is logged", async ({
   page,
 }) => {
