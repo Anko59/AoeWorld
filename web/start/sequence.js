@@ -125,6 +125,13 @@ export function initStartSequence({ readJson, start, cancel }) {
       el('start-scale').value = saved[3];
     }
   } catch { /* Invalid saved setup uses the default. */ }
+  // A `#map=<latitude>,<longitude>` fragment centres the map (showcase and shared links).
+  const placeFromFragment = () => {
+    const at = /(?:^#|&)map=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/.exec(location.hash);
+    if (at) picker.place(Number(at[1]), Number(at[2]), Number(el('start-size').value) || 480);
+  };
+  placeFromFragment();
+  addEventListener('hashchange', placeFromFragment);
 
   picker.fit();
   const savedOpponents = getSaved(opponentsKey);

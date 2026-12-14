@@ -131,6 +131,15 @@ pub(crate) fn skirmish_request(preset: &str, kilometres: u64) -> Option<serde_js
     presets::named_request(preset, kilometres)
 }
 
+/// The latitude and longitude (degrees) of a named place (`alps`), which the
+/// showcase hands the setup screen in its `#map=` fragment.
+pub(crate) fn preset_location(preset: &str) -> Option<(f64, f64)> {
+    presets::PRESETS
+        .iter()
+        .find(|(id, ..)| *id == preset)
+        .map(|(_, latitude, longitude)| (*latitude, *longitude))
+}
+
 /// Make every completed map of `wanted` on `port` ready to start: serve its
 /// minimap raster (warm.rs). Returns what was warmed, each with the time its
 /// first request took.
