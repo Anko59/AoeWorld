@@ -56,7 +56,7 @@ fn expansion_waits_for_cover_while_an_enemy_stands_by() {
     let mut ctx = realm.ctx();
     ManagementManager::default().expand(&mut ctx).unwrap();
     assert!(tape.orders().builds().is_empty());
-    assert!(ctx.board.stats.get("expansion_waits_for_cover").is_some());
+    assert!(ctx.board.stats.contains_key("expansion_waits_for_cover"));
 }
 
 #[test]
