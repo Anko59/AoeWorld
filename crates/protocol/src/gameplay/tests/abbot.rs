@@ -52,7 +52,7 @@ fn state(heroes: Vec<FieldHero>) -> ServerMessage {
             stockpile: Stockpile::default(),
             population_used: 0,
             population_cap: 0,
-            age: Age::Castle,
+            age: Age::Dark,
             researched: 0,
             market_prices: MarketPrices::default(),
             recent_deliveries: [0; 4],
