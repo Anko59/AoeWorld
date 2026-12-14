@@ -1,0 +1,98 @@
+//! Expansion survives what #2037 made fatal: unreachable footprints, a
+//! foundation nobody finishes, and a fresh threat on the way.
+use aoe_sdk::{BuildingKind, Order};
+
+use super::{Sent, kingdom};
+use crate::play::buildorder;
+use crate::play::constructor;
+use crate::play::management::ManagementManager;
+use crate::tests::fake::enemy;
+use aoe_sdk::UnitKind;
+
+/// Town Center origin of the realm: its first center.
+fn origin(realm: &mut super::Kingdom) -> (i32, i32) {
+    realm.world.town_center_center()
+}
+
+#[test]
+fn a_footprint_the_builders_cannot_reach_falls_through_to_the_next_site() {
+    let mut realm = kingdom(180, 4);
+    let start = origin(&mut realm);
+    // Builders cannot walk to the far south; the centre of the
+    // settlement (the origin of the search) reaches everywhere.
+    realm.world.route_fn = Some(Box::new(move |from, to| {
+        (from == start || to.1 <= start.1 + 20).then(|| vec![to])
+    }));
+    let tape = realm.tape();
+    let mut ctx = realm.ctx();
+    ManagementManager::default().expand(&mut ctx).unwrap();
+    let builds = tape.orders().builds();
+    assert_eq!(builds.len(), 1, "one site in the same decision: {builds:?}");
+    assert!(
+        builds[0].1.1 <= start.1 + 20,
+        "the unreachable southern site was passed over: {builds:?}"
+    );
+}
+
+#[test]
+fn no_site_reachable_places_nothing_and_blacklists_nothing() {
+    let mut realm = kingdom(180, 4);
+    let start = origin(&mut realm);
+    realm.world.route_fn = Some(Box::new(move |from, to| (from == start).then(|| vec![to])));
+    let tape = realm.tape();
+    let mut ctx = realm.ctx();
+    ManagementManager::default().expand(&mut ctx).unwrap();
+    assert!(tape.orders().builds().is_empty());
+    assert!(ctx.board.plans.is_empty());
+    assert!(ctx.board.bad_sites.is_empty());
+}
+
+#[test]
+fn expansion_waits_for_cover_while_an_enemy_stands_by() {
+    let mut realm = kingdom(180, 4);
+    let start = origin(&mut realm);
+    realm.world.enemies = vec![enemy(9000, UnitKind::Spearman, (start.0 + 5, start.1 + 5))];
+    let tape = realm.tape();
+    let mut ctx = realm.ctx();
+    ManagementManager::default().expand(&mut ctx).unwrap();
+    assert!(tape.orders().builds().is_empty());
+    assert!(ctx.board.stats.get("expansion_waits_for_cover").is_some());
+}
+
+#[test]
+fn an_unfinished_town_center_is_staffed_by_a_crew() {
+    let mut realm = kingdom(40, 1);
+    let mut foundation = crate::tests::fake::building(700, BuildingKind::TownCenter, (120, 50));
+    foundation.complete = false;
+    foundation.progress = 0;
+    realm.world.buildings.push(foundation);
+    // No progress for far longer than the stall.
+    realm.world.tick = 20_000;
+    realm.board.progress.insert(700, (0, 0));
+    let tape = realm.tape();
+    let mut ctx = realm.ctx();
+    constructor::step(&mut ctx).unwrap();
+    let crews: Vec<usize> = tape
+        .orders()
+        .iter()
+        .filter_map(|order| match order {
+            Order::Construct { builders, .. } => Some(builders.len()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(crews, vec![4]);
+}
+
+#[test]
+fn a_town_center_being_raised_counts_for_the_villager_target() {
+    let mut realm = kingdom(40, 1);
+    let tick = realm.world.tick;
+    realm.board.plans.push(crate::blackboard::Plan {
+        kind: BuildingKind::TownCenter,
+        tile: (120, 50),
+        tick,
+    });
+    let ctx = realm.ctx();
+    let wanted = buildorder::villager_target(&ctx);
+    assert_eq!(wanted, 2 * ctx.config.workers_per_center as usize);
+}
