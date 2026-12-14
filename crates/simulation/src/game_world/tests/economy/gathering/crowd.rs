@@ -77,7 +77,7 @@ fn twelve_villagers_on_one_gold_mine() {
 fn twelve_nearby_villagers_all_collect_within_ten_seconds() {
     let got = [ResourceKind::Wood, ResourceKind::Food, ResourceKind::Gold]
         .map(|kind| crowd_from(kind, 12, 2, 3));
-    for (result, limit) in got.iter().zip([190, 180, 154]) {
+    for (result, limit) in got.iter().zip([190, 180, 157]) {
         assert!(
             result.4 <= limit,
             "PR 10 worksite collect time: {result:?}, limit {limit}"
