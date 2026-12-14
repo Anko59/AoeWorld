@@ -45,3 +45,27 @@ fn the_queue_stops_where_food_runs_out() {
     let food = w.player_economy(PlayerId(0)).unwrap().stockpile.food;
     assert_eq!(food, cost / 2, "paid when ordered, never on credit");
 }
+
+/// The Steward is back when the Town Center finishes a villager, not at the
+/// 25 to 35 second housekeeping turn: a training center never waits idle.
+#[test]
+fn the_steward_returns_when_the_town_center_finishes_a_villager() {
+    let (mut w, town_center, steward) = active();
+    training_on(&mut w, steward);
+    for _ in 0..4 {
+        pass(&mut w);
+    }
+    let entry = w
+        .building(town_center)
+        .unwrap()
+        .production_queue
+        .front()
+        .map(|e| (e.total_ticks, e.progress_ticks))
+        .expect("the center is training");
+    let ready = w.tick.0 + entry.0 - entry.1;
+    let visit_by = w.economy.steward_homes[&steward].visit_by;
+    assert!(
+        visit_by <= ready,
+        "visit at {visit_by}, villager ready {ready}"
+    );
+}

@@ -64,11 +64,9 @@ pub fn step(ctx: &mut Context<'_>) -> Done {
         return Ok(());
     }
     if stage == Stage::Advance {
-        // Everything for the age is standing: stop spending on anything but
-        // the age and let food pile up to its price.
-        if !research(ctx, Tech::FeudalAge, &center)? {
-            ctx.hold_town_center = true;
-        }
+        // Everything for the age is standing. Villagers keep training until
+        // the food is within reach of the price: then the town saves for it.
+        research(ctx, Tech::FeudalAge, &center)?;
     } else if !eco.has_researched(Tech::Loom) && buildorder::wants_loom(ctx) {
         research(ctx, Tech::Loom, &center)?;
     }
@@ -115,6 +113,11 @@ fn research(ctx: &mut Context<'_>, tech: Tech, building: &Building) -> Done<bool
         if building.kind == BuildingKind::TownCenter {
             ctx.hold_town_center = true;
         }
+    } else if tech == Tech::FeudalAge && ctx.food_within_reach(cost) {
+        // Only now is the town saving: stop the villagers and keep the food
+        // from other spending until the age is bought.
+        ctx.hold_town_center = true;
+        ctx.reserve(cost);
     }
     Ok(false)
 }
