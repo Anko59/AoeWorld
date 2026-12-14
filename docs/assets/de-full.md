@@ -187,7 +187,7 @@ within the 512 MiB native residency cap. This is a residency bound, not a claim 
 can be displayed simultaneously at full resolution. Every source level remains
 in the private pack and can be requested when the view permits it.
 
-Resource identities, three tree families, fallen wood, stumps, loose rocks,
+Resource identities, twenty tree species, fifteen plants, fallen wood, stumps, loose rocks,
 cliffs and six fish resource identities use the shared DAT composition resolver.
 All native cells, drawable layers, offsets and DAT timing are retained. The DAT
 reserves 25 cliff variants while the installed current SLD has 24 drawable

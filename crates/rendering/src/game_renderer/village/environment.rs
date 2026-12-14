@@ -1,11 +1,69 @@
 //! One DAT composition path for resource bodies, trees and their depletion stages.
 use super::*;
+/// DE tree unit per map tree family code (`aoe_map::ResourceVisualFamily`);
+/// generic, fish and unknown codes draw the oak.
+const TREE_UNITS: [i32; 23] = [
+    349,  // generic
+    349,  // broadleaf: FOAK
+    350,  // conifer: FPIN
+    1053, // dry scrub: BUSH2
+    351,  // tropical: FPAL
+    349,  // shore fish (not a tree)
+    349,  // deep fish (not a tree)
+    2731, // spruce: SPRUCE
+    413,  // snow pine: FSNO
+    2732, // snow spruce: SPRUCESNOW
+    1717, // birch: BIRCH
+    1248, // autumn oak: FAUTUM
+    1249, // snow oak: FAUTUMS
+    2567, // green oak: GREENOAK
+    1347, // cypress: CYPRESS
+    1349, // olive: OLIVE
+    1348, // italian pine: ITPINE
+    1063, // acacia: FACA
+    1052, // baobab: FBAO
+    414,  // jungle: FJUN
+    348,  // bamboo: FBAM
+    1250, // dead tree: FDEAD
+    1051, // dragon tree: FDRA
+];
+
+/// DE scenery unit per map decoration family code (`aoe_map::DecorationFamily`);
+/// stone, deadwood and cliff codes are drawn by their own kinds.
+const PLANT_UNITS: [i32; 18] = [
+    1362, // shrub: Plant Shrub Green
+    1358, // grass: Grass Green
+    -1,   // stone
+    -1,   // deadwood
+    -1,   // cliff
+    1359, // dry grass: Grass Dry
+    1366, // flowers: Plant (Flower)
+    1364, // weed: Plant Weed Green
+    1360, // bush: Plant Bush Green
+    2743, // heather: Plant Heather
+    1175, // fern: GRSSP3 fern patch
+    1351, // jungle plant: PLANT JUNGLE
+    1354, // rainforest plant: PLANT RAINFOREST
+    1353, // underbrush: PLANT UNDERBRUSH
+    1352, // jungle underbrush: PLANT UNDERBRUSH JUNGLE
+    709,  // cactus: FCAC
+    1365, // dead plant: Plant Dead
+    1091, // bones: SKELA animal skeleton
+];
+
+/// Every DE unit this module can draw for map trees and plants.
+pub fn scenery_units() -> impl Iterator<Item = i32> {
+    TREE_UNITS
+        .into_iter()
+        .chain(PLANT_UNITS)
+        .filter(|&id| id >= 0)
+}
+
 fn identity(r: SceneResource) -> Option<(i32, Option<u8>)> {
-    let tree = match r.visual_family {
-        2 => 350,
-        4 => 351,
-        _ => 349,
-    };
+    let tree = TREE_UNITS
+        .get(usize::from(r.visual_family))
+        .copied()
+        .unwrap_or(349);
     Some(match r.kind {
         0 => (
             match r.visual_family {
@@ -23,6 +81,13 @@ fn identity(r: SceneResource) -> Option<(i32, Option<u8>)> {
         SceneResource::ROCK => (623, None),
         SceneResource::DEADWOOD if r.visual_variant % 5 < 3 => (415, None),
         SceneResource::DEADWOOD => (349, Some(0)),
+        SceneResource::PLANT => (
+            PLANT_UNITS
+                .get(usize::from(r.visual_family))
+                .copied()
+                .filter(|&id| id >= 0)?,
+            None,
+        ),
         _ => return None,
     })
 }

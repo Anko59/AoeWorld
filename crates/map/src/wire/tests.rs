@@ -307,8 +307,19 @@ fn every_documented_terrain_enum_maps_and_every_out_of_range_value_fails() {
     assert_eq!(height_from(5), Err(CompactChunkError::InvalidEnum));
     assert_eq!(resource_family_from(5), Ok(ResourceVisualFamily::ShoreFish));
     assert_eq!(resource_family_from(6), Ok(ResourceVisualFamily::DeepFish));
-    assert_eq!(resource_family_from(7), Err(CompactChunkError::InvalidEnum));
-    assert_eq!(decoration_from(5), Err(CompactChunkError::InvalidEnum));
+    for value in 0..=22 {
+        let family = resource_family_from(value).expect("family");
+        assert_eq!(family as u8, value);
+        assert_eq!(family.is_tree(), !matches!(value, 0 | 5 | 6), "{family:?}");
+    }
+    assert_eq!(
+        resource_family_from(23),
+        Err(CompactChunkError::InvalidEnum)
+    );
+    for value in 0..=17 {
+        assert_eq!(decoration_from(value).expect("decoration") as u8, value);
+    }
+    assert_eq!(decoration_from(18), Err(CompactChunkError::InvalidEnum));
 }
 
 #[test]

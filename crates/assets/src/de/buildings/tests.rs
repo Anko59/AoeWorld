@@ -47,6 +47,7 @@ fn unit(id: i16, standing: i16, annexes: &[(i16, [f32; 2])]) -> (i16, de_units::
         id,
         icon: -1,
         name: String::new(),
+        class: 0,
         standing,
         dying: -1,
         dead: -1,

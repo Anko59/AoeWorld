@@ -350,13 +350,7 @@ fn validate(chunk: &LandscapeChunk) -> Result<(), CompactChunkError> {
             }
             _ => {
                 if tree {
-                    matches!(
-                        resource.visual_family,
-                        ResourceVisualFamily::Broadleaf
-                            | ResourceVisualFamily::Conifer
-                            | ResourceVisualFamily::DryScrub
-                            | ResourceVisualFamily::Tropical
-                    )
+                    resource.visual_family.is_tree()
                 } else {
                     resource.visual_family == ResourceVisualFamily::Generic
                 }

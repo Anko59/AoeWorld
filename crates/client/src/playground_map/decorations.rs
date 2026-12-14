@@ -48,15 +48,13 @@ pub(super) fn for_scene(client: &Client, scene: &scene::PreparedScene) -> Vec<Sc
 /// Whole scenery sprites standing on their centre tile.
 pub(super) fn scenery(scene: &scene::PreparedScene) -> impl Iterator<Item = SceneResource> + '_ {
     scene.decorations.iter().filter_map(|decoration| {
-        let kind = match decoration.family {
-            family if family == aoe_map::DecorationFamily::Cliff as u8 => SceneResource::CLIFF,
-            family if family == aoe_map::DecorationFamily::Stone as u8 => SceneResource::ROCK,
-            family if family == aoe_map::DecorationFamily::Shrub as u8 => SceneResource::SHRUB,
-            family if family == aoe_map::DecorationFamily::Grass as u8 => SceneResource::GRASS,
-            family if family == aoe_map::DecorationFamily::Deadwood as u8 => {
-                SceneResource::DEADWOOD
-            }
-            _ => return None,
+        use aoe_map::DecorationFamily as D;
+        let family = D::from_code(decoration.family)?;
+        let (kind, visual_family) = match family {
+            D::Cliff => (SceneResource::CLIFF, decoration.orientation),
+            D::Stone => (SceneResource::ROCK, decoration.orientation),
+            D::Deadwood => (SceneResource::DEADWOOD, decoration.orientation),
+            plant => (SceneResource::PLANT, plant as u8),
         };
         let [x, y] = decoration.position.map(|value| value.floor() as u64);
         Some(SceneResource {
@@ -65,7 +63,7 @@ pub(super) fn scenery(scene: &scene::PreparedScene) -> impl Iterator<Item = Scen
             position: decoration.position,
             kind,
             visual_variant: decoration.visual_variant,
-            visual_family: decoration.orientation,
+            visual_family,
             elevation_meters: decoration.elevation_meters,
         })
     })

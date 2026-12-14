@@ -44,9 +44,7 @@ pub(super) fn frame(art: &GameArt, resource: SceneResource) -> Option<GameFrame>
             .get(usize::from(resource.visual_variant) % 3)
             .copied(),
         SceneResource::ROCK => rock(art, resource),
-        SceneResource::SHRUB | SceneResource::GRASS | SceneResource::DEADWOOD => {
-            dressing(art, resource)
-        }
+        SceneResource::PLANT | SceneResource::DEADWOOD => dressing(art, resource),
         _ => None,
     }
 }
@@ -66,10 +64,9 @@ fn dressing(art: &GameArt, resource: SceneResource) -> Option<GameFrame> {
     let variant = usize::from(resource.visual_variant) + usize::from(resource.visual_family);
     let scenery = &art.scenery;
     match resource.kind {
-        // The pack's yellow patches read as ore, and its tan clumps as stumps.
-        // Suppress Mediterranean shrubs through the same path as meadow grass.
-        // These decorative plants must not resemble gatherable resources.
-        SceneResource::GRASS | SceneResource::SHRUB => None,
+        // The trial pack's yellow patches read as ore, and its tan clumps as
+        // stumps: plants draw only native DE art (environment compositions).
+        SceneResource::PLANT => None,
         SceneResource::DEADWOOD if scenery.stumps.len() == 3 && scenery.logs.len() == 2 => {
             // Decoration uses cut stumps and fallen logs, never upright snags
             // whose silhouettes look like harvestable trees.

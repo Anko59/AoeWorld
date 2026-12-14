@@ -14,54 +14,105 @@ const BIOMES: [Biome; 10] = [
     Biome::Polar,
 ];
 
-fn mixed(key: [u8; 32], seed: u64, x: i32, y: i32) -> ResourceVisualFamily {
-    source_tree_family(key, seed, Some(9), Biome::Temperate, TileCoord::new(x, y))
+fn site(biome: Biome) -> TreeSite {
+    TreeSite {
+        biome,
+        material: GroundMaterial::TemperateGrass,
+        height_centimeters: 0,
+    }
 }
 
-#[test]
-fn locked_source_classes_and_missing_classes_use_the_biome_fallback() {
-    // Locked semantic classes, not an external-source histogram or a CSV
-    // parser/provenance verification test. Mixed class 9 is tested below.
-    for (class, expected) in [
-        (8, ResourceVisualFamily::Conifer), // cool evergreen needleleaf forest
-        (13, ResourceVisualFamily::Broadleaf), // temperate deciduous broadleaf
-        (15, ResourceVisualFamily::Conifer), // cold evergreen needleleaf forest
-        (17, ResourceVisualFamily::Conifer), // temperate needleleaf open woodland
-    ] {
-        for biome in BIOMES {
-            for seed in [0, 1, u64::MAX] {
-                assert_eq!(
-                    source_tree_family(KEY, seed, Some(class), biome, TileCoord::new(-17, 31)),
-                    expected,
-                );
+fn mixed(key: [u8; 32], seed: u64, x: i32, y: i32) -> ResourceVisualFamily {
+    source_tree_family(
+        key,
+        seed,
+        Some(9),
+        site(Biome::Temperate),
+        TileCoord::new(x, y),
+    )
+}
+
+/// Species seen over a wide area of stands for one class and site.
+fn species(class: Option<u8>, site: TreeSite) -> Vec<ResourceVisualFamily> {
+    let mut seen = Vec::new();
+    for y in -24..24 {
+        for x in -24..24 {
+            let family = source_tree_family(KEY, 7, class, site, TileCoord::new(x * 16, y * 16));
+            if !seen.contains(&family) {
+                seen.push(family);
             }
         }
     }
-    for biome in BIOMES {
-        let expected = match biome {
-            Biome::Boreal => ResourceVisualFamily::Conifer,
-            Biome::Tropical => ResourceVisualFamily::Tropical,
-            Biome::Woodland | Biome::Savanna => ResourceVisualFamily::DryScrub,
-            _ => ResourceVisualFamily::Broadleaf,
-        };
-        assert_eq!(tree_family(biome), expected);
-        // Class 14 (cold deciduous, possibly larch) deliberately falls back.
-        for class in (0..=u8::MAX).filter(|class| !matches!(*class, 8 | 9 | 13 | 15 | 17)) {
+    seen
+}
+
+#[test]
+fn source_classes_draw_their_own_species_mix() {
+    for (class, allowed) in [
+        (8, &[F::Conifer, F::Spruce][..]),
+        (15, &[F::Conifer, F::Spruce][..]),
+        (13, &[F::Broadleaf, F::GreenOak, F::AutumnOak][..]),
+        (14, &[F::Birch, F::Conifer][..]),
+        (16, &[F::Olive, F::Cypress, F::ItalianPine][..]),
+        (18, &[F::Acacia, F::Baobab, F::DryScrub][..]),
+        (1, &[F::Jungle, F::Tropical, F::Bamboo][..]),
+        (27, &[F::Tropical, F::DeadTree, F::Dragon][..]),
+    ] {
+        for biome in BIOMES {
+            let seen = species(Some(class), site(biome));
+            assert!(
+                seen.iter().all(|family| allowed.contains(family)),
+                "class {class}: {seen:?}"
+            );
             assert_eq!(
-                source_tree_family(
-                    KEY,
-                    5,
-                    Some(class),
-                    biome,
-                    TileCoord::new(i32::MIN, i32::MAX)
-                ),
-                expected,
+                seen.len(),
+                allowed.len(),
+                "class {class} uses its whole mix"
             );
         }
-        assert_eq!(
-            source_tree_family(KEY, 5, None, biome, TileCoord::new(-1, -1)),
-            expected
-        );
+    }
+    // Missing classes keep a mix chosen by the coarse biome.
+    assert!(species(None, site(Biome::Savanna)).contains(&F::Acacia));
+    assert!(species(None, site(Biome::Woodland)).contains(&F::Cypress));
+    assert!(species(None, site(Biome::Tropical)).contains(&F::Jungle));
+    assert_eq!(species(None, site(Biome::Polar)), vec![F::DeadTree]);
+}
+
+#[test]
+fn every_selected_species_is_a_tree_with_a_wire_code() {
+    for class in (0..=u8::MAX).map(Some).chain([None]) {
+        for biome in BIOMES {
+            for family in species(class, site(biome)) {
+                assert!(family.is_tree(), "{family:?}");
+                assert_eq!(F::from_code(family as u8), Some(family));
+            }
+        }
+    }
+}
+
+#[test]
+fn snow_ground_draws_snowy_species_and_high_ground_drops_broadleaf() {
+    let snow = TreeSite {
+        material: GroundMaterial::Snow,
+        ..site(Biome::Boreal)
+    };
+    for class in [Some(8), Some(9), Some(13), Some(14), None] {
+        for family in species(class, snow) {
+            assert!(
+                matches!(
+                    family,
+                    F::SnowPine | F::SnowSpruce | F::SnowOak | F::DeadTree
+                ),
+                "{family:?}"
+            );
+        }
+    }
+    let high = TreeSite {
+        height_centimeters: 200_000,
+        ..site(Biome::Temperate)
+    };
+    for family in species(Some(13), high) {
+        assert_eq!(family, F::Spruce);
     }
 }
 
@@ -97,7 +148,6 @@ fn mixed_stands_are_euclidean_correlated_and_order_independent_at_signed_extreme
             .collect();
         reverse.reverse();
         assert_eq!(forward, reverse);
-        // Pure function partitioning; generator partitioning is tested separately.
         let partitioned: Vec<_> = points
             .chunks(32)
             .flat_map(|chunk| chunk.iter().map(|p| mixed(KEY, seed, p.x, p.y)))
@@ -107,32 +157,28 @@ fn mixed_stands_are_euclidean_correlated_and_order_independent_at_signed_extreme
 }
 
 #[test]
-fn mixed_generic_regions_have_both_families_seed_variation_and_non_checkerboard_neighbors() {
+fn mixed_regions_vary_with_seed_and_key_without_a_checkerboard() {
     let mut first = Vec::new();
     let mut seed_changed = false;
     let mut key_changed = false;
     for seed in [0, 1, 2, 7, 19, 73, 4096, u64::MAX] {
-        let mut conifers = 0;
+        let mut broadleaf = 0;
         let mut same_neighbors = 0;
         let mut neighbors = 0;
         let mut stands = Vec::new();
         for y in -16..16 {
             for x in -16..16 {
                 let family = mixed(KEY, seed, x * 16, y * 16);
-                assert!(matches!(
-                    family,
-                    ResourceVisualFamily::Broadleaf | ResourceVisualFamily::Conifer
-                ));
-                conifers += usize::from(family == ResourceVisualFamily::Conifer);
+                assert!(matches!(family, F::Broadleaf | F::Conifer | F::Birch));
+                broadleaf += usize::from(family == F::Broadleaf);
                 stands.push(family);
                 key_changed |= family != mixed([91; 32], seed, x * 16, y * 16);
             }
         }
-        // Model expectation is 50/50, not an exact count or observed botanical
-        // proportion. Loose generic bounds reject one-family/select-by-parity.
+        // Model weight is 4 in 10, not an observed botanical proportion.
         assert!(
-            (307..=717).contains(&conifers),
-            "seed {seed}: {conifers}/1024"
+            (250..=570).contains(&broadleaf),
+            "seed {seed}: {broadleaf}/1024"
         );
         if first.is_empty() {
             first = stands;
@@ -148,7 +194,7 @@ fn mixed_generic_regions_have_both_families_seed_variation_and_non_checkerboard_
                 }
             }
         }
-        assert!(same_neighbors * 100 >= neighbors * 93);
+        assert!(same_neighbors * 100 >= neighbors * 90);
     }
     assert!(seed_changed);
     assert!(key_changed);

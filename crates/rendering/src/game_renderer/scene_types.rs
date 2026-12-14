@@ -108,10 +108,9 @@ impl SceneResource {
     pub const CLIFF: u8 = 16;
     /// A loose rock; visual_variant selects its pile and size.
     pub const ROCK: u8 = 17;
-    /// Low scrub dressing; never enters resource/depletion or movement state.
-    pub const SHRUB: u8 = 18;
-    /// Low plant patches standing on the tile's projected ground.
-    pub const GRASS: u8 = 19;
+    /// Low plant or bones standing on its tile; `visual_family` is the map
+    /// decoration family code. Never enters resource/depletion or movement state.
+    pub const PLANT: u8 = 18;
     /// Weathered stumps and fallen wood, purely visual.
     pub const DEADWOOD: u8 = 20;
     pub const RALLY_FLAG: u8 = 21;

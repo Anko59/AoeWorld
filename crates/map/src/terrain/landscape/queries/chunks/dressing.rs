@@ -199,9 +199,14 @@ pub(super) fn family(
     if !soft_ground(terrain.material) || appearance.exposure == NativeExposure::Exposed {
         return None;
     }
-    // Closed canopy already supplies the silhouette. Leave its floor quiet.
+    // Closed canopy already supplies the silhouette: fallen wood and a few
+    // understory plants on its floor.
     if appearance.canopy_strength > 600 {
-        return (roll % 1000 < 12).then_some(DecorationFamily::Deadwood);
+        return match roll % 1000 {
+            0..12 => Some(DecorationFamily::Deadwood),
+            12..40 => understory(terrain.biome, roll >> 48),
+            _ => None,
+        };
     }
     if terrain.material == GroundMaterial::Dirt && (roll >> 40).is_multiple_of(2) {
         return None;
@@ -228,13 +233,11 @@ pub(super) fn family(
     }
     let family = if appearance.canopy_strength > 0 || (roll >> 32).is_multiple_of(16) {
         DecorationFamily::Deadwood
-    } else if matches!(
-        terrain.biome,
-        Biome::Woodland | Biome::Savanna | Biome::Desert
-    ) {
-        DecorationFamily::Shrub
     } else {
-        DecorationFamily::Grass
+        // One species per patch cell keeps meadows coherent: a drift of
+        // flowers, a clump of heather, not a per-tile mixture.
+        let patch = unsigned_noise(generator.geography_key, b"dressing-species", cx, cy);
+        open_ground(terrain.biome, terrain.material, patch, roll >> 48)?
     };
     // Rich green ground already supplies busy detail. Retain the wood silhouettes.
     if family == DecorationFamily::Grass
@@ -244,4 +247,81 @@ pub(super) fn family(
         return None;
     }
     Some(family)
+}
+
+/// Pick from weighted species; weights sum to at most 64.
+fn pick(mix: &[(DecorationFamily, u64)], value: u64) -> Option<DecorationFamily> {
+    let total: u64 = mix.iter().map(|&(_, weight)| weight).sum();
+    let mut roll = value % total.max(1);
+    for &(family, weight) in mix {
+        if roll < weight {
+            return Some(family);
+        }
+        roll -= weight;
+    }
+    None
+}
+
+/// DE plant pairings per biome (terrain units of the DE grass, savannah,
+/// jungle and desert terrains), mixed with a rare accent per tile.
+pub(super) fn open_ground(
+    biome: Biome,
+    material: GroundMaterial,
+    patch: u64,
+    accent: u64,
+) -> Option<DecorationFamily> {
+    use DecorationFamily as D;
+    let mix: &[(DecorationFamily, u64)] = match biome {
+        Biome::Temperate if material == GroundMaterial::DryGrass => {
+            &[(D::DryGrass, 4), (D::Weed, 2), (D::Flowers, 1)]
+        }
+        Biome::Temperate => &[
+            (D::Grass, 4),
+            (D::Flowers, 3),
+            (D::Weed, 2),
+            (D::Bush, 1),
+            (D::Shrub, 1),
+        ],
+        Biome::Boreal => &[(D::Heather, 4), (D::Grass, 3), (D::Fern, 2), (D::Bush, 1)],
+        Biome::Tundra | Biome::Alpine => &[(D::Heather, 5), (D::DryGrass, 3), (D::Grass, 2)],
+        Biome::Woodland => &[
+            (D::Shrub, 4),
+            (D::DryGrass, 3),
+            (D::Flowers, 2),
+            (D::Bush, 1),
+        ],
+        Biome::Savanna => &[(D::DryGrass, 6), (D::Bush, 2), (D::DeadPlant, 2)],
+        Biome::Steppe => &[(D::DryGrass, 7), (D::DeadPlant, 3)],
+        Biome::Desert => &[(D::DeadPlant, 5), (D::Cactus, 3), (D::DryGrass, 2)],
+        Biome::Tropical => &[
+            (D::JunglePlant, 4),
+            (D::RainforestPlant, 3),
+            (D::Fern, 2),
+            (D::Grass, 1),
+        ],
+        Biome::Polar => return None,
+    };
+    // Bleached bones are a rare find on dry open ground.
+    if matches!(biome, Biome::Desert | Biome::Steppe | Biome::Savanna) && accent.is_multiple_of(97)
+    {
+        return Some(D::Bones);
+    }
+    pick(mix, patch)
+}
+
+/// Shade plants under closed canopy.
+pub(super) fn understory(biome: Biome, value: u64) -> Option<DecorationFamily> {
+    use DecorationFamily as D;
+    let mix: &[(DecorationFamily, u64)] = match biome {
+        Biome::Tropical => &[
+            (D::JungleUnderbrush, 3),
+            (D::Fern, 2),
+            (D::RainforestPlant, 1),
+        ],
+        Biome::Temperate | Biome::Boreal | Biome::Woodland => {
+            &[(D::Underbrush, 2), (D::Fern, 2), (D::Bush, 1)]
+        }
+        _ => return None,
+    };
+    pick(mix, value)
 }

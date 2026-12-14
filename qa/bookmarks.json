@@ -10,6 +10,11 @@
    "center_longitude_e7": 255000000,
    "requested_side_meters": 30000
   },
+  "asia": {
+   "center_latitude_e7": 307428839,
+   "center_longitude_e7": 952463675,
+   "requested_side_meters": 10000000
+  },
   "paris-large": {
    "center_latitude_e7": 488500000,
    "center_longitude_e7": 23500000,
@@ -305,6 +310,44 @@
    "renderer": "webgl2",
    "note": "Compression 240 river network, second area",
    "verified": true
-  }
+  },
+  {
+   "name": "asia-tropical",
+   "map": "asia",
+   "x": 2630,
+   "y": 3200,
+   "zoom": 1,
+   "note": "Mekong bank: palm and jungle stands, jungle plants and fern; fish in the river. Did not settle in headless compare.",
+   "verified": false
+  },
+  {
+   "name": "asia-desert",
+   "map": "asia",
+   "x": 1918,
+   "y": 2042,
+   "zoom": 1,
+   "note": "Desert rim: dry grass and dead plant patches on sand, stumps.",
+   "verified": true
+  },
+  {
+   "name": "asia-taiga",
+   "map": "asia",
+   "x": 2700,
+   "y": 1200,
+   "zoom": 1,
+   "note": "Southern Siberian meadow: bush and fern patches, fallen wood.",
+   "verified": true
+  },
+  {
+   "name": "asia-temperate",
+   "map": "asia",
+   "x": 3200,
+   "y": 2500,
+   "zoom": 1,
+   "note": "Temperate China meadow: flower, weed and grass patches, fallen wood.",
+   "verified": true
+  },
+  {"name": "asia-steppe", "map": "asia", "x": 1348, "y": 2707, "zoom": 1, "note": "Steppe edge: dry grass patches beside jungle plants on green ground, stump.", "verified": true},
+  {"name": "asia-boreal", "map": "asia", "x": 3106, "y": 1236, "zoom": 1, "note": "Boreal edge near Baikal: pine and spruce stands, dry grass, boulders, stumps.", "verified": true}
  ]
 }

@@ -279,3 +279,40 @@ fn packed_and_decoded_navigation_block_the_full_rock_footprint() {
     assert_footprint();
     assert_eq!(loaded.walk_cache_usage(), (0, 0));
 }
+
+#[test]
+fn open_ground_and_understory_plants_follow_the_biome() {
+    use DecorationFamily as D;
+    let species = |biome, material| {
+        let mut seen = std::collections::BTreeSet::new();
+        for value in 0..2_000_u64 {
+            if let Some(family) = dressing::open_ground(biome, material, value, value * 7) {
+                seen.insert(family as u8);
+            }
+        }
+        seen
+    };
+    let has = |seen: &std::collections::BTreeSet<u8>, family: D| seen.contains(&(family as u8));
+    let desert = species(Biome::Desert, GroundMaterial::Sand);
+    assert!(has(&desert, D::Cactus) && has(&desert, D::DeadPlant) && has(&desert, D::Bones));
+    assert!(!has(&desert, D::Flowers) && !has(&desert, D::JunglePlant));
+    let tropical = species(Biome::Tropical, GroundMaterial::LushGrass);
+    assert!(has(&tropical, D::JunglePlant) && has(&tropical, D::RainforestPlant));
+    assert!(!has(&tropical, D::Cactus) && !has(&tropical, D::Heather));
+    let temperate = species(Biome::Temperate, GroundMaterial::TemperateGrass);
+    assert!(has(&temperate, D::Flowers) && has(&temperate, D::Grass));
+    assert!(!has(&temperate, D::Bones) && !has(&temperate, D::Cactus));
+    assert!(has(
+        &species(Biome::Boreal, GroundMaterial::TemperateGrass),
+        D::Heather
+    ));
+    assert!(species(Biome::Polar, GroundMaterial::Ice).is_empty());
+    for value in 0..500 {
+        assert!(dressing::understory(Biome::Desert, value).is_none());
+        let shade = dressing::understory(Biome::Tropical, value).expect("tropical understory");
+        assert!(matches!(
+            shade,
+            D::JungleUnderbrush | D::Fern | D::RainforestPlant
+        ));
+    }
+}

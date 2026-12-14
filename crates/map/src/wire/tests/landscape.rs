@@ -80,8 +80,8 @@ fn trees_require_a_family_and_other_resources_are_generic() {
     for (offset, value) in [
         (resource + 16, 4),
         (resource + 17, 7),
-        (resource + 21, 7),
-        (decoration + 8, 5),
+        (resource + 21, 23),
+        (decoration + 8, 18),
     ] {
         let mut bad = bytes.clone();
         bad[offset] = value;

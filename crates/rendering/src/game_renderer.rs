@@ -36,7 +36,8 @@ use world_sprites::world_sprite_frames;
 #[path = "game_renderer/tests/emission/direct_emission.rs"]
 mod direct_emission_tests;
 pub use world_sprites::{
-    scene_building_hit, scene_building_top, scene_building_visible, scene_resource_animation_frame,
+    environment::scenery_units as environment_scenery_units, scene_building_hit,
+    scene_building_top, scene_building_visible, scene_resource_animation_frame,
     scene_resource_frame, scene_resource_presentation, scene_roof_flag, scene_unit_bounds,
     scene_unit_depth, scene_unit_render_key,
 };

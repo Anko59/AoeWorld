@@ -73,6 +73,82 @@ pub enum ResourceVisualFamily {
     Tropical,
     ShoreFish,
     DeepFish,
+    Spruce,
+    SnowPine,
+    SnowSpruce,
+    Birch,
+    AutumnOak,
+    SnowOak,
+    GreenOak,
+    Cypress,
+    Olive,
+    ItalianPine,
+    Acacia,
+    Baobab,
+    Jungle,
+    Bamboo,
+    DeadTree,
+    Dragon,
+}
+
+impl ResourceVisualFamily {
+    /// Every species a wood tree may carry, in wire-code order.
+    pub const TREES: [Self; 20] = [
+        Self::Broadleaf,
+        Self::Conifer,
+        Self::DryScrub,
+        Self::Tropical,
+        Self::Spruce,
+        Self::SnowPine,
+        Self::SnowSpruce,
+        Self::Birch,
+        Self::AutumnOak,
+        Self::SnowOak,
+        Self::GreenOak,
+        Self::Cypress,
+        Self::Olive,
+        Self::ItalianPine,
+        Self::Acacia,
+        Self::Baobab,
+        Self::Jungle,
+        Self::Bamboo,
+        Self::DeadTree,
+        Self::Dragon,
+    ];
+
+    pub fn is_tree(self) -> bool {
+        Self::TREES.contains(&self)
+    }
+
+    pub fn from_code(code: u8) -> Option<Self> {
+        Self::ALL.get(usize::from(code)).copied()
+    }
+
+    const ALL: [Self; 23] = [
+        Self::Generic,
+        Self::Broadleaf,
+        Self::Conifer,
+        Self::DryScrub,
+        Self::Tropical,
+        Self::ShoreFish,
+        Self::DeepFish,
+        Self::Spruce,
+        Self::SnowPine,
+        Self::SnowSpruce,
+        Self::Birch,
+        Self::AutumnOak,
+        Self::SnowOak,
+        Self::GreenOak,
+        Self::Cypress,
+        Self::Olive,
+        Self::ItalianPine,
+        Self::Acacia,
+        Self::Baobab,
+        Self::Jungle,
+        Self::Bamboo,
+        Self::DeadTree,
+        Self::Dragon,
+    ];
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -85,6 +161,47 @@ pub enum DecorationFamily {
     /// Anchor record of a cliff ledge on its impassable three-by-three cell;
     /// orientation is the downhill screen octant. Rock faces belong to the mesh.
     Cliff,
+    DryGrass,
+    Flowers,
+    Weed,
+    Bush,
+    Heather,
+    Fern,
+    JunglePlant,
+    RainforestPlant,
+    Underbrush,
+    JungleUnderbrush,
+    Cactus,
+    DeadPlant,
+    /// Bleached animal bones on dry ground.
+    Bones,
+}
+
+impl DecorationFamily {
+    const ALL: [Self; 18] = [
+        Self::Shrub,
+        Self::Grass,
+        Self::Stone,
+        Self::Deadwood,
+        Self::Cliff,
+        Self::DryGrass,
+        Self::Flowers,
+        Self::Weed,
+        Self::Bush,
+        Self::Heather,
+        Self::Fern,
+        Self::JunglePlant,
+        Self::RainforestPlant,
+        Self::Underbrush,
+        Self::JungleUnderbrush,
+        Self::Cactus,
+        Self::DeadPlant,
+        Self::Bones,
+    ];
+
+    pub fn from_code(code: u8) -> Option<Self> {
+        Self::ALL.get(usize::from(code)).copied()
+    }
 }
 
 /// Visual dressing with no resource identity or amount. Stone and cliff art

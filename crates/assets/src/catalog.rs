@@ -46,9 +46,17 @@ pub const GAMEPLAY_BUILDING_IDS: [i32; TRIAL_BUILDING_IDS.len() + DE_BUILDING_ID
     ids
 };
 
-/// Resource, tree and scenery identities used by the gameplay scene.
-pub const ENVIRONMENT_UNIT_IDS: [i32; 15] = [
+/// Resource, tree and scenery identities used by the gameplay scene: the
+/// resources, then tree species per biome, then nonblocking plants and bones.
+pub const ENVIRONMENT_UNIT_IDS: [i32; 47] = [
     59, 66, 102, 349, 350, 351, 415, 623, 264, 69, 455, 456, 457, 458, 459,
+    // Trees: bush, spruce, snow pine/spruce, birch, autumn/snow oak, green
+    // oak, cypress, olive, stone pine, acacia, baobab, jungle, bamboo, dead, dragon.
+    1053, 2731, 413, 2732, 1717, 1248, 1249, 2567, 1347, 1349, 1348, 1063, 1052, 414, 348, 1250,
+    1051,
+    // Plants: shrub, grass, dry grass, flowers, weed, bush, heather, fern,
+    // jungle, rainforest, underbrush (two), cactus, dead plant, animal bones.
+    1362, 1358, 1359, 1366, 1364, 1360, 2743, 1175, 1351, 1354, 1353, 1352, 709, 1365, 1091,
 ];
 pub const MAX_COMPOSITIONS: usize = GAMEPLAY_BUILDING_IDS.len() + ENVIRONMENT_UNIT_IDS.len();
 

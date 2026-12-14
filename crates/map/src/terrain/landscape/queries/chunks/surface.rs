@@ -1,15 +1,6 @@
 //! Shared composed-surface material and appearance rules.
 use super::*;
 
-pub(super) fn tree_family(biome: Biome) -> ResourceVisualFamily {
-    match biome {
-        Biome::Boreal => ResourceVisualFamily::Conifer,
-        Biome::Tropical => ResourceVisualFamily::Tropical,
-        Biome::Woodland | Biome::Savanna => ResourceVisualFamily::DryScrub,
-        _ => ResourceVisualFamily::Broadleaf,
-    }
-}
-
 pub(super) fn appearance(base: Tile, density: DensitySample) -> LandscapeAppearance {
     let height_band = match base.geographic_height_centimeters {
         ..100_000 => NativeHeightBand::Lowland,

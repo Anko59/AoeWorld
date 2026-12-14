@@ -77,12 +77,16 @@ fn candidate(generator: &MapChunkGenerator, x: i32, y: i32) -> LandscapeChunk {
 
 #[test]
 fn candidate_forest_families_floor_and_source_geometry_survive_the_codec() {
-    for (class, family) in [
-        (8, ResourceVisualFamily::Conifer),
-        (13, ResourceVisualFamily::Broadleaf),
-        (14, ResourceVisualFamily::Conifer),
-        (1, ResourceVisualFamily::Tropical),
-        (4, ResourceVisualFamily::DryScrub),
+    use ResourceVisualFamily as F;
+    for (class, families) in [
+        (8, &[F::Conifer, F::Spruce, F::SnowPine, F::SnowSpruce][..]),
+        (
+            13,
+            &[F::Broadleaf, F::GreenOak, F::AutumnOak, F::SnowOak][..],
+        ),
+        (14, &[F::Birch, F::Conifer, F::SnowOak, F::SnowPine][..]),
+        (1, &[F::Jungle, F::Tropical, F::Bamboo][..]),
+        (4, &[F::Olive, F::Cypress, F::ItalianPine][..]),
     ] {
         let generator = fixture(128, class, 100);
         let published = generator.chunk(1, 1).expect("default chunk");
@@ -129,7 +133,7 @@ fn candidate_forest_families_floor_and_source_geometry_survive_the_codec() {
                 for resource in &scene.resources {
                     if resource.node.object == ObjectKind::Tree {
                         trees += 1;
-                        assert_eq!(resource.visual_family, family);
+                        assert!(families.contains(&resource.visual_family), "class {class}");
                         assert_eq!(resource.node.kind, ResourceKind::Wood);
                     }
                 }

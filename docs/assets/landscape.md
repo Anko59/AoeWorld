@@ -189,16 +189,36 @@ flowers 2561, reeds 4584 and snag 1262 are not loaded. The full current catalog 
 48 MiB and 2,048 frames. Original contact sheets and gameplay captures stay in
 ignored `.cache/showcase/`.
 
-Shrub and grass records draw nothing: their silhouettes read as gatherable
-resources. This trial pack still lacks reviewed leafy shrubs or ferns. Deadwood
-draws the three stumps 1035 and both mossy fallen logs 1252, never an upright snag.
-Native signed/outside hotspots and the shared 128/96 object scale survive
-packing. Source pixels and authored sunlight are unchanged.
+With the trial pack alone, plant records draw nothing: its yellow patches read
+as gold and its tan clumps as stumps. Deadwood draws the three stumps 1035 and
+both mossy fallen logs 1252, never an upright snag. Native signed/outside
+hotspots and the shared 128/96 object scale survive packing.
 
-Generation recipe two places vegetation in jittered circular patches crossing
-cell and chunk boundaries, leaving broad gaps. Open meadows carry flowers and
-reeds; sparse canopy carries fallen wood, while closed canopy stays quiet.
-Dirt and grass/dirt gain a few loose stones. Snow, ice, rock, water, cultivated
+With the DE overlay every plant family draws a native DE scenery unit, imported
+through the same DAT environment pass as trees (`ENVIRONMENT_UNIT_IDS`): shrub
+1362, grass 1358, dry grass 1359, flowers 1366, weed 1364, bush 1360, heather
+2743, fern 1175, jungle plant 1351, rainforest plant 1354, underbrush 1353/1352,
+cactus 709, dead plant 1365 and animal bones 1091. The client hands the map
+decoration family code to one `PLANT` scene kind; the renderer maps it to the DE
+unit. `make test-assets-de` prints a local inventory of every DE scenery unit and
+terrain (`real_terrain_directory_scenery_inventory`).
+
+Vegetation lies in jittered circular patches crossing cell and chunk boundaries,
+leaving broad gaps. One species fills each six-tile patch cell, picked by biome
+after DE's terrain pairings: temperate grass, flowers, weed, bush and shrub;
+boreal heather, grass and fern; tundra and alpine heather and dry grass;
+Mediterranean woodland shrub, dry grass and flowers; savanna and steppe dry grass,
+bush and dead plants; desert dead plants, cactus and dry grass; tropical jungle
+and rainforest plants and fern. Dry open ground rarely carries bones. Sparse
+canopy carries fallen wood; closed canopy keeps fallen wood and a few understory
+plants (fern, underbrush). Dirt and grass/dirt gain a few loose stones.
+
+Trees take one species per modeled 16-tile stand from the PNV class, or from the
+coarse biome when it is absent: oak, green oak, autumn oak, birch, pine, spruce,
+stone pine, cypress, olive, acacia, baobab, bush, palm, jungle, bamboo, dead and
+dragon trees (DE units 349, 2567, 1248, 1717, 350, 2731, 1348, 1347, 1349, 1063,
+1052, 1053, 351, 414, 348, 1250, 1051). Above 1,800 m broadleaf stands become
+spruce; on snow, pines, spruce and oaks draw their snowy DE art (413, 2732, 1249). Snow, ice, rock, water, cultivated
 land, starts, shore bands and resource approaches retain their exclusions.
 Reserved start connectors stay bare; natural forest trails can carry dressing.
 Client selection retains every generated dressing record.
