@@ -212,7 +212,7 @@ pub(crate) fn training(
     if !rules
         .buildings
         .get(b.kind as usize)
-        .is_some_and(|site| site.trains(kind as u8))
+        .is_some_and(|site| site.trains(kind as u16))
     {
         return Availability::Unavailable;
     }
@@ -256,7 +256,7 @@ fn ready_to_train(
 }
 
 pub(crate) fn training_cost(kind: UnitKind, researched: u128) -> Option<Stockpile> {
-    let native_kind = sim::UnitKind::from_code(kind as u8)?;
+    let native_kind = sim::UnitKind::from_code(kind as u16)?;
     if kind.is_imported() {
         let native = super::content::native_roster()?;
         let owner = native.owner()?;
@@ -281,7 +281,7 @@ fn stock_training_cost(
         .as_ref()
         .and_then(|catalog| catalog.owner())
         .map(|seat| seat.prices());
-    let native_kind = sim::UnitKind::from_code(kind as u8)?;
+    let native_kind = sim::UnitKind::from_code(kind as u16)?;
     let base = rules.units[kind as usize]
         .combat
         .training
@@ -357,7 +357,7 @@ fn native_training(
     let Some(rules) = catalog.as_ref().and_then(|catalog| catalog.owner()) else {
         return Availability::Unavailable;
     };
-    let kind_id = aoe_simulation::UnitKind::from_code(kind as u8)
+    let kind_id = aoe_simulation::UnitKind::from_code(kind as u16)
         .unwrap_or(aoe_simulation::UnitKind::Villager);
     let Some(unit) = rules.unit(kind_id) else {
         return Availability::Unavailable;

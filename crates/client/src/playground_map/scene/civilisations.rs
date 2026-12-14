@@ -43,7 +43,7 @@ pub(super) fn unit(
     }
     let roster = crate::building_ui::content::native_roster()?;
     let rows = civilisation_art()?;
-    let kind = aoe_simulation::UnitKind::from_code(state.kind as u8)?;
+    let kind = aoe_simulation::UnitKind::from_code(state.kind as u16)?;
     let unit = roster.unit(state.player, kind)?;
     let art = roster
         .player_civilisation(state.player)

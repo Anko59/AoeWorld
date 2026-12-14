@@ -2,7 +2,7 @@ use super::*;
 
 // Both representations expand the same discriminant lists in aoe-core.
 pub(in crate::gameplay) fn native_kind(kind: UnitKind) -> aoe_simulation::UnitKind {
-    aoe_simulation::UnitKind::from_code(kind as u8).unwrap_or(aoe_simulation::UnitKind::Villager)
+    aoe_simulation::UnitKind::from_code(kind as u16).unwrap_or(aoe_simulation::UnitKind::Villager)
 }
 
 pub(in crate::gameplay) fn native_tech(tech: Tech) -> aoe_simulation::Tech {
@@ -23,5 +23,5 @@ pub(super) fn wire_building(kind: aoe_simulation::BuildingKind) -> BuildingKind 
 }
 
 pub(super) fn wire_kind(kind: aoe_simulation::UnitKind) -> UnitKind {
-    UnitKind::from_code(kind as u8).unwrap_or(UnitKind::Villager)
+    UnitKind::from_code(kind as u16).unwrap_or(UnitKind::Villager)
 }

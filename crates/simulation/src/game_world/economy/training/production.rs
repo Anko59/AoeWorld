@@ -181,11 +181,15 @@ pub(crate) fn hash_production(hash: &mut blake3::Hasher, building: &crate::GameB
     hash.update(&building.last_production_id.to_le_bytes());
     hash.update(&[building.production_queue.len() as u8]);
     for entry in &building.production_queue {
-        let kind = match entry.kind {
-            ProductionKind::Unit(kind) => [0, kind as u8],
-            ProductionKind::Technology(tech) => [1, tech as u8],
-        };
-        hash.update(&kind);
+        match entry.kind {
+            ProductionKind::Unit(kind) => {
+                hash.update(&[0]);
+                hash.update(&(kind as u16).to_le_bytes());
+            }
+            ProductionKind::Technology(tech) => {
+                hash.update(&[1, tech as u8]);
+            }
+        }
         for value in [entry.id, entry.progress_ticks, entry.total_ticks] {
             hash.update(&value.to_le_bytes());
         }

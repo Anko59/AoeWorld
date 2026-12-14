@@ -232,9 +232,9 @@ impl GameWorld {
                 .filter(|_| !tech.is_imported())
                 .map(|seat| &seat.rules),
         );
-        let mut seen = [false; 256];
-        let mut hp = [0; 256];
-        let mut sight = [false; 256];
+        let mut seen = [false; UnitKind::COUNT];
+        let mut hp = [0; UnitKind::COUNT];
+        let mut sight = [false; UnitKind::COUNT];
         for row in profiles.flat_map(super::super::CivilisationRules::imported_units) {
             let index = row.combat.kind as usize;
             if std::mem::replace(&mut seen[index], true) {

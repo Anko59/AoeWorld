@@ -17,7 +17,7 @@ pub(super) fn rally_buildings(
         .filter(|b| {
             aoe_protocol::UnitKind::ALL
                 .iter()
-                .any(|kind| crate::building_ui::rules(b.kind).trains(*kind as u8))
+                .any(|kind| crate::building_ui::rules(b.kind).trains(*kind as u16))
         })
         .map(|b| b.id)
         .collect()

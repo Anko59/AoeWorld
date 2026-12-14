@@ -186,7 +186,7 @@ impl Tables {
             }
             let tile = unit.state.position.tile_floor();
             self.sealed_cells
-                .entry((tile, unit.state.kind as u8))
+                .entry((tile, unit.state.kind as u16))
                 .or_insert_with(|| world.uncached_group_cell_sealed(unit.state.kind, tile));
         }
         if let Some(probe) = &world.planning_probe {
@@ -200,7 +200,7 @@ impl Tables {
         kind: UnitKind,
         tile: TileCoord,
     ) -> bool {
-        if let Some(&sealed) = self.sealed_cells.get(&(tile, kind as u8)) {
+        if let Some(&sealed) = self.sealed_cells.get(&(tile, kind as u16)) {
             self.assert_cell_oracle(world, kind, tile, sealed);
             if let Some(probe) = &world.planning_probe {
                 probe.movement_count("sealed_cell_cache_hits", 1);

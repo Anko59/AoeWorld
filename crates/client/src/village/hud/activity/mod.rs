@@ -1,11 +1,12 @@
 //! Kingdom-wide production summary from the client's existing owned buildings.
 use aoe_core::{EntityId, PlayerId};
-use aoe_protocol::{GameplayBuildingState, Tech};
+use aoe_protocol::GameplayBuildingState;
+use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Entry {
     pub research: bool,
-    pub kind: u8,
+    pub kind: u16,
     pub count: u32,
     pub progress: u16,
     pub building: EntityId,
@@ -16,16 +17,12 @@ pub(crate) struct Entry {
 /// units count, but only a queue's head advances its type's progress bar.
 /// Show the furthest advanced producer; ties choose the lowest entity id.
 pub(crate) fn summarize(buildings: &[GameplayBuildingState], owner: PlayerId) -> Vec<Entry> {
-    // Every unit code, imported civilisation units included, then every technology.
-    const UNIT_SLOTS: usize = u8::MAX as usize + 1;
-    let mut groups: [Option<Entry>; UNIT_SLOTS + Tech::ALL.len()] =
-        [None; UNIT_SLOTS + Tech::ALL.len()];
+    let mut groups: BTreeMap<(bool, u16), Entry> = BTreeMap::new();
     let mut add =
-        |research: bool, kind: u8, progress: u64, total: u64, building: EntityId, active: bool| {
-            let slot = usize::from(kind) + if research { UNIT_SLOTS } else { 0 };
+        |research: bool, kind: u16, progress: u64, total: u64, building: EntityId, active: bool| {
             let progress =
                 (u128::from(progress.min(total)) * 1000 / u128::from(total.max(1))) as u16;
-            let entry = groups[slot].get_or_insert(Entry {
+            let entry = groups.entry((research, kind)).or_insert(Entry {
                 research,
                 kind,
                 count: 0,
@@ -47,8 +44,8 @@ pub(crate) fn summarize(buildings: &[GameplayBuildingState], owner: PlayerId) ->
     }) {
         for (i, entry) in b.production_queue.iter().enumerate() {
             let (research, kind) = match entry.kind {
-                aoe_protocol::ProductionKind::Unit(unit) => (false, unit as u8),
-                aoe_protocol::ProductionKind::Technology(tech) => (true, tech as u8),
+                aoe_protocol::ProductionKind::Unit(unit) => (false, unit as u16),
+                aoe_protocol::ProductionKind::Technology(tech) => (true, tech as u16),
             };
             add(
                 research,
@@ -60,7 +57,7 @@ pub(crate) fn summarize(buildings: &[GameplayBuildingState], owner: PlayerId) ->
             );
         }
     }
-    groups.into_iter().flatten().collect()
+    groups.into_values().collect()
 }
 
 #[cfg(test)]
