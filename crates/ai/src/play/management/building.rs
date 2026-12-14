@@ -228,24 +228,10 @@ impl ManagementManager {
             return Ok(false);
         };
         let origin = TileCoord::new(site.0, site.1);
-        let office = ctx
-            .center
-            .as_ref()
-            .filter(|home| home.complete && kind == BuildingKind::TownCenter)
-            .map(|home| EntityId(home.id));
-        let order = if let Some(headquarters) = office {
-            Order::Civic {
-                headquarters,
-                goal: aoe_core::CivicGoal::Settle,
-                at: origin,
-                receiver: aoe_core::CivicReceiver::Realm,
-            }
-        } else {
-            Order::Build {
-                builders: builders.iter().map(|b| EntityId(b.id)).collect(),
-                kind,
-                origin,
-            }
+        let order = Order::Build {
+            builders: builders.iter().map(|b| EntityId(b.id)).collect(),
+            kind,
+            origin,
         };
         ctx.order_or_stop("build", order)?;
         let tick = ctx.tick;
@@ -254,10 +240,8 @@ impl ManagementManager {
             tile: site,
             tick,
         });
-        if office.is_none() {
-            for b in builders {
-                ctx.board.builders.insert(b.id, (format!("{kind:?}"), site));
-            }
+        for b in builders {
+            ctx.board.builders.insert(b.id, (format!("{kind:?}"), site));
         }
         Ok(true)
     }

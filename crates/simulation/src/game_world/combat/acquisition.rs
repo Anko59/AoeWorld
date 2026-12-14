@@ -251,12 +251,6 @@ impl GameWorld {
             }) else {
                 continue;
             };
-            if self.civic_scout_stays_clear(&u) {
-                if self.stands_idle(&u) {
-                    self.sleep_quiet_acquisition(&u, &area);
-                }
-                continue;
-            }
             let buildings = self.acquisition_buildings(id, index, marching, building_attack);
             let probe = match looked.and_then(|l| l.fits(self, &area, buildings)) {
                 Some(probe) => {
@@ -375,7 +369,6 @@ impl GameWorld {
             u.hp > 0
                 && !u.auto_scout
                 && u.stance != CombatStance::NoAttack
-                && !self.civic_scout_stays_clear(u)
                 && matches!(u.task, UnitTask::Idle)
                 && !self.embarked(u.id)
         }) else {
@@ -397,7 +390,7 @@ impl GameWorld {
         after_building: bool,
     ) -> Option<EntityId> {
         let u = self.unit(id)?;
-        if u.stance == CombatStance::NoAttack || u.auto_scout || self.civic_scout_stays_clear(&u) {
+        if u.stance == CombatStance::NoAttack || u.auto_scout {
             return None;
         }
         let area = self.acquisition_area(&u)?;

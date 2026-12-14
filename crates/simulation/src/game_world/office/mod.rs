@@ -6,14 +6,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
 mod checkpoint;
-mod civic;
-pub use civic::{CivicCard, CivicGoal, CivicOutcomes};
 mod economy;
 mod income;
 mod intelligence;
-pub use intelligence::{
-    IntelContact, IntelContactKind, IntelDiscovery, IntelDiscoveryKind, IntelReport,
-};
+pub use intelligence::{IntelContact, IntelContactKind, IntelReport};
 #[cfg(test)]
 mod tests;
 pub(crate) use income::OfficeIncome;
@@ -39,15 +35,6 @@ pub enum OfficeRank {
     Admiral,
     Commodore,
     Captain,
-    Viceroy,
-    Margrave,
-    Pioneer,
-    Archbishop,
-    Bishop,
-    Abbot,
-    Spymaster,
-    RangerCaptain,
-    Outrider,
 }
 
 impl OfficeRank {
@@ -62,12 +49,6 @@ impl OfficeRank {
                 | (Self::Castellan, Self::MasterBuilder)
                 | (Self::Admiral, Self::Commodore)
                 | (Self::Commodore, Self::Captain)
-                | (Self::Viceroy, Self::Margrave)
-                | (Self::Margrave, Self::Pioneer)
-                | (Self::Archbishop, Self::Bishop)
-                | (Self::Bishop, Self::Abbot)
-                | (Self::Spymaster, Self::RangerCaptain)
-                | (Self::RangerCaptain, Self::Outrider)
         )
     }
 
@@ -87,24 +68,6 @@ impl OfficeRank {
                 Goal::WorksOrder(WorksGoal::Build(_) | WorksGoal::Repair)
             ),
             Self::Admiral | Self::Commodore | Self::Captain => matches!(goal, Goal::Navy(_)),
-            Self::Outrider => matches!(goal, Goal::Civic(CivicGoal::Scout | CivicGoal::Watch)),
-            Self::Bishop => matches!(
-                goal,
-                Goal::Civic(
-                    CivicGoal::Monastery
-                        | CivicGoal::Heal
-                        | CivicGoal::Convert
-                        | CivicGoal::Relics
-                        | CivicGoal::Balance
-                ) | Goal::ChaplainLoan { .. }
-            ),
-            Self::Abbot => matches!(
-                goal,
-                Goal::Civic(
-                    CivicGoal::Monastery | CivicGoal::Heal | CivicGoal::Convert | CivicGoal::Relics
-                ) | Goal::ChaplainLoan { .. }
-            ),
-            _ => matches!(goal, Goal::Civic(goal) if civic::ladder(goal).contains(&self)),
         }
     }
 }
@@ -170,8 +133,6 @@ pub enum Goal {
     Works(VassalSettings),
     WorksOrder(WorksGoal),
     Navy(crate::NavyGoal),
-    Civic(CivicGoal),
-    ChaplainLoan { army: OfficeId },
 }
 
 impl Goal {
@@ -179,7 +140,7 @@ impl Goal {
     fn channel(self) -> usize {
         usize::from(matches!(
             self,
-            Self::Army(ArmyGoal::Recruit { .. }) | Self::WorksOrder(_) | Self::ChaplainLoan { .. }
+            Self::Army(ArmyGoal::Recruit { .. }) | Self::WorksOrder(_)
         ))
     }
 }

@@ -275,11 +275,13 @@ council, and may speak to the player at any time.
 ## 10. Build order
 
 Shipped before 12-13 and kept: provinces (#1290), the office engine (#1298), Works and Navy offices (#1307, #1311),
-civic offices (#1423, superseded by the field heroes), office mode (section 6) and Rust AI seats (section 7). Next,
-each step shipping on its own and judged on real games (Story #1967):
+office mode (section 6) and Rust AI seats (section 7). The civic offices (#1423) are gone (#1969): what they did
+(relic carrying, monk healing for Generals, scouting sweeps, settling) is the player's job until the field heroes
+(step 5) land. The Navy chain (Admiral, Commodore, Captain) stays: AI ferries and patrols run on it, and its sightings
+are the contacts on the far map. Next, each step shipping on its own and judged on real games (Story #1967):
 
 1. This specification (#1968).
-2. Remove the abstract ranks and the Offices dialog; Steward, Vassal and General play as before (#1969).
+2. Remove the abstract ranks and the Offices dialog; Steward, Vassal and General play as before (#1969, done).
 3. Provinces become the far-view map; Steward domains stop at the province border (#1970).
 4. The Governor (#1971).
 5. Field heroes: Captain, Abbot, Ranger, Merchant, Pioneer (#1972).

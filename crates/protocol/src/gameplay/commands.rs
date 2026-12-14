@@ -356,13 +356,6 @@ pub enum ClientMessage {
         sequence: u64,
         enabled: bool,
     },
-    CivicOrder {
-        sequence: u64,
-        headquarters: EntityId,
-        goal: aoe_core::CivicGoal,
-        at: TileCoord,
-        receiver: aoe_core::CivicReceiver,
-    },
 }
 
 pub const MAX_TRAIN_BATCH: usize = 5;

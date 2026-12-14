@@ -1,4 +1,4 @@
-const styles = { Army: '#e9b65e', Fleet: '#83c7df', Town: '#e09275', Dock: '#83c7df' };
+const styles = { Fleet: '#83c7df', Dock: '#83c7df' };
 
 export function initIntelligence(changed) {
   const panel = document.createElement('section');
@@ -68,7 +68,7 @@ export function initIntelligence(changed) {
       context.fillStyle = '#281d15';
       context.strokeStyle = styles[kind];
       context.beginPath();
-      const building = kind === 'Town' || kind === 'Dock';
+      const building = kind === 'Dock';
       if (building) context.rect(x - size / 2, y - size / 2, size, size);
       else context.arc(x, y, size / 2, 0, Math.PI * 2);
       context.fill();

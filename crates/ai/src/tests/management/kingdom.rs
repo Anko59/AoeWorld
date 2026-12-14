@@ -18,11 +18,6 @@ fn town_center_builds(tape: &super::Tape) -> Vec<(BuildingKind, (i32, i32))> {
                 kind: BuildingKind::TownCenter,
                 origin,
                 ..
-            }
-            | Order::Civic {
-                goal: aoe_core::CivicGoal::Settle,
-                at: origin,
-                ..
             } => Some((BuildingKind::TownCenter, (origin.x, origin.y))),
             _ => None,
         })
@@ -30,19 +25,12 @@ fn town_center_builds(tape: &super::Tape) -> Vec<(BuildingKind, (i32, i32))> {
 }
 
 #[test]
-fn the_ruler_commissions_expansion_from_a_living_town_center() {
+fn the_ruler_sends_builders_to_found_a_town_center() {
     let mut realm = kingdom(180, 4);
     let tape = realm.tape();
     let mut ctx = realm.ctx();
-    let home = ctx.center.as_ref().unwrap().id;
     ManagementManager::default().expand(&mut ctx).unwrap();
-    assert!(
-        tape.orders()
-            .iter()
-            .any(|order| matches!(order, Order::Civic {
-        headquarters, goal: aoe_core::CivicGoal::Settle, ..
-    } if headquarters.0 == home))
-    );
+    assert!(!town_center_builds(&tape).is_empty());
 }
 
 #[test]

@@ -7,12 +7,6 @@ mod wire;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Order {
     Relic(aoe_protocol::RelicAction),
-    Civic {
-        headquarters: EntityId,
-        goal: aoe_core::CivicGoal,
-        at: TileCoord,
-        receiver: aoe_core::CivicReceiver,
-    },
     Diplomacy {
         player: PlayerId,
         stance: crate::DiplomaticStance,
