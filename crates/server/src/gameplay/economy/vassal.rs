@@ -43,14 +43,16 @@ pub(super) fn field_heroes(
     world: &aoe_simulation::GameWorld,
     viewer: aoe_core::PlayerId,
 ) -> Vec<aoe_protocol::FieldHero> {
-    world
-        .abbot_cards(viewer)
-        .into_iter()
-        .map(|(id, card)| aoe_protocol::FieldHero {
-            id,
-            card: aoe_protocol::HeroCard::Abbot(wire_abbot(card)),
-        })
-        .collect()
+    aoe_protocol::limited_heroes(
+        world
+            .abbot_cards(viewer)
+            .into_iter()
+            .map(|(id, card)| aoe_protocol::FieldHero {
+                id,
+                card: aoe_protocol::HeroCard::Abbot(wire_abbot(card)),
+            })
+            .collect(),
+    )
 }
 
 fn wire_abbot(a: aoe_simulation::AbbotStatus) -> aoe_protocol::AbbotStatus {

@@ -51,6 +51,12 @@ impl FieldHero {
 }
 
 /// The cards are bounded, in id order, one per hero, and each within its design capacity.
+/// A report lists at most the first `MAX_FIELD_HEROES` heroes in id order.
+pub fn limited_heroes(mut heroes: Vec<FieldHero>) -> Vec<FieldHero> {
+    heroes.truncate(MAX_FIELD_HEROES);
+    heroes
+}
+
 pub(crate) fn heroes_valid(heroes: &[FieldHero]) -> bool {
     heroes.len() <= MAX_FIELD_HEROES
         && heroes.windows(2).all(|pair| pair[0].id < pair[1].id)

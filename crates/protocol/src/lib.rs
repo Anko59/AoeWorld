@@ -34,7 +34,7 @@ pub use gameplay::{
     UnitState as GameplayUnitState, UnitTask, VERSION as GAMEPLAY_VERSION, VassalEffects,
     VassalJob, VassalJobs, VassalReport, decode_client as decode_gameplay_client,
     decode_server as decode_gameplay_server, encode_client as encode_gameplay_client,
-    encode_server as encode_gameplay_server,
+    encode_server as encode_gameplay_server, limited_heroes,
 };
 #[cfg(feature = "server-repair")]
 pub use gameplay::{

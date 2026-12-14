@@ -19,7 +19,9 @@ pub use garrison::{
     GarrisonUnitState, GovernorIntent, GovernorReport, StewardReport, StewardWait, VassalEffects,
     VassalJob, VassalJobs, VassalReport,
 };
-pub use heroes::{AbbotIntent, AbbotStatus, FieldHero, HeroCard, MAX_ABBOT_CREW, MAX_FIELD_HEROES};
+pub use heroes::{
+    AbbotIntent, AbbotStatus, FieldHero, HeroCard, MAX_ABBOT_CREW, MAX_FIELD_HEROES, limited_heroes,
+};
 #[cfg(feature = "server-repair")]
 pub use sanitize::sanitize_server;
 use validation::validate_server;
