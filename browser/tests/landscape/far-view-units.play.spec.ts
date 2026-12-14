@@ -322,3 +322,57 @@ test("under 100 men is a dot; villagers and trade are not armies, warships are",
     [20, true, 4],
   ]);
 });
+
+test("army symbols take a size tier by men, other realms one tier smaller", async ({
+  page,
+}) => {
+  await page.route("**/tiers-test", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<canvas></canvas>" }),
+  );
+  await page.goto("/tiers-test");
+  const sizes = await page.evaluate(async () => {
+    // @ts-expect-error Served browser module.
+    const { armyDiameter } = await import("/navigation/landscape/units.js");
+    const counts = [100, 399, 400, 1499, 1500, 4999, 5000, 9000];
+    return [
+      counts.map((n) => armyDiameter(n, true)),
+      counts.map((n) => armyDiameter(n, false)),
+    ];
+  });
+  expect(sizes).toEqual([
+    [28, 28, 38, 38, 52, 52, 68, 68],
+    [28, 28, 28, 28, 38, 38, 52, 52],
+  ]);
+});
+
+test("your army keeps its colour and rim while another realm is grey, with a name on the biggest", async ({
+  page,
+}) => {
+  const OTHER = 0xe0302a;
+  const picks = await far(page, 1280, [
+    ...group(400, 300, 500, MINE),
+    ...group(900, 500, 500, OTHER),
+  ]);
+  const found = await picks();
+  const mine = found.find((p) => !p.hostile);
+  const other = found.find((p) => p.hostile);
+  if (!mine || !other) throw new Error(JSON.stringify(found));
+  // 500 men: 38 px for you, one tier smaller (28 px) for the other realm.
+  const rim = (x: number, y: number) =>
+    page
+      .locator("#strategic-scene")
+      .evaluate(
+        (canvas: HTMLCanvasElement, at) =>
+          Array.from(
+            canvas.getContext("2d")?.getImageData(at[0] ?? 0, at[1] ?? 0, 1, 1)
+              .data ?? [],
+          ),
+        [Math.round(x), Math.round(y)],
+      );
+  expect(await rim(mine.x - 19, mine.y)).toEqual([0x41, 0x91, 0xf5, 255]);
+  expect(await rim(other.x - 14, other.y)).toEqual([138, 138, 138, 255]);
+  await expect(page.locator("#strategic-scene")).toHaveAttribute(
+    "data-army-labels",
+    "2",
+  );
+});

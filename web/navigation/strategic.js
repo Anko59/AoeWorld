@@ -46,7 +46,13 @@ export function initStrategic(fog, actors) {
     previous = '';
   };
   let resourceSnapshot = false;
-  let modelRevision = 0, modelSignature = '', lastState = null;
+  let modelRevision = 0, modelSignature = '', lastState = null, realms = new Map();
+  // The diplomacy roster names every realm for the labels of the biggest armies.
+  window.addEventListener('aoe-seats', event => {
+    realms = event.detail;
+    modelRevision++; previous = '';
+    if (lastState && !canvas.hidden) frame(lastState);
+  });
   let controlsVisible = null;
   const tokens = initTokens(), contacts = initContacts();
   const cockpit = initCockpit(() => { layout.invalidate(); modelRevision++; previous = ''; if (lastState) frame(lastState); }), reveal = initReveal();
@@ -203,8 +209,10 @@ export function initStrategic(fog, actors) {
     tokens.drawZones(context, layers.enabled, plane, zoom);
     tokens.draw(context, project, layers.enabled, scale, width, height, space, portrait);
     const groups = layers.enabled.armies ? unitGroups.groups() : [];
-    ({ picks, representedUnits } = drawUnits(context, groups, project, width, height, scale,
-      space, portrait));
+    let labels = 0;
+    ({ picks, representedUnits, labels } = drawUnits(context, groups, project, width, height, scale,
+      space, portrait, realms));
+    canvas.dataset.armyLabels = String(labels);
     settlements.chips(context, scale);
     const fishingGrounds = layers.enabled.resources
       ? resourceMarkers.drawFishingGrounds(context, project, scale, width, height, space) : 0;
