@@ -33,7 +33,15 @@ impl GameWorld {
         if unit.kind.is_naval()
             || matches!(
                 unit.kind,
-                UnitKind::Villager | UnitKind::Steward | UnitKind::Vassal | UnitKind::Governor
+                UnitKind::Villager
+                    | UnitKind::Steward
+                    | UnitKind::Vassal
+                    | UnitKind::Governor
+                    | UnitKind::Abbot
+                    | UnitKind::Ranger
+                    | UnitKind::Captain
+                    | UnitKind::Merchant
+                    | UnitKind::Pioneer
             )
         {
             return None;

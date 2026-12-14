@@ -16,6 +16,7 @@ const states = [
   ["General trainer sliders", "general", "trainer", 10],
   ["Steward sliders", "steward"],
   ["Town Center with a Governor card", "governor"],
+  ["Abbot with a card", "abbot"],
   ["Castle with a Vassal and a Governor", "castleGovernor"],
   ["Town Center, queue 1, empty garrison", "tc", 1, 0],
   ["Town Center, queue 15, garrison 15", "tc", 15, 15],
@@ -93,6 +94,18 @@ for (const [width, height] of [
           await page.screenshot({
             path: "../reports/e2e/governor-card.png",
           });
+      }
+      if (name === "Abbot with a card") {
+        await expect(page.locator("#abbot-status")).toContainText(
+          "Monks 10/10",
+        );
+        for (const label of [
+          "Attach to General",
+          "Attach to town",
+          "Collect relics",
+          "Release",
+        ])
+          await expect(page.getByRole("button", { name: label })).toBeVisible();
       }
       if (name === "Castle with a Vassal and a Governor") {
         // One card at a time, at normal size; the switch flips between them.

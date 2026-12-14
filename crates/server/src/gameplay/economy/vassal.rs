@@ -39,6 +39,37 @@ pub(super) fn wire_vassal(v: aoe_simulation::VassalStatus) -> aoe_protocol::Vass
     }
 }
 
+pub(super) fn field_heroes(
+    world: &aoe_simulation::GameWorld,
+    viewer: aoe_core::PlayerId,
+) -> Vec<aoe_protocol::FieldHero> {
+    aoe_protocol::limited_heroes(
+        world
+            .abbot_cards(viewer)
+            .into_iter()
+            .map(|(id, card)| aoe_protocol::FieldHero {
+                id,
+                card: aoe_protocol::HeroCard::Abbot(wire_abbot(card)),
+            })
+            .collect(),
+    )
+}
+
+fn wire_abbot(a: aoe_simulation::AbbotStatus) -> aoe_protocol::AbbotStatus {
+    use aoe_protocol::AbbotIntent as I;
+    use aoe_simulation::AbbotGoal as G;
+    aoe_protocol::AbbotStatus {
+        crew: a.crew,
+        carrying: a.carrying,
+        held_by_king: a.held_by_king,
+        intent: a.goal.map(|goal| match goal {
+            G::General(general) => I::AttachGeneral(general),
+            G::Town(at) => I::AttachTown(at),
+            G::Relics => I::CollectRelics,
+        }),
+    }
+}
+
 pub(super) fn wire_governor(g: aoe_simulation::GovernorStatus) -> aoe_protocol::GovernorReport {
     use aoe_protocol::GovernorIntent as I;
     use aoe_simulation::GovernorGoal as G;

@@ -69,6 +69,20 @@ impl GameplayService {
         )
         .await;
     }
+    pub async fn queue_abbot(
+        &self,
+        session_id: u64,
+        sequence: u64,
+        abbot_id: EntityId,
+        command: aoe_protocol::AbbotCommand,
+    ) {
+        self.queue_command(
+            session_id,
+            sequence,
+            PendingAction::Abbot { abbot_id, command },
+        )
+        .await;
+    }
     pub async fn queue_governor(
         &self,
         session_id: u64,

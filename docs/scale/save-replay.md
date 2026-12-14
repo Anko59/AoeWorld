@@ -152,7 +152,7 @@ chat and the next message ID, Allied Victory choices, relic winners, active
 allied flares, diplomatic notices, civilisation rules, territorial offices,
 Vassal settings, and delivery histories. It also retains the native blast
 research active when an in-flight projectile launched. The gameplay
-WebSocket protocol is version 48.
+WebSocket protocol is version 49.
 
 ## Measured reference
 

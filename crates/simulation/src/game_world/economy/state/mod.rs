@@ -56,6 +56,7 @@ pub(crate) struct Economy {
     pub(crate) provinces: crate::game_world::office::Provinces,
     pub(crate) vassals: super::vassal::Manager,
     pub(crate) generals: super::general::Manager,
+    pub(crate) abbots: super::abbot::Manager,
     pub(crate) stewards: steward::Manager,
     pub(crate) steward_homes: BTreeMap<EntityId, steward::Home>,
     #[cfg(test)]

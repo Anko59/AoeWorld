@@ -297,6 +297,15 @@ impl GameplayService {
                     .queue_governor(session_id, sequence, governor_id, command)
                     .await
             }
+            GameplayClientMessage::AbbotOrder {
+                sequence,
+                abbot_id,
+                command,
+            } => {
+                service
+                    .queue_abbot(session_id, sequence, abbot_id, command)
+                    .await
+            }
             GameplayClientMessage::StewardDismissOrder {
                 sequence,
                 steward_id,

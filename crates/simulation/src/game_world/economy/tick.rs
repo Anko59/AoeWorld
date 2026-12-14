@@ -139,6 +139,7 @@ impl GameWorld {
         });
         self.advance_province_stewards();
         self.advance_governors();
+        self.advance_abbots();
         probe(TickPhase::StewardEconomy);
         self.remember_visible_buildings();
         probe(TickPhase::BuildingMemory);

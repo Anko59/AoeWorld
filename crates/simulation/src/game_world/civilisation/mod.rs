@@ -77,7 +77,7 @@ pub struct CivilisationRules {
     units: Vec<Option<UnitCombat>>,
     buildings: Vec<Option<BuildingBaseline>>,
     techs: Vec<Option<ResearchBaseline>>,
-    unavailable_units: u64,
+    unavailable_units: u128,
     unavailable_buildings: u64,
     unavailable_techs: u128,
     unit_damage: BTreeMap<UnitKind, NativeDamage>,
@@ -256,8 +256,8 @@ impl CivilisationRules {
     }
 
     pub fn set_unit_available(&mut self, kind: UnitKind, available: bool) {
-        let bit = 1 << kind as u8;
-        self.unavailable_units = (self.unavailable_units & !bit) | (u64::from(!available) * bit);
+        let bit: u128 = 1 << kind as u8;
+        self.unavailable_units = (self.unavailable_units & !bit) | (u128::from(!available) * bit);
     }
 
     pub fn set_building_available(&mut self, kind: BuildingKind, available: bool) {
@@ -275,7 +275,7 @@ impl CivilisationRules {
         if kind.is_imported() {
             return self.imported_units.contains_key(&kind);
         }
-        self.unavailable_units & (1 << kind as u8) == 0
+        self.unavailable_units & (1_u128 << kind as u8) == 0
     }
 
     pub fn building_available(&self, kind: BuildingKind) -> bool {

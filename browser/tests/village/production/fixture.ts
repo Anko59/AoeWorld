@@ -80,11 +80,12 @@ export function playerState(
     0,
     0,
     0, // Actual deliveries in the current player schema.
-    ...Array<number>(61).fill(0), // Current authoritative census (UnitKind::ALL).
+    ...Array<number>(66).fill(0), // Current authoritative census (UnitKind::ALL).
     0, // Held tiles.
     0, // Held map share, in millionths.
     0, // Food upkeep per minute.
     0, // Food upkeep shortage.
+    0, // Field hero cards.
   ];
 }
 

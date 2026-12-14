@@ -64,6 +64,11 @@ impl Unit {
                 | UnitKind::Steward
                 | UnitKind::Vassal
                 | UnitKind::Governor
+                | UnitKind::Abbot
+                | UnitKind::Ranger
+                | UnitKind::Captain
+                | UnitKind::Merchant
+                | UnitKind::Pioneer
                 | UnitKind::TradeCart
                 | UnitKind::TradeCog
         )

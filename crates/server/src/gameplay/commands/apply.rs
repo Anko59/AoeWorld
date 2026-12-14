@@ -180,6 +180,20 @@ pub(in crate::gameplay) fn apply_prepared(
         PendingAction::FarmReseed { building_id, add } => {
             world.issue_farm_reseed(player, building_id, add)
         }
+        PendingAction::Abbot { abbot_id, command } => {
+            use aoe_protocol::AbbotCommand as C;
+            use aoe_simulation::AbbotOrder as O;
+            world.issue_abbot_order(
+                player,
+                abbot_id,
+                match command {
+                    C::AttachGeneral { general } => O::AttachGeneral(general),
+                    C::AttachTown { at } => O::AttachTown(at),
+                    C::CollectRelics => O::CollectRelics,
+                    C::Release => O::Release,
+                },
+            )
+        }
         PendingAction::Governor {
             governor_id,
             command,

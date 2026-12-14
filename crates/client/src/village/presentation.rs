@@ -34,6 +34,11 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
                         | UnitKind::Vassal
                         | UnitKind::Steward
                         | UnitKind::Governor
+                        | UnitKind::Abbot
+                        | UnitKind::Ranger
+                        | UnitKind::Captain
+                        | UnitKind::Merchant
+                        | UnitKind::Pioneer
                         | UnitKind::FishingShip
                 );
             actor_marker(

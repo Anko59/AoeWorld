@@ -236,6 +236,7 @@ impl GameWorld {
         ids.extend(self.wildlife.take_unit_changes());
         ids.extend(self.economy.cargo.take_changes());
         ids.extend(self.economy.generals.armies.take_changes());
+        ids.extend(self.economy.abbots.records.take_changes());
         ids.extend(self.economy.generals.controlled.take_changes());
         ids.extend(self.economy.stewards.controlled.take_changes());
         // A member's movement, attack or HP changes its General's squad report.
