@@ -185,6 +185,8 @@ class Config:
     march_stall_seconds: int = 60
     gather_fail_seconds: int = 20
     gather_unreachable_seconds: int = 180
+    #: Seconds a build site refused as unreachable stays refused (a blocked edge may clear).
+    site_unreachable_seconds: int = 30
 
     #: Bound the public land queries across every manager in one decision.
     land_queries_per_decision: int = 16

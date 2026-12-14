@@ -268,7 +268,9 @@ pub fn wanted_centers(ctx: &Context<'_>) -> usize {
 /// head count stalled for as long as the next center waited for its Age).
 pub fn villager_target(ctx: &Context<'_>) -> usize {
     let cfg = ctx.config;
-    let centers = ctx.count(BuildingKind::TownCenter, true);
+    // Planned and rising Town Centers count, so a pending expansion keeps
+    // its villagers coming.
+    let centers = planned_count(ctx, BuildingKind::TownCenter);
     let ahead = (centers + 1).min(wanted_centers(ctx)).max(centers);
     (cfg.base_villagers as usize).max(ahead * cfg.workers_per_center as usize)
 }

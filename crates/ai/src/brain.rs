@@ -344,8 +344,13 @@ pub fn on_rejected(ctx: &mut Context<'_>, tracked: &Tracked, result: CommandResu
             // Exploration can make this site legal later. Keep permanent
             // refusals for blocked or unreachable ground only.
             if result != CommandResult::RejectedUnexploredPlacement {
-                mem.bad_sites
-                    .insert((format!("{kind:?}"), origin.x, origin.y));
+                let key = (format!("{kind:?}"), origin.x, origin.y);
+                if result == CommandResult::RejectedUnreachable {
+                    // A blocked edge clears: forget the site after a while.
+                    let wait = config.site_unreachable_seconds * hz;
+                    mem.bad_site_expiry.insert(key.clone(), tick + wait);
+                }
+                mem.bad_sites.insert(key);
             }
             release_plan(mem, builders, (origin.x, origin.y), None);
         }

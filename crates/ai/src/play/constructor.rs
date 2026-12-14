@@ -9,7 +9,7 @@ use aoe_sdk::{BuildingKind, EntityId, Order, ResourceKind, TileCoord, TileRect, 
 use super::buildorder;
 use crate::blackboard::Plan;
 use crate::context::{Context, OrderBudgetExhausted};
-use crate::geometry::{dist, nearest};
+use crate::geometry::{dist, dist2, nearest};
 use crate::view::{Node, Tile, Unit};
 
 type Done<T = ()> = Result<T, OrderBudgetExhausted>;
@@ -22,6 +22,17 @@ const FOUNDATION_STALL_SECONDS: u64 = 8;
 pub fn refresh(ctx: &mut Context<'_>) {
     let timeout = ctx.config.plan_timeout_seconds * ctx.hz();
     let tick = ctx.tick;
+    let expired: Vec<_> = ctx
+        .board
+        .bad_site_expiry
+        .iter()
+        .filter(|(_, until)| **until <= tick)
+        .map(|(key, _)| key.clone())
+        .collect();
+    for key in expired {
+        ctx.board.bad_site_expiry.remove(&key);
+        ctx.board.bad_sites.remove(&key);
+    }
     let buildings = &ctx.buildings;
     ctx.board.plans.retain(|plan| {
         let seen = buildings.iter().any(|b| {
@@ -94,8 +105,13 @@ pub fn place(
 
 /// The villager closest to `tile` that is not already building.
 pub fn builder_near(ctx: &Context<'_>, tile: Tile) -> Option<Unit> {
+    crew_near(ctx, tile, 1).into_iter().next()
+}
+
+/// The `count` villagers closest to `tile` that are not already building.
+pub fn crew_near(ctx: &Context<'_>, tile: Tile, count: usize) -> Vec<Unit> {
     let farmers: BTreeSet<u32> = ctx.board.farmers.values().copied().collect();
-    let free: Vec<&Unit> = ctx
+    let mut free: Vec<&Unit> = ctx
         .villagers
         .iter()
         .filter(|v| {
@@ -107,7 +123,8 @@ pub fn builder_near(ctx: &Context<'_>, tile: Tile) -> Option<Unit> {
                 && !farmers.contains(&v.id)
         })
         .collect();
-    nearest(&free, tile, |u| u.tile()).map(|u| (*u).clone())
+    free.sort_by_key(|v| dist2(v.tile(), tile));
+    free.into_iter().take(count).cloned().collect()
 }
 
 /// A paid camp, including an unfinished or not-yet-visible one.
@@ -204,17 +221,26 @@ fn finish_foundations(ctx: &mut Context<'_>) -> Done {
                         continue;
                     }
                 }
-                let Some(builder) = builder_near(ctx, center) else {
-                    continue;
+                // A Town Center is a settlement: staff it with a crew, not one villager.
+                let crew = if kind == BuildingKind::TownCenter {
+                    4
+                } else {
+                    1
                 };
+                let builders = crew_near(ctx, center, crew);
+                if builders.is_empty() {
+                    continue;
+                }
                 let order = Order::Construct {
-                    builders: vec![EntityId(builder.id)],
+                    builders: builders.iter().map(|b| EntityId(b.id)).collect(),
                     building: EntityId(id),
                 };
                 ctx.order_or_stop("construct", order)?;
-                ctx.board
-                    .builders
-                    .insert(builder.id, (format!("{kind:?}"), center));
+                for builder in &builders {
+                    ctx.board
+                        .builders
+                        .insert(builder.id, (format!("{kind:?}"), center));
+                }
                 ctx.board.cool(&key, tick, stall);
                 ctx.board.bump("foundations_resumed");
             }
