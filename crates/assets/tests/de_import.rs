@@ -106,6 +106,7 @@ fn synthetic_install_imports_into_a_verified_pack_with_previews_and_table() {
     let actors = pack::verify(&report.pack.join("actors")).expect("verify actors");
     let interface: aoe_assets::catalog::interface::Interface =
         serde_json::from_slice(&fs::read(report.pack.join("interface.json")).unwrap()).unwrap();
+    fixture::theme::check(&interface);
     for role in ["relic-pickup-cursor", "garrison-cursor"] {
         let art = &interface.commands[role];
         assert_eq!((art.width, art.height), (32, 32), "{role}");
