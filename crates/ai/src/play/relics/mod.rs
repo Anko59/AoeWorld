@@ -39,6 +39,7 @@ pub fn step(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
     let Some(view) = ctx.world.relics() else {
         return Ok(());
     };
+    let (carriers, ground) = (view.carriers.clone(), view.ground.clone());
     let monasteries: Vec<_> = ctx
         .buildings
         .iter()
@@ -73,15 +74,25 @@ pub fn step(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
     }
     let order = if let Some(carrier) = monks
         .iter()
-        .find(|m| view.carriers.binary_search(&EntityId(m.id)).is_ok())
+        .find(|m| carriers.binary_search(&EntityId(m.id)).is_ok())
     {
-        monasteries
-            .iter()
-            .min_by_key(|b| (dist2(b.center(), carrier.tile()), b.id))
-            .map(|b| Order::Garrison {
-                unit: EntityId(carrier.id),
-                building: EntityId(b.id),
-            })
+        let mut candidates: Vec<_> = monasteries.iter().collect();
+        candidates.sort_by_key(|b| (dist2(b.center(), carrier.tile()), b.id));
+        let mut chosen = None;
+        for b in candidates {
+            match ctx.land_access(carrier.tile(), b.center()) {
+                Some(true) => {
+                    chosen = Some(b.id);
+                    break;
+                }
+                Some(false) => {}
+                None => return Ok(()),
+            }
+        }
+        chosen.map(|building| Order::Garrison {
+            unit: EntityId(carrier.id),
+            building: EntityId(building),
+        })
     } else {
         let range = collect_range_sq(ctx);
         let nearest = |relic: &&aoe_sdk::GroundRelic| {
@@ -92,8 +103,7 @@ pub fn step(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
                 .min()
                 .unwrap_or(i64::MAX)
         };
-        let relic = view
-            .ground
+        let relic = ground
             .iter()
             .min_by_key(|r| (nearest(r), r.id))
             .filter(|r| nearest(r) <= range);
