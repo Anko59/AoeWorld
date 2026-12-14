@@ -6,12 +6,12 @@ use aoe_map::LandBucket;
 pub(super) const FARM_DROPOFF_DISTANCE_SQUARED: u64 = 36;
 /// Free population space a realm keeps ahead of its demand, plus this much
 /// per production building and per Town Center beyond the first.
-const HOUSE_MARGIN: usize = 4;
-const HOUSE_MARGIN_PER_PRODUCER: usize = 2;
-const HOUSE_MARGIN_PER_EXTRA_CENTER: usize = 3;
+const HOUSE_MARGIN: usize = 2;
+const HOUSE_MARGIN_PER_PRODUCER: usize = 0;
+const HOUSE_MARGIN_PER_EXTRA_CENTER: usize = 0;
 /// Builders on each new house: three once the cap blocks growth, else two.
-const HOUSE_TEAM: usize = 2;
-const HOUSE_TEAM_BLOCKED: usize = 3;
+const HOUSE_TEAM: usize = 1;
+const HOUSE_TEAM_BLOCKED: usize = 1;
 
 struct PlacementSpec {
     kind: BuildingKind,

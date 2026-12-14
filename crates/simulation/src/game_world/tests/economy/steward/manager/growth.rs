@@ -60,8 +60,8 @@ fn houses_are_planned_from_the_demand_of_every_production_building() {
         })
         .collect();
     assert!(
-        teams.iter().all(|&team| team >= 2),
-        "each house gets a team: {teams:?}"
+        teams.iter().all(|&team| team >= 1),
+        "each house gets a builder: {teams:?}"
     );
 }
 
