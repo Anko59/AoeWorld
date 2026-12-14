@@ -78,7 +78,6 @@ impl GameWorld {
             };
             // Cell order follows history; the answer must not.
             neighbours.sort_unstable();
-            let crowded = neighbours.len() > 1;
             if !complete {
                 // A stack is only partly seen: stay awake until a whole look.
                 self.idle_spacing.wake(unit.id);
@@ -181,10 +180,10 @@ impl GameWorld {
                     break 'attempts;
                 }
             }
-            if working && crowded {
-                // A working villager beside others looks again on its own turn,
-                // every fourth tick, as long as it has company: friends that
-                // pass or settle beside it are given way to (`yield_to_mover`).
+            if working && (px != 0 || py != 0) {
+                // A working villager that was pushed and could not give way
+                // looks again on its own turn. Otherwise it sleeps until a
+                // body steps or settles beside it (`wake_beside`, `wake_around`).
                 self.idle_spacing.wake(unit.id);
             }
             if !moved && !working && !steps.is_empty() {
