@@ -2,7 +2,7 @@
 // folded in: each one is its own symbol.
 export function drawChips(context, placed, scale) {
   const u = 1 / scale;
-  context.font = `bold ${Math.round(11 * u)}px Georgia,serif`;
+  context.font = `bold ${Math.round(11 * u)}px 'Linux Libertine', serif`;
   context.textBaseline = 'middle'; context.textAlign = 'left';
   for (const p of placed) {
     if (p.buildings <= 1) continue;

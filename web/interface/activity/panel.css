@@ -12,7 +12,7 @@
   width: min(calc(100vw - 24px), calc(212px * var(--activity-columns)));
   top: var(--activity-top);
   padding: 6px;
-  font: 12px Georgia, serif;
+  font: 12px var(--font-body);
 }
 html:is([data-lod=map],[data-lod=markers]) #kingdom-activity {
   /* Leave the two rows of view and layer controls within reach. */
@@ -25,7 +25,7 @@ html:is([data-lod=map],[data-lod=markers]) #kingdom-activity {
   padding: 0 2px 4px;
   border-bottom: 1px solid #a08850;
   color: #f0d58a;
-  font: small-caps bold 15px Georgia, serif;
+  font: small-caps bold 15px var(--font-body);
 }
 .activity-rows {
   display: grid;

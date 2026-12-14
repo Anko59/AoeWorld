@@ -2,7 +2,7 @@
 #top-bar nav { gap:10px; }
 #top-bar nav .button-group + .button-group { padding-left:9px; border-left:1px solid #b5975c66; }
 #top-bar button { --button-font-size:12px; --button-padding:3px 8px; white-space:nowrap; }
-#idle-villagers b, #idle-military b { font:600 12px/1 system-ui,sans-serif; }
+#idle-villagers b, #idle-military b { font:600 12px/1 var(--font-body); }
 .has-idle b { color:#ffe098; }
 #game-clock { min-width:40px; text-align:center; }
 

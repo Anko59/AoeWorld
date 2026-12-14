@@ -47,7 +47,7 @@ function icon(context, [x, y], count, scale, forest) {
   context.stroke(shape); context.fill(shape);
   if (!forest) {
     const label = String(count);
-    context.font = 'bold 16px Georgia,serif';
+    context.font = "bold 16px 'Linux Libertine', serif";
     const badge = Math.max(26, context.measureText(label).width + 12);
     context.beginPath(); context.roundRect(-badge / 2, 8, badge, 22, 6);
     context.fillStyle = '#18252a'; context.fill();

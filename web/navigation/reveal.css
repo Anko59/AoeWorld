@@ -1,7 +1,7 @@
 #cockpit-reveal { pointer-events:none; position:fixed; inset:54px 0 0; z-index:6; text-align:center; padding-top:36px; color:#fff0c3; text-shadow:0 2px 8px #101d20,0 1px 2px #101d20; background:linear-gradient(#14252488,transparent 32%,transparent 85%,#101b2344); }
-#cockpit-reveal .reveal-heading { font:small-caps 15px Georgia,serif; letter-spacing:.22em; }
-#cockpit-reveal h2 { font:small-caps 36px Georgia,serif; letter-spacing:.03em; margin:7px 0; }
-#cockpit-reveal p { font:italic 16px Georgia,serif; margin:6px; }
+#cockpit-reveal .reveal-heading { font:small-caps 15px var(--font-body); letter-spacing:.22em; }
+#cockpit-reveal h2 { font:small-caps 36px var(--font-heading); letter-spacing:.03em; margin:7px 0; }
+#cockpit-reveal p { font:italic 16px var(--font-body); margin:6px; }
 #cockpit-reveal button { pointer-events:auto; position:absolute; right:20px; bottom:20px; --button-padding:8px 24px; }
 html[data-cockpit-reveal=pullback] #cockpit-reveal h2,html[data-cockpit-reveal=pullback] #cockpit-reveal p { opacity:0; }
 html[data-cockpit-reveal=land] #cockpit-reveal h2,html[data-cockpit-reveal=land] #cockpit-reveal p { animation:land-arrives .8s ease-out both; }

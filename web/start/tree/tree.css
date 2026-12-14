@@ -25,7 +25,7 @@
   background:linear-gradient(125deg,#4c3824,#36281b);
   border-bottom:1px solid #82633b;
 }
-#civilisation-dialog h2 { margin:0; font:600 24px Cinzel,Georgia,serif; }
+#civilisation-dialog h2 { margin:0; font:600 24px var(--font-heading); }
 .civilisation-toolbar { background:#211910; }
 .civilisation-toolbar label { display:flex; gap:7px; align-items:center; font-size:14px; font-weight:650; }
 .civilisation-toolbar :is(select,input[type="search"]) {
@@ -43,7 +43,7 @@
   border-block:1px solid #937249;
   background:linear-gradient(110deg,#47331f,#302215);
 }
-.civilisation-heading h3 { margin:0; font:600 23px Cinzel,Georgia,serif; }
+.civilisation-heading h3 { margin:0; font:600 23px var(--font-heading); }
 .civilisation-heading details { flex:1 0 220px; }
 .civilisation-heading details p { margin:6px 0 0; white-space:pre-line; line-height:1.45; }
 .civilisation-heading details summary { cursor:pointer; font-weight:600; }
@@ -62,7 +62,7 @@
   z-index:3;
   background:#3c2a1b;
   border-bottom:1px solid #ab8451;
-  font:650 16px Cinzel,Georgia,serif;
+  font:650 16px var(--font-heading);
   text-align:center;
 }
 .technology-ages > div { padding:11px 6px; border-right:1px solid #b68b514f; }
@@ -76,7 +76,7 @@
   align-items:center;
   padding:14px 12px;
   background:#16100760;
-  font:650 15px/1.2 system-ui,sans-serif;
+  font:650 15px/1.2 var(--font-body);
 }
 .technology-cell {
   display:grid;
@@ -111,10 +111,10 @@
   border:1px solid #ba945c;
 }
 .technology-icon :is(.art-icon,.icon) { width:100%; height:100%; }
-.technology-name { font:650 13px/1.18 system-ui,sans-serif; overflow-wrap:anywhere; }
+.technology-name { font:650 13px/1.18 var(--font-body); overflow-wrap:anywhere; }
 .technology-tile[data-unavailable] { background:#332e29; color:#d5c9b8; border-color:#766e61; }
 .technology-tile[data-unavailable] .technology-icon { filter:grayscale(1) brightness(.66); }
-.technology-status { font:550 11px/1.1 system-ui,sans-serif; }
+.technology-status { font:550 11px/1.1 var(--font-body); }
 .technology-links {
   position:absolute;
   z-index:1;
