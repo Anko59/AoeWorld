@@ -70,14 +70,14 @@ fn twelve_villagers_on_one_gold_mine() {
     assert!(got.0 >= 2, "{got:?}");
     assert_eq!((got.1, got.2, got.3, got.5), (12, 12, 0, 0), "{got:?}");
     assert!(got.4 <= 600, "{got:?}");
-    assert!(got.4 <= 396, "PR 10 gold collect time: {got:?}");
+    assert!(got.4 <= 395, "PR 10 gold collect time: {got:?}");
 }
 
 #[test]
 fn twelve_nearby_villagers_all_collect_within_ten_seconds() {
     let got = [ResourceKind::Wood, ResourceKind::Food, ResourceKind::Gold]
         .map(|kind| crowd_from(kind, 12, 2, 3));
-    for (result, limit) in got.iter().zip([190, 180, 157]) {
+    for (result, limit) in got.iter().zip([190, 179, 141]) {
         assert!(
             result.4 <= limit,
             "PR 10 worksite collect time: {result:?}, limit {limit}"

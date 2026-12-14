@@ -17,7 +17,7 @@ fn crowded_mine(kind: ResourceKind, villagers: usize, traffic: usize, ticks: u32
 fn ai_march_keeps_the_crowded_tree_line_working() {
     let got = worksite(ResourceKind::Wood, 60, 100, 3000, true);
     assert_eq!(got.dropped, 0, "{got:?}");
-    assert!(got.delivered >= 820, "{got:?}");
+    assert!(got.delivered >= 830, "{got:?}");
 }
 
 fn worksite(
@@ -127,5 +127,5 @@ fn a_crowded_tree_line_with_traffic_keeps_every_villager_working() {
     let got = crowded_mine(ResourceKind::Wood, 60, 100, 3000);
     eprintln!("villager-jobs wood: {got:?}");
     assert_eq!(got.dropped, 0, "{got:?}");
-    assert!(got.delivered >= 820, "{got:?}");
+    assert!(got.delivered >= 830, "{got:?}");
 }
