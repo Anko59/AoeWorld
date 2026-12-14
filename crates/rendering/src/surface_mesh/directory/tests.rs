@@ -38,7 +38,7 @@ fn dat_foundation_sheet_uses_the_same_directory_phase_and_junction_code() {
             terrain_texture_frame(&art, 17, tile).map(|f| f.atlas)
         );
     }
-    assert_eq!(crate::surface_mesh::mix::support::material(11), 17);
+    assert_eq!(crate::surface_mesh::mix::support::material(17), 17);
 }
 
 #[wasm_bindgen_test]

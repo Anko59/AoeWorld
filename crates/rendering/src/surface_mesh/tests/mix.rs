@@ -398,11 +398,11 @@ fn variety_junction_retains_all_scene_materials_above_water_codes() {
         let palette = mix::support::palette(packed);
         let materials = palette
             .into_iter()
-            .filter(|code| *code != 15)
+            .filter(|code| *code != 31)
             .map(mix::support::material)
             .collect::<Vec<_>>();
         assert_eq!(materials, [16, 13, 14, 15]);
-        assert_eq!(mix::support::palette_words(palette)[0] as u32 & 15, 6);
+        assert_eq!(mix::support::palette_words(palette)[0] as u32 & 31, 16);
     }
 }
 

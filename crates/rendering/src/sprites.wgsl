@@ -120,7 +120,7 @@ fn sprite_vertex(vertex: u32, sprite: Sprite) -> VertexOutput {
             if sprite.color.w == -3.0 {
                 if tiled {
                     out.rect2 = sheet((sprite.pages.z >> 8u) & 255u);
-                    if u32(sprite.terrain_blend[0].z) != 3u {
+                    if (u32(sprite.terrain_blend[0].z) & 3u) != 3u {
                         out.rect3 = sheet((sprite.pages.z >> 16u) & 255u);
                     }
                 } else {
@@ -137,12 +137,14 @@ fn sprite_vertex(vertex: u32, sprite: Sprite) -> VertexOutput {
                     }
                     out.weights = vec3<f32>(1.0 - floor_strength, floor_strength, 0.0);
                     // #if mixing
-                    let mode = u32(sprite.terrain_blend[0].z);
+                    // Mode in the low two bits, the third palette word above.
+                    let mode_word = u32(sprite.terrain_blend[0].z);
+                    let mode = mode_word & 3u;
                     if tiled && mode != 0u {
                         let share = u32(sprite.terrain_blend[1][corner]);
                         out.weights = vec3<f32>(f32(share & 255u) / 255.0, f32(share >> 8u) / 255.0, floor_strength);
                         if mode == 3u {
-                            out.rect = vec4<f32>(sprite.terrain_blend[0].w, sprite.terrain_blend[1].w, f32((sprite.pages.z >> 16u) & 255u), 0.0);
+                            out.rect = vec4<f32>(sprite.terrain_blend[0].w, sprite.terrain_blend[1].w, f32((sprite.pages.z >> 16u) & 255u), f32(mode_word >> 2u));
                             out.weights = vec3<f32>(weights[corner].xy, floor_strength);
                         }
                         out.solid |= 8u * mode;
@@ -259,8 +261,8 @@ fn junction_share(word: u32, material: u32) -> f32 {
     var present = 0u;
     var matching = 0u;
     for (var slot = 0u; slot < 4u; slot++) {
-        let cell = (word >> (slot * 4u)) & 15u;
-        present += select(0u, 1u, cell != 15u);
+        let cell = (word >> (slot * 5u)) & 31u;
+        present += select(0u, 1u, cell != 31u);
         matching += select(0u, 1u, cell == material);
     }
     return f32((matching * 255u + present / 2u) / max(present, 1u)) / 255.0;
@@ -392,16 +394,17 @@ fn world_colour(in: VertexOutput) -> vec4<f32> {
         } else if junction {
             if index < ground_count {
                 let slot = ground_count - 1u - index;
-                let word = u32(in.rect[slot / 6u]);
-                material = (word >> ((slot % 6u) * 4u)) & 15u;
-                if material == 15u { continue; }
+                // Four 5-bit codes per word: rect x, y and, above, rect w.
+                let words = vec3<f32>(in.rect.x, in.rect.y, in.rect.w);
+                let word = u32(words[slot / 4u]);
+                material = (word >> ((slot % 4u) * 5u)) & 31u;
+                if material == 31u { continue; }
                 let shares = vec3<f32>(junction_share(u32(in.rect3.x), material), junction_share(u32(in.rect3.y), material), junction_share(u32(in.rect3.z), material));
                 cumulative += dot(shares, bary);
                 let threshold = shore_edge(cumulative, water, noise);
                 weight = (threshold - previous) * (1.0 - in.weights.z);
                 previous = threshold;
                 if weight <= 0.0 { continue; }
-                material = select(select(select(select(material, 15u, material == 5u), 16u, material == 6u), 17u, material == 11u), 18u, material == 9u);
                 header = sheet(material);
             } else {
                 weight = in.weights.z;

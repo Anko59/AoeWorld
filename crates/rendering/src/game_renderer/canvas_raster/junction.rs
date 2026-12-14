@@ -4,8 +4,8 @@ use super::*;
 pub(super) fn sample(
     triangle: &ProjectedSurfaceTriangle,
     atlas: &[u8],
-    packed: [u16; 3],
-    palette: [u8; 12],
+    packed: [u32; 3],
+    palette: [u8; mix::support::PALETTE],
     barycentric: [f64; 3],
     gradient: [[f64; 2]; 2],
     floors: Option<[f32; 3]>,
@@ -45,7 +45,7 @@ pub(super) fn sample(
             color[channel] += texel[channel] * weight;
         }
     };
-    for material in palette.into_iter().filter(|m| *m != 15) {
+    for material in palette.into_iter().filter(|m| *m != mix::support::EMPTY) {
         accumulate(
             mix::support::material(material),
             weights[usize::from(material)] * (1.0 - bed),
