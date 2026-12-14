@@ -4,7 +4,7 @@ use crate::{
     types::Event,
     world::World,
 };
-use aoe_sdk::{ConnectOptions, EntityId, Order, TileCoord, ViewPolicy};
+use aoe_sdk::{ConnectOptions, EntityId, Order, SdkError, TileCoord, ViewPolicy};
 use pyo3::prelude::*;
 use std::{
     sync::Arc,
