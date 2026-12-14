@@ -302,7 +302,8 @@ pub(super) fn open_ground(
         Biome::Polar => return None,
     };
     // Bleached bones are a rare find on dry open ground.
-    if matches!(biome, Biome::Desert | Biome::Steppe | Biome::Savanna) && accent % 97 == 0 {
+    if matches!(biome, Biome::Desert | Biome::Steppe | Biome::Savanna) && accent.is_multiple_of(97)
+    {
         return Some(D::Bones);
     }
     pick(mix, patch)
