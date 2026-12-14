@@ -101,7 +101,7 @@ void main() {
             if (color.w == -3.0) {
                 if (tiled) {
                     vRect2 = sheet((pages.z >> 8u) & 255u);
-                    if (uint(terrainBlend0.z) != 3u) vRect3 = sheet((pages.z >> 16u) & 255u);
+                    if ((uint(terrainBlend0.z) & 3u) != 3u) vRect3 = sheet((pages.z >> 16u) & 255u);
                 } else {
                     vUv2 = terrainAtlasUv(terrainBlend0, local);
                     vUv3 = terrainAtlasUv(terrainBlend1, local);
@@ -114,12 +114,14 @@ void main() {
                         floorStrength = float((uint(depths.w) >> (corner * 8u)) & 255u) / 255.0;
                     }
                     vWeights = vec3(1.0 - floorStrength, floorStrength, 0);
-                    uint mode = uint(terrainBlend0.z);
+                    // Mode in the low two bits, the third palette word above.
+                    uint modeWord = uint(terrainBlend0.z);
+                    uint mode = modeWord & 3u;
                     if (tiled && mode != 0u) {
                         uint share = uint(terrainBlend1[corner]);
                         vWeights = vec3(float(share & 255u) / 255.0, float(share >> 8u) / 255.0, floorStrength);
                         if (mode == 3u) {
-                            vRect = vec4(terrainBlend0.w, terrainBlend1.w, float((pages.z >> 16u) & 255u), 0);
+                            vRect = vec4(terrainBlend0.w, terrainBlend1.w, float((pages.z >> 16u) & 255u), float(modeWord >> 2u));
                             vWeights = vec3(weights[corner].xy, floorStrength);
                         }
                         vSolid |= 8u * mode;
@@ -311,8 +313,8 @@ float shoreEdge(float share, float water, float noise) {
 float junctionShare(uint word, uint material) {
     uint present = 0u, matching = 0u;
     for (uint slot = 0u; slot < 4u; slot++) {
-        uint cell = (word >> (slot * 4u)) & 15u;
-        present += cell != 15u ? 1u : 0u;
+        uint cell = (word >> (slot * 5u)) & 31u;
+        present += cell != 31u ? 1u : 0u;
         matching += cell == material ? 1u : 0u;
     }
     return float((matching * 255u + present / 2u) / max(present, 1u)) / 255.0;
@@ -441,17 +443,18 @@ void main() {
             if (bedOnly) { layer = Layer(vUv2, vPages.y, vRect2, dx2, dy2); header = vRect2; }
         } else if (junction) {
             if (index < groundCount) {
-                uint slot = groundCount - 1u - index, word = uint(vRect[slot / 6u]);
-                material = (word >> ((slot % 6u) * 4u)) & 15u;
-                if (material == 15u) continue;
+                // Four 5-bit codes per word: rect x, y and, above, rect w.
+                uint slot = groundCount - 1u - index;
+                vec3 words = vec3(vRect.x, vRect.y, vRect.w);
+                uint word = uint(words[slot / 4u]);
+                material = (word >> ((slot % 4u) * 5u)) & 31u;
+                if (material == 31u) continue;
                 vec3 shares = vec3(junctionShare(uint(vRect3.x), material), junctionShare(uint(vRect3.y), material), junctionShare(uint(vRect3.z), material));
                 cumulative += dot(shares, bary);
                 float threshold = shoreEdge(cumulative, water, noise);
                 weight = (threshold - previous) * (1.0 - vWeights.z);
                 previous = threshold;
                 if (weight <= 0.0) continue;
-                material = material == 5u ? 15u : (material == 6u ? 16u : material);
-                material = material == 11u ? 17u : material;
                 header = sheet(material);
             } else { weight = vWeights.z; header = vRect2; material = (vPages.z >> 8u) & 255u; }
         } else {

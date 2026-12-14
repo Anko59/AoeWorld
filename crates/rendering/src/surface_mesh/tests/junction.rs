@@ -173,9 +173,9 @@ pub(crate) fn diagonal_colour(face: &ProjectedSurfaceTriangle) -> [u8; 4] {
             .iter()
             .position(|point| point.world == world)
             .unwrap();
-        let word = observations[corner] as u16;
+        let word = observations[corner] as u32;
         let mut materials = (0..4)
-            .map(|slot| ((word >> (slot * 4)) & 15) as u8)
+            .map(|slot| ((word >> (slot * 5)) & 31) as u8)
             .collect::<Vec<_>>();
         materials.sort_unstable();
         assert_eq!(
@@ -191,7 +191,7 @@ pub(crate) fn diagonal_colour(face: &ProjectedSurfaceTriangle) -> [u8; 4] {
     for material in [7, 3, 4, 8] {
         let share = endpoints.map(|word| {
             let matching = (0..4)
-                .filter(|slot| ((word >> (slot * 4)) & 15) as u8 == material)
+                .filter(|slot| ((word >> (slot * 5)) & 31) as u8 == material)
                 .count();
             ((matching * 255 + 2) / 4) as f32 / 255.0
         });

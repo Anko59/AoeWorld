@@ -25,7 +25,7 @@ pub(super) fn write_draw_ranges(instances: &[Sprite], ranges: &mut Vec<(Range<u3
         } else if sprite.color[3] == -3.0
             && sprite.color[2] as u32 % 8 == 6
             && sprite.pages[3] & 1 != 0
-            && sprite.terrain_blend[0][2] as u32 != 0
+            && sprite.terrain_blend[0][2] as u32 & 3 != 0
         {
             Kind::Mixed
         } else {

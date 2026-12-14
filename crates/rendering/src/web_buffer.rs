@@ -208,23 +208,29 @@ pub(crate) fn surface_instance(
             .unwrap_or([triangle.material; 3])
             .map(u32::from);
         let third = sheets.map_or(layers[2], |p| {
-            p.into_iter().filter(|material| *material != 15).count() as u32
+            p.into_iter()
+                .filter(|material| *material != crate::surface_mesh::mix::support::EMPTY)
+                .count() as u32
         });
         (
             [local[0][0], local[0][1], local[1][0], local[1][1]],
             // Modes 1/2 carry overlay and middle shares. Mode 3 carries four
-            // observations per corner and the palette in the two spare words.
+            // observations per corner and the palette in the spare words, the
+            // third one above the mode bits.
             [
                 [
                     local[2][0],
                     local[2][1],
-                    mode,
+                    crate::surface_mesh::mix::support::mode_word(
+                        mode as u32,
+                        palette.map_or(0.0, |p| p[2]),
+                    ),
                     palette.map_or(0.0, |p| p[0]),
                 ],
                 [
-                    full.map_or(share(0), |p| f32::from(p[0])),
-                    full.map_or(share(1), |p| f32::from(p[1])),
-                    full.map_or(share(2), |p| f32::from(p[2])),
+                    full.map_or(share(0), |p| p[0] as f32),
+                    full.map_or(share(1), |p| p[1] as f32),
+                    full.map_or(share(2), |p| p[2] as f32),
                     palette.map_or(0.0, |p| p[1]),
                 ],
             ],
