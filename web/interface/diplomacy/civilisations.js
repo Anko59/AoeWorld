@@ -1,3 +1,4 @@
+import { announceCivilisation } from '/interface/theme/art.js';
 import { civilisationEmblem } from './emblems.js';
 
 const labels = new WeakMap();
@@ -10,6 +11,7 @@ export function playerCivilisation(player) {
 function draw(label) {
   const entry = labels.get(label);
   const civilisation = playerCivilisation(entry.player);
+  announceViewer();
   if (entry.renderedName === entry.name && entry.renderedCivilisation === civilisation) return;
   entry.renderedName = entry.name;
   entry.renderedCivilisation = civilisation;
@@ -37,6 +39,11 @@ function refresh() {
   for (const label of document.querySelectorAll('[data-player-label]')) draw(label);
 }
 
+function announceViewer() {
+  const name = playerCivilisation(window.aoeDiplomacy?.viewer)?.name;
+  if (name) announceCivilisation(name);
+}
+
 export function initPlayerCivilisations() {
   window.aoeCivilisations = {
     async world(next) {
@@ -55,6 +62,7 @@ export function initPlayerCivilisations() {
         if (signal.aborted) return;
         seats = new Map(roster.map(seat => [seat.player, seat]));
         refresh();
+        announceViewer();
       } catch {
         if (!signal.aborted) world = undefined;
       }
