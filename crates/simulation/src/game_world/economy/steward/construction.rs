@@ -4,6 +4,14 @@ use aoe_core::{EntityId, TileCoord, TileRect};
 use aoe_map::LandBucket;
 
 pub(super) const FARM_DROPOFF_DISTANCE_SQUARED: u64 = 36;
+/// Free population space a realm keeps ahead of its demand, plus this much
+/// per production building and per Town Center beyond the first.
+const HOUSE_MARGIN: usize = 4;
+const HOUSE_MARGIN_PER_PRODUCER: usize = 2;
+const HOUSE_MARGIN_PER_EXTRA_CENTER: usize = 3;
+/// Builders on each new house: three once the cap blocks growth, else two.
+const HOUSE_TEAM: usize = 2;
+const HOUSE_TEAM_BLOCKED: usize = 3;
 
 struct PlacementSpec {
     kind: BuildingKind,
@@ -279,8 +287,58 @@ impl GameWorld {
             }
         }
     }
-    /// Houses must not wait for an idle villager: when the population cap
-    /// blocks growth, the first managed worker without a load builds one.
+    /// Houses the realm still has to start: the housing its people, its queues
+    /// and the units its production buildings are about to ask for need, less
+    /// the space it has and the houses already going up (in any domain). The
+    /// margin is the old AI's: a base, more per production building and per
+    /// extra Town Center, so a big realm builds ahead of its demand.
+    pub(super) fn steward_houses_short(&self, s: &Snapshot) -> usize {
+        let Some(p) = self.player_economy(s.player) else {
+            return 0;
+        };
+        let support = usize::from(self.housing_support(s.player, BuildingKind::House));
+        if !s.complete || support == 0 {
+            return 0;
+        }
+        let count = |kind| {
+            self.economy
+                .dropoffs
+                .get(&(s.player, kind))
+                .map_or(0, Vec::len)
+        };
+        let producers: usize = super::super::buildings::BUILDING_RULES
+            .iter()
+            .filter(|r| r.kind != BuildingKind::TownCenter && !r.trainable.is_empty())
+            .map(|r| count(r.kind))
+            .sum();
+        let margin = HOUSE_MARGIN
+            + HOUSE_MARGIN_PER_PRODUCER * producers
+            + HOUSE_MARGIN_PER_EXTRA_CENTER * count(BuildingKind::TownCenter).saturating_sub(1);
+        let need = p.population_used as usize + s.global_queued + margin;
+        if need <= p.population_cap as usize {
+            return 0;
+        }
+        let rising = self
+            .economy
+            .dropoffs
+            .get(&(s.player, BuildingKind::House))
+            .into_iter()
+            .flatten()
+            .filter(|id| {
+                self.economy
+                    .buildings
+                    .get(id)
+                    .is_some_and(|b| !b.is_complete())
+            })
+            .count();
+        (need - p.population_cap as usize)
+            .saturating_sub(rising * support)
+            .div_ceil(support)
+    }
+
+    /// Houses must not wait for an idle villager: when the realm's housing
+    /// falls short, every house it lacks is started now, each by the first
+    /// managed workers without a load (a team of three at the cap, else two).
     pub(super) fn steward_house_for_busy(
         &mut self,
         s: &mut Snapshot,
@@ -288,29 +346,53 @@ impl GameWorld {
         work: &mut StewardWork,
         changed: &mut Vec<EntityId>,
     ) {
+        let short = self.steward_houses_short(s);
         let Some(p) = self.player_economy(s.player) else {
             return;
         };
-        if !s.complete
-            || p.population_used as usize + s.global_queued + 2 < p.population_cap as usize
-            || s.buildings
-                .iter()
-                .any(|b| b.kind == BuildingKind::House && !b.is_complete())
-        {
+        if short == 0 {
             return;
         }
-        let Some((worker, at)) = self.economy.steward_homes[&s.steward]
+        let team = if p.population_used as usize + s.global_queued >= p.population_cap as usize {
+            HOUSE_TEAM_BLOCKED
+        } else {
+            HOUSE_TEAM
+        };
+        let mut crew = self.economy.steward_homes[&s.steward]
             .workers
             .iter()
             .filter_map(|w| self.unit(*w))
-            .find(|u| u.carried.is_none() && u.hp > 0 && !self.embarked(u.id))
-            .map(|u| (u.id, u.position.tile_floor()))
-        else {
-            return;
-        };
-        if self.steward_build_near(worker, BuildingKind::House, at, s, budget, work) {
+            .filter(|u| {
+                u.carried.is_none()
+                    && u.hp > 0
+                    && !self.embarked(u.id)
+                    && !self.economy.builders.contains_key(&u.id)
+            })
+            .map(|u| u.id)
+            .take(short * team)
+            .collect::<Vec<_>>()
+            .into_iter();
+        for _ in 0..short {
+            let Some(worker) = crew.next() else {
+                return;
+            };
+            let Some(at) = self.unit(worker).map(|u| u.position.tile_floor()) else {
+                continue;
+            };
+            if !self.steward_build_near(worker, BuildingKind::House, at, s, budget, work) {
+                return;
+            }
             self.claim_steward_worker(s.steward, worker, aoe_map::ResourceKind::Wood);
             changed.push(worker);
+            let Some(house) = s.buildings.last().map(|b| b.id) else {
+                continue;
+            };
+            for helper in crew.by_ref().take(team - 1) {
+                if budget.order(work) && self.issue_construct(s.player, &[helper], house).is_ok() {
+                    self.claim_steward_worker(s.steward, helper, aoe_map::ResourceKind::Wood);
+                    changed.push(helper);
+                }
+            }
         }
     }
     /// One retired camp per admitted pass. Keep research, returning loads,

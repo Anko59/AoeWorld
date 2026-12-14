@@ -129,13 +129,7 @@ impl GameWorld {
         }
         // General construction and housing may use idle helpers. A Farm
         // foundation is considered only when Food wins resource selection.
-        let p = self.player_economy(s.player)?;
-        if s.complete
-            && p.population_used as usize + s.global_queued + 2 >= p.population_cap as usize
-            && !s
-                .buildings
-                .iter()
-                .any(|b| b.kind == BuildingKind::House && !b.is_complete())
+        if self.steward_houses_short(s) > 0
             && self.steward_build_near(
                 worker,
                 BuildingKind::House,

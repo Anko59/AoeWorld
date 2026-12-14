@@ -1,6 +1,94 @@
-//! Growth of an office realm: a Town Center that keeps its queue busy and
-//! pays for each villager when it orders it.
+//! Growth of an office realm: housing planned from demand, a busy Town
+//! Center, and a new Town Center that starts from its own queue.
 use super::*;
+use aoe_core::TileRect;
+
+fn spawn_villagers(w: &mut GameWorld, count: u32) {
+    for i in 0..count {
+        let tile = TileCoord::new(100 + 2 * (i as i32 % 8), 100 + 2 * (i as i32 / 8));
+        w.spawn_villager(PlayerId(0), WorldPosition::from_tile_center(tile).unwrap())
+            .unwrap();
+    }
+}
+
+fn rising_houses(w: &GameWorld) -> Vec<EntityId> {
+    w.player_buildings_of(PlayerId(0), BuildingKind::House)
+        .filter(|b| !b.is_complete())
+        .map(|b| b.id)
+        .collect()
+}
+
+/// Houses follow the demand of the whole realm, not one house at a time: six
+/// barracks that will ask for units need more housing than one house gives,
+/// and every house gets a team.
+#[test]
+fn houses_are_planned_from_the_demand_of_every_production_building() {
+    let (mut w, _, _) = active();
+    spawn_villagers(&mut w, 12);
+    pass(&mut w);
+    for i in 0..6 {
+        w.insert_building(
+            PlayerId(0),
+            BuildingKind::Barracks,
+            TileRect::from_xywh(150 + 5 * i, 150, 3, 3),
+            true,
+        )
+        .unwrap();
+    }
+    let p = w.player_economy(PlayerId(0)).unwrap();
+    let free = p.population_cap - p.population_used;
+    spawn_villagers(&mut w, free - 2);
+    assert!(rising_houses(&w).is_empty());
+    pass(&mut w);
+    let houses = rising_houses(&w);
+    assert!(
+        houses.len() >= 3,
+        "the margin of six barracks needs three houses at once, saw {}",
+        houses.len()
+    );
+    let teams: Vec<_> = houses
+        .iter()
+        .map(|id| {
+            w.units()
+                .filter(|u| {
+                    w.economy
+                        .builders
+                        .get(&u.id)
+                        .is_some_and(|t| t.building == *id)
+                })
+                .count()
+        })
+        .collect();
+    assert!(
+        teams.iter().all(|&team| team >= 2),
+        "each house gets a team: {teams:?}"
+    );
+}
+
+/// Housing already going up counts as supply: no further house is started
+/// while the houses under construction cover the demand.
+#[test]
+fn houses_going_up_cover_the_demand_before_more_are_started() {
+    let (mut w, _, _) = active();
+    spawn_villagers(&mut w, 12);
+    pass(&mut w);
+    let p = w.player_economy(PlayerId(0)).unwrap();
+    let free = p.population_cap - p.population_used;
+    spawn_villagers(&mut w, free - 1);
+    pass(&mut w);
+    let first = rising_houses(&w);
+    assert!(
+        !first.is_empty(),
+        "housing short of the margin starts houses"
+    );
+    pass(&mut w);
+    pass(&mut w);
+    assert_eq!(
+        rising_houses(&w).len(),
+        first.len(),
+        "the houses going up cover the margin: no more are started"
+    );
+}
 
 /// A Town Center keeps two villagers queued, not one at a time.
 #[test]

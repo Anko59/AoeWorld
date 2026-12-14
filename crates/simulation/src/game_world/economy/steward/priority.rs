@@ -109,9 +109,7 @@ impl GameWorld {
                     a.food >= c.food && a.wood >= c.wood && a.gold >= c.gold && a.stone >= c.stone;
                 h = mix(h, u64::from(paid));
             }
-            let housing =
-                p.population_used as usize + s.global_queued + 2 >= p.population_cap as usize;
-            h = mix(h, u64::from(housing));
+            h = mix(h, u64::from(self.steward_houses_short(s) > 0));
         }
         // Order-independent: a building or node joining or leaving changes
         // the sum, a rotation of the same queue does not.
