@@ -84,7 +84,7 @@ export function groupArmies(records) {
     army.type = army.sea * 2 > army.count ? 4 : 0;
     army.dot = army.count < ARMY_DOT;
     return army;
-  }).sort((a, b) => a.friendly - b.friendly || b.count - a.count
+  }).sort((a, b) => b.count - a.count
     || a.world[0] - b.world[0] || a.world[1] - b.world[1] || a.owner - b.owner);
 }
 
