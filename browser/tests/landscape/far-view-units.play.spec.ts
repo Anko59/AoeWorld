@@ -84,14 +84,14 @@ test("unit group occupancy follows CSS pixels when the canvas backing differs", 
   const picks = await far(
     page,
     640,
-    [...group(800, 500, 1, MINE)],
+    [...group(800, 500, 6, MINE)],
     [10, bx - 1, by - 1, bx + 1, by + 1, 0, MINE, 1, 109, 1],
   );
   const found = await picks();
   expect(
     found.map((p) => p.count),
     JSON.stringify(found),
-  ).toEqual([1]);
+  ).toEqual([6]);
   await expect(page.locator("#strategic-scene")).toHaveAttribute(
     "data-settlements",
     "1",
@@ -190,7 +190,7 @@ test("far groups refresh their native portraits when the match roster arrives or
     );
   }
 
-  await far(page, 1280, group(800, 500, 1, MINE, 60));
+  await far(page, 1280, group(800, 500, 100, MINE, 60));
   for (const [id, colour] of [
     [3001, [255, 0, 255, 255]],
     [3002, [0, 255, 255, 255]],
@@ -241,4 +241,81 @@ test("the installed interface pack supplies every stock far portrait", async ({
     return (trainingKinds as string[]).filter((kind) => !kindSprite(kind));
   });
   expect(missing, `Missing stock portraits: ${missing.join(", ")}`).toEqual([]);
+});
+
+type Army = { owner: number; count: number; dot: boolean; type: number };
+// Records of five: tag (kind + 1) << 4 | flags, x, y, owner, colour.
+const men = (x: number, y: number, count: number, owner = 1, tag = 32) =>
+  Array.from({ length: count }, () => [tag, x, y, owner, MINE]).flat();
+
+async function armies(
+  page: import("@playwright/test").Page,
+  records: number[],
+): Promise<Army[]> {
+  await page.route("**/armies-test", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<canvas></canvas>" }),
+  );
+  await page.goto("/armies-test");
+  return page.evaluate(async (flat) => {
+    // @ts-expect-error Served browser module.
+    const { groupArmies } = await import("/navigation/landscape/groups.js");
+    return groupArmies(flat);
+  }, records);
+}
+
+test("touching cells of one owner join into one army at the weighted centre", async ({
+  page,
+}) => {
+  // Cells (0, 0) and (1, 1) touch at a corner.
+  const found = await armies(page, [...men(10, 10, 10), ...men(30, 30, 30)]);
+  expect(found.map((a) => a.count)).toEqual([40]);
+  const world = await page.evaluate(async (flat) => {
+    // @ts-expect-error Served browser module.
+    const { groupArmies } = await import("/navigation/landscape/groups.js");
+    return groupArmies(flat)[0].world as number[];
+  }, [...men(10, 10, 10), ...men(30, 30, 30)]);
+  expect(world[0]).toBeCloseTo(25);
+});
+
+test("a gap of one empty cell, another owner or a thin cell splits armies", async ({
+  page,
+}) => {
+  const found = await armies(page, [
+    ...men(10, 10, 10),
+    ...men(58, 10, 10), // cell 1 is empty between cell 0 and cell 2
+    ...men(34, 10, 10, 2), // cell 1 of another owner
+    ...men(10, 130, 6),
+    ...men(34, 130, 5), // under six men: not a cell, no bridge
+    ...men(58, 130, 6),
+  ]);
+  expect(found.map((a) => [a.owner, a.count]).sort()).toEqual([
+    [1, 10],
+    [1, 10],
+    [1, 6],
+    [1, 6],
+    [2, 10],
+  ]);
+});
+
+test("a continuous front stops at the 96 tile block", async ({ page }) => {
+  const row = Array.from({ length: 8 }, (_, i) => men(12 + i * 24, 10, 10));
+  const found = await armies(page, row.flat());
+  expect(found.map((a) => a.count)).toEqual([40, 40]);
+});
+
+test("under 100 men is a dot; villagers and trade are not armies, warships are", async ({
+  page,
+}) => {
+  const found = await armies(page, [
+    ...men(10, 10, 99),
+    ...men(200, 200, 100),
+    ...men(400, 400, 50, 1, 32 + 2), // villagers
+    ...men(500, 500, 50, 1, 32 + 6), // trade ships
+    ...men(600, 600, 20, 1, 32 + 4), // warships
+  ]);
+  expect(found.map((a) => [a.count, a.dot, a.type])).toEqual([
+    [100, false, 0],
+    [99, true, 0],
+    [20, true, 4],
+  ]);
 });

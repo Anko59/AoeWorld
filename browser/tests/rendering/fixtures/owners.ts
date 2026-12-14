@@ -1,6 +1,10 @@
 import { gameplayVersion } from "../../wire/handshake.js";
 import type { Page } from "@playwright/test";
-import { scoutCombat, villagerCombat } from "../../wire/combat.js";
+import {
+  militiaCombat,
+  scoutCombat,
+  villagerCombat,
+} from "../../wire/combat.js";
 import {
   darkAgeState,
   playerEconomyTail,
@@ -20,7 +24,8 @@ const positions = [
   [8192.5, 8197.5],
   [8198.5, 8189.5],
 ];
-function uint(value: number): number[] {
+function uint(input: number): number[] {
+  let value = Math.round(input);
   const bytes: number[] = [];
   do {
     const digit = value % 128;
@@ -32,7 +37,7 @@ function uint(value: number): number[] {
 
 // `awayFromPlace` piles the villagers (ids 3 and up) that many tiles east of
 // the spawn, clear of the town centre, and gives them the scout's owner, so
-// far view shows one counted group (a group is per owner).
+// far view shows one counted army, made of militia: villagers are not armies.
 export async function ownersFixture(page: Page, awayFromPlace = 0) {
   const orders: number[] = [];
   await page.routeWebSocket("**/game/ws", (socket) => {
@@ -74,11 +79,15 @@ export async function ownersFixture(page: Page, awayFromPlace = 0) {
         0,
         0,
         0,
-        id === 0 ? 1 : 0,
+        id === 0 ? 1 : awayFromPlace && id >= 3 ? 2 : 0,
         0,
         0,
         0,
-        ...(id === 0 ? scoutCombat : villagerCombat),
+        ...(id === 0
+          ? scoutCombat
+          : awayFromPlace && id >= 3
+            ? militiaCombat
+            : villagerCombat),
       ]);
       socket.send(
         Buffer.from([

@@ -1,6 +1,6 @@
 import { gameplayVersion } from "../../wire/handshake.js";
 import type { Page } from "@playwright/test";
-import { scoutCombat, villagerCombat } from "../../wire/combat.js";
+import { militiaCombat, scoutCombat } from "../../wire/combat.js";
 import { disabledFog } from "../../wire/fog.js";
 
 function uint(value: number): number[] {
@@ -14,13 +14,15 @@ function uint(value: number): number[] {
 }
 
 // Current protocol, maximum admitted client population, distributed over the
-// full 16k world. This is a synthetic client workload, not a live RTS claim.
+// full 16k world in sites of eight men, so each site is a small army. This is
+// a synthetic client workload, not a live RTS claim.
 export async function populationFixture(page: Page) {
   const count = 16384;
   const units = Buffer.from(
     Array.from({ length: count }, (_, id) => {
-      const x = id ? (id % 128) * 128 + 64.5 : 8192.5;
-      const y = id ? Math.floor(id / 128) * 128 + 64.5 : 8192.5;
+      const site = id >> 3;
+      const x = id ? (site % 64) * 256 + 64.5 : 8192.5;
+      const y = id ? Math.floor(site / 64) * 512 + 64.5 : 8192.5;
       return [
         ...uint(id),
         0,
@@ -29,11 +31,11 @@ export async function populationFixture(page: Page) {
         0,
         0,
         0,
-        id ? 0 : 1,
+        id ? 2 : 1,
         0,
         0,
         0,
-        ...(id ? villagerCombat : scoutCombat),
+        ...(id ? militiaCombat : scoutCombat),
       ];
     }).flat(),
   );
