@@ -36,14 +36,4 @@ pub(in crate::game_score) struct Size {
     /// Tree tiles opened by harvesting during the window.
     #[serde(default)]
     pub trees_felled: u64,
-    #[serde(default)]
-    pub expansion_towns: u64,
-    #[serde(default)]
-    pub church_relics: u64,
-    #[serde(default)]
-    pub church_chaplains: u64,
-    #[serde(default)]
-    pub intelligence_watches: u64,
-    #[serde(default)]
-    pub intelligence_contacts: u64,
 }

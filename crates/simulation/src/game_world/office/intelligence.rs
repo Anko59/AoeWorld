@@ -52,22 +52,7 @@ impl IntelReport {
     }
 }
 
-/// The five civic columns of the game score, now always zero. Only the main session may edit
-/// the protected harness files that read them; delete this type with those columns.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct CivicOutcomes {
-    pub expansion_towns: u64,
-    pub church_relics: u64,
-    pub church_chaplains: u64,
-    pub intelligence_watches: u64,
-    pub intelligence_contacts: u64,
-}
-
 impl GameWorld {
-    pub fn civic_outcomes(&self) -> CivicOutcomes {
-        CivicOutcomes::default()
-    }
-
     /// The ruler's map carries only what its own ships saw.
     pub fn naval_sightings(&self, player: PlayerId, area: TileRect) -> IntelReport {
         let offices = &self.economy.offices;
