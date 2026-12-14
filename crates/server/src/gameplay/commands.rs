@@ -83,6 +83,20 @@ impl GameplayService {
         )
         .await;
     }
+    pub async fn queue_ranger(
+        &self,
+        session_id: u64,
+        sequence: u64,
+        ranger_id: EntityId,
+        command: aoe_protocol::RangerCommand,
+    ) {
+        self.queue_command(
+            session_id,
+            sequence,
+            PendingAction::Ranger { ranger_id, command },
+        )
+        .await;
+    }
     pub async fn queue_governor(
         &self,
         session_id: u64,

@@ -15,6 +15,7 @@
     ["aoeVassal", ["update"]],
     ["aoeGovernor", ["update"]],
     ["aoeAbbot", ["update"]],
+    ["aoeRanger", ["update"]],
     ["aoeBuildings", ["update", "selection", "resource", "preview"]],
   ])
     for (const fn of fns) {
@@ -30,6 +31,7 @@
     O["aoeVassal.update"]([], "", "", "");
     O["aoeGovernor.update"]("", [], false);
     O["aoeAbbot.update"]("", false);
+    O["aoeRanger.update"]("", false);
     for (const id of [
       "building-panel",
       "production",
@@ -39,6 +41,7 @@
       "vassal-panel",
       "governor-panel",
       "abbot-panel",
+      "ranger-panel",
       "general-panel",
     ])
       $("#" + id).hidden = true;
@@ -189,6 +192,14 @@
     setSel(1, "Abbot", "Abbot", { unit: true });
     O["aoeAbbot.update"](
       "Abbot · Monks 10/10 · carrying 3 · serving the town at 128, 96 · held by the King",
+      true,
+    );
+    await frames();
+  };
+  H.ranger = async () => {
+    setSel(1, "Ranger", "Ranger", { unit: true });
+    O["aoeRanger.update"](
+      "Ranger · Scouts 8/8 · 3 in sight, nearest at 210, 180 · sweeping around 200, 190 · held by the King",
       true,
     );
     await frames();

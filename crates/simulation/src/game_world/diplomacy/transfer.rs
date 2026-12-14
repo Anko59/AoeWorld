@@ -30,6 +30,9 @@ impl GameWorld {
             if unit.kind == UnitKind::Abbot {
                 self.forget_abbot(id);
             }
+            if unit.kind == UnitKind::Ranger {
+                self.forget_ranger(id);
+            }
             self.remove_unit(id);
             reset_conquered_unit(&mut unit, to);
             self.insert_map_unit(unit, 0);
@@ -42,6 +45,7 @@ impl GameWorld {
                 UnitKind::General => self.register_general(id),
                 UnitKind::Steward => self.register_steward(id, to, unit.position),
                 UnitKind::Abbot => self.register_abbot(id, to),
+                UnitKind::Ranger => self.register_ranger(id, to),
                 _ => {}
             }
             changed.push(id);

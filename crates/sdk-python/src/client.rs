@@ -5,49 +5,15 @@ use crate::{
     world::World,
 };
 use aoe_sdk::{ConnectOptions, EntityId, Order, SdkError, TileCoord, ViewPolicy};
-use pyo3::{exceptions::PyException, prelude::*};
+use pyo3::prelude::*;
 use std::{
-    sync::{Arc, OnceLock},
+    sync::Arc,
     time::Duration,
 };
-use tokio::runtime::Runtime;
+mod errors;
+pub(crate) use errors::{error, runtime};
+pub use errors::{AoeError, ConnectionClosed, Refused};
 
-pyo3::create_exception!(_native, AoeError, PyException, "Any SDK failure.");
-pyo3::create_exception!(
-    _native,
-    ConnectionClosed,
-    AoeError,
-    "The connection to the server ended."
-);
-pyo3::create_exception!(
-    _native,
-    Refused,
-    AoeError,
-    "The server refused the slot token or the request."
-);
-
-/// The one network runtime of the process, started on first use.
-pub(crate) fn runtime() -> PyResult<&'static Runtime> {
-    static RUNTIME: OnceLock<Result<Runtime, String>> = OnceLock::new();
-    RUNTIME
-        .get_or_init(|| {
-            tokio::runtime::Builder::new_multi_thread()
-                .worker_threads(2)
-                .enable_all()
-                .thread_name("aoeworld-net")
-                .build()
-                .map_err(|error| error.to_string())
-        })
-        .as_ref()
-        .map_err(|error| AoeError::new_err(format!("cannot start the network runtime: {error}")))
-}
-pub(crate) fn error(error: SdkError) -> PyErr {
-    match error {
-        SdkError::Closed(reason) => ConnectionClosed::new_err(reason),
-        SdkError::Refused { .. } | SdkError::InvalidToken => Refused::new_err(error.to_string()),
-        other => AoeError::new_err(other.to_string()),
-    }
-}
 
 /// What one `wait_decision` call returns.
 #[pyclass(frozen, get_all, module = "aoeworld")]
@@ -300,6 +266,9 @@ impl Client {
     fn abbot_attach_town(&self, unit: u32, x: i32, y: i32) -> u64 { self.order(Order::AbbotAttachTown { unit: EntityId(unit), at: TileCoord::new(x, y) }) }
     fn abbot_collect_relics(&self, unit: u32) -> u64 { self.order(Order::AbbotCollectRelics { unit: EntityId(unit) }) }
     fn abbot_release(&self, unit: u32) -> u64 { self.order(Order::AbbotRelease { unit: EntityId(unit) }) }
+    fn ranger_sweep(&self, unit: u32, x: i32, y: i32) -> u64 { self.order(Order::RangerSweep { unit: EntityId(unit), at: TileCoord::new(x, y) }) }
+    fn ranger_watch(&self, unit: u32, x: i32, y: i32) -> u64 { self.order(Order::RangerWatch { unit: EntityId(unit), at: TileCoord::new(x, y) }) }
+    fn ranger_release(&self, unit: u32) -> u64 { self.order(Order::RangerRelease { unit: EntityId(unit) }) }
     fn governor_focus(&self, unit: u32, weights: [u8; 4]) -> u64 { self.order(Order::GovernorFocus { unit: EntityId(unit), weights }) }
     fn governor_found_town(&self, unit: u32, x: i32, y: i32) -> u64 { self.order(Order::GovernorFoundTown { unit: EntityId(unit), near: TileCoord::new(x, y) }) }
     fn governor_train_steward(&self, unit: u32, x: i32, y: i32) -> u64 { self.order(Order::GovernorTrainSteward { unit: EntityId(unit), at: TileCoord::new(x, y) }) }

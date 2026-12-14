@@ -1,13 +1,13 @@
 use super::*;
 use aoe_core::{Seed, TileCoord, WorldConfig};
 
-mod abbot;
 mod bridges;
 mod delete;
 mod fog;
 mod formations;
 mod garrison;
 mod governor;
+mod heroes;
 mod queues;
 mod vassal;
 

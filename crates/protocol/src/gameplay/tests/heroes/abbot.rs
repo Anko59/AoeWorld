@@ -41,7 +41,7 @@ fn card(crew: u8) -> AbbotStatus {
     }
 }
 
-fn state(heroes: Vec<FieldHero>) -> ServerMessage {
+pub(super) fn state(heroes: Vec<FieldHero>) -> ServerMessage {
     ServerMessage::Snapshot {
         revision: 1,
         tick: Tick(0),

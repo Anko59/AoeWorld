@@ -194,6 +194,19 @@ pub(in crate::gameplay) fn apply_prepared(
                 },
             )
         }
+        PendingAction::Ranger { ranger_id, command } => {
+            use aoe_protocol::RangerCommand as C;
+            use aoe_simulation::RangerOrder as O;
+            world.issue_ranger_order(
+                player,
+                ranger_id,
+                match command {
+                    C::Sweep { at } => O::Sweep(at),
+                    C::Watch { at } => O::Watch(at),
+                    C::Release => O::Release,
+                },
+            )
+        }
         PendingAction::Governor {
             governor_id,
             command,

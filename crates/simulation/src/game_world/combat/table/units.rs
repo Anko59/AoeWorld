@@ -420,9 +420,9 @@ pub const UNIT_COMBAT: [UnitCombat; 66] = [
         }),
     },
     // Field heroes (#1972, spec section 3): they lead a crew and do not fight. Only the
-    // Abbot is trainable until its role lands; the others get their cost with their PR.
+    // A hero is trainable once its role has landed; the others get their cost with their PR.
     hero(UnitKind::Abbot, 60, 100, 8, Some((0, 0, 400, 0, 50))),
-    hero(UnitKind::Ranger, 55, 140, 10, None),
+    hero(UnitKind::Ranger, 55, 140, 10, Some((200, 0, 200, 0, 40))),
     hero(UnitKind::Captain, 150, 100, 10, None),
     hero(UnitKind::Merchant, 60, 100, 6, None),
     hero(UnitKind::Pioneer, 60, 100, 8, None),

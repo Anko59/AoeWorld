@@ -17,6 +17,7 @@ const states = [
   ["Steward sliders", "steward"],
   ["Town Center with a Governor card", "governor"],
   ["Abbot with a card", "abbot"],
+  ["Ranger with a card", "ranger"],
   ["Castle with a Vassal and a Governor", "castleGovernor"],
   ["Town Center, queue 1, empty garrison", "tc", 1, 0],
   ["Town Center, queue 15, garrison 15", "tc", 15, 15],
@@ -105,6 +106,13 @@ for (const [width, height] of [
           "Collect relics",
           "Release",
         ])
+          await expect(page.getByRole("button", { name: label })).toBeVisible();
+      }
+      if (name === "Ranger with a card") {
+        await expect(page.locator("#ranger-status")).toContainText(
+          "Scouts 8/8",
+        );
+        for (const label of ["Sweep here", "Watch here", "Release"])
           await expect(page.getByRole("button", { name: label })).toBeVisible();
       }
       if (name === "Castle with a Vassal and a Governor") {

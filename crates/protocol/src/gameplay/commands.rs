@@ -368,12 +368,28 @@ pub enum ClientMessage {
         abbot_id: EntityId,
         command: AbbotCommand,
     },
+    /// A command to a Ranger: it replaces the Ranger's intent and is held by the King.
+    RangerOrder {
+        sequence: u64,
+        ranger_id: EntityId,
+        command: RangerCommand,
+    },
 }
 
 pub const MAX_TRAIN_BATCH: usize = 5;
 
 fn bounded_training_batch<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<EntityId>, D::Error> {
     economy::bounded::<D, _, MAX_TRAIN_BATCH>(d)
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum RangerCommand {
+    /// Walk the crew around a place to find what is there.
+    Sweep { at: TileCoord },
+    /// Stand the crew on posts around a place.
+    Watch { at: TileCoord },
+    /// Give the Ranger back to its own judgement.
+    Release,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
