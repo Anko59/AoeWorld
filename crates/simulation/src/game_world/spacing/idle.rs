@@ -2,7 +2,6 @@
 use super::cells::{Cell, OFFSETS, adjacent, key};
 use aoe_core::{EntityId, TileCoord};
 use std::collections::{BTreeSet, HashMap};
-const IDLE_VISITS_PER_TICK: usize = 32;
 /// Bodies one visit inspects in a cell: far above a settled crowd (about six
 /// per tile).
 /// Record threshold: cell
@@ -11,7 +10,6 @@ const NEAR_WINDOW: usize = 96;
 pub(crate) struct IdleSpacing {
     cells: HashMap<u64, Cell>,
     slots: Vec<usize>,
-    candidates: [BTreeSet<EntityId>; 4],
     /// Idle units that may overlap a neighbour: set when a unit arrives, is
     /// born or is pushed beside them. A visit drains the set, so a settled
     /// crowd costs nothing and a stacked one costs work proportional to its
@@ -87,34 +85,16 @@ impl IdleSpacing {
         (found, complete)
     }
 
-    /// The units to visit this tick: every woken one, plus a slice of the idle
-    /// units that have neighbours. The slice is a window of the id space picked
-    /// by the tick alone, so it needs no state a snapshot would have to keep.
-    pub(crate) fn take_candidates(
-        &mut self,
-        phase: usize,
-        turn: u64,
-        id_bound: u64,
-    ) -> Vec<EntityId> {
-        let mut batch: Vec<_> = std::mem::take(&mut self.dirty[phase]).into_iter().collect();
+    /// The units to visit this tick: every woken one. A unit is woken when it
+    /// arrives, is born or is pushed beside others, and keeps itself awake while
+    /// it moves or is blocked, so a settled crowd costs nothing and a stacked
+    /// one costs work in proportion to its overlaps.
+    pub(crate) fn take_woken(&mut self, phase: usize) -> Vec<EntityId> {
+        let batch: Vec<_> = std::mem::take(&mut self.dirty[phase]).into_iter().collect();
         #[cfg(test)]
         {
             self.woken_visits = batch.len();
         }
-        let candidates = &self.candidates[phase];
-        if candidates.len() <= IDLE_VISITS_PER_TICK {
-            batch.extend(candidates.iter().copied());
-            return batch;
-        }
-        let cycle = candidates.len().div_ceil(IDLE_VISITS_PER_TICK) as u64;
-        let window = turn % cycle;
-        let span = id_bound + 1;
-        let (from, to) = (window * span / cycle, (window + 1) * span / cycle);
-        batch.extend(
-            candidates
-                .range(EntityId(from as u32)..EntityId(to as u32))
-                .copied(),
-        );
         batch
     }
 
@@ -143,18 +123,8 @@ impl IdleSpacing {
         let cell = self.cells.entry(key(tile)).or_default();
         self.slots[at] = cell.units.len();
         cell.units.push(id);
-        match cell.units.len() {
-            1 => {}
-            2 if cell.adjacent == 0 => {
-                for &id in &cell.units {
-                    self.candidates[id.0 as usize % 4].insert(id);
-                }
-                return;
-            }
-            _ => {
-                self.candidates[id.0 as usize % 4].insert(id);
-                return;
-            }
+        if cell.units.len() != 1 {
+            return;
         }
         let mut occupied = 0_u8;
         for (direction, other) in adjacent(tile).enumerate() {
@@ -166,19 +136,12 @@ impl IdleSpacing {
                 continue;
             };
             occupied |= 1 << direction;
-            if cell.adjacent == 0 && cell.units.len() == 1 {
-                let other = cell.units[0];
-                self.candidates[other.0 as usize % 4].insert(other);
-            }
             cell.adjacent |= 1 << (7 - direction);
         }
         self.cells
             .get_mut(&key(tile))
             .expect("inserted tile")
             .adjacent = occupied;
-        if occupied > 0 {
-            self.candidates[id.0 as usize % 4].insert(id);
-        }
     }
     pub(crate) fn remove(&mut self, id: EntityId, tile: TileCoord) {
         let Some(&slot) = self
@@ -199,38 +162,26 @@ impl IdleSpacing {
         if let Some(displaced) = cell.units.get(slot) {
             self.slots[displaced.0 as usize] = slot;
         }
-        self.candidates[id.0 as usize % 4].remove(&id);
         self.dirty[id.0 as usize % 4].remove(&id);
-        match cell.units.len() {
-            0 => {
-                let mut occupied = cell.adjacent;
-                self.cells.remove(&key(tile));
-                while occupied != 0 {
-                    let direction = occupied.trailing_zeros() as usize;
-                    occupied &= occupied - 1;
-                    let (x, y) = OFFSETS[direction];
-                    #[cfg(test)]
-                    {
-                        self.adjacent_visits += 1;
-                    }
-                    let Some(cell) = self
-                        .cells
-                        .get_mut(&key(TileCoord::new(tile.x + x, tile.y + y)))
-                    else {
-                        continue;
-                    };
-                    cell.adjacent &= !(1 << (7 - direction));
-                    if cell.adjacent == 0 && cell.units.len() == 1 {
-                        let other = cell.units[0];
-                        self.candidates[other.0 as usize % 4].remove(&other);
-                    }
+        if cell.units.is_empty() {
+            let mut occupied = cell.adjacent;
+            self.cells.remove(&key(tile));
+            while occupied != 0 {
+                let direction = occupied.trailing_zeros() as usize;
+                occupied &= occupied - 1;
+                let (x, y) = OFFSETS[direction];
+                #[cfg(test)]
+                {
+                    self.adjacent_visits += 1;
                 }
+                let Some(cell) = self
+                    .cells
+                    .get_mut(&key(TileCoord::new(tile.x + x, tile.y + y)))
+                else {
+                    continue;
+                };
+                cell.adjacent &= !(1 << (7 - direction));
             }
-            1 if cell.adjacent == 0 => {
-                let other = cell.units[0];
-                self.candidates[other.0 as usize % 4].remove(&other);
-            }
-            _ => {}
         }
     }
     pub(crate) fn contains(&self, id: EntityId) -> bool {
@@ -266,14 +217,7 @@ impl IdleSpacing {
                     continue;
                 };
                 cell.adjacent |= 1 << direction;
-                if neighbour.adjacent == 0 && neighbour.units.len() == 1 {
-                    let other = neighbour.units[0];
-                    self.candidates[other.0 as usize % 4].insert(other);
-                }
                 neighbour.adjacent |= 1 << (7 - direction);
-            }
-            if cell.adjacent != 0 {
-                self.candidates[id.0 as usize % 4].insert(id);
             }
             let busy = cell.adjacent != 0;
             self.cells.insert(key(to), cell);
