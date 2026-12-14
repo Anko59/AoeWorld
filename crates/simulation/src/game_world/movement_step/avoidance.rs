@@ -53,10 +53,19 @@ impl GameWorld {
         }
         self.record_unit_obstruction(index);
         let retry = self.take_local_retry(index);
-        if retry
+        let searching = retry
             && self.units[index]
                 .obstruction
-                .is_some_and(|o| o.blocked >= 8)
+                .is_some_and(|o| o.blocked >= 8);
+        // The same scene as the last fruitless search gives the same answer.
+        let scene = (searching && !self.has_work_task(unit.id)).then(|| self.local_scene(index));
+        let repeat = scene.is_some_and(|scene| {
+            self.units[index]
+                .obstruction
+                .is_some_and(|o| o.fruitless == scene)
+        });
+        if searching
+            && !repeat
             && (self.units[index]
                 .obstruction
                 .is_some_and(|o| o.blocked >= 48)
@@ -82,6 +91,11 @@ impl GameWorld {
             let (dx, dy) = delta(position, unit.position);
             self.units[index].state.facing = super::facing_for(dx, dy, unit.facing);
             return (position, false);
+        }
+        if let Some(scene) = scene
+            && let Some(o) = self.units.unreported(index).obstruction.as_mut()
+        {
+            o.fruitless = scene;
         }
         let (dx, dy) = delta(order.waypoint, unit.position);
         if order.waypoint != order.destination

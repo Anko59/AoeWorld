@@ -10,6 +10,10 @@ pub(crate) struct Obstruction {
     pub(crate) side: i8,
     pub(crate) last_tick: u64,
     pub(crate) search_tick: u64,
+    /// What the last fruitless local search saw (`local_scene`), 0 when it
+    /// found a detour or none ran. The same scene gives the same answer, so
+    /// it is not searched again until a body, a wall or the unit itself moves.
+    pub(crate) fruitless: u64,
     /// Until this tick the mover may overlap other bodies down to their hard
     /// distance (`collision::hard_distance`).
     pub(crate) pass_until: u64,
@@ -126,6 +130,7 @@ impl GameWorld {
             side: 1,
             last_tick: u64::MAX,
             search_tick: u64::MAX,
+            fruitless: 0,
             pass_until: 0,
         });
         if obstruction.last_tick != self.tick.0 {
@@ -175,6 +180,41 @@ impl GameWorld {
             .is_multiple_of(period)
     }
 
+    /// Everything a local detour search reads, folded to one number: the unit,
+    /// its heading, the bodies within the search window and the walls. A search
+    /// is a pure function of this scene, so a fruitless one need not be
+    /// repeated while the scene is the same. Never 0.
+    pub(crate) fn local_scene(&self, index: usize) -> u64 {
+        let stored = &self.units[index];
+        let unit = stored.state;
+        let mix = |value: u64| value.wrapping_mul(0x9e37_79b9_7f4a_7c15).rotate_left(29);
+        let point = |at: WorldPosition| mix(at.x as u32 as u64 ^ (u64::from(at.y as u32) << 32));
+        let mut scene = point(unit.position);
+        if let Some(order) = stored.order {
+            scene ^= mix(point(order.waypoint) ^ mix(point(order.destination)));
+        }
+        let obstruction = stored.obstruction;
+        scene ^= mix(u64::from(obstruction.is_some_and(|o| o.blocked >= 48)) + 7);
+        scene ^= mix(obstruction.map_or(0, |o| o.side as u64).wrapping_add(11));
+        scene ^= mix((stored.route.len() as u64) << 20 | self.economy.blocked_tiles.len() as u64);
+        scene ^= mix(self.economy.buildings.len() as u64 + 13);
+        let reach = unit.kind.collision_radius() + self.collisions.maximum_radii()[0] + 2560;
+        let mut bodies = 0_u64;
+        self.collisions.blocked(
+            (unit.position, reach),
+            unit.kind.is_naval(),
+            0,
+            &self.group_work,
+            |id| {
+                let other = self.units[self.collisions.unit_index(id)].state;
+                bodies = bodies.wrapping_add(mix(point(other.position) ^ u64::from(id.0)));
+                false
+            },
+            |_| false,
+        );
+        (scene ^ bodies) | 1
+    }
+
     pub(crate) fn take_local_retry(&mut self, index: usize) -> bool {
         let unit = self.units[index].state;
         // A mover can alternate a clear step and a blocked sidestep. An
@@ -217,6 +257,7 @@ impl GameWorld {
             if remaining.saturating_add(512) <= obstruction.remaining {
                 obstruction.remaining = remaining;
                 obstruction.blocked = 0;
+                obstruction.fruitless = 0;
             }
         }
     }
