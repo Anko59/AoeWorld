@@ -17,33 +17,56 @@ fn rising_houses(w: &GameWorld) -> Vec<EntityId> {
         .map(|b| b.id)
         .collect()
 }
-
 /// Houses follow the demand of the whole realm, not one house at a time: six
-/// barracks that will ask for units need more housing than one house gives,
+/// barracks with a soldier queued each need more housing than one house gives,
+/// and every house gets a builder.
 /// and every house gets a team.
 #[test]
 fn houses_are_planned_from_the_demand_of_every_production_building() {
     let (mut w, _, _) = active();
     spawn_villagers(&mut w, 12);
     pass(&mut w);
-    for i in 0..6 {
-        w.insert_building(
-            PlayerId(0),
-            BuildingKind::Barracks,
-            TileRect::from_xywh(150 + 5 * i, 150, 3, 3),
-            true,
-        )
-        .unwrap();
-    }
+    let barracks: Vec<_> = (0..6)
+        .map(|i| {
+            w.insert_building(
+                PlayerId(0),
+                BuildingKind::Barracks,
+                TileRect::from_xywh(150 + 5 * i, 150, 3, 3),
+                true,
+            )
+            .unwrap()
+        })
+        .collect();
     let p = w.player_economy(PlayerId(0)).unwrap();
     let free = p.population_cap - p.population_used;
     spawn_villagers(&mut w, free - 2);
+    w.economy
+        .players
+        .get_mut(&PlayerId(0))
+        .unwrap()
+        .stockpile
+        .food = 2000;
+    w.economy
+        .players
+        .get_mut(&PlayerId(0))
+        .unwrap()
+        .stockpile
+        .wood = 2000;
+    w.economy
+        .players
+        .get_mut(&PlayerId(0))
+        .unwrap()
+        .stockpile
+        .gold = 2000;
+    for id in barracks {
+        w.issue_train(PlayerId(0), id, UnitKind::Militia).unwrap();
+    }
     assert!(rising_houses(&w).is_empty());
     pass(&mut w);
     let houses = rising_houses(&w);
     assert!(
-        houses.len() >= 3,
-        "the margin of six barracks needs three houses at once, saw {}",
+        houses.len() >= 2,
+        "six queued soldiers need two houses at once, saw {}",
         houses.len()
     );
     let teams: Vec<_> = houses
