@@ -1,7 +1,7 @@
 /* Far-view cockpit chrome: iron-framed parchment drawers and stone docks, cut from
    the pack's interface frames by art.js. Fallback colours apply without a pack. */
 :root { --far-ink:#2d2012; --far-gold:#f0d58a; --far-line:#7a6238; --far-tile:#2a241b; }
-#strategic-cockpit { position:fixed; left:8px; top:62px; z-index:4; display:flex; align-items:flex-start; gap:4px; pointer-events:none; font:12px Georgia,serif; color:var(--far-ink); }
+#strategic-cockpit { position:fixed; left:8px; top:62px; z-index:4; display:flex; align-items:flex-start; gap:4px; pointer-events:none; font:12px var(--font-body); color:var(--far-ink); }
 #strategic-cockpit[hidden] { display:none; }
 #strategic-cockpit > * { pointer-events:auto; }
 .far-frame { background:#d6c494; border:3px solid #7a6238; box-shadow:0 4px 14px #000a; box-sizing:border-box; }
@@ -16,7 +16,7 @@ html[data-far-art=original] .far-rail { padding:0; }
 .far-drawer { width:356px; max-height:calc(100vh - var(--bottom,200px) - 84px); display:flex; flex-direction:column; min-height:0; }
 .far-drawer[hidden] { display:none; }
 .far-drawer > header { display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #6d5733; margin-bottom:6px; padding-bottom:3px; }
-.far-drawer > header b { font:small-caps bold 19px Georgia,serif; }
+.far-drawer > header b { font:small-caps bold 19px var(--font-heading); }
 .far-drawer > header button { width:24px; --button-height:24px; --button-padding:0; }
 .far-body { overflow:auto; min-height:0; padding-right:2px; }
 .far-body[hidden] { display:none; }
@@ -29,12 +29,12 @@ html[data-far-art=original] .far-rail { padding:0; }
 .far-cell[hidden] { display:none; }
 .far-status { margin:7px 0 0; font-size:11px; line-height:14px; min-height:14px; }
 .far-status[data-invalid=true] { color:#951c12; font-weight:600; }
-.far-group { font:small-caps bold 13px Georgia,serif; margin:8px 0 3px; border-bottom:1px solid #6d5733; }
+.far-group { font:small-caps bold 13px var(--font-body); margin:8px 0 3px; border-bottom:1px solid #6d5733; }
 .far-group:first-child { margin-top:0; }
 .far-row { display:flex; align-items:center; gap:6px; margin:6px 0; flex-wrap:wrap; }
 .far-chip { --button-font-size:11px; --button-padding:2px 7px; }
 .far-act { --button-font-size:12px; }
-.far-input { width:104px; padding:3px 5px; background:#f1dfb7; color:var(--far-ink); border:1px solid #786139; font:13px Georgia,serif; text-align:right; }
+.far-input { width:104px; padding:3px 5px; background:#f1dfb7; color:var(--far-ink); border:1px solid #786139; font:13px var(--font-body); text-align:right; }
 .far-quote { background:#00000014; border:1px solid #6d573355; padding:5px 7px; font-size:11px; line-height:15px; min-height:30px; }
 .far-chart { width:100%; height:96px; display:block; margin:2px 0 8px; background:#00000012; border:1px solid #6d573355; }
 .far-legend { display:flex; flex-wrap:wrap; gap:3px 9px; font-size:10.5px; margin-bottom:2px; }
@@ -50,7 +50,7 @@ html[data-far-art=original] .far-rail { padding:0; }
 .dock-btn .icon { width:26px; height:26px; display:block; }
 .dock-btn .art-icon { display:block; line-height:0; }
 .dock-btn kbd { position:absolute; inset:auto 1px 1px auto; font-size:8px; line-height:8px; }
-.dock-slot { font:bold 14px Georgia,serif; justify-content:center; }
+.dock-slot { font:bold 14px var(--font-body); justify-content:center; }
 #strategic-views, #strategic-layers { position:static; width:auto; max-width:none; padding:0; background:none; border:0; box-shadow:none; display:flex; flex-wrap:nowrap; gap:3px; }
 #strategic-views[hidden], #strategic-layers[hidden] { display:none; }
 html:is([data-lod=map],[data-lod=markers]) #strategic-label { top:66px; left:50%; right:auto; translate:-50% 0; }
@@ -60,7 +60,7 @@ html:is([data-lod=map],[data-lod=markers]) #strategic-label { top:66px; left:50%
 /* Map tokens: compact plaques that keep land readable. */
 .army-token { display:block; width:84px; height:38px; padding:2px 4px 3px; border-bottom:2px solid var(--army-colour,#67a9ff); text-align:center; }
 .army-portrait { float:left; width:30px; height:30px; margin:-1px 3px 0 0; }
-.army-token b { display:block; font:700 14px/15px Georgia,serif; }
+.army-token b { display:block; font:700 14px/15px var(--font-body); }
 .army-token small { display:none; }
 .army-mix { display:flex; height:4px; margin-top:2px; background:#0c1518; }
 .army-mix i { display:block; height:100%; }
@@ -68,7 +68,7 @@ html:is([data-lod=map],[data-lod=markers]) #strategic-label { top:66px; left:50%
 :where(.steward-card[data-state=waiting]) { --button-edge:#e09a3c; }
 .steward-card[data-state=inactive] { border-bottom-style:dashed; }
 .steward-card .sc-art { flex:none; line-height:0; } .steward-card .sc-art .icon { width:26px; height:26px; }
-.steward-card .sc-body { flex:none; } .steward-card .sc-body b { display:block; font:700 14px/14px Georgia,serif; } .steward-card small { display:block; font-size:9px; line-height:10px; opacity:.85; }
+.steward-card .sc-body { flex:none; } .steward-card .sc-body b { display:block; font:700 14px/14px var(--font-body); } .steward-card small { display:block; font-size:9px; line-height:10px; opacity:.85; }
 .steward-card .sc-jobs { flex:1; display:flex; height:5px; position:absolute; left:4px; right:4px; bottom:2px; background:#0008; }
 .steward-card .sc-jobs i { display:block; height:100%; }
 #strategic-tokens[data-density=high] .steward-card { width:40px; padding:2px; justify-content:center; }
@@ -97,7 +97,7 @@ html:is([data-lod=map],[data-lod=markers]) #strategic-label { top:66px; left:50%
 #units-here .far-cell:not(:disabled) { order:-1; }
 #units-here .far-cell > .art-icon { grid-row:1 / 3; width:36px; height:36px; align-self:center; }
 #units-here .command-label { white-space:normal; overflow-wrap:anywhere; }
-#units-here .far-cell .command-label { grid-column:2; text-align:left; font:bold 12px/1.2 Georgia,serif; }
+#units-here .far-cell .command-label { grid-column:2; text-align:left; font:bold 12px/1.2 var(--font-body); }
 #units-here .command-note { grid-column:2; color:#d9c78f; text-align:left; overflow-wrap:anywhere; font-size:11px; line-height:1.15; }
 .far-cell { min-height:66px; }
 /* Software compositors repaint everything above a canvas that changes every

@@ -72,8 +72,8 @@ every visit. Each loading screen picks a random series and shows its paintings
 one after another, 5 s each with a crossfade and slow drift (`loading-art.js`),
 named in a small caption. Without the copies the bundled paintings remain.
 
-Artwork provenance is in `web/art/README.md`. The bundled Cinzel display font
-is from Google Fonts, under `FONT-LICENSE.txt`; screens need no external font
+Artwork provenance is in `web/art/README.md`. The bundled Cinzel display font and Linux Libertine text font (`web/fonts/`)
+are SIL OFL 1.1, under `FONT-LICENSE.txt` and `LIBERTINE-LICENSE.txt`; screens need no external font
 request. Reduced-motion preferences disable pans, fades and bar animation.
 
 Browser specs in `browser/tests/start/` cover entry, requests, progress,

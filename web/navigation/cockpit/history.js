@@ -23,7 +23,7 @@ export function drawChart(canvas, series, range, { normalize = false, percent = 
   const y = value => top + h - h * value / max;
 
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-  ctx.font = '10px Georgia,serif';
+  ctx.font = "10px 'Linux Libertine', serif";
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'right';
   ctx.strokeStyle = '#3a2d1a40';

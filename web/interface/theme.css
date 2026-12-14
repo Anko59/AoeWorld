@@ -1,0 +1,31 @@
+/* The interface theme: one palette, two OFL fonts (see fonts/*LICENSE*).
+   Colours are materials: ink on parchment, cream on wood and stone; the
+   player colour is the only accent. */
+@font-face { font-family: Cinzel; src: url('/fonts/cinzel.ttf') format('truetype'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Linux Libertine'; src: url('/fonts/LinLibertine_R.otf') format('opentype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Linux Libertine'; src: url('/fonts/LinLibertine_RZ.otf') format('opentype'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Linux Libertine'; src: url('/fonts/LinLibertine_RI.otf') format('opentype'); font-weight: 400; font-style: italic; font-display: swap; }
+
+:root {
+  --ink: #2a1c0e;
+  --ink-soft: #5b4429;
+  --cream: #fff6e0;
+  --cream-soft: #d9c7a3;
+  --rule: #8c7350;
+  --rule-faint: #8c735066;
+  --accent: var(--player-colour, #2f62d8);
+  --urgent: #7b1d12;
+  --important: #9a5a10;
+  --report: #5b4429;
+  --carved: 0 1px 0 #1a0d04, 0 -1px 0 #1a0d04, 1px 0 0 #1a0d04, -1px 0 0 #1a0d04, 1px 1px 0 #1a0d04, -1px 1px 0 #1a0d04, 1px -1px 0 #1a0d04, -1px -1px 0 #1a0d04, 0 2px 3px #000c;
+  --font-heading: Cinzel, Georgia, serif;
+  --font-body: 'Linux Libertine', Georgia, serif;
+  --heading-weight: 600;
+  --heading-spacing: .05em;
+  --size-body: 15px;
+  --size-secondary: 13px;
+  --size-button: 16px;
+  --size-dialog-title: 20px;
+}
+body { font-family: var(--font-body); }
+:is(h1, h2, h3, #age):not(#bottom-panel *) { font-family: var(--font-heading); font-weight: var(--heading-weight); letter-spacing: var(--heading-spacing); }

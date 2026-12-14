@@ -18,7 +18,7 @@
   padding:18px 24px;
   border-bottom:1px solid #8a6c45;
 }
-.civilisation-picker-header h2 { font:600 24px Cinzel,Georgia,serif; margin-right:auto; }
+.civilisation-picker-header h2 { font:600 24px var(--font-heading); margin-right:auto; }
 .civilisation-picker-header label { display:flex; align-items:center; gap:9px; font-size:14px; font-weight:600; }
 #civilisation-picker-search {
   width:min(24ch,48vw);
@@ -34,7 +34,7 @@
   overflow:auto;
   padding:18px 24px 24px;
 }
-#civilisation-picker-gallery h3 { margin:0 0 8px; font:600 17px Cinzel,Georgia,serif; }
+#civilisation-picker-gallery h3 { margin:0 0 8px; font:600 17px var(--font-heading); }
 #civilisation-picker-gallery section + section { margin-top:20px; }
 .civilisation-picker-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(168px,1fr)); gap:8px; }
 .civilisation-card {
@@ -45,7 +45,7 @@
   gap:3px;
   min-height:128px;
   padding:9px 8px;
-  font:650 15px/1.2 system-ui,sans-serif;
+  font:650 15px/1.2 var(--font-body);
   --button-art:var(--ui-button-image,var(--button-grain));
 }
 .civilisation-card:not(:has(img)) { align-content:center; }

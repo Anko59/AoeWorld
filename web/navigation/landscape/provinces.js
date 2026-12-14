@@ -97,7 +97,7 @@ export function initProvinces(changed) {
   function labels(context, project, width, height, scale, zoom, space) {
     if (!data) return 0;
     context.save();
-    context.font = `600 ${14 / scale}px Georgia, serif`;
+    context.font = `600 ${14 / scale}px 'Linux Libertine', serif`;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.lineJoin = 'round';
