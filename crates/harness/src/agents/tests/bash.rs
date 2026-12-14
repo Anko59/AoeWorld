@@ -317,6 +317,21 @@ fn compare_is_for_the_main_session_and_role_less_agents() {
 }
 
 #[test]
+fn a_role_less_agent_passes_game_score_arguments() {
+    let fixture = Fixture::new();
+    allowed(
+        &fixture,
+        Role::Other,
+        "make game-score GAME_SCORE_ARGS='--scenario natural --workers 1'",
+    );
+    denied(
+        &fixture,
+        Role::Other,
+        "make game-score GAME_SCORE_ARGS=$(cat args)",
+    );
+}
+
+#[test]
 fn the_dev_server_is_for_the_main_session_and_role_less_agents() {
     let fixture = Fixture::new();
     for role in [Role::Tester, Role::Implementer, Role::Reviewer] {
