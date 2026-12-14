@@ -23,6 +23,7 @@ impl GameWorld {
         let id = EntityId(self.next_entity_id as u32);
         self.next_entity_id += 1;
         self.combat.hp_quarters.push(0);
+        self.combat.records.born.push(self.tick.0 as u32);
         Ok(id)
     }
     pub fn spawn_unit(
