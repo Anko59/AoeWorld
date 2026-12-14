@@ -1,3 +1,4 @@
+import { initThemeArt, isThemeRole } from '/interface/theme/art.js';
 import { frame, FRAME_SPECS, setFrameMode } from '/interface/panel-frame.js';
 import { portraitIds, trainingKinds, buildingKinds, techIds, isUnit } from '/interface/menu/catalog.js';
 export { trainingKinds, techIds };
@@ -133,6 +134,10 @@ export function initArt() {
   )).then(async ([base, overlay, civilisations]) => {
     if (!base && !overlay && !civilisations) return;
     const data=base ?? {};
+    // The theme loads its own pages on demand: its art is not preloaded with the menu atlas.
+    const families = data.families; delete data.families;
+    const themeArts = {};
+    if (data.panels) { data.panels = {...data.panels}; for (const role of Object.keys(data.panels)) if (isThemeRole(role)) { themeArts[role] = data.panels[role]; delete data.panels[role]; } }
     for (const [pack, prefix, groups] of [
       [overlay, 'buildings', ['units','technologies','commands','resources','panels']],
       [civilisations, 'civilisations', ['units']],
@@ -140,6 +145,7 @@ export function initArt() {
         data[group]={...data[group],...Object.fromEntries(
           Object.entries(pack[group]).map(([id,art]) => [id,{...art,page:`${prefix}/${art.page}`}])
         )};
+    initThemeArt(themeArts, families);
     const arts=Object.values(data).flatMap(group => Object.values(group));
     if (!arts.length || !arts.every(validArt)) return;
     await Promise.all([...new Set(arts.map(art=>art.page))].map(page=>new Promise((resolve,reject)=>{

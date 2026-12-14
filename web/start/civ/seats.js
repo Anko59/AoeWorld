@@ -1,3 +1,4 @@
+import { announceCivilisation } from '/interface/theme/art.js';
 import { civilisationEmblem, showEmblem } from '/interface/diplomacy/emblems.js';
 import { initPicker } from './picker.js';
 
@@ -26,6 +27,7 @@ export function initSeats(roster) {
     const civ = selected(seat);
     showEmblem(image, civ);
     name.textContent = civ?.name ?? 'Homeland';
+    if (seat === 0) announceCivilisation(civ?.name);
     button.setAttribute('aria-label', label + ' civilisation: ' + name.textContent);
   }
   function bind(button, seat, label) {

@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { PNG } from "pngjs";
 import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
@@ -205,4 +205,123 @@ test("lists the whole roster as emblem cards and remembers choices by seat", asy
     .click();
   await page.getByText("Opponent civilisations", { exact: true }).click();
   await expect(opponent).toContainText("Hillfolk");
+});
+
+const CODES = ["WEST", "ASIA", "NOMAD", "MEDI"];
+const PIECES = [
+  "topbar",
+  "resource-panel",
+  "menu-panel",
+  "parchment",
+  "stone",
+  "table",
+];
+const art = (page: string) => ({
+  page,
+  x: 0,
+  y: 0,
+  width: 8,
+  height: 8,
+  page_width: 8,
+  page_height: 8,
+});
+const roster = [
+  ["Britons", 1],
+  ["Japanese", 2],
+  ["Mongols", 3],
+  ["Byzantines", 4],
+].map(([name, id]) => ({
+  id,
+  name,
+  era: "base",
+  summary: "Test",
+  emblem: `/civilisations/${id}/emblem`,
+}));
+const families = {
+  Britons: "WEST",
+  Japanese: "ASIA",
+  Mongols: "NOMAD",
+  Byzantines: "MEDI",
+};
+
+async function stub(page: Page, withPack: boolean) {
+  await gameAssets(page, true);
+  await page.route("**/asset-pack/interface.json", (route) => {
+    if (!withPack) return route.fulfill({ status: 404, body: "No pack" });
+    const panels: Record<string, unknown> = {
+      "plank-normal": art("theme.svg"),
+    };
+    for (const code of CODES) {
+      for (const piece of PIECES) panels[`${code}-${piece}`] = art("theme.svg");
+      for (const age of ["dark", "feudal", "castle", "imperial"])
+        for (const hover of ["", "-hover"])
+          panels[`${code}-shield-${age}${hover}`] = art("theme.svg");
+    }
+    return route.fulfill({ json: { units: {}, panels, families } });
+  });
+  await page.route("**/asset-pack/theme.svg", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#a52"/></svg>',
+    }),
+  );
+  await page.route("**/civilisations", (route) =>
+    route.fulfill({ json: roster }),
+  );
+  await page.route("**/civilisations/*/emblem", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>',
+    }),
+  );
+}
+
+test("the chosen civilisation switches the whole interface family", async ({
+  page,
+}) => {
+  await stub(page, true);
+  await setup(page);
+  const html = page.locator("html");
+  const picker = page.getByRole("dialog", { name: "Choose civilisation" });
+  for (const [name, code] of [
+    ["Britons", "WEST"],
+    ["Japanese", "ASIA"],
+    ["Mongols", "NOMAD"],
+  ]) {
+    await page.getByRole("button", { name: /Your civilisation/ }).click();
+    await picker.getByRole("button", { name: new RegExp(name!) }).click();
+    await expect(html).toHaveAttribute("data-ui-family", code!);
+    for (const variable of ["--ui-topbar", "--ui-frame-stone", "--ui-shield"])
+      await expect
+        .poll(() =>
+          html.evaluate((el, v) => el.style.getPropertyValue(v), variable),
+        )
+        .toContain("blob:");
+  }
+});
+
+test("without a pack nothing is set and nothing is logged", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error" && !/404/.test(message.text()))
+      errors.push(message.text());
+  });
+  await stub(page, false);
+  await setup(page);
+  await page.getByRole("button", { name: /Your civilisation/ }).click();
+  await page
+    .getByRole("dialog", { name: "Choose civilisation" })
+    .getByRole("button", { name: /Japanese/ })
+    .click();
+  await page.waitForTimeout(500);
+  await expect(page.locator("html")).not.toHaveAttribute(
+    "data-ui-family",
+    /.+/,
+  );
+  expect(
+    await page.locator("html").evaluate((el) => el.style.cssText),
+  ).not.toContain("--ui-topbar");
+  expect(errors).toEqual([]);
 });
