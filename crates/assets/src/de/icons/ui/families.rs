@@ -1,6 +1,7 @@
 //! The interface theme's art: every family's panels and shields, the pieces all
 //! families share, and the civilisation to family map. Roles are named
 //! `<FAMILY>-<piece>` with the family code in capitals (`ASIA-topbar`).
+use super::nine::Kind;
 use super::*;
 
 pub(super) const FAMILIES: [&str; 16] = [
@@ -79,19 +80,26 @@ pub(super) fn add_theme(sources: &mut BTreeMap<String, Source>, textures: &Path)
     for family in FAMILIES {
         let lower = family.to_lowercase();
         let antiquity = ANTIQUITY.contains(&family);
-        let mut files = vec![
-            ("topbar", "topbar"),
-            ("resource-panel", "resource-panel"),
-            ("menu-panel", "menu-panel"),
-            ("single-selection-panel", "parchment-source"),
-            ("command-panel_extended", "stone-source"),
+        for piece in ["topbar", "resource-panel", "menu-panel"] {
+            let file = format!("ingame/panels/{family}/{piece}.png");
+            put(sources, textures, &file, format!("{family}-{piece}"));
+        }
+        // The 9-slice frames are cut from these panels at import (`nine`).
+        let mut frames = vec![
+            ("single-selection-panel", Kind::Parchment),
+            ("command-panel_extended", Kind::Stone),
         ];
         if !antiquity {
-            files.push(("record_panel_table_full", "table-source"));
+            frames.push(("record_panel_table_full", Kind::Table));
         }
-        for (file, piece) in files {
-            let file = format!("ingame/panels/{family}/{file}.png");
-            put(sources, textures, &file, format!("{family}-{piece}"));
+        for (file, kind) in frames {
+            let role = format!("{family}-{}", kind.name());
+            add(
+                sources,
+                format!("de/interface/nine/{role}.png"),
+                textures.join(format!("ingame/panels/{family}/{file}.png")),
+                Role::Themed(role),
+            );
         }
         let names = if antiquity { ANTIQUITY_AGES } else { AGES };
         for (age, name) in AGES.iter().zip(names) {
