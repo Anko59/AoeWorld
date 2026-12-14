@@ -19,7 +19,7 @@ export const presetSizes = { france: '960' };
 export const cinematicShots = ['shot1-king', 'shot2-ship', 'shot3-cavalry', 'shot4-castle'];
 
 const logo = '<img class="start-wordmark" src="/art/wordmark.webp" alt="AoeWorld" width="1200" height="327">';
-const rule = '<div class="gold-rule" aria-hidden="true"><span>✦</span></div>';
+const rule = '<div class="gold-rule" aria-hidden="true"><span></span></div>';
 
 export function views() {
   return `

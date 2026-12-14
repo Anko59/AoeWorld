@@ -120,5 +120,19 @@ export function initThemeArt(arts, families) {
     if (family) swapShield().catch(() => {});
   };
   if (label) { new MutationObserver(readAge).observe(label, { childList: true, characterData: true, subtree: true }); readAge(); }
+  // The banner follows the player colour chosen on the setup screen.
+  let banner = bannerName();
+  new MutationObserver(() => {
+    const next = bannerName();
+    if (next === banner) return;
+    banner = next;
+    url(`banner-${next}`).then(value => {
+      if (!value || banner !== next) return;
+      const old = owned.get('--ui-banner');
+      root.style.setProperty('--ui-banner', css(value));
+      owned.set('--ui-banner', value);
+      if (old) URL.revokeObjectURL(old);
+    }).catch(() => {});
+  }).observe(root, { attributes: true, attributeFilter: ['style'] });
   apply(wanted()).catch(() => {});
 }
