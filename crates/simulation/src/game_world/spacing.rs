@@ -32,11 +32,7 @@ impl GameWorld {
         // Tile membership selects candidates, never a required unit spacing.
         let mut indices = self
             .idle_spacing
-            .take_candidates(
-                (self.tick.0 % 4) as usize,
-                self.tick.0 / 4,
-                self.next_entity_id,
-            )
+            .take_woken((self.tick.0 % 4) as usize)
             .into_iter()
             .filter_map(|id| self.lookup.get(&id).copied())
             .collect::<Vec<_>>();
