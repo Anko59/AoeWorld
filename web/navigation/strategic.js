@@ -103,7 +103,7 @@ export function initStrategic(fog, actors) {
     plane();
     context.imageSmoothingEnabled = true;
     // Continent zoom: the ground goes grey so realms can take their colour from it.
-    const solid = level === 2 && zoom < CONTINENT_ZOOM && layers.enabled.ownership && !!terrainRaster;
+    const solid = level === 2 && zoom < CONTINENT_ZOOM && layers.enabled.ownership && holdingsLayer.has() && !!terrainRaster;
     if (solid) greyTerrain ??= paintTerrain(terrainRaster, true);
     if (solid && greyTerrain) context.drawImage(greyTerrain, 0, 0, worldWidth, worldHeight);
     else if (terrain) context.drawImage(terrain, 0, 0, worldWidth, worldHeight);

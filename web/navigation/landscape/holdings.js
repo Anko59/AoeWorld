@@ -33,6 +33,7 @@ function glow(context, matrix, paths, scale) {
 export function initHoldings() {
   let previous = new Float64Array(), paths = new Map(), count = 0;
   return {
+    has() { return count > 0; },
     update(values = []) {
       // Keep an owned numeric snapshot: a string signature boxes every value
       // even when the first changed row already tells us to rebuild the paths.
