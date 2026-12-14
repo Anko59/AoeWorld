@@ -247,3 +247,39 @@ test("double-click selects on-screen owned production buildings and balances que
   await page.mouse.dblclick(restored.x, restored.y);
   await expect(page.locator("#selection")).toHaveAttribute("data-count", "3");
 });
+
+test("the queue overview shows the time left on its head and the whole queue length", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await nativeMenu(page);
+  const sum = await page.evaluate(async () => {
+    const { productionRows } = await import("/interface/menu/production.js");
+    const render = productionRows(() => {});
+    const entries = Array.from({ length: 28 }, (_, slot) => [
+      slot + 1,
+      0,
+      7,
+      30,
+    ]);
+    render(
+      {
+        kind: 6,
+        progress: 1000,
+        waiting: false,
+        food: -1,
+        hp: 100,
+        maxHp: 100,
+        market: null,
+        reseed: null,
+      },
+      { building: true, count: 1, owned: true },
+      { queue: { id: 40, elapsed: 0, total: 30, entries }, trainingRows: [] },
+    );
+    return entries.length;
+  });
+  expect(sum).toBe(28);
+  await expect(page.locator("#production-queue .unit-token")).toHaveCount(28);
+  await expect(page.locator("#production-length")).toHaveText("Queue 14:00");
+  await expect(page.locator("#production-label")).toContainText("0:30 left");
+});

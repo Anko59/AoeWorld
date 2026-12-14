@@ -386,6 +386,7 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
             elapsed,
             total,
         ]);
+        let hz = f64::from(client.config.tick_hz.max(1));
         for entry in queue {
             let kind = match entry.kind {
                 aoe_protocol::ProductionKind::Unit(unit) => f64::from(unit as u16),
@@ -395,6 +396,7 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
                 f64::from(entry.id as u32),
                 f64::from((entry.id >> 32) as u32),
                 kind,
+                entry.total_ticks as f64 / hz,
             ]);
         }
     }

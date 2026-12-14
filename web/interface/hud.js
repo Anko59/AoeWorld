@@ -113,8 +113,9 @@ export function initInterface() {
       const [id, kind, length, elapsed, total] = values.subarray(at, at + 5);
       at += 5;
       const entries = [];
-      for (let i = 0; i < length; i++, at += 3) {
-        entries.push(Array.from(values.subarray(at, at + 3)));
+      // Each entry: low id, high id, kind, and its full duration in seconds.
+      for (let i = 0; i < length; i++, at += 4) {
+        entries.push(Array.from(values.subarray(at, at + 4)));
       }
       if (state.selected.length === 1) state.queue = { id, elapsed, total, entries };
       else state.trainingRows.push({ id, kind, entries, elapsed, total });

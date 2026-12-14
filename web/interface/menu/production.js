@@ -45,7 +45,12 @@ function queueIcon([low, high, kind], building, progressId) {
     aria-label="Cancel ${name}">${art}</button>${progress}</span>`;
 }
 
-const percentDone = queue => Math.floor((queue?.elapsed ?? 0) / Math.max(1, queue?.total ?? 0) * 100);
+const clock = seconds => {
+  const whole = Math.max(0, Math.round(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+};
+
+const percentDone = queue =>Math.floor((queue?.elapsed ?? 0) / Math.max(1, queue?.total ?? 0) * 100);
 
 function productionFields(state, card, queue) {
   const { progress, waiting, food, hp, maxHp, market, reseed } = state;
@@ -53,6 +58,9 @@ function productionFields(state, card, queue) {
   const head = queue?.entries[0];
   const name = head && entryName(head[2]);
   const percent = percentDone(queue);
+  // Entries carry their full duration in seconds (wire: hud.js); the head's left time is its share not yet done.
+  const queueLength = queue?.entries.reduce((sum, entry) => sum + (entry[3] ?? 0), 0) ?? 0;
+  const headLeft = head ? (head[3] ?? 0) * (1 - Math.min(1, (queue.elapsed ?? 0) / Math.max(1, queue.total ?? 0))) : 0;
   const task = head && (head[2] < 0 ? 'Researching ' : 'Training ') + name;
   card.task = !complete ? 'Under construction' : waiting && head ? 'Waiting for housing' : task || 'Ready';
   if (card.owned) {
@@ -68,7 +76,8 @@ function productionFields(state, card, queue) {
       `Prices per 100: wood ${market[0]} · food ${market[1]} · stone ${market[2]} gold` : '' },
     'farm-reseed-queue': { hidden: !card.owned || !reseed },
     'farm-reseed-count': { textContent: reseed?.count },
-    'production-label': { textContent: head ? `${waiting ? 'Waiting for housing · ' + name : task} · ${percent}%` : '' },
+    'production-label': { textContent: head ? `${waiting ? 'Waiting for housing · ' + name : task} · ${clock(headLeft)} left` : '' },
+    'production-length': { textContent: head ? `Queue ${clock(queueLength)}` : '' },
     ...(head ? { 'production-progress': { value: percent, 'aria-label': task + ' progress' } } : {}),
   };
 }
