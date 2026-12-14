@@ -153,7 +153,7 @@ export function initSettlements() {
         }
         const index = placed.length;
         space.take(...r, index);
-        placed.push({ id, x, y, w, h, left, top, kind, colour, owned, owner, buildings: 1, units: new Map(), world: [(x0+x1)/2,(y0+y1)/2],
+        placed.push({ id, x, y, w, h, left, top, kind, colour, owned, owner, buildings: 1, world: [(x0+x1)/2,(y0+y1)/2],
           fold() { this.buildings++; } });
         const tint = actorColour(colour), base = w * .42;
         context.fillStyle = '#0006'; context.beginPath(); context.ellipse(x, y + w * .04, base * 1.05, base * .52, 0, 0, Math.PI * 2); context.fill();
@@ -177,9 +177,8 @@ export function initSettlements() {
       for (const [id,node] of nodes) if (!live.has(id)) { node.remove(); nodes.delete(id); }
       return { fields, borders, icons: placed.length, sprites };
     },
-    place(index) { return placed[index]; },
-    // Counts for garrisons and the work around each place, drawn once units are binned.
-    chips(context, scale, artFor) { drawChips(context, placed, scale, artFor); },
+    // Building counts of each place; armies are never folded into them.
+    chips(context, scale) { drawChips(context, placed, scale); },
     pick(x,y) { return hits.find(p => Math.abs(x-p.x)<=p.w/2 && Math.abs(y-p.y)<=p.h/2)?.world ?? null; },
     reset() { groups = []; hits = []; placed = []; snapshot = new Float64Array(); layer.replaceChildren(); nodes.clear(); },
   };

@@ -1,5 +1,4 @@
 import { actorColour } from '/minimap.js';
-import { CELL, emptyGroup, tally } from '/navigation/landscape/groups.js';
 
 export function drawPortraitToken(context, x, y, size, type, colour, art) {
   const sea = type & 4, economy = type & 2;
@@ -78,42 +77,50 @@ function drawCount(context, x, y, text, size) {
   context.fillStyle = '#fff6d8'; context.fillText(text, x, y);
 }
 
+const countText = count => count >= 1000 ? `${(Math.floor(count / 100) / 10).toFixed(1)}k` : String(count);
+// Search offsets, in CSS pixels, for the nearest free rectangle around a centroid.
+const STEP = 44;
 const steps = [[0, 0]];
 for (const ring of [1, 2]) for (const dy of [0, -1, 1, -2, 2]) for (const dx of [0, -1, 1, -2, 2]) {
-  if (Math.max(Math.abs(dx), Math.abs(dy)) === ring) steps.push([dx * CELL, dy * CELL]);
+  if (Math.max(Math.abs(dx), Math.abs(dy)) === ring) steps.push([dx * STEP, dy * STEP]);
 }
 
-export function drawUnits(context, groups, project, width, height, scale, space, place, artFor) {
+// One symbol per army at its centroid; groups arrive sorted so the largest of
+// each side is placed first. Armies under 100 men are small dots.
+export function drawUnits(context, groups, project, width, height, scale, space, artFor) {
   const picks = [];
   let representedUnits = 0;
+  const dots = [];
   for (const group of groups) {
     const [x, y] = project(group.world);
     if (!(x >= 0 && y >= 0 && x < width && y < height)) continue;
     representedUnits += group.count;
     const px = x * scale, py = y * scale;
-    const site = place(space.at(px, py));
-    if (site?.owner === group.owner) {
-      const combined = site.units.get(group.type) ?? emptyGroup();
-      for (const [kind, count] of group.kinds) tally(combined, kind, count);
-      site.units.set(group.type, combined);
-      continue;
-    }
-    // Keep friendly and hostile tokens separate even when they share a cell.
-    const cx = Math.min(width * scale - 1, (Math.floor(px / CELL) + .5) * CELL);
-    const cy = Math.min(height * scale - 1, (Math.floor(py / CELL) + .5) * CELL);
+    if (group.dot) { dots.push({ group, x, y, px, py }); continue; }
     const sea = group.type & 4;
     const size = (group.friendly ? 35 : sea ? 32 : 29) / scale;
-    const rect = ([dx, dy]) => [cx + dx - 19, cy + dy - 18, cx + dx + 19, cy + dy + 24];
-    const step = steps.find(([dx, dy]) => cx + dx >= 0 && cx + dx < width * scale
-      && cy + dy >= 0 && cy + dy < height * scale && space.free(...rect([dx, dy]))) ?? steps[0];
+    const rect = ([dx, dy]) => [px + dx - 19, py + dy - 18, px + dx + 19, py + dy + 24];
+    const step = steps.find(([dx, dy]) => px + dx >= 0 && px + dx < width * scale
+      && py + dy >= 0 && py + dy < height * scale && space.free(...rect([dx, dy]))) ?? steps[0];
     space.take(...rect(step), -2);
-    const sx = (cx + step[0]) / scale, sy = (cy + step[1]) / scale;
+    const sx = (px + step[0]) / scale, sy = (py + step[1]) / scale;
     const art = artFor(group.kind);
     context.globalAlpha = group.friendly ? 1 : sea ? .94 : .85;
     drawPortraitToken(context, sx, sy, size, group.type, actorColour(group.colour), art);
-    if (group.count > 1) drawCount(context, sx, sy + size * (sea ? .63 : .68), String(group.count), size);
+    drawCount(context, sx, sy + size * (sea ? .63 : .68), countText(group.count), size);
     context.globalAlpha = 1;
     picks.push({ x: sx, y: sy, count: group.count, kind: group.kind, class: group.type, art: !!art, hostile: !group.friendly, world: group.world });
   }
+  for (const { group, x, y, px, py } of dots) {
+    // A dot yields to other armies and to HUD, but shows over a place: a few men at a base.
+    const under = space.owner(px - 4, py - 4, px + 4, py + 4);
+    if (under !== undefined && under < 0) continue;
+    space.take(px - 4, py - 4, px + 4, py + 4, -2);
+    context.beginPath(); context.arc(x, y, 3 / scale, 0, Math.PI * 2);
+    context.fillStyle = actorColour(group.colour); context.fill();
+    context.lineWidth = 1 / scale; context.strokeStyle = '#17130f'; context.stroke();
+    picks.push({ x, y, count: group.count, kind: group.kind, class: group.type, art: false, hostile: !group.friendly, world: group.world });
+  }
   return { picks, representedUnits };
 }
+

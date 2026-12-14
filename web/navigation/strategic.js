@@ -172,13 +172,13 @@ export function initStrategic(fog, actors) {
     const project = ([x, y]) => [width / 2 + (x - cx - y + cy) * 64 * zoom,
       height / 2 + (x - cx + y - cy) * 32 * zoom];
     pickRadius = 22;
-    if (regroup) unitGroups.update(actors.records(), revision, camera, now, project, width, height, scale);
+    if (regroup) unitGroups.update(actors.records(), revision, camera, now);
     context.setTransform(1, 0, 0, 1, 0, 0);
     mapKey.update(zoom, scale);
     canvas.dataset.holdingRuns = String(holdingsLayer.draw(context, plane, zoom, layers.enabled.ownership));
     context.setTransform(1, 0, 0, 1, 0, 0);
     if (layers.enabled.roads) tokens.drawRoads(context, project, plane);
-    // One screen-space grid arbitrates every symbol: HUD, places, army tokens, then unit groups.
+    // One screen-space grid arbitrates every symbol: HUD, places, army symbols.
     space.clear(); layout.reserve(space);
     const holdings = settlements.draw(context, project, layers.enabled.ownership, width, height, scale, plane, zoom, space);
     window.aoeTelemetry?.mark(18);
@@ -204,8 +204,8 @@ export function initStrategic(fog, actors) {
     tokens.draw(context, project, layers.enabled, scale, width, height, space, portrait);
     const groups = layers.enabled.armies ? unitGroups.groups() : [];
     ({ picks, representedUnits } = drawUnits(context, groups, project, width, height, scale,
-      space, settlements.place, portrait));
-    settlements.chips(context, scale, portrait);
+      space, portrait));
+    settlements.chips(context, scale);
     const fishingGrounds = layers.enabled.resources
       ? resourceMarkers.drawFishingGrounds(context, project, scale, width, height, space) : 0;
     canvas.dataset.fishingGrounds = String(fishingGrounds);
