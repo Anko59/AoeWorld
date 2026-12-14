@@ -1,0 +1,85 @@
+/* Top bar (#2016): assembled from the player's civilisation family: the
+   resource cluster, the menu cluster, the bar between them and the age
+   shield. Only when the pack supplied the theme art. */
+html[data-theme-art=original] #top-bar {
+  height: 56px;
+  background: none !important;
+  border: 0 !important;
+  box-shadow: none;
+  position: fixed;
+}
+html[data-theme-art=original] #top-bar::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 116px;
+  pointer-events: none;
+  background:
+    var(--ui-resource-panel) left top / 875px auto no-repeat,
+    var(--ui-menu-panel) right top / 378px auto no-repeat,
+    var(--ui-topbar) left top / 100% 56px no-repeat;
+}
+html[data-theme-art=original] #top-bar::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 84px;
+  height: 74px;
+  margin-left: -42px;
+  pointer-events: none;
+  background: var(--ui-shield) center / contain no-repeat;
+}
+html[data-theme-art=original] #top-bar:has(#age:hover)::after {
+  background-image: var(--ui-shield-hover);
+}
+html[data-theme-art=original] #top-bar #age {
+  margin-top: 66px;
+  background: none;
+  border: 0;
+}
+html[data-theme-art=original] #top-bar #age-name {
+  font: 600 12px var(--font-heading);
+  color: var(--cream);
+  text-shadow: var(--carved);
+}
+html[data-theme-art=original] #top-bar #age-name > span { display: none; }
+html[data-theme-art=original] #top-bar #age-progress > i { height: 4px; }
+html[data-theme-art=original] #top-bar .counter b {
+  font: 700 16px var(--font-body);
+  color: var(--cream);
+  text-shadow: var(--carved);
+}
+html[data-theme-art=original] #top-bar .counter small {
+  font-size: 11px;
+  color: var(--cream-soft);
+}
+html[data-theme-art=original] #top-bar :is(.unavailable-panel, #match-chat-toggle, #diplomacy-toggle, #civilisation-tree, #menu-toggle) {
+  width: 42px;
+  height: 42px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  font-size: 0;
+  background: center / contain no-repeat;
+}
+html[data-theme-art=original] #top-bar#top-bar .unavailable-panel { background-image: var(--ui-icon-objectives); opacity: .5; }
+html[data-theme-art=original] #top-bar #match-chat-toggle { background-image: var(--ui-icon-chat); }
+html[data-theme-art=original] #top-bar #diplomacy-toggle { background-image: var(--ui-icon-diplomacy); }
+html[data-theme-art=original] #top-bar #civilisation-tree { background-image: var(--ui-icon-techtree); }
+html[data-theme-art=original] #top-bar #menu-toggle { background-image: var(--ui-icon-menu); }
+html[data-theme-art=original] #top-bar #match-chat-toggle:hover:enabled { background-image: var(--ui-icon-chat-hover); }
+html[data-theme-art=original] #top-bar #diplomacy-toggle:hover:enabled { background-image: var(--ui-icon-diplomacy-hover); }
+html[data-theme-art=original] #top-bar #civilisation-tree:hover:enabled { background-image: var(--ui-icon-techtree-hover); }
+html[data-theme-art=original] #top-bar #menu-toggle:hover:enabled { background-image: var(--ui-icon-menu-hover); }
+html[data-theme-art=original] #top-bar :is(#idle-villagers, #idle-military) {
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+html[data-theme-art=original] #top-bar #idle-military { margin-right: 64px; }
+html[data-theme-art=original] #scoreboard { top: 96px; }

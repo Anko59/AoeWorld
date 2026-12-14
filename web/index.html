@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="/start/civ/picker.css">
   <link rel="stylesheet" href="/start/tree/tree.css">
   <link rel="stylesheet" href="/interface/theme/tooltip.css">
+  <link rel="stylesheet" href="/interface/theme/topbar.css">
 </head>
 <body data-start-state="intro">
   <div id="start-sequence" aria-label="AoeWorld start sequence"></div>
@@ -36,10 +37,10 @@
         <button id="idle-military" type="button" aria-label="Find next idle military unit" aria-keyshortcuts="," title="Idle military (,)" disabled><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#soldier"></use></svg><b id="idle-military-count">0</b></button>
         </div>
         <div class="button-group" role="group" aria-label="Game panels">
-          <button class="unavailable-panel" type="button" disabled>Objectives</button><button id="match-chat-toggle" type="button" aria-haspopup="dialog" aria-controls="match-chat" disabled>Chat</button>
-          <button id="diplomacy-toggle" type="button" aria-haspopup="dialog" aria-controls="diplomacy-panel" disabled>Diplomacy</button>
+          <button class="unavailable-panel" type="button" aria-label="Objectives" disabled>Objectives</button><button id="match-chat-toggle" type="button" aria-label="Chat" aria-haspopup="dialog" aria-controls="match-chat" disabled>Chat</button>
+          <button id="diplomacy-toggle" type="button" aria-label="Diplomacy" aria-haspopup="dialog" aria-controls="diplomacy-panel" disabled>Diplomacy</button>
           <button id="civilisation-tree" type="button" aria-label="Civilisation tech tree" aria-haspopup="dialog" aria-controls="civilisation-dialog" hidden>Tech tree</button>
-          <button id="menu-toggle" class="button-primary" type="button" aria-haspopup="dialog" aria-controls="game-menu">Menu</button>
+          <button id="menu-toggle" class="button-primary" type="button" aria-label="Menu" aria-haspopup="dialog" aria-controls="game-menu">Menu</button>
         </div>
         <time id="game-clock">00:00</time>
       </nav>
