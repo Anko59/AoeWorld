@@ -24,9 +24,7 @@ impl GameWorld {
     /// Refilled at the end of every tick, scaled with the tick rate. Route
     /// work has no budget (#978); a test's hold lasts one tick.
     pub(crate) fn refill_route_budgets(&mut self) {
-        let config = self.config;
         self.planning_budget.take();
-        self.local_refinement_left = config.scaled_budget(4);
         self.fast_route_budget.take();
     }
 

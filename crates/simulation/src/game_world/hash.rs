@@ -264,7 +264,6 @@ impl GameWorld {
             hash.update(&due.to_le_bytes());
         }
         hash.update(&self.planning_budget.unwrap_or(u32::MAX).to_le_bytes());
-        hash.update(&self.local_refinement_left.to_le_bytes());
         checkpoint("route scheduling", &hash);
         hash.update(&self.fast_route_budget.unwrap_or(u32::MAX).to_le_bytes());
         checkpoint("navigation allowance", &hash);
