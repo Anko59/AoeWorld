@@ -2,10 +2,10 @@ import { byId, mountPanel, renderFields } from '/interface/menu/render.js';
 
 // Codes of the Governor's four orders; crates/client/src/village/steward/governor.rs reads them.
 const orders = [
-  ['governor-focus', 'Set focus', 3, "Set the resource mix of the province's Stewards"],
-  ['governor-found-town', 'Found town here', 4, 'Found a Town Center near this building'],
-  ['governor-train-steward', 'Train Steward here', 5, 'Train a Steward at this building'],
-  ['governor-release', 'Release', 6, 'Take back the order: the Governor decides again'],
+  ['governor-focus', 'Focus', 'Set focus', 3, "Set the resource mix of the province's Stewards"],
+  ['governor-found-town', 'Town', 'Found town here', 4, 'Found a Town Center near this building'],
+  ['governor-train-steward', 'Steward', 'Train Steward here', 5, 'Train a Steward at this building'],
+  ['governor-release', 'Release', 'Release', 6, 'Take back the order: the Governor decides again'],
 ];
 // One resource at full weight, or an even split.
 const presets = [
@@ -16,24 +16,36 @@ const presets = [
 export function initGovernor() {
   const panel = mountPanel('governor-panel', `
     <p id="governor-status" role="status"></p>
-    <label id="governor-chooser">Focus <select id="governor-focus-select" aria-label="Governor focus"></select></label>
+    <label id="governor-chooser">Focus <select id="governor-focus-select" aria-label="Governor focus"></select><button id="governor-switch" type="button" title="Show the Vassal of this Castle">Vassal</button></label>
     <div id="governor-orders"></div>`);
   const select = byId('governor-focus-select');
   presets.forEach(([name], i) => select.append(Object.assign(document.createElement('option'), { value: String(i), textContent: name })));
   const send = code => window.aoeBuildings?.command?.(18, code);
-  for (const [id, label, code, title] of orders) {
-    const button = Object.assign(document.createElement('button'), { id, type: 'button', textContent: label, title });
+  for (const [id, label, name, code, title] of orders) {
+    const button = Object.assign(document.createElement('button'), { id, type: 'button', textContent: label, title: name + ': ' + title, ariaLabel: name });
     button.addEventListener('click', () => send(code));
     byId('governor-orders').append(button);
   }
+  // A Castle with a Governor and a Vassal shows one card at a time (game.css).
+  const flip = card => () => { byId("selection-content").dataset.card = card; };
+  byId("governor-switch").addEventListener("click", flip("vassal"));
+  const back = Object.assign(document.createElement("button"), { id: "vassal-governor-switch", type: "button", textContent: "Governor", title: "Show the Governor of this province" });
+  back.addEventListener("click", flip("governor"));
+  byId("vassal-heading")?.append(back);
+  let shown = '';
   window.aoeGovernor = {
     settings() { return Uint8Array.from(presets[Number(select.value)][1]); },
     update(label, mix, held) {
       renderFields({ 'governor-panel': { hidden: !label, 'data-held': held } });
       renderFields({ 'governor-status': { textContent: label, title: label } });
       // Show the King's standing focus when it is one of the presets.
-      const at = presets.findIndex(([, weights]) => weights.join() === Array.from(mix).join());
-      if (at >= 0 && document.activeElement !== select) select.value = String(at);
+      // Only when the standing focus changes: a frame must not undo the player's pick.
+      const standing = Array.from(mix).join();
+      if (standing !== shown) {
+        shown = standing;
+        const at = presets.findIndex(([, weights]) => weights.join() === standing);
+        if (at >= 0) select.value = String(at);
+      }
     },
   };
   return panel;

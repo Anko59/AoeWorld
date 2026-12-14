@@ -51,7 +51,7 @@ pub(super) fn describe(r: GovernorReport) -> String {
         ""
     };
     format!(
-        "Governor of province {} · Stewards {}/{} · Vassal {}/{} · {}{held}",
+        "Province {} · Stewards {}/{} · Vassal {}/{} · {}{held}",
         r.province,
         r.stewards,
         aoe_simulation::GOVERNOR_STEWARDS,

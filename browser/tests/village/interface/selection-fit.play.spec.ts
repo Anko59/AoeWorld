@@ -16,6 +16,7 @@ const states = [
   ["General trainer sliders", "general", "trainer", 10],
   ["Steward sliders", "steward"],
   ["Town Center with a Governor card", "governor"],
+  ["Castle with a Vassal and a Governor", "castleGovernor"],
   ["Town Center, queue 1, empty garrison", "tc", 1, 0],
   ["Town Center, queue 15, garrison 15", "tc", 15, 15],
   ["Town Center, queue and garrison with a Steward", "tc", 15, 15, true],
@@ -92,6 +93,16 @@ for (const [width, height] of [
           await page.screenshot({
             path: "../reports/e2e/governor-card.png",
           });
+      }
+      if (name === "Castle with a Vassal and a Governor") {
+        // One card at a time, at normal size; the switch flips between them.
+        await expect(page.locator("#governor-panel")).toBeVisible();
+        await expect(page.locator("#vassal-panel")).toBeHidden();
+        await page.locator("#governor-switch").click();
+        await expect(page.locator("#vassal-panel")).toBeVisible();
+        await expect(page.locator("#governor-panel")).toBeHidden();
+        await page.locator("#vassal-governor-switch").click();
+        await expect(page.locator("#governor-panel")).toBeVisible();
       }
       if (m.icons) {
         // Every icon stays a usable click target, even when identical units are grouped.

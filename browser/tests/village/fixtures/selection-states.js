@@ -164,10 +164,15 @@
     $("#building-hp").textContent = "2400 / 2400 HP";
     $("#building-status").textContent = "Complete";
     O["aoeGovernor.update"](
-      "Governor of province 7 · Stewards 9/6 · Vassal 1/1 · focus food 40 wood 30 gold 20 stone 10 · held by the King",
+      "Province 7 · Stewards 9/6 · Vassal 1/1 · focus food 40 wood 30 gold 20 stone 10 · held by the King",
       new Uint8Array([40, 30, 20, 10]),
       true,
     );
+    await frames();
+  };
+  H.castleGovernor = async () => {
+    await H.castle();
+    O["aoeGovernor.update"]("Province 7 · Stewards 3/6 · Vassal 1/1 · own judgement", [], false);
     await frames();
   };
   H.trainingGroup = async (count) => {

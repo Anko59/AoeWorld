@@ -15,7 +15,7 @@ fn report(stewards: u8) -> GovernorReport {
 #[wasm_bindgen_test]
 fn the_card_names_the_province_staffing_and_intent() {
     let text = describe(report(4));
-    assert!(text.contains("province 7"));
+    assert!(text.contains("Province 7"));
     assert!(text.contains("Stewards 4/6"));
     assert!(text.contains("Vassal 1/1"));
     assert!(text.contains("founding a town near 40, 50"));
