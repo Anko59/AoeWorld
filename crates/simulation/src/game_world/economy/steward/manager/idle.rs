@@ -22,17 +22,24 @@ impl GameWorld {
     /// is there to queue the next, so a training center never waits idle for
     /// the 25 to 35 second housekeeping turn. One entry per center, no polling.
     fn training_turn(&self, home: &super::super::Home) -> u64 {
-        let front = home.settings.training.then(|| {
-            let building = self.economy.buildings.get(&home.town_center?)?;
-            building.production_queue.front()
-        });
-        front.flatten().map_or(u64::MAX, |entry| {
-            self.tick.0
-                + entry
-                    .total_ticks
-                    .saturating_sub(entry.progress_ticks)
-                    .max(1)
-        })
+        let Some(center) = home.town_center.filter(|_| home.settings.training) else {
+            return u64::MAX;
+        };
+        // The projected building: a sleeping queue accrues progress lazily.
+        let Some(building) = self.building(center) else {
+            return u64::MAX;
+        };
+        let housed = self
+            .player_economy(building.player)
+            .is_some_and(|p| p.population_used < p.population_cap);
+        match building.production_queue.front() {
+            // A queue that cannot advance (no housing, or finished and waiting
+            // for room) has nothing to return for: the audit turn comes.
+            Some(entry) if housed && entry.progress_ticks < entry.total_ticks => {
+                self.tick.0 + entry.total_ticks - entry.progress_ticks
+            }
+            _ => u64::MAX,
+        }
     }
 
     /// The work board closes between worker events in an unseen AI town.
