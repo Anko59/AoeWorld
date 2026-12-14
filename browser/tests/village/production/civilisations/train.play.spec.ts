@@ -2,7 +2,8 @@ import { expect } from "@playwright/test";
 import { test } from "../../../../server.js";
 import { playerState, productionFixture } from "../fixture.js";
 
-const inventedUnit = 60;
+// The first imported land unit code: it follows the Governor (60).
+const inventedUnit = 61;
 
 function nativeCatalog() {
   const name = Buffer.from("Bog Hunter");
