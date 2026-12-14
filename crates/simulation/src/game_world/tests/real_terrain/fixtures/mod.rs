@@ -158,6 +158,29 @@ fn forest_wall(f: &mut Fixture, gap: i32) {
     );
 }
 
+/// A wall `depth` tiles thick at `x`, across the whole map but for a gate of
+/// three tiles at y = 99..102, on the line the armies march along (y = 100).
+fn gate_wall(f: &mut Fixture, x: i32, depth: i32) {
+    let side = f.world.config.height_tiles;
+    trees(&mut f.world, TileRect::from_xywh(x, 0, depth, 99));
+    trees(&mut f.world, TileRect::from_xywh(x, 102, depth, side - 102));
+}
+
+/// Scattered two-tile clumps of trees in open country from x = 60 to 280: one
+/// clump per six-tile cell at a hashed place, as in a real wood with clearings.
+fn woods(f: &mut Fixture) {
+    for cx in 10..47_i32 {
+        for cy in 0..40_i32 {
+            let h = (cx.wrapping_mul(73_856_093) ^ cy.wrapping_mul(19_349_663)) as u32;
+            let (dx, dy) = ((h >> 4) % 4, (h >> 12) % 4);
+            trees(
+                &mut f.world,
+                TileRect::from_xywh(cx * 6 + dx as i32, cy * 6 + dy as i32, 2, 2),
+            );
+        }
+    }
+}
+
 /// No warm-up or commands are hidden inside fixture construction.
 pub fn build(name: &str) -> Fixture {
     let mut f = base(name);
@@ -228,6 +251,9 @@ pub fn build(name: &str) -> Fixture {
         // beyond it: `gap` open tiles at y = 150.
         "army-forest" => forest_wall(&mut f, 5),
         "army-pass" => forest_wall(&mut f, 1),
+        "army-woods" => woods(&mut f),
+        "army-gate-1" => gate_wall(&mut f, 150, 1),
+        "army-gate-4" => gate_wall(&mut f, 151, 4),
         "bridge" => {
             f.bridge(TileCoord::new(83, 65), TileCoord::new(92, 71));
             f.move_unit(UnitKind::Villager, at(80, 63), at(95, 73));
