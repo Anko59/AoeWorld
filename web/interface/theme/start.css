@@ -3,22 +3,22 @@
    supplied the theme art; the frames follow the civilisation chosen live. */
 html[data-theme-art=original] .menu-rail {
   width: 380px;
-  border: 48px solid transparent;
-  border-image: var(--ui-frame-stone) 48 fill / 48px stretch;
+  border: 24px solid transparent;
+  border-image: var(--ui-frame-stone) 48 fill / 24px stretch;
   background: none;
   box-shadow: none;
 }
 html[data-theme-art=original] :is(.walnut-panel, #skirmish-form) {
-  border: 48px solid transparent;
-  border-image: var(--ui-frame-stone) 48 fill / 48px stretch;
+  border: 24px solid transparent;
+  border-image: var(--ui-frame-stone) 48 fill / 24px stretch;
   background: none;
   box-shadow: none;
   padding: 0 8px;
   color: var(--cream);
 }
 html[data-theme-art=original] .parchment-panel {
-  border: 40px solid transparent;
-  border-image: var(--ui-frame-parchment) 48 fill / 40px stretch;
+  border: 20px solid transparent;
+  border-image: var(--ui-frame-parchment) 48 fill / 20px stretch;
   background: none;
   box-shadow: none;
   padding: 0 8px;

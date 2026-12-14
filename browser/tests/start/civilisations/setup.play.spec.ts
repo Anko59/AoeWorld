@@ -352,6 +352,26 @@ test("setup panels wear the family's stone and parchment and the DE banner", asy
 >>>>>>> 36581a369 (Start screens: family stone and parchment frames, DE banner and loading bar (#2019))
 });
 
+for (const [width, height] of [
+  [1920, 1080],
+  [1366, 768],
+]) {
+  test(`setup with the family frames fits ${width}x${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await stub(page, true);
+    await setup(page);
+    await expect(page.locator("#skirmish-form")).toHaveCSS(
+      "border-image-source",
+      /blob:/,
+    );
+    const start = await page.locator("#start-game").boundingBox();
+    if (!start) throw new Error("Start Game button missing");
+    expect(start.y + start.height).toBeLessThanOrEqual(height);
+  });
+}
+
 test("without a pack nothing is set and nothing is logged", async ({
   page,
 }) => {
