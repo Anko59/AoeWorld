@@ -174,7 +174,7 @@ impl GameWorld {
             self.combat.trebuchets_transforming.remove(&unit.id);
         }
         if unit.death_tick.is_none() {
-            self.record_unit_outcome(unit.id, unit.player, cause);
+            self.record_unit_outcome(unit.id, unit.player, unit.kind, cause);
             self.credit_death_refund(unit);
             self.forget_foundation_worker(unit);
             self.change_unit_census(unit.player, Some(unit.kind), None, 1);

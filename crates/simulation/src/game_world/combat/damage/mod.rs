@@ -204,6 +204,7 @@ impl GameWorld {
                 .record_hostile_damage(player, victim, self.tick.0);
         }
         self.observe_damage(attacker, target, before - after);
+        self.tally_damage(attacker, target, before - after);
         hp
     }
 

@@ -1,5 +1,6 @@
 //! Credit follows the launching entity and owner, including in-flight attacks.
 use super::recent::Recent;
+use super::tally::unit_kind_name;
 use crate::{GameWorld, Projectile, building_combat};
 use aoe_core::{EntityId, PlayerId};
 use serde::{Deserialize, Serialize};
@@ -39,6 +40,15 @@ pub struct SelectedCombatRecord {
     pub kills: u64,
     pub razes: u64,
     pub conversions: u64,
+    /// Living units of this kind in the selection.
+    pub count: u64,
+    /// Damage dealt and taken, in quarters of a hit point.
+    pub dealt_quarters: u64,
+    pub taken_quarters: u64,
+    /// Ticks the units have lived since they were made or loaded.
+    pub alive_ticks: u64,
+    /// Kills by victim kind, keyed by the kind's name.
+    pub kills_by: BTreeMap<String, u64>,
 }
 
 impl SelectedCombatRecord {
@@ -48,6 +58,11 @@ impl SelectedCombatRecord {
             kills: 0,
             razes: 0,
             conversions: 0,
+            count: 0,
+            dealt_quarters: 0,
+            taken_quarters: 0,
+            alive_ticks: 0,
+            kills_by: BTreeMap::new(),
         }
     }
 }
@@ -70,6 +85,8 @@ struct Pending {
 pub(crate) struct CombatCheckpoint {
     records: Vec<(EntityId, PlayerId, RecordedCredit)>,
     retired: Vec<(EntityId, PlayerId, bool)>,
+    tallies: Vec<(EntityId, super::tally::UnitTally)>,
+    born: Vec<u32>,
 }
 
 impl CombatCheckpoint {
@@ -84,6 +101,10 @@ pub(crate) struct CombatRecords {
     live: HashMap<Source, RecordedCredit>,
     pending: HashMap<Source, Pending>,
     summaries: HashMap<PlayerId, Recent<EntityId, CombatRecord>>,
+    /// Per-unit tallies (see `tally.rs`); only units that fought are present.
+    pub(super) tallies: BTreeMap<EntityId, super::tally::UnitTally>,
+    /// Tick each identity was made or loaded at, indexed by entity id.
+    pub(crate) born: Vec<u32>,
 }
 
 impl CombatRecords {
@@ -143,7 +164,17 @@ impl CombatRecords {
             .map(|(&(id, owner), record)| (id, owner, record.clone()))
             .collect();
         records.sort_unstable_by_key(|(id, owner, _)| (*id, *owner));
-        CombatCheckpoint { records, retired }
+        let tallies = self
+            .tallies
+            .iter()
+            .map(|(&id, tally)| (id, tally.clone()))
+            .collect();
+        CombatCheckpoint {
+            records,
+            retired,
+            tallies,
+            born: self.born.clone(),
+        }
     }
 
     pub(crate) fn restore(&mut self, checkpoint: &CombatCheckpoint, projectiles: &[Projectile]) {
@@ -152,6 +183,8 @@ impl CombatRecords {
             .iter()
             .map(|(id, owner, record)| ((*id, *owner), record.clone()))
             .collect();
+        self.tallies = checkpoint.tallies.iter().cloned().collect();
+        self.born.clone_from(&checkpoint.born);
         for shot in projectiles {
             self.launch((shot.attacker, shot.player));
         }
@@ -200,9 +233,12 @@ impl GameWorld {
         let mut kinds = BTreeMap::<u16, SelectedCombatRecord>::new();
         for &id in ids.iter() {
             let row = if let Some(unit) = self.unit(id).filter(|u| u.player == viewer && u.hp > 0) {
-                kinds
+                let row = kinds
                     .entry(unit.kind as u16)
-                    .or_insert_with(|| SelectedCombatRecord::new(unit.kind))
+                    .or_insert_with(|| SelectedCombatRecord::new(unit.kind));
+                row.count += 1;
+                row.alive_ticks += self.unit_alive_ticks(id);
+                row
             } else if let Some(building) = self.building(id).filter(|b| {
                 b.player == viewer && b.hp > 0 && building_combat(b.kind).attack.is_some()
             }) {
@@ -216,6 +252,13 @@ impl GameWorld {
                 row.kills += record.observed.kills;
                 row.razes += record.observed.razes;
                 row.conversions += record.observed.conversions;
+            }
+            if let Some(tally) = self.combat.records.tallies.get(&id) {
+                row.dealt_quarters += tally.dealt;
+                row.taken_quarters += tally.taken;
+                for (&kind, &kills) in &tally.kills {
+                    *row.kills_by.entry(unit_kind_name(kind)).or_default() += u64::from(kills);
+                }
             }
         }
         let mut rows: Vec<_> = kinds.into_values().collect();
