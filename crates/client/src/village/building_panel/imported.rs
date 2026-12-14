@@ -166,7 +166,7 @@ pub(super) fn update(
             let kind = UnitKind::from_code(kind as u16).unwrap_or(UnitKind::Villager);
             let code = super::super::production::availability(client, kind).number();
             if code > 0.0 {
-                actions.extend([0.0, f64::from(kind as u8), code]);
+                actions.extend([0.0, f64::from(kind as u16), code]);
             }
         }
         let queued = client
