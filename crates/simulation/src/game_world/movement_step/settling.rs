@@ -194,7 +194,9 @@ impl GameWorld {
             scene ^= mix(point(order.waypoint) ^ mix(point(order.destination)));
         }
         let obstruction = stored.obstruction;
+        let passing = obstruction.is_some_and(|o| o.pass_until > self.tick.0);
         scene ^= mix(u64::from(obstruction.is_some_and(|o| o.blocked >= 48)) + 7);
+        scene ^= mix(u64::from(passing) + 17);
         scene ^= mix(obstruction.map_or(0, |o| o.side as u64).wrapping_add(11));
         scene ^= mix((stored.route.len() as u64) << 20 | self.economy.blocked_tiles.len() as u64);
         scene ^= mix(self.economy.buildings.len() as u64 + 13);
