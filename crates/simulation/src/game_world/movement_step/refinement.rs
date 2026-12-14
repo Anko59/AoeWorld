@@ -311,10 +311,40 @@ impl GameWorld {
                     || stationary_only && self.destination_point_reserved(p, unit.id)
             })
         };
-        let clear = |from: WorldPosition, to: WorldPosition| {
-            self.unit_position_step_clear(unit.kind, from, to)
-                .unwrap_or(false)
-                && self.building_step_clear(from.tile_floor(), to.tile_floor())
+        // The quarter-tile edges of one search share their tile steps: the
+        // terrain and wall answers (a walk-page lookup each) are asked once per
+        // tile pair, not once per edge. Two bytes per pair: 0 not asked yet,
+        // else 1 + the answer. A pair outside the window is simply asked.
+        let mut tile_steps = [0u8; 7 * 7 * 9 * 2];
+        let mut clear = |from: WorldPosition, to: WorldPosition| {
+            let (ft, tt) = (from.tile_floor(), to.tile_floor());
+            let (ox, oy) = (ft.x - start_tile.x + 3, ft.y - start_tile.y + 3);
+            let (dx, dy) = (tt.x - ft.x + 1, tt.y - ft.y + 1);
+            let known = ((0..7).contains(&ox)
+                && (0..7).contains(&oy)
+                && (0..3).contains(&dx)
+                && (0..3).contains(&dy))
+            .then(|| (((oy * 7 + ox) * 9 + dy * 3 + dx) as usize) * 2);
+            let (terrain, walls) = match known {
+                Some(at) => {
+                    if tile_steps[at] == 0 {
+                        tile_steps[at] =
+                            1 + u8::from(self.unit_step_clear(unit.kind, ft, tt).unwrap_or(false));
+                        tile_steps[at + 1] = 1 + u8::from(self.building_step_clear(ft, tt));
+                    }
+                    (tile_steps[at] == 2, tile_steps[at + 1] == 2)
+                }
+                None => (
+                    self.unit_step_clear(unit.kind, ft, tt).unwrap_or(false),
+                    self.building_step_clear(ft, tt),
+                ),
+            };
+            // Off the tile graph a bridge deck may still carry the step.
+            (terrain
+                || self
+                    .unit_position_step_clear(unit.kind, from, to)
+                    .unwrap_or(false))
+                && walls
                 && self.clear_edge(index, from, to, stationary_only)
         };
         let mut cost = [u32::MAX; CELLS + 1 + EXITS];
