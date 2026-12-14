@@ -83,9 +83,11 @@ fn a_governor_report_belongs_to_a_governor_and_stays_within_its_capacity() {
         players: vec![],
     };
     assert!(encode_server(&msg(&b)).is_ok());
-    b.garrison[0].governor.as_mut().unwrap().stewards = 7;
-    assert!(encode_server(&msg(&b)).is_err());
-    b.garrison[0].governor.as_mut().unwrap().stewards = 6;
+    b.garrison[0].governor.as_mut().unwrap().stewards = 9;
+    assert!(
+        encode_server(&msg(&b)).is_ok(),
+        "hand-trained extras are reported, not dropped"
+    );
     b.garrison[0].kind = UnitKind::Steward;
     assert!(encode_server(&msg(&b)).is_err());
 }

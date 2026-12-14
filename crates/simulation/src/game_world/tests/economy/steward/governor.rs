@@ -333,3 +333,73 @@ fn decisions_replay_identically_on_one_and_four_workers() {
     }
     assert_eq!(run(1), run(4));
 }
+
+fn neighbour_town_center(w: &mut GameWorld) -> EntityId {
+    w.insert_building(
+        P0,
+        BuildingKind::TownCenter,
+        TileRect::from_xywh(30, 100, 4, 4),
+        true,
+    )
+    .unwrap()
+}
+
+#[test]
+fn one_governor_per_province_is_held_across_every_building_of_it() {
+    let (mut w, town_center) = world_with_provinces([1, 2]);
+    let neighbour = neighbour_town_center(&mut w);
+    let other_province = second_town_center(&mut w);
+    w.issue_train(P0, town_center, UnitKind::Governor).unwrap();
+    assert_eq!(
+        w.issue_train(P0, neighbour, UnitKind::Governor),
+        Err(EconomyError::GovernorExists),
+        "queued at another building of the same province"
+    );
+    w.issue_train(P0, other_province, UnitKind::Governor)
+        .expect("another province has its own Governor");
+    w.cancel_production_head_for_test(P0, town_center).unwrap();
+    let governor = governor_at(&mut w, town_center);
+    assert_eq!(
+        w.issue_train(P0, neighbour, UnitKind::Governor),
+        Err(EconomyError::GovernorExists),
+        "seated at another building of the same province"
+    );
+    // Out on foot and ordered to the neighbour, the Governor still holds the claim.
+    w.issue_ungarrison(P0, town_center, Some(governor)).unwrap();
+    w.issue_garrison(P0, governor, neighbour).unwrap();
+    assert_eq!(
+        w.issue_train(P0, town_center, UnitKind::Governor),
+        Err(EconomyError::GovernorExists),
+        "en route to a building of the province"
+    );
+}
+
+#[test]
+fn a_second_governor_arriving_never_displaces_the_seated_one() {
+    let (mut w, town_center) = world_with_provinces([1, 2]);
+    let neighbour = neighbour_town_center(&mut w);
+    for i in 0..40 {
+        let rect = TileRect::from_xywh(3 + i * 3, 180, 2, 2);
+        w.insert_building(P0, BuildingKind::House, rect, true)
+            .unwrap();
+    }
+    let first = governor_at(&mut w, town_center);
+    w.issue_ungarrison(P0, town_center, Some(first)).unwrap();
+    w.issue_train(P0, town_center, UnitKind::Governor).unwrap();
+    let ticks = 150 * tick_hz(&w);
+    advance(&mut w, ticks);
+    let second = sitting(&w, town_center, UnitKind::Governor).expect("the second sat down");
+    assert_eq!(
+        w.issue_garrison(P0, first, neighbour),
+        Err(EconomyError::GovernorExists),
+        "ordering it in is refused"
+    );
+    // An order that slipped through (placed before the seat was taken) is refused on arrival.
+    w.economy.garrison_orders.insert(first, neighbour);
+    let ticks = 30 * tick_hz(&w);
+    advance(&mut w, ticks);
+    assert_eq!(w.province_governor(P0, 1), Some(second));
+    assert!(w.unit(first).is_some(), "the latecomer stays outside");
+    assert!(!w.economy.garrison_orders.contains_key(&first));
+    assert_eq!(w.province_rule(1), ProvinceRule::Governed(P0));
+}

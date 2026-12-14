@@ -25,7 +25,8 @@ pub enum GovernorIntent {
 }
 
 /// Owner-only card of a seated Governor: its province, staffing against its design
-/// capacity of 6 Stewards and 1 Vassal, and whether the King holds its intent.
+/// capacity of 6 Stewards and 1 Vassal (hand-trained extras are counted, so a count may exceed it),
+/// and whether the King holds its intent.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct GovernorReport {
     pub province: u64,
@@ -187,8 +188,6 @@ fn steward_valid(u: &GarrisonUnitState) -> bool {
 fn governor_valid(u: &GarrisonUnitState) -> bool {
     u.governor.is_none_or(|r| {
         u.kind == UnitKind::Governor
-            && r.stewards <= 6
-            && r.vassals <= 1
             && match r.intent {
                 Some(GovernorIntent::Focus(w)) => {
                     w.iter().all(|v| *v <= 100) && w.iter().any(|v| *v > 0)

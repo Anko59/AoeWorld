@@ -358,7 +358,7 @@ fn steward_rules_and_train_order_share_the_server_roster() {
     use crate::{BuildingKind, UnitKind, rules};
     assert_eq!(
         rules::trainable(BuildingKind::TownCenter),
-        vec![UnitKind::Villager, UnitKind::Steward]
+        vec![UnitKind::Villager, UnitKind::Steward, UnitKind::Governor]
     );
     let cost = rules::unit_cost(UnitKind::Steward);
     assert_eq!(

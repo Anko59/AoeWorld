@@ -13,6 +13,8 @@ use crate::{
 #[path = "governor/orders.rs"]
 mod orders;
 pub use orders::GovernorOrder;
+#[path = "governor/claim.rs"]
+mod claim;
 #[path = "governor/status.rs"]
 mod status;
 pub use status::GovernorStatus;
@@ -176,27 +178,6 @@ impl GameWorld {
         }
     }
 
-    /// Why a Governor may not be trained at `building`.
-    pub(in crate::game_world) fn governor_trainable(
-        &self,
-        player: PlayerId,
-        building: &GameBuilding,
-    ) -> Result<(), EconomyError> {
-        let province = self
-            .economy
-            .provinces
-            .at(building.footprint.min)
-            .ok_or(EconomyError::WrongUnitKind)?;
-        if self.province_governor(player, province).is_some()
-            || building
-                .queued_units()
-                .any(|kind| kind == UnitKind::Governor)
-        {
-            return Err(EconomyError::GovernorExists);
-        }
-        Ok(())
-    }
-
     /// A Governor sits in the building that trained it; the Stewards and the Vassal a
     /// Governor trains for its province take their seats the same way.
     pub(in crate::game_world) fn governor_places_trained(
@@ -232,7 +213,8 @@ impl GameWorld {
             holder: office.holder,
             province,
             building: self.building_at(office.territory.seat),
-            stewards: sites.towns.iter().filter(|t| t.steward.is_some()).count() as u8,
+            stewards: u8::try_from(sites.towns.iter().filter(|t| t.steward.is_some()).count())
+                .unwrap_or(u8::MAX),
             vassals: sites.vassals,
             intent: office.intent(now),
             held_by_king: office.direct_intent(now).is_some(),
@@ -268,7 +250,7 @@ impl GameWorld {
             }
             let held = b.garrison.iter().any(|g| g.unit.kind == UnitKind::Vassal)
                 || b.queued_units().any(|kind| kind == UnitKind::Vassal);
-            sites.vassals += u8::from(held);
+            sites.vassals = sites.vassals.saturating_add(u8::from(held));
             if !held && b.production_queue.is_empty() && sites.castle.is_none() {
                 sites.castle = Some(b.id);
             }

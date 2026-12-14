@@ -127,8 +127,7 @@ impl GameWorld {
                 .economy
                 .provinces
                 .at(shelter.footprint.min)
-                .and_then(|province| self.province_governor(player, province))
-                .is_some_and(|sitting| sitting != unit)
+                .is_some_and(|province| self.province_claimed(player, province, Some(unit)))
         {
             return Err(EconomyError::GovernorExists);
         }
@@ -258,6 +257,18 @@ impl GameWorld {
                 if !unit.moving && !unit.planning {
                     self.cancel_garrison_order(id);
                 }
+                continue;
+            }
+            // A second Governor arriving never displaces the seated one: it stays outside.
+            if unit.kind == UnitKind::Governor
+                && self
+                    .economy
+                    .provinces
+                    .at(shelter.footprint.min)
+                    .and_then(|province| self.province_governor(unit.player, province))
+                    .is_some_and(|sitting| sitting != id)
+            {
+                self.cancel_garrison_order(id);
                 continue;
             }
             let dropoff = shelter.kind;
