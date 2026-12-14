@@ -8,6 +8,7 @@ mod mix;
 mod territory;
 pub(crate) use territory::Zones;
 pub(in super::super) use territory::receive as receive_zone;
+mod governor;
 mod vassal;
 
 #[wasm_bindgen(
@@ -142,11 +143,13 @@ fn describe(report: Option<aoe_protocol::StewardReport>) -> String {
 pub(super) fn present(client: &Client, scale: f64) {
     if client.selected.units.len() + client.selected.buildings.len() > 1 {
         vassal::hide();
+        governor::hide();
         steward_update(&[], "", &[]);
         general_update(&[]);
         return;
     }
     vassal::present(client);
+    governor::present(client);
     let player = owner(client);
     let mut label = String::new();
     let mut settings = Vec::new();
@@ -192,6 +195,9 @@ pub(super) fn present(client: &Client, scale: f64) {
             label = "Managed by Steward".into();
         } else if u.kind == UnitKind::Vassal {
             label = "Garrison this Vassal in a Castle to fortify and defend its territory".into();
+        } else if u.kind == UnitKind::Governor {
+            label = "Garrison this Governor in a Town Center or Castle of a province to govern it"
+                .into();
         } else if u.kind == UnitKind::Steward {
             label =
                 "Garrison in any owned Town Center without a Steward to manage its economy".into();
@@ -202,6 +208,10 @@ pub(super) fn present(client: &Client, scale: f64) {
 }
 
 pub(super) fn menu_order(client: &mut Client, code: u32) {
+    if (3..=6).contains(&code) {
+        governor::order(client, code);
+        return;
+    }
     if code == 2 {
         vassal::order(client);
         return;

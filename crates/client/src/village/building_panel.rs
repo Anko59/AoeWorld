@@ -428,7 +428,7 @@ fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u3
             code & 2 != 0,
         ),
         (17, _) => super::selection::idle(client, code == 1),
-        (18, 0..=4) => super::steward::menu_order(client, code),
+        (18, 0..=6) => super::steward::menu_order(client, code),
         _ => (),
     }
 }

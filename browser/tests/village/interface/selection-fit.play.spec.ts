@@ -15,6 +15,8 @@ const states = [
   ["General roster, 10 squads", "general", "captain", 10],
   ["General trainer sliders", "general", "trainer", 10],
   ["Steward sliders", "steward"],
+  ["Town Center with a Governor card", "governor"],
+  ["Castle with a Vassal and a Governor", "castleGovernor"],
   ["Town Center, queue 1, empty garrison", "tc", 1, 0],
   ["Town Center, queue 15, garrison 15", "tc", 15, 15],
   ["Town Center, queue and garrison with a Steward", "tc", 15, 15, true],
@@ -75,6 +77,46 @@ for (const [width, height] of [
           "40 road tiles left",
         );
         await slider.press("Escape");
+      }
+      if (name === "Town Center with a Governor card") {
+        await expect(page.locator("#governor-status")).toContainText(
+          "Stewards 9/6",
+        );
+        for (const label of [
+          "Set focus",
+          "Found town here",
+          "Train Steward here",
+          "Release",
+        ])
+          await expect(page.getByRole("button", { name: label })).toBeVisible();
+        if (width === 1920)
+          await page.screenshot({
+            path: "../reports/e2e/governor-card.png",
+          });
+      }
+      if (name === "Castle with a Vassal and a Governor") {
+        // One card at a time, at normal size; the switch flips between them.
+        await expect(page.locator("#governor-panel")).toBeVisible();
+        await expect(page.locator("#vassal-panel")).toBeHidden();
+        await page.locator("#governor-switch").click();
+        await expect(page.locator("#vassal-panel")).toBeVisible();
+        await expect(page.locator("#governor-panel")).toBeHidden();
+        // The choice never hides the Governor where no Vassal card competes.
+        await page.evaluate(() =>
+          (
+            window as unknown as { __h: { governor: () => Promise<void> } }
+          ).__h.governor(),
+        );
+        await expect(page.locator("#governor-panel")).toBeVisible();
+        await page.evaluate(() =>
+          (
+            window as unknown as {
+              __h: { castleGovernor: () => Promise<void> };
+            }
+          ).__h.castleGovernor(),
+        );
+        await page.locator("#vassal-governor-switch").click();
+        await expect(page.locator("#governor-panel")).toBeVisible();
       }
       if (m.icons) {
         // Every icon stays a usable click target, even when identical units are grouped.
