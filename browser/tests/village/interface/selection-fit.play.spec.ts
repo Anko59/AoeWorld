@@ -15,6 +15,7 @@ const states = [
   ["General roster, 10 squads", "general", "captain", 10],
   ["General trainer sliders", "general", "trainer", 10],
   ["Steward sliders", "steward"],
+  ["Town Center with a Governor card", "governor"],
   ["Town Center, queue 1, empty garrison", "tc", 1, 0],
   ["Town Center, queue 15, garrison 15", "tc", 15, 15],
   ["Town Center, queue and garrison with a Steward", "tc", 15, 15, true],
@@ -75,6 +76,22 @@ for (const [width, height] of [
           "40 road tiles left",
         );
         await slider.press("Escape");
+      }
+      if (name === "Town Center with a Governor card") {
+        await expect(page.locator("#governor-status")).toContainText(
+          "Stewards 9/6",
+        );
+        for (const label of [
+          "Set focus",
+          "Found town here",
+          "Train Steward here",
+          "Release",
+        ])
+          await expect(page.getByRole("button", { name: label })).toBeVisible();
+        if (width === 1920)
+          await page.screenshot({
+            path: "../reports/e2e/governor-card.png",
+          });
       }
       if (m.icons) {
         // Every icon stays a usable click target, even when identical units are grouped.

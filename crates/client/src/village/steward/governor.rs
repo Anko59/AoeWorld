@@ -1,0 +1,110 @@
+//! The card of a seated Governor: its province, staffing against the design
+//! capacity, its intent, and the King's four orders.
+use super::*;
+use aoe_protocol::{GovernorCommand, GovernorIntent, GovernorReport};
+
+#[wasm_bindgen(
+    inline_js = "export function governor_update(label, weights, held) { window.aoeGovernor?.update(label, weights, held); } export function governor_settings() { return window.aoeGovernor?.settings() ?? new Uint8Array(); }"
+)]
+extern "C" {
+    fn governor_update(label: &str, weights: &[u8], held: bool);
+    fn governor_settings() -> Vec<u8>;
+}
+
+/// The own Town Center or Castle on screen and the Governor sitting in it.
+fn seated(
+    client: &Client,
+) -> Option<(
+    &aoe_protocol::GameplayBuildingState,
+    &aoe_protocol::GarrisonUnitState,
+)> {
+    let building = super::super::production::selected(client).filter(|b| {
+        b.player == owner(client)
+            && b.construction == ConstructionState::Complete
+            && matches!(b.kind, BuildingKind::TownCenter | BuildingKind::Castle)
+    })?;
+    let governor = building
+        .garrison
+        .iter()
+        .find(|g| g.kind == UnitKind::Governor && g.hp > 0 && g.governor.is_some())?;
+    Some((building, governor))
+}
+
+fn intent_text(intent: Option<GovernorIntent>) -> String {
+    match intent {
+        None => "own judgement".into(),
+        Some(GovernorIntent::Focus([food, wood, gold, stone])) => {
+            format!("focus food {food} wood {wood} gold {gold} stone {stone}")
+        }
+        Some(GovernorIntent::FoundTown(at)) => format!("founding a town near {}, {}", at.x, at.y),
+        Some(GovernorIntent::TrainSteward(at)) => {
+            format!("training a Steward at {}, {}", at.x, at.y)
+        }
+    }
+}
+
+/// Counts above the design capacity are reported as they are, never clipped.
+pub(super) fn describe(r: GovernorReport) -> String {
+    let held = if r.held_by_king {
+        " · held by the King"
+    } else {
+        ""
+    };
+    format!(
+        "Governor of province {} · Stewards {}/{} · Vassal {}/{} · {}{held}",
+        r.province,
+        r.stewards,
+        aoe_simulation::GOVERNOR_STEWARDS,
+        r.vassals,
+        aoe_simulation::GOVERNOR_VASSALS,
+        intent_text(r.intent)
+    )
+}
+
+pub(super) fn present(client: &Client) {
+    let Some((_, governor)) = seated(client) else {
+        governor_update("", &[], false);
+        return;
+    };
+    let Some(report) = governor.governor else {
+        return;
+    };
+    let weights = match report.intent {
+        Some(GovernorIntent::Focus(weights)) => weights.to_vec(),
+        _ => Vec::new(),
+    };
+    governor_update(&describe(report), &weights, report.held_by_king);
+}
+
+pub(super) fn hide() {
+    governor_update("", &[], false);
+}
+
+/// Codes 3 to 6: set the focus mix, found a town, train a Steward, release.
+pub(super) fn order(client: &mut Client, code: u32) {
+    let Some((building, governor)) = seated(client) else {
+        return;
+    };
+    let (id, place) = (governor.id, building.footprint.min);
+    let command = match code {
+        3 => {
+            let Ok(weights) = governor_settings().try_into() else {
+                return;
+            };
+            GovernorCommand::Focus { weights }
+        }
+        4 => GovernorCommand::FoundTown { near: place },
+        5 => GovernorCommand::TrainSteward { at: place },
+        _ => GovernorCommand::Release,
+    };
+    let message = aoe_protocol::GameplayClientMessage::GovernorOrder {
+        sequence: client.next_sequence,
+        governor_id: id,
+        command,
+    };
+    super::super::orders::send(client, message);
+}
+
+#[cfg(test)]
+#[path = "governor_tests.rs"]
+mod tests;

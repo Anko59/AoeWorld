@@ -254,7 +254,7 @@ pub(super) fn train(client: &mut Client, kind: UnitKind, batch: bool) {
     let batch = batch
         && !matches!(
             kind,
-            UnitKind::Vassal | UnitKind::General | UnitKind::Steward
+            UnitKind::Vassal | UnitKind::General | UnitKind::Steward | UnitKind::Governor
         );
     let Some(player) = client
         .village

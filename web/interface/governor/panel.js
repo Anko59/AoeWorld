@@ -1,0 +1,40 @@
+import { byId, mountPanel, renderFields } from '/interface/menu/render.js';
+
+// Codes of the Governor's four orders; crates/client/src/village/steward/governor.rs reads them.
+const orders = [
+  ['governor-focus', 'Set focus', 3, "Set the resource mix of the province's Stewards"],
+  ['governor-found-town', 'Found town here', 4, 'Found a Town Center near this building'],
+  ['governor-train-steward', 'Train Steward here', 5, 'Train a Steward at this building'],
+  ['governor-release', 'Release', 6, 'Take back the order: the Governor decides again'],
+];
+// One resource at full weight, or an even split.
+const presets = [
+  ['Food', [100, 0, 0, 0]], ['Wood', [0, 100, 0, 0]], ['Gold', [0, 0, 100, 0]],
+  ['Stone', [0, 0, 0, 100]], ['Balanced', [25, 25, 25, 25]],
+];
+
+export function initGovernor() {
+  const panel = mountPanel('governor-panel', `
+    <p id="governor-status" role="status"></p>
+    <label id="governor-chooser">Focus <select id="governor-focus-select" aria-label="Governor focus"></select></label>
+    <div id="governor-orders"></div>`);
+  const select = byId('governor-focus-select');
+  presets.forEach(([name], i) => select.append(Object.assign(document.createElement('option'), { value: String(i), textContent: name })));
+  const send = code => window.aoeBuildings?.command?.(18, code);
+  for (const [id, label, code, title] of orders) {
+    const button = Object.assign(document.createElement('button'), { id, type: 'button', textContent: label, title });
+    button.addEventListener('click', () => send(code));
+    byId('governor-orders').append(button);
+  }
+  window.aoeGovernor = {
+    settings() { return Uint8Array.from(presets[Number(select.value)][1]); },
+    update(label, mix, held) {
+      renderFields({ 'governor-panel': { hidden: !label, 'data-held': held } });
+      renderFields({ 'governor-status': { textContent: label, title: label } });
+      // Show the King's standing focus when it is one of the presets.
+      const at = presets.findIndex(([, weights]) => weights.join() === Array.from(mix).join());
+      if (at >= 0 && document.activeElement !== select) select.value = String(at);
+    },
+  };
+  return panel;
+}

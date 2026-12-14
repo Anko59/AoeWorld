@@ -13,6 +13,7 @@
     ["aoeGarrison", ["update"]],
     ["aoeSteward", ["update"]],
     ["aoeVassal", ["update"]],
+    ["aoeGovernor", ["update"]],
     ["aoeBuildings", ["update", "selection", "resource", "preview"]],
   ])
     for (const fn of fns) {
@@ -26,6 +27,7 @@
     O["aoeGarrison.update"]([0, 0]);
     O["aoeSteward.update"]([], "", []);
     O["aoeVassal.update"]([], "", "", "");
+    O["aoeGovernor.update"]("", [], false);
     for (const id of [
       "building-panel",
       "production",
@@ -33,6 +35,7 @@
       "steward-status",
       "steward-controls",
       "vassal-panel",
+      "governor-panel",
       "general-panel",
     ])
       $("#" + id).hidden = true;
@@ -152,6 +155,18 @@
       [],
       "Steward: 23 villagers · food 40% wood 30% gold 20% stone 10% · cap 100 · training on",
       new Uint8Array([1, 40, 30, 20, 10, 100, 1]),
+    );
+    await frames();
+  };
+  H.governor = async () => {
+    setSel(1, "TownCenter", "Town Center", { task: "Governing", load: "Resource drop-off" });
+    $("#building-panel").hidden = false;
+    $("#building-hp").textContent = "2400 / 2400 HP";
+    $("#building-status").textContent = "Complete";
+    O["aoeGovernor.update"](
+      "Governor of province 7 · Stewards 9/6 · Vassal 1/1 · focus food 40 wood 30 gold 20 stone 10 · held by the King",
+      new Uint8Array([40, 30, 20, 10]),
+      true,
     );
     await frames();
   };
