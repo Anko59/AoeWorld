@@ -250,9 +250,13 @@ async function stub(page: Page, withPack: boolean) {
     if (!withPack) return route.fulfill({ status: 404, body: "No pack" });
     const panels: Record<string, unknown> = {
       "plank-normal": art("theme.svg"),
+<<<<<<< HEAD
       slip: art("theme.svg"),
       "stat-food": art("theme.svg"),
       "stat-gold": art("theme.svg"),
+=======
+      "banner-blue": art("theme.svg"),
+>>>>>>> 36581a369 (Start screens: family stone and parchment frames, DE banner and loading bar (#2019))
     };
     for (const code of CODES) {
       for (const piece of PIECES) panels[`${code}-${piece}`] = art("theme.svg");
@@ -303,6 +307,7 @@ test("the chosen civilisation switches the whole interface family", async ({
   }
 });
 
+<<<<<<< HEAD
 test("a tooltip with cost data is a slip with stat icons", async ({ page }) => {
   await stub(page, true);
   await setup(page);
@@ -325,6 +330,26 @@ test("a tooltip with cost data is a slip with stat icons", async ({ page }) => {
     /blob:/,
   );
   await expect(tip.locator(".tt-title")).toHaveText("Train Knight");
+=======
+test("setup panels wear the family's stone and parchment and the DE banner", async ({
+  page,
+}) => {
+  await stub(page, true);
+  await setup(page);
+  await expect(page.locator("#skirmish-form")).toHaveCSS(
+    "border-image-source",
+    /blob:/,
+  );
+  await expect(page.locator("#skirmish-form .parchment-panel")).toHaveCSS(
+    "border-image-source",
+    /blob:/,
+  );
+  await expect(page.locator("#player-banner")).toHaveCSS(
+    "background-image",
+    /blob:/,
+  );
+  await expect(page.locator(".colour-swatch").first()).toHaveText("");
+>>>>>>> 36581a369 (Start screens: family stone and parchment frames, DE banner and loading bar (#2019))
 });
 
 test("without a pack nothing is set and nothing is logged", async ({

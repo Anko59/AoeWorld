@@ -7,8 +7,8 @@ export function setupView({ logo, colours, presets }) {
       <form id="skirmish-form" class="walnut-panel">
         <div class="setup-columns">
           <section class="colour-panel" aria-labelledby="colour-title"><h2 id="colour-title">Your colour</h2>
-            <div class="colour-grid" role="radiogroup" aria-label="Player colour">${colours.map(([name, hex], index) => `<label class="colour-option" style="--swatch:${hex}"><input type="radio" name="player-colour" value="${name}" aria-label="${name[0].toUpperCase() + name.slice(1)}" ${index === 0 ? 'checked' : ''}><span class="colour-swatch" aria-hidden="true">✦</span><span>${name[0].toUpperCase() + name.slice(1)}</span></label>`).join('')}</div>
-            <div class="banner-preview"><span id="player-banner" aria-hidden="true">⚑</span><div><span class="eyebrow">YOUR COLOUR</span><strong id="colour-name">Blue</strong></div></div>
+            <div class="colour-grid" role="radiogroup" aria-label="Player colour">${colours.map(([name, hex], index) => `<label class="colour-option" style="--swatch:${hex}"><input type="radio" name="player-colour" value="${name}" aria-label="${name[0].toUpperCase() + name.slice(1)}" ${index === 0 ? 'checked' : ''}><span class="colour-swatch" aria-hidden="true"></span><span>${name[0].toUpperCase() + name.slice(1)}</span></label>`).join('')}</div>
+            <div class="banner-preview"><span id="player-banner" aria-hidden="true"></span><div><span class="eyebrow">YOUR COLOUR</span><strong id="colour-name">Blue</strong></div></div>
             <div id="civilisation-setup" hidden>
               <label for="start-civilisation">Your civilisation</label>
               <button id="start-civilisation" type="button"></button>

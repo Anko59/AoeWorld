@@ -1,0 +1,50 @@
+/* Start screens (#2019): the menu rail and setup panels in the family's stone
+   and parchment frames, the DE banner and loading bar. Only when the pack
+   supplied the theme art; the frames follow the civilisation chosen live. */
+html[data-theme-art=original] .menu-rail {
+  width: 380px;
+  border: 48px solid transparent;
+  border-image: var(--ui-frame-stone) 48 fill / 48px stretch;
+  background: none;
+  box-shadow: none;
+}
+html[data-theme-art=original] :is(.walnut-panel, #skirmish-form) {
+  border: 48px solid transparent;
+  border-image: var(--ui-frame-stone) 48 fill / 48px stretch;
+  background: none;
+  box-shadow: none;
+  padding: 0 8px;
+  color: var(--cream);
+}
+html[data-theme-art=original] .parchment-panel {
+  border: 40px solid transparent;
+  border-image: var(--ui-frame-parchment) 48 fill / 40px stretch;
+  background: none;
+  box-shadow: none;
+  padding: 0 8px;
+  color: var(--ink);
+}
+html[data-theme-art=original] #player-banner {
+  width: 46px;
+  height: 80px;
+  background: var(--ui-banner) center / contain no-repeat;
+  box-shadow: none;
+  clip-path: none;
+}
+html[data-theme-art=original] #player-banner::after { content: none; }
+html[data-theme-art=original] #loading-progress {
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+html[data-theme-art=original] #loading-progress > span {
+  background: var(--ui-loading-bar) left center / auto 100% repeat-x;
+}
+html[data-theme-art=original] .colour-swatch::after,
+html[data-theme-art=original] .colour-swatch::before { content: none; }
+html[data-theme-art=original] .colour-option input:checked + .colour-swatch {
+  border-color: transparent;
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+html[data-theme-art=original] #skirmish-form::before { content: none; }
