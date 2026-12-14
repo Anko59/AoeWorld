@@ -101,6 +101,18 @@ for (const [width, height] of [
         await page.locator("#governor-switch").click();
         await expect(page.locator("#vassal-panel")).toBeVisible();
         await expect(page.locator("#governor-panel")).toBeHidden();
+        // The choice never hides the Governor where no Vassal card competes.
+        await page.evaluate(() =>
+          (
+            window as unknown as { __h: { governor: () => Promise<void> } }
+          ).__h.governor(),
+        );
+        await expect(page.locator("#governor-panel")).toBeVisible();
+        await page.evaluate(() =>
+          (
+            window as unknown as { __h: { castleGovernor: () => Promise<void> } }
+          ).__h.castleGovernor(),
+        );
         await page.locator("#vassal-governor-switch").click();
         await expect(page.locator("#governor-panel")).toBeVisible();
       }

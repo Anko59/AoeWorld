@@ -251,7 +251,7 @@ html[data-lod="map"] #steward-domain, html[data-lod="markers"] #steward-domain {
 #selection-content:has(#vassal-panel:not([hidden])) #governor-switch, #selection-content:has(#governor-panel:not([hidden])) #vassal-governor-switch { display:inline-block; }
 /* A Castle that holds both a Governor and a Vassal shows one card at a time; the switch flips between them. */
 #selection-content:has(#governor-panel:not([hidden])):not([data-card=vassal]) #vassal-panel { display:none; }
-#selection-content[data-card=vassal] #governor-panel:not([hidden]) { display:none; }
+#selection-content[data-card=vassal]:has(#vassal-panel:not([hidden])) #governor-panel:not([hidden]) { display:none; }
 #governor-panel { padding:6px 10px; color:var(--text); font-size:11px; line-height:1.3; background:linear-gradient(135deg,#454b3b,#242a22); border:1px solid #807658; box-shadow:inset 0 0 0 2px #1117,0 2px 8px #0008; }
 #governor-panel:not([hidden]) { display:grid; align-content:start; row-gap:3px; }
 #governor-panel[data-held="true"] { border-color:#eac24d; }
