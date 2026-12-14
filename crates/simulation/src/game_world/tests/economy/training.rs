@@ -261,6 +261,7 @@ fn rally_rejects_invalid_targets_atomically() {
     }
 }
 
+mod housing_cap;
 mod mixed;
 mod population;
 mod queues;
