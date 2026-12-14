@@ -358,39 +358,6 @@ impl GameWorld {
             let y = i64::from(unit.position.y) - i64::from(goal.y);
             (x * x + y * y, 0, start.y, start.x, source)
         });
-        // A search that fails walks its whole window, edge by edge. First flood
-        // the free lattice points reachable from the start: the search only
-        // ever steps between free points, so if the flood does not reach the
-        // goal's side (or any free point at all, for a free arrival) the
-        // search would end empty-handed, and it is skipped. The flood shares
-        // the free-point cache with the search and probes no edges.
-        if !stationary_only && nearest.is_none() {
-            let aim = grid(goal, step);
-            let near = |at: TileCoord| at.x.abs_diff(aim.x) <= 4 && at.y.abs_diff(aim.y) <= 4;
-            let mut seen = [false; CELLS];
-            let mut stack = Vec::new();
-            let mut found = !free_arrival && near(start);
-            stack.push(start);
-            while let Some(at) = stack.pop() {
-                for dx in -1..=1 {
-                    for dy in -1..=1 {
-                        let next = TileCoord::new(at.x + dx, at.y + dy);
-                        let Some(n) = slot(next) else {
-                            continue;
-                        };
-                        if seen[n] || busy(next) {
-                            continue;
-                        }
-                        seen[n] = true;
-                        found |= free_arrival || near(next);
-                        stack.push(next);
-                    }
-                }
-            }
-            if !found {
-                return None;
-            }
-        }
         while let Some(Reverse((_, _, g, _, at))) = frontier.pop() {
             if closed[at] || g != cost[at] {
                 continue;
