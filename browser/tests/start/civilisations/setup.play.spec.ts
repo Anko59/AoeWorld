@@ -253,6 +253,7 @@ async function stub(page: Page, withPack: boolean) {
       slip: art("theme.svg"),
       "stat-food": art("theme.svg"),
       "stat-gold": art("theme.svg"),
+      "banner-blue": art("theme.svg"),
     };
     for (const code of CODES) {
       for (const piece of PIECES) panels[`${code}-${piece}`] = art("theme.svg");
@@ -326,6 +327,46 @@ test("a tooltip with cost data is a slip with stat icons", async ({ page }) => {
   );
   await expect(tip.locator(".tt-title")).toHaveText("Train Knight");
 });
+
+test("setup panels wear the family's stone and parchment and the DE banner", async ({
+  page,
+}) => {
+  await stub(page, true);
+  await setup(page);
+  await expect(page.locator("#skirmish-form")).toHaveCSS(
+    "border-image-source",
+    /blob:/,
+  );
+  await expect(page.locator("#skirmish-form .parchment-panel")).toHaveCSS(
+    "border-image-source",
+    /blob:/,
+  );
+  await expect(page.locator("#player-banner")).toHaveCSS(
+    "background-image",
+    /blob:/,
+  );
+  await expect(page.locator(".colour-swatch").first()).toHaveText("");
+});
+
+for (const [width, height] of [
+  [1920, 1080],
+  [1366, 768],
+] as [number, number][]) {
+  test(`setup with the family frames fits ${width}x${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await stub(page, true);
+    await setup(page);
+    await expect(page.locator("#skirmish-form")).toHaveCSS(
+      "border-image-source",
+      /blob:/,
+    );
+    const start = await page.locator("#start-game").boundingBox();
+    if (!start) throw new Error("Start Game button missing");
+    expect(start.y + start.height).toBeLessThanOrEqual(height);
+  });
+}
 
 test("without a pack nothing is set and nothing is logged", async ({
   page,
