@@ -44,6 +44,7 @@ async function far(
   css: number,
   units: Unit[],
   places: number[] = [],
+  frame: number[] = state,
 ) {
   await page.route("**/landscape-test", (route) =>
     route.fulfill({
@@ -67,7 +68,7 @@ async function far(
       s.settlements(rows);
       s.frame(frame);
     },
-    { frame: state, flat: units.flat(), rows: places },
+    { frame, flat: units.flat(), rows: places },
   );
   const canvas = page.locator("#strategic-scene");
   await expect(canvas).toHaveAttribute("data-picks", /./);
@@ -375,4 +376,80 @@ test("your army keeps its colour and rim while another realm is grey, with a nam
     "data-army-labels",
     "2",
   );
+});
+
+// Building rows of ten: id, x0, y0, x1, y1, kind, colour, owned, native, owner.
+// A block of one-tile buildings, twenty to a row.
+const block = (
+  n: number,
+  x: number,
+  y: number,
+  owner: number,
+  kind = 1,
+  first = 0,
+) =>
+  Array.from({ length: n }, (_, i) => [
+    first + i,
+    x + (i % 20),
+    y + Math.floor(i / 20),
+    x + (i % 20) + 1,
+    y + Math.floor(i / 20) + 1,
+    kind,
+    MINE,
+    owner === 1 ? 1 : 0,
+    -1,
+    owner,
+  ]).flat();
+
+test("settlements take a tier by buildings: capital, city, town or village", async ({
+  page,
+}) => {
+  await page.route("**/bases-test", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<canvas></canvas>" }),
+  );
+  await page.goto("/bases-test");
+  const rows = [
+    ...block(1, 100, 100, 1, 0), // the first Town Center of owner 1 ...
+    ...block(80, 100, 105, 1, 1, 1), // ... in 81 buildings: a capital
+    ...block(300, 300, 100, 1, 1, 100), // 300 houses: a city
+    ...block(60, 500, 100, 1, 1, 500), // town
+    ...block(59, 700, 100, 1, 1, 600), // village
+    ...block(500, 100, 300, 1, 23, 700), // roads and walls do not count
+    ...block(5, 100, 300, 2, 0, 2000), // another realm: its own capital rule
+    ...block(85, 600, 300, 3, 1, 3000), // no Town Center: the largest is capital
+  ];
+  const found = await page.evaluate(async (flat) => {
+    // @ts-expect-error Served browser module.
+    const { groupBases } = await import("/navigation/landscape/bases.js");
+    return groupBases(flat).map(
+      (b: { owner: number; size: number; tier: number }) => [
+        b.owner,
+        b.size,
+        b.tier,
+      ],
+    );
+  }, rows);
+  expect(found).toEqual([
+    [1, 300, 1],
+    [1, 81, 0],
+    [1, 60, 2],
+    [1, 59, 3],
+    [2, 5, 3],
+    [3, 85, 0],
+  ]);
+});
+
+test("map zoom draws bases by tier: houses vanish, the capital shows its realm", async ({
+  page,
+}) => {
+  const frame = [8000, 8000, 500, 500, 1280, 720, 0.02, 2];
+  const rows = [
+    ...block(1, 498, 498, 1, 0),
+    ...block(90, 499, 499, 1, 1, 1), // capital
+    ...block(30, 540, 480, 1, 1, 200), // village: a dot
+  ];
+  await far(page, 1280, [], rows, frame);
+  const canvas = page.locator("#strategic-scene");
+  // Two bases are drawn; the 120 buildings are not.
+  await expect(canvas).toHaveAttribute("data-settlements", "2");
 });

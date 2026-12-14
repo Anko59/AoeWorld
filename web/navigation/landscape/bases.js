@@ -1,0 +1,142 @@
+import { buildingKinds, nativeEntry } from '/interface/menu/catalog.js';
+import { actorColour } from '/minimap.js';
+import { buildingSprite } from '/navigation/landscape/sprites.js';
+
+// Map zoom draws one symbol per settlement, by tier: capital, city, town and a
+// village dot. A settlement is a set of connected 20-tile cells of one owner.
+export const CAPITAL_MIN = 80;  // buildings: the main settlement of a realm above this is its capital
+export const CITY_MIN = 220;
+export const TOWN_MIN = 60;
+const CELL = 20, STRIDE = 4096, ROW = 10;
+const kindIndex = name => buildingKinds.indexOf(name);
+const TOWN_CENTER = kindIndex('TownCenter'), HOUSE = kindIndex('House'), CASTLE = kindIndex('Castle');
+// Roads, bridges, walls, gates and fish traps shape a place; they do not make it bigger.
+const SKIP = new Set(['PalisadeWall', 'PalisadeGate', 'Bridge', 'StoneWall', 'StoneGate', 'Road', 'FishTrap'].map(kindIndex));
+
+export const baseTier = (size, capital) => capital && size > CAPITAL_MIN ? 0 : size >= CITY_MIN ? 1 : size >= TOWN_MIN ? 2 : 3;
+
+// Rows of ten: id, footprint x0 y0 x1 y1, kind, colour, owned, native id, owner.
+export function groupBases(values) {
+  const cells = new Map();
+  for (let at = 0; at + ROW <= values.length; at += ROW) {
+    let finite = true;
+    for (let i = 0; i < ROW; i++) finite &&= Number.isFinite(values[at + i]);
+    const kind = values[at + 5], owned = values[at + 7];
+    if (!finite || (owned !== 0 && owned !== 1) || values[at + 3] <= values[at + 1]
+      || !(buildingKinds[kind] || nativeEntry(1, kind)) || SKIP.has(kind)) continue;
+    const x = (values[at + 1] + values[at + 3]) / 2, y = (values[at + 2] + values[at + 4]) / 2;
+    const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL), owner = values[at + 9];
+    if (!(cx >= 0 && cx < STRIDE && cy >= 0 && cy < STRIDE)) continue;
+    const key = (owner * STRIDE + cy) * STRIDE + cx;
+    let cell = cells.get(key);
+    if (!cell) {
+      cell = { cx, cy, owner, key, colour: values[at + 6], owned, count: 0, x: 0, y: 0, main: Infinity, natives: new Map(), parent: null };
+      cells.set(key, cell);
+    }
+    cell.count++; cell.x += x; cell.y += y;
+    if (kind === TOWN_CENTER) cell.main = Math.min(cell.main, values[at]);
+    if ((kind === TOWN_CENTER || kind === CASTLE || kind === HOUSE) && !cell.natives.has(kind)) cell.natives.set(kind, values[at + 8]);
+  }
+  const find = cell => {
+    let root = cell;
+    while (root.parent) root = root.parent;
+    while (cell.parent) { const next = cell.parent; cell.parent = root; cell = next; }
+    return root;
+  };
+  for (const cell of cells.values()) {
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const other = (dx || dy) && cells.get((cell.owner * STRIDE + cell.cy + dy) * STRIDE + cell.cx + dx);
+      if (!other) continue;
+      const a = find(cell), b = find(other);
+      // The lower key stays the root so the result never depends on arrival order.
+      if (a !== b) { if (a.key < b.key) b.parent = a; else a.parent = b; }
+    }
+  }
+  const joined = new Map();
+  for (const cell of cells.values()) {
+    const root = find(cell);
+    let base = joined.get(root);
+    if (!base) {
+      base = { owner: cell.owner, colour: cell.colour, owned: cell.owned, size: 0, x: 0, y: 0, main: Infinity, natives: new Map(), tier: 3 };
+      joined.set(root, base);
+    }
+    base.size += cell.count; base.x += cell.x; base.y += cell.y; base.main = Math.min(base.main, cell.main);
+    for (const [kind, native] of cell.natives) if (!base.natives.has(kind)) base.natives.set(kind, native);
+  }
+  const bases = [...joined.values()].map(base => { base.x /= base.size; base.y /= base.size; return base; })
+    .sort((a, b) => a.owner - b.owner || b.size - a.size || a.x - b.x || a.y - b.y);
+  // A realm's capital holds its first Town Center, or is its largest settlement.
+  const capitals = new Map();
+  for (const base of bases) {
+    const held = capitals.get(base.owner);
+    if (!held || base.main < held.main) capitals.set(base.owner, base);
+  }
+  for (const base of bases) base.tier = baseTier(base.size, capitals.get(base.owner) === base);
+  return bases;
+}
+
+const WIDTH = [92, 58, 30];
+const GLOW = 'rgba(255,236,170,';
+const nativeOf = (base, tier) => (tier === 0 ? [CASTLE, TOWN_CENTER, HOUSE] : tier === 1 ? [TOWN_CENTER, HOUSE] : [HOUSE, TOWN_CENTER])
+  .map(kind => ({ kind, native: base.natives.get(kind) })).find(({ native }) => native !== undefined);
+
+// Draws the bases of the given tiers and reserves their screen rectangles. Anything
+// that does not fit is dropped, never stacked. Returns what it drew.
+export function drawBases(context, bases, tiers, project, width, height, scale, space, realms, symbolFor) {
+  const u = 1 / scale, drawn = [];
+  const take = (r, id) => space.take(r[0], r[1], r[2], r[3], id);
+  bases.forEach((base, id) => {
+    const tier = base.tier;
+    if (!tiers.includes(tier)) return;
+    const [x, y] = project([base.x, base.y]);
+    if (x < -60 || y < -60 || x > width + 60 || y > height + 60) return;
+    const px = x * scale, py = y * scale, colour = actorColour(base.colour);
+    if (tier === 3) {
+      const r = [px - 5, py - 5, px + 5, py + 5];
+      if (!space.free(...r)) return;
+      take(r, id);
+      context.beginPath(); context.arc(x, y, 3.2 * u, 0, Math.PI * 2);
+      context.fillStyle = colour; context.fill();
+      context.lineWidth = 1.2 * u; context.strokeStyle = '#1b130a'; context.stroke();
+      drawn.push({ id, base, x, y, w: 10 * u, h: 10 * u, kind: HOUSE, native: -1, sprite: false });
+      return;
+    }
+    const sw = WIDTH[tier], rect = [px - sw / 2, py - sw * .6, px + sw / 2, py + sw * .25 + (tier === 0 ? 22 : 2)];
+    if (tier !== 0 && !space.free(...rect)) return;
+    take(rect, id);
+    const { kind, native } = nativeOf(base, tier) ?? { kind: HOUSE, native: -1 };
+    const mine = !!base.owned, w = sw * u, rx = w / 2, ry = w / 4;
+    if (tier === 0) {
+      const glow = context.createRadialGradient(x, y, 4 * u, x, y, w * .75);
+      glow.addColorStop(0, `${GLOW}.7)`); glow.addColorStop(1, `${GLOW}0)`);
+      context.fillStyle = glow; context.beginPath(); context.ellipse(x, y, w * .75, w * .42, 0, 0, Math.PI * 2); context.fill();
+    }
+    context.globalAlpha = .85; context.fillStyle = colour;
+    context.beginPath(); context.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); context.fill(); context.globalAlpha = 1;
+    context.lineWidth = (mine ? 2.5 : 1.5) * u; context.strokeStyle = mine ? '#fff2a8' : '#1b130a'; context.stroke();
+    const sprite = buildingSprite(native, base.colour);
+    if (sprite) {
+      const s = w / sprite.width;
+      context.drawImage(sprite.canvas, x - sprite.ox * s, y - sprite.oy * s, w, sprite.height * s);
+    } else {
+      const icon = symbolFor(kind);
+      if (icon) context.drawImage(icon, x - w * .35, y - w * .62, w * .7, w * .7);
+    }
+    // Capitals always carry the realm name; cities when it fits. Towns are unnamed here.
+    const name = tier > 1 ? '' : realms.get(base.owner) ?? (mine ? 'Your realm' : '');
+    const label = tier === 0 ? { size: 15, bold: 'bold ', colour: '#fff6dc' } : { size: 12, bold: '', colour: '#f2ead6' };
+    if (name) {
+      context.font = `${label.bold}${label.size * u}px Georgia,serif`;
+      const half = context.measureText(name).width / 2 / u, ly = py + sw * .25 + label.size * .9 + 2;
+      const text = [px - half, ly - label.size / 2, px + half, ly + label.size / 2];
+      if (tier === 0 || space.free(...text)) {
+        take(text, id);
+        context.textAlign = 'center'; context.textBaseline = 'middle'; context.lineJoin = 'round';
+        context.lineWidth = 3.5 * u; context.strokeStyle = 'rgba(20,12,6,.85)'; context.strokeText(name, x, ly * u);
+        context.fillStyle = label.colour; context.fillText(name, x, ly * u);
+      }
+    }
+    drawn.push({ id, base, x, y, w, h: sw * .85 * u, kind, native, sprite: !!sprite });
+  });
+  return drawn;
+}

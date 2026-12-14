@@ -186,7 +186,8 @@ export function initStrategic(fog, actors) {
     if (layers.enabled.roads) tokens.drawRoads(context, project, plane);
     // One screen-space grid arbitrates every symbol: HUD, places, army symbols.
     space.clear(); layout.reserve(space);
-    const holdings = settlements.draw(context, project, layers.enabled.ownership, width, height, scale, plane, zoom, space);
+    const holdings = settlements.draw(context, project, layers.enabled.ownership, width, height, scale, plane, zoom, space, level);
+    if (level === 2) Object.assign(holdings, settlements.bases(context, project, width, height, scale, space, realms, 'capital'));
     window.aoeTelemetry?.mark(18);
     window.aoeTelemetry?.mark(13);
     paintFog(state, plane);
@@ -213,6 +214,10 @@ export function initStrategic(fog, actors) {
     ({ picks, representedUnits, labels } = drawUnits(context, groups, project, width, height, scale,
       space, portrait, realms));
     canvas.dataset.armyLabels = String(labels);
+    if (level === 2) {
+      const rest = settlements.bases(context, project, width, height, scale, space, realms, 'rest');
+      holdings.icons += rest.icons; holdings.sprites += rest.sprites;
+    }
     settlements.chips(context, scale);
     const fishingGrounds = layers.enabled.resources
       ? resourceMarkers.drawFishingGrounds(context, project, scale, width, height, space) : 0;

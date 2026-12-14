@@ -3,6 +3,7 @@ import { actorColour } from '/minimap.js';
 import { settlementSymbols } from '/navigation/landscape/symbols.js';
 import { buildingSprite } from '/navigation/landscape/sprites.js';
 import { drawChips } from '/navigation/landscape/chips.js';
+import { drawBases, groupBases } from '/navigation/landscape/bases.js';
 
 // Minimum on-screen width (CSS px) per building kind; true size takes over when zoomed in.
 const MIN = { 0: 84, 16: 88, 17: 56, 18: 56, 19: 56, 1: 30, 2: 34, 3: 34, 4: 40, 8: 28, 14: 30 };
@@ -84,7 +85,21 @@ export function initSettlements() {
   layer.id = 'strategic-settlements'; layer.hidden = true;
   document.body.append(layer);
   const nodes = new Map(), symbolFor = settlementSymbols();
-  let placed = [], hits = [], snapshot = new Float64Array(), groups = [];
+  let placed = [], hits = [], snapshot = new Float64Array(), groups = [], bases = null;
+  let live = new Set();
+  // Accessible label of every drawn place.
+  function touch(id, kind, native, owned) {
+    let node = nodes.get(id);
+    if (!node) { node = document.createElement('span'); node.className = 'settlement-label'; nodes.set(id,node); layer.append(node); }
+    const name = buildingKind(kind), flag = String(!!owned);
+    if (node.dataset.kind !== name || node.dataset.owned !== flag) {
+      node.dataset.owned = flag; node.dataset.kind = name; node.textContent = names[name];
+      node.setAttribute('aria-label', `${owned ? 'Your ' : ''}${names[name]}`);
+    }
+    if (node.dataset.native !== String(native)) node.dataset.native = String(native);
+    live.add(id);
+  }
+  const prune = () => { for (const [id,node] of nodes) if (!live.has(id)) { node.remove(); nodes.delete(id); } };
   return {
     update(values) {
       if (values.length === snapshot.length) {
@@ -95,11 +110,12 @@ export function initSettlements() {
       // The input can alias WASM memory. Own the latest sites immediately,
       // but build paths and symbol rows only when the map draws them.
       snapshot = new Float64Array(values);
-      groups = null;
+      groups = null; bases = null;
       return true;
     },
     show(value) { layer.hidden = !value; },
-    draw(context, project, ownership, width, height, scale, plane, zoom, space) {
+    // Map zoom (level 2) draws bases by tier instead of building symbols; see bases().
+    draw(context, project, ownership, width, height, scale, plane, zoom, space, level = 1) {
       groups ??= groupSites(snapshot);
       const visible = [];
       let fields = 0, borders = 0;
@@ -131,9 +147,9 @@ export function initSettlements() {
       context.setTransform(1, 0, 0, 1, 0, 0);
       // One strong symbol per place: highest rank first, each symbol reserves
       // its screen rectangle, and anything that would overlap folds into it as a count.
-      placed = []; hits = [];
-      const live = new Set();
+      placed = []; hits = []; live = new Set();
       let sprites = 0;
+      if (level === 2) return { fields, borders, icons: 0, sprites };
       for (const row of visibleSymbols(visible)) {
         const [id,x0,y0,x1,y1,kind,colour,owned,native,owner] = row;
         const [x,y] = project([(x0+x1)/2,(y0+y1)/2]);
@@ -162,20 +178,26 @@ export function initSettlements() {
         context.lineWidth = owned ? 2 / scale : 1 / scale; context.strokeStyle = owned ? '#fff8d6' : '#2b2116'; context.stroke();
         if (sprite) { context.drawImage(sprite.canvas, left, top, w, h); sprites++; }
         else { const icon = symbolFor(kind); if (icon) context.drawImage(icon, x - w / 2, y - w * .75, w, w); }
-        // Accessible labels are retained for every drawn place.
-        let node = nodes.get(id);
-        if (!node) { node = document.createElement('span'); node.className = 'settlement-label'; nodes.set(id,node); layer.append(node); }
-        const name = buildingKind(kind), flag = String(!!owned);
-        if (node.dataset.kind !== name || node.dataset.owned !== flag) {
-          node.dataset.owned = flag; node.dataset.kind = name; node.textContent = names[name];
-          node.setAttribute('aria-label', `${owned ? 'Your ' : ''}${names[name]}`);
-        }
-        if (node.dataset.native !== String(native)) node.dataset.native = String(native);
-        live.add(id);
+        touch(id, kind, native, owned);
         hits.push({ x: left + w / 2, y: top + h / 2, w, h, world: placed[index].world });
       }
-      for (const [id,node] of nodes) if (!live.has(id)) { node.remove(); nodes.delete(id); }
+      prune();
       return { fields, borders, icons: placed.length, sprites };
+    },
+    // Map zoom: capitals first, then (after the armies took their room) cities,
+    // towns and village dots. Each base is placed through the shared screen grid.
+    bases(context, project, width, height, scale, space, realms, phase) {
+      bases ??= groupBases(snapshot);
+      const drawn = drawBases(context, bases, phase === 'capital' ? [0] : [1, 2, 3], project, width, height,
+        scale, space, realms, symbolFor);
+      let sprites = 0;
+      for (const { id, base, x, y, w, h, kind, native, sprite } of drawn) {
+        if (sprite) sprites++;
+        touch(`base${id}`, kind, native, base.owned);
+        hits.push({ x, y, w, h, world: [base.x, base.y] });
+      }
+      if (phase !== 'capital') prune();
+      return { icons: drawn.length, sprites };
     },
     // Building counts of each place; armies are never folded into them.
     chips(context, scale) { drawChips(context, placed, scale); },
