@@ -239,7 +239,9 @@ fn absent_or_incomplete_dressing_never_substitutes_harvestable_art() {
                 art.scenery.shrubs.pop();
             }
             _ => {
-                art.scenery.stumps.pop();
+                // Deadwood dressing is logs only; incomplete log art, not
+                // stump art, is what must suppress it.
+                art.scenery.logs.pop();
             }
         }
         assert!(scene_resource_frame(&art, fixture::dressing(kind)).is_none());

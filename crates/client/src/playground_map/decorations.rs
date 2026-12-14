@@ -29,6 +29,13 @@ pub(super) fn for_scene(client: &Client, scene: &scene::PreparedScene) -> Vec<Sc
                 && decoration.tile.x < visible.max.x
                 && decoration.tile.y >= visible.min.y
                 && decoration.tile.y < visible.max.y
+                // Dressing is generated without building knowledge; keep it
+                // off foundations and finished buildings alike (client-side).
+                && !client
+                    .village
+                    .buildings
+                    .iter()
+                    .any(|building| building.contains_tile(decoration.tile))
         })
         .map(|decoration| {
             let position = [

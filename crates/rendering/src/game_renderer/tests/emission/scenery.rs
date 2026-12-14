@@ -239,3 +239,53 @@ fn mediterranean_dressing_plants_are_suppressed_like_meadow_grass() {
     wood.kind = SceneResource::DEADWOOD;
     assert!(scene_resource_frame(&art, wood).is_some());
 }
+
+#[wasm_bindgen_test]
+fn deadwood_decoration_is_never_a_tree_stump_frame() {
+    let mut art = art();
+    let frame = |slot: f32| GameFrame {
+        stream: 0,
+        atlas: crate::AtlasAddress {
+            page: 2,
+            uv: [slot, 0.25, 0.03, 0.02],
+        },
+        size: [48.0, 24.0],
+        anchor: [24.0, 20.0],
+    };
+    art.scenery.stumps = (0..3).map(|i| frame(0.10 + i as f32 * 0.01)).collect();
+    art.scenery.logs = (0..2).map(|i| frame(0.50 + i as f32 * 0.01)).collect();
+    let stump_uvs: Vec<_> = art.scenery.stumps.iter().map(|f| f.atlas.uv).collect();
+    let mut seen = [false; 2];
+    for variant in 0..=255_u8 {
+        for family in [0, 1, 7] {
+            let mut resource = piece(family);
+            resource.kind = SceneResource::DEADWOOD;
+            resource.visual_variant = variant;
+            let frame = scene_resource_frame(&art, resource).expect("log art is present");
+            assert!(
+                !stump_uvs.contains(&frame.atlas.uv),
+                "DEADWOOD variant {variant} family {family} drew a stump frame"
+            );
+            let slot = art
+                .scenery
+                .logs
+                .iter()
+                .position(|log| log.atlas == frame.atlas)
+                .expect("DEADWOOD draws a log frame");
+            seen[slot] = true;
+        }
+    }
+    assert_eq!(seen, [true, true], "both log frames cycle");
+    // Real depleted trees still use the stump frames, untouched.
+    let mut stump = piece(0);
+    stump.kind = SceneResource::TREE_STUMP;
+    assert_eq!(
+        scene_resource_frame(&art, stump).unwrap().atlas,
+        art.scenery.stumps[0].atlas
+    );
+    // Missing stump art no longer suppresses log dressing.
+    art.scenery.stumps.clear();
+    let mut wood = piece(0);
+    wood.kind = SceneResource::DEADWOOD;
+    assert!(scene_resource_frame(&art, wood).is_some());
+}
