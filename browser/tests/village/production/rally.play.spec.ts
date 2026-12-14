@@ -91,7 +91,8 @@ test("the rally flag is drawn in far view", async ({ page, request }) => {
   ) as { kind: string; x: number; y: number }[];
   const center = actors.find((a) => a.kind === "TownCenter");
   if (!center) throw new Error("Town Center missing");
-  await page.mouse.click(center.x + 260, center.y + 180, { button: "right" });
+  // The clear southern spawn apron, as in the test above.
+  await page.mouse.click(center.x, center.y + 110, { button: "right" });
   await expect(canvas).toHaveAttribute("data-rally-point", /.+/);
   const rally = (await canvas.getAttribute("data-rally-point")) ?? "";
   // Rust publishes fixed-point subunits (1024 per tile) on the canvas.
