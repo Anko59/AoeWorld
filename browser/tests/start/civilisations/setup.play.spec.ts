@@ -287,10 +287,10 @@ test("the chosen civilisation switches the whole interface family", async ({
     ["Britons", "WEST"],
     ["Japanese", "ASIA"],
     ["Mongols", "NOMAD"],
-  ]) {
+  ] as [string, string][]) {
     await page.getByRole("button", { name: /Your civilisation/ }).click();
-    await picker.getByRole("button", { name: new RegExp(name!) }).click();
-    await expect(html).toHaveAttribute("data-ui-family", code!);
+    await picker.getByRole("button", { name: new RegExp(name) }).click();
+    await expect(html).toHaveAttribute("data-ui-family", code);
     for (const variable of ["--ui-topbar", "--ui-frame-stone", "--ui-shield"])
       await expect
         .poll(() =>
