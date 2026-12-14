@@ -360,10 +360,11 @@ at every zoom and mesh LOD. Weights are cumulative thresholds (`1 - m`,
 `m - o`, `o`) for three materials and `(1-b)(1-o)`, `b`, `(1-b)o` with a bed,
 so a face with two materials meets a face with three without a seam.
 
-Junction mode 3 stores four material nibbles per vertex (15 means absent) in
-`terrain_blend[1].xyz`. Two spare words, `terrain_blend[0].w` and
-`terrain_blend[1].w`, carry up to twelve ordered material nibbles as exact
-24-bit integers. Mode 3 reuses the unused overlay-material byte for the palette
+Junction mode 3 stores four 5-bit material codes per vertex (31 means absent)
+in `terrain_blend[1].xyz`; a code is the scene material itself, so no shader
+remaps it. The ordered palette of up to twelve codes fills three words, four
+codes (20 exact bits) each: `terrain_blend[0].w`, `terrain_blend[1].w` and the
+bits above the two-bit mode in `terrain_blend[0].z`. Mode 3 reuses the unused overlay-material byte for the palette
 count; the fragment loop uses that varying bound to avoid twelve-way filtered
 sample unrolling in drivers. The vertex shader passes the observations and order flat in
 the existing rectangle varyings, and barycentric coordinates plus bed strength
@@ -381,7 +382,7 @@ kernel on every sampled layer, and the ecological palette only when the face's o
 tile is vegetative. Ordinary mixed faces pay two directory texels and up to
 five taps per contributing layer plus eight lattice hashes when a share is
 partial. Pure shares and a complete bed need no lattice evaluation. Junctions decode
-three four-nibble observations per layer and resolve each nonzero sheet.
+three four-code observations per layer and resolve each nonzero sheet.
 No Sprite112 field, texture,
 binding or varying is added, and the triangle stays 240 bytes (six spare bytes
 hold the shares). Shallow water and ford shallows also contribute shore observations;
@@ -417,9 +418,9 @@ Scene materials 13–16 support ground variety (grass and dirt mix, worn
 grass, lush grass, gravel), drawn from optional art groups 7–10; a pack without
 a sheet draws dry grass, grass, grass or sand. The three grassy ones carry the
 ecological palette like grass; none is procedural. The directory holds seventeen
-material headers. Junction nibbles 5 and 6 encode scene materials 15 and 16;
+material headers. Junction codes are scene materials (mud observed as dirt);
 medium/deep classes are halo markers rather than junction layers, the forest
-bed never supplies an observation, and 15 stays empty.
+bed never supplies an observation, and 31 stays empty.
 
 ## Direct scene emission
 
