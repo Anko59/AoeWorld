@@ -2,6 +2,7 @@ mod adoption;
 mod bulk;
 mod census;
 mod farming;
+mod governor;
 mod kingdom;
 mod manager;
 mod movement;

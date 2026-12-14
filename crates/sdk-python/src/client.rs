@@ -297,6 +297,10 @@ impl Client {
     fn steward_settings(&self, unit: u32, weights: [u8; 4], cap: u8, training: bool) -> u64 {
         self.order(Order::StewardSettings { unit: EntityId(unit), weights, cap, training })
     }
+    fn governor_focus(&self, unit: u32, weights: [u8; 4]) -> u64 { self.order(Order::GovernorFocus { unit: EntityId(unit), weights }) }
+    fn governor_found_town(&self, unit: u32, x: i32, y: i32) -> u64 { self.order(Order::GovernorFoundTown { unit: EntityId(unit), near: TileCoord::new(x, y) }) }
+    fn governor_train_steward(&self, unit: u32, x: i32, y: i32) -> u64 { self.order(Order::GovernorTrainSteward { unit: EntityId(unit), at: TileCoord::new(x, y) }) }
+    fn governor_release(&self, unit: u32) -> u64 { self.order(Order::GovernorRelease { unit: EntityId(unit) }) }
     fn vassal_settings(&self, unit: u32, settings: [u8; 3]) -> u64 {
         self.order(Order::VassalSettings { unit: EntityId(unit), settings })
     }

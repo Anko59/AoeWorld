@@ -99,6 +99,7 @@ impl UnitKind {
         if matches!(
             self,
             Self::Steward
+                | Self::Governor
                 | Self::CavalryArcher
                 | Self::CamelRider
                 | Self::Scorpion

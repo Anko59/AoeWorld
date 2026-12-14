@@ -92,6 +92,19 @@ pub(in crate::gameplay) fn validate(message: &ClientMessage) -> Result<(), Error
     {
         return Err(Error::InvalidEconomyState);
     }
+    if let ClientMessage::GovernorOrder { command, .. } = message {
+        let valid = match command {
+            GovernorCommand::Focus { weights } => {
+                weights.iter().all(|&w| w <= 100) && weights.iter().any(|&w| w > 0)
+            }
+            GovernorCommand::FoundTown { near: tile }
+            | GovernorCommand::TrainSteward { at: tile } => tile.checked().is_ok(),
+            GovernorCommand::Release => true,
+        };
+        if !valid {
+            return Err(Error::InvalidEconomyState);
+        }
+    }
     if let ClientMessage::GeneralOrder {
         command: GeneralCommand::SetMix { mix },
         ..

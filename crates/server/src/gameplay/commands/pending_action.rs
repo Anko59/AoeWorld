@@ -47,6 +47,10 @@ pub(super) enum PendingAction {
         building_id: EntityId,
         add: bool,
     },
+    Governor {
+        governor_id: EntityId,
+        command: aoe_protocol::GovernorCommand,
+    },
     StewardDismiss {
         steward_id: EntityId,
     },

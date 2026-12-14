@@ -3,9 +3,10 @@ import aoeworld
 
 
 def test_steward_town_center_cost_and_training_rules():
-    assert aoeworld.trainable(aoeworld.BuildingKind.TOWN_CENTER) == [aoeworld.UnitKind.VILLAGER, aoeworld.UnitKind.STEWARD]
+    assert aoeworld.trainable(aoeworld.BuildingKind.TOWN_CENTER) == [aoeworld.UnitKind.VILLAGER, aoeworld.UnitKind.STEWARD, aoeworld.UnitKind.GOVERNOR]
     assert aoeworld.trainable(aoeworld.BuildingKind.CASTLE) == [
         aoeworld.UnitKind.VASSAL,
+        aoeworld.UnitKind.GOVERNOR,
         aoeworld.UnitKind.GENERAL,
         aoeworld.UnitKind.TREBUCHET,
         aoeworld.UnitKind.PETARD,

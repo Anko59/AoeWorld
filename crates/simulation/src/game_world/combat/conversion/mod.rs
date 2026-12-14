@@ -42,7 +42,7 @@ pub const fn convertible_building(kind: BuildingKind) -> bool {
 pub fn convertible_unit(kind: UnitKind, researched: TechMask) -> bool {
     let has = |t: Tech| researched & t.bit() != 0;
     match kind {
-        UnitKind::Vassal | UnitKind::Steward | UnitKind::General => false,
+        UnitKind::Vassal | UnitKind::Steward | UnitKind::Governor | UnitKind::General => false,
         UnitKind::Monk => has(Tech::Atonement),
         k if k.is_siege() => has(Tech::Redemption),
         _ => true,

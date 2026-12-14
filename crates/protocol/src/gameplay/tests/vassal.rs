@@ -73,6 +73,7 @@ fn vassal_report_has_current_golden_wire_and_bounded_counts() {
         max_hp: 75,
         steward: None,
         vassal: Some(report),
+        governor: None,
     }];
     let msg = |b| ServerMessage::Snapshot {
         revision: 1,

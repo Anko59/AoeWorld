@@ -191,7 +191,7 @@ test("far groups refresh their native portraits when the match roster arrives or
     );
   }
 
-  await far(page, 1280, group(800, 500, 100, MINE, 60));
+  await far(page, 1280, group(800, 500, 100, MINE, 61));
   for (const [id, colour] of [
     [3001, [255, 0, 255, 255]],
     [3002, [0, 255, 255, 255]],
@@ -205,7 +205,7 @@ test("far groups refresh their native portraits when the match roster arrives or
         initArt();
         await artReady;
       }
-      installNative([[0, 60, id, 0, 0, 0, 0, 0, `Unit ${id}`]]);
+      installNative([[0, 61, id, 0, 0, 0, 0, 0, `Unit ${id}`]]);
     }, id);
     const canvas = page.locator("#strategic-scene");
     await expect

@@ -221,6 +221,8 @@ pub enum EconomyError {
     InvalidTributeAmount,
     #[error("this Town Center already has a Steward or one in training")]
     StewardExists,
+    #[error("this province already has a Governor or one in training")]
+    GovernorExists,
     #[error("Steward settings are outside their allowed ranges")]
     InvalidStewardSettings,
     #[error("Vassal slider values must be between 0 and 100")]

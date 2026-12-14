@@ -203,6 +203,7 @@ impl GameWorld {
         self.deactivate_vassal(id);
         self.forget_vassal_unit(id);
         self.forget_steward(id);
+        self.unseat_governor(id);
         self.forget_general(id);
         if unit.kind.is_naval() {
             self.forget_navy_holder(id);

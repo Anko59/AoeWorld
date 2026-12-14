@@ -15,7 +15,7 @@ use aoe_simulation::{GameUnit, GameWorld};
 pub(super) use kinds::{native_building, native_kind, native_tech};
 use kinds::{wire_building, wire_kind, wire_tech};
 use std::collections::BTreeMap;
-use vassal::wire_vassal;
+use vassal::{wire_governor, wire_vassal};
 
 /// Owned economy units remain selectable offscreen; population workloads use spatial queries.
 pub(super) fn query_units(
@@ -345,6 +345,7 @@ pub(super) fn wire_building_state(
             .iter()
             .filter(|_| viewer.is_none_or(|player| state.player == player))
             .map(|g| aoe_protocol::GarrisonUnitState {
+                governor: g.governor.filter(|_| g.unit.hp > 0).map(wire_governor),
                 vassal: g
                     .vassal
                     .as_deref()

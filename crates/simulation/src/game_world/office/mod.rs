@@ -20,6 +20,11 @@ pub(crate) mod worker;
 pub(crate) use province::Provinces;
 mod works;
 pub use works::WorksGoal;
+mod governor;
+pub use governor::{
+    GOVERNOR_STEWARDS, GOVERNOR_VASSALS, GovernorCard, GovernorGoal, GovernorOrder, GovernorStatus,
+    ProvinceRule,
+};
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 pub enum OfficeRank {
@@ -35,6 +40,7 @@ pub enum OfficeRank {
     Admiral,
     Commodore,
     Captain,
+    Governor,
 }
 
 impl OfficeRank {
@@ -44,6 +50,7 @@ impl OfficeRank {
             (Self::General, Self::Lieutenant)
                 | (Self::Lieutenant, Self::Centurion)
                 | (Self::Centurion, Self::Sergeant)
+                | (Self::Governor, Self::Steward)
                 | (Self::Steward, Self::Prefect)
                 | (Self::WardenOfTheMarch, Self::Castellan)
                 | (Self::Castellan, Self::MasterBuilder)
@@ -68,6 +75,7 @@ impl OfficeRank {
                 Goal::WorksOrder(WorksGoal::Build(_) | WorksGoal::Repair)
             ),
             Self::Admiral | Self::Commodore | Self::Captain => matches!(goal, Goal::Navy(_)),
+            Self::Governor => matches!(goal, Goal::Governor(_)),
         }
     }
 }
@@ -133,6 +141,7 @@ pub enum Goal {
     Works(VassalSettings),
     WorksOrder(WorksGoal),
     Navy(crate::NavyGoal),
+    Governor(GovernorGoal),
 }
 
 impl Goal {
@@ -211,6 +220,7 @@ pub(crate) struct Offices {
     children: BTreeMap<OfficeId, BTreeSet<OfficeId>>,
     phases: PhaseIndex,
     wakes: BTreeMap<OfficeRank, BTreeMap<u64, BTreeSet<OfficeId>>>,
+    governor_work: u64,
 }
 
 impl Offices {

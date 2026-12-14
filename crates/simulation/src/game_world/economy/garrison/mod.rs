@@ -18,6 +18,8 @@ pub struct GarrisonedUnit {
     pub steward: Option<crate::StewardStatus>,
     /// Allocate the larger work report only for an active Vassal.
     pub vassal: Option<std::sync::Arc<crate::VassalStatus>>,
+    /// Owner-visible card of a seated Governor; outside the canonical hash.
+    pub governor: Option<crate::GovernorStatus>,
     pub(crate) intent: controls::ShelterIntent,
 }
 
@@ -32,6 +34,8 @@ impl BuildingKind {
     }
     pub const fn admits(self, unit: UnitKind) -> bool {
         (!matches!(unit, UnitKind::Steward) || matches!(self, Self::TownCenter))
+            && (!matches!(unit, UnitKind::Governor)
+                || matches!(self, Self::TownCenter | Self::Castle))
             && !unit.is_naval()
             && !unit.is_trader()
             && self.garrison_capacity() > 0
@@ -40,6 +44,7 @@ impl BuildingKind {
                     unit,
                     UnitKind::Villager
                         | UnitKind::Steward
+                        | UnitKind::Governor
                         | UnitKind::Militia
                         | UnitKind::ManAtArms
                         | UnitKind::Spearman
@@ -107,6 +112,7 @@ impl GameWorld {
                 && !actor.kind.is_naval()
                 && !actor.kind.is_trader()
                 && actor.kind != UnitKind::Steward
+                && actor.kind != UnitKind::Governor
         } else {
             shelter.kind.admits(actor.kind)
         };
@@ -115,6 +121,15 @@ impl GameWorld {
         }
         if actor.kind == UnitKind::Steward && self.steward_reserved(&shelter, Some(unit)) {
             return Err(EconomyError::StewardExists);
+        }
+        if actor.kind == UnitKind::Governor
+            && self
+                .economy
+                .provinces
+                .at(shelter.footprint.min)
+                .is_some_and(|province| self.province_claimed(player, province, Some(unit)))
+        {
+            return Err(EconomyError::GovernorExists);
         }
         let reserved = usize::from(
             self.economy
@@ -244,6 +259,18 @@ impl GameWorld {
                 }
                 continue;
             }
+            // A second Governor arriving never displaces the seated one: it stays outside.
+            if unit.kind == UnitKind::Governor
+                && self
+                    .economy
+                    .provinces
+                    .at(shelter.footprint.min)
+                    .and_then(|province| self.province_governor(unit.player, province))
+                    .is_some_and(|sitting| sitting != id)
+            {
+                self.cancel_garrison_order(id);
+                continue;
+            }
             let dropoff = shelter.kind;
             let dropoff_player = shelter.player;
             let heal_at = self.tick.0 + self.garrison_heal_ticks(shelter.player, shelter.kind);
@@ -295,11 +322,15 @@ impl GameWorld {
                     heal_at,
                     steward: None,
                     vassal: None,
+                    governor: None,
                     intent,
                 },
             );
             if unit.kind == UnitKind::Vassal {
                 self.activate_vassal(id, building);
+            }
+            if unit.kind == UnitKind::Governor {
+                self.seat_governor(id, building);
             }
             if unit.kind == UnitKind::Steward {
                 self.set_steward_town_center(id, Some(building));
@@ -357,11 +388,15 @@ impl GameWorld {
                 heal_at,
                 steward: None,
                 vassal: None,
+                governor: None,
                 intent,
             },
         );
         if unit.kind == UnitKind::Vassal {
             self.activate_vassal(id, building);
+        }
+        if unit.kind == UnitKind::Governor {
+            self.seat_governor(id, building);
         }
         if unit.kind == UnitKind::Steward {
             self.set_steward_town_center(id, Some(building));

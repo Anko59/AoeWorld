@@ -32,7 +32,11 @@ type Classes = &'static [(Class, i16)];
 
 pub(in crate::game_world::combat) const fn unit_armour(kind: UnitKind) -> Classes {
     match kind {
-        UnitKind::Villager | UnitKind::Vassal | UnitKind::Steward | UnitKind::TradeCart => &[],
+        UnitKind::Villager
+        | UnitKind::Vassal
+        | UnitKind::Steward
+        | UnitKind::Governor
+        | UnitKind::TradeCart => &[],
         // The mounted General takes cavalry bonuses, so spears and pikes counter it.
         UnitKind::Scout
         | UnitKind::Knight
@@ -161,6 +165,7 @@ pub(in crate::game_world::combat) const fn unit_attacks(kind: UnitKind) -> Class
         | UnitKind::TransportShip
         | UnitKind::Vassal
         | UnitKind::Steward
+        | UnitKind::Governor
         | UnitKind::TradeCart
         | UnitKind::TradeCog
         | UnitKind::General => &[],

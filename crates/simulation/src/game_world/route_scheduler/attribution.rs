@@ -49,7 +49,7 @@ fn category(kind: UnitKind) -> usize {
         3
     } else if matches!(
         kind,
-        UnitKind::Villager | UnitKind::Vassal | UnitKind::Steward
+        UnitKind::Villager | UnitKind::Vassal | UnitKind::Steward | UnitKind::Governor
     ) {
         0
     } else if kind.is_siege() {
