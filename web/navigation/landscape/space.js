@@ -33,7 +33,7 @@ export function createSpace() {
 // hidden controls that a zoom just revealed. Re-observe at HUD cadence because
 // a fully visible panel can move without crossing an intersection threshold.
 export function observeHud(initialScene, changed) {
-  const selector = '#strategic-cockpit,#cockpit-details,#far-dock,#general-panel,#bottom-panel,#strategic-map-key,#strategic-label,#performance-overlay';
+  const selector = '#strategic-cockpit,#cockpit-details,#far-dock,#general-panel,#bottom-panel,#strategic-map-key,#strategic-label,#performance-overlay,#scoreboard';
   let scene = initialScene, cssWidth = scene.clientWidth, rects = [];
   let measuredAt = -Infinity, pending = false;
   const observer = new IntersectionObserver(entries => {
