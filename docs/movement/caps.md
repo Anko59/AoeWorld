@@ -21,7 +21,7 @@ assignment and is marked *(assigned)*.
 | 4 | Gather repicks | 4 per tick | `game_movement.rs:42`, spent `economy/gathering/replacement.rs:21-39` | world, per tick | 4 *(assigned)* |
 | 5 | Navigation preparations | 8 per tick | `lib.rs:25`, refilled `route_scheduler/issue.rs:39`, spent `economy/navigation/preparation.rs` | world, per tick | 4 |
 | 6 | Refinements | Count removed. A blocked mover asks again on its own eight-tick cadence | `movement_step/refinement.rs`, `refinement/work.rs` | per unit | Done |
-| 7 | Detaches | Count removed. Every due member detaches | `formation/detach.rs` | per member | Done |
+| 7 | Detaches | Count removed. Each member is judged for a detour on its own turn, every fourth tick | `formation/detach.rs` | per member | Done |
 | 8 | Yields | Per-tick count removed; 2 bodies per ask and the 120-tick wait stay | `movement_step/yielding.rs` | per unit | Done |
 | 9 | Idle visits | Sweep removed. Only woken units are visited; walkers wake the bodies beside their way | `spacing/idle.rs`, `wildlife.rs` | per unit | Done |
 | 10 | Idle acquisitions | 128 per tick | `combat/acquisition.rs:7,132` | world, per tick | 6 |

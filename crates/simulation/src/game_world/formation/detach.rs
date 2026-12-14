@@ -12,6 +12,8 @@ const ACCEPT_BESIDE_AFTER: u16 = 120;
 /// for as long as it stays there: a jam clears, and one route per stranded soldier
 /// every interval is the whole cost.
 const RETRY_EVERY: u64 = 256;
+/// A member is judged for a detour on its own turn this often.
+const DETACH_EVERY: u64 = 4;
 
 impl GameWorld {
     /// Route and member state of a unit, for local march diagnosis.
@@ -171,6 +173,11 @@ impl GameWorld {
             .inspect(|_| self.group_work.members(1))
             .filter(|member| {
                 if member.detached || member.arrived {
+                    return false;
+                }
+                // Each member looks for a detour on its own turn, every fourth tick.
+                if !(tick + u64::from(member.id.0)).is_multiple_of(self.config.ticks(DETACH_EVERY))
+                {
                     return false;
                 }
                 if member.stalled >= GIVE_UP_AFTER_TICKS {
