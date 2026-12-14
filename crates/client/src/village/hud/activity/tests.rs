@@ -1,6 +1,8 @@
 use super::*;
 use aoe_core::TileRect;
-use aoe_protocol::{Age, BuildingKind, ConstructionState, ProductionKind, ProductionState};
+use aoe_protocol::{
+    Age, BuildingKind, ConstructionState, ProductionKind, ProductionState, UnitKind,
+};
 
 fn producer(id: u32, queue: &[UnitKind]) -> GameplayBuildingState {
     GameplayBuildingState {
@@ -115,4 +117,15 @@ fn kingdom_activity_only_advances_queue_heads_and_clamps_progress() {
     assert_eq!(summarize(&[full.clone()], PlayerId(0))[0].progress, 1000);
     full.production_queue[0].total_ticks = 0;
     assert_eq!(summarize(&[full], PlayerId(0))[0].progress, 0);
+}
+
+#[test]
+fn imported_civilisation_units_are_summarized_without_overflowing() {
+    let last = UnitKind::from_code(u8::MAX).expect("every unit code names a kind");
+    let rows = summarize(&[producer(3, &[last, last])], PlayerId(0));
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        (rows[0].research, rows[0].kind, rows[0].count),
+        (false, u8::MAX, 2)
+    );
 }
