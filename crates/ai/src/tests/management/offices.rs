@@ -3,13 +3,14 @@
 //! along a proved route, and turns villager training off at the build order's target.
 use std::collections::BTreeSet;
 
-use aoe_sdk::{BuildingKind, Order, ResourceKind, UnitKind};
+use aoe_sdk::{Age, BuildingKind, Order, ResourceKind, Tech, UnitKind};
 
 use super::{castle_base, castle_stock, world_of};
 use crate::brain::Brain;
 use crate::config::Config;
-use crate::tests::fake::{FakeWorld, Recorder, node, unit};
+use crate::tests::fake::{FakeWorld, Recorder, building, node, unit};
 use crate::tests::play::play;
+use crate::tests::play::{eco, with_age};
 use crate::view::{Economy, StewardOffice};
 
 const STEWARD: u32 = 900;
@@ -187,6 +188,37 @@ fn test_villager_training_is_an_intent_off_at_the_target() {
         !settings(&governed(ahead, ahead)),
         "the next center's worth too: stop"
     );
+}
+
+/// The town saves for the Feudal Age only once the food is within reach of its
+/// price: far from it, villagers keep training and nothing is set aside.
+#[test]
+fn test_villagers_train_until_the_feudal_food_is_within_reach() {
+    let training = |food: u32| {
+        let mut world = governed(22, 22);
+        world
+            .buildings
+            .push(building(700, BuildingKind::Mill, (54, 50)));
+        world
+            .buildings
+            .push(building(701, BuildingKind::LumberCamp, (58, 50)));
+        world.economy = Some(with_age(
+            eco(food, 200, 0, 23, 30),
+            Age::Dark,
+            &[Tech::Loom],
+        ));
+        let mut brain = Brain::new(Config::default());
+        let seat = play(&world, &mut brain, &[]);
+        seat.orders
+            .iter()
+            .find_map(|o| match o {
+                Order::StewardSettings { training, .. } => Some(*training),
+                _ => None,
+            })
+            .expect("the office gets its intents")
+    };
+    assert!(training(100), "far from the price: keep training");
+    assert!(!training(400), "within reach of the price: save for it");
 }
 
 #[test]

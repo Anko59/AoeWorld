@@ -18,6 +18,30 @@ impl GameWorld {
         })
     }
 
+    /// When the Town Center finishes the villager it is training: the Steward
+    /// is there to queue the next, so a training center never waits idle for
+    /// the 25 to 35 second housekeeping turn. One entry per center, no polling.
+    fn training_turn(&self, home: &super::super::Home) -> u64 {
+        let Some(center) = home.town_center.filter(|_| home.settings.training) else {
+            return u64::MAX;
+        };
+        // The projected building: a sleeping queue accrues progress lazily.
+        let Some(building) = self.building(center) else {
+            return u64::MAX;
+        };
+        let housed = self
+            .player_economy(building.player)
+            .is_some_and(|p| p.population_used < p.population_cap);
+        match building.production_queue.front() {
+            // A queue that cannot advance (no housing, or finished and waiting
+            // for room) has nothing to return for: the audit turn comes.
+            Some(entry) if housed && entry.progress_ticks < entry.total_ticks => {
+                self.tick.0 + entry.total_ticks - entry.progress_ticks
+            }
+            _ => u64::MAX,
+        }
+    }
+
     /// The work board closes between worker events in an unseen AI town.
     /// Spread housekeeping over 25 to 35 seconds, including the watchdog,
     /// construction and new resource discovery. Keep promised job retries.
@@ -52,7 +76,8 @@ impl GameWorld {
             .map(|u| u.retry_at)
             .min()
             .unwrap_or(audit)
-            .min(audit);
+            .min(audit)
+            .min(self.training_turn(home));
         if deadline > home.visit_by {
             self.route_metrics.town_recesses += 1;
         }
