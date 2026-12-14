@@ -68,12 +68,10 @@ pub fn step(ctx: &mut Context<'_>) -> Done {
         return Ok(());
     }
     if buildorder::wants_castle_food(ctx) {
-        // The Feudal army may keep growing, but villagers and optional
-        // upgrades must not consume the age's food reserve once it is in reach.
-        let cost = ctx.research_price(Tech::CastleAge);
-        if ctx.food_within_reach(cost) {
+        // The Feudal army may keep growing; villagers stop once the age's food
+        // is in reach. No reserve here: it would starve the army still forming.
+        if ctx.food_within_reach(ctx.research_price(Tech::CastleAge)) {
             ctx.hold_town_center = true;
-            ctx.reserve(cost);
         }
         if ctx.config.castle_first {
             ctx.saving_castle = true; // no soldiers until the age is bought
