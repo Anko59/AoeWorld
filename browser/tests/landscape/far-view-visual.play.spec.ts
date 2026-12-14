@@ -326,3 +326,56 @@ test("panning draws all road tiles together and keeps bridge strokes in screen p
     [0, 0, 0, 0, true, 0],
   ]);
 });
+
+test("map zoom glows inward from a holding's edge; continent zoom paints solid realms over grey ground", async ({
+  page,
+}) => {
+  await page.route("**/landscape-test", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<link rel="stylesheet" href="/interface/game.css"><canvas id="scene" style="width:1280px;height:720px"></canvas><section id="bottom-panel"><div id="commands"></div><div id="selection" data-count="0"></div></section>',
+    }),
+  );
+  await page.goto("/landscape-test");
+  const read = await page.evaluate(async () => {
+    // @ts-expect-error Served browser module.
+    const { initStrategic } = await import("/navigation/strategic.js");
+    const s = initStrategic(
+      { disabled: true, canvas: document.createElement("canvas"), revision: 0 },
+      { records: () => [], revision: () => 0 },
+    );
+    s.terrain({ samples: 64, cells: new Uint8Array(64 * 64).fill(0x80) });
+    // One red realm: 40 x 40 tiles at the camera, then 400 x 400 for the continent view.
+    s.holdings(
+      Array.from({ length: 40 }, (_, i) => [
+        2480,
+        2480 + i,
+        2520,
+        0xf54141,
+      ]).flat(),
+    );
+    const canvas =
+      document.querySelector<HTMLCanvasElement>("#strategic-scene");
+    const at = (x: number, y: number) =>
+      Array.from(canvas?.getContext("2d")?.getImageData(x, y, 1, 1).data ?? []);
+    s.frame([5000, 5000, 2500, 2500, 1280, 720, 0.04, 2]);
+    const glow = [at(548, 360), at(640, 360), at(300, 360)];
+    s.holdings(
+      Array.from({ length: 400 }, (_, i) => [
+        2300,
+        2300 + i,
+        2700,
+        0xf54141,
+      ]).flat(),
+    );
+    s.frame([5000, 5000, 2500, 2500, 1280, 720, 0.002, 2]);
+    return { glow, solid: [at(640, 360), at(400, 360)] };
+  });
+  const [edge, deep, outside] = read.glow as number[][];
+  // The red channel rises towards the border and above the plain ground outside.
+  expect((edge?.[0] ?? 0) - (deep?.[0] ?? 0)).toBeGreaterThan(15);
+  expect((deep?.[0] ?? 0) - (outside?.[0] ?? 0)).toBeGreaterThan(0);
+  const [realm, ground] = read.solid as number[][];
+  expect((realm?.[0] ?? 0) - (realm?.[1] ?? 0)).toBeGreaterThan(40);
+  expect(Math.abs((ground?.[0] ?? 0) - (ground?.[1] ?? 0))).toBeLessThan(12);
+});
