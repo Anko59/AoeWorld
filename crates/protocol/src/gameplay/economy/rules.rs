@@ -109,6 +109,7 @@ fn trains(building: BuildingKind, unit: UnitKind) -> bool {
                 | (
                     BuildingKind::Stable,
                     UnitKind::Scout
+                        | UnitKind::Ranger
                         | UnitKind::Knight
                         | UnitKind::LightCavalry
                         | UnitKind::Cavalier

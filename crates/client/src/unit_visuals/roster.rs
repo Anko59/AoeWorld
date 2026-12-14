@@ -63,7 +63,6 @@ pub(super) fn military_poses(kind: UnitKind) -> Option<[Pose; 4]> {
         UnitKind::Vassal
         | UnitKind::Steward
         | UnitKind::Governor
-        | UnitKind::Ranger
         | UnitKind::Captain
         | UnitKind::Merchant
         | UnitKind::Pioneer => [KingStand, KingWalk, KingStand, KingDie],
@@ -76,7 +75,7 @@ pub(super) fn military_poses(kind: UnitKind) -> Option<[Pose; 4]> {
         ],
         UnitKind::Spearman => [SpearmanStand, SpearmanWalk, SpearmanAttack, SpearmanDie],
         UnitKind::ManAtArms => [ManAtArmsStand, ManAtArmsWalk, ManAtArmsAttack, ManAtArmsDie],
-        UnitKind::Scout => [ScoutStand, ScoutWalk, ScoutAttack, ScoutDie],
+        UnitKind::Scout | UnitKind::Ranger => [ScoutStand, ScoutWalk, ScoutAttack, ScoutDie],
         UnitKind::LongSwordsman => [
             LongSwordsmanStand,
             LongSwordsmanWalk,

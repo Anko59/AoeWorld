@@ -97,6 +97,9 @@ impl GameWorld {
         if kind == UnitKind::Abbot {
             self.register_abbot(id, player);
         }
+        if kind == UnitKind::Ranger {
+            self.register_ranger(id, player);
+        }
         if kind == UnitKind::General {
             self.register_general(id);
         }

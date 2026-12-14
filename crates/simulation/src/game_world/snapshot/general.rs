@@ -34,6 +34,16 @@ impl GameWorld {
                         held_by_king: abbot.held_by_king,
                     })
             }
+            crate::UnitKind::Ranger => {
+                self.economy
+                    .rangers
+                    .records
+                    .get(&id)
+                    .map(|ranger| Management::Ranger {
+                        goal: ranger.goal,
+                        held_by_king: ranger.held_by_king,
+                    })
+            }
             _ => None,
         }
     }
@@ -175,6 +185,14 @@ impl GameWorld {
                 };
                 abbot.goal = goal;
                 abbot.held_by_king = held_by_king && goal.is_some();
+                true
+            }
+            Some(Management::Ranger { goal, held_by_king }) => {
+                let Some(ranger) = self.economy.rangers.records.get_mut(&id) else {
+                    return false;
+                };
+                ranger.goal = goal;
+                ranger.held_by_king = held_by_king && goal.is_some();
                 true
             }
             None => false,

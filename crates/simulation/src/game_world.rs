@@ -73,11 +73,11 @@ pub use economy::{
     EconomyError, GameBuilding, GarrisonedUnit, GatherWork, GeneralState, GeneralStatus,
     GeneralWork, HoldingSpan, LandControl, LateGameSeat, LateGameSeeded, MARKET_RULES,
     MAX_BUILD_GROUP, MarketPrices, PlayerEconomy, ProductionEntry, ProductionKind, RallyPoint,
-    RallyTarget, STEWARD_RULES, STEWARD_SPANS, STEWARD_STALL_SECONDS, SquadKind, SquadStatus,
-    StewardRules, StewardSettings, StewardStatus, StewardWait, StewardWork, Stockpile, TickPhase,
-    UnitKind, UnitTask, VASSAL_LIMIT, VASSAL_RADIUS, VILLAGE_RULES, VassalEffects, VassalJob,
-    VassalJobs, VassalSettings, VassalSquad, VassalStatus, VassalWait, VillageRules, WorldLimits,
-    trainable_units,
+    RallyTarget, RangerGoal, RangerOrder, RangerStatus, STEWARD_RULES, STEWARD_SPANS,
+    STEWARD_STALL_SECONDS, SquadKind, SquadStatus, StewardRules, StewardSettings, StewardStatus,
+    StewardWait, StewardWork, Stockpile, TickPhase, UnitKind, UnitTask, VASSAL_LIMIT,
+    VASSAL_RADIUS, VILLAGE_RULES, VassalEffects, VassalJob, VassalJobs, VassalSettings,
+    VassalSquad, VassalStatus, VassalWait, VillageRules, WorldLimits, trainable_units,
 };
 pub use facing::{Facing, facing_for};
 pub use formation::{FormationMoveRequest, GroupProbe, PreparedFormationMove};

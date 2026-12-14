@@ -118,6 +118,20 @@ pub enum Order {
     AbbotRelease {
         unit: EntityId,
     },
+    /// A Ranger sweeps a place: its scouts walk a ring around it; held by the King.
+    RangerSweep {
+        unit: EntityId,
+        at: TileCoord,
+    },
+    /// A Ranger watches a place: its scouts stand posts around it; held by the King.
+    RangerWatch {
+        unit: EntityId,
+        at: TileCoord,
+    },
+    /// Give a Ranger back its own judgement.
+    RangerRelease {
+        unit: EntityId,
+    },
     /// Set the resource mix (food, wood, gold, stone) of a seated Governor's Stewards; held by the King.
     GovernorFocus {
         unit: EntityId,

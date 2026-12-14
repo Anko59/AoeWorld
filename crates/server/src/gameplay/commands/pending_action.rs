@@ -51,6 +51,10 @@ pub(super) enum PendingAction {
         abbot_id: EntityId,
         command: aoe_protocol::AbbotCommand,
     },
+    Ranger {
+        ranger_id: EntityId,
+        command: aoe_protocol::RangerCommand,
+    },
     Governor {
         governor_id: EntityId,
         command: aoe_protocol::GovernorCommand,

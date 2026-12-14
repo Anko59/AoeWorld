@@ -306,6 +306,15 @@ impl GameplayService {
                     .queue_abbot(session_id, sequence, abbot_id, command)
                     .await
             }
+            GameplayClientMessage::RangerOrder {
+                sequence,
+                ranger_id,
+                command,
+            } => {
+                service
+                    .queue_ranger(session_id, sequence, ranger_id, command)
+                    .await
+            }
             GameplayClientMessage::StewardDismissOrder {
                 sequence,
                 steward_id,

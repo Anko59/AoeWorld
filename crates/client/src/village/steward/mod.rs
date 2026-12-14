@@ -10,6 +10,7 @@ pub(crate) use territory::Zones;
 pub(in super::super) use territory::receive as receive_zone;
 mod abbot;
 mod governor;
+mod heroes;
 mod vassal;
 
 #[wasm_bindgen(
@@ -146,6 +147,7 @@ pub(super) fn present(client: &Client, scale: f64) {
         vassal::hide();
         governor::hide();
         abbot::hide();
+        heroes::hide();
         steward_update(&[], "", &[]);
         general_update(&[]);
         return;
@@ -153,6 +155,7 @@ pub(super) fn present(client: &Client, scale: f64) {
     vassal::present(client);
     governor::present(client);
     abbot::present(client);
+    heroes::present(client);
     let player = owner(client);
     let mut label = String::new();
     let mut settings = Vec::new();
@@ -213,6 +216,10 @@ pub(super) fn present(client: &Client, scale: f64) {
 pub(super) fn menu_order(client: &mut Client, code: u32) {
     if (7..=10).contains(&code) {
         abbot::order(client, code);
+        return;
+    }
+    if (11..=13).contains(&code) {
+        heroes::order(client, code);
         return;
     }
     if (3..=6).contains(&code) {

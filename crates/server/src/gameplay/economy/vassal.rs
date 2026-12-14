@@ -43,16 +43,37 @@ pub(super) fn field_heroes(
     world: &aoe_simulation::GameWorld,
     viewer: aoe_core::PlayerId,
 ) -> Vec<aoe_protocol::FieldHero> {
-    aoe_protocol::limited_heroes(
-        world
-            .abbot_cards(viewer)
-            .into_iter()
-            .map(|(id, card)| aoe_protocol::FieldHero {
-                id,
-                card: aoe_protocol::HeroCard::Abbot(wire_abbot(card)),
-            })
-            .collect(),
-    )
+    let mut heroes: Vec<_> = world
+        .abbot_cards(viewer)
+        .into_iter()
+        .map(|(id, card)| aoe_protocol::FieldHero {
+            id,
+            card: aoe_protocol::HeroCard::Abbot(wire_abbot(card)),
+        })
+        .collect();
+    heroes.extend(world.ranger_cards(viewer).into_iter().map(|(id, card)| {
+        aoe_protocol::FieldHero {
+            id,
+            card: aoe_protocol::HeroCard::Ranger(wire_ranger(card)),
+        }
+    }));
+    heroes.sort_by_key(|hero| hero.id);
+    aoe_protocol::limited_heroes(heroes)
+}
+
+fn wire_ranger(r: aoe_simulation::RangerStatus) -> aoe_protocol::RangerStatus {
+    use aoe_protocol::RangerIntent as I;
+    use aoe_simulation::RangerGoal as G;
+    aoe_protocol::RangerStatus {
+        crew: r.crew,
+        sighted: r.sighted,
+        last_sighting: r.last_sighting,
+        held_by_king: r.held_by_king,
+        intent: r.goal.map(|goal| match goal {
+            G::Sweep(at) => I::Sweep(at),
+            G::Watch(at) => I::Watch(at),
+        }),
+    }
 }
 
 fn wire_abbot(a: aoe_simulation::AbbotStatus) -> aoe_protocol::AbbotStatus {

@@ -24,8 +24,32 @@ pub struct AbbotStatus {
     pub intent: Option<AbbotIntent>,
 }
 
+/// What a Ranger was last told to do.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum RangerIntent {
+    /// Walk the crew around a place to find what is there.
+    Sweep(TileCoord),
+    /// Stand the crew on posts around a place.
+    Watch(TileCoord),
+}
+
+/// The card of a Ranger: its crew against the design capacity of eight scouts, the enemy
+/// units the crew sees now, where an enemy was last seen, and whether the King holds its
+/// intent (no intent is its own judgement).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct RangerStatus {
+    pub crew: u8,
+    pub sighted: u8,
+    pub last_sighting: Option<TileCoord>,
+    pub held_by_king: bool,
+    pub intent: Option<RangerIntent>,
+}
+
 /// The most monks an Abbot leads.
 pub const MAX_ABBOT_CREW: u8 = 10;
+
+/// The most scouts a Ranger leads.
+pub const MAX_RANGER_CREW: u8 = 8;
 
 /// The most field-hero cards one player's state carries.
 pub const MAX_FIELD_HEROES: usize = 512;
@@ -40,12 +64,14 @@ pub struct FieldHero {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum HeroCard {
     Abbot(AbbotStatus),
+    Ranger(RangerStatus),
 }
 
 impl FieldHero {
     fn valid(&self) -> bool {
         match self.card {
             HeroCard::Abbot(card) => card.valid(),
+            HeroCard::Ranger(card) => card.valid(),
         }
     }
 }
@@ -67,6 +93,18 @@ pub(crate) fn bounded_heroes<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> Result<Vec<FieldHero>, D::Error> {
     super::economy::bounded::<D, _, MAX_FIELD_HEROES>(d)
+}
+
+impl RangerStatus {
+    pub(crate) fn valid(&self) -> bool {
+        self.crew <= MAX_RANGER_CREW
+            && (self.intent.is_some() || !self.held_by_king)
+            && self.last_sighting.is_none_or(|at| at.checked().is_ok())
+            && match self.intent {
+                Some(RangerIntent::Sweep(at) | RangerIntent::Watch(at)) => at.checked().is_ok(),
+                None => true,
+            }
+    }
 }
 
 impl AbbotStatus {

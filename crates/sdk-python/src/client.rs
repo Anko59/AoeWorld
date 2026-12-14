@@ -300,6 +300,9 @@ impl Client {
     fn abbot_attach_town(&self, unit: u32, x: i32, y: i32) -> u64 { self.order(Order::AbbotAttachTown { unit: EntityId(unit), at: TileCoord::new(x, y) }) }
     fn abbot_collect_relics(&self, unit: u32) -> u64 { self.order(Order::AbbotCollectRelics { unit: EntityId(unit) }) }
     fn abbot_release(&self, unit: u32) -> u64 { self.order(Order::AbbotRelease { unit: EntityId(unit) }) }
+    fn ranger_sweep(&self, unit: u32, x: i32, y: i32) -> u64 { self.order(Order::RangerSweep { unit: EntityId(unit), at: TileCoord::new(x, y) }) }
+    fn ranger_watch(&self, unit: u32, x: i32, y: i32) -> u64 { self.order(Order::RangerWatch { unit: EntityId(unit), at: TileCoord::new(x, y) }) }
+    fn ranger_release(&self, unit: u32) -> u64 { self.order(Order::RangerRelease { unit: EntityId(unit) }) }
     fn governor_focus(&self, unit: u32, weights: [u8; 4]) -> u64 { self.order(Order::GovernorFocus { unit: EntityId(unit), weights }) }
     fn governor_found_town(&self, unit: u32, x: i32, y: i32) -> u64 { self.order(Order::GovernorFoundTown { unit: EntityId(unit), near: TileCoord::new(x, y) }) }
     fn governor_train_steward(&self, unit: u32, x: i32, y: i32) -> u64 { self.order(Order::GovernorTrainSteward { unit: EntityId(unit), at: TileCoord::new(x, y) }) }
@@ -464,37 +467,5 @@ impl Client {
 
 mod fleet;
 pub use fleet::Fleet;
-
-/// Joins the slot `slot_token` belongs to. `decision_hz` is how many decision
-/// points per game second the bot gets (the game runs 20 ticks a second);
-/// `view_padding` and `view_size` bound the map window the server describes.
-#[pyfunction]
-#[pyo3(signature = (url, slot_token, decision_hz=2.0, view_padding=28, view_size=128, fetch_terrain=true, orders_per_second=90))]
-pub fn connect(
-    py: Python<'_>,
-    url: String,
-    slot_token: String,
-    decision_hz: f32,
-    view_padding: i32,
-    view_size: i32,
-    fetch_terrain: bool,
-    orders_per_second: usize,
-) -> PyResult<Client> {
-    let options = ConnectOptions {
-        decision_hz,
-        view: ViewPolicy::Follow {
-            padding: view_padding,
-            max_side: view_size,
-        },
-        fetch_terrain,
-        orders_per_second: orders_per_second.max(1),
-        ..ConnectOptions::default()
-    };
-    let rt = runtime()?;
-    let client = py
-        .allow_threads(move || rt.block_on(aoe_sdk::Client::connect(&url, &slot_token, options)))
-        .map_err(error)?;
-    Ok(Client {
-        inner: Arc::new(client),
-    })
-}
+mod connect;
+pub use connect::connect;
