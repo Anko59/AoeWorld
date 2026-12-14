@@ -1,6 +1,5 @@
 import { actorColour } from '/minimap.js';
 
-
 export function drawPortraitToken(context, x, y, size, type, colour, art) {
   const sea = type & 4, economy = type & 2;
   const w = size * .5, h = size * (sea ? .4 : .44);

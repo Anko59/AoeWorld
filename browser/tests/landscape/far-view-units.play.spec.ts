@@ -269,11 +269,14 @@ test("touching cells of one owner join into one army at the weighted centre", as
   // Cells (0, 0) and (1, 1) touch at a corner.
   const found = await armies(page, [...men(10, 10, 10), ...men(30, 30, 30)]);
   expect(found.map((a) => a.count)).toEqual([40]);
-  const world = await page.evaluate(async (flat) => {
-    // @ts-expect-error Served browser module.
-    const { groupArmies } = await import("/navigation/landscape/groups.js");
-    return groupArmies(flat)[0].world as number[];
-  }, [...men(10, 10, 10), ...men(30, 30, 30)]);
+  const world = await page.evaluate(
+    async (flat) => {
+      // @ts-expect-error Served browser module.
+      const { groupArmies } = await import("/navigation/landscape/groups.js");
+      return groupArmies(flat)[0].world as number[];
+    },
+    [...men(10, 10, 10), ...men(30, 30, 30)],
+  );
   expect(world[0]).toBeCloseTo(25);
 });
 
