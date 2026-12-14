@@ -29,6 +29,7 @@ struct Source {
 pub(super) struct Icons {
     sources: Vec<Source>,
     ui: Vec<ui::Source>,
+    families: BTreeMap<String, String>,
     units: Vec<(i16, i16)>,
     technologies: Vec<(i16, i16)>,
 }
@@ -115,9 +116,11 @@ pub(super) fn resolve(
         hash,
     )?);
     let ui = ui::resolve(install, hash)?;
+    let families = ui::families::civilisation_families(install, hash)?;
     Ok(Icons {
         sources,
         ui,
+        families,
         units: units.into_iter().collect(),
         technologies,
     })
@@ -134,6 +137,7 @@ pub(super) fn resolve_imported(
     Ok(Icons {
         sources,
         ui: Vec::new(),
+        families: BTreeMap::new(),
         units: units.into_iter().collect(),
         technologies: Vec::new(),
     })
@@ -204,6 +208,7 @@ impl Icons {
             serde_json::from_slice(&read_bounded(&directory.join("manifest.json"))?)?;
         let mut icons = catalog(&manifest, &self.units, &self.technologies)?;
         ui::apply(&manifest, &self.ui, &mut icons)?;
+        icons.families.clone_from(&self.families);
         let draft = directory.join(format!(".interface-{}.tmp", std::process::id()));
         fs::write(&draft, serde_json::to_vec_pretty(&icons)?)?;
         fs::rename(draft, directory.join("interface.json"))?;

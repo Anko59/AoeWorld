@@ -6,6 +6,8 @@ mod buildings;
 mod particles;
 #[path = "skeleton.rs"]
 mod skeleton;
+#[path = "theme.rs"]
+pub(super) mod theme;
 #[path = "units.rs"]
 mod units;
 
@@ -205,6 +207,7 @@ fn native_interface(install: &Path) {
         install.join("widgetui/textures/backgrounds/mainmenu_bg.dds"),
         &super::dds(),
     );
+    theme::write(install, &png);
     let mut cursor = vec![0; 4286];
     cursor[..42].copy_from_slice(&[
         0, 0, 2, 0, 1, 0, 32, 32, 0, 0, 0, 0, 0, 0, 168, 16, 0, 0, 22, 0, 0, 0, 40, 0, 0, 0, 32, 0,

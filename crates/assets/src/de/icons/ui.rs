@@ -2,12 +2,16 @@
 use super::*;
 use std::io::Cursor;
 
+pub(super) mod families;
+
 #[derive(serde::Serialize)]
 pub(super) enum Role {
     Unit(i32),
     Command(&'static str),
     Resource(&'static str),
     Panel(&'static str),
+    /// A theme piece named at import, such as `ASIA-topbar` or `plank-hover`.
+    Themed(String),
 }
 pub(super) struct Source {
     pub(super) id: String,
@@ -192,6 +196,7 @@ pub(super) fn resolve(install: &Path, hash: &mut blake3::Hasher) -> Result<Vec<S
         install.join("widgetui/textures/backgrounds/mainmenu_bg.dds"),
         Role::Panel("menu-background"),
     );
+    families::add_theme(&mut sources, &install.join("widgetui/textures"));
     let mut sources: Vec<_> = sources.into_values().collect();
     hash.update(b"DE native interface roles\0");
     for source in &mut sources {
@@ -418,6 +423,9 @@ pub(super) fn apply(
                 }
                 Role::Resource(name) => {
                     out.resources.insert((*name).into(), art.clone());
+                }
+                Role::Themed(name) => {
+                    out.panels.insert(name.clone(), art.clone());
                 }
                 Role::Panel(name) => {
                     out.panels.insert((*name).into(), art.clone());

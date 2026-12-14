@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Increment when the exported interface selection or crops change.
-pub const VERSION: u8 = 6;
+pub const VERSION: u8 = 7;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct IconSource {
@@ -31,6 +31,8 @@ pub struct Interface {
     pub commands: BTreeMap<String, Art>,
     pub resources: BTreeMap<String, Art>,
     pub panels: BTreeMap<String, Art>,
+    /// Interface family code (`WEST`, `ASIA`, ...) of each civilisation, by roster name.
+    pub families: BTreeMap<String, String>,
 }
 
 pub fn unit_icon(dat: &DatFile, id: i32) -> Option<IconSource> {
