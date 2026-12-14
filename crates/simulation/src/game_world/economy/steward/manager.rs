@@ -12,6 +12,9 @@ use crate::{BuildingKind, GameWorld, UnitKind, VILLAGE_RULES};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, WorldPosition};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Villagers a Steward keeps queued at each Town Center it trains at.
+const TOWN_CENTER_QUEUE: usize = 2;
+
 /// A point just outside the TownCenter footprint, on the side facing `from`. The
 /// TownCenter centre itself lies inside its own footprint and cannot be walked to.
 fn arrival_point(center: WorldPosition, from: WorldPosition) -> WorldPosition {
@@ -388,25 +391,31 @@ impl GameWorld {
                 continue;
             }
             wait = StewardWait::Growing;
-            if !b.production_queue.is_empty() {
-                continue;
-            }
-            let Some(p) = self.player_economy(s.player) else {
-                break;
-            };
-            if p.stockpile.food < VILLAGE_RULES.villager_food_cost {
-                wait = StewardWait::Food;
-                break;
-            }
-            if p.population_used as usize + s.global_queued >= p.population_cap as usize {
-                wait = StewardWait::Population;
-                break;
-            }
-            if !budget.support_available() {
-                break;
-            }
-            budget.order(work);
-            if self.issue_train(s.player, b.id, UnitKind::Villager).is_ok() {
+            // Keep the Town Center busy: a villager in training and the next
+            // one waiting, as far as food, housing and the cap allow.
+            for _ in b.production_queue.len()..TOWN_CENTER_QUEUE {
+                if s.villagers + s.queued >= s.home.cap() {
+                    break;
+                }
+                let Some(p) = self.player_economy(s.player) else {
+                    return wait;
+                };
+                if p.stockpile.food < VILLAGE_RULES.villager_food_cost {
+                    return StewardWait::Food;
+                }
+                if p.population_used as usize + s.global_queued >= p.population_cap as usize {
+                    return StewardWait::Population;
+                }
+                if !budget.support_available() {
+                    return wait;
+                }
+                budget.order(work);
+                if self
+                    .issue_train(s.player, b.id, UnitKind::Villager)
+                    .is_err()
+                {
+                    break;
+                }
                 s.queued += 1;
                 s.global_queued += 1;
             }

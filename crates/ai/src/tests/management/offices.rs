@@ -172,10 +172,21 @@ fn test_villager_training_is_an_intent_off_at_the_target() {
             .expect("the office gets its intents")
     };
     assert!(settings(&governed(12, 12)), "twelve villagers: train more");
-    let target = Config::default()
-        .base_villagers
-        .max(Config::default().workers_per_center);
-    assert!(!settings(&governed(target, target)), "at the target: stop");
+    let config = Config::default();
+    let full = config.base_villagers.max(config.workers_per_center);
+    // The realm wants a second Town Center at thirty villagers and has only
+    // one: a full complement of villagers for it trains ahead, so the plateau
+    // at one center's head count does not hold the economy back until the
+    // second center stands.
+    assert!(
+        settings(&governed(full, full)),
+        "a center's worth, a second wanted: keep training"
+    );
+    let ahead = full + config.workers_per_center;
+    assert!(
+        !settings(&governed(ahead, ahead)),
+        "the next center's worth too: stop"
+    );
 }
 
 #[test]
