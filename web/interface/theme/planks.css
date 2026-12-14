@@ -1,7 +1,7 @@
 /* Plank buttons (#2007): DE wooden planks with carved cream lettering, for
    every button outside the bottom menu and the top bar's icon buttons.
    Only when the pack supplied the theme art; otherwise the SVG-era buttons stay. */
-html[data-theme-art=original] :is(#start-sequence, dialog, #game-menu, #diplomacy-panel, #match-chat) button:not(.button-icon),
+html[data-theme-art=original] :is(#start-sequence, dialog, #game-menu, #diplomacy-panel, #match-chat) button:not(.button-icon, .civilisation-card, .quiet-button),
 html[data-theme-art=original] #start-sequence .map-preset {
   background: var(--ui-plank-normal) center / 100% 100% no-repeat;
   border: 0;
@@ -15,23 +15,23 @@ html[data-theme-art=original] #start-sequence .map-preset {
   padding: 0 28px;
   opacity: 1;
 }
-html[data-theme-art=original] :is(#start-sequence, dialog, #game-menu, #diplomacy-panel, #match-chat) button:not(.button-icon):hover:enabled,
+html[data-theme-art=original] :is(#start-sequence, dialog, #game-menu, #diplomacy-panel, #match-chat) button:not(.button-icon, .civilisation-card, .quiet-button):hover:enabled,
 html[data-theme-art=original] #start-sequence .map-preset:hover:enabled {
   background-image: var(--ui-plank-hover);
   color: #fff;
 }
-html[data-theme-art=original] :is(#start-sequence, dialog, #game-menu, #diplomacy-panel, #match-chat) button:not(.button-icon):is(:active, [aria-pressed=true], [aria-selected=true]):enabled,
+html[data-theme-art=original] :is(#start-sequence, dialog, #game-menu, #diplomacy-panel, #match-chat) button:not(.button-icon, .civilisation-card, .quiet-button):is(:active, [aria-pressed=true], [aria-selected=true]):enabled,
 html[data-theme-art=original] #start-sequence .map-preset:is(:active, [aria-pressed=true], [aria-selected=true]):enabled {
   background-image: var(--ui-plank-active);
   box-shadow: inset 0 -3px 0 var(--accent);
 }
-html[data-theme-art=original] :is(#start-sequence, dialog, #game-menu, #diplomacy-panel, #match-chat) button:not(.button-icon):disabled,
+html[data-theme-art=original] :is(#start-sequence, dialog, #game-menu, #diplomacy-panel, #match-chat) button:not(.button-icon, .civilisation-card, .quiet-button):disabled,
 html[data-theme-art=original] #start-sequence .map-preset:disabled {
   background-image: var(--ui-plank-disabled);
   color: #cfc8bb;
   text-shadow: 0 1px 1px #000;
 }
-html[data-theme-art=original] :is(#start-sequence, dialog, #game-menu, #diplomacy-panel, #match-chat) button:not(.button-icon):focus-visible,
+html[data-theme-art=original] :is(#start-sequence, dialog, #game-menu, #diplomacy-panel, #match-chat) button:not(.button-icon, .civilisation-card, .quiet-button):focus-visible,
 html[data-theme-art=original] #start-sequence .map-preset:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;

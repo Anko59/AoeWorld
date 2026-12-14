@@ -309,6 +309,7 @@ test("buttons become cream-lettered planks when the pack has them", async ({
   await expect(back).toHaveCSS("background-image", /blob:/);
   await expect(back).toHaveCSS("color", "rgb(255, 246, 224)");
   await expect(back).not.toContainText(/[‹›⚔⚑✦▸]/);
+  await expect(page.locator("#start-game")).not.toContainText(/[‹›]/);
   await expect(page.locator("#bottom-panel button").first()).not.toHaveCSS(
     "background-image",
     /blob:/,

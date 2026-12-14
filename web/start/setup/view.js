@@ -55,7 +55,7 @@ export function setupView({ logo, colours, presets }) {
             </details>
           </section>
         </div>
-        <div class="setup-actions"><button id="setup-back" class="button-compact" type="button">Back to menu</button><p id="setup-status" role="status">Connecting to your world…</p><button id="start-game" class="button-large button-primary" type="submit" disabled>Start Game <span aria-hidden="true">›</span></button></div>
+        <div class="setup-actions"><button id="setup-back" class="button-compact" type="button">Back to menu</button><p id="setup-status" role="status">Connecting to your world…</p><button id="start-game" class="button-large button-primary" type="submit" disabled>Start Game</button></div>
       </form>
     </section>
 `;
