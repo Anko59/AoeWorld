@@ -1,7 +1,10 @@
 //! Resource nodes read from public map chunks, the same terrain the browser
 //! downloads. A node is exposed to a bot only once its tile is explored.
 use aoe_core::{TileCoord, TileRect};
-use aoe_map::{CompactChunk, LandscapeChunk, ObjectKind, ResourceKind as MapKind, Tile, WaterKind};
+use aoe_map::{
+    CompactChunk, LandscapeChunk, NavigationSnapshot, ObjectKind, ResourceKind as MapKind,
+    WaterKind,
+};
 use aoe_protocol::ResourceKind;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -19,6 +22,16 @@ pub(crate) struct Node {
 pub(crate) const STARTING_ID_BASE: u64 = 1 << 37;
 
 impl Node {
+    fn from_map(node: aoe_map::ResourceNode) -> Self {
+        Self {
+            id: node.id,
+            tile: node.tile,
+            kind: map_kind(node.kind),
+            initial: node.initial_amount,
+            blocks_walk: !matches!(node.object, ObjectKind::ShoreFish | ObjectKind::DeepFish),
+        }
+    }
+
     /// A starting-kit node (berries, gold, stone, trees placed beside a village)
     /// is not in any map chunk: its id alone says what and where it is.
     pub(crate) fn from_starting_id(id: u64) -> Option<Self> {
@@ -54,13 +67,12 @@ impl Ground {
     const WATER: u8 = 2;
     const DRY: u8 = 4;
 
-    fn new(terrain: Tile) -> Self {
-        let water = terrain.water != WaterKind::None;
-        let passable = terrain.passable && terrain.surface.walkable();
-        let dry = !water && terrain.passable;
+    fn new(height: i16, kind: WaterKind, passable: bool, walkable_surface: bool) -> Self {
+        let water = kind != WaterKind::None;
+        let dry = !water && passable;
         Self {
-            height: terrain.game_height_level.to_le_bytes(),
-            flags: (u8::from(passable) * Self::PASSABLE)
+            height: height.to_le_bytes(),
+            flags: (u8::from(passable && walkable_surface) * Self::PASSABLE)
                 | (u8::from(water) * Self::WATER)
                 | (u8::from(dry) * Self::DRY),
         }
@@ -97,27 +109,45 @@ pub struct TerrainObservation {
 }
 
 impl TerrainObservation {
+    /// The public fields of one prepared map chunk, before the catalog
+    /// applies the slot's own exploration and resource updates.
+    pub fn from_snapshot(snapshot: &NavigationSnapshot, key: (i32, i32)) -> Option<Self> {
+        let mut ground = [Ground::default(); 1024];
+        let mut nodes = Vec::new();
+        for (index, cell) in snapshot.terrain_chunk(key)?.enumerate() {
+            let Some((walk, water)) = cell else { continue };
+            ground[index] = Ground::new(
+                walk.game_height_level,
+                water,
+                walk.passable,
+                walk.walkable_surface,
+            );
+            if let Some(node) = walk.node {
+                nodes.push(Node::from_map(node));
+            }
+        }
+        Some(Self {
+            key,
+            ground: Arc::new(ground),
+            nodes: nodes.into_boxed_slice(),
+        })
+    }
+
     pub fn from_landscape(chunk: &LandscapeChunk) -> Self {
         let mut ground = [Ground::default(); 1024];
         for tile in &chunk.tiles {
-            ground[chunk_index(tile.tile)] = Ground::new(tile.terrain);
+            let terrain = tile.terrain;
+            ground[chunk_index(tile.tile)] = Ground::new(
+                terrain.game_height_level,
+                terrain.water,
+                terrain.passable,
+                terrain.surface.walkable(),
+            );
         }
         let nodes = chunk
             .resources
             .iter()
-            .map(|resource| {
-                let node = resource.node;
-                Node {
-                    id: node.id,
-                    tile: node.tile,
-                    kind: map_kind(node.kind),
-                    initial: node.initial_amount,
-                    blocks_walk: !matches!(
-                        node.object,
-                        ObjectKind::ShoreFish | ObjectKind::DeepFish
-                    ),
-                }
-            })
+            .map(|resource| Node::from_map(resource.node))
             .collect();
         Self {
             key: (chunk.x, chunk.y),

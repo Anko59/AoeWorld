@@ -155,15 +155,35 @@ impl ChunkSource {
 #[derive(Clone)]
 pub(crate) struct SeatTerrain {
     source: ChunkSource,
+    navigation: Option<([u8; 32], aoe_map::NavigationTarget)>,
     observed: Arc<Mutex<BTreeMap<terrain_cache::Key, Arc<TerrainObservation>>>>,
 }
 
 impl SeatTerrain {
-    pub(crate) fn new(state: &AppState) -> Self {
+    pub(crate) async fn new(state: &AppState, game: &GameplayService) -> Self {
+        // Take one weak handle at seating. Requests need no world lock and
+        // can pick up a bake that finishes after the first observation.
+        let navigation = match (game.map_hash(), game.world.read().await.terrain()) {
+            (Some(hash), aoe_simulation::Terrain::Map { generator, .. }) => {
+                Some((hash, generator.navigation_target()))
+            }
+            _ => None,
+        };
         Self {
             source: ChunkSource::new(state),
+            navigation,
             observed: Arc::default(),
         }
+    }
+
+    /// Only the immutable package data, never the match's resource overlay.
+    async fn snapshot(&self, key: &terrain_cache::Key) -> Option<Arc<aoe_map::NavigationSnapshot>> {
+        let (hash, navigation) = self.navigation.as_ref()?;
+        let packages = self.source.packages.read().await;
+        if packages.get(&key.content_hash)?.content_hash != *hash {
+            return None;
+        }
+        navigation.snapshot()
     }
 
     pub(crate) async fn queued(
@@ -174,12 +194,21 @@ impl SeatTerrain {
         if let Some(chunk) = self.observed.lock().await.get(&key).cloned() {
             return Ok(chunk);
         }
-        let chunk = self
-            .source
-            .prepare(game, &key, None, |scene| {
-                Ok(TerrainObservation::from_landscape(scene))
+        let chunk = if let Some(snapshot) = self.snapshot(&key).await {
+            let coordinates = (key.x, key.y);
+            game.prepare_terrain_queued(move || {
+                TerrainObservation::from_snapshot(&snapshot, coordinates)
             })
-            .await?;
+            .await
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+            .ok_or(StatusCode::NOT_FOUND)?
+        } else {
+            self.source
+                .prepare(game, &key, None, |scene| {
+                    Ok(TerrainObservation::from_landscape(scene))
+                })
+                .await?
+        };
         let mut observed = self.observed.lock().await;
         Ok(observed
             .entry(key)
