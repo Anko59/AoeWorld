@@ -24,6 +24,32 @@ fn queued(tc: &Building) -> Building {
 }
 
 #[test]
+fn saving_for_age_buildings_does_not_survey_the_map() {
+    let world = world_with(base(10), eco(0, 0, 0, 11, 25));
+    let (_, seat) = play_fresh(&world);
+    assert!(built_kinds(&seat).is_empty());
+    assert_eq!(world.resource_reads.get(), 0);
+}
+
+#[test]
+fn camp_hint_still_prefers_a_closer_tree_outside_the_local_square() {
+    use crate::tests::fake::node;
+    use aoe_sdk::ResourceKind::Wood;
+
+    let mut world = world_with(base(10), eco(0, 120, 0, 11, 25));
+    let (x, y) = world.buildings[0].center();
+    let closer = (x + 11, y);
+    world.nodes = vec![node(1, Wood, (x + 10, y + 10)), node(2, Wood, closer)];
+    play_fresh(&world);
+    assert!(
+        world
+            .sites
+            .borrow()
+            .contains(&(BuildingKind::LumberCamp, closer))
+    );
+}
+
+#[test]
 fn test_loom_then_feudal_age_with_the_queue_drained_first() {
     let world = world_with(base(12), eco(200, 200, 100, 13, 25));
     let (_, seat) = play_fresh(&world);

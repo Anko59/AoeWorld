@@ -205,6 +205,7 @@ impl<'a> Context<'a> {
             .seated
             .retain(|i, target| managers.contains(*i) && building_ids.contains(*target));
         managers.prune(&mut board.manager_settings);
+        managers.prune(&mut board.gather_retries);
         managers.prune(&mut board.general_training);
         // Until a Town Center is complete, Vassal workers are free to rebuild one.
         let recovering = centers.is_empty();

@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { isolatedTest as test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
 import { activatePackage } from "../../start/package.js";
+import { actors } from "../fixtures/actors.js";
 import { foodBeforeScoutUpkeep } from "../fixtures/food.js";
 import {
   centerVillage,
@@ -12,13 +13,6 @@ import {
 } from "../fixtures/resources.js";
 
 type Tile = { x: number; y: number };
-type Actor = { id: number; kind: string; x: number; y: number };
-
-async function actors(page: Page): Promise<Actor[]> {
-  return JSON.parse(
-    (await page.locator("#scene").getAttribute("data-actors")) ?? "[]",
-  ) as Actor[];
-}
 
 async function frame(page: Page, tile: Tile, zoom = 0.55) {
   await page.evaluate(
@@ -113,6 +107,7 @@ test("coastal village builds a Dock, trains a Fishing Ship, and deposits fish fo
   ) as {
     hash: string;
     dock: Tile;
+    fisher_wait: Tile;
     shore: Tile;
     deep: Tile;
     start: Tile;
@@ -151,6 +146,17 @@ test("coastal village builds a Dock, trains a Fishing Ship, and deposits fish fo
   await page.mouse.click(woodcutter.x, woodcutter.y);
   const wood = await frameResource(page, 1);
   await page.mouse.click(wood.x, wood.y, { button: "right" });
+  await centerVillage(page);
+  // Walk the shore fisher to the validated staging tile during scouting.
+  const worker = (await actors(page)).find((a) => a.id === fisher.id);
+  if (!worker) throw new Error("Fisher missing");
+  await page.mouse.click(worker.x, worker.y);
+  await expect(page.locator("#selection-name")).toHaveText("Villager");
+  await page.keyboard.press("Control+1");
+  await frame(page, scene.fisher_wait);
+  const wait = await point(page, scene.fisher_wait);
+  await page.mouse.click(wait.x, wait.y, { button: "right" });
+  await expect(page.locator("#unit-state")).not.toHaveText("unit idle");
   await centerVillage(page);
   const scout = (await actors(page)).find((a) => a.kind === "Scout");
   if (!scout) throw new Error("Scout missing");
@@ -223,6 +229,19 @@ test("coastal village builds a Dock, trains a Fishing Ship, and deposits fish fo
     .toBe(true);
   const dock = (await actors(page)).find((a) => a.kind === "Dock");
   if (!dock) throw new Error("Dock missing");
+  const recallFisher = async () => {
+    await page.keyboard.press("1");
+    await expect
+      .poll(async () =>
+        (await actors(page)).filter((a) => a.selected).map((a) => a.id),
+      )
+      .toEqual([fisher.id]);
+  };
+  await recallFisher();
+  await page.mouse.click(dock.x, dock.y, { button: "right" });
+  await expect(page.locator("#selection-task")).toHaveText("Building", {
+    timeout: 60_000,
+  });
   await page.mouse.click(dock.x, dock.y);
   await expect(page.locator("#selection-name")).toHaveText("Dock");
   await shot("dock-building");
@@ -333,10 +352,8 @@ test("coastal village builds a Dock, trains a Fishing Ship, and deposits fish fo
     .toBeGreaterThanOrEqual(initial + 15);
   await frame(page, scene.dock);
   await shot("ship-return");
-  await centerVillage(page);
-  const shoreFisher = (await actors(page)).find((a) => a.id === fisher.id);
-  if (!shoreFisher) throw new Error("Fisher missing");
-  await page.mouse.click(shoreFisher.x, shoreFisher.y);
+  // Keep the ship as the only food source until its deposit is proven.
+  await recallFisher();
   await frame(page, scene.shore);
   const shore = await point(page, scene.shore);
   // Fish show the fishing cursor, never the builder's hammer-like default.

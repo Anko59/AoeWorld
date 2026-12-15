@@ -159,7 +159,7 @@ fn a_clean_low_tier_review_passes_and_garbage_makes_it_incomplete() {
     )
     .unwrap();
     assert!(report.passes(), "{}", report.markdown());
-    assert_eq!(report.model, "gpt-6.1-terra");
+    assert_eq!(report.model, "gpt-6.3-astra");
     assert_eq!(*clean.sessions.lock().unwrap(), 2);
     let garbage = Script {
         first: |_| "not json".into(),
