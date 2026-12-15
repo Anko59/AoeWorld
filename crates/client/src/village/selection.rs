@@ -298,6 +298,56 @@ pub(crate) fn narrow_by_portrait<K: Copy + Eq>(
     }
 }
 
+/// Job codes for the villager job tiles (#2000), shared with
+/// `web/interface/selection/jobs.js`: 0 food, 1 wood, 2 gold, 3 stone,
+/// 4 building, 5 idle. The resource is the carried load or the assigned
+/// gathering job, whichever the HUD reports; a food job (farming, hunting,
+/// shepherding, fishing) needs no load to count as food.
+pub(crate) fn job_of(unit: &GameplayUnitState) -> u32 {
+    use aoe_protocol::{ResourceKind, UnitTask};
+    match unit.task {
+        UnitTask::Building | UnitTask::Seeding => 4,
+        UnitTask::Idle => 5,
+        _ => {
+            let food_job = matches!(
+                unit.task,
+                UnitTask::Farming | UnitTask::Hunting | UnitTask::Shepherding | UnitTask::Fishing
+            );
+            let resource = unit
+                .carried
+                .map(|load| load.kind)
+                .or(unit.gathering)
+                .or(unit.hunt_target.map(|_| ResourceKind::Food))
+                .or(food_job.then_some(ResourceKind::Food));
+            match resource {
+                Some(ResourceKind::Food) => 0,
+                Some(ResourceKind::Wood) => 1,
+                Some(ResourceKind::Gold) => 2,
+                Some(ResourceKind::Stone) => 3,
+                None => 5,
+            }
+        }
+    }
+}
+
+/// Keep only the selected villagers doing one job, for a click on a job tile.
+pub(in super::super) fn by_job(client: &mut super::Client, job: u32) {
+    let next: Vec<EntityId> = client
+        .selected
+        .units
+        .iter()
+        .copied()
+        .filter(|id| {
+            client.units.get(id).is_some_and(|unit| {
+                unit.kind == UnitKind::Villager && unit.hp > 0 && job_of(unit) == job
+            })
+        })
+        .collect();
+    if !next.is_empty() {
+        client.selected.units(next);
+    }
+}
+
 pub(in super::super) fn portrait(
     client: &mut super::Client,
     clicked: EntityId,

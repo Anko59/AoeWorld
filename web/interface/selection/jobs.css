@@ -1,0 +1,15 @@
+/* Villager job tiles (Overview, #2000): one tile per job, coloured top
+   border per resource; the idle tile is the only warning. In Details the
+   token grid below them stays the view, so the tiles hide there. */
+#selection-content>#villager-jobs { display:flex; gap:10px; align-items:stretch; height:100%; }
+#selection[data-view=details] #villager-jobs { display:none; }
+#selection[data-view=overview]:has(#villager-jobs:not([hidden])) #selected-icons { display:none; }
+#selection[data-count]:not([data-count="1"]) #selection-content>#villager-jobs { max-width:none; }
+.job-tile { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; width:118px; padding:8px 4px 6px; background:#fbf0d677; border:1px solid #8c735055; border-top:4px solid var(--c); color:#2a1c0e; cursor:pointer; font:inherit; }
+.job-tile:hover { background:#fbf0d6cc; }
+.job-tile:focus-visible { outline:2px solid var(--player-colour,#2f62d8); outline-offset:1px; }
+.job-tile.warn { background:#e6d2a4aa; border-color:#2a1c0e; }
+.job-tile .art-icon { width:30px; height:30px; flex:none; }
+.job-tile b { font:700 30px/1 var(--font-body); }
+.job-tile span { font:600 11px/1.2 var(--font-heading); letter-spacing:.06em; text-transform:uppercase; color:#5b4429; }
+.job-tile small { font-size:13px; font-weight:700; }

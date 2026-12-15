@@ -9,6 +9,7 @@ import { describeBuilding, describeSelection } from './menu/selection.js';
 import { describeCommands } from './menu/commands.js';
 import { byId, commandGrid, renderFields, selectionCard, show, text } from './menu/render.js';
 import { productionRows, shelterRows } from './menu/production.js';
+import { renderVillagerJobs } from './selection/jobs.js';
 
 const techCount = techKinds.length, buildCount = buildableKinds.length;
 const buildStart = 6 + techCount, foundationCount = buildStart + buildCount;
@@ -146,6 +147,9 @@ export function initBuildings() {
     if (card.building && card.count === 1) card.load = describeBuilding(card, rules.buildings[state.kind], state.tower);
     if (state.cargo !== null) card.load = state.cargo + '/5 passengers';
     drawCard(card, selected);
+    // Villager-only selections show job tiles in the Overview (#2000); the
+    // token grid underneath stays for Details and for every other selection.
+    renderVillagerJobs(selected, selection, job => send(29, job));
     if (selected.length) {
       paintSelectionShell(card, scene, selectionValue(selected, rules));
       paintStatSeal(card);
