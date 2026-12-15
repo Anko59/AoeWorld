@@ -12,8 +12,19 @@ const messages = {
 };
 
 function errorText(error) {
-  try { return error == null ? '' : String(error); }
-  catch { return ''; }
+  try {
+    if (error == null) return '';
+    const text = String(error);
+    let stack;
+    try { stack = error.stack; } catch { /* Keep the message alone. */ }
+    if (typeof stack === 'string' && stack) {
+      const stackText = stack.split('\n').slice(0, 5).join('\n').trim();
+      if (stackText && stackText !== text && !stackText.startsWith(text))
+        return text ? `${text}\n${stackText}` : stackText;
+      if (stackText) return stackText;
+    }
+    return text;
+  } catch { return ''; }
 }
 
 function classify(error, fallback) {
@@ -108,7 +119,7 @@ function installClientHealth() {
     connection.textContent = firstFrame ? 'Client crashed. Reload.' : 'Unavailable';
     connection.parentElement.classList.remove('connected');
     if (error !== undefined) console.error('AoeWorld client stopped', reason, error);
-    if (!reported) void reportStop({ reason, ...identity() });
+    if (!reported) void reportStop({ reason, detail, ...identity() });
   }
 
   window.addEventListener('error', event => {
@@ -174,7 +185,7 @@ function installClientHealth() {
       if (recovering) {
         if (away || fatal) return;
         show(reason);
-        return reportStop({ reason, ...identity() });
+        return reportStop({ reason, detail: errorText(error), ...identity() });
       } else if (lostCanvas) {
         fail(reason, error, true);
       } else fail(reason, error);
