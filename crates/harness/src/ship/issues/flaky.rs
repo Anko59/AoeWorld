@@ -248,8 +248,7 @@ fn list(root: &Path, target: &Target, path: &str, today: i64) -> Result<Vec<Arti
 }
 
 /// Opens or comments on one issue per test flagged in three runs within seven days.
-pub(super) fn report(root: &Path) -> Result<()> {
-    let target = Target::load(root)?;
+pub(super) fn report(root: &Path, target: &Target) -> Result<()> {
     let goal = Config::load(root)?.goal("ci")?;
     let path = target
         .repo
@@ -257,7 +256,7 @@ pub(super) fn report(root: &Path) -> Result<()> {
         .map_or(target.repo.as_str(), |(_, path)| path)
         .to_owned();
     let mut found = Vec::new();
-    for artifact in list(root, &target, &path, today()?)? {
+    for artifact in list(root, target, &path, today()?)? {
         let zip = gh_bytes(
             root,
             &target.host,

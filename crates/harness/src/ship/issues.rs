@@ -22,6 +22,7 @@ pub(super) mod dev_ci;
 mod flaky;
 pub(super) mod followups;
 mod routing;
+mod workflows;
 use crate::planning::link::Placement;
 use routing::{Config, existing, in_tree};
 pub(super) mod triage;

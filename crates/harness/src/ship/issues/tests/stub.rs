@@ -20,7 +20,9 @@ done
 case "$1" in
   --version) printf 'gh version 2.100.0\n' ;;
   api) case "$*" in
-    *'/actions/workflows/ci.yml/runs?'*)
+    *'/actions/workflows?per_page=100&page=1')
+      if [ -n "${GH_WORKFLOWS-}" ]; then printf '%s' "$GH_WORKFLOWS"; else printf '{"total_count":0,"workflows":[]}'; fi ;;
+    *'/actions/workflows/ci.yml/runs?'*|*'/actions/workflows/'*'/runs?status=completed&per_page=5')
       if [ -n "${GH_RUNS_JSON-}" ]; then printf '%s' "$GH_RUNS_JSON"; else printf '{"workflow_runs":[]}'; fi ;;
     */compare/*)
       case "$*" in
@@ -143,6 +145,7 @@ impl Stub {
         stub.unset("GH_JOBS_JSON");
         stub.unset("GH_JOB_LOG");
         stub.unset("GH_RUNS_JSON");
+        stub.unset("GH_WORKFLOWS");
         stub.unset("GH_COMPARE_JSON");
         for name in [
             "GH_COMPARE_FIRST",
