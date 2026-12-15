@@ -101,7 +101,7 @@ async fn decoration_under_a_building_footprint_is_excluded_from_for_scene() {
         assert!(false, "fixture chunk");
         return;
     };
-    chunk.decorations = [(10, 10), (20, 20)]
+    chunk.decorations = [(10, 10), (12, 9), (7, 11), (20, 20), (13, 13)]
         .into_iter()
         .map(|(x, y)| LandscapeDecoration {
             tile: TileCoord::new(x, y),
@@ -140,7 +140,15 @@ async fn decoration_under_a_building_footprint_is_excluded_from_for_scene() {
         "decoration under the foundation footprint is excluded"
     );
     assert!(
-        shown.iter().any(|d| d.position == [20.5, 20.5]),
+        [[12.5, 9.5], [7.5, 11.5]]
+            .iter()
+            .all(|tile| shown.iter().all(|d| d.position != *tile)),
+        "plants overhang their tile: the ring around the footprint stays clear"
+    );
+    assert!(
+        [[20.5, 20.5], [13.5, 13.5]]
+            .iter()
+            .all(|tile| shown.iter().any(|d| d.position == *tile)),
         "decoration outside every footprint remains"
     );
     client.canvas.remove();
