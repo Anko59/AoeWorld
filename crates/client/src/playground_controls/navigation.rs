@@ -51,6 +51,10 @@ export function gameplay_key(event) {
     event.preventDefault();
     return Number(event.code.slice(5)) + (event.ctrlKey ? 20 : event.shiftKey ? 30 : 10);
   }
+  if (event.ctrlKey && (event.key === '.' || event.key === ',')) {
+    event.preventDefault();
+    return event.key === '.' ? 42 : 43;
+  }
   if (event.ctrlKey && event.key !== 'Escape') return 0;
   if (window.aoeBuildings?.key(event)) return 0;
   const action = event.key === 'Escape' ? 1 : event.key.toLowerCase() === 'g' ? 2 : event.key === 'Home' ? 3 : event.key.toLowerCase() === 'h' ? 5 : event.key === '.' ? 7 : event.key === ',' ? 8 : 0;

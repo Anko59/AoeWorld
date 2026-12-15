@@ -94,7 +94,8 @@ export function initBuildings() {
     send(16, Number(event.shiftKey) + 2 * Number(grouped), Number(unit.dataset.unitId));
   });
   for (const [code, kind] of ['villagers', 'military'].entries()) {
-    byId('idle-' + kind).addEventListener('click', () => send(17, code));
+    byId('idle-' + kind).addEventListener('click', event =>
+      send(17, code, event.ctrlKey || event.detail >= 2 ? 1 : 0));
   }
   let page = 'closed', commandPage = 0, formation = 0, selectionKey = '';
   let selection = { selected: [], queue: null, trainingRows: [] }, resource = null;
