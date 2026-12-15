@@ -123,6 +123,11 @@ impl GameWorld {
         sink: &mut impl FnMut(&PreparedResourceDepletion<'_>) -> bool,
     ) -> Option<(u16, u16)> {
         let (removed, left) = match target {
+            // Gold never runs out: holding a gold mine is a permanent income
+            // worth fighting for (owner, 2026-12-15). Its stock stays as it is.
+            WorkTarget::Node(node) if self.resource_kind_of(node) == Some(ResourceKind::Gold) => {
+                (load.min(remaining), remaining)
+            }
             WorkTarget::Node(node) => {
                 let mutation = self.prepare_resource_depletion(node, load).ok()?;
                 if !sink(&mutation) {

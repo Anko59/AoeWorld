@@ -6,6 +6,7 @@ use crate::game_world::tests::economy::fixture;
 
 mod conservation;
 mod facing;
+mod gold;
 mod occupancy;
 mod repeated_orders;
 mod replacement;

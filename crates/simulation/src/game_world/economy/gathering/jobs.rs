@@ -263,9 +263,13 @@ impl GameWorld {
         let Some(unit) = self.unit(id) else {
             return false;
         };
-        // Broad admission uses the number of radius-spaced perimeter samples.
-        // Exact terrain, occupancy and reservation checks belong to approach.
-        let slots = slot_capacity(unit.kind);
+        // Broad admission uses the number of radius-spaced perimeter samples,
+        // or the miner cap on gold. Exact terrain, occupancy and reservation
+        // checks belong to approach.
+        let slots = self.resource_kind_of(node).map_or_else(
+            || slot_capacity(unit.kind),
+            |kind| slot_limit(kind, unit.kind),
+        );
         self.economy.gatherers.occupied(WorkTarget::Node(node), id) < slots
     }
 
@@ -299,6 +303,20 @@ impl<'a> IntoIterator for &'a Gatherers {
     type IntoIter = std::collections::btree_map::Iter<'a, EntityId, GatherTask>;
     fn into_iter(self) -> Self::IntoIter {
         self.tasks.iter()
+    }
+}
+
+/// Villagers who may gather one gold tile at once. A third is sent to a free
+/// gold tile nearby, or is refused the order rather than stacking on the mine.
+pub(crate) const GOLD_MINERS_PER_TILE: usize = 2;
+
+/// Gatherers one resource tile of `kind` takes at once, for a unit of `unit`.
+pub(super) fn slot_limit(kind: ResourceKind, unit: UnitKind) -> usize {
+    let slots = slot_capacity(unit);
+    if kind == ResourceKind::Gold {
+        slots.min(GOLD_MINERS_PER_TILE)
+    } else {
+        slots
     }
 }
 
