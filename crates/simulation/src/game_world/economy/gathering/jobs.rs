@@ -237,6 +237,7 @@ impl GameWorld {
             load.amount < self.gather_task_capacity(&self.units[index].state, &task)
         }) || self.begin_return(id, &mut task);
         if keep {
+            self.stop_stray_clock(id);
             self.economy.gatherers.insert(id, task);
             if parked && self.order_diagnostics.restoring_jobs && self.start_trips(id, index, 0, 0)
             {
@@ -306,9 +307,9 @@ impl<'a> IntoIterator for &'a Gatherers {
     }
 }
 
-/// Villagers who may gather one gold tile at once. A third is sent to a free
+/// Villagers who may gather one gold tile at once. A sixth is sent to a free
 /// gold tile nearby, or is refused the order rather than stacking on the mine.
-pub(crate) const GOLD_MINERS_PER_TILE: usize = 2;
+pub(crate) const GOLD_MINERS_PER_TILE: usize = 5;
 
 /// Gatherers one resource tile of `kind` takes at once, for a unit of `unit`.
 pub(super) fn slot_limit(kind: ResourceKind, unit: UnitKind) -> usize {

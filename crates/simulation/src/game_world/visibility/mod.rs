@@ -48,8 +48,6 @@ struct Observer {
 pub(crate) struct Vision {
     /// Diagnostic only; batch invocation counts do not enter replay state.
     applications: u64,
-    /// Observer changes applied to allied viewers, for benchmark windows.
-    shared_updates: u64,
     /// Diagnostic only, never hashed: times one player was asked whether it
     /// sees one building being indexed (`watchers.rs`).
     asked: u64,
@@ -208,7 +206,7 @@ impl GameWorld {
     pub fn vision_revision(&self) -> u64 {
         self.vision.revision
     }
-    /// Changes with the player's own or shared sight. Unrelated players can
+    /// Changes with the player's own sight. Unrelated players can
     /// move without a rebuild. With fog disabled it follows the global revision.
     pub fn player_vision_revision(&self, player: PlayerId) -> u64 {
         if self.vision.disabled {
@@ -361,24 +359,30 @@ impl GameWorld {
         ))
     }
 
-    /// True when `update_unit_vision` would change the shared vision state for
+    /// True when `update_unit_vision` would change the vision state for
     /// a unit in this state; false means it is a no-op and may be skipped.
     pub(crate) fn unit_vision_stale(
         &self,
         u: &GameUnit,
         economy: Option<super::PlayerEconomy>,
     ) -> bool {
+        self.observer_stale(u.id, || self.unit_observer_with(u, economy))
+    }
+
+    pub(super) fn observer_stale(
+        &self,
+        id: EntityId,
+        expected: impl FnOnce() -> Option<(PlayerId, TileCoord, u8)>,
+    ) -> bool {
         if self.vision.disabled {
             return false;
         }
-        let observer = self
-            .unit_observer_with(u, economy)
-            .map(|(player, center, los)| Observer {
-                player,
-                center,
-                los,
-            });
-        self.vision.observers.get(&u.id) != observer
+        let observer = expected().map(|(player, center, los)| Observer {
+            player,
+            center,
+            los,
+        });
+        self.vision.observers.get(&id) != observer
     }
 
     #[inline(never)] // a symbol of its own for the Callgrind stage counters

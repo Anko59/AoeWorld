@@ -200,4 +200,16 @@ impl GameWorld {
         }
         Ok(())
     }
+
+    /// Rings again the saved bells whose Town Center is still complete.
+    pub(crate) fn restore_town_bells(&mut self, saved: &[EntityId]) {
+        let complete = |id: &EntityId| {
+            self.economy
+                .buildings
+                .get(id)
+                .is_some_and(|b| b.kind == BuildingKind::TownCenter && b.is_complete())
+        };
+        let rung: Vec<EntityId> = saved.iter().copied().filter(complete).collect();
+        self.economy.town_bells.extend(rung);
+    }
 }

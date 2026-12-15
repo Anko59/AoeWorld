@@ -68,7 +68,8 @@ impl GameWorld {
         let wood = 12 + (self.start_roll(center, 1) % 2) as usize;
         for (slot, (kind, target, minimum, maximum)) in [
             (ResourceKind::Food, food, 5_u64, 10_u64),
-            (ResourceKind::Gold, 7, 7, 14),
+            // Gold never runs out (#2112): four sites, still in the 7–14 band.
+            (ResourceKind::Gold, 4, 7, 14),
             (ResourceKind::Stone, 5, 7, 14),
             (ResourceKind::Wood, wood - 3, 7, 15),
             (ResourceKind::Wood, wood - 2, 3, 6),

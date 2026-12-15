@@ -1,5 +1,5 @@
 use super::*;
-use crate::gameplay_match::{MAX_OPPONENTS, mean_nearest_ideal_distance};
+use crate::gameplay_match::{max_opponents, mean_nearest_ideal_distance};
 use aoe_simulation::VILLAGE_RULES;
 use serde::Deserialize;
 
@@ -23,10 +23,11 @@ pub(crate) async fn estimate(
     Query(options): Query<EstimateOptions>,
     Json(input): Json<map_jobs::CreationRequest>,
 ) -> Result<Json<CreationEstimate>, (StatusCode, String)> {
-    if options.opponents > MAX_OPPONENTS {
+    let limit = max_opponents(state.ai_runtime);
+    if options.opponents > limit {
         return Err((
             StatusCode::BAD_REQUEST,
-            format!("choose 0 to {MAX_OPPONENTS} opponents"),
+            format!("choose 0 to {limit} opponents"),
         ));
     }
     let physical = input

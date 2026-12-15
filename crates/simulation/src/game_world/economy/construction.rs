@@ -298,6 +298,7 @@ impl GameWorld {
                 any = true;
                 self.steward_hold_job(builder);
                 self.stop_gathering(builder);
+                self.stop_stray_clock(builder);
                 self.economy.builders.insert(
                     builder,
                     BuildTask {

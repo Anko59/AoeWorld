@@ -1,9 +1,11 @@
 //! A crowded mine with passing traffic: villagers keep their jobs, stay busy
 //! and deliver. Measures dropped jobs, idle villager-ticks and deliveries.
 use super::*;
+use crate::game_world::economy::GOLD_MINERS_PER_TILE;
 
 #[derive(Debug)]
 struct Outcome {
+    admitted: usize,
     dropped: usize,
     idle_ticks: u64,
     delivered: u32,
@@ -56,14 +58,17 @@ fn worksite(
             .is_some_and(|near| world.issue_gather(PlayerId(0), id, near.id).is_ok())
     });
     if kind == ResourceKind::Gold {
-        // Two miners per gold tile at most; the rest were refused and dropped above.
+        // GOLD_MINERS_PER_TILE miners per gold tile at most; the rest were refused and dropped above.
         let mut per_tile = std::collections::BTreeMap::new();
         for &id in &ids {
             if let Some(tile) = world.gather_target(id) {
                 *per_tile.entry(tile).or_insert(0_usize) += 1;
             }
         }
-        assert!(per_tile.values().all(|&n| n <= 2), "{per_tile:?}");
+        assert!(
+            per_tile.values().all(|&n| n <= GOLD_MINERS_PER_TILE),
+            "{per_tile:?}"
+        );
         assert!(ids.len() > 2, "only {} admitted", ids.len());
     } else {
         assert!(ids.len() >= villagers / 2, "only {} took a job", ids.len());
@@ -96,6 +101,7 @@ fn worksite(
             .count() as u64;
     }
     Outcome {
+        admitted: ids.len(),
         dropped,
         idle_ticks,
         delivered: stock(&world, kind) - before,
@@ -125,15 +131,17 @@ fn spawn(world: &mut GameWorld, tile: TileCoord, villager: bool) -> EntityId {
 
 #[test]
 fn a_crowded_gold_mine_with_traffic_keeps_every_admitted_villager_working() {
-    // Refused miners (two per gold tile) are not in the count: only villagers
-    // the mine admitted are measured.
+    // Refused miners (GOLD_MINERS_PER_TILE per gold tile) are not in the count:
+    // only villagers the mine admitted are measured. The patch is now 2–4 tiles
+    // (#2131), so fewer miners are admitted than before.
     let got = crowded_mine(ResourceKind::Gold, 60, 100, 3000);
     eprintln!("villager-jobs gold: {got:?}");
-    // Admitted miners keep their jobs: none dropped, none idle. Delivery is
-    // from the 24 admitted miners (two per tile), not the old 60 (1280 then).
+    // Admitted miners keep their jobs: none dropped, none idle, and each delivers
+    // at a steady rate (25 gold per admitted miner over the run).
+    assert!(got.admitted >= 2 * GOLD_MINERS_PER_TILE, "{got:?}");
     assert!(got.dropped <= 8, "{got:?}");
     assert!(got.idle_ticks <= 25_000, "{got:?}");
-    assert!(got.delivered >= 700, "{got:?}");
+    assert!(got.delivered >= 25 * got.admitted as u32, "{got:?}");
 }
 
 #[test]

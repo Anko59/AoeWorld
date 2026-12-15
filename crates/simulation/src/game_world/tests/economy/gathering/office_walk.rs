@@ -4,6 +4,7 @@
 //! they stand: nothing jumps.
 use super::office_mode::{FAR, TOWN, VILLAGERS, camp_world, look};
 use super::*;
+use crate::game_world::economy::GOLD_MINERS_PER_TILE;
 
 fn positions(w: &GameWorld, ids: &[EntityId]) -> Vec<WorldPosition> {
     ids.iter().map(|&id| w.unit(id).unwrap().position).collect()
@@ -135,8 +136,10 @@ fn crowded_mine(watched: bool) -> (u32, usize) {
     w.set_human_seats(&[PlayerId(1)]);
     look(&mut w, if watched { TOWN } else { FAR });
     let mut ids = Vec::new();
-    for n in 0..30 {
-        let at = TileCoord::new(TOWN.x + 4 + n % 5, TOWN.y - 6 + n / 5 * 2);
+    // More villagers than the six tiles have spots, so the cap is what limits parking.
+    let villagers = GOLD_MINERS_PER_TILE as u32 * 6 + 10;
+    for n in 0..villagers {
+        let at = TileCoord::new(TOWN.x + 4 + n as i32 % 5, TOWN.y - 6 + n as i32 / 5 * 2);
         let id = w
             .spawn_villager(player, WorldPosition::from_tile_center(at).unwrap())
             .unwrap();
@@ -169,11 +172,14 @@ fn a_crowded_site_parks_no_more_workers_than_it_has_spots() {
     let (watched, _) = crowded_mine(true);
     let (unwatched, parked) = crowded_mine(false);
     assert!(watched > 0);
-    // Six gold tiles admit two miners each; the rest are refused and idle.
-    assert!(parked <= 2 * 6, "{parked} miners parked on six gold tiles");
+    // Six gold tiles admit GOLD_MINERS_PER_TILE miners each; the rest are refused and idle.
+    assert!(
+        parked <= GOLD_MINERS_PER_TILE * 6,
+        "{parked} miners parked on six gold tiles"
+    );
     let gap = (f64::from(unwatched) - f64::from(watched)) / f64::from(watched);
-    // Two miners per tile: the watched and unwatched camps bank 17% apart
-    // (240 against 290) with the cap, so the parity band is 20%.
+    // Five miners per tile (measured 2026-12-15): the watched and unwatched camps
+    // bank 5.2% apart (580 against 610), inside the 20% parity band.
     assert!(
         gap.abs() <= 0.20,
         "gold: unwatched {unwatched} against watched {watched} ({:+.1}%)",
@@ -331,14 +337,14 @@ fn far_mine(watched: bool) -> (u32, usize) {
 }
 
 /// A walking miner holds its spot at the tile's edge only while it mines;
-/// the gold tile admits two miners (GOLD_MINERS_PER_TILE), so only two park
+/// the gold tile admits five miners (GOLD_MINERS_PER_TILE), so only five park
 /// at once, and the gold matches the walking camp.
 #[test]
-fn parked_miners_are_capped_at_two_per_gold_tile() {
+fn parked_miners_are_capped_per_gold_tile() {
     let (watched, _) = far_mine(true);
     let (unwatched, parked) = far_mine(false);
-    // One gold tile in this fixture: two miners.
-    assert_eq!(parked, 2, "parked miners");
+    // One gold tile in this fixture: GOLD_MINERS_PER_TILE miners.
+    assert_eq!(parked, GOLD_MINERS_PER_TILE, "parked miners");
     let gap = (f64::from(unwatched) - f64::from(watched)) / f64::from(watched);
     assert!(
         gap.abs() <= 0.15,

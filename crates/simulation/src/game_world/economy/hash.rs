@@ -69,6 +69,17 @@ impl Economy {
             hash.update(&home.center.x.to_le_bytes());
             hash.update(&home.center.y.to_le_bytes());
         }
+        if !self.steward_idle_since.is_empty() {
+            hash.update(b"steward idle since");
+            hash.update(&(self.steward_idle_since.len() as u64).to_le_bytes());
+            for ((player, id), (since, at)) in &self.steward_idle_since {
+                hash.update(&player.0.to_le_bytes());
+                hash.update(&id.0.to_le_bytes());
+                hash.update(&since.to_le_bytes());
+                hash.update(&at.x.to_le_bytes());
+                hash.update(&at.y.to_le_bytes());
+            }
+        }
         hash.update(&(self.cargo.len() as u64).to_le_bytes());
         for (ship, ids) in &self.cargo {
             hash.update(&ship.0.to_le_bytes());

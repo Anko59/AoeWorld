@@ -91,7 +91,11 @@ async fn owned_buildings_stream_past_one_message_and_reconnect_without_oversized
     use aoe_protocol::{GameplayServerMessage as M, MAX_ECONOMY_BUILDINGS, encode_gameplay_server};
     use aoe_simulation::{BuildingKind, LateGameSeat, WorldLimits};
     let mut world = GameWorld::new(WorldConfig::new(1024, 1024, Seed(0)).unwrap()).unwrap();
-    assert!(WorldLimits::for_match(128).buildings <= aoe_protocol::MAX_RETAINED_BUILDINGS);
+    let largest = WorldLimits::for_match(crate::MAX_MATCH_SLOTS);
+    assert!(largest.buildings <= aoe_protocol::MAX_RETAINED_BUILDINGS);
+    assert!(largest.animals <= aoe_protocol::MAX_ANIMALS);
+    assert!(largest.buildings as u64 * 16 <= aoe_map::MAX_OBSTACLE_TILES);
+    assert!(largest.players * 33 <= aoe_map::MAX_STARTING_NODES);
     world.set_limits(WorldLimits::for_match(100));
     world.set_fog_disabled(true);
     // One seat must own more buildings than fit in a single frame. The bulk

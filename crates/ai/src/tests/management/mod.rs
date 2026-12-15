@@ -16,6 +16,7 @@ mod expansion;
 mod fortifications;
 mod kingdom;
 mod lanes;
+mod muster;
 mod naval;
 mod offices;
 mod threat_budget;

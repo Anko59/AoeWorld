@@ -104,7 +104,7 @@ fn public_vector_builders_reject_typed_evidence_without_its_pages() {
     ));
 }
 
-fn flat_generator(geography_key: [u8; 32], procedural_seed: u64) -> MapChunkGenerator {
+pub(super) fn flat_generator(geography_key: [u8; 32], procedural_seed: u64) -> MapChunkGenerator {
     let elevation = ElevationPage {
         level: 0,
         x: 0,
@@ -173,42 +173,6 @@ fn flat_generator(geography_key: [u8; 32], procedural_seed: u64) -> MapChunkGene
         .expect("flat water")
         .with_prepared_biomes(&environment, vec![biome])
         .expect("flat biome")
-}
-
-#[test]
-fn fixed_flat_patch_rejects_raw_resource_blockers_and_accepts_open_neighbor() {
-    let terrain = flat_generator([11; 32], 0);
-    let detail_key = super::resources::detail_key(&terrain);
-    let (root, value, count) =
-        super::resources::patch_origin(detail_key, b"gold-patch-v2", 0, 0, 384, 192);
-    assert_eq!(count, 6);
-    let center = terrain.tile_at(root).expect("flat patch center");
-    assert!(super::resources::candidate_unreserved(&terrain, root, center).is_some());
-    let neighbors = [
-        TileCoord::new(root.x - 1, root.y),
-        TileCoord::new(root.x + 1, root.y),
-        TileCoord::new(root.x, root.y - 1),
-        TileCoord::new(root.x, root.y + 1),
-    ];
-    assert!(neighbors.iter().all(|neighbor| {
-        terrain
-            .tile_at(*neighbor)
-            .and_then(|sample| super::resources::candidate_unreserved(&terrain, *neighbor, sample))
-            .is_some()
-    }));
-    assert!(
-        neighbors
-            .iter()
-            .any(|neighbor| terrain.object_at(*neighbor).is_some())
-    );
-    assert!(terrain.object_at(root).is_none());
-    let open = TileCoord::new(root.x + 1, root.y + 1);
-    let open_sample = terrain.tile_at(open).expect("open patch tile");
-    assert!(super::resources::candidate_unreserved(&terrain, open, open_sample).is_some());
-    let gold = terrain.object_at(open).expect("open gold pile");
-    assert_eq!(gold.kind, ResourceKind::Gold);
-    assert_eq!(gold.initial_amount, 3_200);
-    assert_ne!(value, 0);
 }
 
 #[test]

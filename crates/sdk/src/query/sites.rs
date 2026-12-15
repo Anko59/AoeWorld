@@ -18,7 +18,7 @@ impl World {
         gap: i32,
         avoid: &[TileCoord],
     ) -> Option<TileCoord> {
-        if kind == BuildingKind::Bridge {
+        if kind == BuildingKind::Bridge || max_radius < 0 {
             return None;
         }
         let side = kind.side();
@@ -29,14 +29,24 @@ impl World {
             TileCoord::new(near.x - reach, near.y - reach),
             TileCoord::new(near.x + reach + 1, near.y + reach + 1),
         );
-        let occupied = self.occupied(area);
-        // Refused sites outside the searched square cannot match; the rest go
-        // in a set, so each candidate is one lookup, not a scan of the list.
-        let avoid: std::collections::HashSet<TileCoord> = avoid
-            .iter()
-            .copied()
-            .filter(|tile| (tile.x - near.x).abs().max((tile.y - near.y).abs()) <= max_radius)
-            .collect();
+        // A legal top-left tile leaves the whole footprint two tiles
+        // inside the map. A refused site rules out only that exact origin.
+        let origins = TileRect::new(
+            TileCoord::new((near.x - max_radius).max(2), (near.y - max_radius).max(2)),
+            TileCoord::new(
+                (near.x + max_radius + 1).min(self.width - side - 1),
+                (near.y + max_radius + 1).min(self.height - depth - 1),
+            ),
+        );
+        if origins.width() <= 0 || origins.height() <= 0 {
+            return None;
+        }
+        let mut blocked = self.blocked_origins(origins, area, side, depth, gap);
+        for &tile in avoid {
+            if origins.contains(tile) {
+                blocked.mark(TileRect::from_xywh(tile.x, tile.y, 1, 1));
+            }
+        }
         // Candidates and their footprints stay within `reach` of `near`; the
         // chunks under them are looked up once each, as the search needs them.
         let mut chunks = SiteChunks::new(self, area);
@@ -47,9 +57,13 @@ impl World {
                 let mut dx = -radius;
                 while dx <= radius {
                     let origin = TileCoord::new(near.x + dx, near.y + dy);
-                    let rect = TileRect::from_xywh(origin.x, origin.y, side, depth);
-                    if !avoid.contains(&origin)
-                        && self.site_is_free(kind, rect, gap, &occupied, &mut chunks)
+                    if origins.contains(origin)
+                        && !blocked.contains(origin)
+                        && Self::suitable_ground(
+                            kind,
+                            TileRect::from_xywh(origin.x, origin.y, side, depth),
+                            &mut chunks,
+                        )
                     {
                         return Some(origin);
                     }
@@ -60,57 +74,34 @@ impl World {
         None
     }
 
-    /// The tiles of `area` under a known building, a resource that still holds
-    /// something or a relic on the ground: what a new footprint, grown by its
-    /// gap, may not touch.
-    fn occupied(&self, area: TileRect) -> Occupied {
-        let mut occupied = Occupied::new(area, self.width, self.height);
+    /// Mark every origin whose footprint and gap would touch an obstacle.
+    /// This leaves just one bit to read for each candidate in the ring walk.
+    fn blocked_origins(
+        &self,
+        origins: TileRect,
+        area: TileRect,
+        side: i32,
+        depth: i32,
+        gap: i32,
+    ) -> BlockedOrigins {
+        let mut blocked = BlockedOrigins::new(origins);
+        let mut obstacle = |rect| blocked.obstacle(rect, side, depth, gap);
         for building in self.buildings.values() {
-            occupied.mark(building.footprint);
+            obstacle(building.footprint);
         }
-        let starting = self
-            .amounts
-            .range(crate::catalog::STARTING_ID_BASE..)
-            .filter_map(|(id, _)| crate::catalog::Node::from_starting_id(*id))
-            .filter(|node| area.contains(node.tile));
-        for node in self.catalog.nodes_in(area).chain(starting) {
-            let remaining = self.amounts.get(&node.id).copied().unwrap_or(node.initial);
-            if remaining > 0 {
-                occupied.mark(TileRect::from_xywh(node.tile.x, node.tile.y, 1, 1));
+        for node in self.nodes(None, Some(area)) {
+            if self.amounts.get(&node.id).copied().unwrap_or(node.initial) > 0 {
+                obstacle(TileRect::from_xywh(node.tile.x, node.tile.y, 1, 1));
             }
         }
         for relic in self.relics().into_iter().flat_map(|view| &view.ground) {
             let tile = relic.position.tile_floor();
-            occupied.mark(TileRect::from_xywh(tile.x, tile.y, 1, 1));
+            obstacle(TileRect::from_xywh(tile.x, tile.y, 1, 1));
         }
-        occupied.seal();
-        occupied
+        blocked
     }
 
-    fn site_is_free(
-        &self,
-        kind: BuildingKind,
-        rect: TileRect,
-        gap: i32,
-        occupied: &Occupied,
-        chunks: &mut SiteChunks<'_>,
-    ) -> bool {
-        if rect.min.x < 2
-            || rect.min.y < 2
-            || rect.max.x > self.width - 2
-            || rect.max.y > self.height - 2
-        {
-            return false;
-        }
-        // One read says whether anything stands within the gap: in a built-up
-        // town that refuses most candidates before their ground is looked at.
-        let grown = TileRect::new(
-            TileCoord::new(rect.min.x - gap, rect.min.y - gap),
-            TileCoord::new(rect.max.x + gap, rect.max.y + gap),
-        );
-        if occupied.any(grown) {
-            return false;
-        }
+    fn suitable_ground(kind: BuildingKind, rect: TileRect, chunks: &mut SiteChunks<'_>) -> bool {
         let (mut dry, mut wet) = (false, false);
         for y in rect.min.y..rect.max.y {
             for x in rect.min.x..rect.max.x {
@@ -137,83 +128,67 @@ impl World {
     }
 }
 
-/// Which tiles of one search's area something stands on, as a summed-area
-/// table: marking is one write per tile, and "does anything overlap this
-/// rectangle" is four reads, however many buildings and trees the area holds.
-/// The search used to compare every candidate with every one of them.
-pub(crate) struct Occupied {
-    /// The searched area clipped to the map; nothing stands outside the map.
-    min: TileCoord,
-    width: i32,
-    height: i32,
-    /// `(width + 1) * (height + 1)` cells: marks at `(x + 1, y + 1)` until
-    /// `seal`, then the count of marked tiles above and left of each corner.
-    sums: Vec<u32>,
+/// One bit per candidate origin. Most searches fit in one word per row.
+struct BlockedOrigins {
+    area: TileRect,
+    stride: usize,
+    bits: Vec<u64>,
 }
 
-impl Occupied {
-    pub(crate) fn new(area: TileRect, map_width: i32, map_height: i32) -> Self {
-        let min = TileCoord::new(area.min.x.max(0), area.min.y.max(0));
-        let width = (area.max.x.min(map_width) - min.x).max(0);
-        let height = (area.max.y.min(map_height) - min.y).max(0);
+impl BlockedOrigins {
+    fn new(area: TileRect) -> Self {
+        let stride = (area.width() as usize).div_ceil(64);
         Self {
-            min,
-            width,
-            height,
-            sums: vec![0; ((width + 1) * (height + 1)) as usize],
+            area,
+            stride,
+            bits: vec![0; stride * area.height() as usize],
         }
     }
 
-    /// `rect` in the table's own coordinates, clipped to it.
-    fn clip(&self, rect: TileRect) -> (i32, i32, i32, i32) {
-        (
-            (rect.min.x - self.min.x).clamp(0, self.width),
-            (rect.min.y - self.min.y).clamp(0, self.height),
-            (rect.max.x - self.min.x).clamp(0, self.width),
-            (rect.max.y - self.min.y).clamp(0, self.height),
-        )
-    }
-
-    fn at(&self, x: i32, y: i32) -> usize {
-        (y * (self.width + 1) + x) as usize
-    }
-
-    /// Something stands on every tile of `rect` (the part inside the area).
-    pub(crate) fn mark(&mut self, rect: TileRect) {
-        let (x0, y0, x1, y1) = self.clip(rect);
-        for y in y0..y1 {
-            for x in x0..x1 {
-                let at = self.at(x + 1, y + 1);
-                self.sums[at] = 1;
-            }
+    fn obstacle(&mut self, obstacle: TileRect, side: i32, depth: i32, gap: i32) {
+        // [x - gap, x + side + gap) touches [a, b) exactly when
+        // a - side - gap < x < b + gap. The lower bound is exclusive.
+        if side + 2 * gap <= 0 || depth + 2 * gap <= 0 {
+            return;
         }
+        self.mark(TileRect::new(
+            TileCoord::new(
+                obstacle.min.x - side - gap + 1,
+                obstacle.min.y - depth - gap + 1,
+            ),
+            TileCoord::new(obstacle.max.x + gap, obstacle.max.y + gap),
+        ));
     }
 
-    /// Turns the marks into sums; call once, after the last `mark`.
-    pub(crate) fn seal(&mut self) {
-        for y in 1..=self.height {
-            let mut row = 0;
-            for x in 1..=self.width {
-                row += self.sums[self.at(x, y)];
-                let above = self.sums[self.at(x, y - 1)];
-                let at = self.at(x, y);
-                self.sums[at] = row + above;
-            }
-        }
-    }
-
-    /// Whether a marked tile lies in `rect`.
-    pub(crate) fn any(&self, rect: TileRect) -> bool {
-        let (x0, y0, x1, y1) = self.clip(rect);
+    fn mark(&mut self, rect: TileRect) {
+        let x0 = rect.min.x.max(self.area.min.x);
+        let y0 = rect.min.y.max(self.area.min.y);
+        let x1 = rect.max.x.min(self.area.max.x);
+        let y1 = rect.max.y.min(self.area.max.y);
         if x0 >= x1 || y0 >= y1 {
-            return false;
+            return;
         }
-        let inside = self.sums[self.at(x1, y1)] + self.sums[self.at(x0, y0)]
-            - self.sums[self.at(x1, y0)]
-            - self.sums[self.at(x0, y1)];
-        inside > 0
+        let start = (x0 - self.area.min.x) as usize;
+        let end = (x1 - self.area.min.x) as usize;
+        for column in start / 64..end.div_ceil(64) {
+            let left = start.saturating_sub(column * 64);
+            let right = (column * 64 + 64).saturating_sub(end);
+            let mask = (u64::MAX << left) & (u64::MAX >> right);
+            for y in y0..y1 {
+                self.bits[(y - self.area.min.y) as usize * self.stride + column] |= mask;
+            }
+        }
+    }
+
+    fn contains(&self, origin: TileCoord) -> bool {
+        let x = (origin.x - self.area.min.x) as usize;
+        let y = (origin.y - self.area.min.y) as usize;
+        self.bits[y * self.stride + x / 64] & (1 << (x % 64)) != 0
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 /// The fog and ground chunks under one build-site search, each looked up the
 /// first time a tile in it is read: a tile read is then an array index, not

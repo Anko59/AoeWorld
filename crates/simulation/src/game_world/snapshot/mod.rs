@@ -187,6 +187,7 @@ impl GameWorld {
             next_projectile: self.combat.next_projectile,
             projectiles: self.projectiles().copied().collect(),
             town_bells: self.economy.town_bells.iter().copied().collect(),
+            steward_idle_since: self.idle_clock_records(),
             combat_records: self.combat.records.checkpoint(self.projectiles()),
             offices: self.economy.offices.snapshot(),
             navy: self.fleet_checkpoint(),
@@ -325,14 +326,8 @@ impl GameWorld {
             self.restore_unit(record, &mut report);
         }
         probe(RestorePhase::Units);
-        self.economy
-            .town_bells
-            .extend(snapshot.town_bells.iter().copied().filter(|id| {
-                self.economy
-                    .buildings
-                    .get(id)
-                    .is_some_and(|b| b.kind == BuildingKind::TownCenter && b.is_complete())
-            }));
+        self.restore_town_bells(&snapshot.town_bells);
+        self.restore_idle_clocks(&snapshot.steward_idle_since);
         for &(site, vassal) in &snapshot.dispatch_sites {
             self.restore_construction_site(site, vassal);
         }

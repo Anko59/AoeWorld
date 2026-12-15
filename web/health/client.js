@@ -27,6 +27,13 @@ function errorText(error) {
   } catch { return ''; }
 }
 
+function errorLine(error) {
+  try {
+    if (error == null) return '';
+    return String(error).split('\n')[0];
+  } catch { return ''; }
+}
+
 function classify(error, fallback) {
   if (/out of memory|memory allocation.*failed|could not allocate memory|can.?t grow (wasm |webassembly )?memory/i.test(errorText(error)))
     return 'out-of-memory';
@@ -110,12 +117,13 @@ function installClientHealth() {
     disarm();
     banner.dataset.clientFatal = 'true';
     const detail = errorText(error);
+    const visibleDetail = errorLine(error);
     const unsupported = document.getElementById('unsupported');
     // Keep the startup diagnostic available to callers. The reload banner owns the alert.
     unsupported.hidden = true;
     if (!firstFrame)
-      unsupported.textContent = `Unable to start AoeWorld: ${detail || messages[reason]}`;
-    show(reason, reason === 'startup' ? detail : '');
+      unsupported.textContent = `Unable to start AoeWorld: ${visibleDetail || messages[reason]}`;
+    show(reason, reason === 'startup' ? visibleDetail : '');
     connection.textContent = firstFrame ? 'Client crashed. Reload.' : 'Unavailable';
     connection.parentElement.classList.remove('connected');
     if (error !== undefined) console.error('AoeWorld client stopped', reason, error);

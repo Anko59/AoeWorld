@@ -228,10 +228,10 @@ pub(in crate::game_score) struct Service {
     pub diplomacy_messages: u64,
     pub diplomacy_flares: u64,
     pub match_chat_messages: u64,
-    pub shared_vision_updates: u64,
     pub allied_relic_victories: u64,
     pub market_lots_traded: u64,
     pub spies_revealed: u64,
+    pub steward_strays_adopted: u64,
     pub diffused_research_discounts: u64,
     pub economy: Economy,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -447,10 +447,10 @@ pub(in crate::game_score) fn service(
         diplomacy_messages: grew(first.diplomacy_messages, last.diplomacy_messages),
         diplomacy_flares: grew(first.diplomacy_flares, last.diplomacy_flares),
         match_chat_messages: grew(first.match_chat_messages, last.match_chat_messages),
-        shared_vision_updates: grew(first.shared_vision_updates, last.shared_vision_updates),
         allied_relic_victories: grew(first.allied_relic_victories, last.allied_relic_victories),
         market_lots_traded: grew(first.market_lots_traded, last.market_lots_traded),
         spies_revealed: grew(first.spies_revealed, last.spies_revealed),
+        steward_strays_adopted: grew(first.steward_strays_adopted, last.steward_strays_adopted),
         diffused_research_discounts: grew(
             first.diffused_research_discounts,
             last.diffused_research_discounts,

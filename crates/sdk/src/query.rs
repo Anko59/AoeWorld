@@ -188,20 +188,23 @@ impl World {
         &self.projectiles
     }
 
-    /// Every node the slot has been told about: map chunks plus the starting
-    /// kit, which only the resource feed describes.
-    pub(crate) fn nodes(&self) -> impl Iterator<Item = crate::catalog::Node> + '_ {
-        let starting = self
-            .amounts
-            .range(crate::catalog::STARTING_ID_BASE..)
-            .filter_map(|(id, _)| crate::catalog::Node::from_starting_id(*id));
-        self.catalog.nodes.values().copied().chain(starting)
+    /// Map and starting resources. Both indexes select chunks before we test
+    /// individual tiles on the boundary of the requested rectangle.
+    pub(crate) fn nodes(
+        &self,
+        kind: Option<ResourceKind>,
+        area: Option<TileRect>,
+    ) -> impl Iterator<Item = crate::catalog::Node> + '_ {
+        self.catalog
+            .nodes(kind, area)
+            .chain(self.starting.nodes(kind, area))
+            .filter(move |node| area.is_none_or(|rect| rect.contains(node.tile)))
     }
 
     /// Resource nodes on explored tiles that still hold something, with the
     /// last amount the slot saw.
     pub fn resources(&self, kind: Option<ResourceKind>) -> Vec<ResourceNode> {
-        self.known_resources(self.nodes(), kind)
+        Self::in_id_order(self.known_resources(kind, None))
     }
 
     /// The nodes of `resources` that stand on a tile of `area`, in the same
@@ -209,28 +212,29 @@ impl World {
     /// knows: a bot that asks about the surroundings of one place pays for
     /// that place, however much of the map it has explored.
     pub fn resources_in(&self, kind: Option<ResourceKind>, area: TileRect) -> Vec<ResourceNode> {
-        // `resources` lists the map's nodes by id, then the starting kit.
-        let mut nodes: Vec<_> = self.catalog.nodes_in(area).collect();
-        nodes.sort_unstable_by_key(|node| node.id);
-        let starting = self
-            .amounts
-            .range(crate::catalog::STARTING_ID_BASE..)
-            .filter_map(|(id, _)| crate::catalog::Node::from_starting_id(*id))
-            .filter(|node| area.contains(node.tile));
-        self.known_resources(nodes.into_iter().chain(starting), kind)
+        Self::in_id_order(self.known_resources(kind, Some(area)))
     }
 
-    /// Those of `nodes` that are of `kind`, explored and not exhausted.
+    fn in_id_order(nodes: impl Iterator<Item = ResourceNode>) -> Vec<ResourceNode> {
+        // Chunk order differs from id order. Sort only the answer, so a
+        // search for food in a forest pays no sorting cost for trees.
+        let mut known: Vec<_> = nodes.collect();
+        known.sort_unstable_by_key(|node| node.id);
+        known
+    }
+
+    /// Matching explored nodes that still have stock.
     fn known_resources(
         &self,
-        nodes: impl Iterator<Item = crate::catalog::Node>,
         kind: Option<ResourceKind>,
-    ) -> Vec<ResourceNode> {
+        area: Option<TileRect>,
+    ) -> impl Iterator<Item = ResourceNode> {
         let mut memo = None;
-        nodes
-            .filter(|node| kind.is_none_or(|k| node.kind == k))
-            .filter(|node| self.fog.visibility_memo(node.tile, &mut memo) != Visibility::Unexplored)
-            .filter_map(|node| {
+        self.nodes(kind, area)
+            .filter(move |node| {
+                self.fog.visibility_memo(node.tile, &mut memo) != Visibility::Unexplored
+            })
+            .filter_map(move |node| {
                 let remaining = self.amounts.get(&node.id).copied().unwrap_or(node.initial);
                 (remaining > 0).then_some(ResourceNode {
                     id: node.id,
@@ -239,13 +243,11 @@ impl World {
                     remaining,
                 })
             })
-            .collect()
     }
 
     /// The explored node of `kind` closest to `from`.
     pub fn nearest_resource(&self, kind: ResourceKind, from: TileCoord) -> Option<ResourceNode> {
-        self.resources(Some(kind))
-            .into_iter()
+        self.known_resources(Some(kind), None)
             .min_by_key(|node| (distance_squared(node.tile, from), node.id))
     }
 

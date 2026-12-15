@@ -41,7 +41,7 @@ export function setupView({ logo, colours }) {
                 <input id="start-scale" aria-label="Map compression" type="number" min="1" max="10000" step="0.001" value="30" required>
               </label>
               <label>Opponents <span id="opponents-note">AI players, standard start</span>
-                <input id="start-opponents" aria-label="AI opponents" type="number" min="0" max="99" step="1" value="7" required>
+                <input id="start-opponents" aria-label="AI opponents" type="number" min="0" max="500" step="1" value="7" required>
               </label>
             </div>
             <label class="victory-option">
