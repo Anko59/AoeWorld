@@ -1,12 +1,15 @@
 export async function reportStop(report) {
-  const { token, reason, renderer } = report;
+  const { token, reason, renderer, detail } = report;
   const headers = { 'content-type': 'application/json' };
   const tokenHeader = 'x-aoeworld-controller-token';
   if (token) headers[tokenHeader] = token;
+  const truncated = typeof detail === 'string' ? detail.slice(0, 2000) : '';
+  const body = { reason, renderer };
+  if (truncated) body.detail = truncated;
   try {
     const request = {
       method: 'POST', mode: 'same-origin', headers, keepalive: true,
-      body: JSON.stringify({ reason, renderer }),
+      body: JSON.stringify(body),
       signal: globalThis.AbortSignal?.timeout?.(8000),
     };
     const response = await fetch('/client/stop', request);

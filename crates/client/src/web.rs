@@ -32,7 +32,14 @@ pub fn start() {
         let stack =
             js_sys::Reflect::get(&js_sys::Error::new("panic"), &"stack".into()).unwrap_or_default();
         web_sys::console::error_2(&format!("AoeWorld client panic: {message}").into(), &stack);
-        if report_client_stop("panic", &message.into()) {
+        let stack_text = stack.as_string().unwrap_or_default();
+        let first_lines = stack_text.lines().take(5).collect::<Vec<_>>().join("\n");
+        let detail = if first_lines.is_empty() {
+            message.clone()
+        } else {
+            format!("{message}\n{first_lines}")
+        };
+        if report_client_stop("panic", &detail.into()) {
             return;
         }
         let Some(document) = web_sys::window().and_then(|w| w.document()) else {
