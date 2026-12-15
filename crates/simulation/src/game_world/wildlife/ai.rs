@@ -1,75 +1,134 @@
-use super::{AnimalKind, AnimalTask, CELL_TILES, StoredAnimal, cell, distance, radius, unit_key};
+use super::{
+    AnimalKind, AnimalTask, CELL_TILES, CellUnit, GameAnimal, StoredAnimal, Wildlife, cell,
+    distance, radius, unit_key,
+};
 use crate::{DamageKind, GameWorld, HitRecord, UnitKind, damage_dealt};
-use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, WorldPosition};
-use std::collections::BTreeMap;
+use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, TileCoord, WorldPosition};
 
 /// A led sheep follows its shepherd round an obstacle within this many tiles
 /// of local search; only a sheep whose straight walk is blocked searches.
 const LED_SHEEP_EXPANSIONS: usize = 1024;
 
+/// Herd mates often occupy the same cell in consecutive ID order. Share
+/// their nine broad-phase lookups, keeping only buckets with live units.
+/// These borrows last just for target selection, before any unit can die.
+#[derive(Default)]
+struct Neighbours<'a> {
+    center: Option<(i32, i32)>,
+    buckets: [((i32, i32), &'a [CellUnit]); 9],
+    len: usize,
+    live: usize,
+}
+
+impl<'a> Neighbours<'a> {
+    fn load(&mut self, wildlife: &'a Wildlife, center: (i32, i32)) {
+        if self.center == Some(center) {
+            return;
+        }
+        self.center = Some(center);
+        self.len = 0;
+        self.live = 0;
+        let (cx, cy) = center;
+        for y in cy - 1..=cy + 1 {
+            for x in cx - 1..=cx + 1 {
+                if let Some(bucket) = wildlife.unit_cells.get(&unit_key((x, y)))
+                    && bucket.units.len() > bucket.dead
+                {
+                    self.live += bucket.units.len() - bucket.dead;
+                    self.buckets[self.len] = ((x, y), &bucket.units);
+                    self.len += 1;
+                }
+            }
+        }
+    }
+
+    fn nearest(&self, animal: &StoredAnimal) -> Option<EntityId> {
+        let a = &animal.state;
+        let tiles = match a.kind {
+            AnimalKind::Boar => return None,
+            AnimalKind::Sheep if a.owner.is_some() => return None,
+            // Close pressure starts a run. Once running, deer continue
+            // while any unit stays within the full sight radius.
+            AnimalKind::Deer if animal.herd.is_none() => FLEE_TILES,
+            _ => a.kind.rules().sight_tiles,
+        };
+        let reach = i32::from(tiles) * FIXED_SUBUNITS_PER_TILE;
+        let sight = i64::from(reach).pow(2);
+        const WIDTH: i32 = CELL_TILES * FIXED_SUBUNITS_PER_TILE;
+        let span = |p: i32| {
+            p.saturating_sub(reach).div_euclid(WIDTH)..=p.saturating_add(reach).div_euclid(WIDTH)
+        };
+        let x_cells = span(a.position.x);
+        let y_cells = span(a.position.y);
+        let mut closest = None;
+        for &((x, y), units) in &self.buckets[..self.len] {
+            if !x_cells.contains(&x) || !y_cells.contains(&y) {
+                continue;
+            }
+            for unit in units {
+                if !unit.alive || (a.kind == AnimalKind::Wolf && unit.kind != UnitKind::Villager) {
+                    continue;
+                }
+                let gap = distance(unit.position, a.position);
+                let score = (gap, unit.player, unit.id);
+                if gap <= sight && closest.is_none_or(|old| score < old) {
+                    closest = Some(score);
+                }
+            }
+        }
+        closest.map(|(_, _, id)| id)
+    }
+}
+
+const FLEE_TILES: u8 = 2;
+
+fn observer(a: &GameAnimal) -> Option<(PlayerId, TileCoord, u8)> {
+    a.owner
+        .filter(|_| a.hp > 0)
+        .map(|p| (p, a.position.tile_floor(), a.kind.rules().los_tiles))
+}
+
 impl GameWorld {
     pub(crate) fn advance_wildlife(&mut self, changed: &mut Vec<EntityId>) {
         self.wildlife.stats = Default::default();
         self.advance_hunters(changed);
-        // An animal outside every live unit's neighbourhood needs only its
-        // ongoing attack or flee step. Count broad-phase pairs per cell and
-        // score individual units only in cells that touch acquisition range.
-        let mut nearby: BTreeMap<EntityId, Option<EntityId>> =
-            self.wildlife.engaged.iter().map(|id| (*id, None)).collect();
         self.passes.record(
             crate::game_world::Pass::WildlifeIds,
             self.wildlife.animals.len(),
         );
-        const CELL_SUBUNITS: i32 = CELL_TILES * FIXED_SUBUNITS_PER_TILE;
-        for a in self.wildlife.animals.values().map(|animal| animal.state) {
-            // Carcasses remain in the food-search index but never run animal
-            // AI; their state belongs to the decay clock.
+        // Both indexes are ordered by ID. Merge ongoing actions into the
+        // new reactions without building a second tree of idle neighbours.
+        let mut engaged = self.wildlife.engaged.iter().copied().peekable();
+        let mut nearby = Vec::new();
+        let mut stats = self.wildlife.stats;
+        let mut neighbours = Neighbours::default();
+        for animal in self.wildlife.animals.values() {
+            let a = &animal.state;
+            let active = engaged.next_if_eq(&a.id).is_some();
             if a.hp == 0 {
                 continue;
             }
-            let (cx, cy) = cell(a.position);
-            let wolf = a.kind == AnimalKind::Wolf;
-            let acquire = match a.kind {
-                AnimalKind::Boar => false,
-                AnimalKind::Sheep => a.owner.is_none(),
-                AnimalKind::Deer | AnimalKind::Wolf => true,
-            };
-            let reach = i32::from(a.kind.rules().sight_tiles) * FIXED_SUBUNITS_PER_TILE;
-            let sight = i64::from(reach).pow(2);
-            let x_cells = a.position.x.saturating_sub(reach).div_euclid(CELL_SUBUNITS)
-                ..=a.position.x.saturating_add(reach).div_euclid(CELL_SUBUNITS);
-            let y_cells = a.position.y.saturating_sub(reach).div_euclid(CELL_SUBUNITS)
-                ..=a.position.y.saturating_add(reach).div_euclid(CELL_SUBUNITS);
-            let mut closest: Option<(i64, aoe_core::PlayerId, EntityId)> = None;
-            let mut pairs = 0;
-            for y in cy - 1..=cy + 1 {
-                let score_row = acquire && y_cells.contains(&y);
-                for x in cx - 1..=cx + 1 {
-                    let Some(cell) = self.wildlife.unit_cells.get(&unit_key((x, y))) else {
-                        continue;
-                    };
-                    pairs += cell.units.len() - cell.dead;
-                    if !score_row || !x_cells.contains(&x) {
-                        continue;
-                    }
-                    for unit in &cell.units {
-                        if !unit.alive || (wolf && unit.kind != UnitKind::Villager) {
-                            continue;
-                        }
-                        let gap = distance(unit.position, a.position);
-                        let score = (gap, unit.player, unit.id);
-                        if gap <= sight && closest.is_none_or(|old| score < old) {
-                            closest = Some(score);
-                        }
-                    }
+            neighbours.load(&self.wildlife, cell(a.position));
+            if neighbours.live == 0 {
+                if active {
+                    nearby.push((a.id, None));
                 }
+                continue;
             }
-            if pairs != 0 {
-                self.wildlife.stats.candidate_pairs += pairs as u32;
-                self.wildlife.stats.cells += 9;
-                nearby.insert(a.id, closest.map(|(_, _, unit)| unit));
+            stats.candidate_pairs += neighbours.live as u32;
+            stats.cells += 9;
+            let nearest = neighbours.nearest(animal);
+            // A predator can still be cooling down after losing its target.
+            // Conquest can change an idle sheep's observer without moving it.
+            if active
+                || nearest.is_some()
+                || animal.cooldown > 0
+                || (a.owner.is_some() && self.observer_stale(a.id, || observer(a)))
+            {
+                nearby.push((a.id, nearest));
             }
         }
+        self.wildlife.stats = stats;
         for (id, nearest) in nearby {
             let Some(mut a) = self.wildlife.animals.get(&id).copied() else {
                 continue;
@@ -119,8 +178,7 @@ impl GameWorld {
                     // Close pressure starts one short run. A bow-range hunter
                     // does not continually push prey beyond its own range.
                     if a.herd.is_none()
-                        && let Some(unit) =
-                            nearest.filter(|u| distance(a.state.position, u.position) <= radius(2))
+                        && let Some(unit) = nearest
                     {
                         let mut dx = i64::from(a.state.position.x) - i64::from(unit.position.x);
                         let dy = i64::from(a.state.position.y) - i64::from(unit.position.y);
@@ -170,16 +228,7 @@ impl GameWorld {
                 self.wildlife.cells.entry(new_cell).or_default().insert(id);
             }
             self.wildlife.animals.insert(id, a);
-            self.update_observer(
-                id,
-                a.state.owner.filter(|_| a.state.hp > 0).map(|p| {
-                    (
-                        p,
-                        a.state.position.tile_floor(),
-                        a.state.kind.rules().los_tiles,
-                    )
-                }),
-            );
+            self.update_observer(id, observer(&a.state));
         }
         self.advance_carcasses();
     }
@@ -286,3 +335,6 @@ impl GameWorld {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
