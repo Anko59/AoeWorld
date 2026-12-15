@@ -37,8 +37,8 @@ title -->` in the body (the project is not part of it), so one test never
 gets two issues.
 
 `make next` first lists open pull requests into `dev` with auto-merge armed
-whose latest carry comment on their current head refuses
-`harness/review`, with `reship: <reason>`. An older head's refusal,
+when GitHub confirms a merge conflict or the latest carry comment on the
+current head refuses `harness/review` (`reship: <reason>`). An older head's refusal,
 or a later successful carry, does not appear. This command only reads GitHub.
 
 It then prints the best ready issue of the planning tree and its parents
