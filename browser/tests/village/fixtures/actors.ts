@@ -3,6 +3,7 @@ import { expect, type Page } from "@playwright/test";
 export type Actor = {
   id: number;
   owned: boolean;
+  selected: boolean;
   kind: string;
   x: number;
   y: number;

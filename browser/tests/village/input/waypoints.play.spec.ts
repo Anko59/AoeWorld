@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
+import { actors } from "../fixtures/actors.js";
 import { centerVillage, freshHud } from "../fixtures/resources.js";
 
 test("shift right-click walks successive destinations and clears authoritative markers", async ({
@@ -20,23 +21,17 @@ test("shift right-click walks successive destinations and clears authoritative m
     renderer,
   );
   await centerVillage(page);
-  const canvas = page.locator("#scene");
-  const actors = async () =>
-    JSON.parse((await canvas.getAttribute("data-actors")) ?? "[]") as {
-      id: number;
-      kind: string;
-      x: number;
-      y: number;
-    }[];
-  const scout = (await actors()).find((a) => a.kind === "Scout");
+  const scout = (await actors(page)).find((a) => a.kind === "Scout");
   if (!scout) throw new Error("Scout missing");
   await page.mouse.click(scout.x, scout.y);
   await expect(page.locator("#selection-name")).toContainText("Scout");
+  // Keep the first leg long enough to queue both turns, then zigzag
+  // across clear ground on the same side of the Town Center.
   const points = [
-    { x: 900, y: 430 },
-    { x: 450, y: 460 },
-    { x: 950, y: 480 },
-  ];
+    { x: 832, y: 424 },
+    { x: 640, y: 472 },
+    { x: 768, y: 488 },
+  ] as const;
   // Record progress in-page: browser automation can pause across a short leg.
   // The sim replay separately pins exact visits; the browser checks ordered
   // consumption of the authoritative markers and the final snapped arrival.
@@ -48,25 +43,23 @@ test("shift right-click walks successive destinations and clears authoritative m
       if (counts.at(-1) !== count) counts.push(count);
     }).observe(document.body, { childList: true, subtree: true });
   });
-  await page.mouse.click(900, 430, { button: "right" });
+  const move = ({ x, y }: (typeof points)[number]) =>
+    page.mouse.click(x, y, { button: "right" });
+  await move(points[0]);
   await page.keyboard.down("Control");
-  await page.mouse.click(450, 460, { button: "right" });
-  await page.mouse.click(950, 480, { button: "right" });
+  await move(points[1]);
+  await move(points[2]);
   await page.keyboard.up("Control");
-  await expect(
-    page.locator(`#waypoint-markers g[data-unit="${scout.id}"]`),
-  ).toHaveCount(3);
   const markers = page.locator(`#waypoint-markers g[data-unit="${scout.id}"]`);
+  await expect(markers).toHaveCount(3);
   const targets = await markers.evaluateAll((elements) =>
     elements.map((el) => {
-      const [x, y] = (el.getAttribute("transform") ?? "")
-        .replace(/[^0-9., -]/g, "")
-        .trim()
-        .split(/[ ,]+/)
-        .map(Number);
-      return { x: x ?? NaN, y: y ?? NaN };
+      const matrix = (el as SVGGElement).getScreenCTM();
+      if (!matrix) throw new Error("Unprojected waypoint");
+      return { x: matrix.e, y: matrix.f };
     }),
   );
+  expect(targets).toHaveLength(3);
   targets.forEach((target, index) => {
     const requested = points[index];
     expect(
@@ -85,7 +78,7 @@ test("shift right-click walks successive destinations and clears authoritative m
   );
   expect(progress.slice(progress.indexOf(3))).toEqual([3, 2, 1, 0]);
   await freshHud(page);
-  const final = (await actors()).find((a) => a.id === scout.id);
+  const final = (await actors(page)).find((a) => a.id === scout.id);
   const last = targets.at(-1);
   expect(
     Math.hypot(
@@ -94,7 +87,7 @@ test("shift right-click walks successive destinations and clears authoritative m
     ),
   ).toBeLessThan(18);
   await page.keyboard.down("Control");
-  await page.mouse.click(450, 460, { button: "right" });
+  await move(points[1]);
   await page.keyboard.up("Control");
   await expect(page.locator("#waypoint-markers g")).toHaveCount(1);
   await page.locator("#stop-units").click();
