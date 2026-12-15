@@ -267,11 +267,11 @@ struct Live {
 }
 
 impl Live {
-    fn new(state: &AppState, game: &GameplayService) -> Self {
+    async fn new(state: &AppState, game: &GameplayService) -> Self {
         Self {
             active: Arc::downgrade(&state.gameplay),
             world_id: game.world_id(),
-            chunks: SeatTerrain::new(state),
+            chunks: SeatTerrain::new(state, game).await,
             stats: game.ai_seats.stats.clone(),
         }
     }
@@ -364,7 +364,7 @@ impl GameplayService {
             return 0;
         }
         let mut players = self.ai_seats.players.lock().await;
-        let live = Live::new(state, self);
+        let live = Live::new(state, self).await;
         let mut seated = 0;
         for info in self
             .slot_infos()

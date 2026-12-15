@@ -30,7 +30,7 @@ impl SteppedSeats {
         }
         Self {
             seats,
-            chunks: SeatTerrain::new(state),
+            chunks: SeatTerrain::new(state, game).await,
             period,
             next: Vec::new(),
             following: Vec::new(),

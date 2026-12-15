@@ -9,6 +9,12 @@ pub struct NavigationTarget {
     side: i32,
 }
 impl NavigationTarget {
+    /// Read the immutable map once its background preparation has finished,
+    /// without keeping the generator alive while waiting for it.
+    pub fn snapshot(&self) -> Option<Arc<crate::NavigationSnapshot>> {
+        self.owner.upgrade()?.static_navigation.get().cloned()
+    }
+
     pub fn is_alive(&self) -> bool {
         self.owner.strong_count() > 0
     }
