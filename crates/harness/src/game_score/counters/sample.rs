@@ -106,6 +106,8 @@ pub(in crate::game_score) struct Sample {
     pub shared_vision_updates: u64,
     pub allied_relic_victories: u64,
     pub market_lots_traded: u64,
+    /// Spies revealed (hidden to seen) by attacking, Town Center or tower sight, or scouts (#2133).
+    pub spies_revealed: u64,
     /// Researches started at a diffusion discount (#2119).
     pub diffused_research_discounts: u64,
     /// Buildings whose id showed for the first time, since the start.
@@ -202,6 +204,7 @@ pub(in crate::game_score) fn capture(
         shared_vision_updates: world.shared_vision_updates(),
         allied_relic_victories: world.allied_relic_victories(),
         market_lots_traded: world.market_lots_traded(),
+        spies_revealed: world.spies_revealed(),
         diffused_research_discounts: world.diffused_research_discounts(),
         buildings_born,
         technologies_researched: world
