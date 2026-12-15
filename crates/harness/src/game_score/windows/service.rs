@@ -231,6 +231,7 @@ pub(in crate::game_score) struct Service {
     pub shared_vision_updates: u64,
     pub allied_relic_victories: u64,
     pub market_lots_traded: u64,
+    pub diffused_research_discounts: u64,
     pub economy: Economy,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choke: Option<Crossing>,
@@ -448,6 +449,10 @@ pub(in crate::game_score) fn service(
         shared_vision_updates: grew(first.shared_vision_updates, last.shared_vision_updates),
         allied_relic_victories: grew(first.allied_relic_victories, last.allied_relic_victories),
         market_lots_traded: grew(first.market_lots_traded, last.market_lots_traded),
+        diffused_research_discounts: grew(
+            first.diffused_research_discounts,
+            last.diffused_research_discounts,
+        ),
         fights: Fights {
             hits: row.hits,
             attacker_ticks: row.attackers,
