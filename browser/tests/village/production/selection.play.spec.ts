@@ -24,6 +24,8 @@ test("Town Center queue rows leave room for the garrison panel", async ({
   );
   if (!actor) throw new Error("Town Center missing");
   await page.mouse.dblclick(actor.x, actor.y);
+  // Overview groups the queues by type; the per-building rows are Details.
+  await page.locator("#tab-details").click();
   const queues = page.locator("#training-multi");
   const garrison = page.locator("#garrison-panel");
   await expect(queues.locator(".training-row")).toHaveCount(2);
@@ -64,11 +66,21 @@ test("native queue rows keep both Town Center portraits individually selectable"
   );
   if (!first) throw new Error("Town Center missing");
   await page.mouse.dblclick(first.x, first.y);
-  await expect(page.locator("#training-multi .training-row")).toHaveCount(2);
-  await expect(page.locator("#selected-icons .unit-token")).toHaveCount(2);
+  await page.locator("#tab-details").click();
+  await expect(
+    page.locator("#training-multi .training-row"),
+    "stage-native-rows",
+  ).toHaveCount(2);
+  await expect(
+    page.locator("#selected-icons .unit-token"),
+    "stage-native-icons",
+  ).toHaveCount(2);
   await page.locator('#selected-icons [data-unit-id="41"]').click();
   await expect(page.locator("#selection")).toHaveAttribute("data-count", "1");
-  await expect(page.locator("#production-queue .unit-token")).toHaveCount(1);
+  await expect(
+    page.locator("#production-queue .unit-token"),
+    "stage-native-queue",
+  ).toHaveCount(1);
 });
 
 test("desktop group training fills the available panel and pages every building", async ({
@@ -88,6 +100,7 @@ test("desktop group training fills the available panel and pages every building"
       ).__h.trainingGroup(count),
     buildings.length,
   );
+  await page.locator("#tab-details").click();
 
   const panel = page.getByRole("region", {
     name: "Building production queues",
@@ -175,6 +188,7 @@ test("double-click selects on-screen owned production buildings and balances que
       .sort(),
   );
   expect(selected).toEqual([40, 41, 42]);
+  await page.locator("#tab-details").click();
   const rows = page.locator("#training-multi .training-row");
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0).locator(".unit-token")).toHaveCount(2);
@@ -305,4 +319,113 @@ test("the queue overview ends at the sum of its items and Details compresses aft
   await expect(page.locator("#production-timeline .tl-end")).toHaveText(
     "queue ends 16:00",
   );
+});
+
+// Kind codes follow menu/catalog.js buildingKinds order.
+const BARRACKS = 6;
+const ARCHERY_RANGE = 10;
+// Training-kind codes: Archer 4, Man-at-Arms 7.
+test("several production buildings show one Overview row per type", async ({
+  page,
+}) => {
+  await productionFixture(page, [
+    { id: 40, kind: BARRACKS, x: 8185, y: 8190, queue: [7, 7] },
+    { id: 41, kind: BARRACKS, x: 8195, y: 8188, queue: [7] },
+    { id: 42, kind: BARRACKS, x: 8190, y: 8197, queue: [] },
+    { id: 43, kind: ARCHERY_RANGE, x: 8199, y: 8194, queue: [4] },
+    { id: 44, kind: ARCHERY_RANGE, x: 8194, y: 8184, queue: [4, 4] },
+  ]);
+  type Actor = { id: number; x: number; y: number };
+  const readActors = async (): Promise<Actor[]> =>
+    page
+      .locator("#scene")
+      .evaluate((canvas) =>
+        (
+          JSON.parse(canvas.getAttribute("data-actors") ?? "[]") as Actor[]
+        ).filter((actor) => [40, 41, 42, 43, 44].includes(actor.id)),
+      );
+  let actors: Actor[] = [];
+  // Screen positions move while the camera settles; click only once stable.
+  let previous = "";
+  await expect
+    .poll(
+      async () => {
+        actors = await readActors();
+        const key = actors.map((a) => `${a.x},${a.y}`).join(";");
+        const stable = actors.length === 5 && key === previous;
+        previous = key;
+        return stable;
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(true);
+  // Double-click selects every visible Barracks; the Archery Ranges join
+  // with Shift-click, which toggles a building into the selection
+  // (village/picking/select.rs). Box selection picks units only.
+  const byId = (id: number) => {
+    const actor = actors.find((a) => a.id === id);
+    if (!actor) throw new Error(`building ${id} missing from actors`);
+    return actor;
+  };
+  await page.mouse.dblclick(byId(40).x, byId(40).y);
+  await expect(
+    page.locator("#selection"),
+    "stage-dblclick-barracks",
+  ).toHaveAttribute("data-count", "3", { timeout: 10_000 });
+  for (const [id, count] of [
+    [43, "4"],
+    [44, "5"],
+  ] as const) {
+    // A Shift-click toggles a building into the selection; dispatch it on
+    // the canvas (real pointer capture is flaky under CDP modifiers).
+    const scene = page.locator("#scene");
+    const point = { clientX: byId(id).x, clientY: byId(id).y };
+    await scene.dispatchEvent("pointerdown", {
+      ...point,
+      button: 0,
+      pointerId: 7,
+      shiftKey: true,
+    });
+    await scene.dispatchEvent("pointerup", {
+      ...point,
+      button: 0,
+      pointerId: 7,
+      shiftKey: true,
+    });
+    await expect(
+      page.locator("#selection"),
+      `stage-shift-${id}`,
+    ).toHaveAttribute("data-count", count, { timeout: 10_000 });
+  }
+  await expect(page.locator("#selection")).toHaveAttribute("data-count", "5");
+
+  const overview = page.locator("#buildings-overview");
+  await expect(overview).toBeVisible();
+  await expect(page.locator("#training-multi")).toBeHidden();
+  const rows = overview.locator(".bov-row");
+  await expect(rows).toHaveCount(2);
+  const barracks = rows.filter({ hasText: "Barracks ×3" });
+  const ranges = rows.filter({ hasText: "Archery Range ×2" });
+  await expect(barracks).toHaveCount(1);
+  await expect(ranges).toHaveCount(1);
+  // Portraits carry the counts of the units being trained in that type.
+  await expect(barracks.locator(".bov-prod")).toHaveCount(1);
+  await expect(barracks.locator(".bov-prod")).toContainText("3");
+  await expect(ranges.locator(".bov-prod")).toContainText("3");
+  await expect(barracks.locator(".bov-idle")).toHaveCount(1, {
+    timeout: 5_000,
+  });
+  await expect(barracks.locator(".bov-idle")).toHaveText("1 idle", {
+    timeout: 5_000,
+  });
+  await expect(ranges.locator(".bov-idle")).toHaveCount(0);
+  await expect(barracks.locator(".bov-progress")).toBeVisible();
+
+  // Details keeps the per-building queues this panel groups in Overview.
+  await page.locator("#tab-details").click();
+  await expect(overview).toBeHidden();
+  await expect(page.locator("#training-multi")).toBeVisible();
+  await page.locator("#tab-overview").click();
+  await expect(overview).toBeVisible();
+  await expect(page.locator("#training-multi")).toBeHidden();
 });

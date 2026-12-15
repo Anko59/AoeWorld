@@ -3,6 +3,7 @@ import { autoFit } from '/interface/selection-grid.js';
 import { buildingKind, names, techArt, techTitle, unitKind } from './catalog.js';
 import { byId, escapeMarkup, renderFields, show } from './render.js';
 import { batchesOf, clock, timelineMarkup } from '../selection/queue.js';
+import { buildingsOverview } from '../selection/buildings-overview.js';
 
 export function shelterRows(send) {
   const occupants = byId('garrison-units');
@@ -99,6 +100,7 @@ function pageCapacity(host) {
 }
 
 export function productionRows(send) {
+  const overview = buildingsOverview();
   const list = byId('training-multi');
   const [host, pager] = list.children;
   const queue = byId('production-queue');
@@ -179,7 +181,9 @@ export function productionRows(send) {
     }
     if (single) renderFields(productionFields(state, card, activeQueue));
     groups = building && card.owned && card.count > 1 ? trainingRows : [];
-    show('training-multi', groups.length > 0);
+    // Overview groups the same queues by building type; Details keeps one
+    // row per building in #training-multi (the production board comes later).
+    show('training-multi', groups.length > 0 && !overview(groups));
     const groupKey = JSON.stringify(groups.map(({ id, kind, entries }) => [id, kind, entries]));
     if (groupsKey !== groupKey) {
       groupsKey = groupKey;
