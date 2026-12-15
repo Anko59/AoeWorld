@@ -123,6 +123,16 @@ pub(in super::super) fn idle(client: &mut super::Client, military: bool) {
     select_and_centre(client, vec![id], position);
 }
 
+/// The idle button (code 0/1 = villagers/military): a plain click cycles one
+/// idle unit; Ctrl+click or double-click (`all`) selects every idle unit.
+pub(in super::super) fn idle_button(client: &mut super::Client, military: bool, all: bool) {
+    if all {
+        idle_all(client, military);
+    } else {
+        idle(client, military);
+    }
+}
+
 /// Ctrl+click / Ctrl+hotkey: select every idle unit of the kind at once and
 /// centre on the first, so a right-click can send the whole group.
 pub(in super::super) fn idle_all(client: &mut super::Client, military: bool) {
