@@ -1,8 +1,10 @@
+import { buildingKinds, isBuilding } from '../menu/catalog.js';
+import { describeBuilding, describeSelection } from '../menu/selection.js';
+import { byId, selectionCard } from '../menu/render.js';
+import { productionRows } from '../menu/production.js';
+import { renderVillagerJobs, villagerSelection } from './jobs.js';
+import { paintStatSeal } from './stat-seal.js';
 import { onRecordTotals } from '/interface/combat-statistics.js';
-
-// The selection centre's shell (Story #1987, Task #1989): identity column with
-// the record, the order chips, and the Overview | Details tabs. The content slot
-// stays with the panels that already render there.
 
 const STANCES = ['Aggressive', 'Defensive', 'Stand Ground', 'No Attack'];
 const ORDERS = {
@@ -31,9 +33,7 @@ const remembered = new Map();
 let view = 'overview', kind = '', model = null, totals = null;
 let chipKey = '', recordKey = '';
 
-export const selectionView = () => view;
-
-export function setSelectionView(next) {
+function setSelectionView(next) {
   if (!VIEWS.includes(next) || next === view) return;
   view = next;
   if (model) remembered.set(model.type, view);
@@ -46,10 +46,7 @@ function chipsFor(card, scene) {
   if (order) chips.push({ label: order, current: true });
   // The stance is '' when the selection mixes stances or holds no fighter.
   const stance = scene.dataset.selectedStance ? STANCES[Number(scene.dataset.selectedStance)] : '';
-  if (stance) chips.push({ label: stance });
-  const idle = Number(document.getElementById('idle-villager-count')?.textContent || 0)
-    + Number(document.getElementById('idle-military-count')?.textContent || 0);
-  if (idle > 0) chips.push({ label: idle + ' idle', warn: true });
+  if (!card.building && stance) chips.push({ label: stance });
   return chips;
 }
 
@@ -62,7 +59,7 @@ function paintChips(chips) {
   chipKey = key;
   host.replaceChildren(...shown.map(chip => {
     const node = document.createElement('span');
-    node.className = 'chip' + (chip.current ? ' ord' : '') + (chip.warn ? ' warn' : '');
+    node.className = 'chip' + (chip.current ? ' ord' : '');
     node.textContent = chip.label;
     return node;
   }));
@@ -87,11 +84,11 @@ function paintTabs() {
     button.setAttribute('aria-selected', String(on));
     button.tabIndex = on ? 0 : -1;
   }
-  selection()?.setAttribute('data-view', view);
+  if (selection().dataset.view !== view) selection().dataset.view = view;
 }
 
 function paint() {
-  if (!model) return;
+  if (!model) return paintTabs();
   if (model.type !== kind) {
     kind = model.type;
     view = remembered.get(kind) ?? 'overview';
@@ -102,22 +99,53 @@ function paint() {
   paintRecord();
 }
 
-// Called from buildings.js after the card is drawn. `card` is describeSelection's
-// result; `value` is the cost of the owned selected actors.
-export function paintSelectionShell(card, scene, value) {
-  model = { card, scene, value, type: card.type ?? '' };
-  paint();
+// The resources the owned selection cost to replace, summed over its four kinds.
+function selectionValue(selected, rules) {
+  let total = 0;
+  for (const actor of selected) {
+    if (!actor.owned) continue;
+    const cost = isBuilding(actor.kind)
+      ? rules.buildings[buildingKinds.indexOf(actor.kind)]?.cost
+      : rules.unitRules[actor.kind]?.cost;
+    if (cost) total += cost.reduce((sum, amount) => sum + amount, 0);
+  }
+  return total;
 }
 
-export function clearSelectionShell() {
-  model = null;
-  chipKey = recordKey = '';
-  document.getElementById('selection-chips')?.replaceChildren();
-  const record = document.getElementById('selection-record');
-  if (record) record.innerHTML = '';
+// Group details summarize the same actors that own the individual tokens.
+function groupReport(selected, card) {
+  if (card.type !== 'units') return '';
+  const workers = villagerSelection(selected);
+  let hp = 0, maximum = 0, attack = 0, carried = 0, capacity = 0;
+  for (const actor of selected) {
+    hp += actor.hp;
+    maximum += actor.maxHp;
+    attack += actor.attack;
+    carried += actor.amount ?? 0;
+    capacity += actor.capacity ?? 0;
+  }
+  const stat = workers ? `Baskets ${carried} / ${capacity}` : `Attack ${attack}`;
+  return `${hp} / ${maximum} HP · ${stat}`;
 }
 
-export function initSelectionShell() {
+// A single pass owns the identity, record and active sheet. Each presenter
+// receives the same snapshot, including an empty one when selection clears.
+export function selectionCentre(send) {
+  const identity = selectionCard();
+  const production = productionRows(send);
+  byId('selected-icons').addEventListener('click', event => {
+    const unit = event.target.closest('.unit-token[data-unit-id]');
+    if (!unit) return;
+    const grouped = event.ctrlKey || unit.classList.contains('unit-group');
+    send(16, Number(event.shiftKey) + 2 * Number(grouped), Number(unit.dataset.unitId));
+  });
+  // A kind stack keeps only its kind (grouped portrait action 16); Shift
+  // removes the whole kind. Class stacks unfold in stacks.js itself.
+  byId('selected-stacks')?.addEventListener('click', event => {
+    const stack = event.target.closest('.army-stack[data-stack-kind]');
+    if (!stack) return;
+    send(16, Number(event.shiftKey) + 2, Number(stack.dataset.unitId));
+  });
   for (const button of document.querySelectorAll('#selection-tabs [role=tab]')) {
     button.addEventListener('click', () => setSelectionView(button.dataset.view));
   }
@@ -130,12 +158,35 @@ export function initSelectionShell() {
     event.preventDefault();
     setSelectionView(view === 'overview' ? 'details' : 'overview');
   });
-  for (const id of ['idle-villager-count', 'idle-military-count']) {
-    const node = document.getElementById(id);
-    if (node) new MutationObserver(() => paint()).observe(node, { childList: true, characterData: true, subtree: true });
-  }
+  const size = document.getElementById('selection-size');
+  size.addEventListener('click', () => {
+    const compact = selection().toggleAttribute('data-minimized');
+    size.setAttribute('aria-pressed', String(compact));
+    size.setAttribute('aria-label', compact ? 'Expand selection' : 'Minimize selection');
+    size.textContent = compact ? '+' : '−';
+  });
   onRecordTotals(next => {
     totals = next;
     paintRecord();
   });
+
+  return (snapshot, resource, state, rules, scene) => {
+    const { selected } = snapshot;
+    const card = describeSelection(selected, resource, rules.unitRules);
+    production(state, card, snapshot);
+    if (card.building && card.count === 1) {
+      card.load = describeBuilding(card, rules.buildings[state.kind], state.tower);
+    }
+    if (state.cargo !== null) card.load = state.cargo + '/5 passengers';
+    identity(card, selected);
+    const report = byId('group-report');
+    const summary = groupReport(selected, card);
+    if (report.textContent !== summary) report.textContent = summary;
+    renderVillagerJobs(selected, snapshot, job => send(29, job));
+    paintStatSeal(card);
+    model = { card, scene, value: selectionValue(selected, rules), type: card.type };
+    paint();
+    if (!card.count) model = null;
+    return card;
+  };
 }

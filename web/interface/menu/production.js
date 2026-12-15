@@ -2,6 +2,7 @@ import { artReady, entityIcon, icon } from '/interface/ui-art.js';
 import { autoFit } from '/interface/selection-grid.js';
 import { buildingKind, names, techArt, techTitle, unitKind } from './catalog.js';
 import { byId, escapeMarkup, renderFields, show } from './render.js';
+import { batchesOf, clock, timelineMarkup } from '../selection/queue.js';
 import { buildingsOverview } from '../selection/buildings-overview.js';
 
 export function shelterRows(send) {
@@ -37,16 +38,27 @@ function entryName(kind) {
   return kind < 0 ? techTitle(-kind - 1) : names[unitKind(kind)] ?? "Civilisation unit";
 }
 
-function queueIcon([low, high, kind], building, progressId) {
+const artOf = kind => kind < 0 ? icon('technologies', techArt(-kind - 1), 'technology') : entityIcon(unitKind(kind));
+
+// `batch` is the number of queued units in this unit's batch, shown on the batch's first icon.
+function queueIcon([low, high, kind], building, progressId, batch = 0) {
   const name = escapeMarkup(entryName(kind));
-  const art = kind < 0 ? icon('technologies', techArt(-kind - 1), 'technology') : entityIcon(unitKind(kind));
   const progress = progressId ? `<progress id="${progressId}" max="100" value="0" aria-label="${name} progress"></progress>` : '';
+  const count = batch > 1 ? `<b class="batch-count">×${batch}</b>` : '';
   return `<span class="production-slot"><button type="button" class="unit-token" data-production="${low},${high},${building}"
     title="Cancel ${name}${kind >= 0 ? ' · Shift-click cancels up to five waiting units of this type' : ''}"
-    aria-label="Cancel ${name}">${art}</button>${progress}</span>`;
+    aria-label="Cancel ${name}">${artOf(kind)}${count}</button>${progress}</span>`;
 }
 
 const percentDone = queue => Math.floor((queue?.elapsed ?? 0) / Math.max(1, queue?.total ?? 0) * 100);
+
+// Each entry's seconds (wire: hud.js); the head only has its share not yet done.
+function queueUnits(queue) {
+  const done = Math.min(1, (queue?.elapsed ?? 0) / Math.max(1, queue?.total ?? 0));
+  return (queue?.entries ?? []).map(([low, high, kind, seconds = 0], index) => ({
+    low, high, kind, seconds: index === 0 ? seconds * (1 - done) : seconds,
+  }));
+}
 
 function productionFields(state, card, queue) {
   const { progress, waiting, food, hp, maxHp, market, reseed } = state;
@@ -54,6 +66,9 @@ function productionFields(state, card, queue) {
   const head = queue?.entries[0];
   const name = head && entryName(head[2]);
   const percent = percentDone(queue);
+  const units = queueUnits(queue);
+  const headLeft = units[0]?.seconds ?? 0;
+  const queueEnd = units.reduce((sum, unit) => sum + unit.seconds, 0);
   const task = head && (head[2] < 0 ? 'Researching ' : 'Training ') + name;
   card.task = !complete ? 'Under construction' : waiting && head ? 'Waiting for housing' : task || 'Ready';
   if (card.owned) {
@@ -70,6 +85,8 @@ function productionFields(state, card, queue) {
     'farm-reseed-queue': { hidden: !card.owned || !reseed },
     'farm-reseed-count': { textContent: reseed?.count },
     'production-label': { textContent: head ? `${waiting ? 'Waiting for housing · ' + name : task} · ${percent}%` : '' },
+    'production-left': { textContent: head ? `${clock(headLeft)} left` : '' },
+    'production-length': { textContent: head ? `queue ends ${clock(queueEnd)}` : '' },
     ...(head ? { 'production-progress': { value: percent, 'aria-label': task + ' progress' } } : {}),
   };
 }
@@ -96,7 +113,16 @@ export function productionRows(send) {
   };
   queue.addEventListener('click', cancel);
   host.addEventListener('click', cancel);
-  let page = 0, pageSize = 1, queueKey = '', groupsKey = '', groups = [];
+  // Details: right-click a batch cancels its first unit, as a click on its Overview icon does.
+  const timeline = byId('production-timeline');
+  timeline.addEventListener('contextmenu', event => {
+    const run = event.target.closest('button[data-production]');
+    if (!run) return;
+    event.preventDefault();
+    const [low, high, building] = run.dataset.production.split(',').map(Number);
+    send(25, low, building, high, 0);
+  });
+  let page = 0, pageSize = 1, queueKey = '', timelineKey = '', groupsKey = '', groups = [];
   artReady.then(() => { queueKey = ''; groupsKey = ''; });
   const visibleGroups = () => groups.slice(page * pageSize, (page + 1) * pageSize);
   const pageCount = () => Math.ceil(groups.length / pageSize);
@@ -135,19 +161,29 @@ export function productionRows(send) {
   return (state, card, { queue: production, trainingRows }) => {
     const building = state.kind >= 0 && card.building;
     const single = building && card.count === 1;
-    const activeQueue = single && card.owned ? production : null;
+    const activeQueue = single && card.owned && production?.id === card.first?.id ? production : null;
     show('building-panel', single);
     show('production', Boolean(activeQueue?.entries.length));
     const entries = activeQueue?.entries ?? [], key = JSON.stringify([activeQueue?.id, entries]);
+    // The timeline's head moves on with time, so it is rebuilt every five seconds rather than every tick.
+    const units = activeQueue ? queueUnits(activeQueue) : [];
+    const timeKey = key + Math.round((units[0]?.seconds ?? 0) / 5);
     if (queueKey !== key) {
       queueKey = key;
-      queue.innerHTML = entries.map((entry, i) => queueIcon(entry, activeQueue.id, i === 0 ? "production-progress" : "")).join('');
+      const batches = new Map(batchesOf(units).map(batch => [batch.first, batch.count]));
+      queue.innerHTML = entries.map((entry, i) => queueIcon(entry, activeQueue.id, i === 0 ? "production-progress" : "", batches.get(i))).join('');
+    }
+    if (timeKey !== timelineKey) {
+      timelineKey = timeKey;
+      timeline.innerHTML = entries.length ? timelineMarkup(batchesOf(units), units.reduce((sum, unit) => sum + unit.seconds, 0), {
+        art: artOf, name: entryName, building: activeQueue.id,
+      }) : '';
     }
     if (single) renderFields(productionFields(state, card, activeQueue));
     groups = building && card.owned && card.count > 1 ? trainingRows : [];
     // Overview groups the same queues by building type; Details keeps one
     // row per building in #training-multi (the production board comes later).
-    show('training-multi', groups.length > 0 && !overview(groups));
+    overview(groups);
     const groupKey = JSON.stringify(groups.map(({ id, kind, entries }) => [id, kind, entries]));
     if (groupsKey !== groupKey) {
       groupsKey = groupKey;

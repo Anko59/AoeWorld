@@ -2,14 +2,11 @@ import { set, attribute } from '/interface/dom/update.js';
 import { transportLoads } from '/interface/navy/indicators.js';
 import { artReady } from '/interface/ui-art.js';
 import { combatStatistics } from '/interface/combat-statistics.js';
-import { buildableKinds, buildingKinds, installNative, isBuilding, names, price, techIds, techKinds, techName, trainingKinds, updateNativePrices } from './menu/catalog.js';
-import { clearSelectionShell, initSelectionShell, paintSelectionShell } from './selection/shell.js';
-import { clearStatSeal, paintStatSeal } from './selection/stat-seal.js';
-import { describeBuilding, describeSelection } from './menu/selection.js';
+import { buildableKinds, buildingKinds, installNative, names, price, techIds, techKinds, techName, trainingKinds, updateNativePrices } from './menu/catalog.js';
 import { describeCommands } from './menu/commands.js';
-import { byId, commandGrid, renderFields, selectionCard, show, text } from './menu/render.js';
-import { productionRows, shelterRows } from './menu/production.js';
-import { renderVillagerJobs } from './selection/jobs.js';
+import { selectionCentre } from './selection/centre.js';
+import { byId, commandGrid, renderFields, show, text } from './menu/render.js';
+import { shelterRows } from './menu/production.js';
 
 const techCount = techKinds.length, buildCount = buildableKinds.length;
 const buildStart = 6 + techCount, foundationCount = buildStart + buildCount;
@@ -60,19 +57,6 @@ function readBuildingState(v, tower) {
   };
 }
 
-// The resources the owned selection cost to replace, summed over its four kinds.
-function selectionValue(selected, rules) {
-  let total = 0;
-  for (const actor of selected) {
-    if (!actor.owned) continue;
-    const cost = isBuilding(actor.kind)
-      ? rules.buildings[buildingKinds.indexOf(actor.kind)]?.cost
-      : rules.unitRules[actor.kind]?.cost;
-    if (cost) total += cost.reduce((sum, amount) => sum + amount, 0);
-  }
-  return total;
-}
-
 function drawFoundations(positions) {
   let labels = '';
   for (let i = 0; i < positions.length; i += 3) {
@@ -87,14 +71,7 @@ let tooltips = [];
 export function initBuildings() {
   const send = (...args) => window.aoeBuildings?.command?.(...args);
   const shelter = shelterRows(send);
-  const drawCard = selectionCard();
-  initSelectionShell();
-  byId('selected-icons').addEventListener('click', event => {
-    const unit = event.target.closest('.unit-token[data-unit-id]');
-    if (!unit) return;
-    const grouped = event.ctrlKey || unit.classList.contains('unit-group');
-    send(16, Number(event.shiftKey) + 2 * Number(grouped), Number(unit.dataset.unitId));
-  });
+  const drawSelection = selectionCentre(send);
   for (const [code, kind] of ['villagers', 'military'].entries()) {
     byId('idle-' + kind).addEventListener('click', event =>
       send(17, code, event.ctrlKey || event.detail >= 2 ? 1 : 0));
@@ -116,7 +93,7 @@ export function initBuildings() {
     }
     render();
   };
-  const grid = commandGrid(dispatch), rows = productionRows(send);
+  const grid = commandGrid(dispatch);
   // Holding Shift trains a batch: the hint is an overlay on the same cells, so
   // no button moves while the key is down.
   const batch = held => { document.documentElement.toggleAttribute('data-batch', held); };
@@ -142,21 +119,7 @@ export function initBuildings() {
     if (signature === rendered) return;
     rendered = signature;
     combatStatistics.select(selected);
-    const card = describeSelection(selected, resource, rules.unitRules);
-    rows(state, card, selection);
-    if (card.building && card.count === 1) card.load = describeBuilding(card, rules.buildings[state.kind], state.tower);
-    if (state.cargo !== null) card.load = state.cargo + '/5 passengers';
-    drawCard(card, selected);
-    // Villager-only selections show job tiles in the Overview (#2000); the
-    // token grid underneath stays for Details and for every other selection.
-    renderVillagerJobs(selected, selection, job => send(29, job));
-    if (selected.length) {
-      paintSelectionShell(card, scene, selectionValue(selected, rules));
-      paintStatSeal(card);
-    } else {
-      clearSelectionShell();
-      clearStatSeal();
-    }
+    const card = drawSelection(selection, resource, state, rules, scene);
     const commands = describeCommands(card, state, garrison, rules,
       { page, formation, stance });
     commandPage = grid.update(commands, commandPage);

@@ -1,12 +1,12 @@
 /* The single-unit stat seal (#1993): hexagon radar beside the basket /
    Veteran note, inside the selection content slot. The seal is Overview
    only; the Details sheet keeps its own later view. */
-#stat-seal { display:flex; align-items:center; gap:18px; height:100%; min-width:0; color:#2a1c0e; }
+#stat-seal { display:flex; align-items:center; gap:28px; padding-inline:24px; height:100%; min-width:0; color:#2a1c0e; }
 #stat-seal[hidden] { display:none; }
 #selection[data-view=details] #stat-seal { display:none; }
 /* Officer and building panels keep the whole content slot, as in bottom-menu.css. */
 #selection-content:has(>:is(#general-panel,#steward-controls,#vassal-panel,#governor-panel,#abbot-panel,#ranger-panel,#building-panel,#production,#training-multi,#garrison-panel):not([hidden])) #stat-seal { display:none; }
-.seal-wrap { position:relative; flex:none; height:min(156px,100%); aspect-ratio:1; min-width:0; }
+.seal-wrap { position:relative; flex:none; height:min(156px,calc(100% - 8px)); aspect-ratio:1; min-width:0; }
 .seal-svg { display:block; width:100%; height:100%; }
 .seal-ring { fill:#fbf0d655; stroke:#8c735066; stroke-width:1; }
 .seal-ring.inner { fill:none; }
@@ -16,7 +16,7 @@
 .seal-vertex .stat-icon { width:20px; height:20px; }
 .seal-basket { margin:0; }
 .seal-basket-text { display:block; font:600 16px/1.3 var(--font-body); }
-.seal-bar { display:block; width:min(240px,32vw); height:10px; margin-top:6px; border:1px solid #8c7350; background:#fbf0d666; }
+.seal-bar { display:block; width:min(240px,100%); height:10px; margin-top:6px; border:1px solid #8c7350; background:#fbf0d666; }
 .seal-bar i { display:block; height:100%; background:var(--player-colour,#2f62d8); }
 .seal-veteran { margin:0; font:600 19px/1.2 var(--font-heading); letter-spacing:.02em; }
 .seal-veteran span { color:var(--player-colour,#2f62d8); }

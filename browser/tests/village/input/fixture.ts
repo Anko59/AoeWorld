@@ -89,7 +89,13 @@ export async function inputFixture(
     military?: boolean;
     originalArt?: boolean;
     offscreenUnits?: number;
-    ownedUnits?: { id: number; x: number; y: number; kind: number }[];
+    ownedUnits?: {
+      id: number;
+      x: number;
+      y: number;
+      kind: number;
+      combat?: number[];
+    }[];
     url?: string;
     resources?: Parameters<typeof chunks>[0];
   } = {},
@@ -194,8 +200,8 @@ export async function inputFixture(
           ...(navy
             ? unit(5, 8193.5, 8194.5, 20, viewer, transportCombat(navy.cargo))
             : []),
-          ...(options.ownedUnits ?? []).flatMap(({ id, x, y, kind }) =>
-            unit(id, x, y, kind),
+          ...(options.ownedUnits ?? []).flatMap(({ id, x, y, kind, combat }) =>
+            unit(id, x, y, kind, viewer, combat),
           ),
           ...Array.from({ length: options.offscreenUnits ?? 0 }, (_, index) =>
             unit(

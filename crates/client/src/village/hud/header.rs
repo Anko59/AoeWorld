@@ -5,11 +5,17 @@ use super::super::{Client, owner};
 use super::flag;
 
 /// Header slots; actor records start after them.
-pub(crate) const LEN: usize = 21;
+pub(crate) const LEN: usize = 22;
 
 pub(super) fn values(client: &Client) -> Vec<f64> {
     let owner = owner(client);
     let mut values = vec![0.0; LEN];
+    // A single value for the stat seal keeps the per-actor stream compact.
+    if let [id] = client.selected.units.as_slice()
+        && let Some(unit) = client.units.get(id)
+    {
+        values[21] = crate::unit_visuals::native_walk_speed(unit.kind);
+    }
     values[13] = client.village.idle_villagers.len() as f64;
     values[14] = client.village.idle_military.len() as f64;
     values[10] = (client.village.tick / u64::from(client.config.tick_hz.max(1))) as f64;

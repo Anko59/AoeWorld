@@ -3,6 +3,8 @@ import { set, attribute } from '/interface/dom/update.js';
 import { artReady, entityIcon, icon, playerTint } from '/interface/ui-art.js';
 import { renderSelectionIcons } from '/interface/selection-grid.js';
 import { playerLabel } from '/interface/diplomacy/civilisations.js';
+import { renderStacks } from '/interface/selection/stacks.js';
+import { isUnit } from './catalog.js';
 import { gridKeys } from './layout.js';
 
 export { escapeMarkup } from '/interface/selection-grid.js';
@@ -37,9 +39,10 @@ export function renderFields(fields) {
 }
 
 export function selectionCard() {
-  let tokenKey = '', portraitKey = '';
+  let tokenKey = '', stackKey = '', portraitKey = '';
   const portrait = byId('selection-portrait');
   const tokens = byId('selected-icons');
+  const stacks = byId('selected-stacks');
   return (card, selected) => {
     const { type, kind, count, first } = card;
     const health = count === 1 && card.hp != null;
@@ -63,12 +66,25 @@ export function selectionCard() {
       portrait.innerHTML = art ? drawIcon(art) : '';
     }
     const groupKey = count > 1 ? selected.map(({ id, kind, colour }) => [id, kind, colour].join(':')).join(',') : '';
+    // Overview stacks (#1996): a multi-unit selection that is not villagers-only
+    // (job tiles) and holds no buildings shows one stack per kind, not a token
+    // per unit. The histogram needs hp, so its key includes health.
+    const stackable = count > 1 && !card.building && selected.length > 1 &&
+      selected.every(actor => isUnit(actor.kind)) && !selected.every(actor => actor.kind === 'Villager');
+    const units = selected.map(actor => ({
+      id: actor.id, kind: actor.kind, name: actor.name, hp: actor.hp, maxHp: actor.maxHp,
+      tint: playerTint(actor.player, actor.owned, actor.colour),
+    }));
+    if (stacks) stacks.hidden = !stackable;
+    if (stackable) {
+      const key = units.map(unit => [unit.id, unit.kind, unit.hp, unit.maxHp].join(':')).join(',');
+      if (key !== stackKey) { stackKey = key; renderStacks(stacks, units, entityIcon); }
+    } else {
+      stackKey = '';
+    }
     if (groupKey === tokenKey) return;
     tokenKey = groupKey;
-    renderSelectionIcons(tokens, count <= 1 ? [] : selected.map(actor => ({
-      id: actor.id, kind: actor.kind, name: actor.name,
-      tint: playerTint(actor.player, actor.owned, actor.colour),
-    })), entityIcon);
+    renderSelectionIcons(tokens, count <= 1 ? [] : units, entityIcon);
   };
 }
 

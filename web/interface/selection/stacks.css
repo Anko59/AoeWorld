@@ -1,0 +1,25 @@
+/* Army stacks (Task #1996): one portrait tile, count and health histogram
+   per unit kind, inside #selection. Theme tokens only; health colours are
+   data (bar --c) and stay. */
+#selected-stacks { position:absolute; left:0; right:0; top:0; bottom:0; overflow-y:auto; display:flex; align-items:start; gap:6px; container-type:inline-size; }
+#selected-stacks[hidden] { display:none; }
+#selection[data-view=details] #selected-stacks, #selection[data-view=overview] #selection-content:has(>#selected-stacks:not([hidden])) > #selected-icons { display:none; }
+.army-stack { display:block; text-shadow:none; position:relative; flex:0 1 88px; min-width:0; box-sizing:border-box; padding:0; border:1px solid #8c7350; border-radius:4px; background:#fbf0d6; color:#2a1c0e; cursor:pointer; overflow:hidden; }
+.army-stack:focus-visible { outline:2px solid var(--player-colour,#2f62d8); outline-offset:1px; }
+.army-stack .stack-portrait { display:block; width:100%; height:72px; }
+.army-stack .stack-portrait .art-icon, .army-stack .stack-portrait .icon { width:100%; height:100%; }
+.army-stack .stack-count { position:absolute; right:4px; top:48px; font:700 20px/1 var(--font-body); color:#fff; text-shadow:0 0 2px #000,0 0 2px #000,1px 1px #000; pointer-events:none; }
+.army-stack .stack-histogram { display:flex; align-items:flex-end; gap:2px; height:14px; padding:2px 4px 0; }
+.army-stack .stack-bar { flex:1; height:var(--h,0%); min-height:2px; background:var(--c,#888); }
+.army-stack .stack-bar[data-count="0"] { opacity:.25; }
+.army-stack .stack-label { display:block; padding:1px 4px 3px; font:600 11px/1.2 var(--font-heading); letter-spacing:.06em; text-align:center; white-space:normal; overflow-wrap:anywhere; }
+.army-stack.army-class { border-color:#2a1c0e; }
+@media(max-width:1200px) { .army-stack { width:72px; } .army-stack .stack-portrait { height:60px; } .army-stack .stack-count { top:38px; font-size:17px; } }
+
+@container (max-width:560px) {
+  .army-stack .stack-portrait { height:60px; }
+  .army-stack .stack-count { top:38px; font-size:17px; }
+  .army-stack .stack-label { font:600 11px/1.1 var(--font-body); letter-spacing:0; }
+}
+#selected-stacks:has(>:nth-child(6)) .stack-label { display:none; }
+#selected-stacks:has(>:nth-child(6)) .stack-histogram { gap:1px; padding-inline:1px; }

@@ -9,7 +9,11 @@ const orders = [
 
 export function initRanger() {
   const panel = mountPanel('ranger-panel', `
-    <p id="ranger-status" role="status"></p>
+    <div id="ranger-status" role="status">
+      <strong id="ranger-chain"></strong>
+      <span id="ranger-order"></span>
+      <span id="ranger-report"></span>
+    </div>
     <div id="ranger-orders"></div>`);
   const send = code => window.aoeBuildings?.command?.(18, code);
   for (const [id, label, name, code, title] of orders) {
@@ -20,7 +24,13 @@ export function initRanger() {
   window.aoeRanger = {
     update(label, held) {
       renderFields({ 'ranger-panel': { hidden: !label, 'data-held': held } });
-      renderFields({ 'ranger-status': { textContent: label, title: label } });
+      const [role, crew, report, order] = label.split(' · ');
+      renderFields({
+        'ranger-chain': { textContent: [held && 'King', role, crew].filter(Boolean).join(' › ') },
+        'ranger-order': { textContent: order ? 'Order · ' + order : '' },
+        'ranger-report': { textContent: report ? 'Report · ' + report : '' },
+        'ranger-status': { title: label },
+      });
     },
   };
   return panel;

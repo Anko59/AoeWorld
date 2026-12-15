@@ -3,8 +3,7 @@ import { onRecordTotals } from '/interface/combat-statistics.js';
 // The single-unit stat seal (#1993): a hexagon radar in the Overview tab of
 // the selection centre. Six axes, labelled at their vertices with the DE
 // staticons and the current (researched) values the HUD already sends.
-// Speed and the villager work rate are not on the HUD wire yet, so those
-// axes read '–' and their vertex sits at the centre until they arrive.
+// Job-specific work rate is unavailable and has no plotted magnitude.
 
 const CENTRE = 78, RADIUS = 48, LABEL_RADIUS = 63;
 const VETERAN_KILLS = 5;
@@ -34,7 +33,7 @@ export function sealAxes(actor) {
     { key: 'melee', label: 'melee armour', icon: 'armor', value: actor.melee },
     { key: 'pierce', label: 'pierce armour', icon: 'range-armor', value: actor.pierce },
     { key: 'range', label: 'range', icon: 'range', value: actor.range },
-    { key: 'speed', label: 'speed', icon: 'movementSpeed', value: null },
+    { key: 'speed', label: 'base speed', icon: 'movementSpeed', value: actor.speed ?? null },
     sixth,
   ];
 }
@@ -85,7 +84,9 @@ function paint() {
   const node = host();
   if (!node) return;
   const actor = card?.count === 1 && ['unit', 'enemy'].includes(card.type) ? card.first : null;
+  const stats = document.getElementById('selection-stats');
   if (!actor) {
+    stats.replaceChildren();
     node.hidden = true;
     node.replaceChildren();
     painted = '';
@@ -93,6 +94,8 @@ function paint() {
   }
   const html = render(actor);
   if (html === painted && !node.hidden) return;
+  stats.innerHTML = sealAxes(actor).map(axis =>
+    `<div><dt>${axis.label}</dt><dd>${format(axis)}</dd></div>`).join('');
   painted = html;
   node.innerHTML = html;
   node.hidden = false;
@@ -101,11 +104,6 @@ function paint() {
 // Called from buildings.js after the card is drawn, beside the selection shell.
 export function paintStatSeal(next) {
   card = next;
-  paint();
-}
-
-export function clearStatSeal() {
-  card = null;
   paint();
 }
 
