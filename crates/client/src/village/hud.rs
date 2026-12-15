@@ -182,7 +182,12 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
             continue;
         }
         values[12] += 1.0;
-        let resource = unit.carried.map(|load| load.kind).or(unit.gathering);
+        // A hunter on its way to game reports food, as `selection::job_of` counts it.
+        let resource = unit
+            .carried
+            .map(|load| load.kind)
+            .or(unit.gathering)
+            .or(unit.hunt_target.map(|_| aoe_protocol::ResourceKind::Food));
         // Only the selection panel reads combat stats. The marker stream
         // still carries each visible actor's health, task, load and owner.
         let [attack, melee, pierce, capacity, range] = if selected {

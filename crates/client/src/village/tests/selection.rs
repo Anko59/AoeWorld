@@ -147,6 +147,33 @@ fn building_group_selection_is_owned_on_screen_and_exclusive_with_units_and_reso
 }
 
 #[wasm_bindgen_test]
+fn villager_jobs_follow_the_task_load_and_gathering() {
+    use super::super::selection::job_of;
+    use aoe_protocol::{CarriedResource, ResourceKind, UnitTask};
+    let mut unit = super::workers::villager(UnitTask::Gathering);
+    unit.gathering = Some(ResourceKind::Wood);
+    assert_eq!(job_of(&unit), 1, "wood gathering");
+    unit.gathering = Some(ResourceKind::Food);
+    assert_eq!(job_of(&unit), 0, "food gathering");
+    unit.gathering = None;
+    unit.carried = Some(CarriedResource {
+        kind: ResourceKind::Gold,
+        amount: 5,
+    });
+    unit.task = UnitTask::Returning;
+    assert_eq!(job_of(&unit), 2, "carrying gold back");
+    unit.carried = None;
+    unit.task = UnitTask::Farming;
+    assert_eq!(job_of(&unit), 0, "farming needs no load");
+    unit.task = UnitTask::Building;
+    assert_eq!(job_of(&unit), 4, "building");
+    unit.task = UnitTask::Idle;
+    assert_eq!(job_of(&unit), 5, "idle");
+    unit.task = UnitTask::Moving;
+    assert_eq!(job_of(&unit), 5, "moving without a job is idle");
+}
+
+#[wasm_bindgen_test]
 fn portrait_clicks_follow_the_panel_modifiers() {
     use super::super::selection::narrow_by_portrait;
     let kinds = |id: EntityId| match id.0 {

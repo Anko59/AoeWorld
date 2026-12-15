@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/interface/game.css">
   <link rel="stylesheet" href="/interface/diplomacy/panel.css">
   <link rel="stylesheet" href="/interface/bottom-menu.css">
+  <link rel="stylesheet" href="/interface/selection/jobs.css">
   <link rel="stylesheet" href="/interface/selection/stat-seal.css">
   <link rel="stylesheet" href="/interface/selection/buildings-overview.css">
   <link rel="icon" href="/art/favicon.ico" sizes="16x16 32x32 48x48">
@@ -123,7 +124,7 @@
           <div id="selection-record" role="list" aria-label="Record"></div></div>
         <p id="fallen-record" class="combat-statistics" role="status" hidden></p>
         <div id="selection-top"><div id="selection-chips" role="group" aria-label="Current orders"></div><div id="selection-tabs" role="tablist" aria-label="Selection view"><button type="button" role="tab" id="tab-overview" data-view="overview" aria-selected="true">Overview</button><button type="button" role="tab" id="tab-details" data-view="details" aria-selected="false">Details</button></div></div>
-        <div id="selection-content" hidden><div id="selected-icons"></div>
+        <div id="selection-content" hidden><div id="villager-jobs" role="group" aria-label="Villager jobs" hidden></div><div id="selected-icons"></div>
           <div id="building-panel" hidden>
             <b id="building-hp"></b><div id="building-status"></div>
             <progress id="construction-progress" max="1000" hidden></progress>

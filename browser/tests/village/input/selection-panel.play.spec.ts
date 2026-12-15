@@ -52,6 +52,8 @@ test("Enter on a unit portrait narrows the group", async ({ page }, info) => {
   await page.mouse.up();
   const selection = page.locator("#selection");
   await expect(selection).toHaveAttribute("data-count", "3");
+  // Villager groups show job tiles in Overview (#2000); portraits are Details.
+  await page.getByRole("tab", { name: "Details" }).click();
   await token(page, 3).press("Enter");
   await expect(selection).toHaveAttribute("data-count", "1");
   await expect(page.locator("#selection-name")).toHaveText("Villager");
