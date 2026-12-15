@@ -67,12 +67,12 @@
     },
     "codex": {
       "average": {
-        "model": "gpt-6.1-terra",
-        "effort": "medium"
+        "model": "gpt-6.3-astra",
+        "effort": "low"
       },
       "strong": {
-        "model": "gpt-6.1-terra",
-        "effort": "medium"
+        "model": "gpt-6.3-astra",
+        "effort": "low"
       }
     },
     "dsh": {
