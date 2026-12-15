@@ -2,23 +2,13 @@ use super::*;
 use serde_json::{Value, json};
 use std::fs;
 
-fn git(root: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
-        .current_dir(root)
-        .args(args)
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "{output:?}");
-    String::from_utf8(output.stdout).unwrap().trim().to_owned()
-}
+use crate::repositories::git;
 
 #[test]
 fn dispatch_base_and_cadence_are_recomputed_by_both_cli_commands() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
     git(root, &["init", "-q"]);
-    git(root, &["config", "user.name", "Fixture"]);
-    git(root, &["config", "user.email", "fixture@example.invalid"]);
     fs::create_dir(root.join("gates")).unwrap();
     fs::write(
         root.join("gates/registry.json"),

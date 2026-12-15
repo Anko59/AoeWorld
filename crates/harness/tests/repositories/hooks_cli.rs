@@ -1,33 +1,10 @@
-use std::{fs, path::Path, process::Command};
-
-fn command(program: &str) -> Command {
-    let mut command = Command::new(program);
-    // A fixture owns its Git context. Explicit injection cases set overrides
-    // AFTER this constructor; production refusal is never normalized away.
-    for (name, _) in std::env::vars_os() {
-        if name.as_encoded_bytes().starts_with(b"GIT_") {
-            command.env_remove(name);
-        }
-    }
-    command
-}
+use super::{command, git};
+use std::{fs, path::Path};
 
 fn init(path: &Path) {
-    let output = command("git")
-        .arg("-C")
-        .arg(path)
-        .args(["init", "--quiet", "--template="])
-        .output()
-        .unwrap();
-    assert!(output.status.success());
+    git(path, &["init", "--quiet", "--template="]);
     let hooks = path.join(".git/hooks").display().to_string();
-    let output = command("git")
-        .arg("-C")
-        .arg(path)
-        .args(["config", "core.hooksPath", &hooks])
-        .output()
-        .unwrap();
-    assert!(output.status.success());
+    git(path, &["config", "core.hooksPath", &hooks]);
 }
 
 #[test]
@@ -108,13 +85,7 @@ fn hook_installer_rejects_config_injection_that_masks_shared_hooks() {
     let sentinel = b"shared hook; do not replace\n";
     fs::write(&external_hook, sentinel).unwrap();
     let configured = shared.display().to_string();
-    let output = command("git")
-        .arg("-C")
-        .arg(root.path())
-        .args(["config", "core.hooksPath", &configured])
-        .output()
-        .unwrap();
-    assert!(output.status.success());
+    git(root.path(), &["config", "core.hooksPath", &configured]);
 
     let masquerade = root.path().join(".git/hooks");
     for operation in ["hooks-install", "hooks-check"] {
@@ -131,4 +102,25 @@ fn hook_installer_rejects_config_injection_that_masks_shared_hooks() {
         assert_eq!(fs::read(&external_hook).unwrap(), sentinel);
         assert!(!root.path().join(".git/hooks/pre-commit").exists());
     }
+}
+
+#[test]
+fn hooks_install_and_check_in_disposable_git_repository() {
+    let directory = tempfile::tempdir().expect("temporary repository");
+    git(directory.path(), &["init", "-q"]);
+    let run = |args: &[&str]| {
+        command(env!("CARGO_BIN_EXE_aoe-harness"))
+            .args(args)
+            .current_dir(directory.path())
+            .output()
+            .expect("harness hooks command")
+    };
+    assert!(run(&["hooks-install"]).status.success());
+    assert!(run(&["hooks-check"]).status.success());
+    std::fs::write(
+        directory.path().join(".git/hooks/pre-commit"),
+        b"#!/bin/sh\nexit 0\n",
+    )
+    .expect("tamper hook");
+    assert!(!run(&["hooks-check"]).status.success());
 }
