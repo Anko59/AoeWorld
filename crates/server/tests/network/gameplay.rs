@@ -13,6 +13,7 @@ use std::{
 use tokio::time::timeout;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
+mod setup_estimate;
 mod start_fixture;
 mod subscription;
 
