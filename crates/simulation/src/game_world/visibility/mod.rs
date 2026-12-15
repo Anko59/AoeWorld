@@ -366,17 +366,23 @@ impl GameWorld {
         u: &GameUnit,
         economy: Option<super::PlayerEconomy>,
     ) -> bool {
+        self.observer_stale(u.id, || self.unit_observer_with(u, economy))
+    }
+
+    pub(super) fn observer_stale(
+        &self,
+        id: EntityId,
+        expected: impl FnOnce() -> Option<(PlayerId, TileCoord, u8)>,
+    ) -> bool {
         if self.vision.disabled {
             return false;
         }
-        let observer = self
-            .unit_observer_with(u, economy)
-            .map(|(player, center, los)| Observer {
-                player,
-                center,
-                los,
-            });
-        self.vision.observers.get(&u.id) != observer
+        let observer = expected().map(|(player, center, los)| Observer {
+            player,
+            center,
+            los,
+        });
+        self.vision.observers.get(&id) != observer
     }
 
     #[inline(never)] // a symbol of its own for the Callgrind stage counters
