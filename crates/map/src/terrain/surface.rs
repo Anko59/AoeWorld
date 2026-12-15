@@ -1,10 +1,26 @@
 use super::MapChunkGenerator;
 use crate::EnvironmentPageError;
+use crate::GroundMaterial;
 use crate::Ratio;
 use aoe_core::TileCoord;
 use serde::{Deserialize, Serialize};
 
 pub const MAX_TRAVERSABLE_SOURCE_GRADE_PERCENT: u16 = 35;
+
+impl GroundMaterial {
+    /// The older ground each drawn-variety sheet stands for where only the
+    /// coarse character matters (province terrain mix): physics and counts
+    /// treat a variant exactly as its base.
+    pub fn base(self) -> Self {
+        match self {
+            Self::Savannah => Self::DryGrass,
+            Self::CrackedDesert => Self::Sand,
+            Self::JungleGrass => Self::LushGrass,
+            Self::FlowerGrass => Self::TemperateGrass,
+            other => other,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[repr(u8)]

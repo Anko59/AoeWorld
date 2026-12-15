@@ -24,11 +24,11 @@ pub(crate) fn native_building(kind: BuildingKind) -> sim::BuildingKind {
 }
 
 fn native_unit(kind: UnitKind) -> sim::UnitKind {
-    sim::UnitKind::from_code(kind as u8).unwrap_or(sim::UnitKind::Villager)
+    sim::UnitKind::from_code(kind as u16).unwrap_or(sim::UnitKind::Villager)
 }
 
 fn public_unit(kind: sim::UnitKind) -> UnitKind {
-    UnitKind::from_code(kind as u8).unwrap_or(UnitKind::Villager)
+    UnitKind::from_code(kind as u16).unwrap_or(UnitKind::Villager)
 }
 
 fn native_tech(tech: Tech) -> sim::Tech {
@@ -212,6 +212,9 @@ pub fn technologies() -> Vec<Technology> {
         })
         .collect()
 }
+
+/// Gold the price moves per 100-unit trade, in each direction.
+pub const MARKET_PRICE_STEP: u16 = sim::MARKET_RULES.price_step;
 
 /// Gold charged or paid for one ordinary 100-unit market trade.
 pub fn market_quote(price: u16, buy: bool) -> u32 {

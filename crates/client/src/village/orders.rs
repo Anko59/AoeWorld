@@ -382,7 +382,7 @@ pub(super) fn can_attack_move(kind: UnitKind) -> bool {
         let Some(view) = crate::building_ui::content::native_roster() else {
             return false;
         };
-        let kind = aoe_simulation::UnitKind::from_code(kind as u8)
+        let kind = aoe_simulation::UnitKind::from_code(kind as u16)
             .unwrap_or(aoe_simulation::UnitKind::Villager);
         return view
             .owner()

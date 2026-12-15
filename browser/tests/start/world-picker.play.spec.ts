@@ -24,6 +24,7 @@ test("a dragged and resized geographic square is estimated and becomes the activ
   // Enable the opponent field, then play the selected map solo on the real server.
   await skirmish(page, []);
   await setup(page);
+  await expect(page.locator("[data-preset]")).toHaveCount(0);
   const latitude = page.getByLabel("Starting latitude");
   const longitude = page.getByLabel("Starting longitude");
   await expect(latitude).not.toBeEditable();
@@ -90,6 +91,44 @@ test("a dragged and resized geographic square is estimated and becomes the activ
   });
 });
 
+test("wheel zooms the picker view without moving the selection", async ({
+  page,
+}) => {
+  await gameAssets(page);
+  await setup(page);
+  await expect(page.locator("[data-preset]")).toHaveCount(0);
+  await expect(page.locator("#locator-zoom-in, #locator-zoom-out")).toHaveCount(
+    0,
+  );
+  const latitude = page.getByLabel("Starting latitude");
+  const longitude = page.getByLabel("Starting longitude");
+  const latBefore = await latitude.inputValue();
+  const lonBefore = await longitude.inputValue();
+  const boxBefore = await page
+    .locator("#world-selection-box")
+    .getAttribute("d");
+  const backdropBefore = await page
+    .locator("#locator-backdrop")
+    .getAttribute("transform");
+  const mapBox = await page.locator("#world-picker").boundingBox();
+  if (!mapBox) throw new Error("Missing world picker");
+  await page.mouse.move(
+    mapBox.x + mapBox.width / 2,
+    mapBox.y + mapBox.height / 2,
+  );
+  await page.mouse.wheel(0, -600);
+  await expect
+    .poll(async () =>
+      page.locator("#locator-backdrop").getAttribute("transform"),
+    )
+    .not.toBe(backdropBefore);
+  expect(await page.locator("#world-selection-box").getAttribute("d")).not.toBe(
+    boxBefore,
+  );
+  await expect(latitude).toHaveValue(latBefore);
+  await expect(longitude).toHaveValue(lonBefore);
+});
+
 test("the picker can estimate a regional side greater than 10,000 km", async ({
   page,
 }) => {
@@ -129,7 +168,9 @@ test("whole world selects the full geographic boundary at a playable compression
     "M0,0L720,0L720,360L0,360Z",
   );
   await expect(page.locator('[data-corner="se"]')).toBeHidden();
-  await expect(page.locator("#locator-zoom-in")).toBeDisabled();
+  await expect(page.locator("#locator-zoom-in, #locator-zoom-out")).toHaveCount(
+    0,
+  );
   expect(await (await estimate).json()).toMatchObject({
     tiles_per_side: 41_667,
   });
@@ -150,10 +191,9 @@ test("whole world selects the full geographic boundary at a playable compression
   await expect(page.getByLabel("Map size", { exact: true })).toHaveValue(
     "22000",
   );
-  await page.locator('[data-preset="paris"]').click();
+  await page.getByLabel("Map size", { exact: true }).selectOption("480");
   await expect(page.getByLabel("Map size", { exact: true })).toHaveValue("480");
-  await expect(page.getByLabel("Map compression")).toHaveValue("30");
-  await expect(page.getByLabel("Starting latitude")).not.toHaveValue("0");
+  await expect(page.locator("#chosen-location")).toHaveText("Custom location");
 });
 
 test("world view places a new region, and the keyboard can move and resize it", async ({

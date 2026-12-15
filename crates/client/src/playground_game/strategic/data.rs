@@ -91,7 +91,7 @@ pub(in super::super) fn army_record(
     ]);
     v[15] = g
         .and_then(|g| report?.complete_dominant(g.army_size))
-        .unwrap_or(UnitKind::General) as u8 as f64;
+        .unwrap_or(UnitKind::General) as u16 as f64;
     v[16] = f64::from(colour);
     if let Some(g) = g {
         for (out, n) in v[10..15].iter_mut().zip(g.counts) {
@@ -139,7 +139,7 @@ pub(in super::super) fn update(client: &Client) {
                 f64::from(u.id.0),
                 sighting[0],
                 sighting[1],
-                u.kind as u8 as f64,
+                u.kind as u16 as f64,
             ]);
         }
         if u.hp == 0 {

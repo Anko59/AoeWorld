@@ -185,7 +185,7 @@ fn civilisation_projects_same_costs_and_availability_for_game_menu() {
     assert_eq!(loom.cost.gold, 25);
     assert_eq!(loom.seconds, 22);
     assert_eq!(loom.counted_prerequisites.unwrap().required, 1);
-    assert!(!view.buildings[BuildingKind::Barracks as usize].trains(UnitKind::Militia as u8));
+    assert!(!view.buildings[BuildingKind::Barracks as usize].trains(UnitKind::Militia as u16));
 }
 
 #[test]

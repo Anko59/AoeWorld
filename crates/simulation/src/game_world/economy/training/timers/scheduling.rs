@@ -30,6 +30,9 @@ impl GameWorld {
             return;
         };
         let population = self.training_has_population(b.player);
+        if !population {
+            self.route_metrics.population_stalls += 1;
+        }
         let remaining = entry.total_ticks.saturating_sub(entry.progress_ticks);
         let running = population && remaining > 0;
         let tiles = if exits {

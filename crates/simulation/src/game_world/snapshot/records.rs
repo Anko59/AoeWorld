@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 75;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 76;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {

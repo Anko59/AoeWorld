@@ -158,7 +158,7 @@ async fn nonzero_viewer_keeps_transport_control_when_the_primary_scout_is_aboard
     client.canvas.remove();
 }
 
-pub(super) async fn client(scene: &PreparedScene) -> Client {
+pub(in super::super) async fn client(scene: &PreparedScene) -> Client {
     client_with_backend(scene, None).await
 }
 
@@ -200,7 +200,7 @@ pub(super) async fn client_with_backend(scene: &PreparedScene, backend: Option<&
             standing: Vec::new(),
             grass: Vec::new(),
             terrain: Default::default(),
-            terrain_topology: [None; 12],
+            terrain_topology: [None; 16],
             water_depth: Default::default(),
             resources: Default::default(),
             tree_shadows: Vec::new(),

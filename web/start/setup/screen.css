@@ -71,10 +71,6 @@
 }
 #skirmish-form .banner-preview strong { font-weight:700; font-size:22px; }
 #skirmish-form .map-panel { display:flex; flex-direction:column; }
-#skirmish-form .preset-grid { margin:0 0 14px; gap:7px; }
-#skirmish-form .map-preset { min-height:56px; padding:7px 10px; }
-#skirmish-form .map-preset strong { font-size:15px; }
-#skirmish-form .map-preset span { font-size:13px; }
 #skirmish-form .parchment-panel {
   flex:1;
   display:flex;
@@ -125,14 +121,12 @@
   #skirmish-form .setup-columns { grid-template-columns:minmax(190px,1fr) minmax(0,2.6fr) minmax(195px,1fr); }
   #skirmish-form .locator-details { grid-template-columns:1fr 1fr; }
   #skirmish-form #world-picker-help { grid-column:1 / -1; }
-  #skirmish-form .preset-grid { grid-template-columns:repeat(auto-fit,minmax(95px,1fr)); }
 }
 @media (max-height:780px) and (min-width:1021px) {
   #skirmish-setup { padding-block:12px; gap:12px; }
   #skirmish-setup .setup-heading .start-wordmark { width:164px; }
   #skirmish-form { padding:14px; }
   #skirmish-form :is(.colour-panel,.map-panel,.match-panel) { padding:12px; }
-  #skirmish-form .map-preset { min-height:40px; }
   #skirmish-form .parchment-panel { padding-block:8px; }
   #skirmish-form #world-picker { max-width:60vh; }
   #skirmish-form .locator-details { grid-template-columns:max-content minmax(0,1.3fr) minmax(0,1fr); }

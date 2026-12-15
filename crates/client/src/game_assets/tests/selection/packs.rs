@@ -66,8 +66,8 @@ const NATIVE_HOUSE: &str = "de/b_synthetic_house.sld";
 const NATIVE_TREE: &str = "de/n_synthetic_tree.sld";
 const NATIVE_FIRE: &str = "de/particles/fire_synthetic";
 /// Every DAT terrain the native ground binds, with both Farm surfaces.
-const GROUND_IDS: [u16; 19] = [
-    12, 100, 6, 14, 40, 1, 10, 11, 9, 0, 2, 124, 23, 22, 26, 4, 24, 7, 29,
+const GROUND_IDS: [u16; 23] = [
+    12, 100, 6, 14, 40, 1, 10, 11, 9, 0, 2, 124, 41, 45, 60, 122, 23, 22, 26, 4, 24, 7, 29,
 ];
 
 fn slp(archive: &str, id: u32) -> String {

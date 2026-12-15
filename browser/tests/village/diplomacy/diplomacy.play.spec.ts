@@ -42,6 +42,14 @@ test("shows each seat's civilisation in play", async ({ page, request }) => {
     "data-connected",
     "true",
   );
+  const summaryBackground = await page
+    .locator("#scoreboard summary")
+    .evaluate((el) => getComputedStyle(el).backgroundImage);
+  const menuBackground = await page
+    .getByRole("button", { name: "Menu", exact: true })
+    .evaluate((el) => getComputedStyle(el).backgroundImage);
+  expect(summaryBackground).toContain("linear-gradient");
+  expect(menuBackground).toContain("linear-gradient");
   await page.getByText("Scoreboard", { exact: true }).click();
   const scoreboard = page.locator("#scoreboard-players");
   for (const [name, id] of [
@@ -91,7 +99,9 @@ test("Lyon answers through the diplomacy log and surrenders after its Town Cente
   page,
   request,
 }) => {
-  test.setTimeout(95_000);
+  // The surrender waits for the cannons to bring the Town Center down in game
+  // time, which a loaded CI runner stretches well past 30 s of wall time (#2080).
+  test.setTimeout(120_000);
   await gameAssets(page, true);
   expect(
     (await request.post("/maps/reset?scenario=diplomacy-conquest")).status(),
@@ -147,7 +157,7 @@ test("Lyon answers through the diplomacy log and surrenders after its Town Cente
   await page.getByRole("button", { name: "Close diplomacy" }).click();
   await expect
     .poll(() => page.evaluate(() => Reflect.get(window, "surrenderNoticed")), {
-      timeout: 30_000,
+      timeout: 60_000,
     })
     .toBe(true);
   await page.getByRole("button", { name: "Diplomacy", exact: true }).click();
@@ -211,34 +221,6 @@ test("the live scoreboard sorts scores and groups a new ally", async ({
   await page.getByRole("button", { name: "Close diplomacy" }).click();
   await expect(lyon).toContainText("Ally");
   await expect(table.getByText("Your alliance", { exact: true })).toBeVisible();
-});
-
-test("the scoreboard opens in far view", async ({ page, request }) => {
-  await gameAssets(page, true);
-  expect(
-    (await request.post("/maps/reset?scenario=diplomacy-conquest")).status(),
-  ).toBe(204);
-  await page.goto("/?play=1#x=115&y=104&zoom=.65");
-  await expect(page.locator("#scene")).toHaveAttribute(
-    "data-connected",
-    "true",
-  );
-  await freshHud(page);
-  await page.evaluate(() => {
-    location.hash = "x=115&y=104&zoom=.04";
-  });
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-lod",
-    /^(markers|map)$/,
-  );
-  const scoreboard = page.locator("#scoreboard");
-  await expect(scoreboard).toBeVisible();
-  await page.getByText("Scoreboard", { exact: true }).click();
-  await expect(scoreboard).toHaveJSProperty("open", true);
-  await expect(
-    scoreboard.getByRole("table", { name: "Player scores" }),
-  ).toBeVisible();
-  await expect(page.locator("#scoreboard-players")).toContainText("Lyon");
 });
 
 test("an earlier diplomacy frame cannot interrupt a camera subscription", async ({

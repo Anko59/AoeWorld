@@ -215,6 +215,7 @@ fn unclassified_vegetation_cells_take_the_nearest_classified_biome_not_seeded_no
                         | GroundMaterial::WornGrass
                         | GroundMaterial::LushGrass
                         | GroundMaterial::Dirt
+                        | GroundMaterial::FlowerGrass
                 ));
             }
         }

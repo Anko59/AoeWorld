@@ -167,6 +167,7 @@
     "tests/village/castle/offices.spec.ts",
     "tests/village/content/roster.play.spec.ts",
     "tests/village/diplomacy/diplomacy.play.spec.ts",
+    "tests/village/diplomacy/scoreboard-far.play.spec.ts",
     "tests/village/feudal.play.spec.ts",
     "tests/village/finders/idle-military.play.spec.ts",
     "tests/village/fishing/counts.play.spec.ts",

@@ -11,23 +11,26 @@ test.beforeEach(async ({ page, request }) => {
   await gameAssets(page);
 });
 
-test("the France preset is a whole country and opponents need an AI server", async ({
+test("a country-sized map and opponents need an AI server", async ({
   page,
 }) => {
   await setup(page);
   // This E2E server has no AI host: the setting says so and plays alone.
   await expect(page.getByLabel("AI opponents")).toBeDisabled();
   await expect(page.locator("#opponents-note")).toContainText("make dev");
-  await page.getByRole("button", { name: "France", exact: true }).click();
-  await expect(page.getByLabel("Starting latitude")).toHaveValue("46.6");
-  await expect(page.getByLabel("Starting longitude")).toHaveValue("2.5");
+  await expect(page.locator("[data-preset]")).toHaveCount(0);
+  await page
+    .getByRole("combobox", { name: "Map size", exact: true })
+    .selectOption("960");
+  await expect(page.getByLabel("Starting latitude")).toHaveValue("48.8566");
+  await expect(page.getByLabel("Starting longitude")).toHaveValue("2.3522");
   await expect(
     page.getByRole("combobox", { name: "Map size", exact: true }),
   ).toHaveValue("960");
   await expect(page.locator("#skirmish-estimate")).toContainText(
     "960 km of real landscape",
   );
-  await expect(page.locator("#chosen-location")).toHaveText("France");
+  await expect(page.locator("#chosen-location")).toHaveText("Custom location");
 });
 
 test("AI opponents: loading shows village and seat counts, then opens the game", async ({

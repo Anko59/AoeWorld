@@ -6,7 +6,7 @@
 //! engine rules: prices start at 100 gold per 100 units, buying costs the
 //! price plus a 30% commission, selling pays the price minus 30%, every trade
 //! moves the price 3 gold, and prices stay within [20, 9999]. Between trades
-//! a price holds for `recovery_ticks`, then drifts back toward the starting
+//! a price holds for one game minute, then drifts back toward the starting
 //! price by one gold each interval.
 use super::{BuildingKind, EconomyError};
 use crate::GameWorld;
@@ -29,9 +29,6 @@ pub struct MarketRules {
     pub commission_permyriad: u16,
     /// Gold the price moves on every trade.
     pub price_step: u16,
-    /// World ticks between recovery steps: two seconds at 20 Hz. Not game
-    /// time: the accelerated demos would recover too fast to watch.
-    pub recovery_ticks: u64,
 }
 pub const MARKET_RULES: MarketRules = MarketRules {
     trade_amount: 100,
@@ -40,7 +37,6 @@ pub const MARKET_RULES: MarketRules = MarketRules {
     max_price: MARKET_MAX_PRICE,
     commission_permyriad: 3000,
     price_step: 3,
-    recovery_ticks: 40,
 };
 impl MarketRules {
     /// Buying 100 units costs the price plus the commission.
@@ -141,10 +137,23 @@ impl super::Stockpile {
 }
 
 impl GameWorld {
+    /// One game minute in world ticks: recovery is one point per minute.
+    /// Owner, 2026-12-15: the market must not be an infinite converter, so a
+    /// dumped price stays dumped for a long time.
+    fn market_recovery_interval(&self) -> u64 {
+        60 * u64::from(self.config.tick_hz).max(1)
+    }
+
+    /// Market lots executed by all players, buys and sells together.
+    pub fn market_lots_traded(&self) -> u64 {
+        self.economy.market_lots_traded
+    }
+
     /// Recover only commodities whose full interval has elapsed since their
     /// last successful trade or recovery step.
     pub(crate) fn recover_market_prices(&mut self) {
         let now = self.tick.0;
+        let interval = self.market_recovery_interval();
         let recovery = &mut self.economy.market_recovery;
         while let Some((player, commodity)) = recovery.pop_due(now) {
             let Some(state) = self.economy.players.get_mut(&player) else {
@@ -153,7 +162,7 @@ impl GameWorld {
             let price = commodity.price(&mut state.market_prices);
             *price = MARKET_RULES.recover(*price);
             if *price != MARKET_RULES.base_price {
-                recovery.schedule((player, commodity), now + MARKET_RULES.recovery_ticks);
+                recovery.schedule((player, commodity), now.saturating_add(interval));
             }
         }
     }
@@ -178,6 +187,7 @@ impl GameWorld {
             .ok_or(EconomyError::InvalidResource)?;
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
         let cost = MARKET_RULES.buy_cost_with(price, researched);
+        let interval = self.market_recovery_interval();
         let Some(state) = self.economy.players.get_mut(&player) else {
             return Err(EconomyError::NotOwner);
         };
@@ -190,9 +200,10 @@ impl GameWorld {
         state.clear_funded_shortage();
         let price = MARKET_RULES.raise(price);
         state.market_prices.set(kind, price);
+        self.economy.market_lots_traded += 1;
         self.economy
             .market_recovery
-            .after_trade(player, kind, price, self.tick.0);
+            .after_trade(player, kind, price, self.tick.0, interval);
         Ok(())
     }
 
@@ -216,6 +227,7 @@ impl GameWorld {
             .ok_or(EconomyError::InvalidResource)?;
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
         let proceeds = MARKET_RULES.sell_proceeds_with(price, researched);
+        let interval = self.market_recovery_interval();
         let Some(state) = self.economy.players.get_mut(&player) else {
             return Err(EconomyError::NotOwner);
         };
@@ -226,9 +238,10 @@ impl GameWorld {
         state.stockpile.gold = state.stockpile.gold.saturating_add(proceeds);
         let price = MARKET_RULES.lower(price);
         state.market_prices.set(kind, price);
+        self.economy.market_lots_traded += 1;
         self.economy
             .market_recovery
-            .after_trade(player, kind, price, self.tick.0);
+            .after_trade(player, kind, price, self.tick.0, interval);
         Ok(())
     }
     /// Up to `lots` consecutive 100-unit trades. This is exactly what pressing
@@ -250,6 +263,7 @@ impl GameWorld {
             return Err(EconomyError::NoMarket);
         }
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
+        let interval = self.market_recovery_interval();
         let Some(state) = self.economy.players.get_mut(&player) else {
             return Err(EconomyError::NotOwner);
         };
@@ -282,9 +296,10 @@ impl GameWorld {
         }
         state.clear_funded_shortage();
         state.market_prices.set(kind, price);
+        self.economy.market_lots_traded += u64::from(done);
         self.economy
             .market_recovery
-            .after_trade(player, kind, price, self.tick.0);
+            .after_trade(player, kind, price, self.tick.0, interval);
         Ok(done)
     }
     /// The completed building a trade names; ownership and completion first.

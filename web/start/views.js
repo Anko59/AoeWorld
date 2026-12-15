@@ -5,17 +5,6 @@ export const colours = [
   ['cyan', '#00ffff'], ['purple', '#ff00ff'], ['grey', '#808080'], ['orange', '#ff8000'],
 ];
 
-export const presets = [
-  ['paris', 'Paris basin', 'Rivers & open country', 48.8566, 2.3522],
-  ['alps', 'Alps', 'Peaks & mountain valleys', 46.6, 10.5],
-  ['brittany', 'Brittany coast', 'Headlands & Atlantic shores', 48.39, -4.49],
-  ['finland', 'Finnish lakeland', 'Forests & inland waters', 61.5, 25.5],
-  ['france', 'France', 'All of mainland France · 16,000 tiles', 46.6, 2.5],
-];
-
-// A preset that names its own size: France is a whole country at 30:1.
-export const presetSizes = { france: '960' };
-
 export const cinematicShots = ['shot1-king', 'shot2-ship', 'shot3-cavalry', 'shot4-castle'];
 
 const logo = '<img class="start-wordmark" src="/art/wordmark.webp" alt="AoeWorld" width="1200" height="327">';
@@ -35,8 +24,8 @@ export function views() {
       <div class="menu-rail">
         ${logo}<p class="eyebrow menu-subtitle">A WORLD TO DISCOVER</p>${rule}
         <nav aria-label="Game modes">
-          <button id="single-player" class="button-large button-primary" type="button"><span aria-hidden="true">⚔</span> Single Player <span aria-hidden="true">›</span></button>
-          <button id="load-game" class="button-large" type="button"><span aria-hidden="true">⚑</span> Load Game <span aria-hidden="true">›</span></button>
+          <button id="single-player" class="button-large button-primary" type="button">Single Player</button>
+          <button id="load-game" class="button-large" type="button">Load Game</button>
           ${['Multiplayer', 'Campaign', 'Settings'].map(name => `<button class="button-large" type="button" disabled>${name}<small>Coming later</small></button>`).join('')}
         </nav>
         ${rule}<p class="menu-note">Choose your colours.<br>Chart your corner of the world.</p>
@@ -44,11 +33,11 @@ export function views() {
       <div class="menu-caption"><span class="eyebrow">THE ROYAL ARCHIVE</span><p>The world is yours to unfold.</p></div>
       <footer class="start-footer"><span>AOEWORLD</span><span>SINGLE PLAYER SKIRMISH</span></footer>
     </section>
-    ${setupView({ logo, colours, presets })}
+    ${setupView({ logo, colours })}
     <section id="load-menu" class="entry-screen" aria-labelledby="load-title" hidden>
       <header class="setup-heading">${logo}<span class="eyebrow">SINGLE PLAYER · SAVED GAMES</span><h1 id="load-title">Load Game</h1></header>
       <div class="walnut-panel saves-panel"><p id="saves-status" role="status"></p><ul id="saves-list"></ul>
-        <div class="setup-actions"><button id="load-back" class="button-compact" type="button">‹ Back to menu</button></div></div>
+        <div class="setup-actions"><button id="load-back" class="button-compact" type="button">Back to menu</button></div></div>
       <footer class="start-footer"><span>RESUME WHERE YOU LEFT OFF.</span><span>AOEWORLD</span></footer>
     </section>
     <section id="loading-screen" class="entry-screen" aria-labelledby="loading-title" hidden>

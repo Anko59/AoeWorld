@@ -14,7 +14,7 @@ async fn native_planar_texture_and_residency_directory_match_in_all_three_backen
     let mut art = fixture::art();
     art.grass.clear();
     art.terrain = Default::default();
-    art.terrain_topology = [None; 12];
+    art.terrain_topology = [None; 16];
     let a = AtlasAddress::new(8, [2.0, 2.0, 1.0, 1.0].map(|n| n / 2048.0));
     let b = AtlasAddress::new(8, [4.0, 2.0, 1.0, 1.0].map(|n| n / 2048.0));
     art.terrain[0] = (0..7)

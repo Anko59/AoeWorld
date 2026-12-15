@@ -113,7 +113,7 @@ pub(super) fn present(client: &Client) {
         for u in &b.garrison {
             values.extend([
                 f64::from(u.id.0),
-                u.kind as u8 as f64,
+                f64::from(u.kind as u16),
                 f64::from(u.hp),
                 f64::from(u.max_hp),
             ]);

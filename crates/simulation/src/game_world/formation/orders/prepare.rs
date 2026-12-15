@@ -236,6 +236,7 @@ impl GameWorld {
             attack_move,
             continuing_after_building: false,
             rides_from: 0,
+            in_contact: false,
             breach,
             path: path::Path::default(),
             taut_end: None,

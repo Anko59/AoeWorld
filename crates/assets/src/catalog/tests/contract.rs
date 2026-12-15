@@ -100,7 +100,7 @@ fn catalog_has_unique_roles_and_nonempty_frame_ranges() {
     assert_eq!(AssetRole::TreeConifer as usize, 14);
     assert_eq!(AssetRole::TreePalm as usize, 15);
     assert_eq!(AssetRole::Gravel as usize, 22);
-    assert_eq!(AssetRole::Snow as usize, 24);
+    assert_eq!(AssetRole::Snow as usize, 28);
     assert_eq!(OPTIONAL_TERRAIN_SOURCES[8].id, 15033);
     assert_eq!(OPTIONAL_TERRAIN_SOURCES[9].id, 15024);
     assert_eq!(

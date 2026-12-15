@@ -68,7 +68,12 @@ test("a failed bootstrap download is visible before a game connects", async ({
   });
   const response = stopped(page, "startup");
   await page.goto("/?play=1");
-  expect((await response).status()).toBe(204);
+  const stopResponse = await response;
+  expect(stopResponse.status()).toBe(204);
+  expect(stopResponse.request().postDataJSON()).toMatchObject({
+    reason: "startup",
+    detail: expect.stringContaining("Unable to load the game scripts"),
+  });
   const alert = page.getByRole("alert");
   await expect(alert).toContainText("The game client could not start");
   await expect(alert).toContainText("Unable to load the game scripts");

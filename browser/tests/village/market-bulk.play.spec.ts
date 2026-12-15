@@ -165,7 +165,8 @@ test("sell 100,000 food from the far Trade tab and watch the price recover", asy
   await expect(
     page.locator('[data-res="food"].far-cell .far-cell-note'),
   ).toHaveText("20 g / 100");
-  // The market keeps working: the price climbs back a gold at a time.
+  // The market keeps working: the price climbs back one point per game
+  // minute, so the first recovery step can take up to a minute of game time.
   await expect
     .poll(
       async () =>
@@ -176,7 +177,7 @@ test("sell 100,000 food from the far Trade tab and watch the price recover", asy
               .textContent()) ?? ""
           ).split(" ")[0],
         ),
-      { timeout: 30_000 },
+      { timeout: 75_000 },
     )
     .toBeGreaterThan(20);
 });

@@ -1,10 +1,10 @@
 //! Read-only global counts, independent of visibility and spatial residency.
-use crate::{GameUnit, GameWorld};
+use crate::{GameUnit, GameWorld, UnitKind};
 use aoe_core::PlayerId;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-type Counts = BTreeMap<PlayerId, [u32; 256]>;
+type Counts = BTreeMap<PlayerId, [u32; UnitKind::COUNT]>;
 
 #[derive(Debug, Default)]
 pub(crate) struct Cache {
@@ -27,7 +27,7 @@ impl GameWorld {
         let mut counts = BTreeMap::new();
         let mut add = |u: &GameUnit| {
             if u.hp > 0 {
-                let row = counts.entry(u.player).or_insert([0_u32; 256]);
+                let row = counts.entry(u.player).or_insert([0_u32; UnitKind::COUNT]);
                 row[u.kind as usize] = row[u.kind as usize].saturating_add(1);
             }
         };
@@ -103,7 +103,7 @@ impl GameWorld {
             return;
         };
         let rows = Arc::make_mut(value);
-        let row = rows.entry(player).or_insert([0; 256]);
+        let row = rows.entry(player).or_insert([0; UnitKind::COUNT]);
         if let Some(kind) = from {
             row[kind as usize] = row[kind as usize].saturating_sub(count);
         }

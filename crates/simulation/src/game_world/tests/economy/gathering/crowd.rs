@@ -1,10 +1,34 @@
-//! S7: twelve villagers sent to one gold mine. Records today's behaviour; PR 10
-//! of the group-movement rewrite (docs/movement/group-movement-rewrite.md,
-//! section 6) requires all twelve to gather within ten seconds.
+//! S7: villagers sent to one gold mine. Gold admits two miners per tile
+//! (GOLD_MINERS_PER_TILE); the rest are refused and stay idle where they are.
+//! Stone and wood keep the group-movement rewrite's ten-second target (PR 10,
+//! docs/movement/group-movement-rewrite.md, section 6).
 use super::*;
 
+/// Gold tiles within `radius` tiles of `center`: the ones a refused miner can
+/// be sent to. The fixture's gold is never worked out.
+pub(super) fn gold_tiles_within(world: &GameWorld, center: TileCoord, radius: i32) -> usize {
+    let Terrain::Map { generator, .. } = &world.terrain else {
+        return 0;
+    };
+    let mut count = 0;
+    for y in 0..8 {
+        for x in 0..8 {
+            for node in generator.chunk(x, y).unwrap().resources {
+                let near = (node.tile.x - center.x)
+                    .abs()
+                    .max((node.tile.y - center.y).abs());
+                if node.kind == ResourceKind::Gold && near <= radius {
+                    count += 1;
+                }
+            }
+        }
+    }
+    count
+}
+
 /// `count` villagers spread around the ring of one node. Returns the number
-/// carrying within 10 s, 30 s and 60 s of the order, and the number idle at 60 s.
+/// carrying within 200, 600 and 1200 ticks of the order, the number idle at the
+/// end, the last first-load tick, and the number refused the order.
 fn crowd(kind: ResourceKind, count: usize) -> (usize, usize, usize, usize, u32, usize) {
     crowd_from(kind, count, 6, 9)
 }
@@ -62,30 +86,39 @@ fn crowd_from(
 }
 
 #[test]
-fn twelve_villagers_on_one_gold_mine() {
+fn twelve_villagers_on_one_gold_mine_collect_two_per_tile() {
+    let (world, node, _) = resource_world(ResourceKind::Gold);
+    let tiles = gold_tiles_within(&world, node.tile, 10);
     let got = crowd(ResourceKind::Gold, 12);
-    eprintln!("group-baseline gold-crowd: {got:?}");
-    // Preserve the original distant starts. They include >12 tiles of walking,
-    // so the ten-second worksite target is tested separately below.
+    eprintln!("group-baseline gold-crowd: {got:?}, {tiles} gold tiles");
+    // Two miners per gold tile; the rest are refused and stay idle, not parked.
+    let collecting = 12.min(2 * tiles);
     assert!(got.0 >= 2, "{got:?}");
-    assert_eq!((got.1, got.2, got.3, got.5), (12, 12, 0, 0), "{got:?}");
+    assert_eq!(got.2, collecting, "collecting miners: {got:?}");
+    assert_eq!(got.5, 12 - collecting, "refused miners: {got:?}");
+    assert_eq!(got.3, got.5, "refused miners idle: {got:?}");
     assert!(got.4 <= 600, "{got:?}");
-    assert!(got.4 <= 396, "PR 10 gold collect time: {got:?}");
 }
 
 #[test]
 fn twelve_nearby_villagers_all_collect_within_ten_seconds() {
-    let got = [ResourceKind::Wood, ResourceKind::Food, ResourceKind::Gold]
-        .map(|kind| crowd_from(kind, 12, 2, 3));
-    for (result, limit) in got.iter().zip([190, 180, 154]) {
+    // Wood and food: every villager collects, as before.
+    for kind in [ResourceKind::Wood, ResourceKind::Food] {
+        let got = crowd_from(kind, 12, 2, 3);
+        let limit = if kind == ResourceKind::Wood { 190 } else { 180 };
+        assert!(got.4 <= limit, "PR 10 worksite collect time: {got:?}");
         assert!(
-            result.4 <= limit,
-            "PR 10 worksite collect time: {result:?}, limit {limit}"
+            got.0 == 12 && got.3 == 0 && got.4 <= 200 && got.5 == 0,
+            "{got:?}"
         );
     }
-    assert!(
-        got.iter()
-            .all(|r| r.0 == 12 && r.3 == 0 && r.4 <= 200 && r.5 == 0),
-        "{got:?}"
-    );
+    // Gold: two miners per tile, the rest refused and idle. A miner sent to a
+    // second tile starts later, so the ten-second bound is not held for gold.
+    let (world, node, _) = resource_world(ResourceKind::Gold);
+    let collecting = 12.min(2 * gold_tiles_within(&world, node.tile, 10));
+    let got = crowd_from(ResourceKind::Gold, 12, 2, 3);
+    assert!(got.4 <= 300, "gold collect time: {got:?}");
+    assert_eq!(got.2, collecting, "collecting miners: {got:?}");
+    assert_eq!(got.5, 12 - collecting, "refused miners: {got:?}");
+    assert_eq!(got.3, got.5, "refused miners idle: {got:?}");
 }

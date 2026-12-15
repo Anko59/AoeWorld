@@ -1,5 +1,6 @@
 use super::{Client, building_center, owner};
 use crate::playground::game::{map, position_of};
+pub(crate) mod header;
 use aoe_protocol::{BuildingKind, ResourceKind, UnitKind, UnitTask};
 use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -78,8 +79,9 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
         let _ = client.canvas.set_attribute("data-selected-stance", stance);
     }
     let overview = crate::playground::game::strategic::active(client);
-    // Header: four stockpiles, used/cap, four worker counts, clock,
-    // native-art flag, actor and idle counts, upkeep rate and shortage. Each actor
+    // Header (see `header.rs`): four stockpiles, used/cap, four worker counts,
+    // clock, native-art flag, actor and idle counts, upkeep rate and shortage,
+    // income per minute in wood, food, gold, stone. Each actor
     // record contains nineteen numbers. Production rows follow the actors.
     // Decode immediately in JS; never retain a view of WASM memory.
     let viewport = css_viewport.map(|size| f64::from(size.max(1)));
@@ -151,24 +153,7 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
             .copied()
             .unwrap_or(y - 42.0 * client.camera.zoom)
     };
-    let mut values = vec![0.0; 17];
-    values[13] = client.village.idle_villagers.len() as f64;
-    values[14] = client.village.idle_military.len() as f64;
-    values[10] = (client.village.tick / u64::from(client.config.tick_hz.max(1))) as f64;
-    values[11] = flag(client.art.compositions.iter().any(|b| !b.parts.is_empty()));
-    if let Some(player) = client.village.players.iter().find(|p| p.player == owner) {
-        let s = player.stockpile;
-        values[15] = f64::from(player.food_upkeep_per_minute);
-        values[16] = flag(player.food_upkeep_shortage);
-        values[..6].copy_from_slice(&[
-            f64::from(s.wood),
-            f64::from(s.food),
-            f64::from(s.gold),
-            f64::from(s.stone),
-            f64::from(player.population_used),
-            f64::from(player.population_cap),
-        ]);
-    }
+    let mut values = header::values(client);
     let selection: std::collections::HashSet<_> = client.selected.units.iter().copied().collect();
     for unit in client.units.values() {
         let selected = selection.contains(&unit.id);
@@ -236,7 +221,7 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
         };
         values.extend_from_slice(&[
             f64::from(unit.id.0),
-            if unit.kind.is_imported() { 1024.0 } else { 0.0 } + f64::from(unit.kind as u8),
+            if unit.kind.is_imported() { 1024.0 } else { 0.0 } + f64::from(unit.kind as u16),
             x,
             y,
             flag(selected),
@@ -383,7 +368,7 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
                     && client.selected.has_building(building.id)
                     && (!building.production_queue.is_empty()
                         || UnitKind::ALL.iter().any(|kind| {
-                            crate::building_ui::rules(building.kind).trains(*kind as u8)
+                            crate::building_ui::rules(building.kind).trains(*kind as u16)
                         }))
             } else {
                 Some(building.id) == client.selected.building_id
@@ -403,7 +388,7 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
         ]);
         for entry in queue {
             let kind = match entry.kind {
-                aoe_protocol::ProductionKind::Unit(unit) => f64::from(unit as u8),
+                aoe_protocol::ProductionKind::Unit(unit) => f64::from(unit as u16),
                 aoe_protocol::ProductionKind::Technology(tech) => -1.0 - f64::from(tech as u8),
             };
             values.extend([

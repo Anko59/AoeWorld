@@ -106,14 +106,20 @@ pub(crate) fn classify(surface: impl Into<RasterSurface>) -> MinimapClass {
         return MinimapClass::Forest;
     }
     match surface.material {
-        GroundMaterial::TemperateGrass | GroundMaterial::LushGrass | GroundMaterial::WornGrass => {
-            MinimapClass::Grass
+        GroundMaterial::TemperateGrass
+        | GroundMaterial::LushGrass
+        | GroundMaterial::WornGrass
+        | GroundMaterial::JungleGrass
+        | GroundMaterial::FlowerGrass => MinimapClass::Grass,
+        GroundMaterial::DryGrass | GroundMaterial::GrassDirt | GroundMaterial::Savannah => {
+            MinimapClass::DryGrass
         }
-        GroundMaterial::DryGrass | GroundMaterial::GrassDirt => MinimapClass::DryGrass,
         GroundMaterial::ForestFloor | GroundMaterial::Dirt | GroundMaterial::Mud => {
             MinimapClass::Soil
         }
-        GroundMaterial::Sand | GroundMaterial::Gravel => MinimapClass::Sand,
+        GroundMaterial::Sand | GroundMaterial::Gravel | GroundMaterial::CrackedDesert => {
+            MinimapClass::Sand
+        }
         GroundMaterial::Rock => MinimapClass::Rock,
         GroundMaterial::Snow => MinimapClass::Snow,
         GroundMaterial::Ice => MinimapClass::Ice,

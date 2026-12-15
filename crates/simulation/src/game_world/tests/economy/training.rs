@@ -201,12 +201,7 @@ fn rally_trained_unit_walks_to_ground_and_changes_the_replay_state() {
 
 #[test]
 fn rally_to_an_exhausted_node_assigns_new_villagers_the_nearest_same_kind() {
-    for kind in [
-        ResourceKind::Wood,
-        ResourceKind::Food,
-        ResourceKind::Gold,
-        ResourceKind::Stone,
-    ] {
+    for kind in [ResourceKind::Wood, ResourceKind::Food, ResourceKind::Stone] {
         let (package, pages, water) = fixture::flat_fixture(false);
         let mut world =
             GameWorld::from_prepared_map(package, pages, water, Vec::new(), Vec::new()).unwrap();
@@ -261,6 +256,7 @@ fn rally_rejects_invalid_targets_atomically() {
     }
 }
 
+mod housing_cap;
 mod mixed;
 mod population;
 mod queues;

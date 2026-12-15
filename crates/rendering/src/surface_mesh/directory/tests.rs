@@ -89,7 +89,7 @@ fn native_planar_cells_cross_inside_tiles_and_directory_tracks_eviction_and_lod(
     let mut art = fixture::art();
     art.grass.clear();
     art.terrain = Default::default();
-    art.terrain_topology = [None; 12];
+    art.terrain_topology = [None; 16];
     art.terrain[0] = (0..7)
         .map(|i| crate::GameFrame {
             stream: i + 1,
@@ -154,7 +154,7 @@ fn terrain_lod_working_set_stays_bounded_and_offscreen_tiles_request_nothing() {
     let mut art = fixture::art();
     art.grass.clear();
     art.terrain = Default::default();
-    art.terrain_topology = [None; 12];
+    art.terrain_topology = [None; 16];
     let topology = TerrainTopology::Dds {
         size: [4096; 2],
         period: [10; 2],
@@ -222,7 +222,7 @@ fn an_empty_view_also_coarsens_oversized_directory_metadata() {
         anchor: [0.0; 2],
     };
     art.terrain = std::array::from_fn(|_| vec![f; count]);
-    art.terrain_topology = [Some(topology); 12];
+    art.terrain_topology = [Some(topology); 16];
     art.water_depth = std::array::from_fn(|_| (vec![f; count], Some(topology)));
     art.foundation = (vec![f; count], Some(topology));
     assert!(
@@ -239,4 +239,26 @@ fn an_empty_view_also_coarsens_oversized_directory_metadata() {
         .is_empty()
     );
     assert_eq!(terrain_directory_rows(&art).unwrap().len(), 16384);
+}
+
+#[wasm_bindgen_test]
+fn regional_ground_owns_its_group_and_falls_back_to_its_base_sheet() {
+    let mut art = fixture::art();
+    // Without the DE sheets: dry grass, sand, grass and grass.
+    for (material, base) in [(20, 1), (21, 3), (22, 0), (23, 0)] {
+        let got = terrain_texture_frame(&art, material, [3, -2]).map(|f| f.atlas);
+        let want = terrain_texture_frame(&art, base, [3, -2]).map(|f| f.atlas);
+        assert_eq!(got, want, "material {material} without art");
+    }
+    // With a sheet each regional ground draws its own frames.
+    for slot in 12..16 {
+        art.terrain[slot] = fixture::frames(slot as u8, 4);
+        art.terrain_topology[slot] = Some(TerrainTopology::CoordinateStableAccents);
+    }
+    let atlas = fixture::atlas_for(&art);
+    for material in 20..24_u8 {
+        let expected = terrain_texture_frame(&art, material, [3, -2]).map(|f| f.atlas);
+        assert!(expected.is_some(), "material {material} draws its sheet");
+        assert_eq!(fixture::frame(&atlas, material, [3, -2]), expected);
+    }
 }

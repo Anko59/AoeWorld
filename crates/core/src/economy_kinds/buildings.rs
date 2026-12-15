@@ -63,7 +63,7 @@ macro_rules! define_building_kinds {
             $($builtin,)*
             $($imported,)*
         }
-        $crate::serialise_economy_kind!(BuildingKind; $($builtin,)* $($imported,)*);
+        $crate::serialise_economy_kind!(BuildingKind: u8; $($builtin,)* $($imported,)*);
 
         impl BuildingKind {
             pub const ALL: [Self; 28] = [$(Self::$builtin,)*];
@@ -233,7 +233,7 @@ macro_rules! define_technology_kinds {
             $($builtin,)*
             $($imported,)*
         }
-        $crate::serialise_economy_kind!(Tech; $($builtin,)* $($imported,)*);
+        $crate::serialise_economy_kind!(Tech: u8; $($builtin,)* $($imported,)*);
 
         impl Tech {
             pub const ALL: [Self; 105] = [$(Self::$builtin,)*];

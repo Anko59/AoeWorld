@@ -67,16 +67,12 @@ fn dressing(art: &GameArt, resource: SceneResource) -> Option<GameFrame> {
         // The trial pack's yellow patches read as ore, and its tan clumps as
         // stumps: plants draw only native DE art (environment compositions).
         SceneResource::PLANT => None,
-        SceneResource::DEADWOOD if scenery.stumps.len() == 3 && scenery.logs.len() == 2 => {
-            // Decoration uses cut stumps and fallen logs, never upright snags
-            // whose silhouettes look like harvestable trees.
-            const WOOD: [usize; 5] = [0, 1, 2, 3, 4];
+        SceneResource::DEADWOOD if scenery.logs.len() == 2 => {
+            // Decoration uses fallen logs only, never cut stumps: those are
+            // the depleted-tree stage (`TREE_STUMP`), not scenery dressing.
+            const WOOD: [usize; 2] = [3, 4];
             let index = WOOD[variant % WOOD.len()];
-            Some(match index {
-                0..=2 => scenery.stumps[index],
-                3..=4 => scenery.logs[index - 3],
-                _ => return None,
-            })
+            Some(scenery.logs[index - 3])
         }
         _ => None,
     }

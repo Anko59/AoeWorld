@@ -89,6 +89,12 @@ pub enum AssetRole {
     WornGrass,
     LushGrass,
     Gravel,
+    /// DE regional ground (DAT terrains 41, 45, 60, 122); only bound from a DE
+    /// terrain directory, like `Road`.
+    Savannah,
+    CrackedDesert,
+    JungleGrass,
+    FlowerGrass,
     CliffFace,
     Snow,
     RockPile,

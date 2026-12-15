@@ -151,7 +151,7 @@ fn start_skirmish_walks_the_setup_and_waits_for_a_running_match() {
     let order = [
         at("click", "#single-player"),
         at("check", "Orange"),
-        at("click", "[data-preset=\"alps\"]"),
+        at("hash", "map=46.6,10.5"),
         at("select_option", "#start-size"),
         at("click", "#start-game"),
         at("wait", "data-start-state=\"game\""),

@@ -51,7 +51,7 @@ pub(crate) fn art() -> GameArt {
         standing: Vec::new(),
         grass: Vec::new(),
         terrain: Default::default(),
-        terrain_topology: [None; 12],
+        terrain_topology: [None; 16],
         water_depth: Default::default(),
         resources: std::array::from_fn(|kind| {
             if kind == 1 {

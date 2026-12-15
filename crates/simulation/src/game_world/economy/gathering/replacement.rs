@@ -90,7 +90,6 @@ impl GameWorld {
         };
         let from = unit.position.tile_floor();
         let reserved = self.economy.gatherers.reserved_target(&id);
-        let slots = jobs::slot_capacity(unit.kind);
         let dropoff = task
             .dropoff
             .or_else(|| self.nearest_dropoff(unit.player, from, task.kind))
@@ -128,7 +127,7 @@ impl GameWorld {
                                     && overlay.resource_available(*n)
                                     && (self.economy.gatherers.count_target(WorkTarget::Node(n.id))
                                         - usize::from(reserved == Some(WorkTarget::Node(n.id))))
-                                        < slots
+                                        < jobs::slot_limit(n.kind, unit.kind)
                                     && self.managed_target_allowed(
                                         id,
                                         position(n.tile).unwrap_or(unit.position),

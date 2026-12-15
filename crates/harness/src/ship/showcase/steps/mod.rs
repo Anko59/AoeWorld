@@ -62,7 +62,7 @@ pub(crate) enum Size {
 }
 
 impl Preset {
-    /// The id of the preset button (`data-preset`) and of the dev server's presets.
+    /// The id of the dev server's named place the map is centred on (`#map=`).
     pub(crate) fn id(self) -> &'static str {
         match self {
             Self::Paris => "paris",

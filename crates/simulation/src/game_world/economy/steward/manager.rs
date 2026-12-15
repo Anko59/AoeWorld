@@ -404,6 +404,7 @@ impl GameWorld {
                     return StewardWait::Food;
                 }
                 if p.population_used as usize + s.global_queued >= p.population_cap as usize {
+                    self.route_metrics.population_stalls += 1;
                     return StewardWait::Population;
                 }
                 if !budget.support_available() {
@@ -476,7 +477,8 @@ impl GameWorld {
         for (worker, tile) in targets {
             if !s.buildings.iter().any(|b| {
                 b.kind.accepts(aoe_map::ResourceKind::Wood)
-                    && super::super::dropoff::ring_distance(b.footprint, tile) <= 64
+                    && super::super::dropoff::ring_distance(b.footprint, tile)
+                        <= super::construction::CAMP_DISTANCE_SQUARED
             }) && self.steward_build_near(
                 worker,
                 BuildingKind::LumberCamp,

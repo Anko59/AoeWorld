@@ -36,7 +36,7 @@ mod petard_tests;
 mod relics_tests;
 #[cfg(test)]
 #[path = "scene/tests/review.rs"]
-mod review_tests;
+pub(super) mod review_tests;
 #[cfg(test)]
 #[path = "scene/tests/worker.rs"]
 mod worker_tests;

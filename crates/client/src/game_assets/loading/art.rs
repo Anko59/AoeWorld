@@ -9,7 +9,7 @@ pub(super) struct Input<'a> {
     pub actor_ranges: &'a [Option<Range<usize>>],
     pub rally_range: Option<Range<usize>>,
     pub farm_sheets: super::terrain::FarmSheets,
-    pub terrain_topology: [Option<TerrainTopology>; 12],
+    pub terrain_topology: [Option<TerrainTopology>; 16],
     pub depth_topology: [Option<TerrainTopology>; 5],
     pub residents: usize,
 }
@@ -28,7 +28,7 @@ pub(super) fn resolve(input: Input<'_>) -> Result<GameArt, JsValue> {
         residents,
     } = input;
     let group = |role| group_frames(&ranges, &records, role);
-    let mut terrain: [Vec<GameFrame>; 12] = Default::default();
+    let mut terrain: [Vec<GameFrame>; 16] = Default::default();
     actors::fill_groups(&mut terrain, &TERRAIN_ROLES, &ranges, &records);
     let mut environment = Vec::new();
     let mut resolved_buildings = Vec::new();

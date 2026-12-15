@@ -4,6 +4,8 @@ use aoe_core::{EntityId, TileCoord, TileRect};
 use aoe_map::LandBucket;
 
 pub(super) const FARM_DROPOFF_DISTANCE_SQUARED: u64 = 36;
+/// Beyond this haul the ordinary job search considers a closer camp.
+pub(super) const CAMP_DISTANCE_SQUARED: u64 = 8 * 8;
 
 struct PlacementSpec {
     kind: BuildingKind,
@@ -99,7 +101,7 @@ impl GameWorld {
             if b.kind == kind
                 && !b.is_complete()
                 && self.economy.builders.assigned_count(b.id) == 0
-                && super::super::dropoff::ring_distance(b.footprint, near) <= 64
+                && super::super::dropoff::ring_distance(b.footprint, near) <= CAMP_DISTANCE_SQUARED
                 && self.steward_site_walkable(worker, b.footprint, s)
             {
                 budget.order(work);
@@ -180,7 +182,7 @@ impl GameWorld {
             && s.buildings.iter().any(|b| {
                 b.kind == kind
                     && super::super::dropoff::ring_distance(b.footprint, near)
-                        <= max_dropoff_distance.unwrap_or(64)
+                        <= max_dropoff_distance.unwrap_or(CAMP_DISTANCE_SQUARED)
                     && (!recover_delivery
                         || (!b.is_complete()
                             && self.economy.builders.assigned_count(b.id) != 0
@@ -356,7 +358,10 @@ impl GameWorld {
             aoe_map::ResourceKind::Wood,
             10,
             None,
-            |node| super::super::dropoff::ring_distance(old.footprint, node.tile) <= 64,
+            |node| {
+                super::super::dropoff::ring_distance(old.footprint, node.tile)
+                    <= CAMP_DISTANCE_SQUARED
+            },
             &mut searched,
         );
         budget.queried_nodes(work, searched.nodes);

@@ -21,8 +21,8 @@ impl UnitKind {
     /// siege is a ram's 461 rather than the DAT's full tile: a body and its
     /// terrain clearance stay one number and it cannot overlap a wall.
     pub const fn collision_radius(self) -> i32 {
-        const RADIUS: [i16; 256] = {
-            let mut table = [205; 256];
+        const RADIUS: [i16; UnitKind::COUNT] = {
+            let mut table = [205; UnitKind::COUNT];
             table[UnitKind::Scout as usize] = 256;
             table[UnitKind::Knight as usize] = 256;
             table[UnitKind::LightCavalry as usize] = 256;

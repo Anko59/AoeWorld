@@ -150,6 +150,92 @@ fn an_attack_move_group_is_awake_before_an_enemy_reaches_it() {
     );
 }
 
+#[test]
+fn a_riding_attack_move_group_steers_before_the_castles_first_arrow() {
+    let (mut w, _) = rider(true);
+    ride_until_riding(&mut w);
+    let owner = PlayerId(2);
+    w.set_fog_disabled(true);
+    let kind = BuildingKind::Castle;
+    let rules = kind.rules();
+    let castle = w
+        .insert_building(
+            owner,
+            kind,
+            TileRect::from_xywh(120, 56, rules.side, rules.depth),
+            true,
+        )
+        .unwrap();
+    // The researched castle can fire beyond the militia's short sight, even
+    // with the road passing beside its footprint.
+    for tech in [
+        crate::Tech::Fletching,
+        crate::Tech::BodkinArrow,
+        crate::Tech::Bracer,
+    ] {
+        w.complete_research(owner, tech, &mut Vec::new());
+    }
+    let before_contact = w.members_steered();
+    for _ in 0..4000 {
+        let before_arrow = w.members_steered();
+        w.advance();
+        if w.projectiles().any(|shot| shot.attacker == castle) {
+            assert!(
+                before_arrow > before_contact,
+                "the castle fired before the riding militia group steered"
+            );
+            return;
+        }
+    }
+    panic!("the castle never fired at the group");
+}
+
+#[test]
+fn an_attack_move_group_steers_until_ten_tiles_past_contact() {
+    let (mut w, ids) = rider(true);
+    w.issue_stance(PlayerId(0), &ids, aoe_core::CombatStance::NoAttack)
+        .unwrap();
+    ride_until_riding(&mut w);
+    let west = ids
+        .iter()
+        .map(|&id| w.unit(id).unwrap().position.tile_floor())
+        .min_by_key(|tile| tile.x)
+        .unwrap();
+    let enemy = bystanders(&mut w, west.x - 2, west.y, 1)[0];
+    let enemy_at = w.unit(enemy).unwrap().position;
+    let before_contact = w.members_steered();
+    assert!(
+        (0..64).any(|_| {
+            tick(&mut w);
+            w.members_steered() > before_contact
+        }),
+        "the group never started steering at contact"
+    );
+
+    // The enemy militia has one tile of reach. Add two tiles for contact
+    // and ten more before the group can ride again.
+    let release = 13 * i64::from(aoe_core::FIXED_SUBUNITS_PER_TILE);
+    for _ in 0..800 {
+        tick(&mut w);
+        if rides(&w) {
+            let gap_squared = ids
+                .iter()
+                .map(|&id| {
+                    let at = w.unit(id).unwrap().position;
+                    i64::from(at.x - enemy_at.x).pow(2) + i64::from(at.y - enemy_at.y).pow(2)
+                })
+                .min()
+                .unwrap();
+            assert!(
+                gap_squared > release.pow(2),
+                "the group rode again within 13 tiles of the enemy militia"
+            );
+            return;
+        }
+    }
+    panic!("the group never rode again after leaving contact");
+}
+
 /// A plain-move march past a tower at the side of the road. Returns the world
 /// at the start, the members, and the tower's tile.
 fn tower_march() -> (GameWorld, Vec<EntityId>, TileCoord) {

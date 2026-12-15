@@ -186,13 +186,41 @@ fn a_bulk_order_stops_where_the_stockpile_ends_and_keeps_what_it_did() {
 }
 
 #[test]
+fn ten_sales_recover_one_point_per_game_minute() {
+    let (mut world, _, _) = village();
+    let id = market(&mut world, 100);
+    let hz = u64::from(world.config().tick_hz);
+    set_stock(&mut world, 10_000, 0, 0, 0);
+    for _ in 0..10 {
+        world
+            .issue_market_sell(PlayerId(0), id, ResourceKind::Food)
+            .unwrap();
+    }
+    // Ten sales at three points each: 100 - 30.
+    assert_eq!(prices(&world).food, 70);
+    for _ in 0..59 * hz {
+        world.advance();
+    }
+    assert_eq!(prices(&world).food, 70, "still 30 points down after 59 s");
+    for _ in 0..hz {
+        world.advance();
+    }
+    assert_eq!(prices(&world).food, 71, "29 points down after one minute");
+    for _ in 0..60 * hz {
+        world.advance();
+    }
+    assert_eq!(prices(&world).food, 72, "28 points down after two minutes");
+}
+
+#[test]
 fn a_bulk_sale_that_hits_the_floor_recovers_toward_the_base_price() {
     let (mut world, _, _) = village();
     let id = market(&mut world, 100);
+    let recovery = 60 * u64::from(world.config().tick_hz);
     set_stock(&mut world, 100_000, 0, 0, 0);
     // Execute one tick before the old global recovery boundary. The next
     // published state must still show the floor reached by the sale.
-    for _ in 1..MARKET_RULES.recovery_ticks {
+    for _ in 1..recovery {
         world.advance();
     }
     let lots = world
@@ -202,13 +230,13 @@ fn a_bulk_sale_that_hits_the_floor_recovers_toward_the_base_price() {
     assert_eq!(prices(&world).food, aoe_core::MARKET_MIN_PRICE);
     // Gold sits far below 1000 lots at the starting price: the floor pays 14 per lot.
     assert!(stock(&world).2 < 1000 * 14 + 2000);
-    for _ in 1..MARKET_RULES.recovery_ticks {
+    for _ in 1..recovery {
         world.advance();
         assert_eq!(prices(&world).food, aoe_core::MARKET_MIN_PRICE);
     }
     world.advance();
     assert_eq!(prices(&world).food, aoe_core::MARKET_MIN_PRICE + 1);
-    for _ in 0..(MARKET_RULES.recovery_ticks * 9) {
+    for _ in 0..(recovery * 9) {
         world.advance();
     }
     assert_eq!(prices(&world).food, aoe_core::MARKET_MIN_PRICE + 10);
@@ -217,10 +245,37 @@ fn a_bulk_sale_that_hits_the_floor_recovers_toward_the_base_price() {
         100,
         "a price already at base does not move"
     );
-    for _ in 0..(MARKET_RULES.recovery_ticks * 200) {
+    // Seventy points below base (price 30) at one point per minute: seventy more minutes.
+    for _ in 0..(recovery * 70) {
         world.advance();
     }
     assert_eq!(prices(&world).food, MARKET_RULES.base_price);
+}
+
+#[test]
+fn market_lots_traded_counts_buys_and_sells_for_every_player() {
+    let (mut world, _, _) = village();
+    let id = market(&mut world, 100);
+    assert_eq!(world.market_lots_traded(), 0);
+    set_stock(&mut world, 1_000, 500, 1_000, 0);
+    world
+        .issue_market_buy(PlayerId(0), id, ResourceKind::Wood)
+        .unwrap();
+    world
+        .issue_market_sell(PlayerId(0), id, ResourceKind::Food)
+        .unwrap();
+    assert_eq!(world.market_lots_traded(), 2);
+    // A bulk order counts each lot it executed, and a refused order counts none.
+    assert_eq!(
+        world.issue_market_trade(PlayerId(0), id, ResourceKind::Food, false, 5),
+        Ok(5)
+    );
+    assert_eq!(world.market_lots_traded(), 7);
+    assert_eq!(
+        world.issue_market_trade(PlayerId(0), id, ResourceKind::Stone, false, 5),
+        Err(EconomyError::InsufficientResources)
+    );
+    assert_eq!(world.market_lots_traded(), 7);
 }
 
 #[test]
@@ -253,7 +308,8 @@ fn a_successful_trade_restarts_only_its_commodity_recovery_after_restore() {
         .restore_snapshot(&snapshot, [0; 32], &|| false)
         .unwrap();
 
-    for _ in 10..MARKET_RULES.recovery_ticks {
+    let recovery = 60 * u64::from(world.config().tick_hz);
+    for _ in 10..recovery {
         world.advance();
         restored.advance();
         assert_eq!(prices(&world), prices(&restored));

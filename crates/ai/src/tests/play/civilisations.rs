@@ -13,7 +13,7 @@ use crate::tests::fake::{FakeWorld, Recorder, base, building, unit_of};
 
 fn boost_hit_points(rules: &mut CivilisationRules, kind: U) {
     rules.set_stock_unit_effects(
-        SimUnit::from_code(kind as u8).unwrap(),
+        SimUnit::from_code(kind as u16).unwrap(),
         vec![NativeUnitEffect {
             tech: SimTech::FeudalAge,
             stat: NativeUnitStat::HitPoints,

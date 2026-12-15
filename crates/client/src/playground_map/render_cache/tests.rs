@@ -342,7 +342,7 @@ fn art() -> aoe_rendering::GameArt {
         standing: vec![frame; 50],
         grass: vec![],
         terrain: Default::default(),
-        terrain_topology: [None; 12],
+        terrain_topology: [None; 16],
         water_depth: Default::default(),
         resources: Default::default(),
         tree_shadows: vec![],

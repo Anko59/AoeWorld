@@ -272,10 +272,10 @@ vec3 ground(vec3 rgb, uint kind) {
     return base + dot(rgb, vec3(1.0 / 3.0)) * amount;
 }
 vec4 mixed(vec4 texel, uint material, uint appearance, uint tint) {
-    uint scene = material & 15u;
+    uint scene = material;
     if ((appearance & 2147483648u) != 0u && scene == 8u) return texel;
     uint kind = 0u;
-    switch (material & 15u) {
+    switch (material) {
         case 8u: kind = 8u; break;
         case 9u: kind = 9u; break;
     }

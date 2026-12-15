@@ -26,7 +26,7 @@ pub(super) fn prepare(
     });
     let mut selected = Vec::new();
     let mut domains = Vec::new();
-    let mut terrain_topology = [None; 12];
+    let mut terrain_topology = [None; 16];
     let mut depth_topology = [None; 5];
     // Catalog roles are bounded, not a dynamic startup search tree. The browser
     // oracle covers every selected role.

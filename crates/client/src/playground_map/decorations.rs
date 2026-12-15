@@ -29,6 +29,14 @@ pub(super) fn for_scene(client: &Client, scene: &scene::PreparedScene) -> Vec<Sc
                 && decoration.tile.x < visible.max.x
                 && decoration.tile.y >= visible.min.y
                 && decoration.tile.y < visible.max.y
+                // Dressing is generated without building knowledge; keep it
+                // off foundations and finished buildings alike (client-side),
+                // with a one-tile margin because plant sprites overhang their tile.
+                && !client
+                    .village
+                    .buildings
+                    .iter()
+                    .any(|building| clears(building, decoration.tile))
         })
         .map(|decoration| {
             let position = [
@@ -43,6 +51,19 @@ pub(super) fn for_scene(client: &Client, scene: &scene::PreparedScene) -> Vec<Sc
             )
         })
         .collect()
+}
+
+/// Whether `building` clears dressing on `tile`: its footprint and the ring of
+/// tiles around it (a bridge clears only its own span).
+fn clears(building: &aoe_protocol::GameplayBuildingState, tile: aoe_core::TileCoord) -> bool {
+    if building.bridge_span.is_some() {
+        return building.contains_tile(tile);
+    }
+    let rect = building.footprint;
+    tile.x.saturating_add(1) >= rect.min.x
+        && tile.x <= rect.max.x
+        && tile.y.saturating_add(1) >= rect.min.y
+        && tile.y <= rect.max.y
 }
 
 /// Whole scenery sprites standing on their centre tile.

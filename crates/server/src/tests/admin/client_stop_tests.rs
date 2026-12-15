@@ -47,12 +47,38 @@ async fn client_stop_admits_startup_reports_and_bounds_log_volume() {
         .await,
         422
     );
-    let oversized = format!(r#"{{"reason":"{}"}}"#, "x".repeat(4096));
+    let oversized = format!(r#"{{"reason":"{}"}}"#, "x".repeat(9 * 1024));
     assert_eq!(stop(&server, SAME_ORIGIN, None, &oversized).await, 413);
     for _ in 0..7 {
         assert_eq!(stop(&server, SAME_ORIGIN, None, valid).await, 204);
     }
     assert_eq!(stop(&server, SAME_ORIGIN, None, valid).await, 429);
+}
+
+#[tokio::test]
+async fn client_stop_report_with_detail_is_accepted() {
+    let server = server(villages(), true).await;
+    // The panic message and stack lines arrive as one detail string; the
+    // server escapes its newlines into the single log line (unit-tested
+    // via escaped_detail) and records it in the `detail` log field.
+    let with_detail =
+        r#"{"reason":"panic","renderer":"webgl2","detail":"boom at src/main.rs:12\nsecond line"}"#;
+    assert_eq!(stop(&server, SAME_ORIGIN, None, with_detail).await, 204);
+}
+
+#[tokio::test]
+async fn client_stop_overlong_detail_is_truncated() {
+    let server = server(villages(), true).await;
+    let overlong = format!(r#"{{"reason":"panic","detail":"{}"}}"#, "x".repeat(3000));
+    // Accepted, but bounded_detail truncates it to 2000 chars before logging.
+    assert_eq!(stop(&server, SAME_ORIGIN, None, &overlong).await, 204);
+}
+
+#[tokio::test]
+async fn client_stop_without_detail_still_works() {
+    let server = server(villages(), true).await;
+    let without = r#"{"reason":"panic","renderer":"webgpu"}"#;
+    assert_eq!(stop(&server, SAME_ORIGIN, None, without).await, 204);
 }
 
 #[tokio::test]

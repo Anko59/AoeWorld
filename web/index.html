@@ -15,7 +15,9 @@
   <link rel="stylesheet" href="/start/civilisations.css">
   <link rel="stylesheet" href="/start/civ/picker.css">
   <link rel="stylesheet" href="/start/tree/tree.css">
+  <link rel="stylesheet" href="/interface/theme/planks.css">
   <link rel="stylesheet" href="/interface/theme/tooltip.css">
+  <link rel="stylesheet" href="/interface/theme/topbar.css">
   <link rel="stylesheet" href="/interface/theme/start.css">
   <link rel="stylesheet" href="/interface/theme/windows.css">
 </head>
@@ -38,10 +40,10 @@
         <button id="idle-military" type="button" aria-label="Find next idle military unit" aria-keyshortcuts="," title="Idle military (,)" disabled><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#soldier"></use></svg><b id="idle-military-count">0</b></button>
         </div>
         <div class="button-group" role="group" aria-label="Game panels">
-          <button class="unavailable-panel" type="button" disabled>Objectives</button><button id="match-chat-toggle" type="button" aria-haspopup="dialog" aria-controls="match-chat" disabled>Chat</button>
-          <button id="diplomacy-toggle" type="button" aria-haspopup="dialog" aria-controls="diplomacy-panel" disabled>Diplomacy</button>
+          <button class="unavailable-panel" type="button" aria-label="Objectives" disabled>Objectives</button><button id="match-chat-toggle" type="button" aria-label="Chat" aria-haspopup="dialog" aria-controls="match-chat" disabled>Chat</button>
+          <button id="diplomacy-toggle" type="button" aria-label="Diplomacy" aria-haspopup="dialog" aria-controls="diplomacy-panel" disabled>Diplomacy</button>
           <button id="civilisation-tree" type="button" aria-label="Civilisation tech tree" aria-haspopup="dialog" aria-controls="civilisation-dialog" hidden>Tech tree</button>
-          <button id="menu-toggle" class="button-primary" type="button" aria-haspopup="dialog" aria-controls="game-menu">Menu</button>
+          <button id="menu-toggle" class="button-primary" type="button" aria-label="Menu" aria-haspopup="dialog" aria-controls="game-menu">Menu</button>
         </div>
         <time id="game-clock">00:00</time>
       </nav>
@@ -113,9 +115,13 @@
         <div id="command-grid"></div>
         <p id="command-hint">Click to select · drag to select a group</p>
       </section>
-      <section id="selection" data-count="0" aria-label="Selection"><div id="selection-empty"><span class="crest">A<span>W</span></span><h2>Your village awaits</h2><p>Select villagers to gather resources.<br>Select the Town Center to grow your village.</p></div>
-        <div id="selection-content" hidden><div id="selection-heading"><div id="portrait-frame"><div id="selection-portrait"></div><progress id="selection-health" max="1" value="1" aria-label="Selected entity health"></progress></div><div><p class="eyebrow"><span id="selection-owner">Your village</span></p><h1 id="selection-name"></h1><p id="selection-task"></p><p id="selection-load"></p><p id="relic-status" hidden></p>
-          <button type="button" id="drop-relic" hidden>Drop relic</button><button type="button" id="eject-relic" hidden>Eject relic</button><p id="unit-hp" hidden></p><p id="unit-combat" hidden></p><p id="unit-record" class="combat-statistics" hidden></p><div id="selection-battle" class="combat-statistics" hidden></div></div></div><div id="selected-icons"></div>
+      <section id="selection" data-count="0" data-view="overview" aria-label="Selection"><div id="selection-empty"><span class="crest">A<span>W</span></span><h2>Your village awaits</h2><p>Select villagers to gather resources.<br>Select the Town Center to grow your village.</p></div>
+        <div id="selection-heading"><div id="selection-identity"><div id="portrait-frame"><div id="selection-portrait"></div><progress id="selection-health" max="1" value="1" aria-label="Selected entity health"></progress></div><div id="selection-text"><p class="eyebrow"><span id="selection-owner">Your village</span></p><h1 id="selection-name"></h1><p id="selection-task"></p><p id="selection-load"></p><p id="relic-status" hidden></p>
+          <button type="button" id="drop-relic" hidden>Drop relic</button><button type="button" id="eject-relic" hidden>Eject relic</button><p id="unit-hp" hidden></p><p id="unit-combat" hidden></p><p id="unit-record" class="combat-statistics" hidden></p><div id="selection-battle" class="combat-statistics" hidden></div></div></div>
+          <div id="selection-record" role="list" aria-label="Record"></div></div>
+        <p id="fallen-record" class="combat-statistics" role="status" hidden></p>
+        <div id="selection-top"><div id="selection-chips" role="group" aria-label="Current orders"></div><div id="selection-tabs" role="tablist" aria-label="Selection view"><button type="button" role="tab" id="tab-overview" data-view="overview" aria-selected="true">Overview</button><button type="button" role="tab" id="tab-details" data-view="details" aria-selected="false">Details</button></div></div>
+        <div id="selection-content" hidden><div id="selected-icons"></div>
           <div id="building-panel" hidden>
             <b id="building-hp"></b><div id="building-status"></div>
             <progress id="construction-progress" max="1000" hidden></progress>
@@ -128,7 +134,6 @@
           </div>
           <div id="garrison-panel" hidden><b>Garrison: <span id="garrison-count"></span></b><div id="garrison-units"></div></div>
         </div>
-        <p id="fallen-record" class="combat-statistics" role="status" hidden></p>
       </section>
     <section id="minimap" aria-label="Map navigation" data-raster="pending">
       <p id="minimap-title">Minimap · schematic</p>

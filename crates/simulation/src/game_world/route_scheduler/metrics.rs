@@ -75,6 +75,9 @@ pub struct RouteMetrics {
     pub(crate) shared_prospects: u64,
     pub(crate) deferred_castle_zones: u64,
     pub(crate) castle_watches: u64,
+    /// Training queues put to sleep at the population cap, plus Steward Town
+    /// Center turns that found the cap full.
+    pub(crate) population_stalls: u64,
     pub(crate) castle_rolls: u64,
     pub(crate) escort_turns: u64,
     pub(crate) survey_legs: u64,

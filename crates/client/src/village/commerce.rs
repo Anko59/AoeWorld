@@ -98,7 +98,7 @@ fn unit_code(
         if matches!(code, Ready) {
             return Ready.number();
         }
-        if !building_ui::rules(b.kind).trains(kind as u8) {
+        if !building_ui::rules(b.kind).trains(kind as u16) {
             continue;
         }
         // Prefer a reason that names the real obstacle over "unavailable" or "still building".

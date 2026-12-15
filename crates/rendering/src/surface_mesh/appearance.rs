@@ -52,6 +52,8 @@ pub(super) fn assign_materials(
 /// Scene material of the native farm field, painted by the building foundations.
 pub(crate) const FARM_FIELD: u8 = 17;
 pub(crate) const UNSEEDED_FARM_FIELD: u8 = 19;
+/// First of the four regional DE grounds (scene 20 to 23).
+pub(crate) const REGIONAL_GROUND: u8 = 20;
 
 pub(super) fn is_farm_field(material: u8) -> bool {
     matches!(material, FARM_FIELD | UNSEEDED_FARM_FIELD)
@@ -387,7 +389,23 @@ fn terrain_group_all(
             sheet.1,
         ));
     }
+    // Regional DE ground (scene 20–23: savannah, cracked desert, jungle grass,
+    // flower grass) keeps its own directory group and terrain slot 12–15.
+    if (REGIONAL_GROUND..REGIONAL_GROUND + 4).contains(&material) {
+        let slot = usize::from(material) - 8;
+        if !art.terrain[slot].is_empty() {
+            return Some((
+                usize::from(material),
+                &art.terrain[slot],
+                art.terrain_topology[slot],
+            ));
+        }
+    }
     let material = usize::from(match material {
+        // A pack without the sheet draws dry grass, sand, grass and grass.
+        20 => 1,
+        21 => 3,
+        22 | 23 => 0,
         7 if !art.terrain[11].is_empty() => 11,
         4 if !art.terrain[4].is_empty() => 4,
         4 | 7 | 9 | 18 | UNSEEDED_FARM_FIELD => 2,

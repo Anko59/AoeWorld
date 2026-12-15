@@ -61,7 +61,7 @@ extern "C" {
     fn take_frame(socket: &WebSocket) -> Vec<u8>;
 }
 
-async fn recorded() -> Client {
+pub(super) async fn recorded() -> Client {
     let mut client = fixture(1.0).await;
     let socket = WebSocket::new("ws://127.0.0.1:18767").unwrap();
     record_frames(&socket);
@@ -70,7 +70,7 @@ async fn recorded() -> Client {
 }
 
 /// Every order sent since the last call, as the server decodes it.
-fn sent(client: &Client) -> Vec<Message> {
+pub(super) fn sent(client: &Client) -> Vec<Message> {
     let socket = client.socket.as_ref().unwrap();
     std::iter::from_fn(|| Some(take_frame(socket)).filter(|bytes| !bytes.is_empty()))
         .map(|bytes| decode_gameplay_client(&bytes).unwrap())

@@ -253,6 +253,148 @@ macro_rules! define_unit_kinds {
                 ImportedLand175,
                 ImportedLand176,
                 ImportedLand177,
+                ImportedLand178,
+                ImportedLand179,
+                ImportedLand180,
+                ImportedLand181,
+                ImportedLand182,
+                ImportedLand183,
+                ImportedLand184,
+                ImportedLand185,
+                ImportedLand186,
+                ImportedLand187,
+                ImportedLand188,
+                ImportedLand189,
+                ImportedLand190,
+                ImportedLand191,
+                ImportedLand192,
+                ImportedLand193,
+                ImportedLand194,
+                ImportedLand195,
+                ImportedLand196,
+                ImportedLand197,
+                ImportedLand198,
+                ImportedLand199,
+                ImportedLand200,
+                ImportedLand201,
+                ImportedLand202,
+                ImportedLand203,
+                ImportedLand204,
+                ImportedLand205,
+                ImportedLand206,
+                ImportedLand207,
+                ImportedLand208,
+                ImportedLand209,
+                ImportedLand210,
+                ImportedLand211,
+                ImportedLand212,
+                ImportedLand213,
+                ImportedLand214,
+                ImportedLand215,
+                ImportedLand216,
+                ImportedLand217,
+                ImportedLand218,
+                ImportedLand219,
+                ImportedLand220,
+                ImportedLand221,
+                ImportedLand222,
+                ImportedLand223,
+                ImportedLand224,
+                ImportedLand225,
+                ImportedLand226,
+                ImportedLand227,
+                ImportedLand228,
+                ImportedLand229,
+                ImportedLand230,
+                ImportedLand231,
+                ImportedLand232,
+                ImportedLand233,
+                ImportedLand234,
+                ImportedLand235,
+                ImportedLand236,
+                ImportedLand237,
+                ImportedLand238,
+                ImportedLand239,
+                ImportedLand240,
+                ImportedLand241,
+                ImportedLand242,
+                ImportedLand243,
+                ImportedLand244,
+                ImportedLand245,
+                ImportedLand246,
+                ImportedLand247,
+                ImportedLand248,
+                ImportedLand249,
+                ImportedLand250,
+                ImportedLand251,
+                ImportedLand252,
+                ImportedLand253,
+                ImportedLand254,
+                ImportedLand255,
+                ImportedLand256,
+                ImportedLand257,
+                ImportedLand258,
+                ImportedLand259,
+                ImportedLand260,
+                ImportedLand261,
+                ImportedLand262,
+                ImportedLand263,
+                ImportedLand264,
+                ImportedLand265,
+                ImportedLand266,
+                ImportedLand267,
+                ImportedLand268,
+                ImportedLand269,
+                ImportedLand270,
+                ImportedLand271,
+                ImportedLand272,
+                ImportedLand273,
+                ImportedLand274,
+                ImportedLand275,
+                ImportedLand276,
+                ImportedLand277,
+                ImportedLand278,
+                ImportedLand279,
+                ImportedLand280,
+                ImportedLand281,
+                ImportedLand282,
+                ImportedLand283,
+                ImportedLand284,
+                ImportedLand285,
+                ImportedLand286,
+                ImportedLand287,
+                ImportedLand288,
+                ImportedLand289,
+                ImportedLand290,
+                ImportedLand291,
+                ImportedLand292,
+                ImportedLand293,
+                ImportedLand294,
+                ImportedLand295,
+                ImportedLand296,
+                ImportedLand297,
+                ImportedLand298,
+                ImportedLand299,
+                ImportedLand300,
+                ImportedLand301,
+                ImportedLand302,
+                ImportedLand303,
+                ImportedLand304,
+                ImportedLand305,
+                ImportedLand306,
+                ImportedLand307,
+                ImportedLand308,
+                ImportedLand309,
+                ImportedLand310,
+                ImportedLand311,
+                ImportedLand312,
+                ImportedLand313,
+                ImportedLand314,
+                ImportedLand315,
+                ImportedLand316,
+                ImportedLand317,
+                ImportedLand318,
+                ImportedLand319,
             ]
             [
                 ImportedNaval000,
@@ -267,28 +409,42 @@ macro_rules! define_unit_kinds {
                 ImportedNaval009,
                 ImportedNaval010,
                 ImportedNaval011,
+                ImportedNaval012,
+                ImportedNaval013,
+                ImportedNaval014,
+                ImportedNaval015,
+                ImportedNaval016,
+                ImportedNaval017,
+                ImportedNaval018,
+                ImportedNaval019,
+                ImportedNaval020,
+                ImportedNaval021,
+                ImportedNaval022,
+                ImportedNaval023,
             ]
         );
     };
     (@kinds [$($builtin:ident,)*] [$($land:ident,)*] [$($naval:ident,)*]) => {
         #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
-        #[repr(u8)]
+        #[repr(u16)]
         pub enum UnitKind {
             $($builtin,)*
             $($land,)*
             $($naval,)*
         }
-        $crate::serialise_economy_kind!(UnitKind; $($builtin,)* $($land,)* $($naval,)*);
+        $crate::serialise_economy_kind!(UnitKind: u16; $($builtin,)* $($land,)* $($naval,)*);
 
         impl UnitKind {
             pub const ALL: [Self; 66] = [$(Self::$builtin,)*];
-            const CODES: [Self; 256] = [$(Self::$builtin,)* $(Self::$land,)* $(Self::$naval,)*];
-            const IMPORTED_LAND: [Self; 178] = [$(Self::$land,)*];
+            const CODES: [Self; 410] = [$(Self::$builtin,)* $(Self::$land,)* $(Self::$naval,)*];
+            /// Every unit code, built in or imported; per-kind tables hold this many rows.
+            pub const COUNT: usize = Self::CODES.len();
+            const IMPORTED_LAND: [Self; 320] = [$(Self::$land,)*];
 
             pub fn from_imported_land(slot: usize) -> Option<Self> {
                 Self::IMPORTED_LAND.get(slot).copied()
             }
-            const IMPORTED_NAVAL: [Self; 12] = [$(Self::$naval,)*];
+            const IMPORTED_NAVAL: [Self; 24] = [$(Self::$naval,)*];
 
             pub fn from_imported_naval(slot: usize) -> Option<Self> {
                 Self::IMPORTED_NAVAL.get(slot).copied()
@@ -298,8 +454,8 @@ macro_rules! define_unit_kinds {
                 self as usize >= Self::ALL.len()
             }
 
-            pub fn from_code(code: u8) -> Option<Self> {
-                Some(Self::CODES[usize::from(code)])
+            pub fn from_code(code: u16) -> Option<Self> {
+                Self::CODES.get(usize::from(code)).copied()
             }
 
             pub const fn is_imported_naval(self) -> bool {

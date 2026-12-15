@@ -105,6 +105,18 @@ impl GameWorld {
         }
     }
 
+    /// The kind of a map resource node, if it exists.
+    pub(crate) fn resource_kind_of(&self, id: u64) -> Option<ResourceKind> {
+        let Terrain::Map { generator, overlay } = &self.terrain else {
+            return None;
+        };
+        overlay
+            .resource_by_id_with_cancel(generator, id, &|| false)
+            .ok()
+            .flatten()
+            .map(|node| node.kind)
+    }
+
     pub fn resource_remaining(&self, id: u64) -> Option<u16> {
         let Terrain::Map { generator, overlay } = &self.terrain else {
             return None;

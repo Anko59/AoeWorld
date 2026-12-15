@@ -179,6 +179,22 @@ impl GameWorld {
         false
     }
 
+    pub(super) fn steward_local_plot(
+        &mut self,
+        worker: EntityId,
+        s: &mut Snapshot,
+        budget: &mut Budget,
+        work: &mut StewardWork,
+    ) -> bool {
+        // A shortage rebalance already tried this before looking for forage.
+        !s.farm_first
+            && self
+                .player_economy(s.player)
+                .is_some_and(|p| p.stockpile.wood >= BuildingKind::Farm.rules().cost.wood)
+            && s.buildings.iter().any(|b| b.kind == BuildingKind::Mill)
+            && self.steward_food(worker, s, budget, work)
+    }
+
     pub(super) fn steward_food(
         &mut self,
         worker: EntityId,

@@ -488,7 +488,7 @@ pub(crate) fn display_combat(
 ) -> aoe_simulation::UnitCombat {
     if kind.is_imported()
         && let Some(catalogue) = crate::building_ui::content::native_roster()
-        && let Some(kind) = aoe_simulation::UnitKind::from_code(kind as u8)
+        && let Some(kind) = aoe_simulation::UnitKind::from_code(kind as u16)
         && let Some(stats) = catalogue.unit_combat(player, kind, researched)
     {
         return stats;

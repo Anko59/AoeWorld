@@ -52,7 +52,7 @@ fn native_cliff_wall_uses_opaque_rock_above_the_source_silhouette_notch() {
         standing: Vec::new(),
         grass: Vec::new(),
         terrain: Default::default(),
-        terrain_topology: [None; 12],
+        terrain_topology: [None; 16],
         water_depth: Default::default(),
         resources: Default::default(),
         tree_shadows: Vec::new(),

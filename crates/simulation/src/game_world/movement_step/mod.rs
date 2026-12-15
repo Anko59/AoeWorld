@@ -58,7 +58,7 @@ struct Tables {
     neighbor_radius: [i32; 2],
     group_step_bound: i32,
     /// Static answers live only for one immutable group proposal batch.
-    sealed_cells: std::collections::HashMap<(aoe_core::TileCoord, u8), bool>,
+    sealed_cells: std::collections::HashMap<(aoe_core::TileCoord, u16), bool>,
 }
 
 impl Tables {

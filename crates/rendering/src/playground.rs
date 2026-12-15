@@ -83,9 +83,9 @@ pub struct GameArt {
     /// dirt/water detail.
     /// Map binding stays in the client so the renderer remains independent
     /// from geographic map contracts.
-    pub terrain: [Vec<GameFrame>; 12],
+    pub terrain: [Vec<GameFrame>; 16],
     /// Authored sheet topology; never infer a repeating sheet from frame count.
-    pub terrain_topology: [Option<TerrainTopology>; 12],
+    pub terrain_topology: [Option<TerrainTopology>; 16],
     /// Optional water depth sheets beside `terrain[5]`, the light shallow
     /// sheet: medium water, deep water, frozen water (ice), wadeable marsh and,
     /// last, the dirt road ground (scene material 18, not water at all).

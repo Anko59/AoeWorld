@@ -102,7 +102,7 @@ pub(crate) fn forest_faces(
                 _ => 0,
             })]
         }),
-        terrain_topology: [None; 12],
+        terrain_topology: [None; 16],
         water_depth: Default::default(),
         resources: std::array::from_fn(|_| Vec::new()),
         tree_shadows: Vec::new(),

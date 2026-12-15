@@ -36,7 +36,7 @@ pub(super) fn collect(
         summary.area += 1;
         summary.sum[0] += i64::from(tile.x);
         summary.sum[1] += i64::from(tile.y);
-        summary.terrain[surface.material as usize] += 1;
+        summary.terrain[surface.material.base() as usize] += 1;
         if let Some((kind, amount)) = surface.resource {
             summary.resources[kind as usize] += u64::from(amount);
         }

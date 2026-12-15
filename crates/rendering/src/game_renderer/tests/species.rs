@@ -177,7 +177,9 @@ fn dressing_variants_keep_native_anchors_scale_and_order_with_trees_and_units() 
                 }
             }
         }
-        assert!(seen.into_iter().all(|v| v));
+        // Deadwood dressing draws fallen logs only: every log variant is
+        // used and no depleted-tree stump frame ever is.
+        assert_eq!(seen, [false, false, false, true, true]);
     }
     art.walking = vec![fixture::frame(640); 50];
     art.standing = art.walking.clone();
@@ -239,7 +241,9 @@ fn absent_or_incomplete_dressing_never_substitutes_harvestable_art() {
                 art.scenery.shrubs.pop();
             }
             _ => {
-                art.scenery.stumps.pop();
+                // Deadwood dressing is logs only; incomplete log art, not
+                // stump art, is what must suppress it.
+                art.scenery.logs.pop();
             }
         }
         assert!(scene_resource_frame(&art, fixture::dressing(kind)).is_none());

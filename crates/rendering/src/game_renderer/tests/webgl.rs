@@ -79,7 +79,7 @@ fn canvas_zero_backing_size_does_not_advance_presentation() {
         tree_shadows: Vec::new(),
         tree_families: Default::default(),
         scenery: Default::default(),
-        terrain_topology: [None; 12],
+        terrain_topology: [None; 16],
         water_depth: Default::default(),
     };
     let camera = SceneCamera {
