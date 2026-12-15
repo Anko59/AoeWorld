@@ -105,6 +105,15 @@ impl GameWorld {
             .map_or(0, |r| r.relics.len() as u16)
     }
 
+    /// A monk is already on its way to pick this relic up.
+    pub(crate) fn relic_pickup_claimed(&self, relic: EntityId) -> bool {
+        let target = RelicTarget::Pickup(relic);
+        self.relics
+            .orders
+            .values()
+            .any(|order| order.target == target)
+    }
+
     pub fn monastery_has_relic_space(&self, monastery: EntityId) -> bool {
         self.relics
             .stored

@@ -3,7 +3,7 @@ use crate::civilisation::ResearchPrerequisites;
 use crate::{Stockpile, UnitCombat, UnitCost, UnitKind, UnitTraining};
 
 const MAGIC: i32 = 0x414f4544;
-const BUILDING_WORDS: usize = 15;
+const BUILDING_WORDS: usize = 16;
 const TECH_WORDS: usize = 18;
 const UNIT_WORDS: usize = 22;
 
@@ -16,7 +16,7 @@ pub struct BrowserBuilding {
     pub age: u8,
     pub buildable: bool,
     pub requires: Option<u8>,
-    trainable: u64,
+    trainable: u128,
     pub blocks: bool,
     pub max_hp: u16,
     pub population_support: u16,
@@ -122,14 +122,14 @@ impl BrowserContent {
             let signed = tech_mask
                 || (index >= unit_start
                     && matches!((index - unit_start) % UNIT_WORDS, 4 | 7 | 18..=21));
-            let training_low = building && index % BUILDING_WORDS == 10;
-            let training_high = building && index % BUILDING_WORDS == 11;
+            let training_low = building && matches!(index % BUILDING_WORDS, 10 | 11);
+            let training_high = building && index % BUILDING_WORDS == 12;
             // The high upgrade-mask word carries technology bits 32..63.
             let upgrades_high = index >= unit_start && (index - unit_start) % UNIT_WORDS == 19;
             let valid = if upgrades_high {
                 word >= 0
             } else if training_high {
-                word >= 0 && word < (1 << (units - 32))
+                word >= 0 && word < (1 << (units - 64))
             } else if training_low {
                 true
             } else {
@@ -155,10 +155,10 @@ impl BrowserContent {
                 || r[7] > 3
                 || r[8] > 1
                 || r[9] > buildings as i32
-                || r[11] >= 1 << (units - 32)
-                || r[12] > 1
-                || r[13] > 65535
+                || r[12] >= 1 << (units - 64)
+                || r[13] > 1
                 || r[14] > 65535
+                || r[15] > 65535
             {
                 return Err("invalid game content building");
             }
@@ -170,10 +170,12 @@ impl BrowserContent {
                 age: r[7] as u8,
                 buildable: r[8] != 0,
                 requires: optional(r[9]),
-                trainable: u64::from(r[10] as u32) | (u64::from(r[11] as u32) << 32),
-                blocks: r[12] != 0,
-                max_hp: r[13] as u16,
-                population_support: r[14] as u16,
+                trainable: u128::from(r[10] as u32)
+                    | (u128::from(r[11] as u32) << 32)
+                    | (u128::from(r[12] as u32) << 64),
+                blocks: r[13] != 0,
+                max_hp: r[14] as u16,
+                population_support: r[15] as u16,
             });
         }
         for tech in 0..techs {

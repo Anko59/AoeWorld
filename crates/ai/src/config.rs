@@ -156,6 +156,8 @@ pub struct Config {
     pub march_stall_seconds: u64,
     pub gather_fail_seconds: u64,
     pub gather_unreachable_seconds: u64,
+    /// Seconds a site refused as unreachable stays refused (a blocked edge may clear).
+    pub site_unreachable_seconds: u64,
 
     /// Bound the public land queries across every manager in one decision.
     pub land_queries_per_decision: u32,
@@ -357,6 +359,7 @@ impl Default for Config {
             march_stall_seconds: 60,
             gather_fail_seconds: 20,
             gather_unreachable_seconds: 180,
+            site_unreachable_seconds: 30,
             land_queries_per_decision: 16,
             idle_land_query_reserve: 8,
             late_economy_min_villagers: 128,

@@ -173,7 +173,7 @@ export function initStrategic(fog, actors) {
     const resourceSource = `${resourceRevision},${terrainRevision},${fog.revision}`;
     const remapResources = layers.enabled.resources && resourceMarkers.ready(resourceSource, camera, now);
     const key = [...state, terrainRevision, revision, fog.revision, resourceRevision, modelRevision,
-      layers.enabled.threats ? contacts.revision() : 0].join(',');
+      layers.enabled.threats ? contacts.revision() : 0, scene.dataset.rallyPoint ?? ''].join(',');
     if (key === previous && !regroup && !remapResources) return false;
     const started = performance.now();
     window.aoeTelemetry?.mark(10);
@@ -218,6 +218,36 @@ export function initStrategic(fog, actors) {
     canvas.dataset.forests = String(forests);
     tokens.drawZones(context, layers.enabled, plane, zoom);
     tokens.draw(context, project, layers.enabled, scale, width, height, space, portrait);
+    // Rally flag for the selected production building. Rust publishes it on
+    // #scene in fixed-point subunits (1024 per tile), so convert to tiles.
+    // The flag yields only to reserved HUD (-1), never to a place symbol:
+    // a rally beside its building would otherwise sit under that symbol.
+    canvas.dataset.rallyFlag = '0';
+    const rally = (scene.dataset.rallyPoint ?? '').split(',').map(Number);
+    if (rally.length === 2 && rally.every(Number.isFinite)) {
+      const [rx, ry] = project([rally[0] / 1024, rally[1] / 1024]);
+      const px = rx * scale, py = ry * scale, u = 1 / scale;
+      const rect = [px - 9, py - 18, px + 9, py + 3];
+      if (rx >= -20 && ry >= -20 && rx <= width + 20 && ry <= height + 20
+        && space.owner(...rect) !== -1) {
+        space.take(...rect, -5);
+        context.setTransform(1, 0, 0, 1, 0, 0);
+        context.beginPath();
+        context.moveTo(rx, ry);
+        context.lineTo(rx, ry - 16 * u);
+        context.lineTo(rx + 11 * u, ry - 12 * u);
+        context.lineTo(rx, ry - 8 * u);
+        context.closePath();
+        context.fillStyle = '#ffd94a';
+        context.strokeStyle = '#66390e';
+        context.lineWidth = 1.2 * u;
+        context.fill();
+        context.stroke();
+        canvas.dataset.rallyFlag = '1';
+        canvas.dataset.rallyFlagX = String(Math.round(px));
+        canvas.dataset.rallyFlagY = String(Math.round(py));
+      }
+    }
     const groups = layers.enabled.armies ? unitGroups.groups() : [];
     let labels = 0;
     // Fights take their space before the army symbols so none hides one.

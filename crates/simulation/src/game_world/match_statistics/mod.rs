@@ -10,6 +10,7 @@ mod counters;
 mod recent;
 mod records;
 mod score;
+mod tally;
 pub(crate) use battles::{BattleImpact, Battles};
 pub use battles::{BattleSide, BattleStatistics};
 pub(crate) use records::{CombatCheckpoint, CombatRecords, Credit};
@@ -222,17 +223,26 @@ impl GameWorld {
         self.statistics.as_ref().map(|c| c.counters.clone())
     }
 
-    pub(crate) fn record_unit_outcome(&mut self, target: EntityId, victim: PlayerId, cause: Death) {
+    pub(crate) fn record_unit_outcome(
+        &mut self,
+        target: EntityId,
+        victim: PlayerId,
+        kind: UnitKind,
+        cause: Death,
+    ) {
+        let mut killer = None;
         if let Death::Weapon(id, attacker) = cause
             && attacker != victim
             && !self.allied_seats(attacker, victim)
         {
+            killer = Some(id);
             self.credit_combat_record(
                 (id, attacker),
                 Credit::Kill,
                 self.unit_visible_to(attacker, target),
             );
         }
+        self.tally_unit_death(killer, target, kind);
         if self.statistics.is_none() {
             return;
         }

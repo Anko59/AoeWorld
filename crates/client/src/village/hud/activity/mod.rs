@@ -1,6 +1,6 @@
 //! Kingdom-wide production summary from the client's existing owned buildings.
 use aoe_core::{EntityId, PlayerId};
-use aoe_protocol::{GameplayBuildingState, Tech, UnitKind};
+use aoe_protocol::{GameplayBuildingState, Tech};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Entry {
@@ -16,11 +16,13 @@ pub(crate) struct Entry {
 /// units count, but only a queue's head advances its type's progress bar.
 /// Show the furthest advanced producer; ties choose the lowest entity id.
 pub(crate) fn summarize(buildings: &[GameplayBuildingState], owner: PlayerId) -> Vec<Entry> {
-    let mut groups: [Option<Entry>; UnitKind::ALL.len() + Tech::ALL.len()] =
-        [None; UnitKind::ALL.len() + Tech::ALL.len()];
+    // Every unit code, imported civilisation units included, then every technology.
+    const UNIT_SLOTS: usize = u8::MAX as usize + 1;
+    let mut groups: [Option<Entry>; UNIT_SLOTS + Tech::ALL.len()] =
+        [None; UNIT_SLOTS + Tech::ALL.len()];
     let mut add =
         |research: bool, kind: u8, progress: u64, total: u64, building: EntityId, active: bool| {
-            let slot = usize::from(kind) + if research { UnitKind::ALL.len() } else { 0 };
+            let slot = usize::from(kind) + if research { UNIT_SLOTS } else { 0 };
             let progress =
                 (u128::from(progress.min(total)) * 1000 / u128::from(total.max(1))) as u16;
             let entry = groups[slot].get_or_insert(Entry {

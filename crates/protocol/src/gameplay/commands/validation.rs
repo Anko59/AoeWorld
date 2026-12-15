@@ -92,6 +92,22 @@ pub(in crate::gameplay) fn validate(message: &ClientMessage) -> Result<(), Error
     {
         return Err(Error::InvalidEconomyState);
     }
+    if let ClientMessage::AbbotOrder {
+        command: AbbotCommand::AttachTown { at },
+        ..
+    } = message
+        && at.checked().is_err()
+    {
+        return Err(Error::InvalidEconomyState);
+    }
+    if let ClientMessage::RangerOrder {
+        command: RangerCommand::Sweep { at } | RangerCommand::Watch { at },
+        ..
+    } = message
+        && at.checked().is_err()
+    {
+        return Err(Error::InvalidEconomyState);
+    }
     if let ClientMessage::GovernorOrder { command, .. } = message {
         let valid = match command {
             GovernorCommand::Focus { weights } => {

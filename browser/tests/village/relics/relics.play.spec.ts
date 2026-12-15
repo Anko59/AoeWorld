@@ -35,6 +35,27 @@ test("a Monk collects a relic and a Monastery starts paying gold", async ({
   const marker = page.locator("#minimap-relics circle");
   await expect(marker).toHaveCount(1);
   await expect(marker).toHaveAttribute("r", "1");
+  const diameter = async () =>
+    marker.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return Math.max(rect.width, rect.height);
+    });
+  const beforeDiameter = await diameter();
+  const minimapBox = await page.locator("#minimap-map").boundingBox();
+  if (!minimapBox) throw new Error("Minimap missing");
+  await page.mouse.move(
+    minimapBox.x + minimapBox.width / 2,
+    minimapBox.y + minimapBox.height / 2,
+  );
+  await page.mouse.wheel(0, -900);
+  await expect
+    .poll(async () =>
+      Number(await page.locator("#minimap").getAttribute("data-minimap-zoom")),
+    )
+    .toBeGreaterThan(2);
+  await expect(marker).toHaveCount(1);
+  await expect.poll(diameter).toBeLessThanOrEqual(4);
+  await expect.poll(diameter).toBeLessThanOrEqual(beforeDiameter + 1.5);
   const gold = page.locator("#stockpile-gold");
   const before = Number((await gold.textContent())?.replaceAll(",", ""));
   const relic = await actor(page, "Relic");

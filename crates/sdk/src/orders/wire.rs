@@ -5,7 +5,23 @@ impl Order {
     /// The wire message carrying this order under `sequence`.
     pub fn message(&self, sequence: u64) -> Option<GameplayClientMessage> {
         use GameplayClientMessage as M;
+        use aoe_protocol::AbbotCommand as A;
         use aoe_protocol::GovernorCommand as C;
+        use aoe_protocol::RangerCommand as R;
+        fn ranger(sequence: u64, unit: aoe_core::EntityId, command: R) -> GameplayClientMessage {
+            GameplayClientMessage::RangerOrder {
+                sequence,
+                ranger_id: unit,
+                command,
+            }
+        }
+        fn abbot(sequence: u64, unit: aoe_core::EntityId, command: A) -> GameplayClientMessage {
+            GameplayClientMessage::AbbotOrder {
+                sequence,
+                abbot_id: unit,
+                command,
+            }
+        }
         fn governor(sequence: u64, unit: aoe_core::EntityId, command: C) -> GameplayClientMessage {
             GameplayClientMessage::GovernorOrder {
                 sequence,
@@ -148,6 +164,15 @@ impl Order {
                 cap,
                 training,
             },
+            Order::AbbotAttachGeneral { unit, general } => {
+                abbot(sequence, unit, A::AttachGeneral { general })
+            }
+            Order::AbbotAttachTown { unit, at } => abbot(sequence, unit, A::AttachTown { at }),
+            Order::AbbotCollectRelics { unit } => abbot(sequence, unit, A::CollectRelics),
+            Order::AbbotRelease { unit } => abbot(sequence, unit, A::Release),
+            Order::RangerSweep { unit, at } => ranger(sequence, unit, R::Sweep { at }),
+            Order::RangerWatch { unit, at } => ranger(sequence, unit, R::Watch { at }),
+            Order::RangerRelease { unit } => ranger(sequence, unit, R::Release),
             Order::GovernorFocus { unit, weights } => {
                 governor(sequence, unit, C::Focus { weights })
             }

@@ -68,6 +68,11 @@ macro_rules! define_unit_kinds {
                 Petard,
                 SiegeOnager,
                 Governor,
+                Abbot,
+                Ranger,
+                Captain,
+                Merchant,
+                Pioneer,
             ]
             [
                 ImportedLand000,
@@ -248,11 +253,6 @@ macro_rules! define_unit_kinds {
                 ImportedLand175,
                 ImportedLand176,
                 ImportedLand177,
-                ImportedLand178,
-                ImportedLand179,
-                ImportedLand180,
-                ImportedLand181,
-                ImportedLand182,
             ]
             [
                 ImportedNaval000,
@@ -281,9 +281,9 @@ macro_rules! define_unit_kinds {
         $crate::serialise_economy_kind!(UnitKind; $($builtin,)* $($land,)* $($naval,)*);
 
         impl UnitKind {
-            pub const ALL: [Self; 61] = [$(Self::$builtin,)*];
+            pub const ALL: [Self; 66] = [$(Self::$builtin,)*];
             const CODES: [Self; 256] = [$(Self::$builtin,)* $(Self::$land,)* $(Self::$naval,)*];
-            const IMPORTED_LAND: [Self; 183] = [$(Self::$land,)*];
+            const IMPORTED_LAND: [Self; 178] = [$(Self::$land,)*];
 
             pub fn from_imported_land(slot: usize) -> Option<Self> {
                 Self::IMPORTED_LAND.get(slot).copied()

@@ -60,7 +60,12 @@ pub(super) fn military_poses(kind: UnitKind) -> Option<[Pose; 4]> {
             TransportShipDie,
         ],
         UnitKind::General => [GeneralStand, GeneralWalk, GeneralAttack, GeneralDie],
-        UnitKind::Vassal | UnitKind::Steward => [KingStand, KingWalk, KingStand, KingDie],
+        UnitKind::Vassal
+        | UnitKind::Steward
+        | UnitKind::Governor
+        | UnitKind::Captain
+        | UnitKind::Merchant
+        | UnitKind::Pioneer => [KingStand, KingWalk, KingStand, KingDie],
         UnitKind::Archer => [ArcherStand, ArcherWalk, ArcherAttack, ArcherDie],
         UnitKind::Skirmisher => [
             SkirmisherStand,
@@ -70,7 +75,7 @@ pub(super) fn military_poses(kind: UnitKind) -> Option<[Pose; 4]> {
         ],
         UnitKind::Spearman => [SpearmanStand, SpearmanWalk, SpearmanAttack, SpearmanDie],
         UnitKind::ManAtArms => [ManAtArmsStand, ManAtArmsWalk, ManAtArmsAttack, ManAtArmsDie],
-        UnitKind::Scout => [ScoutStand, ScoutWalk, ScoutAttack, ScoutDie],
+        UnitKind::Scout | UnitKind::Ranger => [ScoutStand, ScoutWalk, ScoutAttack, ScoutDie],
         UnitKind::LongSwordsman => [
             LongSwordsmanStand,
             LongSwordsmanWalk,
@@ -97,7 +102,7 @@ pub(super) fn military_poses(kind: UnitKind) -> Option<[Pose; 4]> {
             LightCavalryAttack,
             LightCavalryDie,
         ],
-        UnitKind::Monk => [MonkStand, MonkWalk, MonkAttack, MonkDie],
+        UnitKind::Monk | UnitKind::Abbot => [MonkStand, MonkWalk, MonkAttack, MonkDie],
         UnitKind::Mangonel => [MangonelStand, MangonelWalk, MangonelAttack, MangonelDie],
         UnitKind::BatteringRam => [
             BatteringRamStand,

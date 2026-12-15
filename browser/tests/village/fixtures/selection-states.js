@@ -13,6 +13,9 @@
     ["aoeGarrison", ["update"]],
     ["aoeSteward", ["update"]],
     ["aoeVassal", ["update"]],
+    ["aoeGovernor", ["update"]],
+    ["aoeAbbot", ["update"]],
+    ["aoeRanger", ["update"]],
     ["aoeBuildings", ["update", "selection", "resource", "preview"]],
   ])
     for (const fn of fns) {
@@ -26,6 +29,9 @@
     O["aoeGarrison.update"]([0, 0]);
     O["aoeSteward.update"]([], "", []);
     O["aoeVassal.update"]([], "", "", "");
+    O["aoeGovernor.update"]("", [], false);
+    O["aoeAbbot.update"]("", false);
+    O["aoeRanger.update"]("", false);
     for (const id of [
       "building-panel",
       "production",
@@ -33,6 +39,9 @@
       "steward-status",
       "steward-controls",
       "vassal-panel",
+      "governor-panel",
+      "abbot-panel",
+      "ranger-panel",
       "general-panel",
     ])
       $("#" + id).hidden = true;
@@ -152,6 +161,46 @@
       [],
       "Steward: 23 villagers · food 40% wood 30% gold 20% stone 10% · cap 100 · training on",
       new Uint8Array([1, 40, 30, 20, 10, 100, 1]),
+    );
+    await frames();
+  };
+  H.governor = async () => {
+    setSel(1, "TownCenter", "Town Center", {
+      task: "Governing",
+      load: "Resource drop-off",
+    });
+    $("#building-panel").hidden = false;
+    $("#building-hp").textContent = "2400 / 2400 HP";
+    $("#building-status").textContent = "Complete";
+    O["aoeGovernor.update"](
+      "Province 7 · Stewards 9/6 · Vassal 1/1 · focus food 40 wood 30 gold 20 stone 10 · held by the King",
+      new Uint8Array([40, 30, 20, 10]),
+      true,
+    );
+    await frames();
+  };
+  H.castleGovernor = async () => {
+    await H.castle();
+    O["aoeGovernor.update"](
+      "Province 7 · Stewards 3/6 · Vassal 1/1 · own judgement",
+      [],
+      false,
+    );
+    await frames();
+  };
+  H.abbot = async () => {
+    setSel(1, "Abbot", "Abbot", { unit: true });
+    O["aoeAbbot.update"](
+      "Abbot · Monks 10/10 · carrying 3 · serving the town at 128, 96 · held by the King",
+      true,
+    );
+    await frames();
+  };
+  H.ranger = async () => {
+    setSel(1, "Ranger", "Ranger", { unit: true });
+    O["aoeRanger.update"](
+      "Ranger · Scouts 8/8 · 3 in sight, nearest at 210, 180 · sweeping around 200, 190 · held by the King",
+      true,
     );
     await frames();
   };

@@ -21,6 +21,8 @@ impl Economy {
         }
         self.hash_steward_manager(hash);
         self.hash_generals(hash);
+        self.hash_abbots(hash);
+        self.hash_rangers(hash);
         self.hash_vassals(hash);
         if !self.dispatch.sites.is_empty() {
             hash.update(b"construction-dispatch");
