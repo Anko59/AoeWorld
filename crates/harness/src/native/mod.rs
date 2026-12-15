@@ -40,14 +40,8 @@ pub(crate) fn run_in(root: &Path, environment: &[(&str, &str)]) -> Result<(), Pr
     process::run_in(root, "cargo", &args, &environment, UNIT_BUDGET)
 }
 
-/// Most compiler processes a whole-workspace test build may run at once.
-///
-/// Measured cold at `--workspace`: the aoe-harness test binary needs about
-/// 2.0 GiB of rustc memory and its non-test twin 1.4 GiB, aoe-simulation and
-/// aoe-server tests 1.2 GiB each. Any three of those together exceed the shared
-/// 4 GiB container cap (kernel OOM kill on `exhaustive` and the nightly), while
-/// any two fit. Every test build here takes it: a unit-test selection can
-/// hold the same heavy binaries.
+/// Three heavy compilers exceeded 4 GiB on exhaustive and nightly builds (#734).
+/// Builds including aoe-harness need the tighter limit below, even for coverage.
 const WORKSPACE_BUILD_JOBS: usize = 2;
 
 /// The inherited `CARGO_BUILD_JOBS`, capped at [`WORKSPACE_BUILD_JOBS`].

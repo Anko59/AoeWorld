@@ -419,17 +419,21 @@ fn a_hung_test_is_ended_by_a_per_test_limit_between_the_slowest_test_and_the_bud
         coverage.get("terminate-after").is_none(),
         "coverage has no per-test limit"
     );
-    let make = fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../make/jobs.mk"),
-    )
-    .unwrap();
-    assert!(make.contains("llvm-cov nextest --locked --profile coverage"));
 }
 
 #[test]
-fn a_selection_with_the_harness_builds_one_crate_at_a_time() {
+fn builds_including_the_harness_use_one_compiler_job() {
     use super::selection_build_jobs;
     let harness = ["aoe-core".to_owned(), "aoe-harness".to_owned()];
     assert_eq!(selection_build_jobs(&harness), "1");
     assert_eq!(super::whole_workspace_unit_jobs(), "1");
+    let make = fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../make/jobs.mk"),
+    )
+    .unwrap();
+    let coverage_build = make
+        .lines()
+        .find(|line| line.contains("llvm-cov nextest --locked --profile coverage"))
+        .unwrap();
+    assert!(coverage_build.contains("$(RESOURCE_CAP) -e CARGO_BUILD_JOBS=1 "));
 }
