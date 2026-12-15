@@ -1,11 +1,11 @@
 use super::*;
 use std::time::{Duration, Instant};
 
-fn phase<T>(name: &str, operation: impl FnOnce() -> Result<T>) -> Result<T> {
+fn timed<T>(kind: &str, name: &str, operation: impl FnOnce() -> Result<T>) -> Result<T> {
     let start = Instant::now();
     let result = operation();
     eprintln!(
-        "pre-commit phase {name}: {:.3}s",
+        "pre-commit {kind} {name}: {:.3}s",
         start.elapsed().as_secs_f64()
     );
     result
@@ -45,34 +45,40 @@ pub(super) fn clippy_args() -> Vec<&'static str> {
     ]
 }
 
+/// Consecutive static operations share the validation at their boundary.
+pub(super) struct Sequence<'a>(&'a Snapshot);
+
+impl<'a> Sequence<'a> {
+    pub(super) fn start(snapshot: &'a Snapshot) -> Result<Self> {
+        timed("validation", "start", || snapshot.verify_inputs())?;
+        Ok(Self(snapshot))
+    }
+
+    pub(super) fn check(
+        &self,
+        name: &str,
+        operation: impl FnOnce(&Path) -> Result<()>,
+    ) -> Result<()> {
+        let result = timed("phase", name, || operation(self.0.root()));
+        // Check even a failed operation before returning its result.
+        timed("validation", name, || self.0.verify_inputs())?;
+        result
+    }
+}
+
 /// Runs `steps(compile)` on the snapshot of `kind`.
 pub(super) fn run(source: &Path, kind: Kind, compile: bool) -> Result<()> {
     let source = fs::canonicalize(source)?;
-    let snapshot = phase("index/export", || Snapshot::prepare(&source, kind))?;
+    let snapshot = timed("phase", "index/export", || Snapshot::prepare(&source, kind))?;
     let clippy = clippy_args();
     let home = crate::process::cargo_cache::home(&source)?;
     let home = home.to_str().ok_or("non-UTF-8 Cargo cache path")?;
     let target = source.join("target");
     let target = target.to_str().ok_or("non-UTF-8 Cargo target path")?;
     // Cache/outputs are outside the exported input; ignored evidence is not copied.
-    let checked = |name: &str, operation: &dyn Fn(&Path) -> Result<()>| {
-        let start = Instant::now();
-        let mut elapsed = Duration::ZERO;
-        let result = snapshot.run_checked(|root| {
-            let inner = Instant::now();
-            let result = operation(root);
-            elapsed = inner.elapsed();
-            eprintln!("pre-commit phase {name}: {:.3}s", elapsed.as_secs_f64());
-            result
-        });
-        eprintln!(
-            "pre-commit validation {name}: {:.3}s",
-            start.elapsed().saturating_sub(elapsed).as_secs_f64()
-        );
-        result
-    };
+    let sequence = Sequence::start(&snapshot)?;
     let cargo = |name: &str, args: &[&str], budget: u64| -> Result<()> {
-        checked(name, &|root| {
+        sequence.check(name, |root| {
             crate::process::run_in(
                 root,
                 "cargo",
@@ -90,13 +96,13 @@ pub(super) fn run(source: &Path, kind: Kind, compile: bool) -> Result<()> {
                     cargo("fmt", &args, 120)?;
                 }
             }
-            Step::Structure => checked("structure", &|root| {
+            Step::Structure => sequence.check("structure", |root| {
                 crate::policy::structure(root).map_err(|error| error.into())
             })?,
-            Step::Architecture => checked("architecture", &|root| {
+            Step::Architecture => sequence.check("architecture", |root| {
                 crate::architecture::check_with_source(root, &source)
             })?,
-            Step::Docs => checked("docs", &crate::gates::docs_gate)?,
+            Step::Docs => sequence.check("docs", crate::gates::docs_gate)?,
             Step::Clippy => cargo("clippy native", &clippy, 600)?,
             Step::WasmCheck => cargo("wasm check", &crate::native::wasm_check_args(), 600)?,
         }
