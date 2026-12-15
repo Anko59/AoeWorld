@@ -42,11 +42,8 @@ whose latest carry comment on their current head refuses
 or a later successful carry, does not appear. This command only reads GitHub.
 
 It then prints the best ready issue of the planning tree and its parents
-([planning](planning.md#next)): no open blocker, no `blocked` label, nobody on
-it; work under a story in progress first, then the Priority field (or the
-`priority:` labels: critical, high, medium, unlabelled, low), then the oldest.
-An issue labelled `blocked` waits on its blocking issue to be resolved, never
-on a person.
+([selection rules](planning.md#next)). While dev CI is red, ready flaky-test
+Bugs come first. Blocked or assigned issues still wait.
 
 ## Review follow-ups and nightly triage
 

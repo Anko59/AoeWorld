@@ -178,7 +178,8 @@ fn placement(goal: u64) -> Placement {
 /// a later night adds.
 fn text(repeat: &Repeat, repo: &str, flagged: usize) -> (String, String, String) {
     let title = format!(
-        "Flaky e2e test: {} [{}]",
+        "{}{} [{}]",
+        crate::planning::next::FLAKY_PREFIX,
         plain(&repeat.test),
         repeat.project
     );

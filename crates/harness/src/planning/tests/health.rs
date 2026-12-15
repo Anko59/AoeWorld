@@ -150,7 +150,7 @@ fn a_missing_issue_is_created_once_as_a_task_without_a_parent() {
 #[test]
 fn the_report_issue_is_never_ready_work() {
     let issues = tree();
-    let ready: Vec<u64> = crate::planning::next::rank(&issues)
+    let ready: Vec<u64> = crate::planning::next::rank(&issues, 0)
         .iter()
         .map(|i| i.number)
         .collect();
