@@ -99,7 +99,9 @@ test("Lyon answers through the diplomacy log and surrenders after its Town Cente
   page,
   request,
 }) => {
-  test.setTimeout(95_000);
+  // The surrender waits for the cannons to bring the Town Center down in game
+  // time, which a loaded CI runner stretches well past 30 s of wall time (#2080).
+  test.setTimeout(120_000);
   await gameAssets(page, true);
   expect(
     (await request.post("/maps/reset?scenario=diplomacy-conquest")).status(),
@@ -155,7 +157,7 @@ test("Lyon answers through the diplomacy log and surrenders after its Town Cente
   await page.getByRole("button", { name: "Close diplomacy" }).click();
   await expect
     .poll(() => page.evaluate(() => Reflect.get(window, "surrenderNoticed")), {
-      timeout: 30_000,
+      timeout: 60_000,
     })
     .toBe(true);
   await page.getByRole("button", { name: "Diplomacy", exact: true }).click();
