@@ -1,7 +1,8 @@
-import { expect, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { PNG } from "pngjs";
 import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
+import { stub } from "./theme-stub.js";
 import { completedJob, setup, skirmish } from "../skirmish.js";
 
 test("compares the two chosen civilisations", async ({ page, request }) => {
@@ -207,80 +208,6 @@ test("lists the whole roster as emblem cards and remembers choices by seat", asy
   await expect(opponent).toContainText("Hillfolk");
 });
 
-const CODES = ["WEST", "ASIA", "NOMAD", "MEDI"];
-const PIECES = [
-  "topbar",
-  "resource-panel",
-  "menu-panel",
-  "parchment",
-  "stone",
-  "table",
-];
-const art = (page: string) => ({
-  page,
-  x: 0,
-  y: 0,
-  width: 8,
-  height: 8,
-  page_width: 8,
-  page_height: 8,
-});
-const roster = [
-  ["Britons", 1],
-  ["Japanese", 2],
-  ["Mongols", 3],
-  ["Byzantines", 4],
-].map(([name, id]) => ({
-  id,
-  name,
-  era: "base",
-  summary: "Test",
-  emblem: `/civilisations/${id}/emblem`,
-}));
-const families = {
-  Britons: "WEST",
-  Japanese: "ASIA",
-  Mongols: "NOMAD",
-  Byzantines: "MEDI",
-};
-
-async function stub(page: Page, withPack: boolean) {
-  await gameAssets(page, true);
-  await page.route("**/asset-pack/interface.json", (route) => {
-    if (!withPack) return route.fulfill({ status: 404, body: "No pack" });
-    const panels: Record<string, unknown> = {
-      "plank-normal": art("theme.svg"),
-      slip: art("theme.svg"),
-      "stat-food": art("theme.svg"),
-      "stat-gold": art("theme.svg"),
-      "icon-menu": art("theme.svg"),
-      "banner-blue": art("theme.svg"),
-    };
-    for (const code of CODES) {
-      for (const piece of PIECES) panels[`${code}-${piece}`] = art("theme.svg");
-      for (const age of ["dark", "feudal", "castle", "imperial"])
-        for (const hover of ["", "-hover"])
-          panels[`${code}-shield-${age}${hover}`] = art("theme.svg");
-    }
-    return route.fulfill({ json: { units: {}, panels, families } });
-  });
-  await page.route("**/asset-pack/theme.svg", (route) =>
-    route.fulfill({
-      contentType: "image/svg+xml",
-      body: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#a52"/></svg>',
-    }),
-  );
-  await page.route("**/civilisations", (route) =>
-    route.fulfill({ json: roster }),
-  );
-  await page.route("**/civilisations/*/emblem", (route) =>
-    route.fulfill({
-      contentType: "image/svg+xml",
-      body: '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>',
-    }),
-  );
-}
-
 test("the chosen civilisation switches the whole interface family", async ({
   page,
 }) => {
@@ -428,3 +355,125 @@ test("without a pack nothing is set and nothing is logged", async ({
   ).not.toContain("--ui-topbar");
   expect(errors).toEqual([]);
 });
+
+// The DE top bar frames are backgrounds, so their slots are fixed rectangles:
+// the resource panel (875 px) on the left, the menu panel (378 px) on the
+// right and the age shield (84 px) in the middle.
+const RESOURCE_SLOT = 875;
+const MENU_SLOT = 378;
+const SHIELD_SLOT = 84;
+const BAR_HEIGHT = 56;
+
+type Box = { name: string; x: number; y: number; w: number; h: number };
+
+for (const [width, height] of [
+  [1920, 1080],
+  [1366, 768],
+] as [number, number][]) {
+  test(`top bar items sit inside their frame slots at ${width}x${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await stub(page, true);
+    await setup(page);
+    await page.getByRole("button", { name: /Your civilisation/ }).click();
+    await page
+      .getByRole("dialog", { name: "Choose civilisation" })
+      .getByRole("button", { name: /Britons/ })
+      .click();
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-theme-art",
+      "original",
+    );
+    await page.locator("#top-bar").evaluate((bar) => {
+      const get = (selector: string) => {
+        const el = bar.querySelector<HTMLElement>(selector);
+        if (!el) throw new Error(`${selector} missing from the top bar`);
+        return el;
+      };
+      const set = (selector: string, text: string) => {
+        get(selector).textContent = text;
+      };
+      for (const id of ["wood", "food", "gold", "stone"]) {
+        set(`#stockpile-${id}`, "99999");
+        set(`#workers-${id}`, "999");
+      }
+      set("#population", "200/200");
+      set("#food-upkeep", "−999/min");
+      const age = get("#age-name").lastChild;
+      if (age) age.textContent = " Imperial Age";
+      set("#idle-villager-count", "99");
+      set("#idle-military-count", "99");
+      set("#game-clock", "99:59");
+      get("#civilisation-tree").hidden = false;
+    });
+    const report = await page.locator("#top-bar").evaluate((bar) => {
+      const rect = (el: Element, name?: string) => {
+        const r = el.getBoundingClientRect();
+        return {
+          name: name ?? (el.id || el.className?.toString() || el.tagName),
+          x: r.x,
+          y: r.y,
+          w: r.width,
+          h: r.height,
+        };
+      };
+      const overflow: string[] = [];
+      for (const el of bar.querySelectorAll("*")) {
+        if (el instanceof SVGElement) continue;
+        const display = getComputedStyle(el).display;
+        if (display === "none" || display === "inline") continue;
+        const name = el.id || el.className?.toString() || el.tagName;
+        if (el.scrollWidth > el.clientWidth + 0.5)
+          overflow.push(`${name} width ${el.scrollWidth}>${el.clientWidth}`);
+        if (el.scrollHeight > el.clientHeight + 0.5)
+          overflow.push(`${name} height ${el.scrollHeight}>${el.clientHeight}`);
+      }
+      const shown = (el: Element) => el.getClientRects().length > 0;
+      const q = (selector: string) => [...bar.querySelectorAll(selector)];
+      return {
+        overflow,
+        panelItems: q('nav [aria-label="Game panels"] button, nav time')
+          .filter(shown)
+          .map((el) => rect(el)),
+        counters: q(".counter")
+          .filter(shown)
+          .map((el) => rect(el)),
+        items: q(".counter, #age-name, nav button, nav time")
+          .filter(shown)
+          .map((el) => rect(el)),
+      };
+    });
+    expect(report.overflow).toEqual([]);
+    const within = (b: Box, left: number, right: number) => {
+      expect(b.x, `${b.name} left`).toBeGreaterThanOrEqual(left - 0.5);
+      expect(b.x + b.w, `${b.name} right`).toBeLessThanOrEqual(right + 0.5);
+    };
+    const shieldLeft = width / 2 - SHIELD_SLOT / 2;
+    for (const c of report.counters)
+      within(c, 0, Math.min(RESOURCE_SLOT, shieldLeft - 4));
+    for (const p of report.panelItems) within(p, width - MENU_SLOT, width);
+    for (const item of report.items) {
+      if (item.name === "age-name") continue;
+      const middle = item.y + item.h / 2;
+      expect(
+        Math.abs(middle - BAR_HEIGHT / 2),
+        `${item.name} centre`,
+      ).toBeLessThanOrEqual(6);
+      expect(item.y, `${item.name} top`).toBeGreaterThanOrEqual(0);
+      expect(item.y + item.h, `${item.name} bottom`).toBeLessThanOrEqual(
+        BAR_HEIGHT,
+      );
+    }
+    await page.addStyleTag({
+      content: "body > :not(#playground){display:none!important}",
+    });
+    await page
+      .screenshot({
+        path: test.info().outputPath(`topbar-fit-${width}.png`),
+        clip: { x: 0, y: 0, width, height: 130 },
+        timeout: 8000,
+      })
+      .catch(() => undefined);
+  });
+}
