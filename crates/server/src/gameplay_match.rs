@@ -310,7 +310,9 @@ async fn start_match(
     } = launch(&state, package, humans, rules).await?;
     let world = service.world.read().await;
     let land_masses = measure_start_environment
-        .then(|| world.terrain().land_masses(world.config()))
+        .then(|| world.terrain().land_masses(world.config(), &|| false))
+        .transpose()
+        .map_err(|error| (StatusCode::BAD_REQUEST, error.to_string()))?
         .flatten();
     let slots = service
         .slot_infos()
@@ -329,7 +331,7 @@ async fn start_match(
                 start_tile: service.start_tile(info.primary_unit_id),
                 main_land: land_masses.as_ref().map(|masses| {
                     let (x, y) = service.start_tile(info.primary_unit_id);
-                    masses.is_main(TileCoord::new(x, y), aoe_map::CHUNK_TILES)
+                    masses.is_main(TileCoord::new(x, y))
                 }),
                 natural_trees_nearby: if measure_start_environment {
                     Some(

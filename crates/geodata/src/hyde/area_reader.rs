@@ -226,7 +226,9 @@ pub(super) fn target_page(
             *longitude = (*longitude / side * 360.0).clamp(-180.0, 180.0);
         }
         for latitude in &mut north {
-            *latitude = clip_world_latitude(*latitude / side * 180.0);
+            *latitude = clip_world_latitude(
+                MapRequest::world_latitude(0.5 - *latitude / side).to_degrees(),
+            );
         }
     } else {
         transform

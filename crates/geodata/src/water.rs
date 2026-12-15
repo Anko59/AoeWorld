@@ -154,7 +154,7 @@ pub fn prepare_ocean_coverage(
 /// azimuthal projection and would rasterize the whole map as land.
 fn geographic_window(request: MapRequest, side_meters: u64) -> Vec<[f64; 4]> {
     if request.is_whole_world() {
-        return vec![[-180.0, -90.0, 180.0, 90.0]];
+        return vec![[-180.0, -60.0, 180.0, 90.0]];
     }
     let latitude = f64::from(request.center_latitude_e7) / 10_000_000.0;
     let longitude = f64::from(request.center_longitude_e7) / 10_000_000.0;

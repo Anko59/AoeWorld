@@ -260,11 +260,14 @@ pub(crate) fn request_projection(request: MapRequest) -> Result<String, GeodataE
         .estimate()
         .map_err(aoe_map::MapPackageError::from)?
         .effective_side_meters as f64;
-    // The 60° standard parallel makes an equirectangular world square.
-    // Fit the sphere to the tile-rounded side so both poles and meridians are exact edges.
-    let radius = side / std::f64::consts::PI;
+    // CEA width = 2π R k, height = R Δsin(φ) / k. Fit both to the
+    // tile-rounded side and translate the asymmetric latitude band.
+    let span = MapRequest::WORLD_SINE_SPAN;
+    let k = (span / std::f64::consts::TAU).sqrt();
+    let radius = side * k / span;
+    let offset = side * (0.5 - 1.0 / span);
     Ok(format!(
-        "+proj=eqc +lat_ts=60 +lon_0=0 +R={radius:.12} +units=m +over +no_defs"
+        "+proj=cea +k_0={k:.16} +y_0={offset:.12} +lon_0=0 +R={radius:.12} +units=m +over +no_defs"
     ))
 }
 

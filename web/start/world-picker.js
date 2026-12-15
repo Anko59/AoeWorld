@@ -91,7 +91,11 @@ export function createWorldPicker(el, changed) {
     const rectangle = corners.map(([, east, south]) => [x + east * halfWidth, y + south * halfHeight]);
     const wrapped = vertices => [-1, 0, 1].map(copy =>
       vertices.map(([px, py]) => [px + copy * 360 * scale, py]));
-    box.setAttribute('d', wholeWorld ? path([[[0, 0], [width, 0], [width, height], [0, height]]]) : path(wrapped(rectangle)));
+    // The locator is equirectangular. Draw the geographic limits of the
+    // equal-area world projection across all longitudes.
+    const north = xy(0, 90)[1];
+    const south = xy(0, -60)[1];
+    box.setAttribute('d', wholeWorld ? path([[[0, north], [width, north], [width, south], [0, south]]]) : path(wrapped(rectangle)));
     center.style.display = wholeWorld ? 'none' : '';
     box.classList.toggle('locator-guide', !!points && !wholeWorld);
     let projected;

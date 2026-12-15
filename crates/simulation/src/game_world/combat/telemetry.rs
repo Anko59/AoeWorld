@@ -15,12 +15,18 @@ pub struct CombatTelemetry {
 
 #[derive(Debug, Default)]
 pub(super) struct Telemetry {
+    /// Damaging naval weapon impacts on player units and buildings since load.
+    pub(super) naval_weapon_hits: u64,
     observed: Option<Vec<DamageObservation>>,
     events: VecDeque<(u64, CombatTelemetry)>,
     totals: BTreeMap<PlayerId, (u64, u64)>,
 }
 
 impl GameWorld {
+    pub(in crate::game_world) fn naval_weapon_hits(&self) -> u64 {
+        self.combat.telemetry.naval_weapon_hits
+    }
+
     /// Resolved hits and deaths of player units/buildings over the last sixty
     /// simulation seconds. Wildlife targets are excluded. Read cost is at most one
     /// small counter per tick in that minute, independent of entity count.

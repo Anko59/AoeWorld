@@ -39,6 +39,8 @@ pub(crate) type FishReachKey = (PlayerId, u64, (i32, i32));
 
 #[derive(Debug, Default)]
 pub(crate) struct Economy {
+    pub(crate) warship_purchases: u64,
+    pub(crate) start_landmasses: u64,
     /// Independent movement domains. Water retains its navigation edges,
     /// land shares physical samples with route stepping and cost.
     pub(crate) water_ground: std::sync::Mutex<aoe_map::RouteGroundCache>,

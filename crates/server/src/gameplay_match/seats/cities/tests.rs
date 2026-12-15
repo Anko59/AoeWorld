@@ -97,15 +97,30 @@ fn whole_world_seats_use_global_longitude_and_latitude() {
         side_tiles: side,
     };
     assert_eq!(
-        nearest(&atlas, map.location(side * 0.75, side * 0.50)),
+        nearest(
+            &atlas,
+            map.location(side * 0.75, side / MapRequest::WORLD_SINE_SPAN)
+        ),
         Some("East")
     );
     assert_eq!(
-        nearest(&atlas, map.location(side * 0.75, side * 0.25)),
+        nearest(
+            &atlas,
+            map.location(
+                side * 0.75,
+                side * (1.0 - 45_f64.to_radians().sin()) / MapRequest::WORLD_SINE_SPAN
+            )
+        ),
         Some("North")
     );
     assert_eq!(
-        nearest(&atlas, map.location(side * 0.75, side * 0.75)),
+        nearest(
+            &atlas,
+            map.location(
+                side * 0.75,
+                side * (1.0 + 45_f64.to_radians().sin()) / MapRequest::WORLD_SINE_SPAN
+            )
+        ),
         Some("South")
     );
 }

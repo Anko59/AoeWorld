@@ -5,10 +5,12 @@ use aoe_sdk::{BuildingKind, EntityId, Order, ResourceKind, UnitKind};
 use super::constructor;
 use crate::context::{Context, OrderBudgetExhausted};
 use crate::geometry::{dist, dist2, nearest};
-use crate::roster::{best_recruit, visible_composition, warship};
+use crate::roster::best_recruit;
 use crate::view::{Building, Node, Tile, Unit};
 
 type Done = Result<(), OrderBudgetExhausted>;
+
+mod coast;
 
 pub fn water_food(ctx: &Context<'_>, node: &Node) -> bool {
     node.kind == ResourceKind::Food && ctx.world.passable(node.tile()) == Some(false)
@@ -130,6 +132,7 @@ pub struct NavalManager {
 
 impl NavalManager {
     pub fn step(&mut self, ctx: &mut Context<'_>) -> Done {
+        coast::dispatch(ctx)?;
         let Some(home) = ctx.home else {
             return Ok(());
         };
@@ -205,15 +208,8 @@ impl NavalManager {
         if !ctx.feudal() {
             return None;
         }
-        let near: Vec<Unit> = ctx
-            .enemies
-            .iter()
-            .filter(|e| dist(e.tile(), dock.center()) <= f64::from(ctx.config.fort_threat_radius))
-            .cloned()
-            .collect();
-        let enemies = visible_composition(&near, warship);
-        enemies.iter().next()?; // no warship near the dock: no navy
-        let have = ctx.combat_lines().clone();
+        let enemies = coast::shipping(ctx, dock.center())?;
+        let have = ctx.combat_lines();
         let fleet: u32 = have
             .iter()
             .filter(|(kind, _)| ctx.warship(*kind))
@@ -228,6 +224,6 @@ impl NavalManager {
             .into_iter()
             .filter(|kind| ctx.warship(*kind))
             .collect();
-        best_recruit(ctx, &choices, &have, &enemies, None, None)
+        best_recruit(ctx, &choices, have, &enemies, None, None)
     }
 }
