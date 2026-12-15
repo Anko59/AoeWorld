@@ -17,8 +17,8 @@ const STARTUP_REPORTS: usize = 8;
 const SESSION_REPORTS: usize = 128;
 const PER_SESSION: usize = 4;
 const MAX_DETAIL_CHARS: usize = 2000;
-// Bounded body: room for a 2000-character detail plus the JSON framing.
-const MAX_BODY_BYTES: usize = 4096;
+// Bounded body: room for a 2000-character detail (up to 4 bytes each in UTF-8) plus the JSON framing.
+const MAX_BODY_BYTES: usize = 9 * 1024;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "kebab-case")]
