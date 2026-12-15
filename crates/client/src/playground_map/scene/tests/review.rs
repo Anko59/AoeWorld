@@ -158,7 +158,7 @@ async fn nonzero_viewer_keeps_transport_control_when_the_primary_scout_is_aboard
     client.canvas.remove();
 }
 
-pub(super) async fn client(scene: &PreparedScene) -> Client {
+pub(in super::super) async fn client(scene: &PreparedScene) -> Client {
     client_with_backend(scene, None).await
 }
 

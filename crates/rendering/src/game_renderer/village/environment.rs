@@ -79,7 +79,8 @@ fn identity(r: SceneResource) -> Option<(i32, Option<u8>)> {
         SceneResource::CHOPPED_TREE => (tree, Some(0)),
         SceneResource::TREE_STUMP => (415, None),
         SceneResource::ROCK => (623, None),
-        SceneResource::DEADWOOD if r.visual_variant % 5 < 3 => (415, None),
+        // Deadwood dressing is fallen logs only; 415 is the depleted-tree
+        // stump stage and must never stand in for scenery.
         SceneResource::DEADWOOD => (349, Some(0)),
         SceneResource::PLANT => (
             PLANT_UNITS
