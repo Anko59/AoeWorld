@@ -131,7 +131,7 @@
 {"day":"2026-12-14","id":"2026-12-14|static (unit)","job":"static (unit)","jobs":23,"median_minutes":24.0}
 {"day":"2026-12-14","id":"2026-12-14|target-performance","job":"target-performance","jobs":23,"median_minutes":13.0}
 {"day":"2026-12-15","id":"2026-12-15|browser","job":"browser","jobs":15,"median_minutes":8.3}
-{"day":"2026-12-15","id":"2026-12-15|e2e","job":"e2e","jobs":59,"median_minutes":22.5}
+{"day":"2026-12-15","id":"2026-12-15|e2e","job":"e2e","jobs":60,"median_minutes":22.5}
 {"day":"2026-12-15","id":"2026-12-15|e2e-evidence","job":"e2e-evidence","jobs":4,"median_minutes":2.5}
 {"day":"2026-12-15","id":"2026-12-15|fuzz-smoke","job":"fuzz-smoke","jobs":15,"median_minutes":7.4}
 {"day":"2026-12-15","id":"2026-12-15|game-score","job":"game-score","jobs":15,"median_minutes":2.7}
