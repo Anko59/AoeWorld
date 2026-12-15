@@ -17,7 +17,7 @@ extern "C" {
 }
 
 fn protocol_kind(kind: aoe_simulation::UnitKind) -> Option<UnitKind> {
-    UnitKind::from_code(kind as u8)
+    UnitKind::from_code(kind as u16)
 }
 
 pub(super) fn install_catalog() {
@@ -27,7 +27,7 @@ pub(super) fn install_catalog() {
         return;
     };
     let insert = |category: u8,
-                  code: u8,
+                  code: u16,
                   name: &str,
                   id: u16,
                   prices: aoe_simulation::Stockpile,
@@ -62,7 +62,7 @@ pub(super) fn install_catalog() {
             let stock = unit.combat.training.map(|t| t.cost).unwrap_or_default();
             insert(
                 0,
-                *kind as u8,
+                *kind as u16,
                 &unit.name,
                 unit.native_id,
                 aoe_simulation::Stockpile {
@@ -81,7 +81,7 @@ pub(super) fn install_catalog() {
         for (kind, building) in &seat.buildings {
             insert(
                 1,
-                *kind as u8,
+                *kind as u16,
                 &building.name,
                 building.native_id,
                 building.cost,
@@ -93,7 +93,7 @@ pub(super) fn install_catalog() {
     for (tech, r) in &mine.research {
         insert(
             2,
-            *tech as u8,
+            *tech as u16,
             &r.name,
             r.native_id,
             mine.prices().research_price(*tech, 0, r.cost),
@@ -118,7 +118,7 @@ pub(super) fn update_prices(researched: u128) {
         if let Some(training) = unit.combat.training {
             append(
                 0.0,
-                *kind as u8,
+                *kind as u16,
                 unit_production_price(Some(own.prices()), *kind, researched, training.cost.into()),
             );
         }
@@ -126,7 +126,7 @@ pub(super) fn update_prices(researched: u128) {
     for (kind, building) in &own.buildings {
         append(
             1.0,
-            *kind as u8,
+            *kind as u16,
             own.prices()
                 .price(PriceTarget::Building(*kind), researched, building.cost),
         );
@@ -134,7 +134,7 @@ pub(super) fn update_prices(researched: u128) {
     for (tech, research) in &own.research {
         append(
             2.0,
-            *tech as u8,
+            *tech as u16,
             own.prices()
                 .research_price(*tech, researched, research.cost),
         );
@@ -163,10 +163,10 @@ pub(super) fn update(
     }
     if let Some(site) = building.filter(|b| b.player == owner(client)) {
         for &(kind, _) in &own.units {
-            let kind = UnitKind::from_code(kind as u8).unwrap_or(UnitKind::Villager);
+            let kind = UnitKind::from_code(kind as u16).unwrap_or(UnitKind::Villager);
             let code = super::super::production::availability(client, kind).number();
             if code > 0.0 {
-                actions.extend([0.0, f64::from(kind as u8), code]);
+                actions.extend([0.0, f64::from(kind as u16), code]);
             }
         }
         let queued = client

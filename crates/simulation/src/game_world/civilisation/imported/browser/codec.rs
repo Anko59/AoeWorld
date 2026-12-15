@@ -97,7 +97,7 @@ impl<'a> Input<'a> {
     }
 
     fn unit(&mut self) -> Option<(UnitKind, NativeBrowserUnit)> {
-        let kind = UnitKind::from_code(self.u8()?).filter(|kind| kind.is_imported())?;
+        let kind = UnitKind::from_code(self.u16()?).filter(|kind| kind.is_imported())?;
         let native_id = self.u16()?;
         let name = self.name()?;
         let age = self.age()?;
@@ -230,10 +230,10 @@ impl<'a> Input<'a> {
     }
 
     fn price_row(&mut self) -> Option<(PriceTarget, Vec<NativePriceEffect>)> {
-        let [group, kind] = self.array()?;
+        let group = self.u8()?;
         let target = match group {
-            0 => PriceTarget::Unit(UnitKind::from_code(kind)?),
-            1 => PriceTarget::Building(BuildingKind::from_code(kind)?),
+            0 => PriceTarget::Unit(UnitKind::from_code(self.u16()?)?),
+            1 => PriceTarget::Building(BuildingKind::from_code(self.u8()?)?),
             _ => return None,
         };
         // Each effect has three tags and a four-byte operand.
@@ -247,7 +247,7 @@ impl<'a> Input<'a> {
         let buildings = self.keyed(256, Input::building)?;
         let research = self.keyed(128, Input::research)?;
         let automatic = self.list(256, |input| {
-            let from = UnitKind::from_code(input.u8()?)?;
+            let from = UnitKind::from_code(input.u16()?)?;
             Some((from, input.requirement()??))
         })?;
         let research_cost_factors = match self.u8()? {
@@ -334,7 +334,7 @@ impl Output {
     }
 
     fn unit(&mut self, &(kind, ref row): &(UnitKind, NativeBrowserUnit)) {
-        self.u8(kind as u8);
+        self.u16(kind as u16);
         self.u16(row.native_id);
         self.name(&row.name);
         self.u8(row.age as u8);
@@ -401,7 +401,7 @@ impl Output {
         self.list(&seat.buildings, Output::building);
         self.list(&seat.research, Output::research);
         self.list(&seat.automatic, |output, &(kind, requirement)| {
-            output.u8(kind as u8);
+            output.u16(kind as u16);
             output.requirement(Some(requirement));
         });
         self.u8(u8::from(seat.prices.research_cost_factors.is_some()));
@@ -412,11 +412,16 @@ impl Output {
         }
         self.u16(seat.prices.by_target.len() as u16);
         for (&target, effects) in &seat.prices.by_target {
-            let [group, kind] = match target {
-                PriceTarget::Unit(kind) => [0, kind as u8],
-                PriceTarget::Building(kind) => [1, kind as u8],
-            };
-            self.0.extend([group, kind]);
+            match target {
+                PriceTarget::Unit(kind) => {
+                    self.u8(0);
+                    self.u16(kind as u16);
+                }
+                PriceTarget::Building(kind) => {
+                    self.u8(1);
+                    self.u8(kind as u8);
+                }
+            }
             self.list(effects, |output, effect| {
                 let (mode, amount) = match effect.change {
                     NativeStatChange::Set(amount) => (0, amount),

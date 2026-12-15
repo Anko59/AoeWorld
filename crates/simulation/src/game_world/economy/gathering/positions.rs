@@ -16,7 +16,7 @@ pub(super) struct Positions {
     pub constrained: bool,
 }
 
-type Entries = BTreeMap<(u8, TileCoord), Arc<Positions>>;
+type Entries = BTreeMap<(u16, TileCoord), Arc<Positions>>;
 
 /// Perimeters in use, in two generations of at most 4,096 entries each:
 /// a full current generation becomes the previous one, and a perimeter
@@ -30,7 +30,7 @@ struct Generations {
 }
 
 impl Generations {
-    fn get(&mut self, key: &(u8, TileCoord)) -> Option<Arc<Positions>> {
+    fn get(&mut self, key: &(u16, TileCoord)) -> Option<Arc<Positions>> {
         if let Some(points) = self.current.get(key) {
             return Some(Arc::clone(points));
         }
@@ -39,7 +39,7 @@ impl Generations {
         Some(points)
     }
 
-    fn insert(&mut self, key: (u8, TileCoord), points: Arc<Positions>) {
+    fn insert(&mut self, key: (u16, TileCoord), points: Arc<Positions>) {
         // Bounds derived memory, as the single generation did; answers are
         // the same whatever the bound.
         if self.current.len() == 4096 {
@@ -48,7 +48,7 @@ impl Generations {
         self.current.insert(key, points);
     }
 
-    fn retain(&mut self, keep: impl Fn(&(u8, TileCoord)) -> bool) {
+    fn retain(&mut self, keep: impl Fn(&(u16, TileCoord)) -> bool) {
         self.current.retain(|key, _| keep(key));
         self.previous.retain(|key, _| keep(key));
     }
@@ -97,7 +97,7 @@ impl GameWorld {
         kind: UnitKind,
         target: TileCoord,
     ) -> Arc<Positions> {
-        let key = (kind as u8, target);
+        let key = (kind as u16, target);
         let mut entries = self
             .economy
             .work_positions
@@ -211,7 +211,7 @@ mod tests {
         })
     }
 
-    fn key(i: usize) -> (u8, TileCoord) {
+    fn key(i: usize) -> (u16, TileCoord) {
         (0, TileCoord::new(i as i32, 0))
     }
 

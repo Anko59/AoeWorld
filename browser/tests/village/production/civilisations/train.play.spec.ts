@@ -18,7 +18,7 @@ function nativeCatalog() {
     ...u16(1),
     ...u16(1),
     ...u16(1),
-    inventedUnit,
+    ...u16(inventedUnit),
     ...u16(3001),
     name.length,
     ...name,
@@ -54,7 +54,7 @@ function nativeCatalog() {
     // One unit recipe, halved by this test's price research.
     ...u16(1),
     0,
-    inventedUnit,
+    ...u16(inventedUnit),
     ...u16(1),
     12,
     255,

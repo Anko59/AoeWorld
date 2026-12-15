@@ -366,7 +366,7 @@ fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u3
         (0, code) if code as usize == research_end + 4 => super::automation::toggle(client),
         (0 | 2, _) => selected_building_order(client, action, code as usize),
         (1, _) => {
-            if let Some(kind) = u8::try_from(code).ok().and_then(UnitKind::from_code) {
+            if let Some(kind) = u16::try_from(code).ok().and_then(UnitKind::from_code) {
                 super::production::train(client, kind, lots == 5);
             }
         }

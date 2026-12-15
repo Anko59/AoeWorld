@@ -1,7 +1,7 @@
 use super::*;
 use aoe_core::TileRect;
 use aoe_protocol::{
-    Age, BuildingKind, ConstructionState, ProductionKind, ProductionState, UnitKind,
+    Age, BuildingKind, ConstructionState, ProductionKind, ProductionState, Tech, UnitKind,
 };
 
 fn producer(id: u32, queue: &[UnitKind]) -> GameplayBuildingState {
@@ -66,7 +66,7 @@ fn kingdom_activity_groups_all_owned_work_and_chooses_the_leading_active_produce
     assert!(tech.research);
     assert_eq!(
         (tech.kind, tech.count, tech.progress, tech.building),
-        (Tech::Loom as u8, 1, 200, EntityId(10))
+        (Tech::Loom as u16, 1, 200, EntityId(10))
     );
     buildings.reverse();
     assert_eq!(summarize(&buildings, PlayerId(0)), summary);
@@ -94,7 +94,7 @@ fn kingdom_activity_only_advances_queue_heads_and_clamps_progress() {
     let summary = summarize(&[first, second], PlayerId(0));
     let archers = summary
         .iter()
-        .find(|e| e.kind == UnitKind::Archer as u8)
+        .find(|e| e.kind == UnitKind::Archer as u16)
         .unwrap();
     assert_eq!(
         (archers.count, archers.progress, archers.building),
@@ -105,7 +105,7 @@ fn kingdom_activity_only_advances_queue_heads_and_clamps_progress() {
     let summary = summarize(&[queued, starting], PlayerId(0));
     let archers = summary
         .iter()
-        .find(|e| e.kind == UnitKind::Archer as u8)
+        .find(|e| e.kind == UnitKind::Archer as u16)
         .unwrap();
     assert_eq!(
         archers.building,
@@ -121,11 +121,15 @@ fn kingdom_activity_only_advances_queue_heads_and_clamps_progress() {
 
 #[test]
 fn imported_civilisation_units_are_summarized_without_overflowing() {
-    let last = UnitKind::from_code(u8::MAX).expect("every unit code names a kind");
+    // The last code there is: an imported civilisation unit past every built-in.
+    let (code, last) = (0..=u16::MAX)
+        .rev()
+        .find_map(|code| UnitKind::from_code(code).map(|kind| (code, kind)))
+        .expect("unit codes exist");
     let rows = summarize(&[producer(3, &[last, last])], PlayerId(0));
     assert_eq!(rows.len(), 1);
     assert_eq!(
         (rows[0].research, rows[0].kind, rows[0].count),
-        (false, u8::MAX, 2)
+        (false, code, 2)
     );
 }

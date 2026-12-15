@@ -1,17 +1,17 @@
 //! Shared discriminants for native and wire representations. Imported unit
-//! kinds stay in the byte-sized space used by movement and collision tables.
-//! The catalogue binds these slots in DAT ID order within each ruleset. A saved
+//! kinds use a two-byte code: the built-ins, then the imported land slots and
+//! naval slots. The catalogue binds these slots in DAT ID order within each ruleset. A saved
 //! seat carries the bindings required to replay the game.
 
 mod buildings;
 mod units;
 
-// The command slots fit one byte. Use the discriminant directly in binary
+// The command slot is a fixed-width integer. Use the discriminant directly in binary
 // formats and retain the named kind for human-readable formats.
 #[doc(hidden)]
 #[macro_export]
 macro_rules! serialise_economy_kind {
-    ($kind:ident; $($variant:ident),+ $(,)?) => {
+    ($kind:ident: $repr:ident; $($variant:ident),+ $(,)?) => {
         impl serde::Serialize for $kind {
             fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
                 if serializer.is_human_readable() {
@@ -20,7 +20,7 @@ macro_rules! serialise_economy_kind {
                     };
                     serializer.serialize_str(name)
                 } else {
-                    serializer.serialize_u8(*self as u8)
+                    <$repr as serde::Serialize>::serialize(&(*self as $repr), serializer)
                 }
             }
         }
@@ -33,7 +33,7 @@ macro_rules! serialise_economy_kind {
                         _ => Err(serde::de::Error::custom("unknown economy kind")),
                     }
                 } else {
-                    let code = <u8 as serde::Deserialize>::deserialize(decoder)?;
+                    let code = <$repr as serde::Deserialize>::deserialize(decoder)?;
                     Self::from_code(code)
                         .ok_or_else(|| serde::de::Error::custom("unknown economy kind"))
                 }

@@ -41,7 +41,7 @@ impl BrowserBuilding {
         }
     }
 
-    pub fn trains(&self, kind: u8) -> bool {
+    pub fn trains(&self, kind: u16) -> bool {
         self.trainable
             .checked_shr(u32::from(kind))
             .is_some_and(|bits| bits & 1 != 0)

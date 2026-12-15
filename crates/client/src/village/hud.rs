@@ -221,7 +221,7 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
         };
         values.extend_from_slice(&[
             f64::from(unit.id.0),
-            if unit.kind.is_imported() { 1024.0 } else { 0.0 } + f64::from(unit.kind as u8),
+            if unit.kind.is_imported() { 1024.0 } else { 0.0 } + f64::from(unit.kind as u16),
             x,
             y,
             flag(selected),
@@ -368,7 +368,7 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
                     && client.selected.has_building(building.id)
                     && (!building.production_queue.is_empty()
                         || UnitKind::ALL.iter().any(|kind| {
-                            crate::building_ui::rules(building.kind).trains(*kind as u8)
+                            crate::building_ui::rules(building.kind).trains(*kind as u16)
                         }))
             } else {
                 Some(building.id) == client.selected.building_id
@@ -388,7 +388,7 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
         ]);
         for entry in queue {
             let kind = match entry.kind {
-                aoe_protocol::ProductionKind::Unit(unit) => f64::from(unit as u8),
+                aoe_protocol::ProductionKind::Unit(unit) => f64::from(unit as u16),
                 aoe_protocol::ProductionKind::Technology(tech) => -1.0 - f64::from(tech as u8),
             };
             values.extend([

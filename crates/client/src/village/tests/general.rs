@@ -89,7 +89,7 @@ fn strategic_armies_do_not_disclose_foreign_mix_stance_or_orders() {
         0x4191f5,
     )
     .unwrap();
-    assert_eq!(own[15], UnitKind::Archer as u8 as f64);
+    assert_eq!(own[15], UnitKind::Archer as u16 as f64);
     assert_eq!(own[5], 42.0);
     assert_eq!(&own[8..10], &[30.5, 20.5]);
     assert_eq!(&own[10..15], &[20.0, 10.0, 6.0, 4.0, 2.0]);
@@ -102,7 +102,7 @@ fn strategic_armies_do_not_disclose_foreign_mix_stance_or_orders() {
         0xf54141,
     )
     .unwrap();
-    assert_eq!(foreign[15], UnitKind::General as u8 as f64);
+    assert_eq!(foreign[15], UnitKind::General as u16 as f64);
     assert_eq!(foreign[16], 0xf54141 as f64);
     assert_eq!(foreign[5], -1.0);
     assert_eq!(foreign[7], -1.0);

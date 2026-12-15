@@ -157,7 +157,7 @@ impl NativeBrowserSeat {
     }
 
     fn project(rules: &CivilisationRules) -> Self {
-        let mut successors = [0_u128; 256];
+        let mut successors = [0_u128; UnitKind::COUNT];
         for (tech, research) in rules.imported_technologies() {
             for upgrade in &research.upgrades {
                 successors[upgrade.from as usize] |= tech.bit();
