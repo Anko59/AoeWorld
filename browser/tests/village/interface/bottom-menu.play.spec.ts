@@ -266,6 +266,9 @@ test("mixed units show one stack per kind and clicking selects that kind", async
       { id: 102, x: 8186, y: 8200, kind: 2 },
       { id: 110, x: 8190, y: 8202, kind: 4 },
       { id: 111, x: 8193, y: 8200, kind: 4, combat: woundedArcher },
+      { id: 112, x: 8196, y: 8202, kind: 1 },
+      { id: 200, x: 8182, y: 8206, kind: 0 },
+      { id: 201, x: 8185, y: 8207, kind: 0 },
     ],
   });
   const scene = page.locator("#scene");
@@ -279,20 +282,33 @@ test("mixed units show one stack per kind and clicking selects that kind", async
         }[]
       ).filter((actor) => actor.id >= 100),
     );
-  await expect.poll(async () => (await mine()).length).toBe(5);
+  await expect.poll(async () => (await mine()).length).toBe(8);
   await freshHud(page);
-  const actors = await mine();
-  const boxOf = {
-    x1: Math.min(...actors.map((a) => a.x)) - 8,
-    y1: Math.min(...actors.map((a) => a.y)) - 8,
-    x2: Math.max(...actors.map((a) => a.x)) + 8,
-    y2: Math.max(...actors.map((a) => a.y)) + 8,
+  const all = await mine();
+  const actors = all.filter((a) => a.id < 200);
+  const villagers = all.filter((a) => a.id >= 200);
+  const drag = async (group: { x: number; y: number }[]) => {
+    await page.mouse.move(
+      Math.min(...group.map((a) => a.x)) - 8,
+      Math.min(...group.map((a) => a.y)) - 8,
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      Math.max(...group.map((a) => a.x)) + 8,
+      Math.max(...group.map((a) => a.y)) + 8,
+      { steps: 5 },
+    );
+    await page.mouse.up();
   };
-  await page.mouse.move(boxOf.x1, boxOf.y1);
-  await page.mouse.down();
-  await page.mouse.move(boxOf.x2, boxOf.y2, { steps: 5 });
-  await page.mouse.up();
-  await expect(page.locator("#selection")).toHaveAttribute("data-count", "5");
+  // A villager group draws one token per unit first; the stacks that
+  // replace them must not leave those tokens behind for a later single unit.
+  await drag(villagers);
+  await expect(page.locator("#selection")).toHaveAttribute("data-count", "2");
+  await expect
+    .poll(() => page.locator("#selected-icons > *").count())
+    .toBeGreaterThan(0);
+  await drag(actors);
+  await expect(page.locator("#selection")).toHaveAttribute("data-count", "6");
   await expect(page.getByRole("button", { name: "Militia 3" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Archer 2" })).toBeVisible();
   const bars = await page
@@ -316,6 +332,11 @@ test("mixed units show one stack per kind and clicking selects that kind", async
   // Every stack lies inside the selection panel, none clipped by the old
   // multi-selection column cap.
   await expect(page.locator("#selected-stacks")).toHaveCSS("max-width", "none");
+  // More kinds than fit scroll instead of being clipped.
+  await expect(page.locator("#selected-stacks")).toHaveCSS(
+    "overflow-y",
+    "auto",
+  );
   const panel = await page.locator("#selection-content").boundingBox();
   for (const name of ["Militia 3", "Archer 2"]) {
     const box = await page.getByRole("button", { name }).boundingBox();
@@ -326,4 +347,10 @@ test("mixed units show one stack per kind and clicking selects that kind", async
   await page.getByRole("button", { name: "Militia 3" }).click();
   await expect(page.locator("#selection")).toHaveAttribute("data-count", "3");
   await expect(page.locator("#selection-name")).toHaveText("Militia x3");
+  // Back to the army, then its one-unit stack: a single card, no tokens.
+  await drag(actors);
+  await expect(page.locator("#selection")).toHaveAttribute("data-count", "6");
+  await page.getByRole("button", { name: "Scout Cavalry 1" }).click();
+  await expect(page.locator("#selection")).toHaveAttribute("data-count", "1");
+  await expect(page.locator("#selected-icons > *")).toHaveCount(0);
 });

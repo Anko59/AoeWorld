@@ -78,7 +78,9 @@ export function selectionCard() {
     if (stacks) stacks.hidden = !stackable;
     if (stackable) {
       const key = units.map(unit => [unit.id, unit.kind, unit.hp, unit.maxHp].join(':')).join(',');
-      if (key !== stackKey) { stackKey = key; tokenKey = ''; renderStacks(stacks, units, entityIcon); }
+      // null never equals a group key ('' for one unit), so leaving the
+      // stacks always redraws the tokens.
+      if (key !== stackKey) { stackKey = key; tokenKey = null; renderStacks(stacks, units, entityIcon); }
       return;
     }
     stackKey = '';

@@ -1,7 +1,7 @@
 /* Army stacks (Task #1996): one portrait tile, count and health histogram
    per unit kind, inside #selection. Theme tokens only; health colours are
    data (bar --c) and stay. */
-#selected-stacks { position:absolute; left:0; right:0; top:0; bottom:0; overflow:hidden; display:flex; flex-wrap:wrap; align-content:flex-start; gap:8px; }
+#selected-stacks { position:absolute; left:0; right:0; top:0; bottom:0; overflow-x:hidden; overflow-y:auto; display:flex; flex-wrap:wrap; align-content:flex-start; gap:8px; }
 #selected-stacks[hidden] { display:none; }
 #selection-content:has(>#selected-stacks:not([hidden])) > :not(#selected-stacks, #training-multi, #garrison-panel) { max-width:152px; }
 #selection-content:has(>#selected-stacks:not([hidden])) > #selected-icons { display:none; }
