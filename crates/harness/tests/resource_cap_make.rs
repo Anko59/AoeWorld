@@ -56,3 +56,44 @@ fn snapshot_containers_always_have_memory_swap_and_cpu_shares_without_quotas() {
     }
     assert!(!workspace.path().join("target").exists());
 }
+
+#[test]
+fn load_status_needs_no_build_slot_even_when_long_jobs_fill_the_pool() {
+    let workspace = make_fixture::workspace_named("load-status-");
+    let dir = workspace.path().join(".git/aoe-ship");
+    std::fs::create_dir(&dir).unwrap();
+    let mut slot = std::fs::File::create(dir.join("long-0.lock")).unwrap();
+    slot.try_lock().unwrap();
+    use std::io::Write;
+    let mut ship = std::fs::File::create(dir.join("ship.lock")).unwrap();
+    ship.try_lock().unwrap();
+    ship.write_all(br#"{"branch":"demo"}"#).unwrap();
+    slot.write_all(b"private-proof\nrunning coverage").unwrap();
+    std::fs::write(dir.join("ledger.jsonl"), "old\n2\n3\n4\n5\nlatest\n").unwrap();
+    let output = Command::new("make")
+        .current_dir(workspace.path())
+        .env_remove("MAKEFLAGS")
+        .env_remove("AOE_LONG_DIR")
+        .env("AOE_CPU_SLOTS", "1")
+        .env("AOE_LONG_SLOTS", "1")
+        .arg("load-status")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let status = String::from_utf8(output.stdout).unwrap();
+    for field in [
+        r#"ship lock: held by {"branch":"demo"}"#,
+        "MemAvailable:",
+        "long job slot 0: running coverage",
+        "build capacity: 1 of 1 in use",
+        "  2\n",
+        "  latest\n",
+    ] {
+        assert!(status.contains(field), "{status}");
+    }
+    assert!(
+        !status.contains("private-proof") && !status.contains("  old\n"),
+        "{status}"
+    );
+    assert!(!workspace.path().join("target/debug/aoe-harness").exists());
+}

@@ -9,6 +9,12 @@ mod policy;
 
 fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
+    if args == ["--load-status"] {
+        return load_status().unwrap_or_else(|error| {
+            eprintln!("load status: {error}");
+            std::process::exit(1)
+        });
+    }
     if args
         .first()
         .is_some_and(|arg| arg == "--long" || arg == "--locked")
@@ -140,12 +146,7 @@ fn run_build(program: &str, args: &[String]) -> Result<i32, Box<dyn std::error::
 fn ledger_dir() -> std::io::Result<std::path::PathBuf> {
     Ok(match std::env::var_os("AOE_LONG_DIR") {
         Some(dir) => std::path::PathBuf::from(dir),
-        None => std::path::PathBuf::from(git(&[
-            "rev-parse",
-            "--path-format=absolute",
-            "--git-common-dir",
-        ])?)
-        .join("aoe-ship"),
+        None => common_dir()?,
     })
 }
 
@@ -186,5 +187,32 @@ fn git(args: &[&str]) -> std::io::Result<String> {
             String::from_utf8_lossy(&output.stderr).into_owned(),
         ));
     }
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    Ok(String::from_utf8(output.stdout)
+        .map_err(std::io::Error::other)?
+        .trim()
+        .to_owned())
+}
+
+fn common_dir() -> std::io::Result<std::path::PathBuf> {
+    Ok(std::path::PathBuf::from(git(&[
+        "rev-parse",
+        "--path-format=absolute",
+        "--git-common-dir",
+    ])?)
+    .join("aoe-ship"))
+}
+
+fn load_status() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = common_dir()?;
+    let ship = dir.join("ship.lock");
+    if let Some(file) = lock::held_file(&ship)? {
+        // The ship lock holds JSON, not the proof and holder pair of a build.
+        println!("ship lock: held by {}", std::io::read_to_string(file)?);
+    } else {
+        println!("ship lock: free");
+    }
+    cpu::print_status(
+        || Ok(cpu::inherited_dir()?.unwrap_or(dir)),
+        std::env::var("AOE_LONG_SLOTS").ok().as_deref(),
+    )
 }

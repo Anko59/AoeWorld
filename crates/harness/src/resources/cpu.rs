@@ -115,7 +115,7 @@ pub(crate) fn plan(held: &[Option<Holder>], long: &[String], me: &Holder) -> Pla
             ));
         }
     }
-    let busy = held.iter().flatten().count() + long.len();
+    let busy = occupied(held, long.len());
     if busy >= held.len() {
         let mut holders = vec![listed(&|_| true)];
         holders.extend(long.iter().map(|h| format!("long job: {h}")));
@@ -177,16 +177,23 @@ pub(crate) fn parent() -> Result<Parent> {
     {
         return Ok(Parent::Build(token));
     }
-    let long = std::env::var("AOE_LONG_JOB").unwrap_or_default();
+    Ok(if inherited_dir()?.is_some() {
+        Parent::Long
+    } else {
+        Parent::None
+    })
+}
+
+pub(crate) fn inherited_dir() -> Result<Option<PathBuf>> {
+    let Some(dir) = std::env::var_os("AOE_LONG_DIR").map(PathBuf::from) else {
+        return Ok(None);
+    };
     let slot = std::env::var("AOE_LONG_SLOT")
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(0);
-    let held = match std::env::var_os("AOE_LONG_DIR") {
-        Some(dir) => lock::verify(&lock::slot_path(Path::new(&dir), slot), &long)?,
-        None => false,
-    };
-    Ok(if held { Parent::Long } else { Parent::None })
+    let token = std::env::var("AOE_LONG_JOB").unwrap_or_default();
+    Ok(lock::verify(&lock::slot_path(&dir, slot), &token)?.then_some(dir))
 }
 
 /// `docker run …` with `-e AOE_CPU_TOKEN=<token>` right after `run`.
@@ -355,4 +362,67 @@ pub(crate) fn quote(text: &str) -> String {
     }
     out.push('"');
     out
+}
+
+fn occupied(held: &[Option<Holder>], long: usize) -> usize {
+    held.iter().flatten().count() + long
+}
+
+pub(crate) fn print_status(
+    directory: impl FnOnce() -> Result<PathBuf>,
+    long_slots: Option<&str>,
+) -> Result<()> {
+    let Some(meminfo) = super::policy::meminfo()? else {
+        // Held inside the VM by its own kernel: from here a held slot may look free.
+        println!("memory, long-job and build slots are the Linux VM's: run `make load-status`");
+        return Ok(());
+    };
+    let available = super::policy::available_kib(&meminfo)?;
+    println!(
+        "MemAvailable: {available} KiB (admission floor: {} KiB)",
+        super::policy::FLOOR_KIB
+    );
+    let dir = directory()?;
+    let slots = lock::slot_count(long_slots)?;
+    println!(
+        "long job slots: {slots} (AOE_LONG_SLOTS, 1..={})",
+        lock::MAX_SLOTS
+    );
+    let mut long = 0;
+    for slot in 0..slots {
+        match lock::status(&lock::slot_path(&dir, slot))? {
+            Some(holder) => {
+                long += 1;
+                println!("long job slot {slot}: {holder}");
+            }
+            None => println!("long job slot {slot}: free"),
+        }
+    }
+    let builds = slot_count(std::env::var(SLOTS_VAR).ok().as_deref())?;
+    println!(
+        "build slots: {builds} ({}, 1..={}); at most {} per worktree and {} per {}",
+        SLOTS_VAR, MAX_SLOTS, PER_WORKTREE, PER_COORDINATOR, COORDINATOR_VAR
+    );
+    let held = holders(&dir, builds)?;
+    println!(
+        "build capacity: {} of {builds} in use including {long} long jobs",
+        occupied(&held, long)
+    );
+    for (slot, holder) in held.into_iter().enumerate() {
+        match holder {
+            Some(holder) => println!("build slot {slot}: {}", holder.display()),
+            None => println!("build slot {slot}: free"),
+        }
+    }
+    let ledger = dir.join("ledger.jsonl");
+    if let Ok(file) = File::open(&ledger)
+        && let Ok(tail) = Command::new("tail").args(["-n", "5"]).stdin(file).output()
+        && !tail.stdout.is_empty()
+    {
+        println!("recent ledger entries ({}):", ledger.display());
+        for line in String::from_utf8_lossy(&tail.stdout).lines() {
+            println!("  {line}");
+        }
+    }
+    Ok(())
 }

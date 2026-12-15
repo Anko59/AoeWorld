@@ -123,10 +123,6 @@ pub(super) fn run(
             );
         }
         Command::CoverageFilter => println!("{}", crate::native::tiers::coverage()),
-        Command::LoadStatus => {
-            ship::lock::print_status(Path::new("."))?;
-            jobs::print_status(Path::new("."), slots)?
-        }
         Command::Job { gate, argv } => std::process::exit(jobs::run_here(&gate, &argv, slots)?),
         Command::TestWasm => wasm_test::run()?,
         Command::TestWasmFocused => wasm_test::run_selected()?,

@@ -62,9 +62,9 @@ export HARNESS_DUEL_BASE HARNESS_DUEL_REVISION
 ship:
 	@.agents/hooks/harness.sh exec ship
 
-# Current long-job holder and MemAvailable (read-only; docs/gates.md).
-load-status: job-bootstrap
-	@'$(JOB_BINARY)' load-status
+# A full build pool must not block its own diagnostics.
+load-status: resource-bootstrap
+	@$(call MOUNT_QUOTE,$(RESOURCE_BINARY)) --load-status
 
 ship-status:
 	@.agents/hooks/harness.sh exec ship-status
