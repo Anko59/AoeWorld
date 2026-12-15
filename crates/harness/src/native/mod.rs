@@ -89,11 +89,7 @@ fn capped_jobs(inherited: Option<&str>) -> usize {
 /// of serial work the members add up to, and the CI job's timeout matches.
 const SOURCE_BUDGET: Duration = Duration::from_secs(3600);
 
-/// A tier's nextest arguments: build and run only the packages that own its
-/// tests (the workspace run would also compile every other test binary, the
-/// harness's among them), with the reporter settings of [`ARGS`], and fail
-/// when the filter matches no test.
-pub(crate) fn tier_args<'a>(packages: &[&'a str], filter: &'a str) -> Vec<&'a str> {
+fn selected_args<'a>(packages: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
     let mut args = vec!["nextest", "run"];
     for package in packages {
         args.extend(["-p", package]);
@@ -102,6 +98,12 @@ pub(crate) fn tier_args<'a>(packages: &[&'a str], filter: &'a str) -> Vec<&'a st
         ARGS.iter()
             .filter(|arg| !matches!(**arg, "nextest" | "run" | "--workspace")),
     );
+    args
+}
+
+/// A tier owns specific tests and must fail if none match.
+pub(crate) fn tier_args<'a>(packages: &[&'a str], filter: &'a str) -> Vec<&'a str> {
+    let mut args = selected_args(packages.iter().copied());
     args.extend(["--no-tests", "fail", "-E", filter]);
     args
 }
@@ -190,50 +192,35 @@ pub(crate) fn test_unit_selection(
 }
 
 fn run_scope(packages: Option<&[String]>) -> Result<(), ProcessError> {
-    let scope: Vec<&str> = match packages {
-        None => vec!["--workspace"],
-        Some(packages) => packages.iter().flat_map(|p| ["-p", p.as_str()]).collect(),
-    };
-    if packages.is_none() {
-        run_in(Path::new("."), &[])?;
-    } else {
+    let root = Path::new(".");
+    let mut doc = vec!["test"];
+    if let Some(names) = packages {
         let exclude = tiers::exclude();
-        let nextest: Vec<&str> = ARGS
-            .iter()
-            .flat_map(|arg| match *arg {
-                "--workspace" => scope.clone(),
-                other => vec![other],
-            })
-            .chain(["-E", exclude.as_str()])
-            .collect();
+        let mut nextest = selected_args(names.iter().map(String::as_str));
+        nextest.extend(["-E", exclude.as_str()]);
         // A selection can hold the heaviest test binaries (aoe-harness,
         // aoe-simulation, aoe-server), so it takes the workspace cap and budget
         // (#1143: four jobs were OOM-killed at the 4 GiB container cap).
-        let jobs = selection_build_jobs(packages.unwrap_or_default());
+        let jobs = selection_build_jobs(names);
         let environment = [("CARGO_BUILD_JOBS", jobs.as_str())];
         process::run_with_env("cargo", &nextest, &environment, UNIT_BUDGET)?;
-    }
-    let doc_scope: Vec<String> = match packages {
-        None => vec!["--workspace".to_owned()],
-        Some(names) => match affected::library_crates(Path::new("."), names) {
-            Ok(libs) if libs.is_empty() => {
+        match affected::doctest_packages(root, names) {
+            Ok(None) => {
                 println!("test-unit: no selected crate has a library target; no doctests run");
                 return Ok(());
             }
-            Ok(libs) => libs
-                .into_iter()
-                .flat_map(|p| ["-p".to_owned(), p])
-                .collect(),
+            Ok(Some(packages)) => doc.extend(packages.iter().flat_map(|p| ["-p", p.as_str()])),
             Err(error) => {
                 eprintln!(
                     "test-unit: doctest selection failed ({error}); doctests of the whole workspace"
                 );
-                vec!["--workspace".to_owned()]
+                doc.push("--workspace");
             }
-        },
-    };
-    let mut doc = vec!["test"];
-    doc.extend(doc_scope.iter().map(String::as_str));
+        }
+    } else {
+        run_in(root, &[])?;
+        doc.push("--workspace");
+    }
     doc.extend(["--doc", "--locked"]);
     process::run("cargo", &doc, BUDGET)
 }

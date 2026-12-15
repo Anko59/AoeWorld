@@ -342,13 +342,16 @@ pub(crate) fn plan(root: &Path, base: &str) -> Result<Selection, String> {
     Ok(select(&packages, &files))
 }
 
-/// The selected packages that have a library target, the only ones with doctests.
-pub(crate) fn library_crates(root: &Path, names: &[String]) -> Result<Vec<String>, String> {
+/// Cargo rejects --doc on binaries alone. In a mixed selection it tests only libraries
+/// and keeps the dependency features already compiled for Nextest.
+pub(super) fn doctest_packages<'a>(
+    root: &Path,
+    names: &'a [String],
+) -> Result<Option<&'a [String]>, String> {
     Ok(metadata(root)?
-        .into_iter()
-        .filter(|p| p.lib && names.contains(&p.name))
-        .map(|p| p.name)
-        .collect())
+        .iter()
+        .any(|p| p.lib && names.contains(&p.name))
+        .then_some(names))
 }
 
 #[cfg(test)]

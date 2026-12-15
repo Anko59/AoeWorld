@@ -186,12 +186,18 @@ fn metadata_marks_the_packages_with_a_library_target() {
 }
 
 #[test]
-fn the_real_workspace_has_no_doctests_for_the_harness_binary() {
+fn doctests_skip_binary_only_selections_but_keep_mixed_package_features() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let names = vec!["aoe-harness".to_owned(), "aoe-protocol".to_owned()];
-    let libs = library_crates(&root, &names).unwrap();
-    assert!(!libs.contains(&"aoe-harness".to_owned()), "{libs:?}");
-    assert!(libs.contains(&"aoe-protocol".to_owned()), "{libs:?}");
+    assert_eq!(doctest_packages(&root, &names[..1]).unwrap(), None);
+    assert_eq!(
+        doctest_packages(&root, &names[1..]).unwrap(),
+        Some(&names[1..])
+    );
+    assert_eq!(
+        doctest_packages(&root, &names).unwrap(),
+        Some(names.as_slice())
+    );
 }
 
 #[test]
