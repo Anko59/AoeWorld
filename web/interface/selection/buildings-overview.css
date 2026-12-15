@@ -1,0 +1,53 @@
+/* Several production buildings, Overview rows (Task #2006, mockup O09):
+   one row per building type in the slot the per-building queues hold in
+   Details. Theme tokens only (theme.css); the player colour is the accent. */
+#selection #selection-content:has(>#buildings-overview:not([hidden])) {
+  display:grid; grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto minmax(0,1fr); gap:3px 8px;
+}
+#selection #selection-content:has(>#buildings-overview:not([hidden])) > #selected-icons {
+  position:static; grid-column:1; grid-row:1; height:36px; max-height:36px; margin:0;
+}
+/* The 36px row cannot hold the desktop minimum token; keep the size the
+   per-building queue row used (bottom-menu.css ≥1600px rule, same
+   specificity - hence the extra frame selector). */
+#bottom-panel[data-frame=native] #selection #selection-content:has(>#buildings-overview:not([hidden])) > #selected-icons {
+  --selection-tile-min:28px;
+}
+/* The group-selection rules cap sibling panels beside the portrait row;
+   the Overview rows take the whole content slot instead. */
+#selection[data-count]:not([data-count="1"]) #selection-content > #buildings-overview { max-width:none; }
+#selection-content > #buildings-overview:not([hidden]) {
+  grid-column:1; grid-row:2; min-width:0; min-height:0; max-width:none;
+  display:flex; flex-direction:column; gap:5px; overflow:hidden;
+}
+.bov-row {
+  display:flex; align-items:center; gap:10px; min-width:0; height:42px;
+  padding:0 8px 0 3px; background:#fbf0d666; border:1px solid var(--rule-faint);
+}
+.bov-icon { flex:none; width:36px; height:36px; line-height:0; }
+.bov-icon :is(.art-icon,.icon) { width:100%; height:100%; }
+.bov-name {
+  flex:none; width:118px; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+  font:600 13px/1.2 var(--font-heading); letter-spacing:.06em; color:var(--ink);
+}
+.bov-prods { display:flex; gap:4px; flex:none; min-width:0; }
+.bov-prod { position:relative; flex:none; width:34px; height:34px; line-height:0; border:1px solid var(--ink); overflow:hidden; }
+.bov-prod :is(.art-icon,.icon) { width:100%; height:100%; }
+.bov-count {
+  position:absolute; right:2px; bottom:0; line-height:1;
+  font:700 14px/1 var(--font-body); color:#fff; text-shadow:0 0 2px #000,0 0 2px #000;
+}
+.bov-progress { flex:1; min-width:24px; height:16px; border:1px solid var(--ink); background:#2a1c0e22; }
+.bov-progress::-webkit-progress-bar { background:#2a1c0e22; }
+.bov-progress::-webkit-progress-value { background:var(--accent); }
+.bov-progress::-moz-progress-bar { background:var(--accent); }
+.bov-idle {
+  flex:none; display:inline-flex; align-items:center; height:24px; box-sizing:border-box;
+  padding:0 9px; border:1px solid var(--ink); border-radius:12px; background:#e6d2a4;
+  color:var(--ink); font:700 12.5px/1 var(--font-body); white-space:nowrap;
+}
+@media(max-width:1200px) {
+  .bov-name { width:92px; }
+  .bov-row { gap:6px; }
+}
