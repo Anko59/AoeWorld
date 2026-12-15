@@ -56,11 +56,15 @@ pub(crate) mod training;
 #[path = "economy/state/upkeep.rs"]
 mod upkeep;
 pub use training::rally::{RallyPoint, RallyTarget};
+mod abbot;
 #[path = "economy/construction/bridge.rs"]
 pub(crate) mod bridge;
 mod general;
+mod ranger;
 mod steward;
+pub use abbot::{AbbotGoal, AbbotOrder, AbbotStatus};
 pub use general::{GeneralState, GeneralStatus, GeneralWork, SquadKind, SquadStatus};
+pub use ranger::{RangerGoal, RangerOrder, RangerStatus};
 pub use steward::{
     STEWARD_RULES, STEWARD_SPANS, STEWARD_STALL_SECONDS, StewardRules, StewardSettings,
     StewardStatus, StewardWait, StewardWork,

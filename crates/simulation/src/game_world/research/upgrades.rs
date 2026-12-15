@@ -84,6 +84,9 @@ impl UnitKind {
             // Market and Dock trade units open in the Feudal Age.
             return crate::Age::Feudal;
         }
+        if self == Self::Ranger {
+            return crate::Age::Feudal;
+        }
         if self.is_naval() && self != Self::FishingShip {
             return match self {
                 Self::TransportShip => crate::Age::Dark,
@@ -100,6 +103,10 @@ impl UnitKind {
             self,
             Self::Steward
                 | Self::Governor
+                | Self::Abbot
+                | Self::Captain
+                | Self::Merchant
+                | Self::Pioneer
                 | Self::CavalryArcher
                 | Self::CamelRider
                 | Self::Scorpion

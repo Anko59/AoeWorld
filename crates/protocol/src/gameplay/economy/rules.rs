@@ -30,6 +30,9 @@ pub(crate) fn player_rule(player: &GameplayPlayerState) -> Option<&'static str> 
     if !valid_research(player) {
         return Some("player.researched_matches_age");
     }
+    if !crate::gameplay::heroes::heroes_valid(&player.field_heroes) {
+        return Some("player.field_heroes");
+    }
     if !valid_prices(player.market_prices) {
         return Some("player.market_prices_in_range");
     }
@@ -106,6 +109,7 @@ fn trains(building: BuildingKind, unit: UnitKind) -> bool {
                 | (
                     BuildingKind::Stable,
                     UnitKind::Scout
+                        | UnitKind::Ranger
                         | UnitKind::Knight
                         | UnitKind::LightCavalry
                         | UnitKind::Cavalier
@@ -114,7 +118,7 @@ fn trains(building: BuildingKind, unit: UnitKind) -> bool {
                         | UnitKind::CamelRider
                         | UnitKind::HeavyCamelRider
                 )
-                | (BuildingKind::Monastery, UnitKind::Monk)
+                | (BuildingKind::Monastery, UnitKind::Monk | UnitKind::Abbot)
                 | (
                     BuildingKind::SiegeWorkshop,
                     UnitKind::Mangonel
@@ -300,6 +304,11 @@ pub(crate) fn unit_rule(unit: &UnitState) -> Option<&'static str> {
                     | UnitKind::Vassal
                     | UnitKind::Steward
                     | UnitKind::Governor
+                    | UnitKind::Abbot
+                    | UnitKind::Ranger
+                    | UnitKind::Captain
+                    | UnitKind::Merchant
+                    | UnitKind::Pioneer
                     | UnitKind::General
                     | UnitKind::Monk
             )

@@ -40,9 +40,22 @@ impl WalkPace {
 }
 
 impl GameWorld {
-    /// Ticks to walk `tiles` at `unit`'s speed, at this game's pace.
+    /// A seat's pace in thousandths: its own walkers' running mean, else the
+    /// mean of every walker in the game (a seat nobody watches has no walkers
+    /// of its own and takes what the walkers of this game really take). Only
+    /// before any walk was timed is it the straight line plus a detour guess.
+    pub(crate) fn walk_permille(&self, player: PlayerId) -> u64 {
+        self.economy
+            .walk_pace
+            .get(&player)
+            .copied()
+            .unwrap_or(self.economy.walk_pace_game)
+            .permille()
+    }
+
+    /// Ticks to walk `tiles` at `unit`'s speed, at its seat's pace.
     pub(crate) fn office_walk_ticks(&self, unit: &crate::GameUnit, tiles: u64) -> u64 {
-        self.straight_walk_ticks(unit, tiles * self.economy.walk_pace.permille())
+        self.straight_walk_ticks(unit, tiles * self.walk_permille(unit.player))
             .div_ceil(1_000)
     }
 
@@ -84,7 +97,13 @@ impl GameWorld {
         }
         let straight = self.straight_walk_ticks(&unit, tiles).max(1);
         let taken = self.tick.0.saturating_sub(started);
-        self.economy.walk_pace.sample(taken * 1_000 / straight);
+        let permille = taken * 1_000 / straight;
+        self.economy.walk_pace_game.sample(permille);
+        self.economy
+            .walk_pace
+            .entry(unit.player)
+            .or_default()
+            .sample(permille);
     }
 }
 

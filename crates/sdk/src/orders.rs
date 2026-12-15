@@ -100,6 +100,38 @@ pub enum Order {
         unit: EntityId,
         settings: [u8; 3],
     },
+    /// An Abbot follows a General so its monks heal the army; held by the King.
+    AbbotAttachGeneral {
+        unit: EntityId,
+        general: EntityId,
+    },
+    /// An Abbot stands in the town at a tile and its monks fetch relics for its Monastery.
+    AbbotAttachTown {
+        unit: EntityId,
+        at: TileCoord,
+    },
+    /// An Abbot sends its monks for relics around where it stands.
+    AbbotCollectRelics {
+        unit: EntityId,
+    },
+    /// Give an Abbot back its own judgement.
+    AbbotRelease {
+        unit: EntityId,
+    },
+    /// A Ranger sweeps a place: its scouts walk a ring around it; held by the King.
+    RangerSweep {
+        unit: EntityId,
+        at: TileCoord,
+    },
+    /// A Ranger watches a place: its scouts stand posts around it; held by the King.
+    RangerWatch {
+        unit: EntityId,
+        at: TileCoord,
+    },
+    /// Give a Ranger back its own judgement.
+    RangerRelease {
+        unit: EntityId,
+    },
     /// Set the resource mix (food, wood, gold, stone) of a seated Governor's Stewards; held by the King.
     GovernorFocus {
         unit: EntityId,

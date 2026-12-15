@@ -262,10 +262,17 @@ pub fn wanted_centers(ctx: &Context<'_>) -> usize {
         .max(1 + ctx.villagers.len() / cfg.expand_workers_per_center as usize)
 }
 
+/// Villagers the offices train up to: a full complement for every finished
+/// Town Center, and the next wanted one's before it stands, so the people who
+/// will work it are already there when it opens (a realm held at its centers'
+/// head count stalled for as long as the next center waited for its Age).
 pub fn villager_target(ctx: &Context<'_>) -> usize {
     let cfg = ctx.config;
-    (cfg.base_villagers as usize)
-        .max(ctx.count(BuildingKind::TownCenter, true) * cfg.workers_per_center as usize)
+    // Planned and rising Town Centers count, so a pending expansion keeps
+    // its villagers coming.
+    let centers = planned_count(ctx, BuildingKind::TownCenter);
+    let ahead = (centers + 1).min(wanted_centers(ctx)).max(centers);
+    (cfg.base_villagers as usize).max(ahead * cfg.workers_per_center as usize)
 }
 
 pub fn wanted_castles(ctx: &Context<'_>) -> usize {

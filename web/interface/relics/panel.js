@@ -33,7 +33,10 @@ export function initRelics() {
     }
     const width = Number(minimap.dataset.worldWidth);
     const height = Number(minimap.dataset.worldHeight);
-    const key = marks.length && width > 0 && height > 0 ? `${width}x${height}/${marks.join(',')}` : '';
+    // The relic layer sits inside the zoom-scaled minimap frame, so divide by
+    // zoom to keep the marker screen-constant; zoom joins the cache key.
+    const zoom = Number(minimap.dataset.minimapZoom) || 1;
+    const key = marks.length && width > 0 && height > 0 ? `${width}x${height}/${zoom}/${marks.join(',')}` : '';
     if (key === previous) return;
     previous = key;
     layer.replaceChildren();
@@ -42,8 +45,8 @@ export function initRelics() {
       const icon = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
       attribute(icon, 'cx', marks[i] / width * 256);
       attribute(icon, 'cy', marks[i + 1] / height * 256);
-      attribute(icon, 'r', '1');
-      attribute(icon, 'stroke-width', '0.5');
+      attribute(icon, 'r', 1 / zoom);
+      attribute(icon, 'stroke-width', 0.5 / zoom);
       attribute(icon, 'fill', '#fff2b5');
       attribute(icon, 'stroke', '#66390e');
       layer.append(icon);

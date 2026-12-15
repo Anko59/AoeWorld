@@ -64,6 +64,7 @@ fn shortest_queue_counts_burst_clicks_and_ignores_ineligible_selected_buildings(
         held_share_ppm: 0,
         food_upkeep_per_minute: 0,
         food_upkeep_shortage: false,
+        field_heroes: Vec::new(),
         market_prices: Default::default(),
     };
     let mut selected = Selection::default();
@@ -173,6 +174,7 @@ fn full_queues_do_not_reintroduce_locked_or_superseded_training_buttons() {
         held_share_ppm: 0,
         food_upkeep_per_minute: 0,
         food_upkeep_shortage: false,
+        field_heroes: Vec::new(),
         market_prices: Default::default(),
     };
     let mut pending = PendingTraining::default();
@@ -260,6 +262,7 @@ fn grouped_steward_training_skips_town_centers_with_an_occupant_or_pending_unit(
         held_share_ppm: 0,
         food_upkeep_per_minute: 0,
         food_upkeep_shortage: false,
+        field_heroes: Vec::new(),
         market_prices: Default::default(),
     };
     let mut selected = Selection::default();

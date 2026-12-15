@@ -21,6 +21,11 @@ impl UnitKind {
                 | Self::TransportShip
                 | Self::Steward
                 | Self::Governor
+                | Self::Abbot
+                | Self::Ranger
+                | Self::Captain
+                | Self::Merchant
+                | Self::Pioneer
                 | Self::Vassal
                 | Self::TradeCart
                 | Self::TradeCog

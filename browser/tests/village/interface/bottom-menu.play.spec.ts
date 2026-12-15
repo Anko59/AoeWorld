@@ -189,3 +189,60 @@ test("native minimap button groups fit at every HUD scale", async ({
     ).toBeLessThan(tolerance);
   }
 });
+
+// The selection centre's shell (#1989): the identity column with its record,
+// the order chips, and the Overview | Details tabs (click and Tab key).
+test("the selection shell shows the identity, the record and the two views", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await nativeMenu(page);
+  const villager = await page.locator("#scene").evaluate(
+    (node) =>
+      (
+        JSON.parse(node.getAttribute("data-actors") ?? "[]") as {
+          kind: string;
+          x: number;
+          y: number;
+        }[]
+      )
+        .filter((actor) => actor.kind === "Villager")
+        .sort((a, b) => b.x - a.x)[0],
+  );
+  if (!villager) throw new Error("Missing villager");
+  await page.mouse.click(villager.x, villager.y - 7);
+  await expect(page.locator("#selection-name")).toHaveText("Villager");
+
+  const identity = await page.locator("#selection-heading").boundingBox();
+  const body = await page.locator("#selection-content").boundingBox();
+  if (!identity || !body)
+    throw new Error("Missing identity column or content slot");
+  expect(identity.x + identity.width).toBeLessThanOrEqual(body.x + 1);
+
+  const cells = page.locator("#selection-record .rec-cell:visible");
+  await expect(cells).toHaveCount(3);
+  await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  expect(
+    await page.locator("#selection-chips .chip").count(),
+    "Overview chips",
+  ).toBeLessThanOrEqual(3);
+
+  await page.getByRole("tab", { name: "Details" }).click();
+  await expect(page.locator("#selection")).toHaveAttribute(
+    "data-view",
+    "details",
+  );
+  await expect(cells).toHaveCount(6);
+
+  // Tab flips the view while the centre has the keyboard.
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#selection")).toHaveAttribute(
+    "data-view",
+    "overview",
+  );
+  await expect(cells).toHaveCount(3);
+});

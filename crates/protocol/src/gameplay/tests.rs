@@ -7,6 +7,7 @@ mod fog;
 mod formations;
 mod garrison;
 mod governor;
+mod heroes;
 mod queues;
 mod vassal;
 

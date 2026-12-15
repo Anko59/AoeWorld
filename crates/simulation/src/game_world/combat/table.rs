@@ -47,6 +47,8 @@ pub struct UnitCombat {
     pub training: Option<UnitTraining>,
 }
 
+#[path = "table/heroes.rs"]
+mod heroes;
 #[path = "table/land.rs"]
 mod land;
 #[path = "table/units.rs"]

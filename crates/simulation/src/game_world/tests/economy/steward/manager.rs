@@ -1,5 +1,6 @@
 use super::*;
 use crate::{STEWARD_RULES, StewardSettings};
+mod growth;
 
 /// Villager training is off by default; tests that expect it switch it on.
 pub(super) fn training_on(w: &mut GameWorld, steward: EntityId) {

@@ -56,6 +56,8 @@ pub(crate) struct Economy {
     pub(crate) provinces: crate::game_world::office::Provinces,
     pub(crate) vassals: super::vassal::Manager,
     pub(crate) generals: super::general::Manager,
+    pub(crate) abbots: super::abbot::Manager,
+    pub(crate) rangers: super::ranger::Manager,
     pub(crate) stewards: steward::Manager,
     pub(crate) steward_homes: BTreeMap<EntityId, steward::Home>,
     #[cfg(test)]
@@ -130,9 +132,11 @@ pub(crate) struct Economy {
     pub(crate) no_trips: bool,
     /// Trip drop-offs proved per work site (`dropoff::TripDropoffs`).
     pub(crate) trip_dropoffs: super::dropoff::TripDropoffs,
-    /// How much longer than the straight line gatherers' walks take in this
+    /// How much longer than the straight line a seat's gatherers' walks take in this
     /// game (`gathering::remote::WalkPace`): office mode times trips by it.
-    pub(crate) walk_pace: super::gathering::WalkPace,
+    pub(crate) walk_pace: std::collections::BTreeMap<PlayerId, super::gathering::WalkPace>,
+    /// The same over every seat's walkers: what a seat with none of its own takes.
+    pub(crate) walk_pace_game: super::gathering::WalkPace,
     /// Units changed after last tick's gathering loop: they wake dozers.
     pub(crate) late_changed: Vec<EntityId>,
     /// Benchmark counters (`GameWorld::gather_work`). Not replay state.

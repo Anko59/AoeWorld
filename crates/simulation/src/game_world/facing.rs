@@ -11,7 +11,7 @@ pub enum Facing {
     SouthWest = 7,
 }
 
-pub(crate) fn facing_for(dx: i64, dy: i64, current: Facing) -> Facing {
+pub fn facing_for(dx: i64, dy: i64, current: Facing) -> Facing {
     let sx = dx - dy;
     let sy = dx + dy;
     if sx == 0 && sy == 0 {
