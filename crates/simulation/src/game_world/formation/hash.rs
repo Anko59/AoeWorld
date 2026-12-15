@@ -23,7 +23,8 @@ impl GameWorld {
                 u8::from(group.direct),
                 u8::from(group.attack_move)
                     | (u8::from(group.long_files) << 1)
-                    | (u8::from(group.continuing_after_building) << 2),
+                    | (u8::from(group.continuing_after_building) << 2)
+                    | (u8::from(group.in_contact) << 3),
             ]);
             for p in [
                 group.anchor,

@@ -1,7 +1,7 @@
 //! An unwatched group with nothing to fight rides its path (#978 4.3, B3):
 //! on its turn every member is set on its slot instead of steering. A
 //! contact (`contact`) ends the ride. A refused slot lands as near as it can.
-use super::contact::Contact;
+use super::contact::{BUILDING_REACH_TILES, Contact};
 use super::*;
 use crate::game_world::formation::detach::DETACH_AFTER;
 use crate::game_world::formation::layout::Rotation;
@@ -93,27 +93,34 @@ impl GameWorld {
         });
         let mut arriving = Vec::new();
         let mut clashes = Vec::new();
+        // Groups whose contact state flips: (leader, in contact).
+        let mut contacts = Vec::new();
         for (&(&leader, group), verdict) in groups.iter().zip(verdicts) {
             match verdict {
                 Ok((ride, bypass)) => {
                     self.route_metrics.buildings_passed += u64::from(bypass);
+                    if group.in_contact {
+                        contacts.push((leader, false));
+                    }
                     match ride {
                         Ride::Path => riding.push(leader),
                         Ride::Arrive => arriving.push(leader),
                     }
                 }
                 Err((reason, watch)) => {
-                    if matches!(reason, Refusal::Enemy | Refusal::EnemyBuilding)
-                        && group.attack_move
-                        && self.clash_turn(leader)
-                    {
-                        if matches!(reason, Refusal::EnemyBuilding)
-                            && self.contact_covers_clash(group)
-                        {
-                            self.passes
-                                .record(crate::game_world::Pass::ClashLooksSkipped, 1);
-                        } else {
-                            clashes.push(leader);
+                    if matches!(reason, Refusal::Enemy | Refusal::EnemyBuilding) {
+                        if !group.in_contact {
+                            contacts.push((leader, true));
+                        }
+                        if group.attack_move && self.clash_turn(leader) {
+                            if matches!(reason, Refusal::EnemyBuilding)
+                                && self.contact_covers_clash(group)
+                            {
+                                self.passes
+                                    .record(crate::game_world::Pass::ClashLooksSkipped, 1);
+                            } else {
+                                clashes.push(leader);
+                            }
                         }
                     }
                     refusals[reason as usize] += 1;
@@ -125,6 +132,11 @@ impl GameWorld {
         }
         for (total, count) in self.ride_refusals.iter_mut().zip(refusals) {
             *total += count;
+        }
+        for (leader, in_contact) in contacts {
+            if let Some(group) = self.formations.get_mut(&leader) {
+                group.in_contact = in_contact;
+            }
         }
         for (leader, watch, waiting) in parked {
             self.park_formation(leader, watch, waiting, changed);
@@ -227,6 +239,11 @@ impl GameWorld {
                 Ok(moves) => self.apply_riding_moves(leader, moves, changed),
                 Err(reason) => {
                     self.ride_refusals[reason as usize] += 1;
+                    if matches!(reason, Refusal::Enemy | Refusal::EnemyBuilding)
+                        && let Some(group) = self.formations.get_mut(&leader)
+                    {
+                        group.in_contact = true;
+                    }
                     refused.push(leader);
                 }
             }
@@ -412,10 +429,10 @@ impl GameWorld {
                     && (group.continuing_after_building
                         || !self.enemy_buildings_near(
                             TileRect::from_xywh(
-                                bounds.min.x - 4,
-                                bounds.min.y - 4,
-                                bounds.width() + 8,
-                                bounds.height() + 8,
+                                bounds.min.x - BUILDING_REACH_TILES,
+                                bounds.min.y - BUILDING_REACH_TILES,
+                                bounds.width() + 2 * BUILDING_REACH_TILES,
+                                bounds.height() + 2 * BUILDING_REACH_TILES,
                             ),
                             player,
                         )) =>

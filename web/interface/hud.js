@@ -96,7 +96,9 @@ export function initInterface() {
     state.idleMilitary=values[14];
     state.foodUpkeep=values[15];
     state.foodUpkeepShortage=values[16]===1;
-    let at=17;
+    // Income per minute: wood, food, gold, stone (the owner's last twelve five-second buckets).
+    state.income={wood:values[17],food:values[18],gold:values[19],stone:values[20]};
+    let at=21;
     for (let index=0;index<values[12];index++,at+=19) {
       const [id,kind,x,y,selected,task,resource,amount,hp,maxHp,attack,melee,pierce,head,capacity,range,player,owned,colour]=values.subarray(at,at+19);
       const key = actorKind(kind);

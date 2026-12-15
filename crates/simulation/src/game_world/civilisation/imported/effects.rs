@@ -272,7 +272,7 @@ impl GameWorld {
         let mut vision = Vec::new();
         let touched = self
             .units
-            .matching(|unit| unit.player == player && unit.hp > 0 && unit.kind.is_imported());
+            .matching(player, |unit| unit.hp > 0 && unit.kind.is_imported());
         for at in touched {
             // Only a unit whose health changes is reported.
             let unit = &mut self.units.unreported(at).state;

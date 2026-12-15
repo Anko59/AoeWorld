@@ -14,7 +14,7 @@ export const drawIcon = ([group, ...ident]) => group === 'entity' ? entityIcon(.
 
 export function mountPanel(id, content = '') {
   const panel = Object.assign(document.createElement('div'), { id, hidden: true, innerHTML: content });
-  (byId('selection-content') ?? document.body).append(panel);
+  (byId('selection-body') ?? byId('selection-content') ?? document.body).append(panel);
   return panel;
 }
 
