@@ -10,18 +10,26 @@ use std::{
     path::Path,
 };
 
+mod regions;
+pub(crate) use regions::name_provinces;
 #[cfg(test)]
 mod tests;
 
 const EARTH_METERS: f64 = 6_371_008.8;
 const NEARBY_METERS: f64 = 250_000.0;
 const GAZETTEER: &str = "cities15000.txt";
+const ADMIN1: &str = "admin1CodesASCII.txt";
+const ADMIN2: &str = "admin2Codes.txt";
 
 struct City {
     id: u32,
     name: String,
     population: u64,
     direction: [f64; 3],
+    /// GeoNames country, first- and second-level administrative codes; empty when unknown.
+    country: String,
+    admin1: String,
+    admin2: String,
 }
 
 fn direction(lat: f64, lon: f64) -> [f64; 3] {
@@ -40,8 +48,11 @@ fn read(input: impl BufRead) -> std::io::Result<Vec<City>> {
         let lon = fields.next().and_then(|text| text.parse::<f64>().ok());
         let class = fields.next();
         let code = fields.next();
-        // The population column follows country, alternate countries and the four admin codes.
-        let population = fields.nth(6).and_then(|text| text.parse().ok());
+        // Country, alternate countries, admin1 and admin2 precede admin3, admin4 and population.
+        let country = fields.next().unwrap_or_default();
+        let admin1 = fields.nth(1).unwrap_or_default();
+        let admin2 = fields.next().unwrap_or_default();
+        let population = fields.nth(2).and_then(|text| text.parse().ok());
         if let (Some(id), Some(lat), Some(lon), Some("P"), Some(code), Some(population)) =
             (id, lat, lon, class, code, population)
             && (-90.0..=90.0).contains(&lat)
@@ -54,6 +65,9 @@ fn read(input: impl BufRead) -> std::io::Result<Vec<City>> {
                 name: name.to_owned(),
                 population,
                 direction: direction(lat.to_radians(), lon.to_radians()),
+                country: country.to_owned(),
+                admin1: admin1.to_owned(),
+                admin2: admin2.to_owned(),
             });
         }
     }
@@ -65,14 +79,14 @@ fn load(path: &Path) -> Result<Vec<City>, crate::map_store::MapStoreError> {
     Ok(read(bytes.as_slice())?)
 }
 
-pub(in crate::gameplay_match) struct MapCoordinates {
+pub(crate) struct MapCoordinates {
     request: MapRequest,
     side_meters: f64,
     side_tiles: f64,
 }
 
 impl MapCoordinates {
-    pub(in crate::gameplay_match) fn new(request: MapRequest, estimate: MapEstimate) -> Self {
+    pub(crate) fn new(request: MapRequest, estimate: MapEstimate) -> Self {
         Self {
             request,
             side_meters: estimate.effective_side_meters as f64,
@@ -80,8 +94,12 @@ impl MapCoordinates {
         }
     }
 
+    fn meters_per_tile(&self) -> f64 {
+        self.side_meters / self.side_tiles
+    }
+
     /// Convert a starting tile to a unit direction for great-circle ranking.
-    pub(in crate::gameplay_match) fn location(&self, x: f64, y: f64) -> [f64; 3] {
+    pub(crate) fn location(&self, x: f64, y: f64) -> [f64; 3] {
         let east_fraction = x / self.side_tiles - 0.5;
         let north_fraction = 0.5 - y / self.side_tiles;
         // The global equirectangular square spans 360° east and 180° north.
@@ -207,7 +225,14 @@ pub(in crate::gameplay_match) async fn ensure_gazetteer(
     geodata_cache: std::path::PathBuf,
 ) -> Result<(), String> {
     let path = geodata_cache.join(GAZETTEER);
-    if std::fs::metadata(&path).is_ok_and(|metadata| metadata.is_file() && metadata.len() > 0) {
+    let present = |name: &str| {
+        std::fs::metadata(geodata_cache.join(name))
+            .is_ok_and(|metadata| metadata.is_file() && metadata.len() > 0)
+    };
+    // Region names are optional: without them provinces keep invented names.
+    if [GAZETTEER, ADMIN1, ADMIN2].into_iter().all(present)
+        || (worker.is_none() && present(GAZETTEER))
+    {
         return Ok(());
     }
     let Some(worker) = worker else {
