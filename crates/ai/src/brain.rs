@@ -328,11 +328,9 @@ pub fn on_rejected(ctx: &mut Context<'_>, tracked: &Tracked, result: CommandResu
                     mem.gather_sent.remove(&unit.0);
                     mem.assigned.remove(&unit.0);
                 }
-                mem.cool(
-                    &format!("gather:{}:{resource}", unit.0),
-                    tick,
-                    config.gather_unreachable_seconds * hz,
-                );
+                let retries = mem.gather_retries.entry(unit.0).or_default();
+                retries.retain(|_, until| *until > tick);
+                retries.insert(*resource, tick + config.gather_unreachable_seconds * hz);
             } else {
                 mem.bad_resources.insert(*resource);
             }
