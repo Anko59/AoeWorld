@@ -1,16 +1,8 @@
-import { expect, type Page } from "@playwright/test";
+import { actors, select } from "../fixtures/actors.js";
+import { expect } from "@playwright/test";
 import { isolatedTest as test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
 import { centerVillage } from "../fixtures/resources.js";
-
-async function select(page: Page, kind: string) {
-  const actors = JSON.parse(
-    (await page.locator("#scene").getAttribute("data-actors")) ?? "[]",
-  ) as { kind: string; x: number; y: number }[];
-  const actor = actors.find((a) => a.kind === kind);
-  if (!actor) throw new Error(`${kind} missing`);
-  await page.mouse.click(actor.x, actor.y);
-}
 
 test("Castle Age unlocks native build commands, knights and tier two research", async ({
   page,
@@ -45,20 +37,18 @@ test("Castle Age unlocks native build commands, knights and tier two research", 
   await select(page, "Stable");
   await expect(page.locator("#train-knight")).toBeEnabled();
   await page.locator("#train-knight").click();
+  await select(page, "Blacksmith");
+  await expect(page.locator("#research-iron-casting")).toBeHidden();
+  await page.locator("#research-forging").click();
   await expect
-    .poll(
-      async () =>
-        (
-          (await page.locator("#scene").getAttribute("data-actors")) ?? ""
-        ).includes('"kind":"Knight"'),
-      { timeout: 15_000, intervals: [250, 500, 1000] },
-    )
+    .poll(async () => (await actors(page)).some((a) => a.kind === "Knight"), {
+      timeout: 15_000,
+      intervals: [250, 500, 1000],
+    })
     .toBe(true);
   await select(page, "Knight");
   await expect(page.locator("#selection-name")).toHaveText("Knight");
   await select(page, "Blacksmith");
-  await expect(page.locator("#research-iron-casting")).toBeHidden();
-  await page.locator("#research-forging").click();
   await expect(page.locator("#research-iron-casting")).toBeEnabled({
     timeout: 20_000,
   });
