@@ -2,6 +2,8 @@ import { expect } from "@playwright/test";
 import { test } from "../../../server.js";
 import { freshHud } from "../fixtures/resources.js";
 import { box, nativeMenu } from "../fixtures/native-menu.js";
+import { inputFixture } from "../input/fixture.js";
+import { villagerCombat } from "../../wire/combat.js";
 
 test("the desktop command card uses square tiles and readable labels", async ({
   page,
@@ -245,4 +247,83 @@ test("the selection shell shows the identity, the record and the two views", asy
     "overview",
   );
   await expect(cells).toHaveCount(3);
+});
+
+// Army stacks (#1996): a mixed selection shows one stack per kind with a
+// health histogram instead of one token per unit; clicking a stack keeps
+// only that kind.
+test("mixed units show one stack per kind and clicking selects that kind", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const woundedArcher = [...villagerCombat];
+  woundedArcher[0] = 10; // 10 of 25 hp: the middle histogram bucket
+  await inputFixture(page, "webgl2", [], false, 0, undefined, {
+    ownedUnits: [
+      { id: 100, x: 8180, y: 8200, kind: 2 },
+      { id: 101, x: 8183, y: 8202, kind: 2 },
+      { id: 102, x: 8186, y: 8200, kind: 2 },
+      { id: 110, x: 8190, y: 8202, kind: 4 },
+      { id: 111, x: 8193, y: 8200, kind: 4, combat: woundedArcher },
+    ],
+  });
+  const scene = page.locator("#scene");
+  const mine = () =>
+    scene.evaluate((node) =>
+      (
+        JSON.parse(node.getAttribute("data-actors") ?? "[]") as {
+          id: number;
+          x: number;
+          y: number;
+        }[]
+      ).filter((actor) => actor.id >= 100),
+    );
+  await expect.poll(async () => (await mine()).length).toBe(5);
+  await freshHud(page);
+  const actors = await mine();
+  const boxOf = {
+    x1: Math.min(...actors.map((a) => a.x)) - 8,
+    y1: Math.min(...actors.map((a) => a.y)) - 8,
+    x2: Math.max(...actors.map((a) => a.x)) + 8,
+    y2: Math.max(...actors.map((a) => a.y)) + 8,
+  };
+  await page.mouse.move(boxOf.x1, boxOf.y1);
+  await page.mouse.down();
+  await page.mouse.move(boxOf.x2, boxOf.y2, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.locator("#selection")).toHaveAttribute("data-count", "5");
+  await expect(page.getByRole("button", { name: "Militia 3" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Archer 2" })).toBeVisible();
+  const bars = await page
+    .locator('.army-stack[data-stack-kind="Archer"] .stack-bar')
+    .evaluateAll((nodes) =>
+      nodes.map((node) => Number(node.getAttribute("data-count"))),
+    );
+  expect(bars).toHaveLength(5);
+  expect(bars.reduce((sum, n) => sum + n, 0)).toBe(2);
+  expect(bars[2]).toBe(1); // the wounded Archer
+  expect(bars[4]).toBe(1); // the healthy Archer
+  // Bar heights follow the counts: a filled bucket stands taller than an
+  // empty one, and both filled Archer buckets match.
+  const heights = await page
+    .locator('.army-stack[data-stack-kind="Archer"] .stack-bar')
+    .evaluateAll((nodes) =>
+      nodes.map((node) => node.getBoundingClientRect().height),
+    );
+  expect(heights[4]).toBeGreaterThan(heights[0] * 2);
+  expect(Math.abs((heights[2] ?? 0) - (heights[4] ?? 0))).toBeLessThan(1);
+  // Every stack lies inside the selection panel, none clipped by the old
+  // multi-selection column cap.
+  await expect(page.locator("#selected-stacks")).toHaveCSS("max-width", "none");
+  const panel = await page.locator("#selection-content").boundingBox();
+  for (const name of ["Militia 3", "Archer 2"]) {
+    const box = await page.getByRole("button", { name }).boundingBox();
+    expect(box && panel && box.x + box.width <= panel.x + panel.width + 1).toBe(
+      true,
+    );
+  }
+  await page.getByRole("button", { name: "Militia 3" }).click();
+  await expect(page.locator("#selection")).toHaveAttribute("data-count", "3");
+  await expect(page.locator("#selection-name")).toHaveText("Militia x3");
 });

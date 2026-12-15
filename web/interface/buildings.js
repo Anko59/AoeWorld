@@ -93,6 +93,13 @@ export function initBuildings() {
     const grouped = event.ctrlKey || unit.classList.contains('unit-group');
     send(16, Number(event.shiftKey) + 2 * Number(grouped), Number(unit.dataset.unitId));
   });
+  // A kind stack keeps only its kind (grouped portrait action 16); Shift
+  // removes the whole kind. Class stacks unfold in stacks.js itself.
+  byId('selected-stacks')?.addEventListener('click', event => {
+    const stack = event.target.closest('.army-stack[data-stack-kind]');
+    if (!stack) return;
+    send(16, Number(event.shiftKey) + 2, Number(stack.dataset.unitId));
+  });
   for (const [code, kind] of ['villagers', 'military'].entries()) {
     byId('idle-' + kind).addEventListener('click', () => send(17, code));
   }

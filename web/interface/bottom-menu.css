@@ -152,7 +152,7 @@
 #selection[data-count]:not([data-count="1"]) #portrait-frame { display:none; }
 #selection[data-count]:not([data-count="1"]) #selection-name { font-size:15px; }
 #selection[data-count]:not([data-count="1"]) #selected-icons { position:absolute; left:0; right:0; top:0; bottom:0; overflow:hidden; display:flex; flex-wrap:wrap; align-content:flex-start; gap:3px; }
-#selection[data-count]:not([data-count="1"]) #selection-content>:not(#selected-icons,#training-multi) { max-width:152px; }
+#selection[data-count]:not([data-count="1"]) #selection-content>:not(#selected-icons,#training-multi,#selected-stacks) { max-width:152px; }
 #selected-icons .unit-token { min-height:0; padding:0; position:relative; overflow:hidden; flex:none; width:var(--token,36px); height:var(--token,36px); }
 #selected-icons .token-count { position:absolute; right:2px; bottom:1px; font:700 clamp(11px,calc(var(--token,36px) * .3),20px)/1 var(--font-body); color:#fff; text-shadow:0 0 2px #000,0 0 2px #000,1px 1px #000; pointer-events:none; }
 
@@ -295,7 +295,7 @@
   #bottom-panel[data-frame=native] #selection-content:not(:has(>#training-multi:not([hidden]))) > #selected-icons {
     --selection-tile-min:40px;
   }
-  #bottom-panel[data-frame=native] #selection[data-count]:not([data-count="1"]) #selection-content>:not(#selected-icons,#training-multi) { max-width:192px; }
+  #bottom-panel[data-frame=native] #selection[data-count]:not([data-count="1"]) #selection-content>:not(#selected-icons,#training-multi,#selected-stacks) { max-width:192px; }
   #bottom-panel[data-frame=native] #selection-content:has(>#building-panel:not([hidden])) {
     >#steward-status { font:600 12px/1.25 var(--font-body); }
   }
