@@ -131,3 +131,31 @@ fn a_generator_without_a_snapshot_has_no_static_water() {
         .unwrap();
     assert!(terrain.terrain_compositions() > 0);
 }
+
+#[test]
+fn public_terrain_follows_walk_and_water_runs_without_warming_the_point_cache() {
+    let make = || flat_terrain_with_water_wall(64, 32, 5);
+    let oracle = make();
+    for packed in [false, true] {
+        let snapshot = prepared(make, packed).navigation_snapshot().unwrap();
+        let before = snapshot.heap_bytes();
+        for key in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            let mut cells = snapshot.terrain_chunk(key).unwrap();
+            for index in 0..grid::CELLS {
+                let tile = grid::tile(key, index);
+                let walk = oracle
+                    .walk_at_with_cancel(tile, &|| false)
+                    .unwrap()
+                    .unwrap();
+                let water = oracle
+                    .water_at_with_cancel(tile, &|| false)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(cells.next(), Some(Some((walk, water))), "{tile:?}");
+            }
+            assert_eq!(cells.next(), None);
+        }
+        assert!(snapshot.terrain_chunk((-1, 0)).is_none());
+        assert_eq!(snapshot.heap_bytes(), before);
+    }
+}

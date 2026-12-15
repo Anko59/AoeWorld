@@ -62,6 +62,7 @@ pub(super) fn state(heroes: Vec<FieldHero>) -> ServerMessage {
             food_upkeep_per_minute: 0,
             food_upkeep_shortage: false,
             field_heroes: heroes,
+            research_discounts: Vec::new(),
         }],
     }
 }

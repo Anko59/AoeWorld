@@ -18,7 +18,7 @@ const PLACE_NAMES: [(&str, &str); 4] = [
     ("england", "England"),
 ];
 
-const GROUPS: [(&str, &str); 18] = [
+const GROUPS: [(&str, &str); 17] = [
     ("cost.counted", "Instructions (counted, early stage only)"),
     (
         "efficiency",
@@ -35,7 +35,6 @@ const GROUPS: [(&str, &str); 18] = [
     ("necks", "Crossings"),
     ("diplomacy", "Diplomacy and allies"),
     ("match_chat", "Diplomacy and allies"),
-    ("shared_vision", "Diplomacy and allies"),
     ("allied_relic", "Diplomacy and allies"),
     ("choke", "Staged scenes"),
     ("battle", "Staged scenes"),

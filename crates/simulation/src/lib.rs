@@ -23,6 +23,7 @@ pub use game_world::{
     RealmStatistics, SelectedCombatRecord, StatisticsCheckpoint,
 };
 pub use game_world::{BrowserBuilding, BrowserContent, BrowserTech, BrowserUnit};
+pub use game_world::{DIFFUSION_NEIGHBOURS, DIFFUSION_PERCENT_PER_NEIGHBOUR, diffused_price};
 pub use game_world::{HoldingSpan, LandControl};
 
 /// One 32-by-32 walking-zone bitmap, in chunk coordinates and row order.

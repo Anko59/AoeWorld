@@ -28,6 +28,11 @@ pub(crate) fn bounded<'de, D: Deserializer<'de>, T: Deserialize<'de>, const LIMI
     }
     deserializer.deserialize_seq(Items::<T, LIMIT>(std::marker::PhantomData))
 }
+pub(crate) fn bounded_research_discounts<'de, D: Deserializer<'de>>(
+    d: D,
+) -> Result<Vec<ResearchDiscount>, D::Error> {
+    bounded::<D, _, MAX_RESEARCH_DISCOUNTS>(d)
+}
 pub(crate) fn bounded_players<'de, D: Deserializer<'de>>(
     d: D,
 ) -> Result<Vec<GameplayPlayerState>, D::Error> {

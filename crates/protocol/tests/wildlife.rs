@@ -71,3 +71,22 @@ fn wildlife_validates_collections_life_food_owner_and_hunt_group() {
         assert!(decode_gameplay_server(&postcard::to_allocvec(&msg).unwrap()).is_err());
     }
 }
+
+#[test]
+fn the_whole_largest_worlds_wildlife_fits_a_frame() {
+    let view = GameplayServerMessage::WildlifeState {
+        revision: 1,
+        tick: Tick(1),
+        animals: (1..=501 * 32)
+            .map(|id| AnimalState {
+                id: EntityId(id),
+                owner: Some(PlayerId(500)),
+                ..animal()
+            })
+            .collect(),
+    };
+    assert_eq!(
+        decode_gameplay_server(&encode_gameplay_server(&view).unwrap()).unwrap(),
+        view
+    );
+}

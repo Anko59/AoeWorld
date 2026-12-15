@@ -58,7 +58,8 @@ async fn viewer_receives_a_name_and_only_their_own_allies_market_positions() {
     let tile = TileCoord::new(192, 192);
     assert_eq!(view.markets, [AlliedMarket { player: ally, tile }]);
     assert!(view.tribute_market.is_some());
-    assert_eq!(world.visibility(player, tile), TileVisibility::Visible);
+    // Allies share market positions, not vision (#2103): the tile stays unseen.
+    assert_eq!(world.visibility(player, tile), TileVisibility::Unexplored);
     world
         .set_diplomatic_stance(player, ally, DiplomaticStance::Neutral)
         .unwrap();
@@ -68,7 +69,8 @@ async fn viewer_receives_a_name_and_only_their_own_allies_market_positions() {
             .markets
             .is_empty()
     );
-    assert_eq!(world.visibility(player, tile), TileVisibility::Explored);
+    // Never seen while allied, so nothing is remembered after the split.
+    assert_eq!(world.visibility(player, tile), TileVisibility::Unexplored);
 }
 
 #[tokio::test]

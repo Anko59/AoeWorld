@@ -1,6 +1,8 @@
 #[path = "economy/holdings.rs"]
 pub(super) mod holdings;
 use super::GameplayService;
+#[path = "economy/discounts.rs"]
+mod discounts;
 #[path = "economy/kinds.rs"]
 mod kinds;
 #[path = "economy/vassal.rs"]
@@ -13,7 +15,7 @@ use aoe_protocol::{
 };
 use aoe_simulation::{GameUnit, GameWorld};
 pub(super) use kinds::{native_building, native_kind, native_tech};
-use kinds::{wire_building, wire_kind, wire_tech};
+use kinds::{wire_building, wire_kind, wire_market_prices, wire_tech};
 use std::collections::BTreeMap;
 use vassal::{wire_governor, wire_vassal};
 
@@ -204,13 +206,6 @@ pub(super) fn native_trade(resource: TradeResource) -> aoe_map::ResourceKind {
         TradeResource::Stone => aoe_map::ResourceKind::Stone,
     }
 }
-fn wire_market_prices(prices: aoe_simulation::MarketPrices) -> aoe_protocol::MarketPrices {
-    aoe_protocol::MarketPrices {
-        wood: prices.wood,
-        food: prices.food,
-        stone: prices.stone,
-    }
-}
 pub(super) fn player(world: &GameWorld, viewer: PlayerId) -> Option<GameplayPlayerState> {
     let state = world.player_economy(viewer)?;
     let census = world.unit_census();
@@ -222,6 +217,7 @@ pub(super) fn player(world: &GameWorld, viewer: PlayerId) -> Option<GameplayPlay
     (report.held_tiles, report.held_share_ppm) = world.held_land(viewer);
     (report.food_upkeep_per_minute, report.food_upkeep_shortage) = world.food_upkeep(viewer);
     report.field_heroes = vassal::field_heroes(world, viewer);
+    report.research_discounts = discounts::research_discounts(world, viewer);
     Some(report)
 }
 
@@ -255,6 +251,7 @@ fn player_state(
         food_upkeep_per_minute: 0,
         food_upkeep_shortage: false,
         field_heroes: Vec::new(),
+        research_discounts: Vec::new(),
     }
 }
 pub(super) fn building_in_camera(

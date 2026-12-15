@@ -48,6 +48,7 @@ impl GameWorld {
         }
         self.economy.stewards.automatic = true;
         let changed = self.advance_phases(sink, probe);
+        self.refresh_diffusion();
         self.advance_relic_victory();
         self.publish_unit_changes(&changed);
         self.recover_market_prices();

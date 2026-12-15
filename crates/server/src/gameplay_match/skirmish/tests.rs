@@ -108,7 +108,33 @@ async fn refusals_name_the_reason() {
 async fn opponents_are_available_without_a_host_command_when_the_server_plays_them() {
     let mut state = state(None);
     state.ai_runtime = crate::config::AiRuntime::Rust;
-    assert!(status(&state).await.ai_available);
+    let idle = status(&state).await;
+    assert!(idle.ai_available);
+    assert_eq!(idle.max_opponents, 500);
+    let headers = controller(&state).await;
+    let hash = small_map(&state).await;
+    let request = |opponents| {
+        Json(StartRequest {
+            map_hash: hash.clone(),
+            opponents,
+            ..Default::default()
+        })
+    };
+    let too_many = start(State(state.clone()), headers.clone(), request(501)).await;
+    assert_eq!(
+        too_many.err(),
+        Some((
+            StatusCode::BAD_REQUEST,
+            "choose 0 to 500 opponents".to_owned()
+        ))
+    );
+    // Exercise admission only. A 500-tile map need not have 501 land starts.
+    let (code, Json(accepted)) = start(State(state.clone()), headers, request(500))
+        .await
+        .unwrap();
+    assert_eq!(code, StatusCode::ACCEPTED);
+    assert_eq!(accepted.opponents, 500);
+    state.skirmish.stop();
 }
 
 #[tokio::test]

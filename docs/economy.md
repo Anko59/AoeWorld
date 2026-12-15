@@ -46,8 +46,8 @@ initial harvestable amounts before ordinary animal decay. Seed and coordinates
 fully determine placement; there is no added per-tick generation work.
 
 Restored overlays retain the original kit, including exhausted nodes. Starting
-nodes share the overlay's 1,048,576-entry limit and have a separate 8,192-node
-startup bound (at most 33 per complete kit; 128 seats fit). Starting resource
+nodes share the overlay's 1,048,576-entry limit and have a separate 16,533-node
+startup bound (up to 33 per complete kit across 501 seats). Starting resource
 identities use bit 37 for the namespace, bits 38–39 for kind and bits 40–42 for
 tree family (1–4 only for wood, zero otherwise). Coordinates retain their natural
 resource fields. Variants are deterministically derived from coordinates.

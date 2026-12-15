@@ -1,13 +1,13 @@
 //! Menu rules sent once when the client binds its gameplay callback.
 use super::super::orders;
 use crate::building_ui::{self, availability};
-use aoe_protocol::{Stockpile, UnitKind};
+use aoe_protocol::{ResearchDiscount, Stockpile, UnitKind};
 
 fn stock_values(stock: Stockpile) -> [f64; 4] {
     [stock.food, stock.wood, stock.gold, stock.stone].map(f64::from)
 }
 
-pub(super) fn values(researched: u128) -> Vec<f64> {
+pub(super) fn values(researched: u128, discounts: &[ResearchDiscount]) -> Vec<f64> {
     let rules = building_ui::content::menu_rules();
     let mut values = Vec::new();
     for (building, rule) in rules.buildings.iter().zip(aoe_simulation::BUILDING_RULES) {
@@ -35,7 +35,7 @@ pub(super) fn values(researched: u128) -> Vec<f64> {
     for tech in &rules.techs {
         values.push(f64::from(tech.building));
         values.extend(stock_values(building_ui::stock(
-            availability::research_price(tech, researched),
+            availability::research_price_with_discount(tech, researched, discounts),
         )));
     }
     for kind in UnitKind::ALL {

@@ -38,11 +38,31 @@ mod world;
 #[cfg(test)]
 mod tests;
 
+pub use aoe_protocol::ResearchDiscount;
 pub use aoe_protocol::{
     AllianceOffer, AlliedMarket, DiplomacyEntry, DiplomacyMessage, DiplomacyNotice, DiplomacySeat,
     DiplomacyView, DiplomaticStance,
 };
 pub use aoe_protocol::{CombatStance, GeneralState, GeneralStatus, SquadKind, SquadStatus};
+
+/// The diffusion discount of `aoe_simulation::diffused_price`, on wire stockpiles.
+pub fn diffused_price(base: aoe_protocol::Stockpile, percent: u8) -> aoe_protocol::Stockpile {
+    let price = aoe_simulation::diffused_price(
+        aoe_simulation::Stockpile {
+            food: base.food,
+            wood: base.wood,
+            gold: base.gold,
+            stone: base.stone,
+        },
+        percent,
+    );
+    Stockpile {
+        food: price.food,
+        wood: price.wood,
+        gold: price.gold,
+        stone: price.stone,
+    }
+}
 pub use aoe_protocol::{GroundRelic, MonasteryRelics, RelicAction, RelicVictory, RelicView};
 pub use aoe_protocol::{ProductionKind, ProductionState};
 pub use bot::{Bot, RunLimits, RunSummary, run_bot};

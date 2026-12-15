@@ -1,7 +1,7 @@
 use super::{Client, availability, building_ui, owner};
 use aoe_protocol::{
-    BuildingKind, ConstructionState, GameplayClientMessage as Message, GameplayPlayerState, Tech,
-    UnitKind,
+    BuildingKind, ConstructionState, GameplayClientMessage as Message, GameplayPlayerState,
+    ResearchDiscount, Tech, UnitKind,
 };
 use aoe_simulation::civilisation::{PriceTarget, unit_production_price};
 use js_sys::Array;
@@ -104,7 +104,7 @@ pub(super) fn install_catalog() {
     native_catalog(&rows);
 }
 
-pub(super) fn update_prices(researched: u128) {
+pub(super) fn update_prices(researched: u128, discounts: &[ResearchDiscount]) {
     let view = building_ui::content::native_roster();
     let Some(own) = view.as_ref().and_then(|view| view.owner()) else {
         return;
@@ -135,8 +135,12 @@ pub(super) fn update_prices(researched: u128) {
         append(
             2.0,
             *tech as u16,
-            own.prices()
-                .research_price(*tech, researched, research.cost),
+            availability::discounted(
+                own.prices()
+                    .research_price(*tech, researched, research.cost),
+                discounts,
+                *tech as u8,
+            ),
         );
     }
     native_prices(&rows);
@@ -193,9 +197,12 @@ pub(super) fn update(
             } else if site.production_queue.len() >= aoe_protocol::MAX_PRODUCTION_QUEUE {
                 availability::Availability::QueueFull
             } else {
-                let price = own
-                    .prices()
-                    .research_price(*tech, player.researched, row.cost);
+                let price = availability::discounted(
+                    own.prices()
+                        .research_price(*tech, player.researched, row.cost),
+                    &player.research_discounts,
+                    *tech as u8,
+                );
                 availability::cost(player.stockpile, building_ui::stock(price))
             };
             actions.extend([2.0, f64::from(*tech as u8), r.number()]);

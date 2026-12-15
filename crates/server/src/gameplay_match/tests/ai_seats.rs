@@ -22,7 +22,7 @@ pub(crate) async fn match_state(seed: u64) -> AppState {
     match_state_with_rules(MatchRules::default().with_seed(seed)).await
 }
 
-pub(crate) async fn match_state_with_rules(rules: MatchRules) -> AppState {
+fn empty_state() -> AppState {
     let config = crate::Config {
         bind: "127.0.0.1:0".parse().expect("address"),
         scenario: aoe_scenario::SMOKE,
@@ -33,7 +33,11 @@ pub(crate) async fn match_state_with_rules(rules: MatchRules) -> AppState {
         map_worker: None,
         geodata_cache_directory: ".cache/geodata".into(),
     };
-    let state = AppState::new(&config, "ai-seats-test").expect("state");
+    AppState::new(&config, "ai-seats-test").expect("state")
+}
+
+pub(crate) async fn match_state_with_rules(rules: MatchRules) -> AppState {
+    let state = empty_state();
     let request = MapRequest {
         requested_side_meters: 1_000,
         compression: Ratio::new(1, 1).expect("ratio"),
@@ -199,7 +203,7 @@ async fn a_seats_chunk_waits_in_the_queue_when_the_preparation_lanes_are_full() 
         Err(axum::http::StatusCode::SERVICE_UNAVAILABLE),
         "the chunk route still refuses a full queue"
     );
-    let source = crate::maps::SeatTerrain::new(&state);
+    let source = crate::maps::SeatTerrain::new(&state, &gameplay).await;
     let browser_usage = state.terrain_cache.lock().await.usage();
     let queued = tokio::spawn({
         let source = source.clone();
@@ -242,3 +246,81 @@ mod relics;
 
 #[path = "ai_seats/raid.rs"]
 mod raid;
+
+#[tokio::test]
+async fn prepared_seats_read_public_ground_without_reopening_source_pages() {
+    // The full page data lives in the generator. There is deliberately no
+    // package directory for recomposing a second landscape from disk.
+    let state = empty_state();
+    let (package, pages) = flat::package(flat::FlatMap {
+        tiles_per_side: 129,
+        seed: 3,
+    })
+    .unwrap();
+    let world =
+        GameWorld::from_prepared_map(package.clone(), pages, vec![], vec![], vec![]).unwrap();
+    let aoe_simulation::Terrain::Map { generator, .. } = world.terrain() else {
+        panic!("map world");
+    };
+    let side = package.chunk_count_per_side() as i32;
+    let chunks = (0..side)
+        .flat_map(|y| (0..side).map(move |x| (x, y)))
+        .map(|(x, y)| {
+            generator
+                .prepare_static_navigation_chunk(x, y, &|| false)
+                .unwrap()
+        })
+        .collect();
+    let generator = generator.clone();
+    let scene = generator
+        .landscape_chunk_with_cancel(0, 0, &|| false)
+        .unwrap();
+    let wire = aoe_map::CompactChunk::encode(&scene).unwrap();
+    let game = GameplayService::from_world_slots(world, vec![], Some(package.content_hash), None);
+    let key = crate::terrain_cache::Key {
+        content_hash: package.content_hash_hex(),
+        x: 0,
+        y: 0,
+    };
+    state
+        .map_packages
+        .write()
+        .await
+        .insert(key.content_hash.clone(), package);
+    let source = crate::maps::SeatTerrain::new(&state, &game).await;
+    // The usual source path fails without pages, then the background bake arrives.
+    assert_eq!(
+        source.queued(&game, key.clone()).await,
+        Err(axum::http::StatusCode::NOT_FOUND)
+    );
+    generator.install_static_navigation(chunks).unwrap();
+    let observed = source.queued(&game, key.clone()).await.unwrap();
+    assert_eq!(
+        *observed,
+        aoe_sdk::TerrainObservation::from_landscape(&wire.decode().unwrap())
+    );
+    // A different registered package with the same dimensions has no bake.
+    let (foreign, _) = flat::package(flat::FlatMap {
+        tiles_per_side: 129,
+        seed: 4,
+    })
+    .unwrap();
+    let other = crate::terrain_cache::Key {
+        content_hash: foreign.content_hash_hex(),
+        ..key.clone()
+    };
+    state
+        .map_packages
+        .write()
+        .await
+        .insert(other.content_hash.clone(), foreign);
+    assert_eq!(
+        source.queued(&game, other).await,
+        Err(axum::http::StatusCode::NOT_FOUND)
+    );
+    let outside = crate::terrain_cache::Key { x: side, ..key };
+    assert_eq!(
+        source.queued(&game, outside).await,
+        Err(axum::http::StatusCode::NOT_FOUND)
+    );
+}

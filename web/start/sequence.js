@@ -135,7 +135,10 @@ export function initStartSequence({ readJson, start, cancel }) {
 
   picker.fit();
   const savedOpponents = getSaved(opponentsKey);
-  if (/^\d{1,2}$/.test(savedOpponents || '')) el('start-opponents').value = savedOpponents;
+  const opponentInput = el('start-opponents');
+  if (/^\d+$/.test(savedOpponents || '') && Number(savedOpponents) <= Number(opponentInput.max)) {
+    opponentInput.value = savedOpponents;
+  }
   el('start-opponents').addEventListener('input', () => {
     save(opponentsKey, el('start-opponents').value);
     estimateMap();
@@ -407,7 +410,8 @@ export function initStartSequence({ readJson, start, cancel }) {
       const input = el('start-opponents');
       input.disabled = !available;
       if (!available) input.value = '0';
-      input.max = String(max || 99);
+      if (Number.isInteger(max)) input.max = String(max);
+      if (input.validity.rangeOverflow) input.value = input.defaultValue;
       el('opponents-note').textContent = available ? 'AI players, standard start' : 'need make dev: you play alone';
       if (state === 'setup') estimateMap();
     },

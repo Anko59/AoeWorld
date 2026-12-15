@@ -423,3 +423,30 @@ fn tower_tiers_use_their_native_de_building_recipes() {
         assert_eq!(Art::foundation(dat_id as i16).building_id(), Some(dat_id));
     }
 }
+
+#[wasm_bindgen_test::wasm_bindgen_test]
+fn a_diffusion_discount_prices_research_the_way_the_server_does() {
+    let price = aoe_simulation::Stockpile {
+        food: 0,
+        wood: 0,
+        gold: 50,
+        stone: 0,
+    };
+    // The server reports six percent per nearby player who has Loom: five of ten.
+    let discounts = [aoe_protocol::ResearchDiscount {
+        tech: aoe_protocol::Tech::Loom,
+        percent: 30,
+    }];
+    let shown = availability::discounted(price, &discounts, aoe_protocol::Tech::Loom as u8);
+    assert_eq!(shown.gold, 35);
+    assert_eq!(
+        shown,
+        aoe_simulation::diffused_price(price, 30),
+        "the HUD and the order use one formula"
+    );
+    // Another technology, or none at all, keeps the civilisation price.
+    assert_eq!(
+        availability::discounted(price, &discounts, aoe_protocol::Tech::TownWatch as u8),
+        price
+    );
+}

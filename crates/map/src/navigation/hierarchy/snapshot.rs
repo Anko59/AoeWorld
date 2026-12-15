@@ -117,6 +117,34 @@ impl NavigationSnapshot {
         })
     }
 
+    /// Immutable ground and physical water in row order, including empty
+    /// edge cells. Read the runs once without heating the point lookup cache.
+    pub fn terrain_chunk(
+        &self,
+        key: (i32, i32),
+    ) -> Option<impl Iterator<Item = Option<(WalkCell, crate::WaterKind)>>> {
+        let at = self.index(key)?;
+        let runs = match &self.chunks {
+            Chunks::Owned(chunks) => chunks[at].water_runs(),
+            Chunks::Packed { storage, records } => View::new(&storage.bytes()[records[at].clone()])
+                .water_runs()
+                .collect(),
+        };
+        let mut run = 0;
+        Some(
+            self.cells(key)?
+                .into_iter()
+                .enumerate()
+                .map(move |(index, cell)| {
+                    // Validated water runs cover the entire chunk, including land.
+                    if index == usize::from(runs[run].end) {
+                        run += 1;
+                    }
+                    cell.map(|walk| (walk, water::kind_of(runs[run].kind)))
+                }),
+        )
+    }
+
     pub(super) fn water(&self, tile: TileCoord) -> Option<WaterRun> {
         let at = self.index(chunk_of(tile))?;
         match &self.chunks {

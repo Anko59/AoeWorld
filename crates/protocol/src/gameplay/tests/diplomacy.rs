@@ -190,3 +190,36 @@ fn one_human_can_receive_a_same_refresh_burst_from_ninety_nine_rivals() {
     let wire = encode_server(&message).unwrap();
     assert_eq!(decode_server(&wire).unwrap(), message);
 }
+
+#[test]
+fn diplomacy_includes_the_last_of_five_hundred_opponents() {
+    let order = ClientMessage::DiplomacyOrder {
+        sequence: 7,
+        player: PlayerId(500),
+        stance: DiplomaticStance::Ally,
+    };
+    let bytes = [49, 7, 244, 3, 2];
+    assert_eq!(encode_client(&order).unwrap(), bytes);
+    assert_eq!(decode_client(&bytes).unwrap(), order);
+
+    let view = |last: u16| {
+        ServerMessage::Diplomacy(DiplomacyView {
+            revision: 1,
+            viewer: PlayerId(0),
+            seats: (0..=last)
+                .map(|id| DiplomacySeat {
+                    player: PlayerId(id),
+                    name: None,
+                    stance: DiplomaticStance::Ally,
+                    offer: AllianceOffer::None,
+                })
+                .collect(),
+            ..Default::default()
+        })
+    };
+    let full = view(500);
+    assert_eq!(decode_server(&encode_server(&full).unwrap()).unwrap(), full);
+    let overflow = view(501);
+    assert!(encode_server(&overflow).is_err());
+    assert!(decode_server(&postcard::to_allocvec(&overflow).unwrap()).is_err());
+}

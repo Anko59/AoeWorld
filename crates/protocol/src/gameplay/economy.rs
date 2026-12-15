@@ -14,11 +14,12 @@ pub(super) use bounds::*;
 mod rules;
 pub(crate) use rules::{building_rule, player_rule, unit_rule};
 
-pub const MAX_ECONOMY_PLAYERS: usize = 128;
+/// A human player and up to 500 in-process AI opponents.
+pub const MAX_ECONOMY_PLAYERS: usize = 501;
 /// Buildings one message may carry. Larger own/remembered or fog-disabled
 /// views are synchronized over several deliveries, within the same frame cap.
 pub const MAX_ECONOMY_BUILDINGS: usize = 16_384;
-/// A complete retained view may span messages, up to 128 seats at 8,192 each.
+/// A complete retained view may span messages, all seats at 8,192 each.
 pub const MAX_RETAINED_BUILDINGS: usize = MAX_ECONOMY_PLAYERS * 8_192;
 /// Villagers one build order may name.
 pub const MAX_BUILD_GROUP: usize = 16_384;
@@ -107,6 +108,15 @@ pub struct Stockpile {
     pub gold: u32,
     pub stone: u32,
 }
+/// A technology that costs less for this viewer: `percent` off, which is six
+/// per nearby player who already has it (`research_diffusion_percent`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct ResearchDiscount {
+    pub tech: Tech,
+    pub percent: u8,
+}
+/// Every technology has at most one discount.
+pub const MAX_RESEARCH_DISCOUNTS: usize = 127;
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct GameplayPlayerState {
     pub player: PlayerId,
@@ -137,6 +147,9 @@ pub struct GameplayPlayerState {
     /// Cards of the player's field heroes, in id order.
     #[serde(deserialize_with = "super::heroes::bounded_heroes")]
     pub field_heroes: Vec<super::heroes::FieldHero>,
+    /// Non-zero diffusion discounts on technologies, in ascending tech order.
+    #[serde(deserialize_with = "bounded_research_discounts")]
+    pub research_discounts: Vec<ResearchDiscount>,
 }
 /// The most recent damage taken. A client plays a hit reaction when `tick`
 /// is newer than the one it last saw, and a swing for `attacker`.
