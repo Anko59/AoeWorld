@@ -245,11 +245,37 @@ fn a_bulk_sale_that_hits_the_floor_recovers_toward_the_base_price() {
         100,
         "a price already at base does not move"
     );
-    // Thirty points below base at one point per minute: seventy more minutes.
+    // Seventy points below base (price 30) at one point per minute: seventy more minutes.
     for _ in 0..(recovery * 70) {
         world.advance();
     }
     assert_eq!(prices(&world).food, MARKET_RULES.base_price);
+}
+
+#[test]
+fn market_lots_traded_counts_buys_and_sells_for_every_player() {
+    let (mut world, _, _) = village();
+    let id = market(&mut world, 100);
+    assert_eq!(world.market_lots_traded(), 0);
+    set_stock(&mut world, 1_000, 500, 1_000, 0);
+    world
+        .issue_market_buy(PlayerId(0), id, ResourceKind::Wood)
+        .unwrap();
+    world
+        .issue_market_sell(PlayerId(0), id, ResourceKind::Food)
+        .unwrap();
+    assert_eq!(world.market_lots_traded(), 2);
+    // A bulk order counts each lot it executed, and a refused order counts none.
+    assert_eq!(
+        world.issue_market_trade(PlayerId(0), id, ResourceKind::Food, false, 5),
+        Ok(5)
+    );
+    assert_eq!(world.market_lots_traded(), 7);
+    assert_eq!(
+        world.issue_market_trade(PlayerId(0), id, ResourceKind::Stone, false, 5),
+        Err(EconomyError::InsufficientResources)
+    );
+    assert_eq!(world.market_lots_traded(), 7);
 }
 
 #[test]

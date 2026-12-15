@@ -1,6 +1,6 @@
 //! Bounded ordinary market trades; proceeds are usable only after observation
 //! (`ai/aoe_ai/play/market.py`).
-use aoe_sdk::rules::market_quote;
+use aoe_sdk::rules::{MARKET_PRICE_STEP, market_quote};
 use aoe_sdk::{BuildingKind, EntityId, Order, TradeResource};
 
 use super::buildorder::next_stone_cost;
@@ -105,7 +105,15 @@ pub fn step(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
                 .min((i64::from(eco.stone) - spent[3] - floor).div_euclid(LOT_SIZE));
             (i, kind, price) = (3, TradeResource::Stone, eco.stone_price);
         }
-        if lots <= 0 || price < AI_MIN_SELL_PRICE {
+        if price < AI_MIN_SELL_PRICE {
+            return Ok(());
+        }
+        // Each lot lowers the price by one step, so cap the order where its
+        // last lot still sells at or above the floor.
+        let floor_lots =
+            (i64::from(price) - i64::from(AI_MIN_SELL_PRICE)) / i64::from(MARKET_PRICE_STEP) + 1;
+        lots = lots.min(floor_lots);
+        if lots <= 0 {
             return Ok(());
         }
         let mut cost = [0u32; 4];

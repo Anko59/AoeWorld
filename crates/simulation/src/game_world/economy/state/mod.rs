@@ -90,6 +90,9 @@ pub(crate) struct Economy {
     /// ends (`GameWorld::count_housing_once`); `None` outside one.
     pub(crate) housing_due: Option<BTreeSet<PlayerId>>,
     pub(crate) market_recovery: super::market::MarketRecovery,
+    /// Market lots executed by every player, buys and sells alike. Telemetry
+    /// only: not hashed and not snapshotted.
+    pub(crate) market_lots_traded: u64,
     pub(crate) income: BTreeMap<PlayerId, income::Income>,
     pub(crate) buildings: BTreeMap<EntityId, GameBuilding>,
     pub(crate) farm_production: BTreeMap<EntityId, farm::FarmProduction>,

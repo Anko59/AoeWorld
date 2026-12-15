@@ -144,6 +144,11 @@ impl GameWorld {
         60 * u64::from(self.config.tick_hz).max(1)
     }
 
+    /// Market lots executed by all players, buys and sells together.
+    pub fn market_lots_traded(&self) -> u64 {
+        self.economy.market_lots_traded
+    }
+
     /// Recover only commodities whose full interval has elapsed since their
     /// last successful trade or recovery step.
     pub(crate) fn recover_market_prices(&mut self) {
@@ -195,6 +200,7 @@ impl GameWorld {
         state.clear_funded_shortage();
         let price = MARKET_RULES.raise(price);
         state.market_prices.set(kind, price);
+        self.economy.market_lots_traded += 1;
         self.economy
             .market_recovery
             .after_trade(player, kind, price, self.tick.0, interval);
@@ -232,6 +238,7 @@ impl GameWorld {
         state.stockpile.gold = state.stockpile.gold.saturating_add(proceeds);
         let price = MARKET_RULES.lower(price);
         state.market_prices.set(kind, price);
+        self.economy.market_lots_traded += 1;
         self.economy
             .market_recovery
             .after_trade(player, kind, price, self.tick.0, interval);
@@ -289,6 +296,7 @@ impl GameWorld {
         }
         state.clear_funded_shortage();
         state.market_prices.set(kind, price);
+        self.economy.market_lots_traded += u64::from(done);
         self.economy
             .market_recovery
             .after_trade(player, kind, price, self.tick.0, interval);

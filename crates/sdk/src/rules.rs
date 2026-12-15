@@ -213,6 +213,9 @@ pub fn technologies() -> Vec<Technology> {
         .collect()
 }
 
+/// Gold the price moves per 100-unit trade, in each direction.
+pub const MARKET_PRICE_STEP: u16 = sim::MARKET_RULES.price_step;
+
 /// Gold charged or paid for one ordinary 100-unit market trade.
 pub fn market_quote(price: u16, buy: bool) -> u32 {
     if buy {
