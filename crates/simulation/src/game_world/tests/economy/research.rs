@@ -273,7 +273,7 @@ fn ten_neighbours(world: &mut GameWorld) {
 fn give_loom(world: &mut GameWorld, player: u16) {
     let state = world.economy.players.get_mut(&PlayerId(player)).unwrap();
     state.researched |= Tech::Loom.bit();
-    world.economy.diffusion.dirty = true;
+    world.economy.diffusion.discounts_dirty = true;
     world.refresh_diffusion();
 }
 
@@ -281,18 +281,27 @@ fn give_loom(world: &mut GameWorld, player: u16) {
 fn the_table_is_recomputed_only_when_a_research_or_a_town_center_changes() {
     let (mut world, _, _) = village();
     ten_neighbours(&mut world);
-    let before = world.economy.diffusion.recomputes;
+    let neighbours = world.economy.diffusion.neighbour_recomputes;
+    let discounts = world.economy.diffusion.discount_recomputes;
     assert!(world.research_diffusion_discounts(PlayerId(0)).is_empty());
     assert!(world.research_diffusion_discounts(PlayerId(0)).is_empty());
     run_ticks(&mut world, 2);
-    assert_eq!(world.economy.diffusion.recomputes, before);
+    assert_eq!(world.economy.diffusion.neighbour_recomputes, neighbours);
+    assert_eq!(world.economy.diffusion.discount_recomputes, discounts);
+    // A research completion rebuilds the discounts only: neighbours are unchanged.
     world.complete_research(PlayerId(1), Tech::Loom, &mut Vec::new());
     run_ticks(&mut world, 1);
-    assert_eq!(world.economy.diffusion.recomputes, before + 1);
+    assert_eq!(world.economy.diffusion.neighbour_recomputes, neighbours);
+    assert_eq!(world.economy.diffusion.discount_recomputes, discounts + 1);
     assert_eq!(
         world.research_diffusion_discounts(PlayerId(0)),
         vec![(Tech::Loom, 6)]
     );
+    // A Town Center event rebuilds both the neighbours and the discounts.
+    town_center_for(&mut world, 11, 240, 240);
+    run_ticks(&mut world, 1);
+    assert_eq!(world.economy.diffusion.neighbour_recomputes, neighbours + 1);
+    assert_eq!(world.economy.diffusion.discount_recomputes, discounts + 2);
 }
 
 #[test]
@@ -378,7 +387,8 @@ fn the_nearest_players_are_taken_nearest_first_and_only_players_with_a_town_cent
     assert_eq!(world.nearest_town_players(PlayerId(0)), expected);
     // A player with no Town Center of its own has no first Town Center to
     // measure from, so it gets no discount at all.
-    let (lone, _, _) = village();
+    let (mut lone, _, _) = village();
+    lone.refresh_diffusion();
     assert!(lone.nearest_town_players(PlayerId(9)).is_empty());
 }
 

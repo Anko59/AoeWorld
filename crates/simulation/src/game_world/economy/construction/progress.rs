@@ -46,7 +46,7 @@ impl GameWorld {
         }
         self.trip_dropoffs_changed(player, kind);
         if kind == crate::BuildingKind::TownCenter {
-            self.economy.diffusion.dirty = true;
+            self.economy.diffusion.neighbours_dirty = true;
         }
         let building = self.economy.buildings.get_mut(&id)?;
         building.state = ConstructionState::Complete;

@@ -192,7 +192,7 @@ impl GameWorld {
         }
         state.researched |= tech.bit();
         let researched = state.researched;
-        self.economy.diffusion.dirty = true;
+        self.economy.diffusion.discounts_dirty = true;
 
         // Rates and carry capacity change: dozing workers re-check.
         self.combat.quiet.clear();
