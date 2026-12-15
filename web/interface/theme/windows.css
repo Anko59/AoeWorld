@@ -1,0 +1,103 @@
+/* Windows (#2011): dialogs and panels in the civilisation family's parchment,
+   the scoreboard on its table frame. Only when the pack supplied the theme art. */
+html[data-theme-art=original] :is(dialog, #game-menu, #diplomacy-panel, #match-chat) {
+  border: 46px solid transparent;
+  border-image: var(--ui-frame-parchment) 48 fill / 46px stretch;
+  background: none;
+  padding: 0 8px;
+  color: var(--ink);
+  box-shadow: none;
+  filter: drop-shadow(0 8px 16px #000a);
+}
+html[data-theme-art=original] :is(dialog, #game-menu, #diplomacy-panel, #match-chat) :is(h1, h2) {
+  text-align: center;
+  font: 600 20px var(--font-heading);
+  letter-spacing: .05em;
+  color: var(--ink);
+}
+html[data-theme-art=original] :is(dialog, #game-menu, #diplomacy-panel, #match-chat) :is(h1, h2)::after {
+  content: '';
+  display: block;
+  width: 220px;
+  height: 30px;
+  margin: 2px auto 0;
+  background: var(--ui-header-ornament) center / contain no-repeat;
+}
+html[data-theme-art=original] :is(dialog, #game-menu, #diplomacy-panel, #match-chat, #scoreboard) th {
+  font: 600 12px var(--font-heading);
+  letter-spacing: .06em;
+  color: var(--ink);
+  background: none;
+  border-bottom: 1px solid var(--rule);
+}
+html[data-theme-art=original] :is(dialog, #game-menu, #diplomacy-panel, #match-chat) :is(input:not([type=checkbox], [type=radio], [type=range]), select, textarea) {
+  background: #f6ead0;
+  border: 0;
+  border-bottom: 2px solid var(--rule);
+  border-radius: 0;
+  color: var(--ink);
+  font: 15px var(--font-body);
+  padding: 5px 10px;
+}
+html[data-theme-art=original] :is(dialog, #game-menu, #diplomacy-panel, #match-chat) :is(input, select, textarea):focus {
+  border-bottom-color: var(--accent);
+}
+html[data-theme-art=original] :is(#diplomacy-close, #match-chat-close, dialog button.button-icon) {
+  width: 30px;
+  height: 30px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: var(--ui-close) center / contain no-repeat;
+  box-shadow: none;
+  font-size: 0;
+  color: transparent;
+}
+html[data-theme-art=original] :is(#diplomacy-close, #match-chat-close, dialog button.button-icon):hover {
+  background-image: var(--ui-close-hover);
+}
+html[data-theme-art=original] :is(dialog, #game-menu, #diplomacy-panel, #match-chat, #scoreboard) input[type=checkbox] {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  background: var(--ui-check-off) center / contain no-repeat;
+}
+html[data-theme-art=original] :is(dialog, #game-menu, #diplomacy-panel, #match-chat, #scoreboard) input[type=checkbox]:checked {
+  background-image: var(--ui-check-on);
+}
+html[data-theme-art=original] :is(.diplomacy-history, #diplomacy-log, #match-chat-log) {
+  background: #f6ead0aa;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  color: var(--ink);
+}
+html[data-theme-art=original] #scoreboard[open] {
+  border: 30px solid transparent;
+  border-image: var(--ui-frame-table) 48 fill / 30px stretch;
+  background: none;
+  color: var(--ink);
+}
+html[data-theme-art=original] #scoreboard :is(thead, tr) {
+  background: none;
+}
+html[data-theme-art=original] #scoreboard td { color: var(--ink); }
+html[data-theme-art=original] #scoreboard :is(td [data-stance], .stance-legend [data-stance], td.stance) {
+  filter: brightness(.5) saturate(1.4);
+}
+html[data-theme-art=original] #scoreboard tbody tr:nth-child(odd) {
+  background: #ffffff14;
+}
+html[data-theme-art=original] #scoreboard th button {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  min-height: 0;
+  padding: 0;
+  font: 600 12px var(--font-heading);
+  color: var(--ink);
+}
+html[data-theme-art=original] #scoreboard th[aria-sort] button {
+  text-decoration: underline 2px var(--accent);
+  text-underline-offset: 4px;
+}
