@@ -174,7 +174,7 @@
   {"path": "counters.ride_refused_building", "label": "group ride refused: building", "kind": "effect", "better": "neither"},
   {"path": "counters.ride_refused_enemy_building", "label": "group ride refused: enemy building", "kind": "effect", "better": "neither"},
   {"path": "counters.ride_refused_refused", "label": "group ride refused: placement refused", "kind": "effect", "better": "neither"},
-  {"path": "counters.population_stalls", "label": "Training queues and Town Center turns held back by the population cap", "kind": "effect", "better": "lower"},
+  {"path": "counters.population_stalls", "label": "Training queues and Town Center turns held back by the population cap", "kind": "effect", "better": "neither"},
   {"path": "management.steward.orders", "label": "Steward orders", "kind": "effect", "better": "neither", "headline": true},
   {"path": "management.steward.unit_visits", "label": "Steward unit visits", "kind": "effect", "better": "neither"},
   {"path": "management.general.orders", "label": "General orders", "kind": "effect", "better": "neither", "headline": true},
