@@ -157,6 +157,9 @@ pub(crate) struct Group {
     /// Once the column must detour, ask for the next leg to its actual
     /// goal instead of inching back towards the obstacle between legs.
     pub(in crate::game_world::formation) follow_corridor: bool,
+    /// An attack-move group last refused a ride for an enemy: it rides again
+    /// only ten tiles past contact (`steering::contact`).
+    in_contact: bool,
 }
 
 impl Group {
