@@ -2,7 +2,7 @@ use super::*;
 use crate::gates::pins::workflow_job as try_workflow_job;
 
 /// The text of one top-level job of the workflow, up to the next job.
-fn workflow_job<'a>(workflow: &'a str, job: &str) -> &'a str {
+pub(super) fn workflow_job<'a>(workflow: &'a str, job: &str) -> &'a str {
     try_workflow_job(workflow, job).unwrap_or_else(|| panic!("workflow job {job}"))
 }
 

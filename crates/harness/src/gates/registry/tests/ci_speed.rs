@@ -1,10 +1,5 @@
 //! What the CI workflow may not repeat: work a job does not use, and caches a pull request writes.
-use std::path::Path;
-
-fn read(path: &str) -> String {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    std::fs::read_to_string(root.join(path)).unwrap_or_else(|error| panic!("{path}: {error}"))
-}
+use super::ci_setup::read;
 
 #[test]
 fn only_pushes_to_dev_write_docker_layers() {
