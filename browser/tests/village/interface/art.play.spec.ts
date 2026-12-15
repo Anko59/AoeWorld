@@ -182,12 +182,29 @@ for (const available of [false, true]) {
       await expect(
         page.locator('#top-bar [data-ui-id="wood"] .original-icon image'),
       ).toHaveAttribute("href", "/asset-pack/buildings/ui-de.svg");
-      for (const selector of ["#top-bar", "#selection-portrait"]) {
-        await expect(page.locator(selector)).toHaveCSS(
-          "background-image",
-          /\/asset-pack\/buildings\/ui-de\.svg/,
+      const panel = /\/asset-pack\/buildings\/ui-de\.svg/;
+      await expect(page.locator("#selection-portrait")).toHaveCSS(
+        "background-image",
+        panel,
+      );
+      // The family frame covers the catalog's inline top bar with three layers.
+      const bar = await page.locator("#top-bar").evaluate((node) => {
+        const style = getComputedStyle(node);
+        const layers = ["resource-panel", "menu-panel", "topbar"].map((role) =>
+          style.getPropertyValue(`--ui-${role}`).trim(),
         );
-      }
+        // Let the browser serialize URL quotes just as it does for the frame.
+        const expected = document.createElement("div").style;
+        expected.backgroundImage = layers.join(", ");
+        return {
+          inline: node.style.backgroundImage,
+          frame: getComputedStyle(node, "::before").backgroundImage,
+          expected: expected.backgroundImage,
+        };
+      });
+      expect(bar.inline).toMatch(panel);
+      expect(bar.expected.match(/blob:/g)).toHaveLength(3);
+      expect(bar.frame).toBe(bar.expected);
       for (const role of ["commands", "selection", "minimap"]) {
         await expect(page.locator(`#${role}>.frame-art`).first()).toHaveCSS(
           "background-image",
