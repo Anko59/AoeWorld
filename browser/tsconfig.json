@@ -5,8 +5,10 @@
     "moduleResolution": "NodeNext",
     "strict": true,
     "noUncheckedIndexedAccess": true,
+    "allowJs": true,
     "noEmit": true,
     "types": ["node", "@playwright/test"]
   },
-  "include": ["*.ts", "tests/**/*.ts"]
+  "include": ["*.ts", "tests/**/*.ts", "../web/**/*.js"],
+  "exclude": ["../web/pkg", "../web/diagnostics-pkg"]
 }
