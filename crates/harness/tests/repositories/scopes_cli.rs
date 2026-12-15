@@ -1,33 +1,7 @@
 #![cfg(unix)]
+use super::{command, git, git_command};
+use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::{fs, path::Path, process::Command};
-
-fn git(root: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
-        .current_dir(root)
-        .env_remove("GIT_INDEX_FILE")
-        .env_remove("GIT_DIR")
-        .args([
-            "-c",
-            "user.name=Fixture",
-            "-c",
-            "user.email=fixture@example.invalid",
-            "-c",
-            "commit.gpgsign=false",
-        ])
-        .args(args)
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8(output.stdout)
-        .unwrap()
-        .trim_end_matches('\n')
-        .to_owned()
-}
 
 #[test]
 fn structure_cli_ignores_foreign_hook_git_environment_and_audits_private_files() {
@@ -41,7 +15,7 @@ fn structure_cli_ignores_foreign_hook_git_environment_and_audits_private_files()
     fs::write(private.join("long.rs"), "// valid control\n").unwrap();
     git(&private, &["add", "long.rs"]);
     let check = || {
-        Command::new(env!("CARGO_BIN_EXE_aoe-harness"))
+        command(env!("CARGO_BIN_EXE_aoe-harness"))
             .current_dir(&private)
             .env("GIT_DIR", foreign.join(".git"))
             .env("GIT_INDEX_FILE", ".git/next-index-unavailable.lock")
@@ -108,23 +82,11 @@ fn actual_commit_hooks_use_pending_index_for_all_and_pathspec_in_linked_worktree
                 &["config", "core.hooksPath", hooks.to_str().unwrap()],
             );
             let proof = owner.path().join("proof.json");
-            let mut command = Command::new("git");
+            let mut command = git_command(&checkout);
             command
-                .current_dir(&checkout)
                 .env("AOE_HARNESS_BIN", env!("CARGO_BIN_EXE_aoe-harness"))
                 .env("AOE_SCOPE_PROOF", &proof)
-                .args([
-                    "-c",
-                    "user.name=Fixture",
-                    "-c",
-                    "user.email=fixture@example.invalid",
-                    "-c",
-                    "commit.gpgsign=false",
-                    "commit",
-                    "--quiet",
-                    "-m",
-                    "pending",
-                ]);
+                .args(["commit", "--quiet", "-m", "pending"]);
             if all {
                 command.arg("-a");
             } else {

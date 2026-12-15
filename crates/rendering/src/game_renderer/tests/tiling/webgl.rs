@@ -11,8 +11,9 @@ fn webgl_shallow_water_fades_into_sand_at_two_zooms() {
             .map(instance)
             .collect::<Vec<_>>();
         render(&mut renderer, &mut packets);
-        shore::assert_shore(shore::SHORE_PROBES.map(|[x, y]| pixel(&canvas, x, y)));
-        shore::assert_soft(0, &|x, y| pixel(&canvas, x, y));
+        let image = snapshot(&canvas);
+        shore::assert_shore(shore::SHORE_PROBES.map(|[x, y]| image(x, y)));
+        shore::assert_soft(0, &image);
     }
 }
 
@@ -86,9 +87,10 @@ fn native_cliff_wall_uses_opaque_rock_above_the_source_silhouette_notch() {
     apply_terrain_textures(&mut faces, &art);
     let (canvas, mut renderer) = target(&pixels);
     render(&mut renderer, &mut faces.map(|face| instance(&face)));
+    let image = snapshot(&canvas);
     for y in 22..106 {
         for x in 22..106 {
-            assert_pixel(&canvas, x, y, [85, 90, 95, 255]);
+            check_pixel(image(x, y), x, y, [85, 90, 95, 255]);
         }
     }
 }
@@ -117,6 +119,7 @@ fn webgl_snow_diamond_edges_have_no_discarded_pinholes() {
         uv: [0.0, 0.0, 97.0 / 2048.0, 49.0 / 2048.0],
     });
     render(&mut renderer, &mut [instance(&face)]);
+    let image = snapshot(&canvas);
     let mut checked = 0;
     for y in 13..116 {
         for x in 64..116 {
@@ -127,7 +130,7 @@ fn webgl_snow_diamond_edges_have_no_discarded_pinholes() {
             if crate::surface_mesh::barycentric(face.points, p)
                 .is_some_and(|w| w.iter().all(|v| *v > 0.001))
             {
-                assert!(pixel(&canvas, x, y)[0] >= 200, "snow hole at {x},{y}");
+                assert!(image(x, y)[0] >= 200, "snow hole at {x},{y}");
                 checked += 1;
             }
         }
@@ -219,8 +222,8 @@ fn webgl_one_level_sand_water_bank_covers_the_review_probe() {
 fn webgl_building_wear_darkens_native_textured_terrain() {
     use crate::game_renderer::wear_fixture as wear;
     let mut probes = Vec::new();
+    let (canvas, mut renderer) = target(&fixture::atlas());
     for building in [false, true] {
-        let (canvas, mut renderer) = target(&fixture::atlas());
         let mut packets = wear::faces(building)
             .iter()
             .map(instance)
@@ -235,10 +238,10 @@ fn webgl_building_wear_darkens_native_textured_terrain() {
 fn webgl_slope_shading_is_directional_and_zoom_consistent() {
     use crate::game_renderer::relief_fixture as relief;
     let mut ratios = Vec::new();
+    let (canvas, mut renderer) = target(&relief::atlas());
     for far in [false, true] {
         let mut probes = Vec::new();
         for rise in [0, 1, -1] {
-            let (canvas, mut renderer) = target(&relief::atlas());
             let mut packets = relief::faces(far, rise)
                 .iter()
                 .map(instance)
@@ -256,8 +259,8 @@ fn webgl_slope_shading_is_directional_and_zoom_consistent() {
 #[wasm_bindgen_test]
 fn webgl_slope_shade_is_continuous_across_shared_edges() {
     use crate::game_renderer::relief_fixture as relief;
+    let (canvas, mut renderer) = target(&relief::atlas());
     for (far, textured) in [(false, true), (true, true), (false, false), (true, false)] {
-        let (canvas, mut renderer) = target(&relief::atlas());
         let (faces, probes, gap) = relief::seam(far, textured);
         let mut packets = faces.iter().map(instance).collect::<Vec<_>>();
         render(&mut renderer, &mut packets);

@@ -12,7 +12,7 @@ fn focused_browser_build_generates_the_diagnostics_bundle() {
     fs::create_dir_all(root.join("crates/client")).unwrap();
     fs::write(
         root.join("crates/client/Cargo.toml"),
-        "[package]\nname = \"aoe-client\"\n[features]\ndiagnostics = []\n",
+        include_str!("../../../../../client/Cargo.toml"),
     )
     .unwrap();
     fs::create_dir_all(root.join("crates/rendering/src/web")).unwrap();
@@ -38,7 +38,9 @@ fn focused_browser_build_generates_the_diagnostics_bundle() {
         .iter()
         .position(|line| line.contains("--out-dir web/diagnostics-pkg"))
         .expect("focused E2E builds must serve diagnostics.html on a fresh tree");
-    assert!(lines[diagnostics - 1].contains("--features diagnostics"));
+    assert!(lines[diagnostics].ends_with("/aoe_diagnostics.wasm"));
+    assert!(lines[diagnostics - 1].ends_with("/aoe_client.wasm"));
+    assert_eq!(commands.matches("--profile wasm-release").count(), 1);
     assert!(lines.iter().any(|line| line.contains("--out-dir web/pkg")));
     assert!(
         lines

@@ -15,10 +15,13 @@ mod floor_pixels;
 mod idle;
 #[path = "effects/instance_upload.rs"]
 mod instance_upload;
+#[path = "webgl/readback.rs"]
+pub(super) mod readback;
 #[path = "species/webgl.rs"]
 mod species_pixels;
 #[path = "tiling/webgl.rs"]
 mod tiling_pixels;
+use readback::{assert_pixel, check_pixel, pixel, snapshot};
 
 #[wasm_bindgen_test]
 fn webgl_foot_order_keeps_each_body_behind_its_world_occluders() {
@@ -181,26 +184,12 @@ export function webgl_test_context(canvas) {
 export function context_is_lost(gl) {
     return gl.isContextLost();
 }
-export function webgl_test_pixel(canvas, x, y, output) {
-    const gl = canvas.getContext('webgl2');
-    if (!gl || gl.isContextLost()) throw new Error('WebGL2 test context unavailable');
-    gl.readPixels(x, canvas.height - 1 - y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, output);
-    const code = gl.getError();
-    if (code !== gl.NO_ERROR) throw new Error('WebGL2 test readPixels error ' + code);
-}
 ")]
 extern "C" {
     fn webgl_complete_frame(bridge: &JsValue);
     #[wasm_bindgen(catch)]
     fn webgl_test_context(canvas: &HtmlCanvasElement) -> Result<JsValue, JsValue>;
     fn context_is_lost(gl: &JsValue) -> bool;
-    #[wasm_bindgen(catch)]
-    fn webgl_test_pixel(
-        canvas: &HtmlCanvasElement,
-        x: u32,
-        y: u32,
-        output: &mut [u8],
-    ) -> Result<(), JsValue>;
 }
 
 #[wasm_bindgen_test]
@@ -243,7 +232,7 @@ fn canvas() -> HtmlCanvasElement {
     canvas
 }
 
-fn target(atlas: &[u8]) -> (HtmlCanvasElement, WebGlRenderer) {
+pub(super) fn target(atlas: &[u8]) -> (HtmlCanvasElement, WebGlRenderer) {
     let canvas = canvas();
     let mut renderer =
         WebGlRenderer::new(&canvas).expect("actual WebGL2 context and linked shaders");
@@ -287,23 +276,6 @@ fn atlas(texels: &[[u8; 4]]) -> Vec<u8> {
         result[index * 4..index * 4 + 4].copy_from_slice(texel);
     }
     result
-}
-
-fn pixel(canvas: &HtmlCanvasElement, x: u32, y: u32) -> [u8; 4] {
-    let mut result = [0; 4];
-    // Read the submitted packet synchronously, before any subsequent draw.
-    webgl_test_pixel(canvas, x, y, &mut result).expect("actual rendered WebGL2 pixel");
-    result
-}
-
-fn assert_pixel(canvas: &HtmlCanvasElement, x: u32, y: u32, expected: [u8; 4]) {
-    let actual = pixel(canvas, x, y);
-    for (actual, expected) in actual.into_iter().zip(expected) {
-        assert!(
-            actual.abs_diff(expected) <= 1,
-            "pixel {x},{y}: channel {actual}, expected {expected}"
-        );
-    }
 }
 
 fn render(renderer: &mut WebGlRenderer, sprites: &mut [Sprite]) {

@@ -1,23 +1,14 @@
 //! The Claude Code hook through the real binary: JSON on stdin, JSON on stdout,
 //! exit 0 whatever the decision.
-use std::{
-    io::Write,
-    path::Path,
-    process::{Command, Stdio},
-};
+use super::{command, git};
+use std::{io::Write, path::Path, process::Stdio};
 
 fn hook(root: &Path, event: &str, input: &[u8]) -> (bool, String) {
     hook_named(root, &["agent-hook", "--runtime", "claude", event], input)
 }
 
 fn hook_named(root: &Path, args: &[&str], input: &[u8]) -> (bool, String) {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_aoe-harness"));
-    for (name, _) in std::env::vars_os() {
-        if name.as_encoded_bytes().starts_with(b"GIT_") {
-            command.env_remove(name);
-        }
-    }
-    let mut child = command
+    let mut child = command(env!("CARGO_BIN_EXE_aoe-harness"))
         .args(args)
         .env("AOE_AGENT_HOOK_ROOT", root)
         .stdin(Stdio::piped())
@@ -34,13 +25,7 @@ fn hook_named(root: &Path, args: &[&str], input: &[u8]) -> (bool, String) {
 
 fn checkout() -> tempfile::TempDir {
     let root = tempfile::tempdir().unwrap();
-    let status = Command::new("git")
-        .args(["init", "--quiet", "--template="])
-        .current_dir(root.path())
-        .env_remove("GIT_DIR")
-        .status()
-        .unwrap();
-    assert!(status.success());
+    git(root.path(), &["init", "--quiet", "--template="]);
     root
 }
 
@@ -112,24 +97,7 @@ fn the_old_claude_hook_name_still_answers() {
 #[test]
 fn six_red_stops_direct_autonomous_recovery_through_the_cli() {
     let root = checkout();
-    let mut commit = Command::new("git");
-    commit
-        .current_dir(root.path())
-        .args(["commit", "--allow-empty", "-m", "fixture"]);
-    for (key, value) in [
-        ("GIT_AUTHOR_NAME", "Fixture"),
-        ("GIT_AUTHOR_EMAIL", "fixture@example.invalid"),
-        ("GIT_COMMITTER_NAME", "Fixture"),
-        ("GIT_COMMITTER_EMAIL", "fixture@example.invalid"),
-    ] {
-        commit.env(key, value);
-    }
-    let committed = commit.output().unwrap();
-    assert!(
-        committed.status.success(),
-        "{}",
-        String::from_utf8_lossy(&committed.stderr)
-    );
+    git(root.path(), &["commit", "--allow-empty", "-m", "fixture"]);
     std::fs::create_dir(root.path().join("gates")).unwrap();
     std::fs::write(root.path().join("gates/registry.json"), "invalid registry").unwrap();
     let input = serde_json::json!({"session_id":"red-budget", "agent_id":"worker", "agent_type":"implementer", "hook_event_name":"SubagentStop", "cwd":root.path()}).to_string();

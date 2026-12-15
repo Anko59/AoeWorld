@@ -132,29 +132,31 @@ pub(crate) fn slot_path(dir: &Path, slot: usize) -> PathBuf {
 }
 
 /// Status probes never keep a lock, never wait, and ignore a dead holder's text.
-pub(crate) fn verify(path: &Path, token: &str) -> Result<bool> {
-    if token.is_empty() || !path.exists() {
-        return Ok(false);
+pub(crate) fn held_file(path: &Path) -> Result<Option<File>> {
+    if !path.exists() {
+        return Ok(None);
     }
-    let mut file = open(path)?;
+    let file = open(path)?;
     match file.try_lock() {
-        Ok(()) => Ok(false),
-        Err(TryLockError::WouldBlock) => Ok(record(&mut file)?.0 == token),
+        Ok(()) => Ok(None),
+        Err(TryLockError::WouldBlock) => Ok(Some(file)),
         Err(TryLockError::Error(error)) => Err(error.into()),
     }
 }
 
-/// Status probes never keep a lock, never wait, and ignore a dead holder's text.
+pub(crate) fn verify(path: &Path, token: &str) -> Result<bool> {
+    if !token.is_empty()
+        && let Some(mut file) = held_file(path)?
+    {
+        return Ok(record(&mut file)?.0 == token);
+    }
+    Ok(false)
+}
+
 pub(crate) fn status(path: &Path) -> Result<Option<String>> {
-    if !path.exists() {
-        return Ok(None);
-    }
-    let mut file = open(path)?;
-    match file.try_lock() {
-        Ok(()) => Ok(None),
-        Err(TryLockError::WouldBlock) => Ok(Some(record(&mut file)?.1)),
-        Err(TryLockError::Error(error)) => Err(error.into()),
-    }
+    held_file(path)?
+        .map(|mut file| Ok(record(&mut file)?.1))
+        .transpose()
 }
 
 fn open(path: &Path) -> Result<File> {

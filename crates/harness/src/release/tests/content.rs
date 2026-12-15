@@ -133,7 +133,10 @@ fn release_docker_and_shared_web_build_generate_external_shaders() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let dockerfile = fs::read_to_string(root.join("docker/build-artifacts.Dockerfile")).unwrap();
     assert!(dockerfile.contains("cargo run --locked -p aoe-harness -- assets browser-shaders"));
-    let commands = crate::ship::compare::build::web_commands("client.wasm", true, true);
+    assert!(dockerfile.contains("/aoe_diagnostics.wasm"));
+    assert_eq!(dockerfile.matches("--profile wasm-release").count(), 1);
+    let commands = crate::ship::compare::build::web_commands(&root, "client.wasm", "lab.wasm");
+    assert!(commands.iter().any(|cmd| cmd.ends_with(&["lab.wasm"])));
     assert!(
         commands
             .iter()

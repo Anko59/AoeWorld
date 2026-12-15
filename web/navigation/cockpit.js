@@ -39,7 +39,7 @@ export function initCockpit(changed = () => {}) {
   const research = initResearch(body('research'));
   const trade = initTrade(body('trade'));
   const statistics = initStatistics(body('stats'));
-  let collapsed = true, active = 'build', identity = '', touched = false, tokenSeen = null, generation = 0, latest = [];
+  let collapsed = true, active = 'build', identity = '', touched = false, session = null, latest = [];
   const toggle = panel.querySelector('[data-collapse]');
   function select(id, open = true) {
     active = id;
@@ -60,12 +60,17 @@ export function initCockpit(changed = () => {}) {
     if (!identity) return;
     try { sessionStorage.setItem('aoeworld.cockpit-layout', JSON.stringify({ identity, collapsed, tab: active })); } catch { /* In-memory choice remains usable. */ }
   };
-  panel.querySelectorAll('[data-tab]').forEach(tab => tab.addEventListener('click', () => {
-    generation++; touched = !identity;
-    select(tab.dataset.tab, collapsed || active !== tab.dataset.tab);
-    persist(); changed();
-  }));
-  toggle.addEventListener('click', () => { generation++; touched = !identity; select(active, false); persist(); changed(); });
+  function choose(id, open) {
+    touched = !identity;
+    select(id, open);
+    // A direct far-view link can show the panel before Welcome stores the token.
+    if (touched) void restore();
+    else persist();
+    changed();
+  }
+  panel.querySelectorAll('[data-tab]').forEach(tab => tab.addEventListener('click', () =>
+    choose(tab.dataset.tab, collapsed || active !== tab.dataset.tab)));
+  toggle.addEventListener('click', () => choose(active, false));
   function fnv(text) {
     let a = 0x811c9dc5, b = 0x01000193;
     for (let i = 0; i < text.length; i++) { a = Math.imul(a ^ text.charCodeAt(i), 0x01000193) >>> 0; b = Math.imul(b ^ a, 0x85ebca6b) >>> 0; }
@@ -74,9 +79,9 @@ export function initCockpit(changed = () => {}) {
   async function restore() {
     let token = '';
     try { token = localStorage.getItem('aoeworld.resume-token') ?? ''; } catch { /* In-memory fallback. */ }
-    if (token === tokenSeen) return;
-    tokenSeen = token;
-    const current = ++generation;
+    if (token === session?.token) return;
+    const current = { token };
+    session = current;
     identity = '';
     if (!token) return;
     let key;
@@ -85,10 +90,11 @@ export function initCockpit(changed = () => {}) {
       key = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))),
         b => b.toString(16).padStart(2, '0')).join('');
     } catch { key = 'fnv:' + fnv(token); }
-    if (token !== tokenSeen) return;
+    // A reset can start another lookup for the same seat before the digest resolves.
+    if (current !== session) return;
     identity = key;
     // A choice made before the session token existed is the user's latest and must win over an older save.
-    if (current !== generation || touched) { touched = false; persist(); return; }
+    if (touched) { touched = false; persist(); return; }
     let saved;
     try { saved = JSON.parse(sessionStorage.getItem('aoeworld.cockpit-layout') ?? 'null'); } catch { /* Default layout. */ }
     if (saved?.identity === identity) {
@@ -143,5 +149,5 @@ export function initCockpit(changed = () => {}) {
       this.dock = dock;
     },
     show(value) { if (value) void restore(); panel.hidden = !value; statistics.show(value && !collapsed && active === 'stats'); if (this.dock) this.dock.hidden = !value; production.show(value); building.show(value); },
-    reset() { generation++; tokenSeen = null; identity = ''; select('build', false); signature = ''; statistics.reset(); production.reset(); building.reset(); update(); } };
+    reset() { session = null; touched = false; identity = ''; select('build', false); signature = ''; statistics.reset(); production.reset(); building.reset(); update(); } };
 }

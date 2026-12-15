@@ -1,21 +1,6 @@
-use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
+use std::{fs, os::unix::fs::PermissionsExt, path::Path};
 
-fn command(root: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
-        .args(args)
-        .current_dir(root)
-        .output()
-        .expect("Git command");
-    assert!(
-        output.status.success(),
-        "git {args:?}: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8(output.stdout)
-        .expect("Git output")
-        .trim()
-        .to_owned()
-}
+use super::{command, git};
 
 fn hash(bytes: &[u8]) -> String {
     format!("blake3:{}", blake3::hash(bytes).to_hex())
@@ -81,32 +66,21 @@ fn fixture(root: &Path, revision: &str, tree: &str) {
 fn release_cli_checks_git_tree_assets_and_registry_digests() {
     let workspace = tempfile::tempdir().expect("workspace");
     let root = workspace.path();
-    command(root, &["init", "-q"]);
+    git(root, &["init", "-q"]);
     fs::write(root.join("source.txt"), b"verified dev tree").expect("source file");
-    command(root, &["add", "."]);
-    command(
-        root,
-        &[
-            "-c",
-            "user.name=Fixture",
-            "-c",
-            "user.email=fixture@example.test",
-            "commit",
-            "-qm",
-            "source",
-        ],
-    );
-    let revision = command(root, &["rev-parse", "HEAD"]);
-    let tree = command(root, &["rev-parse", "HEAD^{tree}"]);
-    command(root, &["branch", "-M", "main"]);
-    command(root, &["update-ref", "refs/remotes/origin/dev", &revision]);
+    git(root, &["add", "."]);
+    git(root, &["commit", "-qm", "source"]);
+    let revision = git(root, &["rev-parse", "HEAD"]);
+    let tree = git(root, &["rev-parse", "HEAD^{tree}"]);
+    git(root, &["branch", "-M", "main"]);
+    git(root, &["update-ref", "refs/remotes/origin/dev", &revision]);
     fixture(root, &revision, &tree);
 
     let output_file = root.join("github-output");
     fs::write(&output_file, b"").expect("output file");
     let branch = format!("release/{revision}");
     let binary = env!("CARGO_BIN_EXE_aoe-harness");
-    let source = Command::new(binary)
+    let source = command(binary)
         .arg("release-source-check")
         .env("AOE_RELEASE_BRANCH", &branch)
         .env("GITHUB_OUTPUT", &output_file)
@@ -123,7 +97,7 @@ fn release_cli_checks_git_tree_assets_and_registry_digests() {
             .expect("source output")
             .contains(&format!("source_sha={revision}"))
     );
-    let main_source = Command::new(binary)
+    let main_source = command(binary)
         .arg("release-main-source-check")
         .env("GITHUB_OUTPUT", &output_file)
         .current_dir(root)
@@ -145,7 +119,7 @@ fn release_cli_checks_git_tree_assets_and_registry_digests() {
     fs::set_permissions(&docker, permissions).expect("executable Docker stub");
     let path = format!("{}:{}", bin.display(), std::env::var("PATH").expect("PATH"));
     let run = |subcommand: &str| {
-        Command::new(binary)
+        command(binary)
             .arg(subcommand)
             .env("PATH", &path)
             .env("AOE_RELEASE_BRANCH", &branch)

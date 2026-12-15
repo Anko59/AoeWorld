@@ -2,14 +2,9 @@
 #[path = "web/numeric.rs"]
 pub(crate) mod numeric;
 
-#[cfg(feature = "diagnostics")]
-#[path = "web/lab.rs"]
-mod lab;
-
 #[cfg(test)]
 mod tests;
 
-#[cfg(not(feature = "diagnostics"))]
 #[wasm_bindgen::prelude::wasm_bindgen(inline_js = "
 export function report_client_stop(reason, error) {
     const health = window.aoeClientHealth;
@@ -22,7 +17,6 @@ extern "C" {
     fn report_client_stop(reason: &str, error: &wasm_bindgen::JsValue) -> bool;
 }
 
-#[cfg(not(feature = "diagnostics"))]
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 pub fn start() {
     // wasm32 panics abort silently; every later callback then traps too.

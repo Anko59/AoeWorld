@@ -2,7 +2,7 @@ use super::*;
 #[test]
 fn reconstruction_is_charged_resumable_hashed_and_cost_equivalent() {
     let terrain = flat_terrain_with_width(128);
-    let overlay = cleared_overlay_with_width(&terrain, 128);
+    let overlay = ResourceOverlay::default();
     let origin = TileCoord::new(1, 1);
     let destination = TileCoord::new(100, 1);
     let mut one_unit_at_a_time = RoutePlanner::new(origin, destination, 16_384);
@@ -106,7 +106,7 @@ fn reconstruction_cancellation_discards_partial_route_state() {
     use std::cell::Cell;
 
     let terrain = flat_terrain_with_width(128);
-    let overlay = cleared_overlay_with_width(&terrain, 128);
+    let overlay = ResourceOverlay::default();
     let mut planner = RoutePlanner::new(TileCoord::new(1, 1), TileCoord::new(80, 1), 8_192);
     for _ in 0..8_192 {
         if planner.is_reconstructing() {
@@ -162,7 +162,7 @@ fn constructor_never_allows_a_work_cap_above_the_published_limit() {
 #[test]
 fn zero_hop_reconstruction_completes_at_the_exact_work_cap() {
     let terrain = flat_terrain();
-    let overlay = cleared_overlay(&terrain);
+    let overlay = ResourceOverlay::default();
     let origin = TileCoord::new(1, 1);
     let mut planner = RoutePlanner::new(origin, origin, 3);
     assert_eq!(

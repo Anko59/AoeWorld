@@ -1,5 +1,3 @@
-#![cfg(not(feature = "diagnostics"))]
-
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 use wasm_bindgen_test::wasm_bindgen_test;

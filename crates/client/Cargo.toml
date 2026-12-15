@@ -7,11 +7,16 @@ rust-version.workspace = true
 
 [features]
 default = []
-diagnostics = []
 frame-bench = ["aoe-rendering/frame-bench"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "aoe_diagnostics"
+path = "src/web/diagnostics.rs"
+test = false
+bench = false
 
 [dependencies]
 aoe-protocol.workspace = true
