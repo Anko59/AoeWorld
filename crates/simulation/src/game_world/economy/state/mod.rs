@@ -60,6 +60,9 @@ pub(crate) struct Economy {
     pub(crate) rangers: super::ranger::Manager,
     pub(crate) stewards: steward::Manager,
     pub(crate) steward_homes: BTreeMap<EntityId, steward::Home>,
+    /// Villagers seen idle: the tick their idle clock started and where they stood.
+    pub(crate) steward_idle_since:
+        BTreeMap<(aoe_core::PlayerId, EntityId), (u64, aoe_core::WorldPosition)>,
     #[cfg(test)]
     pub(crate) tick_work: TickWork,
     pub(crate) garrison_orders: BTreeMap<EntityId, EntityId>,

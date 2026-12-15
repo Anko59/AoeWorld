@@ -209,6 +209,7 @@
   {"path": "match_chat_messages", "label": "match chat messages sent", "kind": "effect", "better": "neither"},
   {"path": "allied_relic_victories", "label": "relic victories shared by allies", "kind": "effect", "better": "neither"},
   {"path": "market_lots_traded", "label": "market lots traded (buys and sells, 100 units each)", "kind": "effect", "better": "neither"},
+  {"path": "steward_strays_adopted", "label": "villagers idle a minute outside every realm taken in by a Steward", "kind": "effect", "better": "neither"},
   {"path": "diffused_research_discounts", "label": "researches started at a diffusion discount (nearest players already know the technology)", "kind": "effect", "better": "neither"},
   {"path": "economy.delivered.food", "label": "food delivered", "kind": "effect", "better": "neither"},
   {"path": "economy.delivered.wood", "label": "wood delivered", "kind": "effect", "better": "neither"},

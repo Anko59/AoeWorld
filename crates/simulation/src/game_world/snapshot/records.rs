@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 76;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 77;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -52,6 +52,8 @@ pub struct WorldSnapshot {
     pub(crate) herd_recovery: Vec<HerdRecord>,
     pub(crate) next_herd_recruit: u32,
     pub(crate) town_bells: Vec<EntityId>,
+    /// Idle villagers and the tick each went idle (`steward/manager/strays.rs`).
+    pub(crate) steward_idle_since: Vec<(PlayerId, EntityId, u64, aoe_core::WorldPosition)>,
     pub explored: Vec<(PlayerId, crate::game_world::visibility::ExploredChunks)>,
     pub(crate) building_memory: Vec<BuildingMemoryRecord>,
     /// Per player, the last seen amount of each changed resource node.

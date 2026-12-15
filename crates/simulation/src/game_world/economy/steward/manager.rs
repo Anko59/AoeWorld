@@ -2,6 +2,7 @@ mod bulk;
 mod idle;
 mod market;
 mod openings;
+mod strays;
 mod transfer;
 mod transfers;
 
@@ -213,6 +214,7 @@ impl GameWorld {
             drop(span);
             let span = self.steward_span("steward_adopt");
             self.steward_adopt(&snapshot);
+            self.steward_take_in_strays(id, snapshot.player, &mut budget, &mut work, changed);
             drop(span);
             let span = self.steward_span("steward_watchdog");
             self.steward_watchdog(&snapshot, changed);

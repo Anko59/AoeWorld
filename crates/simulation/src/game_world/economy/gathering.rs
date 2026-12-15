@@ -235,6 +235,7 @@ impl GameWorld {
             if keep {
                 self.try_sleep_gatherer(id, &mut task);
                 let dozes = task.sleep.is_some();
+                self.stop_stray_clock(id);
                 self.economy.gatherers.insert(id, task);
                 if dozes {
                     self.economy.gatherers.doze(id);

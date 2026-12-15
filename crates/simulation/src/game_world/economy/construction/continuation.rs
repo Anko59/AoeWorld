@@ -48,6 +48,7 @@ impl GameWorld {
     ) {
         self.release_builder(worker);
         if let Err(EconomyError::Movement(_)) = self.issue_farm(player, worker, farm) {
+            self.stop_stray_clock(worker);
             self.economy.builders.insert(
                 worker,
                 BuildTask {
@@ -205,6 +206,7 @@ impl GameWorld {
                 Err(crate::GameWorldError::Unreachable) => continue,
                 result => result.is_ok(),
             };
+            self.stop_stray_clock(builder);
             self.economy.builders.insert(
                 builder,
                 BuildTask {

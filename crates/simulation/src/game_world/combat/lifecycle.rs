@@ -292,6 +292,7 @@ impl GameWorld {
         self.wake_gatherer(id);
         self.forget_vassal_unit(id);
         self.forget_steward_worker(id);
+        self.stop_stray_clock(id);
         self.stop_general(id);
         if let Some(g) = self.general_controller(id) {
             self.restore_general_stance(g, id);

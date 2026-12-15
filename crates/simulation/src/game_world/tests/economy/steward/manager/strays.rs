@@ -1,0 +1,247 @@
+use super::super::*;
+use super::{active, pass};
+use crate::UnitTask;
+
+/// A villager spawned at a tile, idle.
+fn villager_at(w: &mut GameWorld, x: i32, y: i32) -> EntityId {
+    w.spawn_villager(
+        PlayerId(0),
+        WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap(),
+    )
+    .unwrap()
+}
+
+/// Two Stewards on two Town Centers, 60 tiles apart.
+fn two_towns() -> (GameWorld, EntityId, EntityId) {
+    let (mut w, a_town_center) = setup();
+    let b_town_center = w
+        .insert_building(
+            PlayerId(0),
+            BuildingKind::TownCenter,
+            TileRect::from_xywh(150, 90, 4, 4),
+            true,
+        )
+        .unwrap();
+    let a = trained(&mut w, a_town_center);
+    w.issue_garrison(PlayerId(0), a, a_town_center).unwrap();
+    advance(&mut w, 2);
+    let b = trained(&mut w, b_town_center);
+    w.issue_garrison(PlayerId(0), b, b_town_center).unwrap();
+    advance(&mut w, 2);
+    (w, a, b)
+}
+
+#[test]
+fn a_villager_idle_a_minute_outside_every_domain_is_taken_in_and_walks_to_its_steward() {
+    let (mut w, _, steward) = active();
+    // About 113 tiles from the Town Center: outside its 100-tile domain.
+    let stray = villager_at(&mut w, 10, 10);
+    let ticks = 61 * w.config().tick_hz;
+    advance(&mut w, ticks);
+    pass(&mut w);
+    assert_eq!(w.steward_strays_adopted(), 1);
+    assert!(
+        w.economy
+            .stewards
+            .transfers
+            .iter()
+            .any(|(&worker, &dest)| worker == stray && dest == steward)
+    );
+    let walking = w.unit(stray).unwrap();
+    assert!(walking.moving || walking.task == UnitTask::Moving);
+}
+
+#[test]
+fn a_saved_idle_stamp_keeps_its_clock_so_the_stray_is_taken_in_at_a_minute() {
+    let (mut w, _, steward) = active();
+    let stray = villager_at(&mut w, 10, 10);
+    let forty = 40 * w.config().tick_hz;
+    advance(&mut w, forty);
+    assert_eq!(w.steward_strays_adopted(), 0);
+    let snapshot = w.snapshot([0; 32]).unwrap();
+    let mut restored = GameWorld::new(w.config()).unwrap();
+    restored
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    assert_eq!(
+        restored
+            .economy
+            .steward_idle_since
+            .get(&(PlayerId(0), stray)),
+        w.economy.steward_idle_since.get(&(PlayerId(0), stray))
+    );
+    let twenty = 21 * w.config().tick_hz;
+    advance(&mut restored, twenty);
+    pass(&mut restored);
+    assert_eq!(restored.steward_strays_adopted(), 1);
+    assert!(
+        restored
+            .economy
+            .stewards
+            .transfers
+            .iter()
+            .any(|(&worker, &dest)| worker == stray && dest == steward)
+    );
+}
+
+#[test]
+fn a_villager_idle_only_half_a_minute_is_not_taken_in() {
+    let (mut w, _, _) = active();
+    let stray = villager_at(&mut w, 10, 10);
+    let ticks = 30 * w.config().tick_hz;
+    advance(&mut w, ticks);
+    assert_eq!(w.steward_strays_adopted(), 0);
+    assert!(!w.economy.stewards.transfers.contains_key(&stray));
+}
+
+#[test]
+fn a_villager_on_a_manual_move_order_is_not_taken_in() {
+    let (mut w, _, _) = active();
+    let walker = villager_at(&mut w, 10, 10);
+    // A long walk, so the order is still running after a minute.
+    w.issue_move(
+        walker,
+        WorldPosition::from_tile_center(TileCoord::new(10, 200)).unwrap(),
+    )
+    .unwrap();
+    let ticks = 61 * w.config().tick_hz;
+    advance(&mut w, ticks);
+    pass(&mut w);
+    assert_eq!(w.steward_strays_adopted(), 0);
+    assert!(!w.economy.stewards.transfers.contains_key(&walker));
+}
+
+#[test]
+fn a_villager_inside_a_domain_keeps_the_normal_path() {
+    let (mut w, _, _) = active();
+    // Inside the 100-tile domain of the Town Center at (90, 90).
+    let inside = villager_at(&mut w, 95, 90);
+    let ticks = 61 * w.config().tick_hz;
+    advance(&mut w, ticks);
+    pass(&mut w);
+    assert_eq!(w.steward_strays_adopted(), 0);
+    assert!(!w.economy.stewards.transfers.contains_key(&inside));
+}
+
+#[test]
+fn each_stray_is_taken_in_by_the_nearer_of_two_stewards() {
+    let (mut w, a, b) = two_towns();
+    let near_a = villager_at(&mut w, 10, 10);
+    let near_b = villager_at(&mut w, 252, 90);
+    let ticks = 61 * w.config().tick_hz;
+    advance(&mut w, ticks);
+    pass(&mut w);
+    assert_eq!(w.steward_strays_adopted(), 2);
+    let dest_of = |worker| {
+        w.economy
+            .stewards
+            .transfers
+            .iter()
+            .find(|(id, _)| **id == worker)
+            .map(|(_, &dest)| dest)
+    };
+    assert_eq!(dest_of(near_a), Some(a));
+    assert_eq!(dest_of(near_b), Some(b));
+}
+
+fn set_cap(w: &mut GameWorld, steward: EntityId, cap: u8) {
+    w.issue_steward_settings(
+        PlayerId(0),
+        steward,
+        crate::StewardSettings {
+            weights: [0, 100, 0, 0],
+            cap,
+            training: false,
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn one_visit_takes_in_no_more_strays_than_the_domain_has_room_for() {
+    let (mut w, _, steward) = active();
+    let taken = |w: &GameWorld| {
+        w.economy.steward_homes[&steward].workers.len()
+            + w.economy.stewards.transfers.to(steward).count()
+    };
+    set_cap(&mut w, steward, 100);
+    pass(&mut w);
+    let cap = taken(&w) as u8 + 2;
+    set_cap(&mut w, steward, cap);
+    pass(&mut w);
+    let room = usize::from(cap).saturating_sub(taken(&w));
+    assert!(room >= 1, "the fixture needs room for a stray");
+    for x in 10..16 {
+        villager_at(&mut w, x, 10);
+    }
+    let ticks = 61 * w.config().tick_hz;
+    advance(&mut w, ticks);
+    pass(&mut w);
+    let adopted = w.steward_strays_adopted() as usize;
+    assert!(adopted >= 1 && adopted <= room, "{adopted} of room {room}");
+}
+
+#[test]
+fn a_stray_goes_to_a_farther_steward_when_the_nearest_is_full() {
+    let (mut w, a, b) = two_towns();
+    set_cap(&mut w, a, 0);
+    let stray = villager_at(&mut w, 10, 10);
+    let ticks = 61 * w.config().tick_hz;
+    advance(&mut w, ticks);
+    pass(&mut w);
+    assert_eq!(
+        w.economy
+            .stewards
+            .transfers
+            .iter()
+            .find(|(id, _)| **id == stray)
+            .map(|(_, &dest)| dest),
+        Some(b),
+        "the full nearer Steward must not block adoption"
+    );
+}
+
+#[test]
+fn an_idle_villager_holding_a_load_is_taken_in_too() {
+    let (mut w, _, steward) = active();
+    let stray = villager_at(&mut w, 10, 10);
+    let index = w.lookup[&stray];
+    w.units[index].state.carried = Some(crate::CarriedResource {
+        kind: aoe_map::ResourceKind::Wood,
+        amount: 5,
+    });
+    w.issue_stop(PlayerId(0), stray).unwrap();
+    assert_eq!(w.unit(stray).unwrap().task, UnitTask::Carrying);
+    let ticks = 61 * w.config().tick_hz;
+    advance(&mut w, ticks);
+    pass(&mut w);
+    assert_eq!(
+        w.economy
+            .stewards
+            .transfers
+            .iter()
+            .find(|(id, _)| **id == stray)
+            .map(|(_, &dest)| dest),
+        Some(steward)
+    );
+}
+
+#[test]
+fn a_removed_villagers_idle_clock_is_dropped() {
+    let (mut w, _, _) = active();
+    let stray = villager_at(&mut w, 10, 10);
+    let ticks = 10 * w.config().tick_hz;
+    advance(&mut w, ticks);
+    assert!(
+        w.economy
+            .steward_idle_since
+            .contains_key(&(PlayerId(0), stray))
+    );
+    w.kill_unit(w.lookup[&stray]);
+    w.remove_unit(stray);
+    assert!(
+        !w.economy
+            .steward_idle_since
+            .contains_key(&(PlayerId(0), stray))
+    );
+}

@@ -237,6 +237,7 @@ impl GameWorld {
             load.amount < self.gather_task_capacity(&self.units[index].state, &task)
         }) || self.begin_return(id, &mut task);
         if keep {
+            self.stop_stray_clock(id);
             self.economy.gatherers.insert(id, task);
             if parked && self.order_diagnostics.restoring_jobs && self.start_trips(id, index, 0, 0)
             {
