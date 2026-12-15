@@ -33,7 +33,8 @@ test("villager build menu places a House and watches authoritative completion", 
       kind: string;
       x: number;
       y: number;
-      task?: string;
+      hp: number;
+      maxHp: number;
       selected?: boolean;
     }[];
   await mkdir("../.cache/client-shots", { recursive: true });
@@ -49,8 +50,6 @@ test("villager build menu places a House and watches authoritative completion", 
       return "replay_hash" in game;
     }),
   ).toBe(false);
-  const worker = (await actors()).find((a) => a.kind === "Villager");
-  if (!worker) throw new Error("Starting villager missing");
   // Register idle builders before construction starts. A later coordinate
   // snapshot can be stale by the time the browser dispatches a mouse click.
   const builders = (await actors()).filter((a) => a.kind === "Villager");
@@ -77,7 +76,6 @@ test("villager build menu places a House and watches authoritative completion", 
   await page.locator("#build-menu").click();
   await expect(page.locator("#build-farm")).toBeDisabled();
   await expect(page.locator("#build-house")).toContainText("25");
-  await mkdir("../.cache/client-shots", { recursive: true });
   const frameCount = Number(
     await page.locator("#playground").getAttribute("data-atlas-frames"),
   );
@@ -142,21 +140,10 @@ test("villager build menu places a House and watches authoritative completion", 
   await expect(page.locator("#selection-task")).toHaveText("Idle");
   await page.mouse.click(house.x, house.y, { button: "right" });
   await expect(page.locator("#selection-task")).toHaveText("Building");
-  await page.mouse.click(house.x, house.y);
-  await expect(page.locator("#building-panel")).toBeVisible();
-  await expect(page.locator("#selection-name")).toHaveText("House");
-  await expect(page.locator("#building-status")).toContainText("Constructing");
-  await expect(page.locator("#building-status")).toContainText("Complete", {
-    timeout: 60_000,
-  });
-  await expect(page.locator("#population")).toHaveText("4/10");
-  await expect(page.locator("#building-hp")).toHaveText("550 / 550 HP");
-  // The same UI path exercises the Mill prerequisite, farm work and drag walls.
-  for (const [id, kind, x, y] of [
-    ["mill", "Mill", 900, 380],
-    ["farm", "Farm", 300, 200],
-  ] as const) {
-    await selectWorker(1);
+
+  // The second builder can start the Mill while the first finishes the House.
+  const place = async (id: "mill" | "farm", x: number, y: number) => {
+    await selectWorker(id === "mill" ? 1 : 0);
     await page.locator("#build-menu").click();
     await page.locator(`#build-${id}`).click();
     await page.mouse.move(x, y);
@@ -165,6 +152,8 @@ test("villager build menu places a House and watches authoritative completion", 
       "true",
     );
     await page.mouse.click(x, y);
+  };
+  const waitForCompletion = async (kind: "Mill" | "Farm") => {
     await expect
       .poll(async () => (await actors()).some((a) => a.kind === kind))
       .toBe(true);
@@ -180,23 +169,23 @@ test("villager build menu places a House and watches authoritative completion", 
     await expect(page.locator("#building-status")).toContainText("Complete", {
       timeout: 70_000,
     });
-  }
-  await expect(page.locator("#workers-food")).toHaveText("1", {
-    timeout: 15_000,
-  });
-  // The farm's builder can stand behind the completed farm's art.
-  await selectWorker(1);
-  await expect(page.locator("#selection-task")).toHaveText("Farming", {
+    return foundation;
+  };
+  await place("mill", 900, 380);
+  await page.mouse.click(house.x, house.y);
+  await expect(page.locator("#building-panel")).toBeVisible();
+  await expect(page.locator("#selection-name")).toHaveText("House");
+  await expect(page.locator("#building-status")).toContainText("Constructing");
+  await expect(page.locator("#building-status")).toContainText("Complete", {
     timeout: 60_000,
   });
-  await page.locator("#stop-units").click();
-  await expect(page.locator("#workers-food")).toHaveText("0");
-  const farm = (await actors()).find((a) => a.kind === "Farm");
-  if (!farm) throw new Error("Completed Farm missing");
-  await page.mouse.click(farm.x, farm.y + 32, { button: "right" });
-  await expect(page.locator("#selection-task")).toHaveText("Farming");
-  await expect(page.locator("#workers-food")).toHaveText("1");
-  await selectWorker(0);
+  await expect(page.locator("#population")).toHaveText("4/10");
+  await expect(page.locator("#building-hp")).toHaveText("550 / 550 HP");
+  await waitForCompletion("Mill");
+  await place("farm", 300, 200);
+
+  // Keep the Mill builder on the east side for the wall. The House builder farms.
+  await selectWorker(1);
   await page.locator("#build-military-menu").click();
   await page.locator("#build-palisade-wall").click();
   await page.mouse.move(1000, 210);
@@ -207,12 +196,29 @@ test("villager build menu places a House and watches authoritative completion", 
     "true",
   );
   await page.mouse.up();
-  await expect
-    .poll(
-      async () =>
-        (await actors()).filter((a) => a.kind === "PalisadeWall").length,
-    )
-    .toBeGreaterThan(1);
+  const walls = async () =>
+    (await actors()).filter((a) => a.kind === "PalisadeWall");
+  await expect.poll(async () => (await walls()).length).toBeGreaterThan(1);
+  const farm = await waitForCompletion("Farm");
+  await expect(page.locator("#workers-food")).toHaveText("1", {
+    timeout: 15_000,
+  });
+  // The farm's builder can stand behind the completed farm's art.
+  await selectWorker(0);
+  await expect(page.locator("#selection-task")).toHaveText("Farming", {
+    timeout: 60_000,
+  });
+  await page.locator("#stop-units").click();
+  await expect(page.locator("#workers-food")).toHaveText("0");
+  await page.mouse.click(farm.x, farm.y + 32, { button: "right" });
+  await expect(page.locator("#selection-task")).toHaveText("Farming");
+  await expect(page.locator("#workers-food")).toHaveText("1");
+  // Labels disappear between segments while the builder walks to the next one.
+  await expect(async () => {
+    const segments = await walls();
+    expect(segments.length).toBeGreaterThan(1);
+    for (const segment of segments) expect(segment.hp).toBe(segment.maxHp);
+  }).toPass({ timeout: 60_000 });
   await expect(page.locator("#construction-labels span")).toHaveCount(0, {
     timeout: 60_000,
   });
