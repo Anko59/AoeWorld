@@ -41,6 +41,17 @@ opening to merge is not there: the merge comes later, so the collector reads it
 from GitHub. A ship also records its `contributor` (below); `make review-pr` has
 none.
 
+The site stores `review_yield` in `data/pulls.jsonl` on `site-data`. Each
+non-reused review includes its start time, tier, panel, closing flag, completion
+and pass result. Clean reviews have an empty findings list. Each defect has
+one severity (the highest in its cluster), status, blocking and test-integrity
+flags, and the persona and round of each report. Count distinct personas per
+defect to identify sole reporters. Exclude `carried` (an earlier finding) and
+`unknown` from new credit. Claims, paths and reviewer prose stay out of this
+record. If the escaped delivery JSON exceeds 60,000 bytes, `review_yield`
+is null and the totals remain. History covers the branch reports available
+on the shipping machine.
+
 On a ship into `dev`, auto-merge gets the squash commit body: the branch's
 messages as GitHub writes them (one commit: its body; several: `* ` items), then
 the trailers `Agent-Session`, `Agent-Runtime`, `Agent-Model`, `Lane` and, with

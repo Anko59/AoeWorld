@@ -11,13 +11,7 @@ impl Ask for Quiet {
     fn all(&self, prompts: Vec<String>) -> Vec<Result<String, String>> {
         prompts
             .iter()
-            .map(|p| {
-                Ok(if p.contains("# Grader") {
-                    r#"{"grade": 9, "summary": "Fine.\nNothing else."}"#.into()
-                } else {
-                    r#"{"verdicts": [], "findings": []}"#.into()
-                })
-            })
+            .map(|_| Ok(r#"{"findings":[]}"#.into()))
             .collect()
     }
 }
@@ -94,4 +88,47 @@ fn explaining_reuse_does_not_store_an_approval_or_launch_a_reviewer() {
         .map(|e| e.unwrap().path())
         .collect();
     assert_eq!(before, after, "a diagnostic never saves an approval");
+}
+
+#[test]
+fn tooling_uses_the_trusted_policy_and_explains_the_actual_file() {
+    let temp = fixture("README.md");
+    let root = temp.path();
+    let path = "crates/harness/src/site/game.rs";
+    let file = root.join(path);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, "new page").unwrap();
+    super::flow::git(root, &["add", path]);
+    super::flow::git(root, &["commit", "-qm", "report"]);
+    let (tier, why) = super::super::floor_why(root).unwrap();
+    assert_eq!(tier, Tier::Medium);
+    assert!(why.contains("tooling") && why.contains(path), "{why}");
+    let run = |tier| {
+        review_with(
+            root,
+            tier,
+            Runtime::Claude,
+            "tooling",
+            &super::super::Plan::Full,
+            &Quiet,
+        )
+    };
+    assert!(
+        run(Tier::Low)
+            .unwrap_err()
+            .to_string()
+            .contains("medium review")
+    );
+    let report = run(Tier::Medium).unwrap();
+    assert!(report.passes());
+    assert_eq!(report.floor, "medium");
+    std::fs::write(root.join("gates/review.json"), "{}").unwrap();
+    assert_eq!(
+        super::super::floor_of(root, &[path.into()]).unwrap(),
+        Tier::Medium
+    );
+    assert_eq!(
+        super::super::floor_of(root, &["crates/harness/src/review/mod.rs".into()]).unwrap(),
+        Tier::High
+    );
 }

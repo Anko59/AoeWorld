@@ -1,7 +1,6 @@
 //! Tiered adversarial review (docs/review.md). Reviewers with distinct
-//! personas review the change blind; later rounds cross-examine each other's
-//! findings until no status changes or the tier's round cap; a grader writes a
-//! grade /10 and two lines, which confirmed findings cap. The report is stored
+//! personas work blind. A strong verifier rules on all serious findings in
+//! one session. Closing reviews audit the fixes directly. Reports are stored
 //! next to the ship evidence, keyed by commit, where agents cannot write.
 mod arbiter;
 pub(crate) mod base;
@@ -30,10 +29,10 @@ pub(crate) use config::Tier;
 pub(crate) use entry::review_on_base;
 pub(crate) use entry::{execute, review, review_for_branch};
 pub(crate) use increment::Increment;
-use protocol::{Answer, Cast, Finding, Grade, Status};
+use protocol::{Finding, Status};
 pub(crate) use report::{Report, history};
 pub(crate) use session::Ask;
-use session::{Live, ask_checked, blind_round, readable_answer, readable_grade};
+use session::{Live, blind_round};
 use std::{
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
@@ -67,37 +66,36 @@ pub(crate) enum Commands {
 
 fn changed_classification(
     root: &Path,
+    config: &Config,
 ) -> Result<(String, String, crate::gates::registry::Classification)> {
     let (base, merge_base) = git::base(root, &base::current(), false)?;
     let changed = git::changed(root, &merge_base)?;
-    Ok((base, merge_base, classification_of(root, &changed)?))
-}
-
-fn suites_of(root: &Path, changed: &[String]) -> Result<std::collections::BTreeSet<String>> {
-    Ok(classification_of(root, changed)?.suites)
+    Ok((base, merge_base, classification_of(root, config, &changed)?))
 }
 
 fn classification_of(
     root: &Path,
+    config: &Config,
     changed: &[String],
 ) -> Result<crate::gates::registry::Classification> {
     let registry = Registry::parse(trusted(root, "gates/registry.json")?.as_bytes())?;
     // A misspelt floor would silently give the low tier.
-    let known: std::collections::BTreeSet<&str> =
-        registry.suites.iter().map(|s| s.id.as_str()).collect();
-    if let Some(unknown) = Config::load(root)?
-        .floors
-        .keys()
-        .find(|k| !known.contains(k.as_str()))
-    {
+    let known: std::collections::BTreeSet<&str> = registry
+        .suites
+        .iter()
+        .map(|s| s.id.as_str())
+        .chain(["tooling"])
+        .collect();
+    if let Some(unknown) = config.floors.keys().find(|k| !known.contains(k.as_str())) {
         return Err(format!("gates/review.json: floor for unknown suite `{unknown}`").into());
     }
-    Ok(registry.classify(changed))
+    Ok(config.classify(&registry, changed))
 }
 
 /// The lowest tier that the change to `files` alone allows.
 pub(crate) fn floor_of(root: &Path, files: &[String]) -> Result<Tier> {
-    Ok(Config::load(root)?.floor(&suites_of(root, files)?))
+    let config = Config::load(root)?;
+    Ok(config.floor(&classification_of(root, &config, files)?.suites))
 }
 
 pub(crate) fn floor(root: &Path) -> Result<Tier> {
@@ -105,10 +103,10 @@ pub(crate) fn floor(root: &Path) -> Result<Tier> {
 }
 
 /// The floor and why: each suite that sets it and what selected that suite,
-/// so a tier that rose with one file (`gates/**` selects `everything`) says so.
+/// so a tier that rose with one file (`gates/review.json` selects `everything`) says so.
 pub(crate) fn floor_why(root: &Path) -> Result<(Tier, String)> {
-    let (_, _, classification) = changed_classification(root)?;
     let config = Config::load(root)?;
+    let (_, _, classification) = changed_classification(root, &config)?;
     let tier = config.floor(&classification.suites);
     Ok((tier, config.floor_reason(tier, &classification)))
 }
@@ -187,9 +185,8 @@ fn review_with_branch(
 ) -> Result<Report> {
     let policy_fingerprint = Report::policy_fingerprint_at(root, &policy.commit, tier.name())?;
     let (config, runtime) = (&policy.config, policy.runtime);
-    let (base, merge_base, classification) = changed_classification(root)?;
-    let suites = classification.suites.clone();
-    let minimum = config.floor(&suites);
+    let (base, merge_base, classification) = changed_classification(root, config)?;
+    let minimum = config.floor(&classification.suites);
     if tier < minimum {
         return Err(format!(
             "this change needs at least a {} review, not {}: {}",
@@ -240,7 +237,11 @@ fn review_with_branch(
     let closing = plan.closing_style();
     let tier_config = config.tiers[&tier].clone();
     let model = policy.model.clone();
-    let mut personas = tier_config.personas.clone();
+    let mut personas = if closing {
+        vec!["correctness".into()]
+    } else {
+        tier_config.personas.clone()
+    };
     // A Task of a planned Story is also checked against the plan
     // (docs/plans/README.md): one more reviewer, whose task text holds the plan.
     let mut subject = subject;
@@ -253,23 +254,26 @@ fn review_with_branch(
     let started = now();
     let mut findings: Vec<Finding> = Vec::new();
     let mut failures = Vec::new();
-    // A closing review needs at least two reviewers to cross-examine what it
-    // finds: a one-persona tier borrows the medium tier's.
-    let personas = if closing && personas.len() < 2 {
-        config.tiers[&Tier::Medium].personas.clone()
-    } else {
-        personas
-    };
-    let reviewers = personas.len();
-    let first = if closing {
+    let detail = |round: u32, kind: &str| serde_json::json!({"tier":tier.name(),"round":round,"kind":kind,"closing":closing});
+    let mut rounds = 1;
+    if closing {
         if let Plan::Closing { prior, .. } = plan {
             findings = prior.clone();
         }
-        1
+        let event = detail(1, "closing");
+        crate::timeline::mark(root, "review-round", "start", event.clone());
+        session::closing_round(
+            root,
+            &subject,
+            ask,
+            &mut findings,
+            &mut failures,
+            &mut filter,
+        )?;
+        crate::timeline::mark(root, "review-round", "end", event);
     } else {
-        let detail =
-            serde_json::json!({"tier":tier.name(), "round":1, "kind":"blind", "closing":false});
-        crate::timeline::mark(root, "review-round", "start", detail.clone());
+        let event = detail(1, "blind");
+        crate::timeline::mark(root, "review-round", "start", event.clone());
         blind_round(
             root,
             &personas,
@@ -280,138 +284,32 @@ fn review_with_branch(
             &mut filter,
         )?;
         cluster::merge(&mut findings);
+        crate::timeline::mark(root, "review-round", "end", event);
         for finding in &mut findings {
-            finding.status = protocol::status(finding, reviewers);
+            if finding.reported.severity > protocol::Severity::Major {
+                finding.status = Status::Advisory;
+            }
         }
-        crate::timeline::mark(root, "review-round", "end", detail);
-        2
-    };
-    let mut rounds = 1;
-    // A closing review needs a round after the first to examine what it finds.
-    let max_rounds = if closing {
-        tier_config.max_rounds.max(2)
+        if failures.is_empty() && findings.iter().any(|f| f.status == Status::Disputed) {
+            rounds = 2;
+            let event = detail(rounds, "verify");
+            crate::timeline::mark(root, "review-round", "start", event.clone());
+            arbiter::rule(root, &subject, &mut findings, ask, &mut failures)?;
+            crate::timeline::mark(root, "review-round", "end", event);
+        }
+    }
+    let written_grade = protocol::cap(&findings);
+    let (grade, summary) = if failures.is_empty() {
+        (
+            written_grade,
+            "The score reflects the severity of standing findings.",
+        )
     } else {
-        tier_config.max_rounds
+        (
+            1,
+            "Review incomplete. At least one reviewer did not return a usable answer.",
+        )
     };
-    for round in first..=max_rounds {
-        if (reviewers < 2 || findings.is_empty()) && !(closing && round == 1) {
-            break;
-        }
-        let detail = serde_json::json!({"tier":tier.name(), "round":round, "kind":"cross", "closing":closing});
-        crate::timeline::mark(root, "review-round", "start", detail.clone());
-        let before: Vec<(String, Status)> =
-            findings.iter().map(|f| (f.id.clone(), f.status)).collect();
-        // A finding added in the last round could never be cross-examined.
-        let last = round == max_rounds;
-        let mut asked = Vec::new();
-        let mut prompts = Vec::new();
-        for (reviewer, persona) in personas.iter().enumerate() {
-            if closing || prompt::has_work(&findings, reviewer) {
-                asked.push(reviewer);
-                prompts.push(prompt::cross_round(
-                    root,
-                    persona,
-                    &subject,
-                    &findings,
-                    reviewer,
-                    prompt::Round {
-                        number: round,
-                        last,
-                        closing,
-                    },
-                )?);
-            }
-        }
-        let shown: Vec<(usize, Vec<String>)> = asked
-            .iter()
-            .map(|r| {
-                let ids = findings.iter().filter(|f| !f.reported_by(*r));
-                (*r, ids.map(|f| f.id.clone()).collect())
-            })
-            .collect();
-        for ((reviewer, ids), answer) in
-            shown
-                .into_iter()
-                .zip(ask_checked(ask, prompts, readable_answer))
-        {
-            match answer
-                .and_then(|text| serde_json::from_str::<Answer>(&text).map_err(|e| e.to_string()))
-            {
-                Ok(answer) => {
-                    let missing: Vec<&String> = ids
-                        .iter()
-                        .filter(|id| !answer.verdicts.iter().any(|v| &v.id == *id))
-                        .collect();
-                    if !missing.is_empty() {
-                        failures.push(format!(
-                            "round {round}, {}: no vote on {}",
-                            personas[reviewer],
-                            missing
-                                .iter()
-                                .map(|s| s.as_str())
-                                .collect::<Vec<_>>()
-                                .join(", ")
-                        ));
-                    }
-                    for verdict in answer.verdicts {
-                        if let Some(finding) = findings.iter_mut().find(|f| {
-                            f.id == verdict.id && ids.contains(&f.id) && !f.reported_by(reviewer)
-                        }) {
-                            finding.votes.push(Cast {
-                                reviewer,
-                                round,
-                                vote: verdict.verdict,
-                                evidence: verdict.evidence,
-                            });
-                        }
-                    }
-                    let serious = answer
-                        .findings
-                        .into_iter()
-                        .filter(|f| !last && f.severity <= protocol::Severity::Major)
-                        .collect();
-                    let serious = filter.admit(serious);
-                    add_findings(&mut findings, reviewer, round, serious);
-                }
-                Err(error) => {
-                    failures.push(format!("round {round}, {}: {error}", personas[reviewer]))
-                }
-            }
-        }
-        cluster::merge(&mut findings);
-        for finding in &mut findings {
-            finding.status = protocol::status(finding, reviewers);
-        }
-        crate::timeline::mark(root, "review-round", "end", detail);
-        rounds = round;
-        // Without new findings, a round where every finding is settled would
-        // only be asked again verbatim.
-        let settled =
-            findings.len() == before.len() && findings.iter().all(|f| f.status != Status::Disputed);
-        if protocol::converged(&before, &findings) || settled {
-            break;
-        }
-    }
-    // A closing review's votes mean "still there?", not "real?": no arbiter.
-    if tier >= Tier::High && !closing {
-        arbiter::rule(root, &subject, &mut findings, rounds + 1, ask)?;
-    }
-    let grade_prompt = prompt::grading(root, &subject, &findings)?;
-    let grade = ask_checked(ask, vec![grade_prompt], readable_grade)
-        .pop()
-        .unwrap_or_else(|| Err("no answer".into()))
-        .and_then(|text| serde_json::from_str::<Grade>(&text).map_err(|e| e.to_string()));
-    let (written, summary) = match grade {
-        Ok(grade) => (grade.grade.clamp(1, 10), grade.summary),
-        Err(error) => {
-            failures.push(format!("grader: {error}"));
-            (
-                1,
-                "The grader gave no usable answer; the review is incomplete.".into(),
-            )
-        }
-    };
-    let cap = protocol::cap(&findings);
     let change_fingerprint = git::change_fingerprint(root, &base::current(), &head)
         .ok()
         .map(|(_, fingerprint)| fingerprint);
@@ -430,9 +328,9 @@ fn review_with_branch(
         personas,
         rounds,
         findings,
-        written_grade: written,
-        grade: written.min(cap),
-        summary,
+        written_grade,
+        grade,
+        summary: summary.into(),
         failures,
         merge_grade: config.merge_grade,
         started,

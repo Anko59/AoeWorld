@@ -91,22 +91,11 @@ fn prompts_stay_under_the_argument_limit_for_any_diff() {
         })
         .collect();
     findings[0].reporter = 0;
-    let cross = prompt::cross_round(
-        &root,
-        "spec",
-        &subject,
-        &findings,
-        0,
-        prompt::Round {
-            number: 2,
-            last: false,
-            closing: false,
-        },
-    )
-    .unwrap();
-    assert!(cross.len() <= PROMPT_LIMIT, "{}", cross.len());
-    let grade = prompt::grading(&root, &subject, &findings).unwrap();
-    assert!(grade.len() <= PROMPT_LIMIT, "{}", grade.len());
+    let closing = prompt::closing(&root, &subject, &findings).unwrap();
+    assert!(closing.len() <= PROMPT_LIMIT);
+    let pending = findings.iter().collect::<Vec<_>>();
+    let verify = super::super::arbiter::prompt(&root, &subject, &pending).unwrap();
+    assert!(verify.len() <= PROMPT_LIMIT);
 }
 
 #[test]

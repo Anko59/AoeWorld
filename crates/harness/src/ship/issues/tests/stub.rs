@@ -42,7 +42,7 @@ case "$1" in
       printf '%s' '{"data":{"repository":{"id":"R","issueTypes":{"nodes":[{"id":"T","name":"Task"},{"id":"B","name":"Bug"}]},"issueFields":{"nodes":[{"id":"F","name":"Area","options":[{"id":"O","name":"harness"},{"id":"O2","name":"simulation"},{"id":"O3","name":"ci"}]},{"id":"F2","name":"Source","options":[{"id":"S1","name":"review-finding"},{"id":"S2","name":"nightly"},{"id":"S3","name":"agent"}]},{"id":"F3","name":"Priority","options":[{"id":"P2","name":"P2"}]}]},"planningStatuses":{"nodes":[{"id":"S","name":"Backlog"}]},"issue":{"id":"I","status":null},"parent":{"id":"P","issueType":{"name":"Goal"}}}}}' ;;
     *) printf '%s' "$GH_LIST_JSON" ;;
   esac ;;
-  issue) case "$2" in
+  issue|pr) case "$2" in
     create|edit)
       cat >> "$GH_BODY_LOG"; printf -- '\n===\n' >> "$GH_BODY_LOG"
       if [ "$2" = create ]; then printf 'https://github.com/project/checkout/issues/99\n'; fi ;;

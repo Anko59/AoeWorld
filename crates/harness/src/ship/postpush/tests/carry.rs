@@ -69,7 +69,7 @@ fn one_changed_line_is_not_carried() {
 fn a_changed_review_policy_is_not_carried() {
     let world = World::new();
     let marker = approved(&world);
-    world.move_dev("gates/review/grader.md", "a stricter grader\n");
+    world.move_dev("gates/review/preamble.md", "a stricter preamble\n");
     let head = world.rebase_onto_dev();
     run_fetch(&world);
     let Decision::Refuse(why) = decide(&world.root, Some(&marker), &head, &base(&world)).unwrap()

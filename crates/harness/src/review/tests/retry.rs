@@ -160,10 +160,7 @@ struct FallbackScript {
 
 impl Ask for FallbackScript {
     fn all(&self, prompts: Vec<String>) -> Vec<Result<String, String>> {
-        prompts.into_iter().map(|prompt| {
-            if prompt.contains("# Grader") {
-                return Ok(r#"{"grade": 9, "summary": "ok"}"#.into());
-            }
+        prompts.into_iter().map(|_| {
             let (result, used) = super::super::runner::ask_fallback_with(
                 Runtime::Codex,
                 |runtime| {
@@ -282,10 +279,7 @@ exit 1
 printf '%s\n' "$*" >> "$AOE_REVIEW_LIVE_TEST_LOG"
 case "$*" in
   *'# Arbiter'*) answer='{"rulings":[{"id":"F1","ruling":"upheld","evidence":"README.md:1"}]}' ;;
-  *'# Grader'*) answer='{"grade":9,"summary":"ok"}' ;;
-  *'# Spec and scope auditor'*"verify the other reviewers' findings"*) answer='{"verdicts":[{"id":"F1","verdict":"upheld","evidence":"README.md:1"}],"findings":[]}' ;;
-  *'# Hostile-input and safety adversary'*"verify the other reviewers' findings"*) answer='{"verdicts":[{"id":"F1","verdict":"refuted","evidence":"README.md:1"}],"findings":[]}' ;;
-  *"verify the other reviewers' findings"*) answer='{"verdicts":[],"findings":[]}' ;;
+
   *'# Correctness breaker'*) answer='{"findings":[{"file":"README.md","line":1,"severity":"major","category":"correctness","claim":"wrong text","trigger":"read it","expected_vs_actual":"base vs changed","evidence":"README.md:1"}]}' ;;
   *) answer='{"findings":[]}' ;;
 esac

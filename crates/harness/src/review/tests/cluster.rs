@@ -21,11 +21,11 @@ fn one_defect_reported_by_two_personas_is_one_finding_in_the_stored_report() {
                 r#"{"findings": []}"#.into()
             }
         },
-        // Everyone upholds whichever of F1 and F3 they are shown.
-        cross: |_| {
-            r#"{"verdicts": [{"id": "F1", "verdict": "upheld", "evidence": "x"}, {"id": "F3", "verdict": "upheld", "evidence": "x"}], "findings": []}"#.into()
+        cross: |p| {
+            assert!(p.contains("README.md:1") && p.contains("README.md:2"));
+            assert!(p.contains("### F1 (Critical)") && !p.contains("### F3 "));
+            r#"{"rulings":[{"id":"F1","ruling":"upheld","evidence":"x"}]}"#.into()
         },
-        grade: r#"{"grade": 9, "summary": "Changes the README.\nBroken."}"#.into(),
         sessions: Mutex::new(0),
     };
     let report = review_with(
@@ -47,16 +47,20 @@ fn one_defect_reported_by_two_personas_is_one_finding_in_the_stored_report() {
         super::super::protocol::Severity::Critical
     );
     assert_eq!(cluster.status, Status::Confirmed);
-    // Only the third persona is neither reporter: one vote, from it.
+    // One independent verdict on the whole cluster.
     assert_eq!(cluster.votes.len(), 1);
-    assert_eq!(cluster.votes[0].reviewer, 2);
+    assert_eq!(cluster.votes[0].reviewer, super::super::protocol::ARBITER);
     assert_eq!(report.grade, 4, "the critical cluster caps the grade");
     let text = report.markdown();
     assert!(
         text.contains("also reported as **F2** (reviewer "),
         "{text}"
     );
-    assert!(text.contains("2 confirmed"), "{}", report.headline());
+    assert!(
+        text.contains("1 confirmed") && text.contains("1 advisory"),
+        "{}",
+        report.headline()
+    );
     let mut report = report;
     report.findings[0].members[0].reporter = super::super::closing::CARRIED;
     let text = report.markdown();

@@ -1,8 +1,7 @@
 //! Reviewer prompts. Every reviewer gets the same frozen subject (task, diff,
-//! deterministic facts) plus its persona; later rounds show the other
-//! reviewers' findings, anonymized and in a shuffled order, for a verdict on
-//! each. The answer always goes between the AOE-REVIEW markers as JSON.
-use super::protocol::{BEGIN, END, Finding, Status};
+//! deterministic facts). Verification and closing sessions also get the
+//! findings to check. Answers go between the AOE-REVIEW markers as JSON.
+use super::protocol::{BEGIN, END, Finding};
 use std::path::Path;
 
 /// Diff text beyond this is cut; reviewers read the files themselves.
@@ -45,7 +44,7 @@ pub(super) fn scope_note(increment: &super::Increment, files: &[String], from: &
     )
 }
 
-/// Personas, preamble and grader come from origin/dev, like the config.
+/// Personas and preamble come from origin/dev, like the config.
 pub(super) fn read(root: &Path, relative: &str) -> Result<String, String> {
     super::trusted(root, relative)
 }
@@ -128,109 +127,54 @@ pub(crate) fn first_round(root: &Path, persona: &str, subject: &Subject) -> Resu
     })
 }
 
-/// A deterministic shuffle of the findings this reviewer did not report.
-fn others(findings: &[Finding], reviewer: usize, round: u32) -> Vec<&Finding> {
-    let mut list: Vec<&Finding> = findings
-        .iter()
-        .filter(|f| !f.reported_by(reviewer))
-        .collect();
-    let key = |f: &&Finding| blake3::hash(format!("{}:{reviewer}:{round}", f.id).as_bytes());
-    list.sort_by_key(|f| *key(f).as_bytes());
-    list
-}
-
 pub(crate) fn has_work(findings: &[Finding], reviewer: usize) -> bool {
     findings.iter().any(|f| !f.reported_by(reviewer))
 }
 
-/// Which cross-examination round: its number, whether it is the last one
-/// (no new findings) and whether it belongs to a closing review.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Round {
-    pub(crate) number: u32,
-    pub(crate) last: bool,
-    pub(crate) closing: bool,
+pub(super) fn listing(findings: &[&Finding]) -> String {
+    let mut listing = String::new();
+    let reports: usize = findings.iter().map(|f| 1 + f.members.len()).sum();
+    let limit = field_limit(reports * 6);
+    for finding in findings {
+        listing.push_str(&format!(
+            "### {} ({:?})\n",
+            finding.id, finding.reported.severity
+        ));
+        for r in
+            std::iter::once(&finding.reported).chain(finding.members.iter().map(|m| &m.reported))
+        {
+            listing.push_str(&format!(
+                "- where: {}{} ({})\n- claim: {}\n- trigger: {}\n- expected vs actual: {}\n- evidence: {}\n\n",
+                cut(&r.file, limit),
+                r.line.map(|l| format!(":{l}")).unwrap_or_default(),
+                cut(&r.category, limit),
+                cut(&r.claim, limit),
+                cut(&r.trigger, limit),
+                cut(&r.expected_vs_actual, limit),
+                cut(&r.evidence, limit)
+            ));
+        }
+    }
+    listing
 }
 
-pub(crate) fn cross_round(
+pub(super) fn closing(
     root: &Path,
-    persona: &str,
     subject: &Subject,
     findings: &[Finding],
-    reviewer: usize,
-    at: Round,
 ) -> Result<String, String> {
-    let Round {
-        number: round,
-        last,
-        closing,
-    } = at;
-    let mut listing = String::new();
-    let shown = others(findings, reviewer, round);
-    let limit = field_limit(shown.len() * 4);
-    for finding in shown {
-        let reported = &finding.reported;
-        let field = |text: &str| cut(text, limit).to_owned();
-        listing.push_str(&format!(
-            "### {} ({:?})\n- where: {}{}\n- claim: {}\n- trigger: {}\n- expected vs actual: {}\n- evidence: {}\n\n",
-            finding.id,
-            reported.severity,
-            field(&reported.file),
-            reported.line.map(|l| format!(":{l}")).unwrap_or_default(),
-            field(&reported.claim),
-            field(&reported.trigger),
-            field(&reported.expected_vs_actual),
-            field(&reported.evidence)
-        ));
-    }
-    let new = if last {
-        "This is the last round: new findings are no longer accepted."
+    let listing = listing(&findings.iter().collect::<Vec<_>>());
+    let new = "You are the sole verifier. Check the diff against the task, including hostile inputs and test integrity. Report every new major or critical defect in the diff. Each finding needs file, line, severity, category, claim, trigger, expected_vs_actual and evidence. Use category `test_integrity` for weakened tests. Include findings even when empty.";
+    let task = if !subject.scope.is_empty() {
+        "Closing review of the commits added after an approved review. Audit only the diff above. The approved code is read-only context. Return an empty verdicts list."
     } else {
-        "You may add a new finding only if it is `major` or `critical`."
-    };
-    let task = if closing && !subject.scope.is_empty() {
-        "Closing review of the commits added after an approved review: audit the diff above and nothing else; the approved code is read-only context. In round 1 there may be no finding to vote on: report a new finding only if it is inside the diff above. Later, vote on the other reviewers' findings: `upheld` if the problem is real and inside the diff, `refuted` (cite the code) if not, `partial` or `unverifiable`."
-    } else if closing {
-        "Closing review: verify the other reviewers' findings are fixed.\n\nEarlier reviews of this branch confirmed the findings below; the diff above is what changed since (the fixes). For each, vote `upheld` if the problem is still present at HEAD, `partial` if it is only partly fixed, `refuted` if it is fixed (cite the fixing code and the test that proves it) or `unverifiable`. A new finding must be in the diff above."
-    } else {
-        "verify the other reviewers' findings\n\nAssume each finding below is wrong until the code proves it right. Do not agree for its own sake and do not refute for its own sake. Vote on every finding below: `upheld`, `partial` (real but a different severity or scope), `refuted` (cite the code that disproves it) or `unverifiable`."
+        "Closing review: verify the other reviewers' findings are fixed.\n\nEarlier reviews of this branch confirmed the findings below; the diff above is what changed since (the fixes). Give exactly one verdict with evidence for each. Vote `upheld` if the problem is still present at HEAD, `partial` if it is only partly fixed, `refuted` if it is fixed (cite the fixing code and the test that proves it) or `unverifiable`. A new finding must be in the diff above."
     };
     let preamble = read(root, "gates/review/preamble.md")?;
-    let angle = read(root, &format!("gates/review/personas/{persona}.md"))?;
+    let angle = read(root, "gates/review/personas/correctness.md")?;
     fit(subject, |text| {
         format!(
-            "{preamble}\n\n## Your angle\n\n{angle}\n\n{text}\n## Round {round}: {task} {new}\n\n{listing}## Your answer\n\nEnd your reply with exactly one JSON object between the markers:\n\n{BEGIN}\n{{\"verdicts\": [{{\"id\": \"<finding id>\", \"verdict\": \"<upheld|partial|refuted|unverifiable>\", \"evidence\": \"<file:line and why>\"}}, <one per finding>], \"findings\": [<new major or critical findings, if allowed>]}}\n{END}\n"
-        )
-    })
-}
-
-pub(crate) fn grading(
-    root: &Path,
-    subject: &Subject,
-    findings: &[Finding],
-) -> Result<String, String> {
-    let mut listing = String::new();
-    for finding in findings {
-        let status = match finding.status {
-            Status::Confirmed => "CONFIRMED",
-            Status::Disputed => "disputed",
-            Status::Refuted => "refuted",
-        };
-        listing.push_str(&format!(
-            "- {} [{status}, {:?}] {} — {}\n",
-            finding.id,
-            finding.reported.severity,
-            cut(&finding.reported.file, 300),
-            cut(&finding.reported.claim, field_limit(findings.len()))
-        ));
-    }
-    if listing.is_empty() {
-        listing = "- no findings\n".into();
-    }
-    let grader = read(root, "gates/review/grader.md")?;
-    fit(subject, |text| {
-        format!(
-            "{grader}\n\n{text}\n## Findings after review\n\n{listing}\n## Your answer\n\nEnd your reply with exactly one JSON object between the markers:\n\n{BEGIN}\n{{\"grade\": <1-10>, \"summary\": \"<at most two plain lines>\"}}\n{END}\n"
+            "{preamble}\n\n## Your angle\n\n{angle}\n\n{text}\n## Round 1: {task} {new}\n\n{listing}## Your answer\n\nEnd your reply with exactly one JSON object between the markers:\n\n{BEGIN}\n{{\"verdicts\": [{{\"id\": \"<finding id>\", \"verdict\": \"<upheld|partial|refuted|unverifiable>\", \"evidence\": \"<file:line and why>\"}}, <one per finding>], \"findings\": [<new major or critical findings, if allowed>]}}\n{END}\n"
         )
     })
 }

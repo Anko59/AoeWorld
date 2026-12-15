@@ -10,14 +10,10 @@ use std::sync::Mutex;
 const MAJOR: &str = r#"{"findings": [{"file": "README.md", "line": 1, "severity": "major", "category": "correctness", "claim": "wrong text", "trigger": "read it", "expected_vs_actual": "base vs changed", "evidence": "README.md:1"}]}"#;
 const MINOR: &str = r#"{"findings": [{"file": "README.md", "line": 1, "severity": "minor", "category": "correctness", "claim": "small", "trigger": "x", "expected_vs_actual": "y", "evidence": "z"}]}"#;
 
-/// The correctness reviewer reports F1; the spec reviewer upholds it and the
-/// hostile-input reviewer refutes it (the others abstain): it stays disputed
-/// until the arbiter's session, which answers `ruling`.
 struct Arbitrated {
     first: &'static str,
     ruling: &'static str,
     strong: Mutex<Vec<String>>,
-    spec_vote: &'static str,
 }
 
 impl Ask for Arbitrated {
@@ -25,24 +21,13 @@ impl Ask for Arbitrated {
         prompts
             .iter()
             .map(|p| {
-                Ok(if p.contains("# Grader") {
-                    r#"{"grade": 9, "summary": "ok"}"#.into()
-                } else if p.contains("verify the other reviewers' findings") {
-                    let vote = if p.contains("# Spec and scope auditor") {
-                        self.spec_vote
-                    } else if p.contains("# Hostile-input and safety adversary") {
-                        "refuted"
+                Ok(
+                    if p.contains("# Correctness breaker") || p.contains("# Quick reviewer") {
+                        self.first.into()
                     } else {
-                        "unverifiable"
-                    };
-                    format!(
-                        r#"{{"verdicts": [{{"id": "F1", "verdict": "{vote}", "evidence": "README.md:1"}}], "findings": []}}"#
-                    )
-                } else if p.contains("# Correctness breaker") {
-                    self.first.into()
-                } else {
-                    r#"{"findings": []}"#.into()
-                })
+                        r#"{"findings": []}"#.into()
+                    },
+                )
             })
             .collect()
     }
@@ -58,7 +43,6 @@ fn ask(first: &'static str, ruling: &'static str) -> Arbitrated {
         first,
         ruling,
         strong: Mutex::new(Vec::new()),
-        spec_vote: "upheld",
     }
 }
 
@@ -68,7 +52,7 @@ fn run(tier: Tier, ask: &Arbitrated) -> super::super::Report {
 }
 
 #[test]
-fn the_arbiter_upholds_a_disputed_major_and_it_counts_in_full() {
+fn the_arbiter_upholds_a_major_and_it_counts_in_full() {
     let ask = ask(
         MAJOR,
         r#"{"rulings": [{"id": "F1", "ruling": "upheld", "evidence": "README.md:1 changed"}]}"#,
@@ -96,7 +80,7 @@ fn the_arbiter_upholds_a_disputed_major_and_it_counts_in_full() {
 }
 
 #[test]
-fn the_arbiter_can_refute_a_disputed_major() {
+fn the_arbiter_can_refute_a_major() {
     let ask = ask(
         MAJOR,
         r#"{"rulings": [{"id": "F1", "ruling": "refuted", "evidence": "README.md:1 is fine"}]}"#,
@@ -108,19 +92,19 @@ fn the_arbiter_can_refute_a_disputed_major() {
 }
 
 #[test]
-fn without_a_usable_ruling_the_finding_stays_disputed() {
+fn without_a_usable_ruling_the_review_is_incomplete() {
     for answer in [
         "not json",
+        r#"{"rulings":[]}"#,
+        r#"{"rulings":[{"id":"F1","ruling":"refuted"}]}"#,
+        r#"{"rulings":[{"id":"F1","ruling":"upheld","evidence":"a"},{"id":"F1","ruling":"refuted","evidence":"b"}]}"#,
         r#"{"rulings": [{"id": "F1", "ruling": "maybe"}]}"#,
     ] {
         let ask = ask(MAJOR, answer);
         let report = run(Tier::High, &ask);
         assert_eq!(report.findings[0].status, Status::Disputed);
-        assert!(report.failures.is_empty(), "the review is still complete");
-        assert_eq!(
-            report.grade, 9,
-            "a disputed major counts one severity lower"
-        );
+        assert!(!report.complete());
+        assert!(!report.passes());
         assert_eq!(
             ask.strong.lock().unwrap().len(),
             2,
@@ -140,24 +124,41 @@ fn rulings_on_unknown_findings_change_nothing() {
 }
 
 #[test]
-fn lower_tiers_and_minor_findings_never_reach_the_arbiter() {
-    let ruling = r#"{"rulings": [{"id": "F1", "ruling": "upheld", "evidence": "x"}]}"#;
-    let mut medium = ask(MAJOR, ruling);
-    // Spec cannot verify correctness's claim; neither side has a vote majority.
-    medium.spec_vote = "unverifiable";
-    let medium_report = run(Tier::Medium, &medium);
-    assert!(medium_report.complete());
-    assert_eq!(medium_report.findings[0].status, Status::Disputed);
-    assert!(
-        medium_report.findings[0]
-            .votes
-            .iter()
-            .any(|vote| vote.vote == Vote::Unverifiable)
+fn every_tier_verifies_major_findings_and_skips_minor_ones() {
+    let ruling = r#"{"rulings":[{"id":"F1","ruling":"upheld","evidence":"x"}]}"#;
+    for tier in [Tier::Low, Tier::Medium, Tier::High, Tier::Xhigh, Tier::Max] {
+        let major = ask(MAJOR, ruling);
+        let report = run(tier, &major);
+        assert!(report.complete() && !report.passes());
+        assert_eq!(major.strong.lock().unwrap().len(), 1);
+        let minor = ask(MINOR, ruling);
+        let report = run(tier, &minor);
+        assert!(report.passes());
+        assert_eq!(report.rounds, 1);
+        assert_eq!(report.findings[0].status, Status::Advisory);
+        assert!(minor.strong.lock().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn one_session_must_rule_on_each_blocker_exactly_once() {
+    let both = r#"{"findings":[{"severity":"major","category":"test-integrity","claim":"weak assertion"},{"severity":"critical","claim":"wrong input"}]}"#;
+    for answer in [
+        r#"{"rulings":[{"id":"F1","ruling":"refuted","evidence":"a"}]}"#,
+        r#"{"rulings":[{"id":"F1","ruling":"refuted","evidence":"a"},{"id":"F1","ruling":"upheld","evidence":"b"}]}"#,
+    ] {
+        let report = run(Tier::Medium, &ask(both, answer));
+        assert!(!report.complete() && !report.passes());
+        assert!(report.findings.iter().all(|f| f.votes.is_empty()));
+    }
+    let verifier = ask(
+        both,
+        r#"{"rulings":[{"id":"F2","ruling":"refuted","evidence":"a"},{"id":"F1","ruling":"upheld","evidence":"b"}]}"#,
     );
-    assert!(medium.strong.lock().unwrap().is_empty());
-    let minor = ask(MINOR, ruling);
-    assert_eq!(run(Tier::High, &minor).findings[0].status, Status::Disputed);
-    assert!(minor.strong.lock().unwrap().is_empty());
+    let report = run(Tier::High, &verifier);
+    assert!(report.complete() && !report.passes());
+    assert_eq!(report.grade, 4);
+    assert_eq!(verifier.strong.lock().unwrap().len(), 1);
 }
 
 #[test]

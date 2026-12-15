@@ -1,7 +1,7 @@
 //! The review protocol, without any model: finding and verdict schemas, the
 //! status of each finding from the other reviewers' votes, when to stop, and
 //! the caps confirmed findings put on the grade. Everything here is computed
-//! in Rust; models only report findings, vote and write the grade text.
+//! in Rust; models only report findings and vote.
 use serde::{Deserialize, Serialize};
 
 pub(crate) const BEGIN: &str = "AOE-REVIEW-BEGIN";
@@ -133,15 +133,10 @@ impl<'de> Deserialize<'de> for Claims {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
-pub(crate) struct Grade {
-    pub(crate) grade: u8,
-    pub(crate) summary: String,
-}
-
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Status {
+    Advisory,
     Confirmed,
     Disputed,
     Refuted,
@@ -267,7 +262,7 @@ fn collect_strings(value: &serde_json::Value, out: &mut Vec<String>) {
 }
 
 /// The `reviewer` of the cast the arbiter's ruling is recorded as: it settles
-/// a disputed finding after the votes, and is never one of them.
+/// a serious finding independently of the blind panel.
 pub(crate) const ARBITER: usize = usize::MAX - 1;
 
 /// The arbiter's ruling on the finding, if it gave one.
@@ -295,17 +290,18 @@ fn count(votes: &[&Cast], wanted: Vote) -> usize {
     votes.iter().filter(|c| c.vote == wanted).count()
 }
 
-/// With one reviewer nothing can be cross-checked: every finding stands.
-/// Otherwise each other reviewer's latest vote counts once; `partial` upholds,
-/// `unverifiable` abstains.
+/// A sole reviewer confirms their own findings but must vote on carried ones.
+/// Each other reviewer's latest vote counts once. A partial vote upholds,
+/// and unverifiable abstains.
 pub(crate) fn status(finding: &Finding, reviewers: usize) -> Status {
-    if reviewers <= 1 {
-        return Status::Confirmed;
-    }
     let votes = latest(finding);
     // Every reviewer reported the defect independently, so nobody is left to vote:
     // the blind round already agrees, and it stands.
-    if votes.is_empty() && ruling(finding).is_none() && finding.reporters() >= reviewers.min(2) {
+    if finding.reporter != super::closing::CARRIED
+        && votes.is_empty()
+        && ruling(finding).is_none()
+        && finding.reporters() >= reviewers.min(2)
+    {
         return Status::Confirmed;
     }
     let upheld = count(&votes, Vote::Upheld) + count(&votes, Vote::Partial);
@@ -365,14 +361,4 @@ pub(crate) fn cap(findings: &[Finding]) -> u8 {
 /// critical or major, or disputed critical (after the downgrades), as `cap`.
 pub(crate) fn blocking(finding: &Finding) -> bool {
     finding.status != Status::Refuted && cap(std::slice::from_ref(finding)) <= 7
-}
-
-/// Converged: the round changed no status and added no finding.
-pub(crate) fn converged(before: &[(String, Status)], after: &[Finding]) -> bool {
-    before.len() == after.len()
-        && after.iter().all(|f| {
-            before
-                .iter()
-                .any(|(id, status)| id == &f.id && *status == f.status)
-        })
 }

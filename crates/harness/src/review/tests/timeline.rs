@@ -6,7 +6,7 @@ use crate::{
 use std::{fs, sync::Mutex};
 
 #[test]
-fn timeline_journals_blind_and_cross_rounds_with_their_own_boundaries() {
+fn timeline_journals_blind_and_verification_rounds_with_their_own_boundaries() {
     let temp = fixture("README.md");
     let script = Script {
         first: |p| {
@@ -16,10 +16,7 @@ fn timeline_journals_blind_and_cross_rounds_with_their_own_boundaries() {
                 r#"{"findings":[]}"#.into()
             }
         },
-        cross: |_| {
-            r#"{"verdicts":[{"id":"F1","verdict":"upheld","evidence":"README.md:1"}],"findings":[]}"#.into()
-        },
-        grade: r#"{"grade":9,"summary":"Change text."}"#.into(),
+        cross: |_| r#"{"rulings":[{"id":"F1","ruling":"upheld","evidence":"README.md:1"}]}"#.into(),
         sessions: Mutex::new(0),
     };
     let report = review_with(
@@ -47,7 +44,7 @@ fn timeline_journals_blind_and_cross_rounds_with_their_own_boundaries() {
         4,
         "one boundary pair per actual round: {text}"
     );
-    for (i, kind) in ["blind", "cross"].into_iter().enumerate() {
+    for (i, kind) in ["blind", "verify"].into_iter().enumerate() {
         let start = rounds[2 * i];
         let end = rounds[2 * i + 1];
         assert_eq!(start["event"], "start");
@@ -64,12 +61,11 @@ fn timeline_journals_blind_and_cross_rounds_with_their_own_boundaries() {
 }
 
 #[test]
-fn timeline_closing_review_records_only_the_cross_round_it_runs() {
+fn timeline_closing_review_records_only_the_closing_round_it_runs() {
     let temp = fixture("README.md");
     let script = Script {
         first: |_| panic!("closing reviews have no blind round"),
         cross: |_| r#"{"verdicts":[],"findings":[]}"#.into(),
-        grade: r#"{"grade":9,"summary":"Fix verified."}"#.into(),
         sessions: Mutex::new(0),
     };
     let plan = Plan::Closing {
@@ -86,7 +82,8 @@ fn timeline_closing_review_records_only_the_cross_round_it_runs() {
     )
     .unwrap();
     assert_eq!(report.rounds, 1);
-    assert_eq!(report.grade, 9);
+    assert_eq!(report.grade, 10, "no finding caps the score");
+    assert_eq!(*script.sessions.lock().unwrap(), 1);
     let text =
         fs::read_to_string(temp.path().join(".git/aoe-ship/timeline/feature.jsonl")).unwrap();
     let rounds: Vec<serde_json::Value> = text
@@ -97,7 +94,7 @@ fn timeline_closing_review_records_only_the_cross_round_it_runs() {
     for entry in rounds {
         assert_eq!(entry["stage"], "review-round");
         assert_eq!(entry["detail"]["round"], 1);
-        assert_eq!(entry["detail"]["kind"], "cross");
+        assert_eq!(entry["detail"]["kind"], "closing");
         assert_eq!(entry["detail"]["tier"], "medium");
         assert_eq!(entry["detail"]["closing"], true);
     }

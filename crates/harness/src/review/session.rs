@@ -2,8 +2,7 @@
 //! one retry an answered-but-unreadable session gets.
 use super::{
     Result, add_findings, config, increment, prompt,
-    protocol::Finding,
-    protocol::{Answer, Grade},
+    protocol::{Answer, Finding},
     runner,
 };
 use crate::agents::Runtime;
@@ -40,7 +39,7 @@ impl Ask for Strong<'_> {
 pub(super) fn ask_checked(
     ask: &dyn Ask,
     prompts: Vec<String>,
-    readable: fn(&str) -> std::result::Result<(), String>,
+    readable: impl Fn(&str) -> std::result::Result<(), String>,
 ) -> Vec<std::result::Result<String, String>> {
     let check = |answer: &std::result::Result<String, String>| match answer {
         Ok(text) => readable(text),
@@ -86,10 +85,26 @@ pub(super) fn readable_answer(text: &str) -> std::result::Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-pub(super) fn readable_grade(text: &str) -> std::result::Result<(), String> {
-    serde_json::from_str::<Grade>(text)
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+// A blind or closing review must explicitly return its findings, even when empty.
+pub(super) fn readable_audit(text: &str) -> std::result::Result<(), String> {
+    let answer = serde_json::from_str::<Answer>(text).map_err(|e| e.to_string())?;
+    if serde_json::from_str::<serde_json::Value>(text)
+        .map_err(|e| e.to_string())?
+        .get("findings")
+        .is_none()
+    {
+        return Err("include findings, even when empty".into());
+    }
+    let mut ids = std::collections::BTreeSet::new();
+    for vote in answer.verdicts {
+        if vote.evidence.trim().is_empty() || !ids.insert(vote.id.clone()) {
+            return Err(format!(
+                "give exactly one verdict with evidence for {}",
+                vote.id
+            ));
+        }
+    }
+    Ok(())
 }
 
 pub(super) struct Live<'a> {
@@ -143,7 +158,7 @@ pub(super) fn blind_round(
         .iter()
         .map(|p| prompt::first_round(root, p, subject))
         .collect::<std::result::Result<Vec<_>, _>>()?;
-    for (reviewer, answer) in ask_checked(ask, prompts, readable_answer)
+    for (reviewer, answer) in ask_checked(ask, prompts, readable_audit)
         .into_iter()
         .enumerate()
     {
@@ -156,6 +171,53 @@ pub(super) fn blind_round(
             }
             Err(error) => failures.push(format!("round 1, {}: {error}", personas[reviewer])),
         }
+    }
+    Ok(())
+}
+
+/// Check carried blockers individually, then add new defects independently.
+/// A new blocker must never inherit a nearby prior's refutation.
+pub(super) fn closing_round(
+    root: &Path,
+    subject: &prompt::Subject,
+    ask: &dyn Ask,
+    findings: &mut Vec<Finding>,
+    failures: &mut Vec<String>,
+    filter: &mut increment::Filter,
+) -> Result<()> {
+    use super::protocol::{self, Cast, Severity};
+    let prompt = prompt::closing(root, subject, findings)?;
+    let answer = ask_checked(ask, vec![prompt], readable_audit)
+        .pop()
+        .unwrap_or_else(|| Err("no answer".into()))
+        .and_then(|text| serde_json::from_str::<Answer>(&text).map_err(|e| e.to_string()));
+    let answer = match answer {
+        Ok(answer) => answer,
+        Err(error) => {
+            failures.push(format!("closing verifier: {error}"));
+            return Ok(());
+        }
+    };
+    for finding in findings.iter_mut() {
+        if let Some(v) = answer.verdicts.iter().find(|v| v.id == finding.id) {
+            finding.votes.push(Cast {
+                reviewer: 0,
+                round: 1,
+                vote: v.verdict,
+                evidence: v.evidence.clone(),
+            });
+        } else {
+            failures.push(format!("closing verifier: no vote on {}", finding.id));
+        }
+    }
+    let serious = answer
+        .findings
+        .into_iter()
+        .filter(|f| f.severity <= Severity::Major)
+        .collect();
+    add_findings(findings, 0, 1, filter.admit(serious));
+    for f in findings {
+        f.status = protocol::status(f, 1);
     }
     Ok(())
 }
