@@ -253,6 +253,7 @@ async function stub(page: Page, withPack: boolean) {
       slip: art("theme.svg"),
       "stat-food": art("theme.svg"),
       "stat-gold": art("theme.svg"),
+      "icon-menu": art("theme.svg"),
       "banner-blue": art("theme.svg"),
     };
     for (const code of CODES) {
@@ -326,6 +327,24 @@ test("a tooltip with cost data is a slip with stat icons", async ({ page }) => {
     /blob:/,
   );
   await expect(tip.locator(".tt-title")).toHaveText("Train Knight");
+});
+
+test("top bar buttons are round icons that keep their accessible names", async ({
+  page,
+}) => {
+  await stub(page, true);
+  await setup(page);
+  const menu = page.getByRole("button", {
+    name: "Menu",
+    exact: true,
+    includeHidden: true,
+  });
+  await expect(menu).toHaveCSS("background-image", /blob:/);
+  await expect(menu).toHaveCSS("font-size", "0px");
+  for (const name of ["Chat", "Diplomacy", "Objectives"])
+    await expect(
+      page.getByRole("button", { name, exact: true, includeHidden: true }),
+    ).toHaveCount(1);
 });
 
 test("setup panels wear the family's stone and parchment and the DE banner", async ({
