@@ -20,12 +20,13 @@
 use expr::{
     bound, cap_bound, cap_named, const_name, counter_like, drain_like, length, render_expr,
 };
+use rayon::prelude::*;
 use serde::Deserialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
     error::Error,
     fs,
-    path::{Path, PathBuf},
+    path::Path,
 };
 use syn::{
     BinOp, ExprAssign, ExprBinary, ExprMethodCall, ExprPath, ImplItemFn, ItemFn, ItemMod,
@@ -95,8 +96,9 @@ pub fn check(root: &Path, base_source: &Path) -> Result<Vec<String>, Box<dyn Err
 /// Every cap use in the behaviour code under `root`.
 pub fn scan(root: &Path) -> Result<Vec<Finding>, Box<dyn Error>> {
     let mut files = Vec::new();
+    let mut marked = BTreeSet::new();
     for scope in SCOPES {
-        for path in sources(&root.join(scope))? {
+        for path in super::sources(&root.join(scope))? {
             let label = path
                 .strip_prefix(root)?
                 .to_string_lossy()
@@ -104,26 +106,41 @@ pub fn scan(root: &Path) -> Result<Vec<Finding>, Box<dyn Error>> {
             if is_test_file(&label) || is_workload(&label) {
                 continue;
             }
-            let file = syn::parse_file(&fs::read_to_string(&path)?)
-                .map_err(|error| format!("{label}: {error}"))?;
-            files.push((label, file));
+            let source = fs::read_to_string(path)?;
+            // A doc comment contains the marker verbatim. A #[doc = "..."]
+            // string can also spell it with escapes.
+            if source.contains(record::MARKER) || source.contains('\\') {
+                marked.extend(record::marked(&parse(&label, &source)?));
+            }
+            files.push((label, source));
         }
     }
-    // A threshold is used across files: collect every mark before linting.
-    let marked = files
-        .iter()
-        .flat_map(|(_, file)| record::marked(file))
-        .collect::<BTreeSet<_>>();
-    Ok(files
-        .iter()
-        .flat_map(|(label, file)| lint_file(label, file, &marked))
-        .collect())
+    // Marks apply across files. Keep only source text until all marks are known,
+    // then parse and drop each tree on its worker, retaining source order.
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(4).build()?;
+    let batches = pool.install(|| {
+        files
+            .par_iter()
+            .map(|(label, source)| {
+                parse(label, source).map(|file| lint_file(label, &file, &marked))
+            })
+            .collect::<Vec<_>>()
+    });
+    let mut findings = Vec::new();
+    for batch in batches {
+        findings.extend(batch?);
+    }
+    Ok(findings)
+}
+
+fn parse(label: &str, source: &str) -> Result<syn::File, String> {
+    syn::parse_file(source).map_err(|error| format!("{label}: {error}"))
 }
 
 /// Lints one source file on its own marks: `label` is its path relative to the root.
 #[cfg(test)]
 pub fn lint(label: &str, source: &str) -> Result<Vec<Finding>, Box<dyn Error>> {
-    let file = syn::parse_file(source).map_err(|error| format!("{label}: {error}"))?;
+    let file = parse(label, source)?;
     Ok(lint_file(label, &file, &record::marked(&file)))
 }
 
@@ -350,27 +367,6 @@ fn is_test_file(label: &str) -> bool {
 
 fn is_workload(label: &str) -> bool {
     label.split('/').any(|part| WORKLOAD_DIRS.contains(&part))
-}
-
-fn sources(path: &Path) -> Result<Vec<PathBuf>, Box<dyn Error>> {
-    if path.is_file() {
-        return Ok(vec![path.to_owned()]);
-    }
-    if !path.exists() {
-        return Ok(Vec::new());
-    }
-    let mut result = Vec::new();
-    let mut entries = fs::read_dir(path)?.collect::<Result<Vec<_>, _>>()?;
-    entries.sort_by_key(|entry| entry.path());
-    for entry in entries {
-        let path = entry.path();
-        if path.is_dir() {
-            result.extend(sources(&path)?);
-        } else if path.extension().is_some_and(|ext| ext == "rs") {
-            result.push(path);
-        }
-    }
-    Ok(result)
 }
 
 mod expr;

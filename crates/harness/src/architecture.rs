@@ -4,6 +4,8 @@ mod caps;
 use serde_json::Value;
 use std::{collections::BTreeSet, error::Error, fs, path::Path, process::Command};
 
+const RESTRICTED: [&str; 4] = ["aoe-core", "aoe-map", "aoe-scenario", "aoe-simulation"];
+
 pub fn check(root: &Path) -> Result<(), Box<dyn Error>> {
     check_with_source(root, root)
 }
@@ -28,6 +30,7 @@ pub(crate) fn check_with_source(root: &Path, base_source: &Path) -> Result<(), B
         .as_array()
         .ok_or("Cargo metadata has no packages")?;
     let mut violations = Vec::new();
+    let mut restricted = Vec::new();
     for package in packages {
         let name = package["name"].as_str().ok_or("package has no name")?;
         let dependencies: BTreeSet<_> = package["dependencies"]
@@ -41,31 +44,9 @@ pub(crate) fn check_with_source(root: &Path, base_source: &Path) -> Result<(), B
                 violations.push(format!("{name} may not depend on {dep}"));
             }
         }
-        if ["aoe-core", "aoe-map", "aoe-simulation", "aoe-scenario"].contains(&name) {
-            let path = root
-                .join("crates")
-                .join(name.trim_start_matches("aoe-"))
-                .join("src");
-            for source in sources(&path)? {
-                if test_only(&source)? {
-                    continue;
-                }
-                let content = fs::read_to_string(&source)?;
-                let production = content.split("#[cfg(test)]").next().unwrap_or(&content);
-                for api in [
-                    "std::fs",
-                    "std::env",
-                    "std::time",
-                    "tokio::",
-                    "web_sys::",
-                    "js_sys::",
-                    "wasm_bindgen::",
-                ] {
-                    if production.contains(api) {
-                        violations.push(format!("{} uses boundary API {api}", source.display()));
-                    }
-                }
-            }
+        if RESTRICTED.contains(&name) {
+            let dir = name.trim_start_matches("aoe-");
+            restricted.push(root.join(format!("crates/{dir}/src")));
         }
     }
     for source in sources(&root.join("crates"))? {
@@ -74,6 +55,21 @@ pub(crate) fn check_with_source(root: &Path, base_source: &Path) -> Result<(), B
         }
         let content = fs::read_to_string(&source)?;
         let production = content.split("#[cfg(test)]").next().unwrap_or(&content);
+        if restricted.iter().any(|dir| source.starts_with(dir)) {
+            for api in [
+                "std::fs",
+                "std::env",
+                "std::time",
+                "tokio::",
+                "web_sys::",
+                "js_sys::",
+                "wasm_bindgen::",
+            ] {
+                if production.contains(api) {
+                    violations.push(format!("{} uses boundary API {api}", source.display()));
+                }
+            }
+        }
         for marker in [
             "unsafe {",
             "unsafe fn",
@@ -119,7 +115,7 @@ fn test_only(source: &Path) -> Result<bool, Box<dyn Error>> {
 }
 
 fn forbidden(package: &str, dependency: &str) -> bool {
-    if ["aoe-core", "aoe-map", "aoe-scenario", "aoe-simulation"].contains(&package) {
+    if RESTRICTED.contains(&package) {
         return [
             "tokio",
             "axum",
@@ -148,13 +144,18 @@ fn forbidden(package: &str, dependency: &str) -> bool {
     false
 }
 
-fn sources(root: &Path) -> Result<Vec<std::path::PathBuf>, Box<dyn Error>> {
-    if !root.exists() {
+fn sources(path: &Path) -> Result<Vec<std::path::PathBuf>, Box<dyn Error>> {
+    if path.is_file() {
+        return Ok(vec![path.to_owned()]);
+    }
+    if !path.exists() {
         return Ok(Vec::new());
     }
     let mut result = Vec::new();
-    for entry in fs::read_dir(root)? {
-        let path = entry?.path();
+    let mut entries = fs::read_dir(path)?.collect::<Result<Vec<_>, _>>()?;
+    entries.sort_by_key(fs::DirEntry::file_name);
+    for entry in entries {
+        let path = entry.path();
         if path.is_dir() {
             result.extend(sources(&path)?);
         } else if path.extension().is_some_and(|ext| ext == "rs") {
