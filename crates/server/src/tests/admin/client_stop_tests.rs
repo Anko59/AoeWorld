@@ -47,7 +47,7 @@ async fn client_stop_admits_startup_reports_and_bounds_log_volume() {
         .await,
         422
     );
-    let oversized = format!(r#"{{"reason":"{}"}}"#, "x".repeat(4096));
+    let oversized = format!(r#"{{"reason":"{}"}}"#, "x".repeat(9 * 1024));
     assert_eq!(stop(&server, SAME_ORIGIN, None, &oversized).await, 413);
     for _ in 0..7 {
         assert_eq!(stop(&server, SAME_ORIGIN, None, valid).await, 204);
