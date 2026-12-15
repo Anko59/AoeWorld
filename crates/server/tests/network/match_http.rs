@@ -1,35 +1,14 @@
 //! Starting a match over HTTP and joining its slots over WebSocket.
-use aoe_scenario::SMOKE;
-use aoe_server::{AppState, Config, app};
+use super::Server;
 use std::net::SocketAddr;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::{TcpListener, TcpStream},
+    net::TcpStream,
 };
 const SECRET: &str = "test-match-secret-0123456789";
 
-async fn server() -> SocketAddr {
-    let packages = tempfile::tempdir().unwrap().keep();
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    let state = AppState::new(
-        &Config {
-            bind: address,
-            scenario: SMOKE,
-            tick_hz: 20,
-            asset_pack: None,
-            map_package_directory: Some(packages),
-            open_map_package: None,
-            map_worker: None,
-            geodata_cache_directory: ".cache/geodata".into(),
-        },
-        "match-test",
-    )
-    .unwrap()
-    .with_match_admin_token(SECRET);
-    tokio::spawn(state.clone().run_ticks());
-    tokio::spawn(async move { axum::serve(listener, app(state)).await.unwrap() });
-    address
+async fn server() -> Server {
+    Server::start(Some(tempfile::tempdir().unwrap()), Some(SECRET)).await
 }
 
 async fn post(address: SocketAddr, secret: Option<&str>, body: &str) -> (u16, String) {
@@ -53,7 +32,8 @@ async fn post(address: SocketAddr, secret: Option<&str>, body: &str) -> (u16, St
 
 #[tokio::test]
 async fn a_flat_match_seats_many_players_apart_on_connected_ground() {
-    let address = server().await;
+    let server = server().await;
+    let address = server.address;
     let slots = ["ai"; 8].join("\",\"");
     let body = format!(r#"{{"flat":{{"tiles_per_side":300,"seed":2}},"slots":["{slots}"]}}"#);
     let (status, body) = post(address, Some(SECRET), &body).await;
@@ -87,7 +67,8 @@ async fn a_flat_match_seats_many_players_apart_on_connected_ground() {
 
 #[tokio::test]
 async fn startup_extras_have_a_memory_bound_without_a_gameplay_population_cap() {
-    let address = server().await;
+    let server = server().await;
+    let address = server.address;
     let rules = |extra: &str| {
         format!(r#"{{"flat":{{"tiles_per_side":300,"seed":2}},"slots":["human","ai"]{extra}}}"#)
     };
@@ -117,7 +98,8 @@ async fn startup_extras_have_a_memory_bound_without_a_gameplay_population_cap() 
 
 #[tokio::test]
 async fn explicit_benchmark_starts_are_reproducible_over_http() {
-    let address = server().await;
+    let server = server().await;
+    let address = server.address;
     let request = serde_json::json!({"flat":{"tiles_per_side":300,"seed":3},
         "seed":7,"slots":["ai","ai"],"start_tiles":[[60,60],[200,200]]});
     let mut prior = None;
