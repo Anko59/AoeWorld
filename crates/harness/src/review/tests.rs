@@ -219,11 +219,11 @@ fn the_committed_config_is_strict_and_sets_floors_and_models() {
         config.model_for(Tier::High, Runtime::Claude, false).effort,
         "high"
     );
-    // Codex reviews on GPT-6.1 Terra (docs/review.md).
+    // Codex reviews on GPT-6.3 Astra at low effort, one step up at high.
     let codex = config.model_for(Tier::High, Runtime::Codex, false);
     assert_eq!(
         (codex.model.as_str(), codex.effort.as_str()),
-        ("gpt-6.1-terra", "high")
+        ("gpt-6.3-astra", "medium")
     );
     // Codex's highest effort is xhigh: the bump never invents one it refuses.
     assert_eq!(bump("codex", "xhigh"), "xhigh");
@@ -238,7 +238,7 @@ fn the_committed_config_is_strict_and_sets_floors_and_models() {
     }
     assert_eq!(
         config.model_for(Tier::Max, Runtime::Codex, false).model,
-        "gpt-6.1-terra"
+        "gpt-6.3-astra"
     );
     assert_eq!(bump("claude", "max"), "max");
     assert_eq!(bump("codex", "high"), "xhigh");
@@ -310,7 +310,7 @@ fn only_the_low_tiers_reviewers_run_on_the_light_model() {
     // Other families have no light model: low stays on their average one.
     assert_eq!(
         config.model_for(Tier::Low, Runtime::Codex, false).model,
-        "gpt-6.1-terra"
+        "gpt-6.3-astra"
     );
     // Without `light` the low tier runs on the average model, as before.
     let mut without: serde_json::Value = serde_json::from_str(text).unwrap();

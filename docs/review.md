@@ -32,9 +32,9 @@ Harness and pi.
 | Tier | Reviewers (personas) | Rounds | Models |
 |---|---|---|---|
 | low | 1 (quick) | 1 | light where the family has one (Claude Haiku 5.5 medium), else average |
-| medium | 2 (correctness, spec) | ≤ 3 until convergence | average (Sonnet 5.5 medium, GPT‑6.1 Terra medium) |
+| medium | 2 (correctness, spec) | ≤ 3 until convergence | average (Sonnet 5.5 medium, GPT‑6.3 Astra low) |
 | high | 3 (correctness, spec, hostile input) | ≤ 3 | average, reasoning one step higher |
-| xhigh | 3 | ≤ 3 | strong (Opus 5.5, GPT‑6.1 Terra; medium) |
+| xhigh | 3 | ≤ 3 | strong (Opus 5.5 medium, GPT‑6.3 Astra low) |
 | max | 3 | ≤ 5 | strong |
 
 The correctness persona also checks test integrity: weakened or deleted assertions, tests changed
