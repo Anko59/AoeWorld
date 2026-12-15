@@ -3,6 +3,7 @@ use crate::AnimalKind;
 use aoe_map::{ObjectKind, ResourceKind, ResourceNode};
 
 mod forest;
+mod regrowth;
 mod training;
 
 fn advance(w: &mut GameWorld, seconds: u32) {
@@ -104,7 +105,7 @@ fn occupied_ground_defers_regrowth_and_pending_growth_survives_a_save() {
 }
 
 #[test]
-fn a_shoal_recovers_only_while_fish_remain() {
+fn a_shoal_regrows_six_food_a_minute_and_an_emptied_one_after_five_minutes() {
     let mut w = super::navy::coast();
     let Terrain::Map { generator, .. } = &w.terrain else {
         unreachable!()
@@ -115,12 +116,11 @@ fn a_shoal_recovers_only_while_fish_remain() {
         .filter(|node| matches!(node.object, ObjectKind::ShoreFish | ObjectKind::DeepFish))
         .take(2)
         .collect();
-    let [surviving, extinct] = fish.try_into().unwrap();
+    let [surviving, emptied] = fish.try_into().unwrap();
     w.deplete_resource(surviving.id, 13).unwrap();
-    w.deplete_resource(extinct.id, 10).unwrap();
-    w.deplete_resource(extinct.id, extinct.initial_amount)
+    w.deplete_resource(emptied.id, emptied.initial_amount)
         .unwrap();
-    advance(&mut w, 179);
+    advance(&mut w, 59);
     assert_eq!(
         w.resource_remaining(surviving.id),
         Some(surviving.initial_amount - 13)
@@ -128,14 +128,13 @@ fn a_shoal_recovers_only_while_fish_remain() {
     advance(&mut w, 1);
     assert_eq!(
         w.resource_remaining(surviving.id),
-        Some(surviving.initial_amount - 3)
+        Some(surviving.initial_amount - 7)
     );
-    advance(&mut w, 180);
-    assert_eq!(
-        w.resource_remaining(surviving.id),
-        Some(surviving.initial_amount)
-    );
-    assert_eq!(w.resource_remaining(extinct.id), Some(0));
+    assert_eq!(w.resource_remaining(emptied.id), Some(0));
+    advance(&mut w, 299);
+    assert_eq!(w.resource_remaining(emptied.id), Some(6));
+    advance(&mut w, 1);
+    assert_eq!(w.resource_remaining(emptied.id), Some(12));
 }
 
 fn herd(w: &mut GameWorld, x: i32) -> [EntityId; 2] {
