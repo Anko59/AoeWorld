@@ -95,17 +95,18 @@ impl Snapshot {
         let source_index = source_index(&source, requested_index)?;
         let observed = probe(&source, &source_index, kind == Kind::Working)?;
         let objects = referenced_objects(&source, &kind, &observed)?;
-        let (temporary, checkout, tree) = if kind == Kind::Working {
+        let (temporary, checkout, tree, metadata) = if kind == Kind::Working {
             let tree = if observed.working_clean {
                 Some(resolve(&source, &observed.head, "tree")?)
             } else {
                 None
             };
-            (None, source.clone(), tree)
+            (None, source.clone(), tree, None)
         } else {
             let (temporary, checkout, tree) =
                 prepare_checkout(&source, &observed, &kind, &export_parent(&source)?)?;
-            (Some(temporary), checkout, Some(tree))
+            let metadata = verify_checkout(&checkout, &tree, None)?;
+            (Some(temporary), checkout, Some(tree), Some(metadata))
         };
         if probe(&source, &source_index, kind == Kind::Working)? != observed {
             return Err("source changed while preparing snapshot; retry".into());
@@ -142,11 +143,6 @@ impl Snapshot {
         } else {
             observed.paths.clone()
         };
-        let metadata = if kind == Kind::Working {
-            None
-        } else {
-            Some(metadata_seal(&checkout, None)?)
-        };
         Ok(Self {
             source,
             source_index,
@@ -168,28 +164,21 @@ impl Snapshot {
     /// Source identity checks still run when the gate fails. Endpoint checks cannot
     /// detect an edit reverted between probes; Working is feedback only.
     pub fn run_checked<T>(&self, operation: impl FnOnce(&Path) -> Result<T>) -> Result<T> {
-        self.verify_source()?;
-        if let Some(tree) = self
-            .identity
-            .tree
-            .as_ref()
-            .filter(|_| self.identity.isolated_inputs)
-        {
-            metadata_seal(self.root(), self.metadata.as_ref())?;
-            verify_checkout(self.root(), tree)?;
-        }
+        self.verify_inputs()?;
         let result = operation(self.root());
-        self.verify_source()?;
-        if let Some(tree) = self
-            .identity
-            .tree
-            .as_ref()
-            .filter(|_| self.identity.isolated_inputs)
-        {
-            metadata_seal(self.root(), self.metadata.as_ref())?;
-            verify_checkout(self.root(), tree)?;
-        }
+        self.verify_inputs()?;
         result
+    }
+
+    fn verify_inputs(&self) -> Result<()> {
+        self.verify_source()?;
+        if self.identity.isolated_inputs {
+            let (Some(tree), Some(seal)) = (&self.identity.tree, &self.metadata) else {
+                return Err("isolated snapshot missing tree or private Git metadata".into());
+            };
+            verify_checkout(self.root(), tree, Some(seal))?;
+        }
+        Ok(())
     }
 
     pub fn verify_source(&self) -> Result<()> {

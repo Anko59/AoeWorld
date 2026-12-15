@@ -9,14 +9,14 @@ fn changed_private_metadata_fails_even_when_head_tree_is_unchanged() {
         let path = snapshot.root().join(".git").join(name);
         let mut bytes = fs::read(&path).unwrap();
         bytes.extend_from_slice(b"\n");
-        fs::write(&path, bytes).unwrap();
-        assert!(
-            snapshot
-                .run_checked(|_| Ok(()))
-                .unwrap_err()
-                .to_string()
-                .contains("private Git metadata")
-        );
+        let after = snapshot.run_checked::<()>(|_| {
+            fs::write(&path, bytes)?;
+            Err("gate failed".into())
+        });
+        let before = snapshot.run_checked::<()>(|_| panic!("ran with changed metadata"));
+        for error in [after.unwrap_err(), before.unwrap_err()] {
+            assert!(error.to_string().contains("private Git metadata"));
+        }
         assert_eq!(original_index, index_bytes(repo.path()));
     }
 }

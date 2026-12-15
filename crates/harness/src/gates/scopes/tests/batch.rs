@@ -48,7 +48,7 @@ fn batch_rejects_non_oid_missing_object_and_wrong_type() {
 #[test]
 fn bulk_export_preserves_newline_quotes_binary_and_duplicate_blob_paths() {
     let repo = repo();
-    for name in ["with\nnewline", "with\"quote", "duplicate"] {
+    for name in ["with\nnewline", "with\"quote", "duplicate", "雪 x\t\r"] {
         put(repo.path(), name, b"\0\xffbinary\n");
     }
     run(repo.path(), &["add", "."]);

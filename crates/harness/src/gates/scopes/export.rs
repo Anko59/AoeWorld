@@ -135,12 +135,15 @@ pub(super) fn prepare_checkout(
         prefix.to_str().ok_or("non-UTF-8 temporary path")?
     );
     git(&checkout, &["checkout-index", "--all", &prefix], None)?;
-    verify_checkout(&checkout, &tree)?;
     Ok((temporary, checkout, tree))
 }
 
-pub(super) fn verify_checkout(checkout: &Path, tree: &str) -> Result<()> {
-    metadata_seal(checkout, None)?;
+pub(super) fn verify_checkout(
+    checkout: &Path,
+    tree: &str,
+    expected: Option<&Seal>,
+) -> Result<Seal> {
+    let seal = metadata_seal(checkout, expected)?;
     if resolve(checkout, "HEAD", "tree")? != tree {
         return Err("gate altered snapshot HEAD tree".into());
     }
@@ -169,5 +172,5 @@ pub(super) fn verify_checkout(checkout: &Path, tree: &str) -> Result<()> {
             }
         }
     }
-    Ok(())
+    Ok(seal)
 }
