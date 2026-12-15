@@ -29,10 +29,14 @@ impl Ask for Fetching<'_> {
         let answers = prompts
             .iter()
             .map(|p| {
-                Ok(if p.contains("# Grader") {
-                    r#"{"grade": 9, "summary": "Fine."}"#.into()
+                Ok(if p.contains("# Correctness breaker") {
+                    r#"{"findings":[{"severity":"major","claim":"check the pinned verifier"}]}"#
+                        .into()
+                } else if p.contains("### F1 ") {
+                    r#"{"rulings":[{"id":"F1","ruling":"refuted","evidence":"README.md:1"}]}"#
+                        .into()
                 } else {
-                    r#"{"findings": []}"#.into()
+                    r#"{"findings":[]}"#.into()
                 })
             })
             .collect();
@@ -41,14 +45,14 @@ impl Ask for Fetching<'_> {
     }
 }
 
-/// Commits a dev update that changes the grader prompt and the reviewer
+/// Commits a dev update that changes the preamble prompt and the reviewer
 /// model, without moving origin/dev; returns origin/dev and that commit.
 fn moved_policy(root: &Path) -> (String, String) {
     let started = rev(root, "refs/remotes/origin/dev");
     git(root, &["checkout", "-q", "dev"]);
-    let grader = root.join("gates/review/grader.md");
-    let text = fs::read_to_string(&grader).unwrap();
-    fs::write(&grader, format!("{text}\nMOVED-GRADER-MARKER\n")).unwrap();
+    let preamble = root.join("gates/review/preamble.md");
+    let text = fs::read_to_string(&preamble).unwrap();
+    fs::write(&preamble, format!("{text}\nMOVED-PREAMBLE-MARKER\n")).unwrap();
     let path = root.join("gates/review.json");
     let mut config: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     // Move every Claude model entry, so whichever one a tier reads (light,
@@ -82,9 +86,9 @@ fn assert_reviewed_under(root: &Path, policy: &Policy, pinned: &str, moved: &str
     let report =
         review_with_branch(root, branch, Tier::Low, policy, "t", &Plan::Full, &ask).unwrap();
     let prompts = ask.prompts.lock().unwrap();
-    assert!(prompts.iter().any(|p| p.contains("# Grader")));
+    assert!(prompts.iter().any(|p| p.contains("# Quick reviewer")));
     assert!(
-        prompts.iter().all(|p| !p.contains("MOVED-GRADER-MARKER")),
+        prompts.iter().all(|p| !p.contains("MOVED-PREAMBLE-MARKER")),
         "every prompt comes from the pinned commit"
     );
     assert_eq!(report.model, policy.model.model, "the model that ran");
@@ -145,19 +149,19 @@ fn origin_dev_moving_during_a_review_changes_neither_prompts_nor_fingerprint() {
         moved: moved.clone(),
         prompts: Mutex::new(Vec::new()),
     };
-    let report = review_with(root, Tier::Low, Runtime::Claude, "t", &Plan::Full, &ask).unwrap();
+    let report = review_with(root, Tier::Medium, Runtime::Claude, "t", &Plan::Full, &ask).unwrap();
     assert_eq!(rev(root, "refs/remotes/origin/dev"), moved, "dev moved");
     let prompts = ask.prompts.lock().unwrap();
-    assert!(prompts.iter().any(|p| p.contains("# Grader")));
+    assert!(prompts.iter().any(|p| p.contains("### F1 ")));
     assert!(
-        prompts.iter().all(|p| !p.contains("MOVED-GRADER-MARKER")),
+        prompts.iter().all(|p| !p.contains("MOVED-PREAMBLE-MARKER")),
         "every prompt comes from the commit the review started from"
     );
     assert_ne!(report.model, "claude-moved-model");
-    let at_start = Report::policy_fingerprint_at(root, &started, "low").unwrap();
+    let at_start = Report::policy_fingerprint_at(root, &started, "medium").unwrap();
     assert_ne!(
         at_start,
-        Report::policy_fingerprint_at(root, &moved, "low").unwrap()
+        Report::policy_fingerprint_at(root, &moved, "medium").unwrap()
     );
     assert_eq!(
         report.policy_fingerprint.as_deref(),

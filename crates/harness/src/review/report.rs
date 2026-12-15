@@ -27,11 +27,12 @@ pub(crate) struct Report {
     pub(crate) personas: Vec<String>,
     pub(crate) rounds: u32,
     pub(crate) findings: Vec<Finding>,
-    /// What the grader wrote, before the confirmed findings capped it.
+    /// Score from the findings before the completeness check.
     pub(crate) written_grade: u8,
+    /// Published score. An incomplete review always scores 1.
     pub(crate) grade: u8,
     pub(crate) summary: String,
-    /// Reviewer or grader sessions that gave no usable answer.
+    /// Reviewer sessions that gave no usable answer.
     pub(crate) failures: Vec<String>,
     pub(crate) merge_grade: u8,
     pub(crate) started: u64,
@@ -314,7 +315,7 @@ impl Report {
 
     pub(crate) fn headline(&self) -> String {
         format!(
-            "{} **{}: {}/10** ({} tier · {} reviewer{} · {} round{} · {} {}): {} confirmed · {} disputed · {} refuted{}",
+            "{} **{}: {}/10** ({} tier · {} reviewer{} · {} round{} · {} {}): {} confirmed · {} disputed · {} refuted · {} advisory{}",
             self.badge(),
             if self.closing {
                 "Closing review"
@@ -332,6 +333,7 @@ impl Report {
             self.count(Status::Confirmed),
             self.count(Status::Disputed),
             self.count(Status::Refuted),
+            self.count(Status::Advisory),
             self.increment
                 .as_ref()
                 .map(|increment| format!(" · {}", increment.sentence()))
@@ -403,13 +405,12 @@ impl Report {
                 if self.passes() { "passed" } else { "failed" }
             ));
         }
-        if self.written_grade != self.grade {
-            out.push_str(&format!(
-                "The grader wrote {}/10; confirmed and disputed findings cap it at {}/10.\n\n",
-                self.written_grade, self.grade
-            ));
-        }
-        for status in [Status::Confirmed, Status::Disputed, Status::Refuted] {
+        for status in [
+            Status::Confirmed,
+            Status::Disputed,
+            Status::Refuted,
+            Status::Advisory,
+        ] {
             let findings: Vec<&Finding> = self
                 .findings
                 .iter()

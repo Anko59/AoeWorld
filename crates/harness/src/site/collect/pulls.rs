@@ -55,6 +55,7 @@ pub(crate) fn delivery(body: &str) -> Option<Map<String, Value>> {
         "reviews",
         "rounds",
         "review_seconds",
+        "review_yield",
         "reships",
         "first_review",
     ] {

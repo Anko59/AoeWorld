@@ -4,6 +4,7 @@
 //! The lane is `standard` for every change until the lane classifier exists.
 use crate::{review::Report, ship::git};
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use std::path::Path;
 
 /// The line of the review-marker comment that holds the delivery data.
@@ -284,6 +285,44 @@ pub(crate) fn own(messages: Vec<String>, landed: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// Keep the panel even on clean reviews. A clustered defect counts once,
+/// with all its reporters. Never copy claims, paths, votes or prompts here.
+fn review_yield(report: &Report) -> Value {
+    let source = |index: usize, round: u32| {
+        let persona = if index == crate::review::closing::CARRIED {
+            "carried"
+        } else {
+            report.personas.get(index).map_or("unknown", String::as_str)
+        };
+        json!({"persona": persona, "round": round})
+    };
+    let findings: Vec<_> = report
+        .findings
+        .iter()
+        .map(|finding| {
+            let reporters: Vec<_> = std::iter::once(source(finding.reporter, finding.round))
+                .chain(finding.members.iter().map(|m| source(m.reporter, m.round)))
+                .collect();
+            json!({
+                "reporters": reporters,
+                "severity": finding.reported.severity,
+                "status": finding.status,
+                "blocking": crate::review::protocol::blocking(finding),
+                "test_integrity": finding.test_integrity(),
+            })
+        })
+        .collect();
+    json!({
+        "started": report.started,
+        "tier": report.tier,
+        "closing": report.closing,
+        "complete": report.complete(),
+        "passed": report.passes(),
+        "personas": report.personas,
+        "findings": findings,
+    })
+}
+
 /// What the reviews of a branch cost, read from its stored reports.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub(crate) struct Delivery {
@@ -302,6 +341,8 @@ pub(crate) struct Delivery {
     pub(crate) reships: u32,
     /// When the first review of the branch started (Unix seconds).
     pub(crate) first_review: u64,
+    /// Null if the history would crowd out the review marker.
+    pub(crate) review_yield: Option<Vec<Value>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) contributor: Option<Contributor>,
 }
@@ -317,7 +358,9 @@ impl Delivery {
         let mut ran: Vec<&Report> = history
             .iter()
             .filter(|r| r.reused_from.is_none())
-            .filter(|r| !(r.head == report.head && r.started == report.started))
+            .filter(|r| {
+                report.reused_from.is_some() || r.head != report.head || r.started != report.started
+            })
             .collect();
         if report.reused_from.is_none() {
             ran.push(report);
@@ -331,6 +374,7 @@ impl Delivery {
             tier: report.tier.clone(),
             grade: report.grade,
             closing: report.closing,
+            review_yield: Some(ran.iter().map(|r| review_yield(r)).collect()),
             reviews: ran.len() as u32,
             rounds: ran.iter().map(|r| r.rounds).sum(),
             review_seconds: ran
@@ -347,11 +391,20 @@ impl Delivery {
         }
     }
 
-    /// The hidden line. `>` is written `>` (the same JSON), so no value
-    /// can close the HTML comment early.
-    pub(crate) fn render(&self) -> String {
-        let json = serde_json::to_string(self).unwrap_or_default();
-        format!("{TAG}{} -->", json.replace('>', "\\u003e"))
+    /// Reserve room for the review marker in GitHub's 65,536-character
+    /// comment. Count after escaping so no value can close the comment early.
+    pub(crate) fn render(mut self) -> String {
+        let encode = |data: &Self| {
+            serde_json::to_string(data)
+                .unwrap_or_default()
+                .replace('>', "\\u003e")
+        };
+        let mut json = encode(&self);
+        if json.len() > 60_000 {
+            self.review_yield = None;
+            json = encode(&self);
+        }
+        format!("{TAG}{json} -->")
     }
 
     /// The delivery line of a comment body, if it has one.

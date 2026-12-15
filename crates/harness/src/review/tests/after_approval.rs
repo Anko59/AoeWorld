@@ -22,17 +22,12 @@ impl Ask for Stub {
         prompts
             .iter()
             .map(|p| {
-                Ok(if p.contains("# Grader") {
-                    r#"{"grade": 9, "summary": "Fine.\nNothing else."}"#.into()
-                } else {
-                    let upheld = ["F1"]
-                        .iter()
-                        .filter(|id| p.contains(&format!("### {id} ")))
-                        .map(|id| {
-                            format!(r#"{{"id": "{id}", "verdict": "upheld", "evidence": "x"}}"#)
-                        })
-                        .collect::<Vec<_>>()
-                        .join(",");
+                Ok({
+                    if p.contains("# Arbiter") {
+                        return Ok(
+                            r#"{"rulings":[{"id":"F1","ruling":"upheld","evidence":"x"}]}"#.into(),
+                        );
+                    }
                     let mut fired = self.fired.lock().unwrap();
                     let own = if p.contains(self.reporter) && !*fired {
                         *fired = true;
@@ -40,7 +35,7 @@ impl Ask for Stub {
                     } else {
                         String::new()
                     };
-                    format!(r#"{{"verdicts": [{upheld}], "findings": [{own}]}}"#)
+                    format!(r#"{{"verdicts": [], "findings": [{own}]}}"#)
                 })
             })
             .collect()
@@ -127,9 +122,24 @@ fn a_finding_inside_the_increment_blocks() {
 
 #[test]
 fn a_closing_style_increment_reviews_on_the_strong_model_without_a_blind_round() {
-    let (closing, _) = run(true, vec![]);
+    let (closing, prompts) = run(true, vec![]);
+    assert_eq!(prompts.len(), 1);
+    assert!(prompts[0].contains("sole verifier"));
     let (full, _) = run(false, vec![]);
     assert!(closing.closing && !full.closing);
     assert_eq!(closing.model, "claude-opus-5-5");
     assert_eq!(full.model, "claude-sonnet-5-5");
+}
+
+#[test]
+fn the_sole_verifier_must_audit_the_diff_and_back_each_vote_once() {
+    use super::super::session::readable_audit;
+    let vote = r#"{"id":"P1","verdict":"refuted","evidence":"file:1 fixed"}"#;
+    for answer in [
+        "{}".into(),
+        r#"{"findings":[],"verdicts":[{"id":"P1","verdict":"refuted"}]}"#.into(),
+        format!(r#"{{"findings":[],"verdicts":[{vote},{vote}]}}"#),
+    ] {
+        assert!(readable_audit(&answer).is_err());
+    }
 }

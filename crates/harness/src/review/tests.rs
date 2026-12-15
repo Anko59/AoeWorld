@@ -1,6 +1,6 @@
 use super::{
     config::{Config, Tier, bump},
-    protocol::{Cast, Finding, Reported, Severity, Status, Vote, cap, converged, extract, status},
+    protocol::{Cast, Finding, Reported, Severity, Status, Vote, cap, extract, status},
     report::Report,
 };
 use crate::agents::Runtime;
@@ -142,18 +142,6 @@ fn confirmed_findings_cap_the_grade() {
 }
 
 #[test]
-fn a_round_converges_when_nothing_changes() {
-    let mut findings = vec![finding("F1", 0, Severity::Major, "", &[])];
-    let before = vec![("F1".to_owned(), Status::Disputed)];
-    assert!(converged(&before, &findings));
-    findings[0].status = Status::Confirmed;
-    assert!(!converged(&before, &findings));
-    findings[0].status = Status::Disputed;
-    findings.push(finding("F2", 1, Severity::Critical, "", &[]));
-    assert!(!converged(&before, &findings));
-}
-
-#[test]
 fn answers_are_found_in_any_runtime_output() {
     let answer = "{\"findings\": []}";
     let plain = format!("thinking...\nAOE-REVIEW-BEGIN\n{answer}\nAOE-REVIEW-END\n");
@@ -190,6 +178,12 @@ fn answers_are_found_in_any_runtime_output() {
 fn the_committed_config_is_strict_and_sets_floors_and_models() {
     let text = include_str!("../../../../gates/review.json");
     let config = Config::parse(text).expect("committed config");
+    let invalid = text.replace("crates/harness/src/site/**", "crates/harness/src/../**");
+    assert!(
+        Config::parse(&invalid)
+            .unwrap_err()
+            .contains("tooling path")
+    );
     let suites = |names: &[&str]| names.iter().map(|s| s.to_string()).collect::<BTreeSet<_>>();
     assert_eq!(config.floor(&suites(&["static", "docs"])), Tier::Low);
     assert_eq!(
@@ -411,3 +405,54 @@ mod make_review;
 mod pinned;
 mod retry;
 mod timeline;
+
+#[test]
+fn tooling_changes_review_only_and_a_policy_path_always_wins() {
+    let temp = flow::fixture("README.md");
+    let root = temp.path();
+    let registry = super::Registry::load(root).unwrap();
+    let rows = "gates/benchmark/rows.json";
+    let floor = |paths: &[&str]| {
+        super::floor_of(
+            root,
+            &paths.iter().map(|p| p.to_string()).collect::<Vec<_>>(),
+        )
+        .unwrap()
+    };
+    for tool in [
+        rows,
+        "crates/harness/src/game_score/counters/sample.rs",
+        "crates/harness/src/perf_scale/measure/mod.rs",
+        "crates/harness/src/site/pages/game.rs",
+        "crates/harness/src/planning/next.rs",
+    ] {
+        assert!(
+            registry
+                .classify(&[tool.into()])
+                .suites
+                .contains("everything")
+        );
+        assert_eq!(floor(&[tool]), Tier::Medium, "{tool}");
+    }
+    assert_eq!(floor(&[rows, "crates/simulation/src/lib.rs"]), Tier::Medium);
+    assert_eq!(floor(&[]), Tier::High);
+    for protected in [
+        "gates/review.json",
+        "gates/benchmark/stages.json",
+        ".github/workflows/ci.yml",
+        "crates/harness/src/agents/mod.rs",
+        "crates/harness/src/hooks/mod.rs",
+        "crates/harness/src/gates.rs",
+        "crates/harness/src/lanes/mod.rs",
+        "crates/harness/src/review/mod.rs",
+        "crates/harness/src/ship/mod.rs",
+        "crates/harness/src/game_score/pr/ci/join.rs",
+        "crates/harness/src/planning/plan/hold.rs",
+        "crates/harness/src/site/AGENTS.md",
+        "crates/harness/src/site/../review/mod.rs",
+        "crates/harness/src/siteware/lib.rs",
+        "unclassified",
+    ] {
+        assert_eq!(floor(&[rows, protected]), Tier::High, "{protected}");
+    }
+}

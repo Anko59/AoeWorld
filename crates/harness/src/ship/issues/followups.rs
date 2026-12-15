@@ -1,6 +1,5 @@
-//! File passing-review findings as Tasks in the planning tree, one per pull request and side.
-//! For a pull request that names its issue (`SHIP_ISSUE=N`), minor findings and nits are one
-//! comment on that issue instead: only critical and major ones open a Task.
+//! Collect unvoted suggestions in one PR comment. File serious follow-ups
+//! as Tasks in the planning tree, one per pull request and side.
 use super::{
     Result, fingerprint,
     routing::{self, Config},
@@ -11,60 +10,66 @@ use crate::review::{
 };
 use std::{collections::HashSet, path::Path};
 
-/// [`file`] after a push, for the issue the pull request names; a failure is a warning.
-pub(in crate::ship) fn after(
-    root: &Path,
-    url: &str,
-    report: &Report,
-    contributor: Option<&crate::ship::postpush::delivery::Contributor>,
-) {
-    if let Err(error) = file(root, url, report, contributor.and_then(|c| c.issue)) {
-        eprintln!("warning: could not file follow-ups ({error}); file them by hand");
+pub(in crate::ship) fn after(root: &Path, url: &str, report: &Report) {
+    if let Err(error) = file(root, url, report) {
+        eprintln!("warning: could not file follow-ups ({error})");
     }
 }
 
-pub(in crate::ship) fn file(
-    root: &Path,
-    url: &str,
-    report: &Report,
-    issue: Option<u64>,
-) -> Result<()> {
+fn file(root: &Path, url: &str, report: &Report) -> Result<()> {
     if url.chars().count() > 1_000 {
         return Err("pull request URL exceeds 1000 characters".into());
     }
     let pr = pr_number(url).ok_or_else(|| format!("no pull request number in {url}"))?;
-    let config = Config::load(root)?;
-    let minor = |f: &&Finding| matches!(f.reported.severity, Severity::Minor | Severity::Nit);
-    let folded: Vec<String> = match issue {
-        Some(_) => report
-            .findings
-            .iter()
-            .filter(|f| matches!(f.status, Status::Confirmed | Status::Disputed))
-            .filter(minor)
-            .map(item)
-            .collect(),
-        None => Vec::new(),
+    let history = if report.closing && report.increment.is_none() {
+        crate::review::history(root, &report.branch)?
+    } else {
+        Vec::new()
     };
-    if let (Some(number), false) = (issue, folded.is_empty()) {
+    // Closing reviews check fixes. Keep suggestions from this cycle only,
+    // ending at the original approval even when publishing a reused copy.
+    let source = report.reused_from.as_ref().unwrap_or(&report.head);
+    let prior = history
+        .iter()
+        .rev()
+        .filter(|r| r.finished <= report.started && r.complete())
+        .filter(|r| !(r.head == *source && r.started == report.started))
+        .take_while(|r| !r.passes());
+    let mut seen = HashSet::new();
+    let folded: Vec<String> = std::iter::once(report)
+        .chain(prior)
+        .flat_map(|r| &r.findings)
+        .filter(|f| f.status == Status::Advisory)
+        .map(item)
+        .filter(|line| seen.insert(line.clone()))
+        .collect();
+    if !folded.is_empty() {
         let body = clip(
             &format!(
-                "**Minor review findings of PR #{pr}** ({}), not filed as issues:\n\n{}\n",
+                "**Unverified suggestions for PR #{pr}** ({})\n\n{}\n",
                 inline(url),
                 folded.join("\n")
             ),
             50_000,
         );
-        let number = number.to_string();
-        let args = ["issue", "comment", number.as_str(), "--body-file", "-"];
-        super::Target::load(root)?.gh(root, &args, Some(body.as_bytes()))?;
+        if let Err(error) = publish_advisories(root, pr, &body) {
+            eprintln!("warning: could not publish review suggestions ({error})");
+        }
     }
+    if !report
+        .findings
+        .iter()
+        .any(|f| matches!(f.status, Status::Confirmed | Status::Disputed))
+    {
+        return Ok(());
+    }
+    let config = Config::load(root)?;
     for area in ["simulation", "harness"] {
         let mut findings: Vec<_> = report
             .findings
             .iter()
             .filter(|finding| matches!(finding.status, Status::Confirmed | Status::Disputed))
             .filter(|finding| Config::review_area(&finding.reported.file) == area)
-            .filter(|finding| issue.is_none() || !minor(finding))
             .collect();
         findings.sort_by_key(|finding| match finding.reported.severity {
             Severity::Critical => 0,
@@ -124,6 +129,37 @@ pub(in crate::ship) fn file(
     Ok(())
 }
 
+fn publish_advisories(root: &Path, pr: u64, body: &str) -> Result<()> {
+    #[derive(serde::Deserialize)]
+    struct Comment {
+        body: String,
+    }
+    let target = super::Target::direct(root)?;
+    let repo = target
+        .repo
+        .split_once('/')
+        .map_or(target.repo.as_str(), |(_, repo)| repo);
+    let endpoint = format!("repos/{repo}/issues/{pr}/comments?per_page=100");
+    let pages = super::gh_call(
+        root,
+        &target.host,
+        &["api", "--hostname", &target.host, "--paginate", &endpoint],
+        None,
+    )?;
+    for page in serde_json::Deserializer::from_str(&pages).into_iter::<Vec<Comment>>() {
+        if page?
+            .iter()
+            .any(|comment| comment.body.trim() == body.trim())
+        {
+            return Ok(());
+        }
+    }
+    let number = pr.to_string();
+    let args = ["pr", "comment", number.as_str(), "--body-file", "-"];
+    target.gh(root, &args, Some(body.as_bytes()))?;
+    Ok(())
+}
+
 fn pr_number(url: &str) -> Option<u64> {
     let (rest, number) = url.trim_end_matches('/').rsplit_once('/')?;
     let number = number.parse().ok().filter(|n| *n > 0)?;
@@ -141,10 +177,11 @@ fn item(finding: &Finding) -> String {
     let mut text = format!(
         "- [ ] {location} — {} ({severity}, {})",
         clip(&inline(&finding.reported.claim), 300),
-        if finding.status == Status::Confirmed {
-            "confirmed"
-        } else {
-            "disputed"
+        match finding.status {
+            Status::Advisory => "unverified",
+            Status::Confirmed => "confirmed",
+            Status::Disputed => "disputed",
+            Status::Refuted => "refuted",
         }
     );
     for (label, value) in [

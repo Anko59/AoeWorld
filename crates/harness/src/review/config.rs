@@ -1,6 +1,7 @@
 //! `gates/review.json`: review tiers, model families per runtime, and the
 //! minimum tier each registry suite demands. Parsed strictly.
 use crate::agents::Runtime;
+use crate::gates::registry::{Classification, Registry, glob::glob, helpers::valid_pattern};
 use serde::Deserialize;
 use std::{collections::BTreeMap, collections::BTreeSet, path::Path};
 
@@ -37,7 +38,6 @@ pub(crate) enum Strength {
 #[serde(deny_unknown_fields)]
 pub(crate) struct TierConfig {
     pub(crate) personas: Vec<String>,
-    pub(crate) max_rounds: u32,
     pub(crate) strength: Strength,
     pub(crate) reasoning_bump: bool,
 }
@@ -54,7 +54,7 @@ pub(crate) struct Model {
 pub(crate) struct Family {
     pub(crate) average: Model,
     pub(crate) strong: Model,
-    /// A lighter model for the reviewers and grader of tier low only; absent
+    /// A lighter model for the reviewers of tier low only; absent
     /// means the average model is used, as before.
     #[serde(default)]
     pub(crate) light: Option<Model>,
@@ -67,6 +67,7 @@ pub(crate) struct Config {
     pub(crate) merge_grade: u8,
     pub(crate) tiers: BTreeMap<Tier, TierConfig>,
     pub(crate) models: BTreeMap<String, Family>,
+    tooling: Vec<String>,
     pub(crate) floors: BTreeMap<String, Tier>,
 }
 
@@ -101,6 +102,9 @@ impl Config {
         let config: Self =
             serde_json::from_str(text).map_err(|e| format!("gates/review.json: {e}"))?;
         let mut problems = Vec::new();
+        if config.tooling.iter().any(|pattern| !valid_pattern(pattern)) {
+            problems.push("invalid review tooling path pattern".to_owned());
+        }
         if config.version != 1 {
             problems.push("version must be 1".to_owned());
         }
@@ -111,8 +115,8 @@ impl Config {
             match config.tiers.get(&tier) {
                 None => problems.push(format!("tier {} is missing", tier.name())),
                 Some(t) => {
-                    if t.personas.is_empty() || t.max_rounds == 0 {
-                        problems.push(format!("tier {} needs personas and rounds", tier.name()));
+                    if t.personas.is_empty() {
+                        problems.push(format!("tier {} needs personas", tier.name()));
                     }
                     let unique: BTreeSet<_> = t.personas.iter().collect();
                     if unique.len() != t.personas.len() {
@@ -146,6 +150,38 @@ impl Config {
         } else {
             Err(format!("gates/review.json: {}", problems.join("; ")))
         }
+    }
+
+    /// Only the review sees this class. CI and the PR description still use the
+    /// entire registry. Keep an empty diff conservative and both sides of renames.
+    pub(super) fn classify(&self, registry: &Registry, files: &[String]) -> Classification {
+        let is_tooling = |path: &str| {
+            path.starts_with("crates/harness/src/") || path == "gates/benchmark/rows.json"
+        };
+        let (tooling, other): (Vec<_>, Vec<_>) = files.iter().cloned().partition(|path| {
+            is_tooling(path)
+                && self.floors.contains_key("tooling")
+                && !path.ends_with("/AGENTS.md")
+                && !path.ends_with("/CLAUDE.md")
+                && self.tooling.iter().any(|pattern| glob(pattern, path))
+        });
+        if tooling.is_empty() {
+            return registry.classify(files);
+        }
+        let mut result = if other.is_empty() {
+            Classification {
+                suites: BTreeSet::from(["static".into()]),
+                reasons: BTreeMap::new(),
+            }
+        } else {
+            registry.classify(&other)
+        };
+        result.suites.insert("tooling".into());
+        result.reasons.insert(
+            "tooling".into(),
+            tooling.iter().map(|file| format!("path: {file}")).collect(),
+        );
+        result
     }
 
     /// The lowest tier the selected suites allow.
@@ -216,7 +252,7 @@ impl Config {
     }
 
     /// The model for a review: a closing review (docs/review.md) runs on the
-    /// strong models whatever the tier. Tier low's reviewers and grader use
+    /// strong models whatever the tier. Tier low's reviewers use
     /// the family's `light` model when it has one; the arbiter never does.
     pub(crate) fn model_for(&self, tier: Tier, runtime: Runtime, closing: bool) -> Model {
         let family = &self.models[runtime_key(runtime)];

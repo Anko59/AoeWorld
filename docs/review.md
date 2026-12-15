@@ -14,9 +14,7 @@ it first pushes a draft PR so CI runs alongside review; approval marks it ready
 and arms auto-merge ([shipping](shipping.md)).
 
 `make review-floor` prints the lowest tier the change allows, and on standard error
-the suite that sets it and the files that selected that suite (any `gates/**` file,
-`gates/benchmark/rows.json` included, selects `everything` and so `high`). The
-agent picks the
+the files and review classes that set it. The agent picks the
 tier (never below the floor) and says why in the description. `make ship` refuses
 a `SHIP_TIER` below the floor before any gate runs. A full review passes at
 7/10 or more with no blocking finding: no confirmed major or critical, and no disputed
@@ -31,22 +29,29 @@ Harness and pi.
 
 | Tier | Reviewers (personas) | Rounds | Models |
 |---|---|---|---|
-| low | 1 (quick) | 1 | light where the family has one (Claude Haiku 5.5 medium), else average |
-| medium | 2 (correctness, spec) | ≤ 3 until convergence | average (Sonnet 5.5 medium, GPT‑6.3 Astra low) |
-| high | 3 (correctness, spec, hostile input) | ≤ 3 | average, reasoning one step higher |
-| xhigh | 3 | ≤ 3 | strong (Opus 5.5 medium, GPT‑6.3 Astra low) |
-| max | 3 | ≤ 5 | strong |
+| low | 1 (quick) | ≤ 2 | light where the family has one (Claude Haiku 5.5 medium), else average |
+| medium | 2 (correctness, spec) | ≤ 2 | average (Sonnet 5.5 medium, GPT‑6.3 Astra low) |
+| high | 3 (correctness, spec, hostile input) | ≤ 2 | average, reasoning one step higher |
+| xhigh | 3 | ≤ 2 | strong (Opus 5.5 medium, GPT‑6.3 Astra low) |
+| max | 3 | ≤ 2 | strong |
 
-The correctness persona also checks test integrity: weakened or deleted assertions, tests changed
+The models in the table run the blind round. Verification uses the strong
+model at every tier. The correctness persona also checks test integrity: weakened or deleted assertions, tests changed
 to match buggy output, added skips or ignores, `allow` added to silence a lint, and thresholds or
 baselines loosened without a stated reason. When capacity or rate limits persist through the 60-
 and 180-second retries, a Codex or Claude reviewer runs once on the other runtime at the same
 strength; reports record `runtime_fallback`. Only both runtimes failing leaves a review incomplete.
 
-Floors: docs-only and static changes allow `low`; native, gameplay, browser,
-asset, performance and map/geodata changes need `medium` (map and geodata still
-select every product suite in CI); the harness, gates, instructions and
-`.github/` (`everything`) need `high`.
+Docs-only and static changes allow `low`. Native, gameplay, browser, asset,
+performance and map/geodata changes need `medium`. The `tooling` list in
+`gates/review.json` also sets a `medium` floor for benchmark data
+(`gates/benchmark/rows.json`), game measurements, site reports and planning tools.
+CI selection and PR description levels still use the full registry.
+
+The rest of the harness and gates, including the review engine, hooks, lanes,
+game-score checks and planning guards, stay `high`, as do agent instructions,
+`.github/` and unclassified files. Mixed changes take the highest floor.
+Both sides of a rename count.
 
 ## Threat model
 
@@ -60,7 +65,7 @@ that no local check can stop, and reviews stop converging.
 
 ## Protocol
 
-The personas, preamble and grader prompts live in `gates/review/`. They, the
+The personas, preamble and arbiter prompts live in `gates/review/`. They, the
 tiers, floors and merge grade (`gates/review.json`) and the registry that sets
 the floor are read from `origin/dev`, never from the branch under review: a
 change to them takes effect once merged. Every
@@ -74,51 +79,31 @@ and effort (`crates/harness/src/review/`).
    gate or baseline files). It never sees the author's reasoning. Every finding
    must be falsifiable: file, line, trigger, expected versus actual, evidence.
    An empty list is a good answer.
-2. **Rounds 2+, cross-examination.** Each reviewer gets the others' findings,
-   anonymized and shuffled, and votes on each: `upheld`, `partial`, `refuted`
-   (citing code) or `unverifiable`, on every finding shown: a skipped vote or a
-   malformed answer makes the review incomplete. New findings are accepted only
-   if major or critical, and not in the last round (they could never be
-   cross-examined). This is per-finding verdicts, not open debate.
-3. **Status, computed in Rust.** Each other reviewer's latest vote counts
-   once (`partial` upholds, `unverifiable` abstains): more upheld than refuted is
-   *confirmed*, more refuted is *refuted*, otherwise *disputed*. A single
-   reviewer's findings stand as confirmed. A finding that full `upheld` votes
-   alone would not confirm counts one severity lower (`partial` means "real,
-   but a different severity or scope").
-4. **Stop** when a round changes no status and adds no finding, when it adds
-   no finding and leaves none disputed (asking again would repeat the same
-   question), or at the tier's round cap.
-5. **Arbiter** (tier high and above; full reviews only). After the rounds, a
-   fresh single session on the runtime's strong model (`AOE_AGENT_ROLE=reviewer`,
-   read-only, prompt `gates/review/arbiter.md`) sees every finding of severity
-   `major` or `critical` that is still `disputed` with the votes and their
-   evidence, and rules each `upheld` or `refuted`, citing code. Its ruling sets
-   the status (`confirmed` at the reported severity, no `partial` downgrade, or
-   `refuted`) and is stored with its reason as a vote of the reserved reviewer
-   `ARBITER`; the report shows it as `arbiter: …` under the finding. If the
-   arbiter gives no usable answer (after the one retry every session gets), or
-   skips a finding, that finding stays `disputed`, as at the lower tiers; the
-   review is still complete. Closing reviews have no arbiter: their votes ask
-   whether a fix landed, not whether a problem is real.
-6. **Grade.** A fresh grader session writes a grade /10 and at most two plain
-   lines. Rust caps it: a confirmed critical finding, or a major or critical
-   test-integrity one (weakened or gamed tests), caps it at 4; a confirmed
-   major one at 7. A minor test-integrity finding (a small coverage gap) counts
-   by its severity, like any other. A **disputed** finding (votes split) counts
-   one severity lower, so a single dissenting reviewer cannot erase a critical
-   one.
+2. **Verification.** Minor findings and nits are advisory. They remain in
+   the report and ship collects them in one PR comment. If every blind
+   reviewer answered and any major or critical findings remain after
+   clustering, a single fresh session on the runtime's strong model checks
+   all of them. The verifier sees the task, diff and evidence from every
+   reporter in each cluster. It rules `upheld` or `refuted` for each ID,
+   citing code. The report records these rulings under `arbiter`.
+   Missing, duplicate, unknown or unsupported rulings make the answer
+   unreadable. One unsuccessful retry leaves the review incomplete.
+   Only the blind round can introduce new findings in a full review.
+3. **Score.** Rust computes the score directly from the findings. A complete
+   review starts at 10. A confirmed critical finding or major test weakening
+   caps it at 4. Other confirmed major findings cap it at 7. A disputed finding
+   counts one severity lower, so a disputed critical still blocks. Minor
+   findings and nits have no effect on the score. An incomplete review scores
+   1 and cannot pass. There is no separate grading session.
 
-**One finding per defect.** After the blind round and after every later round,
+**One finding per defect.** After the blind round,
 findings that describe the same defect are folded into the earliest of them
 (`review/cluster`): same file, lines within 3 of each other, and claims sharing
 at least half the shorter claim's words (or 30% plus the same identifier, such
 as an environment variable). It is a plain text comparison; no model is asked,
 and findings on different files or far-apart lines never merge. The cluster
 counts at the highest severity of its members and keeps the test-integrity
-category of any member, so the grade caps mean what they did. Its reporters
-never vote on it, later votes apply to the cluster, and the report, the
-caps and the follow-up issues count clusters. Nothing is dropped: the report
+category of any member, so the grade caps mean what they did. The verifier rules once per cluster. Nothing is dropped: the report
 lists each merged report under its cluster as "also reported as".
 
 A full review **passes** when every session answered and the capped grade is at
@@ -234,13 +219,10 @@ Agents run this project without a person: no rule here ends in "ask a
 person". Every branch ends in a **reviewed merge or a split**, never in code
 that no review passed.
 
-Each full review reads the whole diff blind, so every fix adds new surface to
-find fault with, and grades vary by several points between identical runs.
-Repeated full reviews found different edge cases instead of checking the fixes,
-costing one to two hours per round; one repeatedly rejected change then passed
-its first closing review. Rerunning until a grade crosses 8 would
-measure luck, not quality. So a branch has one full blind review, then a bounded
-budget for checking fixes. `make ship` decides from the stored reports
+Repeated full reviews found different edge cases instead of checking the
+fixes, costing one to two hours per round. One repeatedly rejected change
+then passed its first closing review. A branch gets one full blind review
+and a bounded budget for checking fixes. `make ship` decides from the stored reports
 (`crates/harness/src/review/closing.rs`):
 
 1. **One full blind review.** If it passes, the change can ship. If it fails,
@@ -257,18 +239,18 @@ budget for checking fixes. `make ship` decides from the stored reports
    weakening: the harness's `severe` predicate) is carried like any other
    blocking finding: such a finding is usually a small fix, and the closing
    review must show it fixed.
-3. **Up to three closing reviews.** Each runs on the **strong**
-   models with at least two reviewers (a one-persona tier borrows the medium
-   tier's) and skips the blind round. Every reviewer votes on each blocking
-   finding not yet shown fixed (`upheld` = still there, `refuted` = fixed,
-   citing the fix) and audits only the branch's own changes since the last
-   reviewed commit; new findings must be in that diff and get a second round.
-   A closing review **passes when no blocking finding is left, no carried
-   finding is left undecided (disputed)** and every session answered; its grade
-   is reported, not gated. A carried finding confirmed only as minor (`partial`
-   votes count one severity lower) no longer blocks, as in a full review. A
-   carried finding still blocking or undecided, or a severe finding in the
-   closing review, means split at once. If only new non-severe blocking
+3. **Up to three closing reviews.** One **strong** verifier checks every
+   outstanding blocker against HEAD, citing the fix and its test for each
+   refutation. It also checks the diff since the last reviewed commit for new
+   major or critical defects, including test weakening. Each new blocker
+   stands independently, even near a fixed one. There is no blind round,
+   second vote or grader. The displayed score is the findings cap.
+   A closing review **passes when no blocking finding is left** and each
+   carried finding has exactly one conclusive vote with evidence. A carried
+   finding confirmed only as minor (`partial` votes count one severity lower)
+   no longer blocks. Split at once if a carried finding
+   still blocks or remains undecided, or if the verifier finds a severe
+   defect. If only new non-severe blocking
    findings in the fixes remain, fix and commit them for another closing
    review within the budget.
 4. **Budget spent: split.** If the third closing review fails, split.
@@ -303,8 +285,8 @@ now, in this order:
 A rebase that leaves the approved patch unchanged keeps
 [reuse](#what-happens-next) and has no increment to review.
 
-The increment gets a **closing-style** review (strong models, at least two
-reviewers, no blind round, a pass on "no blocking finding left") when it is at
+The increment gets a **closing-style** review (one strong verifier,
+no blind round, a pass on "no blocking finding left") when it is at
 most 200 changed lines **and** the floor of the files it changes is not above
 the tier of the passed review. Otherwise it gets a **full** review of the
 increment at the tier you chose (never below the floor of the whole change).
@@ -345,21 +327,18 @@ Why this policy, and not the alternatives:
 | Option | Verdict |
 |---|---|
 | Merge when the budget is spent anyway | No: the last review's blocking findings would ship unfixed. |
-| Full reviews until a grade ≥ 8 | No: grades are noisy and each fix adds new surface, so it rewards luck and never has to end. |
+| Repeat full reviews until a pass | Repeating the blind round rewards luck and has no bound. |
 | Lower effort until convergence | No: a weaker review converges by seeing less. |
 | A higher tier, full scope | Costly, and it repeats the blind round over code already reviewed once. |
 | A final fix merged on tests alone | No: it is unreviewed code, and every bound on it (size, tests, files) proved gameable in review. |
-| **Strong models on the fixes plus the open findings** | Yes: bounded cost, the strongest check where the risk is (the fixes), and a criterion that does not depend on grade noise. |
+| **Strong models on the fixes plus the open findings** | Yes: bounded cost, the strongest check where the risk is (the fixes), and explicit verification of the fixes. |
 | **Split what still does not pass** | Yes: smaller diffs review better, and the pieces start fresh. |
 | Ask a person | No: agents work autonomously; the policy must end on its own. |
 
 ## Limits
 
-- Grades are model judgements. The protocol makes them harder to game (blind
-  first round, code-cited refutations, caps from confirmed and disputed
-  findings), but a
-  shared blind spot of one model family can survive; mix families when usage
-  allows.
+- A 10 means no finding capped the score. Reviewers can share a blind
+  spot, especially within one model family. Mix families when usage allows.
 - The `harness/review` status is posted with the person's GitHub token by the
   harness. A same-user process could forge it; CI re-runs every gate.
 - Reviewers can be slow: a high-tier review can require multiple sessions.
