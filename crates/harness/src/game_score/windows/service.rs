@@ -232,6 +232,7 @@ pub(in crate::game_score) struct Service {
     pub market_lots_traded: u64,
     pub spies_revealed: u64,
     pub steward_strays_adopted: u64,
+    pub wildlife_graze_steps: u64,
     pub diffused_research_discounts: u64,
     pub economy: Economy,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -452,6 +453,7 @@ pub(in crate::game_score) fn service(
         market_lots_traded: grew(first.market_lots_traded, last.market_lots_traded),
         spies_revealed: grew(first.spies_revealed, last.spies_revealed),
         steward_strays_adopted: grew(first.steward_strays_adopted, last.steward_strays_adopted),
+        wildlife_graze_steps: grew(first.wildlife_graze_steps, last.wildlife_graze_steps),
         diffused_research_discounts: grew(
             first.diffused_research_discounts,
             last.diffused_research_discounts,
