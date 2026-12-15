@@ -1,6 +1,7 @@
 use super::{AnimalKind, AnimalTask, HuntJob, HuntStage, distance, radius};
 use crate::{EconomyError, GameWorld, GameWorldError, UnitKind, UnitTask, unit_combat};
 use aoe_core::{EntityId, PlayerId};
+use std::collections::BTreeSet;
 
 #[cfg(test)]
 mod tests;
@@ -98,7 +99,10 @@ impl GameWorld {
         Ok(())
     }
 
-    pub(super) fn advance_hunters(&mut self, changed: &mut Vec<EntityId>) {
+    /// Animals under an active hunt can still flee or charge, but do not
+    /// start another grazing walk while their shepherd or hunter approaches.
+    pub(super) fn advance_hunters(&mut self, changed: &mut Vec<EntityId>) -> BTreeSet<EntityId> {
+        let mut hunted = BTreeSet::new();
         let ids = self.wildlife.hunts.keys().copied().collect::<Vec<_>>();
         for id in ids {
             let Some(mut job) = self.wildlife.hunts.remove(&id) else {
@@ -110,6 +114,7 @@ impl GameWorld {
             };
             let keep = self.hunter_step(id, &mut job);
             if keep {
+                hunted.insert(job.animal);
                 self.wildlife.hunts.insert(id, job);
             } else if !self.economy.gatherers.contains_key(&id)
                 && !self.wildlife.hunts.contains_key(&id)
@@ -128,6 +133,7 @@ impl GameWorld {
                 changed.push(after.id);
             }
         }
+        hunted
     }
 
     fn hunter_step(&mut self, id: EntityId, job: &mut HuntJob) -> bool {
@@ -210,7 +216,11 @@ impl GameWorld {
             target.state.target = Some(id);
             self.wildlife.engaged.insert(job.animal);
         }
-        if target.state.hp == 0 {
+        let killed = target.state.hp == 0;
+        if a.kind == AnimalKind::Deer {
+            self.frighten_deer(job.animal, u.position);
+        }
+        if killed {
             self.kill_animal(job.animal);
         }
         let period = self.attack_period_ticks(self.unit_state_stats(&u).attack_period_centiseconds);

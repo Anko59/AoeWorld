@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 78;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 79;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -48,6 +48,7 @@ pub struct WorldSnapshot {
     pub(crate) navy: super::super::navy::FleetCheckpoint,
     pub formations: Vec<FormationRecord>,
     pub animals: Vec<AnimalRecord>,
+    pub(crate) graze_steps: u64,
     pub(crate) relics: super::super::relics::Relics,
     pub(crate) herd_recovery: Vec<HerdRecord>,
     pub(crate) next_herd_recruit: u32,
@@ -104,6 +105,9 @@ pub struct AnimalRecord {
     pub food_remaining: u16,
     pub facing: Facing,
     pub home: WorldPosition,
+    pub(crate) graze: Option<WorldPosition>,
+    pub(crate) returning: bool,
+    pub(crate) speed_carry: u64,
 }
 
 /// What a management unit was set to.

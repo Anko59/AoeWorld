@@ -25,7 +25,7 @@ pub(crate) enum Pass {
     /// index (`Economy::gates`); never recorded, so it reports 0.
     #[allow(dead_code)]
     AdvanceGates,
-    /// The wildlife id collection: every animal, every tick.
+    /// Unique animals due for a scheduled check, local wake or active step.
     WildlifeIds,
     /// `advance_transports`: every transport journey, every tick.
     AdvanceTransports,

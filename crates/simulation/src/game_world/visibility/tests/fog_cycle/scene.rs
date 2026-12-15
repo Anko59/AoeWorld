@@ -29,6 +29,9 @@ pub(super) fn sheep(w: &mut GameWorld, x: i32, y: i32, owner: Option<u16>) {
         food_remaining: 100,
         facing: Facing::South,
         home: at(x, y),
+        graze: None,
+        returning: false,
+        speed_carry: 0,
     };
     assert!(w.restore_animal(&animal));
 }

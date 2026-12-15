@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::BuildHasherDefault;
 
 mod ai;
+mod behaviour;
 mod carcass;
 mod continuation;
 mod hash;
@@ -58,6 +59,8 @@ pub struct GameAnimal {
 struct StoredAnimal {
     state: GameAnimal,
     home: WorldPosition,
+    graze: Option<WorldPosition>,
+    returning: bool,
     hp_quarters: u8,
     cooldown: u32,
     speed_carry: u64,
@@ -124,14 +127,15 @@ pub(crate) struct Wildlife {
     cells: BTreeMap<(i32, i32), BTreeSet<EntityId>>,
     /// Chasing/fleeing animals get a cleanup step if nearby units disappear.
     engaged: BTreeSet<EntityId>,
-    /// Units mirrored by wildlife cell. Only point lookups and per-cell
-    /// edits are made, so the hash map never biases a scan order.
+    /// Unit buckets are queried by key, never in hash order.
     unit_cells: HashMap<u64, CellUnits, BuildHasherDefault<CellHasher>>,
     hunts: super::changes::Reports<HuntJob>,
     due: BTreeSet<(u64, EntityId)>,
     /// Retired prey stays identifiable while a hunter queues or returns its food.
     carcass_patches: BTreeMap<EntityId, continuation::PreyPatch>,
     stats: WildlifeStats,
+    wakes: behaviour::Wakes,
+    pub(super) graze_steps: u64,
 }
 impl Wildlife {
     pub(crate) fn take_unit_changes(&mut self) -> BTreeSet<EntityId> {
@@ -268,6 +272,7 @@ impl GameWorld {
             unit.kind.is_naval(),
             self.lookup[&unit.id],
         );
+        self.wildlife.wake_cell(cell(unit.position));
         let cell = self
             .wildlife
             .unit_cells
@@ -463,23 +468,10 @@ impl GameWorld {
     pub fn animals(&self) -> impl Iterator<Item = &GameAnimal> {
         self.wildlife.animals.values().map(|a| &a.state)
     }
-    /// Living wolves now hunting a unit of `victims`, with their targets.
-    /// Walks only the engaged animals, never the whole population.
-    pub(crate) fn wolves_hunting(&self, victims: &BTreeSet<EntityId>) -> Vec<(EntityId, EntityId)> {
-        self.wildlife
-            .engaged
-            .iter()
-            .filter_map(|id| self.animal(*id))
-            .filter(|a| a.kind == AnimalKind::Wolf && a.hp > 0)
-            .filter_map(|a| a.target.filter(|t| victims.contains(t)).map(|t| (a.id, t)))
-            .collect()
-    }
     pub fn animal(&self, id: EntityId) -> Option<&GameAnimal> {
         self.wildlife.animals.get(&id).map(|a| &a.state)
     }
-    pub fn wildlife_stats(&self) -> WildlifeStats {
-        self.wildlife.stats
-    }
+
     pub(crate) fn cancel_hunt(&mut self, id: EntityId) {
         self.wildlife.hunts.remove(&id);
     }

@@ -42,6 +42,14 @@ impl<'a> Neighbours<'a> {
         }
     }
 
+    fn watched(&self, at: WorldPosition) -> bool {
+        self.buckets[..self.len].iter().any(|(_, units)| {
+            units
+                .iter()
+                .any(|u| u.alive && distance(u.position, at) <= radius(i64::from(CELL_TILES)))
+        })
+    }
+
     fn nearest(&self, animal: &StoredAnimal) -> Option<EntityId> {
         let a = &animal.state;
         let tiles = match a.kind {
@@ -58,8 +66,13 @@ impl<'a> Neighbours<'a> {
         let span = |p: i32| {
             p.saturating_sub(reach).div_euclid(WIDTH)..=p.saturating_add(reach).div_euclid(WIDTH)
         };
-        let x_cells = span(a.position.x);
-        let y_cells = span(a.position.y);
+        let center = if a.kind == AnimalKind::Wolf {
+            animal.home
+        } else {
+            a.position
+        };
+        let x_cells = span(center.x);
+        let y_cells = span(center.y);
         let mut closest = None;
         for &((x, y), units) in &self.buckets[..self.len] {
             if !x_cells.contains(&x) || !y_cells.contains(&y) {
@@ -71,7 +84,8 @@ impl<'a> Neighbours<'a> {
                 }
                 let gap = distance(unit.position, a.position);
                 let score = (gap, unit.player, unit.id);
-                if gap <= sight && closest.is_none_or(|old| score < old) {
+                if distance(unit.position, center) <= sight && closest.is_none_or(|old| score < old)
+                {
                     closest = Some(score);
                 }
             }
@@ -91,56 +105,104 @@ fn observer(a: &GameAnimal) -> Option<(PlayerId, TileCoord, u8)> {
 impl GameWorld {
     pub(crate) fn advance_wildlife(&mut self, changed: &mut Vec<EntityId>) {
         self.wildlife.stats = Default::default();
-        self.advance_hunters(changed);
-        self.passes.record(
-            crate::game_world::Pass::WildlifeIds,
-            self.wildlife.animals.len(),
-        );
-        // Both indexes are ordered by ID. Merge ongoing actions into the
-        // new reactions without building a second tree of idle neighbours.
-        let mut engaged = self.wildlife.engaged.iter().copied().peekable();
+        let hunted = self.advance_hunters(changed);
+        let hz = self.config.tick_hz;
+        let ids = self
+            .wildlife
+            .due_animals((self.tick.0 % u64::from(hz)) as u32);
+        self.passes
+            .record(crate::game_world::Pass::WildlifeIds, ids.len());
         let mut nearby = Vec::new();
+        let mut watches = Vec::new();
+        let mut alarms = Vec::new();
         let mut stats = self.wildlife.stats;
         let mut neighbours = Neighbours::default();
-        for animal in self.wildlife.animals.values() {
+        for id in ids {
+            let Some(animal) = self.wildlife.animals.get(&id) else {
+                continue;
+            };
             let a = &animal.state;
-            let active = engaged.next_if_eq(&a.id).is_some();
             if a.hp == 0 {
                 continue;
             }
-            neighbours.load(&self.wildlife, cell(a.position));
-            if neighbours.live == 0 {
-                if active {
-                    nearby.push((a.id, None));
-                }
+            let active = self.wildlife.engaged.contains(&id);
+            let center = if a.kind == AnimalKind::Wolf {
+                animal.home
+            } else {
+                a.position
+            };
+            neighbours.load(&self.wildlife, cell(center));
+            let live = neighbours.live > 0;
+            watches.push((id, live && a.owner.is_none() && a.kind != AnimalKind::Boar));
+            if !live && !active {
                 continue;
             }
             stats.candidate_pairs += neighbours.live as u32;
             stats.cells += 9;
-            let nearest = neighbours.nearest(animal);
-            // A predator can still be cooling down after losing its target.
-            // Conquest can change an idle sheep's observer without moving it.
+            let mut nearest = neighbours.nearest(animal);
+            if a.kind == AnimalKind::Wolf && (a.target.is_some() || neighbours.watched(center)) {
+                nearest = self.wolf_target(animal, nearest);
+            }
+            if a.kind == AnimalKind::Deer
+                && a.task != AnimalTask::Fleeing
+                && let Some(unit) = nearest.and_then(|id| self.unit(id))
+            {
+                alarms.push((id, unit.position));
+            }
+            let goal = if live
+                && a.owner.is_none()
+                && a.kind != AnimalKind::Boar
+                && !active
+                && !hunted.contains(&id)
+                && nearest.is_none()
+            {
+                self.grazing_goal(animal)
+                    .filter(|_| neighbours.watched(center))
+            } else {
+                None
+            };
             if active
                 || nearest.is_some()
+                || goal.is_some()
                 || animal.cooldown > 0
-                || (a.owner.is_some() && self.observer_stale(a.id, || observer(a)))
+                || (a.owner.is_some() && self.observer_stale(id, || observer(a)))
             {
-                nearby.push((a.id, nearest));
+                nearby.push((id, nearest, goal, live));
             }
         }
+        for (id, near) in watches {
+            self.wildlife.watch(id, hz, near);
+        }
+        for (id, threat) in alarms {
+            self.frighten_deer(id, threat);
+        }
         self.wildlife.stats = stats;
-        for (id, nearest) in nearby {
-            let Some(mut a) = self.wildlife.animals.get(&id).copied() else {
+        for (id, target, goal, live) in nearby {
+            let Some(mut a) = self
+                .wildlife
+                .animals
+                .get(&id)
+                .copied()
+                .filter(|a| a.state.hp > 0)
+            else {
                 continue;
             };
             self.wildlife.stats.animal_steps += 1;
             a.state.moving = false;
+            if hunted.contains(&id) {
+                a.graze = None;
+            }
             let old_cell = cell(a.state.position);
-            let nearest = nearest.and_then(|u| self.unit(u)).filter(|u| u.hp > 0);
+            let nearest = target.and_then(|u| self.unit(u)).filter(|u| u.hp > 0);
             match a.state.kind {
                 AnimalKind::Sheep => {
                     if a.state.owner.is_none() {
                         a.state.owner = nearest.map(|u| u.player);
+                    }
+                    if a.state.owner.is_none() && a.herd.is_none() {
+                        self.graze(&mut a, goal);
+                    } else {
+                        a.graze = None;
                     }
                     if let Some(destination) = a.herd {
                         let from = a.state.position;
@@ -172,53 +234,38 @@ impl GameWorld {
                 }
                 AnimalKind::Deer => {
                     a.state.task = AnimalTask::Idle;
-                    if nearest.is_none() {
+                    if !live {
                         a.herd = None;
                     }
-                    // Close pressure starts one short run. A bow-range hunter
-                    // does not continually push prey beyond its own range.
-                    if a.herd.is_none()
-                        && let Some(unit) = nearest
-                    {
-                        let mut dx = i64::from(a.state.position.x) - i64::from(unit.position.x);
-                        let dy = i64::from(a.state.position.y) - i64::from(unit.position.y);
-                        if dx == 0 && dy == 0 {
-                            dx = 1;
-                        }
-                        let length = i64::from(crate::game_path::segment_length(dx, dy));
-                        let stride = 2 * i64::from(FIXED_SUBUNITS_PER_TILE);
-                        a.herd = Some(WorldPosition::new(
-                            (i64::from(a.state.position.x) + dx * stride / length) as i32,
-                            (i64::from(a.state.position.y) + dy * stride / length) as i32,
-                        ));
-                    }
-                    if let Some(to) = a.herd {
+                    if let Some(to) = a.herd.take() {
                         let from = a.state.position;
-                        self.move_animal(
-                            &mut a,
-                            i64::from(to.x) - i64::from(from.x),
-                            i64::from(to.y) - i64::from(from.y),
-                        );
-                        a.state.task = AnimalTask::Fleeing;
-                        if a.state.position == to || !a.state.moving {
-                            a.herd = None;
+                        if from != to {
+                            self.move_animal(
+                                &mut a,
+                                i64::from(to.x - from.x),
+                                i64::from(to.y - from.y),
+                            );
+                            a.state.task = AnimalTask::Fleeing;
+                            if a.state.moving && a.state.position != to {
+                                a.herd = Some(to);
+                            }
                         }
+                    } else {
+                        self.graze(&mut a, goal);
                     }
                 }
-                AnimalKind::Wolf => {
-                    if a.state
-                        .target
-                        .and_then(|id| self.unit(id))
-                        .is_none_or(|u| u.hp == 0 || self.embarked(u.id))
-                    {
-                        a.state.target = nearest.map(|u| u.id);
-                    }
-                    self.animal_attack(&mut a, changed);
-                }
+                AnimalKind::Wolf => self.wolf_step(&mut a, target, goal, changed),
                 AnimalKind::Boar => self.animal_attack(&mut a, changed),
             }
             let new_cell = cell(a.state.position);
-            if a.state.target.is_some() || a.state.task == AnimalTask::Fleeing || a.herd.is_some() {
+            if a.graze.is_some()
+                || a.returning
+                || a.cooldown > 0
+                || a.state.moving
+                || a.state.target.is_some()
+                || a.state.task == AnimalTask::Fleeing
+                || a.herd.is_some()
+            {
                 self.wildlife.engaged.insert(id);
             } else {
                 self.wildlife.engaged.remove(&id);
@@ -233,7 +280,25 @@ impl GameWorld {
         self.advance_carcasses();
     }
 
-    fn animal_attack(&mut self, a: &mut StoredAnimal, changed: &mut Vec<EntityId>) {
+    pub(super) fn close_for_attack(&self, a: &mut StoredAnimal, position: WorldPosition) -> bool {
+        a.state.task = AnimalTask::Attacking;
+        a.state.facing = crate::game_world::facing_for(
+            i64::from(position.x) - i64::from(a.state.position.x),
+            i64::from(position.y) - i64::from(a.state.position.y),
+            a.state.facing,
+        );
+        if distance(a.state.position, position) > radius(1) {
+            a.state.task = AnimalTask::Idle;
+            self.move_predator(a, position);
+            return false;
+        }
+        a.herd = None;
+        if a.cooldown > 0 {
+            return false;
+        }
+        true
+    }
+    pub(super) fn animal_attack(&mut self, a: &mut StoredAnimal, changed: &mut Vec<EntityId>) {
         let rules = a.state.kind.rules();
         a.cooldown = a.cooldown.saturating_sub(1);
         let target = a.state.target.and_then(|id| self.unit(id)).filter(|u| {
@@ -247,19 +312,7 @@ impl GameWorld {
             a.state.task = AnimalTask::Idle;
             return;
         };
-        a.state.task = AnimalTask::Attacking;
-        a.state.facing = crate::game_world::facing_for(
-            i64::from(target.position.x) - i64::from(a.state.position.x),
-            i64::from(target.position.y) - i64::from(a.state.position.y),
-            a.state.facing,
-        );
-        if distance(a.state.position, target.position) > radius(1) {
-            a.state.task = AnimalTask::Idle;
-            self.move_predator(a, target.position);
-            return;
-        }
-        a.herd = None;
-        if a.cooldown > 0 {
+        if !self.close_for_attack(a, target.position) {
             return;
         }
         let Some(&index) = self.lookup.get(&target.id) else {
