@@ -58,6 +58,8 @@ test("a real fight reports replacement value and the selected soldier's kills", 
   await expect(page.locator("#unit-record")).toBeVisible();
   await expect(page.locator("#unit-record")).toContainText("0 kills");
   await page.keyboard.press("p");
+  // The battle summary lives under Details; Overview shows the record cells.
+  await page.getByRole("tab", { name: "Details" }).click();
   const battle = page.locator("#selection-battle");
   await expect(battle).toBeVisible();
   await expect(battle).toContainText("Your side");
