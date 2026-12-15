@@ -9,6 +9,8 @@ use crate::play::naval::NavalManager;
 use crate::tests::fake::{FakeWorld, base, building, economy, enemy, node, unit_of};
 use crate::view::{Building, Economy, Unit};
 
+mod coast;
+
 /// `river_world`: a seven-tile river (x 56 to 62). Our villagers reach the
 /// west bank, but neither the water nor the east bank.
 fn river_world(units: Option<Vec<Unit>>, docks: Vec<Building>, tick: u64) -> FakeWorld {

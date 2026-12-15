@@ -141,6 +141,9 @@ pub struct Config {
     pub warships: u32,
     pub dock_search_radius: i32,
     pub naval_settle_seconds: u64,
+    pub naval_scout_tiles: i32,
+    /// Maximum tiles expanded per obstructed approach.
+    pub naval_detour_budget: usize,
 
     // --- scouting ---
     pub scout_ring_step: i32,
@@ -353,6 +356,8 @@ impl Default for Config {
             warships: 2,
             dock_search_radius: 12,
             naval_settle_seconds: 2,
+            naval_scout_tiles: 24,
+            naval_detour_budget: 128,
             scout_ring_step: 13,
             scout_max_radius: 120,
             scout_unreachable_tiles: 100,

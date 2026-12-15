@@ -15,3 +15,17 @@ fn a_prepaid_ship_cancels_for_its_original_cost_after_shipwright() {
         .unwrap();
     assert_eq!(f.world.player_economy(player).unwrap().stockpile, before);
 }
+
+#[test]
+fn naval_purchases_count_only_accepted_warships() {
+    for (kind, expected) in [(UnitKind::FishingShip, 0), (UnitKind::Galley, 1)] {
+        let mut f = fleet(Age::Feudal);
+        assert!(
+            f.world
+                .issue_train(PlayerId(0), f.dock, UnitKind::CannonGalleon)
+                .is_err()
+        );
+        f.world.issue_train(PlayerId(0), f.dock, kind).unwrap();
+        assert_eq!(f.world.counters()["warship_purchases"], expected);
+    }
+}

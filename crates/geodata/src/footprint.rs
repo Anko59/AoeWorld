@@ -41,12 +41,15 @@ pub fn projected_footprint(
         for edge in 0..4 {
             for sample in 0..count {
                 let longitude = (sample * 3_600_000_000 / count - 1_800_000_000) as i32;
-                let latitude = (sample * 1_800_000_000 / count - 900_000_000) as i32;
+                let latitude = |i: i64| {
+                    (MapRequest::world_latitude(i as f64 / count as f64).to_degrees() * 1e7).round()
+                        as i32
+                };
                 let (longitude_e7, latitude_e7) = match edge {
                     0 => (longitude, 900_000_000),
-                    1 => (1_800_000_000, -latitude),
-                    2 => (-longitude, -900_000_000),
-                    _ => (-1_800_000_000, latitude),
+                    1 => (1_800_000_000, latitude(sample)),
+                    2 => (-longitude, -600_000_000),
+                    _ => (-1_800_000_000, latitude(count - sample)),
                 };
                 boundary.push(GeographicPoint {
                     longitude_e7,

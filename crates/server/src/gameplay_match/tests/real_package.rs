@@ -60,10 +60,10 @@ fn france_hundred_seats_place_within_twenty_seconds() {
 }
 
 /// Two matches with different seeds: the human's village differs, and every
-/// village of both stands on the one main land mass (no island starts).
+/// village of both stands on a large land mass.
 #[test]
 #[ignore = "needs the local France package; two 100-seat placements"]
-fn france_starts_vary_by_seed_and_share_one_land_mass() {
+fn france_starts_vary_by_seed_and_use_large_land_masses() {
     let Some((package, provider)) = france() else {
         eprintln!("France package not present: skipped");
         return;
@@ -74,7 +74,11 @@ fn france_starts_vary_by_seed_and_share_one_land_mass() {
             panic!("the France package builds a world");
         };
         world.set_limits(MatchRules::default().limits(100));
-        let Some(masses) = world.terrain().land_masses(world.config()) else {
+        let Some(masses) = world
+            .terrain()
+            .land_masses(world.config(), &|| false)
+            .unwrap()
+        else {
             panic!("France has land");
         };
         eprintln!("France land masses: {}", masses.count());
@@ -94,8 +98,8 @@ fn france_starts_vary_by_seed_and_share_one_land_mass() {
         assert_eq!(scouts.len(), 100);
         for (slot, tile) in tiles.iter().enumerate() {
             assert!(
-                masses.is_main(*tile, aoe_map::CHUNK_TILES),
-                "seed {seed} slot {slot} starts at {tile:?}, off the main continent"
+                masses.eligible(*tile),
+                "seed {seed} slot {slot} starts at {tile:?}, outside eligible land"
             );
         }
         for unit in world
@@ -104,8 +108,8 @@ fn france_starts_vary_by_seed_and_share_one_land_mass() {
         {
             let at = unit.position.tile_floor();
             assert!(
-                masses.is_main(at, aoe_map::CHUNK_TILES),
-                "seed {seed} scout at {at:?} is off the main continent"
+                masses.eligible(at),
+                "seed {seed} scout at {at:?} is outside eligible land"
             );
         }
         humans.push(tiles[0]);

@@ -1,6 +1,14 @@
 use crate::{Age, BuildingKind, rules};
 
 #[test]
+fn ship_profiles_report_base_weapon_ranges() {
+    let galley = rules::unit_profile(crate::UnitKind::Galley);
+    let cannon = rules::unit_profile(crate::UnitKind::CannonGalleon);
+    assert_eq!((galley.min_range, galley.range), (0, 5));
+    assert_eq!((cannon.min_range, cannon.range), (3, 13));
+}
+
+#[test]
 fn town_center_construction_rules_are_exposed_to_bots() {
     assert!(rules::building_buildable(BuildingKind::TownCenter));
     assert_eq!(

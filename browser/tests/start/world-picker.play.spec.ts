@@ -146,7 +146,7 @@ test("the picker can estimate a regional side greater than 10,000 km", async ({
   await expect(page.locator("#map-tiles")).toHaveText(/[\d,]+ × [\d,]+ tiles/);
 });
 
-test("whole world selects the full geographic boundary at a playable compression", async ({
+test("whole world stops at sixty degrees south at a playable compression", async ({
   page,
   request,
 }) => {
@@ -165,7 +165,7 @@ test("whole world selects the full geographic boundary at a playable compression
   await expect(page.locator("#chosen-location")).toHaveText("Whole world");
   await expect(page.locator("#world-selection-box")).toHaveAttribute(
     "d",
-    "M0,0L720,0L720,360L0,360Z",
+    "M0,0L720,0L720,300L0,300Z",
   );
   await expect(page.locator('[data-corner="se"]')).toBeHidden();
   await expect(page.locator("#locator-zoom-in, #locator-zoom-out")).toHaveCount(
