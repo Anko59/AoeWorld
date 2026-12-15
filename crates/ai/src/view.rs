@@ -353,6 +353,8 @@ pub trait View {
     }
     fn visibility(&self, tile: Tile) -> Visibility;
     fn passable(&self, tile: Tile) -> Option<bool>;
+    fn known_water(&self, tile: Tile) -> bool;
+    fn water_obstacles(&self) -> Vec<aoe_sdk::TileRect>;
     fn land_known(&self, tile: Tile) -> bool;
     fn land_revision(&self) -> u64 {
         0

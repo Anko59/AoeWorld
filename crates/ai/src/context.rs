@@ -104,6 +104,7 @@ pub struct Context<'a> {
     /// Soldiers a General leads take his orders, not ours.
     pub led: Vec<Unit>,
     pub army: Vec<Unit>,
+    pub fleet: Vec<Unit>,
     pub buildings: Vec<Building>,
     pub enemies: Vec<Unit>,
     pub center: Option<Building>,
@@ -156,7 +157,7 @@ impl<'a> Context<'a> {
             .as_ref()
             .is_some_and(|e| matches!(e.age, Age::Castle | Age::Imperial));
         let late_economy = castle && villagers.len() >= config.late_economy_min_villagers;
-        let (scouts, military) = civilisation::scouts_and_army(world, &units);
+        let (scouts, military, fleet) = civilisation::forces(world, &units);
         let led = military
             .iter()
             .filter(|u| u.commanded_by.is_some())
@@ -232,6 +233,7 @@ impl<'a> Context<'a> {
             scouts,
             led,
             army,
+            fleet,
             buildings,
             enemies,
             center,
@@ -376,11 +378,7 @@ impl<'a> Context<'a> {
             for unit in soldiers {
                 kinds.add(unit.kind, 1);
             }
-            for unit in self
-                .units
-                .iter()
-                .filter(|u| u.alive && self.warship(u.kind))
-            {
+            for unit in self.fleet.iter().filter(|u| u.alive) {
                 kinds.add(unit.kind, 1);
             }
             for building in &self.buildings {

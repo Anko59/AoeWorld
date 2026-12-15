@@ -36,6 +36,7 @@ impl GameWorld {
             .visited(crate::game_world::Pass::ClashLooksSkipped);
         counters.insert("clash_looks_skipped".to_owned(), skipped);
         counters.insert("clash_searches".to_owned(), self.combat.held.clash_searches);
+        counters.insert("naval_weapon_hits".to_owned(), self.naval_weapon_hits());
         counters.insert(
             "scout_reports_shared".to_owned(),
             self.shared_scout_reports(),

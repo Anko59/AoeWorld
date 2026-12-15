@@ -47,12 +47,15 @@ async fn moving_the_view_extends_the_land_proof_from_the_servers_fog_feed() {
     .unwrap();
 
     let before = exact_view(&client, left, edge).await;
+    assert!(!before.known_water(edge));
+    assert!(!before.known_water(to));
     assert!(!before.land_known(to));
     assert!(!before.land_reachable(from, to));
     assert_eq!(before.land_frontier(from, to), Some(edge));
 
     client.set_view(ViewPolicy::Fixed(right));
     let after = exact_view(&client, right, to).await;
+    assert!(!after.known_water(to));
     assert!(after.land_reachable(from, to));
     assert_eq!(after.land_frontier(from, to), Some(to));
     assert_eq!(before.land_frontier(from, to), Some(edge));

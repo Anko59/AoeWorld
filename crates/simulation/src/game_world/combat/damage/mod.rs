@@ -202,6 +202,9 @@ impl GameWorld {
         {
             self.diplomacy
                 .record_hostile_damage(player, victim, self.tick.0);
+            if matches!(power.weapon, Some(Weapon::Unit(kind, _)) if kind.is_naval()) {
+                self.combat.telemetry.naval_weapon_hits += 1;
+            }
         }
         self.observe_damage(attacker, target, before - after);
         self.tally_damage(attacker, target, before - after);

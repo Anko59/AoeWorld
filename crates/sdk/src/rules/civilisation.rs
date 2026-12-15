@@ -346,14 +346,13 @@ fn unit_profiles(
             let line = *families
                 .entry(last)
                 .or_insert_with(|| public_unit(canonical));
+            let stats = rules.unit(kind).unwrap_or_else(|| sim::unit_combat(kind));
             let profile = UnitProfile {
                 line,
                 age: public_age(imported.map_or_else(|| kind.required_age(), |row| row.age)),
-                armed: rules
-                    .unit(kind)
-                    .unwrap_or_else(|| sim::unit_combat(kind))
-                    .attack
-                    > 0,
+                armed: stats.attack > 0,
+                range: stats.range,
+                min_range: stats.min_range,
                 naval: kind.is_naval(),
                 siege: kind.is_siege(),
             };

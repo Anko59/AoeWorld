@@ -41,6 +41,29 @@ fn shoreline(water: WaterKind, ford: bool, explored: bool) -> World {
 }
 
 #[test]
+fn known_water_distinguishes_fords_from_dry_ground_without_reading_through_fog() {
+    let river = TileCoord::new(16, 10);
+    let hidden = shoreline(WaterKind::River, false, false);
+    assert!(!hidden.known_water(river));
+    for ford in [false, true] {
+        let world = shoreline(WaterKind::River, ford, true);
+        assert!(world.known_water(river));
+        assert!(!world.known_water(TileCoord::new(15, 10)));
+    }
+}
+
+#[test]
+fn unfinished_docks_already_reserve_water() {
+    let mut world = shoreline(WaterKind::River, false, true);
+    let mut dock = building(10, ME, ConstructionState::UnderConstruction);
+    dock.kind = BuildingKind::Dock;
+    dock.footprint = TileRect::from_xywh(14, 8, 3, 3);
+    let reserved = dock.footprint;
+    world.buildings.insert(dock.id, dock);
+    assert_eq!(world.water_obstacles().collect::<Vec<_>>(), [reserved]);
+}
+
+#[test]
 fn dock_build_sites_accept_explored_river_lake_and_ocean_banks() {
     let bank = TileCoord::new(14, 10);
     for water in [

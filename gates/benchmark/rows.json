@@ -196,6 +196,7 @@
   {"path": "management.orders_by_issuer.vassal.orders", "label": "Vassal orders", "kind": "effect", "better": "neither"},
   {"path": "management.orders_by_issuer.automation.orders", "label": "automation orders", "kind": "effect", "better": "neither"},
   {"path": "fights.hits", "label": "hits landed", "kind": "effect", "better": "neither", "headline": true, "key": true},
+  {"path": "counters.naval_weapon_hits", "label": "damaging naval weapon impacts", "kind": "effect", "better": "neither"},
   {"path": "fights.combat_visits", "label": "combat visits (attacker steps, contact checks, round members)", "kind": "effect", "better": "neither"},
   {"path": "fights.attack_searches", "label": "firing-position searches", "kind": "effect", "better": "neither"},
   {"path": "fights.first_blows", "label": "first blows after contact", "kind": "effect", "better": "neither"},
