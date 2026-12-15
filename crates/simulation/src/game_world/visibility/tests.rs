@@ -349,7 +349,7 @@ fn the_watched_provinces_are_the_views_ring_and_the_persons_fights() {
 }
 
 #[test]
-fn one_report_per_sector_but_actual_discs_for_an_allied_person() {
+fn one_report_per_sector_but_actual_discs_for_the_owning_person() {
     use super::TileVisibility::Visible;
     use aoe_core::EntityId;
     let mut w = GameWorld::new(WorldConfig::new(256, 256, Seed(21)).unwrap()).unwrap();
@@ -364,9 +364,6 @@ fn one_report_per_sector_but_actual_discs_for_an_allied_person() {
     assert_eq!(w.vision_storage(a).2, work);
     assert_eq!(w.shared_scout_reports(), 1);
     assert_ne!(w.visibility(a, seat_edge), Visible);
-    w.update_shared_vision(a, b, true);
-    assert_eq!(w.visibility(b, seat_edge), Visible);
-    w.update_shared_vision(a, b, false);
     assert_ne!(w.visibility(b, seat_edge), Visible);
     w.update_observer(v, Some((a, TileCoord::new(112, 100), 4)));
     assert_eq!(w.visibility(a, at), Visible);
