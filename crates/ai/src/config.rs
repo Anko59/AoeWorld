@@ -146,6 +146,8 @@ pub struct Config {
     pub scout_ring_step: i32,
     pub scout_max_radius: i32,
     pub scout_unreachable_tiles: i32,
+    /// Distinct routes refused from one tile before asking for local exploration.
+    pub scout_unreachable_routes: u32,
     pub scout_settle_seconds: u64,
     /// An army marches to a far target in hops of this many tiles.
     pub march_hop_tiles: i32,
@@ -354,6 +356,7 @@ impl Default for Config {
             scout_ring_step: 13,
             scout_max_radius: 120,
             scout_unreachable_tiles: 100,
+            scout_unreachable_routes: 2,
             scout_settle_seconds: 2,
             march_hop_tiles: 48,
             march_group_tiles: 16,

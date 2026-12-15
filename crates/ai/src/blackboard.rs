@@ -14,6 +14,18 @@ pub struct Tracked {
     pub tick: u64,
 }
 
+/// The most recent ride of a scout. Only a verdict for this exact order
+/// can confirm a failed route from its starting tile.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ScoutLeg {
+    pub from: Tile,
+    pub to: Tile,
+    pub goal: Tile,
+    pub sent: u64,
+    pub pending: Option<u64>,
+    pub unreachable: u32,
+}
+
 /// A building the bot intends to have (placed but maybe not yet visible).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Plan {
@@ -117,9 +129,7 @@ pub struct Blackboard {
     pub march_sent: BTreeMap<u32, (Tile, Tile, Tile)>,
     /// villager id -> (resource node, tick) of its last gather order
     pub gather_sent: BTreeMap<u32, (u64, u64)>,
-    /// scout id -> tick of its last move order
-    pub scout_sent: BTreeMap<u32, u64>,
-    pub scout_targets: BTreeMap<u32, Tile>,
+    pub(crate) scout_legs: BTreeMap<u32, ScoutLeg>,
     pub scout_progress: BTreeMap<u32, (Tile, u64)>,
     pub home: Option<Tile>,
     /// Ticks until which a thing is not tried again, to avoid hammering refusals.
@@ -239,8 +249,7 @@ impl Default for Blackboard {
             march_progress: BTreeMap::new(),
             march_sent: BTreeMap::new(),
             gather_sent: BTreeMap::new(),
-            scout_sent: BTreeMap::new(),
-            scout_targets: BTreeMap::new(),
+            scout_legs: BTreeMap::new(),
             scout_progress: BTreeMap::new(),
             home: None,
             cooldowns: BTreeMap::new(),
