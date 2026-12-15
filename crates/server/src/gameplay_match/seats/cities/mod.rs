@@ -5,7 +5,7 @@ use aoe_map::{MapEstimate, MapRequest};
 use aoe_simulation::{BuildingKind, GameWorld};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    f64::consts::{PI, TAU},
+    f64::consts::TAU,
     io::BufRead,
     path::Path,
 };
@@ -102,9 +102,12 @@ impl MapCoordinates {
     pub(crate) fn location(&self, x: f64, y: f64) -> [f64; 3] {
         let east_fraction = x / self.side_tiles - 0.5;
         let north_fraction = 0.5 - y / self.side_tiles;
-        // The global equirectangular square spans 360° east and 180° north.
+        // Invert the same cylindrical equal-area grid as terrain preparation.
         if self.request.is_whole_world() {
-            return direction(north_fraction * PI, east_fraction * TAU);
+            return direction(
+                MapRequest::world_latitude(y / self.side_tiles),
+                east_fraction * TAU,
+            );
         }
         // Invert the regional azimuthal equidistant grid on the mean Earth sphere.
         let lat = (f64::from(self.request.center_latitude_e7) / 1e7).to_radians();

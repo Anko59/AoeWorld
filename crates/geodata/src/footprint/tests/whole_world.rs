@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn world_footprint_covers_every_longitude_and_reaches_both_poles() {
+fn world_footprint_covers_every_longitude_and_stops_at_sixty_south() {
     let request = MapRequest {
         requested_side_meters: aoe_map::WHOLE_WORLD_SIDE_METERS,
         compression: aoe_map::Ratio::new(240, 1).unwrap(),
@@ -21,11 +21,11 @@ fn world_footprint_covers_every_longitude_and_reaches_both_poles() {
             },
             GeographicPoint {
                 longitude_e7: 1_800_000_000,
-                latitude_e7: -900_000_000
+                latitude_e7: -600_000_000
             },
             GeographicPoint {
                 longitude_e7: -1_800_000_000,
-                latitude_e7: -900_000_000
+                latitude_e7: -600_000_000
             },
             GeographicPoint {
                 longitude_e7: -1_800_000_000,
@@ -37,7 +37,7 @@ fn world_footprint_covers_every_longitude_and_reaches_both_poles() {
     let definition = crate::request_projection(request).unwrap();
     let (longitude, latitude) = inverse_project(&definition, side * 0.499, side * 0.499).unwrap();
     assert!((longitude - 179.64).abs() < 0.000001);
-    assert!((latitude - 89.82).abs() < 0.000001);
+    assert!((latitude - MapRequest::world_latitude(0.001).to_degrees()).abs() < 0.000001);
     let distortion = projection_distortion(request).unwrap();
     assert!(distortion.min_scale_error_ppm < 0);
     assert!(distortion.max_scale_error_ppm > 0);
@@ -62,5 +62,5 @@ fn a_larger_world_square_covers_the_same_earth() {
     let definition = crate::request_projection(larger).unwrap();
     let (longitude, latitude) = inverse_project(&definition, side / 4.0, -side / 4.0).unwrap();
     assert!((longitude - 90.0).abs() < 0.000001);
-    assert!((latitude + 45.0).abs() < 0.000001);
+    assert!((latitude - MapRequest::world_latitude(0.75).to_degrees()).abs() < 0.000001);
 }

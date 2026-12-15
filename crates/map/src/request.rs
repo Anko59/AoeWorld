@@ -5,7 +5,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 
 pub const MIN_SIDE_METERS: u64 = 250;
-/// Nominal side of the square projection that covers the entire Earth.
+/// Nominal side of the whole-world square (all longitudes, 60°S to 90°N).
 pub const WHOLE_WORLD_SIDE_METERS: u64 = 20_000_000;
 pub const MIN_TILES_PER_SIDE: u64 = 64;
 pub const MAX_TILES_PER_SIDE: u64 = 262_144;
@@ -74,6 +74,15 @@ impl Default for MapRequest {
 }
 
 impl MapRequest {
+    /// Lambert cylindrical equal-area. North is the pole, south is 60°S
+    /// (beyond Tierra del Fuego). The vertical coordinate is linear in sin φ.
+    pub const WORLD_SINE_SPAN: f64 = 1.0 + 0.866_025_403_784_438_6;
+
+    /// Latitude in radians at a fraction measured down from the north edge.
+    pub fn world_latitude(row: f64) -> f64 {
+        (1.0 - row * Self::WORLD_SINE_SPAN).clamp(-1.0, 1.0).asin()
+    }
+
     pub fn is_whole_world(self) -> bool {
         self.requested_side_meters >= WHOLE_WORLD_SIDE_METERS
     }

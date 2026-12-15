@@ -1,16 +1,8 @@
-//! Coarse land masses, so a start can be required to lie on the main
-//! continent. There are no transport ships: a village on an island could never
-//! reach any other player by land.
-//!
-//! The map is cut into chunk-sized cells. A cell counts as land unless coarse
-//! hydrology proves every tile of it is ocean or lake (microseconds, no chunk
-//! composition), and 4-connected land cells form one mass. The test is
-//! deliberately generous, so a narrow isthmus is never cut, while a channel of
-//! a chunk or more separates masses. One flood fill per match gives an id per
-//! cell; a candidate is then checked by a table lookup, not a route search.
+//! Four-connected components of sampled land. Sampling the centre avoids
+//! joining archipelagos through cells that contain only a sliver of land.
 use super::Terrain;
 use aoe_core::{TileCoord, WorldConfig};
-use aoe_map::CHUNK_TILES;
+use aoe_map::WaterKind;
 
 #[derive(Clone, Debug)]
 pub struct LandMasses {
@@ -18,7 +10,9 @@ pub struct LandMasses {
     /// Mass id per cell, row-major; 0 is water.
     mass: Vec<u32>,
     main: u32,
-    count: usize,
+    sizes: Vec<usize>,
+    stride: i32,
+    minimum: usize,
 }
 
 impl LandMasses {
@@ -62,45 +56,92 @@ impl LandMasses {
             cells,
             mass,
             main: main as u32,
-            count: sizes.len() - 1,
+            minimum: sizes.iter().sum::<usize>().div_ceil(500).max(4),
+            sizes,
+            stride: 1,
         })
     }
 
-    /// Does `tile` lie on the main continent?
-    pub fn is_main(&self, tile: TileCoord, cell_tiles: i32) -> bool {
-        if tile.x < 0 || tile.y < 0 {
-            return false;
+    fn id(&self, tile: TileCoord) -> usize {
+        let (x, y) = (
+            tile.x.div_euclid(self.stride),
+            tile.y.div_euclid(self.stride),
+        );
+        if x < 0 || y < 0 || x >= self.cells || y >= self.cells {
+            return 0;
         }
-        let (x, y) = (tile.x / cell_tiles, tile.y / cell_tiles);
-        x < self.cells && y < self.cells && self.mass[(y * self.cells + x) as usize] == self.main
+        self.mass[(y * self.cells + x) as usize] as usize
     }
 
-    /// How many separate land masses the map holds.
+    pub fn is_main(&self, tile: TileCoord) -> bool {
+        self.id(tile) == self.main as usize
+    }
+
     pub fn count(&self) -> usize {
-        self.count
+        self.sizes.len() - 1
+    }
+
+    /// Require four samples and one fifth of a percent of sampled land.
+    /// At 100 seats this is a fifth of a seat's average territory. The floor
+    /// keeps single-cell rocks out even on sparse regional maps.
+    pub fn eligible(&self, tile: TileCoord) -> bool {
+        self.sizes[self.id(tile)] >= self.minimum
+    }
+
+    /// One equal-area sample per cell, grouped by component in scan order.
+    pub fn regions(&self) -> Vec<Vec<TileCoord>> {
+        let mut regions = vec![Vec::new(); self.sizes.len()];
+        for (i, &id) in self.mass.iter().enumerate() {
+            if self.sizes[id as usize] >= self.minimum {
+                let center = |c: i32| c * self.stride + self.stride / 2;
+                regions[id as usize].push(TileCoord::new(
+                    center(i as i32 % self.cells),
+                    center(i as i32 / self.cells),
+                ));
+            }
+        }
+        regions.retain(|region| !region.is_empty());
+        regions
+    }
+
+    pub fn inside_margin(&self, tile: TileCoord, margin: i32) -> bool {
+        let end = self.cells * self.stride - margin;
+        (margin..end).contains(&tile.x) && (margin..end).contains(&tile.y)
+    }
+
+    pub fn stride(&self) -> i32 {
+        self.stride
     }
 }
 
 impl Terrain {
-    /// The land masses of a source-backed map, `None` for flat ground, maps
-    /// too small to cut, or maps without land.
-    pub fn land_masses(&self, config: WorldConfig) -> Option<LandMasses> {
-        let Self::Map { .. } = self else { return None };
+    /// Bound the survey to 512² points even for the largest packages.
+    pub fn land_masses(
+        &self,
+        config: WorldConfig,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Option<LandMasses>, aoe_map::EnvironmentPageError> {
+        let Self::Map { generator, .. } = self else {
+            return Ok(None);
+        };
         let side = config.width_tiles;
-        if side <= 2 * CHUNK_TILES {
-            return None;
+        let stride = ((side + 511) / 512).max(8);
+        let cells = side / stride;
+        let at = |i| i * stride + stride / 2;
+        let mut land = Vec::with_capacity((cells * cells) as usize);
+        for y in 0..cells {
+            for x in 0..cells {
+                let water =
+                    generator.water_at_with_cancel(TileCoord::new(at(x), at(y)), cancelled)?;
+                // Rivers cross continents. Keep their cells connected and
+                // let the local search pick a dry bank for the actual site.
+                land.push(matches!(water, Some(WaterKind::None | WaterKind::River)));
+            }
         }
-        let cells = (side + CHUNK_TILES - 1) / CHUNK_TILES;
-        let half = CHUNK_TILES / 2;
-        LandMasses::from_cells(cells, |x, y| {
-            // The cell's middle, kept inside the margin the water test needs.
-            let at = |cell: i32| (cell * CHUNK_TILES + half - 1).clamp(half, side - half - 1);
-            !self.open_water_certain(TileCoord::new(at(x), at(y)), half)
-        })
-    }
-
-    /// Does `tile` lie on the main continent of `masses` (always, without masses)?
-    pub fn on_main_land(masses: Option<&LandMasses>, tile: TileCoord) -> bool {
-        masses.is_none_or(|masses| masses.is_main(tile, CHUNK_TILES))
+        let mut masses = LandMasses::from_cells(cells, |x, y| land[(y * cells + x) as usize]);
+        if let Some(masses) = &mut masses {
+            masses.stride = stride;
+        }
+        Ok(masses)
     }
 }

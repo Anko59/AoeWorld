@@ -121,14 +121,14 @@ impl GameplayService {
         );
         world.set_limits(rules.limits(humans.len()));
         // A seat's civilisation is its choice, or its homeland's: installed
-        // where its village is first tried, before it owns any unit.
+        // at its selected Town Center, before it owns any unit.
         let map = seats::cities::MapCoordinates::new(request, estimate);
         let mut install =
             |world: &mut GameWorld, player: PlayerId, tile: TileCoord| -> Result<(), MatchError> {
                 if world.civilisation_rules(player).is_none()
                     && let Some(civilisation) =
                         rules.civilisations.for_seat(usize::from(player.0), || {
-                            map.location(f64::from(tile.x) + 0.5, f64::from(tile.y) + 0.5)
+                            map.location(f64::from(tile.x), f64::from(tile.y))
                         })
                 {
                     world.set_civilisation_rules(player, civilisation.clone())?;

@@ -4,6 +4,9 @@
 //! hydrology (microseconds), and the walk is pulled lazily so only as many
 //! tiles are examined as the search consumes.
 pub(super) mod cities;
+mod land;
+mod wood;
+pub(super) use wood::natural_wood_near;
 
 use super::{MatchError, ring_or_grid};
 use aoe_core::{PlayerId, TileCoord};
@@ -220,10 +223,15 @@ pub(super) fn place_villages_observed(
     observe: &mut dyn FnMut(usize, TileCoord, TileCoord, f64),
 ) -> Result<Vec<aoe_core::EntityId>, MatchError> {
     let side = world.config().width_tiles;
-    let ideals = match_ideals(side, count, seed);
-    // No transport ships: every village must stand on the main continent, or
-    // its player could never reach the others. One flood fill, then lookups.
-    let masses = world.terrain().land_masses(world.config());
+    let masses = world
+        .terrain()
+        .land_masses(world.config(), cancelled)
+        .map_err(GameWorldError::Environment)?;
+    let ideals = match &masses {
+        Some(masses) => land::ideals(masses, side, count, seed).ok_or(MatchError::NoStart(0))?,
+        None if matches!(world.terrain(), Terrain::Uniform(_)) => match_ideals(side, count, seed),
+        None => return Err(MatchError::NoStart(0)),
+    };
     let reach = if count <= 8 {
         side / 6
     } else {
@@ -249,6 +257,14 @@ pub(super) fn place_villages_observed(
         // a village fits on. Certifying is costly: a quick look first. Open
         // sea is skipped from coarse hydrology, never by sampling it.
         let player = PlayerId(index as u16);
+        let install: Install<'_> = &mut |world, player, center| {
+            if masses.as_ref().is_some_and(|m| !m.eligible(center))
+                || !usable(side, separation, &placed, center)
+            {
+                return Err(EconomyError::InvalidFootprint.into());
+            }
+            install(world, player, center)
+        };
         let near: Vec<TileCoord> = candidates().take(48).collect();
         let near = dry(world, &masses, near);
         let mut found = settle(world, player, near.into_iter(), true, cancelled, install)?;
@@ -258,10 +274,8 @@ pub(super) fn place_villages_observed(
             found = settle(world, player, near.into_iter(), false, cancelled, install)?;
         }
         if found.is_none() {
-            // The ideal point lies in the sea or on bare cliffs (a country on a
-            // square map): take the nearest dry ground anywhere on the map.
-            // The walk is lazy and skips open water, so a seat anchored far at
-            // sea costs the coast it reaches, not the sea in between.
+            // A sampled cell can still be blocked by cliffs or dense resources.
+            // Search outward lazily, retaining the same minimum land area.
             let mut walk = FarWalk::new(ideal, side);
             let mut far = Vec::new();
             'region: loop {
@@ -271,7 +285,7 @@ pub(super) fn place_villages_observed(
                         &mut |tile| {
                             !usable(side, separation, &placed, tile)
                                 || open_sea(world, tile)
-                                || !Terrain::on_main_land(masses.as_ref(), tile)
+                                || masses.as_ref().is_some_and(|m| !m.eligible(tile))
                         },
                         &mut |tile| world.tile_passable(tile),
                     );
@@ -321,9 +335,7 @@ pub(super) fn place_villages_observed(
     Ok(scouts)
 }
 
-/// Installs a seat's rules before its first village attempt at a tile: the
-/// civilisation of a seat may depend on where it starts. Called again for
-/// later attempts, so it must keep rules already installed.
+/// Install the seat's rules at the selected Town Center before spawning units.
 pub(super) type Install<'a> =
     &'a mut dyn FnMut(&mut GameWorld, PlayerId, TileCoord) -> Result<(), MatchError>;
 
@@ -370,11 +382,15 @@ fn settle(
             batch
         };
         for tile in batch {
-            install(world, player, tile)?;
-            match world.initialize_village(player, tile) {
-                Ok(scout) => return Ok(Some((tile, scout))),
-                Err(EconomyError::InvalidFootprint) => {}
-                Err(EconomyError::Movement(error)) => return Err(error.into()),
+            let mut center = tile;
+            match world.initialize_village_with(player, tile, |world, at| {
+                center = at;
+                install(world, player, at)
+            }) {
+                Ok(scout) => return Ok(Some((center, scout))),
+                Err(MatchError::Economy(EconomyError::InvalidFootprint)) => {}
+                Err(MatchError::Economy(EconomyError::Movement(error))) => return Err(error.into()),
+                Err(error @ MatchError::Civilisation(_)) => return Err(error),
                 Err(error) => {
                     tracing::warn!(?tile, %error, slot = player.0, "village refused");
                     return Err(MatchError::NoStart(player.0 as usize));
@@ -396,13 +412,15 @@ fn usable(side: i32, separation: i32, placed: &[TileCoord], tile: TileCoord) -> 
             .any(|other| (other.x - tile.x).abs().max((other.y - tile.y).abs()) < separation)
 }
 
-/// `tiles` without those lying far inside open water or off the main continent.
+/// `tiles` without those lying far inside open water or outside eligible land.
 fn dry(
     world: &GameWorld,
     masses: &Option<LandMasses>,
     mut tiles: Vec<TileCoord>,
 ) -> Vec<TileCoord> {
-    tiles.retain(|tile| !open_sea(world, *tile) && Terrain::on_main_land(masses.as_ref(), *tile));
+    tiles.retain(|tile| {
+        !open_sea(world, *tile) && masses.as_ref().is_none_or(|m| m.eligible(*tile))
+    });
     tiles
 }
 
@@ -449,37 +467,4 @@ pub(super) fn place_explicit(
         placed.store(scouts.len(), Ordering::Release);
     }
     Ok(scouts)
-}
-
-/// Immutable natural wood in the 65-by-65 tile square around a start. Standard
-/// kit resources are simulation records and never enter this source count.
-pub(super) fn natural_wood_near(world: &GameWorld, at: TileCoord) -> Result<usize, MatchError> {
-    let Terrain::Map { generator, .. } = world.terrain() else {
-        return Ok(0);
-    };
-    let side = world.config().width_tiles;
-    let mut count = 0;
-    for y in ((at.y - 32).max(0) / aoe_map::CHUNK_TILES)
-        ..=((at.y + 32).min(side - 1) / aoe_map::CHUNK_TILES)
-    {
-        for x in ((at.x - 32).max(0) / aoe_map::CHUNK_TILES)
-            ..=((at.x + 32).min(side - 1) / aoe_map::CHUNK_TILES)
-        {
-            let chunk = generator
-                .landscape_chunk_with_cancel(x, y, &|| false)
-                .map_err(GameWorldError::Environment)?;
-            count += chunk
-                .resources
-                .iter()
-                .filter(|r| {
-                    r.node.kind == aoe_map::ResourceKind::Wood
-                        && (r.node.tile.x - at.x)
-                            .abs()
-                            .max((r.node.tile.y - at.y).abs())
-                            <= 32
-                })
-                .count();
-        }
-    }
-    Ok(count)
 }
