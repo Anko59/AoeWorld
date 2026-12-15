@@ -277,6 +277,21 @@ fn research_budget_uses_the_discount_for_the_seats_completed_age() {
 }
 
 #[test]
+fn research_budget_sees_the_diffusion_discount_the_server_reports() {
+    let mut world = town(Age::Castle, &[Tech::FeudalAge, Tech::CastleAge], &[]);
+    world.economy.as_mut().unwrap().research_discounts = vec![aoe_sdk::ResearchDiscount {
+        tech: Tech::Loom,
+        percent: 30,
+    }];
+    let mut board = crate::blackboard::Blackboard::default();
+    let config = crate::config::Config::default();
+    let mut seat = Recorder::default();
+    let ctx = crate::context::Context::new(&world, &[], &mut board, &config, &mut seat);
+    // Loom costs 50 gold at full price; 30% off is 35.
+    assert_eq!(ctx.research_price(Tech::Loom)[2], 35);
+}
+
+#[test]
 fn researches_a_unique_technology_and_skips_an_unavailable_one() {
     let mut world = town(Age::Castle, &[Tech::Loom], &[B::Castle, B::Blacksmith]);
     let economy = world.economy.as_mut().unwrap();

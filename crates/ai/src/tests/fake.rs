@@ -170,6 +170,7 @@ pub fn economy() -> Economy {
         population_cap: 10,
         age: Age::Dark,
         researched: Vec::new(),
+        research_discounts: Vec::new(),
         wood_price: 100,
         food_price: 100,
         stone_price: 100,

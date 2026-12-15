@@ -7,6 +7,8 @@ use aoe_core::{EntityId, PlayerId};
 
 mod castle;
 mod content;
+mod diffusion;
+pub use diffusion::{DIFFUSION_NEIGHBOURS, DIFFUSION_PERCENT_PER_NEIGHBOUR, diffused_price};
 mod effects;
 mod generic;
 mod generic_effects;
@@ -115,6 +117,8 @@ impl GameWorld {
                 .prices()
                 .research_price(tech, researched, baseline.cost)
         });
+        let diffusion = self.research_diffusion_percent(player, tech);
+        let need = diffused_price(need, diffusion);
         let paid = UnitCost {
             food: need.food,
             wood: need.wood,
@@ -141,7 +145,16 @@ impl GameWorld {
         .map_err(|error| match error {
             EconomyError::InsufficientFood => EconomyError::InsufficientResources,
             other => other,
-        })
+        })?;
+        if diffusion > 0 {
+            self.economy.diffused_research_discounts += 1;
+        }
+        Ok(())
+    }
+
+    /// Researches started with a diffusion discount. Telemetry only.
+    pub fn diffused_research_discounts(&self) -> u64 {
+        self.economy.diffused_research_discounts
     }
 
     fn research_requirement_met(

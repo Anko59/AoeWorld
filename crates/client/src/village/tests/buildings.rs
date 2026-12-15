@@ -80,6 +80,7 @@ fn rich_player(researched: u128) -> aoe_protocol::GameplayPlayerState {
         food_upkeep_per_minute: 0,
         food_upkeep_shortage: false,
         field_heroes: Vec::new(),
+        research_discounts: Vec::new(),
         market_prices: Default::default(),
     }
 }

@@ -2,8 +2,8 @@
 //! `crates/sdk-python/src/types.rs`, and the `View` trait every manager reads
 //! the world through (the SDK's `World` implements it in `sdk_view`).
 use aoe_sdk::{
-    Age, AnimalKind, AnimalTask, BuildingKind, CombatStance, GeneralState, ResourceKind, Tech,
-    UnitKind, UnitTask, Visibility,
+    Age, AnimalKind, AnimalTask, BuildingKind, CombatStance, GeneralState, ResearchDiscount,
+    ResourceKind, Tech, UnitKind, UnitTask, Visibility,
 };
 
 /// A tile `(x, y)`.
@@ -272,6 +272,8 @@ pub struct Economy {
     pub population_cap: u32,
     pub age: Age,
     pub researched: Vec<Tech>,
+    /// Diffusion discounts on technologies this seat would research now.
+    pub research_discounts: Vec<ResearchDiscount>,
     /// Gold per 100 units at the Market.
     pub wood_price: u16,
     pub food_price: u16,
@@ -309,6 +311,7 @@ impl From<aoe_sdk::Economy> for Economy {
             population_cap: economy.population_cap(),
             age: economy.age(),
             researched: economy.researched().collect(),
+            research_discounts: economy.state.research_discounts.clone(),
             wood_price: prices.wood,
             food_price: prices.food,
             stone_price: prices.stone,

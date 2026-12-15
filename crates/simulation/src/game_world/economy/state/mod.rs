@@ -93,6 +93,9 @@ pub(crate) struct Economy {
     /// Market lots executed by every player, buys and sells alike. Telemetry
     /// only: not hashed and not snapshotted.
     pub(crate) market_lots_traded: u64,
+    /// Researches started with a diffusion discount. Telemetry only: not
+    /// hashed and not snapshotted.
+    pub(crate) diffused_research_discounts: u64,
     pub(crate) income: BTreeMap<PlayerId, income::Income>,
     pub(crate) buildings: BTreeMap<EntityId, GameBuilding>,
     pub(crate) farm_production: BTreeMap<EntityId, farm::FarmProduction>,

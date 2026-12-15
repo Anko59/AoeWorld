@@ -19,6 +19,7 @@ fn dark_players_cannot_claim_feudal_techs_and_wheelbarrow_loads_round_trip() {
         food_upkeep_per_minute: 0,
         food_upkeep_shortage: false,
         field_heroes: Vec::new(),
+        research_discounts: Vec::new(),
         market_prices: aoe_protocol::MarketPrices::default(),
     };
     let mut snapshot = GameplayServerMessage::Snapshot {
