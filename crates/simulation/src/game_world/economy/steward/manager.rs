@@ -404,6 +404,7 @@ impl GameWorld {
                     return StewardWait::Food;
                 }
                 if p.population_used as usize + s.global_queued >= p.population_cap as usize {
+                    self.route_metrics.population_stalls += 1;
                     return StewardWait::Population;
                 }
                 if !budget.support_available() {

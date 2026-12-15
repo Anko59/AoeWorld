@@ -255,9 +255,9 @@ impl GameWorld {
             }
             TechEffect::UnitSpeed { .. } | TechEffect::Rule(_) => {}
             TechEffect::UnitHp { target, hp } => {
-                let touched = self.units.matching(|unit| {
-                    unit.player == player && target.includes(unit.kind) && unit.hp > 0
-                });
+                let touched = self
+                    .units
+                    .matching(player, |unit| target.includes(unit.kind) && unit.hp > 0);
                 for at in touched {
                     let unit = &mut self.units[at].state;
                     unit.max_hp = unit.max_hp.saturating_add(hp);
@@ -330,8 +330,8 @@ impl GameWorld {
             }
             TechEffect::VillagerBonus { hp, .. } => {
                 // Damage already taken is kept: both values rise together.
-                let touched = self.units.matching(|unit| {
-                    unit.player == player && unit.kind == UnitKind::Villager && unit.hp > 0
+                let touched = self.units.matching(player, |unit| {
+                    unit.kind == UnitKind::Villager && unit.hp > 0
                 });
                 for at in touched {
                     let unit = &mut self.units[at].state;
@@ -380,22 +380,22 @@ impl GameWorld {
                 | Tech::Bracer
         ) {
             let ids = self
-                .units()
-                .filter(|u| {
-                    u.player == player
-                        && matches!(
-                            u.kind,
-                            UnitKind::Scout
-                                | UnitKind::Archer
-                                | UnitKind::Skirmisher
-                                | UnitKind::Crossbowman
-                                | UnitKind::EliteSkirmisher
-                                | UnitKind::Arbalester
-                                | UnitKind::Galley
-                                | UnitKind::WarGalley
-                        )
+                .units
+                .matching(player, |u| {
+                    matches!(
+                        u.kind,
+                        UnitKind::Scout
+                            | UnitKind::Archer
+                            | UnitKind::Skirmisher
+                            | UnitKind::Crossbowman
+                            | UnitKind::EliteSkirmisher
+                            | UnitKind::Arbalester
+                            | UnitKind::Galley
+                            | UnitKind::WarGalley
+                    )
                 })
-                .map(|u| u.id)
+                .into_iter()
+                .map(|at| self.units[at].state.id)
                 .collect::<Vec<_>>();
             for id in ids {
                 self.update_unit_vision(id);

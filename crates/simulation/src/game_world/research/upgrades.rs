@@ -157,9 +157,7 @@ impl GameWorld {
             .flatten();
         let mut vision = Vec::new();
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
-        let touched = self
-            .units
-            .matching(|s| s.player == player && s.kind == from && s.hp > 0);
+        let touched = self.units.matching(player, |s| s.kind == from && s.hp > 0);
         for at in touched {
             let s = &mut self.units[at].state;
             s.kind = to;
