@@ -4,6 +4,7 @@ import { artReady } from '/interface/ui-art.js';
 import { combatStatistics } from '/interface/combat-statistics.js';
 import { buildableKinds, buildingKinds, installNative, isBuilding, names, price, techIds, techKinds, techName, trainingKinds, updateNativePrices } from './menu/catalog.js';
 import { clearSelectionShell, initSelectionShell, paintSelectionShell } from './selection/shell.js';
+import { clearStatSeal, paintStatSeal } from './selection/stat-seal.js';
 import { describeBuilding, describeSelection } from './menu/selection.js';
 import { describeCommands } from './menu/commands.js';
 import { byId, commandGrid, renderFields, selectionCard, show, text } from './menu/render.js';
@@ -145,8 +146,13 @@ export function initBuildings() {
     if (card.building && card.count === 1) card.load = describeBuilding(card, rules.buildings[state.kind], state.tower);
     if (state.cargo !== null) card.load = state.cargo + '/5 passengers';
     drawCard(card, selected);
-    if (selected.length) paintSelectionShell(card, scene, selectionValue(selected, rules));
-    else clearSelectionShell();
+    if (selected.length) {
+      paintSelectionShell(card, scene, selectionValue(selected, rules));
+      paintStatSeal(card);
+    } else {
+      clearSelectionShell();
+      clearStatSeal();
+    }
     const commands = describeCommands(card, state, garrison, rules,
       { page, formation, stance });
     commandPage = grid.update(commands, commandPage);
