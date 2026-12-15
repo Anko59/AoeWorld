@@ -174,15 +174,22 @@ icon buttons with key caps. Places are the pack's own building sprites (`landsca
 cuts one composite per kind from the atlas, tinted with the owner colour) on a modest owner-coloured
 base, at least a fixed on-screen width and true size once zoomed in. One strong symbol stands for
 a neighbourhood: a Town Center outranks a Castle, which outranks the rest, and anything that would
-overlap folds into a plaque of counts (buildings, villagers, soldiers) under it. A single
-screen grid (`landscape/space.js`) arbitrates the HUD, places, General/Steward tokens and unit
-groups. Each cell groups land troops, land workers, warships and fishing or
-trade ships separately by owner. The most numerous kind supplies the same DE
-portrait used by the selection card, with ties going to the lowest kind ordinal. Owner-coloured rims,
-worker circles and ship-shaped plates distinguish the groups. A place only
-folds groups with the same owner into its plaque. The HUD stream refreshes
-group composition at most four times per second. Camera animation reprojects
-the cached groups. Owned General tokens use their dominant kind when the
+overlap folds into a plaque of building counts. A single CSS pixel grid reserves
+room for the HUD, places, command tokens, battles, medallions and their name
+plates. Armies join touching 24-tile cells of at least six soldiers inside
+96-tile blocks. Smaller patrols stay visible as dots without joining armies.
+Workers and trade have gold-edged dots on the Economy layer. They never enter
+battle counts. Small symbols share a representative per side and category in
+48-pixel cells, with nearby free positions tried around a crowded location.
+At continent scale heat marks replace battle badges. Hosts within 150 tiles of
+a larger force of the same owner share its symbol. The map keeps capitals, realm labels and medallions for
+armies of at least 1,500. Smaller forces share a dot per side in 128-pixel cells.
+The dominant kind supplies the portrait, with ties going to the lowest kind
+ordinal. The HUD refreshes groups on actor changes at most four times per
+second. Camera animation reprojects cached groups. The ownership layer retains
+a viewport with a 64-pixel margin and a quarter-resolution glow mask. Panning
+past the margin, zooming, resizing or changing holdings rebuilds the layer.
+Owned General tokens use their dominant kind when the
 authorized stream contains their complete reported army, and other General
 tokens show the General's own portrait. Steward plaques fold above 12 towns,
 and the General panel can fold. Known fish nodes share fishing-ground markers with

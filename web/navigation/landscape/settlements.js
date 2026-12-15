@@ -152,8 +152,10 @@ export function initSettlements() {
       let sprites = 0;
       if (level === 2) return { fields, borders, icons: 0, sprites };
       for (const row of visibleSymbols(visible)) {
-        const [id,x0,y0,x1,y1,kind,colour,owned,native,owner] = row;
+        // Avoid allocating a typed-array iterator for every house in a city.
+        const x0 = row[1], y0 = row[2], x1 = row[3], y1 = row[4];
         const [x,y] = project([(x0+x1)/2,(y0+y1)/2]);
+        const kind = row[5], colour = row[6], native = row[8];
         const sprite = buildingSprite(native, colour);
         const minimum = MIN[kind] ?? 46;
         const css = Math.max(minimum, sprite ? sprite.native * zoom : 0);
@@ -168,6 +170,7 @@ export function initSettlements() {
           if (at >= 0) placed[at]?.fold(kind);
           continue;
         }
+        const id = row[0], owned = row[7], owner = row[9];
         const index = placed.length;
         space.take(...r, index);
         placed.push({ id, x, y, w, h, left, top, kind, colour, owned, owner, buildings: 1, world: [(x0+x1)/2,(y0+y1)/2],
@@ -195,7 +198,7 @@ export function initSettlements() {
     // towns and village dots. Each base is placed through the shared screen grid.
     bases(context, project, width, height, scale, space, realms, phase) {
       bases ??= groupBases(snapshot);
-      const drawn = drawBases(context, bases, phase === 'capital' ? [0] : [1, 2, 3], project, width, height,
+      const drawn = drawBases(context, bases, phase === 'capital' ? [0] : phase === 'none' ? [] : [1, 2, 3], project, width, height,
         scale, space, realms, symbolFor);
       let sprites = 0;
       for (const { id, base, x, y, w, h, kind, native, sprite } of drawn) {

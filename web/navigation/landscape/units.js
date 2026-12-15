@@ -8,7 +8,9 @@ export function drawPortraitToken(context, x, y, size, type, colour, art, look =
   const sea = type & 4, economy = type & 2;
   const w = size * .5, h = size * (sea ? .4 : .44);
   const rim = new Path2D();
-  if (sea) {
+  if (look.medallion) {
+    rim.arc(x, y, w, 0, Math.PI * 2);
+  } else if (sea) {
     rim.moveTo(x - w * .75, y - h);
     rim.lineTo(x + w * .75, y - h);
     rim.lineTo(x + w, y - h * .2);
@@ -31,7 +33,7 @@ export function drawPortraitToken(context, x, y, size, type, colour, art, look =
   context.stroke(rim); context.fill(rim);
 
   if (art) {
-    const draw = Math.min(w * (sea ? 1.82 : 1.72) / art.width, h * 1.8 / art.height);
+    const draw = look.medallion ? size / Math.min(art.width, art.height) : Math.min(w * (sea ? 1.82 : 1.72) / art.width, h * 1.8 / art.height);
     const wide = art.width * draw, high = art.height * draw;
     context.save();
     context.clip(rim);
@@ -40,6 +42,11 @@ export function drawPortraitToken(context, x, y, size, type, colour, art, look =
     context.imageSmoothingQuality = 'high';
     if (look.grey) context.filter = 'grayscale(1) brightness(.85)';
     context.drawImage(art, x - wide / 2, y - high / 2, wide, high);
+    if (look.grey) {
+      context.filter = 'none';
+      context.fillStyle = 'rgba(230,228,220,.35)';
+      context.fill(rim);
+    }
     context.restore();
   } else {
     // Readable category silhouettes while the pack loads or when art is absent.
@@ -68,7 +75,7 @@ export function drawPortraitToken(context, x, y, size, type, colour, art, look =
     context.restore();
   }
   // The owner colour is legible even on hulls with little player-colour art.
-  context.lineWidth = Math.max(1, size * .07);
+  context.lineWidth = Math.max(look.medallion ? 2.5 : 1, size * .07);
   context.strokeStyle = look.rim ?? colour;
   if (economy) context.setLineDash([size * .18, size * .07]);
   context.stroke(rim);
@@ -117,27 +124,43 @@ for (const ring of [1, 2]) for (const dy of [0, -1, 1, -2, 2]) for (const dx of 
   if (Math.max(Math.abs(dx), Math.abs(dy)) === ring) steps.push([dx * STEP, dy * STEP]);
 }
 
+const dotSteps = [[0, 0]];
+for (const r of [16, 32, 48, 64]) {
+  dotSteps.push([-r, 0], [r, 0], [0, -r], [0, r], [-r, -r], [r, -r], [-r, r], [r, r]);
+}
+
 // One symbol per army at its centroid, biggest first so they win the space.
 // Yours is in colour; every other realm is grey and a tier smaller. Armies under
 // 100 men are dots, and the five biggest on screen carry a name.
-export function drawUnits(context, groups, project, width, height, scale, space, artFor, realms = new Map()) {
+export function drawUnits(context, groups, project, width, height, scale, space, artFor, realms, scouts, workers, continent) {
   const picks = [], dots = [], named = [];
   let representedUnits = 0;
   const u = 1 / scale;
-  for (const group of [...groups].sort((a, b) => b.count - a.count)) {
+  for (const group of groups) {
     const [x, y] = project(group.world);
     if (!(x >= 0 && y >= 0 && x < width && y < height)) continue;
     representedUnits += group.count;
     const px = x * scale, py = y * scale, mine = group.friendly;
-    if (group.dot) { dots.push({ group, x, y, px, py, mine }); continue; }
+    if (group.dot || (continent && group.count < HALO_MEN)) { dots.push({ group, px, py }); continue; }
     const size = armyDiameter(group.count, mine), fs = Math.max(10, size * .28);
-    const lead = named.length < NAMED ? 26 : 0; // room for the name above
-    const rect = ([dx, dy]) => [px + dx - size / 2 - 3, py + dy - size * .5 - 3 - lead,
-      px + dx + size / 2 + 3, py + dy + size * .53 + fs * 1.5 + 4];
-    const spot = steps.find(([dx, dy]) => px + dx >= 0 && px + dx < width * scale
-      && py + dy >= 0 && py + dy < height * scale && space.free(...rect([dx, dy])));
-    const step = spot ?? steps[0];
-    space.take(...rect(step), -2);
+    const label = named.length < NAMED
+      ? `${mine ? 'Your host' : realms.get(group.owner) ?? 'Unknown realm'} · ${countText(group.count)}` : '';
+    context.font = `italic bold ${13 * u}px Georgia,serif`;
+    const halfName = label ? context.measureText(label).width * scale / 2 + 8 : 0;
+    const rect = ([dx, dy], name) => {
+      const half = Math.max(size / 2 + 3, name ? halfName : 0);
+      return [px + dx - half, py + dy - size * .5 - (name ? 26 : 3),
+        px + dx + half, py + dy + size * .53 + fs * 1.5 + 4];
+    };
+    const place = name => steps.find(step => {
+      const box = rect(step, name);
+      return box[0] >= 0 && box[1] >= 0 && box[2] <= width * scale
+        && box[3] <= height * scale && space.free(...box);
+    });
+    const namedSpot = label && place(true);
+    const step = namedSpot || place(false);
+    if (!step) { dots.push({ group, px, py }); continue; }
+    space.take(...rect(step, namedSpot), -2);
     const sx = x + step[0] * u, sy = y + step[1] * u, colour = actorColour(group.colour);
     const rim = mine ? colour : GREY, art = artFor(group.kind);
     if (mine && group.count >= HALO_MEN) {
@@ -147,27 +170,45 @@ export function drawUnits(context, groups, project, width, height, scale, space,
       context.beginPath(); context.arc(sx, sy, (size * .5 + 7) * u, 0, Math.PI * 2); context.fill();
       context.globalAlpha = 1;
     }
-    drawPortraitToken(context, sx, sy, size * u, group.type, colour, art, { grey: !mine, rim });
+    drawPortraitToken(context, sx, sy, size * u, group.type, colour, art, { grey: !mine, rim, medallion: true });
     drawPlate(context, sx, sy + (size * .53 + fs * .7) * u, countText(group.count), size, rim, mine, u);
-    if (spot && named.length < NAMED) named.push({ group, sx, sy, size, colour, mine });
+    if (namedSpot) named.push({ text: label, sx, sy, size, colour });
     picks.push({ x: sx, y: sy, count: group.count, kind: group.kind, class: group.type, art: !!art, hostile: !mine, world: group.world });
   }
   let labels = 0;
-  for (const { group, sx, sy, size, colour, mine } of named) {
-    const text = `${mine ? 'Your host' : realms.get(group.owner) ?? 'Unknown realm'} · ${countText(group.count)}`;
-    const ly = sy / u - size * .44 - 14;
+  for (const { text, sx, sy, size, colour } of named) {
+    const ly = sy / u - size * .5 - 14;
     drawName(context, sx, ly * u, text, colour, u);
     labels++;
   }
-  for (const { group, x, y, px, py, mine } of dots) {
-    // A dot yields to other armies and to HUD, but shows over a place: a few men at a base.
-    const under = space.owner(px - 4, py - 4, px + 4, py + 4);
-    if (under !== undefined && under < 0) continue;
-    space.take(px - 4, py - 4, px + 4, py + 4, -2);
-    context.beginPath(); context.arc(x, y, 3 * u, 0, Math.PI * 2);
-    context.fillStyle = mine ? actorColour(group.colour) : GREY; context.fill();
-    context.lineWidth = u; context.strokeStyle = '#17130f'; context.stroke();
-    picks.push({ x, y, count: group.count, kind: group.kind, class: group.type, art: false, hostile: !mine, world: group.world });
+  // At world scale a whole town may project to a few pixels. Keep one
+  // representative per side and category in each screen cell, largest first.
+  const occupied = new Set(), spacing = continent ? 128 : 48;
+  function dot(group, px, py) {
+    const mine = group.friendly;
+    const key = ((Math.floor(px / spacing) * 4096 + Math.floor(py / spacing)) * 8 + (continent ? 0 : group.type) + Number(mine));
+    if (occupied.has(key)) return;
+    occupied.add(key);
+    for (const [dx, dy] of dotSteps) {
+      const cx = px + dx, cy = py + dy;
+      if (cx < 4 || cy < 4 || cx > width * scale - 4 || cy > height * scale - 4) continue;
+      if (!space.free(cx - 4, cy - 4, cx + 4, cy + 4)) continue;
+      space.take(cx - 4, cy - 4, cx + 4, cy + 4, -2);
+      const x = cx * u, y = cy * u;
+      context.beginPath(); context.arc(x, y, 3 * u, 0, Math.PI * 2);
+      context.fillStyle = mine ? actorColour(group.colour) : GREY; context.fill();
+      context.lineWidth = u; context.strokeStyle = group.type & 2 ? '#f5db94' : '#17130f'; context.stroke();
+      picks.push({ x, y, count: group.count, kind: group.kind, class: group.type, art: false, hostile: !mine, world: group.world });
+      return;
+    }
+  }
+  for (const { group, px, py } of dots) dot(group, px, py);
+  for (const list of [scouts, workers]) for (const group of list) {
+    const [x, y] = project(group.world);
+    if (x >= 0 && y >= 0 && x < width && y < height) {
+      representedUnits += group.count;
+      dot(group, x * scale, y * scale);
+    }
   }
   return { picks, representedUnits, labels };
 }
@@ -244,13 +285,25 @@ function swords(context, x, y, s) {
 // Red disc with crossed swords at the centre of each fight, a plate with both
 // sides' men under it, and two rings when you are in it. The disc takes its
 // space before army symbols, so a fight is never hidden under one.
-export function drawFights(context, fights, project, width, height, scale, space) {
+export function drawFights(context, fights, project, width, height, scale, space, continent) {
   const u = 1 / scale;
   let drawn = 0;
   for (const fight of fights) {
     const [x, y] = project([fight.x, fight.y]);
     if (!(x >= 0 && y >= 0 && x < width && y < height)) continue;
     const radius = .75 * Math.max(12, Math.min(34, 2 * Math.sqrt(fight.total)));
+    if (continent) {
+      if (fight.total < 40) continue;
+      const r = radius * 3.4 * u;
+      const heat = context.createRadialGradient(x, y, 0, x, y, r);
+      heat.addColorStop(0, 'rgba(255,220,120,.9)');
+      heat.addColorStop(.35, 'rgba(255,80,20,.6)');
+      heat.addColorStop(1, 'rgba(200,0,0,0)');
+      context.save(); context.globalCompositeOperation = 'lighter';
+      context.fillStyle = heat; context.fillRect(x - r, y - r, r * 2, r * 2);
+      context.restore(); drawn++;
+      continue;
+    }
     const px = x * scale, py = y * scale, reach = fight.yours ? radius + 15 : radius + 3;
     const rect = [px - reach, py - reach, px + reach, py + radius + 22];
     const under = space.owner(...rect);

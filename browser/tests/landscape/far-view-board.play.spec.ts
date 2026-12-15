@@ -1,0 +1,215 @@
+import { expect } from "@playwright/test";
+import { test } from "../../server.js";
+
+for (const [tier, zoom, level] of [
+  ["markers", 0.04, 1],
+  ["map", 0.012, 2],
+  ["continent", 0.002, 2],
+] as const) {
+  test(`${tier} shows both scouts and workers even beside a fight`, async ({
+    page,
+  }) => {
+    await page.route("**/board-test", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: '<canvas id="scene" style="width:1280px;height:720px"></canvas>',
+      }),
+    );
+    await page.goto("/board-test");
+    const result = await page.evaluate(
+      async ({ zoom, level }) => {
+        // @ts-expect-error Served browser module.
+        const { initStrategic } = await import("/navigation/strategic.js");
+        const rows = [
+          40,
+          4000,
+          4000,
+          1,
+          0x4191f5,
+          32,
+          4001,
+          4000,
+          2,
+          0xe0302a,
+          26,
+          4000 + 2 / zoom,
+          4000,
+          1,
+          0x4191f5,
+        ];
+        for (let i = 0; i < 10; i++) {
+          rows.push(
+            56,
+            4000 - 3 / zoom,
+            4000,
+            1,
+            0x4191f5,
+            48,
+            4001 - 3 / zoom,
+            4000,
+            2,
+            0xe0302a,
+          );
+        }
+        const s = initStrategic(
+          {
+            disabled: true,
+            canvas: document.createElement("canvas"),
+            revision: 0,
+          },
+          { records: () => rows, revision: () => 1 },
+        );
+        s.frame([8000, 8000, 4000, 4000, 1280, 720, zoom, level]);
+        const canvas =
+          document.querySelector<HTMLCanvasElement>("#strategic-scene");
+        const ctx = canvas?.getContext("2d");
+        if (!canvas || !ctx) throw new Error("Missing strategic canvas");
+        return JSON.parse(canvas.dataset.picks ?? "[]").map(
+          ({
+            x,
+            y,
+            hostile,
+            count,
+          }: {
+            x: number;
+            y: number;
+            hostile: boolean;
+            count: number;
+          }) => [
+            count,
+            hostile,
+            ...ctx.getImageData(x, y, 1, 1).data.slice(0, 3),
+          ],
+        );
+      },
+      { zoom, level },
+    );
+    expect(result).toHaveLength(5);
+    for (const count of [1, 10]) {
+      expect(result).toContainEqual([count, true, 138, 138, 138]);
+      expect(result).toContainEqual([count, false, 65, 145, 245]);
+    }
+  });
+}
+
+test("quiet land, inward glow at marker zoom and separate name plates for neighbouring hosts", async ({
+  page,
+}) => {
+  await page.route("**/board-test", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<canvas id="scene" style="width:1280px;height:720px"></canvas>',
+    }),
+  );
+  await page.goto("/board-test");
+  const read = await page.evaluate(async () => {
+    // @ts-expect-error Served browser module.
+    const { initStrategic } = await import("/navigation/strategic.js");
+    const rows = Array.from({ length: 400 }, () => [
+      40, 2540, 2460, 1, 0x4191f5, 32, 2560, 2440, 2, 0xe0302a,
+    ]).flat();
+    const s = initStrategic(
+      { disabled: true, canvas: document.createElement("canvas"), revision: 0 },
+      { records: () => rows, revision: () => 1 },
+    );
+    s.terrain({ samples: 64, cells: new Uint8Array(4096).fill(0x80) });
+    s.holdings(
+      Array.from({ length: 40 }, (_, i) => [
+        2480,
+        2480 + i,
+        2520,
+        0xf54141,
+      ]).flat(),
+    );
+    const canvas =
+      document.querySelector<HTMLCanvasElement>("#strategic-scene");
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) throw new Error("Missing strategic canvas");
+    const plates: number[][] = [];
+    const fill = ctx.fillText.bind(ctx);
+    ctx.fillText = (text, x, y) => {
+      if (text.includes(" · 400")) {
+        const half = ctx.measureText(text).width / 2 + 6;
+        plates.push([x - half, y - 9, x + half, y + 9]);
+      }
+      fill(text, x, y);
+    };
+    s.frame([5000, 5000, 2500, 2500, 1280, 720, 0.04, 1]);
+    const pixel = (x: number) =>
+      Array.from(ctx.getImageData(x, 360, 1, 1).data);
+    ctx.fillText = fill;
+    const first = {
+      land: pixel(300),
+      edge: pixel(548),
+      centre: pixel(640),
+      plates,
+    };
+    const pick = JSON.parse(canvas.dataset.picks ?? "[]")[0];
+    if (!pick) throw new Error("Missing host");
+    const medallionCorner = Array.from(
+      ctx.getImageData(pick.x - 18, pick.y - 16, 1, 1).data,
+    );
+    // Pan by 32 backing pixels, then replace the authorised runs at fixed zoom.
+    s.frame([5000, 5000, 2506.25, 2493.75, 1280, 720, 0.04, 1]);
+    const shifted = pixel(516);
+    s.holdings([]);
+    s.frame([5000, 5000, 2506.25, 2493.75, 1280, 720, 0.04, 1]);
+    return { ...first, shifted, cleared: pixel(516), medallionCorner };
+  });
+  expect(read.land).toEqual([171, 178, 155, 255]);
+  expect((read.edge[0] ?? 0) - (read.centre[0] ?? 0)).toBeGreaterThan(15);
+  expect(read.medallionCorner).toEqual(read.land);
+  expect(read.shifted).toEqual(read.edge);
+  expect(read.cleared).toEqual(read.land);
+  expect(read.plates).toHaveLength(2);
+  type Rect = [number, number, number, number];
+  const [a, b] = read.plates as [Rect, Rect];
+  expect(a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1]).toBe(
+    true,
+  );
+});
+
+test("continent combines nearby hosts of one realm and paints contact heat without a badge", async ({
+  page,
+}) => {
+  await page.goto("/diagnostics.html");
+  const read = await page.evaluate(async () => {
+    const { initUnitGroups } = await import(
+      "/navigation/landscape/groups.js" as string
+    );
+    const { drawFights, findFights } = await import(
+      "/navigation/landscape/units.js" as string
+    );
+    const { createSpace } = await import(
+      "/navigation/landscape/space.js" as string
+    );
+    const actors = initUnitGroups();
+    const records = Array.from({ length: 800 }, () => [
+      40, 100, 100, 1, 0x4191f5, 40, 220, 100, 1, 0x4191f5, 48, 101, 100, 2,
+      0xe0302a,
+    ]).flat();
+    actors.update(records, 1, 0);
+    const counts = actors
+      .theatres()
+      .map((host: { count: number }) => host.count);
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Missing context");
+    const space = createSpace();
+    const fights = findFights(actors.groups());
+    drawFights(ctx, fights, () => [100, 75], 300, 150, 1, space, true);
+    actors.update(records.slice(0, 5), 2, 500);
+    return {
+      counts,
+      cleared: actors.theatres().length,
+      free: space.free(90, 65, 110, 85),
+      hot: ctx.getImageData(100, 75, 1, 1).data[3],
+      cool: ctx.getImageData(170, 75, 1, 1).data[3],
+    };
+  });
+  expect(read.counts).toEqual([1600, 800]);
+  expect(read.cleared).toBe(0);
+  expect(read.free).toBe(true);
+  expect(read.hot).toBeGreaterThan(200);
+  expect(read.cool).toBeLessThan(80);
+});

@@ -1,11 +1,15 @@
 // One cartographic surface per authoritative AWMM raster. No generated terrain,
 // height, waterways or land-use guesses. Relief is the source-derived shade.
 const palette = [
-  [124,164,82], [185,172,111], [47,87,57], [155,124,84],
-  [215,195,143], [146,140,126], [235,236,220], [180,207,209],
-  [108,165,167], [54,116,142], [44,101,132], [32,74,105],
-  [190,164,93], [151,166,99],
-];
+  [150,168,96], [196,180,120], [78,108,62], [170,140,96],
+  [222,202,150], [160,148,128], [240,236,222], [190,210,206],
+  [150,192,196], [135,179,187], [96,144,162], [60,112,140],
+  [205,180,110], [170,176,108],
+].map(rgb => {
+  // The board's quiet wash keeps 45% of the chroma over a cool paper base.
+  const light = rgb[0] * .30 + rgb[1] * .59 + rgb[2] * .11;
+  return rgb.map((v, i) => (v * .45 + light * .55) * .82 + (i === 2 ? 50 : 46));
+});
 // `grey` paints land without colour (water keeps its own) for the continent view,
 // where realm colours then take the relief of the ground they cover.
 export function paintTerrain({ samples, cells }, grey = false) {
@@ -19,10 +23,10 @@ export function paintTerrain({ samples, cells }, grey = false) {
     const sx = x >> 1, sy = y >> 1, cell = cells[sy * samples + sx], kind = cell & 15;
     const base = palette[kind];
     if (!base) return null;
-    const shade = 1 + ((cell >> 4) - 8) * .075;
+    const shade = 1 + ((cell >> 4) - 8) * .035;
     // Canopy stippling and water glints are ink, confined to measured classes.
-    const ink = kind === 2 ? ((x + y) % 3 === 0 ? .88 : 1.04)
-      : kind === 12 ? (y % 2 ? .88 : 1.08) : 1;
+    const ink = kind === 2 ? ((x + y) % 3 === 0 ? .96 : 1.02)
+      : kind === 12 ? (y % 2 ? .96 : 1.04) : 1;
     const at = (y * side + x) * 4;
     for (let c = 0; c < 3; c++) pixels[at + c] = base[c] * shade * ink;
     if (grey && (kind < 8 || kind > 11)) {
