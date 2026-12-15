@@ -215,19 +215,16 @@ build: job-bootstrap
 build-steps:
 	@$(DOCKER_RUN) cargo build --workspace --locked
 
-.PHONY: map-test map-test-steps
-map-test: job-bootstrap
-	@$(JOB_RUN) map-test -- make --no-print-directory map-test-steps
+# Fresh snapshots can take the same long slot before a harness exists.
+NATIVE_JOB = $(if $(wildcard $(JOB_BINARY)),$(JOB_RUN),$(RESOURCE_LONG)) $@ -- $(DOCKER_RUN)
 
-map-test-steps:
-	@$(DOCKER_RUN) cargo test --locked -p aoe-map
+.PHONY: map-test
+map-test:
+	@$(NATIVE_JOB) cargo test --locked -p aoe-map
 
-.PHONY: geodata-test geodata-test-steps
-geodata-test: job-bootstrap
-	@$(JOB_RUN) geodata-test -- make --no-print-directory geodata-test-steps
-
-geodata-test-steps:
-	@$(DOCKER_RUN) cargo test --locked -p aoe-geodata
+.PHONY: geodata-test
+geodata-test:
+	@$(NATIVE_JOB) cargo test --locked -p aoe-geodata
 
 test-geographic-visuals-unit: orchestrator-tools
 	@$(DOCKER_RUN) cargo test --locked -p aoe-harness e2e::visual::packages
@@ -410,48 +407,33 @@ test-economy-automation: disk-precheck job-bootstrap
 test-economy-automation-steps: disk-precheck
 	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-simulation -p aoe-protocol -p aoe-sdk -p aoe-server -p aoe-harness --no-fail-fast --no-tests fail --failure-output final -E 'package(aoe-protocol) | package(aoe-sdk) | test(gathering) | test(farming) | test(scouting) | test(garrison) | test(pinned) | test(per_session_streams_cross_views_without_leaking_unseen_state)'
 
-.PHONY: test-navigation test-navigation-steps
-test-navigation: job-bootstrap
-	@$(JOB_RUN) test-navigation -- make --no-print-directory test-navigation-steps
+.PHONY: test-navigation
+test-navigation:
+	@$(NATIVE_JOB) sh -ec 'cargo test --locked -p aoe-map navigation::hierarchy::prepared::tests && \
+	  cargo test --locked -p aoe-map navigation::hierarchy::static_data::tests && \
+	  cargo test --locked -p aoe-simulation game_cache::tests && \
+	  cargo test --locked -p aoe-map navigation::hierarchy::tests::static_data && \
+	  cargo test --locked -p aoe-map pocket && \
+	  cargo test --locked -p aoe-server map_store::navigation::tests && \
+	  cargo test --locked -p aoe-server map_store::navigation::shared::tests && \
+	  cargo test --locked -p aoe-server gameplay::probe::tests && \
+	  cargo test --locked -p aoe-server complete_static_navigation_never_queues_cold_move_preparation && \
+	  cargo test --locked -p aoe-server a_job_for_a_stored_preset_publishes_navigation_without_a_worker && \
+	  cargo test --locked -p aoe-simulation pinned'
 
-test-navigation-steps:
-	@$(DOCKER_RUN) cargo test --locked -p aoe-map navigation::hierarchy::prepared::tests
-	@$(DOCKER_RUN) cargo test --locked -p aoe-map navigation::hierarchy::static_data::tests
-	@$(DOCKER_RUN) cargo test --locked -p aoe-simulation game_cache::tests
-	@$(DOCKER_RUN) cargo test --locked -p aoe-map navigation::hierarchy::tests::static_data
-	@$(DOCKER_RUN) cargo test --locked -p aoe-map pocket
-	@$(DOCKER_RUN) cargo test --locked -p aoe-server map_store::navigation::tests
-	@$(DOCKER_RUN) cargo test --locked -p aoe-server map_store::navigation::shared::tests
-	@$(DOCKER_RUN) cargo test --locked -p aoe-server gameplay::probe::tests
-	@$(DOCKER_RUN) cargo test --locked -p aoe-server complete_static_navigation_never_queues_cold_move_preparation
-	@$(DOCKER_RUN) cargo test --locked -p aoe-server a_job_for_a_stored_preset_publishes_navigation_without_a_worker
-	@$(DOCKER_RUN) cargo test --locked -p aoe-simulation pinned
+.PHONY: test-navigation-perf
+test-navigation-perf:
+	@$(NATIVE_JOB) cargo test --release --locked -p aoe-server --lib large_navigation_ -- --nocapture --test-threads=1
 
-.PHONY: test-navigation-perf test-navigation-perf-steps
-test-navigation-perf: job-bootstrap
-	@$(JOB_RUN) test-navigation-perf -- make --no-print-directory test-navigation-perf-steps
+.PHONY: test-bridges
+test-bridges:
+	@$(NATIVE_JOB) cargo test --locked -p aoe-map -p aoe-simulation -p aoe-protocol -p aoe-sdk -p aoe-assets bridge
 
-test-navigation-perf-steps:
-	@$(DOCKER_RUN) cargo test --release --locked -p aoe-server --lib large_navigation_ -- --nocapture --test-threads=1
+.PHONY: test-formations
+test-formations:
+	@$(NATIVE_JOB) sh -ec 'cargo test --locked -p aoe-simulation -p aoe-protocol -p aoe-sdk -p aoe-server --lib formation -- --nocapture && \
+	  cargo test --locked -p aoe-sdk --lib'
 
-.PHONY: test-bridges test-bridges-steps
-test-bridges: job-bootstrap
-	@$(JOB_RUN) test-bridges -- make --no-print-directory test-bridges-steps
-
-test-bridges-steps:
-	@$(DOCKER_RUN) cargo test --locked -p aoe-map -p aoe-simulation -p aoe-protocol -p aoe-sdk -p aoe-assets bridge
-
-.PHONY: test-formations test-formations-steps
-test-formations: job-bootstrap
-	@$(JOB_RUN) test-formations -- make --no-print-directory test-formations-steps
-
-test-formations-steps:
-	@$(DOCKER_RUN) cargo test --locked -p aoe-simulation -p aoe-protocol -p aoe-sdk -p aoe-server --lib formation -- --nocapture
-	@$(DOCKER_RUN) cargo test --locked -p aoe-sdk --lib
-
-.PHONY: test-formations-perf test-formations-perf-steps
-test-formations-perf: job-bootstrap
-	@$(JOB_RUN) test-formations-perf -- make --no-print-directory test-formations-perf-steps
-
-test-formations-perf-steps:
-	@$(DOCKER_RUN) cargo test --locked --release -p aoe-simulation --lib formations_measure_warm -- --nocapture
+.PHONY: test-formations-perf
+test-formations-perf:
+	@$(NATIVE_JOB) cargo test --locked --release -p aoe-simulation --lib formations_measure_warm -- --nocapture
