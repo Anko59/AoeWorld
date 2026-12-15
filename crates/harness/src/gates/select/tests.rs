@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     gates::registry::{Cadence, Registry},
-    native::affected::Selection,
+    native::affected::{Selection, read_sources_except},
 };
 use std::{
     collections::BTreeSet,
@@ -29,31 +29,10 @@ fn rules() -> Rules {
     Rules::load(&root(), &registry()).expect("ci rules")
 }
 
-/// The Rust sources of `dir`, except the tests of the selection itself: they name the
-/// probe paths of the table, which would make the harness "read" every one of them.
-fn sources(dir: &Path, out: &mut String) {
-    let mut entries: Vec<_> = std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .collect();
-    entries.sort();
-    for path in entries {
-        let name = path.to_string_lossy();
-        if name.contains("gates/select/tests") || name.ends_with("gates/tests.rs") {
-            continue;
-        }
-        if path.is_dir() {
-            if path.file_name().is_some_and(|n| n != "target") {
-                sources(&path, out);
-            }
-        } else if path.extension().is_some_and(|e| e == "rs")
-            && let Ok(text) = std::fs::read_to_string(&path)
-        {
-            out.push_str(&text);
-        }
-    }
+// The selection tests name probe paths that would make the harness "read" them.
+fn selection_test(path: &Path) -> bool {
+    let name = path.to_string_lossy();
+    name.contains("gates/select/tests") || name.ends_with("gates/tests.rs")
 }
 
 /// The real workspace graph, with sources, loaded once: every test measures real crates.
@@ -62,7 +41,8 @@ fn graph() -> &'static Graph {
     GRAPH.get_or_init(|| {
         let mut graph = Graph::load(&root(), &rules(), false).expect("crate graph");
         for package in &mut graph.packages {
-            sources(&root().join(&package.dir), &mut package.text);
+            let dir = root().join(&package.dir);
+            read_sources_except(&dir, &mut package.text, selection_test);
         }
         graph
     })
@@ -73,9 +53,10 @@ fn paths(items: &[&str]) -> Vec<String> {
 }
 
 fn decide_for(cadence: Cadence, items: &[&str]) -> Decision {
-    let registry = registry();
-    let eligible = eligible(&registry, cadence);
-    decide(&rules(), graph(), &registry, &eligible, &paths(items))
+    static POLICY: OnceLock<(Registry, Rules)> = OnceLock::new();
+    let (registry, rules) = POLICY.get_or_init(|| (registry(), rules()));
+    let jobs = eligible(registry, cadence);
+    decide(rules, graph(), registry, &jobs, &paths(items))
 }
 
 fn pull_request(items: &[&str]) -> Decision {

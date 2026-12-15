@@ -104,15 +104,22 @@ pub(crate) fn mention_needles(file: &str) -> Vec<String> {
 
 /// The Rust sources of `dir`, concatenated, skipping build output.
 pub(crate) fn read_sources(dir: &Path, out: &mut String) {
+    read_sources_except(dir, out, |_| false);
+}
+
+pub(crate) fn read_sources_except(dir: &Path, out: &mut String, skip: fn(&Path) -> bool) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
     let mut entries: Vec<_> = entries.flatten().map(|e| e.path()).collect();
     entries.sort();
     for path in entries {
+        if skip(&path) {
+            continue;
+        }
         if path.is_dir() {
             if path.file_name().is_some_and(|n| n != "target") {
-                read_sources(&path, out);
+                read_sources_except(&path, out, skip);
             }
         } else if path.extension().is_some_and(|e| e == "rs")
             && let Ok(text) = std::fs::read_to_string(&path)
