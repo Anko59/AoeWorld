@@ -92,11 +92,22 @@ fn age_gated_civilisation_combat_updates_live_units_and_keeps_damage_taken() {
     let knight = world
         .spawn_kind(player, UnitKind::Knight, position(45, 45))
         .unwrap();
+    let other_knights = 100..132;
+    for x in other_knights.clone() {
+        world
+            .spawn_kind(PlayerId(1), UnitKind::Knight, position(x, 100))
+            .unwrap();
+    }
     let baseline = world.unit_stats(knight).unwrap();
     let index = world.lookup[&knight];
     world.units[index].state.hp -= 10;
+    world.publish_unit_changes(&[]);
     let mut changed = Vec::new();
+    world.units.reset_accesses();
     world.complete_research(player, Tech::FeudalAge, &mut changed);
+    let accesses = world.units.accesses();
+    world.publish_unit_changes(&[]);
+    assert_eq!(world.unit_changes(), &[knight]);
     let upgraded = world.unit(knight).unwrap();
     assert_eq!(upgraded.max_hp, baseline.hp * 12 / 10);
     assert_eq!(upgraded.max_hp, planning_stats.hp);
@@ -114,6 +125,10 @@ fn age_gated_civilisation_combat_updates_live_units_and_keeps_damage_taken() {
         planning_stats.attack
     );
     assert!(changed.contains(&knight));
+    assert!(
+        accesses < other_knights.len(),
+        "civilisation bonus completion made {accesses} unit accesses"
+    );
 }
 
 #[test]

@@ -336,8 +336,8 @@ impl GameWorld {
             }
         };
         let mut vision = Vec::new();
-        let touched = self.units.matching(|unit| {
-            unit.player == player && unit.hp != 0 && affected.get(unit.kind as usize) == Some(&true)
+        let touched = self.units.matching(player, |unit| {
+            unit.hp != 0 && affected.get(unit.kind as usize) == Some(&true)
         });
         for at in touched {
             let unit = &mut self.units[at].state;
@@ -476,9 +476,10 @@ impl GameWorld {
         }
         if sight_changed {
             let observers: Vec<_> = self
-                .units()
-                .filter(|unit| unit.player == player && unit.hp > 0)
-                .map(|unit| unit.id)
+                .units
+                .matching(player, |unit| unit.hp > 0)
+                .into_iter()
+                .map(|at| self.units[at].state.id)
                 .collect();
             for observer in observers {
                 self.update_unit_vision(observer);

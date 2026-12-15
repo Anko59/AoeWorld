@@ -79,6 +79,33 @@ fn military_research_enforces_age_cost_cancellation_site_and_exact_duration() {
 }
 
 #[test]
+fn research_completion_ignores_another_players_units() {
+    let player = PlayerId(0);
+    for (tech, kind) in [
+        (Tech::Loom, UnitKind::Villager),
+        (Tech::Bloodlines, UnitKind::Scout),
+        (Tech::ManAtArms, UnitKind::Militia),
+    ] {
+        let accesses = |with_other| {
+            let mut w = world();
+            feudal(&mut w);
+            let ours = w.spawn_kind(player, kind, at(100, 100)).unwrap();
+            if with_other {
+                w.spawn_kind(PlayerId(1), kind, at(150, 150)).unwrap();
+            }
+            w.publish_unit_changes(&[]);
+            w.units.reset_accesses();
+            w.complete_research(player, tech, &mut Vec::new());
+            let accesses = w.units.accesses();
+            w.publish_unit_changes(&[]);
+            assert_eq!(w.unit_changes(), &[ours], "{tech:?}");
+            accesses
+        };
+        assert_eq!(accesses(true), accesses(false), "{tech:?} unit accesses");
+    }
+}
+
+#[test]
 fn feudal_units_research_and_live_projectiles_replay_deterministically() {
     let run = || {
         let mut w = world();

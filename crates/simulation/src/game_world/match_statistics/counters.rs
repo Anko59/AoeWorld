@@ -111,6 +111,7 @@ impl GameWorld {
             routes.deferred_castle_zones,
         );
         counters.insert("castle_watches".to_owned(), routes.castle_watches);
+        counters.insert("population_stalls".to_owned(), routes.population_stalls);
         counters.insert(
             "governor_work".to_owned(),
             self.economy.offices.governor_work(),

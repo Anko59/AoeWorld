@@ -22,7 +22,7 @@ impl GameWorld {
         }
         let wounded = self
             .units
-            .matching(|unit| unit.player == player && unit.hp > 0 && unit.hp < unit.max_hp);
+            .matching(player, |unit| unit.hp > 0 && unit.hp < unit.max_hp);
         for at in wounded {
             let id = self.units[at].state.id;
             self.combat.regenerating.insert(id);

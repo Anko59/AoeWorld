@@ -15,7 +15,7 @@ fn an_outpost_has_a_large_line_of_sight_and_costs_wood_and_stone() {
         .unwrap();
     assert_eq!(stock(&world), (200, 175, 100, 195));
     let outpost = world.building(id).unwrap();
-    assert_eq!((outpost.los, outpost.max_hp), (20, 500));
+    assert_eq!((outpost.los, outpost.max_hp), (40, 500));
     assert_eq!(
         world
             .building(world.buildings().next().unwrap().id)
@@ -27,11 +27,11 @@ fn an_outpost_has_a_large_line_of_sight_and_costs_wood_and_stone() {
     assert_eq!(finish(&mut world, id, 400), 300);
     assert_eq!(world.building(id).unwrap().hp, 500);
     assert_eq!(
-        world.visibility(PlayerId(0), at(120, 100)),
+        world.visibility(PlayerId(0), at(140, 100)),
         crate::TileVisibility::Visible
     );
     assert_ne!(
-        world.visibility(PlayerId(0), at(121, 100)),
+        world.visibility(PlayerId(0), at(141, 100)),
         crate::TileVisibility::Visible
     );
 }
@@ -74,7 +74,7 @@ fn outpost_sight_in_castle_and_imperial_with_town_research() {
 
     let player = PlayerId(0);
     for late_age in [Tech::CastleAge, Tech::ImperialAge] {
-        for (watch, patrol, radius) in [(false, false, 20), (true, false, 24), (true, true, 28)] {
+        for (watch, patrol, radius) in [(false, false, 40), (true, false, 44), (true, true, 48)] {
             let (mut world, _, _) = village();
             world.complete_research(player, Tech::FeudalAge, &mut Vec::new());
             if watch {
