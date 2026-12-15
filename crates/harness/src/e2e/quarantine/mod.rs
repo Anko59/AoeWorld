@@ -287,7 +287,13 @@ fn resolve(
     report: &Path,
     mut run_attempt: impl FnMut(&[String], &Path) -> Result<(bool, Value)>,
 ) -> Result<()> {
-    let (success, value) = run_attempt(args, report)?;
+    // With no listed exceptions, the fourth failure already rules out a pass.
+    // Leave discovery, individual retries and the duel's evidence run untouched.
+    let mut initial = args.to_vec();
+    if policy.is_some_and(|p| !p.has_gate("test-e2e")) {
+        initial.push(format!("--max-failures={}", MAX_FLAKY_FAILURES + 1));
+    }
+    let (success, value) = run_attempt(&initial, report)?;
     let failed = diagnostics::checked(&value, failures(&value))?;
     diagnostics::checked(&value, check_exit(success, &value))?;
     if success {

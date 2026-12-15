@@ -13,23 +13,7 @@ fn failing_report() -> Value {
 /// and the lines of the flaky file.
 fn run(listed: bool, retries: &[bool]) -> (Result<()>, usize, Vec<Value>) {
     let directory = tempfile::tempdir().unwrap();
-    fs::create_dir(directory.path().join("gates")).unwrap();
-    let today = Command::new("date")
-        .args(["-u", "+%Y-%m-%d"])
-        .output()
-        .unwrap();
-    let entries = if listed {
-        json!([{"test":"memory.shared-surfaces", "gate":"test-e2e", "issue":"#391",
-            "added":String::from_utf8(today.stdout).unwrap().trim(), "reason":"fixture"}])
-    } else {
-        json!([])
-    };
-    fs::write(
-        directory.path().join("gates/flaky.json"),
-        serde_json::to_vec(&entries).unwrap(),
-    )
-    .unwrap();
-    let policy = flaky::Policy::load(directory.path()).unwrap();
+    let policy = tests::policy(directory.path(), listed);
     let mut journal = flaky::Journal::create(&directory.path().join("run.jsonl")).unwrap();
     let path = directory.path().join("run.flaky.jsonl");
     let mut flakes = record::Log::new(path.clone()).unwrap();
@@ -96,9 +80,7 @@ fn a_timeout_is_never_retried_or_recorded() {
     let mut value = failing_report();
     value["suites"][0]["specs"][0]["tests"][0]["results"][0]["status"] = json!("timedOut");
     let directory = tempfile::tempdir().unwrap();
-    fs::create_dir(directory.path().join("gates")).unwrap();
-    fs::write(directory.path().join("gates/flaky.json"), "[]").unwrap();
-    let policy = flaky::Policy::load(directory.path()).unwrap();
+    let policy = tests::policy(directory.path(), false);
     let mut journal = flaky::Journal::create(&directory.path().join("run.jsonl")).unwrap();
     let mut flakes = record::Log::unsaved();
     let mut calls = 0;
@@ -154,9 +136,7 @@ fn more_than_three_failures_are_a_broken_change_and_earn_no_unlisted_retry() {
     value["config"]["metadata"]["aoeQuarantine"]["selected"] = json!(selected);
     value["stats"]["unexpected"] = json!(4);
     let directory = tempfile::tempdir().unwrap();
-    fs::create_dir(directory.path().join("gates")).unwrap();
-    fs::write(directory.path().join("gates/flaky.json"), "[]").unwrap();
-    let policy = flaky::Policy::load(directory.path()).unwrap();
+    let policy = tests::policy(directory.path(), false);
     let mut journal = flaky::Journal::create(&directory.path().join("run.jsonl")).unwrap();
     let mut calls = 0;
     let result = resolve(

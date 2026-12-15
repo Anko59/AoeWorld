@@ -2,24 +2,6 @@ use super::tests::{report, successful_report};
 use super::*;
 use serde_json::json;
 
-fn policy(directory: &Path) -> flaky::Policy {
-    fs::create_dir(directory.join("gates")).unwrap();
-    let date = Command::new("date")
-        .args(["-u", "+%Y-%m-%d"])
-        .output()
-        .unwrap();
-    fs::write(
-        directory.join("gates/flaky.json"),
-        serde_json::to_vec(&json!([{
-            "test":"memory.shared-surfaces", "gate":"test-e2e", "issue":"#391",
-            "added":String::from_utf8(date.stdout).unwrap().trim(), "reason":"identity regression"
-        }]))
-        .unwrap(),
-    )
-    .unwrap();
-    flaky::Policy::load(directory).unwrap()
-}
-
 fn camera(mut value: Value) -> Value {
     value["suites"][0]["specs"][0]["title"] = json!("camera reset");
     value["suites"][0]["specs"][0]["column"] = json!(1);
@@ -28,7 +10,7 @@ fn camera(mut value: Value) -> Value {
 
 fn run(initial: Value, retry: Value) -> (Result<()>, String, usize) {
     let directory = tempfile::tempdir().unwrap();
-    let policy = policy(directory.path());
+    let policy = tests::policy(directory.path(), true);
     let journal_path = directory.path().join("run.jsonl");
     let mut journal = flaky::Journal::create(&journal_path).unwrap();
     let mut calls = 0;

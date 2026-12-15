@@ -4,9 +4,7 @@ use serde_json::json;
 
 fn error(value: Value) -> String {
     let directory = tempfile::tempdir().unwrap();
-    fs::create_dir(directory.path().join("gates")).unwrap();
-    fs::write(directory.path().join("gates/flaky.json"), "[]").unwrap();
-    let policy = flaky::Policy::load(directory.path()).unwrap();
+    let policy = tests::policy(directory.path(), false);
     let mut journal = flaky::Journal::create(&directory.path().join("run.jsonl")).unwrap();
     let mut calls = 0;
     let error = resolve(
@@ -172,21 +170,7 @@ fn e2e_diagnostics_caps_failure_entries_and_reports_the_remainder() {
 #[test]
 fn e2e_diagnostics_recovers_listed_assertion_alongside_unrecoverable_listed_timeout() {
     let directory = tempfile::tempdir().unwrap();
-    fs::create_dir(directory.path().join("gates")).unwrap();
-    let date = Command::new("date")
-        .args(["-u", "+%Y-%m-%d"])
-        .output()
-        .unwrap();
-    fs::write(
-        directory.path().join("gates/flaky.json"),
-        serde_json::to_vec(&json!([{
-            "test":"memory.shared-surfaces", "gate":"test-e2e", "issue":"#391",
-            "added":String::from_utf8(date.stdout).unwrap().trim(), "reason":"regression"
-        }]))
-        .unwrap(),
-    )
-    .unwrap();
-    let policy = flaky::Policy::load(directory.path()).unwrap();
+    let policy = tests::policy(directory.path(), true);
     let journal_path = directory.path().join("run.jsonl");
     let mut journal = flaky::Journal::create(&journal_path).unwrap();
     let mut value = report();
@@ -239,21 +223,7 @@ fn e2e_diagnostics_recovers_listed_assertion_alongside_unrecoverable_listed_time
 #[test]
 fn e2e_diagnostics_retry_interruption_keeps_other_initial_failures_visible() {
     let directory = tempfile::tempdir().unwrap();
-    fs::create_dir(directory.path().join("gates")).unwrap();
-    let date = Command::new("date")
-        .args(["-u", "+%Y-%m-%d"])
-        .output()
-        .unwrap();
-    fs::write(
-        directory.path().join("gates/flaky.json"),
-        serde_json::to_vec(&json!([{
-            "test":"memory.shared-surfaces", "gate":"test-e2e", "issue":"#391",
-            "added":String::from_utf8(date.stdout).unwrap().trim(), "reason":"regression"
-        }]))
-        .unwrap(),
-    )
-    .unwrap();
-    let policy = flaky::Policy::load(directory.path()).unwrap();
+    let policy = tests::policy(directory.path(), true);
     let mut journal = flaky::Journal::create(&directory.path().join("run.jsonl")).unwrap();
     let mut initial = report();
     let mut other = initial["suites"][0]["specs"][0].clone();
