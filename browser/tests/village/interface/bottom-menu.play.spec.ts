@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import { test } from "../../../server.js";
 import { freshHud } from "../fixtures/resources.js";
+import { gameAssets } from "../../game-assets.js";
 import { box, nativeMenu } from "../fixtures/native-menu.js";
 
 test("the desktop command card uses square tiles and readable labels", async ({
@@ -245,4 +246,126 @@ test("the selection shell shows the identity, the record and the two views", asy
     "overview",
   );
   await expect(cells).toHaveCount(3);
+});
+
+test("stat seal axis normalisation clamps each stat to its fixed maximum", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const source = "/interface/selection/stat-seal.js";
+    const seal = (await import(source)) as {
+      SEAL_MAXIMA: Record<string, number>;
+      axisFraction: (key: string, value: number | null) => number | null;
+      sealAxes: (
+        actor: Record<string, unknown>,
+      ) => { key: string; value: number | null }[];
+    };
+    const axes = (kind: string) =>
+      seal
+        .sealAxes({
+          kind,
+          attack: 4,
+          melee: 0,
+          pierce: 1,
+          range: 1,
+          maxHp: 40,
+        })
+        .map((axis) => [axis.key, axis.value] as const);
+    return {
+      half: seal.axisFraction("attack", 12.5),
+      over: seal.axisFraction("hp", 9999),
+      under: seal.axisFraction("melee", -3),
+      missing: seal.axisFraction("speed", null),
+      militia: axes("Militia"),
+      villagerSixth: axes("Villager")[5]?.[0],
+    };
+  });
+  expect(result).toEqual({
+    half: 0.5,
+    over: 1,
+    under: 0,
+    missing: null,
+    militia: [
+      ["attack", 4],
+      ["melee", 0],
+      ["pierce", 1],
+      ["range", 1],
+      ["speed", null],
+      ["hp", 40],
+    ],
+    villagerSixth: "workrate",
+  });
+});
+
+// The stat seal (#1993): one selected Militia shows the hexagon radar in
+// Overview, with the attack at its vertex taken from the actor data.
+test("a single selected Militia shows its stat seal in Overview", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await gameAssets(page);
+  expect(
+    (await page.request.post("/maps/reset?scenario=general-army")).status(),
+  ).toBe(204);
+  await page.goto(
+    "/?play=1&scenario=general-army#x=106&y=128&zoom=0.5&renderer=webgl2",
+  );
+  await expect(page.locator("#connection")).toHaveText("connected", {
+    timeout: 60_000,
+  });
+  type Actor = {
+    kind: string;
+    x: number;
+    y: number;
+    hp: number;
+    owned: boolean;
+    attack: number;
+  };
+  const actors = async (): Promise<Actor[]> =>
+    JSON.parse(
+      (await page.locator("#scene").getAttribute("data-actors")) ?? "[]",
+    ) as Actor[];
+  let attack: number | undefined;
+  // The first snapshot can arrive after "connected": poll the actor data,
+  // clicking the soldier as its rendered position settles (the offices
+  // spec's select pattern).
+  await expect(async () => {
+    await freshHud(page);
+    const soldier = (await actors()).find(
+      (actor) => actor.owned && actor.kind === "Militia" && actor.hp > 0,
+    );
+    if (!soldier) throw new Error("Militia is outside the camera");
+    await page.mouse.click(soldier.x, soldier.y);
+    await freshHud(page);
+    expect(
+      (await actors()).find((actor) => actor.kind === "Militia" && actor.owned)
+        ?.attack,
+    ).toBeGreaterThan(0);
+    expect(await page.locator("#selection-name").textContent()).toBe("Militia");
+  }).toPass({ timeout: 30_000, intervals: [300] });
+  // Combat stats ride only on the selected actor's record, so read the
+  // attack back once the soldier is selected.
+  await expect
+    .poll(async () => {
+      await freshHud(page);
+      const value =
+        (await actors()).find(
+          (actor) => actor.owned && actor.kind === "Militia",
+        )?.attack ?? 0;
+      if (value > 0) attack = value;
+      return value;
+    })
+    .toBeGreaterThan(0);
+  const seal = page.locator("#stat-seal");
+  await expect(seal).toBeVisible();
+  await expect(seal.locator(".seal-vertex")).toHaveCount(6);
+  await expect(seal.locator('.seal-vertex[data-stat="attack"] b')).toHaveText(
+    String(attack),
+  );
+  await page.getByRole("tab", { name: "Details" }).click();
+  await expect(seal).toBeHidden();
+  await page.getByRole("tab", { name: "Overview" }).click();
+  await expect(seal).toBeVisible();
 });

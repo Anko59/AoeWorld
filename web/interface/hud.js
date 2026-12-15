@@ -106,7 +106,7 @@ export function initInterface() {
       const load = key === 'Monk' && resource === 5
         ? ['relic', '']
         : key === 'Villager' && amount ? [resources[resource], amount] : null;
-      state.actors.push({id,player,owned:!!owned,kind:key,x,y,selected:!!selected,hp,maxHp,head,task:taskName,load,colour});
+      state.actors.push({id,player,owned:!!owned,kind:key,x,y,selected:!!selected,hp,maxHp,attack,head,task:taskName,load,colour});
       if (selected) state.selected.push({id,player,owned:!!owned,colour,kind:key,name:names[key],task:taskName,resource:resources[resource],amount,hp,maxHp,attack,melee,pierce,capacity,range});
     }
     while (at < values.length) {
