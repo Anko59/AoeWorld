@@ -68,3 +68,21 @@ fn gathering_pauses_regrowth_until_a_minute_passes_without_gathering() {
     recover_after(&mut w, 1);
     assert_eq!(w.resource_remaining(node.id), Some(105));
 }
+
+fn collision_calls(w: &GameWorld, pass: &str) -> u64 {
+    w.pass_counts()
+        .into_iter()
+        .find_map(|(name, count)| (name == pass).then_some(count.calls))
+        .unwrap_or(0)
+}
+
+#[test]
+fn a_bush_regrowing_from_empty_recloses_its_tile_in_the_path_caches() {
+    let (mut w, node) = bush();
+    w.deplete_resource(node.id, node.initial_amount).unwrap();
+    assert_eq!(collision_calls(&w, "collision_opened"), 1);
+    let closed_before = collision_calls(&w, "collision_closed");
+    recover_after(&mut w, 300);
+    assert_eq!(w.resource_remaining(node.id), Some(6));
+    assert_eq!(collision_calls(&w, "collision_closed"), closed_before + 1);
+}

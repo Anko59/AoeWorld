@@ -1,8 +1,7 @@
 use super::GameWorld;
 use crate::Terrain;
 use aoe_map::{
-    Depletion, ObjectKind, ResourceNode, ResourceOverlay, ResourceOverlayError,
-    ResourceOverlaySnapshot,
+    Depletion, ResourceNode, ResourceOverlay, ResourceOverlayError, ResourceOverlaySnapshot,
 };
 
 pub(crate) mod regeneration;
@@ -47,10 +46,9 @@ impl PreparedResourceDepletion<'_> {
             unreachable!("prepared mutation exclusively borrows a map world");
         };
         overlay.apply_depletion(&self.depletion);
-        if self.depletion.added > 0
-            && self.depletion.remaining == self.depletion.added
-            && self.node.object == ObjectKind::Tree
-        {
+        // Mirrors the overlay's navigation toggle: regrowth from zero re-blocks
+        // the tile for any object kind (trees, bushes, shoals).
+        if self.depletion.added > 0 && self.depletion.remaining == self.depletion.added {
             self.world.collision_closed(resource_area(self.node.id));
         } else if self.depletion.became_nonblocking {
             self.world
