@@ -31,6 +31,8 @@ const remembered = new Map();
 let view = 'overview', kind = '', model = null, totals = null;
 let chipKey = '', recordKey = '';
 
+export const selectionView = () => view;
+
 export function setSelectionView(next) {
   if (!VIEWS.includes(next) || next === view) return;
   view = next;
