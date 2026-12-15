@@ -88,10 +88,9 @@ impl World {
                 if step > 1 && self.catalog.passable(tile) == Some(true) {
                     let rect = aoe_simulation::GameWorld::bridge_footprint(bank, tile)?;
                     if self.buildings.values().all(|b| !overlap(b.footprint, rect))
-                        && self.nodes().all(|n| {
-                            !rect.contains(n.tile)
-                                || self.amounts.get(&n.id).copied().unwrap_or(n.initial) == 0
-                        })
+                        && self
+                            .nodes(None, Some(rect))
+                            .all(|n| self.amounts.get(&n.id).copied().unwrap_or(n.initial) == 0)
                     {
                         return Some((bank, tile));
                     }

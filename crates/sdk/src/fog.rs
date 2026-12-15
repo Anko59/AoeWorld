@@ -24,7 +24,7 @@ pub struct FogMemory {
     overview: Vec<(u16, u8)>,
     /// Pixels of the strategic overview ever seen explored: the slot's whole
     /// map memory at coarse resolution, whatever window it subscribed to.
-    overview_explored: Box<[bool; 65_536]>,
+    overview_explored: Box<[u64; 65_536 / 64]>,
     size: (i32, i32),
 }
 
@@ -36,7 +36,7 @@ impl Default for FogMemory {
             explored: BTreeMap::new(),
             disabled: false,
             overview: Vec::new(),
-            overview_explored: Box::new([false; 65_536]),
+            overview_explored: Box::new([0; 65_536 / 64]),
             size: (0, 0),
         }
     }
@@ -49,7 +49,8 @@ impl FogMemory {
         self.size = size;
         self.overview = fog.overview.clone();
         for (pixel, _) in &fog.overview {
-            self.overview_explored[usize::from(*pixel)] = true;
+            let index = usize::from(*pixel);
+            self.overview_explored[index / 64] |= 1 << (index % 64);
         }
         if fog.disabled {
             self.region = Some(fog.region);
@@ -184,7 +185,25 @@ impl FogMemory {
 
     fn overview_pixel_explored(&self, tile: TileCoord) -> bool {
         self.overview_pixel(tile)
-            .is_some_and(|index| self.overview_explored[index])
+            .is_some_and(|index| self.overview_explored[index / 64] & (1 << (index % 64)) != 0)
+    }
+
+    /// Skip unexplored words when collecting terrain for this seat.
+    fn explored_pixels(&self) -> impl Iterator<Item = usize> + '_ {
+        self.overview_explored
+            .iter()
+            .enumerate()
+            .flat_map(|(word, &bits)| {
+                let mut remaining = bits;
+                std::iter::from_fn(move || {
+                    if remaining == 0 {
+                        return None;
+                    }
+                    let bit = remaining.trailing_zeros();
+                    remaining &= remaining - 1;
+                    Some(word * 64 + bit as usize)
+                })
+            })
     }
 
     #[cfg(test)]
@@ -211,10 +230,7 @@ impl FogMemory {
         }
         let (width, height) = (i64::from(self.size.0), i64::from(self.size.1));
         if width > 0 && height > 0 {
-            for (index, explored) in self.overview_explored.iter().enumerate() {
-                if !*explored {
-                    continue;
-                }
+            for index in self.explored_pixels() {
                 let (px, py) = ((index % 256) as i64, (index / 256) as i64);
                 let span = |pixel: i64, axis: i64| {
                     let low = pixel * axis / OVERVIEW_AXIS;

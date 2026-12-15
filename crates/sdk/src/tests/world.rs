@@ -415,6 +415,36 @@ fn the_strategic_overview_remembers_ground_outside_the_view_window() {
 }
 
 #[test]
+fn overview_remembers_pixels_across_word_boundaries_and_subscription_updates() {
+    let mut fog = crate::fog::FogMemory::default();
+    let mut state = FogState {
+        revision: 1,
+        tick: Tick(1),
+        region: TileRect::from_xywh(100, 100, 1, 1),
+        disabled: false,
+        tiles: vec![0],
+        overview: vec![(0, 1), (63, 2), (64, 1), (u16::MAX, 2)],
+    };
+    fog.apply(&state, (256, 256));
+    state.overview.clear();
+    fog.apply(&state, (256, 256));
+    for (x, y) in [(0, 0), (63, 0), (64, 0), (255, 255)] {
+        assert_eq!(fog.visibility(TileCoord::new(x, y)), Visibility::Explored);
+    }
+    assert_eq!(
+        fog.visibility(TileCoord::new(65, 0)),
+        Visibility::Unexplored
+    );
+    assert_eq!(
+        fog.known_chunks_for_test(),
+        [(0, 0), (1, 0), (2, 0), (7, 7)]
+    );
+    state.disabled = true;
+    fog.apply(&state, (256, 256));
+    assert_eq!(fog.known_chunks_for_test(), [(3, 3)]);
+}
+
+#[test]
 fn resource_snapshot_pages_accumulate_and_a_new_snapshot_clears_old_amounts() {
     use aoe_protocol::{MAX_RESOURCE_CHANGES, ResourceAmount, ResourceState};
     let mut world = started();

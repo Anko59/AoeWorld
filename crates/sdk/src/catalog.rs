@@ -94,18 +94,95 @@ impl Ground {
         self.flags & Self::DRY != 0
     }
 }
-type GroundChunk = Arc<[Ground; 1024]>;
 
 fn chunk_index(tile: TileCoord) -> usize {
     (tile.y.rem_euclid(32) * 32 + tile.x.rem_euclid(32)) as usize
+}
+
+type ChunkKey = (i32, i32);
+
+fn chunk_key(tile: TileCoord) -> ChunkKey {
+    (tile.x.div_euclid(32), tile.y.div_euclid(32))
+}
+
+/// A local search visits only the requested columns and the loaded chunks in
+/// each column's y range. For a very wide query on a sparse map it costs less
+/// to check the known keys than to seek across every empty column.
+fn chunks_in<T>(
+    chunks: &BTreeMap<ChunkKey, T>,
+    area: Option<TileRect>,
+) -> impl Iterator<Item = &T> {
+    let ((x0, y0), (x1, y1)) = area.map_or(((i32::MIN, i32::MIN), (i32::MAX, i32::MAX)), |rect| {
+        let last = TileCoord::new(rect.max.x.saturating_sub(1), rect.max.y.saturating_sub(1));
+        (chunk_key(rect.min), chunk_key(last))
+    });
+    let scan = area.is_none() || x1.saturating_sub(x0) as usize >= chunks.len();
+    let local = (!scan && y0 <= y1)
+        .then_some(x0..=x1)
+        .into_iter()
+        .flatten()
+        .flat_map(move |x| chunks.range((x, y0)..=(x, y1)));
+    let sparse = scan
+        .then(|| chunks.iter())
+        .into_iter()
+        .flatten()
+        .filter(move |&(&(x, y), _)| (x0..=x1).contains(&x) && (y0..=y1).contains(&y));
+    local.chain(sparse).map(|(_, value)| value)
+}
+
+/// Only the resource feed describes village kits. Index the locations in the
+/// seat that learned them, separately from the shared terrain. Amount changes
+/// (including exhaustion and regrowth) need no index update.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct StartingNodes(BTreeMap<ChunkKey, Vec<Node>>);
+
+impl StartingNodes {
+    pub(crate) fn insert(&mut self, node: Node) {
+        self.0.entry(chunk_key(node.tile)).or_default().push(node);
+    }
+
+    pub(crate) fn nodes(
+        &self,
+        kind: Option<ResourceKind>,
+        area: Option<TileRect>,
+    ) -> impl Iterator<Item = Node> + '_ {
+        chunks_in(&self.0, area)
+            .flatten()
+            .copied()
+            .filter(move |node| kind.is_none_or(|k| node.kind == k))
+    }
+}
+
+/// Keep each kind together so looking for fish skips an entire forest.
+#[derive(Debug, Eq, PartialEq)]
+struct ChunkNodes([Box<[Node]>; 4]);
+
+impl FromIterator<Node> for ChunkNodes {
+    fn from_iter<I: IntoIterator<Item = Node>>(nodes: I) -> Self {
+        let mut groups: [Vec<Node>; 4] = Default::default();
+        for node in nodes {
+            groups[node.kind as usize].push(node);
+        }
+        Self(groups.map(Vec::into_boxed_slice))
+    }
+}
+
+impl ChunkNodes {
+    fn matching(&self, kind: Option<ResourceKind>) -> impl Iterator<Item = Node> + '_ {
+        let groups = match kind {
+            Some(kind) => std::slice::from_ref(&self.0[kind as usize]),
+            None => self.0.as_slice(),
+        };
+        groups.iter().flat_map(|group| group.iter().copied())
+    }
 }
 
 /// The immutable ground and resources the SDK reads from a public map chunk.
 #[derive(Debug, Eq, PartialEq)]
 pub struct TerrainObservation {
     pub(crate) key: (i32, i32),
-    ground: GroundChunk,
-    nodes: Box<[Node]>,
+    ground: [Ground; 1024],
+    nodes: ChunkNodes,
 }
 
 impl TerrainObservation {
@@ -128,8 +205,8 @@ impl TerrainObservation {
         }
         Some(Self {
             key,
-            ground: Arc::new(ground),
-            nodes: nodes.into_boxed_slice(),
+            ground,
+            nodes: nodes.into_iter().collect(),
         })
     }
 
@@ -151,7 +228,7 @@ impl TerrainObservation {
             .collect();
         Self {
             key: (chunk.x, chunk.y),
-            ground: Arc::new(ground),
+            ground,
             nodes,
         }
     }
@@ -159,14 +236,11 @@ impl TerrainObservation {
 
 #[derive(Clone, Debug, Default)]
 pub struct ResourceCatalog {
-    pub(crate) nodes: BTreeMap<u64, Node>,
-    /// The ids of each read chunk's nodes, so a search near a tile reads only
-    /// the chunks around it.
-    by_chunk: BTreeMap<(i32, i32), Vec<u64>>,
-    /// Fetches in flight; downloaded chunks are tracked by `ground`.
+    /// Seats share the immutable ground and nodes. Fog and remaining amounts
+    /// belong to each World and are applied when it answers a query.
+    chunks: BTreeMap<(i32, i32), Arc<TerrainObservation>>,
+    /// Fetches in flight.
     requested: BTreeSet<(i32, i32)>,
-    /// 32x32 ground samples per chunk (the map format's fixed chunk edge).
-    ground: BTreeMap<(i32, i32), GroundChunk>,
 }
 
 impl ResourceCatalog {
@@ -174,7 +248,7 @@ impl ResourceCatalog {
     pub(crate) fn take_wanted(&mut self, wanted: &[(i32, i32)], limit: usize) -> Vec<(i32, i32)> {
         let fresh: Vec<_> = wanted
             .iter()
-            .filter(|chunk| !self.ground.contains_key(chunk) && !self.requested.contains(chunk))
+            .filter(|chunk| !self.chunks.contains_key(chunk) && !self.requested.contains(chunk))
             .take(limit)
             .copied()
             .collect();
@@ -189,33 +263,22 @@ impl ResourceCatalog {
 
     pub(crate) fn insert(&mut self, chunk: &CompactChunk) -> Result<(), String> {
         let landscape: LandscapeChunk = chunk.decode().map_err(|error| error.to_string())?;
-        self.insert_observation(&TerrainObservation::from_landscape(&landscape));
+        self.insert_observation(Arc::new(TerrainObservation::from_landscape(&landscape)));
         Ok(())
     }
 
-    pub(crate) fn insert_observation(&mut self, observation: &TerrainObservation) {
+    pub(crate) fn insert_observation(&mut self, observation: Arc<TerrainObservation>) {
         let key = observation.key;
-        self.ground.insert(key, observation.ground.clone());
         self.requested.remove(&key);
-        self.by_chunk
-            .insert(key, observation.nodes.iter().map(|node| node.id).collect());
-        self.nodes
-            .extend(observation.nodes.iter().map(|&node| (node.id, node)));
+        self.chunks.insert(key, observation);
     }
 
-    /// The map nodes on tiles inside `area`, read chunk by chunk.
-    pub(crate) fn nodes_in(&self, area: TileRect) -> impl Iterator<Item = Node> + '_ {
-        let chunk = |tile: TileCoord| (tile.x.div_euclid(32), tile.y.div_euclid(32));
-        let (low, high) = (
-            chunk(area.min),
-            chunk(TileCoord::new(area.max.x - 1, area.max.y - 1)),
-        );
-        (low.1..=high.1)
-            .flat_map(move |cy| (low.0..=high.0).map(move |cx| (cx, cy)))
-            .filter_map(|key| self.by_chunk.get(&key))
-            .flatten()
-            .filter_map(|id| self.nodes.get(id).copied())
-            .filter(move |node| area.contains(node.tile))
+    pub(crate) fn nodes(
+        &self,
+        kind: Option<ResourceKind>,
+        area: Option<TileRect>,
+    ) -> impl Iterator<Item = Node> + '_ {
+        chunks_in(&self.chunks, area).flat_map(move |chunk| chunk.nodes.matching(kind))
     }
 
     /// The public physical step rule, including cliff ledges between tiles.
@@ -233,13 +296,15 @@ impl ResourceCatalog {
     }
 
     pub fn loaded_chunks(&self) -> usize {
-        self.ground.len()
+        self.chunks.len()
     }
 
     pub(crate) fn ground_chunk(&self, chunk: (i32, i32)) -> Option<&[Ground; 1024]> {
         #[cfg(test)]
         CHUNK_LOOKUPS.with(|n| n.set(n.get() + 1));
-        self.ground.get(&chunk).map(Arc::as_ref)
+        self.chunks
+            .get(&chunk)
+            .map(|observation| &observation.ground)
     }
 
     fn ground_at(&self, tile: TileCoord) -> Option<Ground> {
