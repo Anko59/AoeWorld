@@ -75,6 +75,8 @@
   max-width: calc(100vw - 24px);
 }
 #scoreboard summary { cursor: pointer; }
+/* The far dock (layer and view toggles) owns the top-right corner at far zoom: sit below its two rows. */
+html:is([data-lod=map],[data-lod=markers]) #scoreboard { top: 176px; }
 .civilisation-identity {
   display: inline-flex;
   align-items: center;
