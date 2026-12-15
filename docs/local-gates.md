@@ -69,8 +69,9 @@ tests still call the same functions.
 
 A compile, lint or dependency error now shows in CI. `make ship` pushes a draft before the review,
 so CI runs beside it. Run `make ship-watch` in the background after the ship: it reads CI of HEAD
-every 20 seconds and ends at the first failed job, naming the job, its failed step and the last 40
-lines of its log, while the other jobs still run. It ends green when every job passed. Ship itself
+every 20 seconds and ends at the first failed job, naming the job, its failed step and up to 40
+lines from the job log when available. It reads the completed job directly while other jobs
+still run and ends the excerpt at the process error when present, before artifact uploads. It ends green when every job passed. Ship itself
 reads CI once at its end and prints this command.
 
 ## The trade
