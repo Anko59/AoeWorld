@@ -1,5 +1,5 @@
 use super::*;
-use aoe_map::{MapPackage, MapRequest};
+use aoe_map::{MapPackage, MapRequest, ObjectKind};
 
 struct Ring;
 impl aoe_map::RouteTerrain for Ring {

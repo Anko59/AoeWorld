@@ -9,8 +9,14 @@ use std::collections::{BTreeMap, BTreeSet};
 const FOREST_QUIET_SECONDS: u64 = 600;
 const TREE_GROWTH_SECONDS: u64 = 120;
 const TREE_GROWTH_WOOD: u16 = 10;
-const FISH_SECONDS: u64 = 180;
-const FISH_RECRUITS: u16 = 10;
+/// Forage bushes and fish shoals that nobody gathers regain this much food a
+/// minute, up to their starting amount. Owner wants territory food management
+/// to pay more than farm spam.
+const REGROWTH_FOOD_PER_MINUTE: u16 = 6;
+/// A site emptied to zero waits this many minutes before it regrows from zero.
+const REGROWTH_DELAY_MINUTES: u64 = 5;
+/// Regrowth comes in one-minute steps; every gather restarts the step.
+const REGROWTH_STEP_SECONDS: u64 = 60;
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ResourceRecovery {
@@ -195,21 +201,17 @@ impl GameWorld {
                     }
                 }
             }
-            ObjectKind::ShoreFish | ObjectKind::DeepFish if change.became_nonblocking => {
-                timers.cancel(node.id);
-            }
-            ObjectKind::ShoreFish | ObjectKind::DeepFish if change.added > 0 => {
-                timers.cancel(node.id);
-                if change.remaining < node.initial_amount {
-                    timers.schedule(node.id, self.recovery_deadline(FISH_SECONDS));
-                }
-            }
-            ObjectKind::ShoreFish | ObjectKind::DeepFish
-                if change.removed > 0
-                    && change.remaining > 0
-                    && change.remaining + change.removed == node.initial_amount =>
+            ObjectKind::ForageBush | ObjectKind::ShoreFish | ObjectKind::DeepFish
+                if change.removed > 0 || change.added > 0 =>
             {
-                timers.schedule(node.id, self.recovery_deadline(FISH_SECONDS));
+                // Every gather restarts the regrowth step, so a site under
+                // gathering does not regrow. An emptied site waits the delay.
+                timers.cancel(node.id);
+                if change.became_nonblocking {
+                    timers.schedule(node.id, self.recovery_deadline(REGROWTH_DELAY_MINUTES * 60));
+                } else if change.remaining < node.initial_amount {
+                    timers.schedule(node.id, self.recovery_deadline(REGROWTH_STEP_SECONDS));
+                }
             }
             _ => {}
         }
@@ -311,9 +313,10 @@ impl GameWorld {
                     remaining < node.initial_amount
                 }
             }),
-            ObjectKind::ShoreFish | ObjectKind::DeepFish => self
+            // An emptied site (zero) regrows from zero after its delay.
+            ObjectKind::ForageBush | ObjectKind::ShoreFish | ObjectKind::DeepFish => self
                 .resource_remaining(node.id)
-                .is_some_and(|amount| amount > 0 && amount < node.initial_amount),
+                .is_some_and(|amount| amount < node.initial_amount),
             _ => false,
         }
     }
@@ -359,7 +362,7 @@ impl GameWorld {
         let seconds = if tree {
             TREE_GROWTH_SECONDS
         } else {
-            FISH_SECONDS
+            REGROWTH_STEP_SECONDS
         };
         if tree && self.resource_remaining(node.id) == Some(0) && !self.tree_site_free(node.tile) {
             self.defer_resource_recovery(node.id, seconds);
@@ -371,7 +374,7 @@ impl GameWorld {
         let amount = if tree {
             TREE_GROWTH_WOOD
         } else {
-            FISH_RECRUITS
+            REGROWTH_FOOD_PER_MINUTE
         };
         let Ok(Some(depletion)) = overlay.plan_regeneration(node, amount) else {
             self.economy.resource_recovery.cancel(node.id);
