@@ -74,6 +74,7 @@ fn worked_units(order: &Order) -> Vec<u32> {
         Order::Gather { unit, .. }
         | Order::Farm { unit, .. }
         | Order::Move { unit, .. }
+        | Order::AutoScout { unit, .. }
         | Order::Attack { unit, .. }
         | Order::Stop { unit }
         | Order::Garrison { unit, .. }

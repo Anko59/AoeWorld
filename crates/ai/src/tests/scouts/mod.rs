@@ -2,6 +2,7 @@
 //! of `ai/tests/test_logic.py` and `ai/tests/test_navigation.py`; bridges are
 //! in their own file (`test_bridges.py`).
 mod bridges;
+mod exits;
 
 use std::collections::BTreeSet;
 

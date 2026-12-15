@@ -226,6 +226,20 @@ pub fn absorb(ctx: &mut Context<'_>) {
         match event {
             Event::OrderResult { sequence, result } => {
                 let tracked = ctx.board.tracked.remove(sequence);
+                if let Some(Tracked {
+                    order: Order::Move { unit, .. },
+                    ..
+                }) = &tracked
+                    && let Some(leg) = ctx.board.scout_legs.get_mut(&unit.0)
+                    && leg.pending == Some(*sequence)
+                {
+                    leg.pending = None;
+                    leg.unreachable = if *result == CommandResult::RejectedUnreachable {
+                        leg.unreachable.saturating_add(1)
+                    } else {
+                        0
+                    };
+                }
                 if tracked
                     .as_ref()
                     .is_some_and(|order| order.name == "allied_mission")
