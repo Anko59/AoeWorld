@@ -131,13 +131,13 @@
 {"day":"2026-12-14","id":"2026-12-14|static (unit)","job":"static (unit)","jobs":23,"median_minutes":24.0}
 {"day":"2026-12-14","id":"2026-12-14|target-performance","job":"target-performance","jobs":23,"median_minutes":13.0}
 {"day":"2026-12-15","id":"2026-12-15|browser","job":"browser","jobs":19,"median_minutes":8.0}
-{"day":"2026-12-15","id":"2026-12-15|e2e","job":"e2e","jobs":72,"median_minutes":22.6}
-{"day":"2026-12-15","id":"2026-12-15|e2e-evidence","job":"e2e-evidence","jobs":6,"median_minutes":2.7}
+{"day":"2026-12-15","id":"2026-12-15|e2e","job":"e2e","jobs":76,"median_minutes":22.6}
+{"day":"2026-12-15","id":"2026-12-15|e2e-evidence","job":"e2e-evidence","jobs":7,"median_minutes":2.6}
 {"day":"2026-12-15","id":"2026-12-15|fuzz-smoke","job":"fuzz-smoke","jobs":19,"median_minutes":7.3}
 {"day":"2026-12-15","id":"2026-12-15|game-score","job":"game-score","jobs":19,"median_minutes":2.7}
 {"day":"2026-12-15","id":"2026-12-15|game-stage (early)","job":"game-stage (early)","jobs":19,"median_minutes":7.3}
 {"day":"2026-12-15","id":"2026-12-15|game-stage (late)","job":"game-stage (late)","jobs":19,"median_minutes":9.3}
 {"day":"2026-12-15","id":"2026-12-15|game-stage (middle)","job":"game-stage (middle)","jobs":19,"median_minutes":7.4}
 {"day":"2026-12-15","id":"2026-12-15|static (checks)","job":"static (checks)","jobs":19,"median_minutes":6.3}
-{"day":"2026-12-15","id":"2026-12-15|static (unit)","job":"static (unit)","jobs":18,"median_minutes":23.9}
+{"day":"2026-12-15","id":"2026-12-15|static (unit)","job":"static (unit)","jobs":19,"median_minutes":23.9}
 {"day":"2026-12-15","id":"2026-12-15|target-performance","job":"target-performance","jobs":19,"median_minutes":12.6}
