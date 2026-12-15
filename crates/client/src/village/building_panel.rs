@@ -18,6 +18,8 @@ mod imported;
 
 thread_local! {
     static PRICE_RESEARCH: Cell<u128> = const { Cell::new(0) };
+    static PRICE_DISCOUNTS: std::cell::RefCell<Vec<aoe_protocol::ResearchDiscount>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 #[wasm_bindgen(
@@ -68,14 +70,20 @@ pub(super) fn update(client: &Client, scale: f64) {
         .iter()
         .find(|p| p.player == owner(client));
     let researched = player.map_or(0, |player| player.researched);
+    let discounts = player.map_or(&[][..], |player| player.research_discounts.as_slice());
     let price_research = (researched & Tech::Shipwright.bit())
         | building_ui::content::native_roster()
             .as_ref()
             .and_then(|roster| roster.owner())
             .map_or(0, |seat| seat.price_research(researched));
-    if PRICE_RESEARCH.replace(price_research) != price_research {
-        buildings_catalog(&catalog::values(price_research));
-        imported::update_prices(price_research);
+    let research_changed = PRICE_RESEARCH.replace(price_research) != price_research;
+    let discounts_changed = PRICE_DISCOUNTS.with_borrow(|known| known.as_slice() != discounts);
+    if discounts_changed {
+        PRICE_DISCOUNTS.with_borrow_mut(|known| *known = discounts.to_vec());
+    }
+    if research_changed || discounts_changed {
+        buildings_catalog(&catalog::values(price_research, discounts));
+        imported::update_prices(price_research, discounts);
     }
     let completed = construction::completed(client);
     // Age, selected kind, HP, max HP, construction, farm food,
@@ -350,7 +358,7 @@ pub(in super::super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsVal
             }
         },
     );
-    buildings_bind(callback.as_ref().unchecked_ref(), &catalog::values(0))?;
+    buildings_bind(callback.as_ref().unchecked_ref(), &catalog::values(0, &[]))?;
     imported::install_catalog();
     callback.forget();
     Ok(())
@@ -435,7 +443,8 @@ fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u3
 
 pub(in super::super) fn refresh_catalog() {
     PRICE_RESEARCH.set(0);
-    buildings_catalog(&catalog::values(0));
+    PRICE_DISCOUNTS.with_borrow_mut(Vec::clear);
+    buildings_catalog(&catalog::values(0, &[]));
     imported::install_catalog();
 }
 

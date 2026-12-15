@@ -3,8 +3,8 @@
 use super::{rules, stock};
 use aoe_core::PlayerId;
 use aoe_protocol::{
-    Age, BuildingKind, ConstructionState, GameplayBuildingState, GameplayPlayerState, Stockpile,
-    Tech, UnitKind,
+    Age, BuildingKind, ConstructionState, GameplayBuildingState, GameplayPlayerState,
+    ResearchDiscount, Stockpile, Tech, UnitKind,
 };
 use aoe_simulation as sim;
 use sim::civilisation::{PriceTarget, unit_production_price};
@@ -185,9 +185,17 @@ pub(crate) fn research(
     if b.production_queue.len() >= aoe_protocol::MAX_PRODUCTION_QUEUE {
         return Availability::QueueFull;
     }
-    cost(p.stockpile, stock(research_price(r, p.researched)))
+    cost(
+        p.stockpile,
+        stock(research_price_with_discount(
+            r,
+            p.researched,
+            &p.research_discounts,
+        )),
+    )
 }
 
+/// Civilisation price of a technology at `researched`, before diffusion.
 pub(crate) fn research_price(tech: &sim::BrowserTech, researched: u128) -> sim::Stockpile {
     super::content::native_roster()
         .as_ref()
@@ -196,6 +204,30 @@ pub(crate) fn research_price(tech: &sim::BrowserTech, researched: u128) -> sim::
         .map_or(tech.cost, |(seat, id)| {
             seat.prices().research_price(id, researched, tech.cost)
         })
+}
+
+/// What the viewer pays to research `tech`: the civilisation price less the
+/// diffusion discount the server reports for the viewer (`research_discounts`).
+pub(crate) fn research_price_with_discount(
+    tech: &sim::BrowserTech,
+    researched: u128,
+    discounts: &[ResearchDiscount],
+) -> sim::Stockpile {
+    discounted(research_price(tech, researched), discounts, tech.tech)
+}
+
+/// `price` less the diffusion discount the viewer has on the technology with
+/// wire code `tech` (the protocol and simulation enums share their codes).
+pub(crate) fn discounted(
+    price: sim::Stockpile,
+    discounts: &[ResearchDiscount],
+    tech: u8,
+) -> sim::Stockpile {
+    let percent = discounts
+        .iter()
+        .find(|discount| discount.tech as u8 == tech)
+        .map_or(0, |discount| discount.percent);
+    sim::diffused_price(price, percent)
 }
 
 pub(crate) fn training(

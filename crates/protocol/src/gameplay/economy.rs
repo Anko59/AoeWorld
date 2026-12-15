@@ -107,6 +107,15 @@ pub struct Stockpile {
     pub gold: u32,
     pub stone: u32,
 }
+/// A technology that costs less for this viewer: `percent` off, which is six
+/// per nearby player who already has it (`research_diffusion_percent`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct ResearchDiscount {
+    pub tech: Tech,
+    pub percent: u8,
+}
+/// Every technology has at most one discount.
+pub const MAX_RESEARCH_DISCOUNTS: usize = 127;
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct GameplayPlayerState {
     pub player: PlayerId,
@@ -137,6 +146,9 @@ pub struct GameplayPlayerState {
     /// Cards of the player's field heroes, in id order.
     #[serde(deserialize_with = "super::heroes::bounded_heroes")]
     pub field_heroes: Vec<super::heroes::FieldHero>,
+    /// Non-zero diffusion discounts on technologies, in ascending tech order.
+    #[serde(deserialize_with = "bounded_research_discounts")]
+    pub research_discounts: Vec<ResearchDiscount>,
 }
 /// The most recent damage taken. A client plays a hit reaction when `tick`
 /// is newer than the one it last saw, and a swing for `attacker`.

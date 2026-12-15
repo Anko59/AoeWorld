@@ -23,6 +23,7 @@ fn player(age: Age, researched: u128) -> GameplayPlayerState {
         food_upkeep_per_minute: 0,
         food_upkeep_shortage: false,
         field_heroes: Vec::new(),
+        research_discounts: Vec::new(),
         market_prices: MarketPrices::default(),
     }
 }
@@ -97,6 +98,29 @@ fn inconsistent_research_state_is_refused() {
     foundation.progress_permille = 10;
     foundation.hp = 1;
     refused(tick_with(vec![], vec![foundation]));
+}
+
+#[test]
+fn research_discounts_are_whole_six_percent_steps_once_per_technology() {
+    let discount = |tech: Tech, percent: u8| aoe_protocol::ResearchDiscount { tech, percent };
+    let with = |discounts: Vec<aoe_protocol::ResearchDiscount>| {
+        let mut state = player(Age::Dark, 0);
+        state.research_discounts = discounts;
+        tick_with(vec![state], vec![])
+    };
+    let valid = with(vec![
+        discount(Tech::Loom, 30),
+        discount(Tech::TownWatch, 60),
+    ]);
+    let bytes = encode_gameplay_server(&valid).unwrap();
+    assert_eq!(decode_gameplay_server(&bytes).unwrap(), valid);
+    refused(with(vec![discount(Tech::Loom, 5)]));
+    refused(with(vec![discount(Tech::Loom, 66)]));
+    refused(with(vec![discount(Tech::Loom, 0)]));
+    refused(with(vec![
+        discount(Tech::Loom, 30),
+        discount(Tech::Loom, 6),
+    ]));
 }
 
 #[test]

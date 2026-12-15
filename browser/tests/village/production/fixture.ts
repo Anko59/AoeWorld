@@ -1,6 +1,7 @@
 import { type Page, type WebSocketRoute } from "@playwright/test";
 import { inputFixture, sint, uint } from "../input/fixture.js";
 import { gameAssets } from "../../game-assets.js";
+import { playerEconomyTail } from "../../wire/buildings.js";
 import { nativeMenuArt } from "../fixtures/native-menu.js";
 
 export type ProductionBuilding = {
@@ -73,19 +74,7 @@ export function playerState(
     cap,
     age,
     ...uint(researched),
-    100,
-    100,
-    100,
-    0,
-    0,
-    0,
-    0, // Actual deliveries in the current player schema.
-    ...Array<number>(66).fill(0), // Current authoritative census (UnitKind::ALL).
-    0, // Held tiles.
-    0, // Held map share, in millionths.
-    0, // Food upkeep per minute.
-    0, // Food upkeep shortage.
-    0, // Field hero cards.
+    ...playerEconomyTail,
   ];
 }
 

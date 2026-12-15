@@ -9,6 +9,15 @@ fn valid_prices(prices: MarketPrices) -> bool {
         .iter()
         .all(|price| (MARKET_MIN_PRICE..=MARKET_MAX_PRICE).contains(price))
 }
+/// Discounts are whole steps of six percent, at most ten neighbours, once per tech.
+fn valid_discounts(discounts: &[ResearchDiscount]) -> bool {
+    let mut seen = 0_u128;
+    discounts.iter().all(|discount| {
+        let fresh = seen & discount.tech.bit() == 0;
+        seen |= discount.tech.bit();
+        fresh && (6..=60).contains(&discount.percent) && discount.percent % 6 == 0
+    })
+}
 fn valid_research(player: &GameplayPlayerState) -> bool {
     let known = Tech::ALL.iter().fold(0, |bits, tech| bits | tech.bit());
     let imported_mask = (Tech::Imported021.bit() << 1) - 1;
@@ -29,6 +38,9 @@ pub(crate) fn player_rule(player: &GameplayPlayerState) -> Option<&'static str> 
     }
     if !valid_research(player) {
         return Some("player.researched_matches_age");
+    }
+    if !valid_discounts(&player.research_discounts) {
+        return Some("player.research_discounts");
     }
     if !crate::gameplay::heroes::heroes_valid(&player.field_heroes) {
         return Some("player.field_heroes");

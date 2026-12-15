@@ -1,5 +1,5 @@
 // The current gameplay Welcome version, also pinned by the Rust handshake tests.
-export const gameplayVersion = 50;
+export const gameplayVersion = 52;
 
 // Client tags pinned by the Rust gameplay wire tests.
 export const gatherSelectionOrder = 44;

@@ -9,6 +9,16 @@ pub(in crate::gameplay) fn native_tech(tech: Tech) -> aoe_simulation::Tech {
     aoe_simulation::Tech::from_code(tech as u8).unwrap_or(aoe_simulation::Tech::Loom)
 }
 
+pub(super) fn wire_market_prices(
+    prices: aoe_simulation::MarketPrices,
+) -> aoe_protocol::MarketPrices {
+    aoe_protocol::MarketPrices {
+        wood: prices.wood,
+        food: prices.food,
+        stone: prices.stone,
+    }
+}
+
 pub(super) fn wire_tech(tech: aoe_simulation::Tech) -> Tech {
     Tech::from_code(tech as u8).unwrap_or(Tech::Loom)
 }

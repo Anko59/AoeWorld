@@ -108,10 +108,22 @@ impl<'a> Context<'a> {
     }
 
     pub fn research_price(&self, tech: Tech) -> Cost {
-        self.civilisation().map_or_else(
+        let base = self.civilisation().map_or_else(
             || roster::research_price(tech),
             |civ| cost(civ.tech_cost(tech, self.researched())),
-        )
+        );
+        let percent = self
+            .economy
+            .as_ref()
+            .and_then(|eco| eco.research_discounts.iter().find(|d| d.tech == tech))
+            .map_or(0, |discount| discount.percent);
+        let base = Stockpile {
+            food: base[0],
+            wood: base[1],
+            gold: base[2],
+            stone: base[3],
+        };
+        cost(aoe_sdk::diffused_price(base, percent))
     }
 
     pub fn technologies(&self) -> &'a [Technology] {

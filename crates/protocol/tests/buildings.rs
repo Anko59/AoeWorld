@@ -22,6 +22,7 @@ fn player() -> GameplayPlayerState {
         food_upkeep_per_minute: 0,
         food_upkeep_shortage: false,
         field_heroes: Vec::new(),
+        research_discounts: Vec::new(),
         market_prices: aoe_protocol::MarketPrices::default(),
     }
 }

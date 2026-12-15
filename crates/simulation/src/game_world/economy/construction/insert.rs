@@ -107,6 +107,9 @@ impl GameWorld {
             work_total,
             self.team_creation_factor(player, CreationTarget::Building(kind)),
         );
+        if kind == BuildingKind::TownCenter && complete {
+            self.economy.diffusion.neighbours_dirty = true;
+        }
         self.economy.buildings.insert(
             id,
             GameBuilding {

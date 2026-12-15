@@ -123,6 +123,7 @@ async fn placement_uses_the_players_age_and_architecture() {
         food_upkeep_per_minute: 0,
         food_upkeep_shortage: false,
         field_heroes: Vec::new(),
+        research_discounts: Vec::new(),
         market_prices: Default::default(),
     });
     client.village.placement = Some(BuildingKind::House);
@@ -224,6 +225,7 @@ async fn garrison_flags_stand_only_over_buildings_with_visible_occupants() {
         food_upkeep_per_minute: 0,
         food_upkeep_shortage: false,
         field_heroes: Vec::new(),
+        research_discounts: Vec::new(),
         market_prices: Default::default(),
     });
     let mut castle = GameplayBuildingState {
