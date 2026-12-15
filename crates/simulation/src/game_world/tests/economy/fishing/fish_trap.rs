@@ -29,6 +29,17 @@ fn trap_world() -> (GameWorld, EntityId, EntityId, TileCoord) {
 }
 
 #[test]
+fn a_new_trap_holds_forty_percent_of_the_base_trap_food() {
+    let (mut world, _, ship, spot) = trap_world();
+    let trap = world
+        .issue_build(PlayerId(0), &[ship], BuildingKind::FishTrap, spot, false)
+        .unwrap();
+    // 40% of the 715 base amount, rounded: traps were easier to spam than farms.
+    assert_eq!(BuildingKind::FishTrap.rules().food, 286);
+    assert_eq!(world.building(trap).unwrap().food_remaining, Some(286));
+}
+
+#[test]
 fn a_fishing_ship_harvests_a_trap_to_the_dock_and_the_spent_trap_collapses() {
     let (mut world, _, ship, spot) = trap_world();
     let trap = world

@@ -81,8 +81,9 @@ applying. It holds a limited amount of food and collapses when spent; a
 spent trap is rebuilt by a ship, never reseeded at a Mill. The Fish Trap's
 sprite is not imported yet; it borrows the Farm's.
 
-Stated assumptions, not in the sources: a trap holds 715 food (the DAT in
-data.json gives no amount; 715 is the long-standing AoE II figure) and a ship
+Stated assumptions, not in the sources: a trap holds 286 food, 40% of
+715 (the DAT in data.json gives no amount; 715 is the long-standing AoE II
+figure, cut because traps were easier to spam than farms) and a ship
 gathers from it at 0.35 food/s (the 21 per minute of the Conquerors era); the tier ages (Castle for second
 tier, Imperial for third; Cannon Galleon Imperial as before the overhaul);
 Gillnets in Castle Age; Siphons give the Fire line +1 attack and Incendiaries
