@@ -284,3 +284,57 @@ fn gold_worker_uses_a_far_mining_camp_and_deposits_income() {
 fn stone_worker_uses_a_far_mining_camp_and_deposits_income() {
     far_mining_camp(ResourceKind::Stone);
 }
+
+#[test]
+fn an_unserved_woodlot_gets_a_camp_when_the_next_hire_can_pay_for_it() {
+    let period = crate::STEWARD_RULES.period_ticks as u32;
+    let (mut w, steward, _, tree) = wood_realm(4);
+    let town = w.steward_town_center(steward).unwrap();
+    let camp = w
+        .player_buildings_of(PlayerId(0), BuildingKind::LumberCamp)
+        .next()
+        .unwrap()
+        .id;
+    w.destroy_building(camp);
+    w.economy
+        .players
+        .get_mut(&PlayerId(0))
+        .unwrap()
+        .stockpile
+        .wood = 0;
+    w.set_human_seats(&[PlayerId(1)]);
+    w.set_steward_town_center(steward, None);
+    w.set_steward_town_center(steward, Some(town));
+    for _ in 0..4 * period {
+        w.advance();
+        if w.route_metrics.town_recesses > 0 {
+            break;
+        }
+    }
+    let audit = w.economy.steward_homes[&steward].visit_by;
+    assert!(audit > w.tick.0 + 2 * u64::from(period));
+    let cost = BuildingKind::LumberCamp.rules().cost.wood;
+    w.economy
+        .players
+        .get_mut(&PlayerId(0))
+        .unwrap()
+        .stockpile
+        .wood = cost;
+    workers_near(&mut w, tree.tile, 1);
+    for _ in 0..2 * period {
+        w.advance();
+        if w.player_buildings_of(PlayerId(0), BuildingKind::LumberCamp)
+            .next()
+            .is_some()
+        {
+            break;
+        }
+    }
+    assert!(w.tick.0 < audit);
+    assert_eq!(
+        w.player_buildings_of(PlayerId(0), BuildingKind::LumberCamp)
+            .count(),
+        1
+    );
+    assert!(w.player_economy(PlayerId(0)).unwrap().stockpile.wood < cost);
+}

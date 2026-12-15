@@ -379,3 +379,62 @@ fn refused_nearest_distant_gold_does_not_hide_a_reachable_alternative_or_discard
 fn a_refused_distant_camp_offer_does_not_bypass_reachable_cached_alternatives() {
     eventually_tries_reachable(ResourceKind::Gold, 1, Layout::CampOffer);
 }
+
+#[test]
+fn distant_forage_yields_to_an_affordable_field_but_remains_a_fallback() {
+    for (funded, served) in [(false, false), (true, false), (true, true)] {
+        let mut s = alternative_fixture(ResourceKind::Food, 0, Layout::Separated);
+        let at = s.reachable.tile;
+        if served {
+            place_near(
+                &mut s.world,
+                BuildingKind::Mill,
+                TileCoord::new(at.x + 3, at.y),
+            );
+        }
+        place_near(&mut s.world, BuildingKind::House, TileCoord::new(100, 100));
+        let worker = workers_near(&mut s.world, at, 1)[0];
+        assert!(s.world.resource_has_work_spot(worker, at));
+        let cost = BuildingKind::Farm.rules().cost.wood;
+        reserves(&mut s.world, 0, if funded { cost } else { 0 }, 1000, 1000);
+        activate(&mut s);
+        let w = &mut s.world;
+        w.issue_steward_settings(
+            PlayerId(0),
+            s.steward,
+            crate::StewardSettings {
+                weights: [100, 0, 0, 0],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        for _ in 0..10 * crate::STEWARD_RULES.period_ticks {
+            w.advance();
+            if w.economy.builders.contains_key(&worker) || w.gather_target(worker).is_some() {
+                break;
+            }
+        }
+        if funded && !served {
+            let task = w
+                .economy
+                .builders
+                .get(&worker)
+                .expect("a new plot beside a drop-off");
+            assert_eq!(w.building(task.building).unwrap().kind, BuildingKind::Farm);
+            assert_eq!(resource_stock(w, ResourceKind::Wood), 0);
+        } else {
+            assert_eq!(
+                w.gather_target(worker),
+                Some(s.reachable.id),
+                "funded {funded}, served {served}, worker {:?}, building {:?}, town {:?}",
+                w.unit(worker),
+                w.economy
+                    .builders
+                    .get(&worker)
+                    .and_then(|b| w.building(b.building))
+                    .map(|b| b.kind),
+                w.steward_status(s.steward)
+            );
+        }
+    }
+}
