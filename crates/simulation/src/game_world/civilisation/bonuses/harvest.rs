@@ -54,9 +54,15 @@ impl CivilisationRules {
 
 impl GameWorld {
     pub(crate) fn fish_trap_food(&self, player: PlayerId) -> u16 {
-        self.civilisation_rules(player)
+        // Civ overrides are unscaled amounts; the base rule already
+        // carries the FISH_TRAP_FOOD_PERCENT scaling, so it is not scaled again.
+        match self
+            .civilisation_rules(player)
             .and_then(|rules| rules.bonuses.fish_trap_food)
-            .unwrap_or(BuildingKind::FishTrap.rules().food)
+        {
+            Some(amount) => super::super::super::economy::scaled_fish_trap_food(amount),
+            None => BuildingKind::FishTrap.rules().food,
+        }
     }
 
     pub(crate) fn farm_upgrade_food(&self, player: PlayerId, food: u16) -> u16 {

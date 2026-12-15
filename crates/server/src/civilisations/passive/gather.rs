@@ -43,7 +43,9 @@ pub(super) fn compile(civ: &Civilisation, rules: &mut CivilisationRules) {
     {
         rules.set_farm_production_factor(rate);
     }
-    let standard_trap = f64::from(aoe_simulation::BuildingKind::FishTrap.rules().food);
+    // Imported amounts are against the unscaled base; the simulation
+    // scales the stored override by FISH_TRAP_FOOD_PERCENT.
+    let standard_trap = f64::from(aoe_simulation::BASE_FISH_TRAP_FOOD);
     let trap = resource_amount(&civ.passive, 88, standard_trap);
     if trap != standard_trap {
         rules.set_fish_trap_food(trap.round() as u16);

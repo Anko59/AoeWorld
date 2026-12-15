@@ -55,7 +55,8 @@ fn native_food_capacity_applies_to_new_traps_and_only_the_farm_upgrade_yield() {
     let trap = site(&mut world, BuildingKind::FishTrap, 40);
     let old_farm = site(&mut world, BuildingKind::Farm, 50);
     let base = BuildingKind::Farm.rules().food;
-    assert_eq!(world.building(trap).unwrap().food_remaining, Some(2130));
+    // The 2130 override is scaled by FISH_TRAP_FOOD_PERCENT (40%).
+    assert_eq!(world.building(trap).unwrap().food_remaining, Some(852));
     assert_eq!(world.building(old_farm).unwrap().food_remaining, Some(base));
     world.complete_research(player, Tech::HorseCollar, &mut Vec::new());
     let farm = site(&mut world, BuildingKind::Farm, 60);

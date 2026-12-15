@@ -47,6 +47,9 @@ pub struct BuildingRules {
     pub age: Age,
 }
 
+pub use fishing::BASE_FISH_TRAP_FOOD;
+pub(crate) use fishing::scaled_fish_trap_food;
+
 const fn cost(food: u32, wood: u32, gold: u32, stone: u32) -> Stockpile {
     Stockpile {
         food,
