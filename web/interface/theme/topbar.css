@@ -36,8 +36,10 @@ html[data-theme-art=original] #top-bar::after {
 html[data-theme-art=original] #top-bar:has(#age:hover)::after {
   background-image: var(--ui-shield-hover);
 }
+/* The age name hangs below the shield; a transform keeps it out of the grid
+   row so it cannot push the counters and icons off the bar's centre line. */
 html[data-theme-art=original] #top-bar #age {
-  margin-top: 66px;
+  transform: translateY(53px);
   background: none;
   border: 0;
 }
@@ -81,5 +83,18 @@ html[data-theme-art=original] #top-bar :is(#idle-villagers, #idle-military) {
   border: 0;
   box-shadow: none;
 }
+html[data-theme-art=original] #top-bar :is(#idle-villagers, #idle-military) b {
+  line-height: 16px;
+  min-width: 0;
+}
 html[data-theme-art=original] #top-bar #idle-military { margin-right: 64px; }
 html[data-theme-art=original] #scoreboard { top: 96px; }
+/* Below 1500 px the resource cluster has to end before the shield. */
+@media (max-width: 1500px) {
+  html[data-theme-art=original] #top-bar .stockpiles { gap: 6px; }
+  html[data-theme-art=original] #top-bar .counter { gap: 4px; min-width: 0; }
+  html[data-theme-art=original] #top-bar .counter > :is(.icon, .art-icon) { width: 22px; height: 22px; }
+  html[data-theme-art=original] #top-bar .worker-count { margin-left: 0; }
+  html[data-theme-art=original] #top-bar .population { margin-left: 0; padding-left: 8px; min-width: 0; }
+  html[data-theme-art=original] #top-bar #food-upkeep { font-size: 10px; }
+}
