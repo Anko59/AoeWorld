@@ -105,6 +105,8 @@ pub(in crate::game_score) struct Sample {
     pub match_chat_messages: u64,
     pub allied_relic_victories: u64,
     pub market_lots_traded: u64,
+    /// Villagers idle a minute outside every realm that a Steward took in (#2121).
+    pub steward_strays_adopted: u64,
     /// Researches started at a diffusion discount (#2119).
     pub diffused_research_discounts: u64,
     /// Buildings whose id showed for the first time, since the start.
@@ -200,6 +202,7 @@ pub(in crate::game_score) fn capture(
         match_chat_messages: world.match_chat_messages_sent(),
         allied_relic_victories: world.allied_relic_victories(),
         market_lots_traded: world.market_lots_traded(),
+        steward_strays_adopted: world.steward_strays_adopted(),
         diffused_research_discounts: world.diffused_research_discounts(),
         buildings_born,
         technologies_researched: world

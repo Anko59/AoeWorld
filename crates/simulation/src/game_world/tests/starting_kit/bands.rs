@@ -40,7 +40,7 @@ fn a_village_without_land_for_its_herds_is_reported_partial() {
     world
         .initialize_village(PlayerId(0), TileCoord::new(2048, 2048))
         .unwrap();
-    assert_eq!(kit_count(&world, ResourceKind::Gold), 7);
+    assert_eq!(kit_count(&world, ResourceKind::Gold), 4);
     assert_eq!(kit_count(&world, ResourceKind::Stone), 5);
     assert!(kit_count(&world, ResourceKind::Wood) >= 12);
     assert!(

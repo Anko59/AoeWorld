@@ -21,7 +21,7 @@ units, resources, water, other buildings or the map boundary. They participate
 in map route planning, passability and diagonal collision.
 
 Map starts top up reachable resources within fifteen tiles to 7–8 berry
-bushes, seven gold nodes, five stone nodes and 12–13 trees. The seed and village
+bushes, four gold nodes, five stone nodes and 12–13 trees. The seed and village
 coordinates independently choose directions, distances and noise-shaped cluster
 members. Berries stay 5–10 tiles from the TC center, ores 7–14, woodlines 7–15,
 and up to three supplemental stragglers 3–6. Existing reachable resources in
@@ -39,7 +39,7 @@ produce a partial kit, reported by `GameWorld::partial_starting_kits` and
 `POST /match`. The fairness bands describe complete starts, not these reported
 exceptions or extra resources elsewhere in the surrounding landscape.
 
-The guaranteed budget is 1,200–1,300 wood (±4% of midpoint), exactly 5,600 gold
+The guaranteed budget is 1,200–1,300 wood (±4% of midpoint), exactly 12,800 gold (four sites of 3,200 each)
 and 1,750 stone. Berry plus wildlife food is 2,875–3,040 (±2.8% of midpoint);
 boar/deer/sheep counts are coupled rather than varied independently. These are
 initial harvestable amounts before ordinary animal decay. Seed and coordinates
@@ -270,7 +270,10 @@ coarse lattice is a preference, not a claim of a certified route between samples
 
 Natural ore patches use one jittered cluster per 384×192 tiles for gold and
 192×96 for stone (at most eight candidates per cell, before terrain/access
-filtering). Decorative rocks retain relief influence, with less lowland dirt
+filtering). A gold patch holds 2–4 tiles, since gold never runs out (#2112);
+forage and stone patches hold 4–8. Each gold tile takes five miners
+(`GOLD_MINERS_PER_TILE`); a sixth is sent to a free gold tile nearby or refused the order.
+Decorative rocks retain relief influence, with less lowland dirt
 clutter and small loose-rock art; they carry no resources. Deadwood dressing
 uses cut stumps and fallen logs, excluding upright snag art. Every live
 resource blocks navigation; gathering stands beside it, and a zero remaining

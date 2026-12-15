@@ -38,6 +38,7 @@ impl GameWorld {
         if !self.begin_return(id, &mut task) || task.phase != GatherPhase::Returning {
             return Err(EconomyError::InvalidTarget);
         }
+        self.stop_stray_clock(id);
         self.economy.gatherers.insert(id, task);
         self.index_destination(id);
         Ok(())

@@ -185,6 +185,10 @@ pub struct Blackboard {
     /// Management unit -> building it was sent to garrison in.
     pub seated: BTreeMap<u32, u32>,
     pub generals: BTreeSet<u32>,
+    /// Realm soldier -> tick it was first seen idle (the muster's clock).
+    pub muster_idle: BTreeMap<u32, u64>,
+    /// Soldier -> tick it was ordered to muster; rally leaves it there.
+    pub mustered: BTreeMap<u32, u64>,
     /// Self-limiting saving: key -> tick it began.
     pub save_since: BTreeMap<String, u64>,
     pub saving_tick: i64,
@@ -282,6 +286,8 @@ impl Default for Blackboard {
             stats: BTreeMap::new(),
             seated: BTreeMap::new(),
             generals: BTreeSet::new(),
+            muster_idle: BTreeMap::new(),
+            mustered: BTreeMap::new(),
             save_since: BTreeMap::new(),
             saving_tick: -1_000_000_000,
             producing: BTreeMap::new(),

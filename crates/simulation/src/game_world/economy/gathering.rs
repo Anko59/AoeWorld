@@ -18,6 +18,8 @@ pub(crate) use harvest::HarvestProgress;
 mod jobs;
 mod positions;
 mod steps;
+#[cfg(test)]
+pub(crate) use jobs::GOLD_MINERS_PER_TILE;
 pub(crate) use jobs::{Gatherers, WorkTarget};
 pub(crate) use positions::WorkPositions;
 mod remote;
@@ -233,6 +235,7 @@ impl GameWorld {
             if keep {
                 self.try_sleep_gatherer(id, &mut task);
                 let dozes = task.sleep.is_some();
+                self.stop_stray_clock(id);
                 self.economy.gatherers.insert(id, task);
                 if dozes {
                     self.economy.gatherers.doze(id);

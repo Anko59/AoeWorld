@@ -54,7 +54,7 @@ fn barren_start_gets_complete_deterministic_reachable_clusters() {
     let reached = connected(&a, villager.position.tile_floor(), center, 18);
     for (kind, low, high) in [
         (ResourceKind::Food, 7, 8),
-        (ResourceKind::Gold, 7, 7),
+        (ResourceKind::Gold, 4, 4),
         (ResourceKind::Stone, 5, 5),
         (ResourceKind::Wood, 12, 13),
     ] {
@@ -162,7 +162,7 @@ fn constrained_start_splits_clusters_without_losing_the_fair_budget() {
     for (kind, low, high) in [
         (ResourceKind::Food, 7, 8),
         (ResourceKind::Wood, 12, 13),
-        (ResourceKind::Gold, 7, 7),
+        (ResourceKind::Gold, 4, 4),
         (ResourceKind::Stone, 5, 5),
     ] {
         let count = nodes.iter().filter(|n| n.kind == kind).count();
@@ -209,7 +209,7 @@ fn natural_starts_vary_by_seed_and_seat_with_tight_resource_bands() {
             for (kind, min, max) in [
                 (ResourceKind::Food, 7, 8),
                 (ResourceKind::Wood, 12, 13),
-                (ResourceKind::Gold, 7, 7),
+                (ResourceKind::Gold, 4, 4),
                 (ResourceKind::Stone, 5, 5),
             ] {
                 let count = nodes.iter().filter(|n| n.kind == kind).count();

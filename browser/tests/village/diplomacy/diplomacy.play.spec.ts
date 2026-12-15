@@ -465,7 +465,9 @@ test("the diplomacy panel reports both stances, allied units and the Allied Vict
   );
   await expect(victory).not.toBeChecked();
   await page.getByRole("button", { name: "Close diplomacy" }).click();
-  await expect.poll(foreignVillager).toBe(true);
+  // Allies share market positions, not vision (#2103): Lyon's villagers stay
+  // hidden while allied.
+  await expect.poll(foreignVillager).toBe(false);
   const signal = page.getByRole("button", { name: "Signal allies" });
   await signal.click();
   await page.locator("#minimap-map").click();

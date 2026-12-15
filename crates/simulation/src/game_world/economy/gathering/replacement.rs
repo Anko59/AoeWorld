@@ -42,6 +42,7 @@ impl GameWorld {
         let backoff = task.repick_backoff;
         task.retry_tick = self.tick.0 + (u64::from(self.config.tick_hz) << backoff);
         task.repick_backoff = (backoff + 1).min(3);
+        self.stop_stray_clock(id);
         self.economy.gatherers.insert(id, task);
         if changed {
             self.index_destination(id);

@@ -357,7 +357,11 @@ pub fn rally(ctx: &mut Context<'_>) -> Done {
     let mut troops: Vec<_> = Vec::new();
     let mut watched = BTreeMap::new();
     for unit in ctx.army.iter().filter(|u| u.alive) {
-        if ctx.board.attack_members.contains(&unit.id) || dist(unit.tile(), slot(unit.id)) <= 5.0 {
+        // A soldier mustered to an army stays there: rally would walk it home.
+        if ctx.board.attack_members.contains(&unit.id)
+            || ctx.board.mustered.contains_key(&unit.id)
+            || dist(unit.tile(), slot(unit.id)) <= 5.0
+        {
             continue;
         }
         // Idle on the same tile for the whole stall interval, near the point

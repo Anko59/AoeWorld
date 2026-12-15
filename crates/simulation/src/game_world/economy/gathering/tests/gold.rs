@@ -1,5 +1,6 @@
-//! Gold tiles are never worked out, and each serves at most two miners.
+//! Gold tiles are never worked out, and each serves at most GOLD_MINERS_PER_TILE miners.
 use super::*;
+use crate::game_world::economy::GOLD_MINERS_PER_TILE;
 
 #[test]
 fn a_gold_tile_keeps_its_amount_after_many_gathers() {
@@ -48,7 +49,7 @@ fn stone_still_depletes_when_gathered() {
 }
 
 #[test]
-fn a_third_villager_on_a_full_gold_tile_takes_a_free_neighbour() {
+fn a_villager_past_the_gold_tile_limit_takes_a_free_neighbour() {
     let (mut world, node) = replacement::cleared_work_area(ResourceKind::Gold);
     let neighbour = ResourceNode::starting(
         TileCoord::new(node.tile.x - 4, node.tile.y),
@@ -61,31 +62,39 @@ fn a_third_villager_on_a_full_gold_tile_takes_a_free_neighbour() {
     overlay
         .insert_starting_resource(generator, neighbour)
         .unwrap();
+    // One more villager than the tile admits, spread around the node.
+    let offsets = [
+        (2, 0),
+        (0, 2),
+        (0, -2),
+        (2, 2),
+        (2, -2),
+        (-2, 2),
+        (-2, -2),
+        (0, 4),
+    ];
     let mut miners = Vec::new();
-    for at in [
-        TileCoord::new(node.tile.x + 2, node.tile.y),
-        TileCoord::new(node.tile.x, node.tile.y + 2),
-        TileCoord::new(node.tile.x, node.tile.y - 2),
-    ] {
+    for &(dx, dy) in &offsets[..=GOLD_MINERS_PER_TILE] {
+        let at = TileCoord::new(node.tile.x + dx, node.tile.y + dy);
         miners.push(
             world
                 .spawn_villager(PlayerId(0), position(at).unwrap())
                 .unwrap(),
         );
     }
-    for &miner in &miners[..2] {
+    for &miner in &miners[..GOLD_MINERS_PER_TILE] {
         world.issue_gather(PlayerId(0), miner, node.id).unwrap();
     }
-    let third = miners[2];
-    world.issue_gather(PlayerId(0), third, node.id).unwrap();
+    let last = miners[GOLD_MINERS_PER_TILE];
+    world.issue_gather(PlayerId(0), last, node.id).unwrap();
     assert_ne!(
-        world.gather_target(third),
+        world.gather_target(last),
         Some(node.id),
-        "a full gold tile must not take a third miner"
+        "a full gold tile must not take another miner"
     );
     assert_eq!(
-        world.gather_target(third),
+        world.gather_target(last),
         Some(neighbour.id),
-        "the third miner takes the free gold tile nearby"
+        "the extra miner takes the free gold tile nearby"
     );
 }

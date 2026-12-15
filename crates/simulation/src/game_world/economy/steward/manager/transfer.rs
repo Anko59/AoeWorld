@@ -43,11 +43,7 @@ impl GameWorld {
                 break;
             };
             budget.order(work);
-            // Office mode: no person sees either end, so the walk is timed,
-            // not walked (`advance_office_transfers`).
-            if self.office_keeps_walker(worker, center.tile_floor()) {
-                self.hold_office_transfer(worker, center);
-            } else if !matches!(self.issue_move(worker, center), Ok(true)) {
+            if !self.walk_to_steward_domain(worker, center) {
                 continue;
             }
             self.release_steward_worker(worker);
@@ -62,6 +58,16 @@ impl GameWorld {
             sent.push(worker);
         }
         sent
+    }
+    /// Starts `worker` walking to `to`. Office mode: no person sees either end, so the walk is
+    /// timed, not walked (`advance_office_transfers`). False when no walk started.
+    pub(super) fn walk_to_steward_domain(&mut self, worker: EntityId, to: WorldPosition) -> bool {
+        if self.office_keeps_walker(worker, to.tile_floor()) {
+            self.hold_office_transfer(worker, to);
+            true
+        } else {
+            matches!(self.issue_move(worker, to), Ok(true))
+        }
     }
     pub(in crate::game_world) fn steward_with_room(
         &self,

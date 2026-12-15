@@ -106,8 +106,8 @@ fn assert_work_progress(mut w: GameWorld, ids: Vec<EntityId>, nodes: Vec<aoe_map
 
 #[test]
 fn ten_villagers_work_around_five_gold_mines() {
-    // Two miners per gold tile (GOLD_MINERS_PER_TILE): ten need five tiles.
-    let (w, ids, nodes) = worksite(aoe_map::ResourceKind::Gold, 5, 10);
+    // Five miners per gold tile (GOLD_MINERS_PER_TILE): ten need two tiles.
+    let (w, ids, nodes) = worksite(aoe_map::ResourceKind::Gold, 2, 10);
     assert_work_progress(w, ids, nodes);
 }
 
