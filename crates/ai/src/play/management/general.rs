@@ -1,13 +1,13 @@
 //! Generals: their settings, and the orders that march their armies.
 use std::collections::BTreeSet;
 
-use aoe_sdk::{EntityId, GeneralState, Order, TileCoord, UnitKind};
+use aoe_sdk::{BuildingKind, EntityId, GeneralState, Order, TileCoord, UnitKind};
 
 use super::{Done, ManagementManager};
-use crate::context::Context;
+use crate::context::{Context, Ids};
 use crate::geometry::dist;
 use crate::play::combat::CombatManager;
-use crate::view::Unit;
+use crate::view::{Tile, Unit};
 
 fn formation_move(ctx: &mut Context<'_>, general: u32, to: (i32, i32)) -> Done {
     let order = Order::FormationMove {
@@ -171,4 +171,93 @@ impl ManagementManager {
         }
         Ok(())
     }
+
+    /// Send the realm's idle soldiers that belong to no army to the muster
+    /// point: the General's army when one leads soldiers, else the main
+    /// military building. Only soldiers idle for `muster_idle_seconds` count,
+    /// and each order batches them all. Runs on the General's turn, after
+    /// `lead`.
+    pub fn muster(&mut self, ctx: &mut Context<'_>) -> Done {
+        let cfg = ctx.config;
+        let tick = ctx.tick;
+        let hold = cfg.muster_idle_seconds * ctx.hz();
+        let soldiers: Vec<Unit> = ctx.army.iter().filter(|u| u.alive).cloned().collect();
+        // The clock runs only while a soldier stands idle: one that moved on
+        // (or left the army) forgets when it went idle.
+        let previous = std::mem::take(&mut ctx.board.muster_idle);
+        ctx.board.muster_idle = soldiers
+            .iter()
+            .filter(|u| u.idle)
+            .map(|u| (u.id, previous.get(&u.id).copied().unwrap_or(tick)))
+            .collect();
+        Ids::new(soldiers.iter().map(|u| u.id)).prune(&mut ctx.board.mustered);
+        let Some(point) = muster_point(ctx) else {
+            return Ok(());
+        };
+        let point = ctx.unrefused(point);
+        let mut group: Vec<u32> = Vec::new();
+        for soldier in &soldiers {
+            // Only soldiers still idle carry a clock (see above).
+            let Some(&since) = ctx.board.muster_idle.get(&soldier.id) else {
+                continue;
+            };
+            if tick.saturating_sub(since) < hold
+                || ctx.busy.contains(&soldier.id)
+                || soldier.attack_target.is_some()
+                || soldier.kind == UnitKind::Vassal
+                || ctx.board.attack_members.contains(&soldier.id)
+                || dist(soldier.tile(), point) <= cfg.muster_radius
+            {
+                continue;
+            }
+            group.push(soldier.id);
+        }
+        if group.is_empty() {
+            return Ok(());
+        }
+        let order = Order::FormationMove {
+            units: group.iter().map(|id| EntityId(*id)).collect(),
+            formation: cfg.army_formation,
+            to: TileCoord::new(point.0, point.1),
+            queued: false,
+            attack_move: true,
+        };
+        ctx.order_or_stop("muster", order)?;
+        // The clock restarts with the order: a refused or unmet order is
+        // asked again a minute later, not every decision.
+        for id in &group {
+            ctx.board.muster_idle.insert(*id, tick);
+            ctx.board.mustered.insert(*id, tick);
+        }
+        ctx.board.bump_by("mustered", group.len() as u64);
+        Ok(())
+    }
 }
+
+/// Where idle soldiers muster: the General's army when a General leads one
+/// (the lowest id), else the military building nearest the Town Center: its
+/// rally point, or its centre.
+fn muster_point(ctx: &Context<'_>) -> Option<Tile> {
+    let general = ctx
+        .units
+        .iter()
+        .filter(|u| u.kind == UnitKind::General && u.alive && u.army_size.unwrap_or(0) > 0)
+        .min_by_key(|u| u.id);
+    if let Some(general) = general {
+        return Some(general.tile());
+    }
+    let home = ctx.home?;
+    ctx.buildings
+        .iter()
+        .filter(|b| b.complete && MUSTER_BUILDINGS.contains(&b.kind))
+        .min_by(|a, b| dist(a.center(), home).total_cmp(&dist(b.center(), home)))
+        .map(|b| b.rally_position.unwrap_or(b.center()))
+}
+
+/// The military buildings a realm musters at.
+const MUSTER_BUILDINGS: [BuildingKind; 4] = [
+    BuildingKind::Barracks,
+    BuildingKind::Stable,
+    BuildingKind::ArcheryRange,
+    BuildingKind::Castle,
+];
