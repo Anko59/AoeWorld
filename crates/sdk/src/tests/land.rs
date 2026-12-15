@@ -429,3 +429,26 @@ fn build_sites_require_exact_exploration_and_remember_it_after_the_window_moves(
     assert!(world.fog().explored_exactly(TileCoord::new(101, 100)));
     assert!(!world.fog().explored_exactly(TileCoord::new(100, 101)));
 }
+
+#[test]
+fn a_bridge_avoids_a_starting_tree_until_it_is_cut() {
+    let mut world = river_world(false, true);
+    let from = TileCoord::new(15, 8);
+    let to = TileCoord::new(24, 8);
+    let bank = TileCoord::new(17, 8);
+    let tree = aoe_map::ResourceNode::starting(bank, aoe_map::ResourceKind::Wood).unwrap();
+    for (revision, remaining) in [(1, 100), (2, 0)] {
+        world.apply(M::ResourceState(aoe_protocol::ResourceState {
+            subscription_revision: 1,
+            from_revision: Some(revision - 1),
+            revision,
+            changes: vec![aoe_protocol::ResourceAmount {
+                id: tree.id,
+                remaining,
+            }],
+            snapshot_page: None,
+        }));
+        let site = world.find_bridge_site(from, to).unwrap();
+        assert_eq!(site == (from, bank), remaining == 0);
+    }
+}

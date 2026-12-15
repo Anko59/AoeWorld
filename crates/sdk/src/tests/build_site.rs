@@ -193,7 +193,7 @@ fn town_in_a_grove() -> (World, Vec<TileRect>) {
 }
 
 #[test]
-fn the_summed_table_blocks_the_sites_a_scan_of_every_obstacle_blocked() {
+fn the_site_search_blocks_the_sites_a_scan_of_every_obstacle_blocked() {
     let (world, blocked) = town_in_a_grove();
     let overlaps = |a: TileRect, b: TileRect| {
         a.min.x < b.max.x && a.max.x > b.min.x && a.min.y < b.max.y && a.max.y > b.min.y
@@ -319,4 +319,120 @@ fn a_tile_is_visible_now_exactly_when_its_visibility_says_visible() {
         }
     }
     assert!((100..400).contains(&visible), "{visible} visible tiles");
+}
+
+#[test]
+fn shared_nodes_keep_each_seats_fog_and_depletion_and_return_in_id_order() {
+    use std::sync::Arc;
+    let mut east = started();
+    let mut west = started();
+    let area = TileRect::from_xywh(64, 64, 64, 1);
+    for cx in [3, 2] {
+        let resources = [(98, 1), (64, 3), (96, 2), (65, 4)]
+            .into_iter()
+            .filter(|(x, _)| x / 32 == cx)
+            .map(|(x, id)| LandscapeResource {
+                node: ResourceNode {
+                    id,
+                    tile: TileCoord::new(x, 64),
+                    kind: ResourceKind::Food,
+                    object: ObjectKind::ShoreFish,
+                    initial_amount: 100,
+                    visual_variant: 0,
+                },
+                visual_family: ResourceVisualFamily::Generic,
+            })
+            .collect();
+        let observation = Arc::new(crate::TerrainObservation::from_landscape(
+            &aoe_map::LandscapeChunk {
+                x: cx,
+                y: 2,
+                tiles: Vec::new(),
+                resources,
+                decorations: Vec::new(),
+            },
+        ));
+        east.insert_terrain_observation(observation.clone());
+        west.insert_terrain_observation(observation.clone());
+        // Loading the same map chunk twice must not duplicate its resources.
+        west.insert_terrain_observation(observation);
+    }
+    for (world, width) in [(&mut east, 64), (&mut west, 32)] {
+        world.apply(M::FogState(FogState {
+            revision: 1,
+            tick: Tick(1),
+            region: area,
+            disabled: false,
+            tiles: (0..64).map(|x| if x < width { 2 } else { 0 }).collect(),
+            overview: Vec::new(),
+        }));
+    }
+    east.apply(M::ResourceState(aoe_protocol::ResourceState {
+        subscription_revision: 1,
+        from_revision: Some(0),
+        revision: 1,
+        changes: vec![aoe_protocol::ResourceAmount {
+            id: 3,
+            remaining: 0,
+        }],
+        snapshot_page: None,
+    }));
+    for (world, ids) in [(east, vec![1, 2, 4]), (west, vec![3, 4])] {
+        let food = world.resources_in(Some(crate::ResourceKind::Food), area);
+        assert_eq!(food, world.resources(None));
+        assert_eq!(food.iter().map(|n| n.id).collect::<Vec<_>>(), ids);
+    }
+}
+
+#[test]
+fn starting_nodes_follow_snapshot_pages_regrowth_and_each_seats_updates() {
+    use aoe_protocol::{ResourceAmount, ResourceState};
+    let mut world = flat_with_tree(TileCoord::new(73, 65));
+    let berry = |x| {
+        ResourceNode::starting(TileCoord::new(x, 65), ResourceKind::Food)
+            .unwrap()
+            .id
+    };
+    let left = berry(95);
+    let right = berry(97);
+    let area = TileRect::from_xywh(64, 64, 32, 32);
+    let kind = crate::ResourceKind::Food;
+    let food = Some(kind);
+    let update = |from_revision, snapshot_page, id, remaining| {
+        M::ResourceState(ResourceState {
+            subscription_revision: 1,
+            from_revision,
+            revision: from_revision.unwrap_or(0) + 1,
+            changes: vec![ResourceAmount { id, remaining }],
+            snapshot_page,
+        })
+    };
+    world.apply(update(None, Some((0, 2)), left, 125));
+    world.apply(update(None, Some((1, 2)), right, 100));
+    let before = world.clone();
+    let center = TileCoord::new(96, 65);
+    assert_eq!(world.nearest_resource(kind, center).unwrap().id, left);
+    assert_eq!(world.resources_in(food, area).len(), 1);
+    world.apply(update(Some(1), None, left, 0));
+    assert!(world.resources_in(food, area).is_empty());
+    assert_eq!(world.nearest_resource(kind, center).unwrap().id, right);
+    world.apply(update(Some(2), None, left, 42));
+    let nearby = world.resources_in(food, area);
+    assert_eq!(nearby.len(), 1);
+    assert_eq!((nearby[0].id, nearby[0].remaining), (left, 42));
+    assert_eq!(before.resources_in(food, area)[0].remaining, 125);
+    let huge = TileRect::new(
+        TileCoord::new(i32::MIN, i32::MIN),
+        TileCoord::new(i32::MAX, i32::MAX),
+    );
+    let all = world.resources_in(None, huge);
+    assert_eq!(all, world.resources(None));
+    assert_eq!(
+        all.iter().map(|n| n.id).collect::<Vec<_>>(),
+        [7, left, right]
+    );
+    world.apply(update(None, None, right, 99));
+    assert!(world.resources_in(food, area).is_empty());
+    assert_eq!(world.resources(food).len(), 1);
+    assert_eq!(before.resources(food).len(), 2);
 }
