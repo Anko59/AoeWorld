@@ -305,6 +305,22 @@ test("the chosen civilisation switches the whole interface family", async ({
   }
 });
 
+test("buttons become cream-lettered planks when the pack has them", async ({
+  page,
+}) => {
+  await stub(page, true);
+  await setup(page);
+  const back = page.locator("#setup-back");
+  await expect(back).toHaveCSS("background-image", /blob:/);
+  await expect(back).toHaveCSS("color", "rgb(255, 246, 224)");
+  await expect(back).not.toContainText(/[‹›⚔⚑✦▸]/);
+  await expect(page.locator("#start-game")).not.toContainText(/[‹›]/);
+  await expect(page.locator("#bottom-panel button").first()).not.toHaveCSS(
+    "background-image",
+    /blob:/,
+  );
+});
+
 test("a tooltip with cost data is a slip with stat icons", async ({ page }) => {
   await stub(page, true);
   await setup(page);

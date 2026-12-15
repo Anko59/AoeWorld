@@ -35,8 +35,8 @@ export function views() {
       <div class="menu-rail">
         ${logo}<p class="eyebrow menu-subtitle">A WORLD TO DISCOVER</p>${rule}
         <nav aria-label="Game modes">
-          <button id="single-player" class="button-large button-primary" type="button"><span aria-hidden="true">⚔</span> Single Player <span aria-hidden="true">›</span></button>
-          <button id="load-game" class="button-large" type="button"><span aria-hidden="true">⚑</span> Load Game <span aria-hidden="true">›</span></button>
+          <button id="single-player" class="button-large button-primary" type="button">Single Player</button>
+          <button id="load-game" class="button-large" type="button">Load Game</button>
           ${['Multiplayer', 'Campaign', 'Settings'].map(name => `<button class="button-large" type="button" disabled>${name}<small>Coming later</small></button>`).join('')}
         </nav>
         ${rule}<p class="menu-note">Choose your colours.<br>Chart your corner of the world.</p>
@@ -48,7 +48,7 @@ export function views() {
     <section id="load-menu" class="entry-screen" aria-labelledby="load-title" hidden>
       <header class="setup-heading">${logo}<span class="eyebrow">SINGLE PLAYER · SAVED GAMES</span><h1 id="load-title">Load Game</h1></header>
       <div class="walnut-panel saves-panel"><p id="saves-status" role="status"></p><ul id="saves-list"></ul>
-        <div class="setup-actions"><button id="load-back" class="button-compact" type="button">‹ Back to menu</button></div></div>
+        <div class="setup-actions"><button id="load-back" class="button-compact" type="button">Back to menu</button></div></div>
       <footer class="start-footer"><span>RESUME WHERE YOU LEFT OFF.</span><span>AOEWORLD</span></footer>
     </section>
     <section id="loading-screen" class="entry-screen" aria-labelledby="loading-title" hidden>
