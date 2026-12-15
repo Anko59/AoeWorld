@@ -2,10 +2,12 @@ use super::*;
 
 #[test]
 fn ground_variety_changes_only_the_drawn_sheet_and_stays_in_its_family() {
-    use GroundMaterial::{Dirt, DryGrass, GrassDirt, Gravel, Sand, WornGrass};
+    use GroundMaterial::{
+        CrackedDesert, Dirt, DryGrass, GrassDirt, Gravel, Sand, Savannah, WornGrass,
+    };
     let families: [(u8, &[GroundMaterial]); 2] = [
-        (20, &[DryGrass, GrassDirt, Dirt, WornGrass]),
-        (27, &[Sand, Gravel, Dirt]),
+        (20, &[DryGrass, GrassDirt, Dirt, WornGrass, Savannah]),
+        (27, &[Sand, Gravel, Dirt, CrackedDesert]),
     ];
     for (class, family) in families {
         let generator = fixture(512, class, 20_000);

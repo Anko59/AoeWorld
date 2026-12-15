@@ -75,6 +75,14 @@ pub enum GroundMaterial {
     GrassDirt,
     WornGrass,
     Gravel,
+    /// DE savannah (terrain 41): dry open grass of savanna and steppe.
+    Savannah,
+    /// DE cracked desert (terrain 45): baked desert ground between dunes.
+    CrackedDesert,
+    /// DE jungle grass (terrain 60): dense tropical turf.
+    JungleGrass,
+    /// DE flower grass (terrain 122): meadow patches of temperate and wooded land.
+    FlowerGrass,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]

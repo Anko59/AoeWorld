@@ -67,7 +67,7 @@ fn frame(group: usize) -> GameFrame {
 }
 
 pub(crate) fn art() -> GameArt {
-    let mut terrain: [Vec<GameFrame>; 12] = Default::default();
+    let mut terrain: [Vec<GameFrame>; 16] = Default::default();
     for group in [0, 1, 2, 3, 4, 5, 6] {
         terrain[group] = vec![frame(group)];
     }
@@ -87,7 +87,7 @@ pub(crate) fn art() -> GameArt {
         standing: Vec::new(),
         grass: terrain[0].clone(),
         terrain,
-        terrain_topology: [None; 12],
+        terrain_topology: [None; 16],
         water_depth: Default::default(),
         resources: Default::default(),
         tree_shadows: Vec::new(),

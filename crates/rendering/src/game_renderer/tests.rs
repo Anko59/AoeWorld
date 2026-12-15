@@ -51,7 +51,7 @@ pub(super) fn synthetic_art() -> GameArt {
         tree_shadows: Vec::new(),
         tree_families: Default::default(),
         scenery: Default::default(),
-        terrain_topology: [None; 12],
+        terrain_topology: [None; 16],
         water_depth: Default::default(),
     }
 }

@@ -43,10 +43,12 @@ pub(crate) fn rank(material: u8) -> u8 {
         3 => 4,
         2 | 17 | 18 => 5,
         13 => 6,
-        1 => 7,
+        // Regional DE grounds rank beside the ground they replace.
+        21 => 4,
+        1 | 20 => 7,
         14 => 8,
-        0 => 9,
-        15 => 10,
+        0 | 23 => 9,
+        15 | 22 => 10,
         7 => 11,
         10 => 12,
         12 => 13,
@@ -56,7 +58,7 @@ pub(crate) fn rank(material: u8) -> u8 {
 
 /// Materials that carry the ecological palette and the forest-floor bed.
 pub(crate) fn vegetative(material: u8) -> bool {
-    matches!(material, 0 | 1 | 2 | 6 | 13..=15)
+    matches!(material, 0 | 1 | 2 | 6 | 13..=15 | 20 | 22 | 23)
 }
 
 impl ProjectedSurfaceTriangle {

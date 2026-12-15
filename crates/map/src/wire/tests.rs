@@ -292,7 +292,7 @@ fn every_documented_terrain_enum_maps_and_every_out_of_range_value_fails() {
     for value in 0..=5 {
         assert!(palette_from(value).is_ok(), "palette {value}");
     }
-    assert_eq!(ground_material(17), Err(CompactChunkError::InvalidEnum));
+    assert_eq!(ground_material(21), Err(CompactChunkError::InvalidEnum));
     assert_eq!(biome(10), Err(CompactChunkError::InvalidEnum));
     assert_eq!(provenance(5), Err(CompactChunkError::InvalidEnum));
     assert_eq!(water_kind(5), Err(CompactChunkError::InvalidEnum));

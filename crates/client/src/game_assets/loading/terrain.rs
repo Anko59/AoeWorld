@@ -3,10 +3,13 @@ use super::*;
 use aoe_assets::pack::TerrainSheet;
 use std::ops::Range;
 
-/// DAT terrain per renderer slot; the last, 24 (g_rd1), is the dirt road.
-const IDS: [u16; 17] = [
-    12, 100, 6, 14, 40, 1, 10, 11, 9, 0, 2, 124, 23, 22, 26, 4, 24,
+/// DAT terrain per renderer slot: twelve base grounds, then the regional DE
+/// grounds (savannah 41, cracked desert 45, jungle grass 60, flower grass 122)
+/// and last the water depth sheets, ending with 24 (g_rd1), the dirt road.
+const IDS: [u16; 21] = [
+    12, 100, 6, 14, 40, 1, 10, 11, 9, 0, 2, 124, 41, 45, 60, 122, 23, 22, 26, 4, 24,
 ];
+const GROUNDS: usize = 16;
 type SelectedSheet = (Range<usize>, TerrainTopology);
 pub(super) type FarmSheets = [Option<SelectedSheet>; 2];
 
@@ -15,7 +18,7 @@ pub(super) fn selection(
     selected: &mut Vec<usize>,
     domains: &mut Vec<AtlasDomain>,
     ranges: &mut RoleRanges,
-    topologies: &mut [Option<TerrainTopology>; 12],
+    topologies: &mut [Option<TerrainTopology>; 16],
     depths: &mut [Option<TerrainTopology>; 5],
 ) -> Result<FarmSheets, JsValue> {
     if manifest.terrains.is_empty() {
@@ -50,16 +53,16 @@ pub(super) fn selection(
             .find(|t| t.id == id)
             .ok_or("Missing DAT terrain binding")?;
         let (range, topology) = select(sheet)?;
-        let role = if slot < 12 {
+        let role = if slot < GROUNDS {
             TERRAIN_ROLES[slot]
         } else {
-            WATER_DEPTH_ROLES[slot - 12]
+            WATER_DEPTH_ROLES[slot - GROUNDS]
         };
         ranges[role as usize] = Some(range);
-        if slot < 12 {
+        if slot < GROUNDS {
             topologies[slot] = Some(topology);
         } else {
-            depths[slot - 12] = Some(topology);
+            depths[slot - GROUNDS] = Some(topology);
         }
     }
     // DAT 7 is the planted surface (g_fm1). DAT 29 is Farm, 0% (g_fc1).

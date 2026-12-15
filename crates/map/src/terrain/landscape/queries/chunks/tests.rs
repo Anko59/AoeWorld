@@ -330,6 +330,7 @@ fn temperate_summer_treeline_and_savanna_never_get_dense_forest_dressing() {
                 GroundMaterial::WornGrass,
                 GroundMaterial::GrassDirt,
                 GroundMaterial::Dirt,
+                GroundMaterial::Savannah,
             ],
         };
         assert!(

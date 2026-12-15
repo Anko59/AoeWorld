@@ -47,7 +47,7 @@ fn texel(material: u8, index: usize, at: [u32; 2]) -> [u8; 4] {
     ]
 }
 
-fn frames(material: u8, count: usize) -> Vec<GameFrame> {
+pub(crate) fn frames(material: u8, count: usize) -> Vec<GameFrame> {
     (0..count)
         .map(|index| {
             let (page, [x, y]) = origin(material, index);
@@ -68,10 +68,10 @@ fn frames(material: u8, count: usize) -> Vec<GameFrame> {
 /// coordinate-stable accents on page 1. Every other group is absent.
 pub(crate) fn art() -> GameArt {
     let grass = frames(0, usize::from(SHEET[0] * SHEET[1]));
-    let mut terrain: [Vec<GameFrame>; 12] = Default::default();
+    let mut terrain: [Vec<GameFrame>; 16] = Default::default();
     terrain[0] = grass.clone();
     terrain[2] = frames(2, ACCENTS);
-    let mut terrain_topology = [None; 12];
+    let mut terrain_topology = [None; 16];
     terrain_topology[0] = Some(TerrainTopology::PeriodicXMajorReversedY {
         columns: SHEET[0],
         rows: SHEET[1],
@@ -122,6 +122,13 @@ pub(crate) fn atlas() -> Vec<u8> {
         }
     }
     assert_eq!(crate::write_terrain_directory(&art(), &mut atlas), Ok(()));
+    atlas
+}
+
+/// A directory-only atlas for an arbitrary art set (frame pixels stay empty).
+pub(crate) fn atlas_for(art: &GameArt) -> Vec<u8> {
+    let mut atlas = vec![0; crate::GAME_ATLAS_BYTES];
+    assert_eq!(crate::write_terrain_directory(art, &mut atlas), Ok(()));
     atlas
 }
 

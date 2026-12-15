@@ -9,7 +9,7 @@
 //! sheet changes: heights, water, passability, movement cost, resources and
 //! vegetation are decided before this and never read its result.
 use crate::historical_parcels::LandUse;
-use crate::{GroundMaterial, NativeHeightBand};
+use crate::{Biome, GroundMaterial, NativeHeightBand};
 use aoe_core::TileCoord;
 
 #[path = "tests/variety.rs"]
@@ -97,6 +97,43 @@ fn lush(seed: u64, tile: TileCoord, corners: &mut Corners) -> i64 {
     let [_, _, _, _, broad, fine] = &mut corners.0;
     let at = rotated(tile, [226, -120]);
     (10 * value(seed ^ 0x44, at, 5_888, broad) + 6 * value(seed ^ 0x55, at, 2_330, fine)) / 16
+}
+
+/// Regional DE ground drawn over the plain grass or sand `vary` left: savannah
+/// on the dry grass of savanna and steppe, cracked desert in patches of
+/// desert sand, jungle grass on tropical turf and flower grass in meadow
+/// patches of temperate and wooded land. It reads the same biome class as the
+/// tree species pass (`base.biome`, derived from the PNV class) and only the
+/// already computed wear and lush fields, so it adds no lattice reads of its
+/// own and changes nothing but the drawn sheet.
+pub(super) fn regional(
+    seed: u64,
+    tile: TileCoord,
+    material: GroundMaterial,
+    biome: Biome,
+    band: NativeHeightBand,
+    corners: &mut Corners,
+) -> GroundMaterial {
+    use GroundMaterial::{
+        CrackedDesert, DryGrass, FlowerGrass, JungleGrass, LushGrass, Sand, Savannah,
+        TemperateGrass,
+    };
+    let high = !matches!(band, NativeHeightBand::Lowland | NativeHeightBand::Montane);
+    if high || !matches!(material, TemperateGrass | DryGrass | LushGrass | Sand) {
+        return material;
+    }
+    let wear = wear(seed, tile, corners) * 1000 / UNIT;
+    match (biome, material) {
+        (Biome::Savanna | Biome::Steppe, DryGrass | TemperateGrass) if wear < 560 => Savannah,
+        (Biome::Desert, Sand) if (450..680).contains(&wear) => CrackedDesert,
+        (Biome::Tropical, TemperateGrass | LushGrass) if wear < 620 => JungleGrass,
+        (Biome::Temperate | Biome::Woodland | Biome::Boreal, TemperateGrass | LushGrass)
+            if (560..660).contains(&(lush(seed, tile, corners) * 1000 / UNIT)) =>
+        {
+            FlowerGrass
+        }
+        _ => material,
+    }
 }
 
 /// The ground sheet drawn on a walkable land tile. Variety stays in the

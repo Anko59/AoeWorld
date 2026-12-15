@@ -31,7 +31,7 @@ pub(crate) fn scene(zoom: f64) -> (SceneCamera, Vec<Quad>, Vec<u8>) {
         standing: Vec::new(),
         grass: vec![frame],
         terrain: std::array::from_fn(|_| vec![frame]),
-        terrain_topology: [None; 12],
+        terrain_topology: [None; 16],
         water_depth: Default::default(),
         resources: std::array::from_fn(|_| Vec::new()),
         tree_shadows: Vec::new(),

@@ -27,6 +27,10 @@ pub(super) fn ground_material(value: u8) -> Result<GroundMaterial, CompactChunkE
         14 => Ok(GroundMaterial::GrassDirt),
         15 => Ok(GroundMaterial::WornGrass),
         16 => Ok(GroundMaterial::Gravel),
+        17 => Ok(GroundMaterial::Savannah),
+        18 => Ok(GroundMaterial::CrackedDesert),
+        19 => Ok(GroundMaterial::JungleGrass),
+        20 => Ok(GroundMaterial::FlowerGrass),
         _ => Err(CompactChunkError::InvalidEnum),
     }
 }

@@ -137,6 +137,17 @@ walkability. Objects without paired shadow art use a soft shadow.
 Crags 233/234, the rock slab 235 and the
 boulders painted into the cliff faces are not used as separate objects.
 
+## Regional DE grounds
+
+Four DE terrains replace plain grass or sand by biome class, purely as drawn
+variety (the physical ground is its `GroundMaterial::base()`): savannah (DAT 41,
+scene 20) on dry savanna and steppe grass, cracked desert (45, scene 21) in
+patches of desert sand, jungle grass (60, scene 22) on tropical turf and flower
+grass (122, scene 23) in meadow patches of temperate, wooded and boreal land.
+Each owns a directory group and terrain slot 12 to 15; a pack without the sheet
+draws dry grass, sand, grass and grass. Snow, rock and highland bands never take
+them.
+
 ## Snow ground
 
 Snow (scene material 7) draws optional soft ground 15026 as authored, including

@@ -200,7 +200,7 @@ pub(super) async fn client_with_backend(scene: &PreparedScene, backend: Option<&
             standing: Vec::new(),
             grass: Vec::new(),
             terrain: Default::default(),
-            terrain_topology: [None; 12],
+            terrain_topology: [None; 16],
             water_depth: Default::default(),
             resources: Default::default(),
             tree_shadows: Vec::new(),
