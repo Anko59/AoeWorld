@@ -266,11 +266,53 @@ fn ten_neighbours(world: &mut GameWorld) {
     for i in 1..=10_u16 {
         town_center_for(world, i, 100 + 10 * i32::from(i), 100);
     }
+    world.refresh_diffusion();
 }
 
+/// Gives Loom without a research event, so the table is refreshed by hand.
 fn give_loom(world: &mut GameWorld, player: u16) {
     let state = world.economy.players.get_mut(&PlayerId(player)).unwrap();
     state.researched |= Tech::Loom.bit();
+    world.economy.diffusion.dirty = true;
+    world.refresh_diffusion();
+}
+
+#[test]
+fn the_table_is_recomputed_only_when_a_research_or_a_town_center_changes() {
+    let (mut world, _, _) = village();
+    ten_neighbours(&mut world);
+    let before = world.economy.diffusion.recomputes;
+    assert!(world.research_diffusion_discounts(PlayerId(0)).is_empty());
+    assert!(world.research_diffusion_discounts(PlayerId(0)).is_empty());
+    run_ticks(&mut world, 2);
+    assert_eq!(world.economy.diffusion.recomputes, before);
+    world.complete_research(PlayerId(1), Tech::Loom, &mut Vec::new());
+    run_ticks(&mut world, 1);
+    assert_eq!(world.economy.diffusion.recomputes, before + 1);
+    assert_eq!(
+        world.research_diffusion_discounts(PlayerId(0)),
+        vec![(Tech::Loom, 6)]
+    );
+}
+
+#[test]
+fn a_town_center_foundation_is_not_a_position_for_its_owner_or_its_neighbours() {
+    let (mut world, _, _) = village();
+    // Player 1 has only a foundation nearer than player 2's complete Town Center.
+    world
+        .insert_building(
+            PlayerId(1),
+            BuildingKind::TownCenter,
+            aoe_core::TileRect::from_xywh(120, 100, 4, 4),
+            false,
+        )
+        .unwrap();
+    town_center_for(&mut world, 2, 160, 100);
+    give_loom(&mut world, 1);
+    give_loom(&mut world, 2);
+    assert_eq!(world.nearest_town_players(PlayerId(0)), &[PlayerId(2)]);
+    assert_eq!(world.research_diffusion_percent(PlayerId(0), Tech::Loom), 6);
+    assert!(world.research_diffusion_discounts(PlayerId(1)).is_empty());
 }
 
 #[test]
@@ -336,7 +378,7 @@ fn the_nearest_players_are_taken_nearest_first_and_only_players_with_a_town_cent
     assert_eq!(world.nearest_town_players(PlayerId(0)), expected);
     // A player with no Town Center of its own has no first Town Center to
     // measure from, so it gets no discount at all.
-    let (mut lone, _, _) = village();
+    let (lone, _, _) = village();
     assert!(lone.nearest_town_players(PlayerId(9)).is_empty());
 }
 

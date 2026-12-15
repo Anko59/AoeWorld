@@ -8,6 +8,7 @@ use aoe_core::{EntityId, PlayerId};
 mod castle;
 mod content;
 mod diffusion;
+pub(crate) use diffusion::DiffusionCache;
 pub use diffusion::{DIFFUSION_NEIGHBOURS, DIFFUSION_PERCENT_PER_NEIGHBOUR, diffused_price};
 mod effects;
 mod generic;
@@ -65,6 +66,7 @@ impl GameWorld {
         building: EntityId,
         tech: Tech,
     ) -> Result<(), EconomyError> {
+        self.refresh_diffusion();
         let profile = self.civilisation_rules(player);
         let imported = profile.and_then(|rules| rules.imported_research(tech));
         if tech.is_imported() && imported.is_none() {

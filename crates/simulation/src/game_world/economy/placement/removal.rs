@@ -27,6 +27,9 @@ impl GameWorld {
             self.statistics_tick(),
         );
         let complete = building.is_complete();
+        if complete && building.kind == BuildingKind::TownCenter {
+            self.economy.diffusion.dirty = true;
+        }
         if !complete {
             self.unindex_foundation(id, building.player, building.footprint);
         }

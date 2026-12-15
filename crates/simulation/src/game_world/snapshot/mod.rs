@@ -405,7 +405,7 @@ impl GameWorld {
         // Releasing the copy of a large save takes time too.
         drop(snapshot);
         probe(RestorePhase::Rest);
-        Ok(report)
+        Ok(self.refreshed_diffusion(report))
     }
 
     fn saved_projectiles_valid(&self, snapshot: &WorldSnapshot) -> bool {

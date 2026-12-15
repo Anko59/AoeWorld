@@ -60,6 +60,9 @@ impl GameWorld {
             self.steward_building_removed(id, from, footprint);
             self.steward_site_added(id, to, kind, footprint);
 
+            if kind == crate::BuildingKind::TownCenter {
+                self.economy.diffusion.dirty = true;
+            }
             let Some(building) = self.building_mut(id) else {
                 continue;
             };

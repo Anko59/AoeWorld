@@ -96,6 +96,9 @@ pub(crate) struct Economy {
     /// Researches started with a diffusion discount. Telemetry only: not
     /// hashed and not snapshotted.
     pub(crate) diffused_research_discounts: u64,
+    /// Derived diffusion neighbours and discounts, recomputed after the
+    /// events that change them. Not hashed and not snapshotted.
+    pub(crate) diffusion: crate::game_world::research::DiffusionCache,
     pub(crate) income: BTreeMap<PlayerId, income::Income>,
     pub(crate) buildings: BTreeMap<EntityId, GameBuilding>,
     pub(crate) farm_production: BTreeMap<EntityId, farm::FarmProduction>,
