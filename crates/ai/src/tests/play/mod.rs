@@ -4,6 +4,7 @@
 mod civilisations;
 mod imperial;
 mod logic;
+mod market;
 mod recovery;
 mod upkeep;
 

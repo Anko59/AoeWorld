@@ -48,10 +48,11 @@ impl MarketRecovery {
         kind: ResourceKind,
         price: u16,
         now: u64,
+        interval: u64,
     ) {
         let key = (player, MarketCommodity::from_resource(kind));
         if price != MARKET_RULES.base_price {
-            self.schedule(key, now + MARKET_RULES.recovery_ticks);
+            self.schedule(key, now.saturating_add(interval));
         } else if let Some(previous) = self.by_commodity.remove(&key) {
             self.due.remove(&(previous, key));
         }
