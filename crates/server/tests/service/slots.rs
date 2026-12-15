@@ -6,7 +6,7 @@ use aoe_protocol::{GameplayServerMessage, GameplayUnitState, ResumeToken};
 use aoe_server::GameplayService;
 use tokio::sync::mpsc;
 
-type Rx = mpsc::Receiver<GameplayServerMessage>;
+use super::{Rx, drain};
 
 fn match_service(humans: &[bool]) -> GameplayService {
     let request = MapRequest {
@@ -16,14 +16,6 @@ fn match_service(humans: &[bool]) -> GameplayService {
     };
     let package = MapPackage::new(MAP_GENERATOR_VERSION, request, Vec::new()).unwrap();
     GameplayService::from_match(package, None, humans, &|| false).unwrap()
-}
-
-fn drain(rx: &mut Rx) -> Vec<GameplayServerMessage> {
-    let mut messages = Vec::new();
-    while let Ok(message) = rx.try_recv() {
-        messages.push(message);
-    }
-    messages
 }
 
 struct Seat {

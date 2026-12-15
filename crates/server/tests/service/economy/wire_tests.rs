@@ -2,20 +2,13 @@ use super::*;
 use aoe_core::{EntityId, WorldPosition};
 use aoe_protocol::UnitTask;
 
-fn drain_without_holdings(
-    rx: &mut mpsc::Receiver<GameplayServerMessage>,
-) -> Vec<GameplayServerMessage> {
+fn drain_without_holdings(rx: &mut Rx) -> Vec<GameplayServerMessage> {
     super::drain(rx)
         .into_iter()
         .filter(|m| !matches!(m, GameplayServerMessage::Holdings { .. }))
         .collect()
 }
-async fn controller() -> (
-    GameplayService,
-    u64,
-    mpsc::Receiver<GameplayServerMessage>,
-    EntityId,
-) {
+async fn controller() -> (GameplayService, u64, Rx, EntityId) {
     let service = GameplayService::new(Seed(1));
     let (tx, mut rx) = mpsc::channel(64);
     let (id, welcome) = service.register(None, tx).await;
@@ -25,14 +18,7 @@ async fn controller() -> (
     else {
         panic!("controller")
     };
-    service
-        .subscribe(
-            id,
-            1,
-            TileRect::new(TileCoord::new(8000, 8000), TileCoord::new(8384, 8384)),
-            true,
-        )
-        .await;
+    service.subscribe(id, 1, village_view(), true).await;
     drain_without_holdings(&mut rx);
     (service, id, rx, primary_unit_id)
 }
@@ -75,7 +61,7 @@ async fn economy_updates_reach_both_pages_and_resync_is_complete() {
     let (service, id, mut controller, _) = controller().await;
     let (tx, mut observer) = mpsc::channel(64);
     let (other, _) = service.register(None, tx).await;
-    let region = TileRect::new(TileCoord::new(8000, 8000), TileCoord::new(8384, 8384));
+    let region = village_view();
     service.subscribe(other, 1, region, true).await;
     let GameplayServerMessage::Snapshot { buildings, .. } = observer.try_recv().unwrap() else {
         panic!("snapshot")
@@ -118,7 +104,7 @@ async fn first_views_arrive_in_order_even_when_they_must_wait_for_room() {
     // Two slots: the snapshot and wildlife fit while the sideband frames wait.
     let (tx, mut rx) = mpsc::channel(2);
     let (id, _) = service.register(None, tx).await;
-    let region = TileRect::new(TileCoord::new(8000, 8000), TileCoord::new(8384, 8384));
+    let region = village_view();
     service.subscribe(id, 1, region, true).await;
     let mut got = Vec::new();
     for _ in 0..200 {

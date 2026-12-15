@@ -291,7 +291,7 @@ now: a full queue skips that message and the next tick's delta (computed against
 received) carries it; only a closed queue ends a session; the first views of a subscription wait for room
 in a task; socket writes get 20 s and log a warning when they fail; and the Rust SDK client rejoins its
 slot with its token when a connection is lost, taking a fresh snapshot. Tests: several sessions survive a
-stalled reader and catch up (`crates/server/tests/slots.rs`), the SDK rejoins after another connection
+stalled reader and catch up (`crates/server/tests/service/slots.rs`), the SDK rejoins after another connection
 takes its slot (`crates/sdk/tests/local_server.rs`). With the fix, no session ended for good at 0.2 s ticks;
 it is not proven that the old cause was the queue. The 84 resets and the later zeros are different measures (the
 old SDK had no rejoin; the new one rejoins silently), so they are not a before/after; the `france-real-seeded-reviewed` run (superseded, above) and

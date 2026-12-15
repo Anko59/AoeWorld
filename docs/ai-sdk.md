@@ -487,7 +487,7 @@ writes a JSON report with per-bot drop and rejoin counters (the scale harness us
   and a wheel, then runs `pytest` for the bindings and the example AI against a local server.
   Both run in the pinned `aoeworld/sdk-python` image (`docker/sdk-python.Dockerfile`).
 * `cargo test -p aoe-sdk` (through `make test-unit`) tests the model, orders and two bots on a
-  local server; `crates/server/tests/slots.rs` and `network/match_http.rs` test slot isolation,
+  local server; `crates/server/tests/service/slots.rs` and `network/match_http.rs` test slot isolation,
   per-slot fog and `POST /match`.
 
 ## Scale: one human and 99 AIs

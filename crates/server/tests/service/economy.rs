@@ -1,34 +1,25 @@
-#[path = "economy/market.rs"]
 mod market;
-#[path = "economy/techs.rs"]
 mod techs;
+mod wire_tests;
+
+use super::{Rx, drain, on_wire, village_view};
 use aoe_core::{PlayerId, Seed, TileCoord, TileRect};
 use aoe_map::{MapPackage, ResourceKind};
 use aoe_protocol::{CommandResult, GameplayServerMessage, UnitKind};
 use aoe_server::GameplayService;
 use tokio::sync::mpsc;
 
-fn drain(rx: &mut mpsc::Receiver<GameplayServerMessage>) -> Vec<GameplayServerMessage> {
-    let mut messages = Vec::new();
-    while let Ok(message) = rx.try_recv() {
-        messages.push(message);
-    }
-    messages
+async fn subscribe(service: &GameplayService, region: TileRect, capacity: usize) -> (u64, Rx) {
+    let (tx, rx) = mpsc::channel(capacity);
+    let (id, _) = service.register(None, tx).await;
+    service.subscribe(id, 1, region, true).await;
+    (id, rx)
 }
 
 #[tokio::test]
 async fn default_game_starts_with_four_units() {
     let service = GameplayService::new(Seed(1));
-    let (tx, mut rx) = mpsc::channel(64);
-    let (id, _) = service.register(None, tx).await;
-    service
-        .subscribe(
-            id,
-            1,
-            TileRect::new(TileCoord::new(8000, 8000), TileCoord::new(8384, 8384)),
-            true,
-        )
-        .await;
+    let (_, mut rx) = subscribe(&service, village_view(), 64).await;
     let GameplayServerMessage::Snapshot { units, players, .. } = rx.try_recv().unwrap() else {
         panic!("snapshot")
     };
@@ -48,16 +39,12 @@ async fn headless_village_gathers_wood_deposits_and_trains_a_villager() {
         GameplayService::from_prepared_map(package, pages, Vec::new(), Vec::new(), Vec::new())
             .unwrap()
             .unwrap();
-    let (tx, mut rx) = mpsc::channel(64);
-    let (id, _) = service.register(None, tx).await;
-    service
-        .subscribe(
-            id,
-            1,
-            TileRect::new(TileCoord::new(0, 0), TileCoord::new(side, side)),
-            true,
-        )
-        .await;
+    let (id, mut rx) = subscribe(
+        &service,
+        TileRect::new(TileCoord::new(0, 0), TileCoord::new(side, side)),
+        64,
+    )
+    .await;
     let GameplayServerMessage::Snapshot {
         units,
         players,
@@ -207,9 +194,6 @@ async fn headless_village_gathers_wood_deposits_and_trains_a_villager() {
     let messages = drain(&mut rx);
     assert!(messages.iter().any(|message| matches!(message, GameplayServerMessage::Snapshot { revision: 2, units, players, buildings, .. } if units.len() == 5 && units.iter().find(|unit| unit.id == villager.id).unwrap().gathering == Some(aoe_protocol::ResourceKind::Wood) && players[0].stockpile.wood == wood && buildings[0].production_queue.is_empty())));
 }
-
-#[path = "economy/wire_tests.rs"]
-mod wire_tests;
 
 fn flat_package() -> (MapPackage, Vec<aoe_map::ElevationPage>) {
     use aoe_map::*;
