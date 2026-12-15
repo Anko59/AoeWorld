@@ -243,6 +243,7 @@ pub struct FakeWorld {
     pub sites: RefCell<Vec<(BuildingKind, Tile)>>,
     /// How many times `my_buildings` was asked.
     pub building_reads: std::cell::Cell<u32>,
+    pub resource_reads: std::cell::Cell<u32>,
     /// How many times `known_enemy_buildings` was asked.
     pub enemy_building_reads: std::cell::Cell<u32>,
 }
@@ -278,6 +279,7 @@ impl FakeWorld {
             frontier_queries: RefCell::new(Vec::new()),
             sites: RefCell::new(Vec::new()),
             building_reads: std::cell::Cell::new(0),
+            resource_reads: std::cell::Cell::new(0),
             enemy_building_reads: std::cell::Cell::new(0),
         }
     }
@@ -380,6 +382,7 @@ impl View for FakeWorld {
         self.animals.clone()
     }
     fn resources(&self, kind: ResourceKind) -> Vec<Node> {
+        self.resource_reads.set(self.resource_reads.get() + 1);
         self.nodes
             .iter()
             .filter(|n| n.kind == kind)
