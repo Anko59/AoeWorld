@@ -94,6 +94,38 @@ test("startup allocation failures are shown and reported before a game connects"
   await expect(page.locator("#game-error")).toContainText("ran out of memory");
 });
 
+test("a startup error with a stack shows only its message line in the banner but keeps the stack in the report", async ({
+  page,
+}) => {
+  await page.route("**/pkg/aoe_client.js", async (route) => {
+    await route.fulfill({
+      contentType: "text/javascript",
+      body: "export default async () => { const error = new Error('startup banner message'); error.stack = 'Error: startup banner message\\n    at hiddenStackFrame (secret.js:1:1)\\n    at otherFrame (other.js:2:2)'; throw error; };",
+    });
+  });
+  const response = stopped(page, "startup");
+  await page.goto("/?play=1");
+  const stopResponse = await response;
+  expect(stopResponse.status()).toBe(204);
+  const body = stopResponse.request().postDataJSON() as {
+    reason: string;
+    detail?: string;
+  };
+  expect(body.reason).toBe("startup");
+  expect(body.detail).toContain("Error: startup banner message");
+  expect(body.detail).toContain("hiddenStackFrame (secret.js:1:1)");
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("The game client could not start");
+  await expect(alert).toContainText("Error: startup banner message");
+  await expect(alert).not.toContainText("hiddenStackFrame");
+  await expect(alert).not.toContainText("secret.js");
+  const unsupported = await page
+    .locator("#unsupported")
+    .evaluate((element) => element.textContent);
+  expect(unsupported).toContain("startup banner message");
+  expect(unsupported).not.toContain("hiddenStackFrame");
+});
+
 test("an unhandled promise rejection appears in the game and reaches the server", async ({
   page,
 }) => {
