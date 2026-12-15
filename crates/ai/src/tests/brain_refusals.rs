@@ -87,6 +87,31 @@ fn refused_gather_route_does_not_remove_the_node_for_other_workers() {
 }
 
 #[test]
+fn an_unreachable_site_is_forgotten_after_a_while_but_an_invalid_one_is_not() {
+    let world = world();
+    let mut board = Blackboard::default();
+    let config = Config::default();
+    for (result, at) in [
+        (R::RejectedUnreachable, 60),
+        (R::RejectedInvalidPlacement, 70),
+    ] {
+        let order = build(&[1], BuildingKind::TownCenter, (at, at));
+        let refused = tracked("build", order, 90);
+        with_context(&world, &[], &mut board, &config, |ctx| {
+            brain::on_rejected(ctx, &refused, result);
+        });
+    }
+    assert_eq!(board.bad_sites.len(), 2);
+    let mut late = world;
+    late.tick = TICK + (config.site_unreachable_seconds + 1) * HZ;
+    with_context(&late, &[], &mut board, &config, |ctx| {
+        crate::play::constructor::refresh(ctx);
+    });
+    let left: Vec<_> = board.bad_sites.iter().cloned().collect();
+    assert_eq!(left, vec![("TownCenter".to_owned(), 70, 70)]);
+}
+
+#[test]
 fn a_hopeless_hunt_marks_the_animal_bad() {
     let mut brain = Brain::new(Config::default());
     let hunt = Order::Hunt {

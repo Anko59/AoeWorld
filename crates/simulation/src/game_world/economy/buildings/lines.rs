@@ -24,6 +24,7 @@ pub(super) const RANGE: &[UnitKind] = &[
 ];
 pub(super) const STABLE: &[UnitKind] = &[
     UnitKind::Scout,
+    UnitKind::Ranger,
     UnitKind::Knight,
     UnitKind::LightCavalry,
     UnitKind::Cavalier,

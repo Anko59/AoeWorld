@@ -339,7 +339,7 @@ pub const BUILDING_RULES: [BuildingRules; 28] = [
         40,
         2100,
         (3, 6),
-        &[UnitKind::Monk],
+        &[UnitKind::Monk, UnitKind::Abbot],
         None,
     ),
     castle(

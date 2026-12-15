@@ -254,6 +254,7 @@ fn snapshot() -> GameplayServerMessage {
             held_share_ppm: 0,
             food_upkeep_per_minute: 0,
             food_upkeep_shortage: false,
+            field_heroes: Vec::new(),
             market_prices: aoe_protocol::MarketPrices::default(),
         }],
         buildings: vec![GameplayBuildingState {
@@ -331,7 +332,7 @@ fn the_upkeep_rate_and_shortage_have_a_pinned_wire_form() {
             "../../../browser/tests/wire/player-economy-tail.hex"
         ))
         .len();
-    expected.splice(economy_end - 2..economy_end, [172, 2, 1]);
+    expected.splice(economy_end - 3..economy_end - 1, [172, 2, 1]);
     assert_wire(message, expected);
 }
 

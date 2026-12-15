@@ -24,6 +24,26 @@ impl GameWorld {
                         owner_march: army.owner_march,
                     })
             }
+            crate::UnitKind::Abbot => {
+                self.economy
+                    .abbots
+                    .records
+                    .get(&id)
+                    .map(|abbot| Management::Abbot {
+                        goal: abbot.goal,
+                        held_by_king: abbot.held_by_king,
+                    })
+            }
+            crate::UnitKind::Ranger => {
+                self.economy
+                    .rangers
+                    .records
+                    .get(&id)
+                    .map(|ranger| Management::Ranger {
+                        goal: ranger.goal,
+                        held_by_king: ranger.held_by_king,
+                    })
+            }
             _ => None,
         }
     }
@@ -157,6 +177,22 @@ impl GameWorld {
                     army.state = crate::GeneralState::Marching;
                     army.routed = None;
                 }
+                true
+            }
+            Some(Management::Abbot { goal, held_by_king }) => {
+                let Some(abbot) = self.economy.abbots.records.get_mut(&id) else {
+                    return false;
+                };
+                abbot.goal = goal;
+                abbot.held_by_king = held_by_king && goal.is_some();
+                true
+            }
+            Some(Management::Ranger { goal, held_by_king }) => {
+                let Some(ranger) = self.economy.rangers.records.get_mut(&id) else {
+                    return false;
+                };
+                ranger.goal = goal;
+                ranger.held_by_king = held_by_king && goal.is_some();
                 true
             }
             None => false,

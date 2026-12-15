@@ -36,6 +36,11 @@ pub(in crate::game_world::combat) const fn unit_armour(kind: UnitKind) -> Classe
         | UnitKind::Vassal
         | UnitKind::Steward
         | UnitKind::Governor
+        | UnitKind::Abbot
+        | UnitKind::Ranger
+        | UnitKind::Captain
+        | UnitKind::Merchant
+        | UnitKind::Pioneer
         | UnitKind::TradeCart => &[],
         // The mounted General takes cavalry bonuses, so spears and pikes counter it.
         UnitKind::Scout
@@ -166,6 +171,11 @@ pub(in crate::game_world::combat) const fn unit_attacks(kind: UnitKind) -> Class
         | UnitKind::Vassal
         | UnitKind::Steward
         | UnitKind::Governor
+        | UnitKind::Abbot
+        | UnitKind::Ranger
+        | UnitKind::Captain
+        | UnitKind::Merchant
+        | UnitKind::Pioneer
         | UnitKind::TradeCart
         | UnitKind::TradeCog
         | UnitKind::General => &[],

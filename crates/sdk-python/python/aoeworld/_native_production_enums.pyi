@@ -62,6 +62,11 @@ class UnitKind:
     PETARD: UnitKind
     SIEGE_ONAGER: UnitKind
     GOVERNOR: UnitKind
+    ABBOT: UnitKind
+    RANGER: UnitKind
+    CAPTAIN: UnitKind
+    MERCHANT: UnitKind
+    PIONEER: UnitKind
     IMPORTED_LAND000: UnitKind
     IMPORTED_LAND001: UnitKind
     IMPORTED_LAND002: UnitKind
@@ -240,11 +245,6 @@ class UnitKind:
     IMPORTED_LAND175: UnitKind
     IMPORTED_LAND176: UnitKind
     IMPORTED_LAND177: UnitKind
-    IMPORTED_LAND178: UnitKind
-    IMPORTED_LAND179: UnitKind
-    IMPORTED_LAND180: UnitKind
-    IMPORTED_LAND181: UnitKind
-    IMPORTED_LAND182: UnitKind
     IMPORTED_NAVAL000: UnitKind
     IMPORTED_NAVAL001: UnitKind
     IMPORTED_NAVAL002: UnitKind

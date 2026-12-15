@@ -20,6 +20,7 @@ async fn remembered_building_art_uses_last_seen_age_instead_of_live_owner_age() 
         held_share_ppm: 0,
         food_upkeep_per_minute: 0,
         food_upkeep_shortage: false,
+        field_heroes: Vec::new(),
         market_prices: Default::default(),
     });
     client.village.buildings.push(GameplayBuildingState {

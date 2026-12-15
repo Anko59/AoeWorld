@@ -1,8 +1,8 @@
-use super::{DamageKind, UnitCombat, UnitCost, UnitKind, UnitTraining};
+use super::{DamageKind, UnitCombat, UnitCost, UnitKind, UnitTraining, heroes::hero};
 /// Indexed by `UnitKind as usize`; a test pins the order.
 /// Rows after Steward: aoe2techtree data.json (DE update 188329), DAT ids 39, 474,
 /// 329, 330, 279, 542, 5, 36, 331 (packed), 42 (unpacked), 440 and 588.
-pub const UNIT_COMBAT: [UnitCombat; 61] = [
+pub const UNIT_COMBAT: [UnitCombat; 66] = [
     UnitCombat {
         kind: UnitKind::Villager,
         hp: 25,
@@ -419,6 +419,13 @@ pub const UNIT_COMBAT: [UnitCombat; 61] = [
             seconds: 60,
         }),
     },
+    // Field heroes (#1972, spec section 3): they lead a crew and do not fight. Only the
+    // A hero is trainable once its role has landed; the others get their cost with their PR.
+    hero(UnitKind::Abbot, 60, 100, 8, Some((0, 0, 400, 0, 50))),
+    hero(UnitKind::Ranger, 55, 140, 10, Some((200, 0, 200, 0, 40))),
+    hero(UnitKind::Captain, 150, 100, 10, None),
+    hero(UnitKind::Merchant, 60, 100, 6, None),
+    hero(UnitKind::Pioneer, 60, 100, 8, None),
 ];
 
 pub(super) const fn troop(

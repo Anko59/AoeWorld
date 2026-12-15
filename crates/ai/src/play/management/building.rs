@@ -9,6 +9,7 @@ use crate::context::{Context, OrderBudgetExhausted};
 use crate::geometry::{clamp_tile, dist, dist2};
 use crate::play::buildorder;
 use crate::play::fortification::frontier;
+use crate::play::fortification::threat::threatened;
 use crate::roster::building_size;
 use crate::view::{Tile, Unit};
 
@@ -78,19 +79,26 @@ impl ManagementManager {
             if !ctx.land_reachable(origin, near) {
                 continue;
             }
+            // Cover first: builders sent into a threatened area are lost with the Town Center.
+            if threatened(ctx, near) {
+                ctx.board.bump("expansion_waits_for_cover");
+                continue;
+            }
             let builders = self.builders(ctx, near, 4);
+            self.unanswered = false;
+            // Reach is proved here, as for Castles: a footprint the builders cannot walk
+            // to falls through to the next site in this decision.
             if !builders.is_empty()
-                && self.place(
-                    ctx,
-                    BuildingKind::TownCenter,
-                    near,
-                    &builders,
-                    (8, 1),
-                    false,
-                )?
+                && self.place(ctx, BuildingKind::TownCenter, near, &builders, (8, 1), true)?
             {
                 ctx.board.bump("expansions");
                 let wait = 40 * ctx.hz();
+                ctx.board.cool("expand", ctx.tick, wait);
+                return Ok(());
+            }
+            if self.unanswered {
+                // The land-query budget ran out: ask again on the next decision.
+                let wait = 2 * ctx.hz();
                 ctx.board.cool("expand", ctx.tick, wait);
                 return Ok(());
             }
@@ -214,6 +222,9 @@ impl ManagementManager {
                         self.unanswered = true;
                         break;
                     }
+                    // A Town Center search repeats the same site at every radius and spends
+                    // the decision's site queries: leave this anchor for the next one.
+                    Some(false) if kind == BuildingKind::TownCenter => break,
                     Some(false) => continue,
                     Some(true) => {}
                 }

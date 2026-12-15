@@ -175,6 +175,11 @@ impl GameWorld {
             }))
     }
 
+    #[cfg(test)]
+    pub(crate) fn put_ground_relic_for_test(&mut self, at: WorldPosition, id: EntityId) {
+        self.relics.ground.insert(id, at);
+    }
+
     pub fn ground_relics(&self) -> impl Iterator<Item = (EntityId, WorldPosition)> + '_ {
         self.relics.ground.iter().map(|(&id, &at)| (id, at))
     }

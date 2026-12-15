@@ -88,6 +88,8 @@ pub struct Blackboard {
     pub bad_resources: BTreeSet<u64>,
     /// (kind name, x, y) sites the server refused.
     pub bad_sites: BTreeSet<(String, i32, i32)>,
+    /// Refused sites whose refusal may pass (a momentarily blocked edge): tick it is forgotten.
+    pub bad_site_expiry: BTreeMap<(String, i32, i32), u64>,
     /// (kind, anchor, radius, gap) -> progress through the current site search.
     pub(crate) build_site_searches: BTreeMap<(BuildingKind, Tile, i32, i32), BuildSiteSearch>,
     /// Unit kinds the server refused to train (cleared when the age changes).
@@ -214,6 +216,7 @@ impl Default for Blackboard {
             diplomacy_replies: BTreeMap::new(),
             bad_resources: BTreeSet::new(),
             bad_sites: BTreeSet::new(),
+            bad_site_expiry: BTreeMap::new(),
             build_site_searches: BTreeMap::new(),
             blocked_units: BTreeSet::new(),
             plans: Vec::new(),

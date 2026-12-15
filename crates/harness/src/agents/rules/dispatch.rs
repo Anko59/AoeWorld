@@ -145,7 +145,7 @@ pub(crate) fn make(context: &Context, rest: &[Word]) -> Verdict {
             }
             Some((name, _)) if agent && !agent_make_variable(name) => {
                 return Err(format!(
-                    "agents set only `AOE_*`, `HARNESS_*`, `METRICS_*`, `REVIEW_*` and `SHIP_*` Make variables, not `{name}`"
+                    "agents set only `AOE_*`, `COMPARE_*`, `GAME_SCORE_*`, `HARNESS_*`, `METRICS_*`, `REVIEW_*` and `SHIP_*` Make variables, not `{name}`"
                 ));
             }
             // Make expands `$(...)` in a command-line value, including `$(shell ...)`.
@@ -218,7 +218,13 @@ pub(crate) fn make(context: &Context, rest: &[Word]) -> Verdict {
 
 fn agent_make_variable(name: &str) -> bool {
     [
-        "AOE_", "COMPARE_", "HARNESS_", "METRICS_", "REVIEW_", "SHIP_",
+        "AOE_",
+        "COMPARE_",
+        "GAME_SCORE_",
+        "HARNESS_",
+        "METRICS_",
+        "REVIEW_",
+        "SHIP_",
     ]
     .iter()
     .any(|prefix| name.starts_with(prefix))

@@ -137,6 +137,9 @@ fn losing_an_ai_town_center_transfers_survivors_and_stock_to_its_destroyer() {
     let steward = world
         .spawn_kind(SECOND, crate::UnitKind::Steward, at(196, 32))
         .unwrap();
+    let abbot = world
+        .spawn_kind(SECOND, crate::UnitKind::Abbot, at(197, 32))
+        .unwrap();
     let attacker = world.spawn_militia(FIRST, at(189, 32)).unwrap();
     world
         .economy
@@ -160,6 +163,9 @@ fn losing_an_ai_town_center_transfers_survivors_and_stock_to_its_destroyer() {
     assert_eq!(world.building(house).unwrap().player, FIRST);
     assert_eq!(world.unit(survivor).unwrap().player, FIRST);
     assert_eq!(world.unit(steward).unwrap().player, FIRST);
+    assert_eq!(world.unit(abbot).unwrap().player, FIRST);
+    assert_eq!(world.abbot_cards(FIRST).len(), 1);
+    assert!(world.abbot_cards(SECOND).is_empty());
     let settings = world.steward_settings(steward).unwrap();
     assert!(
         world
