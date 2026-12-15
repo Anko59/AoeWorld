@@ -22,7 +22,6 @@ const COMMIT_LINES: usize = 25;
 /// The compare API's page size for a range: its maximum.
 const PAGE: usize = 100;
 const SUBJECT_CHARS: usize = 100;
-const TITLE_RED: &str = "CI on dev: red";
 const TITLE_GREEN: &str = "CI on dev: green";
 const MARKER: &str = "<!-- aoe-dev-ci: ";
 
@@ -386,7 +385,7 @@ pub(in crate::ship) fn execute(root: &Path) -> Result<()> {
             };
             let (failed, complete) = failed_jobs(root, &target, latest)?;
             (
-                TITLE_RED,
+                crate::planning::next::DEV_RED,
                 red_body(latest, green, &range, &failed, complete),
                 "red",
                 latest,

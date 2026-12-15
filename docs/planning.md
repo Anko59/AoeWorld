@@ -49,8 +49,9 @@ chain of its parents. It skips the dev-CI tracking issue and any candidate the s
 (see [Take](#take)) finds shipped work for, naming each skipped one (at most five are checked). Its reads are pinned to `origin`'s host, whatever
 `GH_HOST` or `GH_REPO` say. Ready means an open Task or Bug (or an issue with no type
 yet) that no open issue blocks, without the `blocked` label, and that nobody
-has taken (no assignee, status not In progress, In review or Done). Order: work
-under a story In progress first, then Priority (P0 first; the `priority:`
+has taken (no assignee, status not In progress, In review or Done). While the configured dev-CI issue
+reports red, ready [nightly flaky-test Bugs](flaky-tests.md) rank first. Within each group,
+work under a story In progress comes first, then Priority (P0 first; the `priority:`
 labels stand in until an issue has the field, unprioritised work between P2 and
 P3), then the oldest.
 

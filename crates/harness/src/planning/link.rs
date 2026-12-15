@@ -122,7 +122,12 @@ pub(crate) const IDS: &str = concat!(
     ",
     lookups!(),
     "
-    issue(number: $number) { id status { name } }
+    issue(number: $number) {
+      id status { name } issueType { name } parent { number }
+      issueFieldValues(first: 100) { nodes {
+        ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } }
+      } }
+    }
     parent: issue(number: $parent) { id issueType { name } }
   }
 }"
@@ -135,8 +140,11 @@ pub(crate) fn mutations(ids: &Value, placement: &Placement) -> Result<Vec<(Strin
         .pointer("/data/repository/issue/id")
         .and_then(Value::as_str)
         .ok_or("the new issue was not found")?;
+    let current = &ids["data"]["repository"]["issue"];
     let mut calls = Vec::new();
-    if let Some(kind) = &placement.kind {
+    if let Some(kind) = &placement.kind
+        && current.pointer("/issueType/name").and_then(Value::as_str) != Some(kind)
+    {
         let type_id = ids
             .pointer("/data/repository/issueTypes/nodes")
             .and_then(Value::as_array)
@@ -152,7 +160,18 @@ pub(crate) fn mutations(ids: &Value, placement: &Placement) -> Result<Vec<(Strin
             json!({"issueId": issue, "issueTypeId": type_id}),
         ));
     }
-    let inputs = field_inputs(ids, &placement.fields)?;
+    let mut fields = placement.fields.clone();
+    if let Some(values) = current
+        .pointer("/issueFieldValues/nodes")
+        .and_then(Value::as_array)
+    {
+        fields.retain(|(field, option)| {
+            !values
+                .iter()
+                .any(|v| v["field"]["name"] == *field && v["name"] == *option)
+        });
+    }
+    let inputs = field_inputs(ids, &fields)?;
     if !inputs.is_empty() {
         calls.push((
             "mutation($issueId: ID!, $issueFields: [IssueFieldCreateOrUpdateInput!]!) { setIssueFieldValue(input: {issueId: $issueId, issueFields: $issueFields}) { clientMutationId } }".to_owned(),
@@ -172,7 +191,9 @@ pub(crate) fn mutations(ids: &Value, placement: &Placement) -> Result<Vec<(Strin
             ));
         }
     }
-    if placement.parent.is_some() {
+    if placement.parent.is_some()
+        && current.pointer("/parent/number").and_then(Value::as_u64) != placement.parent
+    {
         let parent = ids
             .pointer("/data/repository/parent")
             .filter(|p| !p.is_null())

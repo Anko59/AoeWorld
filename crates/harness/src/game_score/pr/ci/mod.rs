@@ -107,7 +107,7 @@ impl Context {
 fn unavailable(link: Option<&str>, reason: &str) -> String {
     let job = link.map_or_else(String::new, |link| format!(" of {link}"));
     format!(
-        "{GAME_BEGIN}\n### Real-map games (informational)\n\nThe real-map games{job}: **not played**, \
+        "{GAME_BEGIN}\n### Real-map games\n\nThe real-map games{job}: **not played**, \
          so there are no game numbers for this change ({reason}).\n{GAME_END}\n"
     )
 }
@@ -215,7 +215,7 @@ pub fn run(options: Options) -> Result<(), BoxError> {
     let description = repository
         .as_deref()
         .map_or_else(String::new, |repository| {
-            pull_request_text(&root, repository, &context)
+            pull_request_text(&root, repository, &context).unwrap_or_default()
         });
     // Asked before the keys: a game counted by phase is another entry than one that was not.
     let staged = staged::Staged::read(&root.join(&options.stage_directory), &options.stage).map(
@@ -388,10 +388,10 @@ fn limit_faults(
 }
 
 /// The description of the pull request: its `game-score:` lines explain the moves that were meant.
-/// Empty when there is no pull request or GitHub does not answer.
-fn pull_request_text(root: &Path, repository: &str, context: &Context) -> String {
+/// The stage can proceed without it. The PR join needs it when key rows got worse.
+fn pull_request_text(root: &Path, repository: &str, context: &Context) -> Result<String, BoxError> {
     let Some(number) = context.pull_request else {
-        return String::new();
+        return Ok(String::new());
     };
     crate::ship::gh(
         root,
@@ -402,7 +402,9 @@ fn pull_request_text(root: &Path, repository: &str, context: &Context) -> String
             ".body // \"\"",
         ],
     )
-    .unwrap_or_default()
+    .map_err(|error| {
+        format!("cannot read PR #{number} for game-score explanations: {error}").into()
+    })
 }
 
 #[cfg(test)]

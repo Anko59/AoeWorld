@@ -38,9 +38,19 @@ pub(in crate::ship) fn execute(root: &Path) -> Result<()> {
     let raw = std::env::var("NIGHTLY_RESULTS")
         .map_err(|_| "set NIGHTLY_RESULTS to the nightly workflow's `needs` context JSON")?;
     let triaged = triage(root, &raw, std::env::var("GITHUB_RUN_ID").ok().as_deref());
-    // Flaky e2e tests are found whether or not a job failed; a failure to look warns only.
-    if let Err(error) = super::flaky::report(root) {
-        eprintln!("warning: could not report flaky e2e tests: {error}");
+    // Both daily checks use the same list of open issues, even on a green night.
+    match Target::load(root) {
+        Ok(target) => {
+            if let Err(error) = super::workflows::report(root, &target) {
+                eprintln!("warning: could not check workflow runs: {error}");
+            }
+            if let Err(error) = super::flaky::report(root, &target) {
+                eprintln!("warning: could not report flaky e2e tests: {error}");
+            }
+        }
+        Err(error) => {
+            eprintln!("warning: workflow and flaky-test checks need open issues: {error}")
+        }
     }
     triaged
 }

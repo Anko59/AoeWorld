@@ -14,9 +14,7 @@ fn outcome(section: &str, fault: Option<&str>) -> Outcome {
 
 #[test]
 fn a_stage_part_is_its_job_section_under_the_stage_heading_without_the_markers() {
-    let job = format!(
-        "{GAME_BEGIN}\n### Real-map games (informational)\n\nThe numbers of early.\n{GAME_END}\n"
-    );
+    let job = format!("{GAME_BEGIN}\n### Real-map games\n\nThe numbers of early.\n{GAME_END}\n");
     let text = part("early", 18_000, Some(&outcome(&job, None)));
     assert_eq!(
         text,
@@ -83,4 +81,38 @@ fn a_stage_is_keyed_by_its_map_scenario_and_list_and_a_missing_list_is_unavailab
     );
     let missing = Staged::read(directory.path(), "late").expect_err("no list");
     assert!(missing.contains("no list of the late stage"), "{missing}");
+}
+
+#[test]
+fn the_join_checks_every_regression_against_the_current_description() {
+    let mut stage = outcome("", None);
+    let first = "game-score: stage-early/start arrived -9% because orders wait";
+    let second = "game-score: stage-early/end idle +30% because builders wait";
+    stage.regressions = super::declare::parse(&format!("{first}\n{second}")).0;
+    for row in &mut stage.regressions {
+        row.reason = "<reason>".into();
+    }
+    let outcomes = [("early".to_owned(), Some(stage))];
+    let missing = |body: &str| super::explanations(&outcomes, || Ok(body.into())).unwrap();
+    let both = missing("");
+    assert_eq!(both.lines().count(), 2);
+    assert_eq!(missing(&both), both);
+    assert_eq!(
+        missing(&format!("<!-- template\n{first}\n{second}\n-->")),
+        both
+    );
+    assert_eq!(missing(&format!("<!-- {first} -->\n{second}\n{first}")), "");
+    assert_eq!(missing(&format!("<!--\n{first}")), both);
+    assert_eq!(missing(&format!("{first}<!-- hidden -->\n{second}")), "");
+    assert_eq!(
+        missing(&first.replace("/start", "")),
+        "game-score: stage-early/end idle +30% because <reason>"
+    );
+    assert_eq!(missing(&first.replace("/start", "/end")), both);
+    assert_eq!(missing(&format!("{first}\n{second}")), "");
+    assert!(super::explanations(&outcomes, || Err("offline".into())).is_err());
+    assert_eq!(
+        super::explanations(&[], || panic!("no PR read")).unwrap(),
+        ""
+    );
 }

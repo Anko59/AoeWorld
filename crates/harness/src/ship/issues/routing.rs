@@ -105,6 +105,17 @@ pub(super) fn warn(what: &str, error: &dyn std::fmt::Display) {
     eprintln!("warning: could not file {what} ({error}); file it by hand with `make issue`");
 }
 
+pub(super) fn task_placement(config: &Config, area: &str, source: &str) -> Result<Placement> {
+    Ok(Placement {
+        kind: Some("Task".to_owned()),
+        parent: Some(config.goal(area)?),
+        fields: [("Area", area), ("Source", source), ("Priority", "P2")]
+            .map(|(field, value)| (field.to_owned(), value.to_owned()))
+            .to_vec(),
+        status: Some("Backlog".to_owned()),
+    })
+}
+
 /// Files a harness report as a Task in the planning tree: under the Goal of `area`
 /// (`gates/issues.json`), Source `source`, Priority P2, Backlog. A report with the same title
 /// that is still open gets a comment instead of a second issue.
@@ -116,14 +127,7 @@ pub(super) fn task(
     body: &str,
 ) {
     let result = (|| -> Result<String> {
-        let placement = crate::planning::link::Placement {
-            kind: Some("Task".to_owned()),
-            parent: Some(config.goal(area)?),
-            fields: [("Area", area), ("Source", source), ("Priority", "P2")]
-                .map(|(field, value)| (field.to_owned(), value.to_owned()))
-                .to_vec(),
-            status: Some("Backlog".to_owned()),
-        };
+        let placement = task_placement(config, area, source)?;
         // An open Task of the same title (a pull request shipped again, a rerun night) gets
         // these findings as a comment.
         let (outcome, _) = Target::load(root)?.file_in_tree(

@@ -278,10 +278,7 @@ fn title(page: &Page<'_>) -> String {
 
 /// The text the agent reads in the terminal.
 pub(super) fn terminal(page: &Page<'_>) -> String {
-    let mut out = format!(
-        "game score (informational, nothing is gated): {}\n\n",
-        title(page)
-    );
+    let mut out = format!("game score: {}\n\n", title(page));
     for line in &page.verdicts.lines {
         out.push_str(&format!("  {}\n", line.replace("**", "")));
     }
@@ -383,8 +380,8 @@ fn body(page: &Page<'_>, fold: Fold) -> String {
         format!("The real-map games of {link}: ")
     });
     let mut out = format!(
-        "{MARKER}\n### Real-map games (informational)\n\n{job}{}. Nothing here gates the pull request: the \
-         job fails only when the game crashes or when two runs of one game differ.\n\n**Verdict**\n\n",
+        "{MARKER}\n### Real-map games\n\n{job}{}. Explain each worse key row beyond its spread \
+         in the PR description with a `game-score:` line.\n\n**Verdict**\n\n",
         title(page)
     );
     for line in page

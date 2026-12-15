@@ -13,4 +13,6 @@ At most two lines: why this PR is needed.
 At most two lines: what was implemented. The showcase video (SHIP_VIDEO) goes here.
 
 ## For AI
+<!-- For each intentional key regression, replace the placeholders on a separate line
+     e.g. game-score: <scenario>/<window> <row> <signed percent> because <reason> -->
 Everything else: design decisions, alternatives rejected, risks and limits, follow-up issues.
