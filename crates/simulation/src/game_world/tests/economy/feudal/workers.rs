@@ -31,10 +31,13 @@ fn gathering_uses_the_exact_researched_rates_on_real_resource_depletion() {
             let initial = world.resource_remaining(node.id).unwrap();
             world.issue_gather(PlayerId(0), worker, node.id).unwrap();
             advance(&mut world, 400);
-            assert_eq!(
-                initial - world.resource_remaining(node.id).unwrap(),
-                if upgraded { expected } else { 7 }
-            );
+            let drawn = initial - world.resource_remaining(node.id).unwrap();
+            if kind == ResourceKind::Gold {
+                // Gold never runs out: the mine keeps its whole stock.
+                assert_eq!(drawn, 0);
+            } else {
+                assert_eq!(drawn, if upgraded { expected } else { 7 });
+            }
         }
     }
 }

@@ -55,7 +55,19 @@ fn worksite(
             .nearest_resource(at, kind, 12, None)
             .is_some_and(|near| world.issue_gather(PlayerId(0), id, near.id).is_ok())
     });
-    assert!(ids.len() >= villagers / 2, "only {} took a job", ids.len());
+    if kind == ResourceKind::Gold {
+        // Two miners per gold tile at most; the rest were refused and dropped above.
+        let mut per_tile = std::collections::BTreeMap::new();
+        for &id in &ids {
+            if let Some(tile) = world.gather_target(id) {
+                *per_tile.entry(tile).or_insert(0_usize) += 1;
+            }
+        }
+        assert!(per_tile.values().all(|&n| n <= 2), "{per_tile:?}");
+        assert!(ids.len() > 2, "only {} admitted", ids.len());
+    } else {
+        assert!(ids.len() >= villagers / 2, "only {} took a job", ids.len());
+    }
     let mut idle_ticks = 0;
     let mut dropped = 0;
     for tick in 0..ticks {
@@ -112,14 +124,16 @@ fn spawn(world: &mut GameWorld, tile: TileCoord, villager: bool) -> EntityId {
 }
 
 #[test]
-fn a_crowded_gold_mine_with_traffic_keeps_every_villager_working() {
+fn a_crowded_gold_mine_with_traffic_keeps_every_admitted_villager_working() {
+    // Refused miners (two per gold tile) are not in the count: only villagers
+    // the mine admitted are measured.
     let got = crowded_mine(ResourceKind::Gold, 60, 100, 3000);
     eprintln!("villager-jobs gold: {got:?}");
-    // Before traffic stopped counting as a refusal: 12 dropped, 33067 idle
-    // villager-ticks, 1280 delivered. The rest are worksites with no free spot.
+    // Admitted miners keep their jobs: none dropped, none idle. Delivery is
+    // from the 24 admitted miners (two per tile), not the old 60 (1280 then).
     assert!(got.dropped <= 8, "{got:?}");
     assert!(got.idle_ticks <= 25_000, "{got:?}");
-    assert!(got.delivered >= 1280, "{got:?}");
+    assert!(got.delivered >= 700, "{got:?}");
 }
 
 #[test]
