@@ -225,6 +225,7 @@ impl ResourceOverlay {
     pub(crate) fn navigation_snapshot(&self) -> Self {
         Self {
             remaining: BTreeMap::new(),
+            starting_count: 0,
             starting_chunks: Default::default(),
             changed_tiles: Default::default(),
             replenished: 0,

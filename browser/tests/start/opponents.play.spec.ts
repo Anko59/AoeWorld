@@ -4,8 +4,8 @@ import { gameAssets } from "../game-assets.js";
 import { completedJob, setup, skirmish } from "./skirmish.js";
 
 // The AI opponents setting and the match phases of loading. The E2E server
-// has no AI host, so the skirmish endpoints are scripted here with a small
-// opponent count; the map, its activation and the terrain wait are real.
+// has no AI host, so the skirmish endpoints are scripted here, including the
+// opponent limit; the map, its activation and the terrain wait are real.
 test.beforeEach(async ({ page, request }) => {
   expect((await request.post("/maps/reset")).status()).toBe(204);
   await gameAssets(page);
@@ -115,4 +115,51 @@ test("Cancel while AI players join stops them and returns to setup", async ({
   await expect(page.getByRole("heading", { name: "Game Setup" })).toBeVisible();
   expect(server.stops).toHaveLength(1);
   await expect(page.getByLabel("AI opponents")).toHaveValue("2");
+});
+
+test("setup restores and submits the 500th opponent and its civilisation", async ({
+  page,
+}) => {
+  const hash = process.env["AOE_E2E_LANDSCAPE_HASH"];
+  if (!hash) throw new Error("The E2E stack must supply a prepared map");
+  const server = await skirmish(page, [
+    { phase: "placing_villages", max_opponents: 500, opponents: 500 },
+  ]);
+  await completedJob(page, hash);
+  await page.route("**/civilisations", (route) =>
+    route.fulfill({
+      json: [{ id: 2, name: "Riverfolk", era: "base", summary: "Naval" }],
+    }),
+  );
+  await page.addInitScript(() => {
+    sessionStorage.setItem("aoeworld.skirmish-opponents", "500");
+    const choices = Array<number | null>(501).fill(null);
+    choices[500] = 2;
+    sessionStorage.setItem(
+      "aoeworld.skirmish-civilisations",
+      JSON.stringify(choices),
+    );
+  });
+  await setup(page);
+  const count = page.getByLabel("AI opponents");
+  await expect(count).toHaveValue("500");
+  await expect(count).toHaveAttribute("max", "500");
+  await count.fill("501");
+  await expect(page.locator("#start-opponents:invalid")).toHaveCount(1);
+  await expect(page.locator(".opponent-civilisation")).toHaveCount(500);
+  await count.fill("500");
+  await page.getByText("Opponent civilisations", { exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: /AI opponent 500 civilisation/ }),
+  ).toContainText("Riverfolk");
+  await page.getByRole("button", { name: "Start Game", exact: true }).click();
+  await expect
+    .poll(() => server.posted)
+    .toEqual([
+      {
+        map_hash: hash,
+        opponents: 500,
+        civilisations: [...Array<null>(500).fill(null), 2],
+      },
+    ]);
 });

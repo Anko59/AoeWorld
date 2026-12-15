@@ -93,10 +93,11 @@ and compression as strings to measure a different request. Set
 `startup.requireFreshMap` to require both a first estimate and a measured
 water-sampling stage.
 
-**Opponents** sets 0 to 99 AI players (default 7, saved in session storage),
-each with the standard start and uncapped population. A server
-without an AI host (`AOE_AI_COMMAND`; `make dev` sets it) disables the
-setting, and the game is played alone. With opponents, once the map job has
+**Opponents** sets up to 500 Rust AI players beside you (default 7, saved
+in session storage), each with the standard start and uncapped population.
+Choose a map with enough land for every village. The server reports the
+limit in `GET /skirmish`. With Python hosts the limit is 99, and without
+a host in Python mode the game is played alone. With opponents, once the map job has
 completed `web/start/skirmish.js` asks the server for the match
 (`POST /skirmish`) instead of activating the map, and loading shows the
 server's own phases with their counts: opening the prepared map, villages

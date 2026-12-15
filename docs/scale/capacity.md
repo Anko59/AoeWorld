@@ -44,7 +44,7 @@ limit (it is not a bad site) and stops placing buildings for
 | Capacity | Before | Now | Scope | When reached | Reached? |
 |---|---|---|---|---|---|
 | Buildings (each wall segment is one) | 4,096 | 8,192 per seat: 819,200 at 100 seats | world, sized per seat | `Capacity` on build, wall, Town Center | no: a walled Feudal village is ~135 |
-| Building collision tiles (`MAX_OBSTACLE_TILES`) | 4,096 | 2^24; buildings x 16 bound it | world | `Capacity` on build; a gate stays open | no |
+| Building collision tiles (`MAX_OBSTACLE_TILES`) | 4,096 | 2^26; buildings x 16 bound it | world | `Capacity` on build; a gate stays open | no |
 | Gatherers | 8,192 | seats x 65,536: 6,553,600 | world | `Capacity` on gather/farm | no: one per unit |
 | Builders | 2,048 | seats x 65,536 | world | `Capacity` | no |
 | Hunters | 2,048 | seats x 65,536 | world | `Capacity` | no |
@@ -72,7 +72,7 @@ limit (it is not a bad site) and stops placing buildings for
 | Gameplay frame (`gameplay::MAX_MESSAGE`) | 1 MiB | 16 MiB | message | encode fails |
 | Units in one message (`MAX_SUBSCRIBED_UNITS`) | 16,384 | 65,536 | message (subscribed region) | Error 413 instead of a tick |
 | Projectiles in one message | no count limit | no count limit | message (16 MiB gameplay frame) | every projectile in view is sent and drawn |
-| Animals in one message | 4,096 | same | message | cannot pass the world's 3,200 at 100 seats |
+| Animals in one message | 4,096 | 16,032 | message | cannot pass the world's 3,200 at 100 seats |
 | Resource changes in one message | 65,536 | same | message: under fog the viewer's known changes | larger snapshots use explicit offset/total pages |
 | Session order queue | 64 human, 256 AI | same | session | `RejectedQueueFull` (a real queue) |
 | Server order queue | max(1,024, hosted seats x 64) | same | server | `RejectedQueueFull` (a real queue) |
@@ -80,7 +80,7 @@ limit (it is not a bad site) and stops placing buildings for
 | SDK buffered events / dying memory | 4,096 / 8,192 | same | client | oldest dropped / set cleared |
 | Stored-map resource snapshot | 4 MiB JSON | overlay entry bound x 64 + 1,024 bytes | stored maps only; matches never persist | oversized files rejected before replacement |
 
-Building clients retain up to `128 x 8192` entries, covering the supported
+Building clients retain up to `501 x 8192` entries, covering the supported
 world limit independently of the 16,384-entry message limit. The initial
 snapshot and subsequent deliveries converge after camera changes/reconnects.
 Resource clients retain up to 2^20 entries; each snapshot page stays within
@@ -101,7 +101,7 @@ Wire deliveries retain a 65,536-unit and 16 MiB memory guard per message; a
 crowded view exceeding it receives an explicit 413. Startup requests allow
 65,532 extra units per seat, leaving room for the standard four-unit kit.
 These bounds do not prevent later training and do not qualify large RTS play.
-The 2^24 collision-tile bound covers 128 seats at 8,192 buildings per seat.
+The 2^26 collision-tile bound covers 501 seats at 8,192 buildings per seat.
 
 ## Per-tick and per-order cost
 

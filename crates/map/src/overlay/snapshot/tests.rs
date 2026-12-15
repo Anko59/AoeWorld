@@ -51,6 +51,8 @@ fn indexed_starting_collision_preserves_kinds_depletion_and_buildings() {
             .unwrap();
         assert!(!restored.blocks_tile(tile));
         assert!(restored.has_changed_resource(tile));
+        assert_eq!(overlay.starting_count, 1);
+        assert_eq!(restored.starting_count, 1);
         for (dx, dy) in [(1, 0), (0, 1), (8, 0), (0, 8)] {
             let absent = aoe_core::TileCoord::new(tile.x ^ dx, tile.y ^ dy);
             assert!(!restored.has_changed_resource(absent));
