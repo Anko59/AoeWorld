@@ -21,7 +21,7 @@ fn job(name: &str, conclusion: Option<&str>) -> Job {
 
 fn game(run: u64) -> String {
     format!(
-        "{GAME_BEGIN}\n### Real-map games (informational)\n\nThe real-map games of [run {run}](https://github.com/o/r/actions/runs/{run}): same game.\n{GAME_END}"
+        "{GAME_BEGIN}\n### Real-map games\n\nThe real-map games of [run {run}](https://github.com/o/r/actions/runs/{run}): same game.\n{GAME_END}"
     )
 }
 

@@ -18,8 +18,8 @@ tick. Live matches run the same brains asynchronously and can apply orders on
 different ticks across runs. Replays use the applied order stream.
 `march` and
 `battle` are staged at a real choke of the map, with no AI seat
-([the choke scenarios](game-score-chokes.md)). Everything here is informational:
-nothing gates. Instructions are counted by Callgrind in a short slice of every window
+([the choke scenarios](game-score-chokes.md)).
+Instructions are counted by Callgrind in a short slice of every window
 ([below](#counted-instructions)). The `game-score` job of CI
 writes the game score into the pull request's performance comment ([below](#in-ci)).
 
@@ -279,7 +279,7 @@ on the machine where my agents run. I want you to limit what agents run locally 
 more on the CI." So the game score runs in GitHub's CI, as the `game-score` job of
 [`ci.yml`](../../.github/workflows/ci.yml), and its result is the first section of the
 performance comment that CI already writes on every pull request. `make ship` does not run it.
-It is informational: there is no threshold and no baseline file. The game is deterministic,
+The job checks for [unexplained key regressions](#explaining-a-move-that-was-intended). The game is deterministic,
 so the `service` numbers do not depend on the machine.
 
 ```sh
@@ -342,9 +342,9 @@ make game-score-pr          # by hand: the same table, played on this machine (n
      a count of 2 that becomes 7 is not a finding. Every other move is in the full table only.
      Better moves are held to the same tolerance.
    - Determinism (the same at 1 and 4 workers) and crash lines follow either way.
-7. **What fails the job.** Only a crash of the game, and two runs of the same code that differ
-   (determinism). A number that moved never does. Everything around the game (the reference, the
-   comment) is soft: a failure there is one line in the log. When the map is the package of `dev`'s
+7. **What fails the job.** A crash, worker disagreement, a breached limit, a missing stage outcome
+   or a worse key row beyond its tolerance without a PR explanation. A failed PR read blocks a flagged run.
+   Reference and comment errors are logged. When the map is the package of `dev`'s
    generator and the branch changes map generation, a crash may be that old package: the section
    says so and the job passes.
 8. **Where it shows.** The performance comment of the pull request
@@ -383,11 +383,12 @@ workers is not too slow on four cores, so neither the scenario nor the pair of w
 
 ### Explaining a move that was intended
 
-Nothing gates, so a move beyond its usual spread is not a failure to clear. When it was meant,
-one line of the pull request description says why, anywhere in it, one line per number:
+For each worse key row beyond its usual spread, fix the regression or explain it in the PR
+description and rerun the failed job. The join checks the live description against the stage
+artifacts. Changes in hits and kills have no better side and need no explanation.
 
 ```text
-game-score: late arrived -3% because the AI now waits for its escort before it marches
+game-score: stage-late/measure arrived -12% because the AI now waits for its escort before it marches
 game-score: natural/early first-step-p95 +20% because orders go through the new planner queue
 ```
 
@@ -397,13 +398,12 @@ scenario (`whole` is shown but not judged). The names: `arrived`, `arrival-p95`,
 `first-step-p95`, `waiting`, `wait-p95`, `stuck`, `expired`, `idle`, `delivered`,
 `crossed`, `crossing-rate`, `first-crossing`, `last-crossing`, `waiting-near-side`,
 `still-inside`, `at-goal`, `first-blow`, `queued`,
-`cost-per-arrival`, `cost-per-resources`, `cost-per-hit`, `cost-per-unit`. A move with such a
+`cost.counted.per_tick_per_unit`, `cost-per-arrival`, `cost-per-resources`, `cost-per-hit`, `cost-per-unit`. A move with such a
 line is shown as explained, with the reason; one without says "moved beyond its usual spread
 (one seed)" and the line it would take. A line that understates the move says so, one that
 matches no move beyond its spread is listed, and so is one whose name is unknown. The job reads
 the description of the pull request from GitHub when it runs, so a line added later counts at
 the next run.
-
 
 ### The usual spread
 

@@ -11,8 +11,8 @@
 //! the scenario), the number's name (`gates/benchmark/rows.json`), the change in percent against the merge
 //! base, then `because` and a reason. A bullet, backticks or capitals around the line are fine.
 
-#[derive(Clone, Debug, PartialEq)]
-pub(super) struct Declaration {
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Declaration {
     pub scenario: String,
     pub window: Option<String>,
     pub number: String,
@@ -22,6 +22,16 @@ pub(super) struct Declaration {
 }
 
 impl Declaration {
+    pub(super) fn names(&self, scenario: &str, window: Option<&str>, number: &str) -> bool {
+        self.scenario == scenario
+            && (self.window.is_none() || self.window.as_deref() == window)
+            && self.number == number
+    }
+
+    pub(super) fn covers(&self, row: &Self) -> bool {
+        self.names(&row.scenario, row.window.as_deref(), &row.number)
+    }
+
     /// The line that makes this declaration, as the table shows it.
     pub(super) fn line(&self) -> String {
         let place = match &self.window {
@@ -64,7 +74,7 @@ fn one(rest: &str) -> Option<Declaration> {
     let place = words.next()?;
     let number = words.next()?;
     let percent = words.next()?;
-    if words.next().is_some() || reason.is_empty() {
+    if words.next().is_some() || reason.is_empty() || reason == "<reason>" {
         return None;
     }
     let (scenario, window) = match place.split_once('/') {
@@ -76,12 +86,14 @@ fn one(rest: &str) -> Option<Declaration> {
         .replace('\u{2212}', "-")
         .parse::<f64>()
         .ok()?;
-    (!scenario.is_empty() && window.as_deref() != Some("")).then(|| Declaration {
-        scenario: scenario.to_ascii_lowercase(),
-        window,
-        number: number.to_ascii_lowercase(),
-        percent,
-        reason: reason.to_owned(),
+    (percent.is_finite() && !scenario.is_empty() && window.as_deref() != Some("")).then(|| {
+        Declaration {
+            scenario: scenario.to_ascii_lowercase(),
+            window,
+            number: number.to_ascii_lowercase(),
+            percent,
+            reason: reason.to_owned(),
+        }
     })
 }
 

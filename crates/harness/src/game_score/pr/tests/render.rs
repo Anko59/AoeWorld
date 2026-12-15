@@ -78,7 +78,7 @@ fn changed_branch() -> Value {
 #[test]
 fn the_section_is_one_block_of_the_comment_that_names_its_run_and_both_commits() {
     let (section, _) = pages(Some(&standard()), &changed_branch(), &hit());
-    assert!(section.starts_with(&format!("{MARKER}\n### Real-map games (informational)\n")));
+    assert!(section.starts_with(&format!("{MARKER}\n### Real-map games\n")));
     assert!(section.ends_with(&format!("{GAME_END}\n")));
     assert_eq!(section.matches(MARKER).count(), 1);
     assert!(
@@ -87,7 +87,7 @@ fn the_section_is_one_block_of_the_comment_that_names_its_run_and_both_commits()
         )),
         "{section}"
     );
-    assert!(section.contains("Nothing here gates the pull request"));
+    assert!(section.contains("Explain each worse key row"));
 }
 
 #[test]

@@ -19,6 +19,7 @@ case "$1 $2" in
   'run download')
     mkdir -p "$9"
     cp "$F/report.json" "$9/bundle.json" ;;
+  'api repos/o/r/pulls/7') cat "$F/body" ;;
   'api --paginate')
     n=$(cat "$F/reads" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$F/reads"
     cat "$F/comments-$n.json" ;;
@@ -28,12 +29,11 @@ case "$1 $2" in
 esac
 "#;
 
-const GAME: &str = "<!-- aoe-game-score -->\n### Real-map games (informational)\n\nThe real-map games of [run 999](https://github.com/o/r/actions/runs/999): same game.\n<!-- /aoe-game-score -->";
+const GAME: &str = "<!-- aoe-game-score -->\n### Real-map games\n\nThe real-map games of [run 999](https://github.com/o/r/actions/runs/999): same game.\n<!-- /aoe-game-score -->";
 
-const GAME_PLACEHOLDER: &str = "<!-- aoe-game-score -->\n### Real-map games (informational)\n\nThe real-map games job is still running; it writes its part of this comment when it ends.\n<!-- /aoe-game-score -->";
+const GAME_PLACEHOLDER: &str = "<!-- aoe-game-score -->\n### Real-map games\n\nThe real-map games job is still running; it writes its part of this comment when it ends.\n<!-- /aoe-game-score -->";
 
-#[test]
-fn the_numbers_writer_writes_again_when_the_game_writer_wrote_over_its_part() {
+fn setup() -> tempfile::TempDir {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cache");
     fs::create_dir_all(&directory).unwrap();
     let fixture = tempfile::tempdir_in(directory).unwrap();
@@ -63,6 +63,79 @@ fn the_numbers_writer_writes_again_when_the_game_writer_wrote_over_its_part() {
         .to_string(),
     )
     .unwrap();
+    fixture
+}
+
+#[test]
+fn game_score_join_reads_the_edited_pr_without_replaying_stages() {
+    let fixture = setup();
+    let root = fixture.path();
+    fs::create_dir_all(root.join("gates/benchmark")).unwrap();
+    fs::write(
+        root.join("gates/benchmark/stages.json"),
+        json!({
+            "doc":"test","stages":[{"id":"late","tick":216000}],
+            "settle":1200,"measure":600,"seats":100,"jobs":4,"job_minutes":320
+        })
+        .to_string(),
+    )
+    .unwrap();
+    // The two late key regressions in the CI comment on #1893.
+    let stage = root.join("reports/game-stages/game-stage-late");
+    fs::create_dir_all(&stage).unwrap();
+    fs::write(
+        stage.join("outcome.json"),
+        json!({
+            "schema":1,"ran":true,"head":"abc","base":"def","summary":"","section":GAME,
+            "terminal":"","fault":null,"crashed":false,
+            "regressions":[{"scenario":"stage-late","window":"measure","number":"arrived",
+                            "percent":-42.2,"reason":"<reason>"},
+                           {"scenario":"stage-late","window":"measure","number":"waiting",
+                            "percent":8700.0,"reason":"<reason>"}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let mut join = command(root, "game-score-join");
+    join.env(
+        "PATH",
+        format!("{}:{}", root.display(), std::env::var("PATH").unwrap()),
+    )
+    .env("F", root)
+    .env("AOE_RUN_ID", "999")
+    .env("GITHUB_REPOSITORY", "o/r")
+    .env("PERF_COMMENT_PRINT", "1")
+    .env("AOE_PR_NUMBER", "7");
+    fs::write(root.join("body"), "").unwrap();
+    let failed = proof(&mut join);
+    assert!(!failed.status.success());
+    assert!(
+        String::from_utf8_lossy(&failed.stdout)
+            .contains("game-score: stage-late/measure arrived -42% because <reason>")
+    );
+    fs::write(
+        root.join("body"),
+        "game-score: stage-late arrived -42% because escorts wait\ngame-score: stage-late waiting +8700% because escorts queue",
+    )
+    .unwrap();
+    let passed = proof(&mut join);
+    assert!(passed.status.success());
+    assert!(!String::from_utf8_lossy(&passed.stdout).contains("Fix these key regressions"));
+    join.env_remove("AOE_PR_NUMBER");
+    assert!(proof(&mut join).status.success());
+    assert_eq!(
+        fs::read_to_string(root.join("calls"))
+            .unwrap()
+            .matches("api repos/o/r/pulls/7")
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn the_numbers_writer_writes_again_when_the_game_writer_wrote_over_its_part() {
+    let fixture = setup();
+    let root = fixture.path();
     fs::write(
         root.join("report.json"),
         json!({
