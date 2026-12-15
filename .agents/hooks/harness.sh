@@ -56,16 +56,15 @@ case ${1:-} in
 esac
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd -P) || exit 2
 common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir) || exit 2
-# `program` names what a light gate runs (standard output only, a recipe substitutes it into a
-# command): dev's judge, so that a change to a game crate rebuilds nothing; or this checkout's own
-# build when the judge could disagree with its files, that is when AOE_BRANCH_GATES is set, there is
-# no origin/dev, or the branch is behind dev on the harness, the gates or the Make files.
+# Light gates can share dev's judge unless their rules diverged. The architecture
+# check reads benchmark rows from the checkout. Keep them in the binary key below.
 if [ "$event" = program ]; then
   own="cargo run --locked -p aoe-harness --"
   base=$(git -C "$root" merge-base HEAD refs/remotes/origin/dev 2>/dev/null) || base=
   if [ -n "${AOE_BRANCH_GATES:-}" ]; then
     echo "$own"; exit 0
-  elif [ -z "$base" ] || ! git -C "$root" diff --quiet "$base" refs/remotes/origin/dev -- crates/harness gates .agents/hooks make Makefile; then
+  elif [ -z "$base" ] || ! git -C "$root" diff --quiet "$base" refs/remotes/origin/dev -- \
+      crates/harness gates .agents/hooks make Makefile ':(exclude)gates/benchmark/rows.json'; then
     echo "harness: this checkout is behind origin/dev on the gates; running its own build (git rebase origin/dev to use dev's judge)" >&2
     echo "$own"; exit 0
   fi

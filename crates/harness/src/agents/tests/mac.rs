@@ -85,10 +85,7 @@ impl Mac {
                 "[ \"$1\" != list ] || { echo aoeworld; exit 0; }\necho \"$*\" >>\"$HOME/orb\"",
             ),
         ] {
-            script(
-                &mac.home.join("bin").join(name),
-                &format!("#!/bin/sh\n{body}\n"),
-            );
+            mac.stub(name, body);
         }
         script(&mac.home.join("judge"), JUDGE);
         let vm = mac.home.join(".colima/_lima/colima");
@@ -97,6 +94,11 @@ impl Mac {
         mac.git(&["init", "-q", "-b", "dev"]);
         mac.advance_dev();
         mac
+    }
+
+    fn stub(&self, name: &str, body: &str) {
+        let path = self.home.join("bin").join(name);
+        script(&path, &format!("#!/bin/sh\n{body}\n"));
     }
 
     fn file(&self, path: &str, text: &str) {
@@ -424,15 +426,16 @@ fn a_native_ship_finds_the_game_score_and_the_vm_gets_its_flags() {
     }
 }
 
+fn linux_fixture() -> Mac {
+    let mac = Mac::new();
+    mac.stub("make", MAKE);
+    mac.stub("flock", r#"shift; exec "$@""#);
+    mac
+}
+
 #[test]
 fn linux_ignores_the_mac_route() {
-    let mac = Mac::new();
-    for (name, body) in [("make", MAKE), ("flock", "shift; exec \"$@\"")] {
-        script(
-            &mac.home.join("bin").join(name),
-            &format!("#!/bin/sh\n{body}\n"),
-        );
-    }
+    let mac = linux_fixture();
     let mut linux = mac.launch(&["exec", "ship"]);
     assert_eq!(
         linux.env("MAC_OS", "Linux").status().unwrap().code(),
@@ -452,17 +455,11 @@ fn linux_ignores_the_mac_route() {
 
 #[test]
 fn the_program_event_names_dev_judge_unless_the_branch_is_behind_on_the_gates() {
-    let mac = Mac::new();
-    for (name, body) in [("make", MAKE), ("flock", "shift; exec \"$@\"")] {
-        script(
-            &mac.home.join("bin").join(name),
-            &format!("#!/bin/sh\n{body}\n"),
-        );
-    }
+    let mac = linux_fixture();
     // The launcher finds dev's judge by the adapter file it probes.
     mac.file("crates/harness/src/agents/runtime.rs", "dev\n");
     mac.advance_dev();
-    let binary = mac.judges().join(mac.key()).join("aoe-harness");
+    let judge = || format!("{}/aoe-harness\n", mac.judges().join(mac.key()).display());
     let program = |branch_gates: bool| {
         let mut linux = mac.launch(&["program"]);
         linux.env("MAC_OS", "Linux");
@@ -477,12 +474,15 @@ fn the_program_event_names_dev_judge_unless_the_branch_is_behind_on_the_gates() 
     };
     let own = "cargo run --locked -p aoe-harness --\n";
     for _ in 0..2 {
-        assert_eq!(program(false).0, format!("{}\n", binary.display()));
+        assert_eq!(program(false).0, judge());
         assert_eq!(mac.read("make").lines().count(), 1, "built once");
     }
     assert_eq!(program(true).0, own, "AOE_BRANCH_GATES: the branch's build");
-    // A branch cut before dev changed the harness could disagree with dev's judge.
-    mac.git(&["checkout", "-q", "-b", "feature"]);
+    mac.git(&["branch", "feature"]);
+    mac.file("gates/benchmark/rows.json", "[]");
+    mac.advance_dev();
+    mac.git(&["checkout", "-q", "feature"]);
+    assert_eq!(program(false).0, judge());
     mac.git(&["checkout", "-q", "dev"]);
     mac.file("crates/harness/src/gates/new.rs", "dev\n");
     mac.advance_dev();
@@ -490,6 +490,6 @@ fn the_program_event_names_dev_judge_unless_the_branch_is_behind_on_the_gates() 
     let (out, err) = program(false);
     assert_eq!(out, own);
     assert!(err.contains("behind origin/dev on the gates"), "{err}");
-    assert_eq!(mac.read("make").lines().count(), 1, "no judge built for it");
+    assert_eq!(mac.read("make").lines().count(), 2, "no judge built for it");
     assert!(mac.read("judged").is_empty(), "the judge itself never ran");
 }
