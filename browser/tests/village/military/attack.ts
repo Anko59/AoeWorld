@@ -7,22 +7,8 @@ import {
 import { gameAssets } from "../../game-assets.js";
 import { centerVillage, freshHud } from "../fixtures/resources.js";
 import { forceCanvas } from "../../rendering/backends.js";
+import { actors, type Actor } from "../fixtures/actors.js";
 
-type Actor = {
-  id: number;
-  owned: boolean;
-  kind: string;
-  x: number;
-  y: number;
-  hp: number;
-  maxHp: number;
-  task: string;
-};
-async function actors(page: Page): Promise<Actor[]> {
-  return JSON.parse(
-    (await page.locator("#scene").getAttribute("data-actors")) ?? "[]",
-  ) as Actor[];
-}
 // Soldiers now engage on their own and move between reading a position and
 // the click, so re-read and click until the selection takes.
 async function select(page: Page, kind: string) {

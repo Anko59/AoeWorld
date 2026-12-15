@@ -2,62 +2,10 @@
 //! Canvas kernel, within the one-channel tolerance of the WebGL tests.
 use super::fixture;
 use super::*;
-use wasm_bindgen::prelude::*;
-
-#[wasm_bindgen(inline_js = "
-export function webgl_minification_pixel(canvas, x, y, output) {
-    const gl = canvas.getContext('webgl2');
-    if (!gl || gl.isContextLost()) throw new Error('WebGL2 test context unavailable');
-    gl.readPixels(x, canvas.height - 1 - y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, output);
-    const code = gl.getError();
-    if (code !== gl.NO_ERROR) throw new Error('WebGL2 test readPixels error ' + code);
-}
-")]
-extern "C" {
-    #[wasm_bindgen(catch)]
-    fn webgl_minification_pixel(
-        canvas: &HtmlCanvasElement,
-        x: u32,
-        y: u32,
-        output: &mut [u8],
-    ) -> Result<(), JsValue>;
-}
-
-fn target(atlas: &[u8]) -> (HtmlCanvasElement, WebGlRenderer) {
-    let canvas = web_sys::window()
-        .expect("browser window")
-        .document()
-        .expect("browser document")
-        .create_element("canvas")
-        .expect("create canvas")
-        .dyn_into::<HtmlCanvasElement>()
-        .expect("canvas element");
-    canvas.set_width(fixture::VIEWPORT[0] as u32);
-    canvas.set_height(fixture::VIEWPORT[1] as u32);
-    let mut renderer =
-        WebGlRenderer::new(&canvas).expect("actual WebGL2 context and linked shaders");
-    renderer
-        .upload(atlas)
-        .expect("actual WebGL2 native atlas upload");
-    (canvas, renderer)
-}
-
-fn pixel(canvas: &HtmlCanvasElement, x: u32, y: u32) -> [u8; 4] {
-    let mut result = [0; 4];
-    // Read the submitted packet synchronously, before any subsequent draw.
-    webgl_minification_pixel(canvas, x, y, &mut result).expect("actual rendered WebGL2 pixel");
-    result
-}
-
-fn assert_pixel(canvas: &HtmlCanvasElement, x: u32, y: u32, expected: [u8; 4]) {
-    let actual = pixel(canvas, x, y);
-    for (actual, expected) in actual.into_iter().zip(expected) {
-        assert!(
-            actual.abs_diff(expected) <= 1,
-            "pixel {x},{y}: channel {actual}, expected {expected}"
-        );
-    }
-}
+use crate::game_renderer::webgl_tests::{
+    readback::{check_pixel, snapshot},
+    target,
+};
 
 #[wasm_bindgen_test]
 fn webgl_draws_minified_and_native_pixels_without_atlas_leaks() {
@@ -90,6 +38,8 @@ fn webgl_draws_minified_and_native_pixels_without_atlas_leaks() {
         "frame not presented"
     );
 
+    let image = snapshot(&canvas);
+    let assert_pixel = |x, y, expected| check_pixel(image(x, y), x, y, expected);
     let expected = fixture::box_average([
         fixture::checker([0, 0]),
         fixture::checker([0, 2]),
@@ -101,13 +51,13 @@ fn webgl_draws_minified_and_native_pixels_without_atlas_leaks() {
     let [left, top] = checker.left_top.map(|value| value as u32);
     for y in top..top + 4 {
         for x in left..left + 4 {
-            assert_pixel(&canvas, x, y, expected);
+            assert_pixel(x, y, expected);
         }
     }
     // Confinement: no red from the adjacent atlas entry, and the pixel past
     // the quad edge stays background.
     for [x, y] in [[left + 4, top], [left + 4, top + 4], [left - 1, top + 4]] {
-        assert_pixel(&canvas, x, y, fixture::BACKGROUND);
+        assert_pixel(x, y, fixture::BACKGROUND);
     }
 
     let [left, top] = halo.left_top.map(|value| value as u32);
@@ -127,20 +77,20 @@ fn webgl_draws_minified_and_native_pixels_without_atlas_leaks() {
                 4 => fixture::over(mixed, fixture::BACKGROUND),
                 _ => fixture::BACKGROUND,
             };
-            assert_pixel(&canvas, left + column, top + row, expected);
+            assert_pixel(left + column, top + row, expected);
         }
     }
     for row in 0..8 {
-        assert_pixel(&canvas, left + 8, top + row, fixture::BACKGROUND);
+        assert_pixel(left + 8, top + row, fixture::BACKGROUND);
     }
 
     let [left, top] = native.left_top.map(|value| value as u32);
     for y in 0..16_u32 {
         for x in 0..16_u32 {
-            assert_pixel(&canvas, left + x, top + y, fixture::checker([x, y]));
+            assert_pixel(left + x, top + y, fixture::checker([x, y]));
         }
     }
-    assert_pixel(&canvas, left + 16, top, fixture::BACKGROUND);
+    assert_pixel(left + 16, top, fixture::BACKGROUND);
 }
 
 #[wasm_bindgen_test]
@@ -158,15 +108,16 @@ async fn webgl_terrain_quads_keep_dev_pixels_at_quarter_and_native_zoom_with_obj
                 );
             }
             assert!(renderer.render(&mut packets).unwrap());
+            let image = snapshot(&canvas);
             for [x, y] in terrain_pixels::PROBES {
                 assert_eq!(
-                    pixel(&canvas, x, y),
+                    image(x, y),
                     fixture::pixel(&expected, x, y),
                     "terrain zoom{zoom} objects{objects} pixel{x},{y}"
                 );
             }
             if objects {
-                assert_pixel(&canvas, 5, 5, [0, 128, 0, 255]);
+                check_pixel(image(5, 5), 5, 5, [0, 128, 0, 255]);
             } else {
                 // The next render grows instance storage. Let the browser expose
                 // fence completion even though the pixel readback is synchronous.

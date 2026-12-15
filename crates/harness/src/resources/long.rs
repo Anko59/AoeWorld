@@ -1,8 +1,6 @@
 //! Admit before Cargo exists. flock keeps its descriptor across the entire exec tree.
 use super::lock;
-use std::{
-    error::Error, fs, io::Read, os::unix::process::CommandExt, path::PathBuf, process::Command,
-};
+use std::{error::Error, fs, io::Read, os::unix::process::CommandExt, process::Command};
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 pub(super) fn run(args: &[String], locked: bool) -> Result<i32> {
@@ -15,24 +13,10 @@ pub(super) fn run(args: &[String], locked: bool) -> Result<i32> {
     command.args(arguments);
     let focused =
         gate == "test-e2e" && std::env::var("AOE_E2E_SPECS").is_ok_and(|s| !s.trim().is_empty());
-    let token = std::env::var("AOE_LONG_JOB").unwrap_or_default();
-    let inherited_slot = std::env::var("AOE_LONG_SLOT")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(0);
-    let inherited = std::env::var_os("AOE_LONG_DIR")
-        .map(PathBuf::from)
-        .map(|dir| lock::slot_path(&dir, inherited_slot));
-    let inherited = inherited.filter(|p| lock::verify(p, &token).unwrap_or(false));
-    if focused || (!locked && inherited.is_some()) {
+    if focused || (!locked && super::cpu::inherited_dir().ok().flatten().is_some()) {
         return Err(command.exec().into());
     }
-    let dir = PathBuf::from(git(&[
-        "rev-parse",
-        "--path-format=absolute",
-        "--git-common-dir",
-    ])?)
-    .join("aoe-ship");
+    let dir = super::common_dir()?;
     if locked {
         let slot: usize = std::env::var("AOE_LONG_SLOT")?.parse()?;
         let path = lock::slot_path(&dir, slot);
@@ -47,7 +31,7 @@ pub(super) fn run(args: &[String], locked: bool) -> Result<i32> {
         }
         let holder = format!(
             "`make {gate}` on {} in {} (started {})",
-            git(&["branch", "--show-current"])?,
+            super::git(&["branch", "--show-current"])?,
             std::env::current_dir()?.display(),
             String::from_utf8(date.stdout)?.trim()
         );
@@ -110,11 +94,3 @@ pub(super) fn run(args: &[String], locked: bool) -> Result<i32> {
 
 /// flock's conflict exit code; mapped to 75 only when every slot is held.
 const SLOT_TAKEN: &str = "197";
-
-fn git(args: &[&str]) -> Result<String> {
-    let output = Command::new("git").args(args).output()?;
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).into_owned().into());
-    }
-    Ok(String::from_utf8(output.stdout)?.trim().into())
-}

@@ -5,6 +5,7 @@
 use super::*;
 use crate::game_world::terrain_fixtures::build;
 use aoe_core::{FIXED_SUBUNITS_PER_TILE, TileRect};
+use rayon::prelude::*;
 
 mod fights;
 mod gate;
@@ -14,7 +15,9 @@ mod march;
 /// archer duel is won by one side or the other), and with eight runs one
 /// run changing outcome moved a mean by 0.125, over the 10% bound alone
 /// (11-24: watched 2 of 8 against unwatched 3 of 8 lost duels).
-const RUNS: u64 = 16;
+const RUNS: usize = 16;
+
+type Scene = fn(Look, &mut Jitter) -> Vec<f64>;
 
 /// Both runs make every player of the scene a human seat, so automation
 /// treats them alike; only what the clients show differs. `Watched`: every
@@ -68,9 +71,12 @@ impl Jitter {
 #[derive(Debug)]
 struct Means(Vec<(f64, f64)>);
 
-fn means(look: Look, samples: u64, scene: &impl Fn(Look, &mut Jitter) -> Vec<f64>) -> Means {
+fn means(look: Look, samples: usize, scene: Scene) -> Means {
+    // Every seed owns a world. Indexed collection keeps the serial summation
+    // order below, independent of which worker finishes a scene first.
     let runs: Vec<Vec<f64>> = (0..samples)
-        .map(|run| scene(look, &mut Jitter(0x9e37_79b9_7f4a_7c15 ^ (run + 1))))
+        .into_par_iter()
+        .map(|run| scene(look, &mut Jitter(0x9e37_79b9_7f4a_7c15 ^ (run as u64 + 1))))
         .collect();
     let n = samples as f64;
     Means(
@@ -87,22 +93,18 @@ fn means(look: Look, samples: u64, scene: &impl Fn(Look, &mut Jitter) -> Vec<f64
 /// Runs `scene` watched and unwatched. Measures are fractions (of the hit
 /// points, units or time the scene starts with), so the bounds read as
 /// shares of it.
-fn compare(
-    name: &str,
-    measures: &[&str],
-    scene: impl Fn(Look, &mut Jitter) -> Vec<f64>,
-) -> (Means, Means) {
+fn compare(name: &str, measures: &[&str], scene: Scene) -> (Means, Means) {
     compare_over(name, measures, RUNS, scene)
 }
 
-fn compare_over(
-    name: &str,
-    measures: &[&str],
-    samples: u64,
-    scene: impl Fn(Look, &mut Jitter) -> Vec<f64>,
-) -> (Means, Means) {
-    let watched = means(Look::Watched, samples, &scene);
-    let unwatched = means(Look::Unwatched, samples, &scene);
+fn compare_over(name: &str, measures: &[&str], samples: usize, scene: Scene) -> (Means, Means) {
+    // Other Nextest cases share this runner. Bound the number of live worlds.
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap();
+    let [watched, unwatched] =
+        pool.install(|| [Look::Watched, Look::Unwatched].map(|look| means(look, samples, scene)));
     for (i, measure) in measures.iter().enumerate() {
         let ((w, ws), (u, us)) = (watched.0[i], unwatched.0[i]);
         eprintln!(

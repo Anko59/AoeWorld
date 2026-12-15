@@ -1,3 +1,4 @@
+import { actors, select, selectBuilders } from "../fixtures/actors.js";
 import { expect } from "@playwright/test";
 import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
@@ -17,13 +18,7 @@ test("Mill reseeds charge wood, persist after reload, and refund cancellation", 
     timeout: 60_000,
   });
   await centerVillage(page);
-  const actors = async () =>
-    JSON.parse(
-      (await page.locator("#scene").getAttribute("data-actors")) ?? "[]",
-    ) as { kind: string; x: number; y: number }[];
-  const worker = (await actors()).find((a) => a.kind === "Villager");
-  if (!worker) throw new Error("Starting villager missing");
-  await page.mouse.click(worker.x, worker.y);
+  await selectBuilders(page);
   await page.locator("#build-menu").click();
   await page.locator("#build-mill").click();
   await page.mouse.move(900, 380);
@@ -33,13 +28,11 @@ test("Mill reseeds charge wood, persist after reload, and refund cancellation", 
   );
   await page.mouse.click(900, 380);
   await expect
-    .poll(async () => (await actors()).some((a) => a.kind === "Mill"))
+    .poll(async () => (await actors(page)).some((a) => a.kind === "Mill"))
     .toBe(true);
   const selectMill = async () => {
     await freshHud(page);
-    const mill = (await actors()).find((a) => a.kind === "Mill");
-    if (!mill) throw new Error("Mill missing");
-    await page.mouse.click(mill.x, mill.y);
+    await select(page, "Mill");
     await expect(page.locator("#selection-name")).toHaveText("Mill");
   };
   await selectMill();

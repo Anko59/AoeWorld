@@ -4,20 +4,20 @@ mod tests;
 
 /// Strategic places are living buildings. A foundation is drawn too, as a plain
 /// marker without a progress bar, so a planned base can be seen from afar.
-#[cfg(any(all(target_arch = "wasm32", not(feature = "diagnostics")), test))]
+#[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn far_building_visible(hp: u16, _state: aoe_protocol::ConstructionState) -> bool {
     hp > 0
 }
 
 /// Roads and bridges draw as crossings only once finished; their foundations
 /// stay plain markers like every other foundation.
-#[cfg(any(all(target_arch = "wasm32", not(feature = "diagnostics")), test))]
+#[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn far_crossing_visible(hp: u16, state: aoe_protocol::ConstructionState) -> bool {
     far_building_visible(hp, state) && state == aoe_protocol::ConstructionState::Complete
 }
 
 /// Publish straight runs of the same deck tiles used in the near view.
-#[cfg(any(all(target_arch = "wasm32", not(feature = "diagnostics")), test))]
+#[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn append_bridge_crossings(crossings: &mut Vec<f64>, span: aoe_core::BridgeSpan) {
     use aoe_core::TileCoord;
     use aoe_protocol::BuildingKind;
@@ -52,9 +52,9 @@ pub(crate) fn append_bridge_crossings(crossings: &mut Vec<f64>, span: aoe_core::
     }
 }
 
-#[cfg(any(all(target_arch = "wasm32", not(feature = "diagnostics")), test))]
+#[cfg(any(target_arch = "wasm32", test))]
 mod armies;
-#[cfg(all(target_arch = "wasm32", not(feature = "diagnostics")))]
+#[cfg(target_arch = "wasm32")]
 pub(crate) use armies::ArmyKinds;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,4 +1,5 @@
-use std::{fs, path::Path, process::Command};
+use super::{command, git};
+use std::{fs, path::Path};
 
 #[test]
 fn inherited_make_dry_run_touch_and_ignore_errors_cannot_forge_success() {
@@ -10,7 +11,7 @@ fn inherited_make_dry_run_touch_and_ignore_errors_cannot_forge_success() {
     )
     .unwrap();
     for flag in ["--just-print", "--touch", "--ignore-errors"] {
-        let result = Command::new(env!("CARGO_BIN_EXE_aoe-harness"))
+        let result = command(env!("CARGO_BIN_EXE_aoe-harness"))
             .current_dir(root.path())
             .env("MAKEFLAGS", flag)
             .env("MFLAGS", flag)
@@ -51,7 +52,7 @@ fn cli_sigterm_cancels_owned_make_and_retains_incomplete_ledger() {
     // an authenticated evidence channel (bootstrap-local explicitly says so).
     let marker = output.path().join("owned-pid");
     fs::write(root.path().join("Makefile"), format!("alpha:\n\\t@sleep 30 & child=$$$$!; printf '%s' $$$$child > '{}'; wait $$$$child\nbeta:\n\\t@true\n", marker.display()).replace("\\t", "\t").replace("$$$$", "$$")).unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_aoe-harness"))
+    let mut child = command(env!("CARGO_BIN_EXE_aoe-harness"))
         .current_dir(root.path())
         .args([
             "gate-run",
@@ -109,30 +110,6 @@ fn cli_sigterm_cancels_owned_make_and_retains_incomplete_ledger() {
     );
 }
 
-fn git(root: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
-        .current_dir(root)
-        .args([
-            "-c",
-            "user.name=Fixture",
-            "-c",
-            "user.email=fixture@example.invalid",
-            "-c",
-            "commit.gpgsign=false",
-        ])
-        .args(args)
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8(output.stdout)
-        .unwrap()
-        .trim_end()
-        .to_owned()
-}
 fn fixture() -> tempfile::TempDir {
     let owner = tempfile::tempdir().unwrap();
     let root = owner.path();
@@ -152,7 +129,7 @@ fn fixture() -> tempfile::TempDir {
     owner
 }
 fn run(root: &Path, output: &Path, extra: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_aoe-harness"))
+    command(env!("CARGO_BIN_EXE_aoe-harness"))
         .current_dir(root)
         .args([
             "gate-run",
@@ -415,5 +392,4 @@ fn dangling_output_symlink_is_replaced_without_writing_its_missing_target() {
 
 #[cfg(target_os = "linux")]
 #[cfg(target_os = "linux")]
-#[path = "runner_cli/suspend.rs"]
 mod suspend;

@@ -19,7 +19,7 @@ fn production_capture_ignores_the_simulated_gap_file() {
     )
     .unwrap();
     let before = real_gap();
-    let result = Command::new(env!("CARGO_BIN_EXE_aoe-harness"))
+    let result = command(env!("CARGO_BIN_EXE_aoe-harness"))
         .current_dir(root.path())
         .env("AOE_HARNESS_SIMULATED_GAP_FILE", &gap)
         .args([

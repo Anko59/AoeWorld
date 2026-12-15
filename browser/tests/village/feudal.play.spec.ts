@@ -1,4 +1,5 @@
-import { expect, type Page } from "@playwright/test";
+import { actors, select, selectBuilders } from "./fixtures/actors.js";
+import { expect } from "@playwright/test";
 import { test } from "../../server.js";
 import { gameAssets } from "../game-assets.js";
 import { centerVillage, freshHud } from "./fixtures/resources.js";
@@ -11,18 +12,6 @@ test("train an Archer and a Spearman, research Fletching and attack", async ({
 }, info) => {
   await militaryAttack(page, request, info);
 });
-
-type Actor = { kind: string; x: number; y: number; hp: number };
-async function actors(page: Page): Promise<Actor[]> {
-  return JSON.parse(
-    (await page.locator("#scene").getAttribute("data-actors")) ?? "[]",
-  ) as Actor[];
-}
-async function select(page: Page, kind: string) {
-  const actor = (await actors(page)).find((a) => a.kind === kind);
-  if (!actor) throw new Error(`${kind} missing`);
-  await page.mouse.click(actor.x, actor.y);
-}
 
 // The explicit server scenario starts rich in Dark Age with a Mill, Lumber
 // Camp and Barracks. Its one-Hz game clock runs under the normal 20-Hz ticker.
@@ -79,7 +68,7 @@ test("reach Feudal, build a Blacksmith and research Double-Bit Axe", async ({
   await expect(page.locator("#age")).toContainText("Feudal Age", {
     timeout: 20_000,
   });
-  await select(page, "Villager");
+  await selectBuilders(page);
   await page.locator("#build-menu").click();
   await expect(page.locator("#build-blacksmith")).toBeEnabled();
   await page.keyboard.press("s"); // DE economic grid: Q, S = Blacksmith
@@ -92,6 +81,23 @@ test("reach Feudal, build a Blacksmith and research Double-Bit Axe", async ({
   await expect(scene).toHaveAttribute("data-placement-valid", "true");
   await page.mouse.click(850, 420);
   await expect(scene).toHaveAttribute("data-order-mode", "");
+  // The Lumber Camp can research while the villagers build. Wait for the
+  // foundation so the wood balance already includes the construction cost.
+  await expect
+    .poll(async () => (await actors(page)).some((a) => a.kind === "Blacksmith"))
+    .toBe(true);
+  await select(page, "LumberCamp");
+  await expect(page.locator("#research-double-bit-axe")).toBeEnabled();
+  const wood = Number(await page.locator("#stockpile-wood").textContent());
+  await page.locator("#research-double-bit-axe").click();
+  await expect(page.locator("#stockpile-wood")).toHaveText(String(wood - 50));
+  await expect(page.locator("#production-label")).toContainText(
+    "Double-Bit Axe",
+  );
+  await expect(page.locator("#production-label")).toHaveText("", {
+    timeout: 10_000,
+  });
+  await expect(page.locator("#research-double-bit-axe")).toBeHidden();
   // The Blacksmith enters the actor list as a foundation. Wait until the
   // finished building has its own hit bounds and full HP.
   await expect
@@ -108,16 +114,4 @@ test("reach Feudal, build a Blacksmith and research Double-Bit Axe", async ({
   );
   await expect(page.locator("#building-status")).toContainText("Complete");
   await expect(page.locator("#building-hp")).toContainText("1800");
-  await select(page, "LumberCamp");
-  await expect(page.locator("#research-double-bit-axe")).toBeEnabled();
-  const wood = Number(await page.locator("#stockpile-wood").textContent());
-  await page.locator("#research-double-bit-axe").click();
-  await expect(page.locator("#stockpile-wood")).toHaveText(String(wood - 50));
-  await expect(page.locator("#production-label")).toContainText(
-    "Double-Bit Axe",
-  );
-  await expect(page.locator("#production-label")).toHaveText("", {
-    timeout: 10_000,
-  });
-  await expect(page.locator("#research-double-bit-axe")).toBeHidden();
 });

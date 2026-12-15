@@ -72,29 +72,11 @@ pub(crate) fn docker_tools(
     Ok(())
 }
 
-/// Whether the client source fetches build-assembled external shaders.
-pub(crate) fn has_external_shaders(tree: &Path) -> bool {
-    tree.join("crates/rendering/src/web/shaders.js").is_file()
-}
-
-/// Build both current web bundles in order: bind gameplay before the diagnostics
-/// feature build overwrites Cargo's output. Shared by compare, dev-server and
-/// the focused browser prerequisites; Make's build-wasm uses the same steps.
-/// Older revisions, such as a comparison's merge base, predate the
-/// diagnostics feature; `diagnostics` is false for them and only the gameplay
-/// bundle is built. Emit external shaders when the source declares that dependency.
-pub(crate) fn web_commands(
-    wasm: &str,
-    diagnostics: bool,
-    external_shaders: bool,
-) -> Vec<Vec<&str>> {
-    let bundles: &[_] = if diagnostics {
-        &[("web/pkg", false), ("web/diagnostics-pkg", true)]
-    } else {
-        &[("web/pkg", false)]
-    };
+/// Build the targets declared by the tree being served, including when
+/// compare exports a different manifest from Git.
+pub(crate) fn web_commands<'a>(tree: &Path, wasm: &'a str, lab: &'a str) -> Vec<Vec<&'a str>> {
     let mut commands = Vec::new();
-    if external_shaders {
+    if tree.join("crates/rendering/src/web/shaders.js").is_file() {
         commands.push(vec![
             "cargo",
             "run",
@@ -106,23 +88,19 @@ pub(crate) fn web_commands(
             "browser-shaders",
         ]);
     }
-    for &(output, diagnostics) in bundles {
-        let mut build = vec![
-            "cargo",
-            "build",
-            "--locked",
-            "--profile",
-            "wasm-release",
-            "--target",
-            "wasm32-unknown-unknown",
-            "-p",
-            "aoe-client",
-        ];
-        if diagnostics {
-            build.extend(["--features", "diagnostics"]);
-        }
-        commands.push(build);
-        commands.push(vec![
+    let mut build = vec![
+        "cargo",
+        "build",
+        "--locked",
+        "--profile",
+        "wasm-release",
+        "--target",
+        "wasm32-unknown-unknown",
+        "-p",
+        "aoe-client",
+    ];
+    let bind = |output, input| {
+        vec![
             "wasm-bindgen",
             "--target",
             "web",
@@ -130,8 +108,32 @@ pub(crate) fn web_commands(
             output,
             "--out-name",
             "aoe_client",
-            wasm,
-        ]);
+            input,
+        ]
+    };
+    commands.push(build.clone());
+    commands.push(bind("web/pkg", wasm));
+    let manifest = fs::read_to_string(tree.join("crates/client/Cargo.toml"))
+        .ok()
+        .and_then(|text| text.parse::<toml::Table>().ok())
+        .unwrap_or_default();
+    if manifest
+        .get("bin")
+        .and_then(toml::Value::as_array)
+        .is_some_and(|bins| {
+            bins.iter()
+                .any(|bin| bin.get("name").and_then(toml::Value::as_str) == Some("aoe_diagnostics"))
+        })
+    {
+        commands.push(bind("web/diagnostics-pkg", lab));
+    } else if manifest
+        .get("features")
+        .is_some_and(|f| f.get("diagnostics").is_some())
+    {
+        // A comparison base can declare diagnostics as a feature of the same library.
+        build.extend(["--features", "diagnostics"]);
+        commands.push(build);
+        commands.push(bind("web/diagnostics-pkg", wasm));
     }
     commands
 }
@@ -139,15 +141,10 @@ pub(crate) fn web_commands(
 /// The gameplay and diagnostics bundles, and the release server, as Make builds them.
 pub(crate) fn build_app(tree: &Path, target: &Path, cargo_home: &Path) -> Result<()> {
     fs::create_dir_all(target)?;
-    let wasm = target.join("wasm32-unknown-unknown/wasm-release/aoe_client.wasm");
-    let wasm = wasm.display().to_string();
-    let commands = web_commands(
-        &wasm,
-        has_diagnostics_feature(tree),
-        has_external_shaders(tree),
-    )
-    .into_iter()
-    .chain([vec![
+    let dir = target.join("wasm32-unknown-unknown/wasm-release");
+    let wasm = dir.join("aoe_client.wasm").display().to_string();
+    let lab = dir.join("aoe_diagnostics.wasm").display().to_string();
+    let commands = web_commands(tree, &wasm, &lab).into_iter().chain([vec![
         // The server players run links as one unit: fat LTO with one codegen
         // unit costs 9.6% fewer instructions per tick on the scale scoreboard
         // (#865) for a longer build. Ordinary release builds stay fast.
@@ -166,19 +163,6 @@ pub(crate) fn build_app(tree: &Path, target: &Path, cargo_home: &Path) -> Result
         docker_tools(tree, target, cargo_home, &args)?;
     }
     Ok(())
-}
-
-/// Whether `tree`'s client crate declares the `diagnostics` feature.
-pub(crate) fn has_diagnostics_feature(tree: &Path) -> bool {
-    fs::read_to_string(tree.join("crates/client/Cargo.toml"))
-        .ok()
-        .and_then(|text| text.parse::<toml::Table>().ok())
-        .is_some_and(|manifest| {
-            manifest
-                .get("features")
-                .and_then(toml::Value::as_table)
-                .is_some_and(|features| features.contains_key("diagnostics"))
-        })
 }
 
 /// The working tree as it is now, built into its own `target/`.

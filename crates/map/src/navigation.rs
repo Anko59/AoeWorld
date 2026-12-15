@@ -372,6 +372,10 @@ impl PartialOrd for OpenNode {
 }
 
 #[cfg(test)]
+#[path = "navigation/tests/flat.rs"]
+mod flat;
+
+#[cfg(test)]
 #[path = "navigation/tests/basic.rs"]
 mod tests;
 

@@ -80,3 +80,46 @@ test("automatic reveal settles at the requested province camera", async ({
   expect(await camera(page)).toBeNull();
   await expect(page.locator("#cockpit-reveal")).toBeHidden();
 });
+
+test("a stale cockpit restore cannot overwrite the saved tab on a same-seat reset", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.evaluate(async () => {
+    const s = (window as unknown as RevealWindow).revealTest;
+    const show = () => s.frame([8000, 8000, 500, 500, 1280, 720, 0.04, 1]);
+    // Resolve digests in request order at the next microtask checkpoint.
+    crypto.subtle.digest = async () => new ArrayBuffer(32);
+    show();
+    document.querySelector<HTMLButtonElement>('[data-tab="trade"]')?.click();
+    await Promise.resolve();
+    // Two resets can arrive before either identity lookup completes.
+    s.reset();
+    show();
+    s.reset();
+    show();
+  });
+  await expect(page.locator('[data-tab="trade"]')).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+});
+
+test("a cockpit opened before connection saves the first connected choice", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.evaluate(() => localStorage.removeItem("aoeworld.resume-token"));
+  await far(page);
+  await page.evaluate(() => {
+    localStorage.setItem("aoeworld.resume-token", "fixture-match-one");
+    document.querySelector<HTMLButtonElement>('[data-tab="trade"]')?.click();
+  });
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        JSON.parse(sessionStorage.getItem("aoeworld.cockpit-layout") ?? "null"),
+      ),
+    )
+    .toMatchObject({ tab: "trade", collapsed: false });
+});

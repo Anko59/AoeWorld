@@ -1,4 +1,5 @@
 mod ci;
+mod repositories;
 
 use std::{path::PathBuf, process::Command};
 
@@ -92,42 +93,6 @@ fn checkout_policies_execute_through_cli() {
     invoke(&["release-verify"], false);
     invoke(&["release-rehearse"], false);
     invoke(&["qa-validate", "missing-report.json"], false);
-}
-
-fn hook_fixture_command(program: &str) -> Command {
-    let mut command = Command::new(program);
-    for (name, _) in std::env::vars_os() {
-        if name.as_encoded_bytes().starts_with(b"GIT_") {
-            command.env_remove(name);
-        }
-    }
-    command
-}
-
-#[test]
-fn hooks_install_and_check_in_disposable_git_repository() {
-    let directory = tempfile::tempdir().expect("temporary repository");
-    let init = hook_fixture_command("git")
-        .args(["init", "-q"])
-        .current_dir(directory.path())
-        .output()
-        .expect("git init");
-    assert!(init.status.success());
-    let command = |args: &[&str]| {
-        hook_fixture_command(env!("CARGO_BIN_EXE_aoe-harness"))
-            .args(args)
-            .current_dir(directory.path())
-            .output()
-            .expect("harness hooks command")
-    };
-    assert!(command(&["hooks-install"]).status.success());
-    assert!(command(&["hooks-check"]).status.success());
-    std::fs::write(
-        directory.path().join(".git/hooks/pre-commit"),
-        b"#!/bin/sh\nexit 0\n",
-    )
-    .expect("tamper hook");
-    assert!(!command(&["hooks-check"]).status.success());
 }
 
 #[test]

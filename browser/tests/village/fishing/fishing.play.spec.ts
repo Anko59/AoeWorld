@@ -141,6 +141,17 @@ test("coastal village builds a Dock, trains a Fishing Ship, and deposits fish fo
     { timeout: 30_000 },
   );
   await centerVillage(page);
+  // Gather the Dock and ship wood while the scout and builder walk to the coast.
+  const workers = (await actors(page)).filter((a) => a.kind === "Villager");
+  const woodcutter = workers[0],
+    builder = workers[1],
+    fisher = workers[2];
+  if (!woodcutter || !builder || !fisher)
+    throw new Error("Three villagers required");
+  await page.mouse.click(woodcutter.x, woodcutter.y);
+  const wood = await frameResource(page, 1);
+  await page.mouse.click(wood.x, wood.y, { button: "right" });
+  await centerVillage(page);
   const scout = (await actors(page)).find((a) => a.kind === "Scout");
   if (!scout) throw new Error("Scout missing");
   await page.mouse.click(scout.x, scout.y);
@@ -158,22 +169,6 @@ test("coastal village builds a Dock, trains a Fishing Ship, and deposits fish fo
   await expect(page.locator("#unit-health-bars .unit-hp-bar")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await centerVillage(page);
-  const workers = (await actors(page)).filter((a) => a.kind === "Villager");
-  const woodcutter = workers[0],
-    builder = workers[1],
-    fisher = workers[2];
-  if (!woodcutter || !builder || !fisher)
-    throw new Error("Three villagers required");
-  await page.mouse.click(woodcutter.x, woodcutter.y);
-  const wood = await frameResource(page, 1);
-  await page.mouse.click(wood.x, wood.y, { button: "right" });
-  await expect
-    .poll(
-      async () => Number(await page.locator("#stockpile-wood").textContent()),
-      { timeout: 150_000 },
-    )
-    .toBeGreaterThanOrEqual(230);
-  await centerVillage(page);
   const buildActor = (await actors(page)).find((a) => a.id === builder.id);
   if (!buildActor) throw new Error("Builder missing");
   await page.mouse.click(buildActor.x, buildActor.y);
@@ -190,6 +185,12 @@ test("coastal village builds a Dock, trains a Fishing Ship, and deposits fish fo
   await expect(page.locator("#unit-state")).toHaveText("unit idle", {
     timeout: 60_000,
   });
+  await expect
+    .poll(
+      async () => Number(await page.locator("#stockpile-wood").textContent()),
+      { timeout: 150_000 },
+    )
+    .toBeGreaterThanOrEqual(230);
   await page.locator("#build-menu").click();
   await expect(page.locator("#build-dock")).toContainText("150 wood");
   const dockButton = page.locator("#build-dock");
