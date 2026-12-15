@@ -18,6 +18,8 @@ pub(crate) use harvest::HarvestProgress;
 mod jobs;
 mod positions;
 mod steps;
+#[cfg(test)]
+pub(crate) use jobs::GOLD_MINERS_PER_TILE;
 pub(crate) use jobs::{Gatherers, WorkTarget};
 pub(crate) use positions::WorkPositions;
 mod remote;

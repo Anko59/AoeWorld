@@ -26,6 +26,8 @@ mod gathering;
 mod insertion;
 pub use garrison::GarrisonedUnit;
 pub(super) use gathering::DELIVERY_ONLY;
+#[cfg(test)]
+pub(crate) use gathering::GOLD_MINERS_PER_TILE;
 pub(crate) use gathering::{HarvestProgress, WorkTarget};
 mod hash;
 mod land;

@@ -58,10 +58,37 @@ fn patches_are_bounded_and_identical_from_every_query_direction() {
 #[test]
 fn forage_patch_candidates_are_always_between_four_and_eight() {
     let counts = (0u64..256)
-        .map(|value| patch_count(value.rotate_left(29)))
+        .map(|value| patch_count(DOMAINS[0], value.rotate_left(29)))
         .collect::<Vec<_>>();
     assert_eq!(counts.iter().copied().min(), Some(4));
     assert_eq!(counts.iter().copied().max(), Some(8));
+}
+
+#[test]
+fn gold_patches_hold_two_to_four_tiles_and_keep_their_origins() {
+    let key = [11; 32];
+    let mut roots = std::collections::BTreeSet::new();
+    let mut stone_sizes = std::collections::BTreeSet::new();
+    for y in 0..32 {
+        for x in 0..32 {
+            let (root, value, count) =
+                patch_origin(key, GOLD_DOMAIN, x, y, GOLD_COLUMNS, GOLD_ROWS);
+            // The origin formula is unchanged by the size rule.
+            let expected = TileCoord::new(
+                x * GOLD_COLUMNS + (value % GOLD_COLUMNS as u64) as i32,
+                y * GOLD_ROWS + (value.rotate_left(13) % GOLD_ROWS as u64) as i32,
+            );
+            assert_eq!(root, expected);
+            assert!((2..=4).contains(&count), "gold patch of {count} tiles");
+            roots.insert((root.x, root.y));
+            let (_, stone_value, _) =
+                patch_origin(key, DOMAINS[2], x, y, STONE_COLUMNS, STONE_ROWS);
+            stone_sizes.insert(patch_count(DOMAINS[2], stone_value.rotate_left(29)));
+        }
+    }
+    // One patch per cell: 1024 cells give 1024 distinct roots.
+    assert_eq!(roots.len(), 32 * 32);
+    assert!(stone_sizes.iter().any(|&size| size > 4));
 }
 
 #[test]

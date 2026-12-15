@@ -8,7 +8,7 @@ const GOLD_COLUMNS: i32 = 384;
 const GOLD_ROWS: i32 = 192;
 const STONE_COLUMNS: i32 = 192;
 const STONE_ROWS: i32 = 96;
-const PATCH_OFFSETS: [(i32, i32); 8] = [
+pub(super) const PATCH_OFFSETS: [(i32, i32); 8] = [
     (0, 0),
     (1, 0),
     (0, 1),
@@ -208,7 +208,10 @@ fn candidate_cells(
     (axis(tile.x, columns), axis(tile.y, rows))
 }
 
-const DOMAINS: [&[u8]; 3] = [b"forage-patch", b"gold-patch-v2", b"stone-patch-v2"];
+/// Gold patch domain. Gold never runs out (#2112), so a gold patch holds 2–4
+/// tiles; forage and stone patches hold 4–8.
+const GOLD_DOMAIN: &[u8] = b"gold-patch-v2";
+const DOMAINS: [&[u8]; 3] = [b"forage-patch", GOLD_DOMAIN, b"stone-patch-v2"];
 
 fn patch_slot(tile: TileCoord, root: TileCoord, count: usize) -> Option<u8> {
     PATCH_OFFSETS[..count]
@@ -281,11 +284,17 @@ pub(super) fn patch_origin(
         x.saturating_mul(columns) + (value % columns as u64) as i32,
         y.saturating_mul(rows) + (value.rotate_left(13) % rows as u64) as i32,
     );
-    (root, value, patch_count(value.rotate_left(29)))
+    (root, value, patch_count(domain, value.rotate_left(29)))
 }
 
-fn patch_count(value: u64) -> usize {
-    4 + (value % 5) as usize
+/// Tiles in a patch: gold never runs out (#2112), so a gold patch holds 2–4
+/// tiles; forage and stone patches hold 4–8.
+fn patch_count(domain: &[u8], value: u64) -> usize {
+    if domain == GOLD_DOMAIN {
+        2 + (value % 3) as usize
+    } else {
+        4 + (value % 5) as usize
+    }
 }
 
 fn suitable_forage(biome: Biome) -> bool {
