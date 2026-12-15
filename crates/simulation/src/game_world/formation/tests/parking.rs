@@ -116,7 +116,7 @@ fn a_parked_formation_wakes_on_a_unit_zoom_view() {
 }
 
 #[test]
-fn a_fixed_fogged_camera_wakes_a_parked_group_on_allied_sight() {
+fn a_fixed_fogged_camera_wakes_a_parked_group_on_the_viewers_own_sight() {
     let (mut w, _, leader) = awaiting_route();
     let viewer = PlayerId(1);
     w.spawn_militia(viewer, at(220, 220)).expect("far scout");
@@ -132,14 +132,15 @@ fn a_fixed_fogged_camera_wakes_a_parked_group_on_allied_sight() {
     assert!(!w.watched_tile(tile));
     assert!(!w.active_movers.contains(leader));
 
-    w.update_shared_vision(viewer, PlayerId(0), true);
+    let watcher = w.allocate_entity_id().expect("watcher");
+    w.update_observer(watcher, Some((viewer, tile, 4)));
     w.set_human_views(&[view]);
     assert!(w.unit_visible_to(viewer, leader));
     assert!(w.watched_tile(tile));
     assert!(w.active_movers.contains(leader));
     assert_eq!(w.counters()["hidden_cameras"], 1);
 
-    w.update_shared_vision(viewer, PlayerId(0), false);
+    w.update_observer(watcher, None);
     w.set_human_views(&[view]);
     assert!(!w.unit_visible_to(viewer, leader));
     assert!(w.watched_tile(tile));

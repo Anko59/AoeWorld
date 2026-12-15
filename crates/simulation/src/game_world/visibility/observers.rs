@@ -56,9 +56,8 @@ impl Observers {
 }
 
 /// Distant AI seats receive one report per occupied five-tile square
-/// and sight radius. A viewer shares a square across its own forces
-/// and its allies. A human viewer always receives the raw observer,
-/// including observations shared by an AI ally.
+/// and sight radius. A viewer shares a square across its own forces.
+/// A human viewer always receives the raw observer.
 #[derive(Debug, Default)]
 pub(super) struct Scouts {
     counts: std::collections::HashMap<
