@@ -1,6 +1,6 @@
 use super::{Client, building_center, owner};
 use crate::playground::game::{map, position_of};
-mod header;
+pub(crate) mod header;
 use aoe_protocol::{BuildingKind, ResourceKind, UnitKind, UnitTask};
 use wasm_bindgen::prelude::wasm_bindgen;
 

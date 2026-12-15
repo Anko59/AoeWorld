@@ -5,7 +5,7 @@ use super::super::{Client, owner};
 use super::flag;
 
 /// Header slots; actor records start after them.
-pub(super) const LEN: usize = 21;
+pub(crate) const LEN: usize = 21;
 
 pub(super) fn values(client: &Client) -> Vec<f64> {
     let owner = owner(client);
