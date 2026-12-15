@@ -105,6 +105,7 @@ pub(in crate::game_score) struct Sample {
     pub match_chat_messages: u64,
     pub shared_vision_updates: u64,
     pub allied_relic_victories: u64,
+    pub market_lots_traded: u64,
     /// Buildings whose id showed for the first time, since the start.
     pub buildings_born: u64,
     /// Technologies completed by every seat since the match started.
@@ -198,6 +199,7 @@ pub(in crate::game_score) fn capture(
         match_chat_messages: world.match_chat_messages_sent(),
         shared_vision_updates: world.shared_vision_updates(),
         allied_relic_victories: world.allied_relic_victories(),
+        market_lots_traded: world.market_lots_traded(),
         buildings_born,
         technologies_researched: world
             .players()
