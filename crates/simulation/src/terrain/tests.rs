@@ -9,3 +9,17 @@ fn reachable_tiles_stops_at_the_requested_bound() {
         256
     );
 }
+
+#[test]
+fn destination_feedback_uses_the_same_ground_and_occupancy_rule_as_movement() {
+    for ground in [false, true] {
+        for resource in [false, true] {
+            for building in [false, true] {
+                assert_eq!(
+                    crate::destination_passable(ground, resource, building),
+                    ground && !resource && !building
+                );
+            }
+        }
+    }
+}
