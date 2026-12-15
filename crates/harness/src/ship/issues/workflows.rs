@@ -53,7 +53,16 @@ fn check(root: &Path, target: &Target, workflow: Workflow, config: &Config) -> R
         "Workflow failing repeatedly: {} ({})",
         workflow.path, workflow.id
     );
-    if duplicate_index(&target.issues, &title).is_some() {
+    let placement = routing::task_placement(config, "ci", "nightly")?;
+    if let Some(index) = duplicate_index(&target.issues, &title) {
+        // Creation may have succeeded before a placement request failed.
+        let (owner, name) = crate::planning::repository(root)?;
+        crate::planning::link::place(
+            &|query, variables| crate::planning::graphql(root, query, variables),
+            (&owner, &name),
+            target.issues[index].number,
+            &placement,
+        )?;
         return Ok(());
     }
     let mut body = format!(
@@ -70,7 +79,7 @@ fn check(root: &Path, target: &Target, workflow: Workflow, config: &Config) -> R
     let (outcome, _) = target.file_in_tree(
         root,
         (&title, &[AGENT_LABEL.to_owned()], &body, &body),
-        &routing::task_placement(config, "ci", "nightly")?,
+        &placement,
         None,
     )?;
     println!("workflow monitor: {outcome}");

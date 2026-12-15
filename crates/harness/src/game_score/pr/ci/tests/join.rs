@@ -98,6 +98,13 @@ fn the_join_checks_every_regression_against_the_current_description() {
     assert_eq!(both.lines().count(), 2);
     assert_eq!(missing(&both), both);
     assert_eq!(
+        missing(&format!("<!-- template\n{first}\n{second}\n-->")),
+        both
+    );
+    assert_eq!(missing(&format!("<!-- {first} -->\n{second}\n{first}")), "");
+    assert_eq!(missing(&format!("<!--\n{first}")), both);
+    assert_eq!(missing(&format!("{first}<!-- hidden -->\n{second}")), "");
+    assert_eq!(
         missing(&first.replace("/start", "")),
         "game-score: stage-early/end idle +30% because <reason>"
     );

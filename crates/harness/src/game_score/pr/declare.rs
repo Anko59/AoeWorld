@@ -50,7 +50,15 @@ const PREFIX: &str = "game-score:";
 /// The declarations of a description, and the lines that start like one but cannot be read.
 pub(super) fn parse(description: &str) -> (Vec<Declaration>, Vec<String>) {
     let (mut declared, mut unreadable) = (Vec::new(), Vec::new());
-    for line in description.lines() {
+    let mut visible = String::new();
+    let mut rest = description;
+    while let Some((before, comment)) = rest.split_once("<!--") {
+        visible.push_str(before);
+        // An unclosed comment hides the remainder of the description.
+        rest = comment.split_once("-->").map_or("", |(_, after)| after);
+    }
+    visible.push_str(rest);
+    for line in visible.lines() {
         let text = line
             .trim()
             .trim_start_matches(['-', '*', '>', ' '])
