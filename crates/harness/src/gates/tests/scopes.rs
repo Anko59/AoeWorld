@@ -9,26 +9,27 @@ fn gates(paths: &[&str]) -> Selection {
     )
 }
 
+fn has(selection: &Selection, gate: &str) -> bool {
+    selection.gates.iter().any(|g| g == gate)
+}
+
 #[test]
 fn the_performance_job_of_a_client_change_lists_the_bundle_size_alone() {
     let client = gates(&["crates/client/src/lib.rs"]);
-    assert!(!client.gates.contains(&"perf-pressure".to_owned()));
-    for gate in [
-        "perf-bundle",
-        "perf-wasm-size",
-        "test-wasm",
-        "browser-check",
-    ] {
-        assert!(client.gates.contains(&gate.to_owned()), "{gate}");
+    let size = ["perf-bundle", "perf-wasm-size"];
+    let browser = ["test-wasm", "browser-check"];
+    assert!(!has(&client, "perf-pressure"));
+    for gate in size.into_iter().chain(browser) {
+        assert!(has(&client, gate), "{gate}");
     }
     let simulation = gates(&["crates/simulation/src/lib.rs"]);
     for gate in ["perf-pressure", "perf-bundle"] {
-        assert!(simulation.gates.contains(&gate.to_owned()), "{gate}");
+        assert!(has(&simulation, gate), "{gate}");
     }
 }
 
 #[test]
-fn a_bump_lists_the_checks_that_compile_and_the_npm_bump_the_browser_check() {
+fn dependency_bumps_and_browser_only_changes_list_the_gates_they_run() {
     let bump = gates(&["Cargo.lock"]);
     assert_eq!(bump.static_parts, ["checks"]);
     let listed: BTreeSet<&str> = bump.gates.iter().map(String::as_str).collect();
@@ -47,14 +48,10 @@ fn a_bump_lists_the_checks_that_compile_and_the_npm_bump_the_browser_check() {
     );
     let npm = gates(&["browser/package.json"]);
     assert_eq!(npm.static_parts, ["light"]);
-    assert!(
-        npm.gates.contains(&"browser-check".to_owned()),
-        "{:?}",
-        npm.gates
-    );
-    assert!(
-        !npm.gates.contains(&"test-wasm".to_owned()),
-        "{:?}",
-        npm.gates
-    );
+    let web = gates(&["web/index.html", "browser/tests/play.spec.ts"]);
+    assert!(has(&web, "test-e2e"));
+    for selection in [npm, web] {
+        assert!(has(&selection, "browser-check"));
+        assert!(!has(&selection, "test-wasm"));
+    }
 }

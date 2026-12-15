@@ -180,6 +180,17 @@ fn the_narrowed_jobs_take_the_cheap_scope_only_when_nothing_needs_more() {
     assert_eq!(mixed.1, P::Full);
     // The npm bump type-checks the browser tooling and runs no WebAssembly test.
     assert_eq!(scopes(&["browser/package-lock.json"]), (B::Check, P::Full));
+    let spec = "browser/tests/play.spec.ts";
+    assert_eq!(scopes(&[spec, "gates/e2e-tiers.json"]).0, B::Check);
+    assert_eq!(scopes(&["web/index.html"]).0, B::Check);
+    assert_eq!(scopes(&["browser/tests/wire/villager.hex"]).0, B::Full);
+    for input in [
+        "browser/webdriver.json",
+        "crates/client/src/lib.rs",
+        "unknown",
+    ] {
+        assert_eq!(scopes(&[spec, input]).0, B::Full, "{input}");
+    }
     // A job that does not run says `full`, so the value follows the paths alone.
     assert_eq!(scopes(&["docs/new-guide.md"]), (B::Full, P::Full));
     assert_eq!(scopes(&["Cargo.lock"]), (B::Full, P::Full));
@@ -190,23 +201,15 @@ fn the_narrowed_jobs_take_the_cheap_scope_only_when_nothing_needs_more() {
 fn the_summary_names_the_scopes_that_are_not_full() {
     let client = pull_request(&["crates/client/src/lib.rs"]);
     assert!(client.scopes.line().unwrap().contains("bundle size only"));
-    assert!(
-        client.reasons["target-performance"].contains("the bundle-size check only"),
-        "{}",
-        client.reasons["target-performance"]
-    );
-    let npm = pull_request(&["browser/package.json"]);
-    assert!(npm.scopes.line().unwrap().contains("browser-check only"));
-    // The e2e tier is narrowed for every change that runs the job, so a simulation change names it.
-    let simulation = pull_request(&["crates/simulation/src/lib.rs"]);
-    assert!(
-        simulation
-            .scopes
-            .line()
-            .unwrap()
-            .contains("e2e: the pull-request tier")
-    );
-    assert!(!simulation.scopes.line().unwrap().contains("bundle size"));
+    let reason = &client.reasons["target-performance"];
+    assert!(reason.contains("the bundle-size check only"), "{reason}");
+    let line = |path| pull_request(&[path]).scopes.line().unwrap();
+    for path in ["browser/package.json", "web/index.html"] {
+        assert!(line(path).contains("browser-check only"), "{path}");
+    }
+    let simulation = line("crates/simulation/src/lib.rs");
+    assert!(simulation.contains("e2e: the pull-request tier"));
+    assert!(!simulation.contains("bundle size"));
     assert_eq!(pull_request(&["docs/new-guide.md"]).scopes.line(), None);
 }
 
