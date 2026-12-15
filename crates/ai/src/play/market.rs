@@ -8,6 +8,12 @@ use crate::context::{Context, OrderBudgetExhausted};
 
 const LOT_SIZE: i64 = 100;
 
+/// The AI refuses to sell below this price: dumping recovers only one point
+/// per game minute, so a cheap sale stays cheap for a long time.
+pub(crate) const AI_MIN_SELL_PRICE: u16 = 50;
+/// The AI refuses to buy above this price.
+pub(crate) const AI_MAX_BUY_PRICE: u16 = 300;
+
 /// Send one market order, then rest until the next interval.
 fn trade(
     ctx: &mut Context<'_>,
@@ -58,7 +64,8 @@ pub fn step(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
     let gold_reserve = i64::from(cfg.market_gold_reserve);
     if stone_short && ctx.castle() {
         let quote = market_quote(eco.stone_price, true);
-        if gold >= i64::from(cfg.market_stone_gold_floor) + i64::from(quote)
+        if eco.stone_price <= AI_MAX_BUY_PRICE
+            && gold >= i64::from(cfg.market_stone_gold_floor) + i64::from(quote)
             && ctx.try_spend([0, 0, quote, 0])?
         {
             let order = Order::MarketBuy {
@@ -78,7 +85,7 @@ pub fn step(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
                 best = *choice;
             }
         }
-        let (mut i, mut kind, price) = best;
+        let (mut i, mut kind, mut price) = best;
         let mut lots;
         if bulk {
             let quote = i64::from(market_quote(price, false));
@@ -96,9 +103,9 @@ pub fn step(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
             let floor = i64::from(cfg.market_emergency_stone_reserve).max(stone_goal + LOT_SIZE);
             lots = i64::from(cfg.market_emergency_sale_lots)
                 .min((i64::from(eco.stone) - spent[3] - floor).div_euclid(LOT_SIZE));
-            (i, kind) = (3, TradeResource::Stone);
+            (i, kind, price) = (3, TradeResource::Stone, eco.stone_price);
         }
-        if lots <= 0 {
+        if lots <= 0 || price < AI_MIN_SELL_PRICE {
             return Ok(());
         }
         let mut cost = [0u32; 4];
@@ -125,7 +132,7 @@ pub fn step(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
         trade(ctx, name, order, interval)?;
     } else if gold > gold_reserve {
         for (i, kind, price) in &choices[..2] {
-            if stocks[*i] < reserves[*i] / 2 {
+            if stocks[*i] < reserves[*i] / 2 && *price <= AI_MAX_BUY_PRICE {
                 let cost = [0, 0, market_quote(*price, true), 0];
                 if ctx.try_spend(cost)? {
                     let order = Order::MarketBuy {
