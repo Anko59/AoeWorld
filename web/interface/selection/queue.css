@@ -1,21 +1,20 @@
 /* Production queue in the selection centre (Task #2003): Overview and Details. */
-#production-overview { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-#production-overview .queue-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; min-width: 0; }
-.queue-name { font: 600 13px/1.2 var(--font-heading); letter-spacing: .06em; text-transform: uppercase; color: #2a1c0e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-#production-progress { flex: 0 0 100%; height: 8px; }
-/* The head is the portrait: the first icon of the queue, at 64px. */
-#production-queue > .production-slot:first-child { flex: 0 0 64px; width: 64px; height: 64px; }
-#production-queue > .production-slot:first-child .unit-token { width: 64px; height: 64px; }
-#production-progress::-webkit-progress-value { background: var(--player-colour, #bba15e); }
-#production-progress::-moz-progress-bar { background: var(--player-colour, #bba15e); }
+#production-overview { display: flex; flex-direction: column; flex: 1 1 0; gap: 4px; min-width: 0; min-height: 0; }
+#production-overview .queue-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 8px; min-width: 0; }
+.queue-name { font: 600 13px/1.2 var(--font-heading); letter-spacing: .06em; text-transform: uppercase; color: #2a1c0e; overflow-wrap: anywhere; min-width: 0; }
+/* Compact head: the name wraps to two lines at most so the icons keep their room. */
+#production-overview #production-label { font: 700 12px/1.2 var(--font-body); letter-spacing: 0; text-transform: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+/* Without the native frame the column is narrow: one head line, tight gaps, so fifteen icons stay inside the panel. */
+#bottom-panel:not([data-frame=native]) #production-overview { gap: 2px; }
+#bottom-panel:not([data-frame=native]) #production-overview #production-label { display: block; white-space: nowrap; text-overflow: ellipsis; }
+#bottom-panel:not([data-frame=native]) #production-queue { gap: 2px; }
+#bottom-panel:not([data-frame=native]) :is(.queue-left, #production-length) { font-size: 10px; line-height: 11px; }
+#production-queue progress::-webkit-progress-value { background: var(--player-colour, #bba15e); }
+#production-queue progress::-moz-progress-bar { background: var(--player-colour, #bba15e); }
+#production-left:empty, #production-length:empty { display: none; }
 .queue-left, #production-length { font: 11px/1.2 var(--font-body); color: #5b4429; white-space: nowrap; }
-.queue-tail { display: flex; align-items: flex-end; justify-content: space-between; gap: 6px; min-width: 0; }
-#production-queue { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
-#bottom-panel:not([data-frame=native]) #production-queue > .production-slot { flex: 0 0 44px; width: 44px; height: 44px; aspect-ratio: auto; }
-#bottom-panel:not([data-frame=native]) #production-queue > .production-slot:first-child { flex: 0 0 64px; width: 64px; height: 64px; }
-#bottom-panel:not([data-frame=native]) #production-queue .unit-token { width: 100%; height: 100%; }
-#bottom-panel[data-frame=native] #production-queue .unit-token { width: 44px; height: 44px; }
-#bottom-panel[data-frame=native] #production-queue > .production-slot:first-child .unit-token { width: 64px; height: 64px; }
+.queue-tail { display: flex; flex: 1 1 0; align-items: stretch; gap: 6px; min-width: 0; min-height: 0; }
+#production-queue { display: flex; flex: 1 1 0; flex-wrap: wrap; align-content: flex-start; gap: 4px; min-width: 0; }
 .batch-count { position: absolute; right: -3px; bottom: -3px; padding: 0 3px; font: 600 11px/14px var(--font-body); color: #f4ead0; background: #2a1c0e; border-radius: 3px; }
 #production-queue .unit-token { position: relative; }
 

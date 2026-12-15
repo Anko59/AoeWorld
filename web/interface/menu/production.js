@@ -49,7 +49,7 @@ function queueIcon([low, high, kind], building, progressId, batch = 0) {
     aria-label="Cancel ${name}">${artOf(kind)}${count}</button>${progress}</span>`;
 }
 
-const percentDone = queue =>Math.floor((queue?.elapsed ?? 0) / Math.max(1, queue?.total ?? 0) * 100);
+const percentDone = queue => Math.floor((queue?.elapsed ?? 0) / Math.max(1, queue?.total ?? 0) * 100);
 
 // Each entry's seconds (wire: hud.js); the head only has its share not yet done.
 function queueUnits(queue) {
@@ -169,7 +169,7 @@ export function productionRows(send) {
     if (queueKey !== key) {
       queueKey = key;
       const batches = new Map(batchesOf(units).map(batch => [batch.first, batch.count]));
-      queue.innerHTML = entries.map((entry, i) => queueIcon(entry, activeQueue.id, "", batches.get(i))).join('');
+      queue.innerHTML = entries.map((entry, i) => queueIcon(entry, activeQueue.id, i === 0 ? "production-progress" : "", batches.get(i))).join('');
     }
     if (timeKey !== timelineKey) {
       timelineKey = timeKey;
