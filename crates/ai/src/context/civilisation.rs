@@ -15,7 +15,7 @@ fn unit_profile(civ: Option<&Civilisation>, kind: UnitKind) -> UnitProfile {
 }
 
 fn land_soldier(civ: Option<&Civilisation>, kind: UnitKind) -> bool {
-    if matches!(kind, UnitKind::Villager | UnitKind::General) {
+    if matches!(kind, UnitKind::Villager | UnitKind::General | UnitKind::Spy) {
         return false;
     }
     let Some(civ) = civ else {

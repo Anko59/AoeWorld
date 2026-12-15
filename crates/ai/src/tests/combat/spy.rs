@@ -1,6 +1,4 @@
-//! Spies (#2133): the simulation hides a disguised enemy Spy from every view; once it is
-//! revealed it is an ordinary enemy unit in the world view, and the AI answers it like any
-//! other incursion.
+//! A Spy supplied in the enemy view is a revealed, armed contact.
 use aoe_sdk::UnitKind;
 
 use super::{spearmen, step};

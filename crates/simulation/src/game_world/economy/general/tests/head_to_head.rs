@@ -6,6 +6,21 @@ fn at(x: i32, y: i32) -> WorldPosition {
     WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap()
 }
 
+#[test]
+fn general_survey_only_sees_a_revealed_enemy_spy() {
+    let mut w = GameWorld::new(WorldConfig::new(128, 128, Seed(2133)).unwrap()).unwrap();
+    let general = w
+        .spawn_kind(PlayerId(0), UnitKind::General, at(60, 60))
+        .unwrap();
+    let spy = w
+        .spawn_kind(PlayerId(1), UnitKind::Spy, at(61, 60))
+        .unwrap();
+    assert!(w.unit_visible_to(PlayerId(1), spy));
+    assert!(w.general_survey(general).unwrap().0.enemies.is_empty());
+    w.reveal_spy(spy);
+    assert_eq!(w.general_survey(general).unwrap().0.enemies[0].id, spy);
+}
+
 #[derive(Debug, Default)]
 struct Outcome {
     friends: usize,

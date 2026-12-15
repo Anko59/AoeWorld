@@ -1,6 +1,6 @@
 //! Saves hold tick counts at `REFERENCE_HZ`, so a game resumes at the same
 //! game time whatever rate the server steps at.
-use super::{GameWorld, WorldSnapshot};
+use super::{GameWorld, Management, WorldSnapshot};
 
 impl WorldSnapshot {
     /// This snapshot with every tick count and tick stamp moved from a world
@@ -38,6 +38,9 @@ impl WorldSnapshot {
             herd.due = herd.due.map(at);
         }
         for record in &mut self.units {
+            if let Some(Management::Spy { reveal_left }) = &mut record.management {
+                *reveal_left = at(*reveal_left);
+            }
             record.next_hit_tick = at(record.next_hit_tick);
             record.transform_until = record.transform_until.map(at);
             record.swing_started = record.swing_started.map(at);

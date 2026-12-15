@@ -73,6 +73,28 @@ fn recruits(world: &FakeWorld) -> Vec<(u32, U)> {
 }
 
 #[test]
+fn a_spy_is_neither_a_castle_recruit_nor_an_army_member() {
+    let mut world = town(Age::Castle, &[Tech::Loom], &[B::Castle]);
+    world.units.push(unit_of(310, U::Spy, (55, 55)));
+    for native in [false, true] {
+        if native {
+            set_civ(&mut world, &CivilisationRules::new(1));
+        }
+        crate::tests::fake::with_context(
+            &world,
+            &[],
+            &mut Default::default(),
+            &Default::default(),
+            |ctx| {
+                assert!(!ctx.land_soldier(U::Spy));
+                assert!(ctx.army.iter().all(|u| u.kind != U::Spy));
+            },
+        );
+        assert!(recruits(&world).iter().all(|&(_, kind)| kind != U::Spy));
+    }
+}
+
+#[test]
 fn spends_the_native_price_to_train_a_castle_unit_after_its_prerequisite() {
     let mut world = town(Age::Castle, &[Tech::Loom], &[B::Castle]);
     let mut rules = CivilisationRules::new(1);

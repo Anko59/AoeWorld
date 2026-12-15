@@ -145,6 +145,26 @@ fn a_save_keeps_the_reveal_and_its_remaining_time() {
 }
 
 #[test]
+fn spy_reveal_keeps_eight_seconds_across_tick_rates() {
+    for (from, to) in [(10, 20), (20, 10)] {
+        let mut w = world();
+        w.set_tick_hz(from);
+        let spy = w.spawn_kind(P0, UnitKind::Spy, at(60, 60)).unwrap();
+        w.reveal_spy(spy);
+        advance(&mut w, 2);
+        let snapshot = w.snapshot([0; 32]).unwrap();
+        let mut restored = world();
+        restored.set_tick_hz(to);
+        restored
+            .restore_snapshot(&snapshot, [0; 32], &|| false)
+            .unwrap();
+        assert_eq!(restored.spy_reveal_left(spy), Some(8 * u64::from(to)));
+        advance(&mut restored, 8);
+        assert!(!restored.spy_revealed(spy));
+    }
+}
+
+#[test]
 fn a_castle_trains_a_spy_for_50_food_and_40_gold() {
     let mut w = world();
     let castle = w
