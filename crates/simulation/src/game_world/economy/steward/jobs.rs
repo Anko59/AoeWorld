@@ -1,4 +1,7 @@
-use super::{STEWARD_RULES, StewardWork, rules::Budget, snapshot::Snapshot};
+use super::{
+    STEWARD_RULES, StewardWork, construction::CAMP_DISTANCE_SQUARED, rules::Budget,
+    snapshot::Snapshot,
+};
 use crate::{BuildingKind, GameWorld};
 use aoe_core::{EntityId, TileCoord};
 use aoe_map::ResourceKind;
@@ -191,9 +194,20 @@ impl GameWorld {
         if let Some(node) = self.steward_resource(worker, kind, s, budget, work) {
             let close = s.buildings.iter().any(|b| {
                 b.is_complete()
+                    && b.kind != BuildingKind::Dock
                     && b.kind.accepts(kind)
-                    && super::super::dropoff::ring_distance(b.footprint, node.tile) <= 64
+                    && super::super::dropoff::ring_distance(b.footprint, node.tile)
+                        <= CAMP_DISTANCE_SQUARED
             });
+            // A nearby bush can still mean a long walk home with every load.
+            // Try a field by an existing drop-off before buying another Mill.
+            // Without wood or a legal plot, keep the forage option.
+            if !close
+                && kind == ResourceKind::Food
+                && self.steward_local_plot(worker, s, budget, work)
+            {
+                return true;
+            }
             let camp = match kind {
                 ResourceKind::Food => BuildingKind::Mill,
                 ResourceKind::Wood => BuildingKind::LumberCamp,

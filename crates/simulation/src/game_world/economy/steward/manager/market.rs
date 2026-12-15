@@ -1,7 +1,9 @@
 //! A standing offer at an unwatched town is a real available job.
 //! The regular visit still handles discovery, training, reassignment
 //! and new construction. A failed hire brings that visit forward.
+use super::super::construction::CAMP_DISTANCE_SQUARED;
 use super::*;
+use crate::game_world::economy::dropoff::ring_distance;
 use crate::game_world::economy::gathering::WorkTarget;
 use crate::{STEWARD_RULES, TileVisibility};
 use aoe_core::TileRect;
@@ -126,7 +128,7 @@ impl GameWorld {
             return None;
         }
         let mut jobs = Vec::new();
-        let mut dropoff = false;
+        let mut dropoffs = Vec::new();
         for &site in &home.building_scan.known {
             let Some(b) = self.economy.buildings.get(&site) else {
                 continue;
@@ -134,7 +136,9 @@ impl GameWorld {
             if b.player != player || !b.is_complete() {
                 continue;
             }
-            dropoff |= b.kind.accepts(kind);
+            if b.kind != BuildingKind::Dock && b.kind.accepts(kind) {
+                dropoffs.push(b.footprint);
+            }
             if kind == ResourceKind::Food
                 && b.kind == BuildingKind::Farm
                 && self
@@ -149,7 +153,7 @@ impl GameWorld {
                 jobs.push((t.x.abs_diff(at.x) + t.y.abs_diff(at.y), site));
             }
         }
-        if !dropoff {
+        if dropoffs.is_empty() {
             return None;
         }
         let mut nodes = home.resources.candidates[kind as usize]
@@ -158,6 +162,9 @@ impl GameWorld {
             .filter(|n| {
                 !matches!(n.object, ObjectKind::DeepFish | ObjectKind::ShoreFish)
                     && avoided.is_none_or(|a| a.avoid_tile != Some(n.tile))
+                    // A long haul needs the full visit's local search and
+                    // construction options. A miss here opens it immediately.
+                    && dropoffs.iter().any(|&rect| ring_distance(rect, n.tile) <= CAMP_DISTANCE_SQUARED)
                     && (self.realm_knows_map(player)
                         || self.visibility(player, n.tile) != TileVisibility::Unexplored)
                     && WorldPosition::from_tile_center(n.tile).is_ok_and(|at| home.owns(at))
