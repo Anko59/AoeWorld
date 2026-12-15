@@ -1,51 +1,55 @@
 use super::*;
 
 #[test]
-fn every_declared_name_stands_for_one_number_and_every_path_is_listed_once() {
-    let mut names: Vec<&str> = known()
-        .iter()
-        .filter_map(|known| known.declare.as_deref())
-        .collect();
-    names.sort_unstable();
-    let count = names.len();
-    names.dedup();
-    assert_eq!(names.len(), count, "a declaration name twice");
-    let mut paths: Vec<&str> = known().iter().map(|known| known.path.as_str()).collect();
-    paths.sort_unstable();
-    paths.dedup();
-    assert_eq!(paths.len(), known().len(), "a path twice");
-    for known in known() {
-        // Wall time and memory have a better side but are never judged: they are noise.
-        let judged = known.better != Better::Neither && !known.path.starts_with("cost.");
-        assert_eq!(
-            known.declare.is_some(),
-            judged,
-            "{}: a number is judged when it has a better side and is no wall time or memory",
-            known.path
-        );
-    }
+fn literal_counters_need_a_row_or_a_reason_before_compilation() {
+    let source = r#"fn counters() {
+        // counters.insert("comment".to_owned(), 0);
+        counters.insert("population_stalls".to_owned(), 1);
+        counters.insert(format!("column_{key}"), 2);
+    }"#;
+    let mut counters = Counters::default();
+    counters.visit_file(&syn::parse_file(source).unwrap());
+    assert_eq!(counters.0, ["counters.population_stalls"]);
+    let mut rows = Rows::default();
+    assert!(rows.check_paths(counters.0.clone()).is_err());
+    rows.hidden.push(Hidden {
+        path: "counters.*".into(),
+        why: "fixture".into(),
+    });
+    rows.check_paths(counters.0).unwrap();
 }
 
 #[test]
-fn the_committed_rows_file_parses() {
-    if let Err(error) = parse(ROWS) {
-        panic!("gates/benchmark/rows.json: {error}");
-    }
-    assert!(!known().is_empty());
-}
-
-#[test]
-fn costs_come_before_effects_and_runner_timings_last() {
-    let kinds: Vec<Kind> = known().iter().map(|known| known.kind).collect();
+fn the_committed_rows_parse_in_cost_effect_timing_order_with_instructions_first() {
+    let rows = parse(ROWS).unwrap();
     assert!(
-        kinds.windows(2).all(|pair| pair[0] <= pair[1]),
-        "rows out of order: costs, then effects, then timings"
+        rows.rows
+            .windows(2)
+            .all(|pair| pair[0].kind <= pair[1].kind)
     );
-    assert_eq!(kinds.first(), Some(&Kind::Cost));
-    assert_eq!(
-        known()[0].path,
-        "cost.counted.per_tick",
-        "instructions lead"
+    assert_eq!(rows.rows[0].kind, Kind::Cost);
+    assert_eq!(rows.rows[0].path, "cost.counted.per_tick");
+}
+
+#[test]
+fn judged_effects_need_declarations_and_unique_names_and_paths() {
+    let mut data: serde_json::Value = serde_json::from_str(ROWS).unwrap();
+    let row = &mut data["rows"].as_array_mut().unwrap()[0];
+    row["path"] = "counters.example".into();
+    row["better"] = "lower".into();
+    assert!(parse(&data.to_string()).unwrap_err().contains("eight-seed"));
+    data["rows"][0]["declare"] = "cost-per-arrival".into();
+    assert!(
+        parse(&data.to_string())
+            .unwrap_err()
+            .contains("duplicate declaration")
+    );
+    data["rows"][0]["declare"] = "example".into();
+    data["rows"][0]["path"] = "size.units".into();
+    assert!(
+        parse(&data.to_string())
+            .unwrap_err()
+            .contains("duplicate benchmark path")
     );
 }
 
@@ -117,15 +121,7 @@ fn exposed() -> Vec<String> {
 
 #[test]
 fn every_number_the_game_exposes_is_shown_or_hidden_with_a_reason() {
-    let missing: Vec<String> = exposed()
-        .into_iter()
-        .filter(|path| find(path).is_none() && hidden(path).is_none())
-        .collect();
-    assert!(
-        missing.is_empty(),
-        "the game exposes numbers gates/benchmark/rows.json neither shows nor hides; add a row or \
-         a hidden entry for each (docs/scale/benchmark-rows.md): {missing:?}"
-    );
+    table().check_paths(exposed()).unwrap();
 }
 
 #[test]

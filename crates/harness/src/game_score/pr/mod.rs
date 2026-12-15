@@ -20,7 +20,7 @@ pub(crate) mod home;
 mod key;
 use key::{git, merge_base};
 mod launch;
-mod numbers;
+pub(crate) mod numbers;
 mod real;
 mod render;
 mod rows;

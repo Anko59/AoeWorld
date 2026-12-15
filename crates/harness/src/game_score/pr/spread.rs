@@ -92,6 +92,24 @@ impl Spread {
         Ok(serde_json::from_str(text)?)
     }
 
+    /// Every judged effect in a seeded scenario needs a measured spread.
+    pub(super) fn check_rows(&self, rows: &[numbers::Known]) -> Result<(), BoxError> {
+        use crate::game_score::scenarios::{ALL, Start};
+        for scenario in ALL.iter().filter(|s| !matches!(s.start, Start::Stage(_))) {
+            for span in scenario.spans {
+                for path in judged_in(rows).filter(|path| scenario.measures(path)) {
+                    if self.entry(scenario.id, span.id, path).is_none() {
+                        return Err(format!(
+                            "{}/{} {path} is missing from scenarios/spread.json. Measure eight seeds with make game-score-spread or set better=neither for observation only.",
+                            scenario.id, span.id
+                        ).into());
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// The spread measured on the scenarios of this code, read once.
     pub(super) fn committed() -> Result<&'static Spread, BoxError> {
         static SPREAD: OnceLock<Result<Spread, String>> = OnceLock::new();
@@ -197,8 +215,11 @@ fn entry_of(mut values: Vec<f64>) -> Entry {
 /// are not: wall time is noise, and a cost per unit of service is judged exactly on instruction
 /// counts, never on a spread.
 pub(super) fn judged() -> impl Iterator<Item = &'static str> {
-    numbers::known()
-        .iter()
+    judged_in(numbers::known())
+}
+
+fn judged_in(rows: &[numbers::Known]) -> impl Iterator<Item = &str> {
+    rows.iter()
         .filter(|known| known.kind == numbers::Kind::Effect && known.better != Better::Neither)
         .map(|known| known.path.as_str())
 }

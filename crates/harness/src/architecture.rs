@@ -55,6 +55,9 @@ pub(crate) fn check_with_source(root: &Path, base_source: &Path) -> Result<(), B
         }
         let content = fs::read_to_string(&source)?;
         let production = content.split("#[cfg(test)]").next().unwrap_or(&content);
+        if source.ends_with("crates/simulation/src/game_world/match_statistics/counters.rs") {
+            crate::game_score::pr::numbers::check_source(root, &content)?;
+        }
         if restricted.iter().any(|dir| source.starts_with(dir)) {
             for api in [
                 "std::fs",

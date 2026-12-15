@@ -5,7 +5,8 @@
 //! the numbers the section leaves out; a test fails when the game exposes a number neither list
 //! names (`docs/scale/benchmark-rows.md`).
 use serde::Deserialize;
-use std::sync::OnceLock;
+use std::{collections::BTreeSet, fs, path::Path, sync::OnceLock};
+use syn::{Expr, visit::Visit};
 
 const ROWS: &str = include_str!("../../../../../gates/benchmark/rows.json");
 
@@ -90,7 +91,24 @@ pub(super) struct Rows {
 
 pub(super) fn parse(text: &str) -> Result<Rows, String> {
     let rows: Rows = serde_json::from_str(text).map_err(|error| error.to_string())?;
+    let mut names = BTreeSet::new();
+    let mut paths = BTreeSet::new();
     for known in &rows.rows {
+        let path = &known.path;
+        if !paths.insert(path) {
+            return Err(format!("{path}: duplicate benchmark path"));
+        }
+        if let Some(name) = &known.declare
+            && !names.insert(name)
+        {
+            return Err(format!("{name}: duplicate declaration"));
+        }
+        let judged = known.better != Better::Neither && !path.starts_with("cost.");
+        if known.declare.is_some() != judged {
+            return Err(format!(
+                "{path}: declare exactly the numbers with a better side outside cost.*. Judged effects need an eight-seed spread. Use better=neither for observation only."
+            ));
+        }
         for limit in &known.limits {
             if limit.above.is_none() == limit.below.is_none() {
                 return Err(format!(
@@ -217,36 +235,73 @@ pub(super) fn grouped(number: i64) -> String {
 }
 
 /// `path` matches `pattern`, where `*` stands for any run of characters.
-#[cfg(test)]
-pub(super) fn matches(pattern: &str, path: &str) -> bool {
-    let mut parts = pattern.split('*');
-    let Some(first) = parts.next() else {
+fn matches(pattern: &str, path: &str) -> bool {
+    let Some((prefix, remaining)) = pattern.split_once('*') else {
         return pattern == path;
     };
-    let Some(mut rest) = path.strip_prefix(first) else {
+    let Some(mut rest) = path.strip_prefix(prefix) else {
         return false;
     };
-    let parts: Vec<&str> = parts.collect();
-    for (index, part) in parts.iter().enumerate() {
-        if index + 1 == parts.len() {
-            return rest.ends_with(part);
-        }
-        match rest.find(part) {
-            Some(at) => rest = &rest[at + part.len()..],
-            None => return false,
-        }
+    let mut parts = remaining.split('*');
+    let suffix = parts.next_back().unwrap_or_default();
+    for part in parts {
+        let Some((_, after)) = rest.split_once(part) else {
+            return false;
+        };
+        rest = after;
     }
-    rest.is_empty()
+    rest.ends_with(suffix)
 }
 
-/// The reason the file gives for leaving `path` out, if it does.
-#[cfg(test)]
-pub(super) fn hidden(path: &str) -> Option<&'static str> {
-    table()
-        .hidden
-        .iter()
-        .find(|hidden| matches(&hidden.path, path))
-        .map(|hidden| hidden.why.as_str())
+impl Rows {
+    fn check_paths(&self, paths: Vec<String>) -> Result<(), String> {
+        let missing: Vec<_> = paths
+            .into_iter()
+            .filter(|path| {
+                !self.rows.iter().any(|row| row.path == *path)
+                    && !self.hidden.iter().any(|h| matches(&h.path, path))
+            })
+            .collect();
+        if missing.is_empty() {
+            Ok(())
+        } else {
+            Err(format!(
+                "add a row or hidden entry for {missing:?} in gates/benchmark/rows.json (docs/scale/benchmark-rows.md)"
+            ))
+        }
+    }
+}
+
+/// Catch literal inserts before compiling the game. The compiled report test
+/// checks dynamic names too (column, pass and ride refusal families).
+#[derive(Default)]
+struct Counters(Vec<String>);
+
+impl Visit<'_> for Counters {
+    fn visit_expr_method_call(&mut self, call: &syn::ExprMethodCall) {
+        if call.method == "insert"
+            && let Expr::Path(map) = &*call.receiver
+            && map.path.is_ident("counters")
+            && let Some(Expr::MethodCall(key)) = call.args.first()
+            && (key.method == "to_owned" || key.method == "into" || key.method == "to_string")
+            && let Expr::Lit(literal) = &*key.receiver
+            && let syn::Lit::Str(name) = &literal.lit
+        {
+            self.0.push(format!("counters.{}", name.value()));
+        }
+        syn::visit::visit_expr_method_call(self, call);
+    }
+}
+
+/// The shared judge must read the staged rows and spread, not its own embedded copies.
+pub(crate) fn check_source(root: &Path, source: &str) -> Result<(), super::BoxError> {
+    let path = "gates/benchmark/rows.json";
+    let rows = parse(&fs::read_to_string(root.join(path))?).map_err(|e| format!("{path}: {e}"))?;
+    let mut counters = Counters::default();
+    counters.visit_file(&syn::parse_file(source)?);
+    rows.check_paths(counters.0)?;
+    let spread = root.join("crates/harness/src/game_score/scenarios/spread.json");
+    super::spread::Spread::parse(&fs::read_to_string(spread)?)?.check_rows(&rows.rows)
 }
 
 #[cfg(test)]
