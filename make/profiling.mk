@@ -144,14 +144,14 @@ client-frame-bench: resource-bootstrap
 client-frame-bench-build: job-bootstrap
 	@$(MAKE) --no-print-directory browser-deps
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- assets browser-shaders
-	@$(DOCKER_RUN) cargo build --locked --profile wasm-release --target wasm32-unknown-unknown -p aoe-client --features frame-bench
+	@$(DOCKER_RUN) cargo build --locked --profile wasm-release --target wasm32-unknown-unknown -p aoe-client --lib --features frame-bench
 	@$(DOCKER_RUN) wasm-bindgen --target web --out-dir .cache/client-frame-bench/pkg --out-name aoe_client target/wasm32-unknown-unknown/wasm-release/aoe_client.wasm
 	@$(DOCKER_RUN) cargo build --locked --release -p aoe-server
 
 # Build only the instrumented historical client, with a private Cargo target.
 .PHONY: client-frame-bench-client-build
 client-frame-bench-client-build:
-	@$(DOCKER_RUN) cargo build --manifest-path '$(CLIENT_FRAME_SOURCE)/Cargo.toml' --locked --profile wasm-release --target wasm32-unknown-unknown -p aoe-client --features frame-bench --target-dir '$(CLIENT_FRAME_SOURCE)/target'
+	@$(DOCKER_RUN) cargo build --manifest-path '$(CLIENT_FRAME_SOURCE)/Cargo.toml' --locked --profile wasm-release --target wasm32-unknown-unknown -p aoe-client --lib --features frame-bench --target-dir '$(CLIENT_FRAME_SOURCE)/target'
 	@$(DOCKER_RUN) wasm-bindgen --target web --out-dir '$(CLIENT_FRAME_SOURCE)/.cache/client-frame-bench/pkg' --out-name aoe_client '$(CLIENT_FRAME_SOURCE)/target/wasm32-unknown-unknown/wasm-release/aoe_client.wasm'
 
 client-frame-bench-steps: client-frame-bench-build
@@ -167,7 +167,7 @@ client-frame-bench-format: browser-deps
 
 .PHONY: client-frame-bench-check
 client-frame-bench-check: job-bootstrap
-	@$(DOCKER_RUN) cargo check --locked --target wasm32-unknown-unknown -p aoe-client --features frame-bench
+	@$(DOCKER_RUN) cargo check --locked --target wasm32-unknown-unknown -p aoe-client --lib --features frame-bench
 
 .PHONY: client-frame-bench-compile-load
 CLIENT_FRAME_LOAD_TARGET ?= $(ROOT)/.cache/client-frame-bench/load-target
