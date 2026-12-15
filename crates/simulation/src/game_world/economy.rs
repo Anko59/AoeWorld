@@ -61,6 +61,7 @@ mod abbot;
 pub(crate) mod bridge;
 mod general;
 mod ranger;
+pub(crate) mod spies;
 mod steward;
 pub use abbot::{AbbotGoal, AbbotOrder, AbbotStatus};
 pub use general::{GeneralState, GeneralStatus, GeneralWork, SquadKind, SquadStatus};

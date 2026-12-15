@@ -165,7 +165,9 @@ impl GameWorld {
         among
             .iter()
             .filter_map(|&id| Some((id, self.spot(id)?)))
-            .filter(|(_, s)| self.is_enemy(player, s.player) && (!ram || s.building))
+            .filter(|(id, s)| {
+                self.is_enemy(player, s.player) && (!ram || s.building) && !self.spy_hidden(*id)
+            })
             .min_by_key(|&(id, s)| {
                 let near = match self.unit(id) {
                     Some(u) => {

@@ -142,6 +142,7 @@ impl GameWorld {
         self.advance_governors();
         self.advance_abbots();
         self.advance_rangers();
+        self.advance_spies();
         probe(TickPhase::StewardEconomy);
         self.remember_visible_buildings();
         probe(TickPhase::BuildingMemory);

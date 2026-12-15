@@ -69,6 +69,7 @@ impl Unit {
                 | UnitKind::Captain
                 | UnitKind::Merchant
                 | UnitKind::Pioneer
+                | UnitKind::Spy
                 | UnitKind::TradeCart
                 | UnitKind::TradeCog
         )

@@ -2,7 +2,7 @@ use super::{DamageKind, UnitCombat, UnitCost, UnitKind, UnitTraining, heroes::he
 /// Indexed by `UnitKind as usize`; a test pins the order.
 /// Rows after Steward: aoe2techtree data.json (DE update 188329), DAT ids 39, 474,
 /// 329, 330, 279, 542, 5, 36, 331 (packed), 42 (unpacked), 440 and 588.
-pub const UNIT_COMBAT: [UnitCombat; 66] = [
+pub const UNIT_COMBAT: [UnitCombat; 67] = [
     UnitCombat {
         kind: UnitKind::Villager,
         hp: 25,
@@ -426,6 +426,15 @@ pub const UNIT_COMBAT: [UnitCombat; 66] = [
     hero(UnitKind::Captain, 150, 100, 10, None),
     hero(UnitKind::Merchant, 60, 100, 6, None),
     hero(UnitKind::Pioneer, 60, 100, 8, None),
+    // The Spy (#2133): fast and frail, villager sight, a weak stab; disguised until revealed.
+    troop(
+        UnitKind::Spy,
+        (15, 2, 0, 0),
+        (200, 125),
+        (1, 0, 4),
+        (50, 0, 40),
+        20,
+    ),
 ];
 
 pub(super) const fn troop(

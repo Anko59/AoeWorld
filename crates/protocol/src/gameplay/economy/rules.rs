@@ -93,6 +93,7 @@ fn trains(building: BuildingKind, unit: UnitKind) -> bool {
                     | UnitKind::General
                     | UnitKind::Trebuchet
                     | UnitKind::Petard
+                    | UnitKind::Spy
             ) | (
                 BuildingKind::TownCenter,
                 UnitKind::Villager | UnitKind::Steward | UnitKind::Governor
