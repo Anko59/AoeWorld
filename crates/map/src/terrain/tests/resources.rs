@@ -1,4 +1,5 @@
 use super::*;
+use crate::terrain::tests::flat_generator;
 
 #[test]
 fn edge_restricted_cell_scan_equals_the_full_neighborhood_scan() {
@@ -156,4 +157,76 @@ fn membership_bits_match_the_patch_scan_on_every_tile() {
         }
     }
     assert!(members > 0);
+}
+
+/// The tiles of one patch: its root and the offsets that follow it.
+fn patch_members(root: TileCoord, count: usize) -> Vec<TileCoord> {
+    PATCH_OFFSETS[..count]
+        .iter()
+        .map(|&(dx, dy)| TileCoord::new(root.x + dx, root.y + dy))
+        .collect()
+}
+
+#[test]
+fn fixed_flat_gold_patch_accepts_open_member_with_three_thousand_two_hundred_pile() {
+    let terrain = flat_generator([11; 32], 0);
+    let detail_key = detail_key(&terrain);
+    // Gold patches in this window hold no blocked member, so only the open half
+    // is checked here; the blocker half is in the stone test below.
+    let found = (0..16)
+        .flat_map(|y| (0..16).map(move |x| (x, y)))
+        .find_map(|(x, y)| {
+            let (root, _, count) = patch_origin(detail_key, b"gold-patch-v2", x, y, 384, 192);
+            assert!((2..=4).contains(&count), "gold patch of {count} tiles");
+            patch_members(root, count).into_iter().find_map(|tile| {
+                let node = terrain.object_at(tile)?;
+                (node.kind == ResourceKind::Gold && node.initial_amount == 3_200)
+                    .then_some((tile, node))
+            })
+        });
+    let (open, node) = found.expect("a 2–4 tile gold patch holding a 3,200 pile");
+    let sample = terrain.tile_at(open).expect("open patch tile");
+    assert!(candidate_unreserved(&terrain, open, sample).is_some());
+    assert_eq!(node.kind, ResourceKind::Gold);
+    assert_eq!(node.initial_amount, 3_200);
+}
+
+#[test]
+fn fixed_flat_stone_patch_rejects_raw_resource_blockers() {
+    // Stone patches hold 4–8 tiles, so this is the blocker half of the old
+    // fixed-flat case: a member the candidate accepts but a raw resource blocks.
+    let terrain = flat_generator([11; 32], 0);
+    let detail_key = detail_key(&terrain);
+    let found = (0..16)
+        .flat_map(|y| (0..16).map(move |x| (x, y)))
+        .find_map(|(x, y)| {
+            let (root, _, count) = patch_origin(detail_key, b"stone-patch-v2", x, y, 192, 96);
+            assert!((4..=8).contains(&count), "stone patch of {count} tiles");
+            patch_members(root, count).into_iter().find(|&tile| {
+                terrain
+                    .tile_at(tile)
+                    .is_some_and(|sample| candidate_unreserved(&terrain, tile, sample).is_some())
+                    && terrain.object_at(tile).is_none()
+            })
+        });
+    let blocked = found.expect("a stone patch member blocked by a raw resource");
+    // The blocker is a raw resource on a neighbouring tile, not the member itself.
+    let blocker = [
+        (1, 0),
+        (-1, 0),
+        (0, 1),
+        (0, -1),
+        (1, 1),
+        (-1, -1),
+        (1, -1),
+        (-1, 1),
+    ]
+    .iter()
+    .map(|&(dx, dy)| TileCoord::new(blocked.x + dx, blocked.y + dy))
+    .find(|&neighbour| terrain.object_at(neighbour).is_some());
+    assert!(
+        blocker.is_some(),
+        "no neighbour of {blocked:?} holds a raw resource"
+    );
+    assert!(terrain.object_at(blocked).is_none());
 }

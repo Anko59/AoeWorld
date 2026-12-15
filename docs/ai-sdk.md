@@ -408,7 +408,7 @@ Tunables are in `config.py`. `python -m aoe_ai --help` lists the launcher modes.
 ### The standard start
 
 Every village of a match starts like the Arabia start of Age of Empires II:
-Town Center, 3 villagers and a scout, 7–8 sheep, 7 berry bushes, 7 gold and 5
+Town Center, 3 villagers and a scout, 7–8 sheep, 7 berry bushes, 4 gold and 5
 stone nodes, 12 trees (topped up beside the natural ones), 3–4 boar, 4–6 deer
 and a wolf, placed by the simulation's deterministic starting kit
 ([economy](economy.md), [wildlife](economy.md#wildlife-and-hunting)). The

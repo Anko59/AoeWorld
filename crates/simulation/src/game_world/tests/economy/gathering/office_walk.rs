@@ -136,8 +136,10 @@ fn crowded_mine(watched: bool) -> (u32, usize) {
     w.set_human_seats(&[PlayerId(1)]);
     look(&mut w, if watched { TOWN } else { FAR });
     let mut ids = Vec::new();
-    for n in 0..30 {
-        let at = TileCoord::new(TOWN.x + 4 + n % 5, TOWN.y - 6 + n / 5 * 2);
+    // More villagers than the six tiles have spots, so the cap is what limits parking.
+    let villagers = GOLD_MINERS_PER_TILE as u32 * 6 + 10;
+    for n in 0..villagers {
+        let at = TileCoord::new(TOWN.x + 4 + n as i32 % 5, TOWN.y - 6 + n as i32 / 5 * 2);
         let id = w
             .spawn_villager(player, WorldPosition::from_tile_center(at).unwrap())
             .unwrap();
@@ -176,8 +178,8 @@ fn a_crowded_site_parks_no_more_workers_than_it_has_spots() {
         "{parked} miners parked on six gold tiles"
     );
     let gap = (f64::from(unwatched) - f64::from(watched)) / f64::from(watched);
-    // Two miners per tile: the watched and unwatched camps bank 17% apart
-    // (240 against 290) with the cap, so the parity band is 20%.
+    // Five miners per tile (measured 2026-12-15): the watched and unwatched camps
+    // bank 5.2% apart (580 against 610), inside the 20% parity band.
     assert!(
         gap.abs() <= 0.20,
         "gold: unwatched {unwatched} against watched {watched} ({:+.1}%)",
