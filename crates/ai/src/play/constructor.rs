@@ -16,6 +16,7 @@ type Done<T = ()> = Result<T, OrderBudgetExhausted>;
 
 /// Seconds a foundation may sit without progress before a villager is sent to it.
 const FOUNDATION_STALL_SECONDS: u64 = 8;
+const AGE_CAMP_RADIUS: i32 = 10;
 
 // ----- bookkeeping ----------------------------------------------------------
 /// Forget plans that came true or went stale.
@@ -264,13 +265,13 @@ fn age_requirements(ctx: &mut Context<'_>) -> Done {
         return Ok(());
     }
     for kind in [BuildingKind::LumberCamp, BuildingKind::Mill] {
-        if total(ctx, kind) == 0 {
-            let builder = builder_near(ctx, home);
+        if total(ctx, kind) == 0
+            && ctx.can_afford(ctx.building_price(kind))
+            && let Some(builder) = builder_near(ctx, home)
+        {
             let tile = camp_site_hint(ctx, kind, home);
             let gap = ctx.config.building_gap;
-            if let Some(builder) = builder
-                && place(ctx, kind, tile, &[builder.id], Some(10), gap)?
-            {
+            if place(ctx, kind, tile, &[builder.id], Some(AGE_CAMP_RADIUS), gap)? {
                 let wait = 2 * ctx.hz();
                 ctx.board.cool("age-buildings", ctx.tick, wait);
                 return Ok(());
@@ -287,8 +288,15 @@ fn camp_site_hint(ctx: &mut Context<'_>, kind: BuildingKind, home: Tile) -> Tile
     } else {
         ResourceKind::Food
     };
-    let nodes = ctx.resources(wanted);
-    nearest(nodes, home, |n| n.tile()).map_or(home, |n| n.tile())
+    // Inside the inscribed circle no node outside the square can win.
+    // A hit in a corner alone still needs the full survey.
+    let local = ctx.resources_near(wanted, home, AGE_CAMP_RADIUS);
+    if let Some(node) = nearest(&local, home, Node::tile)
+        && dist2(node.tile(), home) <= i64::from(AGE_CAMP_RADIUS).pow(2)
+    {
+        return node.tile();
+    }
+    nearest(ctx.resources(wanted), home, Node::tile).map_or(home, Node::tile)
 }
 
 /// Build the first market before spending on discretionary construction.

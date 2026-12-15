@@ -56,6 +56,50 @@ fn galley_enemy(realm: &mut Kingdom) {
 }
 
 #[test]
+fn only_the_refused_boat_inside_an_active_office_yields_to_the_steward() {
+    use crate::tests::fake::order_result;
+    use aoe_sdk::CommandResult::RejectedUnreachable;
+    let boats = vec![
+        unit_of(200, UnitKind::FishingShip, (59, 50)),
+        unit_of(201, UnitKind::FishingShip, (59, 160)),
+    ];
+    let mut world = river_world(Some(boats), vec![dock(0)], 100);
+    world.buildings[0].steward = Some(crate::view::StewardOffice {
+        id: 900,
+        cap: 100,
+        training: true,
+        managed: 4,
+        residents: 4,
+        full: false,
+    });
+    let mut realm = scene(world);
+    step(&mut realm);
+    assert_eq!(realm.tape().orders().gathers(), [(200, 701), (201, 701)]);
+    let events = [
+        order_result(1, RejectedUnreachable),
+        order_result(2, RejectedUnreachable),
+    ];
+    crate::brain::absorb(&mut realm.ctx_with(&events));
+    realm.world.tick += 100;
+    step(&mut realm);
+    assert_eq!(
+        realm.tape().orders().gathers(),
+        [(200, 701), (201, 701), (201, 700)]
+    );
+
+    realm.world.units.pop();
+    galley_enemy(&mut realm);
+    let reads = realm.world.resource_reads.get();
+    step(&mut realm);
+    assert_eq!(realm.world.resource_reads.get(), reads);
+    assert_eq!(realm.tape().orders().trains(), [(600, UnitKind::Galley)]);
+
+    realm.world.buildings[0].steward = None;
+    step(&mut realm);
+    assert_eq!(realm.tape().orders().gathers().last(), Some(&(200, 700)));
+}
+
+#[test]
 fn test_naval_manager_requires_known_water_before_planning_a_dock() {
     let mut world = river_world(None, vec![], 100);
     world.nodes = vec![node(703, ResourceKind::Food, (54, 52))];
@@ -194,4 +238,112 @@ fn test_upgraded_war_galleys_still_fill_the_two_ship_fleet_limit() {
         realm.tape().orders().trains().is_empty(),
         "upgrading retains the small fleet cap"
     );
+}
+
+#[test]
+fn refused_shoals_are_skipped_per_boat_until_the_route_can_be_retried() {
+    use crate::tests::fake::order_result;
+    use aoe_sdk::CommandResult::RejectedUnreachable;
+
+    let first = unit_of(200, UnitKind::FishingShip, (59, 50));
+    let mut realm = scene(river_world(Some(vec![first]), vec![dock(0)], 100));
+    step(&mut realm);
+    assert_eq!(realm.tape().orders().gathers(), [(200, 701)]);
+    let wait = realm.config.naval_settle_seconds * u64::from(realm.world.tick_hz);
+    for sequence in 1..=2 {
+        let events = [order_result(sequence, RejectedUnreachable)];
+        crate::brain::absorb(&mut realm.ctx_with(&events));
+        realm.world.tick += wait;
+        step(&mut realm);
+        // Even when both are unreachable, the first failure still stands.
+        assert_eq!(realm.tape().orders().gathers(), [(200, 701), (200, 700)]);
+    }
+    realm
+        .world
+        .units
+        .push(unit_of(201, UnitKind::FishingShip, (59, 51)));
+    step(&mut realm);
+    assert_eq!(realm.tape().orders().gathers().last(), Some(&(201, 701)));
+    realm.world.units.pop();
+    realm.world.tick =
+        100 + realm.config.gather_unreachable_seconds * u64::from(realm.world.tick_hz);
+    step(&mut realm);
+    assert_eq!(
+        realm.tape().orders().gathers(),
+        [(200, 701), (200, 700), (201, 701), (200, 701)]
+    );
+}
+
+#[test]
+fn idle_boat_on_a_blocked_river_does_not_prevent_defending_the_dock() {
+    let boat = unit_of(200, UnitKind::FishingShip, (59, 50));
+    let mut world = river_world(Some(vec![boat]), vec![dock(0)], 100);
+    world.nodes.truncate(1);
+    let mut realm = scene(world);
+    step(&mut realm);
+    let events = [crate::tests::fake::order_result(
+        1,
+        aoe_sdk::CommandResult::RejectedUnreachable,
+    )];
+    crate::brain::absorb(&mut realm.ctx_with(&events));
+    galley_enemy(&mut realm);
+    realm.world.tick += 100;
+    let mut ctx = realm.ctx();
+    ctx.order_limit = 1;
+    NavalManager::default().step(&mut ctx).unwrap();
+    assert_eq!(realm.tape().orders().gathers(), [(200, 700)]);
+    assert_eq!(realm.tape().orders().trains(), [(600, UnitKind::Galley)]);
+}
+
+#[test]
+fn no_fish_survey_for_an_unaffordable_dock_or_a_working_fleet() {
+    let mut world = river_world(None, vec![], 100);
+    world.economy.as_mut().unwrap().wood = 0;
+    let mut realm = scene(world);
+    step(&mut realm);
+    assert_eq!(realm.world.resource_reads.get(), 0);
+    realm.world.economy.as_mut().unwrap().wood = 1000;
+    step(&mut realm);
+    assert_eq!(realm.world.resource_reads.get(), 1);
+    assert_eq!(realm.tape().orders().builds().len(), 1);
+
+    let mut boat = unit_of(200, UnitKind::FishingShip, (59, 50));
+    boat.idle = false;
+    let mut realm = scene(river_world(Some(vec![boat]), vec![dock(0)], 100));
+    galley_enemy(&mut realm);
+    step(&mut realm);
+    assert_eq!(realm.world.resource_reads.get(), 0);
+    assert_eq!(realm.tape().orders().trains(), [(600, UnitKind::Galley)]);
+}
+
+#[test]
+fn the_fleet_shares_a_survey_and_notices_new_fish_after_a_refusal() {
+    use crate::tests::fake::order_result;
+    use aoe_sdk::CommandResult::RejectedUnreachable;
+
+    let boats = (200..202)
+        .map(|id| unit_of(id, UnitKind::FishingShip, (59, 50)))
+        .collect();
+    let mut world = river_world(Some(boats), vec![dock(0)], 100);
+    world.nodes.truncate(1);
+    let mut realm = scene(world);
+    step(&mut realm);
+    assert_eq!(realm.world.resource_reads.get(), 1);
+    let events = [
+        order_result(1, RejectedUnreachable),
+        order_result(2, RejectedUnreachable),
+    ];
+    crate::brain::absorb(&mut realm.ctx_with(&events));
+    realm.world.tick += 100;
+    realm.world.units.pop();
+    realm
+        .world
+        .nodes
+        .push(node(702, ResourceKind::Food, (62, 54)));
+    step(&mut realm);
+    assert_eq!(
+        realm.tape().orders().gathers(),
+        [(200, 700), (201, 700), (200, 702)]
+    );
+    assert!(!realm.board.gather_retries.contains_key(&201));
 }

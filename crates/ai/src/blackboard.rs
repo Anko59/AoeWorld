@@ -98,6 +98,9 @@ pub struct Blackboard {
     pub diplomacy_replies: BTreeMap<u64, DiplomacyProgress>,
     /// Resource nodes (or animals) a gather or hunt order was refused for.
     pub bad_resources: BTreeSet<u64>,
+    /// Worker -> unreachable node -> first tick to retry. Other boats may
+    /// be on a different stretch of water.
+    pub(crate) gather_retries: BTreeMap<u32, BTreeMap<u64, u64>>,
     /// (kind name, x, y) sites the server refused.
     pub bad_sites: BTreeSet<(String, i32, i32)>,
     /// Refused sites whose refusal may pass (a momentarily blocked edge): tick it is forgotten.
@@ -229,6 +232,7 @@ impl Default for Blackboard {
             diplomacy_recipient_ready: BTreeMap::new(),
             diplomacy_replies: BTreeMap::new(),
             bad_resources: BTreeSet::new(),
+            gather_retries: BTreeMap::new(),
             bad_sites: BTreeSet::new(),
             bad_site_expiry: BTreeMap::new(),
             build_site_searches: BTreeMap::new(),
