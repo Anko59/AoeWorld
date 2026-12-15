@@ -57,9 +57,7 @@ impl GameWorld {
         // No tick-triggered purchases, damage, teleportation or injected alerts.
         for i in 0..4 {
             let enemy = w.spawn_kind(PlayerId(1), UnitKind::Knight, at(225 + i, 20)?)?;
-            for leg in 0..5 {
-                w.issue_queued_move(enemy, at(225 + i, if leg % 2 == 0 { 230 } else { 20 })?)?;
-            }
+            w.issue_queued_move(enemy, at(225 + i, 230)?)?;
             w.issue_queued_move(enemy, at(106, 92)?)?;
         }
         Ok((w, general))
