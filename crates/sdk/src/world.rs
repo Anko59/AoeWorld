@@ -1,6 +1,6 @@
 //! The slot's world model, built only from what the server sends it.
 use crate::{
-    catalog::ResourceCatalog,
+    catalog::{Node, ResourceCatalog, STARTING_ID_BASE, StartingNodes},
     events::Event,
     fog::FogMemory,
     model::{Animal, Projectile, UnitTask},
@@ -49,6 +49,7 @@ pub struct World {
     pub(crate) fog: Arc<FogMemory>,
     pub(crate) catalog: Arc<ResourceCatalog>,
     pub(crate) amounts: Arc<BTreeMap<u64, u16>>,
+    pub(crate) starting: Arc<StartingNodes>,
     pub(crate) fog_dirty: bool,
     pub(crate) snapshot_seen: bool,
     dying_seen: BTreeSet<EntityId>,
@@ -101,6 +102,7 @@ impl World {
             fog: Arc::new(FogMemory::default()),
             catalog: Arc::new(ResourceCatalog::default()),
             amounts: Arc::new(BTreeMap::new()),
+            starting: Arc::default(),
             fog_dirty: false,
             snapshot_seen: false,
             dying_seen: BTreeSet::new(),
@@ -219,9 +221,15 @@ impl World {
                     && state.snapshot_page.is_none_or(|(offset, _)| offset == 0)
                 {
                     amounts.clear();
+                    self.starting = Arc::default();
                 }
                 for change in state.changes {
-                    amounts.insert(change.id, change.remaining);
+                    if amounts.insert(change.id, change.remaining).is_none()
+                        && change.id >= STARTING_ID_BASE
+                        && let Some(node) = Node::from_starting_id(change.id)
+                    {
+                        Arc::make_mut(&mut self.starting).insert(node);
+                    }
                 }
             }
             M::CommandAck {
@@ -337,9 +345,13 @@ impl World {
         Ok(())
     }
 
-    pub(crate) fn insert_terrain_observation(&mut self, observation: &crate::TerrainObservation) {
+    pub(crate) fn insert_terrain_observation(
+        &mut self,
+        observation: Arc<crate::TerrainObservation>,
+    ) {
+        let key = observation.key;
         Arc::make_mut(&mut self.catalog).insert_observation(observation);
-        self.refresh_observed_land(observation.key);
+        self.refresh_observed_land(key);
     }
 
     fn refresh_observed_land(&mut self, key: (i32, i32)) {

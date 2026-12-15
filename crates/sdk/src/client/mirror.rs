@@ -132,7 +132,7 @@ impl Mirror {
         result: Result<Arc<crate::TerrainObservation>, String>,
     ) {
         let loaded = result
-            .map(|observation| self.world.insert_terrain_observation(&observation))
+            .map(|observation| self.world.insert_terrain_observation(observation))
             .is_ok();
         self.finish_chunk(chunk, loaded);
     }

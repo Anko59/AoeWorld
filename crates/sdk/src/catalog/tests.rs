@@ -30,15 +30,34 @@ fn reading_the_same_observation_shares_immutable_ground() {
         resources: Vec::new(),
         decorations: Vec::new(),
     };
-    let observation = TerrainObservation::from_landscape(&chunk);
+    let observation = Arc::new(TerrainObservation::from_landscape(&chunk));
     let mut first = ResourceCatalog::default();
     let mut second = ResourceCatalog::default();
-    first.insert_observation(&observation);
-    second.insert_observation(&observation);
+    first.insert_observation(observation.clone());
+    second.insert_observation(observation);
+    assert!(Arc::ptr_eq(&first.chunks[&(2, 3)], &second.chunks[&(2, 3)]));
     assert!(std::ptr::eq(
         first.ground_chunk((2, 3)).unwrap(),
         second.ground_chunk((2, 3)).unwrap()
     ));
+}
+
+#[test]
+fn chunk_ranges_skip_unrelated_columns_and_rows_on_sparse_maps() {
+    let chunks = [(0, 0), (1, 0), (1, 1), (1, 6), (2, 1), (3, 0), (100, 2)]
+        .into_iter()
+        .map(|key| (key, key))
+        .collect();
+    let inside = |area| chunks_in(&chunks, Some(area)).copied().collect::<Vec<_>>();
+    assert_eq!(
+        inside(TileRect::from_xywh(32, 32, 33, 32)),
+        [(1, 1), (2, 1)]
+    );
+    assert_eq!(
+        inside(TileRect::from_xywh(-32, 0, 8192, 32)),
+        [(0, 0), (1, 0), (3, 0)]
+    );
+    assert!(inside(TileRect::from_xywh(32, 64, 32, -40)).is_empty());
 }
 
 #[test]

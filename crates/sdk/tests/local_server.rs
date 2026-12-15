@@ -159,6 +159,25 @@ async fn two_bots_join_their_slots_and_grow() {
         let villagers = world.my_units(Some(UnitKind::Villager)).len();
         assert!(villagers > 3, "the economy grew: {villagers} villagers");
         assert!(world.loaded_chunks() > 0, "map chunks were read");
+        let (width, height) = world.map_size();
+        let map = aoe_sdk::TileRect::from_xywh(0, 0, width, height);
+        for kind in [
+            None,
+            Some(ResourceKind::Food),
+            Some(ResourceKind::Wood),
+            Some(ResourceKind::Gold),
+            Some(ResourceKind::Stone),
+        ] {
+            let known = world.resources(kind);
+            assert_eq!(world.resources_in(kind, map), known);
+            let filtered: Vec<_> = world
+                .resources(None)
+                .into_iter()
+                .filter(|node| kind.is_none_or(|k| node.kind == k))
+                .collect();
+            assert_eq!(known, filtered);
+            assert!(known.windows(2).all(|pair| pair[0].id < pair[1].id));
+        }
         let stock = world.economy().unwrap().stockpile();
         assert!(stock.wood > 0 || stock.food > 0);
         assert!(
