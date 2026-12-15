@@ -96,6 +96,17 @@ impl IdleFinder {
     }
 }
 
+fn select_and_centre(client: &mut super::Client, ids: Vec<EntityId>, position: [f64; 2]) {
+    super::construction::cancel(client);
+    client.village.clear_move_cursor();
+    client.village.unload_cursor = false;
+    client.pointer = None;
+    client.drag = None;
+    client.selected.units(ids);
+    crate::playground::game::map::center_on_world(client, position);
+    let _ = client.canvas.focus();
+}
+
 pub(in super::super) fn idle(client: &mut super::Client, military: bool) {
     let finder = if military {
         &mut client.village.idle_military
@@ -109,14 +120,39 @@ pub(in super::super) fn idle(client: &mut super::Client, military: bool) {
         return;
     };
     let position = unit.position.as_tiles();
-    super::construction::cancel(client);
-    client.village.clear_move_cursor();
-    client.village.unload_cursor = false;
-    client.pointer = None;
-    client.drag = None;
-    client.selected.units(vec![id]);
-    crate::playground::game::map::center_on_world(client, position);
-    let _ = client.canvas.focus();
+    select_and_centre(client, vec![id], position);
+}
+
+/// The idle button (code 0/1 = villagers/military): a plain click cycles one
+/// idle unit; Ctrl+click or double-click (`all`) selects every idle unit.
+pub(in super::super) fn idle_button(client: &mut super::Client, military: bool, all: bool) {
+    if all {
+        idle_all(client, military);
+    } else {
+        idle(client, military);
+    }
+}
+
+/// Ctrl+click / Ctrl+hotkey: select every idle unit of the kind at once and
+/// centre on the first, so a right-click can send the whole group.
+pub(in super::super) fn idle_all(client: &mut super::Client, military: bool) {
+    let ids: Vec<EntityId> = {
+        let finder = if military {
+            &mut client.village.idle_military
+        } else {
+            &mut client.village.idle_villagers
+        };
+        let ids: Vec<EntityId> = finder.ids.iter().copied().collect();
+        finder.last = ids.first().copied();
+        ids
+    };
+    let Some(position) = ids
+        .iter()
+        .find_map(|id| client.units.get(id).map(|unit| unit.position.as_tiles()))
+    else {
+        return;
+    };
+    select_and_centre(client, ids, position);
 }
 
 #[derive(Default)]

@@ -435,7 +435,7 @@ fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u3
             code & 1 != 0,
             code & 2 != 0,
         ),
-        (17, _) => super::selection::idle(client, code == 1),
+        (17, _) => super::selection::idle_button(client, code == 1, target != 0),
         (18, 0..=13) => super::steward::menu_order(client, code),
         _ => (),
     }
