@@ -232,6 +232,10 @@ pub struct Config {
     pub general_refill_below: u32,
     pub general_attack_army: u32,
     pub general_retreat_army: u32,
+    /// An idle soldier outside any army musters after this long.
+    pub muster_idle_seconds: u64,
+    /// Soldiers this close to the muster point count as mustered.
+    pub muster_radius: f64,
 }
 
 impl Default for Config {
@@ -420,6 +424,8 @@ impl Default for Config {
             general_refill_below: 95,
             general_attack_army: 30,
             general_retreat_army: 10,
+            muster_idle_seconds: 60,
+            muster_radius: 6.0,
         }
     }
 }
