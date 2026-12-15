@@ -248,38 +248,61 @@ test("double-click selects on-screen owned production buildings and balances que
   await expect(page.locator("#selection")).toHaveAttribute("data-count", "3");
 });
 
-test("the queue overview shows the time left on its head and the whole queue length", async ({
+test("the queue overview ends at the sum of its items and Details compresses after 6:00", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await nativeMenu(page);
-  const sum = await page.evaluate(async () => {
-    const { productionRows } = await import("/interface/menu/production.js");
-    const render = productionRows(() => {});
-    const entries = Array.from({ length: 28 }, (_, slot) => [
-      slot + 1,
-      0,
-      7,
-      30,
-    ]);
-    render(
-      {
-        kind: 6,
-        progress: 1000,
-        waiting: false,
-        food: -1,
-        hp: 100,
-        maxHp: 100,
-        market: null,
-        reseed: null,
-      },
-      { building: true, count: 1, owned: true },
-      { queue: { id: 40, elapsed: 0, total: 30, entries }, trainingRows: [] },
-    );
-    return entries.length;
+  // Twelve 30-second units (6:00), then two 5-minute units: the queue ends at 16:00.
+  await page.addScriptTag({
+    path: new URL("../fixtures/selection-states.js", import.meta.url).pathname,
   });
-  expect(sum).toBe(28);
-  await expect(page.locator("#production-queue .unit-token")).toHaveCount(28);
-  await expect(page.locator("#production-length")).toHaveText("Queue 14:00");
-  await expect(page.locator("#production-label")).toContainText("0:30 left");
+  await page.waitForFunction(
+    () => "queueTimeline" in (window as unknown as { __h: object }).__h,
+  );
+  const entries = [
+    ...Array.from({ length: 12 }, (_, slot) => [slot + 1, 0, 7, 30]),
+    [13, 0, 8, 300],
+    [14, 0, 8, 300],
+  ];
+  await page.evaluate(
+    (units) =>
+      (
+        window as unknown as {
+          __h: { queueTimeline: (e: number[][]) => Promise<void> };
+        }
+      ).__h.queueTimeline(units),
+    entries,
+  );
+  // Overview: one icon per unit (the head is the 64px portrait), each batch's first icon carries its ×count.
+  await expect(page.locator("#production-label")).toContainText("Training");
+  await expect(page.locator("#production-left")).toHaveText("0:30 left");
+  await expect(page.locator("#production-queue .unit-token")).toHaveCount(14);
+  await expect(page.locator("#production-queue .batch-count")).toHaveText([
+    "×12",
+    "×2",
+  ]);
+  await expect(page.locator("#production-length")).toHaveText(
+    "queue ends 16:00",
+  );
+  // Details: one run per batch; the axis is linear to 6:00 (78%), then compressed.
+  await page.locator("#tab-details").click();
+  await expect(page.locator("#selection")).toHaveAttribute(
+    "data-view",
+    "details",
+  );
+  const runs = page.locator("#production-timeline .tl-run");
+  await expect(runs).toHaveCount(2);
+  await expect(runs.nth(0).locator("b")).toHaveText("×12");
+  await expect(runs.nth(1).locator("b")).toHaveText("×2");
+  await expect(runs.nth(1)).toHaveAttribute("style", /left:78\.00%/);
+  const marks = page.locator("#production-timeline .tl-mark");
+  await expect(marks.nth(5)).toHaveText("6:00");
+  await expect(marks.nth(5)).toHaveAttribute("style", /left:78\.00%/);
+  // 15:00 sits on the compressed scale: 78% + 22% * (900 - 360) / (960 - 360).
+  await expect(marks.nth(6)).toHaveText("15:00");
+  await expect(marks.nth(6)).toHaveAttribute("style", /left:97\.80%/);
+  await expect(page.locator("#production-timeline .tl-end")).toHaveText(
+    "queue ends 16:00",
+  );
 });

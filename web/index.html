@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/interface/game.css">
   <link rel="stylesheet" href="/interface/diplomacy/panel.css">
   <link rel="stylesheet" href="/interface/bottom-menu.css">
+  <link rel="stylesheet" href="/interface/selection/queue.css">
   <link rel="icon" href="/art/favicon.ico" sizes="16x16 32x32 48x48">
   <link rel="apple-touch-icon" href="/art/icon-180.png" sizes="180x180">
   <link rel="icon" type="image/png" href="/art/icon-512.png" sizes="512x512">
@@ -127,7 +128,7 @@
             <div id="market-prices"></div>
             <div id="farm-reseed-queue" hidden>Farm reseeds queued: <span id="farm-reseed-count"></span></div>
           </div>
-          <div id="production" hidden><div class="queue-heading"><span id="production-label"></span><span id="production-length"></span></div><div id="production-queue" role="group" aria-label="Production queue"></div></div>
+          <div id="production" hidden><div id="production-overview"><div class="queue-head"><span id="production-label" class="queue-name"></span><span id="production-left" class="queue-left"></span><progress id="production-progress" max="100" value="0" aria-label="Production progress"></progress></div><div class="queue-tail"><div id="production-queue" role="group" aria-label="Production queue"></div><span id="production-length"></span></div></div><div id="production-timeline" role="list" aria-label="Production timeline"></div></div>
           <div id="training-multi" role="region" aria-label="Building production queues" tabindex="0" hidden>
             <div class="training-rows"></div><button type="button" class="training-page" title="Next page of building queues" aria-label="Next page of building queues" hidden></button>
           </div>
