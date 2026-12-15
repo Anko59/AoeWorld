@@ -175,11 +175,10 @@ impl Builder {
             );
         }
         let preset = start.preset.id();
-        self.on(
-            Verb::Click,
-            &format!("[data-preset=\"{preset}\"]"),
-            &format!("the {preset} preset"),
-        );
+        if let Some((latitude, longitude)) = crate::devserver::preset_location(preset) {
+            self.push(Verb::Hash, &format!("the map centred on {preset}"));
+            self.tweak(|op| op.value = Some(format!("map={latitude},{longitude}")));
+        }
         if let Some(size) = start.size {
             self.on(Verb::SelectOption, "#start-size", "the map size");
             self.tweak(|op| op.value = Some(size.km().to_string()));

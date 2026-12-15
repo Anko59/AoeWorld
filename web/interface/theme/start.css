@@ -48,3 +48,19 @@ html[data-theme-art=original] .colour-option input:checked + .colour-swatch {
   outline-offset: 2px;
 }
 html[data-theme-art=original] #skirmish-form::before { content: none; }
+html[data-theme-art=original] #saves-list li {
+  background: #140d08f2;
+  color: #f4e3c3;
+}
+html[data-theme-art=original] #saves-list li small { color: #f4e3c3; }
+html[data-theme-art=original] #start-sequence button.button-large {
+  position: relative;
+  justify-content: center;
+  text-align: center;
+}
+html[data-theme-art=original] #start-sequence button.button-large small {
+  position: absolute;
+  right: 30px;
+  top: 50%;
+  transform: translateY(-50%);
+}

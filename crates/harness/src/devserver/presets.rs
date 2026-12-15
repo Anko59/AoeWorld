@@ -1,5 +1,5 @@
 //! The maps the dev server keeps prepared: the requests the start screen
-//! makes for its presets (`web/start/views.js`, `sequence.js`) and the maps
+//! makes for the named places (centred through its `#map=` fragment) and the maps
 //! the compare bookmarks name, in the shape the server's `AOE_PRESET_MAPS`
 //! file takes.
 use crate::ship::compare::Bookmarks;
@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 
 type Result<T> = std::result::Result<T, String>;
 
-/// The start screen's presets: id, latitude, longitude (degrees), as in
-/// `web/start/views.js` (a test holds the two together).
+/// Named places the showcase and the dev server centre maps on: id, latitude,
+/// longitude (degrees). The start screen takes them as `#map=<lat>,<lon>`.
 pub(crate) const PRESETS: &[(&str, f64, f64)] = &[
     ("paris", 48.8566, 2.3522),
     ("alps", 46.6, 10.5),

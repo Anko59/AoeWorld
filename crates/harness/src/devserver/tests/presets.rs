@@ -11,30 +11,22 @@ fn web(file: &str) -> String {
 }
 
 #[test]
-fn the_preset_table_is_the_start_screens() {
-    let views = web("views.js");
-    for (id, latitude, longitude) in PRESETS {
-        let line = views
-            .lines()
-            .find(|line| line.trim_start().starts_with(&format!("['{id}',")))
-            .unwrap_or_else(|| panic!("no preset {id} in views.js"));
-        assert!(
-            line.contains(&format!("{latitude}, {longitude}]")),
-            "{id}: {line} vs {latitude}, {longitude}"
-        );
-    }
-    let table = views
-        .split("export const presets = [")
-        .nth(1)
-        .and_then(|rest| rest.split("];").next())
-        .expect("the presets table");
-    assert_eq!(
-        table
-            .lines()
-            .filter(|l| l.trim_start().starts_with("['"))
-            .count(),
-        PRESETS.len()
+fn the_named_places_reach_the_start_screen_through_its_map_fragment() {
+    // The start screen has no preset buttons: the showcase and dev links
+    // centre its map with `#map=<latitude>,<longitude>`.
+    let sequence = web("sequence.js");
+    assert!(
+        sequence.contains("map=(-?"),
+        "sequence.js reads the #map= fragment"
     );
+    assert!(
+        sequence.contains("picker.place("),
+        "the fragment centres the picker"
+    );
+    for (id, latitude, longitude) in PRESETS {
+        assert!((-90.0..=90.0).contains(latitude), "{id} latitude");
+        assert!((-180.0..=180.0).contains(longitude), "{id} longitude");
+    }
     let setup = web("setup/view.js");
     for (_, km) in SIZES {
         assert!(

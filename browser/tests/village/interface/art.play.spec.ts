@@ -38,8 +38,10 @@ for (const available of [false, true]) {
       }
       if (route.request().url().endsWith("interface.json") && available) {
         if (route.request().url().endsWith("buildings/interface.json")) {
+          const themeArt = { ...art, page: "ui-de-theme.svg" };
           return route.fulfill({
             json: {
+              families: { Britons: "WEST" },
               units: { 109: deArt },
               technologies: { 22: deArt, 103: deArt },
               commands: { stop: deArt, build: deArt },
@@ -51,6 +53,15 @@ for (const available of [false, true]) {
                 "western-top": deArt,
                 portrait: deArt,
                 button: deArt,
+                "WEST-topbar": themeArt,
+                "WEST-resource-panel": themeArt,
+                "WEST-menu-panel": themeArt,
+                "WEST-parchment": themeArt,
+                "WEST-stone": themeArt,
+                "WEST-table": themeArt,
+                "WEST-shield-dark": themeArt,
+                "WEST-shield-dark-hover": themeArt,
+                "banner-blue": themeArt,
                 "menu-background": {
                   ...deArt,
                   page: "ui-de-menu.svg",
@@ -84,6 +95,12 @@ for (const available of [false, true]) {
         return route.fulfill({
           contentType: "image/svg+xml",
           body: '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36"><rect width="36" height="36" fill="#abc"/></svg>',
+        });
+      }
+      if (route.request().url().endsWith("ui-de-theme.svg")) {
+        return route.fulfill({
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36"><rect width="36" height="36" fill="#214"/></svg>',
         });
       }
       if (route.request().url().endsWith("ui-de.svg")) {
@@ -143,6 +160,13 @@ for (const available of [false, true]) {
         "data-interface-art",
         "original",
       );
+      // Theme panels and families arrive only via the buildings overlay.
+      await expect(page.locator("html")).toHaveAttribute(
+        "data-theme-art",
+        "original",
+      );
+      await expect(page.locator("html")).toHaveCSS("--ui-topbar", /blob:/);
+      await expect(page.locator("html")).toHaveCSS("--ui-frame-stone", /blob:/);
       await expect(
         page.locator('#selection-portrait [data-ui-id="109"] .original-icon'),
       ).toBeVisible();

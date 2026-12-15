@@ -1,6 +1,6 @@
 import { worldPickerView } from '../world-picker.js';
 
-export function setupView({ logo, colours, presets }) {
+export function setupView({ logo, colours }) {
   return `
     <section id="skirmish-setup" class="entry-screen" aria-labelledby="setup-title" hidden>
       <header class="setup-heading"><h1 id="setup-title">Game Setup</h1>${logo}</header>
@@ -16,9 +16,8 @@ export function setupView({ logo, colours, presets }) {
             </div>
           </section>
           <section class="map-panel" aria-labelledby="map-title"><h2 id="map-title">Choose your map</h2>
-            <div class="preset-grid">${presets.map(([id, name, caption], index) => `<button type="button" class="map-preset" data-preset="${id}" aria-label="${name}" aria-pressed="${index === 0}"><strong>${name}</strong><span>${caption}</span></button>`).join('')}</div>
             <div class="parchment-panel">
-              <div class="map-heading"><strong id="chosen-location">Paris basin</strong><div class="locator-coordinates">
+              <div class="map-heading"><strong id="chosen-location">Custom location</strong><div class="locator-coordinates">
                 <label>Lat <input id="start-latitude" aria-label="Starting latitude" value="48.8566" readonly></label>
                 <label>Lon <input id="start-longitude" aria-label="Starting longitude" value="2.3522" readonly></label>
               </div></div>

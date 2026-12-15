@@ -36,11 +36,9 @@ export function worldPickerView() {
       <div class="locator-details">
         <div class="locator-tools">
           <button type="button" id="locator-world-view">World view</button>
-          <button type="button" id="locator-zoom-out" aria-label="Zoom out">−</button>
-          <button type="button" id="locator-zoom-in" aria-label="Zoom in">+</button>
         </div>
         <output id="skirmish-estimate" aria-live="polite"><span id="map-tiles"></span><span id="map-crossing"></span><span id="enemy-distance"></span><span id="map-estimate-note"></span></output>
-        <small id="world-picker-help">Click to place, drag to move, or pull a corner to resize. Arrow keys move. Shift and arrows resize.</small>
+        <small id="world-picker-help">Scroll to zoom. Click to place, drag to move, or pull a corner to resize. Arrow keys move. Shift and arrows resize.</small>
       </div>
     </div>`;
 }
@@ -86,8 +84,6 @@ export function createWorldPicker(el, changed) {
     const scale = magnification();
     const [x, y] = xy(lon, lat);
     const wholeWorld = isWholeWorld(side);
-    el('locator-zoom-out').disabled = wholeWorld;
-    el('locator-zoom-in').disabled = wholeWorld;
     const halfHeight = (effectiveSide ?? side) / (2 * metersPerDegree) * scale;
     const halfWidth = halfHeight / longitudeScale(lat);
     el('locator-backdrop').setAttribute('transform',
@@ -197,8 +193,7 @@ export function createWorldPicker(el, changed) {
     else edit({ lat: lat + north * span / 100, lon: lon + east * span / 100, side });
   });
   el('locator-world-view').addEventListener('click', () => frame(360));
-  el('locator-zoom-out').addEventListener('click', () => frame(span * 2));
-  el('locator-zoom-in').addEventListener('click', () => frame(span / 2));
+  map.addEventListener('wheel', e => { e.preventDefault(); if (span !== undefined) frame(span * Math.exp(e.deltaY * 0.0015)); }, { passive: false });
   return {
     place(lat, lon, km) {
       if (![lat, lon, km].every(Number.isFinite) || km <= 0) return;

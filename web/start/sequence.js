@@ -1,4 +1,4 @@
-import { colours, presets, presetSizes, views } from './views.js';
+import { colours, views } from './views.js';
 import { createCinematic } from './cinematic.js';
 import { menuImage } from './art.js';
 import { createLoadingArt } from './loading-art.js';
@@ -125,6 +125,13 @@ export function initStartSequence({ readJson, start, cancel }) {
       el('start-scale').value = saved[3];
     }
   } catch { /* Invalid saved setup uses the default. */ }
+  // A `#map=<latitude>,<longitude>` fragment centres the map (showcase and shared links).
+  const placeFromFragment = () => {
+    const at = /(?:^#|&)map=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/.exec(location.hash);
+    if (at) picker.place(Number(at[1]), Number(at[2]), Number(el('start-size').value) || 480);
+  };
+  placeFromFragment();
+  addEventListener('hashchange', placeFromFragment);
 
   picker.fit();
   const savedOpponents = getSaved(opponentsKey);
@@ -147,17 +154,11 @@ export function initStartSequence({ readJson, start, cancel }) {
 
   function locationName() {
     if (isWholeWorld(Number(el('start-size').value) * 1000)) {
-      for (const button of root.querySelectorAll('[data-preset]')) button.setAttribute('aria-pressed', 'false');
       el('chosen-location').textContent = 'Whole world';
       return 'Whole world';
     }
-    const match = presets.find(([, , , latitude, longitude]) =>
-      Number(el(fields[0]).value) === latitude && Number(el(fields[1]).value) === longitude);
-    for (const button of root.querySelectorAll('[data-preset]')) {
-      button.setAttribute('aria-pressed', String(button.dataset.preset === match?.[0]));
-    }
-    el('chosen-location').textContent = match?.[1] ?? 'Custom location';
-    return match?.[1] ?? `${el(fields[0]).value}°, ${el(fields[1]).value}°`;
+    el('chosen-location').textContent = 'Custom location';
+    return `${el(fields[0]).value}°, ${el(fields[1]).value}°`;
   }
   function estimateMap() {
     locationName();
@@ -172,16 +173,6 @@ export function initStartSequence({ readJson, start, cancel }) {
     picker.place(lat, lon, size);
     estimateMap();
   });
-  for (const button of root.querySelectorAll('[data-preset]')) {
-    button.addEventListener('click', () => {
-      const preset = presets.find(([id]) => id === button.dataset.preset);
-      const size = Number(el('start-size').value);
-      const leavingWorld = isWholeWorld(size * 1000);
-      if (leavingWorld || presetSizes[preset[0]]) el('start-scale').value = '30';
-      picker.place(preset[3], preset[4], Number(presetSizes[preset[0]] ?? (leavingWorld ? 480 : size)));
-      estimateMap();
-    });
-  }
   el('single-player').addEventListener('click', () => { show('setup'); estimateMap(); });
   el('setup-back').addEventListener('click', () => show('menu'));
   function startReady() {
