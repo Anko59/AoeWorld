@@ -172,26 +172,18 @@ test-harness-steps:
 test-unit-steps:
 	@$(DOCKER_RUN) $(JOB_CARGO_ENV) cargo run --locked -p aoe-harness -- test-unit
 
-# Focused iteration; the full test-unit gate remains unchanged.
-.PHONY: test-game-focused test-game-focused-steps
-test-game-focused: job-bootstrap
-	@$(JOB_RUN) test-game-focused -- make --no-print-directory test-game-focused-steps
-
-test-game-focused-steps:
+# Short native tests need only Docker's resource runner. The long-job wrapper
+# would first build the entire harness, even for one aoe-core test.
+.PHONY: test-game-focused
+test-game-focused:
 	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-core -p aoe-assets -p aoe-simulation --no-tests fail --no-fail-fast -E $(call MOUNT_QUOTE,$(AOE_GAME_TEST_FILTER))
 
-.PHONY: test-assets-de test-assets-de-steps
-test-assets-de: job-bootstrap
-	@$(JOB_RUN) test-assets-de -- make --no-print-directory test-assets-de-steps
-
-test-assets-de-steps:
+.PHONY: test-assets-de
+test-assets-de:
 	@$(subst $(TOOL_IMAGE),-e AOE_DE_DIR=/de-install $(call BIND_MOUNT,$(DE_DIR),/de-install,1) $(TOOL_IMAGE),$(DOCKER_RUN)) cargo nextest run --locked -p aoe-assets --no-tests fail --success-output immediate -E 'test(real_house)|test(real_siege_stone)|test(real_galley_bolt)|test(real_all_unit)|test(real_de_building)|test(real_terrain_directory)|test(real_naval)'
 
-.PHONY: test-assets-dat test-assets-dat-steps
-test-assets-dat: job-bootstrap
-	@$(JOB_RUN) test-assets-dat -- make --no-print-directory test-assets-dat-steps
-
-test-assets-dat-steps:
+.PHONY: test-assets-dat
+test-assets-dat:
 	@$(subst $(TOOL_IMAGE),-e AOE_TRIAL_DAT=$(ROOT)/local-assets/trial/Data/empires2.dat $(TOOL_IMAGE),$(DOCKER_RUN)) cargo nextest run --locked -p aoe-assets --no-tests fail --success-output immediate -E 'test(dat::)'
 
 test-source-qualification: orchestrator-tools job-bootstrap
@@ -223,39 +215,24 @@ build: job-bootstrap
 build-steps:
 	@$(DOCKER_RUN) cargo build --workspace --locked
 
-map-test: job-bootstrap
-	@$(JOB_RUN) map-test -- make --no-print-directory map-test-steps
-
-map-test-steps:
+map-test:
 	@$(DOCKER_RUN) cargo test --locked -p aoe-map
 
-geodata-test: job-bootstrap
-	@$(JOB_RUN) geodata-test -- make --no-print-directory geodata-test-steps
-
-geodata-test-steps:
+geodata-test:
 	@$(DOCKER_RUN) cargo test --locked -p aoe-geodata
 
-test-geographic-visuals-unit: orchestrator-tools job-bootstrap
-	@$(JOB_RUN) test-geographic-visuals-unit -- make --no-print-directory test-geographic-visuals-unit-steps
-
-test-geographic-visuals-unit-steps:
+test-geographic-visuals-unit: orchestrator-tools
 	@$(DOCKER_RUN) cargo test --locked -p aoe-harness e2e::visual::packages
 	@$(DOCKER_RUN) cargo test --locked -p aoe-server explicit_map_package_directory_is_canonical_and_must_be_a_directory
 
-.PHONY: test-native-focused test-native-focused-steps
+.PHONY: test-native-focused
 # A developer-selected Nextest filter keeps iteration under the normal resource caps.
-test-native-focused: job-bootstrap
-	@$(JOB_RUN) test-native-focused -- make --no-print-directory test-native-focused-steps
-
-test-native-focused-steps:
+test-native-focused:
 	@test -n "$$AOE_NATIVE_TEST_FILTER"
 	@test -n "$$AOE_NATIVE_TEST_PACKAGE"
 	@$(DOCKER_RUN) cargo nextest run --locked -p "$$AOE_NATIVE_TEST_PACKAGE" --build-jobs 2 --no-tests fail --no-fail-fast -E "$$AOE_NATIVE_TEST_FILTER"
 
-test-harness-focused: job-bootstrap
-	@$(JOB_RUN) test-harness-focused -- make --no-print-directory test-harness-focused-steps
-
-test-harness-focused-steps:
+test-harness-focused:
 	@test -n "$$HARNESS_TEST_FILTER"
 	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-harness --build-jobs 1 --no-fail-fast --no-tests fail "$$HARNESS_TEST_FILTER"
 
@@ -411,7 +388,6 @@ perf-soak-30-steps:
   perf-comment \
   perf-hardware-check
 
-.PHONY: test-navigation test-navigation-steps
 .PHONY: test-auto-scout test-auto-scout-steps
 test-auto-scout: disk-precheck job-bootstrap
 	@$(JOB_RUN) test-auto-scout -- make --no-print-directory test-auto-scout-steps
@@ -426,10 +402,8 @@ test-economy-automation: disk-precheck job-bootstrap
 test-economy-automation-steps: disk-precheck
 	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-simulation -p aoe-protocol -p aoe-sdk -p aoe-server -p aoe-harness --no-fail-fast --no-tests fail --failure-output final -E 'package(aoe-protocol) | package(aoe-sdk) | test(gathering) | test(farming) | test(scouting) | test(garrison) | test(pinned) | test(per_session_streams_cross_views_without_leaking_unseen_state)'
 
-test-navigation: job-bootstrap
-	@$(JOB_RUN) test-navigation -- make --no-print-directory test-navigation-steps
-
-test-navigation-steps:
+.PHONY: test-navigation
+test-navigation:
 	@$(DOCKER_RUN) cargo test --locked -p aoe-map navigation::hierarchy::prepared::tests
 	@$(DOCKER_RUN) cargo test --locked -p aoe-map navigation::hierarchy::static_data::tests
 	@$(DOCKER_RUN) cargo test --locked -p aoe-simulation game_cache::tests
@@ -442,30 +416,19 @@ test-navigation-steps:
 	@$(DOCKER_RUN) cargo test --locked -p aoe-server a_job_for_a_stored_preset_publishes_navigation_without_a_worker
 	@$(DOCKER_RUN) cargo test --locked -p aoe-simulation pinned
 
-.PHONY: test-navigation-perf test-navigation-perf-steps
-test-navigation-perf: job-bootstrap
-	@$(JOB_RUN) test-navigation-perf -- make --no-print-directory test-navigation-perf-steps
-
-test-navigation-perf-steps:
+.PHONY: test-navigation-perf
+test-navigation-perf:
 	@$(DOCKER_RUN) cargo test --release --locked -p aoe-server --lib large_navigation_ -- --nocapture --test-threads=1
 
-.PHONY: test-bridges test-bridges-steps
-test-bridges: job-bootstrap
-	@$(JOB_RUN) test-bridges -- make --no-print-directory test-bridges-steps
-
-test-bridges-steps:
+.PHONY: test-bridges
+test-bridges:
 	@$(DOCKER_RUN) cargo test --locked -p aoe-map -p aoe-simulation -p aoe-protocol -p aoe-sdk -p aoe-assets bridge
-.PHONY: test-formations test-formations-steps
-test-formations: job-bootstrap
-	@$(JOB_RUN) test-formations -- make --no-print-directory test-formations-steps
 
-test-formations-steps:
+.PHONY: test-formations
+test-formations:
 	@$(DOCKER_RUN) cargo test --locked -p aoe-simulation -p aoe-protocol -p aoe-sdk -p aoe-server --lib formation -- --nocapture
 	@$(DOCKER_RUN) cargo test --locked -p aoe-sdk --lib
 
-.PHONY: test-formations-perf test-formations-perf-steps
-test-formations-perf: job-bootstrap
-	@$(JOB_RUN) test-formations-perf -- make --no-print-directory test-formations-perf-steps
-
-test-formations-perf-steps:
+.PHONY: test-formations-perf
+test-formations-perf:
 	@$(DOCKER_RUN) cargo test --locked --release -p aoe-simulation --lib formations_measure_warm -- --nocapture

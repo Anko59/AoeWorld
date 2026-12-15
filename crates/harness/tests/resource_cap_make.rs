@@ -35,6 +35,19 @@ fn snapshot_containers_always_have_memory_swap_and_cpu_shares_without_quotas() {
     for (target, cargo_command) in [
         ("job-bootstrap", Some("cargo build")),
         ("test-unit-steps", Some("cargo run")),
+        ("test-game-focused", None),
+        ("test-assets-de", None),
+        ("test-assets-dat", None),
+        ("map-test", None),
+        ("geodata-test", None),
+        ("test-geographic-visuals-unit", None),
+        ("test-native-focused", None),
+        ("test-harness-focused", None),
+        ("test-navigation", None),
+        ("test-navigation-perf", None),
+        ("test-bridges", None),
+        ("test-formations", None),
+        ("test-formations-perf", None),
         ("build-wasm-steps", None),
         ("fuzz-smoke-steps", None),
         ("map-generate-steps", None),
@@ -72,6 +85,15 @@ fn snapshot_containers_always_have_memory_swap_and_cpu_shares_without_quotas() {
             );
             assert!(text.contains("resource-runner' --run"), "{target}: {text}");
             assert!(!text.contains("--cpus"), "{target}: {text}");
+            if target.ends_with("-focused") {
+                assert!(text.contains("cargo nextest run --locked"), "{text}");
+            }
+            if !target.ends_with("-steps") && target != "job-bootstrap" {
+                assert!(
+                    !text.contains("cargo build --locked -p aoe-harness"),
+                    "{text}"
+                );
+            }
             if let Some(cargo_command) = cargo_command {
                 assert!(
                     text.contains(&format!("env 'CARGO_BUILD_JOBS=1' {cargo_command}")),

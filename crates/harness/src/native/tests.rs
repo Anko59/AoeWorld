@@ -339,7 +339,7 @@ fn the_harness_test_targets_run_one_process_per_test() {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../make/jobs.mk"),
     )
     .unwrap();
-    for recipe in ["\ntest-harness-steps:", "\ntest-harness-focused-steps:"] {
+    for recipe in ["\ntest-harness-steps:", "\ntest-harness-focused:"] {
         let body = make.split_once(recipe).expect(recipe).1;
         let body = body.split("\n\n").next().unwrap();
         assert!(
