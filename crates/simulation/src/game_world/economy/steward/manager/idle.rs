@@ -90,6 +90,7 @@ impl GameWorld {
     /// The final state of a changed worker, already fetched for publication.
     /// A stopped worker may need a new job even without a tile change.
     pub(crate) fn report_waiting_worker(&mut self, unit: &crate::GameUnit) {
+        self.note_stray_idle(unit);
         if !matches!(unit.kind, UnitKind::Villager | UnitKind::FishingShip)
             || unit.hp == 0
             || unit.moving

@@ -87,6 +87,8 @@ pub struct RouteMetrics {
     pub(crate) ai_road_sites: u64,
     pub(crate) restored_trips: u64,
     pub(crate) town_recalls: u64,
+    /// Idle villagers outside every domain taken in by their nearest Steward.
+    pub(crate) steward_strays_adopted: u64,
     pub(crate) ai_plans: u64,
     pub(crate) resuming_units: u64,
     pub(crate) reformed_units: u64,
