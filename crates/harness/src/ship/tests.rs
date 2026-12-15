@@ -373,7 +373,10 @@ fn the_push_names_the_evidenced_commit_for_the_pre_push_hook() {
     assert!(run.contains("-e AOE_SHIP_EVIDENCE"), "{run}");
     let recipe = &makefile[makefile.find("\npre-push:").unwrap()..];
     let recipe = &recipe[..=recipe[1..].find("\n\n").unwrap()];
-    assert!(recipe.contains("-- prepush-evidence || $(MAKE) --no-print-directory preflight-light"));
+    assert_eq!(
+        recipe.trim(),
+        "pre-push:\n\t@$(LIGHT_GATE) prepush-evidence || $(MAKE) --no-print-directory preflight-light"
+    );
 }
 
 #[test]
