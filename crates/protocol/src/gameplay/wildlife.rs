@@ -4,7 +4,7 @@ use aoe_core::{EntityId, PlayerId, WorldPosition};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeSet;
 
-pub const MAX_ANIMALS: usize = 4096;
+pub const MAX_ANIMALS: usize = economy::MAX_ECONOMY_PLAYERS * 32;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum AnimalKind {

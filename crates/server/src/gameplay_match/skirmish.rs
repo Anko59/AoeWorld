@@ -23,12 +23,14 @@ use fleet::Launch;
 mod prepare;
 use prepare::prepare;
 
-/// Opponents beside the person: the match's seats minus one, at most 99.
-pub(crate) const MAX_OPPONENTS: usize = if MAX_MATCH_SLOTS > 100 {
-    99
-} else {
-    MAX_MATCH_SLOTS - 1
-};
+/// Reserve one slot for the human. Python opponents still use the external
+/// fleet sized for 99 players in eight host processes.
+pub(crate) fn max_opponents(runtime: crate::AiRuntime) -> usize {
+    match runtime {
+        crate::AiRuntime::Rust => MAX_MATCH_SLOTS - 1,
+        crate::AiRuntime::Python => 99,
+    }
+}
 const POLL: Duration = Duration::from_millis(250);
 /// Every AI must hold its slot within this time after the hosts start.
 const CONNECT_LIMIT: Duration = Duration::from_secs(10 * 60);
@@ -179,7 +181,7 @@ async fn status(state: &AppState) -> Status {
     let mut inner = skirmish.lock();
     let mut status = inner.status.clone();
     status.ai_available = skirmish.launch.is_some() || state.ai_runtime == crate::AiRuntime::Rust;
-    status.max_opponents = MAX_OPPONENTS;
+    status.max_opponents = max_opponents(state.ai_runtime);
     status.paused = gameplay.paused();
     status.ai_hosts = inner.fleet.as_mut().map_or(0, |fleet| fleet.hosts());
     match status.phase {
@@ -255,10 +257,11 @@ async fn start(
         &mut request.map_hash,
         &mut request.opponents,
     )?;
-    if request.opponents > MAX_OPPONENTS {
+    let limit = max_opponents(state.ai_runtime);
+    if request.opponents > limit {
         return Err((
             StatusCode::BAD_REQUEST,
-            format!("choose 0 to {MAX_OPPONENTS} opponents"),
+            format!("choose 0 to {limit} opponents"),
         ));
     }
     request

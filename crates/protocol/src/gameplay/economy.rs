@@ -14,11 +14,12 @@ pub(super) use bounds::*;
 mod rules;
 pub(crate) use rules::{building_rule, player_rule, unit_rule};
 
-pub const MAX_ECONOMY_PLAYERS: usize = 128;
+/// A human player and up to 500 in-process AI opponents.
+pub const MAX_ECONOMY_PLAYERS: usize = 501;
 /// Buildings one message may carry. Larger own/remembered or fog-disabled
 /// views are synchronized over several deliveries, within the same frame cap.
 pub const MAX_ECONOMY_BUILDINGS: usize = 16_384;
-/// A complete retained view may span messages, up to 128 seats at 8,192 each.
+/// A complete retained view may span messages, all seats at 8,192 each.
 pub const MAX_RETAINED_BUILDINGS: usize = MAX_ECONOMY_PLAYERS * 8_192;
 /// Villagers one build order may name.
 pub const MAX_BUILD_GROUP: usize = 16_384;

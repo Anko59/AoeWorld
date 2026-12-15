@@ -13,22 +13,22 @@ pub use snapshot::{RESOURCE_OVERLAY_SCHEMA_VERSION, ResourceChange, ResourceOver
 /// exhaust about 5 trees a second, which filled 65,536 in about 3.5 hours.
 /// 2^20 entries (about 24 MiB) last over 50 hours of such a match.
 pub const MAX_RESOURCE_OVERLAY_CHANGES: usize = 1 << 20;
-/// Starting resource nodes of a match: a kit is at most 33 nodes, so every
-/// village of 128 seats fits.
-pub const MAX_STARTING_NODES: usize = 8_192;
+/// Allow a complete kit of up to 33 nodes for each village, even on bare ground.
+pub const MAX_STARTING_NODES: usize = 501 * 33;
 /// Starting resource identities begin here (`ResourceNode::starting`).
 const STARTING_IDS: u64 = 1 << 37;
 /// Building collision tiles the overlay holds at once (towns, houses, walls).
 /// The simulation's building capacity is the real bound (at most 16 tiles a
-/// building: 128 seats x 8,192 buildings); this ceiling only keeps the set
+/// building: 501 seats x 8,192 buildings); this ceiling only keeps the set
 /// finite. 4,096 filled at about 100 buildings per seat in a 100-seat match.
-pub const MAX_OBSTACLE_TILES: u64 = 1 << 24;
+pub const MAX_OBSTACLE_TILES: u64 = 1 << 26;
 /// The largest footprint one building may add.
 pub const MAX_FOOTPRINT_TILES: u64 = 4_096;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ResourceOverlay {
     remaining: BTreeMap<u64, u16>,
+    starting_count: usize,
     starting_chunks: BTreeMap<(i32, i32), Vec<u64>>,
     // One bit per tile in each 8x8 cell with changes. This only rules out
     // empty tiles, never decides the order of the amount records.
@@ -124,9 +124,9 @@ impl ResourceOverlay {
         terrain: &MapChunkGenerator,
         node: ResourceNode,
     ) -> Result<(), ResourceOverlayError> {
-        // Kits are bounded on their own so a small world can be filled; the
-        // count runs once per node at match creation only.
-        if self.remaining.range(STARTING_IDS..).count() >= MAX_STARTING_NODES
+        // Count distinct identities as we store them. Recounting all earlier
+        // villages here makes both creation and restore quadratic in kit size.
+        if self.starting_count >= MAX_STARTING_NODES
             || self.remaining.len() >= MAX_RESOURCE_OVERLAY_CHANGES
         {
             return Err(ResourceOverlayError::Capacity);
@@ -226,6 +226,7 @@ impl ResourceOverlay {
                 ((id >> 19) & 0x3_ffff) as i32,
             );
             if id >= STARTING_IDS {
+                self.starting_count += 1;
                 let ids = self
                     .starting_chunks
                     .entry(Self::starting_chunk(tile))
