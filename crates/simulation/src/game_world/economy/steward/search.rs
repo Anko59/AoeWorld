@@ -6,6 +6,7 @@ use aoe_core::{EntityId, WorldPosition};
 use aoe_map::{ObjectKind, ResourceKind, ResourceNode};
 use std::collections::BTreeMap;
 
+mod expedition;
 mod grove;
 mod prospects;
 #[cfg(test)]
@@ -16,6 +17,11 @@ const CANDIDATES: usize = 8;
 #[derive(Clone, Debug, Default)]
 pub(super) struct Search {
     after: usize,
+    /// Absolute spiral index encodes both ring and position on its perimeter.
+    timber_cursor: usize,
+    timber_retry: u64,
+    timber_next: Option<(i64, u64)>,
+    local_trees: Vec<ResourceNode>,
     /// Queue order is authoritative: offered nodes rotate to the back, and
     /// new discoveries evict the oldest entry when this small queue is full.
     pub(super) candidates: [Vec<ResourceNode>; 4],
@@ -57,6 +63,23 @@ impl Search {
 
     pub(super) fn update_hash(&self, h: &mut blake3::Hasher) {
         h.update(&(self.after as u64).to_le_bytes());
+        if self.timber_next.is_some() || !self.local_trees.is_empty() {
+            h.update(b"timber pending");
+            h.update(&[u8::from(self.timber_next.is_some())]);
+            if let Some((distance, id)) = self.timber_next {
+                h.update(&distance.to_le_bytes());
+                h.update(&id.to_le_bytes());
+            }
+            h.update(&(self.local_trees.len() as u64).to_le_bytes());
+            for tree in &self.local_trees {
+                h.update(&tree.id.to_le_bytes());
+            }
+        }
+        if self.timber_cursor > 0 || self.timber_retry > 0 {
+            h.update(b"timber");
+            h.update(&(self.timber_cursor as u64).to_le_bytes());
+            h.update(&self.timber_retry.to_le_bytes());
+        }
         h.update(&(self.refused.len() as u64).to_le_bytes());
         for (worker, refused) in &self.refused {
             h.update(&worker.0.to_le_bytes());

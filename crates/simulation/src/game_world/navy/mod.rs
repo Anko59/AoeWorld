@@ -3,8 +3,12 @@ use crate::{EconomyError, GameWorld, UnitKind, UnitTask};
 use aoe_core::{ChunkCoord, EntityId, PlayerId, TileCoord, WorldPosition};
 use std::collections::BTreeSet;
 
+#[cfg(any(test, feature = "bench-fixtures"))]
+#[path = "../tests/navy/crossing/channel.rs"]
+pub(super) mod channel;
 mod combat;
 mod journeys;
+mod landings;
 pub(crate) use journeys::Journey;
 mod office;
 pub use office::NavyGoal;
@@ -123,10 +127,14 @@ impl GameWorld {
             self.move_queues.remove(&id);
             self.untrack_unit_at(id, at);
             self.update_observer(id, None);
+            self.economy.navy.crossings.take(id);
             self.economy.embarked.insert(id, transport);
             self.units[index].state.task = UnitTask::Idle;
         }
         let cargo = self.economy.cargo.entry(transport).or_default();
+        if cargo.is_empty() {
+            self.economy.navy.crossings.loads += 1;
+        }
         cargo.extend(canonical);
         cargo.sort_unstable();
         Ok(())
@@ -184,6 +192,10 @@ impl GameWorld {
             self.economy.embarked.remove(&id);
             let index = self.lookup[&id];
             let state = &mut self.units[index].state;
+            self.economy
+                .navy
+                .crossings
+                .land(id, state.kind, state.position.tile_floor(), tile);
             state.position = at;
             state.previous_position = at;
             state.task = UnitTask::Idle;

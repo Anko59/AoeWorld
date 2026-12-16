@@ -35,6 +35,7 @@ pub(crate) struct FleetWork {
     orders: BTreeMap<EntityId, Intent>,
     automatic: bool,
     landed: u64,
+    pub(in crate::game_world) crossings: super::landings::Crossings,
 }
 
 impl GameWorld {

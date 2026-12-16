@@ -429,3 +429,52 @@ These shared-host lockstep runs do not qualify live tick rate, dedicated hardwar
 the scale ladder, defensive efficacy, transport attacks or force projection.
 Network delivery can change decisions; this is one paired workload, not an ablation.
 No qualifying attack video was captured. Full suites and CI were not run here.
+
+## Timber recovery and overseas landings (#2170)
+
+The recorded World3 seed 1 runs used `make game-score` on stage-late
+(map d6d2c660), eight seats, one worker and 45,000 ticks at 10 Hz. Both
+reports name ee282a2e8 as the base. The dev control included staged
+landings. The branch run also included timber recovery. Both used temporary
+instrumentation to restore the depleted resource overlay. This comparison
+cannot isolate the difference from an unmodified dev checkout.
+
+| Recorded measure | Dev control | Branch |
+| --- | ---: | ---: |
+| Wood-poor seats past Feudal with military | 0/5 | 5/5 |
+| Wooded seats, combined military at minute 75 | 4,695 | 4,511 |
+| Callgrind instructions per tick | 7,033,787 | 6,825,655 |
+
+At minute 75 the five control seats were still Feudal with no military.
+The branch samples below count military excluding scouts.
+
+| Seat | First minute past Feudal with military | Age at 75 min | Military at 75 min |
+| --- | ---: | --- | ---: |
+| 26 | 35 | Imperial | 71 |
+| 43 | 13 | Castle | 152 |
+| 55 | 29 | Imperial | 75 |
+| 117 | 48 | Castle | 84 |
+| 184 | 13 | Imperial | 111 |
+
+Wooded seat 8 fell from 2,361 to 1,926 military and seat 52 rose from
+2,334 to 2,585. The combined decline was 3.92%. A single shared match
+cannot establish wooded-start parity. The instruction counts cover one
+20-tick slice per run after warmup at 2,361 units. They do not measure
+whole-match performance.
+
+The local records are under `.cache/wood/control` and `.cache/wood/supply`.
+The steward expedition tests check the reported totals and separately
+exercise hiring and wood payment on a synthetic map. They do not replay
+World3. Track `counters.tree_hires`, `counters.woodlot_paid` and
+`economy.delivered.wood`.
+
+The seed 91 simulation tests supplied an empty transport and a controlled
+view. Five soldiers crossed an 89-tile channel and defeated an enemy.
+In a separate crossing five villagers finished a Town Center on the far bank.
+On 1071278e6, late Anatolia (0464a7e0, 50%, seed 1, 501 seats, 3,600 ticks)
+produced identical 80,398 orders, 361 hashes and service measurements with
+one and four workers. Both runs reported a partial starting kit near
+(725, 1402). Nine orders to train transports were accepted. No passengers
+boarded in this interval. Track `counters.transports_loaded`,
+`counters.units_landed`, `counters.soldiers_landed`,
+`counters.villagers_landed` and `counters.settlements_founded_overseas`.

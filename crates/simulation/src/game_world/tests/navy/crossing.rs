@@ -1,29 +1,6 @@
 use super::*;
-use aoe_map::*;
-use std::sync::Arc;
-
-#[derive(Debug)]
-struct Pages(Vec<Arc<EnvironmentPage>>, bool);
-
-impl EnvironmentPageProvider for Pages {
-    fn page(
-        &self,
-        key: EnvironmentPageKey,
-        cancelled: &dyn Fn() -> bool,
-    ) -> Result<Arc<EnvironmentPage>, EnvironmentPageError> {
-        if cancelled() {
-            return Err(EnvironmentPageError::Cancelled);
-        }
-        if self.1 && key.layer == PageLayer::Elevation {
-            return Err(EnvironmentPageError::Missing);
-        }
-        self.0
-            .iter()
-            .find(|page| page.key() == key)
-            .cloned()
-            .ok_or(EnvironmentPageError::Missing)
-    }
-}
+use crate::game_world::navy::channel::river_world;
+use aoe_map::{GroundMaterial, WaterKind};
 
 pub(super) fn river() -> GameWorld {
     river_width(10 * 256)
@@ -35,95 +12,6 @@ fn river_width(width_units: u16) -> GameWorld {
 
 pub(super) fn river_channels(width_units: u16, separate_stream: bool) -> GameWorld {
     river_world(width_units, separate_stream, false)
-}
-
-fn river_world(width_units: u16, separate_stream: bool, hide_elevation: bool) -> GameWorld {
-    let (package, elevation, mut water) = economy::fixture::flat_fixture(true);
-    let mut environment = package.environment;
-    for page in &mut water {
-        page.ocean_coverage_percent.fill(0);
-    }
-    for (level, page) in environment
-        .water
-        .as_mut()
-        .unwrap()
-        .levels
-        .iter_mut()
-        .zip(&water)
-    {
-        level.ordered_page_root = ordered_water_page_root(std::slice::from_ref(page)).unwrap();
-    }
-    // Same typed, ten-tile mapped channel as map's river-fish fixture. It
-    // reaches beyond both map edges, so a land route cannot walk around it.
-    let mut segments = vec![RiverSegment {
-        start: [128 * 256, -256],
-        end: [128 * 256, 258 * 256],
-        width_units,
-        station_start: 0,
-        station_end: 259 * 256,
-        source_delta: [0, 259 * 256],
-        source_station_delta: 259 * 256,
-    }];
-    if separate_stream {
-        segments.push(RiverSegment {
-            start: [116 * 256, -256],
-            end: [116 * 256, 258 * 256],
-            width_units: 4 * 256,
-            ..segments[0]
-        });
-    }
-    let evidence = HydrologyEvidencePage {
-        level: 0,
-        x: 0,
-        y: 0,
-        width: 33,
-        height: 33,
-        kind: vec![HydrologyKind::NoEvidence as u8; 1089],
-        method: vec![0; 1089],
-        water_model: None,
-        river_segments: segments,
-    };
-    let cover = ModernLandCoverPage {
-        level: 0,
-        x: 0,
-        y: 0,
-        width: 33,
-        height: 33,
-        worldcover_class: vec![0; 1089],
-    };
-    environment.hydrology_evidence = Some(HydrologyEvidenceIndex {
-        samples_per_axis: 33,
-        page_samples: 64,
-        world_cover_year: 2021,
-        policy: HydrologyWaterPolicy::HistoricalOverviewWithMappedNaturalWaterV1,
-        hydrology_page_root: ordered_hydrology_page_root(std::slice::from_ref(&evidence)).unwrap(),
-        modern_land_cover_page_root: ordered_modern_land_cover_page_root(std::slice::from_ref(
-            &cover,
-        ))
-        .unwrap(),
-        water_model: None,
-    });
-    let mut pages = elevation
-        .into_iter()
-        .map(EnvironmentPage::Elevation)
-        .chain(water.into_iter().map(EnvironmentPage::Water))
-        .map(Arc::new)
-        .collect::<Vec<_>>();
-    pages.push(Arc::new(EnvironmentPage::HydrologyEvidence(evidence)));
-    pages.push(Arc::new(EnvironmentPage::ModernLandCover(cover)));
-    let generator = MapChunkGenerator::new([91; 32], 5, 257)
-        .with_page_provider(
-            Ratio::new(1, 1).unwrap(),
-            environment,
-            Arc::new(Pages(pages, hide_elevation)),
-        )
-        .unwrap();
-    let mut world = GameWorld::new(WorldConfig::new(257, 257, Seed(91)).unwrap()).unwrap();
-    world.terrain = Terrain::Map {
-        generator,
-        overlay: ResourceOverlay::default(),
-    };
-    world
 }
 
 #[test]

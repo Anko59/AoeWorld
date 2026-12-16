@@ -144,6 +144,13 @@ pub struct Config {
     pub naval_scout_tiles: i32,
     /// Maximum tiles expanded per obstructed approach.
     pub naval_detour_budget: usize,
+    pub landing_gap_tiles: i32,
+    pub landing_detour: f64,
+    pub landing_min_soldiers: usize,
+    pub landing_min_villagers: usize,
+    pub landing_review_seconds: u64,
+    pub landing_site_seconds: u64,
+    pub landing_attack_seconds: u64,
 
     // --- scouting ---
     pub scout_ring_step: i32,
@@ -358,6 +365,13 @@ impl Default for Config {
             naval_settle_seconds: 2,
             naval_scout_tiles: 24,
             naval_detour_budget: 128,
+            landing_gap_tiles: 6,
+            landing_detour: 1.5,
+            landing_min_soldiers: 3,
+            landing_min_villagers: 10,
+            landing_review_seconds: 12,
+            landing_site_seconds: 5,
+            landing_attack_seconds: 30,
             scout_ring_step: 13,
             scout_max_radius: 120,
             scout_unreachable_tiles: 100,

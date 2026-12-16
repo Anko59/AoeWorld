@@ -148,6 +148,23 @@ impl GameWorld {
         )
     }
 
+    /// Avoid spending the first few timber loads on surplus food or
+    /// ore when a Feudal realm can already pay for Castle. A Market can
+    /// exchange those reserves for wood and counts toward advancement.
+    pub(super) fn saving_for_market(&self, s: &Snapshot, purchase: BuildingKind) -> bool {
+        self.realm_knows_map(s.player)
+            && self.player_economy(s.player).is_some_and(|p| {
+                let cost = crate::Tech::CastleAge.rules().cost;
+                p.age == crate::Age::Feudal
+                    && p.stockpile.food >= cost.food
+                    && p.stockpile.gold >= cost.gold
+                    && p.stockpile.wood
+                        < self.building_cost(s.player, BuildingKind::Market).wood
+                            + self.building_cost(s.player, purchase).wood
+            })
+            && !s.buildings.iter().any(|b| b.kind == BuildingKind::Market)
+    }
+
     fn steward_build_local(
         &mut self,
         worker: EntityId,
@@ -165,6 +182,9 @@ impl GameWorld {
             recover_delivery,
         } = site;
         if !s.complete {
+            return false;
+        }
+        if kind == BuildingKind::MiningCamp && self.saving_for_market(s, kind) {
             return false;
         }
         let cost = kind.rules().cost;

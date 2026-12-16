@@ -132,55 +132,7 @@ impl GameWorld {
         id: EntityId,
         node_id: u64,
     ) -> Result<(), EconomyError> {
-        let unit = self
-            .unit(id)
-            .filter(|u| u.hp > 0 && !self.embarked(u.id))
-            .ok_or(EconomyError::UnknownEntity)?;
-        if unit.player != player {
-            return Err(EconomyError::NotOwner);
-        }
-        if !matches!(unit.kind, UnitKind::Villager | UnitKind::FishingShip) {
-            return Err(EconomyError::WrongUnitKind);
-        }
-        // A fish this player's ship could not reach is refused before any
-        // search, for every asker (#1378).
-        if unit.kind == UnitKind::FishingShip
-            && self.fish_out_of_reach(player, node_id, unit.position.tile_floor())
-        {
-            return Err(GameWorldError::Unreachable.into());
-        }
-        if !self.economy.gatherers.contains_key(&id)
-            && self.economy.gatherers.len() >= self.economy.limits.gatherers
-        {
-            return Err(EconomyError::Capacity);
-        }
-        let Terrain::Map { generator, overlay } = &self.terrain else {
-            return Err(EconomyError::InvalidResource);
-        };
-        let node = overlay
-            .resource_by_id_with_cancel(generator, node_id, &|| false)
-            .map_err(GameWorldError::Environment)?
-            .filter(|node| overlay.resource_available(*node))
-            .ok_or(EconomyError::InvalidResource)?;
-        if (unit.kind == UnitKind::FishingShip
-            && !matches!(
-                node.object,
-                aoe_map::ObjectKind::ShoreFish | aoe_map::ObjectKind::DeepFish
-            ))
-            || (unit.kind == UnitKind::Villager && node.object == aoe_map::ObjectKind::DeepFish)
-        {
-            return Err(EconomyError::InvalidResource);
-        }
-        if self.economy.stewards.automatic
-            && (!self.managed_target_allowed(id, position(node.tile)?)
-                || !self.walking_resource_reachable(id, node.tile))
-        {
-            return Err(EconomyError::InvalidResource);
-        }
-        // A refused order leaves the unit's current job alone.
-        self.begin_gather(id, node.id, node.tile, node.kind, None)?;
-        self.economy.builders.remove(&id);
-        Ok(())
+        self.gather_order(player, id, node_id, false)
     }
 
     /// Start a gather job on a map node or, with `farm`, on a farm building.

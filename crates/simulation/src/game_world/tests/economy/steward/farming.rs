@@ -237,3 +237,27 @@ fn an_adopted_farmer_gets_a_nearby_dropoff_without_abandoning_its_plot() {
         "the adopted farmer must not keep hauling to a distant Mill"
     );
 }
+
+#[test]
+fn feudal_town_saves_market_timber_while_the_age_food_is_already_in_store() {
+    for hungry in [true, false] {
+        let (mut w, _, _) = farmland(4);
+        let seat = PlayerId(0);
+        w.set_diplomacy_ai_seats(&[seat]);
+        let p = w.economy.players.get_mut(&seat).unwrap();
+        p.age = Age::Feudal;
+        p.stockpile.wood = BuildingKind::Market.rules().cost.wood;
+        if hungry {
+            p.stockpile.food = 0;
+        }
+        for _ in 0..60 * w.config().tick_hz {
+            w.advance();
+        }
+        assert_eq!(
+            w.player_buildings_of(seat, BuildingKind::Farm)
+                .next()
+                .is_some(),
+            hungry
+        );
+    }
+}

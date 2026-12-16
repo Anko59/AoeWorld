@@ -218,6 +218,7 @@ pub struct FakeWorld {
     pub known_fn: Option<Box<dyn Fn(Tile) -> bool>>,
     /// Replaces `visibility`.
     pub visibility_fn: Option<Box<dyn Fn(Tile) -> Visibility>>,
+    pub ford: Option<Tile>,
     /// Replaces `passable`.
     pub passable_fn: Option<Box<dyn Fn(Tile) -> Option<bool>>>,
     pub tick: u64,
@@ -260,6 +261,7 @@ impl FakeWorld {
             bridge_site_fn: None,
             known_fn: None,
             visibility_fn: None,
+            ford: None,
             passable_fn: None,
             tick: 100,
             tick_hz: 20,
@@ -409,7 +411,8 @@ impl View for FakeWorld {
         self.known(tile)
     }
     fn known_water(&self, tile: Tile) -> bool {
-        self.visibility(tile) != Visibility::Unexplored && self.passable(tile) == Some(false)
+        self.visibility(tile) != Visibility::Unexplored
+            && (self.ford == Some(tile) || self.passable(tile) == Some(false))
     }
     fn water_obstacles(&self) -> Vec<aoe_sdk::TileRect> {
         self.buildings

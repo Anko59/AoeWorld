@@ -96,3 +96,64 @@ fn a_town_center_being_raised_counts_for_the_villager_target() {
     let wanted = buildorder::villager_target(&ctx);
     assert_eq!(wanted, 2 * ctx.config.workers_per_center as usize);
 }
+
+#[test]
+fn the_second_town_of_a_treeless_realm_goes_to_the_nearest_known_forest() {
+    let mut realm = kingdom(60, 1);
+    realm.world.economy.as_mut().unwrap().wood = 350;
+    realm.world.nodes = [(300, 100), (190, 100)]
+        .into_iter()
+        .map(|tile| crate::tests::fake::node(tile.0 as u64, aoe_sdk::ResourceKind::Wood, tile))
+        .collect();
+    let tape = realm.tape();
+    ManagementManager::default()
+        .expand(&mut realm.ctx())
+        .unwrap();
+    assert_eq!(
+        tape.orders().builds(),
+        vec![(BuildingKind::TownCenter, (193, 103))]
+    );
+}
+
+#[test]
+fn isolated_town_skips_inaccessible_local_and_distant_timber() {
+    for x in [80, 160] {
+        let mut realm = kingdom(60, 1);
+        realm.economy().wood = 350;
+        realm.world.route_fn = Some(Box::new(|a, b| (b.0 < 70).then_some(vec![a, b])));
+        realm.world.nodes = [(x, 52), (52, 190)]
+            .into_iter()
+            .map(|tile| crate::tests::fake::node(tile.0 as u64, aoe_sdk::ResourceKind::Wood, tile))
+            .collect();
+        ManagementManager::default()
+            .expand(&mut realm.ctx())
+            .unwrap();
+        assert_eq!(
+            realm.tape().orders().builds(),
+            [(BuildingKind::TownCenter, (55, 193))]
+        );
+    }
+}
+
+#[test]
+fn expansion_tries_reachable_timber_after_a_grove_spends_the_land_budget() {
+    let mut realm = kingdom(60, 1);
+    realm.economy().wood = 350;
+    realm.world.route_fn = Some(Box::new(|a, b| (b.0 < 70).then_some(vec![a, b])));
+    realm.world.nodes = [(80, 52), (80, 56), (80, 60), (80, 64), (80, 68), (52, 190)]
+        .into_iter()
+        .enumerate()
+        .map(|(i, tile)| {
+            crate::tests::fake::node(9000 + i as u64, aoe_sdk::ResourceKind::Wood, tile)
+        })
+        .collect();
+    let mut manager = ManagementManager::default();
+    manager.expand(&mut realm.ctx()).unwrap();
+    assert!(realm.tape().orders().builds().is_empty());
+    realm.world.tick += 1000;
+    manager.expand(&mut realm.ctx()).unwrap();
+    assert_eq!(
+        realm.tape().orders().builds(),
+        [(BuildingKind::TownCenter, (55, 193))]
+    );
+}

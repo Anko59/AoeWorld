@@ -206,6 +206,9 @@ impl GameWorld {
         if !s.complete {
             return false;
         }
+        if self.saving_for_market(s, BuildingKind::Farm) {
+            return false;
+        }
         // A temporary avoidance is not a reason to buy a replacement plot.
         // Another worker can reclaim this one; ordinary admission failures on
         // unrelated, unreachable farms still leave local placement available.

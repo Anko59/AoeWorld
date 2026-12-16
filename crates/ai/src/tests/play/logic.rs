@@ -207,3 +207,46 @@ fn test_a_world_limit_refusal_keeps_the_site_and_pauses_building() {
     );
     assert!(builds(&seat).is_empty());
 }
+
+#[test]
+fn rich_feudal_miners_buy_their_way_out_of_a_timber_shortage() {
+    let (units, mut buildings) = base(50);
+    buildings.push(building(600, BuildingKind::Mill, (54, 50)));
+    buildings.push(building(601, BuildingKind::LumberCamp, (58, 50)));
+    let economy = with_age(eco(2000, 175, 5000, 51, 65), Age::Feudal, &[Tech::Loom]);
+    let (_, seat) = play_fresh(&world_with(
+        (units.clone(), buildings.clone()),
+        economy.clone(),
+    ));
+    assert!(built_kinds(&seat).contains(&BuildingKind::Market));
+    assert!(!built_kinds(&seat).contains(&BuildingKind::Barracks));
+    buildings.push(building(602, BuildingKind::Market, (60, 55)));
+    let (_, seat) = play_fresh(&world_with(
+        (units, buildings),
+        Economy { wood: 0, ..economy },
+    ));
+    assert!(seat.orders.iter().any(|o| matches!(
+        o,
+        Order::MarketBuy {
+            resource: aoe_sdk::TradeResource::Wood,
+            ..
+        }
+    )));
+}
+
+#[test]
+fn wooded_feudal_miners_fund_barracks_first() {
+    let (units, mut buildings) = base(50);
+    buildings.push(building(600, BuildingKind::Mill, (54, 50)));
+    buildings.push(building(601, BuildingKind::LumberCamp, (58, 50)));
+    let economy = with_age(eco(2000, 175, 5000, 51, 65), Age::Feudal, &[Tech::Loom]);
+    let mut world = world_with((units, buildings), economy);
+    world.nodes.push(crate::tests::fake::node(
+        700,
+        aoe_sdk::ResourceKind::Wood,
+        (62, 52),
+    ));
+    let (_, seat) = play_fresh(&world);
+    assert!(built_kinds(&seat).contains(&BuildingKind::Barracks));
+    assert!(!built_kinds(&seat).contains(&BuildingKind::Market));
+}

@@ -112,6 +112,7 @@ fn run_managers(ctx: &mut Context<'_>) {
         ctx.land_query_limit -= config.idle_land_query_reserve.min(ctx.land_query_limit / 2);
     }
     constructor::refresh(ctx);
+    run(ctx, 1, crate::play::naval::landing::step);
     let combat = CombatManager::default();
     let mut defending = true;
     run(ctx, 14, |c| {
@@ -291,6 +292,9 @@ pub fn on_rejected(ctx: &mut Context<'_>, tracked: &Tracked, result: CommandResu
         return;
     }
     let mem = &mut *ctx.board;
+    if let Some(trip) = mem.expedition.as_mut() {
+        trip.refused(&tracked.order);
+    }
     let name = tracked.name.as_str();
     if name == "shelter_worker" {
         match tracked.order {

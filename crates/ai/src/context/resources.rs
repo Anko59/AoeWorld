@@ -46,6 +46,38 @@ impl Context<'_> {
             .collect()
     }
 
+    /// Trees block their own tiles. Probe gathering positions in distance
+    /// order, using the decision's cached land checks and query limit.
+    pub fn reachable_timber(&mut self, origin: Tile, local: bool) -> Option<Tile> {
+        let reach = self.config.steward_domain_tiles;
+        use std::cmp::Reverse;
+        use std::collections::BinaryHeap;
+        let nearby;
+        let trees = if local {
+            nearby = self.resources_near(ResourceKind::Wood, origin, reach);
+            nearby.as_slice()
+        } else {
+            self.resources(ResourceKind::Wood)
+        };
+        let mut candidates: BinaryHeap<_> = trees
+            .iter()
+            .map(|n| Reverse((crate::geometry::dist2(origin, n.tile()), n.id, n.tile())))
+            .collect();
+        while let Some(Reverse((_, _, (x, y)))) = candidates.pop() {
+            if self.board.unreachable_timber.contains(&(origin, (x, y))) {
+                continue;
+            }
+            for at in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] {
+                if self.world.land_known(at) && self.land_access(origin, at)? {
+                    return Some((x, y));
+                }
+            }
+            // A denied query returns early above, leaving this tree for the next decision.
+            self.board.unreachable_timber.insert((origin, (x, y)));
+        }
+        None
+    }
+
     /// Bounded: refused nodes are learned again if still bad.
     fn bound_bad_resources(&mut self) {
         if self.board.bad_resources.len() > 8192 {

@@ -47,6 +47,19 @@ impl GameWorld {
         self.trip_dropoffs_changed(player, kind);
         if kind == crate::BuildingKind::TownCenter {
             self.economy.diffusion.neighbours_dirty = true;
+            if let Some(crew) = self.economy.builders.members.get(&id) {
+                let mut overseas = false;
+                for &builder in crew {
+                    if let Some(unit) = self.unit(builder)
+                        && unit.task == UnitTask::Building
+                        && let Some(from) = self.economy.navy.crossings.take(builder)
+                    {
+                        overseas = overseas
+                            || self.overseas_landing(player, from, unit.position.tile_floor());
+                    }
+                }
+                self.economy.navy.crossings.settlements += u64::from(overseas);
+            }
         }
         let building = self.economy.buildings.get_mut(&id)?;
         building.state = ConstructionState::Complete;

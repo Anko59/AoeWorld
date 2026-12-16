@@ -11,6 +11,7 @@ use crate::view::{Building, Node, Tile, Unit};
 type Done = Result<(), OrderBudgetExhausted>;
 
 mod coast;
+pub(crate) mod landing;
 
 pub fn water_food(ctx: &Context<'_>, node: &Node) -> bool {
     node.kind == ResourceKind::Food && ctx.world.passable(node.tile()) == Some(false)

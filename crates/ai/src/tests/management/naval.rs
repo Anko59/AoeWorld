@@ -10,6 +10,7 @@ use crate::tests::fake::{FakeWorld, base, building, economy, enemy, node, unit_o
 use crate::view::{Building, Economy, Unit};
 
 mod coast;
+mod landing;
 
 /// `river_world`: a seven-tile river (x 56 to 62). Our villagers reach the
 /// west bank, but neither the water nor the east bank.

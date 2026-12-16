@@ -43,6 +43,8 @@ pub struct StewardWork {
     pub resource_searches: usize,
     /// Candidate block lists inspected by the Steward's local queries/discovery.
     pub resource_blocks: usize,
+    pub timber_chunks: usize,
+    pub timber_checks: usize,
     /// Every finder list/cache entry inspected, including rejected/depleted nodes.
     /// Cold list generation (starting history and 64 terrain probes) and
     /// ordinary command admission retain their existing separate work bounds.
