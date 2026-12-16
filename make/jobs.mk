@@ -215,16 +215,13 @@ build: job-bootstrap
 build-steps:
 	@$(DOCKER_RUN) cargo build --workspace --locked
 
-# Fresh snapshots can take the same long slot before a harness exists.
-NATIVE_JOB = $(if $(wildcard $(JOB_BINARY)),$(JOB_RUN),$(RESOURCE_LONG)) $@ -- $(DOCKER_RUN)
-
 .PHONY: map-test
-map-test:
-	@$(NATIVE_JOB) cargo test --locked -p aoe-map
+map-test: resource-bootstrap
+	@$(RESOURCE_LONG) map-test -- $(DOCKER_RUN) cargo test --locked -p aoe-map
 
 .PHONY: geodata-test
-geodata-test:
-	@$(NATIVE_JOB) cargo test --locked -p aoe-geodata
+geodata-test: resource-bootstrap
+	@$(RESOURCE_LONG) geodata-test -- $(DOCKER_RUN) cargo test --locked -p aoe-geodata
 
 test-geographic-visuals-unit: orchestrator-tools
 	@$(DOCKER_RUN) cargo test --locked -p aoe-harness e2e::visual::packages
@@ -408,8 +405,8 @@ test-economy-automation-steps: disk-precheck
 	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-simulation -p aoe-protocol -p aoe-sdk -p aoe-server -p aoe-harness --no-fail-fast --no-tests fail --failure-output final -E 'package(aoe-protocol) | package(aoe-sdk) | test(gathering) | test(farming) | test(scouting) | test(garrison) | test(pinned) | test(per_session_streams_cross_views_without_leaking_unseen_state)'
 
 .PHONY: test-navigation
-test-navigation:
-	@$(NATIVE_JOB) sh -ec 'cargo test --locked -p aoe-map navigation::hierarchy::prepared::tests && \
+test-navigation: resource-bootstrap
+	@$(RESOURCE_LONG) test-navigation -- $(DOCKER_RUN) sh -ec 'cargo test --locked -p aoe-map navigation::hierarchy::prepared::tests && \
 	  cargo test --locked -p aoe-map navigation::hierarchy::static_data::tests && \
 	  cargo test --locked -p aoe-simulation game_cache::tests && \
 	  cargo test --locked -p aoe-map navigation::hierarchy::tests::static_data && \
@@ -422,18 +419,18 @@ test-navigation:
 	  cargo test --locked -p aoe-simulation pinned'
 
 .PHONY: test-navigation-perf
-test-navigation-perf:
-	@$(NATIVE_JOB) cargo test --release --locked -p aoe-server --lib large_navigation_ -- --nocapture --test-threads=1
+test-navigation-perf: resource-bootstrap
+	@$(RESOURCE_LONG) test-navigation-perf -- $(DOCKER_RUN) cargo test --release --locked -p aoe-server --lib large_navigation_ -- --nocapture --test-threads=1
 
 .PHONY: test-bridges
-test-bridges:
-	@$(NATIVE_JOB) cargo test --locked -p aoe-map -p aoe-simulation -p aoe-protocol -p aoe-sdk -p aoe-assets bridge
+test-bridges: resource-bootstrap
+	@$(RESOURCE_LONG) test-bridges -- $(DOCKER_RUN) cargo test --locked -p aoe-map -p aoe-simulation -p aoe-protocol -p aoe-sdk -p aoe-assets bridge
 
 .PHONY: test-formations
-test-formations:
-	@$(NATIVE_JOB) sh -ec 'cargo test --locked -p aoe-simulation -p aoe-protocol -p aoe-sdk -p aoe-server --lib formation -- --nocapture && \
+test-formations: resource-bootstrap
+	@$(RESOURCE_LONG) test-formations -- $(DOCKER_RUN) sh -ec 'cargo test --locked -p aoe-simulation -p aoe-protocol -p aoe-sdk -p aoe-server --lib formation -- --nocapture && \
 	  cargo test --locked -p aoe-sdk --lib'
 
 .PHONY: test-formations-perf
-test-formations-perf:
-	@$(NATIVE_JOB) cargo test --locked --release -p aoe-simulation --lib formations_measure_warm -- --nocapture
+test-formations-perf: resource-bootstrap
+	@$(RESOURCE_LONG) test-formations-perf -- $(DOCKER_RUN) cargo test --locked --release -p aoe-simulation --lib formations_measure_warm -- --nocapture
