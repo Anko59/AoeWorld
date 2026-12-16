@@ -198,11 +198,15 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
                 .iter()
                 .find(|p| p.player == unit.player);
             let researched = player.map_or(0, |p| p.researched);
+            let base = crate::unit_visuals::display_combat(unit.player, unit.kind, researched);
             let stats = aoe_simulation::apply_research_stats(
-                crate::unit_visuals::display_combat(unit.player, unit.kind, researched),
+                base,
                 player.is_some_and(|p| p.age >= aoe_protocol::Age::Feudal),
                 researched,
             );
+            if selection.len() == 1 {
+                header::combat(&mut values, base.attack, stats);
+            }
             let loom = researched & 1 != 0 && unit.kind == UnitKind::Villager;
             let capacity = if unit.kind == UnitKind::FishingShip {
                 15
@@ -391,6 +395,7 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
             elapsed,
             total,
         ]);
+        let hz = f64::from(client.config.tick_hz.max(1));
         for entry in queue {
             let kind = match entry.kind {
                 aoe_protocol::ProductionKind::Unit(unit) => f64::from(unit as u16),
@@ -400,6 +405,7 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
                 f64::from(entry.id as u32),
                 f64::from((entry.id >> 32) as u32),
                 kind,
+                entry.total_ticks as f64 / hz,
             ]);
         }
     }

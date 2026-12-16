@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { test } from "../../../server.js";
 import { productionFixture } from "./fixture.js";
 import { zoom } from "../../rendering/fixtures/bigview.js";
@@ -261,6 +261,70 @@ test("double-click selects on-screen owned production buildings and balances que
   await page.mouse.dblclick(restored.x, restored.y);
   await expect(page.locator("#selection")).toHaveAttribute("data-count", "3");
 });
+
+async function showQueue(page: Page, entries: number[][]) {
+  await nativeMenu(page);
+  await page.addScriptTag({
+    path: new URL("../fixtures/selection-states.js", import.meta.url).pathname,
+  });
+  await page.waitForFunction(
+    () => "queueTimeline" in (window as unknown as { __h: object }).__h,
+  );
+  await page.evaluate(
+    (units) =>
+      (
+        window as unknown as {
+          __h: { queueTimeline: (e: number[][]) => Promise<void> };
+        }
+      ).__h.queueTimeline(units),
+    entries,
+  );
+}
+
+test("the queue overview ends at the sum of its items and Details compresses after 6:00", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  // Twelve 30-second units (6:00), then two 5-minute units: the queue ends at 16:00.
+  const entries = [
+    ...Array.from({ length: 12 }, (_, slot) => [slot + 1, 0, 7, 30]),
+    [13, 0, 8, 300],
+    [14, 0, 8, 300],
+  ];
+  await showQueue(page, entries);
+  // Overview: one icon per unit (the head is the 64px portrait), each batch's first icon carries its ×count.
+  await expect(page.locator("#production-label")).toContainText("Training");
+  await expect(page.locator("#production-left")).toHaveText("0:30 left");
+  await expect(page.locator("#production-queue .unit-token")).toHaveCount(14);
+  await expect(page.locator("#production-queue .batch-count")).toHaveText([
+    "×12",
+    "×2",
+  ]);
+  await expect(page.locator("#production-length")).toHaveText(
+    "queue ends 16:00",
+  );
+  // Details: one run per batch; the axis is linear to 6:00 (78%), then compressed.
+  await page.locator("#tab-details").click();
+  await expect(page.locator("#selection")).toHaveAttribute(
+    "data-view",
+    "details",
+  );
+  const runs = page.locator("#production-timeline .tl-run");
+  await expect(runs).toHaveCount(2);
+  await expect(runs.nth(0).locator("b")).toHaveText("×12");
+  await expect(runs.nth(1).locator("b")).toHaveText("×2");
+  await expect(runs.nth(1)).toHaveAttribute("style", /left:78\.00%/);
+  const marks = page.locator("#production-timeline .tl-mark");
+  await expect(marks.nth(5)).toHaveText("6:00");
+  await expect(marks.nth(5)).toHaveAttribute("style", /left:78\.00%/);
+  // 15:00 sits on the compressed scale: 78% + 22% * (900 - 360) / (960 - 360).
+  await expect(marks.nth(6)).toHaveText("15:00");
+  await expect(marks.nth(6)).toHaveAttribute("style", /left:97\.80%/);
+  await expect(page.locator("#production-timeline .tl-end")).toHaveText(
+    "queue ends 16:00",
+  );
+});
+
 // Kind codes follow menu/catalog.js buildingKinds order.
 const BARRACKS = 6;
 const ARCHERY_RANGE = 10;
@@ -368,4 +432,69 @@ test("several production buildings show one Overview row per type", async ({
   await page.locator("#tab-overview").click();
   await expect(overview).toBeVisible();
   await expect(page.locator("#training-multi")).toBeHidden();
+});
+
+test("the camel queue belongs only to the Stable training it", async ({
+  page,
+}) => {
+  const stable = 11;
+  const camel = 50;
+  await productionFixture(
+    page,
+    [
+      { id: 40, kind: stable, x: 8185, y: 8190, queue: [camel] },
+      { id: 41, kind: stable, x: 8195, y: 8188, queue: [] },
+    ],
+    2,
+    2 ** 2 + 2 ** 14,
+  );
+  const actors = await page.locator("#scene").evaluate(
+    (canvas) =>
+      JSON.parse(canvas.getAttribute("data-actors") ?? "[]") as {
+        id: number;
+        x: number;
+        y: number;
+      }[],
+  );
+  for (const id of [40, 41, 40]) {
+    const site = actors.find((actor) => actor.id === id);
+    if (!site) throw new Error("Missing Stable " + id);
+    await page.mouse.click(site.x, site.y);
+    await expect(page.locator("#selection-name")).toHaveText("Stable");
+    await expect(page.locator("#commands [id^=train-]").first()).toBeVisible();
+    await expect(page.locator("#building-hp")).toHaveText("1000 / 1000 HP");
+    await expect(page.locator("#selection-chips")).not.toContainText(/idle/i);
+    if (id === 40) {
+      await expect(page.locator("#production-label")).toContainText("Camel");
+    } else {
+      await expect(page.locator("#production")).toBeHidden();
+      await expect(page.locator("#selection")).not.toContainText("Camel");
+    }
+  }
+});
+
+test("the 1:00 mark hits the third Barracks batch starting at 0:43", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await showQueue(page, [
+    [1, 0, 2, 21],
+    [2, 0, 6, 22],
+    [3, 0, 2, 21],
+  ]);
+  await page.locator("#tab-details").click();
+  const mark = page.locator(".tl-mark");
+  await expect(mark).toHaveText("1:00");
+  expect(
+    await mark.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      const run = document.querySelectorAll(".tl-run")[2];
+      if (!run) throw new Error("Missing third batch");
+      const start = node.parentElement?.getBoundingClientRect().x ?? NaN;
+      const expected = start + ((box.x + box.width / 2 - start) * 43) / 60;
+      if (Math.abs(run.getBoundingClientRect().x - expected) > 1) return false;
+      const y = run.getBoundingClientRect().top + 18;
+      return run.contains(document.elementFromPoint(box.x + box.width / 2, y));
+    }),
+  ).toBe(true);
 });

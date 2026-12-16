@@ -1,10 +1,13 @@
+import { entityIcon } from '../ui-art.js';
+import { names } from '../menu/catalog.js';
+import { escapeMarkup } from '../selection-grid.js';
+import { clock } from './queue.js';
 import { onRecordTotals } from '/interface/combat-statistics.js';
 
-// The single-unit stat seal (#1993): a hexagon radar in the Overview tab of
+// The single-unit stat seal (#1993): a hexagon radar in both tabs of
 // the selection centre. Six axes, labelled at their vertices with the DE
 // staticons and the current (researched) values the HUD already sends.
-// Speed and the villager work rate are not on the HUD wire yet, so those
-// axes read '–' and their vertex sits at the centre until they arrive.
+// Job-specific work rate is unavailable and has no plotted magnitude.
 
 const CENTRE = 78, RADIUS = 48, LABEL_RADIUS = 63;
 const VETERAN_KILLS = 5;
@@ -34,7 +37,7 @@ export function sealAxes(actor) {
     { key: 'melee', label: 'melee armour', icon: 'armor', value: actor.melee },
     { key: 'pierce', label: 'pierce armour', icon: 'range-armor', value: actor.pierce },
     { key: 'range', label: 'range', icon: 'range', value: actor.range },
-    { key: 'speed', label: 'speed', icon: 'movementSpeed', value: null },
+    { key: 'speed', label: 'base speed', icon: 'movementSpeed', value: actor.speed ?? null },
     sixth,
   ];
 }
@@ -56,7 +59,7 @@ function note(actor) {
     const percent = Math.min(100, Math.round(100 * actor.amount / Math.max(1, actor.capacity)));
     return `<p class="seal-basket"><span class="seal-basket-text">${actor.amount} / ${actor.capacity} ${actor.resource} in the basket</span><span class="seal-bar"><i style="width:${percent}%"></i></span></p>`;
   }
-  return kills >= VETERAN_KILLS ? '<p class="seal-veteran"><span aria-hidden="true">★</span> Veteran</p>' : '';
+  return record?.kills >= VETERAN_KILLS ? '<p class="seal-veteran"><span aria-hidden="true">★</span> Veteran</p>' : '';
 }
 
 function render(actor) {
@@ -79,19 +82,61 @@ function render(actor) {
 }
 
 const host = () => document.getElementById('stat-seal');
-let card = null, kills = 0, painted = '';
+let card = null, record, price, sheetActor, painted = '', sheet = '';
+
+const targets = ['cavalry', 'archers', 'infantry', 'spears', 'rams', 'buildings', 'monks'];
+function details(actor) {
+  const { attack, baseAttack, reload, bonuses = [], melee, pierce, speed, sight } = actor;
+  const bonus = Math.max(0, ...bonuses);
+  const delta = attack - baseAttack;
+  const breakdown = delta ? ` (${baseAttack}${delta > 0 ? '+' : ''}${delta})` : '';
+  const row = (label, value, icon) =>
+    `<div><i class="stat-icon" style="--stat:var(--ui-stat-${icon})"></i>${label}<b>${value}</b></div>`;
+  const victims = Object.entries(record?.victims ?? {}).sort((a,b) => b[1] - a[1]);
+  const portraits = victims.map(([kind, count]) =>
+    `<span title="${escapeMarkup(names[kind] ?? kind)}">${entityIcon(kind)}×${count}</span>`).join('');
+  const cost = price?.map((n, i) => n ? n + ['F','W','G','S'][i] : '').filter(Boolean).join(' ');
+  const alive = record && actor.tickHz ? ' · ' + clock(record.alive / actor.tickHz) : '';
+  return `<section><strong>Offence</strong>
+    ${row('Attack', attack + breakdown, 'damage')}
+    ${row('Reload', reload ? reload + 's' : '–', 'reloadTime')}
+    ${row(bonus ? 'vs ' + targets[bonuses.indexOf(bonus)] : 'Class bonus', '+' + bonus, 'damage')}
+    ${row('Damage/s', reload ? +(attack / reload).toFixed(1) : 0, 'damage')}</section>
+    <section><strong>Defence &amp; move</strong>
+    ${row('HP', actor.hp + '/' + actor.maxHp, 'hp')}
+    ${row('Armour', melee + '/' + pierce, 'armor')}
+    ${row('Speed', +(speed ?? 0).toFixed(2), 'movementSpeed')}
+    ${row('Sight', sight, 'range')}</section>
+    <section><strong>Record${alive}</strong>
+    <div class="victims">${portraits || (record ? record.kills + ' kills' : '')}</div>
+    ${row('Dealt', record?.dealt ?? '–', 'damage')}
+    ${row('Taken', record?.taken ?? '–', 'hp')}
+    ${row('Cost', cost || '0', 'gold')}</section>`;
+}
 
 function paint() {
   const node = host();
   if (!node) return;
-  const actor = card?.count === 1 && ['unit', 'enemy'].includes(card.type) ? card.first : null;
+  const actor = card?.count === 1 && card.type === 'unit' ? card.first : null;
+  const stats = document.getElementById('selection-stats');
   if (!actor) {
+    if (sheet) stats.replaceChildren();
+    sheet = '';
     node.hidden = true;
     node.replaceChildren();
     painted = '';
     return;
   }
   const html = render(actor);
+  const next = details(actor);
+  if (next !== sheet) {
+    // The alive clock refreshes the sheet while a long record is being read.
+    const scroll = actor.id === sheetActor && stats.querySelector('.victims')?.scrollTop;
+    sheetActor = actor.id;
+    sheet = next;
+    stats.innerHTML = next;
+    if (scroll) stats.querySelector('.victims').scrollTop = scroll;
+  }
   if (html === painted && !node.hidden) return;
   painted = html;
   node.innerHTML = html;
@@ -99,19 +144,15 @@ function paint() {
 }
 
 // Called from buildings.js after the card is drawn, beside the selection shell.
-export function paintStatSeal(next) {
+export function paintStatSeal(next, cost) {
+  price = cost;
   card = next;
-  paint();
-}
-
-export function clearStatSeal() {
-  card = null;
   paint();
 }
 
 // The Veteran note reads the selected unit's kill total, the same record the
 // shell's identity column shows.
 onRecordTotals(totals => {
-  kills = totals?.kills ?? 0;
+  record = totals;
   if (card) paint();
 });

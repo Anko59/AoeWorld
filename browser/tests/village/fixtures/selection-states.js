@@ -237,6 +237,27 @@
     );
     await frames();
   };
+  // Renders one Barracks queue through the real presenter; entries are [slot, low, kind, seconds].
+  H.queueTimeline = async (entries) => {
+    setSel(1, "Barracks", "Barracks");
+    const { productionRows } = await import("/interface/menu/production.js");
+    const render = productionRows(() => {});
+    render(
+      {
+        kind: 6,
+        progress: 1000,
+        waiting: false,
+        food: -1,
+        hp: 100,
+        maxHp: 100,
+        market: null,
+        reseed: null,
+      },
+      { building: true, count: 1, owned: true, first: { id: 40 } },
+      { queue: { id: 40, elapsed: 0, total: 30, entries }, trainingRows: [] },
+    );
+    await frames();
+  };
   H.tc = async (queue = 15, garrison = 15, steward = false) => {
     setSel(1, "TownCenter", "Town Center", {
       task: "Training",

@@ -166,6 +166,7 @@
     "tests/village/buildings.play.spec.ts",
     "tests/village/castle/advancement.play.spec.ts",
     "tests/village/castle/offices.spec.ts",
+    "tests/village/centre/board.play.spec.ts",
     "tests/village/content/roster.play.spec.ts",
     "tests/village/diplomacy/diplomacy.play.spec.ts",
     "tests/village/diplomacy/scoreboard-far.play.spec.ts",

@@ -7,9 +7,12 @@
   <link rel="stylesheet" href="/interface/game.css">
   <link rel="stylesheet" href="/interface/diplomacy/panel.css">
   <link rel="stylesheet" href="/interface/bottom-menu.css">
+  <link rel="stylesheet" href="/interface/selection/stacks.css">
   <link rel="stylesheet" href="/interface/selection/jobs.css">
+  <link rel="stylesheet" href="/interface/selection/queue.css">
   <link rel="stylesheet" href="/interface/selection/stat-seal.css">
   <link rel="stylesheet" href="/interface/selection/buildings-overview.css">
+  <link rel="stylesheet" href="/interface/selection/centre.css">
   <link rel="icon" href="/art/favicon.ico" sizes="16x16 32x32 48x48">
   <link rel="apple-touch-icon" href="/art/icon-180.png" sizes="180x180">
   <link rel="icon" type="image/png" href="/art/icon-512.png" sizes="512x512">
@@ -123,21 +126,21 @@
           <button type="button" id="drop-relic" hidden>Drop relic</button><button type="button" id="eject-relic" hidden>Eject relic</button><p id="unit-hp" hidden></p><p id="unit-combat" hidden></p><p id="unit-record" class="combat-statistics" hidden></p><div id="selection-battle" class="combat-statistics" hidden></div></div></div>
           <div id="selection-record" role="list" aria-label="Record"></div></div>
         <p id="fallen-record" class="combat-statistics" role="status" hidden></p>
-        <div id="selection-top"><div id="selection-chips" role="group" aria-label="Current orders"></div><div id="selection-tabs" role="tablist" aria-label="Selection view"><button type="button" role="tab" id="tab-overview" data-view="overview" aria-selected="true">Overview</button><button type="button" role="tab" id="tab-details" data-view="details" aria-selected="false">Details</button></div></div>
-        <div id="selection-content" hidden><div id="villager-jobs" role="group" aria-label="Villager jobs" hidden></div><div id="selected-icons"></div>
+        <div id="selection-top"><div id="selection-chips" role="group" aria-label="Current orders"></div><button id="selection-size" type="button" aria-label="Minimize selection" aria-pressed="false">−</button><div id="selection-tabs" role="tablist" aria-label="Selection view"><button type="button" role="tab" id="tab-overview" data-view="overview" aria-selected="true">Overview</button><button type="button" role="tab" id="tab-details" data-view="details" aria-selected="false">Details</button></div></div>
+        <div id="selection-content" hidden><p id="group-report"></p><div id="villager-jobs" role="group" aria-label="Villager jobs" hidden></div><div id="selected-stacks" hidden></div><div id="selected-icons"></div>
           <div id="building-panel" hidden>
             <b id="building-hp"></b><div id="building-status"></div>
             <progress id="construction-progress" max="1000" hidden></progress>
             <div id="market-prices"></div>
             <div id="farm-reseed-queue" hidden>Farm reseeds queued: <span id="farm-reseed-count"></span></div>
           </div>
-          <div id="production" hidden><div class="queue-heading" id="production-label"></div><div id="production-queue" role="group" aria-label="Production queue"></div></div>
+          <div id="production" hidden><div id="production-overview"><div class="queue-head"><span id="production-label" class="queue-name"></span><span id="production-left" class="queue-left"></span><span id="production-length"></span></div><progress id="current-progress" max="100" aria-label="Current item"></progress><div class="queue-tail"><div id="production-queue" role="group" aria-label="Production queue"></div></div></div><div id="production-timeline" role="list" aria-label="Production timeline"></div></div>
           <div id="training-multi" role="region" aria-label="Building production queues" tabindex="0" hidden>
             <div class="training-rows"></div><button type="button" class="training-page" title="Next page of building queues" aria-label="Next page of building queues" hidden></button>
           </div>
           <div id="buildings-overview" role="region" aria-label="Production buildings overview" hidden></div>
           <div id="garrison-panel" hidden><b>Garrison: <span id="garrison-count"></span></b><div id="garrison-units"></div></div>
-          <div id="stat-seal" role="region" aria-label="Unit statistics" hidden></div>
+          <div id="selection-stats"></div><div id="stat-seal" role="region" aria-label="Unit statistics" hidden></div>
         </div>
       </section>
     <section id="minimap" aria-label="Map navigation" data-raster="pending">

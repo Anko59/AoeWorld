@@ -42,12 +42,17 @@ export function onRecordTotals(listener) {
 
 function draw(data) {
   const rows = data?.records ?? [];
-  const totals = { kills: 0, razes: 0 };
+  const totals = { kills: 0, razes: 0, dealt: 0, taken: 0, alive: 0,
+    victims: rows.length === 1 ? rows[0].kills_by : null,
+    lost: data?.selected_battle?.own.lost };
   for (const row of rows) {
     totals.kills += row.kills || 0;
     totals.razes += row.razes || 0;
+    totals.dealt += (row.dealt_quarters ?? 0) / 4;
+    totals.taken += (row.taken_quarters ?? 0) / 4;
+    totals.alive += row.alive_ticks ?? 0;
   }
-  for (const listener of totalListeners) listener(rows.length ? totals : null);
+  for (const listener of totalListeners) listener(data && selection.length ? totals : null);
   writeRecords('unit-record', rows.map(row =>
     rows.length === 1 ? record(row) : `${names[row.kind] ?? row.kind} · ${record(row)}`));
   const deaths = data?.deaths ?? [];

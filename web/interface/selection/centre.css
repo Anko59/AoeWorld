@@ -1,0 +1,168 @@
+/* One bounded grid for the two views. The record owns the last row of
+   the identity rail, independently of the size of the active sheet. */
+#bottom-panel #selection {
+  --ink:#2a1c0e;
+  --muted:#5b4429;
+  --rule:1px solid #8c735066;
+  --accent:var(--player-colour,#2f62d8);
+  display:grid;
+  grid-template: "identity tools" 30px "identity sheet" minmax(0,1fr) / min(258px,38%) minmax(0,1fr);
+  column-gap:12px;
+  color:var(--ink);
+  font:13px/1.2 var(--font-body);
+}
+#selection-empty, #selection>#fallen-record { grid-area:1/1/-1/-1; }
+#bottom-panel #selection[data-count="0"] :is(#selection-heading,#selection-top) { display:none; }
+#bottom-panel #selection-heading {
+  grid-area:identity;
+  display:grid;
+  grid-template-rows:minmax(0,1fr) auto;
+  gap:3px;
+  padding-right:10px;
+  border-right:var(--rule);
+  align-items:start;
+}
+#selection-content { grid-area:sheet; }
+#selection :is(#selection-heading,#selection-top,#selection-content,#selection-text) { min-width:0; min-height:0; }
+#selection-identity { display:flex; gap:9px; }
+#selection-heading #portrait-frame { width:clamp(54px,4vw,72px); }
+#bottom-panel #selection #selection-portrait { width:100%; height:auto; aspect-ratio:1; contain:size; grid-template:minmax(0,1fr) / minmax(0,1fr); }
+#bottom-panel #selection #selection-portrait :is(.icon,.art-icon) { width:100%; height:100%; }
+#selection-heading #selection-health { display:block; width:100%; margin-top:5px; height:7px; }
+#bottom-panel #selection-heading p { margin:0; font:600 12px/1.2 var(--font-body); color:var(--muted); overflow-wrap:anywhere; }
+#bottom-panel #selection-heading h1 { margin:2px 0; font:600 clamp(16px,1.15vw,22px)/1.1 var(--font-heading); color:var(--ink); overflow-wrap:anywhere; }
+#selection #unit-combat,
+#selection[data-view=overview] :is(#selection-battle,#selection-stats,.rec-cell.detail),
+#selection[data-view=details] #selection-task { display:none; }
+#selection[data-type=enemy] #selection-record { display:none; }
+#selection-record { margin-bottom:5px; display:grid; grid-template-columns:repeat(3,1fr); gap:3px; border-top:var(--rule); padding-top:4px; }
+.rec-cell { display:flex; align-items:center; gap:2px; font-size:12px; }
+.rec-cell small { color:var(--muted); font-size:11px; }
+.stat-icon { display:inline-block; background:var(--stat,none) center/contain no-repeat; }
+.rec-cell svg,.rec-cell .stat-icon { width:14px; height:14px; }
+#selection-top { grid-area:tools; display:flex; align-items:center; gap:6px; }
+#selection-chips { display:flex; gap:4px; flex:1; }
+#selection-chips .chip { background:#fbf0d6aa; border:1px solid #8c7350; border-radius:14px; padding:3px 7px; font-weight:700; }
+#selection-chips .ord { box-shadow:inset 0 -2px var(--accent); }
+#selection-tabs { display:flex; gap:12px; border-bottom:var(--rule); }
+#bottom-panel #selection-top button {
+  appearance:none; width:auto; min-width:max-content; height:auto; min-height:0; padding:3px;
+  background:none; border:0; box-shadow:none; text-shadow:none; color:var(--muted);
+  font:600 12px/1.3 var(--font-heading); letter-spacing:.06em; cursor:pointer;
+}
+#selection-top button[aria-selected=true] { text-decoration:underline 2px var(--accent); text-underline-offset:4px; }
+#selection-stats:empty { display:none; }
+#bottom-panel #selection :is(#ranger-panel,#abbot-panel):not([hidden]) {
+  display:grid; align-content:center; gap:10px; height:100%; margin:0; padding:0 10px;
+  color:var(--ink); background:transparent; border:0; font:600 14px/1.25 var(--font-body);
+}
+#selection :is(#ranger-status,#abbot-status) { display:grid; gap:4px; white-space:normal; color:inherit; }
+:is(#ranger-chain,#abbot-chain,#general-chain) { font:600 14px/1.3 var(--font-heading); border-bottom:var(--rule); padding-bottom:3px; }
+#selection[data-view=overview] #ranger-report { color:var(--muted); }
+#selection-content:has(>:is(#ranger-panel,#general-panel,#steward-controls,#governor-panel,#abbot-panel,#vassal-panel):not([hidden])) #selection-stats { display:none; }
+#bottom-panel #selection-content :is(#governor-panel,#abbot-panel,#steward-controls,#general-panel,#vassal-panel):not([hidden]) {
+  background:transparent; color:var(--ink); box-shadow:none; border:0; margin:0;
+}
+#bottom-panel #selection-content :is(#general-panel,#governor-panel,#abbot-panel,#steward-controls,#vassal-panel) button {
+  color:var(--ink); text-shadow:none; background:#fbf0d677; border:1px solid #8c7350;
+}
+#bottom-panel #selection-content :is(#general-panel,#governor-panel,#abbot-panel,#steward-controls,#vassal-panel) button[aria-selected=true] {
+  box-shadow:inset 0 -2px var(--accent);
+}
+#bottom-panel #selection:not([data-count="1"]) #unit-record { display:none; }
+#bottom-panel #selection #unit-record { font-size:11px; }
+#bottom-panel #selection:has(#general-panel:not([hidden])) #general-squads { grid-template-rows:repeat(5,minmax(0,1fr)); }
+#bottom-panel #selection:has(#general-panel:not([hidden])) #general-squads li { height:auto; }
+
+#selection #ranger-orders button { background:#fbf0d688; border:1px solid #8c7350; color:var(--ink); text-shadow:none; }
+
+/* Rosters and office controls need the full vertical extent of the sheet.
+   Dock the tabs under the identity when they occupy the parchment. */
+#bottom-panel #selection:has(:is(#general-panel,#steward-controls,#vassal-panel,#governor-panel):not([hidden])) {
+  grid-template:"identity sheet" minmax(0,1fr) "tools sheet" 28px / min(202px,42%) minmax(0,1fr);
+  #selection-chips { display:none; }
+  #selection-top { justify-content:space-between; }
+  #selection-load { display:none; }
+  #selection-tabs { gap:5px; }
+  #selection-tabs button { font-size:11px; }
+  #selection-heading h1 { font-size:16px; }
+}
+@media(max-width:1599px) {
+  #bottom-panel #selection:has(:is(#vassal-panel,#steward-controls,#governor-panel):not([hidden])) {
+    --minimized-manager-rows:26px minmax(0,1fr);
+    grid-template:"identity tools" 28px "sheet sheet" minmax(0,1fr) / 1fr 196px;
+    #selection-heading { display:flex; align-items:center; gap:8px; }
+    #selection-record { display:flex; padding:0; border:0; }
+    #selection-record :is(small,.detail) { display:none; }
+    #selection-identity { align-items:center; }
+    #selection-identity #portrait-frame, #selection-text > :not(h1) { display:none; }
+    #selection-content { zoom:.8; }
+  }
+}
+
+#group-report { display:none; }
+#selection[data-view=details] #group-report:not(:empty) {
+  display:block; font-weight:700; line-height:18px; margin:0; border-bottom:var(--rule);
+}
+#bottom-panel #selection[data-view=details] #group-report:not(:empty) ~ #selected-icons { top:24px; }
+#selection #selection-size { font-size:16px; }
+#selection[data-type=building] #selection-chips .chip { font-size:12px; }
+#selection[data-type=building] #production-overview { justify-content:center; gap:8px; }
+#selection[data-type=building] #production-label { font-size:14px; }
+#selection[data-type=building] #production-queue:has(>:nth-child(-n+5):last-child) { align-content:center; }
+#selection:not([data-view=details]) #selection-battle { display:none; }
+#selection #selection-tabs button, #selection button.army-stack { box-shadow:none; text-shadow:none; }
+#bottom-panel:not([data-frame=native]) #selection {
+  background:var(--ui-frame-parchment,linear-gradient(#f3dfb9,#dac090)) center/cover;
+  padding:10px;
+}
+
+#bottom-panel[data-frame=native] #selection[data-minimized] {
+  height:172px; padding-block:19px 12px; grid-template-rows:26px minmax(0,1fr);
+  #portrait-frame { width:44px; }
+  #selection-heading h1 { font-size:16px; }
+  #selection-heading :is(.eyebrow,#selection-load) { display:none; }
+  #selection-record { padding-top:2px; margin:0; }
+  :is(#ranger-panel,#abbot-panel) { gap:4px; font-size:12px; }
+  .job-tile { padding:2px; }
+  .job-tile b { font-size:20px; }
+  .army-stack .stack-portrait { height:50px; }
+  .army-stack .stack-count { top:28px; }
+  #selection-stats section>div { height:20px; }
+  #stat-seal .seal-wrap { max-width:102px; }
+  #production-overview { gap:3px; }
+  #production-timeline { margin-top:0; }
+  #building-panel, .training-site, #unit-hp { font-size:11px; }
+  .bov-row { height:32px; }
+  .bov-icon, .bov-prod { width:28px; height:28px; }
+}
+@media(max-width:1599px) {
+  #bottom-panel #selection-chips .chip { font-size:11px; padding:3px 4px; }
+  #bottom-panel #selection-tabs { gap:4px; }
+  #bottom-panel #selection-tabs button { font-size:11px; letter-spacing:0; }
+  #bottom-panel #selection :is(#ranger-panel,#abbot-panel) { font-size:12px; gap:4px; }
+}
+:is(#ranger-chain,#abbot-chain,#general-chain) { display:flex; gap:5px; align-items:center; }
+:is(#ranger-chain,#abbot-chain,#general-chain)>span { display:inline-flex; align-items:center; gap:4px; padding:1px 5px 1px 1px; border:var(--rule); border-radius:18px; background:#fbf0d688; }
+:is(#ranger-chain,#abbot-chain,#general-chain) .art-icon { width:22px; height:22px; border-radius:50%; overflow:hidden; }
+#selection #general-chain { display:none; }
+#selection:has(#general-panel:not([hidden])) {
+  #selection-heading { grid-template-rows:auto minmax(0,1fr) auto; }
+  #general-chain { display:flex; gap:2px; font-size:11px; }
+  #general-chain>span { gap:1px; padding:1px; }
+  #general-chain .art-icon { width:13px; height:13px; }
+  #selection-heading :is(.eyebrow,#selection-task) { display:none; }
+}
+#bottom-panel #selection[data-minimized]:has(:is(#general-panel,#steward-controls,#vassal-panel,#governor-panel):not([hidden])) {
+  grid-template-rows:var(--minimized-manager-rows,minmax(0,1fr) 24px);
+  #selection-heading #portrait-frame, .rec-cell small { display:none; }
+  #selection-content { zoom:1; }
+  #selection-content :is(button,small,span,p,li) { font-size:11px; }
+}
+@media(max-width:1300px) {
+  #bottom-panel #selection :is(#ranger-panel,#abbot-panel):not([hidden]) {
+    padding-inline:2px; gap:3px; font-size:12px;
+  }
+  #selection :is(#ranger-chain,#abbot-chain) { font-size:12px; gap:3px; }
+  #selection :is(#ranger-chain,#abbot-chain) .art-icon { width:17px; height:17px; }
+}
