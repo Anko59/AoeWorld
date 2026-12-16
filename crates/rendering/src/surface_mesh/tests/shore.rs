@@ -442,3 +442,54 @@ fn stepped_shallow_shores_share_their_water_sheet_with_adjoining_depth_faces() {
         }
     }
 }
+
+#[wasm_bindgen_test]
+fn review_unequal_water_shares_projected_edge() {
+    let samples = [terrain([0, 0], 1, 4), terrain([1, 0], 2, 0)];
+    let faces = projected_surface_triangles(&samples, camera());
+    for y in [0., 1.] {
+        let edge = |x| {
+            faces
+                .iter()
+                .filter(|f| f.tile == [x, 0])
+                .flat_map(|f| f.points)
+                .find(|p| p.world[..2] == [1., y])
+                .unwrap()
+                .world
+        };
+        assert_eq!(edge(0), edge(1));
+    }
+}
+
+#[wasm_bindgen_test]
+fn review_coarse_coast_closes_land_to_water() {
+    let samples: Vec<_> = (0..2)
+        .flat_map(|y| {
+            (0..4).map(move |x| {
+                if x < 2 {
+                    terrain([x, y], 0, 4)
+                } else {
+                    terrain([x, y], 1, 0)
+                }
+            })
+        })
+        .collect();
+    let faces = chunk_surface_triangles(
+        &samples,
+        aoe_core::TileRect::from_xywh(0, 0, 4, 2),
+        2,
+        false,
+    );
+    let skirts: Vec<_> = faces.iter().filter(|f| f.skirt).collect();
+    assert_eq!(skirts.len(), 2);
+    for y in [0., 2.] {
+        for z in [0., 2.] {
+            assert!(
+                skirts
+                    .iter()
+                    .flat_map(|f| f.points)
+                    .any(|p| p.world == [2., y, z])
+            );
+        }
+    }
+}

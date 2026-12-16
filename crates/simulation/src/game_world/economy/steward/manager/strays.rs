@@ -124,7 +124,6 @@ impl GameWorld {
                 || self.economy.stewards.manual.contains(&worker)
                 || self.economy.stewards.transfers.contains_key(&worker)
                 || self.inside_any_domain(unit.position)
-                || self.nearest_steward_with_room(player, unit.position) != Some(id)
             {
                 continue;
             }
@@ -138,7 +137,9 @@ impl GameWorld {
                     .insert((player, worker), (now, unit.position));
                 continue;
             }
-            if now < since + due {
+            if now < since + due
+                || self.nearest_steward_with_room(player, unit.position) != Some(id)
+            {
                 continue;
             }
             let to = arrival_point(center, unit.position);

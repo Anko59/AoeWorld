@@ -239,8 +239,8 @@ impl GameWorld {
     }
 
     /// The land region `player` sees, owned gates and all open gates joined.
-    /// Asking builds the whole map's region layer, so only tests ask.
-    #[cfg(test)]
+    /// The layer builds once on demand and incorporates dirty chunks
+    /// before returning a component label.
     pub(crate) fn land_player_region(
         &self,
         player: PlayerId,

@@ -336,9 +336,8 @@ impl GameWorld {
         recovery.schedule(id, due);
     }
 
-    /// The simplest correct occupancy rule (#2170), re-checked at the moment
-    /// a zeroed site would regrow and re-block its tile: no regrowth on or
-    /// next to any tile holding a unit, a living animal, a reserved
+    /// Check every growth step (#2170). No regrowth on or next to a
+    /// tile holding a unit, a living animal, a reserved
     /// destination, a building footprint (farms and roads included) or a
     /// foundation. A unit standing in a clearing therefore keeps every
     /// neighbouring tile it could be enclosed by open, instead of needing a
@@ -403,13 +402,10 @@ impl GameWorld {
         } else {
             REGROWTH_STEP_SECONDS
         };
-        // Only the zero-to-positive step changes walkability, so only it
-        // needs the occupancy re-check; later growth on an already-blocking
-        // tile closes nothing new.
-        let reblocking = self.resource_remaining(node.id) == Some(0);
-        if reblocking
-            && ((tree && !self.tree_site_free(node.tile)) || self.regrowth_site_blocked(node.tile))
-        {
+        // A new tree also needs clearance for its blocking footprint.
+        let new_tree = tree && self.resource_remaining(node.id) == Some(0);
+        if self.regrowth_site_blocked(node.tile) || (new_tree && !self.tree_site_free(node.tile)) {
+            self.route_metrics.regrowth_deferred += 1;
             self.defer_resource_recovery(node.id, seconds);
             return;
         }

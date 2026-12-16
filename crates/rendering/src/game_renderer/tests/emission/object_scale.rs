@@ -394,3 +394,6 @@ fn decay_body_keeps_its_anchor_and_lies_above_the_ground_below_the_hotspot() {
     assert_eq!(at(bottom.floor() - 1.0), [255; 4]);
     assert_ne!(at(bottom.ceil()), [255; 4]);
 }
+
+#[path = "picking.rs"]
+mod picking;

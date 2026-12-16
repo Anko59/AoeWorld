@@ -7,7 +7,7 @@ use super::{Client, owner};
 use crate::playground::game::{map, position_at};
 use aoe_core::{EntityId, ScreenPoint};
 use aoe_protocol::ResourceKind;
-use aoe_rendering::{SceneCamera, resource_sprite_bounds, scene_resource_frame};
+use aoe_rendering::SceneCamera;
 
 /// Shared pointer target for orders and cursor feedback, units before scenery.
 pub(in super::super) fn actor(
@@ -83,7 +83,7 @@ fn target(client: &Client, point: ScreenPoint, units_only: bool) -> Option<(Enti
                     .ok()
                     .map(|index| rendered[index])
             })?;
-            let bounds = aoe_rendering::scene_unit_bounds(
+            let bounds = aoe_rendering::scene_unit_pick_bounds(
                 &client.art,
                 unit,
                 camera,
@@ -361,15 +361,19 @@ fn resource_unchecked(
         None => map::scene_resources(client),
     };
     // Whether the pointer is on the drawn body; none while it has no bounds.
+    let animation = client
+        .rendered_frame
+        .picking_animation(&scene)
+        .unwrap_or(client.last_frame as usize);
     let hull = |r: &aoe_rendering::SceneResource| {
-        let frame = scene_resource_frame(&client.art, *r)?;
-        let bounds = resource_sprite_bounds(*r, frame, camera)?;
+        let (bounds, opaque) =
+            aoe_rendering::scene_resource_pick(&client.art, *r, camera, animation, point)?;
         let foot = client
             .camera
             .world_to_screen_at_height(r.position, r.elevation_meters);
         Some(
             crate::unit_visuals::resource_hull_hit(bounds, [foot.x, foot.y], [point.x, point.y])
-                && aoe_rendering::scene_resource_alpha_hit(&client.art, *r, camera, point),
+                && opaque,
         )
     };
     let outside_hull = |id: u64| {

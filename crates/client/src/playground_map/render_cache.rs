@@ -278,6 +278,10 @@ impl<S> RenderFrameCache<S> {
             .map(|frame| frame.units.as_slice())
     }
 
+    pub(crate) fn picking_animation(&self, scene: &Rc<S>) -> Option<usize> {
+        self.matching_scene(scene).map(|frame| frame.animation)
+    }
+
     pub(crate) fn picking_resources(
         &self,
         scene: &Rc<S>,

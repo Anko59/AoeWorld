@@ -234,3 +234,41 @@ fn a_transfer_slot_is_reserved_until_arrival_but_released_on_owner_redirect_or_d
     pass(&mut w);
     assert_eq!(managed(&w, a), before - 3, "a dead arrival frees the slot");
 }
+
+#[test]
+fn blocked_first_worker_does_not_suppress_later_transfers() {
+    let (mut w, a, b, before) = transfer_fixture();
+    for y in 0..w.config().height_tiles {
+        w.insert_building(
+            PlayerId(0),
+            BuildingKind::StoneWall,
+            TileRect::from_xywh(103, y, 1, 1),
+            true,
+        )
+        .unwrap();
+    }
+    pass(&mut w);
+    assert_eq!(managed(&w, a), before - 1);
+    assert!(w.economy.stewards.transfers.to(b).next().is_some());
+}
+
+#[test]
+fn transfer_lookup_does_not_flood_regions() {
+    let (mut w, a, b, _) = transfer_fixture();
+    // Force a detour across multiple region chunks.
+    for y in 0..100 {
+        w.insert_building(
+            PlayerId(0),
+            BuildingKind::StoneWall,
+            TileRect::from_xywh(50, y, 1, 1),
+            true,
+        )
+        .unwrap();
+    }
+    let before = w.region_stats();
+    let at = WorldPosition::from_tile_center(TileCoord::new(10, 10)).unwrap();
+    let destination = w.steward_with_room(PlayerId(0), a, at, &Default::default(), None);
+    assert_eq!(destination.map(|(id, _)| id), Some(b));
+    assert_eq!(w.region_stats().searched, before.searched);
+    assert_eq!(w.region_stats().proof_floods, before.proof_floods);
+}

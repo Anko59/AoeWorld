@@ -100,61 +100,10 @@ pub fn scene_building_hit(
     hit
 }
 
-fn fraction(value: f64, lo: f64, hi: f64) -> f64 {
-    if hi <= lo {
-        0.5
-    } else {
-        (value - lo) / (hi - lo)
-    }
-}
-
-/// Pixel-accurate unit hit for a point already inside the sprite rectangle:
-/// the drawn frame's texel at that point must be opaque. Units whose frame
-/// has no mask keep the rectangle hit.
-pub fn scene_unit_alpha_hit(
-    art: &GameArt,
-    unit: SceneUnit,
-    camera: SceneCamera,
-    animation: usize,
-    point: aoe_core::ScreenPoint,
-) -> bool {
-    let Some((bounds, frame, mirrored)) = actor_frame_bounds(art, unit, camera, animation, false)
-    else {
-        return true;
-    };
-    art.pick_alpha_hit(
-        frame,
-        fraction(point.x, bounds[0], bounds[2]),
-        fraction(point.y, bounds[1], bounds[3]),
-        mirrored,
-    )
-}
-
-/// Pixel-accurate resource hit for the frame the client bounds: a point
-/// inside the sprite rectangle counts only on an opaque texel. Resources
-/// without bounds or masks keep the rectangle/hull behaviour.
-pub fn scene_resource_alpha_hit(
-    art: &GameArt,
-    resource: SceneResource,
-    camera: SceneCamera,
-    point: aoe_core::ScreenPoint,
-) -> bool {
-    let Some(frame) = scene_resource_frame(art, resource) else {
-        return true;
-    };
-    let Some(bounds) = resource_sprite_bounds(resource, frame, camera) else {
-        return true;
-    };
-    if point.x < bounds[0] || point.x > bounds[2] || point.y < bounds[1] || point.y > bounds[3] {
-        return true; // The hull's trunk-base box below the sprite still counts.
-    }
-    art.pick_alpha_hit(
-        frame,
-        fraction(point.x, bounds[0], bounds[2]),
-        fraction(point.y, bounds[1], bounds[3]),
-        false,
-    )
-}
+#[path = "picking.rs"]
+mod picking;
+use picking::fraction;
+pub use picking::{scene_resource_pick, scene_unit_alpha_hit, scene_unit_pick_bounds};
 
 /// The requested native body rectangle, available before the cell streams in.
 pub fn scene_unit_bounds(

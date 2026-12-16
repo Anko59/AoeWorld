@@ -17,8 +17,8 @@ pub struct PickMasks {
     by_rect: BTreeMap<[u32; 5], Vec<u8>>,
 }
 
-fn atlas_rect(frame: &GameFrame) -> Option<[u32; 5]> {
-    let [u, v, du, dv] = frame.atlas.uv;
+fn atlas_rect(address: crate::AtlasAddress) -> Option<[u32; 5]> {
+    let [u, v, du, dv] = address.uv;
     if du == 0.0 || dv == 0.0 {
         return None;
     }
@@ -34,10 +34,17 @@ fn atlas_rect(frame: &GameFrame) -> Option<[u32; 5]> {
     if x + width > GAME_ATLAS_SIDE || y + height > GAME_ATLAS_SIDE {
         return None;
     }
-    Some([frame.atlas.page, x, y, width, height])
+    Some([address.page, x, y, width, height])
 }
 
 impl PickMasks {
+    /// Release the exact body rectangle before its padded slot is reused.
+    pub fn evict(&mut self, address: crate::AtlasAddress) {
+        if let Some(rect) = atlas_rect(address) {
+            self.by_rect.remove(&rect);
+        }
+    }
+
     /// Records the mask for one atlas rectangle from a packed RGBA tile whose
     /// texel `(0, 0)` sits at `origin` within rows of `stride_px` texels.
     pub fn note_tile(&mut self, rect: [u32; 5], tile: &[u8], stride_px: u32, origin: [u32; 2]) {
@@ -68,7 +75,7 @@ impl PickMasks {
         if frame.stream != 0 {
             return;
         }
-        let Some(rect) = atlas_rect(&frame) else {
+        let Some(rect) = atlas_rect(frame.atlas) else {
             return;
         };
         let start = rect[0] as usize * GAME_ATLAS_PAGE_BYTES;
@@ -83,7 +90,7 @@ impl PickMasks {
         if frame.stream != 0 {
             return;
         }
-        let Some(rect) = atlas_rect(&frame) else {
+        let Some(rect) = atlas_rect(frame.atlas) else {
             return;
         };
         if rect[0] == page {
@@ -153,7 +160,7 @@ impl GameArt {
         let Some(frame) = self.resident_frame(frame) else {
             return true;
         };
-        let Some(rect) = atlas_rect(&frame) else {
+        let Some(rect) = atlas_rect(frame.atlas) else {
             return true;
         };
         let (mut u, mut du) = (frame.atlas.uv[0], frame.atlas.uv[2]);

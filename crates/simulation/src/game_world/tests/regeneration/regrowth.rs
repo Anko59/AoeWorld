@@ -110,3 +110,32 @@ fn a_bush_regrowing_from_empty_recloses_its_tile_in_the_path_caches() {
     assert_eq!(w.resource_remaining(node.id), Some(3));
     assert_eq!(collision_calls(&w, "collision_closed"), closed_before + 1);
 }
+
+#[test]
+fn partial_bush_waits_for_neighbour() {
+    let (mut w, node) = bush();
+    w.deplete_resource(node.id, 25).unwrap();
+    let near = TileCoord::new(node.tile.x + 1, node.tile.y);
+    let id = w
+        .spawn_villager(PlayerId(0), WorldPosition::from_tile_center(near).unwrap())
+        .unwrap();
+    recover_after(&mut w, 60);
+    assert_eq!(w.resource_remaining(node.id), Some(100));
+    w.kill_unit(w.lookup[&id]);
+    advance(&mut w, 60);
+    assert_eq!(w.resource_remaining(node.id), Some(103));
+    assert_eq!(w.counters()["regrowth_deferred"], 1);
+}
+
+#[test]
+fn occupied_empty_bush_counts_one_deferral() {
+    let (mut w, node) = bush();
+    w.deplete_resource(node.id, node.initial_amount).unwrap();
+    w.spawn_villager(
+        PlayerId(0),
+        WorldPosition::from_tile_center(node.tile).unwrap(),
+    )
+    .unwrap();
+    recover_after(&mut w, 900);
+    assert_eq!(w.counters().get("regrowth_deferred"), Some(&1));
+}

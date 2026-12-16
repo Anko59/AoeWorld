@@ -171,12 +171,11 @@ pub(super) fn primary(art: &GameArt, r: SceneResource, animation: usize) -> Opti
     });
     first
 }
-pub(super) fn emit(
+pub(super) fn displayed_frames(
     art: &GameArt,
     r: SceneResource,
-    camera: SceneCamera,
     animation: usize,
-    out: &mut dyn FnMut((Sprite, GameFrame, f64, u64)),
+    emit: &mut dyn FnMut(GameFrame),
 ) {
     frames_select(
         art,
@@ -190,34 +189,44 @@ pub(super) fn emit(
             };
             resolved.unwrap_or(frame)
         },
-        &mut |native| {
-            let logical = world_frame(native);
-            if resource_sprite_bounds(r, native, camera).is_none() {
-                return;
-            }
-            let Some(mut frame) = art.resident_frame(native) else {
-                return;
-            };
-            frame = world_frame(frame);
-            if let Some(mut sprite) = scene_sprite(frame, r.position, r.elevation_meters, camera) {
-                if r.kind <= SceneResource::CHOPPED_TREE
-                    && !(r.kind == 0 && matches!(r.visual_family, 5 | 6))
-                {
-                    sprite.pages[3] |= Sprite::OCCLUDER;
-                }
-                sprite.pages[3] |= u32::from(r.highlight & 3) << 4;
-                let depth = object_depth(WorldObject::Resource(r, logical, None));
-                let plane = Plane::at(r.position, r.elevation_meters, camera);
-                let entry = (sprite, scaled(frame, camera.zoom as f32), depth, r.id);
-                plane.native_shadow(art, entry, out);
-                if lies_flat(r) {
-                    plane.lay(entry, out);
-                } else {
-                    out(entry);
-                }
-            }
-        },
+        emit,
     );
+}
+
+pub(super) fn emit(
+    art: &GameArt,
+    r: SceneResource,
+    camera: SceneCamera,
+    animation: usize,
+    out: &mut dyn FnMut((Sprite, GameFrame, f64, u64)),
+) {
+    displayed_frames(art, r, animation, &mut |native| {
+        let logical = world_frame(native);
+        if resource_sprite_bounds(r, native, camera).is_none() {
+            return;
+        }
+        let Some(mut frame) = art.resident_frame(native) else {
+            return;
+        };
+        frame = world_frame(frame);
+        if let Some(mut sprite) = scene_sprite(frame, r.position, r.elevation_meters, camera) {
+            if r.kind <= SceneResource::CHOPPED_TREE
+                && !(r.kind == 0 && matches!(r.visual_family, 5 | 6))
+            {
+                sprite.pages[3] |= Sprite::OCCLUDER;
+            }
+            sprite.pages[3] |= u32::from(r.highlight & 3) << 4;
+            let depth = object_depth(WorldObject::Resource(r, logical, None));
+            let plane = Plane::at(r.position, r.elevation_meters, camera);
+            let entry = (sprite, scaled(frame, camera.zoom as f32), depth, r.id);
+            plane.native_shadow(art, entry, out);
+            if lies_flat(r) {
+                plane.lay(entry, out);
+            } else {
+                out(entry);
+            }
+        }
+    });
 }
 
 pub(super) fn lies_flat(r: SceneResource) -> bool {

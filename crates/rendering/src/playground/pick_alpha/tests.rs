@@ -36,7 +36,7 @@ fn mask_bits_follow_alpha_threshold_and_mirroring() {
     std::mem::swap(&mut masks, &mut art_masks);
     let hit = |fx: f64, fy: f64, mirrored: bool, masks: &PickMasks| {
         // Sample through the same rectangle maths the picking entry uses.
-        let rect = atlas_rect(&frame()).unwrap();
+        let rect = atlas_rect(frame().atlas).unwrap();
         let (mut u, mut du) = (frame().atlas.uv[0], frame().atlas.uv[2]);
         if mirrored {
             u += du;
@@ -65,15 +65,12 @@ fn mask_bits_follow_alpha_threshold_and_mirroring() {
 #[wasm_bindgen_test]
 fn frames_without_masks_keep_rectangle_behaviour() {
     let masks = PickMasks::default();
-    let rect = atlas_rect(&frame()).unwrap();
+    let rect = atlas_rect(frame().atlas).unwrap();
     assert_eq!(masks.opaque(rect, 0, 0), None);
     assert_eq!(
-        atlas_rect(&GameFrame {
-            atlas: super::super::AtlasAddress {
-                page: 0,
-                uv: [0.0; 4]
-            },
-            ..frame()
+        atlas_rect(super::super::AtlasAddress {
+            page: 0,
+            uv: [0.0; 4]
         }),
         None
     );

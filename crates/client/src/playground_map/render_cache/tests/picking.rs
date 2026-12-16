@@ -9,7 +9,7 @@ fn picking_borrows_the_presented_scene_until_replacement_or_reset() {
     assert!(cache.picking_units(&scene).is_none());
     assert!(cache.picking_resources(&scene).is_none());
     let old = unit([1.0, 2.0], false, false);
-    cache.record_success(&scene, &art(), &[old], &[resource(9)], false, 0, camera());
+    cache.record_success(&scene, &art(), &[old], &[resource(9)], false, 300, camera());
     let units = cache.picking_units(&scene).unwrap();
     assert_eq!(units[0].position, old.position);
     assert!(std::ptr::eq(units, cache.picking_units(&scene).unwrap()));
@@ -25,6 +25,8 @@ fn picking_borrows_the_presented_scene_until_replacement_or_reset() {
     assert!(cache.picking_resources(&other_view).is_none());
     // Decoding new art or preparing another frame does not replace the pixels.
     cache.invalidate();
+    assert_eq!(cache.picking_animation(&scene), Some(300));
+    assert_eq!(cache.picking_animation(&other_view), None);
     assert!(cache.needs_render(
         &scene,
         &art(),

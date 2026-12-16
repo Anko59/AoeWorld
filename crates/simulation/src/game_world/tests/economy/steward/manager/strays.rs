@@ -332,3 +332,23 @@ fn a_removed_villagers_idle_clock_is_dropped() {
             .contains_key(&(PlayerId(0), stray))
     );
 }
+
+#[test]
+fn stray_cannot_use_ground_across_the_arrival_wall() {
+    let (mut w, _, _) = active();
+    for y in 0..w.config().height_tiles {
+        w.insert_building(
+            PlayerId(0),
+            BuildingKind::StoneWall,
+            TileRect::from_xywh(88, y, 1, 1),
+            true,
+        )
+        .unwrap();
+    }
+    let stray = villager_at(&mut w, 10, 10);
+    let ticks = 61 * w.config().tick_hz;
+    advance(&mut w, ticks);
+    pass(&mut w);
+    assert!(!w.economy.stewards.transfers.contains_key(&stray));
+    assert_eq!(w.steward_strays_adopted(), 0);
+}

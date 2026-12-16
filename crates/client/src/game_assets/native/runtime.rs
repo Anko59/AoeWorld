@@ -143,7 +143,9 @@ impl NativeFrames {
                     if watch {
                         self.reuse.evict(evicted as u32, now);
                     }
-                    art.resident[evicted as usize - 1] = None;
+                    if let Some(address) = art.resident[evicted as usize - 1].take() {
+                        art.pick_masks.evict(address);
+                    }
                     changed = true;
                 }
                 let Some(p) = reserved.placement else {

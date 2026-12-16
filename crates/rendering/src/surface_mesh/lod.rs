@@ -130,7 +130,7 @@ fn mesh_surfaces(
             continue;
         }
         let sample = candidate.sample;
-        let heights = displayed_heights(sample, tile, grid, coarse_heights.as_ref());
+        let heights = displayed_heights(sample, tile, grid, &cells, coarse_heights.as_ref());
         let lattice = corner_shades
             .as_ref()
             .filter(|_| !shade::unshaded(&sample))
@@ -242,10 +242,7 @@ fn mesh_surfaces(
         for (edge, offset) in [(Edge::East, [size, 0]), (Edge::South, [0, size])] {
             let neighbor_tile = [tile[0] + offset[0], tile[1] + offset[1]];
             let neighbor = grid_neighbor(&cells, grid, neighbor_tile);
-            if size == 1
-                || sample.surface.kind == SceneTerrainSurface::CLIFF_LEDGE
-                || neighbor.is_some_and(|s| s.surface.kind == SceneTerrainSurface::CLIFF_LEDGE)
-            {
+            if neighbor.is_some_and(|other| budget::closing_edge(sample, *other, size)) {
                 append_edge_skirt(
                     &mut result,
                     camera,
@@ -258,6 +255,7 @@ fn mesh_surfaces(
                             *sample,
                             neighbor_tile,
                             grid,
+                            &cells,
                             coarse_heights.as_ref(),
                         ),
                     }),
@@ -355,13 +353,11 @@ fn displayed_heights(
     sample: SceneTerrain,
     tile: [i32; 2],
     grid: CellGrid,
+    cells: &[Option<CellSample>],
     coarse: Option<&CoarseHeights>,
 ) -> [f64; 4] {
-    // Water is one flat surface at its water level at every zoom: never the
-    // bathymetry corners, a ramp or a cliff, and never the coarse vertex
-    // average that land near a coast or an island would pull it to.
     if sample.surface.water != 0 {
-        return [water_surface_level(sample); 4];
+        return banks::water_heights(tile, grid, cells);
     }
     let corners = corner_heights(sample.surface.corner_game_height_levels);
     match coarse {
