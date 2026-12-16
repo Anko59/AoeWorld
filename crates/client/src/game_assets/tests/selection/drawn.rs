@@ -23,7 +23,7 @@ struct Texels {
 }
 
 impl AtlasSink for Texels {
-    fn configure(&mut self, _: u32) -> Result<(), String> {
+    fn configure(&mut self, _: u32, _: u32) -> Result<(), String> {
         Ok(())
     }
     fn source_batches(&self) -> bool {
@@ -90,7 +90,7 @@ impl Texels {
 struct Retained(Vec<u8>);
 
 impl AtlasSink for Retained {
-    fn configure(&mut self, _: u32) -> Result<(), String> {
+    fn configure(&mut self, _: u32, _: u32) -> Result<(), String> {
         // Streamed pairs after the eight base layers hold no page-start cell.
         self.0 = vec![0; GAME_ATLAS_BYTES];
         Ok(())

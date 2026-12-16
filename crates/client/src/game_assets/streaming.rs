@@ -15,7 +15,8 @@ impl Input<'_> {
     pub async fn upload(self, sink: &mut dyn AtlasSink) -> Result<PickMasks, JsValue> {
         let pages = self.pages;
         let mut masks = PickMasks::default();
-        sink.configure(pages).map_err(error)?;
+        sink.configure(pages, placement::pages(self.placements))
+            .map_err(error)?;
         if let Some(pixels) = sink.resident_buffer().map_err(error)? {
             self.upload_resident(pixels, &mut masks).await?;
             sink.finish().map_err(error)?;

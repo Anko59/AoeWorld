@@ -267,3 +267,40 @@ fn grown_atlas_pages_preserve_owner_masks_and_report_actual_residency() {
     assert_pixel(&canvas, 64, 64, [65, 145, 245, 255]);
     assert_eq!(renderer.texture_bytes(), pixels.len());
 }
+
+#[wasm_bindgen_test]
+fn webgl_streaming_restores_only_written_layers_and_preserves_blank_pairs() {
+    let canvas = canvas();
+    let mut game = crate::GameRenderer::WebGl(WebGlRenderer::new(&canvas).unwrap());
+    for invalid in [0, 7, 9, 14] {
+        assert!(game.begin_streaming_atlas(12, invalid).is_err());
+    }
+    let page = crate::GAME_ATLAS_PAGE_BYTES;
+    let mut upload = game.begin_streaming_atlas(12, 8).unwrap();
+    assert_eq!(upload.resident_buffer().unwrap().len(), 8 * page);
+    game.finish_game_atlas(upload).unwrap();
+    let crate::GameRenderer::WebGl(gl) = &mut game else {
+        unreachable!()
+    };
+    let initial = gl.source_bytes();
+    assert!((8 * page..9 * page).contains(&initial));
+    assert_eq!(gl.texture_bytes(), 12 * page);
+    let mut body = sprite(0.0, 1.0);
+    body.pages[0] = 8;
+    render(gl, &mut [body]);
+    assert_pixel(&canvas, 64, 64, [255; 4]);
+    assert!(gl.update(8, [2048, 0], [1, 1], &[0; 4]).is_err());
+    assert_eq!(gl.source_bytes(), initial);
+    let colour = [150, 80, 30, 255];
+    gl.update(8, [0, 0], [1, 1], &colour).unwrap();
+    gl.update(8, [1, 1], [1, 1], &colour).unwrap();
+    assert_eq!(gl.source_bytes(), initial + page);
+    gl.grow(14).unwrap();
+    assert!((9 * page..10 * page).contains(&gl.source_bytes()));
+    restore_shared_atlas_after_memory_growth(gl.test_bridge(), &wasm_bindgen::memory()).unwrap();
+    render(gl, &mut [body]);
+    assert_pixel(&canvas, 64, 64, colour);
+    body.pages[0] = 10;
+    render(gl, &mut [body]);
+    assert_pixel(&canvas, 64, 64, [255; 4]);
+}
