@@ -34,8 +34,8 @@ fn managed(w: &GameWorld, steward: EntityId) -> usize {
         .filter(|u| w.steward_controller(u.id) == Some(steward))
         .count()
 }
-fn two_stewards() -> (GameWorld, EntityId, EntityId) {
-    let (mut w, a_town_center) = setup();
+fn two_stewards(world: GameWorld) -> (GameWorld, EntityId, EntityId) {
+    let (mut w, a_town_center) = setup_in(world);
     let b_town_center = w
         .insert_building(
             PlayerId(0),
@@ -147,7 +147,11 @@ fn dismiss_includes_stopped_unmanaged_workers_carrying_a_load() {
 }
 
 fn transfer_fixture() -> (GameWorld, EntityId, EntityId, usize) {
-    let (mut w, a, b) = two_stewards();
+    transfer_in(village().0)
+}
+
+fn transfer_in(world: GameWorld) -> (GameWorld, EntityId, EntityId, usize) {
+    let (mut w, a, b) = two_stewards(world);
     let mut workers = Vec::new();
     for i in 0..4 {
         let farm = w
@@ -271,4 +275,26 @@ fn transfer_lookup_does_not_flood_regions() {
     assert_eq!(destination.map(|(id, _)| id), Some(b));
     assert_eq!(w.region_stats().searched, before.searched);
     assert_eq!(w.region_stats().proof_floods, before.proof_floods);
+}
+
+#[test]
+fn cold_steward_transfer_stays_local() {
+    let mut world = GameWorld::new(WorldConfig::new(1024, 1024, Seed(7)).unwrap()).unwrap();
+    world
+        .initialize_village(PlayerId(0), TileCoord::new(64, 64))
+        .unwrap();
+    let (mut w, a, b, before) = transfer_in(world);
+    // Farm orders during setup may already have populated navigation.
+    w.regions = Default::default();
+    assert_eq!(w.region_stats().builds, 0);
+    pass(&mut w);
+    assert_eq!(managed(&w, a), before - 1);
+    assert!(w.economy.stewards.transfers.to(b).next().is_some());
+    let stats = w.region_stats();
+    assert_eq!(
+        stats.builds, 0,
+        "clear walk should label no chunks: {stats:?}"
+    );
+    assert_eq!(stats.global_rebuilds, 0, "{stats:?}");
+    assert!(stats.searched <= 8, "{stats:?}");
 }

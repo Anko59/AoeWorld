@@ -61,9 +61,8 @@ impl GameWorld {
         }
         sent
     }
-    /// Compare the exact endpoints in the player's land components.
-    /// A nearby tile may be across a wall, and accepting a move order
-    /// alone can leave a worker walking toward an unreachable frontier.
+    /// Require a witness to the exact arrival tile. An unknown result
+    /// leaves the worker eligible for a later management pass.
     pub(super) fn steward_domain_walk_reachable(
         &self,
         player: PlayerId,
@@ -78,10 +77,7 @@ impl GameWorld {
             return false;
         };
         let origin = self.route_origin(kind, from).tile_floor();
-        let Ok(Some(component)) = self.land_player_region(player, bucket, origin) else {
-            return false;
-        };
-        matches!(self.land_player_region(player, bucket, to.tile_floor()), Ok(Some(goal)) if goal == component)
+        self.land_walk_proven(player, bucket, origin, to.tile_floor())
     }
 
     /// Starts `worker` walking to `to`, only when that ground is reachable

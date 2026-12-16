@@ -241,6 +241,7 @@ impl GameWorld {
     /// The land region `player` sees, owned gates and all open gates joined.
     /// The layer builds once on demand and incorporates dirty chunks
     /// before returning a component label.
+    #[cfg(test)]
     pub(crate) fn land_player_region(
         &self,
         player: PlayerId,
@@ -291,6 +292,25 @@ impl GameWorld {
         self.with_regions(bucket, |regions, ground| {
             regions.reachable_from_all(ground, u32::from(player.0), from, to)
         })
+    }
+
+    /// Try short walks directly and around either side of an obstruction
+    /// before spending the scheduler's bounded region search allowance.
+    pub(crate) fn land_walk_proven(
+        &self,
+        player: PlayerId,
+        bucket: LandBucket,
+        from: TileCoord,
+        to: TileCoord,
+    ) -> bool {
+        self.with_regions(bucket, |regions, ground| {
+            let player = u32::from(player.0);
+            regions.short_walk_witness(ground, player, from, to)
+                || regions
+                    .reachable_bounded(ground, player, from, to, REGION_PROOF_NODES)
+                    .is_reachable()
+        })
+        .unwrap_or(false)
     }
 
     /// Optional route certificates cannot traverse a continent synchronously.

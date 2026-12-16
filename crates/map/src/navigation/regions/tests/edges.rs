@@ -210,3 +210,21 @@ fn a_clear_ray_answers_without_labelling_unrelated_chunks() {
         "the explicit path itself proves reachability"
     );
 }
+
+#[test]
+fn short_walk_witness_checks_both_legs_and_the_exact_goal() {
+    let mut grid = Grid::new(65, 65);
+    let regions = Regions::new(65, 65, LandBucket::Small);
+    let (from, to) = (TileCoord::new(8, 32), TileCoord::new(56, 32));
+    for y in 0..48 {
+        grid.set(TileCoord::new(32, y), RegionTile::Blocked);
+    }
+    assert!(regions.short_walk_witness(&grid, 1, from, to));
+    grid.set(to, RegionTile::Blocked);
+    assert!(!regions.short_walk_witness(&grid, 1, from, to));
+    grid.set(to, RegionTile::Open);
+    for y in 48..65 {
+        grid.set(TileCoord::new(32, y), RegionTile::Blocked);
+    }
+    assert!(!regions.short_walk_witness(&grid, 1, from, to));
+}
