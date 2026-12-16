@@ -241,7 +241,7 @@ fn terrain_scene_sample(
 pub(super) fn elevation_at_world(client: &Client, world: [f64; 2]) -> f64 {
     let x = world[0].floor() as i32;
     let y = world[1].floor() as i32;
-    terrain_tile(client, x, y).map_or(0.0, |tile| {
+    display_tile(client, x, y).as_ref().map_or(0.0, |tile| {
         surface_elevation(tile, world[0] - f64::from(x), world[1] - f64::from(y))
     })
 }
@@ -290,16 +290,34 @@ fn world_at_screen_with_height(
 }
 
 fn elevation_at_tile(client: &Client, x: i32, y: i32) -> f64 {
-    terrain_tile(client, x, y).map_or(0.0, tile_center_elevation)
+    display_tile(client, x, y)
+        .as_ref()
+        .map_or(0.0, tile_center_elevation)
+}
+
+fn display_tile(client: &Client, x: i32, y: i32) -> Option<Tile> {
+    let mut tile = *terrain_tile(client, x, y)?;
+    if tile.water == aoe_map::WaterKind::Ocean {
+        for (height, (vx, vy)) in tile.surface.corner_game_height_levels.iter_mut().zip([
+            (x, y),
+            (x + 1, y),
+            (x + 1, y + 1),
+            (x, y + 1),
+        ]) {
+            if (vy - 1..=vy).all(|j| {
+                (vx - 1..=vx).all(|i| {
+                    terrain_tile(client, i, j).is_some_and(|t| t.water == aoe_map::WaterKind::Ocean)
+                })
+            }) {
+                *height = 0;
+            }
+        }
+    }
+    Some(tile)
 }
 
 fn tile_center_elevation(tile: &Tile) -> f64 {
-    sample_surface_height(
-        tile.surface.corner_game_height_levels,
-        tile.surface.triangulation as u8,
-        0.5,
-        0.5,
-    )
+    surface_elevation(tile, 0.5, 0.5)
 }
 
 fn surface_elevation(tile: &Tile, x: f64, y: f64) -> f64 {
@@ -355,11 +373,11 @@ fn initialize_altitude_focus(client: &mut Client) {
     }
     let x = client.camera.center[0].floor() as i32;
     let y = client.camera.center[1].floor() as i32;
-    let Some(tile) = terrain_tile(client, x, y) else {
+    let Some(tile) = display_tile(client, x, y) else {
         return;
     };
     client.camera.focus_elevation_meters = surface_elevation(
-        tile,
+        &tile,
         client.camera.center[0] - f64::from(x),
         client.camera.center[1] - f64::from(y),
     );

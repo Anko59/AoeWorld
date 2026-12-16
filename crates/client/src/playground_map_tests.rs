@@ -461,3 +461,6 @@ fn height_probe_eviction_keeps_new_low_coordinates_and_bounds_duplicate_metadata
 mod dressing;
 #[path = "playground_map/tests/feedback.rs"]
 mod feedback;
+
+#[path = "playground_map/tests/sea.rs"]
+mod sea;
