@@ -323,7 +323,6 @@ fn an_attack_move_army_engages_every_building_of_a_town_it_passes() {
 
 #[test]
 fn raze_camp_on_the_way_watched_and_unwatched() {
-    let mut missed = Vec::new();
     for watched in [true, false] {
         let mut w = world();
         let own = PlayerId(0);
@@ -391,16 +390,15 @@ fn raze_camp_on_the_way_watched_and_unwatched() {
         }
         assert_eq!(seen.len(), houses.len(), "watched={watched}, seen={seen:?}");
         for house in houses {
-            if w.building(house).is_some()
-                && !ids
-                    .iter()
-                    .any(|&id| w.unit(id).is_some_and(|u| u.attack_target == Some(house)))
-            {
-                missed.push((watched, house));
-            }
+            assert!(w.building(house).is_none(), "watched={watched}, {house:?}");
         }
+        assert!(
+            ids.iter()
+                .filter_map(|&id| w.unit(id))
+                .any(|u| u.position.tile_floor().x > 160),
+            "the army never marched beyond the camp, watched={watched}"
+        );
     }
-    assert!(missed.is_empty(), "standing and ignored: {missed:?}");
 }
 
 #[test]
@@ -457,4 +455,21 @@ fn raze_camp_siege_keeps_marching_past_units_alone() {
         }
         assert!(w.unit(id).unwrap().position.tile_floor().x > 55, "{kind:?}");
     }
+}
+
+#[test]
+fn raze_camp_idle_ram_escapes_instead_of_attacking_a_unit() {
+    let mut w = world();
+    let own = PlayerId(0);
+    let at = center(40, 50);
+    let ram = w.spawn_kind(own, UnitKind::BatteringRam, at).unwrap();
+    w.issue_stance(own, &[ram], aoe_core::CombatStance::Aggressive)
+        .unwrap();
+    let enemy = w.spawn_militia(PlayerId(2), center(41, 50)).unwrap();
+    w.retaliate(w.lookup[&ram], enemy, &mut Vec::new());
+    for _ in 0..40 {
+        w.advance();
+        assert_eq!(w.unit(ram).unwrap().attack_target, None);
+    }
+    assert!(w.unit(ram).unwrap().position.x < at.x);
 }
