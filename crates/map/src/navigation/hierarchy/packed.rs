@@ -118,6 +118,19 @@ impl<'a> View<'a> {
         u16_at(self.bytes, at + 2)
     }
 
+    /// Each run stores its exclusive end. The previous end is the first
+    /// tile of the next run, including when a label occurs in several runs.
+    pub(super) fn first_tile(self, label: u16) -> Option<usize> {
+        let mut start = 0;
+        for at in (self.labels..self.links).step_by(4) {
+            if u16_at(self.bytes, at + 2) == label {
+                return Some(start);
+            }
+            start = usize::from(u16_at(self.bytes, at));
+        }
+        None
+    }
+
     pub(super) fn water_components(self) -> u16 {
         u16_at(self.bytes, 22)
     }

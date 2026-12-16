@@ -11,6 +11,32 @@ fn bridge_updates_packed_navigation_after_construction_and_destruction() {
     bridge_updates_static_navigation(true);
 }
 
+fn check_component_graph(terrain: &MapChunkGenerator, overlay: &ResourceOverlay, packed: bool) {
+    let ground = Ground::new(terrain, overlay, &|| false);
+    for key in [(0, 0), (1, 0)] {
+        let graph = ground.component_graph(key).unwrap();
+        assert_eq!(matches!(graph, graph::ComponentGraph::Packed(_)), packed);
+        if packed {
+            assert!(ground.portals.borrow().is_empty());
+        }
+        let reference = Ground::new(terrain, overlay, &|| false)
+            .portals(key)
+            .unwrap();
+        assert_eq!(graph.components(), reference.components());
+        assert!(graph.portals().eq(reference.portals()));
+        assert!(graph.links().eq(reference.links()));
+        for at in 0..grid::CELLS {
+            assert_eq!(graph.label(at), reference.label(at));
+        }
+        for label in 0..=reference.components() {
+            assert_eq!(
+                graph.first_tile(label),
+                reference.labels().position(|v| v == label)
+            );
+        }
+    }
+}
+
 fn bridge_updates_static_navigation(packed: bool) {
     use crate::{RoutePlanner, RoutePlannerPoll, RouteTerrain};
     let source = flat_terrain_with_water_wall(64, 32, -1);
@@ -45,6 +71,7 @@ fn bridge_updates_static_navigation(packed: bool) {
     }
     assert_eq!(terrain.walk_cache_usage(), (0, 0));
     let mut overlay = ResourceOverlay::default();
+    check_component_graph(&terrain, &overlay, packed);
     let (from, to) = (TileCoord::new(29, 20), TileCoord::new(35, 20));
     terrain.prepare_navigation(&overlay, &|| false).unwrap();
     assert_ne!(
@@ -59,6 +86,7 @@ fn bridge_updates_static_navigation(packed: bool) {
     let span = aoe_core::BridgeSpan::new(rect.min, TileCoord::new(rect.max.x - 1, rect.max.y - 1))
         .unwrap();
     overlay.add_bridge(span).unwrap();
+    check_component_graph(&terrain, &overlay, false);
     assert_eq!(
         snapshot.bridge_connections(TileCoord::new(32, 20)),
         None,

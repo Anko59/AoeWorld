@@ -161,6 +161,15 @@ impl NavigationSnapshot {
         Some(self.bodies.body(at, run.label))
     }
 
+    pub(super) fn packed_graph(&self, key: Key) -> Option<View<'_>> {
+        let Chunks::Packed { storage, records } = &self.chunks else {
+            return None;
+        };
+        Some(View::new(
+            &storage.bytes()[records[self.index(key)?].clone()],
+        ))
+    }
+
     fn graph(&self, key: Key) -> Option<Arc<ChunkPortals>> {
         let at = self.index(key)?;
         Some(match &self.chunks {

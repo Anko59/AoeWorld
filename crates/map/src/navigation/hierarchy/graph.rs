@@ -34,6 +34,13 @@ impl ChunkPortals {
             None => self.portals[at],
         })
     }
+    pub(super) fn first_tile(&self, label: u16) -> Option<usize> {
+        match &self.packed {
+            Some(p) => p.view().first_tile(label),
+            None => self.labels.iter().position(|&local| local == label),
+        }
+    }
+
     pub(super) fn label(&self, at: usize) -> u16 {
         match &self.packed {
             Some(p) => p.view().label(at),
@@ -78,5 +85,71 @@ impl ChunkPortals {
             + self.links.capacity() * size_of::<(u16, u16)>()
             + count * size_of::<Vec<Option<u32>>>()
             + 64
+    }
+}
+
+/// A component proof needs only the immutable graph. On unchanged ground
+/// borrow it straight from the map, without allocating a ChunkPortals and
+/// pinning it in every search's local cache.
+pub(super) enum ComponentGraph<'a> {
+    Packed(packed::View<'a>),
+    Shared(Arc<ChunkPortals>),
+}
+
+impl Ground<'_> {
+    pub(super) fn component_graph(&self, key: Key) -> Result<ComponentGraph<'_>> {
+        if let Some(snapshot) = self.generator.static_navigation().get()
+            && self.overlay.navigation_key(key) == [0; 32]
+            && let Some(view) = snapshot.packed_graph(key)
+        {
+            return Ok(ComponentGraph::Packed(view));
+        }
+        self.portals(key).map(ComponentGraph::Shared)
+    }
+}
+
+impl ComponentGraph<'_> {
+    pub(super) fn label(&self, at: usize) -> u16 {
+        match self {
+            Self::Packed(view) => view.label(at),
+            Self::Shared(chunk) => chunk.label(at),
+        }
+    }
+
+    pub(super) fn first_tile(&self, label: u16) -> Option<usize> {
+        match self {
+            Self::Packed(view) => view.first_tile(label),
+            Self::Shared(chunk) => chunk.first_tile(label),
+        }
+    }
+
+    pub(super) fn components(&self) -> u16 {
+        match self {
+            Self::Packed(view) => view.components(),
+            Self::Shared(chunk) => chunk.components(),
+        }
+    }
+
+    fn sources(&self) -> (Option<packed::View<'_>>, Option<&ChunkPortals>) {
+        match self {
+            Self::Packed(view) => (Some(*view), None),
+            Self::Shared(chunk) => (None, Some(chunk)),
+        }
+    }
+
+    pub(super) fn portals(&self) -> impl Iterator<Item = Portal> + '_ {
+        let (packed, shared) = self.sources();
+        packed
+            .into_iter()
+            .flat_map(|view| (0..view.portal_count()).map(move |at| view.portal(at)))
+            .chain(shared.into_iter().flat_map(|chunk| chunk.portals()))
+    }
+
+    pub(super) fn links(&self) -> impl Iterator<Item = (u16, u16)> + '_ {
+        let (packed, shared) = self.sources();
+        packed
+            .into_iter()
+            .flat_map(|view| view.links())
+            .chain(shared.into_iter().flat_map(|chunk| chunk.links()))
     }
 }

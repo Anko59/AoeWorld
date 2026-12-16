@@ -51,14 +51,13 @@ impl Corridors {
     }
 }
 
-fn representative(chunk: &ChunkPortals, key: Key, label: u16) -> Result<TileCoord> {
+fn representative(chunk: &graph::ComponentGraph<'_>, key: Key, label: u16) -> Result<TileCoord> {
     let center = grid::CELLS / 2 + CHUNK_TILES as usize / 2;
     if chunk.label(center) == label {
         return Ok(grid::tile(key, center));
     }
     let at = chunk
-        .labels()
-        .position(|v| v == label)
+        .first_tile(label)
         .ok_or(EnvironmentPageError::Invalid)?;
     Ok(grid::tile(key, at))
 }
@@ -76,7 +75,7 @@ impl PortalAnswers {
         let _span = generator.measure_navigation(crate::NavigationPhase::Hierarchy);
         let ground = Ground::new(generator, overlay, cancelled);
         let key = chunk_of(start);
-        let chunk = ground.portals(key)?;
+        let chunk = ground.component_graph(key)?;
         let label = chunk.label(grid::index(start));
         if label == 0 {
             return Ok((Vec::new(), false));
@@ -85,7 +84,7 @@ impl PortalAnswers {
         let mut destination = goal;
         let side = generator.navigation_chunk_side();
         if (0..side).contains(&target.0) && (0..side).contains(&target.1) {
-            let there = ground.portals(target)?;
+            let there = ground.component_graph(target)?;
             let other = there.label(grid::index(goal));
             if target == key && label == other {
                 return Ok((vec![goal], false));
