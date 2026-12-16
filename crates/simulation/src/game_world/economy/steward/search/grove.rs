@@ -73,20 +73,15 @@ impl GameWorld {
                 break;
             }
         }
+        let mut access = BTreeMap::new();
+        // Reserve at least two probes for advancing the distant survey.
         if shortage
             && !trees
                 .iter()
-                .any(|n| self.walking_resource_reachable(first, n.tile))
+                .any(|n| access.len() < 2 && self.timber_accessible(first, n, &mut access, work))
         {
             trees.clear();
-            // Idle hands share the survey. Carry the cursor over when the
-            // crew exhausts this meeting's search without finding land access.
-            for _ in &crew {
-                trees.extend(self.timber_expedition(first, crew.len(), s, budget, work));
-                if !trees.is_empty() || s.home.resources.timber_ring == 0 {
-                    break;
-                }
-            }
+            trees.extend(self.timber_expedition(first, crew.len(), &mut access, s, budget, work));
         }
         self.remember_survey(s);
         // A tree at the far end of a valley is useful if a camp

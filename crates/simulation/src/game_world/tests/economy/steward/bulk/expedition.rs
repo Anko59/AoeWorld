@@ -157,3 +157,65 @@ fn world3_seed_one_report_records_recovery_and_both_controls() {
         assert!(report.lines().any(|line| line == row), "{row}");
     }
 }
+
+#[test]
+fn island_timber_survey_is_bounded_for_the_whole_crew() {
+    use crate::game_world::tests::economy::bridges::river_fixture::river_sized;
+    let mut w = river_sized(true, 4..8, 100, None, 61_440);
+    let seat = PlayerId(0);
+    if let Terrain::Map { generator, overlay } = &mut w.terrain {
+        for y in 0..32 {
+            for x in 0..4 {
+                for n in generator.chunk_resource_nodes((x, y)).unwrap() {
+                    overlay.deplete(generator, n.id, n.initial_amount).unwrap();
+                }
+            }
+        }
+        for y in 480..544 {
+            let tile = TileCoord::new(150, y);
+            if generator.object_at(tile).is_none() {
+                let tree = aoe_map::ResourceNode::starting(tile, ResourceKind::Wood).unwrap();
+                overlay.insert_starting_resource(generator, tree).unwrap();
+            }
+        }
+    }
+    w.resource_collision_changed();
+    let tc = w
+        .insert_building(
+            seat,
+            BuildingKind::TownCenter,
+            aoe_core::TileRect::from_xywh(26, 510, 4, 4),
+            true,
+        )
+        .unwrap();
+    let p = w.economy.players.get_mut(&seat).unwrap();
+    p.age = Age::Feudal;
+    p.stockpile = Stockpile {
+        food: 0,
+        wood: 0,
+        stone: 10000,
+        gold: 10000,
+    };
+    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+    for y in 510..518 {
+        w.spawn_villager(seat, at(34, y)).unwrap();
+    }
+    let steward = w.spawn_kind(seat, UnitKind::Steward, at(25, 510)).unwrap();
+    w.set_human_seats(&[PlayerId(1)]);
+    w.set_diplomacy_ai_seats(&[seat]);
+    w.issue_garrison(seat, steward, tc).unwrap();
+    w.advance_garrisons(&mut Vec::new());
+    for _ in 0..300 * w.config().tick_hz {
+        w.advance();
+        let work = w.steward_work();
+        assert!(
+            work.timber_chunks <= 8 && work.timber_checks <= 4,
+            "{work:?}"
+        );
+        if work.timber_checks > 0 {
+            assert_eq!(w.route_metrics.tree_hires, 0);
+            return;
+        }
+    }
+    panic!("survey never reached overseas trees");
+}
