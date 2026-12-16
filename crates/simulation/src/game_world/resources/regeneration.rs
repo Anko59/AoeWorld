@@ -336,8 +336,8 @@ impl GameWorld {
         recovery.schedule(id, due);
     }
 
-    /// Building reservations already include the exit ring. Only mobile
-    /// occupants and destinations need a separate one-tile buffer.
+    /// Check exit reservations only at the regrowth site. Neighbours block
+    /// regrowth through actual footprints and foundations, not their exits.
     fn regrowth_site_blocked(&self, tile: TileCoord) -> bool {
         if self.tile_reserved_by_building(tile) {
             return true;
@@ -355,6 +355,7 @@ impl GameWorld {
                 if self.rect_has_unit(TileRect::new(near, TileCoord::new(near.x + 1, near.y + 1)))
                     || self.living_animal_at(near)
                     || self.destination_tile_reserved(near)
+                    || (near != tile && self.tile_has_building_or_foundation(near))
                 {
                     return true;
                 }
