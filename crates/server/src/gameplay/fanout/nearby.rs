@@ -126,3 +126,51 @@ impl<'w> Nearby<'w> {
             .map(|at| self.projectiles.items[*at as usize])
     }
 }
+
+/// Fog-off seats share one public map. A bucket contains the minimum corner
+/// only. Widen the lookup by the largest footprint to include buildings
+/// straddling a bucket boundary, then apply the exact camera test.
+pub(super) struct PublicBuildings<'a> {
+    buckets: Buckets<&'a super::GameplayBuildingState>,
+    owned: BTreeMap<PlayerId, Vec<u32>>,
+    reach: TileCoord,
+}
+
+impl<'a> PublicBuildings<'a> {
+    pub(super) fn new(public: &'a super::BuildingMap) -> Self {
+        let buckets = Buckets::new(public.values().collect(), |b| b.footprint.min);
+        let mut reach = TileCoord::new(0, 0);
+        let mut owned = BTreeMap::<PlayerId, Vec<u32>>::new();
+        for (at, b) in buckets.items.iter().enumerate() {
+            owned.entry(b.player).or_default().push(at as u32);
+            reach.x = reach.x.max(b.footprint.width() - 1);
+            reach.y = reach.y.max(b.footprint.height() - 1);
+        }
+        Self {
+            buckets,
+            owned,
+            reach,
+        }
+    }
+
+    pub(super) fn visible(
+        &self,
+        player: PlayerId,
+        region: TileRect,
+    ) -> Vec<super::GameplayBuildingState> {
+        let min = TileCoord::new(
+            region.min.x.saturating_sub(self.reach.x),
+            region.min.y.saturating_sub(self.reach.y),
+        );
+        let owned = self.owned.get(&player).map_or(&[][..], Vec::as_slice);
+        let mut candidates = Vec::new();
+        self.buckets
+            .near(TileRect::new(min, region.max), owned, &mut candidates);
+        candidates
+            .into_iter()
+            .map(|at| self.buckets.items[at as usize])
+            .filter(|b| super::economy::building_in_camera(b, player, region))
+            .cloned()
+            .collect()
+    }
+}

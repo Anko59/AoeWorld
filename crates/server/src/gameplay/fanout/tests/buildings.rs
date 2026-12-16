@@ -174,3 +174,73 @@ async fn owned_buildings_stream_past_one_message_and_reconnect_without_oversized
         service.disconnect(id).await;
     }
 }
+
+#[test]
+fn public_buildings_match_camera_scans_across_bucket_edges_and_keep_plans_private() {
+    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    world
+        .place_town_center(PlayerId(0), TileCoord::new(64, 64))
+        .unwrap();
+    world.set_fog_disabled(true);
+    let mut views = benchmark::views(2);
+    let mut seats = BTreeMap::new();
+    let region = TileRect::from_xywh(32, 32, 8, 8);
+    for view in &mut views {
+        view.subscription.region = region;
+        view.ai = true;
+        view.watch_towns = true;
+        seats.insert(
+            view.session_id,
+            observation::Seat {
+                region,
+                resources: None,
+                resident: Vec::new(),
+            },
+        );
+    }
+    let mut built = build(&world, &[], &views, &BTreeMap::new(), (None, 1)).unwrap();
+    let template = wire_building_state(&world.buildings().next().unwrap(), None);
+    let building = |id, owner, x, y| {
+        let mut b = template.clone();
+        b.player = PlayerId(owner);
+        b.id = EntityId(id);
+        b.footprint = TileRect::from_xywh(x, y, 4, 4);
+        (b.id, b)
+    };
+    let public = Arc::new(BuildingMap::from([
+        building(1, 0, 120, 120), // owned, off screen
+        building(3, 1, 29, 29),   // one tile inside from a different bucket
+        building(4, 2, 28, 30),   // edge contact only
+        building(5, 2, 40, 40),   // excluded upper corner
+        building(6, 1, 34, 35),   // owned and visible
+        building(7, 2, 32, 32),
+        building(8, 2, 100, 100),
+    ]));
+    let private = BuildingMap::from([building(2, 0, 33, 33)]);
+    for (&player, viewer) in &mut built.viewers {
+        let plans = if player == PlayerId(0) {
+            private.clone()
+        } else {
+            BuildingMap::new()
+        };
+        viewer.buildings = Buildings::Full(public.clone(), plans);
+    }
+    let taken = observation::take_observations(&world, &[], &mut built, &seats);
+    assert_eq!(taken.len(), 2);
+    for seat in taken {
+        let ids = seat
+            .observation
+            .buildings
+            .iter()
+            .map(|b| b.id.0)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            ids,
+            if seat.session == 0 {
+                vec![1, 2, 3, 6, 7]
+            } else {
+                vec![3, 6, 7]
+            }
+        );
+    }
+}

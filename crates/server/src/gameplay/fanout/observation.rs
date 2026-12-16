@@ -2,6 +2,7 @@
 //! whole for a seat that reads the world in process instead of receiving
 //! frames (docs/hierarchy/spec.md section 7). It is made from the same built
 //! view a session's frame is diffed from, so both see the same world.
+use super::nearby::PublicBuildings;
 use super::{Buildings, Built, SessionBuild};
 use crate::gameplay::{GameplayService, Slot};
 use aoe_core::TileRect;
@@ -9,13 +10,15 @@ use aoe_protocol::ResourceAmount;
 use aoe_sdk::{Observation, ResourceObservation};
 use aoe_simulation::GameWorld;
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 /// The observation of `build`'s viewer, or `None` when its view was over the
 /// entity limit.
-fn from_build(
+fn from_build<'a>(
     world: &GameWorld,
     slots: &[Slot],
-    built: &Built,
+    built: &'a Built,
+    shared: Option<&OnceLock<PublicBuildings<'a>>>,
     build: SessionBuild,
     region: TileRect,
 ) -> Option<Observation> {
@@ -32,16 +35,20 @@ fn from_build(
             || crate::gameplay::economy::building_in_camera(state, build.viewer, region)
     };
     let (mut buildings, building_removals, buildings_full) = match &viewer.buildings {
-        Buildings::Full(known, private) => (
-            private
-                .values()
-                .chain(known.values())
-                .filter(|state| in_view(state))
-                .cloned()
-                .collect::<Vec<_>>(),
-            Vec::new(),
-            true,
-        ),
+        Buildings::Full(known, private) => {
+            let mut visible = match shared {
+                Some(index) => index
+                    .get_or_init(|| PublicBuildings::new(known))
+                    .visible(build.viewer, region),
+                None => known
+                    .values()
+                    .filter(|state| in_view(state))
+                    .cloned()
+                    .collect(),
+            };
+            visible.extend(private.values().filter(|state| in_view(state)).cloned());
+            (visible, Vec::new(), true)
+        }
         Buildings::Changes(changes) => (
             changes
                 .iter()
@@ -124,7 +131,11 @@ pub(in crate::gameplay) fn take_observations(
     built.sessions = rest;
     // Fog off makes the amounts public. Build both SDK indexes once per
     // batch and forget private baselines so fog returning sends a full view.
-    let public = std::sync::OnceLock::new();
+    let public = OnceLock::new();
+    // Only fog-off viewers share the same public building map. Keep
+    // private foundations separate and skip indexing a single camera.
+    let index = OnceLock::new();
+    let shared = (built.fog_disabled && own.len() > 1).then_some(&index);
     let taken: Vec<Taken> = own
         .into_par_iter()
         .filter_map(|build| {
@@ -132,7 +143,7 @@ pub(in crate::gameplay) fn take_observations(
             let seat = seats.get(&session)?;
             let vision = built.viewers.get(&build.viewer)?.vision;
             let viewer = build.viewer;
-            let mut observation = from_build(world, slots, built, build, seat.region)?;
+            let mut observation = from_build(world, slots, built, shared, build, seat.region)?;
             let marks = resource_marks(world, vision);
             let (resources, known) = if built.fog_disabled {
                 let shared = public.get_or_init(|| snapshot(world, viewer));
@@ -192,7 +203,7 @@ impl GameplayService {
             let mut built = super::build(&world, &slots, &[view], &BTreeMap::new(), (None, 0))?;
             let build = built.sessions.pop()?;
             let viewer = build.viewer;
-            let mut observation = from_build(&world, &slots, &built, build, region)?;
+            let mut observation = from_build(&world, &slots, &built, None, build, region)?;
             observation.resources = snapshot(&world, viewer);
             Some(observation)
         })
