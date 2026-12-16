@@ -96,3 +96,36 @@ test("a full building card keeps its standard and native commands reachable", as
   expect(pages.flat()).toContain("build-bridge");
   expect(new Set(pages.flat()).size).toBe(19);
 });
+
+test("stat seal reads a single enemy unit or building, never a group", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const source = "/interface/selection/stat-seal.js";
+    const seal = (await import(source)) as {
+      sealSubject: (card: Record<string, unknown>) => unknown;
+    };
+    const actor = { kind: "Militia", attack: 4 };
+    return {
+      enemyUnit: seal.sealSubject({ type: "enemy", count: 1, first: actor }),
+      enemyBuilding: seal.sealSubject({
+        type: "enemy",
+        count: 1,
+        first: { kind: "Barracks" },
+      }),
+      enemyGroup: seal.sealSubject({ type: "enemy", count: 3, first: actor }),
+      ownUnit: seal.sealSubject({ type: "unit", count: 1, first: actor }),
+      ownGroup: seal.sealSubject({ type: "units", count: 1, first: actor }),
+      empty: seal.sealSubject({ type: "empty", count: 0 }),
+    };
+  });
+  expect(result).toEqual({
+    enemyUnit: { kind: "Militia", attack: 4 },
+    enemyBuilding: { kind: "Barracks" },
+    enemyGroup: null,
+    ownUnit: { kind: "Militia", attack: 4 },
+    ownGroup: null,
+    empty: null,
+  });
+});

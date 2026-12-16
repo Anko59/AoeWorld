@@ -114,10 +114,18 @@ function details(actor) {
     ${row('Cost', cost || '0', 'gold')}</section>`;
 }
 
+// The seal reads one actor: a single owned unit, or a single visible enemy
+// unit or building (the 'enemy' card), whose attack, armour, HP and range the
+// HUD already sends for every visible actor.
+export function sealSubject(next) {
+  if (next?.count !== 1) return null;
+  return next.type === 'unit' || next.type === 'enemy' ? next.first : null;
+}
+
 function paint() {
   const node = host();
   if (!node) return;
-  const actor = card?.count === 1 && card.type === 'unit' ? card.first : null;
+  const actor = sealSubject(card);
   const stats = document.getElementById('selection-stats');
   if (!actor) {
     if (sheet) stats.replaceChildren();
