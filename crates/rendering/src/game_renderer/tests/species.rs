@@ -134,7 +134,7 @@ fn assert_broadleaf_fallback(art: &GameArt, family: u8) {
 fn dressing_variants_keep_native_anchors_scale_and_order_with_trees_and_units() {
     let mut art = fixture::dressing_art();
     {
-        let (kind, count) = (20, 5);
+        let (kind, count) = (SceneResource::CHOPPED_TREE, 5);
         let frames = (0..count)
             .map(|i| GameFrame {
                 stream: 0,
@@ -177,15 +177,15 @@ fn dressing_variants_keep_native_anchors_scale_and_order_with_trees_and_units() 
                 }
             }
         }
-        // Deadwood dressing draws fallen logs only: every log variant is
-        // used and no depleted-tree stump frame ever is.
+        // A real chopped tree draws fallen logs only: every log variant is
+        // used and no stump frame ever is. Decoration never draws either.
         assert_eq!(seen, [false, false, false, true, true]);
     }
     art.walking = vec![fixture::frame(640); 50];
     art.standing = art.walking.clone();
     fixture::unit_rows(&mut art);
     let resources = [
-        fixture::dressing(20),
+        fixture::dressing(SceneResource::CHOPPED_TREE),
         SceneResource {
             id: 9,
             ..fixture::resource(0, 0)
@@ -207,7 +207,7 @@ fn dressing_variants_keep_native_anchors_scale_and_order_with_trees_and_units() 
             _ => None,
         })
         .collect::<Vec<_>>();
-    // All cast shadows are below the deadwood and both upright bodies.
+    // All cast shadows are below the chopped tree and both upright bodies.
     assert_eq!(
         ids,
         [7, 9, 11, 7, 9, 11],
@@ -233,7 +233,7 @@ fn dressing_variants_keep_native_anchors_scale_and_order_with_trees_and_units() 
 
 #[wasm_bindgen_test]
 fn absent_or_incomplete_dressing_never_substitutes_harvestable_art() {
-    for kind in [18, 20] {
+    for kind in [18, SceneResource::CHOPPED_TREE] {
         assert!(scene_resource_frame(&fixture::art(), fixture::dressing(kind)).is_none());
         let mut art = fixture::dressing_art();
         match kind {
@@ -241,9 +241,9 @@ fn absent_or_incomplete_dressing_never_substitutes_harvestable_art() {
                 art.scenery.shrubs.pop();
             }
             _ => {
-                // Deadwood dressing is logs only; incomplete log art, not
-                // stump art, is what must suppress it.
-                art.scenery.logs.pop();
+                // A chopped tree is logs only; missing log art, not stump
+                // art, is what must suppress it.
+                art.scenery.logs.clear();
             }
         }
         assert!(scene_resource_frame(&art, fixture::dressing(kind)).is_none());

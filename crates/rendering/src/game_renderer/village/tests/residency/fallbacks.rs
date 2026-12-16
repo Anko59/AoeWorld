@@ -177,3 +177,29 @@ fn streamed_rally_flags_request_native_pixels_and_hold_the_previous_phase() {
     assert_eq!(body.1.stream, 1);
     assert_eq!(body.1.atlas, art.resident[0].unwrap());
 }
+
+#[wasm_bindgen_test]
+fn cold_building_click_uses_displayed_alpha() {
+    let mut art = art();
+    let part = animation(&mut art);
+    art.compositions[0].parts = vec![part];
+    let texel = 1.0 / crate::GAME_ATLAS_SIDE as f32;
+    art.resident[0].as_mut().unwrap().uv = [0., 0., texel, texel];
+    let u = unit(SceneUnitKind::TownCenter);
+    let sprite = world_sprite_frames(&art, &[], &[], &[u], camera(), 50)[0].0;
+    let point = aoe_core::ScreenPoint {
+        x: (1. + f64::from(sprite.position[0])) * camera().viewport[0] / 2.,
+        y: (1. - f64::from(sprite.position[1])) * camera().viewport[1] / 2.,
+    };
+    for alpha in [255, 0] {
+        art.pick_masks
+            .note_tile([8, 0, 0, 1, 1], &[alpha; 4], 1, [0; 2]);
+        assert_eq!(
+            crate::game_renderer::drawn(&art, u, camera(), 50)
+                .parts(0)
+                .iter()
+                .any(|part| part.building_hit(u, point)),
+            alpha != 0
+        );
+    }
+}

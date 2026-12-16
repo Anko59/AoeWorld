@@ -1,3 +1,5 @@
+#[path = "picking/bodies.rs"]
+mod bodies;
 #[path = "picking/gatherer.rs"]
 mod gatherer;
 #[path = "picking/select.rs"]
@@ -7,7 +9,7 @@ use super::{Client, owner};
 use crate::playground::game::{map, position_at};
 use aoe_core::{EntityId, ScreenPoint};
 use aoe_protocol::ResourceKind;
-use aoe_rendering::{SceneCamera, resource_sprite_bounds, scene_resource_frame};
+use aoe_rendering::SceneCamera;
 
 /// Shared pointer target for orders and cursor feedback, units before scenery.
 pub(in super::super) fn actor(
@@ -31,21 +33,10 @@ fn target(client: &Client, point: ScreenPoint, units_only: bool) -> Option<(Enti
             )
         });
     }
-    let scene = map::scene::prepare(client);
+    let bodies = bodies::Bodies::new(client);
+    let camera = bodies.camera;
+    let scene = &bodies.scene;
     let terrain_depth = aoe_rendering::surface_depth_at(&scene.triangles, point);
-    let fresh;
-    let rendered = if let Some(units) = client.rendered_frame.picking_units(&scene) {
-        units
-    } else {
-        fresh = map::scene::units(client, &scene);
-        &fresh
-    };
-    let camera = SceneCamera {
-        center: client.camera.center,
-        zoom: client.camera.zoom,
-        viewport: client.camera.viewport,
-        focus_elevation_meters: client.camera.focus_elevation_meters,
-    };
     let units = client
         .units
         .values()
@@ -75,32 +66,29 @@ fn target(client: &Client, point: ScreenPoint, units_only: bool) -> Option<(Enti
         .chain(remembered)
         .chain(relics)
         .filter_map(|(id, animal, enemy)| {
-            // Keep bounds on the same submitted pose as the hotspot. New
-            // simulation poses may still be waiting for the GPU.
-            let unit = client.rendered_frame.unit(id).or_else(|| {
-                rendered
-                    .binary_search_by_key(&id, |u| u.id)
-                    .ok()
-                    .map(|index| rendered[index])
-            })?;
-            let bounds = aoe_rendering::scene_unit_bounds(
-                &client.art,
-                unit,
-                camera,
-                client.last_frame as usize,
-            );
+            let (unit, parts) = bodies.for_id(id).next()?;
             let depth = aoe_rendering::scene_unit_depth(&client.art, unit);
+            let foot =
+                camera.world_to_screen_at_height(unit.position, f64::from(unit.elevation_meters));
             (terrain_depth.is_none_or(|surface| surface <= depth + 1e-6)
-                && crate::unit_visuals::actor_hit_projected(
-                    bounds,
-                    client.camera.world_to_screen(unit.position).x,
-                    [point.x, point.y],
-                    client.camera.zoom,
-                    || {
-                        let screen = map::screen_position(client, unit.position);
-                        [screen.x, screen.y]
-                    },
-                ))
+                && if let Some(body) = parts.first().filter(|body| body.contains(point)) {
+                    body.hit(point)
+                } else {
+                    crate::unit_visuals::actor_hit_projected(
+                        parts.first().map(|body| body.bounds).or_else(|| {
+                            aoe_rendering::scene_unit_bounds(
+                                &client.art,
+                                unit,
+                                bodies.projection(),
+                                client.last_frame as usize,
+                            )
+                        }),
+                        foot.x,
+                        [point.x, point.y],
+                        camera.zoom,
+                        || [foot.x, foot.y],
+                    )
+                })
             .then_some((depth, id, animal, enemy))
         })
         .max_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
@@ -133,22 +121,15 @@ fn building_target(client: &Client, point: ScreenPoint) -> Option<(f64, EntityId
     if crate::playground::game::strategic::active(client) {
         return None;
     }
-    let scene = map::scene::prepare(client);
+    let bodies = bodies::Bodies::new(client);
+    let camera = bodies.camera;
+    let scene = &bodies.scene;
     let terrain_depth = aoe_rendering::surface_depth_at(&scene.triangles, point);
-    let camera = SceneCamera {
-        center: client.camera.center,
-        zoom: client.camera.zoom,
-        viewport: client.camera.viewport,
-        focus_elevation_meters: client.camera.focus_elevation_meters,
-    };
-    let fresh;
-    let rendered = if let Some(units) = client.rendered_frame.picking_units(&scene) {
-        units
+    let world = if client.map_content_hash.is_none() {
+        Some(camera.screen_to_world_at_height(point, 0.0))
     } else {
-        fresh = map::scene::units(client, &scene);
-        &fresh
+        aoe_rendering::pick_surface_point(&scene.triangles, point)
     };
-    let world = map::world_at_screen(client, point);
     let road = world.and_then(|p| {
         let tile = aoe_core::TileCoord::new(p[0].floor() as i32, p[1].floor() as i32);
         client
@@ -177,14 +158,11 @@ fn building_target(client: &Client, point: ScreenPoint) -> Option<(f64, EntityId
                     && p[1] >= f64::from(b.footprint.min.y)
                     && p[1] < f64::from(b.footprint.max.y)
             });
-            let start = rendered.partition_point(|u| u.id < b.id);
-            rendered[start..]
-                .iter()
-                .copied()
-                .take_while(move |u| u.id == b.id)
-                .map(move |u| (u, ground))
+            bodies
+                .for_id(b.id)
+                .map(move |(unit, parts)| (unit, parts, ground))
         })
-        .filter_map(|(u, ground)| {
+        .filter_map(|(u, parts, ground)| {
             let depth = if ground {
                 world.map_or(0.0, |p| {
                     p[0] + p[1] + 2.0 * scene.height(p).unwrap_or(f64::from(u.elevation_meters))
@@ -194,17 +172,28 @@ fn building_target(client: &Client, point: ScreenPoint) -> Option<(f64, EntityId
             };
             (terrain_depth.is_none_or(|surface| surface <= depth + 1e-6)
                 && (ground
-                    || aoe_rendering::scene_building_hit(
-                        &client.art,
-                        u,
-                        camera,
-                        client.last_frame as usize,
-                        point,
-                    )))
+                    || if parts.is_empty() {
+                        aoe_rendering::scene_building_hit(
+                            &client.art,
+                            u,
+                            bodies.projection(),
+                            client.last_frame as usize,
+                            point,
+                        )
+                    } else {
+                        parts.iter().any(|part| part.building_hit(u, point))
+                    }))
             .then_some((depth, u.id))
         })
         .chain(road)
         .max_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
+}
+
+fn bar_bottom(client: &Client, scale: f64) -> f64 {
+    client
+        .document
+        .get_element_by_id("top-bar")
+        .map_or(0.0, |bar| bar.get_bounding_client_rect().bottom() * scale)
 }
 
 pub(in super::super) fn double_click(client: &mut Client, unit: EntityId) {
@@ -213,7 +202,7 @@ pub(in super::super) fn double_click(client: &mut Client, unit: EntityId) {
     };
     // The HTML frame uses CSS pixels; projection uses the capped canvas backing.
     let scale = client.camera.viewport[1] / f64::from(client.canvas.client_height().max(1));
-    let top = 54.0 * scale;
+    let top = bar_bottom(client, scale);
     let bottom = client.camera.viewport[1] - 208.0 * scale;
     let candidates = client
         .units
@@ -239,30 +228,27 @@ pub(in super::super) fn double_building(client: &mut Client) {
     };
     let (kind, primary) = (building.kind, building.id);
     let scale = client.camera.viewport[1] / f64::from(client.canvas.client_height().max(1));
-    let camera = SceneCamera {
-        center: client.camera.center,
-        zoom: client.camera.zoom,
-        viewport: client.camera.viewport,
-        focus_elevation_meters: client.camera.focus_elevation_meters,
-    };
-    let scene = map::scene::prepare(client);
-    // Intersect actual sprite bounds so a partially visible roof also counts.
-    let visible = map::scene::units(client, &scene)
-        .into_iter()
-        .filter_map(|unit| {
-            let p = map::screen_position(client, unit.position);
-            let bounds = aoe_rendering::scene_unit_bounds(
-                &client.art,
-                unit,
-                camera,
-                client.last_frame as usize,
-            )
-            .unwrap_or([p.x, p.y, p.x, p.y]);
-            (bounds[2] >= 0.0
-                && bounds[3] >= 54.0 * scale
-                && bounds[0] < client.camera.viewport[0]
-                && bounds[1] < client.camera.viewport[1] - 208.0 * scale)
-                .then_some(unit.id)
+    let top = bar_bottom(client, scale);
+    let bottom = client.camera.viewport[1] - 208.0 * scale;
+    let visible = client
+        .rendered_frame
+        .painted_units()
+        .iter()
+        .enumerate()
+        .filter_map(|(index, unit)| {
+            let parts = client.rendered_frame.parts(index);
+            let intersects = |[left, y, right, base]: [f64; 4]| {
+                right >= 0.0 && base >= top && left < client.camera.viewport[0] && y < bottom
+            };
+            let visible = if parts.is_empty() {
+                let (camera, _) = client.rendered_frame.view()?;
+                let p = camera
+                    .world_to_screen_at_height(unit.position, f64::from(unit.elevation_meters));
+                intersects([p.x, p.y, p.x, p.y])
+            } else {
+                parts.iter().any(|part| intersects(part.bounds))
+            };
+            visible.then_some(unit.id)
         })
         .collect::<std::collections::BTreeSet<_>>();
     let candidates = client
@@ -348,17 +334,20 @@ fn resource_unchecked(
         None => map::scene_resources(client),
     };
     // Whether the pointer is on the drawn body; none while it has no bounds.
+    let animation = client
+        .rendered_frame
+        .picking_animation(&scene)
+        .unwrap_or(client.last_frame as usize);
     let hull = |r: &aoe_rendering::SceneResource| {
-        let frame = scene_resource_frame(&client.art, *r)?;
-        let bounds = resource_sprite_bounds(*r, frame, camera)?;
+        let (bounds, opaque) =
+            aoe_rendering::scene_resource_pick(&client.art, *r, camera, animation, point)?;
         let foot = client
             .camera
             .world_to_screen_at_height(r.position, r.elevation_meters);
-        Some(crate::unit_visuals::resource_hull_hit(
-            bounds,
-            [foot.x, foot.y],
-            [point.x, point.y],
-        ))
+        Some(
+            crate::unit_visuals::resource_hull_hit(bounds, [foot.x, foot.y], [point.x, point.y])
+                && opaque,
+        )
     };
     let outside_hull = |id: u64| {
         resources

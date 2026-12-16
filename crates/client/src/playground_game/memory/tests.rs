@@ -34,6 +34,7 @@ fn snapshot_preserves_counts_and_renderer_pair_schema() {
             26,
             27,
             1,
+            37,
         ],
         renderer: [
             ("cpu_atlas", 0),
@@ -76,6 +77,7 @@ fn snapshot_preserves_counts_and_renderer_pair_schema() {
             "native_metadata_bytes":26,
             "native_resident_frames":27,
             "native_failed":1,
+            "pick_mask_bytes":37,
             "renderer": [
                 ["cpu_atlas", 0],
                 ["gpu_atlas", 83_886_080],

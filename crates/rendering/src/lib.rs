@@ -25,7 +25,7 @@ mod playground;
 pub use playground::{
     AtlasAddress, BuildingArt, BuildingDamage, BuildingPart, GAME_ATLAS_BYTES,
     GAME_ATLAS_PAGE_BYTES, GAME_ATLAS_PAGES, GAME_ATLAS_SIDE, GameArt, GameFrame,
-    MAX_GAME_ATLAS_PAGES, SceneryArt, TerrainTopology, atlas_mask_page, atlas_pages,
+    MAX_GAME_ATLAS_PAGES, PickMasks, SceneryArt, TerrainTopology, atlas_mask_page, atlas_pages,
     resource_frame_index,
 };
 
@@ -41,14 +41,14 @@ mod terrain;
 mod world_key_index;
 #[cfg(target_arch = "wasm32")]
 pub use game_renderer::{
-    AtlasSourceCopy, AtlasUpload, GameRenderer, SceneCamera, SceneDecoration, SceneResource,
-    SceneTerrain, SceneTerrainAppearance, SceneTerrainSurface, SceneUnit, SceneUnitKind,
-    actor_frame_index, apply_building_foundations, environment_scenery_units,
-    resource_sprite_bounds, scene_building_hit, scene_building_top, scene_building_visible,
-    scene_native_frames, scene_native_prefetch, scene_native_substitutes,
+    AtlasSourceCopy, AtlasUpload, GameRenderer, PresentedPicks, PresentedSprite, SceneCamera,
+    SceneDecoration, SceneResource, SceneTerrain, SceneTerrainAppearance, SceneTerrainSurface,
+    SceneUnit, SceneUnitKind, actor_frame_index, apply_building_foundations,
+    environment_scenery_units, resource_sprite_bounds, scene_building_hit, scene_building_top,
+    scene_building_visible, scene_native_frames, scene_native_prefetch, scene_native_substitutes,
     scene_resource_animation_frame, scene_resource_frame, scene_resource_native_frames,
-    scene_resource_presentation, scene_roof_flag, scene_unit_animates, scene_unit_bounds,
-    scene_unit_depth, scene_unit_render_key,
+    scene_resource_pick, scene_resource_presentation, scene_roof_flag, scene_unit_animates,
+    scene_unit_bounds, scene_unit_depth, scene_unit_render_key,
 };
 #[cfg(target_arch = "wasm32")]
 pub use surface_mesh::{

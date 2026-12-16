@@ -91,6 +91,7 @@ async fn cancelling_a_placement_leaves_no_order_armed_behind_a_plain_cursor() {
         assert_eq!(at(LEFT, false), 0, "{case}: the map jumps");
         assert!(sent(&shared.borrow()).is_empty(), "{case}");
     }
+    super::super::present(&mut shared.borrow_mut(), 0);
     // The next left click on the canvas selects the scout on the ground there.
     show(&mut shared.borrow_mut(), MODES[0], "move");
     for kind in ["pointercancel", "pointerdown", "pointerup"] {
@@ -250,6 +251,7 @@ async fn a_right_click_still_attacks_hunts_gathers_and_queues_with_these_exact_m
     let both = vec![villager, knight];
     client.selected.units(both.clone());
 
+    super::super::present(&mut client, 0);
     orders::at_pointer(&mut client, point, false);
     assert_eq!(
         sent(&client),
@@ -262,6 +264,7 @@ async fn a_right_click_still_attacks_hunts_gathers_and_queues_with_these_exact_m
 
     client.units.remove(&EntityId(1));
     let deer = animal(&mut client, 7, aoe_protocol::AnimalKind::Deer, 0);
+    super::super::present(&mut client, 0);
     orders::at_pointer(&mut client, body, false);
     assert_eq!(
         sent(&client),
@@ -283,6 +286,7 @@ async fn a_right_click_still_attacks_hunts_gathers_and_queues_with_these_exact_m
     let tile = TileCoord::new(98, 98);
     berries(&mut client, tile);
     let food = aoe_map::ResourceNode::starting(tile, aoe_map::ResourceKind::Food).unwrap();
+    super::super::present(&mut client, 0);
     orders::at_pointer(&mut client, point, false);
     assert_eq!(
         sent(&client),
@@ -301,6 +305,7 @@ async fn a_right_click_still_attacks_hunts_gathers_and_queues_with_these_exact_m
     enemy.player = PlayerId(2);
     client.village.buildings.push(enemy);
     client.selected.units(vec![knight]);
+    super::super::present(&mut client, 0);
     orders::at_pointer(&mut client, ScreenPoint { x: 640.0, y: 360.0 }, false);
     assert_eq!(
         sent(&client),

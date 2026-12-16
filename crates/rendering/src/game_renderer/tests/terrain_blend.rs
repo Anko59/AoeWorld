@@ -194,6 +194,7 @@ fn canvas_landscape_dirt_pixels_use_authoritative_primary_after_texture_assignme
         anchor: [0.0; 2],
     };
     let art = GameArt {
+        pick_masks: Default::default(),
         resident: Vec::new(),
         resident_shadows: Vec::new(),
         building_clocks: Vec::new(),
@@ -322,6 +323,7 @@ fn canvas_upload_keeps_one_flat_owner_and_creates_only_requested_legacy_page() {
         presentation: CanvasPresentation::new(128, 128),
     };
     let art = GameArt {
+        pick_masks: Default::default(),
         resident: Vec::new(),
         resident_shadows: Vec::new(),
         building_clocks: Vec::new(),

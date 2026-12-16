@@ -1,3 +1,4 @@
+import { updateButtonTooltip } from '/interface/controls/tooltip.js';
 import { set, attribute } from '/interface/dom/update.js';
 import { transportLoads } from '/interface/navy/indicators.js';
 import { artReady } from '/interface/ui-art.js';
@@ -164,6 +165,10 @@ export function initBuildings() {
       state = { ...panel, native };
       window.aoeNavigation?.strategic?.building?.ready(state.build);
       text('age-name', ['I', 'II', 'III', 'IV'][state.age] + '  ' + ageNames[state.age] + ' Age');
+      const age = byId('age');
+      if (age) updateButtonTooltip(age, state.age === ageNames.length - 1
+        ? 'Imperial Age reached'
+        : ageNames[state.age] + ' Age · research the next age at the Town Center', 'Current age');
       const next = foundations.join(',');
       if (next !== foundationKey) {
         foundationKey = next;

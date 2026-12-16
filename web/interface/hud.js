@@ -15,6 +15,7 @@ import { initRelics } from '/interface/relics/panel.js';
 import { initDiplomacy } from '/interface/diplomacy/panel.js';
 import { initPlayerCivilisations } from '/interface/diplomacy/civilisations.js';
 import { initActivity } from '/interface/activity/panel.js';
+import { updateButtonTooltip } from '/interface/controls/tooltip.js';
 // Original interface artwork and DOM presentation. Authoritative values arrive
 // from Rust at most four times per second; no frame loop or gameplay rules here.
 const icon = name => name === 'relic' ? packIcon('units',285,'gold') : packIcon('resources',name,name);
@@ -62,12 +63,28 @@ export function initInterface() {
   }).observe(panel);
   const labels = actorLabels(icon, playerTint);
   const update = state => {
+    const amount = value => Number(value).toLocaleString('en-US');
+    const gathererWord = resource => resource === 'food' ? 'gatherers' : 'villagers';
     ['wood','food','gold','stone'].forEach((resource,index) => {
       text(`stockpile-${resource}`,state.stockpile[index]); text(`workers-${resource}`,state.workers[index]);
+      const name = resource[0].toUpperCase() + resource.slice(1);
+      const income = state.income?.[resource];
+      const parts = [`${name}: ${amount(state.stockpile[index])}`, `${amount(state.workers[index])} ${gathererWord(resource)}`];
+      if (income !== undefined) parts.push(`+${amount(income)}/min`);
+      if (resource === 'food') parts.push(`Army upkeep −${amount(state.foodUpkeep)}/min`);
+      if (resource === 'food' && state.foodUpkeepShortage) parts.push('Army food shortage: recruitment blocked, army attacks half as often');
+      const counter = byId(`counter-${resource}`);
+      if (counter) updateButtonTooltip(counter, parts.join(' · '), name);
     });
     text('food-upkeep',`−${state.foodUpkeep}/min`);
     set(byId('food-upkeep-shortage'), 'hidden', !state.foodUpkeepShortage);
     text('population',state.population.join('/'));
+    const population = byId('counter-population');
+    if (population) updateButtonTooltip(population, `Population: ${amount(state.population[0])}/${amount(state.population[1])} · ${amount(state.population[1] - state.population[0])} free`, 'Population');
+    const clock = byId('game-clock');
+    if (clock) updateButtonTooltip(clock, `Game time: ${String(Math.floor(state.seconds / 60)).padStart(2, '0')}:${String(Math.floor(state.seconds % 60)).padStart(2, '0')}`, 'Game clock');
+    updateButtonTooltip(byId('idle-villagers'), `Idle villagers: ${amount(state.idleVillagers)} · . finds the next · Ctrl+click selects all idle villagers`, 'Idle villagers (.)');
+    updateButtonTooltip(byId('idle-military'), `Idle military: ${amount(state.idleMilitary)} · , finds the next · Ctrl+click selects all idle military`, 'Idle military (,)');
     text('idle-villager-count',state.idleVillagers);
     set(byId('idle-villagers'), 'disabled', state.idleVillagers===0);
     byId('idle-villagers').classList.toggle('has-idle',state.idleVillagers>0);

@@ -7,6 +7,8 @@ use aoe_rendering::{AtlasAddress, BuildingArt, BuildingPart, GameFrame};
 
 #[path = "picking/allies.rs"]
 mod allies;
+#[path = "picking/alpha.rs"]
+mod alpha;
 
 fn building(id: u32, x: i32, y: i32) -> GameplayBuildingState {
     GameplayBuildingState {
@@ -96,6 +98,8 @@ pub(in super::super) async fn fixture(zoom: f64) -> Client {
     client
 }
 
+pub(super) use alpha::present;
+
 fn click(client: &mut Client, offset: [f64; 2]) {
     let point = ScreenPoint {
         x: 640.0 + offset[0] * client.camera.zoom,
@@ -122,28 +126,7 @@ async fn house_picking_keeps_the_displayed_workers_bounds_and_depth_until_the_ne
         let worker = client.units.get_mut(&EntityId(1)).unwrap();
         worker.kind = aoe_protocol::UnitKind::Villager;
         worker.position = WorldPosition::from_tile_center(displayed).unwrap();
-        client.canvas.set_width(1280);
-        client.canvas.set_height(720);
-        let scene = prepare(&client);
-        let actors = units(&client, &scene);
-        let camera = SceneCamera {
-            center: client.camera.center,
-            zoom: client.camera.zoom,
-            viewport: client.camera.viewport,
-            focus_elevation_meters: client.camera.focus_elevation_meters,
-        };
-        assert!(
-            crate::playground::game::map::render_cache::render_if_changed(
-                &mut client,
-                &scene,
-                &actors,
-                &[],
-                camera,
-                0,
-                false,
-            )
-            .unwrap()
-        );
+        present(&mut client, 0);
 
         // A network/interpolation update can arrive while the GPU throttles
         // submissions. AoE2 picking must still follow the displayed worker,
@@ -164,6 +147,7 @@ async fn town_center_roof_center_and_bottom_left_annex_select_the_rendered_build
         // Native main body reaches 187 px above and 27 px below its hotspot;
         // the left annex is offset outside the ground footprint.
         client.units.clear();
+        present(&mut client, 0);
         for offset in [[0.0, -150.0], [0.0, 0.0], [-145.0, 20.0]] {
             click(&mut client, offset);
             assert_eq!(
@@ -175,6 +159,7 @@ async fn town_center_roof_center_and_bottom_left_annex_select_the_rendered_build
         }
         client.canvas.remove();
         let mut client = fixture(zoom).await;
+        present(&mut client, 0);
         // The upper click overlaps the scout behind the roof.
         click(&mut client, [0.0, -90.0]);
         assert_eq!(client.selected.units, [EntityId(1)]);
@@ -187,10 +172,12 @@ async fn ground_farms_remain_selectable_and_do_not_hide_units() {
     let mut client = fixture(1.0).await;
     client.village.buildings[0].kind = BuildingKind::Farm;
     client.village.buildings[0].footprint = TileRect::from_xywh(99, 99, 3, 3);
+    present(&mut client, 0);
     click(&mut client, [0.0, 0.0]);
     assert_eq!(client.selected.building_id, Some(EntityId(8)));
     client.units.get_mut(&EntityId(1)).unwrap().position =
         WorldPosition::from_tile_center(TileCoord::new(100, 100)).unwrap();
+    present(&mut client, 0);
     click(&mut client, [0.0, 32.0]);
     assert_eq!(client.selected.units, [EntityId(1)]);
     client.canvas.remove();
@@ -201,6 +188,7 @@ async fn scenery_never_hides_the_building_behind_it() {
     let mut client = fixture(1.0).await;
     let scout = client.units.get_mut(&EntityId(1)).unwrap();
     scout.position = WorldPosition::from_tile_center(TileCoord::new(101, 101)).unwrap();
+    present(&mut client, 0);
     click(&mut client, [0.0, 20.0]);
     assert_eq!(
         client.selected.units,
@@ -234,6 +222,7 @@ async fn scenery_never_hides_the_building_behind_it() {
         overview: vec![],
         disabled: true,
     });
+    present(&mut client, 0);
     click(&mut client, [0.0, -90.0]);
     assert_eq!(
         client.selected.resource_id, None,
@@ -268,6 +257,7 @@ async fn scenery_never_hides_the_building_behind_it() {
     client.resources.clear();
     client.village.buildings.push(building(9, 99, 99));
     client.village.buildings.reverse();
+    present(&mut client, 0);
     click(&mut client, [0.0, -40.0]);
     assert_eq!(
         client.selected.building_id,
@@ -275,6 +265,7 @@ async fn scenery_never_hides_the_building_behind_it() {
         "depth wins over storage order"
     );
     client.village.buildings[0].footprint = client.village.buildings[1].footprint;
+    present(&mut client, 0);
     click(&mut client, [0.0, -40.0]);
     assert_eq!(
         client.selected.building_id,
@@ -319,6 +310,7 @@ async fn enemy_unit_behind_tree_remains_an_attack_target() {
         overview: vec![],
         disabled: true,
     });
+    present(&mut client, 0);
     let point = ScreenPoint { x: 640.0, y: 270.0 };
     assert_eq!(
         picking::actor(&client, point),
@@ -407,6 +399,7 @@ async fn a_tree_behind_an_enemy_building_yields_selection_and_orders() {
     });
     // Nobody is selected: the tree behind the roof must not swallow the click
     // or an attack order meant for the enemy building.
+    present(&mut client, 0);
     click(&mut client, [0.0, -90.0]);
     assert_eq!(client.selected.resource_id, None);
     assert_eq!(client.selected.building_id, Some(EntityId(8)));
@@ -433,6 +426,7 @@ async fn completed_farm_has_a_work_cursor_for_a_selected_villager() {
     farm.footprint = TileRect::from_xywh(99, 99, 3, 3);
     farm.food_remaining = Some(175);
     client.pointer = Some(ScreenPoint { x: 640.0, y: 360.0 });
+    present(&mut client, 0);
     let values = crate::playground::game::village::presentation::values(
         &client,
         f64::from(client.canvas.client_width()) / f64::from(client.canvas.width()),

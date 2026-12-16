@@ -24,6 +24,7 @@ fn visible_height(
     }
 }
 
+#[cfg(test)]
 pub(in super::super::super) fn units(
     client: &Client,
     scene: &PreparedScene,

@@ -199,6 +199,9 @@ async fn ship_on_water() -> Rc<RefCell<Client>> {
 }
 
 fn click(shared: &Rc<RefCell<Client>>, point: [f64; 2]) {
+    if !shared.borrow().rendered_frame.has_frame() {
+        super::picking::present(&mut shared.borrow_mut(), 0);
+    }
     let canvas = shared.borrow().canvas.clone();
     let rect = canvas.get_bounding_client_rect();
     let options = js_sys::Object::new();

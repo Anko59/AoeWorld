@@ -141,7 +141,7 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
         if client.village.garrison_cursor {
             values[3] = super::garrison::target(client, point)
                 .map_or(3.0, |building| super::garrison::hover(client, building));
-        } else if let Some(cursor) = super::navy::hover(client, point) {
+        } else if let Some(cursor) = super::navy::hover(client, actor) {
             values[3] = cursor;
         } else if actor.is_some_and(|(id, _, _)| super::relics::pickup_monk(client, id).is_some()) {
             values[3] = 13.0;
@@ -152,7 +152,9 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
                 4.0
             };
         } else if actor.is_some_and(|a| a.2)
-            || super::picking::enemy_building(client, point).is_some()
+            || (actor.is_none()
+                && hover.is_none()
+                && super::picking::enemy_building(client, point).is_some())
         {
             values[3] = 4.0;
         } else if let Some(building) =

@@ -47,6 +47,7 @@ async fn a_remembered_animal_on_explored_fog_is_pickable_and_huntable() {
         disabled: false,
     }));
     assert!(client.village.animals.is_empty());
+    present(&mut client, 0);
     let foot = crate::playground::game::map::screen_position(&client, [98.5, 98.5]);
     let point = ScreenPoint {
         x: foot.x,

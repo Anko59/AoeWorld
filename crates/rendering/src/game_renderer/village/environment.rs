@@ -29,12 +29,11 @@ const TREE_UNITS: [i32; 23] = [
 ];
 
 /// DE scenery unit per map decoration family code (`aoe_map::DecorationFamily`);
-/// stone, deadwood and cliff codes are drawn by their own kinds.
-const PLANT_UNITS: [i32; 18] = [
+/// stone and cliff codes are drawn by their own kinds.
+const PLANT_UNITS: [i32; 17] = [
     1362, // shrub: Plant Shrub Green
     1358, // grass: Grass Green
     -1,   // stone
-    -1,   // deadwood
     -1,   // cliff
     1359, // dry grass: Grass Dry
     1366, // flowers: Plant (Flower)
@@ -50,6 +49,11 @@ const PLANT_UNITS: [i32; 18] = [
     1365, // dead plant: Plant Dead
     1091, // bones: SKELA animal skeleton
 ];
+
+/// Map decoration families (after `aoe_map::DecorationFamily`) whose sprites
+/// stand tall enough to y-sort with units: shrubs, bushes and
+/// cacti. Every other plant family is flat ground cover.
+const TALL_PLANT_FAMILIES: [u8; 3] = [0, 7, 14];
 
 /// Every DE unit this module can draw for map trees and plants.
 pub fn scenery_units() -> impl Iterator<Item = i32> {
@@ -79,9 +83,6 @@ fn identity(r: SceneResource) -> Option<(i32, Option<u8>)> {
         SceneResource::CHOPPED_TREE => (tree, Some(0)),
         SceneResource::TREE_STUMP => (415, None),
         SceneResource::ROCK => (623, None),
-        // Deadwood dressing is fallen logs only; 415 is the depleted-tree
-        // stump stage and must never stand in for scenery.
-        SceneResource::DEADWOOD => (349, Some(0)),
         SceneResource::PLANT => (
             PLANT_UNITS
                 .get(usize::from(r.visual_family))
@@ -170,12 +171,11 @@ pub(super) fn primary(art: &GameArt, r: SceneResource, animation: usize) -> Opti
     });
     first
 }
-pub(super) fn emit(
+pub(super) fn displayed_frames(
     art: &GameArt,
     r: SceneResource,
-    camera: SceneCamera,
     animation: usize,
-    out: &mut dyn FnMut((Sprite, GameFrame, f64, u64)),
+    emit: &mut dyn FnMut(GameFrame),
 ) {
     frames_select(
         art,
@@ -189,41 +189,55 @@ pub(super) fn emit(
             };
             resolved.unwrap_or(frame)
         },
-        &mut |native| {
-            let logical = world_frame(native);
-            if resource_sprite_bounds(r, native, camera).is_none() {
-                return;
-            }
-            let Some(mut frame) = art.resident_frame(native) else {
-                return;
-            };
-            frame = world_frame(frame);
-            if let Some(mut sprite) = scene_sprite(frame, r.position, r.elevation_meters, camera) {
-                if r.kind <= SceneResource::CHOPPED_TREE
-                    && !(r.kind == 0 && matches!(r.visual_family, 5 | 6))
-                {
-                    sprite.pages[3] |= Sprite::OCCLUDER;
-                }
-                sprite.pages[3] |= u32::from(r.highlight & 3) << 4;
-                let depth = object_depth(WorldObject::Resource(r, logical, None));
-                let plane = Plane::at(r.position, r.elevation_meters, camera);
-                let entry = (sprite, scaled(frame, camera.zoom as f32), depth, r.id);
-                plane.native_shadow(art, entry, out);
-                if lies_flat(r) {
-                    plane.lay(entry, out);
-                } else {
-                    out(entry);
-                }
-            }
-        },
+        emit,
     );
 }
 
+pub(super) fn emit(
+    art: &GameArt,
+    r: SceneResource,
+    camera: SceneCamera,
+    animation: usize,
+    out: &mut dyn FnMut((Sprite, GameFrame, f64, u64)),
+) {
+    displayed_frames(art, r, animation, &mut |native| {
+        let logical = world_frame(native);
+        if resource_sprite_bounds(r, native, camera).is_none() {
+            return;
+        }
+        let Some(mut frame) = art.resident_frame(native) else {
+            return;
+        };
+        frame = world_frame(frame);
+        if let Some(mut sprite) = scene_sprite(frame, r.position, r.elevation_meters, camera) {
+            if r.kind <= SceneResource::CHOPPED_TREE
+                && !(r.kind == 0 && matches!(r.visual_family, 5 | 6))
+            {
+                sprite.pages[3] |= Sprite::OCCLUDER;
+            }
+            sprite.pages[3] |= u32::from(r.highlight & 3) << 4;
+            let depth = object_depth(WorldObject::Resource(r, logical, None));
+            let plane = Plane::at(r.position, r.elevation_meters, camera);
+            let entry = (sprite, scaled(frame, camera.zoom as f32), depth, r.id);
+            plane.native_shadow(art, entry, out);
+            if lies_flat(r) {
+                plane.lay(entry, out);
+            } else {
+                out(entry);
+            }
+        }
+    });
+}
+
 pub(super) fn lies_flat(r: SceneResource) -> bool {
-    matches!(
-        r.kind,
-        SceneResource::CHOPPED_TREE | SceneResource::TREE_STUMP | SceneResource::DEADWOOD
-    )
+    // Flat ground decor (grass, flowers, mossy patches, bones) lies on the
+    // ground plane below every unit and building, whatever its depth: it
+    // must never cover a body walking over it. Only tall bushes y-sort.
+    r.kind == SceneResource::PLANT && !TALL_PLANT_FAMILIES.contains(&r.visual_family)
+        || matches!(
+            r.kind,
+            SceneResource::CHOPPED_TREE | SceneResource::TREE_STUMP
+        )
 }
 
 pub(super) fn animation_frame(

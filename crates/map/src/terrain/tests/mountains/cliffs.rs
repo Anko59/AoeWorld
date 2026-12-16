@@ -199,7 +199,11 @@ fn every_cliff_piece_is_one_sprite_on_an_impassable_cell() {
                     .find(|tile| tile.tile == position)
                     .map(|tile| tile.terrain)
             };
-            for decoration in chunk.decorations.iter().filter(|d| d.family as u8 == 4) {
+            for decoration in chunk
+                .decorations
+                .iter()
+                .filter(|d| d.family == crate::DecorationFamily::Cliff)
+            {
                 pieces += 1;
                 facings[usize::from(decoration.orientation)] += 1;
                 assert_eq!((decoration.tile.x % 3, decoration.tile.y % 3), (1, 1));
@@ -211,7 +215,7 @@ fn every_cliff_piece_is_one_sprite_on_an_impassable_cell() {
                 let sprites = chunk
                     .decorations
                     .iter()
-                    .filter(|d| d.tile == center.tile && d.family as u8 == 4)
+                    .filter(|d| d.tile == center.tile && d.family == crate::DecorationFamily::Cliff)
                     .count();
                 let reserved = generator.landscape_reservations_at(center.tile);
                 assert_eq!(sprites, usize::from(!reserved.start && !reserved.route));

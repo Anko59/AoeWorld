@@ -62,3 +62,28 @@ pub fn actor_frame_index(facing: u8, stride: usize, phase: usize) -> (usize, boo
     let (direction, mirrored) = sprite_direction(facing);
     (direction * stride + phase % stride.max(1), mirrored)
 }
+
+pub(super) fn drawn(
+    art: &GameArt,
+    unit: SceneUnit,
+    frames: &[GameFrame],
+    stride: usize,
+    animated: bool,
+    animation: usize,
+) -> Option<(GameFrame, bool, usize)> {
+    let phase = if unit.kind.actor_slot().is_some() {
+        usize::from(unit.actor_frame() >> if unit.kind.native_directions() { 4 } else { 3 })
+            .min(stride - 1)
+    } else if animated {
+        if unit.kind == SceneUnitKind::VillagerFishing {
+            animation / 8
+        } else {
+            animation
+        }
+    } else {
+        0
+    };
+    let (index, flipped) = unit_frame_index(unit, stride, phase, frames.len() / stride);
+    let (frame, actual) = art.indexed_fallback(frames, index, stride, !transient(unit))?;
+    Some((world_frame(frame), flipped, actual))
+}
