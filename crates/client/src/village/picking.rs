@@ -118,14 +118,22 @@ fn building_target(client: &Client, point: ScreenPoint) -> Option<(f64, EntityId
     if crate::playground::game::strategic::active(client) {
         return None;
     }
-    let current = map::scene::prepare(client);
-    let scene = client
-        .rendered_frame
-        .view()
-        .map_or(current.as_ref(), |(_, s)| s);
+    // A skipped pan leaves both the terrain and actors under the old camera.
+    let current;
+    let (camera, scene) = match client.rendered_frame.view() {
+        Some(view) => view,
+        None => {
+            current = map::scene::prepare(client);
+            (client.camera, current.as_ref())
+        }
+    };
     let terrain_depth = aoe_rendering::surface_depth_at(&scene.triangles, point);
     let rendered = client.rendered_frame.painted_units();
-    let world = map::world_at_screen(client, point);
+    let world = if client.map_content_hash.is_none() {
+        Some(camera.screen_to_world_at_height(point, 0.0))
+    } else {
+        aoe_rendering::pick_surface_point(&scene.triangles, point)
+    };
     let road = world.and_then(|p| {
         let tile = aoe_core::TileCoord::new(p[0].floor() as i32, p[1].floor() as i32);
         client

@@ -253,3 +253,32 @@ pub(in super::super) fn present(client: &mut Client, animation: usize) {
         .unwrap()
     );
 }
+
+#[wasm_bindgen_test]
+async fn farm_pick_after_skipped_pan_without_content_hash() {
+    let mut client = fixture(1.0).await;
+    assert!(client.map_content_hash.is_none());
+    client.units.clear();
+    client.camera.center = [88.5, 147.5];
+    client.village.buildings[0].kind = BuildingKind::Farm;
+    client.village.buildings[0].footprint = TileRect::from_xywh(87, 146, 3, 3);
+    let tile = SceneTerrain {
+        position: client.camera.center,
+        material: 0,
+        elevation_meters: 0.0,
+        surface: aoe_rendering::SceneTerrainSurface::flat(0.0),
+        appearance: None,
+    };
+    let scene = PreparedScene::new(client.camera, vec![tile]);
+    let point = ScreenPoint { x: 640.0, y: 360.0 };
+    let depth = aoe_rendering::surface_depth_at(&scene.triangles, point);
+    assert_eq!(depth, Some(236.0));
+    *client.terrain_scene.borrow_mut() = Some(std::rc::Rc::new(scene));
+    present(&mut client, 0);
+
+    // The renderer skips the pan. Both projections are inside the footprint.
+    client.camera.center = [88.25, 147.25];
+    click(&mut client, [0.0, 0.0]);
+    assert_eq!(client.selected.building_id, Some(EntityId(8)));
+    client.canvas.remove();
+}
