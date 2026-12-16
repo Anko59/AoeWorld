@@ -82,7 +82,10 @@ impl GameWorld {
             death_hunt: None,
             auto_scout: false,
             sergeant: false,
-            stance: if kind.is_ram() {
+            // A Spy never picks a fight: only an order makes it strike (and reveals it).
+            stance: if kind == UnitKind::Spy {
+                aoe_core::CombatStance::NoAttack
+            } else if kind.is_ram() {
                 aoe_core::CombatStance::Defensive
             } else {
                 Default::default()
@@ -97,6 +100,9 @@ impl GameWorld {
         self.change_unit_census(player, None, Some(kind), 1);
         if kind == UnitKind::Abbot {
             self.register_abbot(id, player);
+        }
+        if kind == UnitKind::Spy {
+            self.register_spy(id, player);
         }
         if kind == UnitKind::Ranger {
             self.register_ranger(id, player);

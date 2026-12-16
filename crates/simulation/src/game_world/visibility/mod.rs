@@ -239,7 +239,10 @@ impl GameWorld {
         !self.embarked(id)
             && self.unit(id).is_some_and(|u| {
                 u.player == player
-                    || self.visibility(player, u.position.tile_floor()) == TileVisibility::Visible
+                    || (self.visibility(player, u.position.tile_floor()) == TileVisibility::Visible
+                        && !(u.kind == UnitKind::Spy
+                            && self.is_enemy(player, u.player)
+                            && self.spy_hidden(id)))
             })
     }
 

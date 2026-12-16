@@ -12,6 +12,7 @@ mod orders;
 mod predator;
 mod raid;
 mod rally;
+mod spy;
 
 use aoe_sdk::{BuildingKind, Event, Order, UnitKind};
 

@@ -96,8 +96,11 @@ impl GameWorld {
             }
         };
         if let Some(unit) = self.unit(target) {
-            return (unit.hp > 0 && targetable(unit.player) && !self.embarked(target))
-                .then_some(Goal::Unit(unit.position, unit.kind.collision_radius()));
+            return (unit.hp > 0
+                && targetable(unit.player)
+                && !self.embarked(target)
+                && !self.spy_hidden(target))
+            .then_some(Goal::Unit(unit.position, unit.kind.collision_radius()));
         }
         if let Some(animal) = self.animal(target) {
             return (animal.hp > 0).then_some(Goal::Unit(animal.position, 205));
@@ -137,6 +140,7 @@ impl GameWorld {
                         || self.embarked(id)
                         || !area.accepts(goal)
                         || !self.unit_visible_to(area.player, id)
+                        || self.spy_hidden(id)
                         || (area.ram && !u.kind.is_siege())
                     {
                         return false;
@@ -187,6 +191,7 @@ impl GameWorld {
                             .map(|&at| &world.units[at].state)
                             .is_some_and(|u| u.hp > 0 && world.is_enemy(area.player, u.player))
                         || !world.unit_visible_to(area.player, c.id)
+                        || (c.spy && world.spy_hidden(c.id))
                     {
                         return;
                     }

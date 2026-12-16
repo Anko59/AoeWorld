@@ -73,6 +73,7 @@ macro_rules! define_unit_kinds {
                 Captain,
                 Merchant,
                 Pioneer,
+                Spy,
             ]
             [
                 ImportedLand000,
@@ -435,8 +436,8 @@ macro_rules! define_unit_kinds {
         $crate::serialise_economy_kind!(UnitKind: u16; $($builtin,)* $($land,)* $($naval,)*);
 
         impl UnitKind {
-            pub const ALL: [Self; 66] = [$(Self::$builtin,)*];
-            const CODES: [Self; 410] = [$(Self::$builtin,)* $(Self::$land,)* $(Self::$naval,)*];
+            pub const ALL: [Self; 67] = [$(Self::$builtin,)*];
+            const CODES: [Self; 411] = [$(Self::$builtin,)* $(Self::$land,)* $(Self::$naval,)*];
             /// Every unit code, built in or imported; per-kind tables hold this many rows.
             pub const COUNT: usize = Self::CODES.len();
             const IMPORTED_LAND: [Self; 320] = [$(Self::$land,)*];

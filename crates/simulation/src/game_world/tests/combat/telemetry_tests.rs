@@ -77,6 +77,9 @@ fn measured_duel(kind: crate::UnitKind) -> (Vec<u64>, [u8; 32]) {
     let b = world.spawn_kind(PlayerId(1), kind, at(101, 100)).unwrap();
     for id in [a, b] {
         world.units[world.lookup[&id]].state.hp = 10_000;
+        if kind == crate::UnitKind::Spy {
+            world.reveal_spy(id);
+        }
         if kind == crate::UnitKind::General {
             let u = world.unit(id).unwrap();
             world.issue_general_move(u.player, id, u.position).unwrap();
@@ -130,6 +133,9 @@ fn melee_fight_audit_measures_each_kind_without_changing_combat_rules() {
                 let pos = at(96 + p as i32 * 8 + n / 4, 98 + n % 4);
                 let id = world.spawn_kind(PlayerId(p as u16), kind, pos).unwrap();
                 world.units[world.lookup[&id]].state.hp = 10_000;
+                if kind == crate::UnitKind::Spy {
+                    world.reveal_spy(id);
+                }
                 if kind == crate::UnitKind::General {
                     world
                         .issue_general_move(PlayerId(p as u16), id, pos)

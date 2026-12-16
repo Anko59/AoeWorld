@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 77;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 78;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -126,6 +126,10 @@ pub enum Management {
     Ranger {
         goal: Option<crate::RangerGoal>,
         held_by_king: bool,
+    },
+    /// Ticks of reveal left; zero while the disguise holds.
+    Spy {
+        reveal_left: u64,
     },
 }
 

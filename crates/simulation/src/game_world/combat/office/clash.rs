@@ -104,6 +104,7 @@ impl GameWorld {
                             (e.x - m.x).abs() <= CLASH_TILES && (e.y - m.y).abs() <= CLASH_TILES
                         })
                         && !self.embarked(id)
+                        && !self.spy_hidden(id)
                     {
                         enemies.push(id);
                     }

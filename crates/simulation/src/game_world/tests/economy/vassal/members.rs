@@ -36,6 +36,20 @@ fn overlapping() -> (GameWorld, [EntityId; 2]) {
 }
 
 #[test]
+fn vassal_defence_only_responds_to_a_revealed_spy() {
+    let (mut w, [id, _]) = overlapping();
+    w.set_fog_disabled(true);
+    let at = WorldPosition::from_tile_center(TileCoord::new(95, 95)).unwrap();
+    let spy = w.spawn_kind(PlayerId(2), UnitKind::Spy, at).unwrap();
+    let contacts = [w.unit(spy).unwrap()];
+    w.vassal_defend(id, &contacts, &mut Vec::new());
+    assert!(!w.vassal_status(id).unwrap().alert);
+    w.reveal_spy(spy);
+    w.vassal_defend(id, &contacts, &mut Vec::new());
+    assert!(w.vassal_status(id).unwrap().alert);
+}
+
+#[test]
 fn foreign_unit_crossing_a_circle_edge_within_one_tile_keeps_the_other_domain() {
     let (mut world, [left, right]) = overlapping();
     let center = world.economy.vassals.domains[&left].center;

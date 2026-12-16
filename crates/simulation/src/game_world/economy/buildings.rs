@@ -333,6 +333,7 @@ pub const BUILDING_RULES: [BuildingRules; 28] = [
             UnitKind::General,
             UnitKind::Trebuchet,
             UnitKind::Petard,
+            UnitKind::Spy,
         ],
         None,
     ),

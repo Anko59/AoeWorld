@@ -75,7 +75,9 @@ pub(super) fn military_poses(kind: UnitKind) -> Option<[Pose; 4]> {
         ],
         UnitKind::Spearman => [SpearmanStand, SpearmanWalk, SpearmanAttack, SpearmanDie],
         UnitKind::ManAtArms => [ManAtArmsStand, ManAtArmsWalk, ManAtArmsAttack, ManAtArmsDie],
-        UnitKind::Scout | UnitKind::Ranger => [ScoutStand, ScoutWalk, ScoutAttack, ScoutDie],
+        UnitKind::Scout | UnitKind::Ranger | UnitKind::Spy => {
+            [ScoutStand, ScoutWalk, ScoutAttack, ScoutDie]
+        }
         UnitKind::LongSwordsman => [
             LongSwordsmanStand,
             LongSwordsmanWalk,

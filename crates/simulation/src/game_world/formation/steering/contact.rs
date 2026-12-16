@@ -138,6 +138,7 @@ impl GameWorld {
                     && area.contains(unit.position.tile_floor())
                     && self.is_enemy(player, unit.player)
                     && !self.embarked(id)
+                    && !self.spy_hidden(id)
                 {
                     return Some(Contact::Unit);
                 }

@@ -29,6 +29,7 @@ impl GameWorld {
                 self.is_enemy(d.player, u.player)
                     && u.hp > 0
                     && self.unit_visible_to(d.player, u.id)
+                    && !self.spy_hidden(u.id)
             }) {
                 return Some((u.id, u.position));
             }

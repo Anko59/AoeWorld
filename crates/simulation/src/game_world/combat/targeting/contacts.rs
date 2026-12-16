@@ -15,6 +15,7 @@ pub(crate) struct Contact {
     pub(crate) radius: i32,
     pub(crate) civilian: bool,
     pub(crate) siege: bool,
+    pub(crate) spy: bool,
 }
 
 /// The living units of one chunk, read once per combat step for every
@@ -115,6 +116,7 @@ fn contact(u: &crate::GameUnit) -> Contact {
                 | crate::UnitKind::TransportShip
         ),
         siege: u.kind.is_siege(),
+        spy: u.kind == crate::UnitKind::Spy,
     }
 }
 

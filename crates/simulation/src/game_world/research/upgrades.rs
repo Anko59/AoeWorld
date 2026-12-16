@@ -107,6 +107,7 @@ impl UnitKind {
                 | Self::Captain
                 | Self::Merchant
                 | Self::Pioneer
+                | Self::Spy
                 | Self::CavalryArcher
                 | Self::CamelRider
                 | Self::Scorpion

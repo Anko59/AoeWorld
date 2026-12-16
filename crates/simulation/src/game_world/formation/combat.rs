@@ -365,6 +365,7 @@ impl GameWorld {
             if unit.hp > 0
                 && self.is_enemy(player, unit.player)
                 && !self.embarked(id)
+                && !self.spy_hidden(id)
                 && self.unit_visible_to(player, id)
             {
                 out.0 |= cell_bit(chunk, unit.position.tile_floor());

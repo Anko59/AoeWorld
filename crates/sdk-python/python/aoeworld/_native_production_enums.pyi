@@ -67,6 +67,7 @@ class UnitKind:
     CAPTAIN: UnitKind
     MERCHANT: UnitKind
     PIONEER: UnitKind
+    SPY: UnitKind
     IMPORTED_LAND000: UnitKind
     IMPORTED_LAND001: UnitKind
     IMPORTED_LAND002: UnitKind

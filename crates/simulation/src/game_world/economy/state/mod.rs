@@ -60,6 +60,7 @@ pub(crate) struct Economy {
     pub(crate) generals: super::general::Manager,
     pub(crate) abbots: super::abbot::Manager,
     pub(crate) rangers: super::ranger::Manager,
+    pub(crate) spies: super::spies::Manager,
     pub(crate) stewards: steward::Manager,
     pub(crate) steward_homes: BTreeMap<EntityId, steward::Home>,
     /// Villagers seen idle: the tick their idle clock started and where they stood.

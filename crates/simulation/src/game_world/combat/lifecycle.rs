@@ -207,6 +207,7 @@ impl GameWorld {
         self.forget_general(id);
         self.forget_abbot(id);
         self.forget_ranger(id);
+        self.forget_spy(id);
         if unit.kind.is_naval() {
             self.forget_navy_holder(id);
         }

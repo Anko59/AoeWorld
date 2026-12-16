@@ -105,6 +105,8 @@ pub(in crate::game_score) struct Sample {
     pub match_chat_messages: u64,
     pub allied_relic_victories: u64,
     pub market_lots_traded: u64,
+    /// Spies revealed (hidden to seen) by attacking, Town Center or tower sight, or scouts (#2133).
+    pub spies_revealed: u64,
     /// Villagers idle a minute outside every realm that a Steward took in (#2121).
     pub steward_strays_adopted: u64,
     /// Researches started at a diffusion discount (#2119).
@@ -202,6 +204,7 @@ pub(in crate::game_score) fn capture(
         match_chat_messages: world.match_chat_messages_sent(),
         allied_relic_victories: world.allied_relic_victories(),
         market_lots_traded: world.market_lots_traded(),
+        spies_revealed: world.spies_revealed(),
         steward_strays_adopted: world.steward_strays_adopted(),
         diffused_research_discounts: world.diffused_research_discounts(),
         buildings_born,

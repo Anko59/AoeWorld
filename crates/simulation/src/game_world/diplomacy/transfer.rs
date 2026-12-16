@@ -30,6 +30,9 @@ impl GameWorld {
             if unit.kind == UnitKind::Abbot {
                 self.forget_abbot(id);
             }
+            if unit.kind == UnitKind::Spy {
+                self.forget_spy(id);
+            }
             if unit.kind == UnitKind::Ranger {
                 self.forget_ranger(id);
             }
@@ -46,6 +49,7 @@ impl GameWorld {
                 UnitKind::Steward => self.register_steward(id, to, unit.position),
                 UnitKind::Abbot => self.register_abbot(id, to),
                 UnitKind::Ranger => self.register_ranger(id, to),
+                UnitKind::Spy => self.register_spy(id, to),
                 _ => {}
             }
             changed.push(id);

@@ -44,6 +44,9 @@ impl GameWorld {
                         held_by_king: ranger.held_by_king,
                     })
             }
+            crate::UnitKind::Spy => self
+                .spy_reveal_left(id)
+                .map(|reveal_left| Management::Spy { reveal_left }),
             _ => None,
         }
     }
@@ -193,6 +196,10 @@ impl GameWorld {
                 };
                 ranger.goal = goal;
                 ranger.held_by_king = held_by_king && goal.is_some();
+                true
+            }
+            Some(Management::Spy { reveal_left }) => {
+                self.restore_spy_reveal(id, reveal_left);
                 true
             }
             None => false,

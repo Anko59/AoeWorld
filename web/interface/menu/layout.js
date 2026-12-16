@@ -20,7 +20,7 @@ function cells(lines) {
 export const trainingCells = cells({
   Q: 'Villager Militia ManAtArms LongSwordsman TwoHandedSwordsman Champion Archer Crossbowman Arbalester Scout LightCavalry Hussar BatteringRam CappedRam SiegeRam Vassal Monk TradeCart FishingShip',
   W: 'Steward Spearman Pikeman Halberdier Skirmisher EliteSkirmisher Knight Cavalier Paladin Mangonel Onager SiegeOnager Trebuchet TransportShip',
-  E: 'CavalryArcher HeavyCavalryArcher CamelRider HeavyCamelRider Scorpion HeavyScorpion Petard TradeCog',
+  E: 'CavalryArcher HeavyCavalryArcher CamelRider HeavyCamelRider Scorpion HeavyScorpion Petard Spy TradeCog',
   R: 'HandCannoneer BombardCannon General Galley WarGalley Galleon',
   T: 'Hulk WarHulk Carrack Governor Abbot Ranger Captain Merchant Pioneer',
   S: 'FireGalley FireShip FastFireShip',

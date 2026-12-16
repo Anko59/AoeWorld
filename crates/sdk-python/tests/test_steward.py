@@ -10,6 +10,7 @@ def test_steward_town_center_cost_and_training_rules():
         aoeworld.UnitKind.GENERAL,
         aoeworld.UnitKind.TREBUCHET,
         aoeworld.UnitKind.PETARD,
+        aoeworld.UnitKind.SPY,
     ]
     cost = aoeworld.unit_cost(aoeworld.UnitKind.STEWARD)
     assert cost == (1000, 0, 1000, 0)

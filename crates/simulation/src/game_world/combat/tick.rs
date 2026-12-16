@@ -404,6 +404,7 @@ impl GameWorld {
     }
 
     fn strike(&mut self, attacker_id: EntityId, target: EntityId, changed: &mut Vec<EntityId>) {
+        self.reveal_spy(attacker_id);
         let Some(&attacker_index) = self.lookup.get(&attacker_id) else {
             return;
         };

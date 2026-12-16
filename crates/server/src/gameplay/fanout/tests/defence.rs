@@ -4,6 +4,62 @@ use aoe_simulation::{GameWorld, UnitKind};
 
 use crate::GameplayService;
 
+async fn initial_view(
+    service: &GameplayService,
+    region: TileRect,
+    rust_ai: bool,
+) -> (u64, Vec<aoe_protocol::GameplayUnitState>) {
+    let (sender, mut receiver) = tokio::sync::mpsc::channel(64);
+    let (session, _) = service.register(None, sender).await;
+    if rust_ai {
+        service.mark_rust_ai(session, true).await;
+    }
+    service.subscribe(session, 1, region, false).await;
+    let units = if rust_ai {
+        // A Rust seat reads an observation, not a frame.
+        assert!(receiver.try_recv().is_err(), "no frame is queued");
+        service.observe_seat(session).await.unwrap().units
+    } else {
+        std::iter::from_fn(|| receiver.try_recv().ok())
+            .find_map(|message| match message {
+                GameplayServerMessage::Snapshot { units, .. } => Some(units),
+                _ => None,
+            })
+            .expect("client receives an initial view")
+    };
+    (session, units)
+}
+
+#[tokio::test]
+async fn client_and_rust_ai_views_only_include_the_revealed_enemy_spy() {
+    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(2133)).unwrap()).unwrap();
+    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+    let viewer = PlayerId(0);
+    let enemy = PlayerId(1);
+    let witness = world
+        .spawn_kind(viewer, UnitKind::Villager, at(70, 70))
+        .unwrap();
+    let disguised = world.spawn_kind(enemy, UnitKind::Spy, at(71, 70)).unwrap();
+    world
+        .spawn_kind(viewer, UnitKind::Scout, at(95, 70))
+        .unwrap();
+    let revealed = world.spawn_kind(enemy, UnitKind::Spy, at(96, 70)).unwrap();
+    for _ in 0..world.config().tick_hz {
+        world.advance();
+    }
+    assert!(world.unit_visible_to(enemy, disguised));
+    assert!(!world.spy_revealed(disguised));
+    assert!(world.spy_revealed(revealed));
+    let service = GameplayService::from_scale_world(world, witness);
+    let region = TileRect::from_xywh(64, 64, 40, 40);
+    for rust_ai in [false, true] {
+        let (session, units) = initial_view(&service, region, rust_ai).await;
+        assert!(units.iter().all(|u| u.id != disguised));
+        assert!(units.iter().any(|u| u.id == revealed));
+        service.disconnect(session).await;
+    }
+}
+
 #[tokio::test]
 async fn rust_ai_observes_visible_contacts_at_home_while_its_camera_is_away() {
     let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
@@ -39,24 +95,7 @@ async fn rust_ai_observes_visible_contacts_at_home_while_its_camera_is_away() {
     let service = GameplayService::from_scale_world(world, witness);
     let region = TileRect::from_xywh(164, 164, 36, 36);
     for rust_ai in [false, true] {
-        let (sender, mut receiver) = tokio::sync::mpsc::channel(64);
-        let (session, _) = service.register(None, sender).await;
-        if rust_ai {
-            service.mark_rust_ai(session, true).await;
-        }
-        service.subscribe(session, 1, region, false).await;
-        let units = if rust_ai {
-            // A Rust seat reads an observation, not a frame.
-            assert!(receiver.try_recv().is_err(), "no frame is queued");
-            service.observe_seat(session).await.unwrap().units
-        } else {
-            std::iter::from_fn(|| receiver.try_recv().ok())
-                .find_map(|message| match message {
-                    GameplayServerMessage::Snapshot { units, .. } => Some(units),
-                    _ => None,
-                })
-                .expect("client receives an initial view")
-        };
+        let (session, units) = initial_view(&service, region, rust_ai).await;
         let snapshot = units;
         assert!(snapshot.iter().any(|unit| unit.id == witness));
         assert!(
