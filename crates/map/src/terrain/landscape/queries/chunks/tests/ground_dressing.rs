@@ -91,9 +91,12 @@ fn meadow_dressing_forms_noticeable_patches_and_preserves_physics() {
             .iter()
             .filter(|d| d.family != DecorationFamily::Stone && d.family != DecorationFamily::Cliff)
             .collect::<Vec<_>>();
+        // Thinned to about a third of the former patch density (65% of
+        // patch cells accepted, now 22%): still noticeable, no longer a
+        // carpet over every meadow tile.
         assert!(
-            (80..240).contains(&vegetation.len()),
-            "noticeable meadow: {}",
+            (20..85).contains(&vegetation.len()),
+            "thinned meadow: {}",
             vegetation.len()
         );
         let clustered = vegetation
@@ -317,4 +320,52 @@ fn open_ground_and_understory_plants_follow_the_biome() {
             D::JungleUnderbrush | D::Fern | D::RainforestPlant
         ));
     }
+}
+
+#[test]
+fn ground_dressing_is_thinned_varied_and_off_reserved_route_tiles() {
+    // Owner feedback: far too much vegetation on the floor, and no decor on
+    // roads (route reservations), farms (cultivated parcels, excluded by
+    // `uncultivated`) or starts. Trunk/log dressing no longer exists as a
+    // family, so nothing generated here can read as an unchoppable tree.
+    let generator = fixture(128, 8, 100);
+    let meadow = |_: TileCoord, _: Tile| LandscapePolicy {
+        wildness_per_thousand: Some(0),
+        support_per_thousand: 0,
+    };
+    let on_route = |at: TileCoord| at.x % 7 == 0 || at.y % 11 == 0;
+    let reserved = |at: TileCoord| Reservations {
+        route: on_route(at),
+        ..Reservations::default()
+    };
+    let mut families: Vec<u8> = Vec::new();
+    for (cx, cy) in [(0, 0), (1, 1), (2, 2)] {
+        let scene = generator
+            .evaluate_landscape_chunk_with_cancel(cx, cy, &meadow, &reserved, &|| false)
+            .unwrap()
+            .unwrap();
+        let vegetation: Vec<_> = scene
+            .decorations
+            .iter()
+            .filter(|d| d.family != DecorationFamily::Stone && d.family != DecorationFamily::Cliff)
+            .collect();
+        assert!(
+            vegetation.len() <= 85,
+            "thinned chunk dressing: {}",
+            vegetation.len()
+        );
+        for d in &vegetation {
+            if !families.contains(&(d.family as u8)) {
+                families.push(d.family as u8);
+            }
+            assert!(!on_route(d.tile), "decor on a reserved route tile {d:?}");
+            assert!(
+                !scene.resources.iter().any(|r| r.node.tile == d.tile),
+                "decor under a resource {d:?}"
+            );
+        }
+    }
+    // The temperate meadow keeps several species (per-biome mixes are pinned
+    // by `open_ground_and_understory_plants_follow_the_biome`).
+    assert!(families.len() >= 4, "biome variety retained: {families:?}");
 }

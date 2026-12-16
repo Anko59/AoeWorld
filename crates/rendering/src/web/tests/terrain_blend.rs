@@ -166,6 +166,7 @@ async fn webgpu_landscape_dirt_pixels_use_authoritative_primary_after_texture_as
         anchor: [0.0; 2],
     };
     let mut art = crate::GameArt {
+        pick_masks: Default::default(),
         resident: Vec::new(),
         resident_shadows: Vec::new(),
         building_clocks: Vec::new(),

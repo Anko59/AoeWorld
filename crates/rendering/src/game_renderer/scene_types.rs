@@ -111,8 +111,6 @@ impl SceneResource {
     /// Low plant or bones standing on its tile; `visual_family` is the map
     /// decoration family code. Never enters resource/depletion or movement state.
     pub const PLANT: u8 = 18;
-    /// Weathered stumps and fallen wood, purely visual.
-    pub const DEADWOOD: u8 = 20;
     pub const RALLY_FLAG: u8 = 21;
 }
 

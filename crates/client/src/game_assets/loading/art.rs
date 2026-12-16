@@ -58,6 +58,7 @@ pub(super) fn resolve(input: Input<'_>) -> Result<GameArt, JsValue> {
             }
         });
     Ok(GameArt {
+        pick_masks: Default::default(),
         resident: vec![None; residents],
         resident_shadows: Vec::new(),
         building_clocks: Vec::new(),
