@@ -17,11 +17,10 @@ pub(super) enum Stand {
 // A river can divide even adjacent trees. Only discard individually tested trees.
 pub(super) fn probe_stand(
     trees: &[ResourceNode],
-    offset: usize,
     probes: &mut usize,
     mut reachable: impl FnMut(&ResourceNode) -> bool,
 ) -> Stand {
-    for (index, tree) in trees.iter().enumerate().skip(offset) {
+    for (index, tree) in trees.iter().enumerate() {
         if *probes == 0 {
             return Stand::Resume(index);
         }
@@ -31,6 +30,23 @@ pub(super) fn probe_stand(
         }
     }
     Stand::Exhausted
+}
+
+// Slots and depletion change between visits. Resume by the inclusive sort key
+// so removing either an earlier tree or the next tree cannot skip its successor.
+pub(super) fn resume_stand(
+    trees: &mut Vec<ResourceNode>,
+    center: aoe_core::TileCoord,
+    next: Option<(i64, u64)>,
+) {
+    trees.retain(|node| next.is_none_or(|key| tree_key(node, center) >= key));
+    trees.sort_unstable_by_key(|node| tree_key(node, center));
+}
+
+pub(super) fn tree_key(n: &ResourceNode, center: aoe_core::TileCoord) -> (i64, u64) {
+    let dx = i64::from(n.tile.x - center.x);
+    let dy = i64::from(n.tile.y - center.y);
+    (dx * dx + dy * dy, n.id)
 }
 
 impl GameWorld {
@@ -97,7 +113,7 @@ impl GameWorld {
             }
             let cursor = search.timber_cursor;
             search.timber_cursor += 1;
-            let offset = std::mem::take(&mut search.timber_offset);
+            let next = search.timber_next.take();
             let (dx, dy) = block_offset(cursor);
             let key = (base.0 + dx, base.1 + dy);
             if !(0..=xmax).contains(&key.0) || !(0..=ymax).contains(&key.1) {
@@ -122,18 +138,13 @@ impl GameWorld {
                     && overlay.resource_available(*n)
                     && self.node_has_work_slot(n.id, worker)
             });
-            let distance = |n: &ResourceNode| {
-                let dx = i64::from(n.tile.x - center.x);
-                let dy = i64::from(n.tile.y - center.y);
-                (dx * dx + dy * dy, n.id)
-            };
-            nodes.sort_unstable_by_key(distance);
-            match probe_stand(&nodes, offset, &mut probes, |node| {
+            resume_stand(&mut nodes, center, next);
+            match probe_stand(&nodes, &mut probes, |node| {
                 work.timber_checks += 1;
                 self.walking_resource_reachable(worker, node.tile)
             }) {
                 Stand::Resume(next) => {
-                    search.timber_offset = next;
+                    search.timber_next = Some(tree_key(&nodes[next], center));
                     search.timber_cursor -= 1;
                     return trees;
                 }

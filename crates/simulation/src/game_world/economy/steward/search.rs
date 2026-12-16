@@ -20,7 +20,7 @@ pub(super) struct Search {
     /// Absolute spiral index encodes both ring and position on its perimeter.
     timber_cursor: usize,
     timber_retry: u64,
-    timber_offset: usize,
+    timber_next: Option<(i64, u64)>,
     local_trees: Vec<ResourceNode>,
     /// Queue order is authoritative: offered nodes rotate to the back, and
     /// new discoveries evict the oldest entry when this small queue is full.
@@ -63,9 +63,13 @@ impl Search {
 
     pub(super) fn update_hash(&self, h: &mut blake3::Hasher) {
         h.update(&(self.after as u64).to_le_bytes());
-        if self.timber_offset != 0 || !self.local_trees.is_empty() {
+        if self.timber_next.is_some() || !self.local_trees.is_empty() {
             h.update(b"timber pending");
-            h.update(&(self.timber_offset as u64).to_le_bytes());
+            h.update(&[u8::from(self.timber_next.is_some())]);
+            if let Some((distance, id)) = self.timber_next {
+                h.update(&distance.to_le_bytes());
+                h.update(&id.to_le_bytes());
+            }
             h.update(&(self.local_trees.len() as u64).to_le_bytes());
             for tree in &self.local_trees {
                 h.update(&tree.id.to_le_bytes());

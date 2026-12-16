@@ -80,7 +80,7 @@ impl GameWorld {
         if shortage {
             // Reserve two checks for the expedition once every local offer failed.
             let mut local = CHECKS / 2;
-            match probe_stand(&trees, 0, &mut local, |node| {
+            match probe_stand(&trees, &mut local, |node| {
                 work.timber_checks += 1;
                 self.walking_resource_reachable(first, node.tile)
             }) {
