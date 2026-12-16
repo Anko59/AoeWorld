@@ -33,8 +33,7 @@ pub(super) fn mesh_shades(
             None => Ground::Absent,
             Some(cell) if cell.sample.surface.is_cliff() => Ground::Cliff,
             Some(cell) => {
-                let corners =
-                    displayed_heights(cell.sample, grid_cell(grid, index), grid, cells, coarse);
+                let corners = displayed_heights(cell.sample, grid_cell(grid, index), grid, coarse);
                 Ground::Height(corners.iter().sum::<f64>() / 4.0)
             }
         })

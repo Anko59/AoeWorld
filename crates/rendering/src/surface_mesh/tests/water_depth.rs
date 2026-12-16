@@ -247,3 +247,40 @@ fn water_mesh_keeps_the_authoritative_surface_height() {
             .all(|point| { (point.world[2] - 4.0).abs() < f64::EPSILON })
     );
 }
+
+#[wasm_bindgen_test]
+fn review_water_planes_close_only_shared_steps() {
+    use super::shore_tests::{camera, terrain};
+    for tile in [[1, 0], [0, 1], [1, 1]] {
+        let samples = [terrain([0, 0], 1, 4), terrain(tile, 2, 0)];
+        let faces = projected_surface_triangles(&samples, camera());
+        for (cell, level) in [([0, 0], 4.), (tile, 0.)] {
+            let points: Vec<_> = faces
+                .iter()
+                .filter(|f| !f.skirt && f.tile == cell)
+                .flat_map(|f| f.points)
+                .collect();
+            assert!(points.iter().all(|p| p.world[2] == level));
+            for [dx, dy] in [[0, 0], [1, 0], [1, 1], [0, 1]] {
+                let corner = [f64::from(cell[0] + dx), f64::from(cell[1] + dy), level];
+                assert!(points.iter().any(|p| p.world == corner));
+            }
+        }
+        let skirts: Vec<_> = faces.iter().filter(|f| f.skirt).collect();
+        assert!(skirts.iter().all(|f| !f.pickable && f.material == 5));
+        assert_eq!(skirts.len(), if tile == [1, 1] { 0 } else { 2 });
+        if tile != [1, 1] {
+            for t in [0., 1.] {
+                for z in [0., 4.] {
+                    let corner = if tile[0] == 1 { [1., t, z] } else { [t, 1., z] };
+                    assert!(
+                        skirts
+                            .iter()
+                            .flat_map(|f| f.points)
+                            .any(|p| p.world == corner)
+                    );
+                }
+            }
+        }
+    }
+}

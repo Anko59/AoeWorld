@@ -51,9 +51,9 @@ const PLANT_UNITS: [i32; 17] = [
 ];
 
 /// Map decoration families (after `aoe_map::DecorationFamily`) whose sprites
-/// stand tall enough to y-sort with units: shrubs, bushes, underbrush and
+/// stand tall enough to y-sort with units: shrubs, bushes and
 /// cacti. Every other plant family is flat ground cover.
-const TALL_PLANT_FAMILIES: [u8; 5] = [0, 7, 12, 13, 14];
+const TALL_PLANT_FAMILIES: [u8; 3] = [0, 7, 14];
 
 /// Every DE unit this module can draw for map trees and plants.
 pub fn scenery_units() -> impl Iterator<Item = i32> {

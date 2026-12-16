@@ -31,7 +31,7 @@ fn flat_ground_plants_lie_below_a_unit_behind_them_but_bushes_y_sort() {
         part
     };
     // DE 1358 Grass Green (flat family 1) and 1360 Plant Bush Green (family 7).
-    for (unit_id, page) in [(1358, 8), (1360, 9)] {
+    for (unit_id, page) in [(1358, 8), (1360, 9), (1353, 10), (1352, 11)] {
         let part = make_part(page);
         art.environment.push(crate::BuildingArt {
             unit_id,
@@ -55,7 +55,8 @@ fn flat_ground_plants_lie_below_a_unit_behind_them_but_bushes_y_sort() {
     let grass = plant(100, 1);
     let bush = plant(101, 7);
     let unit = actor(SceneUnitKind::ArcherStand, 11, [10.4, 10.4]);
-    let frames = world_sprite_frames(&art, &[], &[grass, bush], &[unit], camera(), 0);
+    let plants = [grass, bush, plant(102, 12), plant(103, 13)];
+    let frames = world_sprite_frames(&art, &[], &plants, &[unit], camera(), 0);
     let grass_frames: Vec<_> = frames.iter().filter(|f| f.3 == 100).collect();
     assert!(!grass_frames.is_empty(), "flat grass is drawn");
     assert!(
@@ -72,7 +73,7 @@ fn flat_ground_plants_lie_below_a_unit_behind_them_but_bushes_y_sort() {
         [],
         &art,
         &[],
-        &[grass, bush],
+        &plants,
         &[unit],
         camera(),
         0,
@@ -90,6 +91,10 @@ fn flat_ground_plants_lie_below_a_unit_behind_them_but_bushes_y_sort() {
         order.iter().position(|&x| x == 100).expect("grass drawn") < body_of(11),
         "grass in front of the unit still draws below its body: {order:?}"
     );
+    for id in [102, 103] {
+        assert!(!ground(&frames, id).is_empty());
+        assert!(body_of(id) < body_of(11));
+    }
     assert!(
         body_of(101) > body_of(11),
         "bush in front of the unit y-sorts in front of it: {order:?}"

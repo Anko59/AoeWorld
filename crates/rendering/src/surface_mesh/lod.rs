@@ -130,7 +130,7 @@ fn mesh_surfaces(
             continue;
         }
         let sample = candidate.sample;
-        let heights = displayed_heights(sample, tile, grid, &cells, coarse_heights.as_ref());
+        let heights = displayed_heights(sample, tile, grid, coarse_heights.as_ref());
         let lattice = corner_shades
             .as_ref()
             .filter(|_| !shade::unshaded(&sample))
@@ -255,7 +255,6 @@ fn mesh_surfaces(
                             *sample,
                             neighbor_tile,
                             grid,
-                            &cells,
                             coarse_heights.as_ref(),
                         ),
                     }),
@@ -353,11 +352,10 @@ fn displayed_heights(
     sample: SceneTerrain,
     tile: [i32; 2],
     grid: CellGrid,
-    cells: &[Option<CellSample>],
     coarse: Option<&CoarseHeights>,
 ) -> [f64; 4] {
     if sample.surface.water != 0 {
-        return banks::water_heights(tile, grid, cells);
+        return [water_surface_level(sample); 4];
     }
     let corners = corner_heights(sample.surface.corner_game_height_levels);
     match coarse {

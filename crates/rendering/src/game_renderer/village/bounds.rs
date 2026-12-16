@@ -69,18 +69,21 @@ pub fn scene_building_hit(
         1.0 - point.y / camera.viewport[1] * 2.0,
     ];
     let mut hit = false;
-    village::building(art, unit, camera, animation, &mut |(
+    village::resident_building(art, unit, camera, animation, &mut |(
         sprite,
         frame,
         _,
         _,
     )| {
+        if hit {
+            return;
+        }
         let inside = (0..2).all(|axis| {
             (ndc[axis] - f64::from(sprite.position[axis])).abs() <= f64::from(sprite.radius[axis])
         });
         // Each part counts only where its drawn frame is opaque; a part
         // without a registered mask keeps its rectangle.
-        hit |= inside
+        hit = inside
             && art.pick_alpha_hit(
                 frame,
                 fraction(

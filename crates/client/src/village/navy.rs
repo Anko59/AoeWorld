@@ -136,8 +136,8 @@ pub(super) fn boarding_cursor(
     })
 }
 
-pub(super) fn hover(client: &Client, point: ScreenPoint) -> Option<f64> {
-    let (id, false, false) = super::picking::actor(client, point)? else {
+pub(super) fn hover(client: &Client, actor: Option<(EntityId, bool, bool)>) -> Option<f64> {
+    let (id, false, false) = actor? else {
         return None;
     };
     let u = client.units.get(&id)?;
@@ -157,7 +157,6 @@ pub(super) fn hover(client: &Client, point: ScreenPoint) -> Option<f64> {
 }
 
 fn boarding_target(client: &Client, point: ScreenPoint) -> Option<EntityId> {
-    (hover(client, point) == Some(12.0))
-        .then(|| super::picking::actor(client, point).map(|a| a.0))
-        .flatten()
+    let actor = super::picking::actor(client, point)?;
+    (hover(client, Some(actor)) == Some(12.0)).then_some(actor.0)
 }

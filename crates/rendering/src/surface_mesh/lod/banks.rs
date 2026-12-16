@@ -59,28 +59,3 @@ pub(super) fn round(
         );
     }
 }
-
-/// Only water contributes to the sheet. Where independently quantized
-/// samples disagree, both cells use the same vertex, including across chunk
-/// boundaries. Equal levels stay flat even against high ground.
-pub(super) fn water_heights(
-    tile: [i32; 2],
-    grid: CellGrid,
-    cells: &[Option<CellSample>],
-) -> [f64; 4] {
-    cell_vertices(tile, grid.size).map(|[x, y]| {
-        let mut sum = 0.;
-        let mut count = 0;
-        for dy in [-grid.size, 0] {
-            for dx in [-grid.size, 0] {
-                if let Some(sample) = grid_neighbor(cells, grid, [x + dx, y + dy])
-                    && sample.surface.water != 0
-                {
-                    sum += water_surface_level(*sample);
-                    count += 1;
-                }
-            }
-        }
-        sum / f64::from(count)
-    })
-}

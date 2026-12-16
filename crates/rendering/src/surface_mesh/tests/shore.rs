@@ -200,10 +200,8 @@ fn shoreline_appearance_keeps_source_water_ownership_picking_and_inland_vertex_c
 }
 
 #[wasm_bindgen_test]
-fn unequal_water_levels_draw_no_step_face_between_water_tiles() {
-    // Water is one flat surface: tiles at different sampled levels meet
-    // without a cliff or step face between them.
-    let samples = [terrain([0, 0], 1, 4), terrain([1, 0], 2, 0)];
+fn equal_water_levels_draw_no_step_face_between_water_tiles() {
+    let samples = [terrain([0, 0], 1, 4), terrain([1, 0], 2, 4)];
     let triangles = projected_surface_triangles(&samples, camera());
     assert!(
         triangles.iter().all(|triangle| !triangle.skirt),
@@ -440,24 +438,6 @@ fn stepped_shallow_shores_share_their_water_sheet_with_adjoining_depth_faces() {
                 "interior depth art stays intact"
             );
         }
-    }
-}
-
-#[wasm_bindgen_test]
-fn review_unequal_water_shares_projected_edge() {
-    let samples = [terrain([0, 0], 1, 4), terrain([1, 0], 2, 0)];
-    let faces = projected_surface_triangles(&samples, camera());
-    for y in [0., 1.] {
-        let edge = |x| {
-            faces
-                .iter()
-                .filter(|f| f.tile == [x, 0])
-                .flat_map(|f| f.points)
-                .find(|p| p.world[..2] == [1., y])
-                .unwrap()
-                .world
-        };
-        assert_eq!(edge(0), edge(1));
     }
 }
 

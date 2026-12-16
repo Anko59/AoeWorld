@@ -41,12 +41,11 @@ pub(super) fn surface_counts(cells: &[Option<CellSample>], grid: CellGrid) -> (u
                 continue;
             }
             let eligible = if grid.size == 1 {
-                let a = displayed_heights(sample, tile, grid, cells, None);
+                let a = displayed_heights(sample, tile, grid, None);
                 let b = displayed_heights(
                     *neighbor,
                     [tile[0] + offset[0], tile[1] + offset[1]],
                     grid,
-                    cells,
                     None,
                 );
                 if offset[0] != 0 {
@@ -68,9 +67,12 @@ pub(super) fn surface_counts(cells: &[Option<CellSample>], grid: CellGrid) -> (u
 }
 
 pub(super) fn closing_edge(a: SceneTerrain, b: SceneTerrain, size: i32) -> bool {
+    if a.surface.water != 0 && b.surface.water != 0 {
+        return water_surface_level(a) != water_surface_level(b);
+    }
     let (a, b) = (a.surface, b.surface);
     if a.water != 0 || b.water != 0 {
-        return (a.water == 0) != (b.water == 0);
+        return true;
     }
     if size == 1 {
         a.is_cliff() || b.is_cliff()

@@ -11,7 +11,7 @@
      recessed interior x225..735, y22..98, holding the round buttons + clock.
    - topbar strip (1920x54): plain ornament stretched between the panels. */
 html[data-theme-art=original] #top-bar {
-  --tb-unit: min(1px, 0.05208vw);
+  --tb-unit: min(1px, 100vw / 1920);
   height: calc(var(--tb-unit) * 56);
   background: none !important;
   border: 0 !important;
@@ -68,7 +68,7 @@ html[data-theme-art=original] #top-bar .counter {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: calc(var(--tb-unit) * 7);
+  gap: calc(var(--tb-unit) * 3);
   min-width: 0;
   height: calc(var(--tb-unit) * 36);
   margin: 0;
@@ -105,11 +105,21 @@ html[data-theme-art=original] #top-bar .worker-count {
   color: var(--cream-soft);
   white-space: nowrap;
 }
-html[data-theme-art=original] #top-bar .worker-count .art-icon {
+html[data-theme-art=original] #top-bar .worker-count :is(.icon, .art-icon) {
   width: calc(var(--tb-unit) * 12);
   height: calc(var(--tb-unit) * 12);
 }
+/* Stack the two secondary food figures in the last column. */
+html[data-theme-art=original] #top-bar #counter-food {
+  display: grid;
+  grid-template-columns: auto auto auto;
+  grid-template-rows: 1fr 1fr;
+  row-gap: 0;
+}
+html[data-theme-art=original] #top-bar #counter-food > :nth-child(-n+2) { grid-row: 1 / 3; }
+html[data-theme-art=original] #top-bar #counter-food .worker-count { grid-area: 1 / 3; }
 html[data-theme-art=original] #top-bar #food-upkeep {
+  grid-area: 2 / 3;
   font-size: calc(var(--tb-unit) * 11);
   color: var(--cream-soft);
   white-space: nowrap;
@@ -158,21 +168,27 @@ html[data-theme-art=original] #top-bar :is(#idle-villagers, #idle-military) {
 }
 html[data-theme-art=original] #top-bar #idle-villagers { left: calc(var(--tb-unit) * 645); width: calc(var(--tb-unit) * 85); }
 html[data-theme-art=original] #top-bar #idle-military { left: calc(var(--tb-unit) * 730); width: calc(var(--tb-unit) * 85); }
-html[data-theme-art=original] #top-bar :is(#idle-villagers, #idle-military) .icon {
+html[data-theme-art=original] #top-bar :is(#idle-villagers, #idle-military) :is(.icon, .art-icon) {
   width: calc(var(--tb-unit) * 20);
   height: calc(var(--tb-unit) * 20);
+}
+html[data-theme-art=original] #top-bar :is(#idle-villagers, #idle-military) b {
+  font: inherit;
+  line-height: 1.4;
 }
 /* Round menu buttons + clock fill the menu panel's recessed interior. */
 html[data-theme-art=original] #top-bar nav .button-group[aria-label="Game panels"] {
   position: absolute;
-  top: 50%;
+  top: calc(var(--tb-unit) * 30);
   transform: translateY(-50%);
-  right: calc(var(--tb-unit) * 58);
-  width: calc(var(--tb-unit) * 196);
+  right: calc(var(--tb-unit) * 60);
+  width: calc(var(--tb-unit) * 194);
+  border: 0;
+  padding: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: calc(var(--tb-unit) * 6);
+  gap: calc(var(--tb-unit) * 3);
 }
 html[data-theme-art=original] #top-bar :is(.unavailable-panel, #match-chat-toggle, #diplomacy-toggle, #civilisation-tree, #menu-toggle) {
   width: calc(var(--tb-unit) * 36);
@@ -196,10 +212,10 @@ html[data-theme-art=original] #top-bar #civilisation-tree:hover:enabled { backgr
 html[data-theme-art=original] #top-bar #menu-toggle:hover:enabled { background-image: var(--ui-icon-menu-hover); }
 html[data-theme-art=original] #top-bar #game-clock {
   position: absolute;
-  top: 50%;
+  top: calc(var(--tb-unit) * 30);
   transform: translateY(-50%);
-  right: calc(var(--tb-unit) * 10);
-  width: calc(var(--tb-unit) * 40);
+  right: calc(var(--tb-unit) * 11);
+  width: calc(var(--tb-unit) * 44);
   min-width: 0;
   padding: 0;
   text-align: center;
@@ -209,11 +225,6 @@ html[data-theme-art=original] #top-bar #game-clock {
   font-variant-numeric: tabular-nums;
 }
 html[data-theme-art=original] #scoreboard { top: 96px; }
-/* Below 1500 px the food upkeep would overflow its slot; the tooltip keeps
-   the exact figure. */
-@media (max-width: 1500px) {
-  html[data-theme-art=original] #top-bar #food-upkeep { display: none; }
-}
 @media (max-width: 950px) {
   html[data-theme-art=original] #top-bar .worker-count { display: none; }
 }
