@@ -24,7 +24,7 @@ pub use phase::RestorePhase;
 pub use records::*;
 pub(crate) use routes::{RestoringRoute, RoutePoints, SavedFormationRoute, SavedRoute};
 pub use stage::{STAGE_VERSION, StageApplied, StageBuilding, StageList, StagePlayer, StageUnit};
-use std::collections::BTreeMap;
+use std::{borrow::Cow, collections::BTreeMap, mem::take};
 
 impl GameWorld {
     /// The resumable state of this game; `content_hash` binds the resource
@@ -203,15 +203,17 @@ impl GameWorld {
         content_hash: [u8; 32],
         cancelled: &dyn Fn() -> bool,
     ) -> Result<RestoreReport, SnapshotError> {
+        let snapshot = Cow::Borrowed(snapshot);
         self.restore_snapshot_with_probe(snapshot, content_hash, cancelled, &mut |_| {})
     }
 
     /// Same restore as `restore_snapshot`; `probe` is called as each phase
     /// finishes so a caller can attribute time without a clock here. A phase
     /// with several parts is reported after each, and `Rest` comes last.
+    /// Give the decoder's owned snapshot to retime it in place.
     pub fn restore_snapshot_with_probe(
         &mut self,
-        snapshot: &WorldSnapshot,
+        snapshot: Cow<'_, WorldSnapshot>,
         content_hash: [u8; 32],
         cancelled: &dyn Fn() -> bool,
         probe: &mut impl FnMut(RestorePhase),
@@ -229,7 +231,7 @@ impl GameWorld {
         if !snapshot.entity_ids_fit() {
             return Err(SnapshotError::EntityIds);
         }
-        if !self.saved_projectiles_valid(snapshot) {
+        if !self.saved_projectiles_valid(&snapshot) {
             return Err(SnapshotError::Projectiles);
         }
         if !snapshot.production_is_valid() {
@@ -259,16 +261,17 @@ impl GameWorld {
         if !snapshot.civilisation_balances_are_valid(&players) {
             return Err(SnapshotError::Civilisation);
         }
-        let mut snapshot = snapshot.clone().retimed(REFERENCE_HZ, self.config.tick_hz);
-        let offices = super::office::Offices::restore(snapshot.offices.clone())
+        let mut snapshot = snapshot
+            .into_owned()
+            .retimed(REFERENCE_HZ, self.config.tick_hz);
+        let offices = super::office::Offices::restore(take(&mut snapshot.offices))
             .ok_or(SnapshotError::Offices)?;
-        for (player, rules) in &snapshot.civilisations {
-            self.set_civilisation_rules(*player, rules.clone())
+        for (player, rules) in take(&mut snapshot.civilisations) {
+            self.set_civilisation_rules(player, rules)
                 .map_err(|_| SnapshotError::Civilisation)?;
         }
-        self.economy.harvest_progress = std::mem::take(&mut snapshot.harvest_progress);
-        self.economy.combat_reward_remainders =
-            std::mem::take(&mut snapshot.combat_reward_remainders);
+        self.economy.harvest_progress = take(&mut snapshot.harvest_progress);
+        self.economy.combat_reward_remainders = take(&mut snapshot.combat_reward_remainders);
         probe(RestorePhase::Rest);
         if let Some(resources) = &snapshot.resources {
             self.restore_resources_at(resources, content_hash, cancelled, snapshot.tick)
@@ -283,13 +286,13 @@ impl GameWorld {
             self.economy.players.insert(player.player, *player);
         }
         self.diplomacy
-            .restore(&snapshot.stances, std::mem::take(&mut snapshot.flares));
+            .restore(&snapshot.stances, take(&mut snapshot.flares));
         for player in &snapshot.players {
             self.refresh_team_bonuses(player.player);
         }
-        self.diplomacy.history = snapshot.diplomacy_history.clone();
-        self.diplomacy.chat = std::mem::take(&mut snapshot.chat);
-        self.diplomacy.conquests = snapshot.conquests.clone();
+        self.diplomacy.history = take(&mut snapshot.diplomacy_history);
+        self.diplomacy.chat = take(&mut snapshot.chat);
+        self.diplomacy.conquests = take(&mut snapshot.conquests);
         self.diplomacy
             .offers
             .extend(snapshot.alliance_offers.iter().copied());
@@ -332,7 +335,7 @@ impl GameWorld {
             self.restore_construction_site(site, vassal);
         }
         self.economy.dispatch.cursor = snapshot.dispatch_cursor;
-        self.economy.office_income = snapshot.office_income.clone();
+        self.economy.office_income = take(&mut snapshot.office_income);
         self.restore_general_ownership(&snapshot.units);
         for record in &snapshot.units {
             if let Some(transport) = record.embarked_in {
@@ -354,8 +357,8 @@ impl GameWorld {
         }
         self.wildlife.next_herd_recruit = snapshot.next_herd_recruit;
         self.next_entity_id = snapshot.next_entity_id;
-        self.restore_relics(snapshot.relics.clone())?;
-        self.combat.hp_quarters.clone_from(&snapshot.hp_quarters);
+        self.restore_relics(take(&mut snapshot.relics))?;
+        self.combat.hp_quarters = take(&mut snapshot.hp_quarters);
         self.combat.next_projectile = snapshot.next_projectile;
         for &p in &snapshot.projectiles {
             self.combat.impacts.insert((p.impact, p.id));
@@ -397,7 +400,7 @@ impl GameWorld {
         self.mark_all_buildings_changed();
         self.remember_visible_buildings();
         probe(RestorePhase::FogAndVision);
-        // Releasing the copy of a large save takes time too.
+        // Releasing the rest of a large save takes time too.
         drop(snapshot);
         probe(RestorePhase::Rest);
         Ok(self.refreshed_diffusion(report))

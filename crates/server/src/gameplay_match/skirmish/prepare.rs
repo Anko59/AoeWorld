@@ -19,7 +19,7 @@ pub(super) async fn prepare(
     id: u64,
     package: MapPackage,
     request: StartRequest,
-    resume: Option<Arc<saves::Loaded>>,
+    resume: Option<Box<saves::Loaded>>,
     cancelled: &Arc<AtomicBool>,
     placed: &Arc<AtomicUsize>,
 ) -> Result<(), String> {

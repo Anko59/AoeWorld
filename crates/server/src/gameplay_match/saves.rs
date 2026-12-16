@@ -95,7 +95,7 @@ impl GameplayService {
             &|| false,
             &|_, _| {},
         )?;
-        resume_service(package, provider, &loaded, &|| false, Some(packages), hz)
+        resume_service(package, provider, loaded, &|| false, Some(packages), hz)
             .map_err(|e| e.to_string())
     }
     /// Writes this match to `directory` as `name`.
@@ -252,14 +252,14 @@ pub(super) fn resolve(
     save: &mut Option<String>,
     map_hash: &mut String,
     opponents: &mut usize,
-) -> Result<Option<Arc<Loaded>>, Error> {
+) -> Result<Option<Box<Loaded>>, Error> {
     let Some(id) = save.as_deref() else {
         return Ok(None);
     };
     let loaded = load_file(state, id)?;
     map_hash.clone_from(&loaded.card.map_hash);
     *opponents = loaded.opponents();
-    Ok(Some(Arc::new(loaded)))
+    Ok(Some(Box::new(loaded)))
 }
 
 /// Makes the match of a skirmish: the saved one when `resume` is given, with
@@ -268,7 +268,7 @@ pub(super) fn resolve(
 pub(super) async fn build(
     package: MapPackage,
     provider: Option<Arc<dyn aoe_map::EnvironmentPageProvider>>,
-    resume: Option<Arc<Loaded>>,
+    resume: Option<Box<Loaded>>,
     humans: Vec<bool>,
     (rules, placed): (MatchRules, Arc<std::sync::atomic::AtomicUsize>),
     cancelled: Arc<std::sync::atomic::AtomicBool>,
@@ -288,7 +288,7 @@ pub(super) async fn build(
                 resume_with(
                     package,
                     provider,
-                    &loaded,
+                    *loaded,
                     &cancelled,
                     paths.packages.as_deref(),
                     hz,
@@ -328,7 +328,7 @@ impl Loaded {
 fn resume_service(
     package: MapPackage,
     provider: Option<Arc<dyn EnvironmentPageProvider>>,
-    loaded: &Loaded,
+    loaded: Loaded,
     cancelled: &dyn Fn() -> bool,
     directory: Option<&FsPath>,
     tick_hz: u32,
@@ -340,7 +340,10 @@ fn resume_service(
         cancelled,
         directory,
         tick_hz,
-        GameWorld::restore_snapshot,
+        |world, saved, hash, cancelled| {
+            let saved = std::borrow::Cow::Owned(saved);
+            world.restore_snapshot_with_probe(saved, hash, cancelled, &mut |_| {})
+        },
     )
 }
 
@@ -348,7 +351,7 @@ fn resume_service(
 fn resume_with<R>(
     package: MapPackage,
     provider: Option<Arc<dyn EnvironmentPageProvider>>,
-    loaded: &Loaded,
+    loaded: Loaded,
     cancelled: &dyn Fn() -> bool,
     directory: Option<&FsPath>,
     tick_hz: u32,
@@ -380,7 +383,7 @@ fn resume_with<R>(
         .filter_map(|(i, seat)| seat.human.then_some(PlayerId(i as u16)))
         .collect();
     world.set_human_seats(&humans);
-    let saved = &loaded.file.world;
+    let saved = loaded.file.world;
     let report = restore(&mut world, saved, content_hash, cancelled).map_err(|error| {
         MatchError::Navigation(format!("the saved game cannot be restored: {error}"))
     })?;
@@ -420,8 +423,7 @@ fn resume_with<R>(
         loaded
             .file
             .history
-            .clone()
-            .map(|history| (history, loaded.history_archive.clone())),
+            .map(|history| (history, loaded.history_archive)),
     );
     service.install_initial_terrain(terrain);
     Ok((service, report))

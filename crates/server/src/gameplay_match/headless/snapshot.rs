@@ -29,7 +29,12 @@ impl HeadlessMatch {
         let (state, package) = open(&plan.package_directory, &plan.map_hash).await?;
         let mut world = Self::bare_world(&plan.package_directory, &plan.map_hash).await?;
         world
-            .restore_snapshot(&snapshot, package.content_hash, &|| false)
+            .restore_snapshot_with_probe(
+                std::borrow::Cow::Owned(snapshot),
+                package.content_hash,
+                &|| false,
+                &mut |_| {},
+            )
             .map_err(|error| HeadlessError(format!("the snapshot cannot be restored: {error}")))?;
         let mut primary = BTreeMap::new();
         for unit in world.units() {
