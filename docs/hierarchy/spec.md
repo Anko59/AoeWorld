@@ -66,8 +66,8 @@ estimates and no named settlements. Today players toggle the layer with **Provin
 - A province is owned by the realm whose Governor sits in it. A province with no Governor is *ungoverned*: its
   Stewards and Vassal keep working, and the far view shows it as such. Two realms' Governors in one province make
   it contested.
-- A Steward's walking domain is clipped to the province its Town Center stands in, so every village belongs to
-  exactly one province.
+- A Steward belongs to the province its Town Center stands in (for its Governor and reporting), but its
+  walking domain is its own radius only: provinces do not clip it, so a domain may cross a province border.
 
 ## 3. Managers
 

@@ -26,11 +26,17 @@ pub(super) fn round(
             continue;
         };
         let samples = [a, b, c, d];
+        // Compare displayed heights: a water face sits at its flat water
+        // level, so a vertex the land rises from is not shared and keeps
+        // its exact (skirt-closed) edge instead of a one-sided bevel.
         if !samples.iter().any(|s| s.surface.water == 3)
             || samples.iter().enumerate().any(|(i, s)| {
                 s.surface.is_cliff()
-                    || f64::from(s.surface.corner_game_height_levels[[2, 3, 0, 1][i]])
-                        != point.world[2]
+                    || (if s.surface.water != 0 {
+                        water_surface_level(*s)
+                    } else {
+                        f64::from(s.surface.corner_game_height_levels[[2, 3, 0, 1][i]])
+                    }) != point.world[2]
             })
         {
             continue;

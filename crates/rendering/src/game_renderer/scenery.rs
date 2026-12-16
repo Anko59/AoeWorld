@@ -44,7 +44,7 @@ pub(super) fn frame(art: &GameArt, resource: SceneResource) -> Option<GameFrame>
             .get(usize::from(resource.visual_variant) % 3)
             .copied(),
         SceneResource::ROCK => rock(art, resource),
-        SceneResource::PLANT | SceneResource::DEADWOOD => dressing(art, resource),
+        SceneResource::PLANT => dressing(art, resource),
         _ => None,
     }
 }
@@ -59,23 +59,12 @@ fn rock(art: &GameArt, resource: SceneResource) -> Option<GameFrame> {
     Some(rocks[PILES[usize::from(resource.visual_variant) % PILES.len()]])
 }
 
-fn dressing(art: &GameArt, resource: SceneResource) -> Option<GameFrame> {
-    // Native variants, no mirroring: preserve the original light direction.
-    let variant = usize::from(resource.visual_variant) + usize::from(resource.visual_family);
-    let scenery = &art.scenery;
-    match resource.kind {
-        // The trial pack's yellow patches read as ore, and its tan clumps as
-        // stumps: plants draw only native DE art (environment compositions).
-        SceneResource::PLANT => None,
-        SceneResource::DEADWOOD if scenery.logs.len() == 2 => {
-            // Decoration uses fallen logs only, never cut stumps: those are
-            // the depleted-tree stage (`TREE_STUMP`), not scenery dressing.
-            const WOOD: [usize; 2] = [3, 4];
-            let index = WOOD[variant % WOOD.len()];
-            Some(scenery.logs[index - 3])
-        }
-        _ => None,
-    }
+fn dressing(_art: &GameArt, _resource: SceneResource) -> Option<GameFrame> {
+    // Plants draw only native DE art (environment compositions); the trial
+    // pack's patches read as ore or stumps. Fallen-log dressing is gone:
+    // log/stump art reads as a choppable tree, so only real depleted trees
+    // (`CHOPPED_TREE`/`TREE_STUMP`) draw it.
+    None
 }
 
 // Every atlas backend reserves this opaque texel, including the trial pack

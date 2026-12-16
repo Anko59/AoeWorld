@@ -340,12 +340,29 @@ fn coarse_corner_heights(heights: &CoarseHeights, grid: CellGrid, cell: [i32; 2]
     ]
 }
 
+/// The one flat level a water sample displays at: its shared corner level,
+/// or its centre elevation when sampled bathymetry disagrees.
+pub(super) fn water_surface_level(sample: SceneTerrain) -> f64 {
+    let corners = sample.surface.corner_game_height_levels;
+    if corners.windows(2).all(|pair| pair[0] == pair[1]) {
+        f64::from(corners[0])
+    } else {
+        sample.elevation_meters
+    }
+}
+
 fn displayed_heights(
     sample: SceneTerrain,
     tile: [i32; 2],
     grid: CellGrid,
     coarse: Option<&CoarseHeights>,
 ) -> [f64; 4] {
+    // Water is one flat surface at its water level at every zoom: never the
+    // bathymetry corners, a ramp or a cliff, and never the coarse vertex
+    // average that land near a coast or an island would pull it to.
+    if sample.surface.water != 0 {
+        return [water_surface_level(sample); 4];
+    }
     let corners = corner_heights(sample.surface.corner_game_height_levels);
     match coarse {
         Some(_) if sample.surface.kind == SceneTerrainSurface::CLIFF_LEDGE => {

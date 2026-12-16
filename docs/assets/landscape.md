@@ -201,8 +201,9 @@ flowers 2561, reeds 4584 and snag 1262 are not loaded. The full current catalog 
 ignored `.cache/showcase/`.
 
 With the trial pack alone, plant records draw nothing: its yellow patches read
-as gold and its tan clumps as stumps. Deadwood draws the three stumps 1035 and
-both mossy fallen logs 1252, never an upright snag. Native signed/outside
+as gold and its tan clumps as stumps. No decoration draws stumps 1035 or the
+mossy fallen logs 1252 (#2170): they read as unchoppable trees, so only a real
+depleted tree's chopped/stump stages draw them. Native signed/outside
 hotspots and the shared 128/96 object scale survive packing.
 
 With the DE overlay every plant family draws a native DE scenery unit, imported

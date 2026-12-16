@@ -7,6 +7,8 @@ use aoe_rendering::{AtlasAddress, BuildingArt, BuildingPart, GameFrame};
 
 #[path = "picking/allies.rs"]
 mod allies;
+#[path = "picking/alpha.rs"]
+mod alpha;
 
 fn building(id: u32, x: i32, y: i32) -> GameplayBuildingState {
     GameplayBuildingState {

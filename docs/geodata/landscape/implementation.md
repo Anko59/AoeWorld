@@ -340,7 +340,7 @@ historical botanical accuracy, or finished RTS performance.
 | Header | 7 | Version u8; tile, resource and decoration counts u16 |
 | Tile | 35 | 20 terrain bytes (including 2 observation bytes), world x/y i32, canopy u16, floor u16, palette, exposure, height band |
 | Resource | 22 | 21 node bytes plus visual family |
-| Decoration | 11 | x, y, family (0 shrub, 1 grass, 2 stone, 3 deadwood, 4 cliff piece), variant, orientation |
+| Decoration | 11 | x, y, family (0 shrub, 1 grass, 2 stone, 3 cliff piece, then plant families), variant, orientation |
 
 At most 1,024 of each record decode to 69,639 bytes, below the 128 KiB limit.
 The decoder rejects invalid counts, lengths, enums, strengths and orientations,

@@ -38,10 +38,11 @@ pub(super) fn surface_counts(cells: &[Option<CellSample>], grid: CellGrid) -> (u
             };
             let sample = cell.sample;
             let eligible = if grid.size == 1 {
-                (sample.surface.water != 0
-                    || neighbor.surface.water != 0
-                    || sample.surface.is_cliff()
-                    || neighbor.surface.is_cliff())
+                // No closing face between two water tiles, at any height.
+                ((sample.surface.water != 0) != (neighbor.surface.water != 0)
+                    || (sample.surface.water == 0
+                        && neighbor.surface.water == 0
+                        && (sample.surface.is_cliff() || neighbor.surface.is_cliff())))
                     && {
                         let a = sample.surface.corner_game_height_levels;
                         let b = neighbor.surface.corner_game_height_levels;

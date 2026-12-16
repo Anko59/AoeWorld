@@ -12,16 +12,19 @@ pub(super) struct Input<'a> {
     pub team: [u8; 3],
 }
 impl Input<'_> {
-    pub async fn upload(self, sink: &mut dyn AtlasSink) -> Result<(), JsValue> {
+    pub async fn upload(self, sink: &mut dyn AtlasSink) -> Result<PickMasks, JsValue> {
         let pages = self.pages;
+        let mut masks = PickMasks::default();
         sink.configure(pages).map_err(error)?;
         if let Some(pixels) = sink.resident_buffer().map_err(error)? {
-            self.upload_resident(pixels).await?;
-            return sink.finish().map_err(error);
+            self.upload_resident(pixels, &mut masks).await?;
+            sink.finish().map_err(error)?;
+            return Ok(masks);
         }
         if sink.source_batches() {
-            self.upload_sources(sink, pages).await?;
-            return sink.finish().map_err(error);
+            self.upload_sources(sink, pages, &mut masks).await?;
+            sink.finish().map_err(error)?;
+            return Ok(masks);
         }
         let source_order = copy_order(self.manifest, self.selected, self.placements);
         for page_index in 0..pages {
@@ -98,8 +101,12 @@ impl Input<'_> {
                 aoe_rendering::write_terrain_directory_page(self.art, page_pixels)
                     .map_err(error)?;
             }
+            for frame in self.art.pick_frames() {
+                masks.note_frame_page(frame, page_pixels, page_index);
+            }
             sink.commit(page_index).map_err(error)?;
         }
-        sink.finish().map_err(error)
+        sink.finish().map_err(error)?;
+        Ok(masks)
     }
 }

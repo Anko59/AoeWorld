@@ -6,15 +6,23 @@ use aoe_core::{TileCoord, TileRect, WorldRect};
 use aoe_map::{Depletion, ObjectKind, ResourceNode, ResourceOverlay, ResourceOverlaySnapshot};
 use std::collections::{BTreeMap, BTreeSet};
 
-const FOREST_QUIET_SECONDS: u64 = 600;
+/// A felled tree's patch stays quiet this long before the cut edge regrows
+/// (#2170: regrowth was too fast and occasionally trapped units). Fifteen
+/// game minutes is deliberately over the owner's ten-minute floor: a villager
+/// crew has time to leave a clearing, and a felled woodlot does not bounce
+/// back inside one short cycle of work.
+const FOREST_QUIET_SECONDS: u64 = 900;
 const TREE_GROWTH_SECONDS: u64 = 120;
 const TREE_GROWTH_WOOD: u16 = 10;
 /// Forage bushes and fish shoals that nobody gathers regain this much food a
 /// minute, up to their starting amount. Owner wants territory food management
-/// to pay more than farm spam.
-const REGROWTH_FOOD_PER_MINUTE: u16 = 6;
-/// A site emptied to zero waits this many minutes before it regrows from zero.
-const REGROWTH_DELAY_MINUTES: u64 = 5;
+/// to pay more than farm spam. Halved with the longer emptied-site delay
+/// (#2170): at 6/min a bush was whole again ~20 minutes after emptying.
+const REGROWTH_FOOD_PER_MINUTE: u16 = 3;
+/// A site emptied to zero waits this many minutes before it regrows from zero:
+/// fifteen game minutes, the same floor as the forest quiet period above,
+/// so no emptied site re-blocks its tile within ten minutes of emptying.
+const REGROWTH_DELAY_MINUTES: u64 = 15;
 /// Regrowth comes in one-minute steps; every gather restarts the step.
 const REGROWTH_STEP_SECONDS: u64 = 60;
 
@@ -328,6 +336,37 @@ impl GameWorld {
         recovery.schedule(id, due);
     }
 
+    /// The simplest correct occupancy rule (#2170), re-checked at the moment
+    /// a zeroed site would regrow and re-block its tile: no regrowth on or
+    /// next to any tile holding a unit, a living animal, a reserved
+    /// destination, a building footprint (farms and roads included) or a
+    /// foundation. A unit standing in a clearing therefore keeps every
+    /// neighbouring tile it could be enclosed by open, instead of needing a
+    /// last-gap path search per regrowth.
+    fn regrowth_site_blocked(&self, tile: TileCoord) -> bool {
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                let near = TileCoord::new(tile.x + dx, tile.y + dy);
+                if near.x < 0
+                    || near.y < 0
+                    || near.x >= self.config.width_tiles
+                    || near.y >= self.config.height_tiles
+                {
+                    continue;
+                }
+                if self.rect_has_unit(TileRect::new(near, TileCoord::new(near.x + 1, near.y + 1)))
+                    || self.living_animal_at(near)
+                    || self.destination_tile_reserved(near)
+                    || self.building_at(near).is_some()
+                    || self.tile_reserved_by_building(near)
+                {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     fn tree_site_free(&self, tile: TileCoord) -> bool {
         if !self.recovery_site_free(tile) {
             return false;
@@ -364,7 +403,13 @@ impl GameWorld {
         } else {
             REGROWTH_STEP_SECONDS
         };
-        if tree && self.resource_remaining(node.id) == Some(0) && !self.tree_site_free(node.tile) {
+        // Only the zero-to-positive step changes walkability, so only it
+        // needs the occupancy re-check; later growth on an already-blocking
+        // tile closes nothing new.
+        let reblocking = self.resource_remaining(node.id) == Some(0);
+        if reblocking
+            && ((tree && !self.tree_site_free(node.tile)) || self.regrowth_site_blocked(node.tile))
+        {
             self.defer_resource_recovery(node.id, seconds);
             return;
         }

@@ -48,9 +48,18 @@ pub fn scene_building_hit(
             return false;
         }
         if village::frames(art, unit).is_some() {
-            return actor_bounds(art, unit, camera, animation, true).is_some_and(
-                |[left, top, right, bottom]| {
-                    point.x >= left && point.x <= right && point.y >= top && point.y <= bottom
+            return actor_frame_bounds(art, unit, camera, animation, true).is_some_and(
+                |([left, top, right, bottom], frame, mirrored)| {
+                    point.x >= left
+                        && point.x <= right
+                        && point.y >= top
+                        && point.y <= bottom
+                        && art.pick_alpha_hit(
+                            frame,
+                            fraction(point.x, left, right),
+                            fraction(point.y, top, bottom),
+                            mirrored,
+                        )
                 },
             );
         }
@@ -60,12 +69,91 @@ pub fn scene_building_hit(
         1.0 - point.y / camera.viewport[1] * 2.0,
     ];
     let mut hit = false;
-    village::building(art, unit, camera, animation, &mut |(sprite, _, _, _)| {
-        hit |= (0..2).all(|axis| {
+    village::building(art, unit, camera, animation, &mut |(
+        sprite,
+        frame,
+        _,
+        _,
+    )| {
+        let inside = (0..2).all(|axis| {
             (ndc[axis] - f64::from(sprite.position[axis])).abs() <= f64::from(sprite.radius[axis])
         });
+        // Each part counts only where its drawn frame is opaque; a part
+        // without a registered mask keeps its rectangle.
+        hit |= inside
+            && art.pick_alpha_hit(
+                frame,
+                fraction(
+                    ndc[0],
+                    f64::from(sprite.position[0]) - f64::from(sprite.radius[0]),
+                    f64::from(sprite.position[0]) + f64::from(sprite.radius[0]),
+                ),
+                // NDC y grows upward; frame v grows downward from the top.
+                1.0 - fraction(
+                    ndc[1],
+                    f64::from(sprite.position[1]) - f64::from(sprite.radius[1]),
+                    f64::from(sprite.position[1]) + f64::from(sprite.radius[1]),
+                ),
+                false,
+            );
     });
     hit
+}
+
+fn fraction(value: f64, lo: f64, hi: f64) -> f64 {
+    if hi <= lo {
+        0.5
+    } else {
+        (value - lo) / (hi - lo)
+    }
+}
+
+/// Pixel-accurate unit hit for a point already inside the sprite rectangle:
+/// the drawn frame's texel at that point must be opaque. Units whose frame
+/// has no mask keep the rectangle hit.
+pub fn scene_unit_alpha_hit(
+    art: &GameArt,
+    unit: SceneUnit,
+    camera: SceneCamera,
+    animation: usize,
+    point: aoe_core::ScreenPoint,
+) -> bool {
+    let Some((bounds, frame, mirrored)) = actor_frame_bounds(art, unit, camera, animation, false)
+    else {
+        return true;
+    };
+    art.pick_alpha_hit(
+        frame,
+        fraction(point.x, bounds[0], bounds[2]),
+        fraction(point.y, bounds[1], bounds[3]),
+        mirrored,
+    )
+}
+
+/// Pixel-accurate resource hit for the frame the client bounds: a point
+/// inside the sprite rectangle counts only on an opaque texel. Resources
+/// without bounds or masks keep the rectangle/hull behaviour.
+pub fn scene_resource_alpha_hit(
+    art: &GameArt,
+    resource: SceneResource,
+    camera: SceneCamera,
+    point: aoe_core::ScreenPoint,
+) -> bool {
+    let Some(frame) = scene_resource_frame(art, resource) else {
+        return true;
+    };
+    let Some(bounds) = resource_sprite_bounds(resource, frame, camera) else {
+        return true;
+    };
+    if point.x < bounds[0] || point.x > bounds[2] || point.y < bounds[1] || point.y > bounds[3] {
+        return true; // The hull's trunk-base box below the sprite still counts.
+    }
+    art.pick_alpha_hit(
+        frame,
+        fraction(point.x, bounds[0], bounds[2]),
+        fraction(point.y, bounds[1], bounds[3]),
+        false,
+    )
 }
 
 /// The requested native body rectangle, available before the cell streams in.
@@ -85,6 +173,16 @@ fn actor_bounds(
     animation: usize,
     use_resident_cell: bool,
 ) -> Option<[f64; 4]> {
+    actor_frame_bounds(art, unit, camera, animation, use_resident_cell).map(|(bounds, _, _)| bounds)
+}
+
+fn actor_frame_bounds(
+    art: &GameArt,
+    unit: SceneUnit,
+    camera: SceneCamera,
+    animation: usize,
+    use_resident_cell: bool,
+) -> Option<([f64; 4], GameFrame, bool)> {
     if unit.kind.building_side().is_some() {
         return None;
     }
@@ -92,12 +190,13 @@ fn actor_bounds(
     if mirrored {
         frame.anchor[0] = frame.size[0] - frame.anchor[0];
     }
-    sprite_screen_bounds(
+    let bounds = sprite_screen_bounds(
         lifted(frame, unit),
         unit.position,
         f64::from(unit.elevation_meters),
         camera,
-    )
+    )?;
+    Some((bounds, frame, mirrored))
 }
 
 fn actor_frame(

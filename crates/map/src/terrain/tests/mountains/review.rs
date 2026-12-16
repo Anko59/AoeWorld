@@ -328,3 +328,64 @@ fn one_wet_tile_rejects_the_whole_cliff_cell_in_dense_and_provider_queries() {
         }
     }
 }
+
+#[test]
+fn water_tiles_are_flat_at_one_surface_level_whatever_the_bathymetry() {
+    use crate::water::PreparedWater;
+    // Steep bathymetry: 2,000 m of descent per elevation sample, so each
+    // tile's geographic corners span several game levels.
+    let mut generator = relief(1, 13, |x, _y| -36_000 - x * 2_000);
+    let wet = |ocean: u8, inland: u8| WaterPage {
+        level: 0,
+        x: 0,
+        y: 0,
+        width: 16,
+        height: 16,
+        ocean_coverage_percent: (0..256)
+            .map(|i| if i % 16 < 4 { ocean } else { 0 })
+            .collect(),
+        inland_coverage_percent: (0..256)
+            .map(|i| {
+                if i % 16 >= 4 && i % 16 < 12 {
+                    inland
+                } else {
+                    0
+                }
+            })
+            .collect(),
+    };
+    generator.water = Some(Arc::new(PreparedWater::new(
+        16,
+        [((0, 0), wet(100, 30))].into(),
+    )));
+    let mut levels = Vec::new();
+    for y in (8..400).step_by(7) {
+        for x in (8..400).step_by(7) {
+            let tile = generator.sample_base_tile(TileCoord::new(x, y));
+            if tile.water == WaterKind::None {
+                continue;
+            }
+            let corners = tile.surface.corner_game_height_levels;
+            assert!(
+                corners.windows(2).all(|pair| pair[0] == pair[1]),
+                "water tile at {x},{y} is terraced: {corners:?}"
+            );
+            assert_eq!(
+                tile.surface.kind,
+                crate::SurfaceKind::Plateau,
+                "water tile at {x},{y} carries a {} surface",
+                "stepped"
+            );
+            assert!(!tile.surface.is_cliff(), "water tile is a cliff at {x},{y}");
+            if tile.water == WaterKind::Ocean {
+                levels.push(corners[0]);
+            }
+        }
+    }
+    assert!(!levels.is_empty(), "fixture has ocean tiles");
+    assert!(
+        levels.windows(2).all(|pair| pair[0] == pair[1]),
+        "adjacent ocean tiles take different surface levels: {levels:?}"
+    );
+    assert_eq!(levels[0], 0, "the ocean surface is level zero");
+}

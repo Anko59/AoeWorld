@@ -45,7 +45,7 @@ function show(button) {
 }
 
 export function initButtonTooltips() {
-  const controlAt = target => target instanceof Element && target.closest('button, input[type=range][data-button-detail=true]');
+  const controlAt = target => target instanceof Element && target.closest('button, [data-button-detail=true]');
   document.addEventListener('pointerover', event => {
     const button = controlAt(event.target);
     if (event.pointerType !== 'touch' && button && button !== controlAt(event.relatedTarget)) show(button);

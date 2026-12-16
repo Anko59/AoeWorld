@@ -161,6 +161,20 @@ impl NativeFrames {
                     .decode(id)?
                     .ok_or_else(|| error("Admitted native chunk disappeared"))?;
                 let (pixels, has_shadow) = pixels::compose(&planes, p, cell.owned, cell.team)?;
+                // The colour plane is the drawn body: mask its frame rect
+                // (inside the padded tile) for pixel-accurate picking.
+                art.pick_masks.note_tile(
+                    [
+                        u32::from(p.page),
+                        u32::from(p.x),
+                        u32::from(p.y),
+                        u32::from(p.width),
+                        u32::from(p.height),
+                    ],
+                    &pixels[0],
+                    u32::from(width),
+                    [u32::from(GUTTER); 2],
+                );
                 for (layer, pixels) in [p.page, p.page + 1].into_iter().zip(&pixels) {
                     renderer
                         .update_game_atlas(

@@ -32,23 +32,50 @@ fn river_bank_corners_round_with_identical_land_and_water_vertices() {
         test_camera.center = [2.0, 2.0];
         test_camera.viewport = [640.0, 480.0];
         let triangles = projected_surface_triangles(&samples, test_camera);
-        let height = if ramp { 4.0 } else { 0.0 };
-        for tile in [[1, 1], [2, 1], [1, 2], [2, 2]] {
+        if ramp {
+            // Sloped river corners no longer share the land vertex: the
+            // water displays flat at its level and the land keeps its exact
+            // edge, closed by the coast skirt, with no one-sided bevel.
             assert!(
                 triangles
                     .iter()
-                    .filter(|t| t.tile == tile)
+                    .filter(|t| !t.skirt && t.material == material)
                     .flat_map(|t| t.points)
-                    .any(|p| p.world == [1.75, 1.75, height]),
-                "unrounded river/Ford corner on {tile:?}"
+                    .all(|p| p.world[2] == 0.0),
+                "ramped river tile is not flat at its water level"
+            );
+            assert!(
+                triangles
+                    .iter()
+                    .flat_map(|t| t.points)
+                    .any(|p| p.world == [2.0, 2.0, 4.0]),
+                "land corner lost its exact vertex"
+            );
+            assert!(
+                triangles
+                    .iter()
+                    .flat_map(|t| t.points)
+                    .all(|p| p.world[..2] != [1.75, 1.75]),
+                "a bevel was cut at a vertex the water does not share"
+            );
+        } else {
+            for tile in [[1, 1], [2, 1], [1, 2], [2, 2]] {
+                assert!(
+                    triangles
+                        .iter()
+                        .filter(|t| t.tile == tile)
+                        .flat_map(|t| t.points)
+                        .any(|p| p.world == [1.75, 1.75, 0.0]),
+                    "unrounded river/Ford corner on {tile:?}"
+                );
+            }
+            assert!(
+                triangles
+                    .iter()
+                    .flat_map(|t| t.points)
+                    .all(|p| p.world != [2.0, 2.0, 0.0])
             );
         }
-        assert!(
-            triangles
-                .iter()
-                .flat_map(|t| t.points)
-                .all(|p| p.world != [2.0, 2.0, height])
-        );
         // Reordering source tiles must not open a visible crack.
         let mut reverse = samples;
         reverse.reverse();

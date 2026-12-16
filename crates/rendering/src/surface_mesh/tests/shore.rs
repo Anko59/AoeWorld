@@ -200,32 +200,15 @@ fn shoreline_appearance_keeps_source_water_ownership_picking_and_inland_vertex_c
 }
 
 #[wasm_bindgen_test]
-fn modeled_water_steps_use_the_shared_water_material_and_are_not_pickable() {
+fn unequal_water_levels_draw_no_step_face_between_water_tiles() {
+    // Water is one flat surface: tiles at different sampled levels meet
+    // without a cliff or step face between them.
     let samples = [terrain([0, 0], 1, 4), terrain([1, 0], 2, 0)];
-    let mut triangles = projected_surface_triangles(&samples, camera());
-    apply_terrain_textures(
-        &mut triangles,
-        &test_art(GameFrame {
-            stream: 0,
-            atlas: crate::AtlasAddress {
-                page: 0,
-                uv: [0.4, 0.5, 0.03, 0.02],
-            },
-            size: [96.0, 48.0],
-            anchor: [48.0, 24.0],
-        }),
+    let triangles = projected_surface_triangles(&samples, camera());
+    assert!(
+        triangles.iter().all(|triangle| !triangle.skirt),
+        "a step face was drawn between two water tiles"
     );
-    let skirts = triangles
-        .iter()
-        .filter(|triangle| triangle.skirt)
-        .collect::<Vec<_>>();
-    assert_eq!(skirts.len(), 2);
-    assert!(skirts.iter().all(|triangle| {
-        !triangle.pickable
-            && triangle.material == 5
-            && triangle.tint == 0
-            && triangle.texture_uv.is_some()
-    }));
 }
 
 #[wasm_bindgen_test]

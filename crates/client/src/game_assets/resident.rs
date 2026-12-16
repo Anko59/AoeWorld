@@ -3,7 +3,11 @@
 use super::{placement::Plane, streaming::Input, *};
 
 impl Input<'_> {
-    pub(super) async fn upload_resident(&self, pixels: &mut [u8]) -> Result<(), JsValue> {
+    pub(super) async fn upload_resident(
+        &self,
+        pixels: &mut [u8],
+        masks: &mut PickMasks,
+    ) -> Result<(), JsValue> {
         if aoe_rendering::atlas_pages(pixels.len()).is_none() {
             return Err(error("Invalid resident atlas size"));
         }
@@ -71,6 +75,10 @@ impl Input<'_> {
             start = end;
         }
         aoe_rendering::write_terrain_directory_page(self.art, &mut pixels[..GAME_ATLAS_PAGE_BYTES])
-            .map_err(error)
+            .map_err(error)?;
+        for frame in self.art.pick_frames() {
+            masks.note_frame(frame, pixels);
+        }
+        Ok(())
     }
 }

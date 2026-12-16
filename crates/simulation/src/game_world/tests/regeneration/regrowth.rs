@@ -25,7 +25,7 @@ fn bush() -> (GameWorld, ResourceNode) {
 }
 
 #[test]
-fn a_gathered_bush_regrows_six_food_a_minute_up_to_its_start() {
+fn a_gathered_bush_regrows_three_food_a_minute_up_to_its_start() {
     let (mut w, node) = bush();
     assert_eq!(node.object, ObjectKind::ForageBush);
     w.deplete_resource(node.id, 25).unwrap();
@@ -33,27 +33,31 @@ fn a_gathered_bush_regrows_six_food_a_minute_up_to_its_start() {
     recover_after(&mut w, 59);
     assert_eq!(w.resource_remaining(node.id), Some(100));
     recover_after(&mut w, 1);
+    assert_eq!(w.resource_remaining(node.id), Some(103));
+    recover_after(&mut w, 60);
     assert_eq!(w.resource_remaining(node.id), Some(106));
     recover_after(&mut w, 60);
+    assert_eq!(w.resource_remaining(node.id), Some(109));
+    recover_after(&mut w, 60);
     assert_eq!(w.resource_remaining(node.id), Some(112));
-    recover_after(&mut w, 60);
-    assert_eq!(w.resource_remaining(node.id), Some(118));
-    recover_after(&mut w, 60);
-    assert_eq!(w.resource_remaining(node.id), Some(124));
+    for expected in [115, 118, 121, 124] {
+        recover_after(&mut w, 60);
+        assert_eq!(w.resource_remaining(node.id), Some(expected));
+    }
     recover_after(&mut w, 60);
     assert_eq!(w.resource_remaining(node.id), Some(node.initial_amount));
     assert!(w.resource_recovery_deadline().is_none());
 }
 
 #[test]
-fn an_emptied_bush_waits_five_minutes_and_then_regrows_from_zero() {
+fn an_emptied_bush_waits_fifteen_minutes_and_then_regrows_from_zero() {
     let (mut w, node) = bush();
     w.deplete_resource(node.id, node.initial_amount).unwrap();
     assert_eq!(w.resource_remaining(node.id), Some(0));
-    recover_after(&mut w, 299);
+    recover_after(&mut w, 899);
     assert_eq!(w.resource_remaining(node.id), Some(0));
     recover_after(&mut w, 1);
-    assert_eq!(w.resource_remaining(node.id), Some(6));
+    assert_eq!(w.resource_remaining(node.id), Some(3));
 }
 
 #[test]
@@ -66,7 +70,27 @@ fn gathering_pauses_regrowth_until_a_minute_passes_without_gathering() {
     recover_after(&mut w, 59);
     assert_eq!(w.resource_remaining(node.id), Some(99));
     recover_after(&mut w, 1);
-    assert_eq!(w.resource_remaining(node.id), Some(105));
+    assert_eq!(w.resource_remaining(node.id), Some(102));
+}
+
+#[test]
+fn an_emptied_bush_under_a_villager_never_regrows_onto_him() {
+    let (mut w, node) = bush();
+    w.deplete_resource(node.id, node.initial_amount).unwrap();
+    let villager = w
+        .spawn_villager(
+            PlayerId(0),
+            WorldPosition::from_tile_center(node.tile).unwrap(),
+        )
+        .unwrap();
+    // Fifteen minutes pass: a free bush would long have regrown, but the
+    // occupied tile must stay open and walkable under the villager.
+    recover_after(&mut w, 900);
+    assert_eq!(w.resource_remaining(node.id), Some(0));
+    assert!(w.tile_passable(node.tile));
+    w.kill_unit(w.lookup[&villager]);
+    advance(&mut w, 60);
+    assert_eq!(w.resource_remaining(node.id), Some(3));
 }
 
 fn collision_calls(w: &GameWorld, pass: &str) -> u64 {
@@ -82,7 +106,7 @@ fn a_bush_regrowing_from_empty_recloses_its_tile_in_the_path_caches() {
     w.deplete_resource(node.id, node.initial_amount).unwrap();
     assert_eq!(collision_calls(&w, "collision_opened"), 1);
     let closed_before = collision_calls(&w, "collision_closed");
-    recover_after(&mut w, 300);
-    assert_eq!(w.resource_remaining(node.id), Some(6));
+    recover_after(&mut w, 900);
+    assert_eq!(w.resource_remaining(node.id), Some(3));
     assert_eq!(collision_calls(&w, "collision_closed"), closed_before + 1);
 }

@@ -34,6 +34,12 @@ pub(super) fn append_edge_skirt(
     {
         return;
     }
+    // Water is one flat surface: no cliff or step face is ever drawn
+    // between two water tiles, whatever the underlying bathymetry says.
+    // A coast keeps its closing face on the land edge only (below).
+    if sample.surface.water != 0 && adjacent_sample.surface.water != 0 {
+        return;
+    }
     let (indices, adjacent_indices) = match edge {
         Edge::East => ([1, 2], [0, 3]),
         Edge::South => ([2, 3], [1, 0]),
@@ -137,7 +143,6 @@ struct Paint {
 
 fn paint(sample: SceneTerrain, adjacent: SceneTerrain, current_upper: bool, rise: f64) -> Paint {
     let shore = (sample.surface.water != 0) != (adjacent.surface.water != 0);
-    let water_step = sample.surface.water != 0 && adjacent.surface.water != 0;
     let upper = if current_upper { sample } else { adjacent };
     let cliff = sample.surface.water == 0
         && adjacent.surface.water == 0
@@ -152,9 +157,7 @@ fn paint(sample: SceneTerrain, adjacent: SceneTerrain, current_upper: bool, rise
     } else {
         sample
     };
-    let material = if water_step {
-        5
-    } else if ground_seam || (shore && !bank.surface.is_cliff()) {
+    let material = if ground_seam || (shore && !bank.surface.is_cliff()) {
         bank.material
     } else {
         4
@@ -162,7 +165,7 @@ fn paint(sample: SceneTerrain, adjacent: SceneTerrain, current_upper: bool, rise
     let neutral = ground_seam || (shore && material != 4 && rise <= 1.0);
     let tint = if cliff && !ground_seam {
         13
-    } else if water_step || neutral {
+    } else if neutral {
         0
     } else {
         3

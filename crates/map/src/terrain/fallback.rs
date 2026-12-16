@@ -129,6 +129,17 @@ impl MapChunkGenerator {
             surface.corner_game_height_levels = [piece.top_level; 4];
             game_height_level = piece.top_level;
         }
+        // Water displays as one flat surface at its water level, never as
+        // the bathymetry underneath it: the ocean takes sea level and any
+        // other unmodeled water its quantized centre height. The geographic
+        // centre height (depth data for ships) is untouched.
+        if water != WaterKind::None {
+            if water == WaterKind::Ocean {
+                game_height_level = 0;
+            }
+            surface.corner_game_height_levels = [game_height_level; 4];
+            surface.kind = surface::SurfaceKind::Plateau;
+        }
         let material = match water {
             WaterKind::None => material_for(biome, geographic_height_centimeters),
             WaterKind::River | WaterKind::Lake | WaterKind::Ocean => GroundMaterial::Water,

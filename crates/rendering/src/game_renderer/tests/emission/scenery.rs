@@ -17,6 +17,7 @@ fn art() -> GameArt {
         })
         .collect();
     GameArt {
+        pick_masks: Default::default(),
         resident: Vec::new(),
         resident_shadows: Vec::new(),
         building_clocks: Vec::new(),
@@ -236,12 +237,12 @@ fn mediterranean_dressing_plants_are_suppressed_like_meadow_grass() {
         }
     }
     let mut wood = piece(0);
-    wood.kind = SceneResource::DEADWOOD;
+    wood.kind = SceneResource::CHOPPED_TREE;
     assert!(scene_resource_frame(&art, wood).is_some());
 }
 
 #[wasm_bindgen_test]
-fn deadwood_decoration_is_never_a_tree_stump_frame() {
+fn chopped_tree_logs_are_never_stump_frames_and_no_decoration_draws_logs() {
     let mut art = art();
     let frame = |slot: f32| GameFrame {
         stream: 0,
@@ -259,19 +260,19 @@ fn deadwood_decoration_is_never_a_tree_stump_frame() {
     for variant in 0..=255_u8 {
         for family in [0, 1, 7] {
             let mut resource = piece(family);
-            resource.kind = SceneResource::DEADWOOD;
+            resource.kind = SceneResource::CHOPPED_TREE;
             resource.visual_variant = variant;
             let frame = scene_resource_frame(&art, resource).expect("log art is present");
             assert!(
                 !stump_uvs.contains(&frame.atlas.uv),
-                "DEADWOOD variant {variant} family {family} drew a stump frame"
+                "CHOPPED_TREE variant {variant} family {family} drew a stump frame"
             );
             let slot = art
                 .scenery
                 .logs
                 .iter()
                 .position(|log| log.atlas == frame.atlas)
-                .expect("DEADWOOD draws a log frame");
+                .expect("CHOPPED_TREE draws a log frame");
             seen[slot] = true;
         }
     }
@@ -283,9 +284,9 @@ fn deadwood_decoration_is_never_a_tree_stump_frame() {
         scene_resource_frame(&art, stump).unwrap().atlas,
         art.scenery.stumps[0].atlas
     );
-    // Missing stump art no longer suppresses log dressing.
+    // Missing stump art no longer suppresses a real tree's log stage.
     art.scenery.stumps.clear();
     let mut wood = piece(0);
-    wood.kind = SceneResource::DEADWOOD;
+    wood.kind = SceneResource::CHOPPED_TREE;
     assert!(scene_resource_frame(&art, wood).is_some());
 }

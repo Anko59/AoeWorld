@@ -134,7 +134,7 @@ fn explicit_sparse_tiles_support_partial_right_edges_and_require_membership() {
         .push(tree(49, ResourceVisualFamily::Conifer));
     chunk
         .decorations
-        .push(decoration(49, DecorationFamily::Deadwood));
+        .push(decoration(49, DecorationFamily::Cliff));
     let encoded = CompactChunk::encode(&chunk).expect("18-wide two rows");
     assert_eq!(encoded.decode().expect("partial edge"), chunk);
     let mut bad = chunk.clone();

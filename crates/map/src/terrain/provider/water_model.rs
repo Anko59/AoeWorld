@@ -2,8 +2,8 @@ use super::helpers::{load_page, page_index, source_coordinate};
 use super::surface;
 use crate::{
     ENVIRONMENT_PAGE_SAMPLES, EnvironmentPage, EnvironmentPageError, EnvironmentPageKey,
-    HydrologyKind, HydrologyObservation, PageLayer, Provenance, Ratio, TileSurface, WaterKind,
-    WaterModelProvenance,
+    HydrologyKind, HydrologyObservation, PageLayer, Provenance, Ratio, SurfaceKind, TileSurface,
+    WaterKind, WaterModelProvenance,
 };
 use aoe_core::TileCoord;
 
@@ -118,6 +118,7 @@ pub(super) fn apply_to_tile(
     water_provenance: &mut Provenance,
 ) {
     let Some((kind, surface_level, provenance)) = modeled else {
+        flatten_water_surface(water, game_height_level, surface_kind);
         return;
     };
     match kind {
@@ -177,4 +178,24 @@ pub(super) fn apply_to_tile(
         | HydrologyKind::RegulatedLake
         | HydrologyKind::NoEvidence => {}
     }
+    flatten_water_surface(water, game_height_level, surface_kind);
+}
+
+/// Water displays as one flat surface at its water level, never as the
+/// bathymetry underneath it: a modeled level stands, the ocean takes sea
+/// level, and any other unmodeled water takes its quantized centre height.
+/// The geographic centre height (depth data for ships) is untouched.
+fn flatten_water_surface(
+    water: &WaterKind,
+    game_height_level: &mut i16,
+    surface_kind: &mut TileSurface,
+) {
+    if *water == WaterKind::None {
+        return;
+    }
+    if *water == WaterKind::Ocean {
+        *game_height_level = 0;
+    }
+    surface_kind.corner_game_height_levels = [*game_height_level; 4];
+    surface_kind.kind = SurfaceKind::Plateau;
 }

@@ -54,7 +54,7 @@ fn a_forest_regrows_along_its_original_edge_and_recloses_ground() {
         w.deplete_resource(tree.id, tree.initial_amount).unwrap();
         assert!(w.tile_passable(tree.tile));
     }
-    recover_after(&mut w, 599);
+    recover_after(&mut w, 899);
     assert_eq!(w.resource_remaining(edge.id), Some(0));
     recover_after(&mut w, 1);
     assert_eq!(w.resource_remaining(edge.id), Some(10));
@@ -90,7 +90,7 @@ fn occupied_ground_defers_regrowth_and_pending_growth_survives_a_save() {
     w.deplete_resource(edge.id, edge.initial_amount).unwrap();
     let at = WorldPosition::from_tile_center(edge.tile).unwrap();
     let villager = w.spawn_villager(PlayerId(0), at).unwrap();
-    recover_after(&mut w, 599);
+    recover_after(&mut w, 899);
     let snapshot = w.snapshot([0; 32]).unwrap();
     let mut restored = super::snapshot_roundtrip::flat().0;
     restored.set_tick_hz(10);
@@ -105,7 +105,30 @@ fn occupied_ground_defers_regrowth_and_pending_growth_survives_a_save() {
 }
 
 #[test]
-fn a_shoal_regrows_six_food_a_minute_and_an_emptied_one_after_five_minutes() {
+fn a_villager_in_a_clearing_beside_a_cut_edge_is_never_enclosed() {
+    let (mut w, [_, edge, _]) = tree_line();
+    w.deplete_resource(edge.id, edge.initial_amount).unwrap();
+    let beside = TileCoord::new(edge.tile.x, edge.tile.y + 1);
+    let villager = w
+        .spawn_villager(
+            PlayerId(0),
+            WorldPosition::from_tile_center(beside).unwrap(),
+        )
+        .unwrap();
+    // Twice the fifteen-minute quiet period: the edge tile is adjacent to
+    // the villager's tile, so regrowing it would start closing the clearing
+    // around him. It must stay open while he stands there.
+    recover_after(&mut w, 1_800);
+    assert_eq!(w.resource_remaining(edge.id), Some(0));
+    assert!(w.tile_passable(edge.tile));
+    assert!(w.tile_passable(beside));
+    w.kill_unit(w.lookup[&villager]);
+    advance(&mut w, 120);
+    assert_eq!(w.resource_remaining(edge.id), Some(10));
+}
+
+#[test]
+fn a_shoal_regrows_three_food_a_minute_and_an_emptied_one_after_fifteen_minutes() {
     let mut w = super::navy::coast();
     let Terrain::Map { generator, .. } = &w.terrain else {
         unreachable!()
@@ -128,13 +151,15 @@ fn a_shoal_regrows_six_food_a_minute_and_an_emptied_one_after_five_minutes() {
     advance(&mut w, 1);
     assert_eq!(
         w.resource_remaining(surviving.id),
-        Some(surviving.initial_amount - 7)
+        Some(surviving.initial_amount - 10)
     );
     assert_eq!(w.resource_remaining(emptied.id), Some(0));
-    advance(&mut w, 299);
-    assert_eq!(w.resource_remaining(emptied.id), Some(6));
+    advance(&mut w, 839);
+    assert_eq!(w.resource_remaining(emptied.id), Some(0));
     advance(&mut w, 1);
-    assert_eq!(w.resource_remaining(emptied.id), Some(12));
+    assert_eq!(w.resource_remaining(emptied.id), Some(3));
+    advance(&mut w, 60);
+    assert_eq!(w.resource_remaining(emptied.id), Some(6));
 }
 
 fn herd(w: &mut GameWorld, x: i32) -> [EntityId; 2] {
@@ -174,7 +199,7 @@ fn a_refused_growth_transaction_retries_without_publishing_stock() {
     let (mut w, [_, edge, _]) = tree_line();
     w.deplete_resource(edge.id, edge.initial_amount).unwrap();
     let revision = w.resource_revision().unwrap();
-    w.tick.0 += 600 * u64::from(w.config().tick_hz);
+    w.tick.0 += 900 * u64::from(w.config().tick_hz);
     let mut attempted = 0;
     w.advance_with_resource_sink(&mut |growth| {
         attempted += 1;
@@ -210,7 +235,7 @@ fn recovery_replays_at_one_and_four_workers() {
                 }
                 let [first, _] = herd(&mut w, 100);
                 w.strike_animal(first, EntityId(u32::MAX), u16::MAX);
-                [0, 600, 120].map(|seconds| {
+                [0, 900, 120].map(|seconds| {
                     advance(&mut w, seconds);
                     w.canonical_hash()
                 })
@@ -265,7 +290,7 @@ fn a_prepared_cut_persists_the_recovery_deadline_before_commit() {
             false
         })
         .unwrap();
-    recover_after(&mut restored, 559);
+    recover_after(&mut restored, 859);
     assert_eq!(restored.resource_remaining(edge.id), Some(0));
     recover_after(&mut restored, 1);
     assert_eq!(restored.resource_remaining(edge.id), Some(10));
@@ -281,7 +306,7 @@ fn a_tree_waits_while_a_unit_overlaps_from_the_adjacent_tile() {
     let at = WorldPosition::new(center.x, center.y + 520);
     assert_ne!(at.tile_floor(), edge.tile);
     let unit = world.spawn_villager(PlayerId(0), at).unwrap();
-    recover_after(&mut world, 600);
+    recover_after(&mut world, 900);
     let unit = world.unit(unit).unwrap();
     assert!(world.body_position_clear(unit.kind, unit.position));
     assert_eq!(world.resource_remaining(edge.id), Some(0));
@@ -336,7 +361,7 @@ fn a_tree_waits_while_a_unit_has_reserved_the_tile_for_arrival() {
         .issue_move(unit, WorldPosition::from_tile_center(edge.tile).unwrap())
         .unwrap();
     assert_eq!(world.unit(unit).unwrap().position.tile_floor(), approach);
-    recover_after(&mut world, 600);
+    recover_after(&mut world, 900);
     assert_eq!(world.resource_remaining(edge.id), Some(0));
 }
 

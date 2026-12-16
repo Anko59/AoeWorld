@@ -326,7 +326,7 @@
    "x": 1918,
    "y": 2042,
    "zoom": 1,
-   "note": "Desert rim: dry grass and dead plant patches on sand, stumps.",
+   "note": "Desert rim: dry grass and dead plant patches on sand.",
    "verified": true
   },
   {
@@ -335,7 +335,7 @@
    "x": 2700,
    "y": 1200,
    "zoom": 1,
-   "note": "Southern Siberian meadow: bush and fern patches, fallen wood.",
+   "note": "Southern Siberian meadow: bush and fern patches.",
    "verified": true
   },
   {
@@ -344,10 +344,10 @@
    "x": 3200,
    "y": 2500,
    "zoom": 1,
-   "note": "Temperate China meadow: flower, weed and grass patches, fallen wood.",
+   "note": "Temperate China meadow: flower, weed and grass patches.",
    "verified": true
   },
-  {"name": "asia-steppe", "map": "asia", "x": 1348, "y": 2707, "zoom": 1, "note": "Steppe edge: dry grass patches beside jungle plants on green ground, stump.", "verified": true},
-  {"name": "asia-boreal", "map": "asia", "x": 3106, "y": 1236, "zoom": 1, "note": "Boreal edge near Baikal: pine and spruce stands, dry grass, boulders, stumps.", "verified": true}
+  {"name": "asia-steppe", "map": "asia", "x": 1348, "y": 2707, "zoom": 1, "note": "Steppe edge: dry grass patches beside jungle plants on green ground.", "verified": true},
+  {"name": "asia-boreal", "map": "asia", "x": 3106, "y": 1236, "zoom": 1, "note": "Boreal edge near Baikal: pine and spruce stands, dry grass, boulders.", "verified": true}
  ]
 }

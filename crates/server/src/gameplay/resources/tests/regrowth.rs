@@ -65,7 +65,7 @@ async fn a_partly_elapsed_regrowth_timer_resumes_and_restores_its_committed_grow
     assert_eq!(cut.recovery.len(), 1);
     assert_eq!(
         cut.recovery[0],
-        (600 * u64::from(cut.recovery_hz) - 3, tree.id)
+        (900 * u64::from(cut.recovery_hz) - 3, tree.id)
     );
     assert!(service.world.read().await.tile_passable(tree.tile));
     drop(service);

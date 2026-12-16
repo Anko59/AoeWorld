@@ -7,7 +7,8 @@
 //! path. A view over either end at any moment sends it walking from where it
 //! stands; so does a set-down with no clear spot.
 use super::*;
-use aoe_core::ChunkCoord;
+use aoe_core::{ChunkCoord, TileCoord};
+use aoe_map::LandBucket;
 
 /// Rings of tiles around the arrival point searched for a clear spot.
 const SET_DOWN_RINGS: i32 = 4;
@@ -59,9 +60,45 @@ impl GameWorld {
         }
         sent
     }
-    /// Starts `worker` walking to `to`. Office mode: no person sees either end, so the walk is
+    /// Whether a worker of `kind` at `from` can walk, on land, to the ground
+    /// at or beside `to` (an arrival point may sit on the Town Center's own
+    /// footprint, whose perimeter is the reachable ground). `issue_move`
+    /// accepting an order is not this proof: an unreachable destination is
+    /// queued as a frontier search and the worker walks toward a place it
+    /// can never reach, so adoption and transfers check here first.
+    pub(super) fn steward_domain_walk_reachable(
+        &self,
+        player: PlayerId,
+        kind: UnitKind,
+        from: WorldPosition,
+        to: WorldPosition,
+    ) -> bool {
+        if kind.is_naval() {
+            return true;
+        }
+        let Some(bucket) = LandBucket::for_radius(kind.collision_radius()) else {
+            return false;
+        };
+        let origin = self.route_origin(kind, from).tile_floor();
+        let tile = to.tile_floor();
+        (tile.y - 2..=tile.y + 2).any(|y| {
+            (tile.x - 2..=tile.x + 2).any(|x| {
+                self.land_reachable(player, bucket, origin, TileCoord::new(x, y))
+                    .unwrap_or(false)
+            })
+        })
+    }
+
+    /// Starts `worker` walking to `to`, only when that ground is reachable
+    /// on foot. Office mode: no person sees either end, so the walk is
     /// timed, not walked (`advance_office_transfers`). False when no walk started.
     pub(super) fn walk_to_steward_domain(&mut self, worker: EntityId, to: WorldPosition) -> bool {
+        let Some(unit) = self.unit(worker) else {
+            return false;
+        };
+        if !self.steward_domain_walk_reachable(unit.player, unit.kind, unit.position, to) {
+            return false;
+        }
         if self.office_keeps_walker(worker, to.tile_floor()) {
             self.hold_office_transfer(worker, to);
             true
@@ -91,7 +128,13 @@ impl GameWorld {
                         return None;
                     }
                     let center = *towns.get(&id)?;
-                    Some((dist2(center, at), id, center))
+                    self.steward_domain_walk_reachable(
+                        player,
+                        UnitKind::Villager,
+                        at,
+                        arrival_point(center, at),
+                    )
+                    .then_some((dist2(center, at), id, center))
                 })
                 .min_by_key(|(d, id, _)| (*d, *id))
                 .map(|(_, id, center)| (id, arrival_point(center, at)));
@@ -103,7 +146,14 @@ impl GameWorld {
                 let home = self.economy.steward_homes.get(id)?;
                 let reserved = incoming.get(id).copied().unwrap_or(0);
                 let load = home.workers.len() + reserved;
-                (load < home.cap()).then_some((dist2(*center, at), *id, *center))
+                (load < home.cap()
+                    && self.steward_domain_walk_reachable(
+                        player,
+                        UnitKind::Villager,
+                        at,
+                        arrival_point(*center, at),
+                    ))
+                .then_some((dist2(*center, at), *id, *center))
             })
             .min_by_key(|(d, id, _)| (*d, *id))
             .map(|(_, id, center)| (id, arrival_point(center, at)))
