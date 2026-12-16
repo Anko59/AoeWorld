@@ -5,28 +5,35 @@ use super::*;
 use aoe_map::CHUNK_TILES;
 
 const CHUNKS: usize = 8;
-const CHECKS: usize = 4;
+pub(super) const CHECKS: usize = 4;
+
+#[derive(Debug, PartialEq)]
+pub(super) enum Stand {
+    Found(usize),
+    Resume(usize),
+    Exhausted,
+}
+
+// A river can divide even adjacent trees. Only discard individually tested trees.
+pub(super) fn probe_stand(
+    trees: &[ResourceNode],
+    offset: usize,
+    probes: &mut usize,
+    mut reachable: impl FnMut(&ResourceNode) -> bool,
+) -> Stand {
+    for (index, tree) in trees.iter().enumerate().skip(offset) {
+        if *probes == 0 {
+            return Stand::Resume(index);
+        }
+        *probes -= 1;
+        if reachable(tree) {
+            return Stand::Found(index);
+        }
+    }
+    Stand::Exhausted
+}
 
 impl GameWorld {
-    // The first available tree represents its chunk for this crew only.
-    // Gather admission still validates each individual workplace.
-    pub(super) fn timber_accessible(
-        &self,
-        worker: EntityId,
-        node: &ResourceNode,
-        access: &mut BTreeMap<(i32, i32), bool>,
-        work: &mut StewardWork,
-    ) -> bool {
-        let key = (
-            node.tile.x.div_euclid(CHUNK_TILES),
-            node.tile.y.div_euclid(CHUNK_TILES),
-        );
-        *access.entry(key).or_insert_with(|| {
-            work.timber_checks += 1;
-            self.walking_resource_reachable(worker, node.tile)
-        })
-    }
-
     /// An empty wood stock can persist while every villager mines surplus
     /// ore. Redirect miners only from severe surpluses, leaving paid
     /// fields, loads in transit and manually assigned workers alone.
@@ -58,7 +65,7 @@ impl GameWorld {
         &self,
         worker: EntityId,
         workers: usize,
-        access: &mut BTreeMap<(i32, i32), bool>,
+        mut probes: usize,
         s: &mut Snapshot,
         budget: &mut Budget,
         work: &mut StewardWork,
@@ -84,19 +91,16 @@ impl GameWorld {
         let mut trees = Vec::new();
         // Count off-map positions too so even a clipped perimeter is bounded.
         // Empty chunks advance the cursor without spending a walking probe.
-        let mut probes = access.len()..CHECKS;
         for _ in 0..CHUNKS {
-            if search.timber_cursor >= end || probes.is_empty() {
+            if search.timber_cursor >= end || probes == 0 {
                 break;
             }
             let cursor = search.timber_cursor;
             search.timber_cursor += 1;
+            let offset = std::mem::take(&mut search.timber_offset);
             let (dx, dy) = block_offset(cursor);
             let key = (base.0 + dx, base.1 + dy);
             if !(0..=xmax).contains(&key.0) || !(0..=ymax).contains(&key.1) {
-                continue;
-            }
-            if access.get(&key) == Some(&false) {
                 continue;
             }
             budget.search(work);
@@ -123,15 +127,22 @@ impl GameWorld {
                 let dy = i64::from(n.tile.y - center.y);
                 (dx * dx + dy * dy, n.id)
             };
-            let Some(first) = nodes.iter().min_by_key(|n| distance(n)) else {
-                continue;
-            };
-            probes.next();
-            if self.timber_accessible(worker, first, access, work) {
-                trees.extend(nodes);
-                trees.sort_unstable_by_key(distance);
-                trees.truncate(workers);
-                break;
+            nodes.sort_unstable_by_key(distance);
+            match probe_stand(&nodes, offset, &mut probes, |node| {
+                work.timber_checks += 1;
+                self.walking_resource_reachable(worker, node.tile)
+            }) {
+                Stand::Resume(next) => {
+                    search.timber_offset = next;
+                    search.timber_cursor -= 1;
+                    return trees;
+                }
+                Stand::Found(index) => {
+                    // Gather admission validates each additional crew member's order.
+                    trees.extend(nodes.into_iter().skip(index).take(workers));
+                    break;
+                }
+                Stand::Exhausted => {}
             }
         }
         if !trees.is_empty() {

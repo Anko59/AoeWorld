@@ -3,6 +3,7 @@
 //! and discover the other kinds along the way. A failed tree costs one
 //! order in this batch irrespective of the size of the queue.
 use super::*;
+use expedition::{CHECKS, Stand, probe_stand};
 
 impl GameWorld {
     pub(in super::super) fn steward_woodlot(
@@ -59,29 +60,49 @@ impl GameWorld {
             return false;
         };
         self.route_metrics.wood_surveys += 1;
-        let mut trees = std::collections::VecDeque::new();
+        let mut trees = std::mem::take(&mut s.home.resources.local_trees);
+        trees.retain(|n| self.steward_node_known(*n, s) && self.node_has_work_slot(n.id, first));
         // Empty ground is cheap on the prepared sparse atlas. Stop at
         // a stand with room, or resume in a new band next meeting.
         let limit = (crew.len() + 4).min(24);
-        for _ in 0..128 {
-            if !self.steward_discovery_block(s, budget, work, false, |world, node| {
-                if node.kind == kind && world.node_has_work_slot(node.id, first) {
-                    trees.push_back(node);
+        if trees.is_empty() {
+            for _ in 0..128 {
+                if !self.steward_discovery_block(s, budget, work, false, |world, node| {
+                    if node.kind == kind && world.node_has_work_slot(node.id, first) {
+                        trees.push(node);
+                    }
+                }) || trees.len() >= limit
+                {
+                    break;
                 }
-            }) || trees.len() >= limit
-            {
-                break;
             }
         }
-        let mut access = BTreeMap::new();
-        // Reserve at least two probes for advancing the distant survey.
-        if shortage
-            && !trees
-                .iter()
-                .any(|n| access.len() < 2 && self.timber_accessible(first, n, &mut access, work))
-        {
-            trees.clear();
-            trees.extend(self.timber_expedition(first, crew.len(), &mut access, s, budget, work));
+        if shortage {
+            // Reserve two checks for the expedition once every local offer failed.
+            let mut local = CHECKS / 2;
+            match probe_stand(&trees, 0, &mut local, |node| {
+                work.timber_checks += 1;
+                self.walking_resource_reachable(first, node.tile)
+            }) {
+                Stand::Resume(next) => {
+                    s.home.resources.local_trees = trees.split_off(next);
+                    self.remember_survey(s);
+                    return true;
+                }
+                Stand::Found(index) => {
+                    trees.drain(..index);
+                }
+                Stand::Exhausted => {
+                    trees = self.timber_expedition(
+                        first,
+                        crew.len(),
+                        CHECKS - CHECKS / 2 + local,
+                        s,
+                        budget,
+                        work,
+                    );
+                }
+            }
         }
         self.remember_survey(s);
         // A tree at the far end of a valley is useful if a camp
