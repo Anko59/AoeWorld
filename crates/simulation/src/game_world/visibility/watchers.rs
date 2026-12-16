@@ -114,11 +114,15 @@ impl GameWorld {
             .map(|(_, &id)| id)
     }
 
+    pub(crate) fn tile_has_building_or_foundation(&self, tile: TileCoord) -> bool {
+        self.building_at(tile).is_some() || self.foundations_at(tile).next().is_some()
+    }
+
     /// Recovery leaves both footprints and the one-tile exit rings for
     /// training and ungarrisoning clear. Neighboring footprint tiles locate
     /// those buildings, including private foundations, in the existing indexes.
     pub(crate) fn tile_reserved_by_building(&self, tile: TileCoord) -> bool {
-        if self.building_at(tile).is_some() || self.foundations_at(tile).next().is_some() {
+        if self.tile_has_building_or_foundation(tile) {
             return true;
         }
         let has_exit = |id| {

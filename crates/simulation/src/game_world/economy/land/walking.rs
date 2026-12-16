@@ -108,7 +108,7 @@ impl Walking {
             .iter()
             .map(|&(id, origin)| {
                 let old = previous.and_then(|old| Some(&old.fields[old.index(id)?]));
-                OfficeField::refresh(world, player, origin, old, &mut blocks, !own_clearings)
+                OfficeField::refresh(world, player, origin, old, &mut blocks)
             })
             .collect::<Option<Vec<_>>>()?;
         if blocks.as_ref().is_some_and(|store| !store.available()) {

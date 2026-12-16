@@ -89,6 +89,8 @@ pub struct RouteMetrics {
     pub(crate) town_recalls: u64,
     /// Idle villagers outside every domain taken in by their nearest Steward.
     pub(crate) steward_strays_adopted: u64,
+    /// Scheduled growth steps postponed because the site or its neighbours were occupied.
+    pub(crate) regrowth_deferred: u64,
     pub(crate) ai_plans: u64,
     pub(crate) resuming_units: u64,
     pub(crate) reformed_units: u64,

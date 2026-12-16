@@ -1,4 +1,6 @@
-use super::{MatchError, MatchRules, place_villages, rules, seats, valid_slot_count, warmup};
+use super::{
+    MatchError, MatchRules, fresh_seed, place_villages, rules, seats, valid_slot_count, warmup,
+};
 use crate::{AppState, Config, GameplayService, gameplay::SlotSetup, map_store};
 use aoe_core::{PlayerId, TileCoord};
 use aoe_map::{EnvironmentPageProvider, MapPackage};
@@ -49,7 +51,10 @@ impl GameplayService {
         humans: &[bool],
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Self, MatchError> {
-        let rules = MatchRules::default();
+        // A fresh seed every match: the seeded shuffle deals the human
+        // (slot 0) any seat's ideal, never always the first/canonical one
+        // (#2170). Deterministic layouts remain available via with_seed.
+        let rules = MatchRules::default().with_seed(fresh_seed());
         Self::from_match_rules(
             package,
             provider,

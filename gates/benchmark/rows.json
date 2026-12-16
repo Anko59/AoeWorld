@@ -62,6 +62,7 @@
   {"path": "planning.failed_search_work_by_kind.ship", "label": "search nodes on failed routes: ships", "kind": "effect", "better": "neither"},
   {"path": "counters.formations_parked", "label": "unseen formations parked", "kind": "effect", "better": "neither"},
   {"path": "counters.movers_visited", "label": "movers the movement phase visited", "kind": "effect", "better": "neither"},
+  {"path": "counters.regrowth_deferred", "label": "regrowths deferred by occupancy", "kind": "effect", "better": "neither"},
   {"path": "counters.naval_weapon_hits", "label": "damaging naval weapon impacts", "kind": "effect", "better": "neither"},
   {"path": "counters.warship_purchases", "label": "accepted warship purchases", "kind": "effect", "better": "neither"},
   {"path": "counters.groups_visited", "label": "groups the movement phase visited", "kind": "effect", "better": "neither"},

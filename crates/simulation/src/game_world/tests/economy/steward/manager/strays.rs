@@ -227,6 +227,93 @@ fn an_idle_villager_holding_a_load_is_taken_in_too() {
 }
 
 #[test]
+fn a_stray_separated_from_every_steward_by_an_unbroken_wall_is_not_sent_around_or_through_it() {
+    let (mut w, _, _) = active();
+    // An unbroken wall from edge to edge between the stray and the only
+    // Town Center: no walking route into that domain exists.
+    for y in 0..w.config().height_tiles {
+        w.insert_building(
+            PlayerId(0),
+            BuildingKind::StoneWall,
+            TileRect::from_xywh(50, y, 1, 1),
+            true,
+        )
+        .unwrap();
+    }
+    let stray = villager_at(&mut w, 10, 10);
+    let ticks = 61 * w.config().tick_hz;
+    advance(&mut w, ticks);
+    pass(&mut w);
+    assert_eq!(
+        w.steward_strays_adopted(),
+        0,
+        "a villager that cannot walk into the domain must not be adopted by it"
+    );
+    assert!(!w.economy.stewards.transfers.contains_key(&stray));
+    let unit = w.unit(stray).unwrap();
+    assert!(!unit.moving && unit.task != UnitTask::Moving);
+}
+
+#[test]
+fn a_stray_goes_to_the_reachable_steward_when_the_nearest_is_across_an_unbroken_wall() {
+    let (mut w, _, _) = two_towns();
+    // A third Town Center, on the stray's side of the wall, farther away
+    // in a straight line than either eastern Town Center.
+    let west_town_center = w
+        .insert_building(
+            PlayerId(0),
+            BuildingKind::TownCenter,
+            TileRect::from_xywh(20, 200, 4, 4),
+            true,
+        )
+        .unwrap();
+    let west = trained(&mut w, west_town_center);
+    w.issue_garrison(PlayerId(0), west, west_town_center)
+        .unwrap();
+    advance(&mut w, 2);
+    for y in 0..w.config().height_tiles {
+        w.insert_building(
+            PlayerId(0),
+            BuildingKind::StoneWall,
+            TileRect::from_xywh(50, y, 1, 1),
+            true,
+        )
+        .unwrap();
+    }
+    let stray = villager_at(&mut w, 10, 10);
+    let ticks = 61 * w.config().tick_hz;
+    advance(&mut w, ticks);
+    pass(&mut w);
+    assert_eq!(w.steward_strays_adopted(), 1);
+    assert!(
+        w.economy
+            .stewards
+            .transfers
+            .iter()
+            .any(|(&worker, &dest)| worker == stray && dest == west),
+        "the reachable Steward must adopt the stray, not the nearer unreachable one"
+    );
+}
+
+#[test]
+fn a_persons_idle_villager_outside_every_domain_is_not_taken_in() {
+    let (mut w, _, _) = active();
+    w.set_human_seats(&[PlayerId(0)]);
+    let stray = villager_at(&mut w, 10, 10);
+    let ticks = 61 * w.config().tick_hz;
+    advance(&mut w, ticks);
+    pass(&mut w);
+    assert_eq!(
+        w.steward_strays_adopted(),
+        0,
+        "a person's villager outside the domain stays the person's own"
+    );
+    assert!(!w.economy.stewards.transfers.contains_key(&stray));
+    let unit = w.unit(stray).unwrap();
+    assert!(!unit.moving && unit.task != UnitTask::Moving);
+}
+
+#[test]
 fn a_removed_villagers_idle_clock_is_dropped() {
     let (mut w, _, _) = active();
     let stray = villager_at(&mut w, 10, 10);
@@ -244,4 +331,158 @@ fn a_removed_villagers_idle_clock_is_dropped() {
             .steward_idle_since
             .contains_key(&(PlayerId(0), stray))
     );
+}
+
+#[test]
+fn stray_cannot_use_ground_across_the_arrival_wall() {
+    let (mut w, _, _) = active();
+    for y in 0..w.config().height_tiles {
+        w.insert_building(
+            PlayerId(0),
+            BuildingKind::StoneWall,
+            TileRect::from_xywh(88, y, 1, 1),
+            true,
+        )
+        .unwrap();
+    }
+    let stray = villager_at(&mut w, 10, 10);
+    let ticks = 61 * w.config().tick_hz;
+    advance(&mut w, ticks);
+    pass(&mut w);
+    assert!(!w.economy.stewards.transfers.contains_key(&stray));
+    assert_eq!(w.steward_strays_adopted(), 0);
+}
+
+#[test]
+fn steward_resumes_a_long_detour_across_visits() {
+    long_detour(false);
+}
+
+fn detour_world() -> (GameWorld, EntityId, EntityId) {
+    let mut world = GameWorld::new(WorldConfig::new(1024, 1024, Seed(7)).unwrap()).unwrap();
+    let player = PlayerId(0);
+    world
+        .initialize_village(player, TileCoord::new(64, 64))
+        .unwrap();
+    let (mut w, _) = setup_in(world);
+    let town = w
+        .insert_building(
+            player,
+            BuildingKind::TownCenter,
+            TileRect::from_xywh(606, 510, 4, 4),
+            true,
+        )
+        .unwrap();
+    let steward = trained(&mut w, town);
+    w.issue_garrison(player, steward, town).unwrap();
+    advance(&mut w, 2);
+    for y in 256..768 {
+        w.insert_building(
+            player,
+            BuildingKind::StoneWall,
+            TileRect::from_xywh(512, y, 1, 1),
+            true,
+        )
+        .unwrap();
+    }
+    let far = w
+        .insert_building(
+            player,
+            BuildingKind::TownCenter,
+            TileRect::from_xywh(98, 510, 4, 4),
+            true,
+        )
+        .unwrap();
+    let other = trained(&mut w, far);
+    w.issue_garrison(player, other, far).unwrap();
+    advance(&mut w, 2);
+    (w, steward, other)
+}
+
+mod selection;
+
+fn long_detour(office: bool) -> (GameWorld, EntityId) {
+    let (mut w, steward, _) = detour_world();
+    if office {
+        w.set_human_seats(&[PlayerId(1)]);
+        w.set_human_views(&[crate::HumanView {
+            player: PlayerId(1),
+            region: TileRect::from_xywh(0, 0, 64, 36),
+            unit_zoom: true,
+        }]);
+    }
+    let stray = villager_at(&mut w, 416, 512);
+    let ticks = 60 * w.config().tick_hz;
+    advance(&mut w, ticks);
+    for _ in 0..16 {
+        if w.economy.stewards.transfers.contains_key(&stray) {
+            break;
+        }
+        pass(&mut w);
+    }
+    assert!(w.economy.stewards.transfers.contains_key(&stray));
+    assert!(
+        w.economy
+            .stewards
+            .transfers
+            .to(steward)
+            .any(|id| id == stray)
+    );
+    (w, stray)
+}
+
+#[test]
+fn long_office_transfer_survives_a_harmless_edit() {
+    let (mut w, worker) = long_detour(true);
+    let (due, target) = w.economy.stewards.office_transfers[&worker];
+    let ticks = due - w.tick.0 - 1;
+    advance(&mut w, ticks as u32);
+    w.insert_building(
+        PlayerId(0),
+        BuildingKind::StoneWall,
+        TileRect::from_xywh(430, 525, 1, 1),
+        true,
+    )
+    .unwrap();
+    w.advance();
+    assert_eq!(
+        w.economy.stewards.office_transfers.get(&worker),
+        Some(&(due, target))
+    );
+    assert!(w.economy.stewards.transfers.contains_key(&worker));
+    finish_transfer(&mut w, worker);
+    assert_eq!(w.unit(worker).unwrap().position, target);
+    assert_eq!(w.region_stats().global_rebuilds, 0);
+}
+
+#[test]
+fn long_office_transfer_cancels_when_the_wall_cuts_off_all_detours() {
+    let (mut w, worker) = long_detour(true);
+    let (due, _) = w.economy.stewards.office_transfers[&worker];
+    let start = w.unit(worker).unwrap().position;
+    let ticks = due - w.tick.0 - 1;
+    advance(&mut w, ticks as u32);
+    for y in (0..256).chain(768..1024) {
+        w.insert_building(
+            PlayerId(0),
+            BuildingKind::StoneWall,
+            TileRect::from_xywh(512, y, 1, 1),
+            true,
+        )
+        .unwrap();
+    }
+    finish_transfer(&mut w, worker);
+    assert!(!w.economy.stewards.transfers.contains_key(&worker));
+    assert_eq!(w.unit(worker).unwrap().position, start);
+    assert_eq!(w.unit(worker).unwrap().task, UnitTask::Idle);
+}
+
+fn finish_transfer(w: &mut GameWorld, worker: EntityId) {
+    for _ in 0..64 {
+        w.advance();
+        if !w.economy.stewards.office_transfers.contains_key(&worker) {
+            break;
+        }
+    }
+    assert!(!w.economy.stewards.office_transfers.contains_key(&worker));
 }

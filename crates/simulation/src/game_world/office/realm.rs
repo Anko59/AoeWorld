@@ -28,13 +28,20 @@ impl GameWorld {
                 .filter(|b| b.is_complete() && b.hp > 0 && !self.steward_reserved(b, None))
                 .map(|b| (b.id, b.footprint))
                 .collect();
-            for (town, footprint) in towns {
-                let steward = match self.idle_realm_steward(player) {
-                    Some(id) => Some(id),
-                    None => self.stand_up_steward(player, footprint),
-                };
-                if let Some(steward) = steward {
-                    let _ = self.issue_garrison(player, steward, town);
+            'towns: for (town, footprint) in towns {
+                // A stranded Steward can be first in the roster for every town.
+                // Only a refused walk rules out the candidate. A full garrison
+                // or an accepted reservation must not create another Steward.
+                for id in self.idle_realm_stewards(player) {
+                    match self.issue_garrison(player, id, town) {
+                        Err(crate::EconomyError::Movement(crate::GameWorldError::Unreachable)) => {
+                            continue;
+                        }
+                        _ => continue 'towns,
+                    }
+                }
+                if let Some(local) = self.stand_up_steward(player, footprint) {
+                    let _ = self.issue_garrison(player, local, town);
                 }
             }
             for home in self.economy.steward_homes.values_mut() {
@@ -51,8 +58,8 @@ impl GameWorld {
         self.diplomacy.conquests.ai_seats.contains(&player)
     }
 
-    /// A living Steward of the realm on the map, seated nowhere and walking nowhere.
-    fn idle_realm_steward(&self, player: PlayerId) -> Option<EntityId> {
+    /// Idle candidates in identifier order, excluding those already promised to a town.
+    fn idle_realm_stewards(&self, player: PlayerId) -> Vec<EntityId> {
         let walking: Vec<EntityId> = self.economy.garrison_stewards.values().copied().collect();
         self.economy
             .steward_homes
@@ -60,11 +67,12 @@ impl GameWorld {
             .filter(|home| home.player == player && home.town_center.is_none())
             .map(|home| home.id)
             .filter(|id| !walking.contains(id))
-            .find(|id| {
+            .filter(|id| {
                 self.unit(*id).is_some_and(|u| {
                     u.hp > 0 && u.kind == UnitKind::Steward && !u.moving && !self.embarked(*id)
                 })
             })
+            .collect()
     }
 
     /// A new Steward on the first free tile around the Town Center, at no cost.

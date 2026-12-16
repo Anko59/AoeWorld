@@ -2,7 +2,7 @@ use super::*;
 use std::cmp::{Reverse, max, min};
 use window::CELL;
 
-pub(super) const TARGET_AREA: u32 = 35_000;
+pub(super) const TARGET_AREA: u32 = 160_000;
 const NONE: usize = usize::MAX;
 
 #[derive(Clone, Copy)]

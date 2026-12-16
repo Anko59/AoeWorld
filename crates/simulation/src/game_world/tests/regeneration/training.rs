@@ -33,7 +33,7 @@ fn tree_recovery_leaves_the_last_training_exit_open() {
     let (mut w, [_, _, tree]) = tree_line();
     w.deplete_resource(tree.id, tree.initial_amount).unwrap();
     let center = center_with_one_exit(&mut w, tree.tile);
-    recover_after(&mut w, 600);
+    recover_after(&mut w, 900);
     assert_eq!(w.resource_remaining(tree.id), Some(0));
     train_at(&mut w, center, tree.tile);
 }
@@ -60,10 +60,43 @@ fn a_planned_town_center_keeps_its_exit_until_cancelled() {
     let center = w
         .insert_building(PlayerId(0), BuildingKind::TownCenter, footprint, false)
         .unwrap();
-    recover_after(&mut w, 600);
+    recover_after(&mut w, 900);
     assert_eq!(w.resource_remaining(tree.id), Some(0));
 
     w.remove_building(center);
     recover_after(&mut w, 120);
     assert_eq!(w.resource_remaining(tree.id), Some(10));
+}
+
+#[test]
+fn tree_recovers_one_tile_beyond_the_training_exit() {
+    let (mut w, [_, _, tree]) = tree_line();
+    w.deplete_resource(tree.id, tree.initial_amount).unwrap();
+    let footprint = TileRect::from_xywh(tree.tile.x + 2, tree.tile.y, 4, 4);
+    w.insert_building(PlayerId(0), BuildingKind::TownCenter, footprint, true)
+        .unwrap();
+    recover_after(&mut w, 900);
+    assert_eq!(w.resource_remaining(tree.id), Some(10));
+}
+
+#[test]
+fn tree_waits_for_adjacent_house_footprint() {
+    let (mut w, [_, _, tree]) = tree_line();
+    w.deplete_resource(tree.id, tree.initial_amount).unwrap();
+    let footprint = TileRect::from_xywh(tree.tile.x + 1, tree.tile.y, 2, 2);
+    w.insert_building(PlayerId(0), BuildingKind::House, footprint, true)
+        .unwrap();
+    recover_after(&mut w, 900);
+    assert_eq!(w.resource_remaining(tree.id), Some(0));
+}
+
+#[test]
+fn tree_waits_for_diagonally_adjacent_wall_foundation() {
+    let (mut w, [_, _, tree]) = tree_line();
+    w.deplete_resource(tree.id, tree.initial_amount).unwrap();
+    let footprint = TileRect::from_xywh(tree.tile.x + 1, tree.tile.y + 1, 1, 1);
+    w.insert_building(PlayerId(0), BuildingKind::StoneWall, footprint, false)
+        .unwrap();
+    recover_after(&mut w, 900);
+    assert_eq!(w.resource_remaining(tree.id), Some(0));
 }

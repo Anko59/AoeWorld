@@ -36,6 +36,10 @@ impl GameWorld {
     /// Cumulative engine counters since this world was made or loaded.
     pub fn counters(&self) -> BTreeMap<String, u64> {
         let mut counters = BTreeMap::new();
+        counters.insert(
+            "regrowth_deferred".to_owned(),
+            self.route_metrics.regrowth_deferred,
+        );
         counters.insert("start_landmasses".to_owned(), self.economy.start_landmasses);
         counters.insert(
             "formations_parked".to_owned(),

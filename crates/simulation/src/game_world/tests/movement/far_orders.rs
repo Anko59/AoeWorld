@@ -371,3 +371,39 @@ fn a_unit_crosses_3900_tiles_and_takes_the_distant_river_gateway() {
     assert_eq!(world.route_scheduler_stats().waiting_units, 0);
     assert_eq!(world.route_accounting_error(), None);
 }
+
+#[test]
+fn column_woken_after_its_turn_does_not_wait_for_a_tactical_route() {
+    let mut w = wide_world();
+    w.set_human_seats(&[PlayerId(0)]);
+    let player = PlayerId(1);
+    let ids = [100, 101, 102].map(|y| w.spawn_militia(player, center(100, y)).unwrap());
+    w.issue_formation_move(
+        player,
+        &ids,
+        aoe_core::Formation::Line,
+        center(500, 101),
+        false,
+        true,
+    )
+    .unwrap();
+    let leader = ids[0];
+    let index = w.lookup[&leader];
+    w.advance_columns(&mut Vec::new());
+    assert!(!w.active_movers.contains(leader));
+
+    // Another column entering a watched chunk can wake this one after its
+    // proposal has run but before the movers advance their anchors.
+    let chunk = aoe_core::ChunkCoord::from_position(center(100, 101));
+    w.wake_formations_by_arrival(chunk, PlayerId(2));
+    assert!(w.active_movers.contains(leader));
+    assert!(w.advance_formation_anchor(index, &mut Vec::new(), &[]));
+    let start = w.formation_anchor(leader).unwrap();
+    let mut worst = 0;
+    for _ in 0..700 {
+        w.advance();
+        worst = worst.max(w.state_census().wait_p95_ticks);
+    }
+    assert!(w.formation_anchor(leader).unwrap().x > start.x);
+    assert_eq!(worst, 0, "a marching column needs no tactical search");
+}
