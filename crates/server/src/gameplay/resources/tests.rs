@@ -405,3 +405,47 @@ fn amounts_skip_held_values_and_report_new_depleted_and_regrowing_nodes_in_id_or
         [node(1, 25), node(4, 0), node(7, 4), node(12, 9)]
     );
 }
+
+#[tokio::test]
+async fn rust_seat_drops_public_amounts_and_restarts_its_private_baseline() {
+    use aoe_sdk::ResourceObservation;
+    let directory = tempfile::tempdir().unwrap();
+    let service = GameplayService::from_stored_map(
+        package(),
+        Some(Arc::new(Flat)),
+        Some(directory.path().to_owned()),
+        &|| false,
+    )
+    .unwrap()
+    .unwrap();
+    let (sender, _receiver) = tokio::sync::mpsc::channel(64);
+    let (id, _) = service.register(None, sender).await;
+    service.mark_rust_ai(id, true).await;
+    service
+        .subscribe(id, 1, aoe_core::TileRect::from_xywh(0, 0, 64, 64), false)
+        .await;
+    assert!(!service.world.read().await.starting_resources().is_empty());
+    let period = crate::gameplay::observation_period(service.tick_hz().await);
+    for disabled in [false, true, false] {
+        service.set_fog_disabled(disabled).await;
+        for _ in 0..period {
+            service.tick().await;
+        }
+        let observation = service
+            .ai_seats
+            .take(id)
+            .expect("one observation per period");
+        assert!(matches!(
+            observation.resources,
+            Some(ResourceObservation::Snapshot(_))
+        ));
+        let whole = service.observe_seat(id).await.unwrap();
+        assert_eq!(observation.resources, whole.resources);
+        let sessions = service.sessions.lock().await;
+        let seat = &sessions[&id];
+        assert_eq!(seat.resource_revision.is_none(), disabled);
+        if disabled {
+            assert!(seat.resident_resources.is_empty());
+        }
+    }
+}

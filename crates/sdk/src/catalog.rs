@@ -133,7 +133,7 @@ fn chunks_in<T>(
 /// Only the resource feed describes village kits. Index the locations in the
 /// seat that learned them, separately from the shared terrain. Amount changes
 /// (including exhaustion and regrowth) need no index update.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct StartingNodes(BTreeMap<ChunkKey, Vec<Node>>);
 
 impl StartingNodes {

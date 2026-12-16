@@ -15,6 +15,54 @@ use aoe_protocol::{
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::Mirror;
+use crate::catalog::{Node, STARTING_ID_BASE, StartingNodes};
+use std::sync::Arc;
+
+/// Complete observations can be installed directly in every mirror with
+/// the same knowledge. A later private delta detaches only its recipient.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ResourceObservation {
+    Snapshot(ResourceSnapshot),
+    Changes(Vec<ResourceAmount>),
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ResourceSnapshot {
+    amounts: Arc<BTreeMap<u64, u16>>,
+    starting: Arc<StartingNodes>,
+}
+
+impl ResourceObservation {
+    pub fn snapshot(amounts: impl IntoIterator<Item = (u64, u16)>) -> Self {
+        let amounts: BTreeMap<_, _> = amounts.into_iter().collect();
+        let mut starting = StartingNodes::default();
+        for (&id, _) in amounts.range(STARTING_ID_BASE..) {
+            if let Some(node) = Node::from_starting_id(id) {
+                starting.insert(node);
+            }
+        }
+        Self::Snapshot(ResourceSnapshot {
+            amounts: Arc::new(amounts),
+            starting: Arc::new(starting),
+        })
+    }
+
+    fn extend(&mut self, changes: Vec<ResourceAmount>) {
+        match self {
+            Self::Snapshot(snapshot) => {
+                crate::world::apply_amounts(&mut snapshot.amounts, &mut snapshot.starting, changes);
+            }
+            Self::Changes(older) => {
+                let mut merged: BTreeMap<_, _> = std::mem::take(older)
+                    .into_iter()
+                    .map(|a| (a.id, a))
+                    .collect();
+                merged.extend(changes.into_iter().map(|a| (a.id, a)));
+                *older = merged.into_values().collect();
+            }
+        }
+    }
+}
 
 /// What one realm sees at one tick. Lists are complete (not deltas); `None`
 /// means the held value is still current.
@@ -37,10 +85,7 @@ pub struct Observation {
     /// The stances worth telling; `None` when the realm has none.
     pub diplomacy: Option<DiplomacyView>,
     pub fog: Option<FogState>,
-    /// Resource amounts: every one the realm knows when `resources_full`,
-    /// else those changed since the seat's last observation.
-    pub resources: Option<Vec<ResourceAmount>>,
-    pub resources_full: bool,
+    pub resources: Option<ResourceObservation>,
 }
 
 impl Observation {
@@ -52,18 +97,14 @@ impl Observation {
         if self.fog.is_none() {
             self.fog = older.fog;
         }
-        match (self.resources.take(), older.resources) {
-            (Some(newer), _) if self.resources_full => self.resources = Some(newer),
-            (newer, None) => self.resources = newer,
-            (newer, Some(older_amounts)) => {
-                let mut merged: std::collections::BTreeMap<u64, ResourceAmount> =
-                    older_amounts.into_iter().map(|a| (a.id, a)).collect();
-                merged.extend(newer.into_iter().flatten().map(|a| (a.id, a)));
-                self.resources = Some(merged.into_values().collect());
-                // Only a non-full newer reaches here: it is as full as the older.
-                self.resources_full = older.resources_full;
+        self.resources = match (self.resources.take(), older.resources) {
+            (None, older) => older,
+            (Some(ResourceObservation::Changes(changes)), Some(mut older)) => {
+                older.extend(changes);
+                Some(older)
             }
-        }
+            (newer, _) => newer,
+        };
         if self.buildings_full {
             return;
         }
@@ -90,7 +131,7 @@ impl Observation {
 impl Mirror {
     /// Takes `observation` as the current state and reports what changed
     /// since the last one, as the same frames would have.
-    pub fn observe(&mut self, mut observation: Observation) -> Vec<Event> {
+    pub fn observe(&mut self, observation: Observation) -> Vec<Event> {
         let world = &mut self.world;
         let revision = world.subscription;
         let tick = observation.tick;
@@ -143,14 +184,21 @@ impl Mirror {
             tick,
             projectiles: observation.projectiles,
         }));
-        if let Some(changes) = observation.resources.take() {
-            events.extend(world.apply(M::ResourceState(ResourceState {
-                subscription_revision: revision,
-                from_revision: (!observation.resources_full).then_some(0),
-                revision: tick.0,
-                changes,
-                snapshot_page: None,
-            })));
+        match observation.resources {
+            Some(ResourceObservation::Snapshot(snapshot)) => {
+                world.amounts = snapshot.amounts;
+                world.starting = snapshot.starting;
+            }
+            Some(ResourceObservation::Changes(changes)) => {
+                events.extend(world.apply(M::ResourceState(ResourceState {
+                    subscription_revision: revision,
+                    from_revision: Some(0),
+                    revision: tick.0,
+                    changes,
+                    snapshot_page: None,
+                })));
+            }
+            None => {}
         }
         events
     }

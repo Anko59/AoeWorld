@@ -6,7 +6,7 @@ use super::{Buildings, Built, SessionBuild};
 use crate::gameplay::{GameplayService, Slot};
 use aoe_core::TileRect;
 use aoe_protocol::ResourceAmount;
-use aoe_sdk::Observation;
+use aoe_sdk::{Observation, ResourceObservation};
 use aoe_simulation::GameWorld;
 use std::collections::BTreeMap;
 
@@ -18,7 +18,7 @@ fn from_build(
     built: &Built,
     build: SessionBuild,
     region: TileRect,
-    held: Option<(u64, u64)>,
+    resources: Option<ResourceObservation>,
 ) -> Option<Observation> {
     let viewer = built.viewers.get(&build.viewer)?;
     let units = build
@@ -73,17 +73,15 @@ fn from_build(
         diplomacy,
         fog: build.fog.map(|(fog, _)| fog),
         // The amounts the realm knows change with its vision or a depletion.
-        resources_full: true,
-        resources: resource_marks(world, viewer.vision)
-            .filter(|marks| Some(*marks) != held)
-            .map(|_| {
-                world
-                    .known_resource_amounts(build.viewer)
-                    .into_iter()
-                    .map(|(id, remaining)| ResourceAmount { id, remaining })
-                    .collect()
-            }),
+        resources,
     })
+}
+
+fn snapshot(world: &GameWorld, viewer: aoe_core::PlayerId) -> Option<ResourceObservation> {
+    world.resource_revision()?;
+    Some(ResourceObservation::snapshot(
+        world.known_resource_amounts(viewer),
+    ))
 }
 
 /// The resource revision and the viewer's vision revision an amounts list is of.
@@ -125,32 +123,44 @@ pub(in crate::gameplay) fn take_observations(
         .into_iter()
         .partition(|build| seats.contains_key(&build.session_id));
     built.sessions = rest;
+    // Fog off makes the amounts public. Build both SDK indexes once per
+    // batch and forget private baselines so fog returning sends a full view.
+    let public = std::sync::OnceLock::new();
     let taken: Vec<Taken> = own
         .into_par_iter()
         .filter_map(|build| {
             let session = build.session_id;
             let seat = seats.get(&session)?;
             let vision = built.viewers.get(&build.viewer)?.vision;
-            let mut observation =
-                from_build(world, slots, built, build, seat.region, seat.resources)?;
-            // A seat that holds amounts is told only those that changed.
-            let known = observation.resources.take();
-            if let Some(known) = &known {
-                if seat.resources.is_some() {
-                    observation.resources = Some(crate::gameplay::resources::changed_amounts(
+            let viewer = build.viewer;
+            let marks = resource_marks(world, vision);
+            let (resources, known) = if built.fog_disabled {
+                let shared = public.get_or_init(|| snapshot(world, viewer));
+                (shared.clone(), Some(Vec::new()))
+            } else if marks == seat.resources {
+                (None, None)
+            } else {
+                let known = world
+                    .known_resource_amounts(viewer)
+                    .into_iter()
+                    .map(|(id, remaining)| ResourceAmount { id, remaining })
+                    .collect::<Vec<_>>();
+                let update = if seat.resources.is_some() {
+                    ResourceObservation::Changes(crate::gameplay::resources::changed_amounts(
                         &seat.resident,
-                        known,
-                    ));
-                    observation.resources_full = false;
+                        &known,
+                    ))
                 } else {
-                    observation.resources = Some(known.clone());
-                }
-            }
+                    ResourceObservation::snapshot(known.iter().map(|a| (a.id, a.remaining)))
+                };
+                (Some(update), Some(known))
+            };
+            let observation = from_build(world, slots, built, build, seat.region, resources)?;
             Some(Taken {
                 session,
                 observation,
                 vision,
-                resources: resource_marks(world, vision),
+                resources: if built.fog_disabled { None } else { marks },
                 known,
             })
         })
@@ -181,7 +191,8 @@ impl GameplayService {
         tokio::task::spawn_blocking(move || {
             let mut built = super::build(&world, &slots, &[view], &BTreeMap::new(), (None, 0))?;
             let build = built.sessions.pop()?;
-            from_build(&world, &slots, &built, build, region, None)
+            let resources = snapshot(&world, build.viewer);
+            from_build(&world, &slots, &built, build, region, resources)
         })
         .await
         .ok()

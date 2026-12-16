@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 #[path = "observation.rs"]
 mod observation;
-pub use observation::Observation;
+pub use observation::{Observation, ResourceObservation};
 
 /// Ticks a window is held before the follow view may ask for another.
 pub(crate) const RESUBSCRIBE_MIN_TICKS: u64 = 20;

@@ -33,8 +33,8 @@ fn unit(id: u32, kind: UnitKind, tile: TileCoord) -> GameplayUnitState {
     }
 }
 
-fn world() -> World {
-    let welcome = GameplayServerMessage::Welcome {
+fn welcome() -> GameplayServerMessage {
+    GameplayServerMessage::Welcome {
         version: aoe_protocol::GAMEPLAY_VERSION,
         world_id: 1,
         map_content_hash: None,
@@ -45,8 +45,11 @@ fn world() -> World {
         tick_hz: 20,
         primary_unit_id: EntityId(1),
         resume_token: aoe_protocol::ResumeToken([1; 24]),
-    };
-    let mut world = World::from_welcome(&welcome).unwrap();
+    }
+}
+
+fn world() -> World {
+    let mut world = World::from_welcome(&welcome()).unwrap();
     world.me = Some(PlayerId(0));
     world.units.insert(
         EntityId(1),
@@ -92,12 +95,12 @@ fn a_remote_scout_or_dead_soldier_does_not_drag_the_economy_view_away() {
     );
 }
 
-fn amounts(list: &[(u64, u16)]) -> Option<Vec<aoe_protocol::ResourceAmount>> {
-    Some(
+fn amounts(list: &[(u64, u16)]) -> Option<crate::ResourceObservation> {
+    Some(crate::ResourceObservation::Changes(
         list.iter()
             .map(|&(id, remaining)| aoe_protocol::ResourceAmount { id, remaining })
             .collect(),
-    )
+    ))
 }
 
 #[test]
@@ -112,7 +115,10 @@ fn absorbing_an_older_delta_into_a_newer_one_keeps_the_amounts_partial() {
         ..Default::default()
     };
     newer.absorb(older);
-    assert!(!newer.resources_full);
+    assert!(matches!(
+        newer.resources,
+        Some(crate::ResourceObservation::Changes(_))
+    ));
     assert_eq!(newer.resources, amounts(&[(1, 9), (2, 5)]));
 
     // An older full list still makes the merge a full one.
@@ -121,11 +127,45 @@ fn absorbing_an_older_delta_into_a_newer_one_keeps_the_amounts_partial() {
         ..Default::default()
     };
     let older = Observation {
-        resources: amounts(&[(1, 9), (2, 8)]),
-        resources_full: true,
+        resources: Some(crate::ResourceObservation::snapshot([(1, 9), (2, 8)])),
         ..Default::default()
     };
     newer.absorb(older);
-    assert!(newer.resources_full);
-    assert_eq!(newer.resources, amounts(&[(1, 9), (2, 5)]));
+    assert_eq!(
+        newer.resources,
+        Some(crate::ResourceObservation::snapshot([(1, 9), (2, 5)]))
+    );
+}
+
+#[test]
+fn shared_resource_snapshots_detach_on_private_changes_and_replace_on_fog_return() {
+    use crate::{Mirror, Observation, ResourceObservation};
+    use std::sync::Arc;
+    let shared = Observation {
+        resources: Some(ResourceObservation::snapshot([(1, 9), (2, 8)])),
+        ..Default::default()
+    };
+    let mut first = Mirror::new(&welcome()).unwrap();
+    let mut other = Mirror::new(&welcome()).unwrap();
+    first.observe(shared.clone());
+    other.observe(shared.clone());
+    assert!(Arc::ptr_eq(&first.world().amounts, &other.world().amounts));
+    assert!(Arc::ptr_eq(
+        &first.world().starting,
+        &other.world().starting
+    ));
+    first.observe(Observation {
+        resources: amounts(&[(2, 0)]),
+        ..Default::default()
+    });
+    assert_eq!(first.world().amounts[&2], 0);
+    assert_eq!(other.world().amounts[&2], 8);
+    let mut private = Observation {
+        resources: Some(ResourceObservation::snapshot([(1, 7)])),
+        ..Default::default()
+    };
+    private.absorb(shared);
+    first.observe(private);
+    assert_eq!(first.world().amounts.len(), 1);
+    assert_eq!(first.world().amounts[&1], 7);
 }
