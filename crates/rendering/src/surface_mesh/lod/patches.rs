@@ -6,6 +6,9 @@ use std::collections::{HashMap, hash_map::Entry};
 pub(super) struct Patches {
     grid: CellGrid,
     mixed: Vec<bool>,
+    junctions: Vec<bool>,
+    cells: CellGrid,
+    detailed: Vec<bool>,
     refinement: i32,
     crop_patches: Vec<[usize; 2]>,
     crop_refinement: i32,
@@ -13,6 +16,39 @@ pub(super) struct Patches {
 }
 
 impl Patches {
+    pub(super) fn detailed(&self, tile: [i32; 2]) -> bool {
+        grid_index(self.cells, tile).is_some_and(|i| self.detailed[i])
+    }
+
+    pub(super) fn unit(&self, tile: [i32; 2]) -> bool {
+        self.refinement_at(cell_key(tile, self.grid.size)).0 == self.grid.size
+    }
+
+    fn refinement_at(&self, origin: [i32; 2]) -> (i32, Option<u8>) {
+        let index = grid_index(self.grid, origin);
+        let counts = index
+            .and_then(|index| self.crop_patches.get(index))
+            .copied()
+            .unwrap_or_default();
+        let full = (self.grid.size as usize).saturating_pow(2);
+        let full_crop = counts
+            .iter()
+            .position(|&count| count == full)
+            .map(|state| [FARM_FIELD, UNSEEDED_FARM_FIELD][state]);
+        let refinement = if index.is_some_and(|i| self.junctions[i]) {
+            self.grid.size
+        } else if full_crop.is_some() {
+            1
+        } else if counts != [0; 2] {
+            self.crop_refinement
+        } else if index.is_some_and(|index| self.mixed[index]) {
+            self.refinement
+        } else {
+            1
+        };
+        (refinement, full_crop)
+    }
+
     pub(super) fn tiles(
         &self,
         tile: [i32; 2],
@@ -23,25 +59,7 @@ impl Patches {
                 tile[0] + patch % divisions * self.grid.size,
                 tile[1] + patch / divisions * self.grid.size,
             ];
-            let index = grid_index(self.grid, origin);
-            let counts = index
-                .and_then(|index| self.crop_patches.get(index))
-                .copied()
-                .unwrap_or_default();
-            let full = (self.grid.size as usize).saturating_pow(2);
-            let full_crop = counts
-                .iter()
-                .position(|&count| count == full)
-                .map(|state| [FARM_FIELD, UNSEEDED_FARM_FIELD][state]);
-            let refinement = if full_crop.is_some() {
-                1
-            } else if counts != [0; 2] {
-                self.crop_refinement
-            } else if index.is_some_and(|index| self.mixed[index]) {
-                self.refinement
-            } else {
-                1
-            };
+            let (refinement, full_crop) = self.refinement_at(origin);
             let step = self.grid.size / refinement;
             (0..refinement * refinement).map(move |sub| {
                 let tile = [
@@ -75,6 +93,9 @@ pub(super) fn plan(
     // Store per-patch masks and only the farm tiles inside these bounds.
     let len = patch_grid.width * patch_grid.height;
     let mut masks = vec![0_u32; len];
+    let mut detailed = vec![false; cells.len()];
+    let mut levels = vec![None; len];
+    let mut junctions = vec![false; len];
     let mut crop_patches = Vec::new();
     let mut crop_tiles = HashMap::new();
     if grid.size > 1 {
@@ -92,15 +113,20 @@ pub(super) fn plan(
                 }
                 continue;
             }
-            if patch_grid.size == 1 {
+            if let Some(i) = grid_index(grid, cell_key(tile, grid.size))
+                && let Some(cell) = &cells[i]
+                && water_level(sample) != water_level(&cell.sample)
+            {
+                detailed[i] = true;
+            }
+
+            let bit = mix::ground(sample)
+                .and_then(|(material, _)| 1_u32.checked_shl(u32::from(material)))
+                .unwrap_or_default();
+            let level = water_level(sample);
+            if bit == 0 && level.is_none() {
                 continue;
             }
-            let Some((material, _)) = mix::ground(sample) else {
-                continue;
-            };
-            let Some(bit) = 1_u32.checked_shl(u32::from(material)) else {
-                continue;
-            };
             // Include the incident-cell halo at each patch's boundary. An
             // interior border also marks its patch even if no corner sees it.
             let side = patch_grid.size;
@@ -110,6 +136,11 @@ pub(super) fn plan(
                 for x in (first[0]..=last[0]).step_by(side as usize) {
                     if let Some(index) = grid_index(patch_grid, [x, y]) {
                         masks[index] |= bit;
+                        // The halo includes every tile voting at a border vertex,
+                        // even diagonally. Never budget away a level transition.
+                        if let Some(level) = level {
+                            junctions[index] |= *levels[index].get_or_insert(level) != level;
+                        }
                     }
                 }
             }
@@ -123,12 +154,25 @@ pub(super) fn plan(
                 || (preserve_shore && mask & WATER != 0 && mask & !WATER != 0)
         })
         .collect::<Vec<_>>();
+    let mut base = base;
     let (mut crop_boundaries, mut material_boundaries) = (0, 0);
     let full = (patch_grid.size as usize).saturating_pow(2);
     for (index, mixed) in mixed.iter().enumerate() {
         let counts = crop_patches.get(index).copied().unwrap_or_default();
         let tile = grid_cell(patch_grid, index);
-        if grid_index(grid, cell_key(tile, grid.size)).is_some_and(|i| cells[i].is_some()) {
+        if let Some(i) = grid_index(grid, cell_key(tile, grid.size))
+            && let Some(cell) = &cells[i]
+        {
+            // A uniform patch may also be on the far side of the junction
+            // from its cell representative. Keep its own water level there.
+            if let (Some(level), Some(owner)) = (levels[index], water_level(&cell.sample)) {
+                junctions[index] |= level != owner;
+            }
+            if junctions[index] {
+                detailed[i] = true;
+                base += 2 * (full - 1);
+                continue;
+            }
             crop_boundaries += usize::from(counts != [0; 2] && !counts.contains(&full));
             material_boundaries += usize::from(counts == [0; 2] && *mixed);
         }
@@ -158,6 +202,9 @@ pub(super) fn plan(
     Patches {
         grid: patch_grid,
         mixed,
+        junctions,
+        cells: grid,
+        detailed,
         refinement,
         crop_patches,
         crop_refinement,

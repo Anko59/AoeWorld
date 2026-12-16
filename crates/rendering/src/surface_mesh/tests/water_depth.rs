@@ -334,10 +334,10 @@ fn coarse_skirts_stop_where_displayed_water_meets_water() {
         );
         if lake {
             let region = aoe_core::TileRect::from_xywh(0, 0, 4, 2);
-            let fine = chunk_surface_triangles(&samples, region, 1, false);
-            for (x, expected) in [(2., 2.), (1., 4.)] {
-                for y in [0., 1., 2.] {
-                    for mesh in [&fine, &faces] {
+            for size in [1, 2, 4, 8, 16] {
+                let mesh = chunk_surface_triangles(&samples, region, size, false);
+                for (x, expected) in [(2., 2.), (1., 4.), (3., 0.)] {
+                    for y in [0., 1., 2.] {
                         let mut heights = mesh
                             .iter()
                             .filter(|f| !f.skirt && water(f.material))
@@ -400,6 +400,50 @@ fn beveled_river_junction_is_watertight() {
                     && f.points.iter().any(|p| p.world == end)),
                 "missing edge to {end:?}, skirt={skirt}"
             );
+        }
+    }
+}
+
+#[wasm_bindgen_test]
+fn junction_and_neighbour_share_each_water_edge_at_every_lod() {
+    use super::shore_tests::terrain;
+    let samples: Vec<_> = (0..4)
+        .flat_map(|y| {
+            (0..8).map(move |x| {
+                let mut sample = match (x, y) {
+                    (2, 1) => terrain([x, y], 0, 0),
+                    (3, 1) => terrain([x, y], 2, 4),
+                    _ => terrain([x, y], 4, 0),
+                };
+                sample.appearance = Some(crate::SceneTerrainAppearance {
+                    floor_strength: 650,
+                    canopy_strength: 650,
+                    palette: 1,
+                    exposure: 2,
+                    height_band: 3,
+                });
+                sample
+            })
+        })
+        .collect();
+    let region = aoe_core::TileRect::from_xywh(0, 0, 8, 4);
+    for size in [1, 2, 4, 8, 16] {
+        let faces = chunk_surface_triangles(&samples, region, size, false);
+        for (a, b) in [([4., 0., 0.], [4., 1., 1.]), ([4., 1., 1.], [4., 2., 1.])] {
+            for left in [true, false] {
+                assert!(
+                    faces.iter().any(|f| !f.skirt
+                        && water(f.material)
+                        && f.points.iter().any(|p| p.world == a)
+                        && f.points.iter().any(|p| p.world == b)
+                        && f.points.iter().any(|p| if left {
+                            p.world[0] < 4.
+                        } else {
+                            p.world[0] > 4.
+                        })),
+                    "missing {a:?} to {b:?}, left={left}, size={size}"
+                );
+            }
         }
     }
 }

@@ -75,6 +75,12 @@ impl<'a> ShoreMaterials<'a> {
         sample.surface.water != 0 || appearance::water_material(sample.material)
     }
 
+    pub(super) fn height(&self, vertex: [i32; 2]) -> Option<f64> {
+        junction_height(vertex, 1, |tile| {
+            water_level(self.samples[self.keys.get(tile)?])
+        })
+    }
+
     pub(super) fn preserve(&self, tile: [i32; 2], sample: &mut SceneTerrain) {
         if let Some(source) = self.keys.get(tile).map(|index| self.samples[index])
             && (Self::wet(source) || Self::wet(sample))

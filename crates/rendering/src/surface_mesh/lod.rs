@@ -118,21 +118,18 @@ fn mesh_surfaces(
     });
     let mut result = Vec::with_capacity(capacity.min(MAX_SURFACE_TRIANGLES));
     let patches = patches::plan(terrain, grid, divisions, &cells, base, region.is_some());
-    let shore = region
-        .filter(|_| size > 1)
-        .and_then(|_| chunk::ShoreMaterials::new(terrain));
-    let joins = coast::Joins::plan(
-        &cells,
-        grid,
-        &patches,
-        shore.as_ref(),
-        coarse_heights.as_ref(),
-    );
-    let sheet = |sample, tile| {
-        joins.corners(
-            displayed_heights(sample, tile, grid, &cells, coarse_heights.as_ref()),
+    let shore = (size > 1)
+        .then(|| chunk::ShoreMaterials::new(terrain))
+        .flatten();
+    let surface = |sample, tile, step| {
+        coast::surface(
+            sample,
             tile,
-            size,
+            step,
+            grid,
+            &cells,
+            coarse_heights.as_ref(),
+            shore.as_ref().filter(|_| step == 1 && patches.unit(tile)),
         )
     };
     let corner_shades = refined.then(|| shade::mesh_shades(&cells, grid, coarse_heights.as_ref()));
@@ -145,7 +142,7 @@ fn mesh_surfaces(
             continue;
         }
         let sample = candidate.sample;
-        let heights = sheet(sample, tile);
+
         let lattice = corner_shades
             .as_ref()
             .filter(|_| !shade::unshaded(&sample))
@@ -161,12 +158,10 @@ fn mesh_surfaces(
             [[0, 1, 2], [0, 2, 3]]
         };
         for (texture_tile, step, farm) in patches.tiles(tile, divisions) {
-            let mut sample = sample;
-            if step == 1
-                && let Some(shore) = &shore
-            {
-                shore.preserve(texture_tile, &mut sample);
-            }
+            let SkirtSurface {
+                mut sample,
+                heights: patch_heights,
+            } = surface(sample, texture_tile, step);
             if let Some(material) = farm {
                 sample.material = material;
                 sample.appearance = None;
@@ -182,23 +177,6 @@ fn mesh_surfaces(
             let x = texture_tile[0] - tile[0];
             let y = texture_tile[1] - tile[1];
             let local_corners = [[x, y], [x + step, y], [x + step, y + step], [x, y + step]];
-            let mut patch_heights = [0.0; 4];
-            for index in 0..4 {
-                let [x, y] = local_corners[index];
-                patch_heights[index] = sample_float_surface_height(
-                    heights,
-                    sample.surface.triangulation,
-                    f64::from(x) / f64::from(size),
-                    f64::from(y) / f64::from(size),
-                );
-                patch_heights[index] = joins.height(
-                    [tile[0] + x, tile[1] + y],
-                    tile,
-                    grid,
-                    heights,
-                    patch_heights[index],
-                );
-            }
             let corners = projected_corners(camera, texture_tile, step, patch_heights);
             // Bilinear in the cell, so subdivided patches and neighbouring
             // cells compute the same value on every shared corner or edge.
@@ -261,10 +239,34 @@ fn mesh_surfaces(
                 result.push(face);
             }
         }
-        for (edge, offset) in [(Edge::East, [size, 0]), (Edge::South, [0, size])] {
-            let neighbor_tile = [tile[0] + offset[0], tile[1] + offset[1]];
+        for (edge, offset) in [(Edge::East, [1, 0]), (Edge::South, [0, 1])] {
+            let neighbor_tile = [tile[0] + offset[0] * size, tile[1] + offset[1] * size];
             let neighbor = grid_neighbor(&cells, grid, neighbor_tile);
-            if let Some(other) =
+            if patches.detailed(tile) || patches.detailed(neighbor_tile) {
+                // Close actual unit shores, including shores inside this cell.
+                let first = if patches.detailed(tile) { 1 } else { size };
+                for depth in first..=size {
+                    let Some(other) = (if depth == size {
+                        neighbor
+                    } else {
+                        Some(&sample)
+                    }) else {
+                        continue;
+                    };
+                    for along in 0..size {
+                        let at = [
+                            tile[0] + offset[0] * (depth - 1) + offset[1] * along,
+                            tile[1] + offset[1] * (depth - 1) + offset[0] * along,
+                        ];
+                        let next = [at[0] + offset[0], at[1] + offset[1]];
+                        let a = surface(sample, at, 1);
+                        let b = surface(*other, next, 1);
+                        if budget::closing_edge(a.sample, b.sample, size) {
+                            append_edge_skirt(&mut result, camera, at, 1, a, b, edge);
+                        }
+                    }
+                }
+            } else if let Some(other) =
                 neighbor.filter(|other| budget::closing_edge(sample, **other, size))
             {
                 append_edge_skirt(
@@ -272,12 +274,9 @@ fn mesh_surfaces(
                     camera,
                     tile,
                     size,
-                    SkirtSurface { sample, heights },
-                    SkirtSurface {
-                        sample: *other,
-                        heights: sheet(*other, neighbor_tile),
-                    },
-                    (edge, joins.shared_midpoint(tile, size, edge)),
+                    surface(sample, tile, size),
+                    surface(*other, neighbor_tile, size),
+                    edge,
                 );
             }
         }
