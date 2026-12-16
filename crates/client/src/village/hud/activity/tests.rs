@@ -120,6 +120,24 @@ fn kingdom_activity_only_advances_queue_heads_and_clamps_progress() {
 }
 
 #[test]
+fn imported_unique_unit_in_production_gets_its_own_row_beside_built_in_units() {
+    // Codes past the built-in list are imported units; the table names them by this same code.
+    let imported = UnitKind::from_imported_land(0).expect("an imported land unit exists");
+    assert!(imported.is_imported());
+    let owned = producer(4, &[UnitKind::Villager, imported, imported]);
+    let rows = summarize(&[owned], PlayerId(0));
+    let row = rows
+        .iter()
+        .find(|e| !e.research && e.kind == imported as u16)
+        .expect("the imported unit has a row");
+    assert_eq!((row.count, row.building), (2, EntityId(4)));
+    assert!(
+        rows.iter()
+            .any(|e| !e.research && e.kind == UnitKind::Villager as u16 && e.count == 1)
+    );
+}
+
+#[test]
 fn imported_civilisation_units_are_summarized_without_overflowing() {
     // The last code there is: an imported civilisation unit past every built-in.
     let (code, last) = (0..=u16::MAX)
