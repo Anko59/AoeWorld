@@ -1,7 +1,8 @@
 //! Strays: an owned villager idle for a minute outside every Steward domain is taken in by its
-//! owner's nearest active Steward. The villager walks into that domain, where the arrival is
-//! claimed and the Steward's job pass gives it work. Idle clocks are stamped where a changed unit
-//! is already reported, so no pass scans every unit.
+//! owner's nearest active Steward it can walk to. The villager walks into that domain, where the
+//! arrival is claimed and the Steward's job pass gives it work. A person's villager outside every
+//! domain is never taken in: only a domain containing it may adopt it. Idle clocks are stamped
+//! where a changed unit is already reported, so no pass scans every unit.
 use super::*;
 
 /// Game seconds a villager must stay idle outside every domain before it is taken in.
@@ -90,6 +91,13 @@ impl GameWorld {
         else {
             return;
         };
+        // A person's villager is only taken in by a Steward whose domain
+        // already contains it (the ordinary job pass); a stray outside
+        // every domain stays the person's own, never ordered across the
+        // map by a Steward it does not belong to.
+        if self.vision.human_seats.contains(&player) {
+            return;
+        }
         // A full domain takes no stray; room is re-checked after every adoption.
         if !self.steward_has_room(id) {
             return;
@@ -116,7 +124,6 @@ impl GameWorld {
                 || self.economy.stewards.manual.contains(&worker)
                 || self.economy.stewards.transfers.contains_key(&worker)
                 || self.inside_any_domain(unit.position)
-                || self.nearest_steward_with_room(player, unit.position) != Some(id)
             {
                 continue;
             }
@@ -130,7 +137,9 @@ impl GameWorld {
                     .insert((player, worker), (now, unit.position));
                 continue;
             }
-            if now < since + due {
+            if now < since + due
+                || self.nearest_steward_with_room(player, unit.position) != Some(id)
+            {
                 continue;
             }
             let to = arrival_point(center, unit.position);
@@ -156,7 +165,10 @@ impl GameWorld {
         })
     }
 
-    /// The owner's active Steward with room nearest to `at`, ties by identifier.
+    /// The owner's active Steward with room nearest to `at`, ties by identifier,
+    /// among those the villager at `at` can actually walk to: the Euclidean
+    /// nearest may sit across water or an unbroken wall, and ordering the
+    /// walk anyway sends the villager toward a place it cannot reach.
     fn nearest_steward_with_room(&self, player: PlayerId, at: WorldPosition) -> Option<EntityId> {
         self.economy
             .stewards
@@ -164,6 +176,14 @@ impl GameWorld {
             .get(&player)?
             .iter()
             .filter(|(id, _)| self.steward_has_room(**id))
+            .filter(|(_, centre)| {
+                self.steward_domain_walk_reachable(
+                    player,
+                    UnitKind::Villager,
+                    at,
+                    arrival_point(**centre, at),
+                )
+            })
             .map(|(&id, &centre)| (dist2(centre, at), id))
             .min()
             .map(|(_, id)| id)

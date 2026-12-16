@@ -10,7 +10,6 @@ use std::{
 mod tests;
 mod works;
 
-// Explicitly delegated Works can recruit across a province.
 const WORKS_REACH: i32 = 128;
 const RESIDENTS_PER_BUILDER: usize = 2;
 const RESIDENTS_PER_BORROW: usize = 4;
@@ -104,18 +103,15 @@ impl GameWorld {
                 .get(&player)
                 .map_or(0, |row| row[UnitKind::Villager as usize] as usize);
             let castellan = self.economy.dispatch.sites.get(&id).copied().flatten();
-            let (province, (limit, borrow_limit)) = if castellan.is_some() {
-                let Some((territory, settings)) = self.master_builder_order(id) else {
+            let (limit, borrow_limit) = if castellan.is_some() {
+                let Some((_, settings)) = self.master_builder_order(id) else {
                     continue;
                 };
-                (territory.province, settings.crew_limits(villagers))
+                settings.crew_limits(villagers)
             } else {
                 (
-                    None,
-                    (
-                        (villagers / RESIDENTS_PER_BUILDER).max(1),
-                        (villagers / RESIDENTS_PER_BORROW).max(1),
-                    ),
+                    (villagers / RESIDENTS_PER_BUILDER).max(1),
+                    (villagers / RESIDENTS_PER_BORROW).max(1),
                 )
             };
             let (active, borrowed) = builders.entry(player).or_default();
@@ -123,7 +119,6 @@ impl GameWorld {
                 id,
                 limit.saturating_sub(*active),
                 borrow_limit.saturating_sub(*borrowed),
-                province,
                 &mut rosters,
                 changed,
             );
@@ -154,7 +149,6 @@ impl GameWorld {
         id: EntityId,
         capacity: usize,
         borrow_capacity: usize,
-        province: Option<u64>,
         rosters: &mut BTreeMap<PlayerId, Vec<(EntityId, TileCoord)>>,
         changed: &mut Vec<EntityId>,
     ) -> (usize, usize) {
@@ -204,8 +198,8 @@ impl GameWorld {
         )
         .clamp(self.config.width_tiles, self.config.height_tiles);
         let mut candidates = Vec::new();
-        // A province may post hundreds of works. Snapshot the owner's residents
-        // once per pass, not every soldier from every site in the province.
+        // Hundreds of sites may be posted at once. Snapshot the owner's residents
+        // once per pass, not every soldier from every site.
         // Clearing a footprint can displace residents and drops that list.
         let roster = rosters.entry(player).or_insert_with(|| {
             self.economy
@@ -254,13 +248,6 @@ impl GameWorld {
             let idle =
                 !manual && u.task == UnitTask::Idle && !u.moving && !u.planning && !gathering;
             let steward = self.steward_controller(u.id);
-            if !self
-                .economy
-                .provinces
-                .contains(province, u.position.tile_floor())
-            {
-                continue;
-            }
             if let Some(steward) = steward
                 && !self.economy.steward_homes[&steward].covers(footprint, 1)
             {

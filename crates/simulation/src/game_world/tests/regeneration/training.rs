@@ -33,7 +33,7 @@ fn tree_recovery_leaves_the_last_training_exit_open() {
     let (mut w, [_, _, tree]) = tree_line();
     w.deplete_resource(tree.id, tree.initial_amount).unwrap();
     let center = center_with_one_exit(&mut w, tree.tile);
-    recover_after(&mut w, 600);
+    recover_after(&mut w, 900);
     assert_eq!(w.resource_remaining(tree.id), Some(0));
     train_at(&mut w, center, tree.tile);
 }
@@ -60,7 +60,7 @@ fn a_planned_town_center_keeps_its_exit_until_cancelled() {
     let center = w
         .insert_building(PlayerId(0), BuildingKind::TownCenter, footprint, false)
         .unwrap();
-    recover_after(&mut w, 600);
+    recover_after(&mut w, 900);
     assert_eq!(w.resource_remaining(tree.id), Some(0));
 
     w.remove_building(center);

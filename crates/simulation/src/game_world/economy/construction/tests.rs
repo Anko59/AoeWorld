@@ -132,7 +132,7 @@ fn regrowth_showcase_replays_real_growth_in_a_fixed_frame() {
             world.advance();
         }
         assert_eq!((living_deer(&world), live_trees(&world)), (4, 8));
-        for (interval, expected) in [(360, 12), (120, 16)] {
+        for (interval, expected) in [(660, 12), (120, 16)] {
             for _ in 0..interval * tick_hz {
                 world.advance();
             }

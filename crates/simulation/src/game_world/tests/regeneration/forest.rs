@@ -19,7 +19,7 @@ fn distant_work_in_the_same_patch_keeps_the_cut_edge_open() {
     world.issue_gather(PlayerId(0), worker, far.id).unwrap();
     assert_eq!(world.gather_target(worker), Some(far.id));
 
-    recover_at(&mut world, 600);
+    recover_at(&mut world, 900);
     assert_eq!(world.resource_remaining(edge.id), Some(0));
     assert!(world.tile_passable(edge.tile));
 
@@ -41,17 +41,17 @@ fn felling_a_tree_restarts_the_quiet_period_of_its_patch() {
     recover_at(&mut world, 500);
     world.deplete_resource(far.id, far.initial_amount).unwrap();
 
-    recover_at(&mut world, 600);
+    recover_at(&mut world, 900);
     assert_eq!(world.resource_remaining(edge.id), Some(0));
-    recover_at(&mut world, 1_099);
+    recover_at(&mut world, 1_399);
     assert_eq!(world.resource_remaining(edge.id), Some(0));
-    recover_at(&mut world, 1_100);
+    recover_at(&mut world, 1_400);
     let young = world.resource_remaining(edge.id).unwrap();
     assert!(young > 0 && young < edge.initial_amount);
     assert!(!world.tile_passable(edge.tile));
     assert_eq!(world.resource_remaining(seed.id), Some(seed.initial_amount));
     assert_eq!(world.trees_felled(), 2);
-    recover_at(&mut world, 1_220);
+    recover_at(&mut world, 1_520);
     let growing = world.resource_remaining(edge.id).unwrap();
     assert!(growing > young && growing < edge.initial_amount);
 }

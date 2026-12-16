@@ -4,7 +4,7 @@
 //! side that ran dry and the crossings out of it. A flood that ran out of
 //! allowance proves nothing and names nothing.
 use super::proofs::{Query, Reuse};
-use super::{RegionGround, Regions, label};
+use super::{RegionGround, RegionReachability, Regions, label, witness::Witness};
 use aoe_core::TileCoord;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -88,8 +88,19 @@ impl Regions {
         player: u32,
         start: Node,
         goal: Node,
+        remaining: Option<u32>,
+        reach: Option<&mut Reach>,
+    ) -> Flood {
+        self.advance_flood(ground, Query(player, start, goal), remaining, reach, None)
+    }
+
+    fn advance_flood(
+        &mut self,
+        ground: &dyn RegionGround,
+        Query(player, start, goal): Query,
         mut remaining: Option<u32>,
         reach: Option<&mut Reach>,
+        mut walk: Option<&mut Walk>,
     ) -> Flood {
         // The endpoints' chunks hold the query's labels and gates.
         let ends = vec![start.0, goal.0];
@@ -108,19 +119,35 @@ impl Regions {
             return verdict(false, 0, ends);
         }
         // Each side's nodes with the node that found them (a root, itself).
-        let mut seen = [
-            BTreeMap::from([(start, start)]),
-            BTreeMap::from([(goal, goal)]),
-        ];
-        let mut queues = [BTreeSet::from([(0, start)]), BTreeSet::from([(0, goal)])];
+        let Search {
+            mut seen,
+            mut queues,
+            mut turn,
+        } = walk
+            .as_mut()
+            .and_then(|w| w.search.take())
+            .unwrap_or_else(|| Search {
+                seen: [
+                    BTreeMap::from([(start, start)]),
+                    BTreeMap::from([(goal, goal)]),
+                ],
+                queues: [BTreeSet::from([(0, start)]), BTreeSet::from([(0, goal)])],
+                turn: 0,
+            });
         let targets = [
             label::origin(self.key(goal.0)),
             label::origin(self.key(start.0)),
         ];
-        let mut turn = 0_u32;
+        let mut expanded = Vec::new();
         while ground.available() && !queues[0].is_empty() && !queues[1].is_empty() {
             if let Some(left) = &mut remaining {
                 if *left == 0 {
+                    if let Some(walk) = walk {
+                        let mut read = ends;
+                        read.extend(self.proofs.stamps.dilated(expanded));
+                        walk.read.push(self.proofs.stamps.witness(read));
+                        walk.search = Some(Search { seen, queues, turn });
+                    }
                     return Flood {
                         answer: None,
                         steps: turn,
@@ -134,6 +161,11 @@ impl Regions {
             let Some((_, node)) = queues[side].pop_first() else {
                 break;
             };
+            if walk.is_some() {
+                // A dense census may have moved pending labels between visits.
+                self.load(ground, node.0);
+                expanded.push(node.0);
+            }
             self.stats.searched += 1;
             for next in self.adjacent(ground, player, node, start, side == 1) {
                 if seen[1 - side].contains_key(&next) {
@@ -170,5 +202,94 @@ impl Regions {
             }
         }
         verdict(false, turn, read)
+    }
+}
+
+#[derive(Debug)]
+struct Search {
+    seen: [BTreeMap<Node, Node>; 2],
+    queues: [BTreeSet<(i64, Node)>; 2],
+    turn: u32,
+}
+
+#[derive(Debug, Default)]
+pub(super) struct Walk {
+    tick: Option<u64>,
+    search: Option<Search>,
+    read: Vec<Witness>,
+    answer: Option<bool>,
+}
+
+impl Regions {
+    /// Advance one directed walk by at most one slice per tick, including
+    /// when several workers share the same region pair. Ordinary route
+    /// certificates neither consume nor advance this management work.
+    pub fn resume_walk(
+        &mut self,
+        ground: &dyn RegionGround,
+        player: u32,
+        from: TileCoord,
+        to: TileCoord,
+        limit: u32,
+        tick: u64,
+    ) -> RegionReachability {
+        use RegionReachability::{Connected, Unknown, Unreachable};
+        // Short walks already tried a ray. Preserve the longer straight
+        // shortcut from reachable_bounded without repeating short rays.
+        let span = from.x.abs_diff(to.x).max(from.y.abs_diff(to.y));
+        if span > (super::SUPER * super::CHUNK) as u32
+            && span <= limit.saturating_mul(super::CHUNK as u32)
+            && self.clear_ray(ground, player, from, to)
+        {
+            return RegionReachability::Straight;
+        }
+        let endpoints = self.lazy_node(ground, from).zip(self.lazy_node(ground, to));
+        if !ground.available() {
+            return Unknown;
+        }
+        let Some((start, goal)) = endpoints else {
+            return Unreachable;
+        };
+        let query = Query(player, start, goal);
+        // Retire abandoned walks without evicting another active query.
+        const IDLE_TICKS: u64 = 4096;
+        if tick.saturating_sub(self.walk_cleanup) >= IDLE_TICKS {
+            self.walk_cleanup = tick;
+            self.walks.retain(|_, walk| {
+                walk.tick
+                    .is_some_and(|last| tick.saturating_sub(last) <= IDLE_TICKS)
+            });
+        }
+        let mut walk = self
+            .walks
+            .remove(&query)
+            .and_then(|mut walk| {
+                walk.read
+                    .iter_mut()
+                    .all(|w| self.proofs.stamps.hold(w).is_some())
+                    .then_some(walk)
+            })
+            .unwrap_or_default();
+        if walk.answer.is_none() && walk.tick != Some(tick) {
+            if walk.search.is_none() {
+                self.proofs.counts.floods += 1;
+            }
+            let flood = self.advance_flood(ground, query, Some(limit), None, Some(&mut walk));
+            if !ground.available() {
+                return Unknown;
+            }
+            if let Some(answer) = flood.answer {
+                walk.answer = Some(answer);
+                walk.read = vec![self.proofs.stamps.witness(flood.read)];
+            }
+        }
+        walk.tick = Some(tick);
+        let answer = walk.answer;
+        self.walks.insert(query, walk);
+        match answer {
+            Some(true) => Connected,
+            Some(false) => Unreachable,
+            None => Unknown,
+        }
     }
 }

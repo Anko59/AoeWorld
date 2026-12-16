@@ -8,6 +8,7 @@
 //! stands; so does a set-down with no clear spot.
 use super::*;
 use aoe_core::ChunkCoord;
+use aoe_map::LandBucket;
 
 /// Rings of tiles around the arrival point searched for a clear spot.
 const SET_DOWN_RINGS: i32 = 4;
@@ -31,16 +32,17 @@ impl GameWorld {
         let Some(player) = self.economy.steward_homes.get(&from).map(|h| h.player) else {
             return sent;
         };
-        for (i, &worker) in workers.iter().enumerate() {
+        for &worker in workers {
             let Some(at) = self.unit(worker).map(|u| u.position) else {
                 continue;
             };
             let Some((dest, center)) = self.steward_with_room(player, from, at, incoming, openings)
             else {
                 if openings.is_some() {
-                    self.route_metrics.awaiting_post += (workers.len() - i) as u64;
+                    self.route_metrics.awaiting_post += 1;
                 }
-                break;
+                // A later worker may be on the other side of a barrier.
+                continue;
             };
             budget.order(work);
             if !self.walk_to_steward_domain(worker, center) {
@@ -59,9 +61,36 @@ impl GameWorld {
         }
         sent
     }
-    /// Starts `worker` walking to `to`. Office mode: no person sees either end, so the walk is
+    /// Require a witness to the exact arrival tile. An unknown result
+    /// leaves the worker eligible for a later management pass.
+    pub(super) fn steward_domain_walk_reachable(
+        &self,
+        player: PlayerId,
+        kind: UnitKind,
+        from: WorldPosition,
+        to: WorldPosition,
+    ) -> bool {
+        if kind.is_naval() {
+            return true;
+        }
+        let Some(bucket) = LandBucket::for_radius(kind.collision_radius()) else {
+            return false;
+        };
+        let origin = self.route_origin(kind, from).tile_floor();
+        self.land_walk_reachability(player, bucket, origin, to.tile_floor())
+            .is_reachable()
+    }
+
+    /// Starts `worker` walking to `to`, only when that ground is reachable
+    /// on foot. Office mode: no person sees either end, so the walk is
     /// timed, not walked (`advance_office_transfers`). False when no walk started.
     pub(super) fn walk_to_steward_domain(&mut self, worker: EntityId, to: WorldPosition) -> bool {
+        let Some(unit) = self.unit(worker) else {
+            return false;
+        };
+        if !self.steward_domain_walk_reachable(unit.player, unit.kind, unit.position, to) {
+            return false;
+        }
         if self.office_keeps_walker(worker, to.tile_floor()) {
             self.hold_office_transfer(worker, to);
             true
@@ -91,7 +120,13 @@ impl GameWorld {
                         return None;
                     }
                     let center = *towns.get(&id)?;
-                    Some((dist2(center, at), id, center))
+                    self.steward_domain_walk_reachable(
+                        player,
+                        UnitKind::Villager,
+                        at,
+                        arrival_point(center, at),
+                    )
+                    .then_some((dist2(center, at), id, center))
                 })
                 .min_by_key(|(d, id, _)| (*d, *id))
                 .map(|(_, id, center)| (id, arrival_point(center, at)));
@@ -103,7 +138,14 @@ impl GameWorld {
                 let home = self.economy.steward_homes.get(id)?;
                 let reserved = incoming.get(id).copied().unwrap_or(0);
                 let load = home.workers.len() + reserved;
-                (load < home.cap()).then_some((dist2(*center, at), *id, *center))
+                (load < home.cap()
+                    && self.steward_domain_walk_reachable(
+                        player,
+                        UnitKind::Villager,
+                        at,
+                        arrival_point(*center, at),
+                    ))
+                .then_some((dist2(*center, at), *id, *center))
             })
             .min_by_key(|(d, id, _)| (*d, *id))
             .map(|(_, id, center)| (id, arrival_point(center, at)))
@@ -182,13 +224,14 @@ impl GameWorld {
                 }
                 continue;
             };
-            if (seen || !self.office_set_down(index, to))
-                && self.issue_move(id, to).is_err()
-                && self.units[index].order.is_none()
-            {
-                // Both the reserved landing and the ordinary destination
-                // can be blocked by construction during this trip. Release
-                // the worker and the destination reservation together.
+            let unit = self.units[index].state;
+            let reachable =
+                self.steward_domain_walk_reachable(unit.player, unit.kind, unit.position, to);
+            let arrived_or_walking = reachable
+                && ((!seen && self.office_set_down(index, to)) || self.issue_move(id, to).is_ok());
+            if !arrived_or_walking && self.units[index].order.is_none() {
+                // Construction can isolate the landing during a held trip.
+                // Release the worker and the destination reservation together.
                 self.economy.stewards.transfers.remove(&id);
                 self.economy.stewards.manual.remove(&id);
                 let u = &mut self.units[index].state;
@@ -209,7 +252,8 @@ impl GameWorld {
     /// `at`, as a riding group's members are placed on arrival: its position,
     /// spatial index, chunk bucket and vision follow. False: no clear spot.
     fn office_set_down(&mut self, index: usize, at: WorldPosition) -> bool {
-        let kind = self.units[index].state.kind;
+        let unit = self.units[index].state;
+        let kind = unit.kind;
         let tile = FIXED_SUBUNITS_PER_TILE;
         let spot = (0..=SET_DOWN_RINGS)
             .flat_map(|r| {
@@ -220,7 +264,10 @@ impl GameWorld {
                 })
             })
             .find(|&p| {
-                self.body_position_clear(kind, p) && !self.position_occupied(index, p, true)
+                self.body_position_clear(kind, p)
+                    && !self.position_occupied(index, p, true)
+                    && (p == at
+                        || self.steward_domain_walk_reachable(unit.player, kind, unit.position, p))
             });
         let Some(spot) = spot else {
             return false;

@@ -130,14 +130,18 @@ fn regrowing_neighbor_preserves_a_cut_trees_original_recovery_deadline() {
     // Both cuts share a quiet deadline. Restore a snapshot where the second
     // site has a later pending retry, independent of its neighbor's growth.
     let mut snapshot = world.resource_snapshot([0; 32]).unwrap();
-    assert_eq!(snapshot.recovery, vec![(600 * hz, a.id), (600 * hz, b.id)]);
+    assert_eq!(snapshot.recovery, vec![(900 * hz, a.id), (900 * hz, b.id)]);
     snapshot.recovery[1].0 += 100 * hz;
     let mut restored = GameWorld::from_map(package).unwrap();
     restored.tick = world.tick;
     restored
         .restore_resources(&snapshot, [0; 32], &|| false)
         .unwrap();
-    for (tick, a_wood, b_wood) in [(700 * hz, 10, 0), (800 * hz - 1, 10, 0), (800 * hz, 10, 10)] {
+    for (tick, a_wood, b_wood) in [
+        (1000 * hz, 10, 0),
+        (1100 * hz - 1, 10, 0),
+        (1100 * hz, 10, 10),
+    ] {
         restored.tick = aoe_core::Tick(tick);
         restored.advance_resource_recovery(&mut |_| true);
         assert_eq!(restored.resource_remaining(a.id), Some(a_wood));
