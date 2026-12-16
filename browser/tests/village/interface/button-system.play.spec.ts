@@ -238,3 +238,22 @@ test("top bar items sit in their painted slots and show tooltips", async ({
     }
   }
 });
+
+test("age and menu hints describe available actions", async ({ page }) => {
+  await stillMap(page, "square");
+  const menu = page.locator("#menu-toggle");
+  await expect(menu).toHaveAttribute(
+    "title",
+    "Menu · resume, pause, save, reconnect or quit to the main menu",
+  );
+  const hint = await page.evaluate(() => {
+    const api = window as unknown as {
+      aoeBuildings: { update: (values: Float64Array) => void };
+    };
+    const values = new Float64Array(1024);
+    values[0] = 3;
+    api.aoeBuildings.update(values);
+    return document.querySelector("#age")?.getAttribute("aria-description");
+  });
+  expect(hint).toBe("Imperial Age reached");
+});

@@ -169,6 +169,7 @@ pub(in super::super) fn lead(
 }
 
 struct RenderedFrame<S> {
+    picks: aoe_rendering::PresentedPicks,
     scene: Rc<S>,
     units: Vec<SceneUnit>,
     resources: Vec<(SceneResource, Option<usize>)>,
@@ -225,10 +226,39 @@ impl<S> RenderFrameCache<S> {
 
     pub(crate) fn resident_bytes(&self, scene_bytes: impl FnOnce(&S) -> usize) -> usize {
         self.previous.as_ref().map_or(0, |frame| {
-            scene_bytes(&frame.scene)
+            frame.picks.resident_bytes()
+                + scene_bytes(&frame.scene)
                 + frame.units.capacity() * std::mem::size_of::<SceneUnit>()
                 + frame.resources.capacity() * std::mem::size_of::<(SceneResource, Option<usize>)>()
         })
+    }
+
+    pub(crate) fn parts(&self, index: usize) -> &[aoe_rendering::PresentedSprite] {
+        self.previous
+            .as_ref()
+            .map_or(&[], |frame| frame.picks.parts(index))
+    }
+
+    pub(crate) fn mask_bytes(&self, masks: &aoe_rendering::PickMasks) -> usize {
+        masks.bytes()
+            + self
+                .previous
+                .as_ref()
+                .map_or(0, |f| f.picks.retired_bytes(masks))
+    }
+
+    pub(crate) fn view(&self) -> Option<(aoe_core::Camera, &S)> {
+        let frame = self.previous.as_ref()?;
+        let c = frame.camera;
+        Some((
+            aoe_core::Camera {
+                center: c.center,
+                zoom: c.zoom,
+                viewport: c.viewport,
+                focus_elevation_meters: c.focus_elevation_meters,
+            },
+            &frame.scene,
+        ))
     }
 
     pub(crate) fn position(&self, id: aoe_core::EntityId) -> Option<[f64; 2]> {
@@ -273,6 +303,7 @@ impl<S> RenderFrameCache<S> {
 
     /// Borrow displayed geometry only while terrain and camera still match.
     /// Art invalidation keeps these pixels until a replacement succeeds.
+    #[cfg(test)]
     pub(crate) fn picking_units(&self, scene: &Rc<S>) -> Option<&[SceneUnit]> {
         self.matching_scene(scene)
             .map(|frame| frame.units.as_slice())
@@ -343,9 +374,10 @@ impl<S> RenderFrameCache<S> {
         grid: bool,
         animation: usize,
         camera: SceneCamera,
-    ) {
+    ) -> &mut RenderedFrame<S> {
         self.invalidated = false;
-        self.previous = Some(RenderedFrame {
+        self.previous.insert(RenderedFrame {
+            picks: Default::default(),
             scene: scene.clone(),
             units: units
                 .iter()
@@ -364,7 +396,7 @@ impl<S> RenderFrameCache<S> {
             grid,
             animation,
             moving_animation: moving_animation(art, units, animation, camera),
-        });
+        })
     }
 }
 
@@ -402,6 +434,7 @@ pub(in super::super) fn render_if_changed(
         return Ok(false);
     }
 
+    let mut picks = aoe_rendering::PresentedPicks::default();
     let result = {
         let terrain_plan = scene.terrain_plan(&mut client.art);
         let Client {
@@ -418,20 +451,24 @@ pub(in super::super) fn render_if_changed(
             grid,
             !fog.disabled(),
             &|point| fog.brightness(point),
+            &mut picks,
         )
     };
     if !result? {
         return Ok(false);
     }
-    client.rendered_frame.record_success(
-        scene,
-        &client.art,
-        units,
-        resources,
-        grid,
-        animation,
-        camera,
-    );
+    client
+        .rendered_frame
+        .record_success(
+            scene,
+            &client.art,
+            units,
+            resources,
+            grid,
+            animation,
+            camera,
+        )
+        .picks = picks;
     client.capture.current_view = true;
     client.capture.frame = client.capture.frame.saturating_add(1);
     Ok(true)

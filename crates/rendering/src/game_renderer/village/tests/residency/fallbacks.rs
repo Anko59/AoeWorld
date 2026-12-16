@@ -195,7 +195,10 @@ fn cold_building_click_uses_displayed_alpha() {
         art.pick_masks
             .note_tile([8, 0, 0, 1, 1], &[alpha; 4], 1, [0; 2]);
         assert_eq!(
-            crate::scene_building_hit(&art, u, camera(), 50, point),
+            crate::game_renderer::drawn(&art, u, camera(), 50)
+                .parts(0)
+                .iter()
+                .any(|part| part.building_hit(u, point)),
             alpha != 0
         );
     }

@@ -25,20 +25,15 @@ fn review_cold_actor_picks_resident_phase() {
     let camera = camera(1.);
     let drawn = world_sprite_frames(&art, &ground(), &[], &[unit], camera, 0);
     let bounds = rect(&drawn.last().unwrap().0);
-    assert!(!crate::scene_unit_alpha_hit(
-        &art,
-        unit,
-        camera,
-        0,
-        aoe_core::ScreenPoint {
-            x: bounds[0] + 2.,
-            y: bounds[1] + 2.
-        }
-    ));
-    near(
-        crate::scene_unit_pick_bounds(&art, unit, camera, 0).unwrap(),
-        bounds,
-    );
+    let picks = crate::game_renderer::drawn(&art, unit, camera, 0);
+    let body = &picks.parts(0)[0];
+    assert_eq!((body.frame_index, body.phase, body.stream), (0, 0, 1));
+    assert_eq!(body.atlas(), warm.atlas);
+    assert!(!body.hit(aoe_core::ScreenPoint {
+        x: bounds[0] + 2.,
+        y: bounds[1] + 2.
+    }));
+    near(body.bounds, bounds);
 }
 
 #[wasm_bindgen_test]

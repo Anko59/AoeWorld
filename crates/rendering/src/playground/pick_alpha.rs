@@ -8,13 +8,13 @@
 //! historical rectangle hit, which keeps synthetic and missing art usable.
 
 use super::{GAME_ATLAS_PAGE_BYTES, GAME_ATLAS_SIDE, GameArt, GameFrame};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, rc::Rc};
 
 pub const PICK_ALPHA_THRESHOLD: u8 = 0x40;
 
 #[derive(Clone, Default)]
 pub struct PickMasks {
-    by_rect: BTreeMap<[u32; 5], Vec<u8>>,
+    by_rect: BTreeMap<[u32; 5], Rc<[u8]>>,
 }
 
 fn atlas_rect(address: crate::AtlasAddress) -> Option<[u32; 5]> {
@@ -66,7 +66,7 @@ impl PickMasks {
                 }
             }
         }
-        self.by_rect.insert(rect, bits);
+        self.by_rect.insert(rect, bits.into());
     }
 
     /// Records a static frame's mask from the full multi-page atlas. Native
@@ -101,16 +101,12 @@ impl PickMasks {
     /// Packed-bit bytes held by every mask. For a fully packed atlas this is
     /// at most texels/8: 524,288 bytes per 2048x2048 page.
     pub fn bytes(&self) -> usize {
-        self.by_rect.values().map(Vec::len).sum()
+        self.by_rect.values().map(|bits| bits.len()).sum()
     }
 
+    #[cfg(test)]
     fn opaque(&self, rect: [u32; 5], col: u32, row: u32) -> Option<bool> {
-        let bits = self.by_rect.get(&rect)?;
-        let bit = (row * rect[3] + col) as usize;
-        Some(
-            bits.get(bit / 8)
-                .is_some_and(|byte| byte >> (bit % 8) & 1 == 1),
-        )
+        Some(opaque(self.by_rect.get(&rect)?, rect, col, row))
     }
 }
 
@@ -160,14 +156,47 @@ impl GameArt {
         let Some(frame) = self.resident_frame(frame) else {
             return true;
         };
-        let Some(rect) = atlas_rect(frame.atlas) else {
+        let mut atlas = frame.atlas;
+        if mirrored {
+            atlas.uv[0] += atlas.uv[2];
+            atlas.uv[2] = -atlas.uv[2];
+        }
+        self.pick_masks.sample(atlas).hit(fx, fy)
+    }
+}
+
+fn opaque(bits: &[u8], rect: [u32; 5], col: u32, row: u32) -> bool {
+    let bit = (row * rect[3] + col) as usize;
+    bits.get(bit / 8)
+        .is_some_and(|byte| byte >> (bit % 8) & 1 == 1)
+}
+
+/// Retain the immutable bits even after the atlas slot is recycled.
+pub(crate) struct Sample {
+    pub atlas: crate::AtlasAddress,
+    bits: Option<Rc<[u8]>>,
+}
+
+impl PickMasks {
+    pub(crate) fn sample(&self, atlas: crate::AtlasAddress) -> Sample {
+        let bits = atlas_rect(atlas)
+            .and_then(|rect| self.by_rect.get(&rect))
+            .cloned();
+        Sample { atlas, bits }
+    }
+}
+impl Sample {
+    pub(crate) fn retired(&self, masks: &PickMasks) -> Option<&[u8]> {
+        let bits = self.bits.as_ref()?;
+        let current = masks.by_rect.get(&atlas_rect(self.atlas)?);
+        current.is_none_or(|b| !Rc::ptr_eq(b, bits)).then_some(bits)
+    }
+    pub(crate) fn hit(&self, fx: f64, fy: f64) -> bool {
+        let Some(bits) = &self.bits else {
             return true;
         };
-        let (mut u, mut du) = (frame.atlas.uv[0], frame.atlas.uv[2]);
-        if mirrored {
-            u += du;
-            du = -du;
-        }
+        let rect = atlas_rect(self.atlas).unwrap();
+        let [u, v, du, dv] = self.atlas.uv;
         let side = f64::from(GAME_ATLAS_SIDE);
         let clamp_texel = |value: f64, start: u32, extent: u32| {
             (value * side)
@@ -176,12 +205,8 @@ impl GameArt {
                 - start
         };
         let col = clamp_texel(f64::from(u) + fx * f64::from(du), rect[1], rect[3]);
-        let row = clamp_texel(
-            f64::from(frame.atlas.uv[1]) + fy * f64::from(frame.atlas.uv[3]),
-            rect[2],
-            rect[4],
-        );
-        self.pick_masks.opaque(rect, col, row).unwrap_or(true)
+        let row = clamp_texel(f64::from(v) + fy * f64::from(dv), rect[2], rect[4]);
+        opaque(bits, rect, col, row)
     }
 }
 

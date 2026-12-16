@@ -81,8 +81,6 @@ export function initInterface() {
     text('population',state.population.join('/'));
     const population = byId('counter-population');
     if (population) updateButtonTooltip(population, `Population: ${amount(state.population[0])}/${amount(state.population[1])} · ${amount(state.population[1] - state.population[0])} free`, 'Population');
-    const age = byId('age');
-    if (age) updateButtonTooltip(age, `${byId('age-name')?.textContent.trim()} · research the next age at the Town Center`, 'Current age');
     const clock = byId('game-clock');
     if (clock) updateButtonTooltip(clock, `Game time: ${String(Math.floor(state.seconds / 60)).padStart(2, '0')}:${String(Math.floor(state.seconds % 60)).padStart(2, '0')}`, 'Game clock');
     updateButtonTooltip(byId('idle-villagers'), `Idle villagers: ${amount(state.idleVillagers)} · . finds the next · Ctrl+click selects all idle villagers`, 'Idle villagers (.)');

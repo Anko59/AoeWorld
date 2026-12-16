@@ -33,6 +33,7 @@ async fn transparent_building_corner_misses_and_opaque_centre_hits() {
         .pick_masks
         .note_tile([2, 0, 0, 200, 160], &tile, 200, [0, 0]);
 
+    present(&mut client, 0);
     // Transparent corner with nothing behind it: the click reaches the ground.
     click(&mut client, [-80.0, -120.0]);
     assert_eq!(client.selected.building_id, None, "transparent corner");
@@ -114,4 +115,141 @@ async fn transparent_tree_corner_misses_and_opaque_trunk_hits() {
         "opaque trunk"
     );
     client.canvas.remove();
+}
+
+fn cell(client: &mut Client, x: u32, opaque: bool) -> AtlasAddress {
+    client
+        .art
+        .pick_masks
+        .note_tile([2, x, 0, 8, 8], &alpha_tile(8, 8, |_, _| opaque), 8, [0, 0]);
+    AtlasAddress {
+        page: 2,
+        uv: [x as f32 / 2048.0, 0.0, 8.0 / 2048.0, 8.0 / 2048.0],
+    }
+}
+
+#[wasm_bindgen_test]
+async fn presented_building_survives_skipped_animation_boundary() {
+    let mut client = fixture(1.0).await;
+    let a = cell(&mut client, 8, true);
+    let b = cell(&mut client, 16, false);
+    let part = &mut client.art.compositions[0].parts[0];
+    part.frame_rate = 0.2;
+    part.animation = vec![
+        GameFrame {
+            atlas: a,
+            ..part.frame
+        },
+        GameFrame {
+            atlas: b,
+            ..part.frame
+        },
+    ];
+    present(&mut client, 199);
+    client.last_frame = 200.0;
+    click(&mut client, [60.0, -80.0]);
+    assert_eq!(client.selected.building_id, Some(EntityId(8)));
+    present(&mut client, 200);
+    click(&mut client, [60.0, -80.0]);
+    assert_eq!(client.selected.building_id, None);
+    client.canvas.remove();
+}
+
+#[wasm_bindgen_test]
+async fn presented_actor_keeps_fallback_through_upload_and_slot_reuse() {
+    let mut client = fixture(1.0).await;
+    let a = cell(&mut client, 8, true);
+    let b = cell(&mut client, 16, false);
+    let frame = client.art.standing[0];
+    client.art.actors[crate::unit_visuals::Pose::ScoutStand as usize] = [
+        GameFrame { stream: 2, ..frame },
+        GameFrame { stream: 1, ..frame },
+    ]
+    .repeat(16);
+    client.art.resident = vec![Some(a), None];
+    present(&mut client, 0);
+    let point = ScreenPoint { x: 640.0, y: 230.0 };
+    assert_eq!(picking::unit(&client, point), Some(EntityId(1)));
+    client.art.resident[1] = Some(b);
+    client.rendered_frame.invalidate();
+    assert_eq!(picking::unit(&client, point), Some(EntityId(1)));
+    assert_eq!(client.rendered_frame.mask_bytes(&client.art.pick_masks), 16);
+    cell(&mut client, 8, false);
+    assert_eq!(client.rendered_frame.mask_bytes(&client.art.pick_masks), 24);
+    assert_eq!(picking::unit(&client, point), Some(EntityId(1)));
+    present(&mut client, 1);
+    assert_eq!(client.rendered_frame.mask_bytes(&client.art.pick_masks), 16);
+    assert_eq!(picking::unit(&client, point), None);
+    client.canvas.remove();
+}
+
+#[wasm_bindgen_test]
+async fn presented_masks_count_in_owned_memory() {
+    use crate::playground::game::{fixture, memory};
+    let client = std::rc::Rc::new(std::cell::RefCell::new(fixture(1.0).await));
+    fixture::set_active(&client);
+    cell(&mut client.borrow_mut(), 8, true);
+    let snapshot: serde_json::Value =
+        serde_json::from_str(&memory::client_memory_snapshot().unwrap()).unwrap();
+    assert_eq!(snapshot["pick_mask_bytes"], 8);
+    client.borrow().canvas.remove();
+}
+
+#[wasm_bindgen_test]
+async fn presented_bar_bottom_limits_double_click() {
+    let mut client = fixture(1.0).await;
+    client.canvas.set_height(720);
+    let bar = client.document.create_element("header").unwrap();
+    bar.set_id("top-bar");
+    client.document.body().unwrap().append_child(&bar).unwrap();
+    client.camera.center = [103.5, 103.5];
+    for (height, count) in [(36, 1), (56, 0)] {
+        bar.set_attribute("style", &format!("position:fixed;top:0;height:{height}px"))
+            .unwrap();
+        picking::double_click(&mut client, EntityId(1));
+        assert_eq!(client.selected.units.len(), count);
+    }
+    bar.remove();
+    client.canvas.remove();
+}
+
+#[wasm_bindgen_test]
+async fn presented_bar_bottom_limits_building_double_click() {
+    let mut client = fixture(1.0).await;
+    client.village.buildings[0].player = owner(&client);
+    client.camera.center = [105.4, 105.4];
+    client.art.compositions[0].parts.truncate(1);
+    present(&mut client, 0);
+    let bar = client.document.create_element("header").unwrap();
+    bar.set_id("top-bar");
+    client.document.body().unwrap().append_child(&bar).unwrap();
+    for (height, count) in [(36, 1), (56, 0)] {
+        bar.set_attribute("style", &format!("position:fixed;top:0;height:{height}px"))
+            .unwrap();
+        client.selected.building(EntityId(8));
+        picking::double_building(&mut client);
+        assert_eq!(client.selected.buildings.len(), count);
+    }
+    bar.remove();
+    client.canvas.remove();
+}
+
+pub(in super::super) fn present(client: &mut Client, animation: usize) {
+    client.canvas.set_width(client.camera.viewport[0] as u32);
+    client.canvas.set_height(client.camera.viewport[1] as u32);
+    let scene = prepare(client);
+    let actors = units(client, &scene);
+    let camera = SceneCamera {
+        center: client.camera.center,
+        zoom: client.camera.zoom,
+        viewport: client.camera.viewport,
+        focus_elevation_meters: client.camera.focus_elevation_meters,
+    };
+    let resources = crate::playground::game::map::scene_resources(client);
+    assert!(
+        crate::playground::game::map::render_cache::render_if_changed(
+            client, &scene, &actors, &resources, camera, animation, false,
+        )
+        .unwrap()
+    );
 }

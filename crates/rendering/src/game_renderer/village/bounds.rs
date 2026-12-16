@@ -27,86 +27,23 @@ pub fn scene_building_top(
         return actor_bounds(art, unit, camera, animation, true).map(|bounds| bounds[1]);
     }
     let mut top = None::<f64>;
-    village::resident_building(art, unit, camera, animation, &mut |(sprite, _, _, _)| {
-        let y = (1.0 - f64::from(sprite.position[1] + sprite.radius[1])) * camera.viewport[1] / 2.0;
-        top = Some(top.map_or(y, |old| old.min(y)));
-    });
+    village::resident_building(
+        art,
+        unit,
+        camera,
+        animation,
+        &mut |(sprite, _, _, _), _, _| {
+            let y =
+                (1.0 - f64::from(sprite.position[1] + sprite.radius[1])) * camera.viewport[1] / 2.0;
+            top = Some(top.map_or(y, |old| old.min(y)));
+        },
+    );
     top
-}
-
-/// Hit each displayed native part, using the drawing emitter's animation,
-/// offsets, hotspots, elevation and zoom rather than the ground footprint.
-pub fn scene_building_hit(
-    art: &GameArt,
-    unit: SceneUnit,
-    camera: SceneCamera,
-    animation: usize,
-    point: aoe_core::ScreenPoint,
-) -> bool {
-    if unit.kind.is_imported() {
-        if !unit.kind.imported_building() || unit.visual.is_roof_flag() {
-            return false;
-        }
-        if village::frames(art, unit).is_some() {
-            return actor_frame_bounds(art, unit, camera, animation, true).is_some_and(
-                |([left, top, right, bottom], frame, mirrored)| {
-                    point.x >= left
-                        && point.x <= right
-                        && point.y >= top
-                        && point.y <= bottom
-                        && art.pick_alpha_hit(
-                            frame,
-                            fraction(point.x, left, right),
-                            fraction(point.y, top, bottom),
-                            mirrored,
-                        )
-                },
-            );
-        }
-    }
-    let ndc = [
-        point.x / camera.viewport[0] * 2.0 - 1.0,
-        1.0 - point.y / camera.viewport[1] * 2.0,
-    ];
-    let mut hit = false;
-    village::resident_building(art, unit, camera, animation, &mut |(
-        sprite,
-        frame,
-        _,
-        _,
-    )| {
-        if hit {
-            return;
-        }
-        let inside = (0..2).all(|axis| {
-            (ndc[axis] - f64::from(sprite.position[axis])).abs() <= f64::from(sprite.radius[axis])
-        });
-        // Each part counts only where its drawn frame is opaque; a part
-        // without a registered mask keeps its rectangle.
-        hit = inside
-            && art.pick_alpha_hit(
-                frame,
-                fraction(
-                    ndc[0],
-                    f64::from(sprite.position[0]) - f64::from(sprite.radius[0]),
-                    f64::from(sprite.position[0]) + f64::from(sprite.radius[0]),
-                ),
-                // NDC y grows upward; frame v grows downward from the top.
-                1.0 - fraction(
-                    ndc[1],
-                    f64::from(sprite.position[1]) - f64::from(sprite.radius[1]),
-                    f64::from(sprite.position[1]) + f64::from(sprite.radius[1]),
-                ),
-                false,
-            );
-    });
-    hit
 }
 
 #[path = "picking.rs"]
 mod picking;
-use picking::fraction;
-pub use picking::{scene_resource_pick, scene_unit_alpha_hit, scene_unit_pick_bounds};
+pub use picking::scene_resource_pick;
 
 /// The requested native body rectangle, available before the cell streams in.
 pub fn scene_unit_bounds(
@@ -125,16 +62,6 @@ fn actor_bounds(
     animation: usize,
     use_resident_cell: bool,
 ) -> Option<[f64; 4]> {
-    actor_frame_bounds(art, unit, camera, animation, use_resident_cell).map(|(bounds, _, _)| bounds)
-}
-
-fn actor_frame_bounds(
-    art: &GameArt,
-    unit: SceneUnit,
-    camera: SceneCamera,
-    animation: usize,
-    use_resident_cell: bool,
-) -> Option<([f64; 4], GameFrame, bool)> {
     if unit.kind.building_side().is_some() {
         return None;
     }
@@ -142,13 +69,12 @@ fn actor_frame_bounds(
     if mirrored {
         frame.anchor[0] = frame.size[0] - frame.anchor[0];
     }
-    let bounds = sprite_screen_bounds(
+    sprite_screen_bounds(
         lifted(frame, unit),
         unit.position,
         f64::from(unit.elevation_meters),
         camera,
-    )?;
-    Some((bounds, frame, mirrored))
+    )
 }
 
 fn actor_frame(

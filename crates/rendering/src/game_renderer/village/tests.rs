@@ -397,6 +397,7 @@ fn a_farm_under_construction_draws_no_scaffolding() {
             focus_elevation_meters: 0.0,
         },
         0,
+        &mut |frame, _, _, _| frame,
         &mut |_| emitted += 1,
     );
     assert_eq!(emitted, 0);

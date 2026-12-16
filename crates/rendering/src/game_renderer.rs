@@ -30,17 +30,19 @@ pub(crate) use world_layers::LayerSort;
 #[cfg(test)]
 use world_layers::{direct_world_layers, layer_order, ordered_world_layers, triangle_depth};
 #[cfg(test)]
+pub(crate) use world_sprites::presented::drawn;
+pub use world_sprites::presented::{PresentedPicks, PresentedSprite};
+#[cfg(test)]
 use world_sprites::world_sprite_frames;
 
 #[cfg(test)]
 #[path = "game_renderer/tests/emission/direct_emission.rs"]
 mod direct_emission_tests;
 pub use world_sprites::{
-    environment::scenery_units as environment_scenery_units, scene_building_hit,
-    scene_building_top, scene_building_visible, scene_resource_animation_frame,
-    scene_resource_frame, scene_resource_pick, scene_resource_presentation, scene_roof_flag,
-    scene_unit_alpha_hit, scene_unit_bounds, scene_unit_depth, scene_unit_pick_bounds,
-    scene_unit_render_key,
+    environment::scenery_units as environment_scenery_units, scene_building_top,
+    scene_building_visible, scene_resource_animation_frame, scene_resource_frame,
+    scene_resource_pick, scene_resource_presentation, scene_roof_flag, scene_unit_bounds,
+    scene_unit_depth, scene_unit_render_key,
 };
 pub fn scene_unit_animates(art: &GameArt, unit: SceneUnit, camera: SceneCamera) -> bool {
     world_sprites::scene_unit_animates(art, unit, camera)
@@ -345,6 +347,7 @@ impl GameRenderer {
             grid,
             false,
             &|_| 1.0,
+            &mut PresentedPicks::default(),
         )
     }
 
@@ -360,6 +363,7 @@ impl GameRenderer {
         grid: bool,
         fog_active: bool,
         light: &dyn Fn([f64; 2]) -> f32,
+        picks: &mut PresentedPicks,
     ) -> Result<bool, String> {
         // The regular GPU terrain pass precedes every shadow and object.
         // Grid lines and Canvas consume the faces, and diagnostic quads can
@@ -368,8 +372,9 @@ impl GameRenderer {
         let faces = surfaces
             .surfaces(art)
             .take(if retained { 0 } else { usize::MAX });
-        let mut layers =
-            self.world_layers(faces, art, terrain, resources, units, camera, animation);
+        let mut layers = self.world_layers(
+            faces, art, terrain, resources, units, camera, animation, picks,
+        );
         let fog_span = perf::Stage::new(6);
         fog::shade_objects(&mut layers, art, resources, units, animation, light);
         drop(fog_span);

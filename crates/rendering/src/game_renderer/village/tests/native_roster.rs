@@ -304,13 +304,11 @@ fn imported_building_hit_follows_the_displayed_native_cell() {
     let overlay = SceneUnitKind::imported_actor(slot as u16, false, false).unwrap();
     let scene = [unit(building).with_actor_frame(1 << 4)];
     let hit = |art: &GameArt, kind, x, y| {
-        crate::scene_building_hit(
-            art,
-            unit(kind).with_actor_frame(1 << 4),
-            camera(),
-            0,
-            aoe_core::ScreenPoint { x, y },
-        )
+        let unit = unit(kind).with_actor_frame(1 << 4);
+        crate::game_renderer::drawn(art, unit, camera(), 0)
+            .parts(0)
+            .iter()
+            .any(|part| part.building_hit(unit, aoe_core::ScreenPoint { x, y }))
     };
     assert_eq!(crate::scene_native_frames(&art, &scene, camera(), 0), [2]);
     assert_eq!(

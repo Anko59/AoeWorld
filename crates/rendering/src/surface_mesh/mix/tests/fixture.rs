@@ -72,6 +72,7 @@ pub(crate) fn art() -> GameArt {
         terrain[group] = vec![frame(group)];
     }
     GameArt {
+        pick_masks: Default::default(),
         resident: Vec::new(),
         resident_shadows: Vec::new(),
         building_clocks: Vec::new(),

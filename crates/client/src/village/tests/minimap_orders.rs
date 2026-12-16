@@ -375,6 +375,7 @@ async fn a_world_point_never_attacks_gathers_or_repairs_what_stands_on_it() {
     let ground = center(98, 98);
 
     // A right-click on the screen here would attack this enemy scout.
+    super::present(&mut client, 0);
     let enemy = Some((EntityId(1), false, true));
     assert_eq!(picking::actor(&client, point), enemy);
     orders::at_world(&mut client, world, false);
@@ -382,6 +383,7 @@ async fn a_world_point_never_attacks_gathers_or_repairs_what_stands_on_it() {
 
     client.units.remove(&EntityId(1));
     berries(&mut client, TileCoord::new(98, 98));
+    super::present(&mut client, 0);
     assert!(picking::resource(&client, point).is_some());
     orders::at_world(&mut client, world, false);
     assert_eq!(sent(&client), [move_order(2, villager, ground)]);

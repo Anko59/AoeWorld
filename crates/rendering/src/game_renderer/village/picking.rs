@@ -1,45 +1,11 @@
 use super::*;
 
-/// Use the visible phase's geometry, retaining the requested rectangle
-/// only when no phase in this row is resident.
-pub fn scene_unit_pick_bounds(
-    art: &GameArt,
-    unit: SceneUnit,
-    camera: SceneCamera,
-    animation: usize,
-) -> Option<[f64; 4]> {
-    actor_bounds(art, unit, camera, animation, true)
-        .or_else(|| scene_unit_bounds(art, unit, camera, animation))
-}
-
 pub(super) fn fraction(value: f64, lo: f64, hi: f64) -> f64 {
     if hi <= lo {
         0.5
     } else {
         (value - lo) / (hi - lo)
     }
-}
-
-/// Pixel-accurate unit hit for a point already inside the sprite rectangle:
-/// the drawn frame's texel at that point must be opaque. Units whose frame
-/// has no mask keep the rectangle hit.
-pub fn scene_unit_alpha_hit(
-    art: &GameArt,
-    unit: SceneUnit,
-    camera: SceneCamera,
-    animation: usize,
-    point: aoe_core::ScreenPoint,
-) -> bool {
-    let Some((bounds, frame, mirrored)) = actor_frame_bounds(art, unit, camera, animation, true)
-    else {
-        return true;
-    };
-    art.pick_alpha_hit(
-        frame,
-        fraction(point.x, bounds[0], bounds[2]),
-        fraction(point.y, bounds[1], bounds[3]),
-        mirrored,
-    )
 }
 
 /// Resolve the hull and alpha mask together from the displayed body.

@@ -4,7 +4,7 @@ use crate::{Counters, Renderer, web::Sprite};
 #[path = "playground/atlas.rs"]
 mod atlas;
 #[path = "playground/pick_alpha.rs"]
-mod pick_alpha;
+pub(crate) mod pick_alpha;
 pub use atlas::{
     AtlasAddress, GAME_ATLAS_BYTES, GAME_ATLAS_PAGE_BYTES, GAME_ATLAS_PAGES, GAME_ATLAS_SIDE,
     MAX_GAME_ATLAS_PAGES, TerrainTopology, atlas_mask_page, atlas_pages,
