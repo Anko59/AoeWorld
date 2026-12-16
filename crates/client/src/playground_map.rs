@@ -230,7 +230,7 @@ fn terrain_scene_sample(
         }),
         elevation_meters: tile_center_elevation(tile),
         surface: SceneTerrainSurface {
-            corner_game_height_levels: tile.surface.corner_game_height_levels,
+            corner_game_height_levels: display_corners(tile),
             kind: tile.surface.kind as u8,
             triangulation: tile.surface.triangulation as u8,
             water: tile.water as u8,
@@ -293,18 +293,25 @@ fn elevation_at_tile(client: &Client, x: i32, y: i32) -> f64 {
     terrain_tile(client, x, y).map_or(0.0, tile_center_elevation)
 }
 
+// Ocean evidence without a model retains geographic relief for gameplay.
+// Display it at the same zero level as the modelled ocean.
+fn display_corners(tile: &Tile) -> [i16; 4] {
+    if tile.water == aoe_map::WaterKind::Ocean
+        && tile.water_provenance != aoe_map::Provenance::ModelDerived
+    {
+        [0; 4]
+    } else {
+        tile.surface.corner_game_height_levels
+    }
+}
+
 fn tile_center_elevation(tile: &Tile) -> f64 {
-    sample_surface_height(
-        tile.surface.corner_game_height_levels,
-        tile.surface.triangulation as u8,
-        0.5,
-        0.5,
-    )
+    surface_elevation(tile, 0.5, 0.5)
 }
 
 fn surface_elevation(tile: &Tile, x: f64, y: f64) -> f64 {
     sample_surface_height(
-        tile.surface.corner_game_height_levels,
+        display_corners(tile),
         tile.surface.triangulation as u8,
         x,
         y,

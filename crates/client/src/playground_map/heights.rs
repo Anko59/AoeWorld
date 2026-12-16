@@ -77,9 +77,7 @@ pub(super) fn resident_height_bounds<'a>(
 }
 
 pub(super) fn chunk_height_bounds(chunk: &CachedChunk) -> Option<(i16, i16)> {
-    let mut corners = chunk
-        .base_tiles()
-        .flat_map(|tile| tile.surface.corner_game_height_levels);
+    let mut corners = chunk.base_tiles().flat_map(display_corners);
     let first = corners.next()?;
     Some(corners.fold((first, first), |(minimum, maximum), height| {
         (minimum.min(height), maximum.max(height))
