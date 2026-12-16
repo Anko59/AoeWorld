@@ -71,3 +71,52 @@ fn an_ai_realms_domain_ignores_fog_and_a_persons_does_not() {
     w.set_diplomacy_ai_seats(&[]);
     assert!(!w.realm_knows_map(PlayerId(0)));
 }
+
+#[test]
+fn an_isolated_idle_steward_does_not_leave_an_ai_town_unstaffed() {
+    let (mut w, town) = dark_age_town();
+    let player = PlayerId(0);
+    let isolated = isolate_steward(&mut w, player);
+    let at = w.unit(isolated).unwrap().position;
+    w.set_diplomacy_ai_seats(&[player]);
+    let hz = w.config().tick_hz;
+    advance(&mut w, 30 * hz);
+    let local = seated(&w, town).expect("the town needs a local Steward");
+    assert_ne!(local, isolated);
+    assert_eq!(w.unit(isolated).unwrap().position, at);
+}
+
+#[test]
+fn a_reachable_idle_steward_is_reused_before_raising_a_local_one() {
+    let (mut w, town) = dark_age_town();
+    let player = PlayerId(0);
+    isolate_steward(&mut w, player);
+    // The starting Town Center at (64, 64) is visited first. It must not
+    // be able to reserve the second town's reachable candidate.
+    wall(&mut w, player, 80);
+    let at = WorldPosition::from_tile_center(TileCoord::new(89, 92)).unwrap();
+    let nearby = w.spawn_kind(player, UnitKind::Steward, at).unwrap();
+    w.set_diplomacy_ai_seats(&[player]);
+    let hz = w.config().tick_hz;
+    advance(&mut w, 30 * hz);
+    assert_eq!(seated(&w, town), Some(nearby));
+}
+
+fn isolate_steward(w: &mut GameWorld, player: PlayerId) -> EntityId {
+    let at = WorldPosition::from_tile_center(TileCoord::new(10, 10)).unwrap();
+    let isolated = w.spawn_kind(player, UnitKind::Steward, at).unwrap();
+    wall(w, player, 50);
+    isolated
+}
+
+fn wall(w: &mut GameWorld, player: PlayerId, x: i32) {
+    for y in 0..w.config().height_tiles {
+        w.insert_building(
+            player,
+            BuildingKind::StoneWall,
+            TileRect::from_xywh(x, y, 1, 1),
+            true,
+        )
+        .unwrap();
+    }
+}

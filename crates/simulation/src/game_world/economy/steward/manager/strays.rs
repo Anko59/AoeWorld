@@ -82,15 +82,6 @@ impl GameWorld {
         work: &mut StewardWork,
         changed: &mut Vec<EntityId>,
     ) {
-        let Some(&center) = self
-            .economy
-            .stewards
-            .by_player
-            .get(&player)
-            .and_then(|towns| towns.get(&id))
-        else {
-            return;
-        };
         // A person's villager is only taken in by a Steward whose domain
         // already contains it (the ordinary job pass); a stray outside
         // every domain stays the person's own, never ordered across the
@@ -137,12 +128,15 @@ impl GameWorld {
                     .insert((player, worker), (now, unit.position));
                 continue;
             }
-            if now < since + due
-                || self.nearest_steward_with_room(player, unit.position) != Some(id)
-            {
+            if now < since + due {
                 continue;
             }
-            let to = arrival_point(center, unit.position);
+            let Some((dest, to)) = self.nearest_steward_with_room(player, unit.position) else {
+                continue;
+            };
+            if dest != id {
+                continue;
+            }
             budget.order(work);
             if !self.walk_to_steward_domain(worker, to) {
                 continue;
@@ -169,13 +163,16 @@ impl GameWorld {
     /// among those the villager at `at` can actually walk to: the Euclidean
     /// nearest may sit across water or an unbroken wall, and ordering the
     /// walk anyway sends the villager toward a place it cannot reach.
-    fn nearest_steward_with_room(&self, player: PlayerId, at: WorldPosition) -> Option<EntityId> {
+    fn nearest_steward_with_room(
+        &self,
+        player: PlayerId,
+        at: WorldPosition,
+    ) -> Option<(EntityId, WorldPosition)> {
         let towns = self.economy.stewards.by_player.get(&player)?;
         let available = towns
             .iter()
             .filter_map(|(&id, &center)| self.steward_has_room(id).then_some((id, center)));
         self.nearest_walkable_steward(player, at, available)
-            .map(|(id, _)| id)
     }
 
     /// The idle clocks as saved records.

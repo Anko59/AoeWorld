@@ -23,3 +23,36 @@ fn pending_detour_defers_both_transfer_selectors() {
         assert_eq!(result.map(|(id, _)| id), Some(near));
     }
 }
+
+#[test]
+fn blocked_corner_does_not_exclude_a_reachable_town() {
+    let (mut w, _, steward) = active();
+    let player = PlayerId(0);
+    let at = WorldPosition::from_tile_center(TileCoord::new(10, 10)).unwrap();
+    let pick = |w: &GameWorld| {
+        w.steward_with_room(player, EntityId(u32::MAX), at, &Default::default(), None)
+    };
+    let (_, corner) = pick(&w).unwrap();
+    let tile = corner.tile_floor();
+    w.insert_building(
+        player,
+        BuildingKind::StoneWall,
+        TileRect::from_xywh(tile.x, tile.y, 1, 1),
+        true,
+    )
+    .unwrap();
+    let (chosen, landing) = pick(&w).expect("other sides of the town are reachable");
+    assert_eq!(chosen, steward);
+    assert_ne!(landing.tile_floor(), tile);
+    let stray = villager_at(&mut w, 10, 10);
+    let ticks = 61 * w.config().tick_hz;
+    advance(&mut w, ticks);
+    pass(&mut w);
+    assert!(
+        w.economy
+            .stewards
+            .transfers
+            .to(steward)
+            .any(|id| id == stray)
+    );
+}

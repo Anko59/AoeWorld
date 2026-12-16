@@ -7,6 +7,7 @@
 //! path. A view over either end at any moment sends it walking from where it
 //! stands; so does a set-down with no clear spot.
 use super::*;
+use crate::game_world::economy::placement::perimeter;
 use aoe_core::ChunkCoord;
 use aoe_map::{LandBucket, RegionReachability};
 
@@ -152,12 +153,25 @@ impl GameWorld {
         let mut ranked: Vec<_> = candidates.collect();
         ranked.sort_unstable_by_key(|&(id, center)| (dist2(center, at), id));
         for (id, center) in ranked {
-            let to = arrival_point(center, at);
-            match self.steward_walk_reachability(player, UnitKind::Villager, at, to) {
-                RegionReachability::Unknown => return None,
-                RegionReachability::Unreachable => continue,
-                RegionReachability::Connected | RegionReachability::Straight => {
-                    return Some((id, to));
+            let preferred = arrival_point(center, at);
+            // A blocked corner does not rule out the town. The entry ring
+            // is generated only if the preferred approach is unreachable.
+            let home = &self.economy.steward_homes[&id];
+            let alternatives = home
+                .town_center
+                .and_then(|town| self.economy.buildings.get(&town))
+                .into_iter()
+                .flat_map(|b| perimeter(b.footprint))
+                .filter(|&tile| tile != preferred.tile_floor())
+                .filter_map(|tile| WorldPosition::from_tile_center(tile).ok())
+                .filter(|&spot| home.owns(spot));
+            for to in std::iter::once(preferred).chain(alternatives) {
+                match self.steward_walk_reachability(player, UnitKind::Villager, at, to) {
+                    RegionReachability::Unknown => return None,
+                    RegionReachability::Unreachable => continue,
+                    RegionReachability::Connected | RegionReachability::Straight => {
+                        return Some((id, to));
+                    }
                 }
             }
         }
