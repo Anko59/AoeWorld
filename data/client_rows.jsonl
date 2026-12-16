@@ -3668,3 +3668,24 @@
 {"id":"3094d114|terrain triangles textured over the script","metric":"terrain triangles textured over the script","sha":"3094d114","value":17744,"when":"2026-12-16T06:34:18Z"}
 {"id":"3094d114|texture bytes uploaded over the script","metric":"texture bytes uploaded over the script","sha":"3094d114","value":0,"when":"2026-12-16T06:34:18Z"}
 {"id":"3094d114|texture uploads over the script","metric":"texture uploads over the script","sha":"3094d114","value":0,"when":"2026-12-16T06:34:18Z"}
+{"id":"f061715f|Optimized WASM gzip (bytes)","metric":"Optimized WASM gzip (bytes)","sha":"f061715f","value":577901,"when":"2026-12-16T10:22:54Z"}
+{"id":"f061715f|Optimized WASM raw (bytes)","metric":"Optimized WASM raw (bytes)","sha":"f061715f","value":1330431,"when":"2026-12-16T10:22:54Z"}
+{"id":"e72944d1|Optimized WASM gzip (bytes)","metric":"Optimized WASM gzip (bytes)","sha":"e72944d1","value":578043,"when":"2026-12-16T19:15:56Z"}
+{"id":"e72944d1|Optimized WASM raw (bytes)","metric":"Optimized WASM raw (bytes)","sha":"e72944d1","value":1330774,"when":"2026-12-16T19:15:56Z"}
+{"id":"e72944d1|Pressure snapshot latency p95 (µs)","metric":"Pressure snapshot latency p95 (µs)","sha":"e72944d1","value":16171,"when":"2026-12-16T19:15:56Z"}
+{"id":"e72944d1|WebGL draw calls over the script","metric":"WebGL draw calls over the script","sha":"e72944d1","value":80,"when":"2026-12-16T19:15:56Z"}
+{"id":"e72944d1|WebGL error checks over the script","metric":"WebGL error checks over the script","sha":"e72944d1","value":0,"when":"2026-12-16T19:15:56Z"}
+{"id":"e72944d1|WebGL instances drawn over the script","metric":"WebGL instances drawn over the script","sha":"e72944d1","value":146768,"when":"2026-12-16T19:15:56Z"}
+{"id":"e72944d1|atlas upload probe calls (16 one-texel updates a frame)","metric":"atlas upload probe calls (16 one-texel updates a frame)","sha":"e72944d1","value":768,"when":"2026-12-16T19:15:56Z"}
+{"id":"e72944d1|atlas upload probe: WebGL error checks","metric":"atlas upload probe: WebGL error checks","sha":"e72944d1","value":48,"when":"2026-12-16T19:15:56Z"}
+{"id":"e72944d1|atlas upload probe: bytes","metric":"atlas upload probe: bytes","sha":"e72944d1","value":3072,"when":"2026-12-16T19:15:56Z"}
+{"id":"e72944d1|buffer bytes allocated over the script","metric":"buffer bytes allocated over the script","sha":"e72944d1","value":0,"when":"2026-12-16T19:15:56Z"}
+{"id":"e72944d1|buffer bytes uploaded over the script","metric":"buffer bytes uploaded over the script","sha":"e72944d1","value":0,"when":"2026-12-16T19:15:56Z"}
+{"id":"e72944d1|cliff faces over the script","metric":"cliff faces over the script","sha":"e72944d1","value":0,"when":"2026-12-16T19:15:56Z"}
+{"id":"e72944d1|sprites submitted over the script","metric":"sprites submitted over the script","sha":"e72944d1","value":2408,"when":"2026-12-16T19:15:56Z"}
+{"id":"e72944d1|terrain scene builds over the script","metric":"terrain scene builds over the script","sha":"e72944d1","value":6,"when":"2026-12-16T19:15:56Z"}
+{"id":"e72944d1|terrain tiles asked for over the script","metric":"terrain tiles asked for over the script","sha":"e72944d1","value":0,"when":"2026-12-16T19:15:56Z"}
+{"id":"e72944d1|terrain tiles projected over the script","metric":"terrain tiles projected over the script","sha":"e72944d1","value":27354,"when":"2026-12-16T19:15:56Z"}
+{"id":"e72944d1|terrain triangles textured over the script","metric":"terrain triangles textured over the script","sha":"e72944d1","value":17744,"when":"2026-12-16T19:15:56Z"}
+{"id":"e72944d1|texture bytes uploaded over the script","metric":"texture bytes uploaded over the script","sha":"e72944d1","value":0,"when":"2026-12-16T19:15:56Z"}
+{"id":"e72944d1|texture uploads over the script","metric":"texture uploads over the script","sha":"e72944d1","value":0,"when":"2026-12-16T19:15:56Z"}
