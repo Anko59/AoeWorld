@@ -51,7 +51,7 @@ struct Batches {
     batches: usize,
 }
 impl AtlasSink for Batches {
-    fn configure(&mut self, pages: u32) -> Result<(), String> {
+    fn configure(&mut self, pages: u32, _: u32) -> Result<(), String> {
         self.atlas.resize(pages as usize * GAME_ATLAS_PAGE_BYTES, 0);
         Ok(())
     }

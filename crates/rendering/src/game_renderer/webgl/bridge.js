@@ -40,8 +40,8 @@ export class AoeWebGl {
                 if (this.atlasPixels) {
                     const pixels = this.atlasPixels.buffer === this.atlasMemory.buffer
                         ? this.atlasPixels
-                        : new Uint8Array(this.atlasMemory.buffer, this.atlasOffset, SIDE * SIDE * this.atlasPages * 4);
-                    this.upload(pixels, this.atlasMemory);
+                        : new Uint8Array(this.atlasMemory.buffer, this.atlasOffset, this.basePages * SIDE * SIDE * 4);
+                    this.upload(pixels, this.atlasMemory, this.offsets, this.whiteUntil);
                 }
                 this.contextRestoredCount++;
                 canvas.dispatchEvent(new Event('aoe-renderer-restored'));
@@ -273,13 +273,14 @@ export class AoeWebGl {
         this.check();
     }
 
-    upload(pixels, memory) {
-        const pages = pixels.byteLength / (SIDE * SIDE * 4);
+    upload(pixels, memory, offsets = [], whiteUntil = 0) {
+        const bytes = SIDE * SIDE * 4, base = pixels.byteLength / bytes;
+        const pages = base + offsets.length;
         if (!Number.isInteger(pages) || pages < 8 || pages > MAX_PAGES || pages % 2)
             throw new Error('Invalid WebGL2 atlas size');
         try {
             this.check();
-            if (pages !== this.atlasPages) {
+            if (pages !== this.atlasPages || (offsets.length && this.atlasReady)) {
                 const gl = this.gl;
                 if (gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) < pages)
                     throw new Error('WebGL2 atlas layer budget unavailable');
@@ -297,18 +298,22 @@ export class AoeWebGl {
             }
             const gl = this.gl;
             gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.texture);
-            // Typed bytes preserve the WebGPU atlas row convention, without browser
-            // image-source flipping, premultiplication, or colour-space conversion.
             gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
             gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
             gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
             gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-            // A page-sized call alone does not bound driver staging: all eight
-            // transfers can remain queued together. Complete each startup/restore
-            // page before lending the next, so at most one 16 MiB transfer is live.
-            for (let layer = 0; layer < this.atlasPages; layer++) {
-                gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, SIDE, SIDE, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels, layer * SIDE * SIDE * 4);
-                gl.finish();
+            // Fresh array storage starts clear. Unwritten colour pages need
+            // only the white texel used by the static placement convention.
+            for (let layer = 0; layer < pages; layer++) {
+                const offset = offsets[layer - base];
+                if (layer >= base && !offset) {
+                    if (layer < whiteUntil && layer % 2 === 0)
+                        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4).fill(255));
+                    continue;
+                }
+                const source = layer < base ? pixels : new Uint8Array(memory.buffer, offset, bytes);
+                gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, SIDE, SIDE, 1, gl.RGBA, gl.UNSIGNED_BYTE, source, layer < base ? layer * bytes : 0);
+                gl.finish(); // At most one 16 MiB transfer in flight.
             }
             this.check();
             this.atlasReady = true;
@@ -316,17 +321,21 @@ export class AoeWebGl {
             if (this.disposed || !this.gl.isContextLost()) throw error;
             this.atlasPages = pages;
         }
-        // Retain the complete Rust-owned source for context restoration.
+        // The offsets slice is temporary. Only the Rust page allocations persist.
+        this.offsets = Array.from(offsets);
+        this.basePages = base;
+        this.whiteUntil = whiteUntil;
         this.atlasPixels = pixels;
         this.atlasMemory = memory;
         this.atlasOffset = pixels.byteOffset;
     }
 
-    patch(page, x, y, width, height, pixels) {
+    patch(page, x, y, width, height, pixels, sourceOffset) {
         if ((!this.atlasReady && !this.gl.isContextLost()) || ![page,x,y,width,height].every(Number.isInteger) ||
             page < 0 || page >= this.atlasPages || x < 0 || y < 0 || width <= 0 || height <= 0 ||
             x + width > SIDE || y + height > SIDE || pixels.length !== width * height * 4)
             throw new Error('Invalid WebGL2 atlas patch');
+        if (page >= this.basePages) this.offsets[page - this.basePages] = sourceOffset;
         const gl = this.gl;
         try {
             if (this.disposed) throw new Error('WebGL2 context lost');

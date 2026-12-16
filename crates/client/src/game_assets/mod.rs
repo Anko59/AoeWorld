@@ -256,7 +256,7 @@ pub trait AtlasSink {
     ) -> Result<js_sys::Promise, String> {
         Err("Sink does not support source blits".into())
     }
-    fn configure(&mut self, pages: u32) -> Result<(), String> {
+    fn configure(&mut self, pages: u32, _: u32) -> Result<(), String> {
         if pages == GAME_ATLAS_PAGES {
             Ok(())
         } else {

@@ -145,11 +145,16 @@ impl AtlasSink for SharedSink<'_> {
             .renderer
             .write_game_atlas_source(upload, colour, mask, copies)
     }
-    fn configure(&mut self, pages: u32) -> Result<(), String> {
+    fn configure(&mut self, pages: u32, filled: u32) -> Result<(), String> {
         if self.upload.is_some() {
             return Err("Atlas already started".into());
         }
-        self.upload = Some(self.shared.borrow_mut().renderer.begin_game_atlas(pages)?);
+        self.upload = Some(
+            self.shared
+                .borrow_mut()
+                .renderer
+                .begin_streaming_atlas(pages, filled)?,
+        );
         Ok(())
     }
     fn resident_buffer(&mut self) -> Result<Option<&mut [u8]>, String> {

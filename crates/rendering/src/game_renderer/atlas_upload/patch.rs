@@ -29,15 +29,24 @@ pub(in crate::game_renderer) fn copy(
 ) -> Result<(), String> {
     let pages = crate::atlas_pages(atlas.len()).ok_or("Invalid resident atlas size")?;
     validate(page, origin, size, pixels, pages)?;
+    let start = page as usize * crate::GAME_ATLAS_PAGE_BYTES;
+    copy_rows(&mut atlas[start..], origin, size, pixels);
+    Ok(())
+}
+
+pub(in crate::game_renderer) fn copy_rows(
+    atlas: &mut [u8],
+    origin: [u32; 2],
+    size: [u32; 2],
+    pixels: &[u8],
+) {
     for row in 0..size[1] as usize {
         let from = row * size[0] as usize * 4;
-        let to = page as usize * crate::GAME_ATLAS_PAGE_BYTES
-            + ((origin[1] as usize + row) * crate::GAME_ATLAS_SIDE as usize + origin[0] as usize)
-                * 4;
+        let to =
+            ((origin[1] as usize + row) * crate::GAME_ATLAS_SIDE as usize + origin[0] as usize) * 4;
         atlas[to..to + size[0] as usize * 4]
             .copy_from_slice(&pixels[from..from + size[0] as usize * 4]);
     }
-    Ok(())
 }
 
 impl GameRenderer {

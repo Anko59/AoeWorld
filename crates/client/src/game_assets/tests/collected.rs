@@ -4,7 +4,7 @@ use super::{AtlasSink, GAME_ATLAS_BYTES, GAME_ATLAS_PAGE_BYTES};
 pub(crate) struct CollectedAtlas(pub Vec<u8>);
 
 impl AtlasSink for CollectedAtlas {
-    fn configure(&mut self, pages: u32) -> Result<(), String> {
+    fn configure(&mut self, pages: u32, _: u32) -> Result<(), String> {
         self.0.resize(pages as usize * GAME_ATLAS_PAGE_BYTES, 0);
         Ok(())
     }
