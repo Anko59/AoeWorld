@@ -22,7 +22,7 @@ pub(super) struct TargetArea {
     pub max: i64,
     pub sight: i64,
     pub actor: EntityId,
-    pub ram: bool,
+    pub buildings_only: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -114,6 +114,9 @@ impl GameWorld {
 
     /// Melee contact uses the fine movement cells around the attacker.
     pub(super) fn acquire_contact_target(&mut self, area: &TargetArea) -> Option<EntityId> {
+        if area.buildings_only {
+            return None;
+        }
         let Goal::Unit(at, _) = area.source else {
             return None;
         };
@@ -141,7 +144,6 @@ impl GameWorld {
                         || !area.accepts(goal)
                         || !self.unit_visible_to(area.player, id)
                         || self.spy_hidden(id)
-                        || (area.ram && !u.kind.is_siege())
                     {
                         return false;
                     }
@@ -167,6 +169,9 @@ impl GameWorld {
         bounds: TileRect,
         mut visit: impl FnMut((u8, i64, EntityId)),
     ) -> bool {
+        if area.buildings_only {
+            return false;
+        }
         let mut sampled_hostile = false;
         for y in bounds.min.y.div_euclid(SPATIAL_CHUNK_TILES)
             ..=(bounds.max.y - 1).div_euclid(SPATIAL_CHUNK_TILES)
@@ -184,7 +189,6 @@ impl GameWorld {
                     let goal = Goal::Unit(c.position, c.radius);
                     if !bounds.contains(c.position.tile_floor())
                         || !area.accepts(goal)
-                        || (area.ram && !c.siege)
                         || !world
                             .lookup
                             .get(&c.id)

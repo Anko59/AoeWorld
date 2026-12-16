@@ -86,7 +86,7 @@ impl GameWorld {
             return false;
         }
         self.target_visible_to(u.player, attacker)
-            && (!u.kind.is_ram() || self.unit(attacker).is_none_or(|u| u.kind.is_siege()))
+            && (!u.kind.targets_buildings_only() || self.building(attacker).is_some())
             && self.attack_spot_free(u.id, attacker)
     }
 }

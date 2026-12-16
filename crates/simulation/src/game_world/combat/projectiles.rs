@@ -123,7 +123,7 @@ impl GameWorld {
         else {
             return;
         };
-        if !self.target_visible_to(player, target) {
+        if !self.firing_target_visible(player, attacker, target) {
             return;
         }
         let Some(mut to) = self.attack_goal(target, player).map(|g| g.centre()) else {

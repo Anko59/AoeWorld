@@ -42,7 +42,9 @@ impl GameWorld {
         let (power, player) = self.held_power(attacker, target, 1)?;
         let Some(victim) = self.unit(target) else {
             let raw = self.building_raw(player, target, &power);
-            return (raw > 0).then(|| self.blow_quarters(attacker, target, raw, &power));
+            // Armour can absorb the raw hit. Detailed combat still applies
+            // the minimum damage in blow_quarters, including against houses.
+            return Some(self.blow_quarters(attacker, target, raw, &power));
         };
         let (melee, pierce) = self.unit_armour(target).unwrap_or_default();
         let raw = self

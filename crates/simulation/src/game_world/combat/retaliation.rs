@@ -35,11 +35,10 @@ impl GameWorld {
             || self
                 .unit_stats(attacker)
                 .is_some_and(|s| s.attack_kind == DamageKind::Pierce || s.range > 1);
-        let ram_target = self.unit(attacker).is_some_and(|a| a.kind.is_siege())
-            || self.building(attacker).is_some();
-        let flee = stats.attack == 0
-            || (unit.kind == UnitKind::Villager && ranged)
-            || (unit.kind.is_ram() && !ram_target);
+        if unit.kind.targets_buildings_only() && matches!(goal, Goal::Unit(..)) {
+            return;
+        }
+        let flee = stats.attack == 0 || (unit.kind == UnitKind::Villager && ranged);
         // A marching member that cannot fight back keeps marching. Fleeing would
         // detach it from its group with no slot to resume, stranding a ram, a
         // monk or a villager three tiles from the army; before an attack-move
