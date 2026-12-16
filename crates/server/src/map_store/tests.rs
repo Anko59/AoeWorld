@@ -221,3 +221,6 @@ fn storage_root_symlinks_are_rejected() {
     let error = load(Some(&link)).expect_err("symlink root");
     assert!(error.to_string().contains("symlink"));
 }
+
+#[cfg(test)]
+mod provinces;

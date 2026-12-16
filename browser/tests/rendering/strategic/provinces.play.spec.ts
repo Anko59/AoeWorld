@@ -27,7 +27,8 @@ test("the province layer shows package borders and names only at far zoom", asyn
   await page.getByRole("button", { name: "Reconnect to server" }).click();
   await expect(page.locator("#minimap")).toHaveAttribute("data-map-hash", hash);
   await page.evaluate(() => {
-    location.hash = "x=256&y=256&zoom=.04";
+    // Fit the larger provinces' label anchors between the HUD panels.
+    location.hash = "x=256&y=256&zoom=.025";
   });
 
   const layer = page.getByRole("button", { name: /Provinces F7/ });
