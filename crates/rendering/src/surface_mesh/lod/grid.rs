@@ -125,7 +125,7 @@ pub(super) fn grid_index(grid: CellGrid, tile: [i32; 2]) -> Option<usize> {
     let x = (i64::from(tile[0]) - i64::from(grid.min[0])) / i64::from(grid.size);
     let y = (i64::from(tile[1]) - i64::from(grid.min[1])) / i64::from(grid.size);
     (x >= 0 && y >= 0 && x < grid.width as i64 && y < grid.height as i64)
-        .then_some(y as usize * grid.width + x as usize)
+        .then(|| y as usize * grid.width + x as usize)
 }
 
 pub(super) fn grid_cell(grid: CellGrid, index: usize) -> [i32; 2] {

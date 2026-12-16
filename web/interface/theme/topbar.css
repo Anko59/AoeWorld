@@ -1,12 +1,24 @@
-/* Top bar (#2016): assembled from the player's civilisation family: the
-   resource cluster, the menu cluster, the bar between them and the age
-   shield. Only when the pack supplied the theme art. */
+/* Top bar (#2016, #2170): assembled from the player's civilisation family:
+   the resource cluster, the menu cluster, the bar between them and the age
+   shield. Only when the pack supplied the theme art.
+   Slot geometry measured in the painted panels (native crop pixels; each
+   panel is shown at half native size, scaled by --tb-unit = min(1px,
+   100vw/1920px) so the whole bar scales as one piece):
+   - resource panel (1750x276): recessed interior x30..1650, y20..92, with a
+     parchment inset at x1185..1265 ending the counter run; the empty tail
+     x1290..1630 holds the idle-unit buttons.
+   - menu panel (756x276): wooden end sign x95..215 (ornament only) and the
+     recessed interior x225..735, y22..98, holding the round buttons + clock.
+   - topbar strip (1920x54): plain ornament stretched between the panels. */
 html[data-theme-art=original] #top-bar {
-  height: 56px;
+  --tb-unit: min(1px, 0.05208vw);
+  height: calc(var(--tb-unit) * 56);
   background: none !important;
   border: 0 !important;
   box-shadow: none;
   position: fixed;
+  display: block;
+  padding: 0;
 }
 html[data-theme-art=original] #top-bar::before {
   content: '';
@@ -15,59 +27,163 @@ html[data-theme-art=original] #top-bar::before {
   top: 0;
   left: 0;
   right: 0;
-  height: 116px;
+  height: calc(var(--tb-unit) * 116);
   pointer-events: none;
   background:
-    var(--ui-resource-panel) left top / 875px auto no-repeat,
-    var(--ui-menu-panel) right top / 378px auto no-repeat,
-    var(--ui-topbar) left top / 100% 56px no-repeat;
+    var(--ui-resource-panel) left top / calc(var(--tb-unit) * 875) auto no-repeat,
+    var(--ui-menu-panel) right top / calc(var(--tb-unit) * 378) auto no-repeat,
+    var(--ui-topbar) left top / 100% calc(var(--tb-unit) * 54) no-repeat;
 }
 html[data-theme-art=original] #top-bar::after {
   content: '';
   position: absolute;
   top: 0;
   left: 50%;
-  width: 84px;
-  height: 74px;
-  margin-left: -42px;
+  width: calc(var(--tb-unit) * 84);
+  height: calc(var(--tb-unit) * 74);
+  margin-left: calc(var(--tb-unit) * -42);
   pointer-events: none;
   background: var(--ui-shield) center / contain no-repeat;
 }
 html[data-theme-art=original] #top-bar:has(#age:hover)::after {
   background-image: var(--ui-shield-hover);
 }
-/* The age name hangs below the shield; a transform keeps it out of the grid
+/* The painted panels have no boxed slots: the fallback art's dark counter
+   boxes (game.css) must not draw over them. */
+html[data-theme-art=original] #top-bar :is(.counter, #age, #game-clock) {
+  background: none;
+  box-shadow: none;
+}
+/* Counters sit in their painted slots (native x ranges in the header). */
+html[data-theme-art=original] #top-bar .stockpiles {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--tb-unit) * 875);
+  display: block;
+}
+html[data-theme-art=original] #top-bar .counter {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--tb-unit) * 7);
+  min-width: 0;
+  height: calc(var(--tb-unit) * 36);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+html[data-theme-art=original] #top-bar .counter:nth-child(1) { left: calc(var(--tb-unit) * 15); width: calc(var(--tb-unit) * 110); }
+html[data-theme-art=original] #top-bar .counter:nth-child(2) { left: calc(var(--tb-unit) * 125); width: calc(var(--tb-unit) * 135); }
+html[data-theme-art=original] #top-bar .counter:nth-child(3) { left: calc(var(--tb-unit) * 260); width: calc(var(--tb-unit) * 110); }
+html[data-theme-art=original] #top-bar .counter:nth-child(4) { left: calc(var(--tb-unit) * 370); width: calc(var(--tb-unit) * 110); }
+html[data-theme-art=original] #top-bar .counter:nth-child(5) { left: calc(var(--tb-unit) * 480); width: calc(var(--tb-unit) * 110); }
+html[data-theme-art=original] #top-bar .counter > :is(.icon, .art-icon) {
+  width: calc(var(--tb-unit) * 28);
+  height: calc(var(--tb-unit) * 28);
+}
+html[data-theme-art=original] #top-bar .counter b {
+  font: 700 calc(var(--tb-unit) * 16) / 1.15 var(--font-body);
+  color: var(--cream);
+  text-shadow: var(--carved);
+  white-space: nowrap;
+}
+html[data-theme-art=original] #top-bar .counter small {
+  font-size: calc(var(--tb-unit) * 11);
+  color: var(--cream-soft);
+  white-space: nowrap;
+}
+html[data-theme-art=original] #top-bar .worker-count {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--tb-unit) * 1);
+  margin: 0 0 0 calc(var(--tb-unit) * 2);
+  font-size: calc(var(--tb-unit) * 10);
+  color: var(--cream-soft);
+  white-space: nowrap;
+}
+html[data-theme-art=original] #top-bar .worker-count .art-icon {
+  width: calc(var(--tb-unit) * 12);
+  height: calc(var(--tb-unit) * 12);
+}
+html[data-theme-art=original] #top-bar #food-upkeep {
+  font-size: calc(var(--tb-unit) * 11);
+  color: var(--cream-soft);
+  white-space: nowrap;
+}
+/* The age name hangs below the shield; a transform keeps it out of the bar
    row so it cannot push the counters and icons off the bar's centre line. */
 html[data-theme-art=original] #top-bar #age {
-  transform: translateY(53px);
+  position: absolute;
+  left: 50%;
+  top: calc(var(--tb-unit) * 53);
+  transform: translateX(-50%);
+  text-align: center;
   background: none;
   border: 0;
 }
 html[data-theme-art=original] #top-bar #age-name {
-  font: 600 12px var(--font-heading);
+  font: 600 calc(var(--tb-unit) * 12) var(--font-heading);
   color: var(--cream);
   text-shadow: var(--carved);
+  white-space: nowrap;
 }
 html[data-theme-art=original] #top-bar #age-name > span { display: none; }
 html[data-theme-art=original] #top-bar #age-progress > i { height: 4px; }
-html[data-theme-art=original] #top-bar .counter b {
-  font: 700 16px var(--font-body);
+/* Idle-unit buttons sit in the resource panel's empty tail interior. */
+html[data-theme-art=original] #top-bar nav { position: static; display: block; }
+html[data-theme-art=original] #top-bar nav .button-group { display: contents; }
+html[data-theme-art=original] #top-bar :is(#idle-villagers, #idle-military) {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--tb-unit) * 4);
+  height: calc(var(--tb-unit) * 36);
+  min-height: 0;
+  margin: 0;
+  padding: 0 calc(var(--tb-unit) * 6);
+  background: none;
+  border: 0;
+  box-shadow: none;
   color: var(--cream);
+  font: 700 calc(var(--tb-unit) * 14) var(--font-body);
   text-shadow: var(--carved);
+  white-space: nowrap;
 }
-html[data-theme-art=original] #top-bar .counter small {
-  font-size: 11px;
-  color: var(--cream-soft);
+html[data-theme-art=original] #top-bar #idle-villagers { left: calc(var(--tb-unit) * 645); width: calc(var(--tb-unit) * 85); }
+html[data-theme-art=original] #top-bar #idle-military { left: calc(var(--tb-unit) * 730); width: calc(var(--tb-unit) * 85); }
+html[data-theme-art=original] #top-bar :is(#idle-villagers, #idle-military) .icon {
+  width: calc(var(--tb-unit) * 20);
+  height: calc(var(--tb-unit) * 20);
+}
+/* Round menu buttons + clock fill the menu panel's recessed interior. */
+html[data-theme-art=original] #top-bar nav .button-group[aria-label="Game panels"] {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  right: calc(var(--tb-unit) * 58);
+  width: calc(var(--tb-unit) * 196);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--tb-unit) * 6);
 }
 html[data-theme-art=original] #top-bar :is(.unavailable-panel, #match-chat-toggle, #diplomacy-toggle, #civilisation-tree, #menu-toggle) {
-  width: 42px;
-  height: 42px;
+  width: calc(var(--tb-unit) * 36);
+  height: calc(var(--tb-unit) * 36);
   min-height: 0;
   padding: 0;
   border: 0;
   box-shadow: none;
   font-size: 0;
   background: center / contain no-repeat;
+  flex: none;
 }
 html[data-theme-art=original] #top-bar#top-bar .unavailable-panel { background-image: var(--ui-icon-objectives); opacity: .5; }
 html[data-theme-art=original] #top-bar #match-chat-toggle { background-image: var(--ui-icon-chat); }
@@ -78,23 +194,26 @@ html[data-theme-art=original] #top-bar #match-chat-toggle:hover:enabled { backgr
 html[data-theme-art=original] #top-bar #diplomacy-toggle:hover:enabled { background-image: var(--ui-icon-diplomacy-hover); }
 html[data-theme-art=original] #top-bar #civilisation-tree:hover:enabled { background-image: var(--ui-icon-techtree-hover); }
 html[data-theme-art=original] #top-bar #menu-toggle:hover:enabled { background-image: var(--ui-icon-menu-hover); }
-html[data-theme-art=original] #top-bar :is(#idle-villagers, #idle-military) {
-  background: none;
-  border: 0;
-  box-shadow: none;
-}
-html[data-theme-art=original] #top-bar :is(#idle-villagers, #idle-military) b {
-  line-height: 16px;
+html[data-theme-art=original] #top-bar #game-clock {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  right: calc(var(--tb-unit) * 10);
+  width: calc(var(--tb-unit) * 40);
   min-width: 0;
+  padding: 0;
+  text-align: center;
+  font: 700 calc(var(--tb-unit) * 13) var(--font-body);
+  color: var(--cream);
+  text-shadow: var(--carved);
+  font-variant-numeric: tabular-nums;
 }
-html[data-theme-art=original] #top-bar #idle-military { margin-right: 64px; }
 html[data-theme-art=original] #scoreboard { top: 96px; }
-/* Below 1500 px the resource cluster has to end before the shield. */
+/* Below 1500 px the food upkeep would overflow its slot; the tooltip keeps
+   the exact figure. */
 @media (max-width: 1500px) {
-  html[data-theme-art=original] #top-bar .stockpiles { gap: 6px; }
-  html[data-theme-art=original] #top-bar .counter { gap: 4px; min-width: 0; }
-  html[data-theme-art=original] #top-bar .counter > :is(.icon, .art-icon) { width: 22px; height: 22px; }
-  html[data-theme-art=original] #top-bar .worker-count { margin-left: 0; }
-  html[data-theme-art=original] #top-bar .population { margin-left: 0; padding-left: 8px; min-width: 0; }
-  html[data-theme-art=original] #top-bar #food-upkeep { font-size: 10px; }
+  html[data-theme-art=original] #top-bar #food-upkeep { display: none; }
+}
+@media (max-width: 950px) {
+  html[data-theme-art=original] #top-bar .worker-count { display: none; }
 }

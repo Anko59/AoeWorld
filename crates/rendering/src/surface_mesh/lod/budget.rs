@@ -37,23 +37,25 @@ pub(super) fn surface_counts(cells: &[Option<CellSample>], grid: CellGrid) -> (u
                 continue;
             };
             let sample = cell.sample;
+            if !closing_edge(sample, *neighbor, grid.size) {
+                continue;
+            }
             let eligible = if grid.size == 1 {
-                (sample.surface.water != 0
-                    || neighbor.surface.water != 0
-                    || sample.surface.is_cliff()
-                    || neighbor.surface.is_cliff())
-                    && {
-                        let a = sample.surface.corner_game_height_levels;
-                        let b = neighbor.surface.corner_game_height_levels;
-                        if offset[0] != 0 {
-                            a[1] != b[0] || a[2] != b[3]
-                        } else {
-                            a[2] != b[1] || a[3] != b[0]
-                        }
-                    }
+                let a = displayed_heights(sample, tile, grid, cells, None);
+                let b = displayed_heights(
+                    *neighbor,
+                    [tile[0] + offset[0], tile[1] + offset[1]],
+                    grid,
+                    cells,
+                    None,
+                );
+                if offset[0] != 0 {
+                    a[1] != b[0] || a[2] != b[3]
+                } else {
+                    a[2] != b[1] || a[3] != b[0]
+                }
             } else {
-                sample.surface.kind == SceneTerrainSurface::CLIFF_LEDGE
-                    || neighbor.surface.kind == SceneTerrainSurface::CLIFF_LEDGE
+                true
             };
             if eligible {
                 // Each eligible edge emits at most two triangles, including
@@ -63,4 +65,16 @@ pub(super) fn surface_counts(cells: &[Option<CellSample>], grid: CellGrid) -> (u
         }
     }
     (tops, skirts)
+}
+
+pub(super) fn closing_edge(a: SceneTerrain, b: SceneTerrain, size: i32) -> bool {
+    let (a, b) = (a.surface, b.surface);
+    if a.water != 0 || b.water != 0 {
+        return (a.water == 0) != (b.water == 0);
+    }
+    if size == 1 {
+        a.is_cliff() || b.is_cliff()
+    } else {
+        a.kind == SceneTerrainSurface::CLIFF_LEDGE || b.kind == SceneTerrainSurface::CLIFF_LEDGE
+    }
 }

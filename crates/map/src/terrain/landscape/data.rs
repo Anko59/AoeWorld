@@ -157,7 +157,6 @@ pub enum DecorationFamily {
     Shrub,
     Grass,
     Stone,
-    Deadwood,
     /// Anchor record of a cliff ledge on its impassable three-by-three cell;
     /// orientation is the downhill screen octant. Rock faces belong to the mesh.
     Cliff,
@@ -178,11 +177,10 @@ pub enum DecorationFamily {
 }
 
 impl DecorationFamily {
-    const ALL: [Self; 18] = [
+    const ALL: [Self; 17] = [
         Self::Shrub,
         Self::Grass,
         Self::Stone,
-        Self::Deadwood,
         Self::Cliff,
         Self::DryGrass,
         Self::Flowers,

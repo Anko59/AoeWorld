@@ -31,8 +31,9 @@ mod actor_frames;
 pub use actor_frames::actor_frame_index;
 use actor_frames::{unit_direction, unit_frame_index};
 pub use bounds::{
-    scene_building_hit, scene_building_top, scene_building_visible, scene_roof_flag,
-    scene_unit_bounds, scene_unit_depth, scene_unit_render_key,
+    scene_building_hit, scene_building_top, scene_building_visible, scene_resource_pick,
+    scene_roof_flag, scene_unit_alpha_hit, scene_unit_bounds, scene_unit_depth,
+    scene_unit_pick_bounds, scene_unit_render_key,
 };
 
 /// Fallback broadleaf selection retains its paired shadow index.

@@ -45,7 +45,7 @@ mod resident_tests;
 use aoe_rendering::GAME_ATLAS_BYTES;
 use aoe_rendering::{
     AtlasAddress, GAME_ATLAS_PAGE_BYTES, GAME_ATLAS_PAGES, GAME_ATLAS_SIDE, GameArt, GameFrame,
-    TerrainTopology,
+    PickMasks, TerrainTopology,
 };
 pub(crate) use manifest::{decode_bounds, decode_chunk, decode_chunks};
 #[cfg(test)]

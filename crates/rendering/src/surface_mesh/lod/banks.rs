@@ -26,11 +26,17 @@ pub(super) fn round(
             continue;
         };
         let samples = [a, b, c, d];
+        // Compare displayed heights: a water face sits at its flat water
+        // level, so a vertex the land rises from is not shared and keeps
+        // its exact (skirt-closed) edge instead of a one-sided bevel.
         if !samples.iter().any(|s| s.surface.water == 3)
             || samples.iter().enumerate().any(|(i, s)| {
                 s.surface.is_cliff()
-                    || f64::from(s.surface.corner_game_height_levels[[2, 3, 0, 1][i]])
-                        != point.world[2]
+                    || (if s.surface.water != 0 {
+                        water_surface_level(*s)
+                    } else {
+                        f64::from(s.surface.corner_game_height_levels[[2, 3, 0, 1][i]])
+                    }) != point.world[2]
             })
         {
             continue;
@@ -52,4 +58,29 @@ pub(super) fn round(
             point.world[2],
         );
     }
+}
+
+/// Only water contributes to the sheet. Where independently quantized
+/// samples disagree, both cells use the same vertex, including across chunk
+/// boundaries. Equal levels stay flat even against high ground.
+pub(super) fn water_heights(
+    tile: [i32; 2],
+    grid: CellGrid,
+    cells: &[Option<CellSample>],
+) -> [f64; 4] {
+    cell_vertices(tile, grid.size).map(|[x, y]| {
+        let mut sum = 0.;
+        let mut count = 0;
+        for dy in [-grid.size, 0] {
+            for dx in [-grid.size, 0] {
+                if let Some(sample) = grid_neighbor(cells, grid, [x + dx, y + dy])
+                    && sample.surface.water != 0
+                {
+                    sum += water_surface_level(*sample);
+                    count += 1;
+                }
+            }
+        }
+        sum / f64::from(count)
+    })
 }

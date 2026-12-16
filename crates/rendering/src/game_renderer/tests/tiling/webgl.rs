@@ -38,6 +38,7 @@ fn native_cliff_wall_uses_opaque_rock_above_the_source_silhouette_notch() {
         anchor: [153.0, 80.0],
     };
     let art = GameArt {
+        pick_masks: Default::default(),
         resident: Vec::new(),
         resident_shadows: Vec::new(),
         building_clocks: Vec::new(),

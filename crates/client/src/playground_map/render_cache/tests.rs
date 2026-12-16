@@ -327,6 +327,7 @@ fn art() -> aoe_rendering::GameArt {
         anchor: [12.0, 40.0],
     };
     aoe_rendering::GameArt {
+        pick_masks: Default::default(),
         resident: Vec::new(),
         resident_shadows: Vec::new(),
         building_clocks: Vec::new(),

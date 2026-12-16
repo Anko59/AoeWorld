@@ -7,6 +7,7 @@ impl Input<'_> {
         &self,
         sink: &mut dyn AtlasSink,
         pages: u32,
+        masks: &mut PickMasks,
     ) -> Result<(), JsValue> {
         let order = copy_order(self.manifest, self.selected, self.placements);
         let mut start = 0;
@@ -94,6 +95,20 @@ impl Input<'_> {
                         mask: owned
                             .then(|| aoe_rendering::atlas_mask_page(u32::from(placed.page)) as u16),
                     });
+                }
+                for copy in &copies {
+                    masks.note_tile(
+                        [
+                            u32::from(copy.colour),
+                            u32::from(copy.destination[0]),
+                            u32::from(copy.destination[1]),
+                            u32::from(copy.size[0]),
+                            u32::from(copy.size[1]),
+                        ],
+                        &output,
+                        GAME_ATLAS_SIDE,
+                        [u32::from(copy.source[0]), u32::from(copy.source[1])],
+                    );
                 }
                 let completion = sink
                     .write_source(&output, owned.then_some(mask.as_slice()), &copies)
