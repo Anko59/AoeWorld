@@ -1,5 +1,5 @@
 //! A coarse sheet has two guaranteed subdivisions along each edge. Where
-//! shoreline preservation changes a subdivision's class, join the two sheets
+//! shoreline preservation changes a subdivision's level or class, join the two sheets
 //! there instead of extending the representative's wall across the shore.
 use super::*;
 use std::collections::HashMap;
@@ -25,28 +25,55 @@ impl Joins {
             incident_water_height(cells, grid, vertex)
                 .unwrap_or_else(|| coarse_height_at(coarse, grid, vertex))
         };
-        let half = grid.size / 2;
+        // Record only differences from the coarse sheet. A dry override
+        // removes the representative's vote at all incident junctions.
+        let mut overrides = HashMap::new();
         for (index, cell) in cells.iter().enumerate() {
             let Some(cell) = cell else { continue };
             let tile = grid_cell(grid, index);
+            let representative = water_level(&cell.sample);
             for (at, step, farm) in patches.tiles(tile, 2) {
                 let mut displayed = cell.sample;
                 if step == 1 {
                     shore.preserve(at, &mut displayed);
                 }
-                let wet = farm.is_none() && chunk::ShoreMaterials::wet(&displayed);
-                if wet == (cell.sample.surface.water != 0) {
+                let displayed = farm.is_none().then(|| water_level(&displayed)).flatten();
+                if displayed == representative {
                     continue;
                 }
-                let origin = cell_key(at, half);
-                for vertex in cell_vertices(origin, half) {
-                    if vertex[0] % grid.size == 0 || vertex[1] % grid.size == 0 {
-                        joins.vertices.entry(vertex).or_insert_with(|| {
+                for y in at[1]..at[1] + step {
+                    for x in at[0]..at[0] + step {
+                        overrides.insert([x, y], displayed);
+                    }
+                }
+            }
+        }
+        let displayed_level = |tile| {
+            overrides.get(&tile).copied().unwrap_or_else(|| {
+                grid_neighbor(cells, grid, cell_key(tile, grid.size)).and_then(water_level)
+            })
+        };
+        let half = grid.size / 2;
+        for &tile in overrides.keys() {
+            // Close the entire half-edge used by the skirt, even when
+            // finer art patches preserve only part of it.
+            for vertex in cell_vertices(cell_key(tile, half), half) {
+                if vertex[0] % grid.size == 0 || vertex[1] % grid.size == 0 {
+                    joins.vertices.entry(vertex).or_insert_with(|| {
+                        junction_height(vertex, 1, displayed_level).unwrap_or_else(|| {
                             let lo = cell_key(vertex, grid.size);
                             let hi = [2 * vertex[0] - lo[0], 2 * vertex[1] - lo[1]];
                             (level(lo) + level(hi)) * 0.5
-                        });
-                    }
+                        })
+                    });
+                }
+            }
+            for vertex in cell_vertices(tile, 1) {
+                if joins.vertices.contains_key(&vertex) {
+                    continue;
+                }
+                if let Some(height) = junction_height(vertex, 1, displayed_level) {
+                    joins.vertices.insert(vertex, height);
                 }
             }
         }
@@ -76,6 +103,9 @@ impl Joins {
     ) -> f64 {
         if self.vertices.is_empty() {
             return fallback;
+        }
+        if let Some(&height) = self.vertices.get(&at) {
+            return height;
         }
         let size = grid.size;
         let [x, y] = [at[0] - tile[0], at[1] - tile[1]];

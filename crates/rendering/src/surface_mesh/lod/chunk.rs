@@ -82,6 +82,10 @@ impl<'a> ShoreMaterials<'a> {
             sample.material = source.material;
             sample.appearance = source.appearance;
             sample.surface.water = source.surface.water;
+            if source.surface.water != 0 {
+                sample.surface.corner_game_height_levels = source.surface.corner_game_height_levels;
+                sample.elevation_meters = source.elevation_meters;
+            }
         }
     }
 }

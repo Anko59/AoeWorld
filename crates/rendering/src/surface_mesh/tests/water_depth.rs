@@ -332,6 +332,24 @@ fn coarse_skirts_stop_where_displayed_water_meets_water() {
             2,
             false,
         );
+        if lake {
+            let region = aoe_core::TileRect::from_xywh(0, 0, 4, 2);
+            let fine = chunk_surface_triangles(&samples, region, 1, false);
+            for (x, expected) in [(2., 2.), (1., 4.)] {
+                for y in [0., 1., 2.] {
+                    for mesh in [&fine, &faces] {
+                        let mut heights = mesh
+                            .iter()
+                            .filter(|f| !f.skirt && water(f.material))
+                            .flat_map(|f| f.points)
+                            .filter(|p| p.world[..2] == [x, y])
+                            .map(|p| p.world[2]);
+                        assert_eq!(heights.next(), Some(expected), "at {x},{y}");
+                        assert!(heights.all(|z| z == expected), "at {x},{y}");
+                    }
+                }
+            }
+        }
         let mut coast = false;
         for face in faces
             .iter()

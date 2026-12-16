@@ -156,12 +156,23 @@ pub(super) fn incident_water_height(
     grid: CellGrid,
     [x, y]: [i32; 2],
 ) -> Option<f64> {
-    let size = grid.size;
+    junction_height([x, y], grid.size, |tile| {
+        grid_neighbor(cells, grid, tile).and_then(water_level)
+    })
+}
+
+pub(super) fn water_level(sample: &SceneTerrain) -> Option<f64> {
+    (sample.surface.water != 0).then(|| water_surface_level(*sample))
+}
+
+pub(super) fn junction_height(
+    [x, y]: [i32; 2],
+    size: i32,
+    level: impl Fn([i32; 2]) -> Option<f64>,
+) -> Option<f64> {
     let mut levels = [[x - size, y - size], [x, y - size], [x - size, y], [x, y]]
         .into_iter()
-        .filter_map(|tile| grid_neighbor(cells, grid, tile))
-        .filter(|sample| sample.surface.water != 0)
-        .map(|sample| water_surface_level(*sample));
+        .filter_map(level);
     let first = levels.next()?;
     let mut sum = first;
     let mut count = 1;
