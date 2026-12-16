@@ -429,3 +429,54 @@ These shared-host lockstep runs do not qualify live tick rate, dedicated hardwar
 the scale ladder, defensive efficacy, transport attacks or force projection.
 Network delivery can change decisions; this is one paired workload, not an ablation.
 No qualifying attack video was captured. Full suites and CI were not run here.
+
+## Timber recovery and overseas landings (#2170)
+
+The World3 comparison holds the landing work constant. The control was
+ee282a2e8 with the staged landings. The revised game adds 36b03fc8e, with
+the landing work committed as 1071278e6. Both runs used the same temporary
+measurement code. A normal late stage replenishes depleted forests, so the
+measurement exported the resource overlay during `benchmark-stage-from-save`
+and restored it before placement on map d6d2c660. The restore at simulation
+tick 62,841 retained all 34,411 units across 200 seats. The reduced stage kept
+seat 0 and the seven AIs below. It placed 1,137 buildings and 2,339 units,
+moved one unit and skipped 119 unsupported units from seats 0 and 52.
+Jobs and AI restarted.
+
+`make game-score` used stage-late, eight seats, one worker and 45,000 ticks
+at 10 Hz. Minute samples counted military by SDK unit kind, excluding scouts.
+All five Feudal towns had one lumber camp. None left Feudal or had military
+in any control sample. Tree distances estimate straight-line distance from
+the town footprint before checking walking access.
+
+| Seat | Nearest live tree (tiles) | First minute past Feudal with military | Age at 75 min | Military at 75 min |
+| --- | ---: | ---: | --- | ---: |
+| 26 | 367 | 35 | Imperial | 71 |
+| 43 | 85 | 13 | Castle | 152 |
+| 55 | 312 | 29 | Imperial | 75 |
+| 117 | 486 | 48 | Castle | 84 |
+| 184 | 62 | 13 | Imperial | 111 |
+
+The wooded comparison was mixed. Seat 8 fell from 2,361 to 1,926 military
+and seat 52 rose from 2,334 to 2,585, down 3.92% combined. Both remained
+Imperial with at least six Town Centers at every sample, outside the new
+early-age and first-expansion conditions. A shared game allows indirect
+effects. This run does not establish that wooded starts retain their strength.
+
+One 20-tick Callgrind slice after warmup at 2,361 units measured 7,033,787
+then 6,825,655 instructions per tick (2,979 then 2,891 per unit, down 2.96%).
+This slice cannot establish whole-match or larger-scale performance.
+Follow `counters.tree_hires`, `counters.woodlot_paid` and
+`economy.delivered.wood`. Local reports are under `.cache/wood/control`
+and `.cache/wood/supply`.
+
+The seed 91 simulation tests supplied an empty transport and a controlled
+view. Five soldiers crossed an 89-tile channel and defeated an enemy.
+In a separate crossing five villagers finished a Town Center on the far bank.
+On 1071278e6, late Anatolia (0464a7e0, 50%, seed 1, 501 seats, 3,600 ticks)
+produced identical 80,398 orders, 361 hashes and service measurements with
+one and four workers. Both runs reported a partial starting kit near
+(725, 1402). Nine orders to train transports were accepted. No passengers
+boarded in this interval. Track `counters.transports_loaded`,
+`counters.units_landed`, `counters.soldiers_landed`,
+`counters.villagers_landed` and `counters.settlements_founded_overseas`.
