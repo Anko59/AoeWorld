@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { test } from "../../../server.js";
 import { productionFixture } from "./fixture.js";
 import { zoom } from "../../rendering/fixtures/bigview.js";
@@ -262,23 +262,14 @@ test("double-click selects on-screen owned production buildings and balances que
   await expect(page.locator("#selection")).toHaveAttribute("data-count", "3");
 });
 
-test("the queue overview ends at the sum of its items and Details compresses after 6:00", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1920, height: 1080 });
+async function showQueue(page: Page, entries: number[][]) {
   await nativeMenu(page);
-  // Twelve 30-second units (6:00), then two 5-minute units: the queue ends at 16:00.
   await page.addScriptTag({
     path: new URL("../fixtures/selection-states.js", import.meta.url).pathname,
   });
   await page.waitForFunction(
     () => "queueTimeline" in (window as unknown as { __h: object }).__h,
   );
-  const entries = [
-    ...Array.from({ length: 12 }, (_, slot) => [slot + 1, 0, 7, 30]),
-    [13, 0, 8, 300],
-    [14, 0, 8, 300],
-  ];
   await page.evaluate(
     (units) =>
       (
@@ -288,6 +279,19 @@ test("the queue overview ends at the sum of its items and Details compresses aft
       ).__h.queueTimeline(units),
     entries,
   );
+}
+
+test("the queue overview ends at the sum of its items and Details compresses after 6:00", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  // Twelve 30-second units (6:00), then two 5-minute units: the queue ends at 16:00.
+  const entries = [
+    ...Array.from({ length: 12 }, (_, slot) => [slot + 1, 0, 7, 30]),
+    [13, 0, 8, 300],
+    [14, 0, 8, 300],
+  ];
+  await showQueue(page, entries);
   // Overview: one icon per unit (the head is the 64px portrait), each batch's first icon carries its ×count.
   await expect(page.locator("#production-label")).toContainText("Training");
   await expect(page.locator("#production-left")).toHaveText("0:30 left");
@@ -467,4 +471,30 @@ test("the camel queue belongs only to the Stable training it", async ({
       await expect(page.locator("#selection")).not.toContainText("Camel");
     }
   }
+});
+
+test("the 1:00 mark hits the third Barracks batch starting at 0:43", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await showQueue(page, [
+    [1, 0, 2, 21],
+    [2, 0, 6, 22],
+    [3, 0, 2, 21],
+  ]);
+  await page.locator("#tab-details").click();
+  const mark = page.locator(".tl-mark");
+  await expect(mark).toHaveText("1:00");
+  expect(
+    await mark.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      const run = document.querySelectorAll(".tl-run")[2];
+      if (!run) throw new Error("Missing third batch");
+      const start = node.parentElement?.getBoundingClientRect().x ?? NaN;
+      const expected = start + ((box.x + box.width / 2 - start) * 43) / 60;
+      if (Math.abs(run.getBoundingClientRect().x - expected) > 1) return false;
+      const y = run.getBoundingClientRect().top + 18;
+      return run.contains(document.elementFromPoint(box.x + box.width / 2, y));
+    }),
+  ).toBe(true);
 });

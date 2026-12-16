@@ -47,9 +47,14 @@ const pct = fraction => `${(fraction * 100).toFixed(2)}%`;
 // Timeline markup: one button per batch (the cancel target) with ×count, a tick
 // per unit boundary, the head batch underlined, and the axis with its marks.
 export function timelineMarkup(batches, end, { art, name, building }) {
+  // Reserve 36px per cancel target even on the narrowest (180px) axis.
+  const rowEnds = [];
   const runs = batches.map((batch, index) => {
     const left = axisAt(batch.start, end);
     const width = axisAt(batch.start + batch.seconds, end) - left;
+    let row = rowEnds.findIndex(right => right <= left);
+    if (row < 0) row = rowEnds.length;
+    rowEnds[row] = left + Math.max(width, 36 / 180);
     let at = batch.start;
     const ticks = batch.units.slice(0, -1).map(seconds => {
       at += seconds;
@@ -58,9 +63,9 @@ export function timelineMarkup(batches, end, { art, name, building }) {
     }).join('');
     const label = `${name(batch.kind)} ×${batch.count}`;
     return `<button type="button" class="tl-run${batch.kind < 0 ? ' research' : ''}${index === 0 ? ' current' : ''}"
-      style="--left:${pct(left)};--end:${pct(left + width)}" data-production="${batch.low},${batch.high},${building}"
+      style="--row:${row};--left:${pct(left)};--end:${pct(left + width)}" data-production="${batch.low},${batch.high},${building}"
       title="${label} · right-click cancels" aria-label="${label}">${art(batch.kind)}<b>×${batch.count}</b>${ticks}</button>`;
   }).join('');
   const marks = marksFor(end).map(t => `<span class="tl-mark" style="left:${pct(axisAt(t, end))}">${clock(t)}</span>`).join('');
-  return `<div class="tl-track">${runs}</div><div class="tl-axis">${marks}<span class="tl-end">queue ends ${clock(end)}</span></div>`;
+  return `<div class="tl-track" style="--rows:${rowEnds.length}">${runs}</div><div class="tl-axis">${marks}<span class="tl-end">queue ends ${clock(end)}</span></div>`;
 }
