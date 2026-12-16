@@ -91,7 +91,17 @@ export async function decode_page(bytes) {
   } else page=parse(owned);
   owned=null;
   const scanlines=await inflateOwned(page.idat,filtered_size(SIDE,SIDE,page.interlaced));
-  return reconstruct(scanlines,SIDE,SIDE,page.interlaced);
+  try {
+    return reconstruct(scanlines,SIDE,SIDE,page.interlaced);
+  } finally {
+    release_page(scanlines);
+  }
+}
+
+// Each owned plane costs 16 MiB. Detach it as soon as the next stage owns
+// the bytes instead of waiting for a collection during camera movement.
+export function release_page(bytes) {
+  bytes.buffer.transfer?.(0);
 }
 
 // The exported test boundary must own borrowed WASM bytes before yielding too.
@@ -107,7 +117,10 @@ async function inflateOwned(compressed,limit) {
     const chunk=record.value;
     if (!(chunk instanceof Uint8Array)) invalid('Invalid atlas PNG stream record');
     if (length+chunk.length>limit) invalid('Atlas PNG expands beyond its dimension limit');
-    output.set(chunk,length);length+=chunk.length;return false;
+    output.set(chunk,length);length+=chunk.length;
+    // The inflater yields another full plane across its output chunks.
+    if (chunk.byteLength===chunk.buffer.byteLength) release_page(chunk);
+    return false;
   };
   try {
     for (let at=0;at<compressed.length;at+=WRITE_CHUNK) {

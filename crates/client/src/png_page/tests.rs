@@ -261,5 +261,7 @@ async fn runtime_decoder_owns_compressed_input_before_wasm_memory_changes() {
     let memory = wasm_bindgen::memory().unchecked_into::<js_sys::WebAssembly::Memory>();
     memory.grow(1);
     let result = JsFuture::from(pending).await.unwrap();
-    assert_eq!(Uint8Array::new(&result).to_vec(), expected);
+    let plane = result.clone().dyn_into::<Uint8Array>().unwrap();
+    assert_eq!(take_page(result).unwrap(), expected);
+    assert_eq!(plane.byte_length(), 0, "decoded plane still attached");
 }
