@@ -98,9 +98,10 @@ export function initInterface() {
     state.foodUpkeepShortage=values[16]===1;
     // Income per minute: wood, food, gold, stone (the owner's last twelve five-second buckets).
     state.income={wood:values[17],food:values[18],gold:values[19],stone:values[20]};
-    const [speed,tickHz,baseAttack,reload,sight,...bonuses]=Array.from(values.subarray(21,32));
+    const headerLength = 33;
+    const [speed,tickHz,baseAttack,reload,sight,...bonuses]=Array.from(values.subarray(21,headerLength));
     const details={speed,tickHz,baseAttack,reload,sight,bonuses};
-    let at=32;
+    let at=headerLength;
     for (let index=0;index<values[12];index++,at+=19) {
       const [id,kind,x,y,selected,task,resource,amount,hp,maxHp,attack,melee,pierce,head,capacity,range,player,owned,colour]=values.subarray(at,at+19);
       const key = actorKind(kind);

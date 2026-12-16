@@ -22,3 +22,18 @@ fn income_per_minute_is_listed_wood_food_gold_stone() {
     assert_eq!(income([10, 20, 30, 40]), [20.0, 10.0, 30.0, 40.0]);
     assert_eq!(income([0; 4]), [0.0; 4]);
 }
+
+#[wasm_bindgen_test]
+fn scout_line_details_include_monk_bonus() {
+    use aoe_simulation::{UnitKind, unit_combat};
+    for (kind, bonus) in [
+        (UnitKind::Scout, 6.0),
+        (UnitKind::LightCavalry, 10.0),
+        (UnitKind::Hussar, 12.0),
+    ] {
+        let stats = *unit_combat(kind);
+        let mut header = [0.0; super::LEN];
+        super::combat(&mut header, stats.attack, stats);
+        assert_eq!(header[26..].last(), Some(&bonus), "{kind:?}");
+    }
+}

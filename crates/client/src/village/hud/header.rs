@@ -5,7 +5,7 @@ use super::super::{Client, owner};
 use super::flag;
 
 /// Header slots; actor records start after them.
-pub(crate) const LEN: usize = 32;
+pub(crate) const LEN: usize = 33;
 
 /// Single-unit details, once per snapshot. Bonus targets represent the
 /// common armour classes in the same order as the HUD labels.
@@ -17,7 +17,7 @@ pub(super) fn combat(values: &mut [f64], base: u16, stats: aoe_simulation::UnitC
     values[23] = f64::from(base);
     values[24] = f64::from(stats.attack_period_centiseconds) / 100.0;
     values[25] = f64::from(stats.los);
-    values[26..32].copy_from_slice(
+    values[26..LEN].copy_from_slice(
         &[
             class_bonus(stats.kind, UnitKind::Knight),
             class_bonus(stats.kind, UnitKind::Archer),
@@ -25,6 +25,7 @@ pub(super) fn combat(values: &mut [f64], base: u16, stats: aoe_simulation::UnitC
             class_bonus(stats.kind, UnitKind::Spearman),
             class_bonus(stats.kind, UnitKind::BatteringRam),
             unit_building_bonus(stats.kind, BuildingKind::House),
+            class_bonus(stats.kind, UnitKind::Monk),
         ]
         .map(f64::from),
     );

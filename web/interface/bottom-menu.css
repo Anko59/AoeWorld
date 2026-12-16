@@ -130,7 +130,7 @@
 #bottom-panel[data-frame=native] #vassal-squads { margin:0; line-height:10px; }
 #bottom-panel[data-frame=native] #vassal-chooser select { height:14px; }
 #bottom-panel[data-frame=native] #vassal-chooser select { font:inherit; padding:0; }
-#bottom-panel[data-frame=native] #garrison-panel>b { font-size:10px; line-height:10px; }
+#bottom-panel[data-frame=native] #garrison-panel>b { font-size:11px; line-height:12px; }
 #bottom-panel[data-frame=native] #garrison-panel:not([hidden]) { display:flex; flex-direction:column; align-items:stretch; gap:0; }
 #bottom-panel[data-frame=native] #garrison-units { flex:1 1 0; min-height:0; max-height:none; overflow:hidden; align-content:flex-start; gap:2px; }
 #bottom-panel[data-frame=native] #garrison-units button { position:relative; width:var(--token,28px); height:var(--token,28px); min-height:0; padding:0; line-height:0; }

@@ -34,6 +34,7 @@
 #selection #unit-combat,
 #selection[data-view=overview] :is(#selection-battle,#selection-stats,.rec-cell.detail),
 #selection[data-view=details] #selection-task { display:none; }
+#selection[data-type=enemy] #selection-record { display:none; }
 #selection-record { margin-bottom:5px; display:grid; grid-template-columns:repeat(3,1fr); gap:3px; border-top:var(--rule); padding-top:4px; }
 .rec-cell { display:flex; align-items:center; gap:2px; font-size:12px; }
 .rec-cell small { color:var(--muted); font-size:11px; }
@@ -88,6 +89,7 @@
 }
 @media(max-width:1599px) {
   #bottom-panel #selection:has(:is(#vassal-panel,#steward-controls,#governor-panel):not([hidden])) {
+    --minimized-manager-rows:26px minmax(0,1fr);
     grid-template:"identity tools" 28px "sheet sheet" minmax(0,1fr) / 1fr 196px;
     #selection-heading { display:flex; align-items:center; gap:8px; }
     #selection-record { display:flex; padding:0; border:0; }
@@ -152,7 +154,7 @@
   #selection-heading :is(.eyebrow,#selection-task) { display:none; }
 }
 #bottom-panel #selection[data-minimized]:has(:is(#general-panel,#steward-controls,#vassal-panel,#governor-panel):not([hidden])) {
-  grid-template-rows:minmax(0,1fr) 24px;
+  grid-template-rows:var(--minimized-manager-rows,minmax(0,1fr) 24px);
   #selection-heading #portrait-frame, .rec-cell small { display:none; }
   #selection-content { zoom:1; }
   #selection-content :is(button,small,span,p,li) { font-size:11px; }

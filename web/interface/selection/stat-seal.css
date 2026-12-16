@@ -34,6 +34,7 @@
 #selection-stats section>div { display:flex; align-items:center; gap:3px; height:23px; border-bottom:var(--rule); }
 #selection-stats b { margin-left:auto; }
 #selection-stats .stat-icon { height:15px; width:15px; }
+#selection-stats .victims { flex-wrap:wrap; overflow-y:auto; gap:1px; align-content:start; }
 #selection-stats .victims span { display:inline-flex; align-items:center; }
 #selection-stats .victims .art-icon { width:20px; height:20px; }
 @media(max-width:1599px) {

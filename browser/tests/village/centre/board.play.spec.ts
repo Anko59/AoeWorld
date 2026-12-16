@@ -137,7 +137,7 @@ for (const [width, height] of [
               await expect(stats).toContainText("14 (10+4)");
               await expect(stats).toContainText("1214");
               await expect(stats).toContainText("6:40");
-              await expect(stats.locator(".victims .art-icon")).toHaveCount(3);
+              await expect(stats.locator(".victims .art-icon")).toHaveCount(4);
             }
             if (state === "unit")
               await expect(panel.locator("#selection-stats")).toBeVisible();
@@ -156,5 +156,75 @@ for (const [width, height] of [
         }
       }
     }
+  });
+}
+
+for (const state of [
+  "governor",
+  "garrison",
+  "scout",
+  "enemyCastle",
+  "enemyUnit",
+  "blocked",
+  "short",
+]) {
+  test(`selection regression: ${state}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await nativeMenu(page);
+    await page.addScriptTag({
+      path: new URL("./states.js", import.meta.url).pathname,
+    });
+    await page.waitForFunction(() => "showCentre" in window);
+    await page.evaluate((name) => {
+      const board = window as unknown as { showCentre(name: string): void };
+      board.showCentre("unit");
+      board.showCentre(name);
+    }, state);
+    const panel = page.locator("#selection");
+    if (state === "governor" || state === "garrison") {
+      await page.locator("#selection-size").click();
+      if (state === "governor") {
+        expect(
+          await panel.locator("#selection-content").evaluate((sheet) => {
+            const bounds = sheet.getBoundingClientRect();
+            const orders = sheet.querySelector("#governor-orders");
+            if (!orders) throw new Error("Missing Governor orders");
+            return orders.getBoundingClientRect().bottom <= bounds.bottom;
+          }),
+        ).toBe(true);
+        await expect(panel.locator("#governor-status")).toBeInViewport();
+        await panel.locator("#governor-focus-select").click({ trial: true });
+        await panel.locator("#governor-release").click({ trial: true });
+      } else {
+        await expect(panel.locator("#garrison-count")).toHaveText("0 / 15");
+      }
+      expect(await panel.evaluate(overflow)).toEqual([]);
+      return;
+    }
+    await page.locator("#tab-details").click();
+    if (state === "scout") {
+      await expect(panel.locator("#selection-stats")).toContainText(
+        "vs monks+6",
+      );
+      return;
+    }
+    if (state.startsWith("enemy")) {
+      await expect(panel.locator("#selection-stats")).toBeEmpty();
+      await expect(panel.locator("#selection-record")).toBeHidden();
+      if (state === "enemyCastle")
+        await expect(panel.locator("#building-hp")).toBeVisible();
+      return;
+    }
+    const runs = panel.locator(".tl-run");
+    await expect(runs).toHaveCount(2);
+    for (const run of await runs.all())
+      expect(
+        await run.evaluate((node) => {
+          const box = node.getBoundingClientRect();
+          return node.contains(
+            document.elementFromPoint(box.x + 18, box.y + 18),
+          );
+        }),
+      ).toBe(true);
   });
 }

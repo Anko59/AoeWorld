@@ -22,8 +22,9 @@
 #production-timeline { display: none; position: relative; height: 84px; margin-top: 6px; }
 #selection[data-view=details] #production-overview { display: none; }
 #selection[data-view=details] #production-timeline { display: block; }
-.tl-track { position: absolute; left: 0; right: 0; top: 0; height: 46px; }
-.tl-run { position: absolute; top: 0; height: 46px; width: max(var(--w), 36px); min-width: 36px; padding: 0; overflow: hidden; background: #e8d9b5; border: 1px solid #8c7350; border-radius: 3px; cursor: pointer; }
+/* Flow batches in order so even a zero-duration head keeps its own target. */
+.tl-track { display:flex; overflow-x:auto; scrollbar-width:thin; }
+.tl-run { position: relative; flex:0 1 calc(var(--end) - var(--left)); height: 46px; min-width: 36px; padding: 0; overflow: hidden; background: #e8d9b5; border: 1px solid #8c7350; border-radius: 3px; cursor: pointer; }
 .tl-run.research { background: #ddd0ec; }
 .tl-run.current { border-bottom: 3px solid var(--player-colour, #bba15e); }
 .tl-run > .art-icon, .tl-run > .icon { position: absolute; left: 3px; top: 3px; width: 32px; height: 32px; }

@@ -58,7 +58,7 @@ export function timelineMarkup(batches, end, { art, name, building }) {
     }).join('');
     const label = `${name(batch.kind)} ×${batch.count}`;
     return `<button type="button" class="tl-run${batch.kind < 0 ? ' research' : ''}${index === 0 ? ' current' : ''}"
-      style="left:${pct(left)};--w:${pct(width)}" data-production="${batch.low},${batch.high},${building}"
+      style="--left:${pct(left)};--end:${pct(left + width)}" data-production="${batch.low},${batch.high},${building}"
       title="${label} · right-click cancels" aria-label="${label}">${art(batch.kind)}<b>×${batch.count}</b>${ticks}</button>`;
   }).join('');
   const marks = marksFor(end).map(t => `<span class="tl-mark" style="left:${pct(axisAt(t, end))}">${clock(t)}</span>`).join('');

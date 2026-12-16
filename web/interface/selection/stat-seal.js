@@ -82,9 +82,9 @@ function render(actor) {
 }
 
 const host = () => document.getElementById('stat-seal');
-let card = null, record, price, painted = '', sheet = '';
+let card = null, record, price, sheetActor, painted = '', sheet = '';
 
-const targets = ['cavalry', 'archers', 'infantry', 'spears', 'rams', 'buildings'];
+const targets = ['cavalry', 'archers', 'infantry', 'spears', 'rams', 'buildings', 'monks'];
 function details(actor) {
   const { attack, baseAttack, reload, bonuses = [], melee, pierce, speed, sight } = actor;
   const bonus = Math.max(0, ...bonuses);
@@ -93,7 +93,7 @@ function details(actor) {
   const row = (label, value, icon) =>
     `<div><i class="stat-icon" style="--stat:var(--ui-stat-${icon})"></i>${label}<b>${value}</b></div>`;
   const victims = Object.entries(record?.victims ?? {}).sort((a,b) => b[1] - a[1]);
-  const portraits = victims.slice(0, 3).map(([kind, count]) =>
+  const portraits = victims.map(([kind, count]) =>
     `<span title="${escapeMarkup(names[kind] ?? kind)}">${entityIcon(kind)}×${count}</span>`).join('');
   const cost = price?.map((n, i) => n ? n + ['F','W','G','S'][i] : '').filter(Boolean).join(' ');
   const alive = record && actor.tickHz ? ' · ' + clock(record.alive / actor.tickHz) : '';
@@ -117,7 +117,7 @@ function details(actor) {
 function paint() {
   const node = host();
   if (!node) return;
-  const actor = card?.count === 1 && ['unit', 'enemy'].includes(card.type) ? card.first : null;
+  const actor = card?.count === 1 && card.type === 'unit' ? card.first : null;
   const stats = document.getElementById('selection-stats');
   if (!actor) {
     if (sheet) stats.replaceChildren();
@@ -130,8 +130,12 @@ function paint() {
   const html = render(actor);
   const next = details(actor);
   if (next !== sheet) {
+    // The alive clock refreshes the sheet while a long record is being read.
+    const scroll = actor.id === sheetActor && stats.querySelector('.victims')?.scrollTop;
+    sheetActor = actor.id;
     sheet = next;
     stats.innerHTML = next;
+    if (scroll) stats.querySelector('.victims').scrollTop = scroll;
   }
   if (html === painted && !node.hidden) return;
   painted = html;
