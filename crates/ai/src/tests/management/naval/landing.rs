@@ -428,3 +428,61 @@ fn settlement_keeps_a_wood_margin_for_local_spending_until_arrival() {
     landing::step(&mut ctx).unwrap();
     assert_eq!(ctx.spent[1], 300);
 }
+
+#[test]
+fn walking_passengers_keep_their_boat_past_timeout() {
+    let mut realm = sea(false);
+    decide(&mut realm);
+    for u in &mut realm.world.units[..5] {
+        u.moving = true;
+    }
+    realm.world.tick += realm.ticks(65);
+    decide(&mut realm);
+    assert!(realm.board.expedition.is_some());
+    realm.world.units.last_mut().unwrap().cargo_count = 5;
+    decide(&mut realm);
+    assert_eq!(realm.tape().orders().moves(), [(101, (135, 50))]);
+}
+
+#[test]
+fn a_walkable_ford_is_never_a_raid_beach() {
+    let mut realm = sea(true);
+    realm.world.ford = Some((70, 50));
+    realm.world.passable_fn = Some(Box::new(|t| Some(t == (70, 50) || t.0 < 56)));
+    realm.world.enemies[0].x = 73;
+    decide(&mut realm);
+    assert!(realm.tape().orders().is_empty());
+}
+
+#[test]
+fn blocked_beach_returns_cargo_to_a_dry_home_bank() {
+    for ford in [None, Some((136, 51))] {
+        let mut realm = sea(false);
+        decide(&mut realm);
+        realm.world.units.last_mut().unwrap().cargo_count = 5;
+        decide(&mut realm);
+        realm.world.tick += realm.ticks(65);
+        realm.world.units.last_mut().unwrap().x = 135;
+        decide(&mut realm);
+        realm.world.ford = ford;
+        realm.world.passable_fn = Some(Box::new(move |t| Some(Some(t) == ford || t.0 < 56)));
+        let refused =
+            crate::tests::fake::order_result(3, aoe_sdk::CommandResult::RejectedUnreachable);
+        crate::brain::absorb(&mut realm.ctx_with(&[refused]));
+        decide(&mut realm);
+        let (_, berth) = *realm.tape().orders().moves().last().unwrap();
+        assert_eq!(berth.0, 56);
+        let ship = realm.world.units.last_mut().unwrap();
+        (ship.x, ship.y) = berth;
+        realm.world.tick += realm.ticks(6);
+        decide(&mut realm);
+        assert!(
+            matches!(realm.tape().orders().last(), Some(Order::Unload { to, .. }) if to.x == 55)
+        );
+        realm.world.units.last_mut().unwrap().cargo_count = 0;
+        decide(&mut realm);
+        realm.world.tick += realm.ticks(6);
+        decide(&mut realm);
+        assert!(realm.board.expedition.is_none());
+    }
+}

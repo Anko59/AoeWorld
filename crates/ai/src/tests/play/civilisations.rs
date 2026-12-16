@@ -233,8 +233,8 @@ fn a_cavalry_bonus_brings_the_stable_forward() {
         let mut board = crate::blackboard::Blackboard::default();
         let config = crate::config::Config::default();
         let mut seat = Recorder::default();
-        let ctx = crate::context::Context::new(world, &[], &mut board, &config, &mut seat);
-        crate::play::buildorder::wanted_buildings(&ctx)[1].0
+        let mut ctx = crate::context::Context::new(world, &[], &mut board, &config, &mut seat);
+        crate::play::buildorder::wanted_buildings(&mut ctx)[1].0
     };
     assert_eq!(opening_site(&world), B::ArcheryRange);
     let mut rules = CivilisationRules::new(1);

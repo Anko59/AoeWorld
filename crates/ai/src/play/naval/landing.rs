@@ -30,6 +30,7 @@ enum Stage {
 pub(crate) struct Expedition {
     ship: u32,
     port: Tile,
+    boarding_berth: Tile,
     stage: Stage,
     beach: Tile,
     mission: Option<Objective>,
@@ -169,6 +170,7 @@ impl Expedition {
         let mut trip = Self {
             ship,
             port,
+            boarding_berth: port,
             stage: Stage::Boarding,
             beach: port,
             mission: None,

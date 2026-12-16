@@ -432,54 +432,41 @@ No qualifying attack video was captured. Full suites and CI were not run here.
 
 ## Timber recovery and overseas landings (#2170)
 
-The World3 comparison holds the landing work constant. The control was
-ee282a2e8 with the staged landings. The revised game adds 36b03fc8e, with
-the landing work committed as 1071278e6. Both runs used the same temporary
-measurement code. A normal late stage replenishes depleted forests, so the
-measurement exported the resource overlay during `benchmark-stage-from-save`
-and restored it before placement on map d6d2c660. The restore at simulation
-tick 62,841 retained all 34,411 units across 200 seats. The reduced stage kept
-seat 0 and the seven AIs below. It placed 1,137 buildings and 2,339 units,
-moved one unit and skipped 119 unsupported units from seats 0 and 52.
-Jobs and AI restarted.
+The recorded World3 seed 1 runs used `make game-score` on stage-late
+(map d6d2c660), eight seats, one worker and 45,000 ticks at 10 Hz. Both
+reports name ee282a2e8 as the base. The dev control included staged
+landings. The branch run also included timber recovery. Both used temporary
+instrumentation to restore the depleted resource overlay. This comparison
+cannot isolate the difference from an unmodified dev checkout.
 
-`make game-score` used stage-late, eight seats, one worker and 45,000 ticks
-at 10 Hz. Minute samples counted military by SDK unit kind, excluding scouts.
-All five Feudal towns had one lumber camp. None left Feudal or had military
-in any control sample. Tree distances estimate straight-line distance from
-the town footprint before checking walking access.
+| Recorded measure | Dev control | Branch |
+| --- | ---: | ---: |
+| Wood-poor seats past Feudal with military | 0/5 | 5/5 |
+| Wooded seats, combined military at minute 75 | 4,695 | 4,511 |
+| Callgrind instructions per tick | 7,033,787 | 6,825,655 |
 
-| Seat | Nearest live tree (tiles) | First minute past Feudal with military | Age at 75 min | Military at 75 min |
-| --- | ---: | ---: | --- | ---: |
-| 26 | 367 | 35 | Imperial | 71 |
-| 43 | 85 | 13 | Castle | 152 |
-| 55 | 312 | 29 | Imperial | 75 |
-| 117 | 486 | 48 | Castle | 84 |
-| 184 | 62 | 13 | Imperial | 111 |
+At minute 75 the five control seats were still Feudal with no military.
+The branch samples below count military excluding scouts.
 
-The wooded comparison was mixed. Seat 8 fell from 2,361 to 1,926 military
-and seat 52 rose from 2,334 to 2,585, down 3.92% combined. Both remained
-Imperial with at least six Town Centers at every sample, outside the new
-early-age and first-expansion conditions. A shared game allows indirect
-effects. This run does not establish that wooded starts retain their strength.
+| Seat | First minute past Feudal with military | Age at 75 min | Military at 75 min |
+| --- | ---: | --- | ---: |
+| 26 | 35 | Imperial | 71 |
+| 43 | 13 | Castle | 152 |
+| 55 | 29 | Imperial | 75 |
+| 117 | 48 | Castle | 84 |
+| 184 | 13 | Imperial | 111 |
 
-Seat 8's control ordered a seventh Town Center at tick 16,306. The revised
-seat issued no Town Center order despite holding 8,841 wood and 515 stone
-at minute 27. The order log cannot distinguish site selection from other
-preconditions. At minute 30 both had 61 Champions and 47 Hand Cannoneers.
-By minute 32 the control had seven completed Town Centers, Barracks and
-Archery Ranges each. The revised seat stayed at six of each. At minute 75
-the difference in Champions (468 versus 236) and Hand Cannoneers (310
-versus 207) accounted for 335 of the 435 missing troops. Accepted training
-orders for these two types fell from 746 to 414. Seat 52 issued no Town
-Center order in either run.
+Wooded seat 8 fell from 2,361 to 1,926 military and seat 52 rose from
+2,334 to 2,585. The combined decline was 3.92%. A single shared match
+cannot establish wooded-start parity. The instruction counts cover one
+20-tick slice per run after warmup at 2,361 units. They do not measure
+whole-match performance.
 
-One 20-tick Callgrind slice after warmup at 2,361 units measured 7,033,787
-then 6,825,655 instructions per tick (2,979 then 2,891 per unit, down 2.96%).
-This slice cannot establish whole-match or larger-scale performance.
-Follow `counters.tree_hires`, `counters.woodlot_paid` and
-`economy.delivered.wood`. Local reports are under `.cache/wood/control`
-and `.cache/wood/supply`.
+The local records are under `.cache/wood/control` and `.cache/wood/supply`.
+The steward expedition tests check the reported totals and separately
+exercise hiring and wood payment on a synthetic map. They do not replay
+World3. Track `counters.tree_hires`, `counters.woodlot_paid` and
+`economy.delivered.wood`.
 
 The seed 91 simulation tests supplied an empty transport and a controlled
 view. Five soldiers crossed an 89-tile channel and defeated an enemy.

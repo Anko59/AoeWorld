@@ -152,6 +152,8 @@ impl Expedition {
                     return Ok(false);
                 }
                 if usize::from(cargo) == self.crew.len() || (stale && cargo > 0) {
+                    // Load can bring an offshore ship back to a different berth.
+                    self.boarding_berth = at;
                     // The rendezvous search for Unload is local. Use the
                     // ordinary ship route for the long part of a crossing.
                     if let Some(water) = shore::approach(ctx, self.port, self.beach) {
@@ -162,6 +164,13 @@ impl Expedition {
                     }
                 } else if cargo > self.cargo {
                     self.cargo = cargo;
+                    self.since = ctx.tick;
+                } else if stale
+                    && ctx
+                        .units
+                        .iter()
+                        .any(|u| u.alive && u.moving && self.crew.contains(&u.id))
+                {
                     self.since = ctx.tick;
                 } else if stale {
                     self.avoid(ctx);
@@ -194,8 +203,10 @@ impl Expedition {
                         }
                         self.beach = bank;
                         self.unload(ctx, bank)?;
-                    } else {
-                        move_to(ctx, self.ship, self.port)?;
+                    } else if let Some((berth, bank)) = shore::home_bank(ctx, self.boarding_berth) {
+                        move_to(ctx, self.ship, berth)?;
+                        self.mission = None;
+                        self.beach = bank;
                         self.transition(ctx, Stage::Crossing);
                     }
                 }

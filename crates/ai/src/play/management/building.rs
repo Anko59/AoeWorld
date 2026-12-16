@@ -60,18 +60,10 @@ impl ManagementManager {
                 .economy
                 .as_ref()
                 .is_some_and(|e| e.wood < cfg.market_wood_reserve)
+            && ctx.reachable_timber(origin, true).is_none()
+            && !ctx.land_budget_exhausted()
         {
-            let wood = aoe_sdk::ResourceKind::Wood;
-            let nearby = ctx.resources_near(wood, origin, cfg.steward_domain_tiles);
-            nearby
-                .is_empty()
-                .then(|| {
-                    ctx.resources(wood)
-                        .iter()
-                        .min_by_key(|n| (dist2(origin, n.tile()), n.id))
-                        .map(|n| n.tile())
-                })
-                .flatten()
+            ctx.reachable_timber(origin, false)
         } else {
             None
         };

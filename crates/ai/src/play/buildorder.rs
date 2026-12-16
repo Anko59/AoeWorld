@@ -303,7 +303,7 @@ pub fn next_stone_cost(ctx: &Context<'_>) -> u32 {
     0
 }
 
-pub fn wants_urgent_market(ctx: &Context<'_>) -> bool {
+pub fn wants_urgent_market(ctx: &mut Context<'_>) -> bool {
     let Some(eco) = &ctx.economy else {
         return false;
     };
@@ -315,7 +315,11 @@ pub fn wants_urgent_market(ctx: &Context<'_>) -> bool {
             && eco.gold > ctx.config.market_gold_reserve
             && eco.food >= ctx.research_price(Tech::CastleAge)[0]
             && eco.wood < ctx.config.market_wood_reserve / 2
-            && ctx.count(BuildingKind::Mill, true) > 0;
+            && ctx.count(BuildingKind::Mill, true) > 0
+            && ctx
+                .home
+                .is_some_and(|home| ctx.reachable_timber(home, true).is_none())
+            && !ctx.land_budget_exhausted();
     }
     if !ctx.castle() || ctx.villagers.len() < 24 {
         return false;
@@ -334,7 +338,7 @@ pub fn wants_urgent_market(ctx: &Context<'_>) -> bool {
 ///
 /// Dark Age drop-offs (Lumber Camp, Mill, mining camps) follow the resources,
 /// see the constructor.
-pub fn wanted_buildings(ctx: &Context<'_>) -> Vec<(BuildingKind, usize)> {
+pub fn wanted_buildings(ctx: &mut Context<'_>) -> Vec<(BuildingKind, usize)> {
     let cfg = ctx.config;
     let villagers = ctx.villagers.len();
     if !ctx.feudal() {

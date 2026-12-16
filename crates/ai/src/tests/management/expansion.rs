@@ -114,3 +114,23 @@ fn the_second_town_of_a_treeless_realm_goes_to_the_nearest_known_forest() {
         vec![(BuildingKind::TownCenter, (193, 103))]
     );
 }
+
+#[test]
+fn isolated_town_skips_inaccessible_local_and_distant_timber() {
+    for x in [80, 160] {
+        let mut realm = kingdom(60, 1);
+        realm.economy().wood = 350;
+        realm.world.route_fn = Some(Box::new(|a, b| (b.0 < 70).then_some(vec![a, b])));
+        realm.world.nodes = [(x, 52), (52, 190)]
+            .into_iter()
+            .map(|tile| crate::tests::fake::node(tile.0 as u64, aoe_sdk::ResourceKind::Wood, tile))
+            .collect();
+        ManagementManager::default()
+            .expand(&mut realm.ctx())
+            .unwrap();
+        assert_eq!(
+            realm.tape().orders().builds(),
+            [(BuildingKind::TownCenter, (55, 193))]
+        );
+    }
+}

@@ -143,3 +143,17 @@ fn an_unwatched_town_finds_work_past_its_depleted_ring_and_pays_for_travel() {
     assert!(run(false, 0, 232).1 >= 2);
     assert!(run(false, 10000, 232).1 >= 2);
 }
+
+// Check the published record separately from the synthetic hiring test above.
+// These are historical observations, not thresholds for future game changes.
+#[test]
+fn world3_seed_one_report_records_recovery_and_both_controls() {
+    let report = include_str!("../../../../../../../../docs/ai-scaling.md");
+    for row in [
+        "| Wood-poor seats past Feudal with military | 0/5 | 5/5 |",
+        "| Wooded seats, combined military at minute 75 | 4,695 | 4,511 |",
+        "| Callgrind instructions per tick | 7,033,787 | 6,825,655 |",
+    ] {
+        assert!(report.lines().any(|line| line == row), "{row}");
+    }
+}

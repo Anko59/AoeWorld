@@ -88,7 +88,7 @@ fn ray(
         if ctx.world.visibility(next) == Visibility::Unexplored {
             return (at != start && !ctx.board.bad_moves.contains(&at)).then_some((at, false));
         }
-        if ctx.world.land_known(next) && ctx.world.passable(next) == Some(true) {
+        if dry_bank(ctx, next) {
             return Some((next, true));
         }
         if water.advance(at, next) != Some(next) {
@@ -245,8 +245,7 @@ pub(super) fn adjacent_bank(
         .filter(|&t| {
             Some(t) != refused
                 && ctx.world.visibility(t) != Visibility::Unexplored
-                && ctx.world.land_known(t)
-                && ctx.world.passable(t) == Some(true)
+                && dry_bank(ctx, t)
                 && !ctx.board.cooling(&format!("beach:{t:?}"), ctx.tick)
         })
         .min_by_key(|&t| dist2(t, beach))
@@ -299,4 +298,32 @@ pub(super) fn explore_inland(
         .map(|(_, _, at)| at)
         .find(|&at| ctx.land_reachable(origin, at))
         .map(|at| (id, at))
+}
+
+fn dry_bank(ctx: &Context<'_>, at: Tile) -> bool {
+    ctx.world.land_known(at) && ctx.world.passable(at) == Some(true) && !ctx.world.known_water(at)
+}
+
+/// Follow explored water from the boarding area to a home-connected shore.
+pub(super) fn home_bank(ctx: &mut Context<'_>, port: Tile) -> Option<(Tile, Tile)> {
+    use std::collections::BTreeSet;
+    let home = ctx.home?;
+    let water = Channel::new(ctx);
+    let mut pending = BTreeSet::from([(dist2(port, home), port)]);
+    let mut seen = BTreeSet::from([port]);
+    for _ in 0..ctx.config.naval_detour_budget {
+        let (_, at) = pending.pop_first()?;
+        if let Some(bank) = adjacent_bank(ctx, at, home, None)
+            && ctx.land_reachable(home, bank)
+        {
+            return Some((at, bank));
+        }
+        for (dx, dy) in DIRECTIONS {
+            let next = (at.0 + dx, at.1 + dy);
+            if water.advance(at, next) == Some(next) && seen.insert(next) {
+                pending.insert((dist2(next, home), next));
+            }
+        }
+    }
+    None
 }
