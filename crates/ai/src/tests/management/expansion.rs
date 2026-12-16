@@ -96,3 +96,21 @@ fn a_town_center_being_raised_counts_for_the_villager_target() {
     let wanted = buildorder::villager_target(&ctx);
     assert_eq!(wanted, 2 * ctx.config.workers_per_center as usize);
 }
+
+#[test]
+fn the_second_town_of_a_treeless_realm_goes_to_the_nearest_known_forest() {
+    let mut realm = kingdom(60, 1);
+    realm.world.economy.as_mut().unwrap().wood = 350;
+    realm.world.nodes = [(300, 100), (190, 100)]
+        .into_iter()
+        .map(|tile| crate::tests::fake::node(tile.0 as u64, aoe_sdk::ResourceKind::Wood, tile))
+        .collect();
+    let tape = realm.tape();
+    ManagementManager::default()
+        .expand(&mut realm.ctx())
+        .unwrap();
+    assert_eq!(
+        tape.orders().builds(),
+        vec![(BuildingKind::TownCenter, (193, 103))]
+    );
+}

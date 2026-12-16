@@ -337,7 +337,11 @@ pub fn production(ctx: &mut Context<'_>, only: Option<BuildingKind>) -> Done {
         let first_barracks = ctx.feudal()
             && kind == BuildingKind::Barracks
             && buildorder::unpaid_age_up_barracks(ctx);
-        let margin = if first_barracks {
+        let bootstrap = kind == BuildingKind::Market
+            && ctx.feudal()
+            && !ctx.castle()
+            && buildorder::wants_urgent_market(ctx);
+        let margin = if first_barracks || bootstrap {
             0
         } else {
             ctx.config.wood_reserve

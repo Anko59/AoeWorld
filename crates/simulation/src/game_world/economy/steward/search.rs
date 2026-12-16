@@ -6,6 +6,7 @@ use aoe_core::{EntityId, WorldPosition};
 use aoe_map::{ObjectKind, ResourceKind, ResourceNode};
 use std::collections::BTreeMap;
 
+mod expedition;
 mod grove;
 mod prospects;
 #[cfg(test)]
@@ -16,6 +17,7 @@ const CANDIDATES: usize = 8;
 #[derive(Clone, Debug, Default)]
 pub(super) struct Search {
     after: usize,
+    timber_ring: usize,
     /// Queue order is authoritative: offered nodes rotate to the back, and
     /// new discoveries evict the oldest entry when this small queue is full.
     pub(super) candidates: [Vec<ResourceNode>; 4],
@@ -57,6 +59,10 @@ impl Search {
 
     pub(super) fn update_hash(&self, h: &mut blake3::Hasher) {
         h.update(&(self.after as u64).to_le_bytes());
+        if self.timber_ring > 0 {
+            h.update(b"timber");
+            h.update(&(self.timber_ring as u64).to_le_bytes());
+        }
         h.update(&(self.refused.len() as u64).to_le_bytes());
         for (worker, refused) in &self.refused {
             h.update(&worker.0.to_le_bytes());

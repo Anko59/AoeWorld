@@ -307,6 +307,16 @@ pub fn wants_urgent_market(ctx: &Context<'_>) -> bool {
     let Some(eco) = &ctx.economy else {
         return false;
     };
+    // A mature Feudal village may have mined thousands of gold without
+    // enough timber for a Barracks. Trade the surplus as soon as the first
+    // loads can pay for a Market, itself a Castle prerequisite.
+    if ctx.feudal() && !ctx.castle() {
+        return wants_castle_food(ctx)
+            && eco.gold > ctx.config.market_gold_reserve
+            && eco.food >= ctx.research_price(Tech::CastleAge)[0]
+            && eco.wood < ctx.config.market_wood_reserve / 2
+            && ctx.count(BuildingKind::Mill, true) > 0;
+    }
     if !ctx.castle() || ctx.villagers.len() < 24 {
         return false;
     }

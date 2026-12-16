@@ -14,7 +14,8 @@ use crate::roster::building_size;
 use crate::view::{Tile, Unit};
 
 impl ManagementManager {
-    /// A second (third...) Town Center on the way to the map centre.
+    /// Prefer a known forest for the first expansion of a treeless town.
+    /// Other sites spread out in the direction of the map centre.
     pub fn expand(&mut self, ctx: &mut Context<'_>) -> Done {
         let cfg = ctx.config;
         let total = buildorder::planned_count(ctx, BuildingKind::TownCenter);
@@ -54,7 +55,27 @@ impl ManagementManager {
         let (width, height) = ctx.world.map_size();
         let toward = f64::from(height / 2 - origin.1).atan2(f64::from(width / 2 - origin.0));
         let spacing = f64::from(cfg.settlement_spacing);
-        for turn in 0..6 {
+        let forest = if total == 1
+            && ctx
+                .economy
+                .as_ref()
+                .is_some_and(|e| e.wood < cfg.market_wood_reserve)
+        {
+            let wood = aoe_sdk::ResourceKind::Wood;
+            let nearby = ctx.resources_near(wood, origin, cfg.steward_domain_tiles);
+            nearby
+                .is_empty()
+                .then(|| {
+                    ctx.resources(wood)
+                        .iter()
+                        .min_by_key(|n| (dist2(origin, n.tile()), n.id))
+                        .map(|n| n.tile())
+                })
+                .flatten()
+        } else {
+            None
+        };
+        for turn in 0..6 + usize::from(forest.is_some()) {
             let step = (turn + ctx.board.expansion_cursor % 6) as f64;
             let angle = toward + step * PI / 3.0;
             let reach = angle.cos() * spacing * 1.6;
@@ -67,6 +88,10 @@ impl ManagementManager {
                 (width, height),
                 3,
             );
+            let at_forest = turn == 0 && forest.is_some();
+            if let Some(tree) = forest.filter(|_| at_forest) {
+                near = tree;
+            }
             if total == 0 {
                 near = origin;
             }
@@ -76,7 +101,9 @@ impl ManagementManager {
             {
                 continue;
             }
-            if !ctx.land_reachable(origin, near) {
+            // The tree itself blocks movement. The builders prove access
+            // to the chosen foundation below, including at a forest.
+            if !at_forest && !ctx.land_reachable(origin, near) {
                 continue;
             }
             // Cover first: builders sent into a threatened area are lost with the Town Center.

@@ -14,8 +14,11 @@ impl GameWorld {
         changed: &mut Vec<EntityId>,
     ) -> bool {
         let kind = ResourceKind::Wood;
-        if waiting.is_empty()
-            || s.home.walking.is_some()
+        let shortage = self.player_economy(s.player).is_some_and(|p| {
+            matches!(p.age, crate::Age::Dark | crate::Age::Feudal)
+                && p.stockpile.wood < crate::BuildingKind::Market.rules().cost.wood
+        }) && self.recent_deliveries(s.player)[kind as usize] == 0;
+        if (waiting.is_empty() || s.home.walking.is_some()) && !shortage
             || !self.realm_knows_map(s.player)
             || self.vision.human_seats.contains(&s.player)
             || !self.steward_domain_unwatched(s)
@@ -48,7 +51,10 @@ impl GameWorld {
                 && self.unit(*worker).is_some_and(|u| u.carried.is_none())
                 && self.steward_worker_idle(*worker, s.steward)
         };
-        let crew: Vec<_> = waiting.iter().copied().filter(eligible).collect();
+        let mut crew: Vec<_> = waiting.iter().copied().filter(eligible).collect();
+        if shortage {
+            self.recruit_woodcutters(s, &mut crew);
+        }
         let Some(&first) = crew.first() else {
             return false;
         };
@@ -65,6 +71,21 @@ impl GameWorld {
             }) || trees.len() >= limit
             {
                 break;
+            }
+        }
+        if shortage
+            && !trees
+                .iter()
+                .any(|n| self.walking_resource_reachable(first, n.tile))
+        {
+            trees.clear();
+            // Idle hands share the survey. Carry the cursor over when the
+            // crew exhausts this meeting's search without finding land access.
+            for _ in &crew {
+                trees.extend(self.timber_expedition(first, crew.len(), s, budget, work));
+                if !trees.is_empty() || s.home.resources.timber_ring == 0 {
+                    break;
+                }
             }
         }
         self.remember_survey(s);
@@ -87,7 +108,7 @@ impl GameWorld {
         }
         let mut taken = std::collections::BTreeSet::new();
         for worker in crew {
-            if !self.steward_worker_idle(worker, s.steward) {
+            if !shortage && !self.steward_worker_idle(worker, s.steward) {
                 continue;
             }
             let Some(unit) = self.unit(worker) else {
@@ -106,7 +127,7 @@ impl GameWorld {
             bids.sort_unstable_by_key(|bid| (walk(bid), bid.1.id));
             let reachable = bids.partition_point(|bid| walk(bid) <= limit);
             self.route_metrics.distant_timber += (bids.len() - reachable) as u64;
-            for _ in 0..reachable {
+            for _ in 0..if shortage { bids.len() } else { reachable } {
                 let (ring, node) = bids.remove(0);
                 if !budget.inspect(work, 1) || !self.node_has_work_slot(node.id, worker) {
                     continue;
@@ -114,7 +135,9 @@ impl GameWorld {
                 if !budget.order(work) {
                     break;
                 }
-                let accepted = self.issue_gather(s.player, worker, node.id).is_ok();
+                let accepted = self
+                    .gather_order(s.player, worker, node.id, shortage)
+                    .is_ok();
                 self.steward_resource_result(worker, kind, node.id, accepted, s);
                 if !accepted {
                     self.route_metrics.tree_refusals += 1;
