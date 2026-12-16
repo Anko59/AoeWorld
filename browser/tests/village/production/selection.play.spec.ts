@@ -457,6 +457,8 @@ test("the camel queue belongs only to the Stable training it", async ({
     if (!site) throw new Error("Missing Stable " + id);
     await page.mouse.click(site.x, site.y);
     await expect(page.locator("#selection-name")).toHaveText("Stable");
+    await expect(page.locator("#commands [id^=train-]").first()).toBeVisible();
+    await expect(page.locator("#building-hp")).toHaveText("1000 / 1000 HP");
     await expect(page.locator("#selection-chips")).not.toContainText(/idle/i);
     if (id === 40) {
       await expect(page.locator("#production-label")).toContainText("Camel");

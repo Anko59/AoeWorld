@@ -5,7 +5,30 @@ use super::super::{Client, owner};
 use super::flag;
 
 /// Header slots; actor records start after them.
-pub(crate) const LEN: usize = 22;
+pub(crate) const LEN: usize = 32;
+
+/// Single-unit details, once per snapshot. Bonus targets represent the
+/// common armour classes in the same order as the HUD labels.
+pub(super) fn combat(values: &mut [f64], base: u16, stats: aoe_simulation::UnitCombat) {
+    use aoe_simulation::{BuildingKind, UnitKind, class_bonus, unit_building_bonus};
+    if let Some(speed) = stats.speed_hundredths {
+        values[21] = f64::from(speed) / 100.0;
+    }
+    values[23] = f64::from(base);
+    values[24] = f64::from(stats.attack_period_centiseconds) / 100.0;
+    values[25] = f64::from(stats.los);
+    values[26..32].copy_from_slice(
+        &[
+            class_bonus(stats.kind, UnitKind::Knight),
+            class_bonus(stats.kind, UnitKind::Archer),
+            class_bonus(stats.kind, UnitKind::Militia),
+            class_bonus(stats.kind, UnitKind::Spearman),
+            class_bonus(stats.kind, UnitKind::BatteringRam),
+            unit_building_bonus(stats.kind, BuildingKind::House),
+        ]
+        .map(f64::from),
+    );
+}
 
 pub(super) fn values(client: &Client) -> Vec<f64> {
     let owner = owner(client);
@@ -16,6 +39,7 @@ pub(super) fn values(client: &Client) -> Vec<f64> {
     {
         values[21] = crate::unit_visuals::native_walk_speed(unit.kind);
     }
+    values[22] = f64::from(client.config.tick_hz.max(1));
     values[13] = client.village.idle_villagers.len() as f64;
     values[14] = client.village.idle_military.len() as f64;
     values[10] = (client.village.tick / u64::from(client.config.tick_hz.max(1))) as f64;
@@ -44,14 +68,5 @@ pub(super) fn income(deliveries: [u64; 4]) -> [f64; 4] {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::income;
-    use wasm_bindgen_test::wasm_bindgen_test;
-
-    #[wasm_bindgen_test]
-    fn income_per_minute_is_listed_wood_food_gold_stone() {
-        // Food 10, wood 20, gold 30, stone 40 delivered in the last minute.
-        assert_eq!(income([10, 20, 30, 40]), [20.0, 10.0, 30.0, 40.0]);
-        assert_eq!(income([0; 4]), [0.0; 4]);
-    }
-}
+#[path = "header_tests.rs"]
+mod tests;

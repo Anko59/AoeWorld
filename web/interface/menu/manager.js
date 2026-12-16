@@ -1,0 +1,21 @@
+import { entityIcon } from '../ui-art.js';
+import { escapeMarkup, renderFields } from './render.js';
+
+// These are role portraits. The order holder and the crew come from the
+// selected hero's status, so a released crew no longer shows the King.
+export function chainMarkup(links) {
+  return links.filter(Boolean).map(([kind, text]) =>
+    `<span>${entityIcon(kind)}${escapeMarkup(text)}</span>`).join(' › ');
+}
+
+export function crewStatus(id, kind, crewKind, label, held) {
+  const [role, crew, report, order] = label.split(' · ');
+  const links = [held && ['Vassal', 'King'], [kind, role], [crewKind, crew]];
+  renderFields({
+    [id + '-panel']: { hidden: !label, 'data-held': held },
+    [id + '-chain']: { innerHTML: label ? chainMarkup(links) : '' },
+    [id + '-order']: { textContent: order ? 'Order · ' + order : '' },
+    [id + '-report']: { textContent: report ? 'Report · ' + report : '' },
+    [id + '-status']: { title: label },
+  });
+}

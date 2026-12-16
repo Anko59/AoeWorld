@@ -27,6 +27,14 @@ function overflow(root: Element) {
       box.bottom > Math.min(panel.bottom, innerHeight) + 0.5
     )
       problems.push(name + " outside");
+    if (
+      root.hasAttribute("data-minimized") &&
+      [...node.childNodes].some(
+        (child) => child.nodeType === 3 && child.textContent?.trim(),
+      ) &&
+      parseFloat(style.fontSize) < 11
+    )
+      problems.push(name + " small text");
     if (node.textContent?.trim() && node.scrollWidth > node.clientWidth)
       problems.push(name + " text overflow");
   }
@@ -70,15 +78,67 @@ for (const [width, height] of [
           await expect(panel.locator("#production-timeline")).toBeEmpty();
           await expect(panel).not.toContainText("Camel");
         }
-        await expect(panel.locator("#selection-chips")).not.toContainText(
-          /idle/i,
-        );
+        const chips = panel.locator("#selection-chips");
+        await expect(chips).not.toContainText(/87 idle/i);
+        if (state === "mixed") {
+          await expect(chips).toContainText("1 idle");
+          await expect(chips).toContainText("Attacking");
+          await expect(chips).toContainText("Aggressive");
+        }
+        if (state === "ranger")
+          await expect(panel.locator("#ranger-chain .art-icon")).toHaveCount(3);
+        if (state === "training" || state === "building") {
+          await expect(page.locator("#train-camel-rider")).toBeEnabled();
+          await expect(panel.locator("#building-hp")).toHaveText(
+            "1400 / 1500 HP",
+          );
+        }
+        if (state === "training") {
+          await expect(panel.locator("#current-progress")).toBeVisible();
+          await expect(panel.locator("#current-progress")).toHaveJSProperty(
+            "value",
+            33,
+          );
+          await expect(panel.locator("#production-left")).toHaveText(
+            "0:20 left",
+          );
+          await expect(panel.locator("#production-length")).toHaveText(
+            "queue ends 1:20",
+          );
+        }
         for (const view of ["overview", "details"]) {
           await page.locator("#tab-" + view).click();
           await expect(panel).toHaveAttribute("data-view", view);
           await expect(panel.locator('[title="kills"]')).toBeVisible();
           await expect(panel.locator('[title="razes"]')).toBeVisible();
+          await expect(panel.locator('[title="kills"] b')).toHaveText(
+            ["building", "training", "buildings"].includes(state) ? "0" : "6",
+          );
+          if (state === "unit") {
+            const polygon = panel.locator(".seal-fill");
+            await expect(polygon).toBeVisible();
+            expect(
+              await polygon.evaluate(
+                (node) => new Set(node.getAttribute("points")?.split(" ")).size,
+              ),
+            ).toBeGreaterThan(3);
+          }
           if (view === "details") {
+            if (state === "mixed") {
+              await expect(panel.locator('[title="taken"] b')).toHaveText(
+                "1.68k",
+              );
+              await expect(panel.locator('[title="value"] b')).toHaveText(
+                "540",
+              );
+            }
+            if (state === "unit") {
+              const stats = panel.locator("#selection-stats");
+              await expect(stats).toContainText("14 (10+4)");
+              await expect(stats).toContainText("1214");
+              await expect(stats).toContainText("6:40");
+              await expect(stats.locator(".victims .art-icon")).toHaveCount(3);
+            }
             if (state === "unit")
               await expect(panel.locator("#selection-stats")).toBeVisible();
             if (state === "training")

@@ -1,0 +1,24 @@
+use super::income;
+use wasm_bindgen_test::wasm_bindgen_test;
+
+#[wasm_bindgen_test]
+fn details_use_the_selected_units_period_sight_and_class_bonus() {
+    use aoe_simulation::{UnitKind, unit_combat};
+    let stats = *unit_combat(UnitKind::Spearman);
+    let mut header = [0.0; super::LEN];
+    super::combat(&mut header, stats.attack, stats);
+    assert_eq!(header[23], f64::from(stats.attack));
+    assert_eq!(
+        header[24],
+        f64::from(stats.attack_period_centiseconds) / 100.0
+    );
+    assert_eq!(header[25], f64::from(stats.los));
+    assert!(header[26] > header[27]);
+}
+
+#[wasm_bindgen_test]
+fn income_per_minute_is_listed_wood_food_gold_stone() {
+    // Food 10, wood 20, gold 30, stone 40 delivered in the last minute.
+    assert_eq!(income([10, 20, 30, 40]), [20.0, 10.0, 30.0, 40.0]);
+    assert_eq!(income([0; 4]), [0.0; 4]);
+}

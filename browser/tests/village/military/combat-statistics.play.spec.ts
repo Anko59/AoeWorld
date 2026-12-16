@@ -68,6 +68,15 @@ test("a real fight reports replacement value and the selected soldier's kills", 
   await expect(page.locator("#unit-record")).toContainText(/[1-9]\d* kills/, {
     timeout: 30_000,
   });
+  await expect(page.locator('#selection-record [title="kills"] b')).toHaveText(
+    /^[1-9]/,
+  );
+  await expect(page.locator('#selection-record [title="dealt"] b')).toHaveText(
+    /^[1-9]/,
+  );
+  await expect(
+    page.locator("#selection-stats .victims .art-icon").first(),
+  ).toBeVisible();
   await expect(battle).toContainText(/[1-9]\d* lost/);
   await page.keyboard.press("p");
   await expect

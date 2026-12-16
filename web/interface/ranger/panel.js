@@ -1,4 +1,5 @@
-import { byId, mountPanel, renderFields } from '/interface/menu/render.js';
+import { crewStatus } from '../menu/manager.js';
+import { byId, mountPanel } from '/interface/menu/render.js';
 
 // Codes of the Ranger's three orders; crates/client/src/village/steward/heroes/ranger.rs reads them.
 const orders = [
@@ -23,14 +24,7 @@ export function initRanger() {
   }
   window.aoeRanger = {
     update(label, held) {
-      renderFields({ 'ranger-panel': { hidden: !label, 'data-held': held } });
-      const [role, crew, report, order] = label.split(' · ');
-      renderFields({
-        'ranger-chain': { textContent: [held && 'King', role, crew].filter(Boolean).join(' › ') },
-        'ranger-order': { textContent: order ? 'Order · ' + order : '' },
-        'ranger-report': { textContent: report ? 'Report · ' + report : '' },
-        'ranger-status': { title: label },
-      });
+      crewStatus('ranger', 'Ranger', 'Scout', label, held);
     },
   };
   return panel;

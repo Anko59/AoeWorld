@@ -198,11 +198,15 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
                 .iter()
                 .find(|p| p.player == unit.player);
             let researched = player.map_or(0, |p| p.researched);
+            let base = crate::unit_visuals::display_combat(unit.player, unit.kind, researched);
             let stats = aoe_simulation::apply_research_stats(
-                crate::unit_visuals::display_combat(unit.player, unit.kind, researched),
+                base,
                 player.is_some_and(|p| p.age >= aoe_protocol::Age::Feudal),
                 researched,
             );
+            if selection.len() == 1 {
+                header::combat(&mut values, base.attack, stats);
+            }
             let loom = researched & 1 != 0 && unit.kind == UnitKind::Villager;
             let capacity = if unit.kind == UnitKind::FishingShip {
                 15

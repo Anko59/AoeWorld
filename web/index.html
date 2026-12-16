@@ -134,13 +134,13 @@
             <div id="market-prices"></div>
             <div id="farm-reseed-queue" hidden>Farm reseeds queued: <span id="farm-reseed-count"></span></div>
           </div>
-          <div id="production" hidden><div id="production-overview"><div class="queue-head"><span id="production-label" class="queue-name"></span><span id="production-left" class="queue-left"></span><span id="production-length"></span></div><div class="queue-tail"><div id="production-queue" role="group" aria-label="Production queue"></div></div></div><div id="production-timeline" role="list" aria-label="Production timeline"></div></div>
+          <div id="production" hidden><div id="production-overview"><div class="queue-head"><span id="production-label" class="queue-name"></span><span id="production-left" class="queue-left"></span><span id="production-length"></span></div><progress id="current-progress" max="100" aria-label="Current item"></progress><div class="queue-tail"><div id="production-queue" role="group" aria-label="Production queue"></div></div></div><div id="production-timeline" role="list" aria-label="Production timeline"></div></div>
           <div id="training-multi" role="region" aria-label="Building production queues" tabindex="0" hidden>
             <div class="training-rows"></div><button type="button" class="training-page" title="Next page of building queues" aria-label="Next page of building queues" hidden></button>
           </div>
           <div id="buildings-overview" role="region" aria-label="Production buildings overview" hidden></div>
           <div id="garrison-panel" hidden><b>Garrison: <span id="garrison-count"></span></b><div id="garrison-units"></div></div>
-          <dl id="selection-stats"></dl><div id="stat-seal" role="region" aria-label="Unit statistics" hidden></div>
+          <div id="selection-stats"></div><div id="stat-seal" role="region" aria-label="Unit statistics" hidden></div>
         </div>
       </section>
     <section id="minimap" aria-label="Map navigation" data-raster="pending">

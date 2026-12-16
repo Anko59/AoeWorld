@@ -85,6 +85,7 @@ function productionFields(state, card, queue) {
     'farm-reseed-queue': { hidden: !card.owned || !reseed },
     'farm-reseed-count': { textContent: reseed?.count },
     'production-label': { textContent: head ? `${waiting ? 'Waiting for housing · ' + name : task} · ${percent}%` : '' },
+    'current-progress': { value: percent },
     'production-left': { textContent: head ? `${clock(headLeft)} left` : '' },
     'production-length': { textContent: head ? `queue ends ${clock(queueEnd)}` : '' },
     ...(head ? { 'production-progress': { value: percent, 'aria-label': task + ' progress' } } : {}),

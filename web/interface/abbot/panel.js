@@ -1,4 +1,5 @@
-import { byId, mountPanel, renderFields } from '/interface/menu/render.js';
+import { crewStatus } from '../menu/manager.js';
+import { byId, mountPanel } from '/interface/menu/render.js';
 
 // Codes of the Abbot's four orders; crates/client/src/village/steward/abbot.rs reads them.
 const orders = [
@@ -10,7 +11,11 @@ const orders = [
 
 export function initAbbot() {
   const panel = mountPanel('abbot-panel', `
-    <p id="abbot-status" role="status"></p>
+    <div id="abbot-status" role="status">
+      <strong id="abbot-chain"></strong>
+      <span id="abbot-order"></span>
+      <span id="abbot-report"></span>
+    </div>
     <div id="abbot-orders"></div>`);
   const send = code => window.aoeBuildings?.command?.(18, code);
   for (const [id, label, name, code, title] of orders) {
@@ -20,8 +25,7 @@ export function initAbbot() {
   }
   window.aoeAbbot = {
     update(label, held) {
-      renderFields({ 'abbot-panel': { hidden: !label, 'data-held': held } });
-      renderFields({ 'abbot-status': { textContent: label, title: label } });
+      crewStatus('abbot', 'Abbot', 'Monk', label, held);
     },
   };
   return panel;

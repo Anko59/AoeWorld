@@ -1,4 +1,4 @@
-import { buildingKinds, isBuilding } from '../menu/catalog.js';
+import { buildingKinds, isBuilding, nativeEntry, unitCommandRules } from '../menu/catalog.js';
 import { describeBuilding, describeSelection } from '../menu/selection.js';
 import { byId, selectionCard } from '../menu/render.js';
 import { productionRows } from '../menu/production.js';
@@ -13,11 +13,9 @@ const ORDERS = {
 };
 const VIEWS = ['overview', 'details'];
 const OVERVIEW_CHIPS = 3;
-const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 2 });
 const amount = value => value == null ? '—' : compact.format(value).toLowerCase();
 
-// Kills and razes: our own marks. Dealt, taken and lost wait on Task #1991's
-// record fields and show a dash until then; value is the selection's cost.
 const KILLS = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3a8 8 0 00-5 14v3h10v-3a8 8 0 00-5-14z" fill="currentColor"/><circle cx="9" cy="11" r="1.8" fill="#000"/><circle cx="15" cy="11" r="1.8" fill="#000"/></svg>';
 const RAZES = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 21V9l3-2v3l3-2v3l3-2v12M15 21v-8l5 3v5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14 4l2 3m3-4l-1 4" stroke="#a3311f" stroke-width="2"/></svg>';
 const LOST = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 21s-7-4.5-7-10a4 4 0 017-2.5A4 4 0 0119 11c0 5.5-7 10-7 10z" fill="#a3311f"/></svg>';
@@ -40,13 +38,18 @@ function setSelectionView(next) {
   paint();
 }
 
-function chipsFor(card, scene) {
+function chipsFor(card, scene, selected) {
   const chips = [];
-  const order = ORDERS[scene.dataset.orderMode] ?? (card.count === 1 ? card.task : '');
+  const group = card.type === 'units';
+  const idle = group ? selected.filter(actor => actor.task === 'Idle').length : 0;
+  const tasks = group ? new Set(selected.map(actor => actor.task).filter(task => task && task !== 'Idle')) : null;
+  const current = group ? tasks.size > 1 ? 'Mixed orders' : [...tasks][0] : card.task;
+  const order = card.building ? card.task : ORDERS[scene.dataset.orderMode] ?? current;
   if (order) chips.push({ label: order, current: true });
   // The stance is '' when the selection mixes stances or holds no fighter.
   const stance = scene.dataset.selectedStance ? STANCES[Number(scene.dataset.selectedStance)] : '';
   if (!card.building && stance) chips.push({ label: stance });
+  if (group) chips.push({ label: idle + ' idle' });
   return chips;
 }
 
@@ -69,7 +72,7 @@ function paintRecord() {
   const host = document.getElementById('selection-record');
   if (!host || !model) return;
   const cells = RECORD.map(([key, label, icon, detail]) => {
-    const value = key === 'value' ? model.value : key === 'kills' ? totals?.kills : key === 'razes' ? totals?.razes : null;
+    const value = key === 'value' ? model.value : totals?.[key];
     return { key, label, icon, detail, text: amount(value) };
   });
   const html = cells.map(cell => `<span role="listitem" class="rec-cell${cell.detail ? ' detail' : ''}" title="${cell.label}">${cell.icon}<b>${cell.text}</b><small>${cell.label}</small></span>`).join('');
@@ -95,18 +98,21 @@ function paint() {
     chipKey = recordKey = '';
   }
   paintTabs();
-  paintChips(chipsFor(model.card, model.scene));
+  paintChips(model.chips);
   paintRecord();
 }
 
 // The resources the owned selection cost to replace, summed over its four kinds.
+function actorCost(kind, rules) {
+  if (!isBuilding(kind)) return unitCommandRules(kind, rules.unitRules)?.cost;
+  return (rules.buildings[buildingKinds.indexOf(kind)] ?? nativeEntry(1, Number(kind.slice(14))))?.cost;
+}
+
 function selectionValue(selected, rules) {
   let total = 0;
   for (const actor of selected) {
     if (!actor.owned) continue;
-    const cost = isBuilding(actor.kind)
-      ? rules.buildings[buildingKinds.indexOf(actor.kind)]?.cost
-      : rules.unitRules[actor.kind]?.cost;
+    const cost = actorCost(actor.kind, rules);
     if (cost) total += cost.reduce((sum, amount) => sum + amount, 0);
   }
   return total;
@@ -183,8 +189,8 @@ export function selectionCentre(send) {
     const summary = groupReport(selected, card);
     if (report.textContent !== summary) report.textContent = summary;
     renderVillagerJobs(selected, snapshot, job => send(29, job));
-    paintStatSeal(card);
-    model = { card, scene, value: selectionValue(selected, rules), type: card.type };
+    paintStatSeal(card, card.first && actorCost(card.kind, rules));
+    model = { chips: chipsFor(card, scene, selected), value: selectionValue(selected, rules), type: card.type };
     paint();
     if (!card.count) model = null;
     return card;

@@ -367,7 +367,11 @@ test("a single selected Militia shows its stat seal in Overview", async ({
     String(attack),
   );
   await page.getByRole("tab", { name: "Details" }).click();
-  await expect(seal).toBeHidden();
+  await expect(seal.locator(".seal-fill")).toBeVisible();
+  await expect(page.locator("#selection-stats")).toContainText("Reload");
+  await expect(page.locator("#selection-stats")).not.toContainText(
+    /undefined|NaN/,
+  );
   await page.getByRole("tab", { name: "Overview" }).click();
   await expect(seal).toBeVisible();
 });
