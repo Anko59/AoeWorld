@@ -157,3 +157,60 @@ fn expansion_tries_reachable_timber_after_a_grove_spends_the_land_budget() {
         [(BuildingKind::TownCenter, (55, 193))]
     );
 }
+
+#[test]
+fn keeps_founding_centers_despite_a_distant_enemy_farm() {
+    use crate::tests::fake::{building, foreign_building};
+
+    let mut realm = kingdom(180, 1);
+    let mut farm = foreign_building(9000, BuildingKind::Farm, (50, 170));
+    farm.visible = false;
+    realm.world.enemy_buildings.push(farm);
+    let tape = realm.tape();
+    let mut manager = ManagementManager::default();
+    let mut founded = 0;
+    for _ in 0..8 {
+        realm.world.tick += 1000;
+        manager.expand(&mut realm.ctx()).unwrap();
+        let builds = tape.orders().builds();
+        let Some(&(kind, tile)) = builds.get(founded) else {
+            continue;
+        };
+        assert_eq!(kind, BuildingKind::TownCenter);
+        // Complete the order before the next decision.
+        realm.board.plans.clear();
+        realm.push_building(building(700 + founded as u32, kind, tile));
+        founded += 1;
+    }
+    assert!(founded >= 4, "only {founded} new Town Centers");
+}
+
+#[test]
+fn rejects_a_footprint_with_a_raider_beside_it() {
+    let mut realm = kingdom(180, 1);
+    realm.world.enemies = vec![enemy(9000, UnitKind::Spearman, (98, 53))];
+    realm.world.site_fn = Some(Box::new(|_, _, _, _| Some((96, 51))));
+    let tape = realm.tape();
+    let mut ctx = realm.ctx();
+    ManagementManager::default().expand(&mut ctx).unwrap();
+    assert!(tape.orders().builds().is_empty());
+    assert!(ctx.board.stats.contains_key("expansion_waits_for_cover"));
+}
+
+#[test]
+fn uses_explored_land_short_of_the_preferred_ring() {
+    let mut realm = kingdom(180, 1);
+    let home = origin(&mut realm);
+    realm.world.known_fn = Some(Box::new(move |tile| {
+        crate::geometry::dist(home, tile) <= 40.0
+    }));
+    realm.world.site_fn = Some(Box::new(|_, near, _, _| Some((near.0 - 2, near.1 - 2))));
+    let tape = realm.tape();
+    let mut ctx = realm.ctx();
+    ManagementManager::default().expand(&mut ctx).unwrap();
+    let builds = tape.orders().builds();
+    assert_eq!(builds.len(), 1);
+    let (x, y) = builds[0].1;
+    let distance = crate::geometry::dist(home, (x + 2, y + 2));
+    assert!((f64::from(ctx.config.settlement_spacing)..=40.0).contains(&distance));
+}

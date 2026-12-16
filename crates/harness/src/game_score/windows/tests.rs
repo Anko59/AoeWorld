@@ -199,6 +199,7 @@ fn waiting_and_idle_numbers_are_read_at_the_end_and_over_the_samples_inside() {
             sample.wait_p95_ticks = p95;
             sample.oldest_wait_ticks = oldest;
             sample.villagers = villagers;
+            sample.completed_town_centers = tick / 5;
             sample.idle_villagers = idle;
             sample.units = 3 * villagers;
             sample.castle_unique_units = waiting / 10;
@@ -218,6 +219,7 @@ fn waiting_and_idle_numbers_are_read_at_the_end_and_over_the_samples_inside() {
     );
     assert_eq!(found.planning.oldest_wait_ticks_peak, 30);
     assert_eq!(found.size.units, 600);
+    assert_eq!(found.size.completed_town_centers, 3);
     assert_eq!(found.size.castle_unique_units, 2);
     // (10 + 30 + 60) idle over (100 + 100 + 200) villagers: 250 per mille.
     assert_eq!(found.size.idle_villagers_permille, 250);
