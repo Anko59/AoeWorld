@@ -182,11 +182,7 @@ pub(super) fn lies_flat(art: &GameArt, unit: SceneUnit) -> bool {
         .iter()
         .find(|b| Some(b.unit_id) == id)
         .is_some_and(|b| {
-            let elapsed = art
-                .building_clocks
-                .iter()
-                .find(|(id, _)| *id == unit.id.0)
-                .map_or(0.0, |(_, millis)| *millis);
+            let elapsed = art.building_elapsed(unit.id.0);
             elapsed >= f64::from(b.destruction_millis())
         })
 }
@@ -259,11 +255,7 @@ pub(super) fn building_select(
     let depth = super::bounds::building_depth(unit, Some(building));
     let destroyed = unit.visual.moving() || unit.kind.rubble();
     let elapsed = if unit.visual.moving() {
-        art.building_clocks
-            .iter()
-            .find(|(id, _)| *id == unit.id.0)
-            .map_or(0.0, |(_, millis)| *millis)
-            + ahead as f64
+        art.building_elapsed(unit.id.0) + ahead as f64
     } else {
         f64::INFINITY
     };

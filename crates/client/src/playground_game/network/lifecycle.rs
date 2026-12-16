@@ -81,7 +81,10 @@ pub(super) fn leave_rubble(client: &mut Client, removals: &[EntityId], tick: u64
             {
                 let life = map::scene::rubble_ticks(client, b);
                 let b = b.clone();
-                client.village.rubble.push((b, tick.saturating_add(life)));
+                client
+                    .village
+                    .rubble
+                    .push((b, tick..tick.saturating_add(life)));
             }
         }
     }

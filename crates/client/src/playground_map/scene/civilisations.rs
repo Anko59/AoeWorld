@@ -216,13 +216,7 @@ pub(super) fn append_building(
     let mut damage = None;
     let mut flag = None;
     let front = if destroyed {
-        let time = client
-            .art
-            .building_clocks
-            .iter()
-            .find_map(|&(id, time)| (id == state.id.0).then_some(time))
-            .unwrap_or(0.0)
-            / 1000.0;
+        let time = client.art.building_elapsed(state.id.0) / 1000.0;
         let death = art.death.and_then(clip).map_or(0.0, |(_, a)| a.duration());
         let collapsing = time < death;
         let (graphic, time) = if collapsing {

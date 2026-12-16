@@ -62,7 +62,8 @@ pub(crate) struct Village {
     pub repeat_placement: bool,
     pub far_placement: bool,
     pub wall_start: Option<aoe_core::TileCoord>,
-    pub rubble: Vec<(GameplayBuildingState, u64)>,
+    /// Last known state and the ticks from destruction to expiry (exclusive).
+    pub rubble: Vec<(GameplayBuildingState, std::ops::Range<u64>)>,
     pub relics: Option<aoe_protocol::RelicView>,
     diplomacy: diplomacy::Diplomacy,
     pub animals: Vec<aoe_protocol::AnimalState>,
@@ -83,6 +84,13 @@ pub(crate) struct Village {
 }
 
 impl Village {
+    pub fn destruction_times(&self, live: f64, tick_hz: u32) -> impl Iterator<Item = (u32, f64)> {
+        let hz = f64::from(tick_hz.max(1));
+        self.rubble
+            .iter()
+            .map(move |(b, life)| (b.id.0, (live - life.start as f64).max(0.0) * 1000.0 / hz))
+    }
+
     pub(crate) fn knows_ground_relic(&self, id: aoe_core::EntityId) -> bool {
         self.relics
             .as_ref()

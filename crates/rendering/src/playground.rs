@@ -64,7 +64,7 @@ pub struct GameArt {
     pub pick_masks: PickMasks,
     /// Native stream cells whose aligned mask contains an authored shadow.
     pub resident_shadows: Vec<u32>,
-    /// Current authoritative presentation time since destruction, per visible cosmetic building.
+    /// Milliseconds since destruction in ID order. Populate via set_building_clocks.
     pub building_clocks: Vec<(u32, f64)>,
     pub actors: Vec<Vec<GameFrame>>,
     /// Native DAT direction count for each semantic actor pose.
@@ -108,6 +108,22 @@ pub struct GameArt {
 }
 
 impl GameArt {
+    /// Keep the first presentation for a repeated ID, as in the rubble list.
+    pub fn set_building_clocks(&mut self, clocks: impl Iterator<Item = (u32, f64)>) {
+        self.building_clocks.clear();
+        self.building_clocks.extend(clocks);
+        self.building_clocks.sort_by_key(|&(id, _)| id);
+    }
+
+    /// Culling, native demand and drawing all use the same destruction time.
+    pub fn building_elapsed(&self, id: u32) -> f64 {
+        let index = self.building_clocks.partition_point(|&(key, _)| key < id);
+        self.building_clocks
+            .get(index)
+            .filter(|&&(key, _)| key == id)
+            .map_or(0.0, |&(_, millis)| millis)
+    }
+
     /// Conservative world-pixel reaches for actors and buildings. Compute once
     /// per prepared scene: native geometry is immutable during atlas streaming.
     pub fn scene_actor_extents(&self) -> [[f64; 2]; 2] {

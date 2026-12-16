@@ -257,7 +257,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                     village.remember_idle(owner, unit);
                     village.remember_prey(owner, unit);
                 }
-                client.village.rubble.retain(|(_, until)| *until > tick.0);
+                client.village.rubble.retain(|(_, life)| life.end > tick.0);
                 map::scene::replace_buildings(&mut client, buildings);
                 client.village.tick = tick.0;
                 client.village.pending_training.observe(tick.0);
@@ -307,7 +307,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                     client.village.players.push(player);
                 }
 
-                client.village.rubble.retain(|(_, until)| *until > tick.0);
+                client.village.rubble.retain(|(_, life)| life.end > tick.0);
                 if !changed_buildings.is_empty() || !building_removals.is_empty() {
                     let Some(buildings) = merge_buildings(
                         &client.village.buildings,

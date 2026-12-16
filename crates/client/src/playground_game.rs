@@ -267,20 +267,13 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 .presentation
                 .live_tick(time)
                 .unwrap_or(client.village.tick as f64);
-            let clocks = client
-                .village
-                .rubble
-                .iter()
-                .map(|(b, expiry)| {
-                    let born = expiry.saturating_sub(map::scene::rubble_ticks(&client, b));
-                    (
-                        b.id.0,
-                        (live - born as f64).max(0.0) * 1000.0
-                            / f64::from(client.config.tick_hz.max(1)),
-                    )
-                })
-                .collect();
-            client.art.building_clocks = clocks;
+            {
+                let client = &mut *client;
+                let clocks = client
+                    .village
+                    .destruction_times(live, client.config.tick_hz);
+                client.art.set_building_clocks(clocks);
+            }
             let interpolation = perf::Scope::stage(1);
             let lead = map::render_cache::lead_center(&mut client);
             let (units, ahead) = map::scene::gather(&client, &scene, lead);
