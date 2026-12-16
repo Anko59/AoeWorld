@@ -355,6 +355,10 @@ fn stray_cannot_use_ground_across_the_arrival_wall() {
 
 #[test]
 fn steward_resumes_a_long_detour_across_visits() {
+    long_detour(false);
+}
+
+fn long_detour(office: bool) -> (GameWorld, EntityId) {
     let mut world = GameWorld::new(WorldConfig::new(1024, 1024, Seed(7)).unwrap()).unwrap();
     let player = PlayerId(0);
     world
@@ -381,14 +385,79 @@ fn steward_resumes_a_long_detour_across_visits() {
         )
         .unwrap();
     }
+    if office {
+        w.set_human_seats(&[PlayerId(1)]);
+        w.set_human_views(&[crate::HumanView {
+            player: PlayerId(1),
+            region: TileRect::from_xywh(0, 0, 64, 36),
+            unit_zoom: true,
+        }]);
+    }
     let stray = villager_at(&mut w, 416, 512);
     let ticks = 60 * w.config().tick_hz;
     advance(&mut w, ticks);
     for _ in 0..16 {
         if w.economy.stewards.transfers.contains_key(&stray) {
-            return;
+            break;
         }
         pass(&mut w);
     }
     assert!(w.economy.stewards.transfers.contains_key(&stray));
+    (w, stray)
+}
+
+#[test]
+fn long_office_transfer_survives_a_harmless_edit() {
+    let (mut w, worker) = long_detour(true);
+    let (due, target) = w.economy.stewards.office_transfers[&worker];
+    let ticks = due - w.tick.0 - 1;
+    advance(&mut w, ticks as u32);
+    w.insert_building(
+        PlayerId(0),
+        BuildingKind::StoneWall,
+        TileRect::from_xywh(430, 525, 1, 1),
+        true,
+    )
+    .unwrap();
+    w.advance();
+    assert_eq!(
+        w.economy.stewards.office_transfers.get(&worker),
+        Some(&(due, target))
+    );
+    assert!(w.economy.stewards.transfers.contains_key(&worker));
+    finish_transfer(&mut w, worker);
+    assert_eq!(w.unit(worker).unwrap().position, target);
+    assert_eq!(w.region_stats().global_rebuilds, 0);
+}
+
+#[test]
+fn long_office_transfer_cancels_when_the_wall_cuts_off_all_detours() {
+    let (mut w, worker) = long_detour(true);
+    let (due, _) = w.economy.stewards.office_transfers[&worker];
+    let start = w.unit(worker).unwrap().position;
+    let ticks = due - w.tick.0 - 1;
+    advance(&mut w, ticks as u32);
+    for y in (0..256).chain(768..1024) {
+        w.insert_building(
+            PlayerId(0),
+            BuildingKind::StoneWall,
+            TileRect::from_xywh(512, y, 1, 1),
+            true,
+        )
+        .unwrap();
+    }
+    finish_transfer(&mut w, worker);
+    assert!(!w.economy.stewards.transfers.contains_key(&worker));
+    assert_eq!(w.unit(worker).unwrap().position, start);
+    assert_eq!(w.unit(worker).unwrap().task, UnitTask::Idle);
+}
+
+fn finish_transfer(w: &mut GameWorld, worker: EntityId) {
+    for _ in 0..64 {
+        w.advance();
+        if !w.economy.stewards.office_transfers.contains_key(&worker) {
+            break;
+        }
+    }
+    assert!(!w.economy.stewards.office_transfers.contains_key(&worker));
 }

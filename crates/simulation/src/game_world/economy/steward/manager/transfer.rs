@@ -8,7 +8,7 @@
 //! stands; so does a set-down with no clear spot.
 use super::*;
 use aoe_core::ChunkCoord;
-use aoe_map::LandBucket;
+use aoe_map::{LandBucket, RegionReachability};
 
 /// Rings of tiles around the arrival point searched for a clear spot.
 const SET_DOWN_RINGS: i32 = 4;
@@ -70,15 +70,25 @@ impl GameWorld {
         from: WorldPosition,
         to: WorldPosition,
     ) -> bool {
+        self.steward_walk_reachability(player, kind, from, to)
+            .is_reachable()
+    }
+
+    fn steward_walk_reachability(
+        &self,
+        player: PlayerId,
+        kind: UnitKind,
+        from: WorldPosition,
+        to: WorldPosition,
+    ) -> RegionReachability {
         if kind.is_naval() {
-            return true;
+            return RegionReachability::Connected;
         }
         let Some(bucket) = LandBucket::for_radius(kind.collision_radius()) else {
-            return false;
+            return RegionReachability::Unreachable;
         };
         let origin = self.route_origin(kind, from).tile_floor();
         self.land_walk_reachability(player, bucket, origin, to.tile_floor())
-            .is_reachable()
     }
 
     /// Starts `worker` walking to `to`, only when that ground is reachable
@@ -210,8 +220,8 @@ impl GameWorld {
             if !gone && !seen && now < due {
                 continue;
             }
-            self.economy.stewards.office_transfers.remove(&id);
             let Some(index) = index.filter(|_| !gone) else {
+                self.economy.stewards.office_transfers.remove(&id);
                 // Let go with no order and no transfer: it stands idle, not
                 // walking (#1525 review).
                 if let Some(i) = index
@@ -225,9 +235,14 @@ impl GameWorld {
                 continue;
             };
             let unit = self.units[index].state;
-            let reachable =
-                self.steward_domain_walk_reachable(unit.player, unit.kind, unit.position, to);
-            let arrived_or_walking = reachable
+            let route = self.steward_walk_reachability(unit.player, unit.kind, unit.position, to);
+            // An edit can invalidate a witness without cutting the route.
+            // Keep the original deadline and reservation while the search resumes.
+            if route == RegionReachability::Unknown {
+                continue;
+            }
+            self.economy.stewards.office_transfers.remove(&id);
+            let arrived_or_walking = route.is_reachable()
                 && ((!seen && self.office_set_down(index, to)) || self.issue_move(id, to).is_ok());
             if !arrived_or_walking && self.units[index].order.is_none() {
                 // Construction can isolate the landing during a held trip.
