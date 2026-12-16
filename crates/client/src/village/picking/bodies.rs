@@ -42,8 +42,8 @@ impl<'a> Bodies<'a> {
         let painted = frame.painted_units();
         let start = painted.partition_point(|u| u.id < id);
         let missing = painted.get(start).is_none_or(|u| u.id != id);
-        // Offscreen entities are absent even on a fully current frame.
-        let (units, offset) = if missing && !self.client.capture.current_view {
+        // A tick can introduce this ID between successful draws.
+        let (units, offset) = if missing {
             let pending = self
                 .pending
                 .get_or_init(|| map::scene::gather(self.client, &self.scene, None).0);

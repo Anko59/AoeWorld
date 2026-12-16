@@ -297,7 +297,6 @@ async fn building_is_pickable_after_empty_presentation() {
     let buildings = std::mem::take(&mut client.village.buildings);
     present(&mut client, 0);
     client.village.buildings = buildings;
-    client.capture.current_view = false;
     click(&mut client, [60.0, -80.0]);
     assert_eq!(client.selected.building_id, Some(EntityId(8)));
     client.canvas.remove();
@@ -311,6 +310,34 @@ async fn camera_link_picks_the_destination_before_its_first_draw() {
     // This pixel was the Town Center before the jump and is now the scout.
     Fragment([98.5, 98.5, 1.0, 0.0]).navigate(&mut client);
     click(&mut client, [0.0, -30.0]);
+    assert_eq!(client.selected.units, [EntityId(1)]);
+    client.canvas.remove();
+}
+
+#[wasm_bindgen_test]
+async fn camera_link_discards_streamed_terrain_depth_before_first_draw() {
+    use crate::playground::game::capture::Fragment;
+    let mut client = fixture(1.0).await;
+    client.map_content_hash = Some([1; 32]);
+    client.camera.center = [110.5, 110.5];
+    let tile = SceneTerrain {
+        position: client.camera.center,
+        material: 0,
+        elevation_meters: 0.0,
+        surface: aoe_rendering::SceneTerrainSurface::flat(0.0),
+        appearance: None,
+    };
+    let scene = PreparedScene::new(client.camera, vec![tile]);
+    let point = ScreenPoint { x: 640.0, y: 360.0 };
+    assert_eq!(
+        aoe_rendering::surface_depth_at(&scene.triangles, point),
+        Some(221.0)
+    );
+    *client.terrain_scene.borrow_mut() = Some(std::rc::Rc::new(scene));
+    present(&mut client, 0);
+
+    Fragment([98.5, 98.5, 1.0, 0.0]).navigate(&mut client);
+    click(&mut client, [0.0, 0.0]);
     assert_eq!(client.selected.units, [EntityId(1)]);
     client.canvas.remove();
 }

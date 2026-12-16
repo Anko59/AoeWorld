@@ -46,10 +46,16 @@ impl Fragment {
             return;
         }
         let camera = self.apply(client.camera);
-        if camera != client.camera {
-            // A camera link starts a new view. Its HUD can receive input before
-            // the first draw, so discard the previous destination's pick records.
+        if camera != client.camera
+            || client
+                .rendered_frame
+                .view()
+                .is_some_and(|(shown, _)| shown != camera)
+        {
+            // Until the destination draws, neither sprites nor projected terrain
+            // from the previous view can answer clicks at the new camera.
             client.rendered_frame.clear();
+            client.terrain_scene.get_mut().take();
             client.capture.current_view = false;
         }
         client.camera.zoom = camera.zoom;
