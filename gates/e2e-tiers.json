@@ -101,6 +101,7 @@
     "tests/landscape/cockpit-layout.play.spec.ts",
     "tests/landscape/construction-visibility.play.spec.ts",
     "tests/landscape/domains.play.spec.ts",
+    "tests/landscape/far-view-board.play.spec.ts",
     "tests/landscape/far-view-units.play.spec.ts",
     "tests/landscape/far-view-visual.play.spec.ts",
     "tests/landscape/feedback-return.play.spec.ts",

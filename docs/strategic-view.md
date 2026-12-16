@@ -50,7 +50,8 @@ sightings use the authorized stream with a two-minute retention window. Their
 map marks share 32-pixel cells and the text report has at most five rows.
 The strategic scene retains one terrain raster and fog plane. The cartographic
 surface is baked once per map, capped at 1,024² RGBA pixels (4 MiB), from the
-server's measured terrain classes (64² first, then up to 512²) and DEM-derived relief shades. Water and
+server's measured terrain classes (64² first, then up to 512²) and DEM-derived relief shades. The bake interpolates colour and shade together, with replicated
+edge samples for the blur. Water and
 forests retain those measured classes; fields and grazing retain the generator's
 historical land-use classifications. Soil alone never becomes farmland. No
 heights, cities, road connections or political boundaries are invented.
@@ -173,16 +174,29 @@ order names that building. Layer toggles and view jumps sit in a right dock as
 icon buttons with key caps. Places are the pack's own building sprites (`landscape/sprites.js`
 cuts one composite per kind from the atlas, tinted with the owner colour) on a modest owner-coloured
 base, at least a fixed on-screen width and true size once zoomed in. One strong symbol stands for
-a neighbourhood: a Town Center outranks a Castle, which outranks the rest, and anything that would
-overlap folds into a plaque of counts (buildings, villagers, soldiers) under it. A single
-screen grid (`landscape/space.js`) arbitrates the HUD, places, General/Steward tokens and unit
-groups. Each cell groups land troops, land workers, warships and fishing or
-trade ships separately by owner. The most numerous kind supplies the same DE
-portrait used by the selection card, with ties going to the lowest kind ordinal. Owner-coloured rims,
-worker circles and ship-shaped plates distinguish the groups. A place only
-folds groups with the same owner into its plaque. The HUD stream refreshes
-group composition at most four times per second. Camera animation reprojects
-the cached groups. Owned General tokens use their dominant kind when the
+a neighbourhood. Above 5% zoom, a Town Center outranks a Castle and
+overlapping buildings fold into a count. At 5% and below, connected settlements
+take one symbol each, with 92, 58 and 30 pixel widths for capitals, cities and
+towns. Villages become dots, except isolated fortified sites at marker zoom. A single CSS pixel grid reserves
+room for the HUD, places, command tokens, battles, army tokens and their name
+plates. Armies join touching 24-tile cells of at least six soldiers inside
+96-tile blocks. Smaller patrols stay visible as dots without joining armies.
+Workers and trade have gold-edged dots on the Economy layer. They never enter
+battle counts. Small symbols share a representative per side and category in
+64-pixel cells at marker zoom and 96-pixel cells on the map. A crowded
+hostile army falls back to a dot near its centre.
+Small red crossed swords carry the two largest sides’ counts. At continent
+scale, contacts below 40 soldiers disappear and hosts within 150 tiles of
+a larger force of the same owner share its symbol. The map keeps capitals, realm labels and tokens for
+armies of at least 1,500. Smaller forces share a dot per side in 128-pixel cells.
+The dominant kind selects the silhouette inside a dark 20–38 pixel disc,
+with ties going to the lowest kind ordinal. Native units use a small inset
+from the roster. Counts sit below the disc. Up to two of your largest hosts
+also carry a name. Buildings use architectural ink while their sprites load. The HUD refreshes groups on actor changes at most four times per
+second. Camera animation reprojects cached groups. The ownership layer retains
+a viewport with a 64-pixel margin and a quarter-resolution glow mask. Panning
+past the margin, zooming, resizing or changing holdings rebuilds the layer.
+Owned General tokens use their dominant kind when the
 authorized stream contains their complete reported army, and other General
 tokens show the General's own portrait. Steward plaques fold above 12 towns,
 and the General panel can fold. Known fish nodes share fishing-ground markers with

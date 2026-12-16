@@ -25,20 +25,23 @@ export function emptyGroup() {
 // Connected world cells of one owner become one army. Villagers and trade
 // (tag & 2) are not armies. One pass bins units into cells, one union-find
 // joins touching cells inside the same 96 x 96 tile block.
-export function groupArmies(records) {
+export function groupArmies(records, scouts = [], workers = []) {
   const cells = new Map();
   for (let at = 0; at + 4 < records.length; at += 5) {
     const tag = records[at];
-    if (tag & 3) continue;
+    if (tag & 1) continue;
     const x = records[at + 1], y = records[at + 2], owner = records[at + 3];
     const cx = Math.floor(x / ARMY_CELL), cy = Math.floor(y / ARMY_CELL);
     if (!(cx >= 0 && cx < STRIDE && cy >= 0 && cy < STRIDE)) continue;
-    const key = (owner * STRIDE + cy) * STRIDE + cx;
-    let cell = cells.get(key);
+    // Economic actors share the scan but never join or bridge an army.
+    const type = tag & 2 ? tag & 6 : 0;
+    const key = ((owner * STRIDE + cy) * STRIDE + cx);
+    const id = type ? -1 - key * 8 - type : key;
+    let cell = cells.get(id);
     if (!cell) {
-      cell = { cx, cy, owner, key, colour: records[at + 4], friendly: false, count: 0, sea: 0,
+      cell = { type, cx, cy, owner, key, colour: records[at + 4], friendly: false, count: 0, sea: 0,
         x: 0, y: 0, kinds: new Map(), parent: null };
-      cells.set(key, cell);
+      cells.set(id, cell);
     }
     const kind = (tag >> 4) - 1;
     cell.kinds.set(kind, (cell.kinds.get(kind) ?? 0) + 1);
@@ -46,7 +49,17 @@ export function groupArmies(records) {
     if (tag & 4) cell.sea++;
     if (tag & 8) cell.friendly = true;
   }
-  const live = [...cells.values()].filter(cell => cell.count >= ARMY_MIN_CELL);
+  const live = [];
+  for (const cell of cells.values()) {
+    if (!cell.type && cell.count >= ARMY_MIN_CELL) { live.push(cell); continue; }
+    let kind = -1, best = 0;
+    for (const [k, n] of cell.kinds) {
+      if (n > best || (n === best && k < kind)) { kind = k; best = n; }
+    }
+    const { owner, colour, friendly, count } = cell;
+    (cell.type ? workers : scouts).push({ owner, colour, friendly, count, kind, dot: true,
+      type: cell.type || (cell.sea * 2 > count ? 4 : 0), world: [cell.x / count, cell.y / count] });
+  }
   const find = cell => {
     let root = cell;
     while (root.parent) root = root.parent;
@@ -88,18 +101,64 @@ export function groupArmies(records) {
     || a.world[0] - b.world[0] || a.world[1] - b.world[1] || a.owner - b.owner);
 }
 
+// Merge around the largest host of each theatre. Fixed anchors keep the
+// neighbourhood search bounded even on a long front of touching groups.
+function theatres(groups) {
+  const radius = 150, bins = new Map(), result = [];
+  for (const group of groups) {
+    const [x, y] = group.world;
+    const cx = Math.floor(x / radius), cy = Math.floor(y / radius);
+    const key = (dx, dy) => (group.owner * STRIDE + cy + dy) * STRIDE + cx + dx;
+    let host;
+    for (let dx = -1; dx <= 1 && !host; dx++) for (let dy = -1; dy <= 1 && !host; dy++) {
+      host = bins.get(key(dx, dy))?.find(h => Math.hypot(x - h.anchor[0], y - h.anchor[1]) < radius);
+    }
+    if (!host) {
+      host = { ...group, ...emptyGroup(), sea: 0, world: [0, 0], anchor: group.world };
+      result.push(host);
+      const id = key(0, 0);
+      if (!bins.has(id)) bins.set(id, []);
+      bins.get(id).push(host);
+    }
+    for (const [kind, n] of group.kinds) tally(host, kind, n);
+    host.world[0] += x * group.count; host.world[1] += y * group.count;
+    host.sea += group.sea;
+  }
+  for (const host of result) {
+    host.world[0] /= host.count; host.world[1] /= host.count;
+    host.type = host.sea * 2 > host.count ? 4 : 0;
+    host.dot = host.count < ARMY_DOT;
+  }
+  return result.sort((a, b) => b.count - a.count);
+}
+
 export function initUnitGroups() {
-  let revision, view, stamp = -Infinity;
-  let groups = [];
+  let revision, stamp = -Infinity;
+  let nearby, merged, groups = [], scouts = [], workers = [];
   return {
-    ready(nextRevision, nextView, now) {
-      return (nextRevision !== revision || nextView !== view) && now - stamp >= CADENCE_MS;
+    ready(nextRevision, now) {
+      return nextRevision !== revision && now - stamp >= CADENCE_MS;
     },
-    update(records, nextRevision, nextView, now) {
-      groups = groupArmies(records);
-      revision = nextRevision; view = nextView; stamp = now;
+    update(records, nextRevision, now) {
+      nearby = merged = undefined; scouts = []; workers = [];
+      groups = groupArmies(records, scouts, workers);
+      revision = nextRevision; stamp = now;
     },
     groups: () => groups,
-    reset() { revision = view = undefined; stamp = -Infinity; groups = []; },
+    theatres: () => merged ??= theatres(groups),
+    // Keep a padded shortlist for minor markers. The exact screen check
+    // stays in drawUnits. A pan inside the padding never scans the world.
+    nearby(project, width, height, zoom, cx, cy) {
+      if (!nearby || nearby.zoom !== zoom || nearby.width !== width || nearby.height !== height
+        || (Math.abs(cx - nearby.cx) + Math.abs(cy - nearby.cy)) * 64 * zoom > 128) {
+        const inRange = group => {
+          const [x, y] = project(group.world);
+          return x >= -128 && x < width + 128 && y >= -128 && y < height + 128;
+        };
+        nearby = { zoom, width, height, cx, cy, scouts: scouts.filter(inRange), workers: workers.filter(inRange) };
+      }
+      return nearby;
+    },
+    reset() { nearby = merged = revision = undefined; stamp = -Infinity; groups = []; scouts = []; workers = []; },
   };
 }

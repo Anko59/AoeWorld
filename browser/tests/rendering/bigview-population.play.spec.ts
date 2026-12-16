@@ -83,7 +83,7 @@ test("maximum client population stays clustered on the full map and keeps explor
     const y = canvas.height / 2 + 60;
     for (let x = canvas.width / 2 - 30; x < canvas.width / 2 + 30; x++) {
       const rgb = context.getImageData(x, y, 1, 1).data;
-      if (rgb[0] === 124 && rgb[1] === 164 && rgb[2] === 82) return { x, y };
+      if (rgb[0] === 171 && rgb[1] === 178 && rgb[2] === 155) return { x, y };
     }
     throw new Error("No unobscured terrain probe found");
   });
@@ -129,8 +129,8 @@ test("maximum client population stays clustered on the full map and keeps explor
   await fog(0);
   await expect.poll(pixel).toEqual([0, 0, 0]);
   await fog(1);
-  await expect.poll(pixel).toEqual([56, 74, 37]);
+  await expect.poll(pixel).toEqual([77, 80, 70]);
   await fog(2);
-  await expect.poll(pixel).toEqual([124, 164, 82]);
+  await expect.poll(pixel).toEqual([171, 178, 155]);
   await fog(3);
 });
