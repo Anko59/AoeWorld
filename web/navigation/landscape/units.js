@@ -162,12 +162,12 @@ export function drawUnits(context, groups, project, width, height, scale, space,
     const mine = group.friendly;
     const key = ((Math.floor(px / spacing) * 4096 + Math.floor(py / spacing)) * 8 + (continent ? 0 : group.type) + Number(mine));
     if (occupied.has(key)) return;
-    occupied.add(key);
     for (const [dx, dy] of dotSteps) {
       const cx = px + dx, cy = py + dy;
       if (cx < 4 || cy < 4 || cx > width * scale - 4 || cy > height * scale - 4) continue;
       if (!space.free(cx - 4, cy - 4, cx + 4, cy + 4)) continue;
       space.take(cx - 4, cy - 4, cx + 4, cy + 4, -2);
+      occupied.add(key);
       const x = cx * u, y = cy * u;
       context.beginPath(); context.arc(x, y, 3 * u, 0, Math.PI * 2);
       context.fillStyle = mine ? actorColour(group.colour) : GREY; context.fill();

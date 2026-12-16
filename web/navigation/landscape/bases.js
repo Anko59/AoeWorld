@@ -71,7 +71,11 @@ export function groupBases(values) {
     const held = capitals.get(base.owner);
     if (!held || base.main < held.main) capitals.set(base.owner, base);
   }
-  for (const base of bases) base.tier = baseTier(base.size, capitals.get(base.owner) === base);
+  for (const base of bases) {
+    base.tier = baseTier(base.size, capitals.get(base.owner) === base);
+    // Promote fortified villages before marker placement is ranked.
+    base.markerTier = base.tier === 3 && (base.natives.has(CASTLE) || base.natives.has(TOWN_CENTER)) ? 1 : base.tier;
+  }
   return bases;
 }
 
@@ -87,9 +91,8 @@ export function drawBases(context, bases, continent, project, width, height, sca
   const take = (r, id) => space.take(r[0], r[1], r[2], r[3], id);
   bases.forEach((base, id) => {
     if (continent && base.tier !== 0) return;
-    // A lone fortified site remains identifiable until map zoom.
-    const landmark = markers && base.tier === 3 && (base.natives.has(CASTLE) || base.natives.has(TOWN_CENTER));
-    const tier = landmark ? 1 : base.tier;
+    const tier = markers ? base.markerTier : base.tier;
+    const landmark = tier !== base.tier;
     const [x, y] = project([base.x, base.y]);
     if (x < -60 || y < -60 || x > width + 60 || y > height + 60) return;
     const px = x * scale, py = y * scale, colour = actorColour(base.colour);
@@ -138,7 +141,9 @@ export function drawBases(context, bases, continent, project, width, height, sca
         context.fillStyle = label.colour; context.fillText(name, x, ly * u);
       }
     }
-    drawn.push({ id, base, x, y, w, h: sw * .85 * u, kind, native, sprite: !!sprite });
+    // The reserved symbol extends farther above its anchor than below it.
+    const hitY = (rect[1] + rect[3]) * .5 * u, h = (rect[3] - rect[1]) * u;
+    drawn.push({ id, base, x, y: hitY, w, h, kind, native, sprite: !!sprite });
   });
   return drawn;
 }

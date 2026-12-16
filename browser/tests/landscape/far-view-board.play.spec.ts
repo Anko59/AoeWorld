@@ -243,3 +243,104 @@ test("relief and water blend across sample boundaries without transparent banks"
   expect(new Set(red).size).toBeGreaterThanOrEqual(6);
   expect(ramp.map((p) => p[3])).toEqual(Array(8).fill(255));
 });
+
+test("a host hidden by the bottom panel leaves its cell to a visible group", async ({
+  page,
+}) => {
+  await page.goto("/diagnostics.html");
+  const counts = await page.evaluate(async () => {
+    const { drawUnits } = await import(
+      "/navigation/landscape/units.js" as string
+    );
+    const { createSpace } = await import(
+      "/navigation/landscape/space.js" as string
+    );
+    const space = createSpace();
+    space.clear(1366, 768);
+    space.take(0, 768 - 202 - 4, 1366, 768, -1);
+    const group = (count: number, y: number) => ({
+      count,
+      friendly: true,
+      dot: true,
+      type: 0,
+      colour: 0x4191f5,
+      world: [683, y],
+    });
+    const { picks } = drawUnits(
+      new OffscreenCanvas(1366, 768).getContext("2d"),
+      [group(80, 630), group(20, 545)],
+      (point: number[]) => point,
+      1366,
+      768,
+      1,
+      space,
+      () => null,
+      [],
+      [],
+      true,
+      true,
+    );
+    return picks.map((p: { count: number }) => p.count);
+  });
+  expect(counts).toEqual([20]);
+});
+
+async function settlementBoard(page: import("@playwright/test").Page) {
+  await page.route("**/board-test", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<canvas id="scene" style="width:1280px;height:720px"></canvas>',
+    }),
+  );
+  await page.goto("/board-test");
+  return page.evaluateHandle(async () => {
+    const { initStrategic } = await import(
+      "/navigation/strategic.js" as string
+    );
+    return initStrategic(
+      { disabled: true, canvas: document.createElement("canvas"), revision: 0 },
+      { records: () => [40, 4290, 4290, 1, 0x4191f5], revision: () => 1 },
+    );
+  });
+}
+
+test("clicking the scout below a capital focuses the scout", async ({
+  page,
+}) => {
+  const board = await settlementBoard(page);
+  const target = await board.evaluate((s) => {
+    const houses = Array.from({ length: 81 }, (_, id) => {
+      const x = 3996 + (id % 9);
+      const y = 3996 + Math.floor(id / 9);
+      return [id, x - 0.5, y - 0.5, x + 0.5, y + 0.5, 1, 0x4191f5, 1, -1, 1];
+    });
+    s.settlements(houses.flat());
+    s.frame([8000, 8000, 4000, 4000, 1280, 720, 0.002, 2]);
+    const canvas =
+      document.querySelector<HTMLCanvasElement>("#strategic-scene");
+    if (canvas?.dataset.settlements !== "1") throw new Error("Missing capital");
+    const [dot] = JSON.parse(canvas.dataset.picks ?? "[]");
+    return s.pick(dot.x, dot.y);
+  });
+  expect(target).toEqual([4290, 4290]);
+});
+
+test("an isolated Castle outranks a larger village at marker zoom", async ({
+  page,
+}) => {
+  const board = await settlementBoard(page);
+  const target = await board.evaluate((s) => {
+    s.settlements([
+      ...[1, 99, 99, 100, 101, 1, 0xe0302a, 0, -1, 2],
+      ...[2, 100, 99, 101, 101, 1, 0xe0302a, 0, -1, 2],
+      ...[3, 104, 104, 108, 108, 16, 0x4191f5, 0, -1, 3],
+    ]);
+    s.frame([8000, 8000, 106, 106, 1280, 720, 0.04, 1]);
+    return s.pick(640, 360);
+  });
+  expect(target).toEqual([106, 106]);
+  await expect(page.locator(".settlement-label")).toHaveAttribute(
+    "data-kind",
+    "Castle",
+  );
+});

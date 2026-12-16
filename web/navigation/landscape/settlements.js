@@ -99,7 +99,9 @@ export function initSettlements() {
     if (node.dataset.native !== String(native)) node.dataset.native = String(native);
     live.add(id);
   }
-  const rankedBases = () => bases ??= groupBases(snapshot).sort((a, b) => a.tier - b.tier || b.owned - a.owned || b.size - a.size);
+  let markerBases = null;
+  const rank = tier => (a, b) => a[tier] - b[tier] || b.owned - a.owned || b.size - a.size;
+  const rankedBases = () => bases ??= groupBases(snapshot).sort(rank('tier'));
   const prune = () => { for (const [id,node] of nodes) if (!live.has(id)) { node.remove(); nodes.delete(id); } };
   return {
     update(values) {
@@ -111,7 +113,7 @@ export function initSettlements() {
       // The input can alias WASM memory. Own the latest sites immediately,
       // but build paths and symbol rows only when the map draws them.
       snapshot = new Float64Array(values);
-      groups = null; bases = null; byColour = null;
+      groups = null; bases = null; markerBases = null; byColour = null;
       return true;
     },
     show(value) { layer.hidden = !value; },
@@ -197,7 +199,8 @@ export function initSettlements() {
     // Place large settlements first so a village never displaces a capital.
     bases(context, project, width, height, scale, space, realms, continent, markers) {
       rankedBases();
-      const drawn = drawBases(context, bases, continent, project, width, height,
+      if (markers) markerBases ??= bases.slice().sort(rank('markerTier'));
+      const drawn = drawBases(context, markers ? markerBases : bases, continent, project, width, height,
         scale, space, realms, symbolFor, markers);
       let sprites = 0;
       for (const { id, base, x, y, w, h, kind, native, sprite } of drawn) {
