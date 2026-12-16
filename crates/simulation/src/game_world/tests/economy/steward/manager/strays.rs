@@ -352,3 +352,43 @@ fn stray_cannot_use_ground_across_the_arrival_wall() {
     assert!(!w.economy.stewards.transfers.contains_key(&stray));
     assert_eq!(w.steward_strays_adopted(), 0);
 }
+
+#[test]
+fn steward_resumes_a_long_detour_across_visits() {
+    let mut world = GameWorld::new(WorldConfig::new(1024, 1024, Seed(7)).unwrap()).unwrap();
+    let player = PlayerId(0);
+    world
+        .initialize_village(player, TileCoord::new(64, 64))
+        .unwrap();
+    let (mut w, _) = setup_in(world);
+    let town = w
+        .insert_building(
+            player,
+            BuildingKind::TownCenter,
+            TileRect::from_xywh(606, 510, 4, 4),
+            true,
+        )
+        .unwrap();
+    let steward = trained(&mut w, town);
+    w.issue_garrison(player, steward, town).unwrap();
+    advance(&mut w, 2);
+    for y in 256..768 {
+        w.insert_building(
+            player,
+            BuildingKind::StoneWall,
+            TileRect::from_xywh(512, y, 1, 1),
+            true,
+        )
+        .unwrap();
+    }
+    let stray = villager_at(&mut w, 416, 512);
+    let ticks = 60 * w.config().tick_hz;
+    advance(&mut w, ticks);
+    for _ in 0..16 {
+        if w.economy.stewards.transfers.contains_key(&stray) {
+            return;
+        }
+        pass(&mut w);
+    }
+    assert!(w.economy.stewards.transfers.contains_key(&stray));
+}

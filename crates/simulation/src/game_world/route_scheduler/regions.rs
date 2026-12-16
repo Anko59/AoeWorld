@@ -296,21 +296,21 @@ impl GameWorld {
 
     /// Try short walks directly and around either side of an obstruction
     /// before spending the scheduler's bounded region search allowance.
-    pub(crate) fn land_walk_proven(
+    pub(crate) fn land_walk_reachability(
         &self,
         player: PlayerId,
         bucket: LandBucket,
         from: TileCoord,
         to: TileCoord,
-    ) -> bool {
+    ) -> aoe_map::RegionReachability {
         self.with_regions(bucket, |regions, ground| {
             let player = u32::from(player.0);
-            regions.short_walk_witness(ground, player, from, to)
-                || regions
-                    .reachable_bounded(ground, player, from, to, REGION_PROOF_NODES)
-                    .is_reachable()
+            if regions.short_walk_witness(ground, player, from, to) {
+                return aoe_map::RegionReachability::Connected;
+            }
+            regions.resume_walk(ground, player, from, to, REGION_PROOF_NODES, self.tick.0)
         })
-        .unwrap_or(false)
+        .unwrap_or(aoe_map::RegionReachability::Unknown)
     }
 
     /// Optional route certificates cannot traverse a continent synchronously.

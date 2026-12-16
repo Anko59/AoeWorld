@@ -77,7 +77,8 @@ impl GameWorld {
             return false;
         };
         let origin = self.route_origin(kind, from).tile_floor();
-        self.land_walk_proven(player, bucket, origin, to.tile_floor())
+        self.land_walk_reachability(player, bucket, origin, to.tile_floor())
+            .is_reachable()
     }
 
     /// Starts `worker` walking to `to`, only when that ground is reachable
