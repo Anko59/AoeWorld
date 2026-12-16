@@ -255,11 +255,20 @@ fn query_vector_features<'a>(
             if extent.is_some_and(|extent| !intersects((west, south, east, north), extent)) {
                 continue;
             }
-            layer.set_spatial_filter_rect(west, south, east, north);
-            // OpenFileGDB can consume the filtered cursor during the count in
-            // features(). Rewind using another handle before reading it.
+            // gdal's features() first calls try_feature_count(), which scans
+            // the layer under the active spatial filter: per page that scan
+            // cost more than reading the matches. Create the iterator
+            // before installing the filter so its size-hint count is the
+            // cheap unfiltered one (drivers answer it from metadata or not
+            // at all), then set the filter and rewind through a second
+            // handle to the same layer, as the count may move the cursor.
+            // A previous page leaves its filter installed on this layer, so
+            // clear it first or the count still runs under that filter.
+            dataset.layer(0)?.clear_spatial_filter();
             let iterator = layer.features();
-            dataset.layer(0)?.reset_feature_reading();
+            let mut filtered = dataset.layer(0)?;
+            filtered.set_spatial_filter_rect(west, south, east, north);
+            filtered.reset_feature_reading();
             for feature in iterator {
                 if bounds.len() > 1 && feature.fid().is_some_and(|id| !visited.insert(id)) {
                     continue;

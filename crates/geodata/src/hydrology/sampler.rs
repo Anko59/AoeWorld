@@ -28,9 +28,24 @@ mod topology;
 use lakes::rasterize_lakes;
 use schedule::{PageOutput, Projections, Reopen};
 use topology::{
-    RiverCellProjection, RiverReachMetadata, meters_to_centimeters, nearest_river_reach,
-    reach_metadata,
+    RiverCellProjection, RiverIndex, RiverReachMetadata, meters_to_centimeters, reach_metadata,
 };
+
+// Per-phase CPU timers for water sampling, reset per preparation and only
+// printed under AOE_PREP_TRACE (one atomic add per phase per page).
+static T_LAKES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static T_RIVERS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static T_WORLDCOVER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static T_CLASSIFY: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static T_CHANNELS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static T_RIVER_FEATURES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static T_LAKE_BATCHES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+fn t_add(counter: &std::sync::atomic::AtomicU64, started: std::time::Instant) {
+    counter.fetch_add(
+        started.elapsed().as_nanos() as u64,
+        std::sync::atomic::Ordering::Relaxed,
+    );
+}
 
 #[cfg(test)]
 pub(crate) fn offline_vector_pages(
@@ -144,6 +159,17 @@ impl Sampler {
         &mut self,
         cancelled: &std::sync::atomic::AtomicBool,
     ) -> Result<(Vec<HydrologyPage>, Vec<ModernLandCoverPage>), GeodataError> {
+        for counter in [
+            &T_LAKES,
+            &T_RIVERS,
+            &T_WORLDCOVER,
+            &T_CLASSIFY,
+            &T_CHANNELS,
+            &T_RIVER_FEATURES,
+            &T_LAKE_BATCHES,
+        ] {
+            counter.store(0, std::sync::atomic::Ordering::Relaxed);
+        }
         let mut coordinates = Vec::new();
         for y in (0..self.axis).step_by(usize::from(PAGE)) {
             for x in (0..self.axis).step_by(usize::from(PAGE)) {
@@ -186,6 +212,19 @@ impl Sampler {
             };
             crate::preparation_progress::trace_mark(&format!(
                 "river density reaches={reaches} land_km2={land:.2} reaches_per_1000_km2={per_thousand:.4}"
+            ));
+            let s = |c: &std::sync::atomic::AtomicU64| {
+                c.load(std::sync::atomic::Ordering::Relaxed) as f64 / 1e9
+            };
+            crate::preparation_progress::trace_mark(&format!(
+                "page phases cpu-s lakes={:.1} rivers_query={:.1} worldcover={:.1} classify_incl_wc={:.1} channels={:.1} river_features={} lake_features={}",
+                s(&T_LAKES),
+                s(&T_RIVERS),
+                s(&T_WORLDCOVER),
+                s(&T_CLASSIFY),
+                s(&T_CHANNELS),
+                T_RIVER_FEATURES.load(std::sync::atomic::Ordering::Relaxed),
+                T_LAKE_BATCHES.load(std::sync::atomic::Ordering::Relaxed)
             ));
         }
         Ok((hydrology, land_cover))
@@ -251,12 +290,15 @@ impl Sampler {
             .is_whole_world()
             .then(|| (spacing / 1_000.0).powi(2) / 16.0);
         let mut lake_kinds = vec![None; east.len()];
+        let t_lakes = std::time::Instant::now();
         visit_lake_batches(
             &self.lakes,
             &bounds,
             &projections.wgs84_to_local,
             minimum_area_km2,
             &mut |features| {
+                T_LAKE_BATCHES
+                    .fetch_add(features.len() as u64, std::sync::atomic::Ordering::Relaxed);
                 let sampled = rasterize_lakes(
                     features,
                     usize::from(width),
@@ -273,28 +315,45 @@ impl Sampler {
                 Ok(())
             },
         )?;
+        t_add(&T_LAKES, t_lakes);
         let tiles_per_side = self
             .request
             .estimate()
             .map_err(|_| GeodataError::Preparation("invalid river scale"))?
             .tiles_per_side;
+        let t_rivers = std::time::Instant::now();
         let river_features = vector_features_with(
             &self.rivers,
             &bounds,
             &projections.wgs84_to_local,
             river_selection(),
         )?;
+        t_add(&T_RIVERS, t_rivers);
+        T_RIVER_FEATURES.fetch_add(
+            river_features.len() as u64,
+            std::sync::atomic::Ordering::Relaxed,
+        );
         let reaches = river_features
             .iter()
             .filter_map(|feature| feature.river_reach.as_ref().and_then(reach_metadata))
             .collect::<Vec<_>>();
         let mut cells = Vec::new();
+        let t_wc = std::time::Instant::now();
         let classes = if self.tiles.is_empty() {
             // Explicit vector-only mode: zero is unobserved, never inferred land.
             vec![WORLD_COVER_NODATA; longitude.len()]
         } else {
             sample_worldcover_page(&self.tiles, &longitude, &latitude)?
         };
+        t_add(&T_WORLDCOVER, t_wc);
+        let mut river_index = RiverIndex::build(
+            &river_features,
+            east[0] - spacing / 2.0,
+            north[0] + spacing / 2.0,
+            spacing,
+            usize::from(width),
+            usize::from(height),
+        );
         let mut kinds = Vec::with_capacity(east.len());
         let mut methods = Vec::with_capacity(east.len());
         for (index, (&local_east, &local_north)) in east.iter().zip(&north).enumerate() {
@@ -306,7 +365,7 @@ impl Sampler {
             let ocean = self.ocean[global_index] >= 50;
             let lake = lake_kinds[index];
             let river = if let Some((feature, station)) =
-                nearest_river_reach(&river_features, local_east, local_north, spacing)
+                river_index.nearest(local_east, local_north, spacing)
             {
                 let reach = feature
                     .river_reach
@@ -330,6 +389,8 @@ impl Sampler {
             kinds.push(kind as u8);
             methods.push(method as u8);
         }
+        t_add(&T_CLASSIFY, t_wc);
+        let t_chan = std::time::Instant::now();
         let mut kept_river_ids = crate::preparation_progress::tracing_enabled().then(Vec::new);
         let river_segments = channels::segments(
             &river_features,
@@ -343,6 +404,7 @@ impl Sampler {
             ],
             kept_river_ids.as_mut(),
         )?;
+        t_add(&T_CHANNELS, t_chan);
         Ok(PageOutput {
             reaches,
             cells,
