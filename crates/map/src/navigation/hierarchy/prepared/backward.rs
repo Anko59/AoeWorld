@@ -122,8 +122,8 @@ impl Resolution {
             if from == to {
                 return Ok(None);
             }
-            let here = ground.portals(from)?;
-            let there = ground.portals(to)?;
+            let here = ground.component_graph(from)?;
+            let there = ground.component_graph(to)?;
             let returns = here.portals().any(|p| {
                 p.bidirectional
                     && chunk_of(p.cross) == to
@@ -175,16 +175,15 @@ impl Resolution {
                 return Err(EnvironmentPageError::Cancelled);
             }
             let ((from, label), (to, other)) = (pair[0], pair[1]);
-            let here = ground.portals(from)?;
+            let here = ground.component_graph(from)?;
             if from == to {
                 let at = here
-                    .labels()
-                    .position(|v| v == other)
+                    .first_tile(other)
                     .ok_or(EnvironmentPageError::Invalid)?;
                 via.push(grid::tile(to, at));
                 continue;
             }
-            let there = ground.portals(to)?;
+            let there = ground.component_graph(to)?;
             let p = here
                 .portals()
                 .filter(|p| {
@@ -276,7 +275,7 @@ impl Resolution {
         if !self.atlas.contains(key) {
             return Ok(());
         }
-        let chunk = ground.portals(key)?;
+        let chunk = ground.component_graph(key)?;
         let label = chunk.label(grid::index(entry));
         let component = (key, label);
         if label == 0
@@ -306,7 +305,7 @@ impl Resolution {
         };
         for (from, to) in chunk.links() {
             if to == label
-                && let Some(at) = chunk.labels().position(|local| local == from)
+                && let Some(at) = chunk.first_tile(from)
             {
                 enqueue(grid::tile(key, at));
             }

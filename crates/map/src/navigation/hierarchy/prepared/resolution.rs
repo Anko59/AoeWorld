@@ -221,7 +221,7 @@ impl Resolution {
                 self.outcome = Some(ResolutionOutcome::Destination(None));
                 return Ok(());
             }
-            let chunk = ground.portals(key)?;
+            let chunk = ground.component_graph(key)?;
             let label = chunk.label(grid::index(self.origin));
             if label == 0 {
                 self.outcome = Some(ResolutionOutcome::Destination(None));
@@ -248,7 +248,7 @@ impl Resolution {
             return Ok(());
         };
         self.geometric.pop_first();
-        let chunk = ground.portals(key)?;
+        let chunk = ground.component_graph(key)?;
         // A component unreachable from every boundary entry and the origin
         // cannot be entered. Reject these certified local islands before
         // choosing an endpoint, including when the requested tile is blocked.
@@ -301,7 +301,7 @@ impl Resolution {
         if !self.atlas.contains(key) {
             return Ok(());
         }
-        let chunk = ground.portals(key)?;
+        let chunk = ground.component_graph(key)?;
         let label = chunk.label(grid::index(entry));
         debug_assert!(label <= chunk.components());
         let component = (key, label);
@@ -327,7 +327,7 @@ impl Resolution {
         }
         for (from, to) in chunk.links() {
             if from == label
-                && let Some(at) = chunk.labels().position(|label| label == to)
+                && let Some(at) = chunk.first_tile(to)
             {
                 let tile = grid::tile(key, at);
                 self.heap.insert((
@@ -355,7 +355,7 @@ impl Resolution {
     fn improve_endpoint(
         &mut self,
         key: Key,
-        chunk: &ChunkPortals,
+        chunk: &graph::ComponentGraph<'_>,
         eligible: impl Fn(u16) -> bool,
     ) -> bool {
         let before = self.best;

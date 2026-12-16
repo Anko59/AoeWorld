@@ -176,3 +176,18 @@ fn decoded_static_chunks_answer_every_tile_as_the_packed_view() {
         "the chunk was decoded"
     );
 }
+
+#[test]
+fn first_component_tile_matches_dense_order_across_run_boundaries() {
+    let source = chunk(
+        Vec::new(),
+        vec![(1, 2), (513, 0), (600, 1), (1023, 2), (1024, 3)],
+        3,
+    );
+    let packed = NavigationChunk::decode(&source.encode().unwrap()).unwrap();
+    for label in 0..=4 {
+        let expected = (0..grid::CELLS).find(|&at| source.graph.label(at) == label);
+        assert_eq!(source.graph.first_tile(label), expected);
+        assert_eq!(packed.graph.first_tile(label), expected);
+    }
+}
