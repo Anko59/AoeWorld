@@ -116,6 +116,108 @@ fn far_zoom_directory_resolves_every_water_class_to_the_same_sheet_as_near_zoom(
     }
 }
 
+fn uneven_water_tile(x: i32, y: i32, material: u8, kind: u8, level: f64) -> SceneTerrain {
+    SceneTerrain {
+        appearance: None,
+        position: [f64::from(x) + 0.5, f64::from(y) + 0.5],
+        material,
+        elevation_meters: level,
+        surface: SceneTerrainSurface {
+            // Sloped bathymetry spanning several game levels, cliff-graded.
+            corner_game_height_levels: [
+                (level as i16) + 3,
+                (level as i16) - 2,
+                (level as i16) - 4,
+                (level as i16) + 1,
+            ],
+            kind: SceneTerrainSurface::CLIFF,
+            triangulation: 0,
+            water: kind,
+        },
+    }
+}
+
+#[wasm_bindgen_test]
+fn deep_and_shallow_water_share_one_flat_plane_without_a_step_face() {
+    let camera = SceneCamera {
+        center: [1.0, 0.5],
+        zoom: 1.0,
+        viewport: [256.0, 128.0],
+        focus_elevation_meters: 0.0,
+    };
+    let terrain = [
+        uneven_water_tile(0, 0, SHALLOW, 1, 0.0),
+        uneven_water_tile(1, 0, DEEP, 2, 0.0),
+    ];
+    let triangles = projected_surface_triangles(&terrain, camera);
+    assert!(
+        triangles.iter().all(|triangle| !triangle.skirt),
+        "a cliff/step face was drawn between two water tiles"
+    );
+    for sample in &terrain {
+        let tops: Vec<_> = triangles
+            .iter()
+            .filter(|triangle| {
+                !triangle.skirt
+                    && triangle.tile == [sample.position[0] as i32, sample.position[1] as i32]
+                    && triangle.material == sample.material
+            })
+            .flat_map(|triangle| triangle.points)
+            .collect();
+        assert!(!tops.is_empty(), "water tile has no top face");
+        assert!(
+            tops.iter()
+                .all(|point| (point.world[2] - sample.elevation_meters).abs() < f64::EPSILON),
+            "water tile is not one flat plane at its surface level: {:?}",
+            tops.iter().map(|point| point.world[2]).collect::<Vec<_>>()
+        );
+    }
+}
+
+#[wasm_bindgen_test]
+fn a_coast_falls_to_the_water_line_without_a_step_inside_the_water() {
+    let camera = SceneCamera {
+        center: [1.0, 0.5],
+        zoom: 1.0,
+        viewport: [256.0, 128.0],
+        focus_elevation_meters: 2.0,
+    };
+    let land = SceneTerrain {
+        appearance: None,
+        position: [0.5, 0.5],
+        material: 3,
+        elevation_meters: 4.0,
+        surface: SceneTerrainSurface {
+            corner_game_height_levels: [4; 4],
+            kind: SceneTerrainSurface::PLATEAU,
+            triangulation: 0,
+            water: 0,
+        },
+    };
+    let terrain = [land, uneven_water_tile(1, 0, DEEP, 2, 0.0)];
+    let triangles = projected_surface_triangles(&terrain, camera);
+    let skirts: Vec<_> = triangles.iter().filter(|triangle| triangle.skirt).collect();
+    assert_eq!(skirts.len(), 2, "the land edge closes once at the coast");
+    for skirt in &skirts {
+        for point in &skirt.points {
+            assert_eq!(point.world[0], 1.0, "coast face leaves the shared edge");
+            assert!((0.0..=4.0).contains(&point.world[2]));
+        }
+    }
+    let water_tops: Vec<_> = triangles
+        .iter()
+        .filter(|triangle| !triangle.skirt && triangle.material == DEEP)
+        .flat_map(|triangle| triangle.points)
+        .collect();
+    assert!(!water_tops.is_empty());
+    assert!(
+        water_tops
+            .iter()
+            .all(|point| point.world[2].abs() < f64::EPSILON),
+        "water beside the coast is not flat at the water line"
+    );
+}
+
 #[wasm_bindgen_test]
 fn water_mesh_keeps_the_authoritative_surface_height() {
     let camera = SceneCamera {
@@ -144,4 +246,68 @@ fn water_mesh_keeps_the_authoritative_surface_height() {
             .flat_map(|triangle| triangle.points)
             .all(|point| { (point.world[2] - 4.0).abs() < f64::EPSILON })
     );
+}
+
+#[wasm_bindgen_test]
+fn open_sea_is_flat_and_lake_slopes_only_at_shared_junctions() {
+    use super::shore_tests::terrain;
+    for lake in [false, true] {
+        let samples: Vec<_> = (0..4)
+            .flat_map(|y| {
+                (0..4).map(move |x| {
+                    if lake && x < 2 && y < 2 {
+                        terrain([x, y], 2, 4)
+                    } else {
+                        terrain([x, y], 1, 0)
+                    }
+                })
+            })
+            .collect();
+        let faces = chunk_surface_triangles(
+            &samples,
+            aoe_core::TileRect::from_xywh(0, 0, 4, 4),
+            1,
+            false,
+        );
+        assert_eq!(faces.len(), 32);
+        for face in faces {
+            assert!(!face.skirt);
+            let [x, y] = face.tile;
+            let level = if lake && x < 2 && y < 2 { 4.0 } else { 0.0 };
+            for point in face.points {
+                let [u, v, height] = point.world;
+                let junction = lake && ((u == 2.0 && v <= 2.0) || (v == 2.0 && u <= 2.0));
+                let expected = if junction {
+                    if u == v { 1.0 } else { 2.0 }
+                } else {
+                    level
+                };
+                assert_eq!(height, expected, "tile {:?} at {u},{v}", face.tile);
+            }
+        }
+    }
+}
+
+#[wasm_bindgen_test]
+fn coast_closes_at_the_shared_lake_and_sea_height() {
+    use super::shore_tests::terrain;
+    let samples = [
+        terrain([0, 0], 0, 6),
+        terrain([1, 0], 2, 4),
+        terrain([0, 1], 0, 6),
+        terrain([1, 1], 1, 0),
+    ];
+    let region = aoe_core::TileRect::from_xywh(0, 0, 2, 2);
+    let faces = chunk_surface_triangles(&samples, region, 1, false);
+    let skirts: Vec<_> = faces.iter().filter(|face| face.skirt).collect();
+    assert_eq!(skirts.len(), 4);
+    for y in [0, 1] {
+        let points = skirts
+            .iter()
+            .filter(|face| face.tile == [0, y])
+            .flat_map(|face| face.points);
+        for z in [2.0, 6.0] {
+            assert!(points.clone().any(|point| point.world == [1.0, 1.0, z]));
+        }
+    }
 }

@@ -328,3 +328,48 @@ fn one_wet_tile_rejects_the_whole_cliff_cell_in_dense_and_provider_queries() {
         }
     }
 }
+
+#[test]
+fn water_tiles_are_flat_at_one_surface_level_whatever_the_bathymetry() {
+    use crate::water::PreparedWater;
+    // Steep bathymetry: 2,000 m of descent per elevation sample, so each
+    // tile's geographic corners span several game levels.
+    let mut generator = relief(1, 13, |x, _y| -36_000 - x * 2_000);
+    let dry = generator.clone();
+    let wet = WaterPage {
+        level: 0,
+        x: 0,
+        y: 0,
+        width: 16,
+        height: 16,
+        ocean_coverage_percent: (0..256).map(|i| if i % 16 < 4 { 100 } else { 0 }).collect(),
+        inland_coverage_percent: (0..256)
+            .map(|i| if i % 16 >= 4 { 100 } else { 0 })
+            .collect(),
+    };
+    generator.water = Some(Arc::new(PreparedWater::new(16, [((0, 0), wet)].into())));
+    let mut ocean = false;
+    let mut inland = false;
+    for x in (8..400).step_by(7) {
+        let coord = TileCoord::new(x, 8);
+        let tile = generator.sample_base_tile(coord);
+        assert_eq!(
+            tile.geographic_height_centimeters,
+            dry.sample_base_tile(coord).geographic_height_centimeters
+        );
+        match tile.water {
+            WaterKind::None => continue,
+            WaterKind::Ocean => {
+                ocean = true;
+                assert_eq!(tile.game_height_level, 0);
+            }
+            _ => inland = true,
+        }
+        assert_eq!(tile.surface.kind, crate::SurfaceKind::Plateau);
+        assert_eq!(
+            tile.surface.corner_game_height_levels,
+            [tile.game_height_level; 4]
+        );
+    }
+    assert!(ocean && inland);
+}

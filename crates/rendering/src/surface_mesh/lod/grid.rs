@@ -125,7 +125,7 @@ pub(super) fn grid_index(grid: CellGrid, tile: [i32; 2]) -> Option<usize> {
     let x = (i64::from(tile[0]) - i64::from(grid.min[0])) / i64::from(grid.size);
     let y = (i64::from(tile[1]) - i64::from(grid.min[1])) / i64::from(grid.size);
     (x >= 0 && y >= 0 && x < grid.width as i64 && y < grid.height as i64)
-        .then_some(y as usize * grid.width + x as usize)
+        .then(|| y as usize * grid.width + x as usize)
 }
 
 pub(super) fn grid_cell(grid: CellGrid, index: usize) -> [i32; 2] {
@@ -147,4 +147,29 @@ pub(super) fn grid_neighbor(
 ) -> Option<&SceneTerrain> {
     let index = grid_index(grid, tile)?;
     cells[index].as_ref().map(|cell| &cell.sample)
+}
+
+/// Visit incident cells in world order so every face (including coast
+/// closures) computes the same junction height. The caller is a wet cell.
+pub(super) fn water_height_at(
+    cells: &[Option<CellSample>],
+    grid: CellGrid,
+    [x, y]: [i32; 2],
+) -> f64 {
+    let size = grid.size;
+    let mut levels = [[x - size, y - size], [x, y - size], [x - size, y], [x, y]]
+        .into_iter()
+        .filter_map(|tile| grid_neighbor(cells, grid, tile))
+        .filter(|sample| sample.surface.water != 0)
+        .map(|sample| water_surface_level(*sample));
+    let first = levels.next().expect("water vertex has a wet incident cell");
+    let mut sum = first;
+    let mut count = 1;
+    let mut mixed = false;
+    for level in levels {
+        mixed |= level != first;
+        sum += level;
+        count += 1;
+    }
+    if mixed { sum / f64::from(count) } else { first }
 }

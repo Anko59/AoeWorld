@@ -130,7 +130,7 @@ fn mesh_surfaces(
             continue;
         }
         let sample = candidate.sample;
-        let heights = displayed_heights(sample, tile, grid, coarse_heights.as_ref());
+        let heights = displayed_heights(sample, tile, grid, &cells, coarse_heights.as_ref());
         let lattice = corner_shades
             .as_ref()
             .filter(|_| !shade::unshaded(&sample))
@@ -242,10 +242,7 @@ fn mesh_surfaces(
         for (edge, offset) in [(Edge::East, [size, 0]), (Edge::South, [0, size])] {
             let neighbor_tile = [tile[0] + offset[0], tile[1] + offset[1]];
             let neighbor = grid_neighbor(&cells, grid, neighbor_tile);
-            if size == 1
-                || sample.surface.kind == SceneTerrainSurface::CLIFF_LEDGE
-                || neighbor.is_some_and(|s| s.surface.kind == SceneTerrainSurface::CLIFF_LEDGE)
-            {
+            if neighbor.is_some_and(|other| budget::closing_edge(sample, *other, size)) {
                 append_edge_skirt(
                     &mut result,
                     camera,
@@ -258,6 +255,7 @@ fn mesh_surfaces(
                             *sample,
                             neighbor_tile,
                             grid,
+                            &cells,
                             coarse_heights.as_ref(),
                         ),
                     }),
@@ -340,12 +338,27 @@ fn coarse_corner_heights(heights: &CoarseHeights, grid: CellGrid, cell: [i32; 2]
     ]
 }
 
+/// The one flat level a water sample displays at: its shared corner level,
+/// or its centre elevation when sampled bathymetry disagrees.
+fn water_surface_level(sample: SceneTerrain) -> f64 {
+    let corners = sample.surface.corner_game_height_levels;
+    if corners.windows(2).all(|pair| pair[0] == pair[1]) {
+        f64::from(corners[0])
+    } else {
+        sample.elevation_meters
+    }
+}
+
 fn displayed_heights(
     sample: SceneTerrain,
     tile: [i32; 2],
     grid: CellGrid,
+    cells: &[Option<CellSample>],
     coarse: Option<&CoarseHeights>,
 ) -> [f64; 4] {
+    if sample.surface.water != 0 {
+        return cell_vertices(tile, grid.size).map(|vertex| water_height_at(cells, grid, vertex));
+    }
     let corners = corner_heights(sample.surface.corner_game_height_levels);
     match coarse {
         Some(_) if sample.surface.kind == SceneTerrainSurface::CLIFF_LEDGE => {

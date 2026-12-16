@@ -200,32 +200,13 @@ fn shoreline_appearance_keeps_source_water_ownership_picking_and_inland_vertex_c
 }
 
 #[wasm_bindgen_test]
-fn modeled_water_steps_use_the_shared_water_material_and_are_not_pickable() {
-    let samples = [terrain([0, 0], 1, 4), terrain([1, 0], 2, 0)];
-    let mut triangles = projected_surface_triangles(&samples, camera());
-    apply_terrain_textures(
-        &mut triangles,
-        &test_art(GameFrame {
-            stream: 0,
-            atlas: crate::AtlasAddress {
-                page: 0,
-                uv: [0.4, 0.5, 0.03, 0.02],
-            },
-            size: [96.0, 48.0],
-            anchor: [48.0, 24.0],
-        }),
-    );
-    let skirts = triangles
-        .iter()
-        .filter(|triangle| triangle.skirt)
-        .collect::<Vec<_>>();
-    assert_eq!(skirts.len(), 2);
-    assert!(skirts.iter().all(|triangle| {
-        !triangle.pickable
-            && triangle.material == 5
-            && triangle.tint == 0
-            && triangle.texture_uv.is_some()
-    }));
+fn no_skirt_joins_two_water_tiles() {
+    for level in [0, 4] {
+        let samples = [terrain([0, 0], 1, 4), terrain([1, 0], 2, level)];
+        let triangles = projected_surface_triangles(&samples, camera());
+        assert_eq!(triangles.len(), 4);
+        assert!(triangles.iter().all(|triangle| !triangle.skirt));
+    }
 }
 
 #[wasm_bindgen_test]
@@ -455,6 +436,39 @@ fn stepped_shallow_shores_share_their_water_sheet_with_adjoining_depth_faces() {
                     && face.material == deeper
                     && face.texture_materials == Some([deeper; 3])),
                 "interior depth art stays intact"
+            );
+        }
+    }
+}
+
+#[wasm_bindgen_test]
+fn coarse_coast_closes_land_to_water() {
+    let samples: Vec<_> = (0..2)
+        .flat_map(|y| {
+            (0..4).map(move |x| {
+                if x < 2 {
+                    terrain([x, y], 0, 4)
+                } else {
+                    terrain([x, y], 1, 0)
+                }
+            })
+        })
+        .collect();
+    let faces = chunk_surface_triangles(
+        &samples,
+        aoe_core::TileRect::from_xywh(0, 0, 4, 2),
+        2,
+        false,
+    );
+    let skirts: Vec<_> = faces.iter().filter(|f| f.skirt).collect();
+    assert_eq!(skirts.len(), 2);
+    for y in [0., 2.] {
+        for z in [0., 2.] {
+            assert!(
+                skirts
+                    .iter()
+                    .flat_map(|f| f.points)
+                    .any(|p| p.world == [2., y, z])
             );
         }
     }

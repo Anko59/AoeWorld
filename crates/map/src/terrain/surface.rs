@@ -54,6 +54,28 @@ pub struct TileSurface {
 }
 
 impl TileSurface {
+    /// Keep geographic depth separate from the displayed water plane.
+    /// Without a model, use sea level for ocean and local height inland.
+    pub(super) fn set_water_level(
+        &mut self,
+        water: crate::WaterKind,
+        height: &mut i16,
+        modeled: Option<i16>,
+    ) {
+        use crate::WaterKind;
+        if water == WaterKind::None {
+            return;
+        }
+        *height = modeled.unwrap_or(if water == WaterKind::Ocean {
+            0
+        } else {
+            *height
+        });
+        self.corner_game_height_levels = [*height; 4];
+        self.kind = SurfaceKind::Plateau;
+        self.triangulation = SurfaceDiagonal::NorthwestSoutheast;
+    }
+
     pub const fn walkable(self) -> bool {
         !self.is_cliff()
     }
