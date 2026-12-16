@@ -341,8 +341,8 @@ test("army symbols take a size tier by men, other realms one tier smaller", asyn
     ];
   });
   expect(sizes).toEqual([
-    [28, 28, 38, 38, 52, 52, 68, 68],
-    [28, 28, 28, 28, 38, 38, 52, 52],
+    [20, 20, 26, 26, 32, 32, 38, 38],
+    [20, 20, 20, 20, 26, 26, 32, 32],
   ]);
 });
 
@@ -358,7 +358,7 @@ test("your army keeps its colour and rim while another realm is grey, with a nam
   const mine = found.find((p) => !p.hostile);
   const other = found.find((p) => p.hostile);
   if (!mine || !other) throw new Error(JSON.stringify(found));
-  // 500 men: 38 px for you, one tier smaller (28 px) for the other realm.
+  // 500 men: 26 px for you, one tier smaller (20 px) for the other realm.
   const rim = (x: number, y: number) =>
     page
       .locator("#strategic-scene")
@@ -370,11 +370,11 @@ test("your army keeps its colour and rim while another realm is grey, with a nam
           ),
         [Math.round(x), Math.round(y)],
       );
-  expect(await rim(mine.x - 19, mine.y)).toEqual([0x41, 0x91, 0xf5, 255]);
-  expect(await rim(other.x - 14, other.y)).toEqual([138, 138, 138, 255]);
+  expect(await rim(mine.x - 13, mine.y)).toEqual([0x41, 0x91, 0xf5, 255]);
+  expect(await rim(other.x - 10, other.y)).toEqual([138, 138, 138, 255]);
   await expect(page.locator("#strategic-scene")).toHaveAttribute(
     "data-army-labels",
-    "2",
+    "1",
   );
 });
 

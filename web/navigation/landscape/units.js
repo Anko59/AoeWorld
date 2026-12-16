@@ -1,92 +1,64 @@
+import { trainingKinds, unitKind } from '/interface/menu/catalog.js';
 import { actorColour } from '/minimap.js';
 import { ARMY_CELL } from '/navigation/landscape/groups.js';
 
 const GREY = '#8a8a8a';
 
-// `look.grey` desaturates the portrait and `look.rim` replaces the owner colour on the rim.
-export function drawPortraitToken(context, x, y, size, type, colour, art, look = {}) {
-  const sea = type & 4, economy = type & 2;
-  const w = size * .5, h = size * (sea ? .4 : .44);
+// Command buttons retain the General portrait. Map hosts use compact ink silhouettes.
+export function drawPortraitToken(context, x, y, size, type, colour, art) {
+  const w = size * .5, h = size * .44;
   const rim = new Path2D();
-  if (look.medallion) {
-    rim.arc(x, y, w, 0, Math.PI * 2);
-  } else if (sea) {
-    rim.moveTo(x - w * .75, y - h);
-    rim.lineTo(x + w * .75, y - h);
-    rim.lineTo(x + w, y - h * .2);
-    rim.lineTo(x + w * .67, y + h);
-    rim.lineTo(x - w * .67, y + h);
-    rim.lineTo(x - w, y - h * .2);
-    rim.closePath();
-  } else if (economy) {
-    rim.arc(x, y, h, 0, Math.PI * 2);
-  } else {
-    rim.moveTo(x - w, y - h); rim.lineTo(x + w, y - h);
-    rim.lineTo(x + w, y + h * .4);
-    rim.quadraticCurveTo(x + w, y + h * .75, x, y + h * 1.2);
-    rim.quadraticCurveTo(x - w, y + h * .75, x - w, y + h * .4);
-    rim.closePath();
-  }
-  context.fillStyle = economy ? '#524126' : sea ? '#1c3140' : '#211b16';
-  context.strokeStyle = '#17130f';
-  context.lineWidth = size * .16;
-  context.stroke(rim); context.fill(rim);
-
+  rim.moveTo(x - w, y - h); rim.lineTo(x + w, y - h);
+  rim.lineTo(x + w, y + h * .4);
+  rim.quadraticCurveTo(x + w, y + h * .75, x, y + h * 1.2);
+  rim.quadraticCurveTo(x - w, y + h * .75, x - w, y + h * .4);
+  rim.closePath();
+  context.fillStyle = art ? colour : '#211b16'; context.strokeStyle = '#17130f';
+  context.lineWidth = size * .16; context.stroke(rim); context.fill(rim);
   if (art) {
-    const draw = look.medallion ? size / Math.min(art.width, art.height) : Math.min(w * (sea ? 1.82 : 1.72) / art.width, h * 1.8 / art.height);
+    const draw = Math.min(w * 1.72 / art.width, h * 1.8 / art.height);
     const wide = art.width * draw, high = art.height * draw;
-    context.save();
-    context.clip(rim);
-    context.fillStyle = look.grey ? GREY : colour; context.fill(rim);
-    context.imageSmoothingEnabled = true;
+    context.save(); context.clip(rim);
     context.imageSmoothingQuality = 'high';
-    if (look.grey) context.filter = 'grayscale(1) brightness(.85)';
     context.drawImage(art, x - wide / 2, y - high / 2, wide, high);
-    if (look.grey) {
-      context.filter = 'none';
-      context.fillStyle = 'rgba(230,228,220,.35)';
-      context.fill(rim);
-    }
-    context.restore();
-  } else {
-    // Readable category silhouettes while the pack loads or when art is absent.
-    const s = size * .22;
-    context.save();
-    context.beginPath();
-    if (sea) {
-      context.moveTo(x - s, y + s * .35); context.lineTo(x + s, y + s * .35);
-      context.lineTo(x + s * .65, y + s * .7); context.lineTo(x - s * .55, y + s * .7);
-      context.closePath();
-      context.moveTo(x - s * .2, y + s * .1); context.lineTo(x - s * .2, y - s);
-      context.lineTo(x + s * .65, y + s * .1); context.closePath();
-    } else if (economy) {
-      context.arc(x, y - s * .47, s * .34, 0, Math.PI * 2);
-      context.moveTo(x + s * .65, y + s * .7);
-      context.arc(x, y + s * .7, s * .65, Math.PI * 2, Math.PI, true);
-      context.closePath();
-    } else {
-      context.moveTo(x - s, y + s); context.lineTo(x + s, y - s);
-      context.moveTo(x - s, y - s); context.lineTo(x + s, y + s);
-      context.lineWidth = size * .09;
-      context.lineCap = 'round';
-      context.strokeStyle = '#ffedbf'; context.stroke();
-    }
-    context.fillStyle = '#ffedbf'; context.fill();
     context.restore();
   }
-  // The owner colour is legible even on hulls with little player-colour art.
-  context.lineWidth = Math.max(look.medallion ? 2.5 : 1, size * .07);
-  context.strokeStyle = look.rim ?? colour;
-  if (economy) context.setLineDash([size * .18, size * .07]);
-  context.stroke(rim);
-  context.setLineDash([]);
+  if (!art) {
+    context.save(); context.translate(x, y); context.scale(size / 28, size / 28);
+    context.fillStyle = '#ffedbf'; context.fill(glyphs.shield); context.restore();
+  }
+  context.lineWidth = size * .07; context.strokeStyle = colour; context.stroke(rim);
 }
 
-// Diameter in CSS pixels by men; 28 is the floor. Other realms draw one tier smaller.
-const DIAMETERS = [28, 38, 52, 68];
+const glyphs = {
+  ship: new Path2D('M-8 2H8L4 6H-5ZM-2 0V-8L6 0Z'),
+  shield: new Path2D('M-6 -5L0 -7L6 -5V0Q6 5 0 8Q-6 5 -6 0Z'),
+  horse: new Path2D('M-5 7L0 -2L-6 1L-8 -2L-2 -7V-9Q8 -6 6 7Z'),
+  bow: new Path2D('M-6 -7Q9 0 -6 7Q3 0 -6 -7M-7 -1H4V-3L8 0L4 3V1H-7Z'),
+  siege: new Path2D('M-7 -2H7V2H-7ZM-5 -3L4 -8L6 -5L-2 -3ZM-6 3H-2V7H-6ZM2 3H6V7H2Z'),
+};
+function host(context, x, y, size, group, rim, art, u) {
+  context.save(); context.translate(x, y); context.scale(u, u);
+  context.beginPath(); context.arc(0, 0, size / 2, 0, Math.PI * 2);
+  context.fillStyle = 'rgba(22,16,9,.92)'; context.fill();
+  context.lineWidth = 2.5; context.strokeStyle = rim; context.stroke();
+  context.scale(size / 28, size / 28);
+  if (art) context.drawImage(art, -8, -8, 16, 16);
+  else {
+    const name = unitKind(group.kind);
+    const glyph = group.type & 4 ? 'ship' : /Archer|Skirmisher|Crossbow|Arbalester/.test(name) ? 'bow'
+      : /Knight|Scout|Camel|Caval|Paladin|Hussar/.test(name) ? 'horse'
+      : /Ram|Onager|Mangonel|Scorpion|Cannon|Trebuchet/.test(name) ? 'siege' : 'shield';
+    context.fillStyle = '#fff6d8'; context.fill(glyphs[glyph]);
+  }
+  context.restore();
+}
+
+// Diameter in CSS pixels by men; 20 is the floor. Other realms draw one tier smaller.
+const DIAMETERS = [20, 26, 32, 38];
 const TIER_MEN = [0, 400, 1500, 5000];
 export const HALO_MEN = 1500;
-export const NAMED = 5;
+export const NAMED = 2;
 export function armyDiameter(count, mine) {
   let tier = TIER_MEN.findLastIndex(men => count >= men);
   if (!mine) tier = Math.max(0, tier - 1);
@@ -95,14 +67,14 @@ export function armyDiameter(count, mine) {
 
 const countText = count => count >= 1000 ? `${(Math.floor(count / 100) / 10).toFixed(1)}k` : String(count);
 
-// Count plate under a symbol: dark for your armies, grey for others.
+// Count plate under a symbol: dark parchment ink.
 function drawPlate(context, x, y, text, size, rim, mine, u) {
   const font = Math.max(10, size * .28) * u;
   context.font = `bold ${font}px Georgia,serif`;
   context.textAlign = 'center'; context.textBaseline = 'middle';
   const w = context.measureText(text).width + 8 * u, h = font + 5 * u;
   context.beginPath(); context.roundRect(x - w / 2, y - h / 2, w, h, 3 * u);
-  context.fillStyle = mine ? 'rgba(27,20,12,.9)' : 'rgba(60,60,60,.78)'; context.fill();
+  context.fillStyle = 'rgba(22,16,9,.92)'; context.fill();
   context.lineWidth = u; context.strokeStyle = rim; context.stroke();
   context.fillStyle = mine ? '#fff6d8' : '#ddd'; context.fillText(text, x, y + .5 * u);
 }
@@ -119,7 +91,7 @@ function drawName(context, x, y, text, colour, u) {
 
 // Search offsets, in CSS pixels, for the nearest free rectangle around a centroid.
 const STEP = 44;
-const steps = [[0, 0]];
+const centre = [[0, 0]], steps = [...centre];
 for (const ring of [1, 2]) for (const dy of [0, -1, 1, -2, 2]) for (const dx of [0, -1, 1, -2, 2]) {
   if (Math.max(Math.abs(dx), Math.abs(dy)) === ring) steps.push([dx * STEP, dy * STEP]);
 }
@@ -130,9 +102,9 @@ for (const r of [16, 32, 48, 64]) {
 }
 
 // One symbol per army at its centroid, biggest first so they win the space.
-// Yours is in colour; every other realm is grey and a tier smaller. Armies under
-// 100 men are dots, and the five biggest on screen carry a name.
-export function drawUnits(context, groups, project, width, height, scale, space, artFor, realms, scouts, workers, continent) {
+// Yours is in colour; other rims are grey and a tier smaller. Armies under
+// 100 men are dots, and your two biggest on screen carry a name.
+export function drawUnits(context, groups, project, width, height, scale, space, artFor, scouts, workers, continent, map) {
   const picks = [], dots = [], named = [];
   let representedUnits = 0;
   const u = 1 / scale;
@@ -143,16 +115,18 @@ export function drawUnits(context, groups, project, width, height, scale, space,
     const px = x * scale, py = y * scale, mine = group.friendly;
     if (group.dot || (continent && group.count < HALO_MEN)) { dots.push({ group, px, py }); continue; }
     const size = armyDiameter(group.count, mine), fs = Math.max(10, size * .28);
-    const label = named.length < NAMED
-      ? `${mine ? 'Your host' : realms.get(group.owner) ?? 'Unknown realm'} · ${countText(group.count)}` : '';
+    const label = mine && named.length < NAMED ? `Your host · ${countText(group.count)}` : '';
     context.font = `italic bold ${13 * u}px Georgia,serif`;
     const halfName = label ? context.measureText(label).width * scale / 2 + 8 : 0;
     const rect = ([dx, dy], name) => {
-      const half = Math.max(size / 2 + 3, name ? halfName : 0);
+      const half = Math.max(size / 2 + 3, group.count >= 1000 ? 20 : 14, name ? halfName : 0);
       return [px + dx - half, py + dy - size * .5 - (name ? 26 : 3),
         px + dx + half, py + dy + size * .53 + fs * 1.5 + 4];
     };
-    const place = name => steps.find(step => {
+    // A HUD reservation may cover the centroid even on an empty map.
+    // Avoid spreading entire stacks of opponents around occupied towns.
+    const options = mine || space.owner(...rect(centre[0], false)) === -1 ? steps : centre;
+    const place = name => options.find(step => {
       const box = rect(step, name);
       return box[0] >= 0 && box[1] >= 0 && box[2] <= width * scale
         && box[3] <= height * scale && space.free(...box);
@@ -162,7 +136,7 @@ export function drawUnits(context, groups, project, width, height, scale, space,
     if (!step) { dots.push({ group, px, py }); continue; }
     space.take(...rect(step, namedSpot), -2);
     const sx = x + step[0] * u, sy = y + step[1] * u, colour = actorColour(group.colour);
-    const rim = mine ? colour : GREY, art = artFor(group.kind);
+    const rim = mine ? colour : GREY, art = group.kind >= trainingKinds.length ? artFor(group.kind) : null;
     if (mine && group.count >= HALO_MEN) {
       const halo = context.createRadialGradient(sx, sy, size * .4 * u, sx, sy, (size * .5 + 7) * u);
       halo.addColorStop(0, colour); halo.addColorStop(1, 'transparent');
@@ -170,7 +144,7 @@ export function drawUnits(context, groups, project, width, height, scale, space,
       context.beginPath(); context.arc(sx, sy, (size * .5 + 7) * u, 0, Math.PI * 2); context.fill();
       context.globalAlpha = 1;
     }
-    drawPortraitToken(context, sx, sy, size * u, group.type, colour, art, { grey: !mine, rim, medallion: true });
+    host(context, sx, sy, size, group, rim, art, u);
     drawPlate(context, sx, sy + (size * .53 + fs * .7) * u, countText(group.count), size, rim, mine, u);
     if (namedSpot) named.push({ text: label, sx, sy, size, colour });
     picks.push({ x: sx, y: sy, count: group.count, kind: group.kind, class: group.type, art: !!art, hostile: !mine, world: group.world });
@@ -183,7 +157,7 @@ export function drawUnits(context, groups, project, width, height, scale, space,
   }
   // At world scale a whole town may project to a few pixels. Keep one
   // representative per side and category in each screen cell, largest first.
-  const occupied = new Set(), spacing = continent ? 128 : 48;
+  const occupied = new Set(), spacing = continent ? 128 : map ? 96 : 64;
   function dot(group, px, py) {
     const mine = group.friendly;
     const key = ((Math.floor(px / spacing) * 4096 + Math.floor(py / spacing)) * 8 + (continent ? 0 : group.type) + Number(mine));
@@ -283,48 +257,40 @@ function swords(context, x, y, s) {
 }
 
 // Red disc with crossed swords at the centre of each fight, a plate with both
-// sides' men under it, and two rings when you are in it. The disc takes its
+// sides' men under it, larger when you are in it. The disc takes its
 // space before army symbols, so a fight is never hidden under one.
 export function drawFights(context, fights, project, width, height, scale, space, continent) {
   const u = 1 / scale;
   let drawn = 0;
   for (const fight of fights) {
-    const [x, y] = project([fight.x, fight.y]);
+    let [x, y] = project([fight.x, fight.y]);
     if (!(x >= 0 && y >= 0 && x < width && y < height)) continue;
-    const radius = .75 * Math.max(12, Math.min(34, 2 * Math.sqrt(fight.total)));
-    if (continent) {
-      if (fight.total < 40) continue;
-      const r = radius * 3.4 * u;
-      const heat = context.createRadialGradient(x, y, 0, x, y, r);
-      heat.addColorStop(0, 'rgba(255,220,120,.9)');
-      heat.addColorStop(.35, 'rgba(255,80,20,.6)');
-      heat.addColorStop(1, 'rgba(200,0,0,0)');
-      context.save(); context.globalCompositeOperation = 'lighter';
-      context.fillStyle = heat; context.fillRect(x - r, y - r, r * 2, r * 2);
-      context.restore(); drawn++;
-      continue;
-    }
-    const px = x * scale, py = y * scale, reach = fight.yours ? radius + 15 : radius + 3;
-    const rect = [px - reach, py - reach, px + reach, py + radius + 22];
-    const under = space.owner(...rect);
-    if (under !== undefined && under < 0 && under !== -2) continue;
-    space.take(...rect, -3);
-    const r = radius * u;
-    context.beginPath(); context.arc(x, y, r, 0, Math.PI * 2);
-    context.fillStyle = fight.yours ? '#c81e12' : '#7a1d14'; context.fill();
-    context.lineWidth = 2.2 * u; context.strokeStyle = '#fff1c8'; context.stroke();
-    swords(context, x, y, r * 1.2);
-    if (fight.yours) {
-      for (const ring of [1, 2]) {
-        context.strokeStyle = `rgba(255,60,30,${.8 - ring * .25})`; context.lineWidth = 2 * u;
-        context.beginPath(); context.arc(x, y, r + ring * 7 * u, 0, Math.PI * 2); context.stroke();
-      }
-    }
+    const radius = fight.yours ? 11 : 9;
+    if (continent && fight.total < 40) continue;
     const [a, b] = fight.sides;
     const text = `${countText(a.count)} vs ${countText(b.count)}${fight.more > 0 ? ` +${fight.more}` : ''}`;
     context.font = `bold ${11 * u}px Georgia,serif`;
+    const half = context.measureText(text).width * scale / 2 + 5;
+    const px = x * scale, py = y * scale, reach = radius + 3;
+    // Contacts often fall at the foot of a castle. Try its immediate
+    // surroundings before omitting a badge on a crowded front.
+    const offset = dotSteps.find(([dx, dy]) => {
+      const left = px + dx - half, top = py + dy - reach;
+      const right = px + dx + half, bottom = py + dy + radius + 22;
+      if (left < 0 || top < 0 || right > width * scale || bottom > height * scale
+        || !space.free(left, top, right, bottom)) return false;
+      space.take(left, top, right, bottom, -3);
+      return true;
+    });
+    if (!offset) continue;
+    x += offset[0] * u; y += offset[1] * u;
+    const r = radius * u;
+    context.beginPath(); context.arc(x, y, r, 0, Math.PI * 2);
+    context.fillStyle = fight.yours ? '#c81e12' : '#a12719'; context.fill();
+    context.lineWidth = 2.2 * u; context.strokeStyle = '#fff1c8'; context.stroke();
+    swords(context, x, y, r * 1.55);
     context.textAlign = 'center'; context.textBaseline = 'middle';
-    const w = context.measureText(text).width + 10 * u, h = 15 * u, top = y + r + 3 * u;
+    const w = half * 2 * u, h = 15 * u, top = y + r + 3 * u;
     context.fillStyle = 'rgba(20,10,6,.9)'; context.fillRect(x - w / 2, top, w, h);
     context.fillStyle = actorColour(a.colour); context.fillRect(x - w / 2, top, 3 * u, h);
     context.fillStyle = actorColour(b.colour); context.fillRect(x + w / 2 - 3 * u, top, 3 * u, h);

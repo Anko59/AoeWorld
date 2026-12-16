@@ -106,7 +106,7 @@ test("quiet land, inward glow at marker zoom and separate name plates for neighb
     // @ts-expect-error Served browser module.
     const { initStrategic } = await import("/navigation/strategic.js");
     const rows = Array.from({ length: 400 }, () => [
-      40, 2540, 2460, 1, 0x4191f5, 32, 2560, 2440, 2, 0xe0302a,
+      40, 2540, 2460, 1, 0x4191f5, 40, 2560, 2440, 2, 0xe0302a,
     ]).flat();
     const s = initStrategic(
       { disabled: true, canvas: document.createElement("canvas"), revision: 0 },
@@ -146,7 +146,7 @@ test("quiet land, inward glow at marker zoom and separate name plates for neighb
     };
     const pick = JSON.parse(canvas.dataset.picks ?? "[]")[0];
     if (!pick) throw new Error("Missing host");
-    const medallionCorner = Array.from(
+    const tokenCorner = Array.from(
       ctx.getImageData(pick.x - 18, pick.y - 16, 1, 1).data,
     );
     // Pan by 32 backing pixels, then replace the authorised runs at fixed zoom.
@@ -154,11 +154,11 @@ test("quiet land, inward glow at marker zoom and separate name plates for neighb
     const shifted = pixel(516);
     s.holdings([]);
     s.frame([5000, 5000, 2506.25, 2493.75, 1280, 720, 0.04, 1]);
-    return { ...first, shifted, cleared: pixel(516), medallionCorner };
+    return { ...first, shifted, cleared: pixel(516), tokenCorner };
   });
   expect(read.land).toEqual([171, 178, 155, 255]);
   expect((read.edge[0] ?? 0) - (read.centre[0] ?? 0)).toBeGreaterThan(15);
-  expect(read.medallionCorner).toEqual(read.land);
+  expect(read.tokenCorner).toEqual(read.land);
   expect(read.shifted).toEqual(read.edge);
   expect(read.cleared).toEqual(read.land);
   expect(read.plates).toHaveLength(2);
@@ -169,7 +169,7 @@ test("quiet land, inward glow at marker zoom and separate name plates for neighb
   );
 });
 
-test("continent combines nearby hosts of one realm and paints contact heat without a badge", async ({
+test("continent combines nearby hosts of one realm and reserves a compact crossed-swords badge", async ({
   page,
 }) => {
   await page.goto("/diagnostics.html");
@@ -197,19 +197,49 @@ test("continent combines nearby hosts of one realm and paints contact heat witho
     if (!ctx) throw new Error("Missing context");
     const space = createSpace();
     const fights = findFights(actors.groups());
+    const labels: string[] = [];
+    const fill = ctx.fillText.bind(ctx);
+    ctx.fillText = (text, x, y) => {
+      labels.push(text);
+      fill(text, x, y);
+    };
     drawFights(ctx, fights, () => [100, 75], 300, 150, 1, space, true);
     actors.update(records.slice(0, 5), 2, 500);
     return {
       counts,
+      labels,
       cleared: actors.theatres().length,
       free: space.free(90, 65, 110, 85),
       hot: ctx.getImageData(100, 75, 1, 1).data[3],
-      cool: ctx.getImageData(170, 75, 1, 1).data[3],
+      cool: ctx.getImageData(116, 75, 1, 1).data[3],
     };
   });
   expect(read.counts).toEqual([1600, 800]);
+  expect(read.labels).toEqual(["800 vs 800"]);
   expect(read.cleared).toBe(0);
-  expect(read.free).toBe(true);
+  expect(read.free).toBe(false);
   expect(read.hot).toBeGreaterThan(200);
   expect(read.cool).toBeLessThan(80);
+});
+
+test("relief and water blend across sample boundaries without transparent banks", async ({
+  page,
+}) => {
+  await page.goto("/diagnostics.html");
+  const ramp = await page.evaluate(async () => {
+    const { paintTerrain } = await import(
+      "/navigation/landscape/terrain.js" as string
+    );
+    const cells = Uint8Array.from({ length: 256 }, (_, i) =>
+      i % 16 < 8 ? 0xa6 : 0x6b,
+    );
+    const ctx = paintTerrain({ samples: 16, cells }).getContext("2d");
+    return Array.from({ length: 8 }, (_, i) =>
+      Array.from(ctx.getImageData(12 + i, 16, 1, 1).data as Uint8ClampedArray),
+    );
+  });
+  const red = ramp.map(([r]) => r ?? 0);
+  expect(red).toEqual([...red].sort((a, b) => b - a));
+  expect(new Set(red).size).toBeGreaterThanOrEqual(6);
+  expect(ramp.map((p) => p[3])).toEqual(Array(8).fill(255));
 });

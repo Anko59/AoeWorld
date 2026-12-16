@@ -99,6 +99,7 @@ export function initSettlements() {
     if (node.dataset.native !== String(native)) node.dataset.native = String(native);
     live.add(id);
   }
+  const rankedBases = () => bases ??= groupBases(snapshot).sort((a, b) => a.tier - b.tier || b.owned - a.owned || b.size - a.size);
   const prune = () => { for (const [id,node] of nodes) if (!live.has(id)) { node.remove(); nodes.delete(id); } };
   return {
     update(values) {
@@ -114,8 +115,8 @@ export function initSettlements() {
       return true;
     },
     show(value) { layer.hidden = !value; },
-    // Map zoom (level 2) draws bases by tier instead of building symbols; see bases().
-    draw(context, project, ownership, width, height, scale, plane, zoom, space, level = 1) {
+    // The outer marker range and map zoom draw bases by tier instead of building symbols; see bases().
+    draw(context, project, ownership, width, height, scale, plane, zoom, space, tiered = false) {
       groups ??= groupSites(snapshot);
       const visible = [];
       let fields = 0, borders = 0;
@@ -130,17 +131,16 @@ export function initSettlements() {
         if (group.pending) prepareGroup(group, snapshot);
         visible.push(group);
         if (left <= width && right >= 0 && top <= height && bottom >= 0) {
-          if (group.farms) {
+          if (group.farms) fields += group.fields;
+          if (group.farms && !tiered) {
             context.fillStyle = '#baa05a'; context.fill(group.farms);
             context.strokeStyle = '#6c5936'; context.stroke(group.farms);
-            // Below a pixel per tile the field outline already shows the plot.
-            if (64 * zoom >= 1) context.stroke(group.furrows);
-            fields += group.fields;
+            context.stroke(group.furrows);
           }
-          // Map zoom: holdings show ownership; a plot is under a pixel there, so it is counted, not drawn.
-          if (ownership && level !== 2) for (const [colour, path] of group.plots) {
+          // At settlement scale, only holdings tint the ground.
+          if (ownership && !tiered) for (const [colour, path] of group.plots) {
             context.fillStyle = context.strokeStyle = actorColour(colour);
-            context.globalAlpha = .22; context.fill(path); context.globalAlpha = 1; context.stroke(path);
+            context.globalAlpha = .14; context.fill(path); context.stroke(path); context.globalAlpha = 1;
           }
           if (ownership) borders += group.borders;
         }
@@ -150,7 +150,7 @@ export function initSettlements() {
       // its screen rectangle, and anything that would overlap folds into it as a count.
       placed = []; hits = []; live = new Set();
       let sprites = 0;
-      if (level === 2) return { fields, borders, icons: 0, sprites };
+      if (tiered) return { fields, borders, icons: 0, sprites };
       for (const row of visibleSymbols(visible)) {
         // Avoid allocating a typed-array iterator for every house in a city.
         const x0 = row[1], y0 = row[2], x1 = row[3], y1 = row[4];
@@ -178,7 +178,7 @@ export function initSettlements() {
         const tint = actorColour(colour), base = w * .42;
         context.fillStyle = '#0006'; context.beginPath(); context.ellipse(x, y + w * .04, base * 1.05, base * .52, 0, 0, Math.PI * 2); context.fill();
         context.beginPath(); context.ellipse(x, y, base, base * .5, 0, 0, Math.PI * 2);
-        context.globalAlpha = owned ? .62 : .38; context.fillStyle = tint; context.fill(); context.globalAlpha = 1;
+        context.globalAlpha = owned ? .32 : .18; context.fillStyle = tint; context.fill(); context.globalAlpha = 1;
         context.lineWidth = owned ? 2 / scale : 1 / scale; context.strokeStyle = owned ? '#fff8d6' : '#2b2116'; context.stroke();
         if (sprite) { context.drawImage(sprite.canvas, left, top, w, h); sprites++; }
         else { const icon = symbolFor(kind); if (icon) context.drawImage(icon, x - w / 2, y - w * .75, w, w); }
@@ -188,25 +188,24 @@ export function initSettlements() {
       prune();
       return { fields, borders, icons: placed.length, sprites };
     },
-    // The realm that holds a colour, for the names on solid areas.
+    // The realm that holds a colour, for the realm labels.
     realmOf(colour, realms) {
-      bases ??= groupBases(snapshot);
+      rankedBases();
       byColour ??= new Map(bases.map(base => [base.colour, base.owner]));
       return realms.get(byColour.get(colour));
     },
-    // Map zoom: capitals first, then (after the armies took their room) cities,
-    // towns and village dots. Each base is placed through the shared screen grid.
-    bases(context, project, width, height, scale, space, realms, phase) {
-      bases ??= groupBases(snapshot);
-      const drawn = drawBases(context, bases, phase === 'capital' ? [0] : phase === 'none' ? [] : [1, 2, 3], project, width, height,
-        scale, space, realms, symbolFor);
+    // Place large settlements first so a village never displaces a capital.
+    bases(context, project, width, height, scale, space, realms, continent, markers) {
+      rankedBases();
+      const drawn = drawBases(context, bases, continent, project, width, height,
+        scale, space, realms, symbolFor, markers);
       let sprites = 0;
       for (const { id, base, x, y, w, h, kind, native, sprite } of drawn) {
         if (sprite) sprites++;
         touch(`base${id}`, kind, native, base.owned);
         hits.push({ x, y, w, h, world: [base.x, base.y] });
       }
-      if (phase !== 'capital') prune();
+      prune();
       return { icons: drawn.length, sprites };
     },
     // Building counts of each place; armies are never folded into them.

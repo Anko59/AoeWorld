@@ -1,6 +1,6 @@
 import { actorColour } from '/minimap.js';
 
-// Below this zoom the whole continent is in view: realms become solid areas.
+// Below this zoom the whole continent is in view: nearby hosts merge.
 export const CONTINENT_ZOOM = 0.003;
 // Keep a small margin around the viewport so a pan usually costs a blit.
 // The blurred border is clipped by the authorised fill. Using the borders
@@ -21,7 +21,7 @@ function extend(piece, x0, x1, y) {
   piece.left = Math.min(piece.left, x0 - y - 1); piece.right = Math.max(piece.right, x1 - y);
   piece.top = Math.min(piece.top, x0 + y); piece.bottom = Math.max(piece.bottom, x1 + y + 1);
 }
-function paint(context, matrix, paths, zoom, scale, solid, scratch) {
+function paint(context, matrix, paths, zoom, scale, continent, scratch) {
   const px = 1 / (57 * zoom * scale);
   context.setTransform(matrix);
   context.lineJoin = 'round';
@@ -29,17 +29,17 @@ function paint(context, matrix, paths, zoom, scale, solid, scratch) {
     context.fillStyle = actorColour(colour);
     context.fill(path.fill);
   }
-  if (!solid && !('filter' in context)) {
+  if (!('filter' in context)) {
     context.save(); context.resetTransform(); context.globalCompositeOperation = 'destination-in';
     context.fillStyle = 'rgba(0,0,0,.14)'; context.fillRect(0, 0, context.canvas.width, context.canvas.height); context.restore();
-  } else if (!solid) {
+  } else {
     const w = Math.ceil(context.canvas.width / DOWN), h = Math.ceil(context.canvas.height / DOWN);
     if (scratch.width !== w || scratch.height !== h) { scratch.width = w; scratch.height = h; }
     const mask = scratch.getContext('2d');
     mask.resetTransform(); mask.clearRect(0, 0, w, h);
     mask.setTransform(matrix.a / DOWN, matrix.b / DOWN, matrix.c / DOWN, matrix.d / DOWN,
       matrix.e / DOWN, matrix.f / DOWN);
-    mask.lineWidth = 18 * px;
+    mask.lineWidth = (continent ? 24 : 15) * px;
     mask.lineCap = 'round';
     for (const [colour, path] of paths) {
       mask.strokeStyle = actorColour(colour);
@@ -54,21 +54,20 @@ function paint(context, matrix, paths, zoom, scale, solid, scratch) {
     mask.drawImage(scratch, 0, 0);
     mask.filter = 'none';
     mask.globalCompositeOperation = 'source-over';
-    mask.fillStyle = 'rgba(0,0,0,.09)';
+    mask.fillStyle = continent ? 'rgba(0,0,0,.38)' : 'rgba(0,0,0,.09)';
     mask.fillRect(0, 0, w, h);
     context.globalCompositeOperation = 'destination-in';
+    context.globalAlpha = .76;
     context.drawImage(scratch, 0, 0, w * DOWN, h * DOWN);
     context.restore();
   }
-  context.lineWidth = (solid ? 1.2 : 1.8) * px;
-  for (const [colour, path] of paths) {
-    context.strokeStyle = solid ? 'rgba(18,10,6,.7)' : 'rgba(255,248,220,.72)';
-    context.stroke(path.border);
-    if (!solid) {
-      context.strokeStyle = actorColour(colour);
-      context.globalAlpha = .4; context.stroke(path.border); context.globalAlpha = 1;
-    }
-  }
+  // Feather the outside of the clipped colour without a hard tile stroke.
+  context.resetTransform();
+  context.filter = `blur(${5 / scale}px)`;
+  context.globalCompositeOperation = 'copy';
+  context.drawImage(context.canvas, 0, 0);
+  context.filter = 'none';
+  context.globalCompositeOperation = 'source-over';
 }
 
 // Build paths at HUD cadence from authorized row runs. Opposing edges of
@@ -78,7 +77,6 @@ export function initHoldings() {
   let cached = null;
   let previous = new Float64Array(), paths = new Map(), count = 0;
   return {
-    has() { return count > 0; },
     update(values = []) {
       // Keep an owned numeric snapshot: a string signature boxes every value
       // even when the first changed row already tells us to rebuild the paths.
@@ -135,15 +133,15 @@ export function initHoldings() {
     draw(context, plane, zoom, enabled, level = 1, scale = 1) {
       if (!enabled || !count) return 0;
       plane();
-      const matrix = context.getTransform(), solid = level === 2 && zoom < CONTINENT_ZOOM;
+      const matrix = context.getTransform(), continent = level === 2 && zoom < CONTINENT_ZOOM;
       const w = context.canvas.width + 2 * PAD, h = context.canvas.height + 2 * PAD;
       if (!cached || surface.width !== w || surface.height !== h
-        || cached.scale !== scale || cached.zoom !== zoom || cached.solid !== solid
+        || cached.scale !== scale || cached.zoom !== zoom || cached.continent !== continent
         || Math.abs(matrix.e - cached.x) > PAD || Math.abs(matrix.f - cached.y) > PAD) {
         if (surface.width !== w || surface.height !== h) { surface.width = w; surface.height = h; }
         const layer = surface.getContext('2d');
         layer.resetTransform(); layer.clearRect(0, 0, w, h);
-        cached = { x: matrix.e, y: matrix.f, scale, zoom, solid };
+        cached = { x: matrix.e, y: matrix.f, scale, zoom, continent };
         const shifted = DOMMatrix.fromMatrix(matrix);
         shifted.e += PAD; shifted.f += PAD;
         const margin = 32 / scale;
@@ -154,37 +152,37 @@ export function initHoldings() {
             visible.push([colour, p]);
           }
         }
-        paint(layer, shifted, visible, zoom, scale, solid, scratch);
+        paint(layer, shifted, visible, zoom, scale, continent, scratch);
       }
       context.resetTransform();
-      if (solid) context.globalCompositeOperation = 'multiply';
       context.drawImage(surface, matrix.e - cached.x - PAD, matrix.f - cached.y - PAD);
       context.globalCompositeOperation = 'source-over';
       return count;
     },
-    // Realm names on dark plates at continent zoom, for realms big enough to hold one.
+    // Two prominent names orient the continent view without a plate on every castle.
     labels(context, project, scale, zoom, space, nameOf) {
       const u = 1 / scale;
-      context.font = `bold ${11 * u}px Georgia,serif`;
+      context.font = `bold ${16 * u}px Georgia,serif`;
       context.textAlign = 'center'; context.textBaseline = 'middle';
       let drawn = 0;
       for (const [colour, path] of [...paths].sort((a, b) => b[1].len - a[1].len)) {
-        const name = nameOf(colour);
+        if (drawn === 2) break;
+        const name = nameOf(colour)?.toUpperCase();
         // Area on screen: 4096 x zoom² px² per tile on the isometric plane.
         if (!name || path.len * 4096 * zoom * zoom < 400) continue;
         const [x, y] = project([path.sx / path.len, path.sy / path.len]);
         const half = context.measureText(name).width / 2 * scale + 5;
         const shift = [0, -28, 28, -56, 56].find(dy => {
-          const top = y * scale + dy - 9;
-          return top >= 0 && top + 18 <= context.canvas.height * scale
+          const top = y * scale + dy - 11;
+          return top >= 0 && top + 22 <= context.canvas.height * scale
             && x * scale >= half && x * scale + half <= context.canvas.width * scale
-            && space.free(x * scale - half, top, x * scale + half, top + 18);
+            && space.free(x * scale - half, top, x * scale + half, top + 22);
         });
         if (shift === undefined) continue;
         const cy = y + shift * u;
-        space.take(x * scale - half, cy * scale - 9, x * scale + half, cy * scale + 9, -3);
-        context.fillStyle = 'rgba(20,12,6,.8)';
-        context.beginPath(); context.roundRect(x - half * u, cy - 9 * u, 2 * half * u, 18 * u, 3 * u); context.fill();
+        space.take(x * scale - half, cy * scale - 11, x * scale + half, cy * scale + 11, -3);
+        context.strokeStyle = 'rgba(20,12,6,.85)'; context.lineWidth = 3.5 * u;
+        context.lineJoin = 'round'; context.strokeText(name, x, cy + .5 * u);
         context.fillStyle = '#fff6dc'; context.fillText(name, x, cy + .5 * u);
         drawn++;
       }
