@@ -2,8 +2,8 @@
 //! decision instead of a stream of frames. It is the same data a session's
 //! frames carry (own and visible units, known buildings, the economy, wildlife,
 //! relics, diplomacy, the fog and the resource amounts it knows), taken whole
-//! from the world frozen after a tick, so the server keeps no per-seat
-//! baseline and queues no deltas. [`Mirror::observe`] folds it into the model
+//! from the world frozen after a tick, with incremental building and resource
+//! updates. [`Mirror::observe`] folds it into the model
 //! the way the frames would have been, so every query answers the same.
 use crate::{events::Event, world::World};
 use aoe_core::{EntityId, Tick};
@@ -64,7 +64,7 @@ impl ResourceObservation {
     }
 }
 
-/// What one realm sees at one tick. Lists are complete (not deltas); `None`
+/// What one realm sees at one tick. Buildings and amounts can carry changes. `None`
 /// means the held value is still current.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Observation {

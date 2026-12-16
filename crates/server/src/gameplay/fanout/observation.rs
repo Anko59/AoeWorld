@@ -18,7 +18,6 @@ fn from_build(
     built: &Built,
     build: SessionBuild,
     region: TileRect,
-    resources: Option<ResourceObservation>,
 ) -> Option<Observation> {
     let viewer = built.viewers.get(&build.viewer)?;
     let units = build
@@ -72,8 +71,8 @@ fn from_build(
         relics: build.relics,
         diplomacy,
         fog: build.fog.map(|(fog, _)| fog),
-        // The amounts the realm knows change with its vision or a depletion.
-        resources,
+        // Attach amounts only after the unit limit has accepted this view.
+        resources: None,
     })
 }
 
@@ -133,6 +132,7 @@ pub(in crate::gameplay) fn take_observations(
             let seat = seats.get(&session)?;
             let vision = built.viewers.get(&build.viewer)?.vision;
             let viewer = build.viewer;
+            let mut observation = from_build(world, slots, built, build, seat.region)?;
             let marks = resource_marks(world, vision);
             let (resources, known) = if built.fog_disabled {
                 let shared = public.get_or_init(|| snapshot(world, viewer));
@@ -155,7 +155,7 @@ pub(in crate::gameplay) fn take_observations(
                 };
                 (Some(update), Some(known))
             };
-            let observation = from_build(world, slots, built, build, seat.region, resources)?;
+            observation.resources = resources;
             Some(Taken {
                 session,
                 observation,
@@ -191,8 +191,10 @@ impl GameplayService {
         tokio::task::spawn_blocking(move || {
             let mut built = super::build(&world, &slots, &[view], &BTreeMap::new(), (None, 0))?;
             let build = built.sessions.pop()?;
-            let resources = snapshot(&world, build.viewer);
-            from_build(&world, &slots, &built, build, region, resources)
+            let viewer = build.viewer;
+            let mut observation = from_build(&world, &slots, &built, build, region)?;
+            observation.resources = snapshot(&world, viewer);
+            Some(observation)
         })
         .await
         .ok()
