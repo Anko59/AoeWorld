@@ -408,7 +408,7 @@ impl GameWorld {
         }
     }
 
-    /// A true result counts a distant or secondary building passed on
+    /// A true result counts a distant building passed on
     /// the march. Defenders still interrupt at the full contact distance.
     pub(super) fn clear_of_contact(
         &self,
@@ -426,16 +426,15 @@ impl GameWorld {
             Some(Contact::Building)
                 if group.breach.is_none()
                     && !self.vision.human_seats.contains(&player)
-                    && (group.continuing_after_building
-                        || !self.enemy_buildings_near(
-                            TileRect::from_xywh(
-                                bounds.min.x - BUILDING_REACH_TILES,
-                                bounds.min.y - BUILDING_REACH_TILES,
-                                bounds.width() + 2 * BUILDING_REACH_TILES,
-                                bounds.height() + 2 * BUILDING_REACH_TILES,
-                            ),
-                            player,
-                        )) =>
+                    && !self.enemy_buildings_near(
+                        TileRect::from_xywh(
+                            bounds.min.x - BUILDING_REACH_TILES,
+                            bounds.min.y - BUILDING_REACH_TILES,
+                            bounds.width() + 2 * BUILDING_REACH_TILES,
+                            bounds.height() + 2 * BUILDING_REACH_TILES,
+                        ),
+                        player,
+                    ) =>
             {
                 Ok(true)
             }

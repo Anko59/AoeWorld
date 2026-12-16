@@ -266,6 +266,32 @@ impl GameWorld {
         }
         Some(s)
     }
+    /// Coarse seat reports may miss a building the firing soldier sees.
+    /// Keep the formation's sight decision through approach and launch.
+    pub(super) fn firing_target_visible(
+        &self,
+        player: PlayerId,
+        attacker: EntityId,
+        target: EntityId,
+    ) -> bool {
+        if self.target_visible_to(player, target) {
+            return true;
+        }
+        if self.vision.human_seats.is_empty() || self.vision.human_seats.contains(&player) {
+            return false;
+        }
+        let Some(b) = self.building(target).filter(|b| !b.is_unstarted()) else {
+            return false;
+        };
+        let Some(u) = self.unit(attacker) else {
+            return false;
+        };
+        self.unit_observer(&u).is_some_and(|(_, _, los)| {
+            let sight = i64::from(los) * i64::from(aoe_core::FIXED_SUBUNITS_PER_TILE);
+            super::tick::Goal::Building(b.footprint).distance_squared(u.position) <= sight * sight
+        })
+    }
+
     pub(crate) fn target_visible_to(&self, player: PlayerId, target: EntityId) -> bool {
         if let Some(u) = self.unit(target) {
             return self.unit_visible_to(player, u.id);

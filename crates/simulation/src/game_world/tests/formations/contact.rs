@@ -320,3 +320,156 @@ fn an_attack_move_army_engages_every_building_of_a_town_it_passes() {
         );
     }
 }
+
+#[test]
+fn raze_camp_on_the_way_watched_and_unwatched() {
+    for watched in [true, false] {
+        let mut w = world();
+        let own = PlayerId(0);
+        let enemy = PlayerId(2);
+        w.set_human_seats(&[if watched { own } else { PlayerId(1) }]);
+        let ids = (0..12)
+            .map(|n| {
+                w.spawn_kind(own, UnitKind::Arbalester, center(40 + n % 6, 40 + n / 6))
+                    .unwrap()
+            })
+            .collect::<Vec<_>>();
+        if watched {
+            w.set_human_views(&[crate::HumanView {
+                player: own,
+                region: aoe_core::TileRect::from_xywh(25, 20, 200, 45),
+                unit_zoom: true,
+            }]);
+        }
+        assert_eq!(w.watched_tile(center(100, 40).tile_floor()), watched);
+        let houses = [90, 93, 96, 99].map(|x| {
+            w.insert_building(
+                enemy,
+                BuildingKind::House,
+                aoe_core::TileRect::from_xywh(x, 40, 2, 2),
+                true,
+            )
+            .unwrap()
+        });
+        let guards = [84, 85].map(|x| w.spawn_militia(enemy, center(x, 40)).unwrap());
+        w.issue_player_formation_move(own, &ids, Formation::Line, center(200, 40), false, true)
+            .unwrap();
+        let mut seen = std::collections::BTreeSet::new();
+        for _ in 0..18000 {
+            w.advance();
+            for u in ids.iter().filter_map(|&id| w.unit(id)) {
+                let Some((_, tile, los)) = w.unit_observer(&u) else {
+                    continue;
+                };
+                for house in houses {
+                    if let Some(b) = w.building(house) {
+                        let corner = b.footprint.min;
+                        if (tile.x - corner.x).pow(2) + (tile.y - corner.y).pow(2)
+                            <= i32::from(los).pow(2)
+                        {
+                            seen.insert(house);
+                        }
+                    }
+                }
+            }
+            if ids
+                .iter()
+                .filter_map(|&id| w.unit(id))
+                .all(|u| u.position.tile_floor().x > 160)
+            {
+                break;
+            }
+        }
+        assert!(
+            guards
+                .iter()
+                .all(|&id| w.unit(id).is_none_or(|u| u.hp == 0))
+        );
+        if !watched {
+            assert!(w.held_battle_totals().0 > 0);
+        }
+        assert_eq!(seen.len(), houses.len(), "watched={watched}, seen={seen:?}");
+        for house in houses {
+            assert!(w.building(house).is_none(), "watched={watched}, {house:?}");
+        }
+        assert!(
+            ids.iter()
+                .filter_map(|&id| w.unit(id))
+                .any(|u| u.position.tile_floor().x > 160),
+            "the army never marched beyond the camp, watched={watched}"
+        );
+    }
+}
+
+#[test]
+fn raze_camp_siege_ignores_even_enemy_siege() {
+    for kind in [UnitKind::BatteringRam, UnitKind::Trebuchet] {
+        let mut w = wide_world();
+        let own = PlayerId(0);
+        let enemy = PlayerId(2);
+        let id = w.spawn_kind(own, kind, center(40, 50)).unwrap();
+        let guard = w
+            .spawn_kind(enemy, UnitKind::BatteringRam, center(41, 50))
+            .unwrap();
+        let house = w
+            .insert_building(
+                enemy,
+                BuildingKind::House,
+                aoe_core::TileRect::from_xywh(46, 50, 2, 2),
+                true,
+            )
+            .unwrap();
+        w.issue_formation_move(own, &[id], Formation::Line, center(200, 50), false, true)
+            .unwrap();
+        for _ in 0..100 {
+            w.advance();
+            if w.unit(id).unwrap().attack_target.is_some() {
+                break;
+            }
+        }
+        assert_eq!(w.unit(id).unwrap().attack_target, Some(house), "{kind:?}");
+        w.issue_attack(own, id, guard).unwrap();
+        assert_eq!(w.unit(id).unwrap().attack_target, Some(guard));
+    }
+}
+
+#[test]
+fn raze_camp_siege_keeps_marching_past_units_alone() {
+    for kind in [UnitKind::SiegeRam, UnitKind::Trebuchet] {
+        let mut w = world();
+        let own = PlayerId(0);
+        let id = w.spawn_kind(own, kind, center(40, 50)).unwrap();
+        let guard = w
+            .spawn_kind(PlayerId(2), UnitKind::BatteringRam, center(46, 51))
+            .unwrap();
+        w.issue_attack_move(id, center(80, 50)).unwrap();
+        let index = w.lookup[&id];
+        w.retaliate(index, guard, &mut Vec::new());
+        for _ in 0..2000 {
+            let unit = w.unit(id).unwrap();
+            assert_eq!(unit.attack_target, None, "{kind:?}");
+            if unit.position.tile_floor().x > 55 {
+                break;
+            }
+            w.advance();
+        }
+        assert!(w.unit(id).unwrap().position.tile_floor().x > 55, "{kind:?}");
+    }
+}
+
+#[test]
+fn raze_camp_idle_ram_escapes_instead_of_attacking_a_unit() {
+    let mut w = world();
+    let own = PlayerId(0);
+    let at = center(40, 50);
+    let ram = w.spawn_kind(own, UnitKind::BatteringRam, at).unwrap();
+    w.issue_stance(own, &[ram], aoe_core::CombatStance::Aggressive)
+        .unwrap();
+    let enemy = w.spawn_militia(PlayerId(2), center(41, 50)).unwrap();
+    w.retaliate(w.lookup[&ram], enemy, &mut Vec::new());
+    for _ in 0..40 {
+        w.advance();
+        assert_eq!(w.unit(ram).unwrap().attack_target, None);
+    }
+    assert!(w.unit(ram).unwrap().position.x < at.x);
+}

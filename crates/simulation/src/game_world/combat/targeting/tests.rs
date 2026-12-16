@@ -27,7 +27,7 @@ fn scene(friends: usize) -> (GameWorld, EntityId, EntityId, TargetArea) {
         max: i64::from(FIXED_SUBUNITS_PER_TILE),
         sight: 3 * i64::from(FIXED_SUBUNITS_PER_TILE),
         actor,
-        ram: false,
+        buildings_only: false,
     };
     (world, actor, enemy, area)
 }

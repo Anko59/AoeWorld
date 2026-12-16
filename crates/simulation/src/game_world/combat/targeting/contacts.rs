@@ -14,7 +14,6 @@ pub(crate) struct Contact {
     pub(crate) position: WorldPosition,
     pub(crate) radius: i32,
     pub(crate) civilian: bool,
-    pub(crate) siege: bool,
     pub(crate) spy: bool,
 }
 
@@ -115,7 +114,6 @@ fn contact(u: &crate::GameUnit) -> Contact {
                 | crate::UnitKind::FishingShip
                 | crate::UnitKind::TransportShip
         ),
-        siege: u.kind.is_siege(),
         spy: u.kind == crate::UnitKind::Spy,
     }
 }

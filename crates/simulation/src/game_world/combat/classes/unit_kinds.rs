@@ -25,6 +25,10 @@ impl UnitKind {
     pub const fn is_trebuchet(self) -> bool {
         matches!(self, Self::Trebuchet | Self::TrebuchetUnpacked)
     }
+    /// Only a direct order can make these units attack another unit.
+    pub(crate) const fn targets_buildings_only(self) -> bool {
+        self.is_ram() || self.is_trebuchet()
+    }
     pub const fn is_siege(self) -> bool {
         self.is_ram() || self.is_artillery() || self.is_scorpion() || matches!(self, Self::Petard)
     }

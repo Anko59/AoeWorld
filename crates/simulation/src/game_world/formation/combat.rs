@@ -209,26 +209,28 @@ impl GameWorld {
             {
                 seen.push((true, d, enemy));
             }
-            for chunk in look_chunks(bounds, SPATIAL_CHUNK_TILES) {
-                let (cells, contacts) = units
-                    .entry(chunk)
-                    .or_insert_with(|| self.formation_unit_contacts(player, chunk));
-                if *cells & cell_mask(chunk, bounds) == 0 {
-                    continue;
-                }
-                seen.extend(contacts.iter().filter_map(|&(enemy, goal)| {
-                    if unit.kind.is_ram() && self.unit(enemy).is_none_or(|u| !u.kind.is_siege()) {
-                        return None;
+            if !unit.kind.targets_buildings_only() {
+                for chunk in look_chunks(bounds, SPATIAL_CHUNK_TILES) {
+                    let (cells, contacts) = units
+                        .entry(chunk)
+                        .or_insert_with(|| self.formation_unit_contacts(player, chunk));
+                    if *cells & cell_mask(chunk, bounds) == 0 {
+                        continue;
                     }
-                    sees(goal).map(|d| (false, d, enemy))
-                }));
+                    seen.extend(
+                        contacts
+                            .iter()
+                            .filter_map(|&(enemy, goal)| sees(goal).map(|d| (false, d, enemy))),
+                    );
+                }
             }
             let mut target = self.reachable_group_contact(id, &mut seen);
-            // After diverting to a building, finish this leg while still
-            // reacting to defenders and any actual blocker ahead.
+            // A resumed march has fresh sight, even on the same waypoint.
             if target.is_none()
-                && !group.continuing_after_building
                 && self.enemy_buildings_near(bounds, player)
+                && (!group.continuing_after_building
+                    || unit.kind.targets_buildings_only()
+                    || !self.defenders_ahead(player, unit.position, group.marker.position, units))
             {
                 seen.clear();
                 for cell in look_chunks(bounds, PRESENCE_CELL_TILES) {
@@ -236,6 +238,11 @@ impl GameWorld {
                         .entry(cell)
                         .or_insert_with(|| self.formation_building_contacts(player, cell));
                     seen.extend(contacts.iter().filter_map(|&(obstacle, enemy, goal)| {
+                        // Use the opening after a breach. A wall still
+                        // blocking the route is handled by breach above.
+                        if obstacle && group.continuing_after_building {
+                            return None;
+                        }
                         sees(goal).map(|d| (obstacle, d, enemy))
                     }));
                 }
@@ -278,6 +285,33 @@ impl GameWorld {
             }
             changed.push(id);
         }
+    }
+
+    /// After a breach keep advancing toward visible defenders on the
+    /// march, but resume raiding as soon as the way ahead is clear.
+    fn defenders_ahead(
+        &self,
+        player: PlayerId,
+        from: WorldPosition,
+        destination: WorldPosition,
+        units: &mut Contacts,
+    ) -> bool {
+        let tile = from.tile_floor();
+        let r = LOOK_MARGIN_TILES;
+        let area = TileRect::from_xywh(tile.x - r, tile.y - r, 2 * r + 1, 2 * r + 1)
+            .clamp(self.config.width_tiles, self.config.height_tiles);
+        let remaining = Goal::Unit(from, 0).distance_squared(destination);
+        look_chunks(area, SPATIAL_CHUNK_TILES).any(|chunk| {
+            let (cells, contacts) = units
+                .entry(chunk)
+                .or_insert_with(|| self.formation_unit_contacts(player, chunk));
+            *cells & cell_mask(chunk, area) != 0
+                && contacts.iter().any(|&(_, goal)| {
+                    goal.distance_squared(from)
+                        <= (i64::from(r) * i64::from(FIXED_SUBUNITS_PER_TILE)).pow(2)
+                        && goal.distance_squared(destination) < remaining
+                })
+        })
     }
 
     fn reachable_group_contact(

@@ -144,7 +144,7 @@ impl GameWorld {
                     .is_some_and(|row| row.projectile.is_some()))
             || before.kind.is_artillery()
             || before.kind.is_cannon_ship())
-            && !self.target_visible_to(before.player, attacker.target)
+            && !self.firing_target_visible(before.player, id, attacker.target)
         {
             self.end_attack(id, changed);
             return;

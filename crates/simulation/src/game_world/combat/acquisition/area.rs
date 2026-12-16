@@ -42,7 +42,7 @@ impl GameWorld {
                     sight
                 },
                 actor: u.id,
-                ram: u.kind.is_ram(),
+                buildings_only: u.kind.targets_buildings_only(),
             },
             los,
         ))

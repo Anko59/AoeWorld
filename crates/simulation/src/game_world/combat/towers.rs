@@ -115,7 +115,7 @@ impl GameWorld {
             max: i64::from(arrow.range) * i64::from(FIXED_SUBUNITS_PER_TILE),
             sight: 0,
             actor: id,
-            ram: false,
+            buildings_only: false,
         })
     }
 

@@ -80,7 +80,7 @@ impl GameWorld {
             max: range,
             sight: range,
             actor: id,
-            ram: u.kind.is_ram(),
+            buildings_only: u.kind.targets_buildings_only(),
         };
         if let Some(target) = self.acquire_contact_target(&area) {
             attacker.target = target;
