@@ -45,16 +45,22 @@ pub struct UnitProfile {
     pub line: UnitKind,
     pub age: Age,
     pub armed: bool,
+    /// Base attack range in whole tiles, before research.
+    pub range: u8,
+    pub min_range: u8,
     pub naval: bool,
     pub siege: bool,
 }
 
 pub fn unit_profile(kind: UnitKind) -> UnitProfile {
     let kind = native_unit(kind);
+    let stats = sim::unit_combat(kind);
     UnitProfile {
         line: line(kind),
         age: public_age(kind.required_age()),
-        armed: sim::unit_combat(kind).attack > 0,
+        armed: stats.attack > 0,
+        range: stats.range,
+        min_range: stats.min_range,
         naval: kind.is_naval(),
         siege: kind.is_siege(),
     }

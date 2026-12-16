@@ -106,7 +106,11 @@ impl GameWorld {
             ProductionKind::Unit(kind),
             total_ticks,
             training.cost,
-        )
+        )?;
+        if kind.is_naval() && self.base_unit_stats(player, kind).attack > 0 {
+            self.economy.warship_purchases += 1;
+        }
+        Ok(())
     }
 
     pub(super) fn advance_training(&mut self, changed: &mut Vec<EntityId>) {

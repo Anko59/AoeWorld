@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { fallbackTest as test } from "../../rendering/backends.js";
 import { gameAssets } from "../../game-assets.js";
 import { postcardFields } from "../../wire/combat.js";
+import { actors } from "../fixtures/actors.js";
 import { centerVillage, freshHud } from "../fixtures/resources.js";
 
 test.use({ video: { mode: "on", size: { width: 1280, height: 720 } } });
@@ -106,12 +107,20 @@ test("Lyon answers through the diplomacy log and surrenders after its Town Cente
   expect(
     (await request.post("/maps/reset?scenario=diplomacy-conquest")).status(),
   ).toBe(204);
-  await page.goto("/?play=1#x=115&y=104&zoom=.65");
-  await expect(page.locator("#scene")).toHaveAttribute(
-    "data-connected",
-    "true",
-  );
+  // Keep Lyon's Town Center clear of the minimap when the cannons are selected.
+  await page.goto("/?play=1#x=123&y=106&zoom=.65");
+  const canvas = page.locator("#scene");
+  await expect(canvas).toHaveAttribute("data-connected", "true");
   await freshHud(page);
+  // Select the firing line while paused to target Lyon directly.
+  const scene = await actors(page);
+  const cannon = scene.find((a) => a.owned && a.kind === "BombardCannon");
+  const town = scene.find((a) => !a.owned && a.kind === "TownCenter");
+  if (!cannon || !town)
+    throw new Error("Conquest cannon or Town Center missing");
+  expect(town.hp).toBeGreaterThan(0);
+  await page.mouse.dblclick(cannon.x, cannon.y);
+  await expect(page.locator("#selection")).toHaveAttribute("data-count", "6");
   await page.locator("#unpause-game").click();
 
   await page.getByRole("button", { name: "Diplomacy", exact: true }).click();
@@ -155,11 +164,17 @@ test("Lyon answers through the diplomacy log and surrenders after its Town Cente
   await stance.selectOption({ label: "Enemy" });
   await expect(stance).toHaveValue("0");
   await page.getByRole("button", { name: "Close diplomacy" }).click();
+  await page.mouse.move(town.x, town.y);
+  await expect(canvas).toHaveAttribute("data-command-cursor", "attack");
+  await page.mouse.click(town.x, town.y, { button: "right" });
   await expect
     .poll(() => page.evaluate(() => Reflect.get(window, "surrenderNoticed")), {
       timeout: 60_000,
     })
     .toBe(true);
+  await expect
+    .poll(async () => (await actors(page)).map((actor) => actor.id))
+    .not.toContain(town.id);
   await page.getByRole("button", { name: "Diplomacy", exact: true }).click();
   await expect(log).toContainText("Lyon surrendered to you.");
 });

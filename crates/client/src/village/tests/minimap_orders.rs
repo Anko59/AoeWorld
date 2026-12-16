@@ -4,7 +4,7 @@
 use super::{building, fixture};
 use crate::playground::game::{
     Client, map,
-    village::{orders, picking},
+    village::{orders, picking, selection},
 };
 use aoe_core::{
     EntityId, Formation, MAX_FORMATION_MEMBERS, PlayerId, ScreenPoint, TileCoord, TileRect,
@@ -45,6 +45,31 @@ async fn recenter_without_a_live_scout_keeps_the_players_town_in_view() {
     assert_eq!(primary_position(&client), None);
     center_on_primary(&mut client);
     assert_eq!(client.camera.center, [230.0, 304.0]);
+}
+
+#[wasm_bindgen_test]
+async fn idle_finders_cycle_one_or_select_every_idle_unit() {
+    let mut client = fixture(1.0).await;
+    // The fixture scout (id 1) plus two more idle soldiers, all owned.
+    add(&mut client, 2, UnitKind::Knight, [100, 100]);
+    add(&mut client, 3, UnitKind::Knight, [104, 100]);
+    let villager = add(&mut client, 4, UnitKind::Villager, [108, 100]);
+    let units: Vec<_> = client.units.values().copied().collect();
+    for unit in &units {
+        client.village.remember_idle(PlayerId(1), unit);
+    }
+    assert_eq!(client.village.idle_military.len(), 3);
+    selection::idle(&mut client, true);
+    assert_eq!(client.selected.units.len(), 1, "plain click cycles one");
+    selection::idle_all(&mut client, true);
+    assert_eq!(
+        client.selected.units,
+        [EntityId(1), EntityId(2), EntityId(3)],
+        "Ctrl+click selects every idle soldier"
+    );
+    selection::idle_all(&mut client, false);
+    assert_eq!(client.selected.units, [villager], "and every idle villager");
+    client.canvas.remove();
 }
 
 #[wasm_bindgen(inline_js = "
@@ -350,6 +375,7 @@ async fn a_world_point_never_attacks_gathers_or_repairs_what_stands_on_it() {
     let ground = center(98, 98);
 
     // A right-click on the screen here would attack this enemy scout.
+    super::present(&mut client, 0);
     let enemy = Some((EntityId(1), false, true));
     assert_eq!(picking::actor(&client, point), enemy);
     orders::at_world(&mut client, world, false);
@@ -357,6 +383,7 @@ async fn a_world_point_never_attacks_gathers_or_repairs_what_stands_on_it() {
 
     client.units.remove(&EntityId(1));
     berries(&mut client, TileCoord::new(98, 98));
+    super::present(&mut client, 0);
     assert!(picking::resource(&client, point).is_some());
     orders::at_world(&mut client, world, false);
     assert_eq!(sent(&client), [move_order(2, villager, ground)]);

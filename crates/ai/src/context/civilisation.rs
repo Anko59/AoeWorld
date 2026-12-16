@@ -14,21 +14,20 @@ fn unit_profile(civ: Option<&Civilisation>, kind: UnitKind) -> UnitProfile {
         .unwrap_or_else(|| profile(kind))
 }
 
-fn land_soldier(civ: Option<&Civilisation>, kind: UnitKind) -> bool {
-    if matches!(kind, UnitKind::Villager | UnitKind::General | UnitKind::Spy) {
-        return false;
+fn fighter(civ: Option<&Civilisation>, kind: UnitKind) -> Option<UnitProfile> {
+    if matches!(kind, UnitKind::Villager | UnitKind::General | UnitKind::Spy)
+        || (kind == UnitKind::Scout && civ.is_none())
+    {
+        return None;
     }
-    let Some(civ) = civ else {
-        return roster::land_soldier(kind);
-    };
-    let row = unit_profile(Some(civ), kind);
-    row.armed && !row.naval
+    let row = unit_profile(civ, kind);
+    row.armed.then_some(row)
 }
 
-pub(super) fn scouts_and_army<'a>(
+pub(super) fn forces<'a>(
     world: &dyn View,
     units: &'a [Unit],
-) -> (Vec<Unit>, Vec<&'a Unit>) {
+) -> (Vec<Unit>, Vec<&'a Unit>, Vec<Unit>) {
     let civ = world.civilisation();
     let starting_scout = civ.and_then(|rules| {
         world.primary_unit_id().or_else(|| {
@@ -40,14 +39,19 @@ pub(super) fn scouts_and_army<'a>(
     });
     let mut scouts = Vec::new();
     let mut army = Vec::new();
+    let mut fleet = Vec::new();
     for unit in units {
         if starting_scout.map_or(unit.kind == UnitKind::Scout, |id| id == unit.id) {
             scouts.push(unit.clone());
-        } else if land_soldier(civ, unit.kind) {
-            army.push(unit);
+        } else if let Some(row) = fighter(civ, unit.kind) {
+            if row.naval {
+                fleet.push(unit.clone());
+            } else {
+                army.push(unit);
+            }
         }
     }
-    (scouts, army)
+    (scouts, army, fleet)
 }
 
 impl<'a> Context<'a> {
@@ -60,7 +64,7 @@ impl<'a> Context<'a> {
     }
 
     pub fn land_soldier(&self, kind: UnitKind) -> bool {
-        land_soldier(self.civilisation(), kind)
+        fighter(self.civilisation(), kind).is_some_and(|row| !row.naval)
     }
 
     pub fn warship(&self, kind: UnitKind) -> bool {

@@ -435,15 +435,15 @@ fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u3
             code & 1 != 0,
             code & 2 != 0,
         ),
-        (17, _) => super::selection::idle(client, code == 1),
+        (17, _) => super::selection::idle_button(client, code == 1, target != 0),
+        (29, _) => super::selection::by_job(client, code), // villager job tile (#2000)
         (18, 0..=13) => super::steward::menu_order(client, code),
         _ => (),
     }
 }
 
 pub(in super::super) fn refresh_catalog() {
-    PRICE_RESEARCH.set(0);
-    PRICE_DISCOUNTS.with_borrow_mut(Vec::clear);
+    catalog::refresh(&PRICE_RESEARCH, &PRICE_DISCOUNTS);
     buildings_catalog(&catalog::values(0, &[]));
     imported::install_catalog();
 }

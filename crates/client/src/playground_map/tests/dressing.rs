@@ -31,10 +31,11 @@ fn every_dressing_family_maps_to_scenery_without_mutating_map_authority() {
         },
         Vec::new(),
     );
-    // Plants (every family but stone 2, deadwood 3 and cliff 4) share one kind
+    // Plants (every family but stone 2 and cliff 3) share one kind
     // and carry their family code; the others carry their orientation.
-    let plants = [0, 1].into_iter().chain(5..=17).map(|family| (family, 18));
-    for (family, kind) in [(2, 17), (3, 20), (4, 16)].into_iter().chain(plants) {
+    // No family maps to trunk/log art: that would read as a tree.
+    let plants = [0, 1].into_iter().chain(4..=16).map(|family| (family, 18));
+    for (family, kind) in [(2, 17), (3, 16)].into_iter().chain(plants) {
         scene.decorations = (0..4096)
             .map(|tile| SceneDecoration {
                 position: [f64::from(tile % 64) + 0.5, f64::from(tile / 64) + 0.5],

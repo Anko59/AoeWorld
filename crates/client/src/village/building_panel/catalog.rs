@@ -3,6 +3,14 @@ use super::super::orders;
 use crate::building_ui::{self, availability};
 use aoe_protocol::{ResearchDiscount, Stockpile, UnitKind};
 
+pub(super) fn refresh(
+    researched: &'static std::thread::LocalKey<std::cell::Cell<u128>>,
+    discounts: &'static std::thread::LocalKey<std::cell::RefCell<Vec<ResearchDiscount>>>,
+) {
+    researched.with(|value| value.set(0));
+    discounts.with_borrow_mut(Vec::clear);
+}
+
 fn stock_values(stock: Stockpile) -> [f64; 4] {
     [stock.food, stock.wood, stock.gold, stock.stone].map(f64::from)
 }

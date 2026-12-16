@@ -18,6 +18,7 @@ impl GameRenderer {
         units: &[SceneUnit],
         camera: SceneCamera,
         animation: usize,
+        picks: &mut PresentedPicks,
     ) -> Vec<WorldLayer> {
         let sort = match self {
             Self::WebGpu(renderer) => &mut renderer.layer_sort,
@@ -25,7 +26,7 @@ impl GameRenderer {
             Self::Canvas { presentation, .. } => &mut presentation.layer_sort,
         };
         build_layers(
-            surfaces, art, terrain, resources, units, camera, animation, sort,
+            surfaces, art, terrain, resources, units, camera, animation, sort, picks,
         )
     }
 }
@@ -49,6 +50,7 @@ pub(super) fn direct_world_layers(
         camera,
         animation,
         &mut LayerSort::default(),
+        &mut PresentedPicks::default(),
     )
 }
 
@@ -62,6 +64,7 @@ fn build_layers(
     camera: SceneCamera,
     animation: usize,
     sort: &mut LayerSort,
+    picks: &mut PresentedPicks,
 ) -> Vec<WorldLayer> {
     let ground = ground::BuildingGround::new(units, camera);
     let compatibility = if terrain.is_empty() {
@@ -99,6 +102,7 @@ fn build_layers(
         units,
         camera,
         animation,
+        picks,
         |(sprite, frame, depth, id)| entries.push(WorldLayer::Sprite(sprite, frame, depth, id)),
     );
     sort.sort(&mut entries);

@@ -210,7 +210,7 @@ fn merged_pull_requests_since_the_cursor_take_trusted_delivery_only() {
     answers.insert(
         "repos/o/r/issues/9/comments".to_owned(),
         json!([
-            {"author_association": "OWNER", "body": "<!-- aoe-harness:review-marker -->\n<!-- {} -->\n<!-- aoe-delivery {\"grade\":8} -->"},
+            {"author_association": "OWNER", "body": "<!-- aoe-harness:review-marker -->\n<!-- {} -->\n<!-- aoe-delivery {\"grade\":8,\"review_yield\":[{\"personas\":[\"spec\"],\"findings\":[]}]} -->"},
             {"author_association": "OWNER", "body": "quoted: <!-- aoe-delivery {\"grade\":3} -->\n<!-- aoe-delivery {\"grade\":3} -->"},
             {"author_association": "NONE", "body": "<!-- aoe-harness:review-marker -->\n<!-- aoe-delivery {\"grade\":10} -->"},
         ]),
@@ -237,6 +237,7 @@ fn merged_pull_requests_since_the_cursor_take_trusted_delivery_only() {
         (row["grade"].clone(), row["runtime"].clone()),
         (json!(8), json!("codex"))
     );
+    assert_eq!(row["review_yield"][0]["personas"], json!(["spec"]));
     // A failed read fails the source; a merge commit not fetched yet waits.
     git.remove("show --numstat --format= c0ffee");
     assert!(pulls::rows(&reader(&answers, &git), &[]).is_err());

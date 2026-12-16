@@ -144,7 +144,8 @@ test("training portraits retain wire slots and append the Steward's real King ic
     const { trainingKinds, entityIcon } = await import(source);
     return { names: trainingKinds, steward: entityIcon(trainingKinds[34]) };
   });
-  expect(art.names).toHaveLength(66);
+  expect(art.names).toHaveLength(67);
+  expect(art.names[66]).toBe("Spy");
   expect(art.names[60]).toBe("Governor");
   expect(art.names[61]).toBe("Abbot");
   expect(art.names[37]).toBe("FireGalley");

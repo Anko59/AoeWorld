@@ -167,8 +167,10 @@ There is exactly one current schema (`MAP_SCHEMA_VERSION = 2`) and one recipe
 (`GENERATION_RECIPE_VERSION = 5`); the strict reader rejects unknown fields and
 any other schema or recipe. The server persists prepared pages alongside the
 manifest, serves immutable chunk responses keyed by that hash, and rejects
-missing or inconsistent roots. The province atlas in `pages/<content-hash>/provinces.bin`
-is part of every published package and travels with its pages. Keep package artifacts outside Git. When the
+missing or inconsistent roots. The province atlas in `pages/<content-hash>/provinces-v2.bin`
+is versioned separately. On startup the server builds a missing current atlas from verified pages,
+leaving the package hash and manifest unchanged. It rejects a corrupt current atlas.
+Keep package artifacts outside Git. When the
 package format or generation changes, regenerate packages from the cached
 source inputs; old packages are not read. The default server package directory
 is `local-assets/map-packages`.

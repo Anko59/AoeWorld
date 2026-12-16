@@ -74,7 +74,6 @@ pub(super) fn scenery(scene: &scene::PreparedScene) -> impl Iterator<Item = Scen
         let (kind, visual_family) = match family {
             D::Cliff => (SceneResource::CLIFF, decoration.orientation),
             D::Stone => (SceneResource::ROCK, decoration.orientation),
-            D::Deadwood => (SceneResource::DEADWOOD, decoration.orientation),
             plant => (SceneResource::PLANT, plant as u8),
         };
         let [x, y] = decoration.position.map(|value| value.floor() as u64);

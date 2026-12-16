@@ -52,9 +52,10 @@ test("comma and the military button cycle owned idle soldiers independently of v
   await expect.poll(selected).toEqual([2]);
   await page.keyboard.press(",");
   await expect.poll(selected).toEqual([3]);
+  // Ctrl + the hotkey selects every idle soldier at once (#2120).
   await page.keyboard.press("Control+,");
-  await expect.poll(selected).toEqual([3]);
+  await expect.poll(async () => (await selected()).sort()).toEqual([0, 3]);
   await page.locator("#menu-toggle").click();
   await page.keyboard.press(",");
-  await expect.poll(selected).toEqual([3]);
+  await expect.poll(async () => (await selected()).sort()).toEqual([0, 3]);
 });

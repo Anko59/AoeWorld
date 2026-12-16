@@ -1,12 +1,17 @@
 //! `make next` on the planning tree (docs/planning.md#next): the ready work,
 //! best first. Ready is an open Task, Bug or Experiment (or an issue with no type yet)
 //! that no open issue blocks, that has no `blocked` label and that nobody has
-//! taken (status In progress or In review, or an assignee). Order: work under
-//! a story in progress first, then the Priority field (P0 to P3; the
+//! taken (status In progress or In review, or an assignee). When dev is red, flaky reports come first.
+//! Then work under a story in progress, then the Priority field (P0 to P3; the
 //! `priority:` labels stand in until an issue has the field), then the oldest.
 //! A Task under a Story waits for its plan (`plan::hold`).
 use super::tree::Issue;
 use std::collections::BTreeMap;
+
+/// Shared with the status and triage writers. The planning query already reads titles.
+pub(crate) const AGENT_LABEL: &str = "agent-found";
+pub(crate) const DEV_RED: &str = "CI on dev: red";
+pub(crate) const FLAKY_PREFIX: &str = "Flaky e2e test: ";
 
 /// The rank of an issue's priority: lower first. Unprioritised issues sit
 /// between medium and low, as the label order always had them.
@@ -53,28 +58,27 @@ pub(crate) fn hint(issue: &Issue) -> String {
 }
 
 /// The ready issues, best first.
-pub(crate) fn rank(issues: &[Issue]) -> Vec<&Issue> {
+pub(crate) fn rank(issues: &[Issue], tracking: u64) -> Vec<&Issue> {
+    let red = issues
+        .iter()
+        .any(|i| i.number == tracking && i.title == DEV_RED);
     let status: BTreeMap<u64, &str> = issues
         .iter()
         .map(|i| (i.number, i.status.as_str()))
         .collect();
-    let in_flight = |issue: &Issue| {
-        issue
-            .parent
-            .and_then(|p| status.get(&p))
-            .is_some_and(|s| *s == "In progress")
-    };
-    let mut ready: Vec<&Issue> = issues
+    let mut ready: Vec<_> = issues
         .iter()
-        .filter(|i| ready(i) && super::plan::hold::hold(i, issues).is_none())
+        .filter(|i| {
+            i.number != tracking && ready(i) && super::plan::hold::hold(i, issues).is_none()
+        })
         .collect();
-    ready.sort_by(|a, b| {
-        (!in_flight(a), priority(a), a.created.as_str(), a.number).cmp(&(
-            !in_flight(b),
-            priority(b),
-            b.created.as_str(),
-            b.number,
-        ))
+    ready.sort_by_key(|i| {
+        let flaky = red
+            && i.kind == "Bug"
+            && i.title.starts_with(FLAKY_PREFIX)
+            && i.labels.iter().any(|label| label == AGENT_LABEL);
+        let active = i.parent.and_then(|p| status.get(&p)) == Some(&"In progress");
+        (!flaky, !active, priority(i), i.created.as_str(), i.number)
     });
     ready
 }
@@ -121,11 +125,7 @@ pub(crate) fn hand_out(
     let graphql =
         |query: &str, variables: &serde_json::Value| super::graphql(root, query, variables);
     let (mut handed, mut skipped) = (false, 0);
-    for issue in rank(issues)
-        .into_iter()
-        .filter(|i| i.number != tracking)
-        .take(5)
-    {
+    for issue in rank(issues, tracking).into_iter().take(5) {
         match super::stale::findings(&graphql, issues, (&owner, &name), issue.number) {
             Ok(Some(done)) => {
                 println!("skipped:\n{done}\n");

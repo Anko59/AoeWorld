@@ -4,6 +4,35 @@ use super::{RegionGround, RegionTile, Regions, label};
 use aoe_core::TileCoord;
 
 impl Regions {
+    /// Look for a walk within one superchunk's span without loading labels.
+    /// Failure leaves connectivity unknown.
+    pub fn short_walk_witness(
+        &self,
+        ground: &dyn RegionGround,
+        player: u32,
+        from: TileCoord,
+        to: TileCoord,
+    ) -> bool {
+        let span = (super::SUPER * super::CHUNK) as u32;
+        if self.chunk_of(from).is_none()
+            || self.chunk_of(to).is_none()
+            || from.x.abs_diff(to.x).max(from.y.abs_diff(to.y)) > span
+        {
+            return false;
+        }
+        let clear = |a, b| self.clear_ray(ground, player, a, b);
+        if clear(from, to) {
+            return true;
+        }
+        // Rotate the half-segment around its midpoint to try a right-angle
+        // detour on each side. Both legs must admit travel in order.
+        let (dx, dy) = (to.x - from.x, to.y - from.y);
+        [-1, 1].into_iter().any(|side| {
+            let via = TileCoord::new(from.x + (dx - side * dy) / 2, from.y + (dy + side * dx) / 2);
+            clear(from, via) && clear(via, to)
+        })
+    }
+
     pub(super) fn clear_ray(
         &self,
         ground: &dyn RegionGround,

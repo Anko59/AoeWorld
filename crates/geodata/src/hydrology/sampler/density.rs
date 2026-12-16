@@ -1,10 +1,10 @@
 use aoe_map::MapRequest;
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::TAU;
 
 const EARTH_RADIUS_KM: f64 = 6_371.008_8;
 
 /// Approximate physical land area from the Natural Earth ocean coverage.
-/// The world grid needs equal-latitude strip areas. Regional grids use the
+/// The world grid has equal-area cells. Regional grids use the
 /// spherical azimuthal-equidistant area correction at each sample centre.
 pub(super) fn land_area_km2(request: MapRequest, side_meters: u64, axis: u16, ocean: &[u8]) -> f64 {
     let axis = usize::from(axis);
@@ -14,9 +14,8 @@ pub(super) fn land_area_km2(request: MapRequest, side_meters: u64, axis: u16, oc
     let mut land = 0.0;
     for (row, samples) in ocean.chunks_exact(axis).enumerate() {
         if request.is_whole_world() {
-            let north = PI / 2.0 - PI * row as f64 / axis_f64;
-            let south = north - PI / axis_f64;
-            let area = EARTH_RADIUS_KM.powi(2) * (TAU / axis_f64) * (north.sin() - south.sin());
+            let area =
+                EARTH_RADIUS_KM.powi(2) * TAU * MapRequest::WORLD_SINE_SPAN / axis_f64.powi(2);
             land += area * samples.iter().copied().map(land_fraction).sum::<f64>();
         } else {
             let north = (axis_f64 / 2.0 - row as f64 - 0.5) * spacing;

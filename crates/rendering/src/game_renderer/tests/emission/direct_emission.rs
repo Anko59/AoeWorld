@@ -114,6 +114,7 @@ fn direct_scene_is_deterministic_with_expected_order_and_ties_in_72_bounded_case
     let mut cases = 0;
     for mode in 0..6 {
         let mut art = GameArt {
+            pick_masks: Default::default(),
             resident: Vec::new(),
             resident_shadows: Vec::new(),
             building_clocks: Vec::new(),

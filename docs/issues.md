@@ -42,15 +42,21 @@ whose latest carry comment on their current head refuses
 or a later successful carry, does not appear. This command only reads GitHub.
 
 It then prints the best ready issue of the planning tree and its parents
-([planning](planning.md#next)): no open blocker, no `blocked` label, nobody on
-it; work under a story in progress first, then the Priority field (or the
-`priority:` labels: critical, high, medium, unlabelled, low), then the oldest.
-An issue labelled `blocked` waits on its blocking issue to be resolved, never
-on a person.
+([selection rules](planning.md#next)). While dev CI is red, ready flaky-test
+Bugs come first. Blocked or assigned issues still wait.
 
 ## Review follow-ups and nightly triage
 
-Ship files confirmed or disputed review findings as Tasks in the planning tree, one per pull request and side: `Review findings of PR #N (game code)` under the Goal of Area simulation, `(tooling)` under the Goal of Area harness (`gates/issues.json`), Source review-finding, Priority P2, Backlog. When the pull request names its issue (`SHIP_ISSUE=N`), minor findings and nits are one comment on issue N instead, and only critical and major ones open a Task. Nightly triage files one Task `Nightly failures of <run>` under the Goal of Area ci, Source nightly, and files nothing when no job failed. For each failed job it names the first failed step with a link to that step's log, then quotes up to five failing tests or errors from the log (`FAIL`, `FAILED`, a Playwright failure or an `error:` line); when GitHub cannot describe the run it keeps the plain `failed` line. A filing failure warns and does not fail ship or nightly; file it by hand with `make issue`.
+Ship files confirmed or disputed review findings as Tasks in the planning tree, one per pull request and side: `Review findings of PR #N (game code)` under the Goal of Area simulation, `(tooling)` under the Goal of Area harness (`gates/issues.json`), Source review-finding, Priority P2, Backlog. Minor findings and nits from blind reviews are unverified suggestions. Ship groups them in one PR comment and leaves them out of the planning tree. Nightly triage files one Task `Nightly failures of <run>` under the Goal of Area ci, Source nightly, when a job failed. For each failed job it names the first failed step with a link to that step's log, then quotes up to five failing tests or errors from the log (`FAIL`, `FAILED`, a Playwright failure or an `error:` line); when GitHub cannot describe the run it keeps the plain `failed` line. A filing failure warns and does not fail ship or nightly; file it by hand with `make issue`.
+
+### Workflow failures
+
+The daily triage job also checks the five latest completed runs of each active GitHub Actions
+workflow, even when all nightly jobs passed. Five failures, timeouts or startup failures in
+a row open one Task under the CI Goal with links to the runs. Skips and cancellations break
+the streak. An open report gets no duplicate or daily comment. Close it once the workflow
+recovers. The monitor needs no check runs, but it does need the nightly triage job to start
+and GitHub to record the runs. It cannot detect a missing schedule that leaves no run record.
 
 ## CI on dev: one tracking issue
 

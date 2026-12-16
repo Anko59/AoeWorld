@@ -217,10 +217,10 @@ fn catch_up_rebase_leases_the_head_written_by_the_draft_push() {
 #[test]
 fn real_ship_cli_reports_running_success_and_failed_ci_exit_with_rerun() {
     for (grade, conclusion, success) in [
-        (9, None, true),
-        (9, Some("failure"), false),
-        (9, Some("success"), true),
-        (6, None, false),
+        (10, None, true),
+        (10, Some("failure"), false),
+        (10, Some("success"), true),
+        (7, None, false),
     ] {
         let (mut world, options) = setup();
         jobs(
@@ -236,8 +236,8 @@ fn real_ship_cli_reports_running_success_and_failed_ci_exit_with_rerun() {
             "claude",
             r#"#!/bin/sh
 case "$*" in
-  *'"grade":'*) answer=$(printf '{"grade":%s,"summary":"scripted review"}' "$CI_REVIEW_GRADE") ;;
-  *) answer='{"findings":[],"verdicts":[]}' ;;
+  *'# Arbiter'*) answer='{"rulings":[{"id":"F1","ruling":"upheld","evidence":"README.md:1"}]}' ;;
+  *) answer=$CI_REVIEW_ANSWER ;;
 esac
 printf 'AOE-REVIEW-BEGIN\n%s\nAOE-REVIEW-END\n' "$answer"
 "#,
@@ -248,7 +248,11 @@ printf 'AOE-REVIEW-BEGIN\n%s\nAOE-REVIEW-END\n' "$answer"
         );
         world.set("SHIP_TITLE", options.title.as_ref().unwrap());
         world.set("SHIP_ISSUE", "none:test");
-        world.set("CI_REVIEW_GRADE", &grade.to_string());
+        world.set("CI_REVIEW_ANSWER", if grade == 7 {
+            r#"{"findings":[{"severity":"major","claim":"scripted blocker","file":"README.md","line":1}]}"#
+        } else {
+            r#"{"findings":[]}"#
+        });
         let output = world.cli("ship");
         let text = format!(
             "{}{}",
@@ -257,9 +261,9 @@ printf 'AOE-REVIEW-BEGIN\n%s\nAOE-REVIEW-END\n' "$answer"
         );
         assert_eq!(output.status.success(), success, "{text}");
         assert!(text.contains(&format!("review {grade}/10 · CI:")), "{text}");
-        assert_eq!(has(&world, "auto"), grade == 9);
-        assert_eq!(has(&world, "draft"), grade == 6);
-        if grade == 6 {
+        assert_eq!(has(&world, "auto"), grade == 10);
+        assert_eq!(has(&world, "draft"), grade == 7);
+        if grade == 7 {
             assert!(text.contains("remains a draft"), "{text}");
             assert!(!world.calls().contains("context=harness/review"));
         }
@@ -440,11 +444,7 @@ fn ownlease_real_ship_cli_reports_queued_and_not_started_ci() {
         world.script(
             "claude",
             r#"#!/bin/sh
-case "$*" in
-  *'"grade":'*) answer='{"grade":10,"summary":"scripted review"}' ;;
-  *) answer='{"findings":[],"verdicts":[]}' ;;
-esac
-printf 'AOE-REVIEW-BEGIN\n%s\nAOE-REVIEW-END\n' "$answer"
+printf 'AOE-REVIEW-BEGIN\n{"findings":[]}\nAOE-REVIEW-END\n'
 "#,
         );
         world.set(

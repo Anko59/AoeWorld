@@ -1,7 +1,6 @@
 import { artReady, entityIcon, icon } from '/interface/ui-art.js';
 import { buildingKind, names, techArt, techTitle, unitKind } from '../menu/catalog.js';
 import { byId, escapeMarkup } from '../menu/render.js';
-import { selectionView } from './shell.js';
 
 // Overview for several selected production buildings (Task #2006, mockup O09):
 // one row per building type - icon, "Barracks x4", portraits with counts of the
@@ -59,10 +58,14 @@ export function buildingsOverview() {
   let groups = [], paintedKey = '';
 
   function paint() {
-    const shown = selectionView() === 'overview' && groups.length > 0;
+    const shown = centre.dataset.view === 'overview' && groups.length > 0;
     host.hidden = !shown;
     // The per-building detail board owns the same slot in the Details view.
-    if (multi) multi.hidden = shown ? true : groups.length === 0 ? multi.hidden : false;
+    if (multi) multi.hidden = shown || !groups.length;
+    if (!groups.length && paintedKey) {
+      host.replaceChildren();
+      paintedKey = '';
+    }
     if (!shown) return shown;
     const key = JSON.stringify(groups.map(({ id, kind, entries }) => [id, kind, entries]));
     if (key !== paintedKey) {
@@ -77,10 +80,10 @@ export function buildingsOverview() {
     return shown;
   }
 
-  // The Overview | Details tabs live in shell.js; repaint when they flip.
+  // The Overview | Details tabs live in centre.js; repaint when they flip.
   const centre = byId('selection');
   if (centre && typeof MutationObserver !== 'undefined') {
-    new MutationObserver(() => paint()).observe(centre, { attributes: true, attributeFilter: ['data-view'] });
+    new MutationObserver(() => { if (groups.length) paint(); }).observe(centre, { attributes: true, attributeFilter: ['data-view'] });
   }
   artReady.then(() => { paintedKey = ''; paint(); });
 

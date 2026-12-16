@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[test]
 fn province_generation_partitions_the_same_land_deterministically_at_any_worker_count() {
-    let terrain = MapChunkGenerator::new([47; 32], 11, 641);
+    let terrain = MapChunkGenerator::new([47; 32], 11, 1025);
     let serial = ProvinceAtlas::generate(&terrain, 1, &|| false).unwrap();
     let parallel = ProvinceAtlas::generate(&terrain, 4, &|| false).unwrap();
     assert_eq!(serial, parallel);
@@ -20,17 +20,21 @@ fn province_generation_partitions_the_same_land_deterministically_at_any_worker_
             .flat_map(|run| run.tiles(side))
             .collect();
         assert_eq!(tiles.len(), province.area as usize);
+        assert_eq!(
+            tiles.iter().map(|&at| tile_order(side, at)).min(),
+            Some(province.id)
+        );
         assert!(tiles.contains(&province.centre));
         assert!(tiles.contains(&province.seat));
         assert_eq!(province.terrain.iter().sum::<u32>(), province.area);
-        assert!(province.area <= 90_000);
+        assert!(province.area <= 300_000);
         let x_min = tiles.first().unwrap().x;
         let x_max = tiles.last().unwrap().x;
         let y_min = tiles.iter().map(|tile| tile.y).min().unwrap();
         let y_max = tiles.iter().map(|tile| tile.y).max().unwrap();
         assert!(x_max - x_min < MAX_SPAN && y_max - y_min < MAX_SPAN);
         sizes.insert(province.id, (province.area, x_min, x_max, y_min, y_max));
-        if province.area >= 10_000 {
+        if province.area >= MIN_AREA {
             ordinary += 1;
         }
         let mut visited = BTreeSet::from([province.centre]);
@@ -175,4 +179,25 @@ fn province_census_uses_the_same_terrain_and_resource_amounts_as_play() {
             );
         }
     }
+}
+
+#[test]
+fn provinces_grow_across_windows_toward_the_area_target() {
+    let terrain = MapChunkGenerator::new([47; 32], 11, 1536);
+    let atlas = ProvinceAtlas::generate(&terrain, 4, &|| false).unwrap();
+    let mut areas: Vec<_> = atlas.provinces.iter().map(|p| p.area).collect();
+    areas.sort_unstable();
+    assert!(areas[areas.len() / 2] >= 100_000, "{areas:?}");
+    assert!(areas.last().unwrap() <= &300_000);
+    assert!(atlas.provinces.iter().any(|p| {
+        let windows: BTreeSet<_> = p
+            .runs
+            .iter()
+            .map(|run| {
+                let at = run.tiles(atlas.side).next().unwrap();
+                (at.x / 512, at.y / 512)
+            })
+            .collect();
+        windows.len() >= 3
+    }));
 }

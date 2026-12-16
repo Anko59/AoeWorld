@@ -274,8 +274,7 @@ filtering). A gold patch holds 2–4 tiles, since gold never runs out (#2112);
 forage and stone patches hold 4–8. Each gold tile takes five miners
 (`GOLD_MINERS_PER_TILE`); a sixth is sent to a free gold tile nearby or refused the order.
 Decorative rocks retain relief influence, with less lowland dirt
-clutter and small loose-rock art; they carry no resources. Deadwood dressing
-uses cut stumps and fallen logs, excluding upright snag art. Every live
+clutter and small loose-rock art; they carry no resources. Every live
 resource blocks navigation; gathering stands beside it, and a zero remaining
 amount removes the sprite and collision, including after reconnect.
 

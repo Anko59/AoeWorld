@@ -97,7 +97,6 @@ fn ship_files_findings_as_one_task_per_side() {
         &stub.root,
         "https://github.com/project/checkout/pull/42",
         &review,
-        None,
     )
     .unwrap();
     let calls = stub.calls();
@@ -151,7 +150,6 @@ fn matching_findings_keep_the_highest_severity_and_untrusted_details_are_sanitis
         &stub.root,
         "https://github.com/project/checkout/pull/42",
         &review,
-        None,
     )
     .unwrap();
     let body = stub.bodies();
@@ -190,7 +188,6 @@ fn bodies_are_bounded_and_the_other_side_is_filed_after_a_failure() {
         &stub.root,
         "https://github.com/project/checkout/pull/42",
         &report(findings),
-        None,
     )
     .unwrap();
     let calls = stub.calls();
@@ -243,7 +240,6 @@ fn a_second_ship_of_the_same_pull_request_comments_its_findings_on_the_open_task
         &stub.root,
         "https://github.com/project/checkout/pull/42",
         &report(vec![finding]),
-        None,
     )
     .unwrap();
     let calls = stub.calls();
@@ -253,7 +249,7 @@ fn a_second_ship_of_the_same_pull_request_comments_its_findings_on_the_open_task
 }
 
 #[test]
-fn with_an_issue_minor_findings_are_one_comment_on_it_and_only_major_ones_open_a_task() {
+fn advisories_are_one_pr_comment_and_only_serious_findings_open_a_task() {
     let stub = Stub::new(&serde_json::json!([]));
     let finding = |severity, claim: &str| Finding {
         id: claim.into(),
@@ -270,7 +266,11 @@ fn with_an_issue_minor_findings_are_one_comment_on_it_and_only_major_ones_open_a
             evidence: String::new(),
         },
         votes: vec![],
-        status: Status::Confirmed,
+        status: if severity <= Severity::Major {
+            Status::Confirmed
+        } else {
+            Status::Advisory
+        },
         members: vec![],
     };
     let review = report(vec![
@@ -279,14 +279,16 @@ fn with_an_issue_minor_findings_are_one_comment_on_it_and_only_major_ones_open_a
         finding(Severity::Major, "real bug"),
     ]);
     let url = "https://github.com/project/checkout/pull/42";
-    file(&stub.root, url, &review, Some(7)).unwrap();
+    file(&stub.root, url, &review).unwrap();
     let calls = stub.calls();
-    assert!(calls.contains("<issue>\n<comment>\n<7>"), "{calls}");
+    assert!(calls.contains("<pr>\n<comment>\n<42>"), "{calls}");
     assert_eq!(calls.matches("<issue>\n<create>").count(), 1, "{calls}");
     let bodies = stub.bodies();
     let (comment, task) = bodies.split_once("===").unwrap();
     assert!(
-        comment.contains("small slip") && comment.contains("a nit"),
+        comment.contains("unverified")
+            && comment.contains("small slip")
+            && comment.contains("a nit"),
         "{comment}"
     );
     assert!(!comment.contains("real bug"), "{comment}");
@@ -294,4 +296,67 @@ fn with_an_issue_minor_findings_are_one_comment_on_it_and_only_major_ones_open_a
         task.contains("real bug") && !task.contains("small slip"),
         "{task}"
     );
+}
+
+const PR: &str = "https://github.com/project/checkout/pull/42";
+
+fn advisory_review() -> Report {
+    report(
+        serde_json::from_value(serde_json::json!([{
+            "id":"F1","reporter":0,"round":1,"severity":"minor","claim":"small slip",
+            "file":"a.rs","votes":[],"status":"advisory"
+        }]))
+        .unwrap(),
+    )
+}
+
+#[test]
+fn passing_closing_review_keeps_blind_advisory_without_fixed_blocker() {
+    let stub = Stub::new(&serde_json::json!([]));
+    let mut blind = advisory_review();
+    blind.grade = 7;
+    blind.findings.push(serde_json::from_value(serde_json::json!({
+        "id":"F2","reporter":0,"round":1,"severity":"major","claim":"blocker",
+        "file":"b.rs","votes":[{"reviewer":1,"round":2,"vote":"upheld","evidence":"verified"}],"status":"confirmed"
+    })).unwrap());
+    blind.store(&stub.root).unwrap();
+    let mut closing = report(vec![]);
+    closing.head = "b".repeat(40);
+    closing.started = 10;
+    closing.finished = 20;
+    closing.closing = true;
+    closing.store(&stub.root).unwrap();
+    file(&stub.root, PR, &closing).unwrap();
+    assert!(stub.bodies().contains("small slip"));
+    assert!(!stub.bodies().contains("blocker"));
+    assert!(!stub.calls().contains("<issue>\n<create>"));
+}
+
+fn republish(description_changed: bool) {
+    let mut stub = Stub::new(&serde_json::json!([]));
+    let mut approval = advisory_review();
+    file(&stub.root, PR, &approval).unwrap();
+    let bodies = stub.bodies();
+    let body = bodies.split_once("===").unwrap().0.trim();
+    assert!(body.contains("small slip"));
+    stub.set(
+        "GH_LIST_JSON",
+        &serde_json::json!([{"body":body}]).to_string(),
+    );
+    if description_changed {
+        approval.reused_from = Some(approval.head.clone());
+        approval.task_fingerprint = Some("edited".into());
+    }
+    file(&stub.root, PR, &approval).unwrap();
+    assert_eq!(stub.calls().matches("<pr>\n<comment>\n<42>").count(), 1);
+}
+
+#[test]
+fn unchanged_approval_comments_once() {
+    republish(false);
+}
+
+#[test]
+fn description_only_reuse_comments_once() {
+    republish(true);
 }

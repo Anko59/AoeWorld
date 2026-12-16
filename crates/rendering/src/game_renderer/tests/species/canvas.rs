@@ -54,7 +54,7 @@ fn canvas_dressing_anchor_pixels() {
     assert!(fixture::drawn(&fixture::dressing_art(), &[fixture::dressing(19)]).is_empty());
     assert!(fixture::drawn(&fixture::dressing_art(), &[fixture::dressing(18)]).is_empty());
     {
-        let kind = 20;
+        let kind = SceneResource::CHOPPED_TREE;
         let drawn = fixture::drawn(&fixture::dressing_art(), &[fixture::dressing(kind)]);
         assert!(!drawn.is_empty());
         let layers = drawn

@@ -365,6 +365,7 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             3 => navigation::center_on_primary(&mut client),
             5 => super::village::orders::focus_town_center(&mut client, true),
             7 | 8 => super::village::selection::idle(&mut client, action == 8),
+            42 | 43 => super::village::selection::idle_all(&mut client, action == 43),
             10..=39 => groups::key(&mut client, action),
             _ => return,
         }

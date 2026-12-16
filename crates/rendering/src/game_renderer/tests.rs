@@ -27,6 +27,7 @@ pub(super) fn synthetic_art() -> GameArt {
         anchor: [16.0, 48.0],
     };
     GameArt {
+        pick_masks: Default::default(),
         resident: Vec::new(),
         resident_shadows: Vec::new(),
         building_clocks: Vec::new(),

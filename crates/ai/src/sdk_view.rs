@@ -95,6 +95,12 @@ impl View for World {
     fn passable(&self, at: Tile) -> Option<bool> {
         World::passable(self, coord(at))
     }
+    fn known_water(&self, at: Tile) -> bool {
+        World::known_water(self, coord(at))
+    }
+    fn water_obstacles(&self) -> Vec<aoe_sdk::TileRect> {
+        World::water_obstacles(self).collect()
+    }
     fn land_known(&self, at: Tile) -> bool {
         World::land_known(self, coord(at))
     }

@@ -124,7 +124,7 @@ fn next_ranks_experiments_like_tasks_and_names_their_command() {
     exp.fields.insert("Priority".into(), "P0".into());
     let task = issue(8, "Task", Some(1), "Todo");
     let issues = [task, exp];
-    let ranked: Vec<u64> = next::rank(&issues).iter().map(|i| i.number).collect();
+    let ranked: Vec<u64> = next::rank(&issues, 0).iter().map(|i| i.number).collect();
     assert_eq!(ranked, [7, 8]);
     assert_eq!(next::hint(&issues[1]), "make experiment ISSUE=7");
     assert_eq!(next::hint(&issues[0]), "make take ISSUE=8");

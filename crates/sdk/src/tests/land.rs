@@ -9,6 +9,8 @@ fn downloaded_ground_cells_use_three_bytes() {
 #[test]
 fn bridge_observations_connect_known_land_and_removal_disconnects_it() {
     let mut world = river_world(false, true);
+    let channel = TileCoord::new(16, 8);
+    assert!(world.known_water(channel));
     let (from, to) = (TileCoord::new(8, 8), TileCoord::new(24, 8));
     assert!(!world.land_reachable(from, to));
     assert!(world.land_route(from, to).is_none());
@@ -26,6 +28,7 @@ fn bridge_observations_connect_known_land_and_removal_disconnects_it() {
         building_removals: vec![],
     });
     assert_eq!(world.passable(TileCoord::new(16, 8)), Some(true));
+    assert!(!world.known_water(channel));
     assert!(world.land_reachable(from, to));
     assert_eq!(world.land_frontier(from, to), Some(to));
     let route = world.land_route(from, to).unwrap();
@@ -44,6 +47,7 @@ fn bridge_observations_connect_known_land_and_removal_disconnects_it() {
         changed_buildings: vec![],
         building_removals: vec![EntityId(10)],
     });
+    assert!(world.known_water(channel));
     assert!(!world.land_reachable(from, to));
     assert!(world.land_route(from, to).is_none());
     assert_eq!(world.land_frontier(from, to), Some(TileCoord::new(15, 8)));

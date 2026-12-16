@@ -408,6 +408,23 @@ impl View for FakeWorld {
     fn land_known(&self, tile: Tile) -> bool {
         self.known(tile)
     }
+    fn known_water(&self, tile: Tile) -> bool {
+        self.visibility(tile) != Visibility::Unexplored && self.passable(tile) == Some(false)
+    }
+    fn water_obstacles(&self) -> Vec<aoe_sdk::TileRect> {
+        self.buildings
+            .iter()
+            .chain(&self.enemy_buildings)
+            .filter(|b| {
+                matches!(
+                    b.kind,
+                    BuildingKind::Dock | BuildingKind::FishTrap | BuildingKind::Bridge
+                ) || b.kind.is_wall()
+                    || b.kind.is_gate()
+            })
+            .map(|b| aoe_sdk::TileRect::from_xywh(b.x, b.y, b.width, b.height))
+            .collect()
+    }
     fn land_revision(&self) -> u64 {
         self.land_revision
     }

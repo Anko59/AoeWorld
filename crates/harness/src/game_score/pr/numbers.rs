@@ -145,11 +145,19 @@ pub(super) fn better(path: &str) -> Better {
     find(path).map_or(Neither, |known| known.better)
 }
 
+/// Counted key costs have no effect alias. Use their full path in PR explanations.
+pub(super) fn declaration_name(known: &Known) -> Option<&str> {
+    known
+        .declare
+        .as_deref()
+        .or_else(|| (known.key && known.better != Better::Neither).then_some(known.path.as_str()))
+}
+
 /// The number a declaration named `key` stands for.
 pub(super) fn by_declaration(key: &str) -> Option<&'static Known> {
     known()
         .iter()
-        .find(|known| known.declare.as_deref() == Some(key))
+        .find(|known| declaration_name(known) == Some(key))
 }
 
 /// The smallest absolute move of a judged number that can be a finding, whatever its relative
@@ -161,10 +169,7 @@ pub(super) fn floor(path: &str) -> f64 {
 
 /// The names a declaration may use, for the line that says which one a typo should have been.
 pub(super) fn declarable() -> Vec<&'static str> {
-    known()
-        .iter()
-        .filter_map(|known| known.declare.as_deref())
-        .collect()
+    known().iter().filter_map(declaration_name).collect()
 }
 
 /// The key rows (`Known::key`), by path.

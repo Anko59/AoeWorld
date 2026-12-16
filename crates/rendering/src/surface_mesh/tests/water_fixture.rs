@@ -58,6 +58,7 @@ pub(crate) fn atlas() -> Vec<u8> {
 /// `depth` false models a pack without those optional sheets.
 pub(crate) fn art(depth: bool) -> GameArt {
     GameArt {
+        pick_masks: Default::default(),
         resident: Vec::new(),
         resident_shadows: Vec::new(),
         building_clocks: Vec::new(),

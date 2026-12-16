@@ -4,30 +4,38 @@
 // number of units or buildings behind a symbol.
 const CW = 10, CH = 8;
 export function createSpace() {
-  const cells = new Map();
-  const key = (x, y) => (x + 1024) * 4096 + (y + 1024);
-  const range = (x0, y0, x1, y1) => [Math.floor(x0 / CW), Math.floor(y0 / CH), Math.floor((x1 - 1e-6) / CW), Math.floor((y1 - 1e-6) / CH)];
+  // Dense viewport cells avoid allocating a Map entry for every covered
+  // 10x8 rectangle. Keep signed HUD ids and zero (the first settlement).
+  const EMPTY = -2147483648, PAD = 32;
+  let cells = new Int32Array(), columns = 0, rows = 0;
+  function clear(width = 1280, height = 720) {
+    columns = Math.ceil(width / CW) + PAD * 2;
+    rows = Math.ceil(height / CH) + PAD * 2;
+    if (cells.length < columns * rows) cells = new Int32Array(columns * rows);
+    cells.fill(EMPTY, 0, columns * rows);
+  }
+  clear();
+  function owner(x0, y0, x1, y1) {
+    const a = Math.max(0, Math.floor(x0 / CW) + PAD), b = Math.max(0, Math.floor(y0 / CH) + PAD);
+    const c = Math.min(columns, Math.ceil(x1 / CW) + PAD), d = Math.min(rows, Math.ceil(y1 / CH) + PAD);
+    for (let x = a; x < c; x++) for (let i = x * rows + b; i < x * rows + d; i++) {
+      if (cells[i] !== EMPTY) return cells[i];
+    }
+    return undefined;
+  }
   return {
-    clear() { cells.clear(); },
-    free(x0, y0, x1, y1) {
-      const [a, b, c, d] = range(x0, y0, x1, y1);
-      for (let x = a; x <= c; x++) for (let y = b; y <= d; y++) if (cells.has(key(x, y))) return false;
-      return true;
-    },
-    // First piece found inside a rectangle, used to fold a displaced symbol into its neighbour.
-    owner(x0, y0, x1, y1) {
-      const [a, b, c, d] = range(x0, y0, x1, y1);
-      for (let x = a; x <= c; x++) for (let y = b; y <= d; y++) { const id = cells.get(key(x, y)); if (id !== undefined) return id; }
-      return undefined;
-    },
+    clear, owner,
+    free(x0, y0, x1, y1) { return owner(x0, y0, x1, y1) === undefined; },
     take(x0, y0, x1, y1, id) {
-      const [a, b, c, d] = range(x0, y0, x1, y1);
-      for (let x = a; x <= c; x++) for (let y = b; y <= d; y++) if (!cells.has(key(x, y))) cells.set(key(x, y), id);
+      const a = Math.max(0, Math.floor(x0 / CW) + PAD), b = Math.max(0, Math.floor(y0 / CH) + PAD);
+      const c = Math.min(columns, Math.ceil(x1 / CW) + PAD), d = Math.min(rows, Math.ceil(y1 / CH) + PAD);
+      for (let x = a; x < c; x++) for (let i = x * rows + b; i < x * rows + d; i++) {
+        if (cells[i] === EMPTY) cells[i] = id;
+      }
     },
-    at(x, y) { return cells.get(key(Math.floor(x / CW), Math.floor(y / CH))); },
+    at(x, y) { return owner(x, y, x + 1e-6, y + 1e-6); },
   };
 }
-
 
 // IntersectionObserver delivers viewport rectangles after layout, including the
 // hidden controls that a zoom just revealed. Re-observe at HUD cadence because

@@ -131,7 +131,7 @@ fn a_judged_number_beyond_its_spread_gets_a_line_in_the_new_words() {
     assert!(
         has(
             &verdicts,
-            "a move that was intended is explained by a line of the pull request description, `game-score: late/late arrived -7% because <reason>`; nothing here gates"
+            "a move that was intended is explained by a line of the pull request description, `game-score: late/late arrived -7% because <reason>`"
         ),
         "{:?}",
         verdicts.lines
@@ -433,11 +433,8 @@ fn one_line_says_whether_a_key_row_is_worse_beyond_its_spread() {
         same.lines
     );
     assert!(!same.key_rows_worse);
-    assert!(
-        same.summary.ends_with("; no key row worse"),
-        "{}",
-        same.summary
-    );
+    let summary = &same.summary;
+    assert!(summary.ends_with("; no key row worse"), "{summary}");
     // The share of orders arrived is a key row: 900 per mille against the fixture's is worse.
     let mut branch = standard();
     worse(&mut branch, "natural", "early");
@@ -451,11 +448,8 @@ fn one_line_says_whether_a_key_row_is_worse_beyond_its_spread() {
         "{:?}",
         worse.lines
     );
-    assert!(
-        worse.summary.ends_with("; key rows worse or moved"),
-        "{}",
-        worse.summary
-    );
+    let summary = &worse.summary;
+    assert!(summary.ends_with("; key rows worse or moved"), "{summary}");
     assert!(numbers::keys().contains(&"arrival.arrived_permille"));
     // Kills have no better side: a key row that moves either way beyond its spread is flagged.
     for kills in [400, 100] {
@@ -468,6 +462,7 @@ fn one_line_says_whether_a_key_row_is_worse_beyond_its_spread() {
             json!(kills),
         );
         let fights = judged(&base, &branch, &[]);
+        assert!(fights.regressions.is_empty());
         assert!(fights.summary.ends_with("; key rows worse or moved"));
         assert!(has(&fights, "**key rows worse or moved**"));
         assert!(
@@ -487,6 +482,10 @@ fn one_line_says_whether_a_key_row_is_worse_beyond_its_spread() {
     crate::game_score::pr::fixtures::window_mut(&mut branch, "natural", "early")["cost"]["counted"] =
         counted(2_000);
     let costlier = judged(&base, &branch, &[]);
+    assert_eq!(
+        costlier.regressions[0].number,
+        "cost.counted.per_tick_per_unit"
+    );
     assert!(
         has(
             &costlier,

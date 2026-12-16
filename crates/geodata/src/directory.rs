@@ -80,8 +80,7 @@ impl GeneratedMap {
         let hash = self.package.content_hash_hex();
         let manifest_path = directory.join(format!("{hash}.json"));
         if fs::symlink_metadata(&manifest_path).is_ok() {
-            let existing = verify::read_manifest(directory, &hash)?;
-            return verify_published(directory, &hash, &existing);
+            return republish_existing(directory, &hash, cancelled);
         }
         let result = write_directory_contents(self, directory);
         result?;
@@ -103,8 +102,7 @@ impl GeneratedMap {
             Ok(()) => fs::remove_file(&temporary).map_err(GeodataError::from),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
                 let _ = fs::remove_file(&temporary);
-                let existing = verify::read_manifest(directory, &hash)?;
-                verify_published(directory, &hash, &existing)
+                republish_existing(directory, &hash, cancelled)
             }
             Err(error) => {
                 let _ = fs::remove_file(&temporary);
@@ -147,6 +145,16 @@ impl GeneratedMap {
         let package = verify::read_manifest(directory, package_hash)?;
         verify_published(directory, package_hash, &package)
     }
+}
+
+fn republish_existing(
+    directory: &Path,
+    hash: &str,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Result<(), GeodataError> {
+    let package = verify::read_manifest(directory, hash)?;
+    verify::verify_manifest(directory, hash, &package)?;
+    provinces::bake(directory, &package, cancelled)
 }
 
 fn verify_published(
@@ -401,8 +409,7 @@ pub(crate) fn publish_streaming_manifest(
         return Err(invalid("directory manifest exceeds its byte limit"));
     }
     if fs::symlink_metadata(&path).is_ok() {
-        let existing = verify::read_manifest(directory, &hash)?;
-        return verify_published(directory, &hash, &existing);
+        return republish_existing(directory, &hash, &|| false);
     }
     provinces::bake(directory, package, &|| false)?;
     let temporary = write_temporary(&path, &bytes)?;
@@ -410,8 +417,7 @@ pub(crate) fn publish_streaming_manifest(
         Ok(()) => fs::remove_file(temporary).map_err(GeodataError::from),
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
             let _ = fs::remove_file(temporary);
-            let existing = verify::read_manifest(directory, &hash)?;
-            verify_published(directory, &hash, &existing)
+            republish_existing(directory, &hash, &|| false)
         }
         Err(error) => {
             let _ = fs::remove_file(temporary);

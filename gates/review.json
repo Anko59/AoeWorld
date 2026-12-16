@@ -6,7 +6,6 @@
       "personas": [
         "quick"
       ],
-      "max_rounds": 1,
       "strength": "average",
       "reasoning_bump": false
     },
@@ -15,7 +14,6 @@
         "correctness",
         "spec"
       ],
-      "max_rounds": 3,
       "strength": "average",
       "reasoning_bump": false
     },
@@ -25,7 +23,6 @@
         "spec",
         "hostile-input"
       ],
-      "max_rounds": 3,
       "strength": "average",
       "reasoning_bump": true
     },
@@ -35,7 +32,6 @@
         "spec",
         "hostile-input"
       ],
-      "max_rounds": 3,
       "strength": "strong",
       "reasoning_bump": false
     },
@@ -45,7 +41,6 @@
         "spec",
         "hostile-input"
       ],
-      "max_rounds": 5,
       "strength": "strong",
       "reasoning_bump": false
     }
@@ -96,7 +91,39 @@
       }
     }
   },
+  "tooling": [
+    "gates/benchmark/rows.json",
+    "crates/harness/src/game_score/counted.rs",
+    "crates/harness/src/game_score/children.rs",
+    "crates/harness/src/game_score/measure.rs",
+    "crates/harness/src/game_score/plan.rs",
+    "crates/harness/src/game_score/play.rs",
+    "crates/harness/src/game_score/profile.rs",
+    "crates/harness/src/game_score/counters/**",
+    "crates/harness/src/game_score/balance/**",
+    "crates/harness/src/game_score/choke/**",
+    "crates/harness/src/game_score/profile/**",
+    "crates/harness/src/game_score/report/**",
+    "crates/harness/src/game_score/staging/**",
+    "crates/harness/src/game_score/windows/**",
+    "crates/harness/src/game_score/pr/render.rs",
+    "crates/harness/src/game_score/pr/rows.rs",
+    "crates/harness/src/perf_scale/**",
+    "crates/harness/src/perf_comment/**",
+    "crates/harness/src/site/**",
+    "crates/harness/src/ci_report/**",
+    "crates/harness/src/planning/health.rs",
+    "crates/harness/src/planning/next.rs",
+    "crates/harness/src/planning/roadmap.rs",
+    "crates/harness/src/planning/setup.rs",
+    "crates/harness/src/planning/story.rs",
+    "crates/harness/src/planning/experiment/report.rs",
+    "crates/harness/src/planning/tests/health.rs",
+    "crates/harness/src/planning/tests/roadmap.rs",
+    "crates/harness/src/planning/tests/story.rs"
+  ],
   "floors": {
+    "tooling": "medium",
     "docs": "low",
     "static": "low",
     "native": "medium",

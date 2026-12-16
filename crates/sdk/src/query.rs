@@ -260,6 +260,32 @@ impl World {
         &self.fog
     }
 
+    /// Explored water without a known bridge. This reports terrain only.
+    /// Occupants and routes are still checked by the server.
+    pub fn known_water(&self, tile: TileCoord) -> bool {
+        self.visibility(tile) != Visibility::Unexplored
+            && self.catalog.water(tile) == Some(true)
+            && self.bridges.bridge_connections(tile).is_none()
+    }
+
+    /// Footprints to exclude from a water course, including unfinished and
+    /// remembered buildings. Read them once for the whole fleet.
+    pub fn water_obstacles(&self) -> impl Iterator<Item = TileRect> + '_ {
+        self.buildings.values().flat_map(|b| {
+            let footprint = (b.kind.is_wall()
+                || b.kind.is_gate()
+                || matches!(b.kind, BuildingKind::Dock | BuildingKind::FishTrap))
+            .then_some(b.footprint);
+            // A diagonal span reserves its rasterized lane, even during construction.
+            let deck = b
+                .bridge_span
+                .into_iter()
+                .flat_map(|span| span.tiles())
+                .map(|tile| TileRect::from_xywh(tile.x, tile.y, 1, 1));
+            footprint.into_iter().chain(deck)
+        })
+    }
+
     /// Whether ground units can stand on `tile`; `None` until its map chunk loaded.
     pub fn passable(&self, tile: TileCoord) -> Option<bool> {
         if self.bridges.bridge_connections(tile).is_some() {

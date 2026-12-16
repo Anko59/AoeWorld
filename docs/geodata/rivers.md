@@ -12,8 +12,8 @@ Detailed regional elevation is an explicit choice and includes hydrology.
 
 The Whole world picker preset uses the landscape overview and selects all
 nine HydroRIVERS archives. At 20,000 km and larger nominal sides, the square
-equirectangular projection includes both poles and spans 360 degrees of
-longitude. Larger squares have more game tiles at the same compression.
+Lambert cylindrical equal-area projection spans all longitudes from
+60°S to the North Pole. Equal tile areas preserve continental proportions. Larger squares have more game tiles at the same compression.
 The projection distorts scale with latitude. Elevation uses ETOPO, and
 detailed preparation is available for regional selections.
 

@@ -148,3 +148,36 @@ fn an_explicit_choice_wins_and_the_ruleset_limits_the_homelands() {
     let unset = SeatCivilisations::default();
     assert!(unset.for_seat(0, paris).is_none());
 }
+
+#[test]
+fn whole_world_tiles_select_regional_homelands() {
+    let request = aoe_map::MapRequest {
+        requested_side_meters: 20_000_000,
+        compression: aoe_map::Ratio::new(1500, 1).unwrap(),
+        ..Default::default()
+    };
+    let estimate = request.estimate().unwrap();
+    let side = estimate.tiles_per_side as f64;
+    let map = crate::gameplay_match::MapCoordinates::new(request, estimate);
+    let seats = SeatCivilisations {
+        roster: roster(&IMPORTED),
+        chosen: vec![],
+    };
+    for (place, lat, lon, expected) in [
+        ("Addis Ababa", 9.03_f64, 38.74_f64, "Ethiopians"),
+        ("Timbuktu", 16.77, -3.0, "Malians"),
+        ("Paris", 48.86, 2.35, "Franks"),
+        ("Delhi", 28.61, 77.21, "Hindustanis"),
+        ("Jakarta", -6.21, 106.85, "Malay"),
+        ("Sydney", -33.87, 151.21, "Malay"),
+        ("Lima", -12.05, -77.04, "Inca"),
+    ] {
+        let x = (side * (lon + 180.) / 360.).round();
+        let y = (side * (1. - lat.to_radians().sin()) / (1. + 60_f64.to_radians().sin())).round();
+        assert_eq!(
+            seats.for_seat(0, || map.location(x, y)).unwrap().name(),
+            Some(expected),
+            "{place}"
+        );
+    }
+}

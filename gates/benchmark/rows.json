@@ -62,6 +62,9 @@
   {"path": "planning.failed_search_work_by_kind.ship", "label": "search nodes on failed routes: ships", "kind": "effect", "better": "neither"},
   {"path": "counters.formations_parked", "label": "unseen formations parked", "kind": "effect", "better": "neither"},
   {"path": "counters.movers_visited", "label": "movers the movement phase visited", "kind": "effect", "better": "neither"},
+  {"path": "counters.regrowth_deferred", "label": "regrowths deferred by occupancy", "kind": "effect", "better": "neither"},
+  {"path": "counters.naval_weapon_hits", "label": "damaging naval weapon impacts", "kind": "effect", "better": "neither"},
+  {"path": "counters.warship_purchases", "label": "accepted warship purchases", "kind": "effect", "better": "neither"},
   {"path": "counters.groups_visited", "label": "groups the movement phase visited", "kind": "effect", "better": "neither"},
   {"path": "counters.members_steered", "label": "group members steered (proposed a step)", "kind": "effect", "better": "neither"},
   {"path": "counters.pass_carrier_steps_riding", "label": "movers stepped: carriers of riding groups", "kind": "effect", "better": "neither"},
@@ -247,6 +250,7 @@
  "hidden": [
   {"path": "cost.instructions", "why": "the old whole-window count, never filled: the counted slice (cost.counted) replaced it"},
   {"path": "cost.counted.instructions", "why": "the slice's total; shown per tick"},
+    {"path": "counters.start_landmasses", "why": "set once when villages are placed, before any window starts, so a window's difference is always zero; the absolute value is in the counters and the seats tests pin it"},
   {"path": "cost.counted.again", "why": "the second count of the same slice: the comment says whether it repeats"},
   {"path": "cost.tick_ms.*", "why": "the mean, median, p99 and max repeat what the seconds and the p95 say"},
   {"path": "size.idle_villagers", "why": "shown as the share idle"},

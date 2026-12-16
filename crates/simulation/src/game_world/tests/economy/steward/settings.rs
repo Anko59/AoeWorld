@@ -34,8 +34,8 @@ fn managed(w: &GameWorld, steward: EntityId) -> usize {
         .filter(|u| w.steward_controller(u.id) == Some(steward))
         .count()
 }
-fn two_stewards() -> (GameWorld, EntityId, EntityId) {
-    let (mut w, a_town_center) = setup();
+fn two_stewards(world: GameWorld) -> (GameWorld, EntityId, EntityId) {
+    let (mut w, a_town_center) = setup_in(world);
     let b_town_center = w
         .insert_building(
             PlayerId(0),
@@ -147,7 +147,11 @@ fn dismiss_includes_stopped_unmanaged_workers_carrying_a_load() {
 }
 
 fn transfer_fixture() -> (GameWorld, EntityId, EntityId, usize) {
-    let (mut w, a, b) = two_stewards();
+    transfer_in(village().0)
+}
+
+fn transfer_in(world: GameWorld) -> (GameWorld, EntityId, EntityId, usize) {
+    let (mut w, a, b) = two_stewards(world);
     let mut workers = Vec::new();
     for i in 0..4 {
         let farm = w
@@ -233,4 +237,64 @@ fn a_transfer_slot_is_reserved_until_arrival_but_released_on_owner_redirect_or_d
     w.kill_unit(w.lookup[&second]);
     pass(&mut w);
     assert_eq!(managed(&w, a), before - 3, "a dead arrival frees the slot");
+}
+
+#[test]
+fn blocked_first_worker_does_not_suppress_later_transfers() {
+    let (mut w, a, b, before) = transfer_fixture();
+    for y in 0..w.config().height_tiles {
+        w.insert_building(
+            PlayerId(0),
+            BuildingKind::StoneWall,
+            TileRect::from_xywh(103, y, 1, 1),
+            true,
+        )
+        .unwrap();
+    }
+    pass(&mut w);
+    assert_eq!(managed(&w, a), before - 1);
+    assert!(w.economy.stewards.transfers.to(b).next().is_some());
+}
+
+#[test]
+fn transfer_lookup_does_not_flood_regions() {
+    let (mut w, a, b, _) = transfer_fixture();
+    // Force a detour across multiple region chunks.
+    for y in 0..100 {
+        w.insert_building(
+            PlayerId(0),
+            BuildingKind::StoneWall,
+            TileRect::from_xywh(50, y, 1, 1),
+            true,
+        )
+        .unwrap();
+    }
+    let before = w.region_stats();
+    let at = WorldPosition::from_tile_center(TileCoord::new(10, 10)).unwrap();
+    let destination = w.steward_with_room(PlayerId(0), a, at, &Default::default(), None);
+    assert_eq!(destination.map(|(id, _)| id), Some(b));
+    assert_eq!(w.region_stats().searched, before.searched);
+    assert_eq!(w.region_stats().proof_floods, before.proof_floods);
+}
+
+#[test]
+fn cold_steward_transfer_stays_local() {
+    let mut world = GameWorld::new(WorldConfig::new(1024, 1024, Seed(7)).unwrap()).unwrap();
+    world
+        .initialize_village(PlayerId(0), TileCoord::new(64, 64))
+        .unwrap();
+    let (mut w, a, b, before) = transfer_in(world);
+    // Farm orders during setup may already have populated navigation.
+    w.regions = Default::default();
+    assert_eq!(w.region_stats().builds, 0);
+    pass(&mut w);
+    assert_eq!(managed(&w, a), before - 1);
+    assert!(w.economy.stewards.transfers.to(b).next().is_some());
+    let stats = w.region_stats();
+    assert_eq!(
+        stats.builds, 0,
+        "clear walk should label no chunks: {stats:?}"
+    );
+    assert_eq!(stats.global_rebuilds, 0, "{stats:?}");
+    assert!(stats.searched <= 8, "{stats:?}");
 }

@@ -31,6 +31,27 @@ fn a_seed_decides_who_starts_where() {
             }
         }
     }
+    // The human (slot 0) takes a different canonical seat's cell across
+    // seeds, not merely a differently nudged copy of the first cell (#2170):
+    // nearest-canonical-cell coverage, so Tunis one match can be Sinai the
+    // next, and the same seed repeats the same cell.
+    let canonical = match_ideals(4_000, 12, None);
+    let human_cell = |seed| {
+        let human = match_ideals(4_000, 12, Some(seed))[0];
+        canonical
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, cell)| (cell.x - human.x).abs().max((cell.y - human.y).abs()))
+            .map(|(index, _)| index)
+            .expect("canonical layout is non-empty")
+    };
+    let cells: std::collections::BTreeSet<_> = (1..=40).map(human_cell).collect();
+    assert!(
+        cells.len() >= 8,
+        "slot 0 took only {} of 12 canonical cells across seeds",
+        cells.len()
+    );
+    assert_eq!(human_cell(7), human_cell(7), "same seed, same human cell");
     // A small ring turns: two players do not always sit on the same diagonal.
     let rings: std::collections::BTreeSet<_> = (1..=20)
         .map(|seed| match_ideals(4_000, 2, Some(seed))[0])

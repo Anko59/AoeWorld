@@ -63,6 +63,7 @@ fn canvas_zero_backing_size_does_not_advance_presentation() {
         canvas,
     };
     let art = GameArt {
+        pick_masks: Default::default(),
         resident: Vec::new(),
         resident_shadows: Vec::new(),
         building_clocks: Vec::new(),

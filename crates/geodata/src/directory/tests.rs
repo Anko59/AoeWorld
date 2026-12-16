@@ -445,3 +445,52 @@ fn typed_evidence_pages_round_trip_and_stream_verify_on_independent_axis() {
     assert!(GeneratedMap::verify_directory(&root, &hash).is_err());
     fs::remove_dir_all(root).expect("cleanup");
 }
+
+#[test]
+fn overview_republishing_restores_missing_atlas() {
+    check_atlas_republication(|map, root| map.write_directory(root));
+}
+
+#[test]
+fn detailed_republishing_restores_missing_atlas() {
+    check_atlas_republication(|map, root| publish_streaming_manifest(root, &map.package));
+}
+
+fn check_atlas_republication(publish: impl Fn(&GeneratedMap, &Path) -> Result<(), GeodataError>) {
+    let root = test_directory();
+    let map = prepared_map();
+    let hash = map.package.content_hash_hex();
+    write_directory_contents(&map, &root).unwrap();
+    publish(&map, &root).unwrap();
+    let atlas = root.join(aoe_map::ProvinceAtlas::file_name(&hash));
+    let expected = fs::read(&atlas).unwrap();
+    fs::remove_file(&atlas).unwrap();
+    let manifest = root.join(format!("{hash}.json"));
+    let page = root.join(page_file(
+        &hash,
+        PageKey {
+            layer: DirectoryLayer::Elevation,
+            level: 0,
+            x: 0,
+            y: 0,
+        },
+    ));
+    for path in [&manifest, &page] {
+        fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(UNIX_EPOCH)
+            .unwrap();
+    }
+    assert!(GeneratedMap::read_directory(&root, &hash).is_err());
+    assert!(GeneratedMap::verify_directory(&root, &hash).is_err());
+    assert!(!atlas.exists());
+    publish(&map, &root).unwrap();
+    assert_eq!(fs::read(atlas).unwrap(), expected);
+    for path in [manifest, page] {
+        assert_eq!(path.metadata().unwrap().modified().unwrap(), UNIX_EPOCH);
+    }
+    assert_eq!(GeneratedMap::read_directory(&root, &hash).unwrap(), map);
+    fs::remove_dir_all(root).unwrap();
+}

@@ -3,10 +3,13 @@ use crate::{Counters, Renderer, web::Sprite};
 
 #[path = "playground/atlas.rs"]
 mod atlas;
+#[path = "playground/pick_alpha.rs"]
+pub(crate) mod pick_alpha;
 pub use atlas::{
     AtlasAddress, GAME_ATLAS_BYTES, GAME_ATLAS_PAGE_BYTES, GAME_ATLAS_PAGES, GAME_ATLAS_SIDE,
     MAX_GAME_ATLAS_PAGES, TerrainTopology, atlas_mask_page, atlas_pages,
 };
+pub use pick_alpha::PickMasks;
 
 const TREE_VISUAL_VARIANTS: [u8; 40] = [
     0, 1, 2, 4, 6, 7, 9, 10, 11, 12, 13, 0, 1, 2, 4, 6, 7, 9, 10, 11, 12, 13, 0, 1, 2, 4, 6, 7, 9,
@@ -56,6 +59,9 @@ pub struct SceneryArt {
 pub struct GameArt {
     /// Native geometry remains immutable while these physical addresses change.
     pub resident: Vec<Option<AtlasAddress>>,
+    /// Packed per-frame alpha masks for pixel-accurate picking; empty
+    /// rectangles keep the rectangle hit (see `pick_alpha`).
+    pub pick_masks: PickMasks,
     /// Native stream cells whose aligned mask contains an authored shadow.
     pub resident_shadows: Vec<u32>,
     /// Current authoritative presentation time since destruction, per visible cosmetic building.

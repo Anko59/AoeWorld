@@ -56,7 +56,7 @@ fn landscape() -> LandscapeChunk {
         }],
         decorations: vec![LandscapeDecoration {
             tile: TileCoord::new(32, 33),
-            family: DecorationFamily::Deadwood,
+            family: DecorationFamily::Cliff,
             variant: 3,
             orientation: 2,
         }],
@@ -153,10 +153,10 @@ fn physical_metadata_and_dressing_capacity_are_accounted_without_resource_proxy(
     assert_eq!(resources[0].0.initial_amount, 100);
     assert_eq!(resources[0].1, ResourceVisualFamily::Conifer as u8);
     assert_eq!(cached.decorations().len(), 1);
-    assert_eq!(cached.decorations()[0].family, DecorationFamily::Deadwood);
+    assert_eq!(cached.decorations()[0].family, DecorationFamily::Cliff);
     let dressing = decorations::sample(&cached.decorations()[0], 7.0);
     assert_eq!(dressing.position, [32.5, 33.5]);
-    assert_eq!(dressing.family, DecorationFamily::Deadwood as u8);
+    assert_eq!(dressing.family, DecorationFamily::Cliff as u8);
     assert_eq!(dressing.visual_variant, 3);
     assert_eq!(dressing.orientation, 2);
     assert_eq!(dressing.elevation_meters, 7.0);

@@ -108,7 +108,7 @@ fn every_typed_field_round_trips_and_the_maximum_chunk_stays_bounded() {
         DecorationFamily::Shrub,
         DecorationFamily::Grass,
         DecorationFamily::Stone,
-        DecorationFamily::Deadwood,
+        DecorationFamily::Cliff,
     ]
     .into_iter()
     .enumerate()
@@ -284,7 +284,7 @@ fn every_documented_terrain_enum_maps_and_every_out_of_range_value_fails() {
     for value in 0..=1 {
         assert!(diagonal(value).is_ok(), "diagonal {value}");
     }
-    assert!(decoration_from(4).is_ok(), "cliff piece");
+    assert!(decoration_from(3).is_ok(), "cliff piece");
     for value in 0..=3 {
         assert!(resource_kind(value).is_ok(), "resource {value}");
         assert!(decoration_from(value).is_ok(), "decoration {value}");
@@ -316,10 +316,10 @@ fn every_documented_terrain_enum_maps_and_every_out_of_range_value_fails() {
         resource_family_from(23),
         Err(CompactChunkError::InvalidEnum)
     );
-    for value in 0..=17 {
+    for value in 0..=16 {
         assert_eq!(decoration_from(value).expect("decoration") as u8, value);
     }
-    assert_eq!(decoration_from(18), Err(CompactChunkError::InvalidEnum));
+    assert_eq!(decoration_from(17), Err(CompactChunkError::InvalidEnum));
 }
 
 #[test]

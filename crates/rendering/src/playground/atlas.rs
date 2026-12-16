@@ -140,20 +140,34 @@ impl super::GameArt {
         stride: usize,
         looping: bool,
     ) -> Option<super::GameFrame> {
+        self.indexed_fallback(frames, index, stride, looping)
+            .map(|(frame, _)| frame)
+    }
+
+    pub(crate) fn indexed_fallback(
+        &self,
+        frames: &[super::GameFrame],
+        index: usize,
+        stride: usize,
+        looping: bool,
+    ) -> Option<(super::GameFrame, usize)> {
         let current = *frames.get(index)?;
-        self.resident_frame(current).or_else(|| {
-            if current.stream == 0 || stride == 0 {
-                return None;
-            }
-            let row = index / stride * stride;
-            let limit = if looping { stride } else { index % stride + 1 };
-            (1..limit).find_map(|ago| {
-                let frame = *frames.get(row + (index % stride + stride - ago) % stride)?;
-                (frame.stream != 0)
-                    .then(|| self.resident_frame(frame))
-                    .flatten()
+        self.resident_frame(current)
+            .map(|f| (f, index))
+            .or_else(|| {
+                if current.stream == 0 || stride == 0 {
+                    return None;
+                }
+                let row = index / stride * stride;
+                let limit = if looping { stride } else { index % stride + 1 };
+                (1..limit).find_map(|ago| {
+                    let actual = row + (index % stride + stride - ago) % stride;
+                    let frame = *frames.get(actual)?;
+                    (frame.stream != 0)
+                        .then(|| self.resident_frame(frame).map(|f| (f, actual)))
+                        .flatten()
+                })
             })
-        })
     }
     pub fn resident_frame(&self, mut frame: super::GameFrame) -> Option<super::GameFrame> {
         if frame.stream != 0 {

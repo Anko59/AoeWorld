@@ -1,6 +1,6 @@
 //! The verdict lines of the section: which case it is (the same game, or a different one), then
 //! determinism and crash, then the judged numbers that moved beyond their usual spread.
-//! Informational: nothing here fails or blocks anything.
+//! The PR join checks the live description against the key regressions.
 //!
 //! When every `service` number is the merge base's, it is the same game and there is nothing to
 //! judge but the cost per unit of service, which is exact (instruction counts, once a run has
@@ -56,6 +56,7 @@ pub(super) struct Verdicts {
     pub same_game: bool,
     /// A key row is worse beyond its spread (`key_line`).
     pub key_rows_worse: bool,
+    pub regressions: Vec<Declaration>,
     pub summary: String,
 }
 
@@ -135,19 +136,6 @@ fn determinism(branch: &Value) -> (Vec<String>, bool) {
     (lines, holds)
 }
 
-fn matching<'a>(
-    declarations: &'a [Declaration],
-    scenario: &str,
-    window: &str,
-    declare: &str,
-) -> Option<&'a Declaration> {
-    declarations.iter().find(|declaration| {
-        declaration.scenario == scenario
-            && declaration.window.as_deref().is_none_or(|w| w == window)
-            && declaration.number == declare
-    })
-}
-
 /// The change of `row` in words: a percent, `new` from zero, `-` when a side holds no value.
 pub(super) fn change(row: &Row) -> String {
     match (row.base, row.branch, row.percent()) {
@@ -193,7 +181,9 @@ impl Tally {
         row: &Row,
     ) -> Option<String> {
         let (scenario, window, declare) = found;
-        let declaration = matching(declarations, scenario, window, declare)?;
+        let declaration = declarations
+            .iter()
+            .find(|d| d.names(scenario, Some(window), declare))?;
         if let Some(index) = declarations.iter().position(|d| d == declaration) {
             self.used[index] = true;
         }
@@ -311,19 +301,35 @@ fn judge(facts: &Facts<'_>, same_game: bool, tally: &mut Tally) {
 /// The key rows worse or moved beyond their spread in a compared window but `whole`, whether or not the
 /// game is the same (two counts of one game differ by less than 1%, never beyond the 5% floor).
 /// Counted costs are in `noisy` beside wall time; only the key ones among them are judged here.
-fn worse_key_rows(facts: &Facts<'_>) -> Vec<String> {
+fn worse_key_rows(facts: &Facts<'_>, regressions: &mut Vec<Declaration>) -> Vec<String> {
     let mut worse = Vec::new();
     for diff in facts.diffs.iter().filter(|d| d.status == Status::Compared) {
         for window in diff.windows.iter().filter(|window| window.id != "whole") {
-            for row in window.changed.iter().chain(&window.noisy).filter(|row| {
-                numbers::find(&row.path).is_some_and(|known| known.key)
-                    && matches!(row.direction(), Direction::Worse | Direction::Neither)
-                    && (facts.spread.tolerance(&diff.id, &window.id, &row.path)).beyond(row)
-            }) {
+            for row in window.changed.iter().chain(&window.noisy) {
+                let Some(known) = numbers::find(&row.path).filter(|n| n.key) else {
+                    continue;
+                };
+                if !matches!(row.direction(), Direction::Worse | Direction::Neither)
+                    || !facts
+                        .spread
+                        .tolerance(&diff.id, &window.id, &row.path)
+                        .beyond(row)
+                {
+                    continue;
+                }
                 // A key row with no better side (fights) is flagged when it moves either way.
                 let moved = if row.direction() == Direction::Neither {
                     " (moved)"
                 } else {
+                    regressions.push(Declaration {
+                        scenario: diff.id.clone(),
+                        window: Some(window.id.clone()),
+                        number: numbers::declaration_name(known)
+                            .unwrap_or(&row.path)
+                            .to_owned(),
+                        percent: row.percent().unwrap_or(100.0),
+                        reason: "<reason>".into(),
+                    });
                     ""
                 };
                 worse.push(format!("{}{moved}", describe(&diff.id, window, row)));
@@ -398,7 +404,7 @@ pub(super) fn verdicts(facts: &Facts<'_>) -> Verdicts {
     v.explained = tally.explained;
     v.improved = tally.improved.len();
     v.beyond = tally.beyond;
-    let worse_keys = worse_key_rows(facts);
+    let worse_keys = worse_key_rows(facts, &mut v.regressions);
     if v.same_game {
         v.lines.push(format!(
             "**same game**: every number of every compared window is the merge base's ({} numbers)",
@@ -457,7 +463,7 @@ pub(super) fn verdicts(facts: &Facts<'_>) -> Verdicts {
     }
     if let Some(example) = &tally.example {
         v.lines.push(format!(
-            "a move that was intended is explained by a line of the pull request description, `{example}`; nothing here gates (docs/scale/game-score.md)"
+            "a move that was intended is explained by a line of the pull request description, `{example}` (docs/scale/game-score.md)"
         ));
     }
     for (declaration, used) in facts.declarations.iter().zip(&tally.used) {
@@ -467,7 +473,7 @@ pub(super) fn verdicts(facts: &Facts<'_>) -> Verdicts {
                 declaration.line(),
                 numbers::declarable().join(", ")
             ));
-        } else if !used {
+        } else if !used && !v.regressions.iter().any(|r| declaration.covers(r)) {
             v.lines.push(format!(
                 "a declaration matched no number that moved beyond its usual spread: `{}`",
                 declaration.line()

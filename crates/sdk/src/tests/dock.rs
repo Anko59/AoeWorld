@@ -41,6 +41,29 @@ fn shoreline(water: WaterKind, ford: bool, explored: bool) -> World {
 }
 
 #[test]
+fn known_water_distinguishes_fords_from_dry_ground_without_reading_through_fog() {
+    let river = TileCoord::new(16, 10);
+    let hidden = shoreline(WaterKind::River, false, false);
+    assert!(!hidden.known_water(river));
+    for ford in [false, true] {
+        let world = shoreline(WaterKind::River, ford, true);
+        assert!(world.known_water(river));
+        assert!(!world.known_water(TileCoord::new(15, 10)));
+    }
+}
+
+#[test]
+fn unfinished_docks_already_reserve_water() {
+    let mut world = shoreline(WaterKind::River, false, true);
+    let mut dock = building(10, ME, ConstructionState::UnderConstruction);
+    dock.kind = BuildingKind::Dock;
+    dock.footprint = TileRect::from_xywh(14, 8, 3, 3);
+    let reserved = dock.footprint;
+    world.buildings.insert(dock.id, dock);
+    assert_eq!(world.water_obstacles().collect::<Vec<_>>(), [reserved]);
+}
+
+#[test]
 fn dock_build_sites_accept_explored_river_lake_and_ocean_banks() {
     let bank = TileCoord::new(14, 10);
     for water in [
@@ -117,4 +140,43 @@ fn a_build_site_in_the_avoid_list_is_skipped_for_the_next_nearest() {
             .is_none(),
         "a radius-0 search has nothing else to offer"
     );
+}
+
+#[test]
+fn diagonal_bridge_reserves_only_the_deck() {
+    let mut world = shoreline(WaterKind::River, false, true);
+    let span = aoe_core::BridgeSpan::new(TileCoord::new(10, 10), TileCoord::new(30, 30)).unwrap();
+    let mut bridge = building(10, ME, ConstructionState::Complete);
+    bridge.kind = BuildingKind::Bridge;
+    bridge.bridge_span = Some(span);
+    bridge.footprint = span.footprint();
+    world.buildings.insert(bridge.id, bridge);
+    assert!(
+        world
+            .water_obstacles()
+            .any(|r| r.contains(TileCoord::new(20, 20)))
+    );
+    for y in 26..=36 {
+        assert!(
+            !world
+                .water_obstacles()
+                .any(|r| r.contains(TileCoord::new(14, y)))
+        );
+    }
+}
+
+#[test]
+fn walls_reserve_ford_tiles() {
+    let mut world = shoreline(WaterKind::River, true, true);
+    for x in 16..32 {
+        let mut wall = building(x as u32, ME, ConstructionState::Complete);
+        wall.kind = BuildingKind::PalisadeWall;
+        wall.footprint = TileRect::from_xywh(x, 10, 1, 1);
+        world.buildings.insert(wall.id, wall);
+    }
+    for x in 16..32 {
+        let tile = TileCoord::new(x, 10);
+        assert!(world.known_water(tile));
+        assert!(world.water_obstacles().any(|r| r.contains(tile)));
+    }
 }

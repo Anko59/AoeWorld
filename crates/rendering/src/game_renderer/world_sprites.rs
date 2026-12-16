@@ -21,6 +21,9 @@ mod fronts;
 #[path = "world_sprites/object.rs"]
 mod object;
 use object::WorldObject;
+#[path = "world_sprites/presented.rs"]
+pub(crate) mod presented;
+use presented::PresentedPicks;
 #[path = "village/ground_art.rs"]
 pub(super) mod ground_art;
 pub(super) use bounds::resource_sprite_bounds;
@@ -31,8 +34,8 @@ mod actor_frames;
 pub use actor_frames::actor_frame_index;
 use actor_frames::{unit_direction, unit_frame_index};
 pub use bounds::{
-    scene_building_hit, scene_building_top, scene_building_visible, scene_roof_flag,
-    scene_unit_bounds, scene_unit_depth, scene_unit_render_key,
+    scene_building_hit, scene_building_top, scene_building_visible, scene_resource_pick,
+    scene_roof_flag, scene_unit_bounds, scene_unit_depth, scene_unit_render_key,
 };
 
 /// Fallback broadleaf selection retains its paired shadow index.
@@ -116,20 +119,7 @@ pub use residency::{
 };
 
 #[cfg(test)]
-pub(super) fn world_sprite_frames(
-    art: &GameArt,
-    terrain: &[SceneTerrain],
-    resources: &[SceneResource],
-    units: &[SceneUnit],
-    camera: SceneCamera,
-    animation: usize,
-) -> Vec<(Sprite, GameFrame, f64, u64)> {
-    let mut result = Vec::new();
-    emit_world_sprite_frames(art, terrain, resources, units, camera, animation, |entry| {
-        result.push(entry);
-    });
-    result
-}
+pub(super) use presented::world_sprite_frames;
 
 // Keep the shared object pass out of the large backend packet builders.
 #[inline(never)]
@@ -140,6 +130,7 @@ pub(super) fn emit_world_sprite_frames(
     units: &[SceneUnit],
     camera: SceneCamera,
     animation: usize,
+    picks: &mut PresentedPicks,
     mut emit: impl FnMut((Sprite, GameFrame, f64, u64)),
 ) {
     #[cfg(feature = "frame-bench")]
@@ -179,7 +170,9 @@ pub(super) fn emit_world_sprite_frames(
         })
         .chain(units.iter().copied().map(WorldObject::Unit));
 
+    picks.begin(units.len());
     let mut last_building = None;
+    let mut indices = 0..;
     for object in objects {
         let WorldObject::Unit(unit) = object else {
             let WorldObject::Resource(resource, frame, paired_shadow) = object else {
@@ -234,6 +227,7 @@ pub(super) fn emit_world_sprite_frames(
             }
             continue;
         };
+        let unit_index = indices.next().unwrap();
         let ground =
             projection.world_to_screen_at_height(unit.position, f64::from(unit.elevation_meters));
         let above_foundation = |depth: f64| {
@@ -245,37 +239,39 @@ pub(super) fn emit_world_sprite_frames(
         if unit.kind.building_side().is_some() {
             let flat = village::lies_flat(art, unit);
             let collapse = unit.visual.moving() && !flat && !unit.visual.ghost();
-            village::resident_building(art, unit, camera, animation, &mut |(
-                mut sprite,
-                frame,
-                depth,
-                id,
-            )| {
-                if unit.visual.ghost() {
-                    sprite = tint_ghost(sprite, unit);
-                } else if !unit.visual.moving()
-                    && !unit.kind.rubble()
-                    && !bounds::bridge_deck(unit)
-                    && unit.kind.building_id().is_some_and(|id| id != 50)
-                {
-                    sprite.pages[3] |= Sprite::OCCLUDER;
-                }
-                if let Some(frame) = art.resident_frame(frame) {
-                    sprite.uv = frame.atlas.uv;
-                    sprite.pages[0] = frame.atlas.page;
-                    let entry = (sprite, frame, above_foundation(depth), id);
-                    if !unit.visual.ghost() {
-                        plane.native_shadow(art, entry, &mut emit);
+            village::resident_building(
+                art,
+                unit,
+                camera,
+                animation,
+                &mut |(mut sprite, frame, depth, id), index, phase| {
+                    if unit.visual.ghost() {
+                        sprite = tint_ghost(sprite, unit);
+                    } else if !unit.visual.moving()
+                        && !unit.kind.rubble()
+                        && !bounds::bridge_deck(unit)
+                        && unit.kind.building_id().is_some_and(|id| id != 50)
+                    {
+                        sprite.pages[3] |= Sprite::OCCLUDER;
                     }
-                    if flat {
-                        plane.lay(entry, &mut emit);
-                    } else if collapse {
-                        plane.footprint(entry, &mut emit);
-                    } else {
-                        emit(entry);
+                    if let Some(frame) = art.resident_frame(frame) {
+                        sprite.uv = frame.atlas.uv;
+                        sprite.pages[0] = frame.atlas.page;
+                        picks.record(art, unit_index, sprite, frame, camera, index, phase);
+                        let entry = (sprite, frame, above_foundation(depth), id);
+                        if !unit.visual.ghost() {
+                            plane.native_shadow(art, entry, &mut emit);
+                        }
+                        if flat {
+                            plane.lay(entry, &mut emit);
+                        } else if collapse {
+                            plane.footprint(entry, &mut emit);
+                        } else {
+                            emit(entry);
+                        }
                     }
-                }
-            });
+                },
+            );
             continue;
         }
         let corpse = unit.kind.is_corpse() || unit.kind.imported_corpse();
@@ -319,27 +315,13 @@ pub(super) fn emit_world_sprite_frames(
                 } else {
                     order(sprite)
                 };
+                picks.record(art, unit_index, sprite, frame, camera, 0, 0);
                 emit((sprite, frame, depth, id));
             });
             continue;
         };
-        let (_, flipped) = unit_direction(unit, frames.len() / stride);
-        let phase = if unit.kind.actor_slot().is_some() {
-            usize::from(unit.actor_frame() >> if unit.kind.native_directions() { 4 } else { 3 })
-                .min(stride - 1)
-        } else if animated {
-            let clock = if unit.kind == crate::SceneUnitKind::VillagerFishing {
-                animation / 8
-            } else {
-                animation
-            };
-            clock % stride
-        } else {
-            0
-        };
-        let (index, _) = unit_frame_index(unit, stride, phase, frames.len() / stride);
-        let Some(frame) =
-            actor_frames::resident_frame(art, unit, frames, index, stride).map(world_frame)
+        let Some((frame, flipped, index)) =
+            actor_frames::drawn(art, unit, frames, stride, animated, animation)
         else {
             continue;
         };
@@ -389,6 +371,17 @@ pub(super) fn emit_world_sprite_frames(
             && roof_lift.is_none()
         {
             sprite.pages[3] |= Sprite::OCCLUDER;
+        }
+        if roof_lift.is_none() && !unit.visual.effect() {
+            picks.record(
+                art,
+                unit_index,
+                sprite,
+                frame,
+                camera,
+                index,
+                index % stride,
+            );
         }
         let mut scaled_frame = frame;
         scaled_frame.size = scaled_frame.size.map(|value| value * scale);

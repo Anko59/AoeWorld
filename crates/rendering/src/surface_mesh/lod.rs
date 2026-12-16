@@ -9,6 +9,7 @@ mod grid;
 use grid::*;
 mod landscape;
 mod patches;
+mod sea;
 mod shade;
 
 #[cfg(test)]
@@ -313,6 +314,11 @@ fn shared_coarse_heights(
             }
         }
     }
+    for (vertex, open) in vertices.iter_mut().zip(sea::vertices(terrain, grid)) {
+        if open {
+            *vertex = (0.0, 1);
+        }
+    }
     let mut total = 0.0;
     let mut count = 0_u32;
     for cell in cells.iter().flatten() {
@@ -457,6 +463,9 @@ fn sampled_cells(
         }
     }
 
+    if size == 1 {
+        sea::flatten_fine(terrain, grid, &mut cells);
+    }
     landscape::assign(&mut cells, &owners);
     (cells, bank_cells)
 }

@@ -9,7 +9,7 @@ use super::{
     flow::{Script, fixture, git},
 };
 use crate::agents::Runtime;
-use std::{fs, process::Command, sync::Mutex};
+use std::{fs, sync::Mutex};
 
 /// "Now" in these tests: long after every stored review.
 const NOW: u64 = 1_000_000;
@@ -213,18 +213,12 @@ fn a_closing_review_passes_on_no_blocking_finding_not_on_the_grade() {
 fn a_closing_review_verifies_carried_findings_against_the_fixes() {
     let temp = fixture("README.md");
     let root = temp.path();
-    let since = {
-        let out = Command::new("git")
-            .current_dir(root)
-            .args(["rev-parse", "HEAD"])
-            .output()
-            .unwrap();
-        String::from_utf8(out.stdout).unwrap().trim().to_owned()
-    };
+    let since = super::super::git::git(root, &["rev-parse", "HEAD"]).unwrap();
     fs::write(root.join("README.md"), "fixed\n").unwrap();
     git(root, &["commit", "-q", "-am", "fix P1"]);
     let mut carried = finding("P1", CARRIED, Severity::Major, "correctness", &[]);
     carried.round = 0;
+    carried.reported.claim = "missing assertion".into();
     let plan = Plan::Closing {
         since,
         prior: vec![carried],
@@ -236,30 +230,40 @@ fn a_closing_review_verifies_carried_findings_against_the_fixes() {
             assert!(p.contains("+fixed"), "the prompt shows the fixes");
             r#"{"verdicts": [{"id": "P1", "verdict": "refuted", "evidence": "README.md:1 fixed"}], "findings": []}"#.into()
         },
-        grade: r#"{"grade": 6, "summary": "fixed"}"#.into(),
         sessions: Mutex::new(0),
     };
     let report = review_with(root, Tier::Low, Runtime::Claude, "", &plan, &fixed).unwrap();
     assert!(report.closing);
+    assert_eq!(*fixed.sessions.lock().unwrap(), 1);
     assert_eq!(report.findings[0].status, Status::Refuted);
     assert!(report.passes(), "{}", report.markdown());
     assert_eq!(
         report.model, "claude-opus-5-5",
         "closing reviews use the strong models"
     );
-    let open = Script {
-        first: |_| unreachable!(),
-        cross: |_| {
-            r#"{"verdicts": [{"id": "P1", "verdict": "upheld", "evidence": "still there"}], "findings": []}"#.into()
-        },
-        grade: r#"{"grade": 9, "summary": "x"}"#.into(),
-        sessions: Mutex::new(0),
-    };
-    let report = review_with(root, Tier::Low, Runtime::Claude, "", &plan, &open).unwrap();
-    assert!(
-        !report.passes(),
-        "a finding still present blocks whatever the grade"
-    );
+    let mut script = fixed;
+    for verdict in ["upheld", "unverifiable", "missing", "new"] {
+        script.cross = match verdict {
+            "upheld" => |_| {
+                r#"{"verdicts":[{"id":"P1","verdict":"upheld","evidence":"still there"}],"findings":[]}"#.into()
+            },
+            "unverifiable" => |_| {
+                r#"{"verdicts":[{"id":"P1","verdict":"unverifiable","evidence":"cannot verify"}],"findings":[]}"#.into()
+            },
+            "missing" => |_| r#"{"verdicts":[],"findings":[]}"#.into(),
+            // The same claim nearby must not inherit the prior's refutation.
+            _ => |_| {
+                r#"{"verdicts":[{"id":"P1","verdict":"refuted","evidence":"fixed at line 3"}],"findings":[{"file":"crates/x.rs","line":4,"severity":"major","category":"test-integrity","claim":"missing assertion"}]}"#.into()
+            },
+        };
+        let report = review_with(root, Tier::High, Runtime::Claude, "", &plan, &script).unwrap();
+        assert!(!report.passes(), "{verdict}");
+        assert_eq!(!report.failures.is_empty(), verdict == "missing");
+        if verdict == "new" {
+            assert_eq!(report.grade, 4);
+        }
+    }
+    assert_eq!(*script.sessions.lock().unwrap(), 5);
 }
 
 #[test]
@@ -467,14 +471,7 @@ fn the_closing_audit_shows_a_fix_that_reverts_a_file_to_dev() {
     fs::write(root.join("added.txt"), "branch file\n").unwrap();
     git(root, &["add", "-A"]);
     git(root, &["commit", "-q", "-m", "add a file"]);
-    let since = {
-        let out = Command::new("git")
-            .current_dir(root)
-            .args(["rev-parse", "HEAD"])
-            .output()
-            .unwrap();
-        String::from_utf8(out.stdout).unwrap().trim().to_owned()
-    };
+    let since = super::super::git::git(root, &["rev-parse", "HEAD"]).unwrap();
     // The fix removes the file the branch added: back to dev's content.
     git(root, &["rm", "-q", "added.txt"]);
     git(root, &["commit", "-q", "-m", "drop it"]);
@@ -491,7 +488,6 @@ fn the_closing_audit_shows_a_fix_that_reverts_a_file_to_dev() {
             );
             r#"{"verdicts": [], "findings": []}"#.into()
         },
-        grade: r#"{"grade": 9, "summary": "x"}"#.into(),
         sessions: Mutex::new(0),
     };
     let report = review_with(root, Tier::Low, Runtime::Claude, "", &plan, &script).unwrap();

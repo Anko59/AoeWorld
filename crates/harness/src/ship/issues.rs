@@ -12,7 +12,7 @@ use std::{
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-pub(super) const AGENT_LABEL: &str = "agent-found";
+use crate::planning::next::AGENT_LABEL;
 const MARKER: &str = "<!-- aoe-fingerprint: ";
 const TITLE_LIMIT: usize = 256;
 const BODY_LIMIT: usize = 60_000;
@@ -22,6 +22,7 @@ pub(super) mod dev_ci;
 mod flaky;
 pub(super) mod followups;
 mod routing;
+mod workflows;
 use crate::planning::link::Placement;
 use routing::{Config, existing, in_tree};
 pub(super) mod triage;

@@ -239,7 +239,8 @@ impl GameWorld {
     }
 
     /// The land region `player` sees, owned gates and all open gates joined.
-    /// Asking builds the whole map's region layer, so only tests ask.
+    /// The layer builds once on demand and incorporates dirty chunks
+    /// before returning a component label.
     #[cfg(test)]
     pub(crate) fn land_player_region(
         &self,
@@ -291,6 +292,25 @@ impl GameWorld {
         self.with_regions(bucket, |regions, ground| {
             regions.reachable_from_all(ground, u32::from(player.0), from, to)
         })
+    }
+
+    /// Try short walks directly and around either side of an obstruction
+    /// before spending the scheduler's bounded region search allowance.
+    pub(crate) fn land_walk_reachability(
+        &self,
+        player: PlayerId,
+        bucket: LandBucket,
+        from: TileCoord,
+        to: TileCoord,
+    ) -> aoe_map::RegionReachability {
+        self.with_regions(bucket, |regions, ground| {
+            let player = u32::from(player.0);
+            if regions.short_walk_witness(ground, player, from, to) {
+                return aoe_map::RegionReachability::Connected;
+            }
+            regions.resume_walk(ground, player, from, to, REGION_PROOF_NODES, self.tick.0)
+        })
+        .unwrap_or(aoe_map::RegionReachability::Unknown)
     }
 
     /// Optional route certificates cannot traverse a continent synchronously.

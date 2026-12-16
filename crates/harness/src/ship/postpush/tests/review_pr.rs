@@ -30,11 +30,7 @@ fn review_pr_cli_writes_a_marker_then_carry_cli_approves_an_unchanged_rebase() {
     world.script(
         "claude",
         r#"#!/bin/sh
-case "$*" in
-  *'"grade":'*) answer='{"grade":9,"summary":"scripted clean review"}' ;;
-  *) answer='{"findings":[],"verdicts":[]}' ;;
-esac
-printf 'AOE-REVIEW-BEGIN\n%s\nAOE-REVIEW-END\n' "$answer"
+printf 'AOE-REVIEW-BEGIN\n{"findings":[]}\nAOE-REVIEW-END\n'
 "#,
     );
     world.set("REVIEW_PR", "7");
@@ -49,7 +45,7 @@ printf 'AOE-REVIEW-BEGIN\n%s\nAOE-REVIEW-END\n' "$answer"
         .expect("review-pr must publish the carry marker");
     let marker = Marker::parse(body).unwrap();
     assert_eq!(marker.head, approved);
-    assert_eq!(marker.grade, 9);
+    assert_eq!(marker.grade, 10);
     assert!(
         calls.find("<!-- aoe-harness:review-marker -->").unwrap()
             < calls.find("<state=success>").unwrap(),

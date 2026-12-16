@@ -227,6 +227,7 @@ async fn a_villager_yields_the_resource_to_enemies_and_animals_but_not_to_friend
     let point = ScreenPoint { x: 640.0, y: 270.0 };
     let wood = Some((tree.id, aoe_protocol::ResourceKind::Wood));
     client.units.get_mut(&EntityId(1)).unwrap().player = enemy;
+    super::present(&mut client, 0);
     assert_eq!(picking::resource(&client, point), None, "enemy to attack");
     client.units.get_mut(&EntityId(1)).unwrap().player = me;
     assert_eq!(picking::resource(&client, point), wood, "friendly worker");
@@ -244,6 +245,7 @@ async fn a_villager_yields_the_resource_to_enemies_and_animals_but_not_to_friend
         moving: false,
         death_tick: None,
     });
+    super::present(&mut client, 0);
     let foot = crate::playground::game::map::screen_position(&client, [98.5, 98.5]);
     let foot = ScreenPoint {
         x: foot.x,
@@ -276,6 +278,7 @@ async fn a_selected_own_building_rallies_to_a_resource_a_friendly_worker_stands_
         .unwrap();
     amount(&mut client, tree, tree.initial_amount, 0);
     fog_off(&mut client);
+    super::present(&mut client, 0);
     let point = ScreenPoint { x: 640.0, y: 270.0 };
     assert_eq!(
         picking::resource(&client, point),

@@ -165,6 +165,11 @@ fn delivery_adds_up_every_review_that_ran_and_counts_reships_by_head() {
     (last.started, last.finished, last.rounds, last.closing) = (1000, 1100, 1, true);
     let history = vec![first, reused, last.clone()];
     let delivery = Delivery::of(&last, &history, Some(&agent()));
+    let reviews = delivery.review_yield.as_ref().unwrap();
+    assert_eq!(reviews.len(), 2);
+    assert_eq!(reviews[0]["started"], 100);
+    assert_eq!(reviews[1]["closing"], true);
+    assert_eq!(reviews[1]["findings"], serde_json::json!([]));
     assert_eq!(delivery.reviews, 2);
     assert_eq!(delivery.rounds, 3);
     assert_eq!(delivery.review_seconds, 400);
@@ -172,7 +177,7 @@ fn delivery_adds_up_every_review_that_ran_and_counts_reships_by_head() {
     assert_eq!(delivery.first_review, 100);
     assert_eq!((delivery.grade, delivery.closing), (8, true));
     assert_eq!(
-        Delivery::parse(&format!("x\n{}\ny", delivery.render())),
+        Delivery::parse(&format!("x\n{}\ny", delivery.clone().render())),
         Some(delivery)
     );
 }
@@ -327,4 +332,71 @@ fn the_description_closes_a_finished_issue_and_only_refers_to_a_tracking_one() {
         Some("Refs #1544")
     );
     assert_eq!(closing_line(Some(&Contributor::default()), true), None);
+}
+
+#[test]
+fn yield_counts_a_cluster_once_and_keeps_each_source_without_review_text() {
+    use serde_json::json;
+    let world = World::new();
+    let mut report = graded(&world.root, Tier::High, 7);
+    report.personas = vec!["spec".into(), "correctness".into()];
+    report.findings = serde_json::from_value(json!([{
+        "id":"F1", "reporter":0, "round":1, "severity":"major", "claim":"private claim",
+        "file":"private file", "votes":[], "status":"confirmed",
+        "members":[{"id":"F2","reporter":1,"round":2,"severity":"minor","claim":"private duplicate"}]
+    }])).unwrap();
+    let line = Delivery::of(&report, &[], None).render();
+    assert!(!line.contains("private"));
+    let reviews = Delivery::parse(&line).unwrap().review_yield.unwrap();
+    assert_eq!(reviews[0]["passed"], false);
+    assert_eq!(
+        reviews[0]["findings"],
+        json!([{
+            "reporters":[{"persona":"spec","round":1},{"persona":"correctness","round":2}],
+            "severity":"major","status":"confirmed","blocking":true,"test_integrity":false
+        }])
+    );
+    report.findings[0].reporter = crate::review::closing::CARRIED;
+    report.findings[0].members.clear();
+    report.closing = true;
+    let carried = Delivery::of(&report, &[], None);
+    assert_eq!(
+        carried.review_yield.unwrap()[0]["findings"][0]["reporters"][0]["persona"],
+        "carried"
+    );
+}
+
+#[test]
+fn oversized_yield_leaves_a_parseable_delivery_with_totals() {
+    let world = World::new();
+    let mut report = graded(&world.root, Tier::Low, 9);
+    report.personas = vec![">".repeat(11_000)];
+    let line = Delivery::of(&report, &[], None).render();
+    assert!(line.len() < 1000);
+    let parsed = Delivery::parse(&line).unwrap();
+    assert_eq!(parsed.reviews, 1);
+    assert!(parsed.review_yield.is_none());
+}
+
+#[test]
+fn description_reuse_preserves_original_advisory_yield_once() {
+    let world = World::new();
+    let mut original = graded(&world.root, Tier::Medium, 9);
+    original.personas = vec!["correctness".into()];
+    original.findings = serde_json::from_value(serde_json::json!([{
+        "id":"F1","reporter":0,"round":1,"severity":"minor","claim":"slip",
+        "file":"a.rs","votes":[],"status":"advisory"
+    }]))
+    .unwrap();
+    let mut reused = original.clone();
+    reused.reused_from = Some(original.head.clone());
+    reused.task_fingerprint = Some("edited".into());
+    reused.finished += 100;
+    let delivery = Delivery::of(&reused, &[original, reused.clone()], None);
+    let reviews = delivery.review_yield.unwrap();
+    assert_eq!(reviews.len(), 1);
+    assert_eq!(
+        reviews[0]["findings"][0]["reporters"][0]["persona"],
+        "correctness"
+    );
 }

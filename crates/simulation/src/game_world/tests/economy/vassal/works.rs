@@ -494,3 +494,6 @@ fn province_works_replay_agrees_at_one_and_four_workers() {
     };
     assert_eq!(run(1), run(4));
 }
+
+#[path = "works/border.rs"]
+mod border;

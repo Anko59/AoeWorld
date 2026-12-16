@@ -1,0 +1,54 @@
+/* Both sheets use the same live radar. */
+#stat-seal { display:flex; align-items:center; gap:28px; padding-inline:24px; height:100%; min-width:0; color:#2a1c0e; }
+#stat-seal[hidden] { display:none; }
+/* Officer and building panels keep the whole content slot, as in bottom-menu.css. */
+#selection-content:has(>:is(#general-panel,#steward-controls,#vassal-panel,#governor-panel,#abbot-panel,#ranger-panel,#building-panel,#production,#training-multi,#garrison-panel):not([hidden])) #stat-seal { display:none; }
+.seal-wrap { position:relative; flex:none; height:min(156px,calc(100% - 8px)); aspect-ratio:1; min-width:0; }
+.seal-svg { display:block; width:100%; height:100%; }
+.seal-ring { fill:#fbf0d655; stroke:#8c735066; stroke-width:1; }
+.seal-ring.inner { fill:none; }
+.seal-axis { stroke:#8c735066; stroke-width:1; }
+.seal-fill { fill:var(--player-colour,#2f62d8); fill-opacity:.25; stroke:var(--player-colour,#2f62d8); stroke-width:2; stroke-linejoin:round; }
+.seal-vertex { position:absolute; display:flex; align-items:center; gap:3px; transform:translate(-50%,-50%); white-space:nowrap; font:700 12px/1 var(--font-body); }
+.seal-vertex .stat-icon { width:20px; height:20px; }
+.seal-basket { margin:0; }
+.seal-basket-text { display:block; font:600 16px/1.3 var(--font-body); }
+.seal-bar { display:block; width:min(240px,100%); height:10px; margin-top:6px; border:1px solid #8c7350; background:#fbf0d666; }
+.seal-bar i { display:block; height:100%; background:var(--player-colour,#2f62d8); }
+.seal-veteran { margin:0; font:600 19px/1.2 var(--font-heading); letter-spacing:.02em; }
+.seal-veteran span { color:var(--player-colour,#2f62d8); }
+
+#selection[data-view=details] {
+  #stat-seal { width:21%; justify-content:center; padding:0; }
+  .seal-wrap { height:auto; width:min(94%,132px); max-height:100%; }
+  .seal-vertex { font-size:11px; gap:1px; }
+  .seal-vertex .stat-icon { width:13px; height:13px; }
+  :is(.seal-basket,.seal-veteran) { display:none; }
+}
+#selection-stats:not(:empty) {
+  position:absolute; inset:0 0 0 23%; display:grid; grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px; align-items:center; font-size:13px;
+}
+#selection-stats section { min-width:0; }
+#selection-stats strong { font:600 12px var(--font-heading); text-transform:uppercase; color:var(--muted); }
+#selection-stats section>div { display:flex; align-items:center; gap:3px; height:23px; border-bottom:var(--rule); }
+#selection-stats b { margin-left:auto; }
+#selection-stats .stat-icon { height:15px; width:15px; }
+#selection-stats .victims { flex-wrap:wrap; overflow-y:auto; gap:1px; align-content:start; }
+#selection-stats .victims span { display:inline-flex; align-items:center; }
+#selection-stats .victims .art-icon { width:20px; height:20px; }
+@media(max-width:1599px) {
+  #bottom-panel #selection[data-view=details]:has(#stat-seal:not([hidden])):not(:has(#ranger-panel:not([hidden]),#general-panel:not([hidden]),#steward-controls:not([hidden]),#governor-panel:not([hidden]),#abbot-panel:not([hidden]),#vassal-panel:not([hidden]))) {
+    grid-template-columns:160px minmax(0,1fr);
+    #selection-record { grid-template-columns:repeat(2,1fr); }
+    #portrait-frame { width:42px; }
+    #selection-identity { gap:4px; }
+    #selection-heading p { font-size:11px; }
+  }
+  #selection-stats:not(:empty) { font-size:11px; gap:6px; }
+  #selection-stats strong { font-size:11px; }
+  #selection-stats section>div { height:18px; }
+  #selection-stats .stat-icon { display:none; }
+  #selection-stats .victims .art-icon { width:14px; height:14px; }
+  #selection[data-view=details] .seal-vertex .stat-icon { width:11px; height:11px; }
+}

@@ -10,8 +10,7 @@
 //! judged, when the game differs, only for the numbers that moved beyond what they do across
 //! seeds on the same code (`spread`, `declare`, `verdict`), and
 //! written as the game section of the performance comment and as terminal text (`render`).
-//! Informational: no verdict here fails a pull request; a crash and two runs of one game that
-//! differ are faults. See docs/scale/game-score.md.
+//! The PR join checks explanations of key regressions. See docs/scale/game-score.md.
 mod base;
 mod cache;
 pub(crate) mod ci;
@@ -89,6 +88,7 @@ pub(crate) struct Outcome {
     pub fault: Option<String>,
     /// The fault is a crash.
     pub crashed: bool,
+    pub regressions: Vec<declare::Declaration>,
 }
 
 /// Everything the run needs, decided from the repository before any process starts.
@@ -433,6 +433,7 @@ fn execute(run: &Run, runner: &dyn Runner, spread: &spread::Spread) -> Result<Ou
         terminal: render::terminal(&page),
         fault: fault(&verdicts, crash.as_deref()),
         crashed: crash.is_some(),
+        regressions: verdicts.regressions,
     })
 }
 

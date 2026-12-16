@@ -7,7 +7,12 @@
   <link rel="stylesheet" href="/interface/game.css">
   <link rel="stylesheet" href="/interface/diplomacy/panel.css">
   <link rel="stylesheet" href="/interface/bottom-menu.css">
+  <link rel="stylesheet" href="/interface/selection/stacks.css">
+  <link rel="stylesheet" href="/interface/selection/jobs.css">
+  <link rel="stylesheet" href="/interface/selection/queue.css">
+  <link rel="stylesheet" href="/interface/selection/stat-seal.css">
   <link rel="stylesheet" href="/interface/selection/buildings-overview.css">
+  <link rel="stylesheet" href="/interface/selection/centre.css">
   <link rel="icon" href="/art/favicon.ico" sizes="16x16 32x32 48x48">
   <link rel="apple-touch-icon" href="/art/icon-180.png" sizes="180x180">
   <link rel="icon" type="image/png" href="/art/icon-512.png" sizes="512x512">
@@ -30,23 +35,23 @@
     <canvas id="scene" tabindex="0" aria-label="AoeWorld isometric map. Select villagers and right-click a resource to gather, or ground to move."></canvas>
     <div id="drag-box" hidden></div><div id="carried-loads" aria-hidden="true"></div><div id="idle-markers" aria-hidden="true"></div><div id="unit-health-bars" aria-hidden="true"></div>
     <header id="top-bar" aria-label="Village economy">
-      <div class="stockpiles"><div class="counter" title="Wood"><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#wood"></use></svg><span><b id="stockpile-wood">—</b><small>Wood</small></span><span class="worker-count" title="Villagers working wood"><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#villager"></use></svg><span id="workers-wood">0</span></span></div>
-<div class="counter food-counter" title="Food"><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#food"></use></svg><span><b id="stockpile-food">—</b><small>Food</small></span><span id="food-upkeep" title="Military upkeep in food per game minute">−0/min</span><span id="food-upkeep-shortage" role="status" title="Recruitment is blocked and the army attacks half as often until supplied." hidden>Army food shortage</span><span class="worker-count" title="Villagers and Fishing Ships working food"><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#villager"></use></svg><span id="workers-food">0</span></span></div>
-<div class="counter" title="Gold"><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#gold"></use></svg><span><b id="stockpile-gold">—</b><small>Gold</small></span><span class="worker-count" title="Villagers working gold"><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#villager"></use></svg><span id="workers-gold">0</span></span></div>
-<div class="counter" title="Stone"><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#stone"></use></svg><span><b id="stockpile-stone">—</b><small>Stone</small></span><span class="worker-count" title="Villagers working stone"><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#villager"></use></svg><span id="workers-stone">0</span></span></div><div class="counter population"><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#villager"></use></svg><span><b id="population">—/—</b><small>Population</small></span></div></div>
-      <div id="age"><b id="age-name"><span>I</span> Dark Age</b><div id="age-progress" role="progressbar" aria-label="Age advance research" aria-valuemin="0" aria-valuemax="100" hidden><i></i><small></small></div></div>
+      <div class="stockpiles"><div class="counter" id="counter-wood" tabindex="0" title="Wood"><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#wood"></use></svg><span><b id="stockpile-wood">—</b><small>Wood</small></span><span class="worker-count" title="Villagers working wood"><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#villager"></use></svg><span id="workers-wood">0</span></span></div>
+<div class="counter food-counter" id="counter-food" tabindex="0" title="Food"><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#food"></use></svg><span><b id="stockpile-food">—</b><small>Food</small></span><span id="food-upkeep" title="Military upkeep in food per game minute">−0/min</span><span id="food-upkeep-shortage" role="status" title="Recruitment is blocked and the army attacks half as often until supplied." hidden>Army food shortage</span><span class="worker-count" title="Villagers and Fishing Ships working food"><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#villager"></use></svg><span id="workers-food">0</span></span></div>
+<div class="counter" id="counter-gold" tabindex="0" title="Gold"><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#gold"></use></svg><span><b id="stockpile-gold">—</b><small>Gold</small></span><span class="worker-count" title="Villagers working gold"><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#villager"></use></svg><span id="workers-gold">0</span></span></div>
+<div class="counter" id="counter-stone" tabindex="0" title="Stone"><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#stone"></use></svg><span><b id="stockpile-stone">—</b><small>Stone</small></span><span class="worker-count" title="Villagers working stone"><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#villager"></use></svg><span id="workers-stone">0</span></span></div><div class="counter population" id="counter-population" tabindex="0" title="Population"><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#villager"></use></svg><span><b id="population">—/—</b><small>Population</small></span></div></div>
+      <div id="age" tabindex="0"><b id="age-name"><span>I</span> Dark Age</b><div id="age-progress" role="progressbar" aria-label="Age advance research" aria-valuemin="0" aria-valuemax="100" hidden><i></i><small></small></div></div>
       <nav aria-label="Game controls">
         <div class="button-group" role="group" aria-label="Idle units">
-        <button id="idle-villagers" type="button" aria-label="Find next idle villager" aria-keyshortcuts="." title="Idle villagers (.)" disabled><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#villager"></use></svg><b id="idle-villager-count">0</b></button>
-        <button id="idle-military" type="button" aria-label="Find next idle military unit" aria-keyshortcuts="," title="Idle military (,)" disabled><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#soldier"></use></svg><b id="idle-military-count">0</b></button>
+        <button id="idle-villagers" type="button" aria-label="Find next idle villager" aria-keyshortcuts="." title="Idle villagers (.) · Ctrl+click: select all" disabled><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#villager"></use></svg><b id="idle-villager-count">0</b></button>
+        <button id="idle-military" type="button" aria-label="Find next idle military unit" aria-keyshortcuts="," title="Idle military (,) · Ctrl+click: select all" disabled><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#soldier"></use></svg><b id="idle-military-count">0</b></button>
         </div>
         <div class="button-group" role="group" aria-label="Game panels">
-          <button class="unavailable-panel" type="button" aria-label="Objectives" disabled>Objectives</button><button id="match-chat-toggle" type="button" aria-label="Chat" aria-haspopup="dialog" aria-controls="match-chat" disabled>Chat</button>
-          <button id="diplomacy-toggle" type="button" aria-label="Diplomacy" aria-haspopup="dialog" aria-controls="diplomacy-panel" disabled>Diplomacy</button>
-          <button id="civilisation-tree" type="button" aria-label="Civilisation tech tree" aria-haspopup="dialog" aria-controls="civilisation-dialog" hidden>Tech tree</button>
-          <button id="menu-toggle" class="button-primary" type="button" aria-label="Menu" aria-haspopup="dialog" aria-controls="game-menu">Menu</button>
+          <button class="unavailable-panel" type="button" aria-label="Objectives" aria-disabled="true" title="Objectives · match goals and victory conditions (not available in this game)">Objectives</button><button id="match-chat-toggle" type="button" aria-label="Chat" title="Chat · messages to the other players" aria-haspopup="dialog" aria-controls="match-chat" disabled>Chat</button>
+          <button id="diplomacy-toggle" type="button" aria-label="Diplomacy" title="Diplomacy · stances and tribute to the other players" aria-haspopup="dialog" aria-controls="diplomacy-panel" disabled>Diplomacy</button>
+          <button id="civilisation-tree" type="button" aria-label="Civilisation tech tree" title="Civilisation tech tree · every unit and technology of this civilisation" aria-haspopup="dialog" aria-controls="civilisation-dialog" hidden>Tech tree</button>
+          <button id="menu-toggle" class="button-primary" type="button" aria-label="Menu" title="Menu · resume, pause, save, reconnect or quit to the main menu" aria-haspopup="dialog" aria-controls="game-menu">Menu</button>
         </div>
-        <time id="game-clock">00:00</time>
+        <time id="game-clock" tabindex="0">00:00</time>
       </nav>
     </header>
     <details id="scoreboard" hidden>
@@ -121,20 +126,21 @@
           <button type="button" id="drop-relic" hidden>Drop relic</button><button type="button" id="eject-relic" hidden>Eject relic</button><p id="unit-hp" hidden></p><p id="unit-combat" hidden></p><p id="unit-record" class="combat-statistics" hidden></p><div id="selection-battle" class="combat-statistics" hidden></div></div></div>
           <div id="selection-record" role="list" aria-label="Record"></div></div>
         <p id="fallen-record" class="combat-statistics" role="status" hidden></p>
-        <div id="selection-top"><div id="selection-chips" role="group" aria-label="Current orders"></div><div id="selection-tabs" role="tablist" aria-label="Selection view"><button type="button" role="tab" id="tab-overview" data-view="overview" aria-selected="true">Overview</button><button type="button" role="tab" id="tab-details" data-view="details" aria-selected="false">Details</button></div></div>
-        <div id="selection-content" hidden><div id="selected-icons"></div>
+        <div id="selection-top"><div id="selection-chips" role="group" aria-label="Current orders"></div><button id="selection-size" type="button" aria-label="Minimize selection" aria-pressed="false">−</button><div id="selection-tabs" role="tablist" aria-label="Selection view"><button type="button" role="tab" id="tab-overview" data-view="overview" aria-selected="true">Overview</button><button type="button" role="tab" id="tab-details" data-view="details" aria-selected="false">Details</button></div></div>
+        <div id="selection-content" hidden><p id="group-report"></p><div id="villager-jobs" role="group" aria-label="Villager jobs" hidden></div><div id="selected-stacks" hidden></div><div id="selected-icons"></div>
           <div id="building-panel" hidden>
             <b id="building-hp"></b><div id="building-status"></div>
             <progress id="construction-progress" max="1000" hidden></progress>
             <div id="market-prices"></div>
             <div id="farm-reseed-queue" hidden>Farm reseeds queued: <span id="farm-reseed-count"></span></div>
           </div>
-          <div id="production" hidden><div class="queue-heading" id="production-label"></div><div id="production-queue" role="group" aria-label="Production queue"></div></div>
+          <div id="production" hidden><div id="production-overview"><div class="queue-head"><span id="production-label" class="queue-name"></span><span id="production-left" class="queue-left"></span><span id="production-length"></span></div><progress id="current-progress" max="100" aria-label="Current item"></progress><div class="queue-tail"><div id="production-queue" role="group" aria-label="Production queue"></div></div></div><div id="production-timeline" role="list" aria-label="Production timeline"></div></div>
           <div id="training-multi" role="region" aria-label="Building production queues" tabindex="0" hidden>
             <div class="training-rows"></div><button type="button" class="training-page" title="Next page of building queues" aria-label="Next page of building queues" hidden></button>
           </div>
           <div id="buildings-overview" role="region" aria-label="Production buildings overview" hidden></div>
           <div id="garrison-panel" hidden><b>Garrison: <span id="garrison-count"></span></b><div id="garrison-units"></div></div>
+          <div id="selection-stats"></div><div id="stat-seal" role="region" aria-label="Unit statistics" hidden></div>
         </div>
       </section>
     <section id="minimap" aria-label="Map navigation" data-raster="pending">

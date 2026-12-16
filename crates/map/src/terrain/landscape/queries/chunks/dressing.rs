@@ -199,12 +199,12 @@ pub(super) fn family(
     if !soft_ground(terrain.material) || appearance.exposure == NativeExposure::Exposed {
         return None;
     }
-    // Closed canopy already supplies the silhouette: fallen wood and a few
-    // understory plants on its floor.
+    // Closed canopy already supplies the silhouette: a few understory
+    // plants on its floor. No fallen-wood dressing: trunk/log/stump art
+    // reads as a choppable tree but carries no wood, so maps never place it.
     if appearance.canopy_strength > 600 {
         return match roll % 1000 {
-            0..12 => Some(DecorationFamily::Deadwood),
-            12..40 => understory(terrain.biome, roll >> 48),
+            0..9 => understory(terrain.biome, roll >> 48),
             _ => None,
         };
     }
@@ -220,7 +220,9 @@ pub(super) fn family(
         for x in cx - 1..=cx + 1 {
             let value = unsigned_noise(generator.geography_key, b"dressing-patches", x, y)
                 ^ generator.procedural_seed.rotate_left(7);
-            if value % 100 >= 65 {
+            // About a third of the former patch density (was 65 in 100):
+            // fewer meadow patches, each patch's own density unchanged.
+            if value % 100 >= 22 {
                 continue;
             }
             let dx = i64::from(position.x) - (i64::from(x) * 6 + ((value >> 8) % 6) as i64);
@@ -231,15 +233,11 @@ pub(super) fn family(
     if !patch || roll.is_multiple_of(4) {
         return None;
     }
-    let family = if appearance.canopy_strength > 0 || (roll >> 32).is_multiple_of(16) {
-        DecorationFamily::Deadwood
-    } else {
-        // One species per patch cell keeps meadows coherent: a drift of
-        // flowers, a clump of heather, not a per-tile mixture.
-        let patch = unsigned_noise(generator.geography_key, b"dressing-species", cx, cy);
-        open_ground(terrain.biome, terrain.material, patch, roll >> 48)?
-    };
-    // Rich green ground already supplies busy detail. Retain the wood silhouettes.
+    // One species per patch cell keeps meadows coherent: a drift of
+    // flowers, a clump of heather, not a per-tile mixture.
+    let patch = unsigned_noise(generator.geography_key, b"dressing-species", cx, cy);
+    let family = open_ground(terrain.biome, terrain.material, patch, roll >> 48)?;
+    // Rich green ground already supplies busy detail.
     if family == DecorationFamily::Grass
         && terrain.material == GroundMaterial::LushGrass
         && (roll >> 40).is_multiple_of(2)

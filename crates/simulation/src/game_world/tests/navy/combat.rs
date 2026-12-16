@@ -9,6 +9,7 @@ fn galley_hits_a_shore_unit_without_beaching_or_chasing_onto_land() {
     let victim = world.spawn_villager(PlayerId(1), at(land)).unwrap();
     let before = world.unit(victim).unwrap().hp;
     world.issue_attack(PlayerId(0), galley, victim).unwrap();
+    assert_eq!(world.counters()["naval_weapon_hits"], 0);
     for _ in 0..40 {
         // The ranged-hit escape reaction must not turn this firing-position
         // regression into a chase; the owner explicitly keeps this target here.
@@ -16,6 +17,7 @@ fn galley_hits_a_shore_unit_without_beaching_or_chasing_onto_land() {
         world.advance();
     }
     assert!(world.unit(victim).unwrap().hp < before);
+    assert!(world.counters()["naval_weapon_hits"] > 0);
     assert_eq!(world.unit(galley).unwrap().position, at(start));
     assert!(world.movement_order(galley).is_none());
 }
@@ -140,4 +142,22 @@ fn galley_patrol_turns_back_and_stop_clears_the_route() {
     let stopped = world.unit(galley).unwrap().position;
     advance(&mut world, 200);
     assert_eq!(world.unit(galley).unwrap().position, stopped);
+}
+
+#[test]
+fn naval_hits_include_demolition_damage() {
+    let mut world = coast();
+    let (_, water) = bank(&world);
+    let attacker = ship(&mut world, UnitKind::DemolitionShip, water, 0);
+    let victim = ship(
+        &mut world,
+        UnitKind::Galley,
+        TileCoord::new(water.x + 1, water.y),
+        1,
+    );
+    let hp = world.unit(victim).unwrap().hp;
+    world.issue_attack(PlayerId(0), attacker, victim).unwrap();
+    world.advance();
+    assert!(world.unit(victim).is_none_or(|u| u.hp < hp));
+    assert_eq!(world.counters()["naval_weapon_hits"], 1);
 }

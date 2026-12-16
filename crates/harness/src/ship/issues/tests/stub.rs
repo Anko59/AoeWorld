@@ -20,7 +20,9 @@ done
 case "$1" in
   --version) printf 'gh version 2.100.0\n' ;;
   api) case "$*" in
-    *'/actions/workflows/ci.yml/runs?'*)
+    *'/actions/workflows?per_page=100&page=1')
+      if [ -n "${GH_WORKFLOWS-}" ]; then printf '%s' "$GH_WORKFLOWS"; else printf '{"total_count":0,"workflows":[]}'; fi ;;
+    *'/actions/workflows/ci.yml/runs?'*|*'/actions/workflows/'*'/runs?status=completed&per_page=5')
       if [ -n "${GH_RUNS_JSON-}" ]; then printf '%s' "$GH_RUNS_JSON"; else printf '{"workflow_runs":[]}'; fi ;;
     */compare/*)
       case "$*" in
@@ -31,11 +33,16 @@ case "$1" in
       esac ;;
     *'/actions/runs/'*'/jobs'*) printf '%s' "${GH_JOBS_JSON-}" ;;
     *'/actions/jobs/'*'/logs'*) printf '%s' "${GH_JOB_LOG-}" ;;
-    *graphql*) cat > /dev/null
+    *graphql*) request=$(cat)
+      if [ -n "${GH_TRACE_PLACEMENT-}" ]; then printf '%s\n' "$request" >> "$GH_LOG"; fi
+      case "$request" in
+        *updateIssueIssueType*) if [ -n "${GH_FAIL_TYPE-}" ]; then exit 1; fi ;;
+        *'issue(number: $number)'*) if [ -n "${GH_PLACED-}" ]; then printf '%s' "$GH_PLACED"; exit 0; fi ;;
+      esac
       printf '%s' '{"data":{"repository":{"id":"R","issueTypes":{"nodes":[{"id":"T","name":"Task"},{"id":"B","name":"Bug"}]},"issueFields":{"nodes":[{"id":"F","name":"Area","options":[{"id":"O","name":"harness"},{"id":"O2","name":"simulation"},{"id":"O3","name":"ci"}]},{"id":"F2","name":"Source","options":[{"id":"S1","name":"review-finding"},{"id":"S2","name":"nightly"},{"id":"S3","name":"agent"}]},{"id":"F3","name":"Priority","options":[{"id":"P2","name":"P2"}]}]},"planningStatuses":{"nodes":[{"id":"S","name":"Backlog"}]},"issue":{"id":"I","status":null},"parent":{"id":"P","issueType":{"name":"Goal"}}}}}' ;;
     *) printf '%s' "$GH_LIST_JSON" ;;
   esac ;;
-  issue) case "$2" in
+  issue|pr) case "$2" in
     create|edit)
       cat >> "$GH_BODY_LOG"; printf -- '\n===\n' >> "$GH_BODY_LOG"
       if [ "$2" = create ]; then printf 'https://github.com/project/checkout/issues/99\n'; fi ;;
@@ -136,6 +143,9 @@ impl Stub {
         stub.set("GITHUB_REPOSITORY", "wrong/override");
         stub.set("GH_REPO", "wrong/override");
         stub.unset("GH_FAIL");
+        stub.unset("GH_TRACE_PLACEMENT");
+        stub.unset("GH_FAIL_TYPE");
+        stub.unset("GH_PLACED");
         stub.unset("GH_FAIL_NUMBER");
         stub.unset("GH_VIEW_BODY");
         stub.unset("GH_VIEW_RESPONSES");
@@ -143,6 +153,7 @@ impl Stub {
         stub.unset("GH_JOBS_JSON");
         stub.unset("GH_JOB_LOG");
         stub.unset("GH_RUNS_JSON");
+        stub.unset("GH_WORKFLOWS");
         stub.unset("GH_COMPARE_JSON");
         for name in [
             "GH_COMPARE_FIRST",

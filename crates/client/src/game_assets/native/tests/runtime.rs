@@ -15,25 +15,7 @@ async fn verified_native_chunks_upload_on_demand_and_resident_cells_do_not_uploa
     // One pair exercises the production residency/upload path with bounded
     // synthetic Canvas storage; constructor tests cover the normal four pairs.
     native.cache = FrameCache::new(8, 1, 64).unwrap();
-    let document = web_sys::window().unwrap().document().unwrap();
-    let canvas: web_sys::HtmlCanvasElement = document
-        .create_element("canvas")
-        .unwrap()
-        .dyn_into()
-        .unwrap();
-    document.body().unwrap().append_child(&canvas).unwrap();
-    let (mut renderer, canvas) =
-        aoe_rendering::GameRenderer::new_with_backend(canvas, Some("canvas"))
-            .await
-            .unwrap();
-    let mut upload = renderer
-        .begin_game_atlas(u32::from(native.layer_count()))
-        .unwrap();
-    for layer in 0..u32::from(native.layer_count()) {
-        upload.page_buffer(layer).unwrap();
-        renderer.write_game_atlas_page(&mut upload, layer).unwrap();
-    }
-    renderer.finish_game_atlas(upload).unwrap();
+    let (mut renderer, canvas) = canvas_atlas(&native).await;
     let mut art = empty_art();
     let (changed, requests) = native
         .update(&[1], &[], &[], &mut art, &mut renderer)
@@ -100,6 +82,7 @@ async fn verified_native_chunks_upload_on_demand_and_resident_cells_do_not_uploa
 
 pub(super) fn empty_art() -> GameArt {
     GameArt {
+        pick_masks: Default::default(),
         resident: vec![None],
         resident_shadows: Vec::new(),
         building_clocks: Vec::new(),
@@ -204,5 +187,71 @@ async fn streamed_terrain_waits_for_its_directory_when_the_upload_queue_is_full(
         native.directory,
         aoe_rendering::terrain_directory_rows(&art).unwrap()
     );
+    canvas.remove();
+}
+
+async fn canvas_atlas(
+    native: &NativeFrames,
+) -> (aoe_rendering::GameRenderer, web_sys::HtmlCanvasElement) {
+    let document = web_sys::window().unwrap().document().unwrap();
+    let canvas: web_sys::HtmlCanvasElement = document
+        .create_element("canvas")
+        .unwrap()
+        .dyn_into()
+        .unwrap();
+    document.body().unwrap().append_child(&canvas).unwrap();
+    let (mut renderer, canvas) =
+        aoe_rendering::GameRenderer::new_with_backend(canvas, Some("canvas"))
+            .await
+            .unwrap();
+    let mut upload = renderer
+        .begin_game_atlas(u32::from(native.layer_count()))
+        .unwrap();
+    for layer in 0..u32::from(native.layer_count()) {
+        upload.page_buffer(layer).unwrap();
+        renderer.write_game_atlas_page(&mut upload, layer).unwrap();
+    }
+    renderer.finish_game_atlas(upload).unwrap();
+    (renderer, canvas)
+}
+
+#[wasm_bindgen_test]
+async fn review_eviction_releases_differently_sized_mask() {
+    let bytes = compressed::encode_frame([1, 1], [&[255; 4][..], &[0; 4], &[0; 4]]).unwrap();
+    let chunk = FrameChunk::from_bytes("frames-0000.bin".into(), &bytes).unwrap();
+    let small = cell(0, bytes.len() as u32);
+    let mut native = NativeFrames::new(
+        vec![chunk],
+        vec![
+            small,
+            Cell {
+                size: [50; 2],
+                ..small
+            },
+        ],
+        8,
+    )
+    .unwrap();
+    native.cache = FrameCache::new(8, 1, 10).unwrap();
+    let (mut renderer, canvas) = canvas_atlas(&native).await;
+    let mut art = empty_art();
+    // Fill one page with 64px slots. Cell two is the oldest unprotected slot.
+    for key in 2..=1025 {
+        native.cache.reserve(key, [50; 2], false, false).unwrap();
+    }
+    art.resident.push(Some(AtlasAddress {
+        page: 8,
+        uv: [2. / 2048., 2. / 2048., 50. / 2048., 50. / 2048.],
+    }));
+    art.pick_masks
+        .note_tile([8, 2, 2, 50, 50], &[255; 10000], 50, [0, 0]);
+    native.requests(&[1]).unwrap();
+    native.accept(0, bytes).unwrap();
+    native
+        .update(&[1], &[], &[], &mut art, &mut renderer)
+        .unwrap();
+    assert!(art.resident[1].is_none());
+    assert!(art.resident[0].is_some());
+    assert_eq!(art.pick_masks.bytes(), 1);
     canvas.remove();
 }

@@ -35,7 +35,7 @@ export function initStrategic(fog, actors) {
   label.hidden = true;
   initialScene.after(canvas, label);
   const context = canvas.getContext('2d', { alpha: false });
-  let terrain = null, greyTerrain = null, terrainRaster = null, terrainRevision = 0, previous = '', redraws = 0, picks = [], pickRadius = 0;
+  let terrain = null, terrainRevision = 0, previous = '', redraws = 0, picks = [], pickRadius = 0;
   let previewKey = '';
   let representedUnits = 0;
   let resources = [], resourceRevision = 0;
@@ -47,7 +47,7 @@ export function initStrategic(fog, actors) {
   };
   let resourceSnapshot = false;
   let modelRevision = 0, modelSignature = '', lastState = null, realms = new Map();
-  // The diplomacy roster names every realm for the labels of the biggest armies.
+  // The diplomacy roster names every realm for the capital labels.
   window.addEventListener('aoe-seats', event => {
     realms = event.detail;
     modelRevision++; previous = '';
@@ -96,17 +96,13 @@ export function initStrategic(fog, actors) {
       canvas.dataset.workingBytes = String(width * height * 4);
     }
     context.setTransform(1, 0, 0, 1, 0, 0);
-    context.fillStyle = '#1e292b';
+    context.fillStyle = '#292929';
     context.fillRect(0, 0, width, height);
     const plane = () => context.setTransform(64 * zoom, 32 * zoom, -64 * zoom, 32 * zoom,
       width / 2 - (cx - cy) * 64 * zoom, height / 2 - (cx + cy) * 32 * zoom);
     plane();
     context.imageSmoothingEnabled = true;
-    // Continent zoom: the ground goes grey so realms can take their colour from it.
-    const solid = level === 2 && zoom < CONTINENT_ZOOM && layers.enabled.ownership && holdingsLayer.has() && !!terrainRaster;
-    if (solid) greyTerrain ??= paintTerrain(terrainRaster, true);
-    if (solid && greyTerrain) context.drawImage(greyTerrain, 0, 0, worldWidth, worldHeight);
-    else if (terrain) context.drawImage(terrain, 0, 0, worldWidth, worldHeight);
+    if (terrain) context.drawImage(terrain, 0, 0, worldWidth, worldHeight);
     else {
       context.fillStyle = '#383e3c';
       context.fillRect(0, 0, worldWidth, worldHeight);
@@ -169,7 +165,7 @@ export function initStrategic(fog, actors) {
     layout.sample(scene, now);
     const scale = layout.scale(width);
     const camera = [cx, cy, width, height, zoom, scale].join(',');
-    const regroup = layers.enabled.armies && unitGroups.ready(revision, camera, now);
+    const regroup = (layers.enabled.armies || layers.enabled.economy) && unitGroups.ready(revision, now);
     const resourceSource = `${resourceRevision},${terrainRevision},${fog.revision}`;
     const remapResources = layers.enabled.resources && resourceMarkers.ready(resourceSource, camera, now);
     const key = [...state, terrainRevision, revision, fog.revision, resourceRevision, modelRevision,
@@ -187,16 +183,19 @@ export function initStrategic(fog, actors) {
     const project = ([x, y]) => [width / 2 + (x - cx - y + cy) * 64 * zoom,
       height / 2 + (x - cx + y - cy) * 32 * zoom];
     pickRadius = 22;
-    if (regroup) unitGroups.update(actors.records(), revision, camera, now);
+    if (regroup) unitGroups.update(actors.records(), revision, now);
     context.setTransform(1, 0, 0, 1, 0, 0);
     mapKey.update(zoom, scale);
     canvas.dataset.holdingRuns = String(holdingsLayer.draw(context, plane, zoom, layers.enabled.ownership, level, scale));
     context.setTransform(1, 0, 0, 1, 0, 0);
     if (layers.enabled.roads) tokens.drawRoads(context, project, plane);
     // One screen-space grid arbitrates every symbol: HUD, places, army symbols.
-    space.clear(); layout.reserve(space);
-    const holdings = settlements.draw(context, project, layers.enabled.ownership, width, height, scale, plane, zoom, space, level);
-    if (level === 2) Object.assign(holdings, settlements.bases(context, project, width, height, scale, space, realms, 'capital'));
+    space.clear(width * scale, height * scale); layout.reserve(space);
+    const continent = level === 2 && zoom < CONTINENT_ZOOM;
+    // Once a town spans only a few symbols, reserve the settlement as a whole.
+    const tiered = level === 2 || zoom <= .05;
+    const holdings = settlements.draw(context, project, layers.enabled.ownership, width, height, scale, plane, zoom, space, tiered);
+    if (tiered) Object.assign(holdings, settlements.bases(context, project, width, height, scale, space, realms, continent, level === 1));
     window.aoeTelemetry?.mark(18);
     window.aoeTelemetry?.mark(13);
     paintFog(state, plane);
@@ -251,14 +250,15 @@ export function initStrategic(fog, actors) {
     const groups = layers.enabled.armies ? unitGroups.groups() : [];
     let labels = 0;
     // Fights take their space before the army symbols so none hides one.
-    canvas.dataset.fights = String(level ? drawFights(context, fightsOf(groups), project, width, height, scale, space) : 0);
-    ({ picks, representedUnits, labels } = drawUnits(context, groups, project, width, height, scale,
-      space, portrait, realms));
+    canvas.dataset.fights = String(level ? drawFights(context, fightsOf(groups), project, width, height, scale, space, continent) : 0);
+    const nearby = unitGroups.nearby(project, width, height, zoom, cx, cy);
+    const hosts = continent && layers.enabled.armies ? unitGroups.theatres() : groups;
+    ({ picks, representedUnits, labels } = drawUnits(context, hosts, project, width, height, scale,
+      space, portrait, layers.enabled.armies ? nearby.scouts : [],
+      layers.enabled.economy ? nearby.workers : [], continent, level === 2));
     canvas.dataset.armyLabels = String(labels);
     if (level === 2) {
-      const rest = settlements.bases(context, project, width, height, scale, space, realms, 'rest');
-      holdings.icons += rest.icons; holdings.sprites += rest.sprites;
-      // At continent zoom each solid realm area carries its name.
+      // At continent zoom each large realm carries its name.
       canvas.dataset.realmNames = String(layers.enabled.ownership && zoom < CONTINENT_ZOOM
         ? holdingsLayer.labels(context, project, scale, zoom, space, colour => settlements.realmOf(colour, realms)) : 0);
     }
@@ -379,7 +379,6 @@ export function initStrategic(fog, actors) {
       window.aoeTelemetry?.mark(10);
       try {
         terrain = raster ? paintTerrain(raster) : null;
-        terrainRaster = terrain ? raster : null; greyTerrain = null;
         resourceMarkers.terrain(terrain ? raster : null);
       } finally {
         window.aoeTelemetry?.mark(17);

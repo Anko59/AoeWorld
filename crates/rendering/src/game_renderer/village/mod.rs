@@ -141,8 +141,11 @@ pub(super) fn resident_building(
     unit: SceneUnit,
     camera: SceneCamera,
     animation: usize,
-    emit: &mut dyn FnMut((Sprite, GameFrame, f64, u64)),
+    emit: &mut dyn FnMut((Sprite, GameFrame, f64, u64), usize, usize),
 ) {
+    // Selection precedes projection and culling for each part. Only emitted
+    // parts publish the corresponding resolved row index and phase.
+    let cell = std::cell::Cell::new((0, 0));
     building_select(
         art,
         unit,
@@ -150,14 +153,19 @@ pub(super) fn resident_building(
         animation,
         0,
         &mut |frame, frames, index, stride| {
-            let resolved = if frames.is_empty() {
-                art.resident_frame(frame)
+            let (resolved, actual) = if frames.is_empty() {
+                (art.resident_frame(frame).unwrap_or(frame), index)
             } else {
-                art.animation_fallback(frames, index, stride, !unit.visual.moving())
+                art.indexed_fallback(frames, index, stride, !unit.visual.moving())
+                    .unwrap_or((frame, index))
             };
-            resolved.unwrap_or(frame)
+            cell.set((actual, actual % stride.max(1)));
+            resolved
         },
-        emit,
+        &mut |entry| {
+            let (index, phase) = cell.get();
+            emit(entry, index, phase);
+        },
     );
 }
 
@@ -245,7 +253,7 @@ pub(super) fn building_select(
         .iter()
         .find(|b| Some(b.unit_id) == unit.kind.oriented_building_id(unit.facing))
     else {
-        sprite_building(art, unit, camera, animation, emit);
+        sprite_building(art, unit, camera, animation, select, emit);
         return;
     };
     let depth = super::bounds::building_depth(unit, Some(building));
@@ -303,7 +311,7 @@ pub(super) fn building_select(
         {
             return; // The native farm terrain is the complete visual building.
         }
-        sprite_building(art, unit, camera, animation, &mut |(
+        sprite_building(art, unit, camera, animation, select, &mut |(
             sprite,
             frame,
             _,
@@ -396,6 +404,7 @@ pub(super) fn sprite_building(
     unit: SceneUnit,
     camera: SceneCamera,
     animation: usize,
+    select: &mut dyn FnMut(GameFrame, &[GameFrame], usize, usize) -> GameFrame,
     emit: &mut dyn FnMut((Sprite, GameFrame, f64, u64)),
 ) {
     let animation = animation / 100;
@@ -429,7 +438,7 @@ pub(super) fn sprite_building(
         ([index, 0], 1)
     };
     for index in indices.into_iter().take(count) {
-        let frame = world_frame(frames[index]);
+        let frame = world_frame(select(frames[index], &[], index, frames.len()));
         if let Some(sprite) = scene_sprite(
             frame,
             unit.position,

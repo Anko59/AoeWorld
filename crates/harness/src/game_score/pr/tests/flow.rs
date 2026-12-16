@@ -135,7 +135,8 @@ fn a_miss_plays_both_sides_stores_both_entries_and_compares() {
         outcome.section.ends_with(&format!("{GAME_END}\n")),
         "the section is one block of the performance comment"
     );
-    assert_eq!(outcome.fault, None, "a number that moved is never a fault");
+    assert_eq!(outcome.regressions[0].number, "arrived");
+    assert_eq!(outcome.fault, None, "only the join checks explanations");
 }
 
 #[test]

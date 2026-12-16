@@ -45,7 +45,7 @@ async fn webgpu_dressing_anchor_pixels() {
     assert!(fixture::drawn(&fixture::dressing_art(), &[fixture::dressing(19)]).is_empty());
     assert!(fixture::drawn(&fixture::dressing_art(), &[fixture::dressing(18)]).is_empty());
     {
-        let kind = 20;
+        let kind = crate::SceneResource::CHOPPED_TREE;
         let sprites = fixture::drawn(&fixture::dressing_art(), &[fixture::dressing(kind)])
             .into_iter()
             .map(|(s, _, _, _)| s)

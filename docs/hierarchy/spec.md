@@ -53,10 +53,11 @@ Owner rules this spec follows:
 
 The generator partitions the package's composed land into four-connected regions. Local drainage basins follow elevation
 and water. Low passes join basins toward the area target, while a coastal band follows the shore. A region can
-span up to 300 tiles in either direction and contain at most 90,000 tiles. Isolated islands, narrow strips
-and map-edge fragments can be smaller than 10,000 tiles. Stable IDs use the first member tile in row-major order.
+span up to 1,024 tiles in either direction. The map-wide pass aims for 160,000 tiles, then joins fragments
+below 80,000 tiles where the combined area fits within 300,000 tiles. Isolated islands, narrow strips
+and map-edge fragments can remain smaller. Stable IDs use the first member tile in row-major order.
 
-The atlas lives in `pages/<content-hash>/provinces.bin` and is published before its package manifest. Its chunk
+The atlas lives in `pages/<content-hash>/provinces-v2.bin` and is published before its package manifest. Its chunk
 runs are exact. Terrain and resources are counted from the same composed land used by the game. A passable
 settlement site is ranked by historical population evidence, slope and proximity to the centre. The crossing
 times are nominal walking times on immutable terrain paths between seats. Far-view borders come from a bounded
@@ -66,8 +67,8 @@ estimates and no named settlements. Today players toggle the layer with **Provin
 - A province is owned by the realm whose Governor sits in it. A province with no Governor is *ungoverned*: its
   Stewards and Vassal keep working, and the far view shows it as such. Two realms' Governors in one province make
   it contested.
-- A Steward's walking domain is clipped to the province its Town Center stands in, so every village belongs to
-  exactly one province.
+- A Steward belongs to the province its Town Center stands in (for its Governor and reporting), but its
+  walking domain is its own radius only: provinces do not clip it, so a domain may cross a province border.
 
 ## 3. Managers
 

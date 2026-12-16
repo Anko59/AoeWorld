@@ -370,14 +370,7 @@ test("without a pack nothing is set and nothing is logged", async ({
   expect(errors).toEqual([]);
 });
 
-// The DE top bar frames are backgrounds, so their slots are fixed rectangles:
-// the resource panel (875 px) on the left, the menu panel (378 px) on the
-// right and the age shield (84 px) in the middle.
-const RESOURCE_SLOT = 875;
-const MENU_SLOT = 378;
-const SHIELD_SLOT = 84;
-const BAR_HEIGHT = 56;
-
+// Painted recesses measured in half-size panel pixels at 1920.
 type Box = { name: string; x: number; y: number; w: number; h: number };
 
 for (const [width, height] of [
@@ -458,36 +451,50 @@ for (const [width, height] of [
           .map((el) => rect(el)),
       };
     });
+    expect(report.items).toHaveLength(14);
+    expect(report.panelItems).toHaveLength(6);
+    let rightEdge = 0;
+    for (const item of report.panelItems) {
+      expect(rightEdge, item.name).toBeLessThan(item.x);
+      rightEdge = item.x + item.w;
+    }
     expect(report.overflow).toEqual([]);
     const within = (b: Box, left: number, right: number) => {
       expect(b.x, `${b.name} left`).toBeGreaterThanOrEqual(left - 0.5);
       expect(b.x + b.w, `${b.name} right`).toBeLessThanOrEqual(right + 0.5);
     };
-    const shieldLeft = width / 2 - SHIELD_SLOT / 2;
-    for (const c of report.counters)
-      within(c, 0, Math.min(RESOURCE_SLOT, shieldLeft - 4));
-    for (const p of report.panelItems) within(p, width - MENU_SLOT, width);
+    const scale = width / 1920;
+    expect(report.counters).toHaveLength(5);
+    const edges = [15, 125, 260, 370, 480, 590];
+    for (const [i, c] of report.counters.entries()) {
+      const left = edges[i],
+        right = edges[i + 1];
+      if (left === undefined || right === undefined) throw new Error(c.name);
+      within(c, left * scale, right * scale);
+    }
     for (const item of report.items) {
-      if (item.name === "age-name") continue;
+      if (item.name === "age-name") {
+        expect(Math.abs(item.x + item.w / 2 - width / 2)).toBeLessThan(0.5);
+        continue;
+      }
+      const menu = report.panelItems.some((p) => p.name === item.name);
+      if (menu) within(item, width - 265.5 * scale, width - 10.5 * scale);
+      if (item.name === "idle-villagers")
+        within(item, 645 * scale, 730 * scale);
+      if (item.name === "idle-military") within(item, 730 * scale, 815 * scale);
       const middle = item.y + item.h / 2;
-      expect(
-        Math.abs(middle - BAR_HEIGHT / 2),
-        `${item.name} centre`,
-      ).toBeLessThanOrEqual(6);
-      expect(item.y, `${item.name} top`).toBeGreaterThanOrEqual(0);
-      expect(item.y + item.h, `${item.name} bottom`).toBeLessThanOrEqual(
-        BAR_HEIGHT,
-      );
+      const centre = (menu ? 30 : 28) * scale;
+      expect(Math.abs(middle - centre), item.name).toBeLessThan(0.5);
+      expect(item.h, item.name).toBeLessThanOrEqual(36 * scale + 0.5);
     }
     await page.addStyleTag({
-      content: "body > :not(#playground){display:none!important}",
+      content:
+        "body > :not(#playground){display:none!important} #playground{visibility:visible!important}",
     });
-    await page
-      .screenshot({
-        path: test.info().outputPath(`topbar-fit-${width}.png`),
-        clip: { x: 0, y: 0, width, height: 130 },
-        timeout: 8000,
-      })
-      .catch(() => undefined);
+    await page.screenshot({
+      path: test.info().outputPath(`topbar-fit-${width}.png`),
+      clip: { x: 0, y: 0, width, height: 130 },
+      timeout: 8000,
+    });
   });
 }

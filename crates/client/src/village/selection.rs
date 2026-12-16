@@ -96,6 +96,17 @@ impl IdleFinder {
     }
 }
 
+fn select_and_centre(client: &mut super::Client, ids: Vec<EntityId>, position: [f64; 2]) {
+    super::construction::cancel(client);
+    client.village.clear_move_cursor();
+    client.village.unload_cursor = false;
+    client.pointer = None;
+    client.drag = None;
+    client.selected.units(ids);
+    crate::playground::game::map::center_on_world(client, position);
+    let _ = client.canvas.focus();
+}
+
 pub(in super::super) fn idle(client: &mut super::Client, military: bool) {
     let finder = if military {
         &mut client.village.idle_military
@@ -109,14 +120,39 @@ pub(in super::super) fn idle(client: &mut super::Client, military: bool) {
         return;
     };
     let position = unit.position.as_tiles();
-    super::construction::cancel(client);
-    client.village.clear_move_cursor();
-    client.village.unload_cursor = false;
-    client.pointer = None;
-    client.drag = None;
-    client.selected.units(vec![id]);
-    crate::playground::game::map::center_on_world(client, position);
-    let _ = client.canvas.focus();
+    select_and_centre(client, vec![id], position);
+}
+
+/// The idle button (code 0/1 = villagers/military): a plain click cycles one
+/// idle unit; Ctrl+click or double-click (`all`) selects every idle unit.
+pub(in super::super) fn idle_button(client: &mut super::Client, military: bool, all: bool) {
+    if all {
+        idle_all(client, military);
+    } else {
+        idle(client, military);
+    }
+}
+
+/// Ctrl+click / Ctrl+hotkey: select every idle unit of the kind at once and
+/// centre on the first, so a right-click can send the whole group.
+pub(in super::super) fn idle_all(client: &mut super::Client, military: bool) {
+    let ids: Vec<EntityId> = {
+        let finder = if military {
+            &mut client.village.idle_military
+        } else {
+            &mut client.village.idle_villagers
+        };
+        let ids: Vec<EntityId> = finder.ids.iter().copied().collect();
+        finder.last = ids.first().copied();
+        ids
+    };
+    let Some(position) = ids
+        .iter()
+        .find_map(|id| client.units.get(id).map(|unit| unit.position.as_tiles()))
+    else {
+        return;
+    };
+    select_and_centre(client, ids, position);
 }
 
 #[derive(Default)]
@@ -259,6 +295,56 @@ pub(crate) fn narrow_by_portrait<K: Copy + Eq>(
                 .filter(|id| (kind_of(*id) == Some(kind)) != shift)
                 .collect()
         }
+    }
+}
+
+/// Job codes for the villager job tiles (#2000), shared with
+/// `web/interface/selection/jobs.js`: 0 food, 1 wood, 2 gold, 3 stone,
+/// 4 building, 5 idle. The resource is the carried load or the assigned
+/// gathering job, whichever the HUD reports; a food job (farming, hunting,
+/// shepherding, fishing) needs no load to count as food.
+pub(crate) fn job_of(unit: &GameplayUnitState) -> u32 {
+    use aoe_protocol::{ResourceKind, UnitTask};
+    match unit.task {
+        UnitTask::Building | UnitTask::Seeding => 4,
+        UnitTask::Idle => 5,
+        _ => {
+            let food_job = matches!(
+                unit.task,
+                UnitTask::Farming | UnitTask::Hunting | UnitTask::Shepherding | UnitTask::Fishing
+            );
+            let resource = unit
+                .carried
+                .map(|load| load.kind)
+                .or(unit.gathering)
+                .or(unit.hunt_target.map(|_| ResourceKind::Food))
+                .or(food_job.then_some(ResourceKind::Food));
+            match resource {
+                Some(ResourceKind::Food) => 0,
+                Some(ResourceKind::Wood) => 1,
+                Some(ResourceKind::Gold) => 2,
+                Some(ResourceKind::Stone) => 3,
+                None => 5,
+            }
+        }
+    }
+}
+
+/// Keep only the selected villagers doing one job, for a click on a job tile.
+pub(in super::super) fn by_job(client: &mut super::Client, job: u32) {
+    let next: Vec<EntityId> = client
+        .selected
+        .units
+        .iter()
+        .copied()
+        .filter(|id| {
+            client.units.get(id).is_some_and(|unit| {
+                unit.kind == UnitKind::Villager && unit.hp > 0 && job_of(unit) == job
+            })
+        })
+        .collect();
+    if !next.is_empty() {
+        client.selected.units(next);
     }
 }
 

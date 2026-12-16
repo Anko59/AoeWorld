@@ -327,7 +327,7 @@ test("panning draws all road tiles together and keeps bridge strokes in screen p
   ]);
 });
 
-test("map zoom glows inward from a holding's edge; continent zoom paints solid realms over grey ground", async ({
+test("map zoom glows inward from a holding's edge; continent zoom keeps a translucent realm wash over terrain", async ({
   page,
 }) => {
   await page.route("**/landscape-test", (route) =>
@@ -369,15 +369,15 @@ test("map zoom glows inward from a holding's edge; continent zoom paints solid r
       ]).flat(),
     );
     s.frame([5000, 5000, 2500, 2500, 1280, 720, 0.002, 2]);
-    return { glow, solid: [at(640, 360), at(400, 360)] };
+    return { glow, wash: [at(640, 360), at(400, 360)] };
   });
   const [edge, deep, outside] = read.glow as number[][];
   // The red channel rises towards the border and above the plain ground outside.
   expect((edge?.[0] ?? 0) - (deep?.[0] ?? 0)).toBeGreaterThan(15);
   expect((deep?.[0] ?? 0) - (outside?.[0] ?? 0)).toBeGreaterThan(0);
-  const [realm, ground] = read.solid as number[][];
+  const [realm, ground] = read.wash as number[][];
   expect((realm?.[0] ?? 0) - (realm?.[1] ?? 0)).toBeGreaterThan(40);
-  expect(Math.abs((ground?.[0] ?? 0) - (ground?.[1] ?? 0))).toBeLessThan(12);
+  expect(ground).toEqual(outside);
 });
 
 test("a fight is one badge with both sides' men, only when realms meet with 15 or more men", async ({

@@ -16,9 +16,31 @@ const MOVER_PASSES: [&str; 8] = [
 ];
 
 impl GameWorld {
+    /// Count occupied components after site search. Uniform grass is one continent.
+    pub fn record_start_landmasses(
+        &mut self,
+        masses: Option<&crate::LandMasses>,
+        centers: &[aoe_core::TileCoord],
+    ) {
+        self.economy.start_landmasses = match masses {
+            Some(map) => centers
+                .iter()
+                .map(|&tile| map.id(tile))
+                .filter(|&id| id != 0)
+                .collect::<std::collections::BTreeSet<_>>()
+                .len() as u64,
+            None => u64::from(!centers.is_empty()),
+        };
+    }
+
     /// Cumulative engine counters since this world was made or loaded.
     pub fn counters(&self) -> BTreeMap<String, u64> {
         let mut counters = BTreeMap::new();
+        counters.insert(
+            "regrowth_deferred".to_owned(),
+            self.route_metrics.regrowth_deferred,
+        );
+        counters.insert("start_landmasses".to_owned(), self.economy.start_landmasses);
         counters.insert(
             "formations_parked".to_owned(),
             self.formations_parked_total(),
@@ -36,6 +58,11 @@ impl GameWorld {
             .visited(crate::game_world::Pass::ClashLooksSkipped);
         counters.insert("clash_looks_skipped".to_owned(), skipped);
         counters.insert("clash_searches".to_owned(), self.combat.held.clash_searches);
+        counters.insert("naval_weapon_hits".to_owned(), self.naval_weapon_hits());
+        counters.insert(
+            "warship_purchases".to_owned(),
+            self.economy.warship_purchases,
+        );
         counters.insert(
             "scout_reports_shared".to_owned(),
             self.shared_scout_reports(),

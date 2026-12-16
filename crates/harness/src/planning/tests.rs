@@ -33,7 +33,7 @@ fn labels_rank_as_before_priority_then_oldest_and_blocked_waits() {
         item(6, &["priority:critical", "blocked"], "2010-01-01"),
         item(7, &["priority:low"], "2010-01-01"),
     ];
-    let ranked: Vec<u64> = next::rank(&issues).iter().map(|i| i.number).collect();
+    let ranked: Vec<u64> = next::rank(&issues, 0).iter().map(|i| i.number).collect();
     assert_eq!(ranked, [2, 1, 3, 4, 5, 7]);
 }
 
@@ -56,9 +56,9 @@ fn the_tree_decides_before_labels_type_blockers_takers_and_a_story_in_flight() {
     let mut goal = item(16, &[], "2020-01-01");
     goal.kind = "Goal".into();
     let issues = [story, under_story, p0, blocked, taken, working, goal];
-    let ranked: Vec<u64> = next::rank(&issues).iter().map(|i| i.number).collect();
+    let ranked: Vec<u64> = next::rank(&issues, 0).iter().map(|i| i.number).collect();
     assert_eq!(ranked, [11, 12]);
-    let said = next::describe(next::rank(&issues)[0], &issues);
+    let said = next::describe(next::rank(&issues, 0)[0], &issues);
     assert!(
         said.starts_with("#11 issue 11\n") && said.contains("under #10 issue 10 (Story)"),
         "{said}"
@@ -166,4 +166,48 @@ fn setup_without_apply_changes_nothing_and_with_apply_runs_each_creation_once() 
     assert_eq!(*calls.borrow(), 7);
     let no_owner = |_: &str, _: &Value| -> setup::Result<Value> { Ok(json!({"data": {}})) };
     assert!(setup::run(&no_owner, "o", "r", false).is_err());
+}
+
+#[test]
+fn only_the_configured_red_tracker_promotes_ready_nightly_flakes() {
+    let mut tracker = item(1141, &["priority:critical"], "2025");
+    tracker.title = "CI on dev: red".into();
+    let mut story = item(1, &[], "2026");
+    story.status = "In progress".into();
+    story.kind = "Story".into();
+    let mut urgent = item(2, &["priority:critical"], "2026");
+    urgent.parent = Some(1);
+    let flaky = |n, date| {
+        let mut bug = item(n, &["agent-found"], date);
+        bug.kind = "Bug".into();
+        bug.title = format!("Flaky e2e test: camera test {n} [webgpu]");
+        bug
+    };
+    let mut blocked = flaky(3, "2024");
+    blocked.blocked_by.push(2);
+    let mut taken = flaky(4, "2024");
+    taken.assignees.push("tester".into());
+    let mut other = flaky(5, "2025");
+    other.labels.clear();
+    let mut issues = [
+        tracker,
+        story,
+        urgent,
+        blocked,
+        taken,
+        other,
+        flaky(7, "2027"),
+        flaky(6, "2026"),
+    ];
+    let order = |issues: &[tree::Issue]| {
+        next::rank(issues, 1141)
+            .into_iter()
+            .map(|i| i.number)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(order(&issues), [6, 7, 2, 5]);
+    issues[0].title = "CI on dev: green".into();
+    issues[5].title = "CI on dev: red".into();
+    assert_eq!(order(&issues), [2, 5, 6, 7]);
+    assert_eq!(order(&issues[1..]), [2, 5, 6, 7]);
 }

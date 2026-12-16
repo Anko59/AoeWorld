@@ -37,6 +37,7 @@ async fn webgpu_live_source_grid_has_pixels_and_toggle_off_removes_them() {
         surface: SceneTerrainSurface::flat(800.0),
     }];
     let art = GameArt {
+        pick_masks: Default::default(),
         resident: Vec::new(),
         resident_shadows: Vec::new(),
         building_clocks: Vec::new(),

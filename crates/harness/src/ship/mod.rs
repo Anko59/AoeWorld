@@ -478,7 +478,7 @@ pub(crate) fn ship_with(
                     }
                 };
                 postpush::cleanup::after_publication(root, &evidence.base_branch, publish)?;
-                issues::followups::after(root, &url, report, contributor.as_ref());
+                issues::followups::after(root, &url, report);
                 eprintln!("{}", stack::next_steps(options.parent.as_ref(), &url));
             }
         }
