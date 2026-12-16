@@ -168,6 +168,8 @@ pub struct Blackboard {
     pub bad_moves: BTreeSet<Tile>,
     /// Failed land queries, with the tick from which they are retried.
     pub land_failures: BTreeMap<(Tile, Tile), u64>,
+    /// Trees with no accessible gathering tile from this origin on known land.
+    pub unreachable_timber: BTreeSet<(Tile, Tile)>,
     pub land_revision: u64,
     /// Proven land routes the army is marching along, as (goal, tiles), the
     /// one used last at the end. A later hop toward the same goal continues
@@ -284,6 +286,7 @@ impl Default for Blackboard {
             search_index: 0,
             bad_moves: BTreeSet::new(),
             land_failures: BTreeMap::new(),
+            unreachable_timber: BTreeSet::new(),
             land_revision: 0,
             march_routes: Vec::new(),
             assigned: BTreeMap::new(),

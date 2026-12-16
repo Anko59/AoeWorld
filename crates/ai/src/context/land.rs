@@ -10,6 +10,7 @@ pub(super) fn refresh_memory(board: &mut Blackboard, world: &dyn View, tick: u64
     let revision = world.land_revision();
     if board.land_revision != revision {
         board.land_revision = revision;
+        board.unreachable_timber.clear();
         board.land_failures.clear();
         // A remembered route was proven on the land as it was known then.
         board.march_routes.clear();
