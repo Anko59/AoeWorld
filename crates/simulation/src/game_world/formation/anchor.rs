@@ -57,6 +57,14 @@ impl GameWorld {
         let Some((mut group, place)) = self.formations.take(&leader) else {
             return false;
         };
+        // Another column can wake this one after its turn, before the
+        // mover batch. Its zero-length waypoint belongs to the column clock.
+        // Advancing it here would start a tactical search that no one polls
+        // while the column marches. Only release_column hands the anchor back.
+        if group.column_since.is_some() {
+            self.formations.put(leader, group, place);
+            return true;
+        }
         let decided = paces
             .binary_search_by_key(&leader, |&(id, _)| id)
             .ok()
