@@ -15,7 +15,12 @@ fn forest_is_filled_then_split_once_per_row_by_nearest_seat() {
                 &mut cache.stewards
             };
             group.set(player, id, Some(TileRect::from_xywh(x, 134, 4, 4)));
+            let before = world.counters()["office_outline_tiles"];
             let zones: BTreeMap<_, _> = world.office_zones(player, vassal).collect();
+            let evaluated = world.counters()["office_outline_tiles"];
+            assert!(evaluated > before);
+            assert_eq!(world.office_zones(player, vassal).count(), zones.len());
+            assert_eq!(world.counters()["office_outline_tiles"], evaluated);
             for tile in field::tiles(forest) {
                 let west = id == EntityId(20) || tile.x < 46;
                 assert_eq!(includes(&zones[&EntityId(20)], tile), west, "{tile:?}");

@@ -23,7 +23,12 @@ pub(super) fn build(world: &GameWorld, sources: &BTreeMap<EntityId, TileRect>) -
                 })
                 .collect();
             let mut chunks = BTreeMap::new();
-            for tile in field::tiles(field::Field::bounds(world, origin)) {
+            let bounds = field::Field::bounds(world, origin);
+            world.economy.walking.outline_tiles.fetch_add(
+                (bounds.width() * bounds.height()) as u64,
+                std::sync::atomic::Ordering::Relaxed,
+            );
+            for tile in field::tiles(bounds) {
                 let mine = distance_squared(center, tile);
                 if mine <= radius * radius
                     && rivals
