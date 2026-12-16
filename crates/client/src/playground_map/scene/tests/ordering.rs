@@ -35,7 +35,7 @@ async fn dense_scene_keeps_canonical_ids_across_shuffled_buildings_and_rubble() 
     let mut client = client(&scene).await;
     // Authoritative unit 1 sorts between the low building and the shuffled tail.
     client.village.buildings = (2..8192).rev().chain([0]).map(building).collect();
-    client.village.rubble = vec![(building(8193), u64::MAX), (building(8192), u64::MAX)];
+    client.village.rubble = vec![(building(8193), 0..u64::MAX), (building(8192), 0..u64::MAX)];
     let result = units(&client, &scene);
     assert_eq!(result.len(), 8194);
     for (id, unit) in result.iter().enumerate() {
@@ -126,5 +126,21 @@ async fn leading_edge_gathers_art_without_adding_draw_or_pick_targets() {
         [EntityId(9001), EntityId(9002)]
     );
     assert!(unit_scene::gather(&client, &scene, None).1.is_empty());
+    client.canvas.remove();
+}
+
+#[wasm_bindgen_test]
+async fn rubble_age_uses_the_removal_tick_even_for_different_art_durations() {
+    let mut client = client(&contact_scene()).await;
+    client.village.rubble = vec![
+        (building(7), 12..100),
+        (building(9), 12..80),
+        (building(5), 14..90),
+    ];
+    let clocks = client
+        .village
+        .destruction_times(13.5, 10)
+        .collect::<Vec<_>>();
+    assert_eq!(clocks, [(7, 150.0), (9, 150.0), (5, 0.0)]);
     client.canvas.remove();
 }

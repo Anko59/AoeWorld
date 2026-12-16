@@ -280,11 +280,7 @@ pub(super) fn animates(art: &GameArt, unit: SceneUnit, camera: SceneCamera) -> b
             .iter()
             .find(|b| Some(b.unit_id) == unit.kind.oriented_building_id(unit.facing))
             .is_some_and(|b| {
-                let elapsed = art
-                    .building_clocks
-                    .iter()
-                    .find(|(id, _)| *id == unit.id.0)
-                    .map_or(0.0, |(_, ms)| *ms);
+                let elapsed = art.building_elapsed(unit.id.0);
                 elapsed < f64::from(b.destruction_millis())
                     && b.states.iter().any(|(role, parts)| {
                         *role == 0

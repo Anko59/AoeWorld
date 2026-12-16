@@ -286,8 +286,8 @@ pub(in super::super::super) fn gather(
         // Conservative bounds also retain origins just outside the picture.
         ahead.extend(units.iter().filter(|u| entering(u.position)).copied());
     }
-    for (building, expiry) in &client.village.rubble {
-        if *expiry <= client.village.tick || building.kind == aoe_protocol::BuildingKind::Bridge {
+    for (building, life) in &client.village.rubble {
+        if life.end <= client.village.tick || building.kind == aoe_protocol::BuildingKind::Bridge {
             continue;
         }
         let position = super::super::super::village::building_center(building);

@@ -405,3 +405,18 @@ fn a_farm_under_construction_draws_no_scaffolding() {
 
 #[path = "tests/siege.rs"]
 mod siege;
+
+#[wasm_bindgen_test]
+fn destruction_clocks_keep_first_match_across_shuffled_updates_and_expiry() {
+    let mut art = art();
+    art.set_building_clocks([(u32::MAX, 1.5), (9, 8.0), (0, 7.0), (9, 4.0)].into_iter());
+    assert_eq!(art.building_elapsed(0), 7.0);
+    assert_eq!(art.building_elapsed(8), 0.0);
+    assert_eq!(art.building_elapsed(9), 8.0);
+    assert_eq!(art.building_elapsed(u32::MAX), 1.5);
+    art.set_building_clocks([(9, 4.0)].into_iter());
+    assert_eq!(art.building_elapsed(9), 4.0);
+    assert_eq!(art.building_elapsed(u32::MAX), 0.0);
+    art.set_building_clocks(std::iter::empty());
+    assert_eq!(art.building_elapsed(9), 0.0);
+}
