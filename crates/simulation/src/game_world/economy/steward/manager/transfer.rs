@@ -117,48 +117,51 @@ impl GameWorld {
         openings: Option<&BTreeMap<EntityId, usize>>,
     ) -> Option<(EntityId, WorldPosition)> {
         let towns = self.economy.stewards.by_player.get(&player)?;
+        let candidate = |id: EntityId, center: WorldPosition, vacant: Option<usize>| {
+            let home = self.economy.steward_homes.get(&id)?;
+            let reserved = incoming.get(&id).copied().unwrap_or(0);
+            if id == from
+                || vacant.is_some_and(|n| reserved >= n)
+                || home.workers.len() + reserved >= home.cap()
+            {
+                return None;
+            }
+            Some((id, center))
+        };
         if let Some(offers) = openings {
-            return offers
+            let available = offers
                 .iter()
-                .filter_map(|(&id, &vacant)| {
-                    let home = self.economy.steward_homes.get(&id)?;
-                    let reserved = incoming.get(&id).copied().unwrap_or(0);
-                    if id == from
-                        || reserved >= vacant
-                        || home.workers.len() + reserved >= home.cap()
-                    {
-                        return None;
-                    }
-                    let center = *towns.get(&id)?;
-                    self.steward_domain_walk_reachable(
-                        player,
-                        UnitKind::Villager,
-                        at,
-                        arrival_point(center, at),
-                    )
-                    .then_some((dist2(center, at), id, center))
-                })
-                .min_by_key(|(d, id, _)| (*d, *id))
-                .map(|(_, id, center)| (id, arrival_point(center, at)));
+                .filter_map(|(&id, &n)| candidate(id, *towns.get(&id)?, Some(n)));
+            self.nearest_walkable_steward(player, at, available)
+        } else {
+            let available = towns
+                .iter()
+                .filter_map(|(&id, &center)| candidate(id, center, None));
+            self.nearest_walkable_steward(player, at, available)
         }
-        towns
-            .iter()
-            .filter(|(id, _)| **id != from)
-            .filter_map(|(id, center)| {
-                let home = self.economy.steward_homes.get(id)?;
-                let reserved = incoming.get(id).copied().unwrap_or(0);
-                let load = home.workers.len() + reserved;
-                (load < home.cap()
-                    && self.steward_domain_walk_reachable(
-                        player,
-                        UnitKind::Villager,
-                        at,
-                        arrival_point(*center, at),
-                    ))
-                .then_some((dist2(*center, at), *id, *center))
-            })
-            .min_by_key(|(d, id, _)| (*d, *id))
-            .map(|(_, id, center)| (id, arrival_point(center, at)))
+    }
+
+    /// Probe in distance and identifier order. A pending search gets its
+    /// next slice on a later visit before any farther town can claim the worker.
+    pub(super) fn nearest_walkable_steward(
+        &self,
+        player: PlayerId,
+        at: WorldPosition,
+        candidates: impl Iterator<Item = (EntityId, WorldPosition)>,
+    ) -> Option<(EntityId, WorldPosition)> {
+        let mut ranked: Vec<_> = candidates.collect();
+        ranked.sort_unstable_by_key(|&(id, center)| (dist2(center, at), id));
+        for (id, center) in ranked {
+            let to = arrival_point(center, at);
+            match self.steward_walk_reachability(player, UnitKind::Villager, at, to) {
+                RegionReachability::Unknown => return None,
+                RegionReachability::Unreachable => continue,
+                RegionReachability::Connected | RegionReachability::Straight => {
+                    return Some((id, to));
+                }
+            }
+        }
+        None
     }
 
     /// Whether `id` is on a transfer held by office mode.

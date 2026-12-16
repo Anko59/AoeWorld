@@ -336,13 +336,12 @@ impl GameWorld {
         recovery.schedule(id, due);
     }
 
-    /// Check every growth step (#2170). No regrowth on or next to a
-    /// tile holding a unit, a living animal, a reserved
-    /// destination, a building footprint (farms and roads included) or a
-    /// foundation. A unit standing in a clearing therefore keeps every
-    /// neighbouring tile it could be enclosed by open, instead of needing a
-    /// last-gap path search per regrowth.
+    /// Building reservations already include the exit ring. Only mobile
+    /// occupants and destinations need a separate one-tile buffer.
     fn regrowth_site_blocked(&self, tile: TileCoord) -> bool {
+        if self.tile_reserved_by_building(tile) {
+            return true;
+        }
         for dy in -1..=1 {
             for dx in -1..=1 {
                 let near = TileCoord::new(tile.x + dx, tile.y + dy);
@@ -356,8 +355,6 @@ impl GameWorld {
                 if self.rect_has_unit(TileRect::new(near, TileCoord::new(near.x + 1, near.y + 1)))
                     || self.living_animal_at(near)
                     || self.destination_tile_reserved(near)
-                    || self.building_at(near).is_some()
-                    || self.tile_reserved_by_building(near)
                 {
                     return true;
                 }

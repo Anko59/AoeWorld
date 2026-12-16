@@ -67,3 +67,14 @@ fn a_planned_town_center_keeps_its_exit_until_cancelled() {
     recover_after(&mut w, 120);
     assert_eq!(w.resource_remaining(tree.id), Some(10));
 }
+
+#[test]
+fn tree_recovers_one_tile_beyond_the_training_exit() {
+    let (mut w, [_, _, tree]) = tree_line();
+    w.deplete_resource(tree.id, tree.initial_amount).unwrap();
+    let footprint = TileRect::from_xywh(tree.tile.x + 2, tree.tile.y, 4, 4);
+    w.insert_building(PlayerId(0), BuildingKind::TownCenter, footprint, true)
+        .unwrap();
+    recover_after(&mut w, 900);
+    assert_eq!(w.resource_remaining(tree.id), Some(10));
+}

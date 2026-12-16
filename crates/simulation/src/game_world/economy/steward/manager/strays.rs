@@ -170,23 +170,12 @@ impl GameWorld {
     /// nearest may sit across water or an unbroken wall, and ordering the
     /// walk anyway sends the villager toward a place it cannot reach.
     fn nearest_steward_with_room(&self, player: PlayerId, at: WorldPosition) -> Option<EntityId> {
-        self.economy
-            .stewards
-            .by_player
-            .get(&player)?
+        let towns = self.economy.stewards.by_player.get(&player)?;
+        let available = towns
             .iter()
-            .filter(|(id, _)| self.steward_has_room(**id))
-            .filter(|(_, centre)| {
-                self.steward_domain_walk_reachable(
-                    player,
-                    UnitKind::Villager,
-                    at,
-                    arrival_point(**centre, at),
-                )
-            })
-            .map(|(&id, &centre)| (dist2(centre, at), id))
-            .min()
-            .map(|(_, id)| id)
+            .filter_map(|(&id, &center)| self.steward_has_room(id).then_some((id, center)));
+        self.nearest_walkable_steward(player, at, available)
+            .map(|(id, _)| id)
     }
 
     /// The idle clocks as saved records.

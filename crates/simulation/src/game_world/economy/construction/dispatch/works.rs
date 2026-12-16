@@ -3,7 +3,7 @@ use super::*;
 use crate::{Goal, OfficeRank, WorksGoal};
 use std::collections::BTreeSet;
 
-type DamageKey = PlayerId;
+type DamageKey = (PlayerId, Option<u64>);
 
 #[derive(Debug, Default)]
 pub(super) struct Repairs {
@@ -88,7 +88,8 @@ impl GameWorld {
     }
 
     fn works_damage_key(&self, b: &crate::GameBuilding) -> DamageKey {
-        b.player
+        let tile = b.bridge_span.map_or(b.footprint.min, |span| span.from);
+        (b.player, self.economy.provinces.at(tile))
     }
 
     /// Damage enters the Works queue through the authoritative hit or restore.
@@ -134,17 +135,19 @@ impl GameWorld {
         if self.economy.dispatch.repairs.pending.is_empty() {
             return;
         }
+        let province = self.economy.provinces.at(center);
         let target = self
             .economy
             .dispatch
             .repairs
             .pending
-            .get(&player)
+            .get(&(player, province))
             .and_then(|sites| {
                 sites.iter().find_map(|&(_, site)| {
                     let b = self.economy.buildings.get(&site)?;
                     let distance = distance_squared(center, b.footprint.min);
-                    (distance <= (VASSAL_RADIUS as u64).pow(2)).then_some(site)
+                    (distance <= (VASSAL_RADIUS as u64).pow(2) && self.works_building(province, b))
+                        .then_some(site)
                 })
             });
         if let Some(site) = target {

@@ -358,7 +358,7 @@ fn steward_resumes_a_long_detour_across_visits() {
     long_detour(false);
 }
 
-fn long_detour(office: bool) -> (GameWorld, EntityId) {
+fn detour_world() -> (GameWorld, EntityId, EntityId) {
     let mut world = GameWorld::new(WorldConfig::new(1024, 1024, Seed(7)).unwrap()).unwrap();
     let player = PlayerId(0);
     world
@@ -385,6 +385,24 @@ fn long_detour(office: bool) -> (GameWorld, EntityId) {
         )
         .unwrap();
     }
+    let far = w
+        .insert_building(
+            player,
+            BuildingKind::TownCenter,
+            TileRect::from_xywh(98, 510, 4, 4),
+            true,
+        )
+        .unwrap();
+    let other = trained(&mut w, far);
+    w.issue_garrison(player, other, far).unwrap();
+    advance(&mut w, 2);
+    (w, steward, other)
+}
+
+mod selection;
+
+fn long_detour(office: bool) -> (GameWorld, EntityId) {
+    let (mut w, steward, _) = detour_world();
     if office {
         w.set_human_seats(&[PlayerId(1)]);
         w.set_human_views(&[crate::HumanView {
@@ -403,6 +421,13 @@ fn long_detour(office: bool) -> (GameWorld, EntityId) {
         pass(&mut w);
     }
     assert!(w.economy.stewards.transfers.contains_key(&stray));
+    assert!(
+        w.economy
+            .stewards
+            .transfers
+            .to(steward)
+            .any(|id| id == stray)
+    );
     (w, stray)
 }
 
