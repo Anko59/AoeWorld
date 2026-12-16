@@ -25,6 +25,7 @@
   {"path": "size.castle_unique_units", "label": "Castle unique units on the map at the end", "kind": "effect", "better": "neither"},
   {"path": "size.buildings", "label": "buildings standing at the end", "kind": "effect", "better": "neither"},
   {"path": "size.visible_tiles", "label": "visible tiles across seats at the end", "kind": "effect", "better": "neither"},
+  {"path": "size.completed_town_centers", "label": "completed Town Centers at the end", "kind": "effect", "better": "neither"},
   {"path": "size.villagers", "label": "villagers at the end", "kind": "effect", "better": "neither"},
   {"path": "size.units_produced", "label": "units produced", "kind": "effect", "better": "neither"},
   {"path": "size.buildings_produced", "label": "buildings produced", "kind": "effect", "better": "neither"},

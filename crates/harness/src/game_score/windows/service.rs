@@ -387,6 +387,7 @@ pub(in crate::game_score) fn service(
             castle_unique_units: last.castle_unique_units,
             buildings: last.buildings,
             visible_tiles: last.visible_tiles,
+            completed_town_centers: last.completed_town_centers,
             villagers: last.villagers,
             idle_villagers: last.idle_villagers,
             idle_villagers_permille: (idle * 1000).checked_div(villagers).unwrap_or(0),

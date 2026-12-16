@@ -7,6 +7,7 @@ pub(in crate::game_score) struct Size {
     pub castle_unique_units: u64,
     pub buildings: u64,
     pub visible_tiles: u64,
+    pub completed_town_centers: u64,
     pub villagers: u64,
     pub idle_villagers: u64,
     /// Share of villagers standing idle, in parts per thousand, over the

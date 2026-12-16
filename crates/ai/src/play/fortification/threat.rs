@@ -10,6 +10,22 @@ use crate::view::Tile;
 /// alerts within the smaller local danger radius. No route or site queries and
 /// no orders.
 pub fn threatened(ctx: &Context<'_>, tile: Tile) -> bool {
+    danger_near(
+        ctx,
+        tile,
+        ctx.config.fort_threat_radius,
+        ctx.config.fort_frontier_radius,
+    )
+}
+
+/// A frontier warrants defences, but only danger within the settlement
+/// itself should keep builders from leaving or founding it.
+pub fn settlement_threatened(ctx: &Context<'_>, tile: Tile) -> bool {
+    let radius = ctx.config.settlement_spacing;
+    danger_near(ctx, tile, radius, radius)
+}
+
+fn danger_near(ctx: &Context<'_>, tile: Tile, local_radius: i32, building_radius: i32) -> bool {
     let config = ctx.config;
     if !config.fortifications {
         return false;
@@ -30,14 +46,11 @@ pub fn threatened(ctx: &Context<'_>, tile: Tile) -> bool {
         .iter()
         .map(|u| (f64::from(u.x), f64::from(u.y)))
         .chain(alerts)
-        .any(|point| reaches(point, config.fort_threat_radius));
+        .any(|point| reaches(point, local_radius));
     local
         || ctx.enemy_buildings().iter().any(|b| {
             let c = b.center();
-            reaches(
-                (f64::from(c.0), f64::from(c.1)),
-                config.fort_frontier_radius,
-            )
+            reaches((f64::from(c.0), f64::from(c.1)), building_radius)
         })
 }
 

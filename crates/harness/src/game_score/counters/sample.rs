@@ -4,7 +4,7 @@
 use crate::game_score::choke::ChokeTotals;
 use crate::perf_scale::stats::memory;
 use aoe_core::PlayerId;
-use aoe_simulation::{GameWorld, OrderDemand, OrderIssuer};
+use aoe_simulation::{BuildingKind, GameWorld, OrderDemand, OrderIssuer};
 use serde::{Deserialize, Serialize};
 
 /// Names of the order issuers, in the order of `OrderIssuer`.
@@ -65,6 +65,7 @@ pub(in crate::game_score) struct Sample {
     pub castle_unique_units: u64,
     pub buildings: u64,
     pub visible_tiles: u64,
+    pub completed_town_centers: u64,
     pub villagers: u64,
     pub idle_villagers: u64,
     /// Units in a watched province (`StateCensus::in_watched_province`).
@@ -141,6 +142,14 @@ pub(in crate::game_score) fn capture(
     buildings_born: u64,
 ) -> Sample {
     let census = world.state_census();
+    let mut buildings = 0;
+    let mut completed_town_centers = 0;
+    for building in world.buildings() {
+        buildings += 1;
+        if building.kind == BuildingKind::TownCenter && building.is_complete() {
+            completed_town_centers += 1;
+        }
+    }
     let stats = world.route_scheduler_stats();
     let metrics = &stats.metrics;
     let (mut kills, mut losses) = (0, 0);
@@ -158,7 +167,8 @@ pub(in crate::game_score) fn capture(
         tick: world.tick().0,
         units: census.units,
         castle_unique_units: census.castle_unique_units,
-        buildings: world.buildings().count() as u64,
+        buildings,
+        completed_town_centers,
         visible_tiles: world.visible_tile_count(),
         villagers: census.villagers,
         idle_villagers: census.idle_villagers,

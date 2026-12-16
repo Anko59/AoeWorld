@@ -9,7 +9,7 @@ use crate::context::{Context, OrderBudgetExhausted};
 use crate::geometry::{clamp_tile, dist, dist2};
 use crate::play::buildorder;
 use crate::play::fortification::frontier;
-use crate::play::fortification::threat::threatened;
+use crate::play::fortification::threat::settlement_threatened;
 use crate::roster::building_size;
 use crate::view::{Tile, Unit};
 
@@ -55,6 +55,12 @@ impl ManagementManager {
         let (width, height) = ctx.world.map_size();
         let toward = f64::from(height / 2 - origin.1).atan2(f64::from(width / 2 - origin.0));
         let spacing = f64::from(cfg.settlement_spacing);
+        if settlement_threatened(ctx, origin) {
+            ctx.board.bump("expansion_waits_for_cover");
+            let wait = 20 * ctx.hz();
+            ctx.board.cool("expand", ctx.tick, wait);
+            return Ok(());
+        }
         let forest = if total == 1
             && ctx
                 .economy
@@ -70,22 +76,28 @@ impl ManagementManager {
         for turn in 0..6 + usize::from(forest.is_some()) {
             let step = (turn + ctx.board.expansion_cursor % 6) as f64;
             let angle = toward + step * PI / 3.0;
-            let reach = angle.cos() * spacing * 1.6;
-            let side = angle.sin() * spacing * 1.6;
-            let mut near = clamp_tile(
-                (
-                    (f64::from(origin.0) + reach).round_ties_even() as i32,
-                    (f64::from(origin.1) + side).round_ties_even() as i32,
-                ),
-                (width, height),
-                3,
-            );
+            // The preferred point can be in fog even when there is room
+            // on explored land along the same ray. Stay outside the home
+            // settlement and still prove the crew can reach the footprint.
+            let (sin, cos) = angle.sin_cos();
+            let point = |distance: f64| {
+                clamp_tile(
+                    (
+                        (f64::from(origin.0) + cos * distance).round_ties_even() as i32,
+                        (f64::from(origin.1) + sin * distance).round_ties_even() as i32,
+                    ),
+                    (width, height),
+                    3,
+                )
+            };
+            let mut distance = if total == 0 { 0.0 } else { spacing * 1.6 };
             let at_forest = turn == 0 && forest.is_some();
-            if let Some(tree) = forest.filter(|_| at_forest) {
-                near = tree;
-            }
-            if total == 0 {
-                near = origin;
+            let mut near = forest
+                .filter(|_| at_forest)
+                .unwrap_or_else(|| point(distance));
+            while !at_forest && distance > spacing && !ctx.world.land_known(near) {
+                distance -= 1.0;
+                near = point(distance);
             }
             if centers
                 .iter()
@@ -98,18 +110,16 @@ impl ManagementManager {
             if !at_forest && !ctx.land_reachable(origin, near) {
                 continue;
             }
-            // Cover first: builders sent into a threatened area are lost with the Town Center.
-            if threatened(ctx, near) {
-                ctx.board.bump("expansion_waits_for_cover");
+            // The nearest crew can come from a different settlement.
+            let mut builders = self.builders(ctx, near, 4);
+            builders.retain(|unit| !settlement_threatened(ctx, unit.tile()));
+            if builders.is_empty() {
                 continue;
             }
-            let builders = self.builders(ctx, near, 4);
             self.unanswered = false;
             // Reach is proved here, as for Castles: a footprint the builders cannot walk
             // to falls through to the next site in this decision.
-            if !builders.is_empty()
-                && self.place(ctx, BuildingKind::TownCenter, near, &builders, (8, 1), true)?
-            {
+            if self.place(ctx, BuildingKind::TownCenter, near, &builders, (8, 1), true)? {
                 ctx.board.bump("expansions");
                 let wait = 40 * ctx.hz();
                 ctx.board.cool("expand", ctx.tick, wait);
@@ -227,13 +237,22 @@ impl ManagementManager {
                 .board
                 .bad_sites
                 .contains(&(format!("{kind:?}"), found.0, found.1));
-            let crowded = kind == BuildingKind::TownCenter
-                && ctx.buildings.iter().any(|b| {
-                    b.kind == kind
-                        && dist(found, b.center()) < f64::from(ctx.config.settlement_spacing)
-                });
-            if bad || crowded {
+            if bad {
                 continue;
+            }
+            if kind == BuildingKind::TownCenter {
+                let (width, height) = building_size(kind);
+                let center = (found.0 + width / 2, found.1 + height / 2);
+                if ctx.buildings.iter().any(|b| {
+                    b.kind == kind
+                        && dist(center, b.center()) < f64::from(ctx.config.settlement_spacing)
+                }) {
+                    continue;
+                }
+                if settlement_threatened(ctx, center) {
+                    ctx.board.bump("expansion_waits_for_cover");
+                    break;
+                }
             }
             if reachable {
                 match Self::landlocked(ctx, kind, found, builders) {
