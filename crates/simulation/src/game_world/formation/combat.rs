@@ -238,6 +238,11 @@ impl GameWorld {
                         .entry(cell)
                         .or_insert_with(|| self.formation_building_contacts(player, cell));
                     seen.extend(contacts.iter().filter_map(|&(obstacle, enemy, goal)| {
+                        // Use the opening after a breach. A wall still
+                        // blocking the route is handled by breach above.
+                        if obstacle && group.continuing_after_building {
+                            return None;
+                        }
                         sees(goal).map(|d| (obstacle, d, enemy))
                     }));
                 }
