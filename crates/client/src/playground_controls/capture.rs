@@ -40,6 +40,26 @@ impl Fragment {
         }
         camera
     }
+
+    pub(super) fn navigate(&self, client: &mut Client) {
+        if !self.has_camera() {
+            return;
+        }
+        let camera = self.apply(client.camera);
+        if camera != client.camera {
+            // A camera link starts a new view. Its HUD can receive input before
+            // the first draw, so discard the previous destination's pick records.
+            client.rendered_frame.clear();
+            client.capture.current_view = false;
+        }
+        client.camera.zoom = camera.zoom;
+        // Reuse minimap centering, including its deferred terrain altitude focus.
+        map::center_on_world(client, camera.center);
+        // A camera link explicitly requests capture of a new view. Its own
+        // snapshot must arrive before publishing it as painted.
+        client.sent_region = None;
+        client.pointer = None;
+    }
 }
 
 pub(super) fn current() -> Fragment {
@@ -48,25 +68,10 @@ pub(super) fn current() -> Fragment {
     Fragment(values)
 }
 
-fn apply_current(client: &mut Client) {
-    let fragment = current();
-    if !fragment.has_camera() {
-        return;
-    }
-    let camera = fragment.apply(client.camera);
-    client.camera.zoom = camera.zoom;
-    // Reuse minimap centering, including its deferred terrain altitude focus.
-    map::center_on_world(client, camera.center);
-    // A camera link explicitly requests capture of a new view. Its own
-    // snapshot must arrive before publishing it as painted.
-    client.sent_region = None;
-    client.pointer = None;
-}
-
 pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
-    apply_current(&mut shared.borrow_mut());
+    current().navigate(&mut shared.borrow_mut());
     let callback = Closure::<dyn FnMut(web_sys::Event)>::new(move |_| {
-        apply_current(&mut shared.borrow_mut());
+        current().navigate(&mut shared.borrow_mut());
     });
     web_sys::window()
         .ok_or("No window")?
@@ -78,7 +83,7 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
 pub(super) fn world_received(client: &mut Client, map_changed: bool) {
     if !client.capture.world_known || map_changed {
         // Reapply the requested view for a new world; reconnects preserve panning.
-        apply_current(client);
+        current().navigate(client);
     }
     client.capture.world_known = true;
 }

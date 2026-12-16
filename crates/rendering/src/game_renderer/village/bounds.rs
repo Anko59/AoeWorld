@@ -43,7 +43,7 @@ pub fn scene_building_top(
 
 #[path = "picking.rs"]
 mod picking;
-pub use picking::scene_resource_pick;
+pub use picking::{scene_building_hit, scene_resource_pick};
 
 /// The requested native body rectangle, available before the cell streams in.
 pub fn scene_unit_bounds(

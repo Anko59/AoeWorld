@@ -247,7 +247,7 @@ impl<S> RenderFrameCache<S> {
                 .map_or(0, |f| f.picks.retired_bytes(masks))
     }
 
-    pub(crate) fn view(&self) -> Option<(aoe_core::Camera, &S)> {
+    pub(crate) fn view(&self) -> Option<(aoe_core::Camera, &Rc<S>)> {
         let frame = self.previous.as_ref()?;
         let c = frame.camera;
         Some((

@@ -39,3 +39,36 @@ pub fn scene_resource_pick(
         );
     Some((bounds, opaque))
 }
+
+/// Requested part rectangles while the building has no presented body.
+pub fn scene_building_hit(
+    art: &GameArt,
+    unit: SceneUnit,
+    camera: SceneCamera,
+    animation: usize,
+    point: aoe_core::ScreenPoint,
+) -> bool {
+    if unit.kind.is_imported() {
+        if !unit.kind.imported_building() || unit.visual.is_roof_flag() {
+            return false;
+        }
+        if village::frames(art, unit).is_some() {
+            return scene_unit_bounds(art, unit, camera, animation).is_some_and(
+                |[left, top, right, bottom]| {
+                    point.x >= left && point.x <= right && point.y >= top && point.y <= bottom
+                },
+            );
+        }
+    }
+    let ndc = [
+        point.x / camera.viewport[0] * 2.0 - 1.0,
+        1.0 - point.y / camera.viewport[1] * 2.0,
+    ];
+    let mut hit = false;
+    village::building(art, unit, camera, animation, &mut |(sprite, _, _, _)| {
+        hit |= (0..2).all(|axis| {
+            (ndc[axis] - f64::from(sprite.position[axis])).abs() <= f64::from(sprite.radius[axis])
+        });
+    });
+    hit
+}

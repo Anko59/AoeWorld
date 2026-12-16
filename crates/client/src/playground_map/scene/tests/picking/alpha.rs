@@ -282,3 +282,35 @@ async fn farm_pick_after_skipped_pan_without_content_hash() {
     assert_eq!(client.selected.building_id, Some(EntityId(8)));
     client.canvas.remove();
 }
+
+#[wasm_bindgen_test]
+async fn scout_body_is_pickable_before_first_presentation() {
+    let mut client = fixture(1.0).await;
+    click(&mut client, [12.0, -130.0]);
+    assert_eq!(client.selected.units, [EntityId(1)]);
+    client.canvas.remove();
+}
+
+#[wasm_bindgen_test]
+async fn building_is_pickable_after_empty_presentation() {
+    let mut client = fixture(1.0).await;
+    let buildings = std::mem::take(&mut client.village.buildings);
+    present(&mut client, 0);
+    client.village.buildings = buildings;
+    client.capture.current_view = false;
+    click(&mut client, [60.0, -80.0]);
+    assert_eq!(client.selected.building_id, Some(EntityId(8)));
+    client.canvas.remove();
+}
+
+#[wasm_bindgen_test]
+async fn camera_link_picks_the_destination_before_its_first_draw() {
+    use crate::playground::game::capture::Fragment;
+    let mut client = fixture(1.0).await;
+    present(&mut client, 0);
+    // This pixel was the Town Center before the jump and is now the scout.
+    Fragment([98.5, 98.5, 1.0, 0.0]).navigate(&mut client);
+    click(&mut client, [0.0, -30.0]);
+    assert_eq!(client.selected.units, [EntityId(1)]);
+    client.canvas.remove();
+}

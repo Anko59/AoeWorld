@@ -1,3 +1,5 @@
+#[path = "picking/bodies.rs"]
+mod bodies;
 #[path = "picking/gatherer.rs"]
 mod gatherer;
 #[path = "picking/select.rs"]
@@ -31,9 +33,10 @@ fn target(client: &Client, point: ScreenPoint, units_only: bool) -> Option<(Enti
             )
         });
     }
-    let (camera, scene) = client.rendered_frame.view()?;
+    let bodies = bodies::Bodies::new(client);
+    let camera = bodies.camera;
+    let scene = &bodies.scene;
     let terrain_depth = aoe_rendering::surface_depth_at(&scene.triangles, point);
-    let rendered = client.rendered_frame.painted_units();
     let units = client
         .units
         .values()
@@ -63,23 +66,23 @@ fn target(client: &Client, point: ScreenPoint, units_only: bool) -> Option<(Enti
         .chain(remembered)
         .chain(relics)
         .filter_map(|(id, animal, enemy)| {
-            let start = rendered.partition_point(|u| u.id < id);
-            let (index, unit) = rendered
-                .iter()
-                .enumerate()
-                .skip(start)
-                .take_while(|(_, u)| u.id == id)
-                .find(|(i, _)| !client.rendered_frame.parts(*i).is_empty())?;
-            let body = client.rendered_frame.parts(index).first()?;
-            let depth = aoe_rendering::scene_unit_depth(&client.art, *unit);
+            let (unit, parts) = bodies.for_id(id).next()?;
+            let depth = aoe_rendering::scene_unit_depth(&client.art, unit);
             let foot =
                 camera.world_to_screen_at_height(unit.position, f64::from(unit.elevation_meters));
             (terrain_depth.is_none_or(|surface| surface <= depth + 1e-6)
-                && if body.contains(point) {
+                && if let Some(body) = parts.first().filter(|body| body.contains(point)) {
                     body.hit(point)
                 } else {
                     crate::unit_visuals::actor_hit_projected(
-                        Some(body.bounds),
+                        parts.first().map(|body| body.bounds).or_else(|| {
+                            aoe_rendering::scene_unit_bounds(
+                                &client.art,
+                                unit,
+                                bodies.projection(),
+                                client.last_frame as usize,
+                            )
+                        }),
                         foot.x,
                         [point.x, point.y],
                         camera.zoom,
@@ -118,17 +121,10 @@ fn building_target(client: &Client, point: ScreenPoint) -> Option<(f64, EntityId
     if crate::playground::game::strategic::active(client) {
         return None;
     }
-    // A skipped pan leaves both the terrain and actors under the old camera.
-    let current;
-    let (camera, scene) = match client.rendered_frame.view() {
-        Some(view) => view,
-        None => {
-            current = map::scene::prepare(client);
-            (client.camera, current.as_ref())
-        }
-    };
+    let bodies = bodies::Bodies::new(client);
+    let camera = bodies.camera;
+    let scene = &bodies.scene;
     let terrain_depth = aoe_rendering::surface_depth_at(&scene.triangles, point);
-    let rendered = client.rendered_frame.painted_units();
     let world = if client.map_content_hash.is_none() {
         Some(camera.screen_to_world_at_height(point, 0.0))
     } else {
@@ -162,15 +158,11 @@ fn building_target(client: &Client, point: ScreenPoint) -> Option<(f64, EntityId
                     && p[1] >= f64::from(b.footprint.min.y)
                     && p[1] < f64::from(b.footprint.max.y)
             });
-            let start = rendered.partition_point(|u| u.id < b.id);
-            rendered[start..]
-                .iter()
-                .copied()
-                .take_while(move |u| u.id == b.id)
-                .enumerate()
-                .map(move |(offset, u)| (start + offset, u, ground))
+            bodies
+                .for_id(b.id)
+                .map(move |(unit, parts)| (unit, parts, ground))
         })
-        .filter_map(|(index, u, ground)| {
+        .filter_map(|(u, parts, ground)| {
             let depth = if ground {
                 world.map_or(0.0, |p| {
                     p[0] + p[1] + 2.0 * scene.height(p).unwrap_or(f64::from(u.elevation_meters))
@@ -180,11 +172,17 @@ fn building_target(client: &Client, point: ScreenPoint) -> Option<(f64, EntityId
             };
             (terrain_depth.is_none_or(|surface| surface <= depth + 1e-6)
                 && (ground
-                    || client
-                        .rendered_frame
-                        .parts(index)
-                        .iter()
-                        .any(|part| part.building_hit(u, point))))
+                    || if parts.is_empty() {
+                        aoe_rendering::scene_building_hit(
+                            &client.art,
+                            u,
+                            bodies.projection(),
+                            client.last_frame as usize,
+                            point,
+                        )
+                    } else {
+                        parts.iter().any(|part| part.building_hit(u, point))
+                    }))
             .then_some((depth, u.id))
         })
         .chain(road)
