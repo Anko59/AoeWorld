@@ -12,6 +12,10 @@ pub(super) fn round(
         return;
     }
     for point in corners {
+        // Skirt crossings can lie between lattice points. Only move shared corners.
+        if point.world[0].fract() != 0.0 || point.world[1].fract() != 0.0 {
+            continue;
+        }
         let vertex = [point.world[0] as i32, point.world[1] as i32];
         let offsets = [[-1, -1], [0, -1], [0, 0], [-1, 0]];
         let mut samples = [None; 4];

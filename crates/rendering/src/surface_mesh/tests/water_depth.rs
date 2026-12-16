@@ -311,3 +311,77 @@ fn coast_closes_at_the_shared_lake_and_sea_height() {
         }
     }
 }
+
+#[wasm_bindgen_test]
+fn coarse_skirts_stop_where_displayed_water_meets_water() {
+    use super::shore_tests::terrain;
+    for lake in [false, true] {
+        let samples: Vec<_> = (0..2)
+            .flat_map(|y| {
+                (0..4).map(move |x| match x {
+                    1 if lake => terrain([x, y], 2, 4),
+                    0 => terrain([x, y], 0, 4),
+                    1 if y == 0 => terrain([x, y], 0, 4),
+                    _ => terrain([x, y], 4, 0),
+                })
+            })
+            .collect();
+        let faces = chunk_surface_triangles(
+            &samples,
+            aoe_core::TileRect::from_xywh(0, 0, 4, 2),
+            2,
+            false,
+        );
+        let mut coast = false;
+        for face in faces
+            .iter()
+            .filter(|f| f.skirt && f.points.iter().all(|p| p.world[0] == 2.0))
+        {
+            assert!(!lake && face.points.iter().all(|p| p.world[1] <= 1.0));
+            coast = true;
+        }
+        assert_eq!(coast, !lake);
+        for y in [1., 2.] {
+            let heights: Vec<_> = faces
+                .iter()
+                .filter(|f| !f.skirt && water(f.material))
+                .flat_map(|f| f.points)
+                .filter(|p| p.world[..2] == [2., y])
+                .map(|p| p.world[2])
+                .collect();
+            assert!(heights.len() >= 2 && heights.iter().all(|&z| z == heights[0]));
+        }
+    }
+}
+
+#[wasm_bindgen_test]
+fn beveled_river_junction_is_watertight() {
+    use super::shore_tests::terrain;
+    let samples: Vec<_> = (0..3)
+        .flat_map(|y| {
+            (0..3).map(move |x| match (x, y) {
+                (1, 1) => terrain([x, y], 3, 0),
+                (1, 2) => terrain([x, y], 2, 4),
+                _ => terrain([x, y], 0, 0),
+            })
+        })
+        .collect();
+    let faces = chunk_surface_triangles(
+        &samples,
+        aoe_core::TileRect::from_xywh(0, 0, 3, 3),
+        1,
+        false,
+    );
+    let tip = [1.75, 1.25, 0.];
+    for z in [0., 2.] {
+        let end = [2., 2., z];
+        for skirt in [false, true] {
+            assert!(
+                faces.iter().any(|f| f.skirt == skirt
+                    && f.points.iter().any(|p| p.world == tip)
+                    && f.points.iter().any(|p| p.world == end)),
+                "missing edge to {end:?}, skirt={skirt}"
+            );
+        }
+    }
+}

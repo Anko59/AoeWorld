@@ -5,6 +5,7 @@ mod budget;
 mod chunk;
 pub use chunk::{chunk_surface_halo, chunk_surface_triangles};
 mod cliffs;
+mod coast;
 mod grid;
 use grid::*;
 mod landscape;
@@ -119,7 +120,21 @@ fn mesh_surfaces(
     let patches = patches::plan(terrain, grid, divisions, &cells, base, region.is_some());
     let shore = region
         .filter(|_| size > 1)
-        .and_then(|rect| chunk::ShoreMaterials::new(terrain, rect));
+        .and_then(|_| chunk::ShoreMaterials::new(terrain));
+    let joins = coast::Joins::plan(
+        &cells,
+        grid,
+        &patches,
+        shore.as_ref(),
+        coarse_heights.as_ref(),
+    );
+    let sheet = |sample, tile| {
+        joins.corners(
+            displayed_heights(sample, tile, grid, &cells, coarse_heights.as_ref()),
+            tile,
+            size,
+        )
+    };
     let corner_shades = refined.then(|| shade::mesh_shades(&cells, grid, coarse_heights.as_ref()));
     for (slot_index, candidate) in cells.iter().enumerate() {
         let Some(candidate) = candidate else {
@@ -130,7 +145,7 @@ fn mesh_surfaces(
             continue;
         }
         let sample = candidate.sample;
-        let heights = displayed_heights(sample, tile, grid, &cells, coarse_heights.as_ref());
+        let heights = sheet(sample, tile);
         let lattice = corner_shades
             .as_ref()
             .filter(|_| !shade::unshaded(&sample))
@@ -175,6 +190,13 @@ fn mesh_surfaces(
                     sample.surface.triangulation,
                     f64::from(x) / f64::from(size),
                     f64::from(y) / f64::from(size),
+                );
+                patch_heights[index] = joins.height(
+                    [tile[0] + x, tile[1] + y],
+                    tile,
+                    grid,
+                    heights,
+                    patch_heights[index],
                 );
             }
             let corners = projected_corners(camera, texture_tile, step, patch_heights);
@@ -242,24 +264,20 @@ fn mesh_surfaces(
         for (edge, offset) in [(Edge::East, [size, 0]), (Edge::South, [0, size])] {
             let neighbor_tile = [tile[0] + offset[0], tile[1] + offset[1]];
             let neighbor = grid_neighbor(&cells, grid, neighbor_tile);
-            if neighbor.is_some_and(|other| budget::closing_edge(sample, *other, size)) {
+            if let Some(other) =
+                neighbor.filter(|other| budget::closing_edge(sample, **other, size))
+            {
                 append_edge_skirt(
                     &mut result,
                     camera,
                     tile,
                     size,
                     SkirtSurface { sample, heights },
-                    neighbor.map(|sample| SkirtSurface {
-                        sample: *sample,
-                        heights: displayed_heights(
-                            *sample,
-                            neighbor_tile,
-                            grid,
-                            &cells,
-                            coarse_heights.as_ref(),
-                        ),
-                    }),
-                    edge,
+                    SkirtSurface {
+                        sample: *other,
+                        heights: sheet(*other, neighbor_tile),
+                    },
+                    (edge, joins.shared_midpoint(tile, size, edge)),
                 );
             }
         }
@@ -274,7 +292,7 @@ fn mesh_surfaces(
     // Material support belongs to the original integer vertices. Bevel their
     // presentation only after the ground and water sheets have been assigned.
     if !bank_cells.is_empty() {
-        for triangle in result.iter_mut().filter(|t| !t.skirt) {
+        for triangle in &mut result {
             banks::round(&mut triangle.points, &bank_cells, grid, camera);
         }
     }
@@ -357,7 +375,8 @@ fn displayed_heights(
     coarse: Option<&CoarseHeights>,
 ) -> [f64; 4] {
     if sample.surface.water != 0 {
-        return cell_vertices(tile, grid.size).map(|vertex| water_height_at(cells, grid, vertex));
+        return cell_vertices(tile, grid.size)
+            .map(|vertex| incident_water_height(cells, grid, vertex).expect("wet cell"));
     }
     let corners = corner_heights(sample.surface.corner_game_height_levels);
     match coarse {

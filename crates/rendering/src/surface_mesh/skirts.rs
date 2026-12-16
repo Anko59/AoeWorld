@@ -19,12 +19,9 @@ pub(super) fn append_edge_skirt(
     tile: [i32; 2],
     size: i32,
     current: SkirtSurface,
-    neighbor: Option<SkirtSurface>,
-    edge: Edge,
+    neighbor: SkirtSurface,
+    (edge, shared_midpoint): (Edge, Option<f64>),
 ) {
-    let Some(neighbor) = neighbor else {
-        return;
-    };
     let sample = current.sample;
     let adjacent_sample = neighbor.sample;
     if sample.surface.water == 0
@@ -38,13 +35,13 @@ pub(super) fn append_edge_skirt(
         Edge::East => ([1, 2], [0, 3]),
         Edge::South => ([2, 3], [1, 0]),
     };
-    let a = indices.map(|i| current.heights[i]);
-    let b = adjacent_indices.map(|i| neighbor.heights[i]);
-    let difference = [a[0] - b[0], a[1] - b[1]];
+    let mut a = indices.map(|i| current.heights[i]);
+    let mut b = adjacent_indices.map(|i| neighbor.heights[i]);
+    let mut difference = [a[0] - b[0], a[1] - b[1]];
     if difference == [0.0; 2] {
         return;
     }
-    let xy = match edge {
+    let mut xy = match edge {
         Edge::East => [
             [f64::from(tile[0] + size), f64::from(tile[1])],
             [f64::from(tile[0] + size), f64::from(tile[1] + size)],
@@ -54,6 +51,16 @@ pub(super) fn append_edge_skirt(
             [f64::from(tile[0]), f64::from(tile[1] + size)],
         ],
     };
+    if let Some(height) = shared_midpoint {
+        // The preserved half already shares both endpoints. Close only the
+        // remaining half, using the same midpoint as its two top faces.
+        let joined = usize::from(difference[1] == 0.0);
+        debug_assert_eq!(difference[joined], 0.0);
+        xy[joined] = [0, 1].map(|axis| (xy[0][axis] + xy[1][axis]) * 0.5);
+        a[joined] = height;
+        b[joined] = height;
+        difference[joined] = 0.0;
+    }
     let top = [a[0].max(b[0]), a[1].max(b[1])];
     let bottom = [a[0].min(b[0]), a[1].min(b[1])];
     let points = [

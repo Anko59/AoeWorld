@@ -330,7 +330,7 @@ fn one_wet_tile_rejects_the_whole_cliff_cell_in_dense_and_provider_queries() {
 }
 
 #[test]
-fn water_tiles_are_flat_at_one_surface_level_whatever_the_bathymetry() {
+fn water_display_preserves_source_bathymetry() {
     use crate::water::PreparedWater;
     // Steep bathymetry: 2,000 m of descent per elevation sample, so each
     // tile's geographic corners span several game levels.
@@ -361,15 +361,12 @@ fn water_tiles_are_flat_at_one_surface_level_whatever_the_bathymetry() {
             WaterKind::None => continue,
             WaterKind::Ocean => {
                 ocean = true;
-                assert_eq!(tile.game_height_level, 0);
             }
             _ => inland = true,
         }
-        assert_eq!(tile.surface.kind, crate::SurfaceKind::Plateau);
-        assert_eq!(
-            tile.surface.corner_game_height_levels,
-            [tile.game_height_level; 4]
-        );
+        let source = dry.sample_base_tile_with(coord, dry.dense_water(coord), &|_| None);
+        assert_eq!(tile.game_height_level, source.game_height_level);
+        assert_eq!(tile.surface, source.surface);
     }
     assert!(ocean && inland);
 }

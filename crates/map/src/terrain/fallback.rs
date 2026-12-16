@@ -129,7 +129,6 @@ impl MapChunkGenerator {
             surface.corner_game_height_levels = [piece.top_level; 4];
             game_height_level = piece.top_level;
         }
-        surface.set_water_level(water, &mut game_height_level, None);
         let material = match water {
             WaterKind::None => material_for(biome, geographic_height_centimeters),
             WaterKind::River | WaterKind::Lake | WaterKind::Ocean => GroundMaterial::Water,

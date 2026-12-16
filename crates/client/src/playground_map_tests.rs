@@ -461,3 +461,36 @@ fn height_probe_eviction_keeps_new_low_coordinates_and_bounds_duplicate_metadata
 mod dressing;
 #[path = "playground_map/tests/feedback.rs"]
 mod feedback;
+
+#[wasm_bindgen_test]
+fn water_display_flattens_only_the_scene_and_contact_heights() {
+    use aoe_map::{Provenance, WaterKind};
+    let Ok(chunk) =
+        MapChunkGenerator::new([0; 32], 1, 32).landscape_chunk_with_cancel(0, 0, &|| false)
+    else {
+        assert!(false, "water display fixture chunk");
+        return;
+    };
+    let mut tile = chunk.tiles[0].terrain;
+    tile.surface.kind = aoe_map::SurfaceKind::Cliff;
+    tile.surface.corner_game_height_levels = [-8, -3, -1, -6];
+    tile.game_height_level = -3;
+    for (water, source, level) in [
+        (WaterKind::River, Provenance::SourceDerived, -3),
+        (WaterKind::Ocean, Provenance::SourceDerived, 0),
+        (WaterKind::Ocean, Provenance::ModelDerived, -3),
+    ] {
+        tile.water = water;
+        tile.water_provenance = source;
+        let sample = terrain_scene_sample(
+            aoe_core::TileCoord::new(0, 0),
+            &tile,
+            chunk.tiles[0].appearance,
+        );
+        assert_eq!(sample.surface.corner_game_height_levels, [level; 4]);
+        assert_eq!(sample.surface.kind, SceneTerrainSurface::PLATEAU);
+        assert_eq!(sample.elevation_meters, f64::from(level));
+        assert_eq!(surface_elevation(&tile, 0.1, 0.9), f64::from(level));
+        assert!(!tile.surface.walkable());
+    }
+}

@@ -229,12 +229,7 @@ fn terrain_scene_sample(
             height_band: appearance.height_band as u8,
         }),
         elevation_meters: tile_center_elevation(tile),
-        surface: SceneTerrainSurface {
-            corner_game_height_levels: tile.surface.corner_game_height_levels,
-            kind: tile.surface.kind as u8,
-            triangulation: tile.surface.triangulation as u8,
-            water: tile.water as u8,
-        },
+        surface: display_surface(tile),
     }
 }
 
@@ -293,19 +288,41 @@ fn elevation_at_tile(client: &Client, x: i32, y: i32) -> f64 {
     terrain_tile(client, x, y).map_or(0.0, tile_center_elevation)
 }
 
+// Keep bathymetry and the grade used for ford eligibility on the map tile.
+// Mesh generation, fallback contacts and visibility use this display copy.
+fn display_surface(tile: &Tile) -> SceneTerrainSurface {
+    use aoe_map::{Provenance, WaterKind};
+    if tile.water == WaterKind::None {
+        return SceneTerrainSurface {
+            corner_game_height_levels: tile.surface.corner_game_height_levels,
+            kind: tile.surface.kind as u8,
+            triangulation: tile.surface.triangulation as u8,
+            water: 0,
+        };
+    }
+    let level = match (tile.water, tile.water_provenance) {
+        (WaterKind::Ocean, Provenance::ModelDerived) => tile.game_height_level,
+        (WaterKind::Ocean, _) => 0,
+        _ => tile.game_height_level,
+    };
+    SceneTerrainSurface {
+        water: tile.water as u8,
+        ..SceneTerrainSurface::flat(f64::from(level))
+    }
+}
+
 fn tile_center_elevation(tile: &Tile) -> f64 {
-    sample_surface_height(
-        tile.surface.corner_game_height_levels,
-        tile.surface.triangulation as u8,
-        0.5,
-        0.5,
-    )
+    surface_elevation(tile, 0.5, 0.5)
 }
 
 fn surface_elevation(tile: &Tile, x: f64, y: f64) -> f64 {
+    let surface = display_surface(tile);
+    if surface.water != 0 {
+        return f64::from(surface.corner_game_height_levels[0]);
+    }
     sample_surface_height(
-        tile.surface.corner_game_height_levels,
-        tile.surface.triangulation as u8,
+        surface.corner_game_height_levels,
+        surface.triangulation,
         x,
         y,
     )

@@ -291,6 +291,12 @@ fn steep_crossings_keep_blocking_water_instead_of_impassable_ford_art() {
             let tile = generator.tile_at(TileCoord::new(x, y)).unwrap();
             if tile.water == WaterKind::River {
                 river += 1;
+                // Elevation samples clamp at the outer half-sample on both banks.
+                if (8..WIDTH - 8).contains(&y) {
+                    assert!(!tile.surface.walkable());
+                    assert!(!tile.passable, "steep channel at {x},{y}");
+                    assert_ne!(tile.material, GroundMaterial::Ford);
+                }
             }
             if tile.material == GroundMaterial::Ford {
                 assert!(tile.passable);
@@ -373,3 +379,19 @@ mod narrow;
 
 #[path = "rivers/fords.rs"]
 mod fords;
+
+#[test]
+fn sample_map_passability_matches_source_grade_and_crossings() {
+    // Row-major passability of the full provider fixture, including the flat
+    // map margins, cliff ledges, rocks and periodic river crossings.
+    let tiles = composed(&crossing_with_relief(false, true));
+    let mask: Vec<_> = tiles
+        .iter()
+        .map(|point| u8::from(point.terrain.passable))
+        .collect();
+    assert!(mask.contains(&0) && mask.contains(&1));
+    assert_eq!(
+        blake3::hash(&mask).to_hex().as_str(),
+        "7e2c5e98baee553975c710761bbb96a1d8606b1bf87273e75c9ae0d2fc7093f4"
+    );
+}

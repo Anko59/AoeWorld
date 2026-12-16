@@ -150,19 +150,19 @@ pub(super) fn grid_neighbor(
 }
 
 /// Visit incident cells in world order so every face (including coast
-/// closures) computes the same junction height. The caller is a wet cell.
-pub(super) fn water_height_at(
+/// closures) computes the same junction height, if any water touches it.
+pub(super) fn incident_water_height(
     cells: &[Option<CellSample>],
     grid: CellGrid,
     [x, y]: [i32; 2],
-) -> f64 {
+) -> Option<f64> {
     let size = grid.size;
     let mut levels = [[x - size, y - size], [x, y - size], [x - size, y], [x, y]]
         .into_iter()
         .filter_map(|tile| grid_neighbor(cells, grid, tile))
         .filter(|sample| sample.surface.water != 0)
         .map(|sample| water_surface_level(*sample));
-    let first = levels.next().expect("water vertex has a wet incident cell");
+    let first = levels.next()?;
     let mut sum = first;
     let mut count = 1;
     let mut mixed = false;
@@ -171,5 +171,5 @@ pub(super) fn water_height_at(
         sum += level;
         count += 1;
     }
-    if mixed { sum / f64::from(count) } else { first }
+    Some(if mixed { sum / f64::from(count) } else { first })
 }

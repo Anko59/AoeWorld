@@ -5,6 +5,7 @@ fn flat_chunk(source: &aoe_map::MapChunkGenerator, (x, y): Coordinate) -> Cached
     let mut chunk = source.landscape_chunk_with_cancel(x, y, &|| false).unwrap();
     for tile in &mut chunk.tiles {
         tile.terrain.surface.corner_game_height_levels = [0; 4];
+        tile.terrain.game_height_level = 0;
     }
     CachedChunk::from(chunk)
 }

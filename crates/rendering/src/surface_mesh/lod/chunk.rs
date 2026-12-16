@@ -54,11 +54,8 @@ pub(super) struct ShoreMaterials<'a> {
 }
 
 impl<'a> ShoreMaterials<'a> {
-    pub(super) fn new(terrain: &'a [SceneTerrain], region: TileRect) -> Option<Self> {
-        let sources = terrain.iter().filter(|sample| {
-            let [x, y] = tile_key(sample.position);
-            region.contains(TileCoord::new(x, y))
-        });
+    pub(super) fn new(terrain: &'a [SceneTerrain]) -> Option<Self> {
+        let sources = terrain.iter();
         if !sources.clone().any(Self::wet) {
             return None;
         }
@@ -74,7 +71,7 @@ impl<'a> ShoreMaterials<'a> {
         Some(shore)
     }
 
-    fn wet(sample: &SceneTerrain) -> bool {
+    pub(super) fn wet(sample: &SceneTerrain) -> bool {
         sample.surface.water != 0 || appearance::water_material(sample.material)
     }
 

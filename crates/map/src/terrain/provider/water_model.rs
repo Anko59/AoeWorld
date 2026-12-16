@@ -1,4 +1,5 @@
 use super::helpers::{load_page, page_index, source_coordinate};
+use super::surface;
 use crate::{
     ENVIRONMENT_PAGE_SAMPLES, EnvironmentPage, EnvironmentPageError, EnvironmentPageKey,
     HydrologyKind, HydrologyObservation, PageLayer, Provenance, Ratio, TileSurface, WaterKind,
@@ -117,12 +118,15 @@ pub(super) fn apply_to_tile(
     water_provenance: &mut Provenance,
 ) {
     let Some((kind, surface_level, provenance)) = modeled else {
-        surface_kind.set_water_level(*water, game_height_level, None);
         return;
     };
     match kind {
         HydrologyKind::Ocean => {
             *water = WaterKind::Ocean;
+            if let Some(level) = surface_level {
+                *game_height_level = super::super::quantize_game_height(level, compression);
+                *surface_kind = surface::from_heights([level; 4], compression);
+            }
             *water_provenance = match provenance {
                 WaterModelProvenance::EvidenceOnly => Provenance::SourceDerived,
                 WaterModelProvenance::GeographicCorrection => Provenance::HistoricallyCorrected,
@@ -134,6 +138,10 @@ pub(super) fn apply_to_tile(
         }
         HydrologyKind::Lake => {
             *water = WaterKind::Lake;
+            if let Some(level) = surface_level {
+                *game_height_level = super::super::quantize_game_height(level, compression);
+                *surface_kind = surface::from_heights([level; 4], compression);
+            }
             *water_provenance = match provenance {
                 WaterModelProvenance::EvidenceOnly => Provenance::SourceDerived,
                 WaterModelProvenance::ModelledLakeSurface => Provenance::ModelDerived,
@@ -145,6 +153,10 @@ pub(super) fn apply_to_tile(
         }
         HydrologyKind::River => {
             *water = WaterKind::River;
+            if let Some(level) = surface_level {
+                *game_height_level = super::super::quantize_game_height(level, compression);
+                *surface_kind = surface::from_heights([level; 4], compression);
+            }
             *water_provenance = match provenance {
                 WaterModelProvenance::EvidenceOnly => Provenance::SourceDerived,
                 WaterModelProvenance::ModelledLakeSurface => Provenance::ModelDerived,
@@ -165,8 +177,6 @@ pub(super) fn apply_to_tile(
         | HydrologyKind::RegulatedLake
         | HydrologyKind::NoEvidence => {}
     }
-    let level = surface_level.map(|level| super::super::quantize_game_height(level, compression));
-    surface_kind.set_water_level(*water, game_height_level, level);
 }
 
 #[cfg(test)]
