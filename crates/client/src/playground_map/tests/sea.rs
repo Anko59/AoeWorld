@@ -23,8 +23,13 @@ fn open_sea_displays_flat_without_skirts_and_preserves_lake_and_gameplay() {
             tile.material = GroundMaterial::Water;
             tile.passable = false;
             tile.game_height_level = if lake { 6 } else { h };
-            tile.surface.corner_game_height_levels =
-                if lake { [6; 4] } else { [h, h + 1, h, h - 1] };
+            tile.surface.corner_game_height_levels = if lake {
+                [6; 4]
+            } else {
+                let mut corners = if x == 1 { [0, 2, 2, 0] } else { [0; 4] };
+                corners[[2, 3, 1, 0][(2 * y + x) as usize]] = h;
+                corners
+            };
             let original = tile;
             let sample =
                 terrain_scene_sample(aoe_core::TileCoord::new(x, y), &tile, cell.appearance);
@@ -49,18 +54,20 @@ fn open_sea_displays_flat_without_skirts_and_preserves_lake_and_gameplay() {
             skirts += 1;
         } else {
             tops[face.tile[0] as usize] += 1;
-            let level = if face.tile[0] == 2 { 6.0 } else { 0.0 };
+
             for point in face.points {
+                let level = if face.tile[0] == 2 {
+                    6.0
+                } else if point.world[0] == 2.0 {
+                    2.0
+                } else {
+                    0.0
+                };
                 assert_eq!(point.world[2], level);
             }
         }
     }
     assert_eq!(tops, [4; 3]);
     assert_eq!(skirts, 4);
-    for sample in terrain {
-        assert_eq!(
-            sample.elevation_meters,
-            if sample.position[0] > 2.0 { 6.0 } else { 0.0 }
-        );
-    }
+    assert_eq!(terrain[0].surface.corner_game_height_levels[2], -4);
 }

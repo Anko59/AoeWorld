@@ -159,3 +159,47 @@ async fn evicted_sources_invalidate_neighboring_patches_without_discarding_them(
     assert_eq!(cache.patches.get(&(1, 0)).unwrap().faces.as_ptr(), neighbor);
     client.canvas.remove();
 }
+
+#[wasm_bindgen_test]
+async fn sea_level_keeps_coast_closed_and_mixed_cells_at_source_height() {
+    use aoe_map::{GroundMaterial, Provenance, SurfaceKind, WaterKind};
+    let fixture = PreparedScene::new(Camera::new([16.0; 2], [128.0; 2]), vec![]);
+    let mut client = super::super::review_tests::client(&fixture).await;
+    let mut chunk = aoe_map::MapChunkGenerator::new([1; 32], 1, 32)
+        .landscape_chunk_with_cancel(0, 0, &|| false)
+        .unwrap();
+    for (i, cell) in chunk.tiles.iter_mut().enumerate() {
+        let tile = &mut cell.terrain;
+        let x = i % 32;
+        tile.surface.kind = SurfaceKind::Plateau;
+        tile.surface.corner_game_height_levels = [4; 4];
+        tile.water_provenance = Provenance::SourceDerived;
+        (tile.water, tile.material) = match x {
+            6..=14 => (WaterKind::Ocean, GroundMaterial::Water),
+            15 | 16 => (WaterKind::Ocean, GroundMaterial::Shore),
+            _ => (WaterKind::None, GroundMaterial::DryGrass),
+        };
+    }
+    client.terrain_chunks.insert((0, 0), chunk.into());
+    for size in [1, 2] {
+        let patch = Patch::build(&client, (0, 0), size, false);
+        assert!(!patch.faces.iter().any(|face| face.skirt));
+        for (x, expected) in [
+            (6, 4.0),
+            (10, 0.0),
+            (16, if size == 1 { 0.0 } else { 4.0 }),
+            (17, 4.0),
+            (18, 4.0),
+        ] {
+            let mut seen = false;
+            for point in patch.faces.iter().flat_map(|face| &face.points) {
+                if point.world[..2] == [f64::from(x), 16.0] {
+                    assert_eq!(point.world[2], expected, "size {size}, x {x}");
+                    seen = true;
+                }
+            }
+            assert!(seen);
+        }
+    }
+    client.canvas.remove();
+}
