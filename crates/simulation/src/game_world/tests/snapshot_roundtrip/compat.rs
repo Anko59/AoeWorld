@@ -271,3 +271,31 @@ fn the_snapshot_layout_cannot_change_without_a_version_bump() {
         .restore_snapshot(&decoded, [0; 32], &|| false)
         .unwrap_or_else(|error| panic!("{}: does not restore: {error:?}", shown(&bytes_path)));
 }
+
+#[test]
+fn owned_restore_reuses_the_damage_buffer_and_matches_a_borrowed_restore() {
+    let saved = busy().snapshot([0; 32]).unwrap();
+    let mut borrowed = flat().0;
+    let mut owned = flat().0;
+    borrowed.set_tick_hz(10);
+    owned.set_tick_hz(10);
+    let expected = borrowed
+        .restore_snapshot(&saved, [0; 32], &|| false)
+        .unwrap();
+    assert!(!saved.hp_quarters.is_empty());
+    let damage = saved.hp_quarters.as_ptr();
+    let actual = owned
+        .restore_snapshot_with_probe(
+            std::borrow::Cow::Owned(saved),
+            [0; 32],
+            &|| false,
+            &mut |_| {},
+        )
+        .unwrap();
+    assert_eq!(owned.combat.hp_quarters.as_ptr(), damage);
+    assert_eq!(actual, expected);
+    assert_eq!(
+        owned.snapshot([0; 32]).unwrap(),
+        borrowed.snapshot([0; 32]).unwrap()
+    );
+}

@@ -9,7 +9,7 @@ use tracing::field::{DebugValue, debug};
 
 /// Puts a saved world back, as `GameWorld::restore_snapshot` does.
 pub(super) type Restore<R> =
-    fn(&mut GameWorld, &WorldSnapshot, [u8; 32], &dyn Fn() -> bool) -> Result<R, SnapshotError>;
+    fn(&mut GameWorld, WorldSnapshot, [u8; 32], &dyn Fn() -> bool) -> Result<R, SnapshotError>;
 
 /// Microseconds by phase, printed as a map.
 type Phases = DebugValue<BTreeMap<&'static str, u64>>;
@@ -22,7 +22,7 @@ pub(super) type Spent = (Option<u64>, Option<Phases>);
 /// other phases leave of the whole.
 pub(super) fn restore(
     world: &mut GameWorld,
-    saved: &WorldSnapshot,
+    saved: WorldSnapshot,
     content_hash: [u8; 32],
     cancelled: &dyn Fn() -> bool,
 ) -> Result<(RestoreReport, Spent), SnapshotError> {
@@ -34,7 +34,12 @@ pub(super) fn restore(
         *phases.entry(name(phase)).or_default() += now.duration_since(last);
         last = now;
     };
-    let report = world.restore_snapshot_with_probe(saved, content_hash, cancelled, &mut probe)?;
+    let report = world.restore_snapshot_with_probe(
+        std::borrow::Cow::Owned(saved),
+        content_hash,
+        cancelled,
+        &mut probe,
+    )?;
     let whole = started.elapsed();
     phases.remove(name(RestorePhase::Rest));
     let others: Duration = phases.values().sum();
