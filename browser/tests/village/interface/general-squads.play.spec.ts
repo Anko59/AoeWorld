@@ -6,7 +6,7 @@ test("General roster and trainer state follow the selected commander", async ({
 }) => {
   await page.goto("/?skipIntro=1");
   await page.setContent(
-    '<!doctype html><link rel="stylesheet" href="/interface/game.css"><body></body>',
+    '<!doctype html><link rel="stylesheet" href="/interface/game.css"><body><div id="selection-heading"></div></body>',
   );
   await page.evaluate(async () => {
     if (!document.getElementById("general-panel")) {
@@ -36,6 +36,7 @@ test("General roster and trainer state follow the selected commander", async ({
   const panel = page.locator("#general-panel");
   await update(infantry);
   await expect(panel.locator("#general-squads li")).toHaveCount(1);
+  await expect(panel.locator("#general-squads")).toBeVisible();
   await expect(panel.locator("#general-squads")).toContainText("Infantry");
   await expect(panel.locator("#general-squads")).toContainText("20/20");
   await expect(panel.locator("#general-squads")).toContainText("marching");
@@ -48,6 +49,7 @@ test("General roster and trainer state follow the selected commander", async ({
   await update(siege);
   await expect(panel).toHaveAttribute("data-general", "22");
   await expect(panel).toHaveAttribute("data-mode", "captain");
+  await expect(panel.locator("#general-squads")).toBeVisible();
   await expect(panel.locator("#general-squads")).toContainText("Siege");
   await expect(panel.locator("#general-squads")).toContainText("5/5");
   await page.locator("#general-trainer").click();

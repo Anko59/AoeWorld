@@ -37,3 +37,15 @@
 .tl-axis > .tl-end { right: 0; top: 2px; transform: none; font-weight: 600; }
 #selection #current-progress { width:100%; height:9px; flex:none; accent-color:var(--accent); }
 #selection .tl-axis span { font-size:11px; }
+
+/* Reserve five 24px slots plus four gaps per row on narrow fallback boards. */
+@media (max-width: 1200px) {
+  #bottom-panel:not([data-frame=native]) #selection[data-view=overview]:has(#production:not([hidden])) {
+    grid-template-columns: min(34%, 160px) minmax(0, 1fr);
+    column-gap: 6px;
+    --building-columns: minmax(0, 1fr) minmax(128px, 60%);
+    --building-gap: 6px;
+    #production-overview { gap: 2px; }
+    #production-label { font-size: 12px; }
+  }
+}
