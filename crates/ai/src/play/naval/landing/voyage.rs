@@ -135,12 +135,12 @@ impl Expedition {
                         self.since = ctx.tick;
                         return Ok(true);
                     }
-                    Some(Course::Land { beach, objective }) => {
-                        // Reuse the sighting while the contact is visible.
-                        // A Load brings the ship back as the crew approaches.
-                        if self.pickup(ctx, beach, objective)? {
-                            return Ok(true);
-                        }
+                    // Reuse the sighting while the contact is visible.
+                    // A Load brings the ship back as the crew approaches.
+                    Some(Course::Land { beach, objective })
+                        if self.pickup(ctx, beach, objective)? =>
+                    {
+                        return Ok(true);
                     }
                     _ => {}
                 }
