@@ -216,21 +216,13 @@ impl World {
                 self.fog_dirty = true;
             }
             M::ResourceState(state) if state.subscription_revision == self.subscription => {
-                let amounts = Arc::make_mut(&mut self.amounts);
                 if state.from_revision.is_none()
                     && state.snapshot_page.is_none_or(|(offset, _)| offset == 0)
                 {
-                    amounts.clear();
+                    self.amounts = Arc::default();
                     self.starting = Arc::default();
                 }
-                for change in state.changes {
-                    if amounts.insert(change.id, change.remaining).is_none()
-                        && change.id >= STARTING_ID_BASE
-                        && let Some(node) = Node::from_starting_id(change.id)
-                    {
-                        Arc::make_mut(&mut self.starting).insert(node);
-                    }
-                }
+                apply_amounts(&mut self.amounts, &mut self.starting, state.changes);
             }
             M::CommandAck {
                 sequence, result, ..
@@ -363,4 +355,23 @@ impl World {
 
 fn dying(unit: &GameplayUnitState) -> bool {
     unit.task == UnitTask::Dying || unit.death_tick.is_some()
+}
+
+pub(crate) fn apply_amounts(
+    amounts: &mut Arc<BTreeMap<u64, u16>>,
+    starting: &mut Arc<StartingNodes>,
+    changes: Vec<aoe_protocol::ResourceAmount>,
+) {
+    if changes.is_empty() {
+        return;
+    }
+    let amounts = Arc::make_mut(amounts);
+    for change in changes {
+        if amounts.insert(change.id, change.remaining).is_none()
+            && change.id >= STARTING_ID_BASE
+            && let Some(node) = Node::from_starting_id(change.id)
+        {
+            Arc::make_mut(starting).insert(node);
+        }
+    }
 }

@@ -73,7 +73,7 @@ pub use events::Event;
 pub use fog::FogMemory;
 pub use http::Endpoint;
 pub use lobby::{MatchInfo, MatchMap, SlotAssignment, SlotKind, start_match};
-pub use mirror::{Mirror, Observation};
+pub use mirror::{Mirror, Observation, ResourceObservation};
 pub use model::{
     Age, Animal, AnimalKind, AnimalTask, Building, BuildingKind, CarriedResource, CommandResult,
     ConstructionState, Economy, GarrisonUnitState, MarketPrices, Projectile, RallyPoint,
