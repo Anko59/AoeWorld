@@ -92,6 +92,7 @@ pub(crate) enum DiplomacyTopic {
 /// refusals learned, plans, scouting progress and the attack state.
 #[derive(Clone, Debug)]
 pub struct Blackboard {
+    pub(crate) expedition: Option<crate::play::naval::landing::Expedition>,
     pub tracked: BTreeMap<u64, Tracked>,
     pub(crate) diplomacy_outreach: BTreeMap<(PlayerId, DiplomacyTopic), u64>,
     pub(crate) diplomacy_recipient_ready: BTreeMap<PlayerId, u64>,
@@ -227,6 +228,7 @@ pub struct Blackboard {
 impl Default for Blackboard {
     fn default() -> Self {
         Self {
+            expedition: None,
             tracked: BTreeMap::new(),
             diplomacy_outreach: BTreeMap::new(),
             diplomacy_recipient_ready: BTreeMap::new(),

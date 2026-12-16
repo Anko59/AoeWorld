@@ -46,14 +46,22 @@ fn ready(ctx: &Context<'_>, ship: &Unit) -> bool {
         })
 }
 
-struct Channel<'a> {
+pub(super) struct Channel<'a> {
     world: &'a dyn View,
     detour_budget: usize,
     blocked: OnceCell<Vec<aoe_sdk::TileRect>>,
 }
 
-impl Channel<'_> {
-    fn open(&self, at: Tile) -> bool {
+impl<'a> Channel<'a> {
+    pub(super) fn new(ctx: &Context<'a>) -> Self {
+        Self {
+            world: ctx.world,
+            detour_budget: ctx.config.naval_detour_budget,
+            blocked: OnceCell::new(),
+        }
+    }
+
+    pub(super) fn open(&self, at: Tile) -> bool {
         self.world.known_water(at)
             && !self
                 .blocked
@@ -64,7 +72,7 @@ impl Channel<'_> {
 
     /// A diagonal needs both corners wet. Follow a bend beside a dry corner
     /// instead, still advancing along at least one of the requested axes.
-    fn advance(&self, at: Tile, (x, y): Tile) -> Option<Tile> {
+    pub(super) fn advance(&self, at: Tile, (x, y): Tile) -> Option<Tile> {
         if x == at.0 || y == at.1 {
             return self.open((x, y)).then_some((x, y));
         }
@@ -214,11 +222,7 @@ pub(super) fn dispatch(ctx: &mut Context<'_>) -> Done {
     if ctx.fleet.is_empty() {
         return Ok(());
     }
-    let water = Channel {
-        world: ctx.world,
-        detour_budget: ctx.config.naval_detour_budget,
-        blocked: OnceCell::new(),
-    };
+    let water = Channel::new(ctx);
     for i in 0..ctx.fleet.len() {
         let ship = &ctx.fleet[i];
         if ready(ctx, ship)

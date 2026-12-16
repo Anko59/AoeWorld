@@ -177,6 +177,9 @@ impl GameWorld {
             self.record_unit_outcome(unit.id, unit.player, unit.kind, cause);
             self.credit_death_refund(unit);
             self.forget_foundation_worker(unit);
+            if unit.kind == crate::UnitKind::Villager {
+                self.economy.navy.crossings.take(unit.id);
+            }
             self.change_unit_census(unit.player, Some(unit.kind), None, 1);
             // The corpse stays in its bucket but no longer counts as present.
             let bucket = self.units[index].bucket;

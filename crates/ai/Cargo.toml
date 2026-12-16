@@ -11,4 +11,4 @@ aoe-core.workspace = true
 aoe-sdk = { path = "../sdk" }
 
 [dev-dependencies]
-aoe-simulation.workspace = true
+aoe-simulation = { workspace = true, features = ["bench-fixtures"] }

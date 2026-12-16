@@ -199,3 +199,57 @@ fn sinking_records_cargo_without_revealing_the_manifest_to_the_attacker() {
     assert!(cargo.incoming_visible);
     assert!(!cargo.outgoing_visible);
 }
+
+#[test]
+fn boarding_in_waves_counts_one_load_and_only_actual_disembarkations() {
+    let (mut world, transport, first, land, water) = fixture();
+    let me = PlayerId(0);
+    let second = world.spawn_villager(me, at(land)).unwrap();
+    world.issue_load(me, &[first], transport).unwrap();
+    world.issue_load(me, &[second], transport).unwrap();
+    assert!(world.issue_unload(me, transport, water).is_err());
+    let aboard = world.counters();
+    assert_eq!(aboard["transports_loaded"], 1);
+    assert_eq!(aboard["units_landed"], 0);
+    world.issue_unload(me, transport, land).unwrap();
+    world.issue_unload(me, transport, land).unwrap();
+    let landed = world.counters();
+    assert_eq!(landed["units_landed"], 2);
+    assert_eq!(landed["villagers_landed"], 1);
+    assert_eq!(landed["soldiers_landed"], 1);
+    assert_eq!(landed["settlements_founded_overseas"], 0);
+    world.issue_load(me, &[first], transport).unwrap();
+    assert_eq!(world.counters()["transports_loaded"], 2);
+}
+
+#[test]
+fn a_new_town_along_the_same_bank_is_not_an_overseas_settlement() {
+    let (mut world, x, _, y) = GameWorld::landing_fixture();
+    let west = TileCoord::new(x, y);
+    let water = TileCoord::new(x + 1, y);
+    let me = PlayerId(0);
+    world.set_fog_disabled(true);
+    let boat = ship(&mut world, UnitKind::TransportShip, water, 0);
+    let builder = world.spawn_villager(me, at(west)).unwrap();
+    world.issue_load(me, &[builder], boat).unwrap();
+    let bank = TileCoord::new(west.x, west.y + 1);
+    world.issue_unload(me, boat, bank).unwrap();
+    let town = world
+        .issue_build(
+            me,
+            &[builder],
+            BuildingKind::TownCenter,
+            TileCoord::new(west.x - 8, west.y),
+            false,
+        )
+        .unwrap();
+    for _ in 0..6000 {
+        world.advance();
+        if world.building(town).unwrap().is_complete() {
+            break;
+        }
+    }
+    assert!(world.building(town).unwrap().is_complete());
+    assert_eq!(world.counters()["units_landed"], 1);
+    assert_eq!(world.counters()["settlements_founded_overseas"], 0);
+}

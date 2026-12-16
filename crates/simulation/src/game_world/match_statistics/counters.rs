@@ -58,6 +58,7 @@ impl GameWorld {
             .visited(crate::game_world::Pass::ClashLooksSkipped);
         counters.insert("clash_looks_skipped".to_owned(), skipped);
         counters.insert("clash_searches".to_owned(), self.combat.held.clash_searches);
+        self.economy.navy.crossings.report(&mut counters);
         counters.insert("naval_weapon_hits".to_owned(), self.naval_weapon_hits());
         counters.insert(
             "warship_purchases".to_owned(),
