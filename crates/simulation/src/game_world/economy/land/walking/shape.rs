@@ -1,42 +1,51 @@
-//! Materialize the current ownership raster only when a browser needs it.
-use super::{Walking, field, holes};
-use crate::{GameWorld, OfficeZone, OfficeZoneChunk};
-use aoe_core::PlayerId;
+//! Browser boundaries are nearest-seat discs. Work still uses walking fields
+//! and resource patches, so a displayed claim never opens a route.
+use super::{field, holes};
+use crate::{GameWorld, OfficeZone};
+use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
-impl Walking {
-    pub(super) fn build_shape(&self, index: usize, fill_clearings: bool) -> Arc<[OfficeZoneChunk]> {
-        let (office, _) = self.sources[index];
-        let active = &self.fields[index].active;
-        let bounds = active.field.terrain.bounds;
-        let walking = field::tiles(bounds)
-            .zip(self.owned(index))
-            .filter_map(|(tile, owned)| owned.then_some(tile));
-        // A whole patch can belong to the office even beyond the walk budget.
-        let outlying = self
-            .patch_owners
-            .winning_tiles(office, &active.claims)
-            .filter(|&tile| !bounds.contains(tile));
-        let clearings = self
-            .clearings
-            .iter()
-            .flat_map(|rows| rows.iter())
-            .filter_map(|(&tile, &owner)| (owner == office).then_some(tile));
-        let mut chunks = BTreeMap::new();
-        for tile in walking.chain(outlying).chain(clearings) {
-            holes::insert(&mut chunks, tile);
-        }
-        if fill_clearings {
-            holes::fill(&mut chunks, |tile| self.raw_owner(tile).is_none(), |_| {});
-        }
-        chunks.into_iter().collect()
-    }
+fn distance_squared(a: TileCoord, b: TileCoord) -> i64 {
+    i64::from(a.x - b.x).pow(2) + i64::from(a.y - b.y).pow(2)
+}
+
+pub(super) fn build(world: &GameWorld, sources: &BTreeMap<EntityId, TileRect>) -> Vec<OfficeZone> {
+    let radius = i64::from(field::RADIUS);
+    sources
+        .iter()
+        .map(|(&id, &origin)| {
+            let center = field::center(origin);
+            let rivals: Vec<_> = sources
+                .iter()
+                .map(|(&other, &rect)| (other, field::center(rect)))
+                .filter(|&(other, at)| {
+                    other != id && distance_squared(center, at) <= (2 * radius).pow(2)
+                })
+                .collect();
+            let mut chunks = BTreeMap::new();
+            let bounds = field::Field::bounds(world, origin);
+            world.economy.walking.outline_tiles.fetch_add(
+                (bounds.width() * bounds.height()) as u64,
+                std::sync::atomic::Ordering::Relaxed,
+            );
+            for tile in field::tiles(bounds) {
+                let mine = distance_squared(center, tile);
+                if mine <= radius * radius
+                    && rivals
+                        .iter()
+                        .all(|&(other, at)| (mine, id) < (distance_squared(at, tile), other))
+                {
+                    holes::insert(&mut chunks, tile);
+                }
+            }
+            (id, chunks.into_iter().collect())
+        })
+        .collect()
 }
 
 impl GameWorld {
-    /// The published walking ownership for this viewer's active offices. The
-    /// temporary membership fallback has no geometry to show.
+    /// Each tier partitions its own area, including blocked and unexplored
+    /// tiles. Only the viewer's seats contribute, so this reveals no terrain.
     pub fn office_zones(
         &self,
         viewer: PlayerId,
@@ -48,8 +57,6 @@ impl GameWorld {
         } else {
             &cache.stewards
         };
-        group
-            .shapes(viewer, !vassal)
-            .filter(|(_, shape)| !shape.is_empty())
+        group.shapes(self, viewer)
     }
 }

@@ -7,7 +7,7 @@ use aoe_map::{CHUNK_TILES, MapRegionGround};
 #[path = "repair.rs"]
 mod repair;
 
-const RADIUS: i32 = super::super::super::steward::STEWARD_RULES.radius_tiles;
+pub(super) const RADIUS: i32 = super::super::super::steward::STEWARD_RULES.radius_tiles;
 const ORTHOGONAL: u16 = 5;
 const DIAGONAL: u16 = 7;
 pub(super) const REACH: u16 = RADIUS as u16 * ORTHOGONAL;
@@ -465,7 +465,7 @@ fn local_index(bounds: TileRect, tile: TileCoord) -> usize {
     ((tile.y - bounds.min.y) * bounds.width() + tile.x - bounds.min.x) as usize
 }
 
-fn center(origin: TileRect) -> TileCoord {
+pub(super) fn center(origin: TileRect) -> TileCoord {
     TileCoord::new(
         (origin.min.x + origin.max.x) / 2,
         (origin.min.y + origin.max.y) / 2,

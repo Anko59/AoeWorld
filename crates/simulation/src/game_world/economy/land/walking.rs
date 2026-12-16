@@ -302,6 +302,8 @@ impl Walking {
 
 #[derive(Debug, Default)]
 pub(crate) struct ZoneCache {
+    /// Diagnostic only. One addition per rendered seat on a cache miss.
+    pub(in crate::game_world) outline_tiles: std::sync::atomic::AtomicU64,
     revision: u64,
     patch_revision: u64,
     changed: BTreeMap<(i32, i32), GroundRevision>,

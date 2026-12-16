@@ -169,7 +169,7 @@ impl GameWorld {
                     home.walking = Some(walking.clone());
                 }
             }
-            self.economy.walking.stewards.publish(key, walking, true);
+            self.economy.walking.stewards.publish(key, walking);
         }
     }
 

@@ -1,12 +1,11 @@
 //! Source membership and refresh phases for one branch of management.
 use super::Walking;
-use crate::{GameWorld, OfficeZone, OfficeZoneChunk};
+use crate::{GameWorld, OfficeZone};
 use aoe_core::{EntityId, PlayerId, REFERENCE_HZ, TileCoord, TileRect};
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 
 type Key = (u32, PlayerId);
-type Shapes = BTreeMap<EntityId, Arc<[OfficeZoneChunk]>>;
 
 /// Game seconds between two looks at one player's zones. Any felled tree on
 /// the map makes every zone stale, so on the owner's Anatolia 4 (99 AIs) each
@@ -32,7 +31,7 @@ struct Group {
     sources: BTreeMap<EntityId, TileRect>,
     walking: Option<Arc<Walking>>,
     /// Only groups rendered by a browser allocate a shape cache.
-    shapes: OnceLock<Box<Mutex<Shapes>>>,
+    shapes: OnceLock<Vec<OfficeZone>>,
     membership_changed: bool,
     /// A bridge changed the ground: looked at within a second, not a period;
     /// cleared by that look.
@@ -48,7 +47,7 @@ impl Groups {
             .sum()
     }
 
-    /// Whether the player's offices changed: their published zones are then
+    /// Whether the player's offices changed: their walking fields are then
     /// stale until the group's next look, within a second.
     pub(in super::super::super) fn set(
         &mut self,
@@ -57,14 +56,21 @@ impl Groups {
         source: Option<TileRect>,
     ) -> bool {
         let key = Self::key(player);
-        let mut changed = false;
-        if let Some(rect) = source {
-            let group = self.0.entry(key).or_default();
-            changed = group.sources.insert(office, rect) != Some(rect);
-            group.membership_changed |= changed;
+        let group = if source.is_some() {
+            self.0.entry(key).or_default()
         } else if let Some(group) = self.0.get_mut(&key) {
-            changed = group.sources.remove(&office).is_some();
-            group.membership_changed |= changed;
+            group
+        } else {
+            return false;
+        };
+        let changed = match source {
+            Some(rect) => group.sources.insert(office, rect) != Some(rect),
+            None => group.sources.remove(&office).is_some(),
+        };
+        if changed {
+            group.membership_changed = true;
+            // A seat can bisect a neighbour even across a closed barrier.
+            group.shapes.take();
             if group.sources.is_empty() {
                 self.0.remove(&key);
             }
@@ -74,27 +80,19 @@ impl Groups {
 
     pub(super) fn shapes(
         &self,
+        world: &GameWorld,
         viewer: PlayerId,
-        fill_clearings: bool,
     ) -> impl Iterator<Item = OfficeZone> + '_ {
         self.0
             .get(&Self::key(viewer))
-            .and_then(|group| Some((group, group.walking.as_deref()?)))
-            .into_iter()
-            .flat_map(move |(group, walking)| {
-                group.sources.keys().filter_map(move |&id| {
-                    let index = walking.index(id)?;
-                    let mut shapes = group
-                        .shapes
-                        .get_or_init(Default::default)
-                        .lock()
-                        .unwrap_or_else(|error| error.into_inner());
-                    let shape = shapes
-                        .entry(id)
-                        .or_insert_with(|| walking.build_shape(index, fill_clearings));
-                    Some((id, shape.clone()))
-                })
+            .map(|group| {
+                group
+                    .shapes
+                    .get_or_init(|| super::shape::build(world, &group.sources))
             })
+            .into_iter()
+            .flatten()
+            .cloned()
     }
 
     pub(in super::super::super) fn owner(
@@ -188,28 +186,8 @@ impl Groups {
         Walking::new(world, key.1, sources, old, own_clearings).map(Arc::new)
     }
 
-    pub(in super::super::super) fn publish(
-        &mut self,
-        key: Key,
-        walking: Arc<Walking>,
-        fill_clearings: bool,
-    ) {
+    pub(in super::super::super) fn publish(&mut self, key: Key, walking: Arc<Walking>) {
         if let Some(group) = self.0.get_mut(&key) {
-            if let Some(shapes) = group.shapes.get_mut() {
-                let shapes = shapes.get_mut().unwrap_or_else(|error| error.into_inner());
-                // A rival can claim a clearing outside this Steward's walking
-                // field. The raw owned raster can stay identical in that case.
-                if fill_clearings
-                    && (group.membership_changed
-                        || (group.sources.len() > 1 && !walking.affected.is_empty()))
-                {
-                    shapes.clear();
-                } else {
-                    shapes.retain(|id, _| {
-                        group.sources.contains_key(id) && !walking.zone_changed(*id)
-                    });
-                }
-            }
             group.walking = Some(walking);
             group.membership_changed = false;
         }
