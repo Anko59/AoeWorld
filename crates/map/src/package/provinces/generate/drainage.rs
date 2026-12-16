@@ -2,7 +2,9 @@ use super::*;
 use std::cmp::{Reverse, max, min};
 use window::CELL;
 
-pub(super) const TARGET_AREA: u32 = 160_000;
+// Leave smaller catchments for the map-wide pass so that a window edge
+// competes with inland saddles before either side fills a province.
+const CATCHMENT_AREA: u32 = 10_000;
 const NONE: usize = usize::MAX;
 
 #[derive(Clone, Copy)]
@@ -138,7 +140,7 @@ pub(super) fn partition(window: &Window) -> Partition {
         }
     }
     for ((a, b), _) in links {
-        bonds.join(a, b, MAX_AREA, MIN_AREA);
+        bonds.join(a, b, TARGET_AREA, CATCHMENT_AREA);
     }
     Partition {
         ids: claims

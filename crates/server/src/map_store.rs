@@ -73,7 +73,7 @@ pub(crate) fn load(
                 reason: "package file name or identity is not canonical".to_owned(),
             });
         }
-        provinces::verify(directory, &package)?;
+        provinces::bake(directory, &package, &|| false)?;
         packages.insert(hash, package);
     }
     Ok(packages)
@@ -259,7 +259,7 @@ pub(super) fn verify_stored(
         });
     }
     verify_environment(directory, &stored)?;
-    provinces::verify(directory, &stored)?;
+    provinces::bake(directory, &stored, &|| false)?;
     // Informational acquisition times are deliberately excluded from identity.
     // Preserve the first published manifest when the same source map is built again.
     Ok(stored)

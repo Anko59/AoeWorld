@@ -11,9 +11,10 @@ pub use view::{ProvinceLabel, ProvinceView};
 pub use wire::{MAX_PROVINCE_ATLAS_BYTES, MAX_PROVINCE_VIEW_BYTES, ProvinceFileError};
 
 const CHUNK_AREA: i32 = CHUNK_TILES * CHUNK_TILES;
-const MIN_AREA: u32 = 10_000;
-const MAX_AREA: u32 = 90_000;
-const MAX_SPAN: i32 = 300;
+const TARGET_AREA: u32 = 160_000;
+const MIN_AREA: u32 = TARGET_AREA / 2;
+const MAX_AREA: u32 = 300_000;
+const MAX_SPAN: i32 = 1_024;
 const MATERIALS: usize = crate::GroundMaterial::Gravel as usize + 1;
 
 /// Required manifest field. Files are stored beside the environmental pages,

@@ -1,7 +1,7 @@
 use super::*;
 use std::io::{self, Read};
 
-const MAGIC: &[u8; 8] = b"AOEPROV1";
+const MAGIC: &[u8; 8] = b"AOEPROV2";
 const HEADER: usize = MAGIC.len() + 32 + 4 + 32 + 32;
 pub const MAX_PROVINCE_ATLAS_BYTES: u64 = 512 << 20;
 pub const MAX_PROVINCE_VIEW_BYTES: u64 = 24 << 20;
@@ -12,7 +12,7 @@ pub struct ProvinceFileError;
 
 impl ProvinceAtlas {
     pub fn file_name(hash: &str) -> String {
-        format!("pages/{hash}/provinces.bin")
+        format!("pages/{hash}/provinces-v2.bin")
     }
 
     pub fn encode(&self, map: [u8; 32]) -> Result<Vec<u8>, ProvinceFileError> {

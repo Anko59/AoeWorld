@@ -151,60 +151,62 @@ pub(super) fn merge_regions(
         .iter()
         .filter(|(_, contact)| contact.direct)
         .collect();
-    candidates.sort_unstable_by_key(|(pair, contact)| (contact.height, **pair));
-    for (&(a, b), contact) in candidates {
-        let (a, a_steps) = root(&aliases, a);
-        let (b, b_steps) = root(&aliases, b);
-        if a == b {
-            continue;
+    // Prefer low passes within the coastal band or inland, with seams
+    // winning ties. First pack toward the target, then absorb fragments
+    // that would otherwise be stranded by that soft limit.
+    candidates.sort_unstable_by_key(|&(&(a, b), contact)| {
+        (
+            provinces[&a].harbour.is_some() != provinces[&b].harbour.is_some(),
+            contact.height,
+            !contact.seam,
+            a,
+            b,
+        )
+    });
+    for limit in [TARGET_AREA, MAX_AREA] {
+        for &(&(a, b), contact) in &candidates {
+            let (a, a_steps) = root(&aliases, a);
+            let (b, b_steps) = root(&aliases, b);
+            if a == b {
+                continue;
+            }
+            // Keep the seat of the larger piece and canonically sort by tile ID
+            // after the merge. The joining path may be absent on a cliff boundary.
+            let (a, b) = if (provinces[&a].area, Reverse(a)) >= (provinces[&b].area, Reverse(b)) {
+                (a, b)
+            } else {
+                (b, a)
+            };
+            let (left, right) = (&provinces[&a], &provinces[&b]);
+            let area = left.area + right.area;
+            let bounds = extents[&a].join(extents[&b]);
+            if left.area.min(right.area) >= MIN_AREA || area > limit || !bounds.fits() {
+                continue;
+            }
+            let mut right = provinces.remove(&b).ok_or(EnvironmentPageError::Invalid)?;
+            let left = provinces.get_mut(&a).ok_or(EnvironmentPageError::Invalid)?;
+            left.id = left.id.min(right.id);
+            left.area = area;
+            left.harbour = left.harbour.or(right.harbour);
+            for (total, added) in left.terrain.iter_mut().zip(right.terrain) {
+                *total += added;
+            }
+            for (total, added) in left.resources.iter_mut().zip(right.resources) {
+                *total += added;
+            }
+            left.runs.append(&mut right.runs);
+            extents.insert(a, bounds);
+            let steps = contact
+                .route
+                .and_then(|route| {
+                    route
+                        .land_steps()?
+                        .checked_add(a_steps)?
+                        .checked_add(b_steps)
+                })
+                .unwrap_or(paths::UNREACHABLE);
+            aliases.insert(b, (a, steps));
         }
-        // Keep the seat of the larger piece and canonically sort by tile ID
-        // after the merge. The joining path may be absent on a cliff boundary.
-        let (a, b) = if (provinces[&a].area, Reverse(a)) >= (provinces[&b].area, Reverse(b)) {
-            (a, b)
-        } else {
-            (b, a)
-        };
-        let (left, right) = (&provinces[&a], &provinces[&b]);
-        let area = left.area + right.area;
-        let bounds = extents[&a].join(extents[&b]);
-        // Join suitable regions across a workspace boundary when a land
-        // path connects their seats. This breaks up artificial straight seams
-        // while keeping the ridge and coast cuts inside each window.
-        let across_seam = contact.seam
-            && left.harbour.is_some() == right.harbour.is_some()
-            && area <= drainage::TARGET_AREA
-            && contact.route.and_then(|route| route.land_steps()).is_some();
-        if (left.area.min(right.area) >= MIN_AREA && !across_seam)
-            || area > MAX_AREA
-            || !bounds.fits()
-        {
-            continue;
-        }
-        let mut right = provinces.remove(&b).ok_or(EnvironmentPageError::Invalid)?;
-        let left = provinces.get_mut(&a).ok_or(EnvironmentPageError::Invalid)?;
-        left.id = left.id.min(right.id);
-        left.area = area;
-        left.harbour = left.harbour.or(right.harbour);
-        for (total, added) in left.terrain.iter_mut().zip(right.terrain) {
-            *total += added;
-        }
-        for (total, added) in left.resources.iter_mut().zip(right.resources) {
-            *total += added;
-        }
-        left.runs.append(&mut right.runs);
-        left.runs.sort_unstable_by_key(|run| (run.chunk, run.start));
-        extents.insert(a, bounds);
-        let steps = contact
-            .route
-            .and_then(|route| {
-                route
-                    .land_steps()?
-                    .checked_add(a_steps)?
-                    .checked_add(b_steps)
-            })
-            .unwrap_or(paths::UNREACHABLE);
-        aliases.insert(b, (a, steps));
     }
     let mut merged = Contacts::new();
     for ((a, b), mut contact) in contacts {
@@ -216,6 +218,11 @@ pub(super) fn merge_regions(
         }
     }
     let mut provinces: Vec<_> = provinces.into_values().collect();
+    for province in &mut provinces {
+        province
+            .runs
+            .sort_unstable_by_key(|run| (run.chunk, run.start));
+    }
     provinces.sort_unstable_by_key(|province| province.id);
     Ok((provinces, merged))
 }
