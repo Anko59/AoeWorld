@@ -110,13 +110,16 @@ impl ManagementManager {
             if !at_forest && !ctx.land_reachable(origin, near) {
                 continue;
             }
-            let builders = self.builders(ctx, near, 4);
+            // The nearest crew can come from a different settlement.
+            let mut builders = self.builders(ctx, near, 4);
+            builders.retain(|unit| !settlement_threatened(ctx, unit.tile()));
+            if builders.is_empty() {
+                continue;
+            }
             self.unanswered = false;
             // Reach is proved here, as for Castles: a footprint the builders cannot walk
             // to falls through to the next site in this decision.
-            if !builders.is_empty()
-                && self.place(ctx, BuildingKind::TownCenter, near, &builders, (8, 1), true)?
-            {
+            if self.place(ctx, BuildingKind::TownCenter, near, &builders, (8, 1), true)? {
                 ctx.board.bump("expansions");
                 let wait = 40 * ctx.hz();
                 ctx.board.cool("expand", ctx.tick, wait);
@@ -234,17 +237,18 @@ impl ManagementManager {
                 .board
                 .bad_sites
                 .contains(&(format!("{kind:?}"), found.0, found.1));
-            let crowded = kind == BuildingKind::TownCenter
-                && ctx.buildings.iter().any(|b| {
-                    b.kind == kind
-                        && dist(found, b.center()) < f64::from(ctx.config.settlement_spacing)
-                });
-            if bad || crowded {
+            if bad {
                 continue;
             }
             if kind == BuildingKind::TownCenter {
                 let (width, height) = building_size(kind);
                 let center = (found.0 + width / 2, found.1 + height / 2);
+                if ctx.buildings.iter().any(|b| {
+                    b.kind == kind
+                        && dist(center, b.center()) < f64::from(ctx.config.settlement_spacing)
+                }) {
+                    continue;
+                }
                 if settlement_threatened(ctx, center) {
                     ctx.board.bump("expansion_waits_for_cover");
                     break;

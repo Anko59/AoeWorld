@@ -214,3 +214,31 @@ fn uses_explored_land_short_of_the_preferred_ring() {
     let distance = crate::geometry::dist(home, (x + 2, y + 2));
     assert!((f64::from(ctx.config.settlement_spacing)..=40.0).contains(&distance));
 }
+
+#[test]
+fn builders_at_another_town_under_attack_wait_for_cover() {
+    let mut realm = kingdom(180, 2);
+    for unit in &mut realm.world.units {
+        unit.x = 122;
+        unit.y = 52;
+    }
+    realm.world.enemies = vec![enemy(9000, UnitKind::Spearman, (123, 52))];
+    realm.world.site_fn = Some(Box::new(|_, _, _, _| Some((85, 50))));
+    let tape = realm.tape();
+    ManagementManager::default()
+        .expand(&mut realm.ctx())
+        .unwrap();
+    assert!(tape.orders().builds().is_empty());
+}
+
+#[test]
+fn spacing_is_measured_between_centers_even_west_of_home() {
+    let mut realm = kingdom(180, 1);
+    let (x, y) = origin(&mut realm);
+    realm.world.site_fn = Some(Box::new(move |_, _, _, _| Some((x - 29, y))));
+    let tape = realm.tape();
+    ManagementManager::default()
+        .expand(&mut realm.ctx())
+        .unwrap();
+    assert!(tape.orders().builds().is_empty());
+}
