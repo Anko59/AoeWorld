@@ -191,22 +191,29 @@ test("far groups refresh their native portraits when the match roster arrives or
     );
   }
 
-  await far(page, 1280, group(800, 500, 100, MINE, 66));
+  // Native codes start after the stock roster (Spy now occupies slot 66).
+  const catalog = "../../../web/interface/menu/catalog.js";
+  const { trainingKinds } = await import(catalog);
+  const code: number = trainingKinds.length;
+  await far(page, 1280, group(800, 500, 100, MINE, code));
   for (const [id, colour] of [
     [3001, [255, 0, 255, 255]],
     [3002, [0, 255, 255, 255]],
   ] as const) {
-    await page.evaluate(async (id) => {
-      // @ts-expect-error Served browser module.
-      const { installNative } = await import("/interface/menu/catalog.js");
-      // @ts-expect-error Served browser module.
-      const { initArt, artReady } = await import("/interface/ui-art.js");
-      if (id === 3001) {
-        initArt();
-        await artReady;
-      }
-      installNative([[0, 66, id, 0, 0, 0, 0, 0, `Unit ${id}`]]);
-    }, id);
+    await page.evaluate(
+      async ({ id, code }) => {
+        // @ts-expect-error Served browser module.
+        const { installNative } = await import("/interface/menu/catalog.js");
+        // @ts-expect-error Served browser module.
+        const { initArt, artReady } = await import("/interface/ui-art.js");
+        if (id === 3001) {
+          initArt();
+          await artReady;
+        }
+        installNative([[0, code, id, 0, 0, 0, 0, 0, `Unit ${id}`]]);
+      },
+      { id, code },
+    );
     const canvas = page.locator("#strategic-scene");
     await expect
       .poll(() =>
