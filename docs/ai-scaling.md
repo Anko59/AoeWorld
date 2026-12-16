@@ -463,6 +463,17 @@ Imperial with at least six Town Centers at every sample, outside the new
 early-age and first-expansion conditions. A shared game allows indirect
 effects. This run does not establish that wooded starts retain their strength.
 
+Seat 8's control ordered a seventh Town Center at tick 16,306. The revised
+seat issued no Town Center order despite holding 8,841 wood and 515 stone
+at minute 27. The order log cannot distinguish site selection from other
+preconditions. At minute 30 both had 61 Champions and 47 Hand Cannoneers.
+By minute 32 the control had seven completed Town Centers, Barracks and
+Archery Ranges each. The revised seat stayed at six of each. At minute 75
+the difference in Champions (468 versus 236) and Hand Cannoneers (310
+versus 207) accounted for 335 of the 435 missing troops. Accepted training
+orders for these two types fell from 746 to 414. Seat 52 issued no Town
+Center order in either run.
+
 One 20-tick Callgrind slice after warmup at 2,361 units measured 7,033,787
 then 6,825,655 instructions per tick (2,979 then 2,891 per unit, down 2.96%).
 This slice cannot establish whole-match or larger-scale performance.
