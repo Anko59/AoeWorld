@@ -300,7 +300,7 @@ pub(super) fn respond(
     ctx: &mut Context<'_>,
     manager: &CombatManager,
 ) -> Result<bool, OrderBudgetExhausted> {
-    ctx.board.raid_needs_help = false;
+    ctx.board.raid_help_at = None;
     let cfg = ctx.config;
     let Some(at) = ctx.board.raid_tile else {
         return Ok(false);
@@ -366,8 +366,22 @@ pub(super) fn respond(
             _ => None,
         })
         .collect();
-    ctx.board.raid_needs_help = outmatched
-        || local_power == 0 && ctx.villagers.iter().any(|worker| hits.contains(&worker.id));
+    // Reinforcements may still be marching elsewhere. Judge a struck
+    // worker's need for help against the soldiers at that worker's town.
+    ctx.board.raid_help_at = if outmatched {
+        Some(at)
+    } else {
+        ctx.villagers
+            .iter()
+            .filter(|v| hits.contains(&v.id))
+            .map(Unit::tile)
+            .find(|&tile| {
+                !ctx.army
+                    .iter()
+                    .chain(&ctx.led)
+                    .any(|u| u.alive && dist(u.tile(), tile) <= f64::from(cfg.defend_radius))
+            })
+    };
     let danger = if raiders.is_empty() {
         &raiders
     } else {

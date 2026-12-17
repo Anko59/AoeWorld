@@ -41,6 +41,23 @@ pub(super) fn protect(
         {
             break;
         }
+        // The field army can be committed to a different town. Choose
+        // shelter and escape directions against this worker's attackers.
+        let local;
+        let raiders = if dist2(worker.tile(), site) > i64::from(cfg.defend_radius).pow(2) {
+            local = ctx
+                .enemies
+                .iter()
+                .filter(|e| {
+                    armed(e)
+                        && dist2(worker.tile(), e.tile()) <= i64::from(cfg.defend_radius).pow(2)
+                })
+                .cloned()
+                .collect::<Vec<_>>();
+            &local[..]
+        } else {
+            raiders
+        };
         let building = find_shelter(ctx, &worker, raiders, &free);
         let order = if let Some(building) = building {
             Order::Garrison {

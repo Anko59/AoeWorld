@@ -410,3 +410,53 @@ fn an_outmatched_camp_requests_help_once_and_a_stronger_force_does_not_request_i
     world.units = units;
     assert!(!play_fresh(&world).1.orders.contains(&request));
 }
+
+#[test]
+fn a_worker_at_a_second_town_flees_the_local_raider_and_requests_help_there() {
+    use crate::tests::fake::{enemy, under_attack};
+    use crate::tests::play::play;
+    use aoe_sdk::{DiplomacyMessage, TileCoord, UnitKind};
+
+    for (attacker, first_visible) in [((151, 150), true), ((151, 151), false)] {
+        let (mut units, buildings) = base(6);
+        let id = units[0].id;
+        units[0].x = 150;
+        units[0].y = 150;
+        let mut world = FakeWorld::new(units, buildings);
+        let ally = PlayerId(3);
+        let (mut brain, _) = play_fresh(&world);
+        world.tick += 5;
+        world.enemies.push(enemy(800, UnitKind::Militia, (55, 54)));
+        let first = under_attack(world.buildings[0].id, Some(800), true, (55, 54));
+        play(&world, &mut brain, &[first]);
+        world.diplomacy = Some(DiplomacyView {
+            seats: vec![DiplomacySeat {
+                player: ally,
+                name: None,
+                stance: DiplomaticStance::Ally,
+                offer: AllianceOffer::None,
+            }],
+            ..Default::default()
+        });
+        if !first_visible {
+            world.enemies.clear();
+        }
+        world.tick += 5;
+        world.enemies.push(enemy(801, UnitKind::Militia, attacker));
+        let hit = under_attack(id, Some(801), false, (150, 150));
+        let orders = play(&world, &mut brain, &[hit]);
+        assert_eq!(brain.board.raid_tile, Some((55, 54)));
+        assert!(
+            orders
+                .moves()
+                .iter()
+                .any(|&(unit, (x, _))| unit == id && x < 150)
+        );
+        if !first_visible {
+            assert!(orders.orders.contains(&Order::DiplomacyMessage {
+                player: ally,
+                message: DiplomacyMessage::Defend(TileCoord::new(150, 150)),
+            }));
+        }
+    }
+}

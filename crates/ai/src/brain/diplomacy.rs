@@ -180,11 +180,12 @@ fn march(ctx: &mut Context<'_>, at: TileCoord) -> Option<u64> {
 }
 
 pub(super) fn seek_support(ctx: &mut Context<'_>) {
-    let Some(home) = ctx.home else { return };
-    if !ctx.board.raid_needs_help || ctx.board.cooling("diplomacy_support", ctx.tick) {
+    let Some(at) = ctx.board.raid_help_at else {
+        return;
+    };
+    if ctx.board.cooling("diplomacy_support", ctx.tick) {
         return;
     }
-    let at = ctx.board.raid_tile.unwrap_or(home);
     let own = ctx.world.me().map(PlayerId);
     let attacker = ctx.board.counter_owner;
     let seats = ctx
