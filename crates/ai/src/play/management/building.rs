@@ -37,6 +37,13 @@ impl ManagementManager {
             ctx.board.bump("saving_for_town_center");
             return Ok(());
         }
+        // While the existing towns still need workers, leave their entire
+        // reserve for finding jobs. Ordinary expansion keeps its usual checks.
+        if !ctx.land_budget_exhausted()
+            || ctx.villagers.len() < total * cfg.workers_per_center as usize
+        {
+            return self.settle(ctx, total);
+        }
         // A busy realm can spend every general land query before expansion
         // runs. Share the idle reserve only on a funded attempt. The other
         // half stays available to workers even if every crew route fails.

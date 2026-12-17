@@ -245,8 +245,8 @@ fn spacing_is_measured_between_centers_even_west_of_home() {
 
 #[test]
 fn a_funded_town_still_checks_the_crew_after_other_managers_spend_their_land_queries() {
-    for reachable in [false, true] {
-        let mut realm = kingdom(210, 6);
+    for (workers, reachable, builds) in [(359, true, 0), (360, false, 0), (360, true, 1)] {
+        let mut realm = kingdom(workers, 6);
         let start = origin(&mut realm);
         realm.world.route_fn = Some(Box::new(move |from, to| {
             (reachable || from == start || to.0 < 20).then_some(vec![from, to])
@@ -261,10 +261,15 @@ fn a_funded_town_still_checks_the_crew_after_other_managers_spend_their_land_que
         }
         assert!(ctx.land_budget_exhausted());
         ManagementManager::default().expand(&mut ctx).unwrap();
-        assert_eq!(tape.orders().builds().len(), usize::from(reachable));
+        assert_eq!(tape.orders().builds().len(), builds);
         assert_eq!(ctx.land_query_limit, full - reserve);
         ctx.land_query_limit = full;
-        for i in 0..reserve.div_ceil(2) {
+        let remaining = if workers < 360 {
+            reserve
+        } else {
+            reserve.div_ceil(2)
+        };
+        for i in 0..remaining {
             assert!(ctx.land_reachable(start, (11, 10 + i as i32)));
         }
     }
