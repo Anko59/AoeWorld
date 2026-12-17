@@ -201,7 +201,7 @@ impl GameWorld {
             .any(|t| {
                 self.building_at_tile(t)
                     .and_then(|id| self.building(id))
-                    .is_some_and(|b| b.player == owner)
+                    .is_some_and(|b| b.player == owner && !b.kind.is_gate())
             })
         {
             return false;

@@ -54,7 +54,9 @@ impl GameWorld {
         let Some(building) = self
             .building_at_tile(tile)
             .and_then(|id| self.building(id))
-            .filter(|b| b.player == player && !self.route_tile_admitted(player, tile))
+            .filter(|b| {
+                !b.kind.is_gate() && b.player == player && !self.route_tile_admitted(player, tile)
+            })
         else {
             return Ok(destination);
         };

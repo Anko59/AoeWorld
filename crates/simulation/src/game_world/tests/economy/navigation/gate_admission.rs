@@ -204,3 +204,26 @@ fn locked_gates_block_plans_even_when_held_open_and_survive_a_save() {
         }
     }
 }
+
+#[test]
+fn an_owned_locked_gate_cannot_be_used_as_a_muster_building() {
+    let (mut world, o) = map_fort_site();
+    let gate = fort(&mut world, o, false)[0];
+    advance(&mut world, 2);
+    let player = PlayerId(0);
+    world.set_gate_locked(player, gate, true).unwrap();
+    let from = WorldPosition::from_tile_center(TileCoord::new(o.x + 5, o.y + 20)).unwrap();
+    let to = WorldPosition::from_tile_center(world.building(gate).unwrap().footprint.min).unwrap();
+    let soldier = world.spawn_militia(player, from).unwrap();
+    assert_eq!(
+        world.issue_formation_move(
+            player,
+            &[soldier],
+            aoe_core::Formation::Line,
+            to,
+            false,
+            true
+        ),
+        Err(crate::GameWorldError::InvalidPosition.into())
+    );
+}
