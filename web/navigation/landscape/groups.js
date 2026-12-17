@@ -8,7 +8,18 @@ export const ARMY_DOT = ARMY_MIN_CELL;
 const BLOCK = 4;                 // cells per block side: 96 tiles
 const STRIDE = 4096;
 
+// A single-kind group already represents its complete histogram. Only
+// allocate a map if a different kind joins, at any grouping level.
 export function tally(group, kind, count = 1) {
+  if (!group.kinds) {
+    if (!group.count || group.kind === kind) {
+      group.kind = kind;
+      group.count += count;
+      group.dominantCount = group.count;
+      return;
+    }
+    group.kinds = new Map([[group.kind, group.count]]);
+  }
   const total = (group.kinds.get(kind) ?? 0) + count;
   group.kinds.set(kind, total);
   if (total > group.dominantCount || (total === group.dominantCount && kind < group.kind)) {
@@ -18,8 +29,13 @@ export function tally(group, kind, count = 1) {
   group.count += count;
 }
 
+function combine(host, group) {
+  if (!group.kinds) tally(host, group.kind, group.count);
+  else for (const [kind, n] of group.kinds) tally(host, kind, n);
+}
+
 export function emptyGroup() {
-  return { kinds: new Map(), count: 0, dominantCount: 0, kind: -1 };
+  return { kinds: null, count: 0, dominantCount: 0, kind: -1 };
 }
 
 // Connected world cells of one owner become one army. Villagers and trade
@@ -40,23 +56,19 @@ export function groupArmies(records, scouts = [], workers = []) {
     let cell = cells.get(id);
     if (!cell) {
       cell = { type, cx, cy, owner, key, colour: records[at + 4], friendly: false, count: 0, sea: 0,
-        x: 0, y: 0, kinds: new Map(), parent: null };
+        x: 0, y: 0, kind: -1, dominantCount: 0, kinds: null, parent: null };
       cells.set(id, cell);
     }
     const kind = (tag >> 4) - 1;
-    cell.kinds.set(kind, (cell.kinds.get(kind) ?? 0) + 1);
-    cell.count++; cell.x += x; cell.y += y;
+    tally(cell, kind);
+    cell.x += x; cell.y += y;
     if (tag & 4) cell.sea++;
     if (tag & 8) cell.friendly = true;
   }
   const live = [];
   for (const cell of cells.values()) {
     if (!cell.type && cell.count >= ARMY_MIN_CELL) { live.push(cell); continue; }
-    let kind = -1, best = 0;
-    for (const [k, n] of cell.kinds) {
-      if (n > best || (n === best && k < kind)) { kind = k; best = n; }
-    }
-    const { owner, colour, friendly, count } = cell;
+    const { owner, colour, friendly, count, kind } = cell;
     (cell.type ? workers : scouts).push({ owner, colour, friendly, count, kind, kinds: cell.kinds, sea: cell.sea, dot: true,
       type: cell.type || (cell.sea * 2 > count ? 4 : 0), world: [cell.x / count, cell.y / count] });
   }
@@ -87,7 +99,7 @@ export function groupArmies(records, scouts = [], workers = []) {
       army = { ...emptyGroup(), owner: cell.owner, colour: cell.colour, friendly: false, sea: 0, world: [0, 0] };
       armies.set(root, army);
     }
-    for (const [kind, count] of cell.kinds) tally(army, kind, count);
+    combine(army, cell);
     army.world[0] += cell.x; army.world[1] += cell.y;
     army.sea += cell.sea;
     army.friendly ||= cell.friendly;
@@ -109,19 +121,35 @@ function theatres(groups, project, radius) {
   for (const group of groups) {
     const [x, y] = project(group.world);
     const cx = Math.floor(x / radius), cy = Math.floor(y / radius);
-    const key = (dx, dy) => `${group.owner}:${group.type & 2 ? group.type : 0}:${cx + dx}:${cy + dy}`;
+    // Keep the search order and the full projected coordinates. Tiny
+    // radii can produce very large indices, so avoid a fixed grid stride.
+    const lane = group.owner * 8 + (group.type & 2 ? group.type : 0);
+    let columns = bins.get(lane);
+    if (!columns) { columns = new Map(); bins.set(lane, columns); }
     let host;
-    for (let dx = -1; dx <= 1 && !host; dx++) for (let dy = -1; dy <= 1 && !host; dy++) {
-      host = bins.get(key(dx, dy))?.find(h => Math.hypot(x - h.anchor[0], y - h.anchor[1]) < radius);
+    for (let dx = -1; dx <= 1 && !host; dx++) {
+      const column = columns.get(cx + dx);
+      if (!column) continue;
+      for (let dy = -1; dy <= 1 && !host; dy++) {
+        const bucket = column.get(cy + dy);
+        if (!bucket) continue;
+        for (const h of bucket) {
+          if (Math.hypot(x - h.anchor[0], y - h.anchor[1]) < radius) { host = h; break; }
+        }
+      }
     }
     if (!host) {
-      host = { ...group, ...emptyGroup(), sea: 0, world: [0, 0], anchor: [x, y] };
+      host = { owner: group.owner, colour: group.colour, friendly: group.friendly,
+        type: group.type, dot: group.dot, kinds: null, count: 0, dominantCount: 0, kind: -1,
+        sea: 0, world: [0, 0], anchor: [x, y] };
       result.push(host);
-      const id = key(0, 0);
-      if (!bins.has(id)) bins.set(id, []);
-      bins.get(id).push(host);
+      let column = columns.get(cx);
+      if (!column) { column = new Map(); columns.set(cx, column); }
+      let bucket = column.get(cy);
+      if (!bucket) { bucket = []; column.set(cy, bucket); }
+      bucket.push(host);
     }
-    for (const [kind, n] of group.kinds) tally(host, kind, n);
+    combine(host, group);
     host.world[0] += group.world[0] * group.count; host.world[1] += group.world[1] * group.count;
     host.sea += group.sea;
   }

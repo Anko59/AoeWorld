@@ -107,6 +107,7 @@
     "tests/landscape/feedback-return.play.spec.ts",
     "tests/landscape/feedback.play.spec.ts",
     "tests/landscape/forest.play.spec.ts",
+    "tests/landscape/group-counts.play.spec.ts",
     "tests/map-jobs.play.spec.ts",
     "tests/memory.shared-surfaces.spec.ts",
     "tests/memory/chromium.spec.ts",
