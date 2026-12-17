@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { isolatedTest as test } from "../../../server.js";
 import { nativeMenu } from "../fixtures/native-menu.js";
 
@@ -239,3 +239,112 @@ for (const state of [
       ).toBe(true);
   });
 }
+
+const town = (id: number, over: Record<string, unknown> = {}) => ({
+  id,
+  x: id * 10,
+  y: 20,
+  complete: true,
+  queueFree: true,
+  training: false,
+  seated: true,
+  managed: 60 + id,
+  residents: 70,
+  cap: 100,
+  weights: [100, 0, 0, 0],
+  wait: "training villagers",
+  ...over,
+});
+
+const province = (towns: unknown[], vassal: unknown = null) =>
+  JSON.stringify({
+    province: 7,
+    order: "own judgement",
+    held: false,
+    capacity: 6,
+    stewards: 4,
+    vassals: vassal ? 1 : 0,
+    income: [320, 180, 0, 40],
+    towns,
+    vassal,
+  });
+
+// The game's own frames would hide the card again; show a Governor by hand.
+async function show(page: Page, view: string) {
+  await nativeMenu(page);
+  await page.evaluate((json) => {
+    const governor = Reflect.get(window, "aoeGovernor") as {
+      update(...args: unknown[]): void;
+    };
+    const buildings = Reflect.get(window, "aoeBuildings") as {
+      command: (...args: number[]) => void;
+    };
+    const show = governor.update.bind(governor);
+    governor.update = () => {};
+    const sent: number[][] = [];
+    Reflect.set(window, "sent", sent);
+    buildings.command = (...args) => {
+      sent.push(args);
+    };
+    show("Province 7 · Stewards 4/6", [], false, json);
+  }, view);
+}
+
+test("a Governor with 4 Stewards shows 4 filled seats and 2 vacant ones", async ({
+  page,
+}) => {
+  const towns = [1, 2, 3, 4].map((id) => town(id));
+  towns.push(town(5, { seated: false, managed: null, weights: null }));
+  await show(
+    page,
+    province(towns, {
+      castle: 9,
+      seated: true,
+      training: false,
+      crew: 6,
+      completed: 3,
+      total: 8,
+      next: "Wall",
+    }),
+  );
+  const view = page.locator("#province-view");
+  await page.locator("#tab-overview").click();
+  await expect(view).toBeVisible();
+  await expect(view.locator(".seat:not(.vacant):not(.vassal)")).toHaveCount(4);
+  await expect(view.locator(".seat.vacant:not(.vassal)")).toHaveCount(2);
+  await expect(view.locator(".seat.vassal")).toContainText("crew 6");
+  await expect(view.locator("#province-needs")).toHaveText(
+    "2 ungoverned needs",
+  );
+  await expect(view.locator("#province-head")).toContainText("320 F · 180 W");
+  const trains = view.locator(".seat.vacant button[data-train]");
+  // Only one free Town Center exists: it serves the first vacant seat.
+  await expect(trains.nth(0)).toBeEnabled();
+  await expect(trains.nth(1)).toBeDisabled();
+  await trains.nth(0).click();
+  expect(await page.evaluate(() => Reflect.get(window, "sent"))).toEqual([
+    [18, 14, 5],
+  ]);
+});
+
+test("Details lists one row per town and the Vassal's work", async ({
+  page,
+}) => {
+  await show(
+    page,
+    province([town(1), town(2, { training: true, seated: false })], null),
+  );
+  await page.locator("#tab-details").click();
+  const rows = page.locator("#province-table tbody tr");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText("Town 1");
+  await expect(rows.nth(0)).toContainText("61 / 100");
+  await expect(rows.nth(0)).toContainText("Food");
+  await expect(rows.nth(1)).toContainText("training");
+  await expect(rows.nth(2)).toContainText("no Castle");
+  await rows.nth(0).locator("[data-jump]").click();
+  expect(await page.evaluate(() => Reflect.get(window, "sent"))).toEqual([
+    [14, 0, 1],
+  ]);
+  await expect(page.locator("#province-seats")).toBeHidden();
+});

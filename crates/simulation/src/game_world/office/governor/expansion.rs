@@ -5,7 +5,7 @@ const SPACING: i32 = 64;
 
 /// A district needs both land and resources. Count the last partial district
 /// so even a small settled province can maintain its first Steward.
-fn capacity(area: u32, stock: [u64; 4]) -> usize {
+pub(super) fn capacity(area: u32, stock: [u64; 4]) -> usize {
     let resources = stock.into_iter().fold(0u64, u64::saturating_add);
     u64::from(area.div_ceil(25_000))
         .min(resources.div_ceil(10_000))

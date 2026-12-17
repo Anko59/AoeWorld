@@ -11,6 +11,7 @@ pub(in super::super) use territory::receive as receive_zone;
 mod abbot;
 mod governor;
 mod heroes;
+mod province;
 mod vassal;
 
 #[wasm_bindgen(
@@ -213,7 +214,7 @@ pub(super) fn present(client: &Client, scale: f64) {
     general_update(&general_panel(client, player));
 }
 
-pub(super) fn menu_order(client: &mut Client, code: u32) {
+pub(super) fn menu_order(client: &mut Client, code: u32, target: u32) {
     if (7..=10).contains(&code) {
         abbot::order(client, code);
         return;
@@ -222,8 +223,8 @@ pub(super) fn menu_order(client: &mut Client, code: u32) {
         heroes::order(client, code);
         return;
     }
-    if (3..=6).contains(&code) {
-        governor::order(client, code);
+    if (3..=6).contains(&code) || code == 14 {
+        governor::order(client, code, target);
         return;
     }
     if code == 2 {

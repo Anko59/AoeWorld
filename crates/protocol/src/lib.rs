@@ -20,7 +20,7 @@ use aoe_core::{EntityId, PlayerId, Position, Region, Tick};
 pub use gameplay::{
     AbbotCommand, AbbotIntent, AbbotStatus, Age, BuildingFlags, BuildingKind, CarriedResource,
     ClientMessage as GameplayClientMessage, CommandResult, ConstructionState,
-    Error as GameplayError, FieldHero, GameplayBuildingState, GameplayPlayerState,
+    Error as GameplayError, FieldHero, GOVERNOR_TOWNS, GameplayBuildingState, GameplayPlayerState,
     GarrisonUnitState, GeneralCommand, GeneralState, GeneralStatus, GovernorCommand,
     GovernorIntent, GovernorReport, HeroCard, HitState, MARKET_MAX_LOTS, MARKET_MAX_PRICE,
     MARKET_MIN_PRICE, MAX_ABBOT_CREW, MAX_ACK_HISTORY, MAX_BUILD_GROUP, MAX_ECONOMY_BUILDINGS,

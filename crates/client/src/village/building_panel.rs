@@ -437,7 +437,7 @@ fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u3
         ),
         (17, _) => super::selection::idle_button(client, code == 1, target != 0),
         (29, _) => super::selection::by_job(client, code), // villager job tile (#2000)
-        (18, 0..=13) => super::steward::menu_order(client, code),
+        (18, 0..=14) => super::steward::menu_order(client, code, target),
         _ => (),
     }
 }

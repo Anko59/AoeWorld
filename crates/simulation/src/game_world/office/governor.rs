@@ -25,6 +25,8 @@ use status::distance;
 /// Design capacity of one Governor (spec section 3), not a performance cap.
 pub const GOVERNOR_STEWARDS: usize = 6;
 pub const GOVERNOR_VASSALS: usize = 1;
+/// Towns of one province a Governor's card names (the wire's bound).
+pub const GOVERNOR_TOWNS: usize = 8;
 const PERIOD_SECONDS: u64 = 5;
 /// A Town Center this near the named place counts as the one the order asked for.
 const NEAR_TILES: i32 = 8;
@@ -57,6 +59,14 @@ pub struct GovernorCard {
     pub intent: Option<Intent>,
     pub held_by_king: bool,
     pub report: Option<OfficeReport>,
+    /// Steward seats the province's size and resources call for.
+    pub capacity: u8,
+    /// The province's Town Centers, nearest to the seat first.
+    pub towns: [Option<EntityId>; GOVERNOR_TOWNS],
+    /// The Castle that holds, or could train, the province's Vassal.
+    pub castle: Option<EntityId>,
+    /// Resources delivered inside the province in the last minute.
+    pub income: [u32; 4],
 }
 
 impl OfficeId {
@@ -130,6 +140,8 @@ struct Sites {
     towns: Vec<Town>,
     vassals: u8,
     castle: Option<EntityId>,
+    /// The Castle whose Vassal is seated or queued.
+    vassal_castle: Option<EntityId>,
     work: u64,
 }
 
@@ -211,7 +223,36 @@ impl GameWorld {
         let province = office.territory.province?;
         let sites = self.province_sites(office.player, province);
         let now = self.tick.0;
+        let mut towns: Vec<_> = sites
+            .towns
+            .iter()
+            .map(|t| (distance(t.at, office.territory.seat), t.id))
+            .collect();
+        towns.sort_unstable();
+        let mut named = [None; GOVERNOR_TOWNS];
+        for (slot, (_, id)) in named.iter_mut().zip(towns) {
+            *slot = Some(id);
+        }
+        let district = economy::District::Province(province);
+        let income = self
+            .economy
+            .office_income
+            .districts_recent(
+                OfficeId::steward(office.player, district),
+                now,
+                self.config.tick_hz,
+            )
+            .map(|v| u32::try_from(v).unwrap_or(u32::MAX));
+        let capacity = self
+            .economy
+            .provinces
+            .settlement(province)
+            .map_or(0, |land| expansion::capacity(land.area, land.resources));
         Some(GovernorCard {
+            capacity: capacity as u8,
+            towns: named,
+            castle: sites.vassal_castle.or(sites.castle),
+            income,
             holder: office.holder,
             province,
             building: self.building_at(office.territory.seat),
@@ -253,6 +294,9 @@ impl GameWorld {
             let held = b.garrison.iter().any(|g| g.unit.kind == UnitKind::Vassal)
                 || b.queued_units().any(|kind| kind == UnitKind::Vassal);
             sites.vassals = sites.vassals.saturating_add(u8::from(held));
+            if held && sites.vassal_castle.is_none() {
+                sites.vassal_castle = Some(b.id);
+            }
             if !held && b.production_queue.is_empty() && sites.castle.is_none() {
                 sites.castle = Some(b.id);
             }

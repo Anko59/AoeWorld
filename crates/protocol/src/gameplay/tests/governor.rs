@@ -46,6 +46,19 @@ fn a_governor_report_belongs_to_a_governor_and_stays_within_its_capacity() {
         vassals: 1,
         held_by_king: true,
         intent: Some(GovernorIntent::Focus([0, 100, 0, 0])),
+        capacity: 6,
+        towns: [
+            Some(EntityId(3)),
+            Some(EntityId(4)),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        ],
+        castle: Some(EntityId(2)),
+        income: [120, 80, 0, 10],
     };
     let mut b = GameplayBuildingState {
         id: EntityId(2),
@@ -88,6 +101,12 @@ fn a_governor_report_belongs_to_a_governor_and_stays_within_its_capacity() {
         encode_server(&msg(&b)).is_ok(),
         "hand-trained extras are reported, not dropped"
     );
+    b.garrison[0].governor.as_mut().unwrap().capacity = 7;
+    assert!(
+        encode_server(&msg(&b)).is_err(),
+        "a province never calls for more than six seats"
+    );
+    b.garrison[0].governor.as_mut().unwrap().capacity = 6;
     b.garrison[0].kind = UnitKind::Steward;
     assert!(encode_server(&msg(&b)).is_err());
 }

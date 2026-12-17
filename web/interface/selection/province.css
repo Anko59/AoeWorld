@@ -1,0 +1,34 @@
+/* A seated Governor's province: seat tiles in Overview, a town table in Details (#2015). */
+#province-view { grid-column:1; min-width:0; }
+#province-view:not([hidden]) { display:grid; grid-template-rows:auto minmax(0,1fr); row-gap:5px; align-content:start; color:#2a1c0e; font:12px/1.25 var(--font-body); }
+/* The province view replaces the building's own card until Building is pressed. */
+#selection-content:has(#province-view:not([hidden])):not([data-card=vassal],[data-card=building]) > :not(#province-view,#governor-panel,#steward-controls,#general-panel,#abbot-panel,#ranger-panel) { display:none; }
+#selection-content:is([data-card=vassal],[data-card=building]) #province-view { display:none; }
+#province-head { display:flex; gap:5px; align-items:center; flex-wrap:wrap; }
+#province-head > b { font:600 14px/1.2 var(--font-heading); letter-spacing:.06em; margin-right:4px; }
+#province-head .chip { background:#fbf0d6aa; border:1px solid #8c7350; border-radius:14px; padding:2px 7px; font-weight:700; }
+#province-head .ord { box-shadow:inset 0 -2px var(--player-colour,#2f62d8); }
+#province-head .warn { background:#e6d2a4; border-color:#2a1c0e; }
+#province-seats { display:grid; grid-template-columns:repeat(auto-fit,minmax(86px,1fr)); gap:5px; min-height:0; overflow:auto; }
+.seat { display:grid; grid-template-columns:40px minmax(0,1fr); grid-template-rows:auto auto auto; column-gap:5px; align-items:center; padding:3px; border:1px solid #8c7350; background:#fbf0d655; min-width:0; }
+.seat > .seat-face { grid-row:1 / span 3; width:40px; height:40px; overflow:hidden; border:1px solid #8c7350; background:#fbf0d6; }
+.seat .art-icon { width:100%; height:100%; }
+.seat > b { font:600 12px/1.2 var(--font-heading); }
+.seat > :is(span:not(.seat-face),small,button) { grid-column:2; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.seat > small { color:#5b4429; font-size:11px; }
+.seat.vacant { border-style:dashed; background:transparent; }
+.seat.vacant > .seat-face { background:repeating-linear-gradient(135deg,#8c735033 0 4px,transparent 4px 8px); }
+.seat.vassal { border-color:var(--player-colour,#2f62d8); }
+#province-view .plank { background:var(--ui-plank-normal,#fbf0d677) center / 100% 100% no-repeat; border:1px solid #8c7350; color:var(--cream,#2a1c0e); text-shadow:var(--carved,none); font:700 11px/1.1 var(--font-body); min-height:20px; padding:1px 4px; cursor:pointer; }
+#province-view .plank:disabled { opacity:.5; cursor:default; }
+#province-table { display:none; overflow:auto; min-height:0; }
+#selection[data-view=details] #province-seats { display:none; }
+#selection[data-view=details] #province-table { display:block; }
+#selection[data-view=overview] #province-table { display:none; }
+#province-table table { width:100%; border-collapse:collapse; }
+#province-table :is(th,td) { padding:2px 6px; text-align:left; border-bottom:1px solid #8c735066; white-space:nowrap; }
+#province-table thead th { font:600 11px/1.2 var(--font-heading); letter-spacing:.06em; color:#5b4429; }
+#province-table .vassal-row :is(th,td) { border-top:1px solid #8c7350; }
+#province-needs-list { margin:3px 0 0; padding:0; list-style:none; display:flex; gap:12px; flex-wrap:wrap; }
+#province-needs-list li { display:flex; align-items:center; gap:6px; }
+#governor-card-switch { display:inline-block; flex:none; --button-height:22px; font-size:11px; padding:3px 6px; }

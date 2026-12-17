@@ -9,6 +9,10 @@ fn report(stewards: u8) -> GovernorReport {
         vassals: 1,
         held_by_king: true,
         intent: Some(GovernorIntent::FoundTown(TileCoord::new(40, 50))),
+        capacity: 6,
+        towns: [None; aoe_protocol::GOVERNOR_TOWNS],
+        castle: None,
+        income: [0; 4],
     }
 }
 

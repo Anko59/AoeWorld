@@ -11,6 +11,13 @@ pub(crate) struct OfficeIncome {
 }
 
 impl OfficeIncome {
+    /// What a district's Steward office saw delivered in the last minute.
+    pub(crate) fn districts_recent(&self, id: OfficeId, tick: u64, hz: u32) -> [u64; 4] {
+        self.districts
+            .get(&id)
+            .map_or([0; 4], |income| income.recent(tick, hz))
+    }
+
     pub(crate) fn hash(&self, hash: &mut blake3::Hasher) {
         if (!self.sites.is_empty() || !self.districts.is_empty())
             && let Ok(bytes) = postcard::to_allocvec(self)

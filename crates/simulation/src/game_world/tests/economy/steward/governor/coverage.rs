@@ -172,3 +172,49 @@ fn an_explored_offset_is_enough_even_when_chunk_centres_are_dark() {
         .expect("reachable offset on the edge of vision");
     assert!((125..=132).contains(&foundation.footprint.min.y));
 }
+
+#[test]
+fn the_card_names_the_towns_of_its_province_nearest_first_and_the_seats_it_calls_for() {
+    let (mut w, first) = world_with_provinces([1, 2]);
+    let abroad = second_town_center(&mut w);
+    let near = w
+        .insert_building(
+            P0,
+            BuildingKind::TownCenter,
+            TileRect::from_xywh(70, 60, 4, 4),
+            true,
+        )
+        .unwrap();
+    let governor = governor_at(&mut w, first);
+    let card = w.governor_card(governor).unwrap();
+    let towns: Vec<_> = card.towns.iter().flatten().copied().collect();
+    let seat = w
+        .office_held_by(OfficeRank::Governor, governor)
+        .unwrap()
+        .territory
+        .seat;
+    let apart = |id: EntityId| {
+        let at = w.building(id).unwrap().footprint.min;
+        (at.x - seat.x).pow(2) + (at.y - seat.y).pow(2)
+    };
+    assert!(towns.contains(&first) && towns.contains(&near));
+    assert!(
+        towns
+            .windows(2)
+            .all(|pair| apart(pair[0]) <= apart(pair[1])),
+        "nearest to the seat first"
+    );
+    assert!(
+        !towns.contains(&abroad),
+        "the other province's town is not listed"
+    );
+    assert_eq!(card.capacity, 2, "20,000 resources call for two seats");
+    assert_eq!((card.castle, card.income), (None, [0; 4]));
+    let wire = w
+        .building(first)
+        .unwrap()
+        .garrison
+        .iter()
+        .find_map(|g| g.governor);
+    assert_eq!(wire.map(|status| status.towns), Some(card.towns));
+}
