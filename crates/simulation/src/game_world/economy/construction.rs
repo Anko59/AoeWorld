@@ -95,7 +95,7 @@ impl GameWorld {
         Ok(ids)
     }
 
-    pub(super) fn check_buildable(
+    pub(in crate::game_world) fn check_buildable(
         &self,
         player: PlayerId,
         kind: BuildingKind,

@@ -23,7 +23,7 @@ impl GameWorld {
     /// Check before spending resources or creating a reservation. Most sites
     /// are served by the named or nearby workers. A missed local search reads
     /// only the owner's villager index, including detached settlements.
-    pub(in super::super) fn validate_foundation_reach(
+    pub(in crate::game_world) fn validate_foundation_reach(
         &self,
         player: PlayerId,
         preferred: &[EntityId],

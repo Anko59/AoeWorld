@@ -137,7 +137,7 @@
   {"path": "counters.deferred_castle_zones", "label": "First castle zone surveys deferred in quiet AI realms", "kind": "effect", "better": "neither"},
   {"path": "counters.castle_watches", "label": "AI castle inspections deferred on peaceful ground", "kind": "effect", "better": "neither"},
   {"path": "counters.castle_rolls", "label": "AI castles taking a fresh local census", "kind": "effect", "better": "neither"},
-  {"path": "counters.governor_work", "label": "Buildings and offices the Governors looked at while deciding", "kind": "effect", "better": "neither"},
+  {"path": "counters.governor_work", "label": "Buildings, town candidates and province chunks Governors examined", "kind": "effect", "better": "neither"},
   {"path": "counters.abbot_work", "label": "Monks, relics and Monasteries the Abbots looked at while deciding", "kind": "effect", "better": "neither"},
   {"path": "counters.escort_turns", "label": "Soldier acquisition turns covered by a sleeping column", "kind": "effect", "better": "neither"},
   {"path": "counters.survey_legs", "label": "Column scouts offering a partial leg", "kind": "effect", "better": "neither"},

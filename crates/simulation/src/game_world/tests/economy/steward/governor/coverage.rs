@@ -1,0 +1,134 @@
+use super::*;
+
+#[test]
+fn a_governor_trains_and_seats_the_stewards_of_its_province_only() {
+    let (mut w, first) = world_with_provinces([1, 2]);
+    let distant = w
+        .insert_building(
+            P0,
+            BuildingKind::TownCenter,
+            TileRect::from_xywh(25, 180, 4, 4),
+            true,
+        )
+        .unwrap();
+    let second = second_town_center(&mut w);
+    let before = w.player_economy(P0).unwrap().stockpile;
+    let governor = governor_at(&mut w, first);
+    assert!(w.office_held_by(OfficeRank::Governor, governor).is_some());
+    let queued = |w: &GameWorld| {
+        w.building(first)
+            .unwrap()
+            .queued_units()
+            .any(|kind| kind == UnitKind::Steward)
+    };
+    while !queued(&w) {
+        w.advance();
+        assert!(w.tick().0 < 1_500, "no Steward was queued");
+    }
+    let paid = w.player_economy(P0).unwrap().stockpile;
+    assert!(
+        before.food - paid.food >= 2_400,
+        "the realm paid for the Governor and the Steward"
+    );
+    let ticks = 60 * tick_hz(&w) + 120;
+    advance(&mut w, ticks);
+    assert!(
+        sitting(&w, first, UnitKind::Steward).is_some(),
+        "its Town Center has a Steward"
+    );
+    assert!(
+        sitting(&w, second, UnitKind::Steward).is_none(),
+        "the other province is nobody's"
+    );
+    let card = w.governor_card(governor).unwrap();
+    assert_eq!(
+        (card.stewards, card.province),
+        (2, 1),
+        "only the two separated towns in province 1"
+    );
+    assert!(sitting(&w, distant, UnitKind::Steward).is_some());
+    let close = w
+        .player_buildings_of(P0, BuildingKind::TownCenter)
+        .find(|b| b.id != first && b.id != distant && b.id != second)
+        .unwrap();
+    assert!(sitting(&w, close.id, UnitKind::Steward).is_none());
+    assert!(usize::from(card.stewards) <= GOVERNOR_STEWARDS);
+}
+
+#[test]
+fn a_governor_in_a_castle_founds_a_town_where_the_province_has_none() {
+    let (mut w, _) = world_with_provinces([1, 2]);
+    let castle = castle_in_second_province(&mut w);
+    let governor = governor_at(&mut w, castle);
+    assert_eq!(w.province_rule(2), ProvinceRule::Governed(P0));
+    let ticks = 60 * tick_hz(&w);
+    advance(&mut w, ticks);
+    assert_eq!(w.governor_card(governor).unwrap().vassals, 0);
+    let founded: Vec<_> = w
+        .player_buildings_of(P0, BuildingKind::TownCenter)
+        .filter(|b| b.footprint.min.x >= 128)
+        .map(|b| b.footprint.min)
+        .collect();
+    assert_eq!(founded.len(), 1, "one town founded in the second province");
+    assert!((founded[0].x - 190).abs() <= 24 && (founded[0].y - 60).abs() <= 24);
+}
+
+#[test]
+fn area_and_resources_limit_both_offices() {
+    fn staffing(split: i32, stock: u64) -> (u8, u8) {
+        let (mut w, first) = setup();
+        let mut map = atlas_split([1, 2], split);
+        map.provinces[0].resources = [stock, 0, 0, 0];
+        w.install_provinces(map);
+        w.insert_building(
+            P0,
+            BuildingKind::TownCenter,
+            TileRect::from_xywh(25, 180, 4, 4),
+            true,
+        )
+        .unwrap();
+        w.insert_building(
+            P0,
+            BuildingKind::Castle,
+            TileRect::from_xywh(40, 120, 4, 4),
+            true,
+        )
+        .unwrap();
+        let id = governor_at(&mut w, first);
+        let ticks = 90 * tick_hz(&w);
+        advance(&mut w, ticks);
+        let card = w.governor_card(id).unwrap();
+        (card.stewards, card.vassals)
+    }
+    assert_eq!(staffing(3, 500), (1, 0));
+    assert_eq!(staffing(4, 500), (1, 0));
+    assert_eq!(staffing(3, 20000), (1, 0));
+    assert_eq!(staffing(4, 20000), (2, 1));
+}
+
+#[test]
+fn clustered_towns_leave_room_for_a_distant_foundation() {
+    let (mut w, first) = world_with_provinces([1, 2]);
+    governor_at(&mut w, first);
+    let ticks = 12 * tick_hz(&w);
+    advance(&mut w, ticks);
+    let towns: Vec<_> = w
+        .player_buildings_of(P0, BuildingKind::TownCenter)
+        .collect();
+    assert_eq!(towns.len(), 3);
+    let new = towns
+        .iter()
+        .find(|t| !t.is_complete())
+        .unwrap()
+        .footprint
+        .min;
+    assert!(new.x < 128);
+    assert!((new.x - 90).pow(2) + (new.y - 90).pow(2) >= 64 * 64);
+    assert_eq!(
+        towns
+            .iter()
+            .filter(|t| t.queued_units().any(|k| k == UnitKind::Steward))
+            .count(),
+        1
+    );
+}

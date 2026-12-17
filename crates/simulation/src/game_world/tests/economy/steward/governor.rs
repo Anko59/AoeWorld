@@ -22,6 +22,10 @@ fn second_town_center(w: &mut GameWorld) -> EntityId {
 
 /// Chunk columns 0 to 3 are the first province, 4 to 7 the second.
 fn atlas(ids: [u64; 2]) -> ProvinceAtlas {
+    atlas_split(ids, 4)
+}
+
+fn atlas_split(ids: [u64; 2], split: i32) -> ProvinceAtlas {
     let columns = 256 / CHUNK_TILES;
     let provinces = ids
         .into_iter()
@@ -29,7 +33,7 @@ fn atlas(ids: [u64; 2]) -> ProvinceAtlas {
         .map(|(n, id)| {
             let runs: Vec<_> = (0..columns)
                 .flat_map(|y| (0..columns).map(move |x| (x, y)))
-                .filter(|&(x, _)| (x < 4) == (n == 0))
+                .filter(|&(x, _)| (x < split) == (n == 0))
                 .map(|(x, y)| ChunkRun {
                     chunk: (y * columns + x) as u32,
                     start: 0,
@@ -271,63 +275,7 @@ fn a_finished_builder_takes_the_near_foundation_not_the_far_one_across_the_borde
     );
 }
 
-#[test]
-fn a_governor_trains_and_seats_the_stewards_of_its_province_only() {
-    let (mut w, first) = world_with_provinces([1, 2]);
-    let second = second_town_center(&mut w);
-    let before = w.player_economy(P0).unwrap().stockpile;
-    let governor = governor_at(&mut w, first);
-    assert!(w.office_held_by(OfficeRank::Governor, governor).is_some());
-    let queued = |w: &GameWorld| {
-        w.building(first)
-            .unwrap()
-            .queued_units()
-            .any(|kind| kind == UnitKind::Steward)
-    };
-    while !queued(&w) {
-        w.advance();
-        assert!(w.tick().0 < 1_500, "no Steward was queued");
-    }
-    let paid = w.player_economy(P0).unwrap().stockpile;
-    assert!(
-        before.food - paid.food >= 2_400,
-        "the realm paid for the Governor and the Steward"
-    );
-    let ticks = 60 * tick_hz(&w) + 120;
-    advance(&mut w, ticks);
-    assert!(
-        sitting(&w, first, UnitKind::Steward).is_some(),
-        "its Town Center has a Steward"
-    );
-    assert!(
-        sitting(&w, second, UnitKind::Steward).is_none(),
-        "the other province is nobody's"
-    );
-    let card = w.governor_card(governor).unwrap();
-    assert_eq!(
-        (card.stewards, card.province),
-        (2, 1),
-        "both Town Centers of province 1"
-    );
-    assert!(usize::from(card.stewards) <= GOVERNOR_STEWARDS);
-}
-
-#[test]
-fn a_governor_in_a_castle_founds_a_town_where_the_province_has_none() {
-    let (mut w, _) = world_with_provinces([1, 2]);
-    let castle = castle_in_second_province(&mut w);
-    governor_at(&mut w, castle);
-    assert_eq!(w.province_rule(2), ProvinceRule::Governed(P0));
-    let ticks = 60 * tick_hz(&w);
-    advance(&mut w, ticks);
-    let founded: Vec<_> = w
-        .player_buildings_of(P0, BuildingKind::TownCenter)
-        .filter(|b| b.footprint.min.x >= 128)
-        .map(|b| b.footprint.min)
-        .collect();
-    assert_eq!(founded.len(), 1, "one town founded in the second province");
-    assert!((founded[0].x - 190).abs() <= 24 && (founded[0].y - 60).abs() <= 24);
-}
+mod coverage;
 
 #[test]
 fn the_office_goes_vacant_when_the_governor_leaves_and_stewards_keep_working() {

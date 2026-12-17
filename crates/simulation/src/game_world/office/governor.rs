@@ -15,6 +15,8 @@ mod orders;
 pub use orders::GovernorOrder;
 #[path = "governor/claim.rs"]
 mod claim;
+#[path = "governor/expansion.rs"]
+mod expansion;
 #[path = "governor/status.rs"]
 mod status;
 pub use status::GovernorStatus;
@@ -260,7 +262,13 @@ impl GameWorld {
 
     /// A free 4 x 4 site for a Town Center around `near`, inside the province
     /// and on ground the realm has explored.
-    fn town_site(&self, player: PlayerId, province: u64, near: TileCoord) -> Option<TileCoord> {
+    fn town_site(
+        &self,
+        player: PlayerId,
+        province: u64,
+        near: TileCoord,
+        seats: &[TileCoord],
+    ) -> Option<TileCoord> {
         let [side, depth] = self.building_footprint(player, BuildingKind::TownCenter);
         let rings = [0, 4, 8, 12, 16, 24];
         let offsets = [
@@ -286,10 +294,14 @@ impl GameWorld {
             .find(|&site| {
                 let area = aoe_core::TileRect::from_xywh(site.x, site.y, side, depth);
                 area.valid(self.config.width_tiles, self.config.height_tiles)
-                    && [area.min, TileCoord::new(area.max.x - 1, area.max.y - 1)]
-                        .into_iter()
-                        .all(|tile| self.economy.provinces.at(tile) == Some(province))
-                    && self.visibility(player, site) != TileVisibility::Unexplored
+                    && expansion::spaced(site, seats)
+                    && (area.min.y..area.max.y).all(|y| {
+                        (area.min.x..area.max.x).all(|x| {
+                            let tile = TileCoord::new(x, y);
+                            self.economy.provinces.at(tile) == Some(province)
+                                && self.visibility(player, tile) != TileVisibility::Unexplored
+                        })
+                    })
                     && self
                         .validate_building_placement(player, BuildingKind::TownCenter, site)
                         .is_ok()
@@ -328,9 +340,9 @@ impl GameWorld {
             _ => None,
         });
         let sites = self.province_sites(player, province);
-        plan.work += sites.towns.len() as u64 + 2;
+        plan.work += sites.work;
         let seats = sites.towns.iter().filter(|town| town.reserved).count();
-        let mut room = GOVERNOR_STEWARDS.saturating_sub(seats);
+        let room = GOVERNOR_STEWARDS.saturating_sub(seats);
         // The King's order for this seat first.
         match goal {
             Some((GovernorGoal::TrainSteward, at)) => {
@@ -345,7 +357,6 @@ impl GameWorld {
                     Some(town) if town.queue_free && room > 0 => {
                         plan.actions
                             .push(Action::Train(town.id, UnitKind::Steward, true));
-                        room -= 1;
                     }
                     Some(_) => {}
                 }
@@ -357,7 +368,7 @@ impl GameWorld {
                     .any(|b| near(b.footprint.min))
                 {
                     plan.actions.push(Action::Finish);
-                } else if let Some(site) = self.town_site(player, province, at) {
+                } else if let Some(site) = self.town_site(player, province, at, &[]) {
                     plan.actions
                         .push(Action::Build(BuildingKind::TownCenter, site));
                 }
@@ -374,55 +385,11 @@ impl GameWorld {
             }
             None => {}
         }
-        // The standing duties of the office: Stewards in the towns, a Vassal in a Castle.
-        for town in sites
-            .towns
-            .iter()
-            .filter(|t| t.complete && !t.reserved && t.queue_free)
-        {
-            if room == 0 {
-                break;
-            }
-            if !plan
-                .actions
-                .iter()
-                .any(|a| matches!(a, Action::Train(b, ..) if *b == town.id))
-            {
-                plan.actions
-                    .push(Action::Train(town.id, UnitKind::Steward, false));
-                room -= 1;
-            }
-        }
-        if usize::from(sites.vassals) < GOVERNOR_VASSALS
-            && let Some(castle) = sites.castle
-        {
-            plan.actions
-                .push(Action::Train(castle, UnitKind::Vassal, false));
-        }
-        // A province with resources and no town of this realm gets one.
-        let resources: u64 = self.economy.provinces.resources(province).iter().sum();
-        if sites.towns.is_empty()
-            && resources > 0
-            && !matches!(goal, Some((GovernorGoal::FoundTown, _)))
-            && let Some(site) = self.town_site(
-                player,
-                province,
-                self.economy
-                    .provinces
-                    .seat(province)
-                    .unwrap_or(office.territory.seat),
-            )
-        {
-            plan.actions
-                .push(Action::Build(BuildingKind::TownCenter, site));
-        }
         plan.report.progress = sites.towns.iter().filter(|t| t.steward.is_some()).count() as u32;
         plan.report.working = seats as u32;
-        plan.report.needs = sites
-            .towns
-            .iter()
-            .filter(|town| town.complete && !town.reserved)
-            .count() as u32;
+        if matches!(goal, None | Some((GovernorGoal::Focus(_), _))) {
+            self.expand_province(office, province, &sites, &mut plan);
+        }
         plan.report.stock = self.player_economy(player).map(|p| p.stockpile);
         Some(plan)
     }
