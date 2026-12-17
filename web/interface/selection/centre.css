@@ -34,7 +34,7 @@
 #selection #unit-combat,
 #selection[data-view=overview] :is(#selection-battle,#selection-stats,.rec-cell.detail),
 #selection[data-view=details] #selection-task { display:none; }
-#selection[data-type=enemy] #selection-record { display:none; }
+#selection[data-type=enemy] #selection-record [title=value] { display:none; }
 #selection-record { margin-bottom:5px; display:grid; grid-template-columns:repeat(3,1fr); gap:3px; border-top:var(--rule); padding-top:4px; }
 .rec-cell { display:flex; align-items:center; gap:2px; font-size:12px; }
 .rec-cell small { color:var(--muted); font-size:11px; }

@@ -22,12 +22,13 @@
     const records = roster
       .filter(
         (actor) =>
-          ids.includes(actor.id) && !buildingKinds.includes(actor.kind),
+          ids.includes(actor.id) &&
+          (!actor.owned || !buildingKinds.includes(actor.kind)),
       )
       .map(({ id, kind }) => ({
         kind,
-        kills: id === 41 ? 6 : 0,
-        razes: id === 41 ? 1 : 0,
+        kills: id === 41 ? 6 : id === 51 ? 3 : 0,
+        razes: id === 41 ? 1 : id === 51 ? 2 : 0,
         dealt_quarters: id === 41 ? 4856 : 4,
         taken_quarters: 1680,
         alive_ticks: 4000,
@@ -78,7 +79,11 @@
   };
   window.showCentre = (state) => {
     const selected = kinds[state].map((kind, index) => ({
-      id: state === "building" ? 42 : 41 + index,
+      id: state.startsWith("enemy")
+        ? 51
+        : state === "building"
+          ? 42
+          : 41 + index,
       kind,
       name: names[kind],
       owned: !state.startsWith("enemy"),

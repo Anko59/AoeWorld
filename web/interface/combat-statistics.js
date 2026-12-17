@@ -117,6 +117,7 @@ async function refresh() {
       return;
     }
     if (response.status === 410) { selectionHandle = undefined; return; }
+    if (response.status === 404) { selectionHandle = undefined; draw(null); return; }
     if (!response.ok) return;
     selectionHandle = response.headers.get('x-aoeworld-selection') ?? undefined;
     if (response.status === 204) return;
@@ -156,7 +157,9 @@ function restart() {
 
 export const combatStatistics = {
   select(actors) {
-    const owned = actors.filter(actor => actor.owned);
+    // Own actors and visible enemy units or buildings (player >= 0); the server
+    // refuses an enemy the viewer cannot see right now.
+    const owned = actors.filter(actor => actor.owned || actor.player >= 0);
     const ids = owned.map(actor => actor.id);
     const key = ids.join(',');
     const previous = selectedActors;

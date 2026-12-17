@@ -209,8 +209,19 @@ for (const state of [
       return;
     }
     if (state.startsWith("enemy")) {
-      await expect(panel.locator("#selection-stats")).toBeEmpty();
-      await expect(panel.locator("#selection-record")).toBeHidden();
+      const stats = panel.locator("#selection-stats");
+      await expect(stats).toBeVisible();
+      await expect(stats).toContainText(
+        state === "enemyCastle" ? "1400/1500" : "118/160",
+      );
+      await expect(stats).not.toContainText("Cost");
+      const record = panel.locator("#selection-record");
+      const kills = record.locator('[title="kills"] b');
+      const razes = record.locator('[title="razes"] b');
+      await expect(kills).toBeVisible();
+      await expect(kills).toHaveText("3");
+      await expect(razes).toBeVisible();
+      await expect(razes).toHaveText("2");
       if (state === "enemyCastle")
         await expect(panel.locator("#building-hp")).toBeVisible();
       return;

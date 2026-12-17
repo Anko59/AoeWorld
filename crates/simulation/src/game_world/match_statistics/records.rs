@@ -217,6 +217,23 @@ impl GameWorld {
         }
     }
 
+    /// A viewer reads the record of its own entities, and of an enemy unit or
+    /// building only while the viewer can see it right now.
+    fn record_visible(&self, viewer: PlayerId, id: EntityId, owner: PlayerId) -> bool {
+        owner == viewer
+            || self.unit_visible_to(viewer, id)
+            || self.building_entity_visible_to(viewer, id)
+    }
+
+    /// Whether the viewer may read the record of this entity at all.
+    pub fn entity_record_visible(&self, viewer: PlayerId, id: EntityId) -> bool {
+        self.unit(id)
+            .is_some_and(|u| self.record_visible(viewer, id, u.player))
+            || self
+                .building(id)
+                .is_some_and(|b| self.record_visible(viewer, id, b.player))
+    }
+
     pub fn selected_combat_records(
         &self,
         viewer: PlayerId,
@@ -232,23 +249,29 @@ impl GameWorld {
         };
         let mut kinds = BTreeMap::<u16, SelectedCombatRecord>::new();
         for &id in ids.iter() {
-            let row = if let Some(unit) = self.unit(id).filter(|u| u.player == viewer && u.hp > 0) {
+            let (row, owner) = if let Some(unit) = self
+                .unit(id)
+                .filter(|u| u.hp > 0 && self.record_visible(viewer, id, u.player))
+            {
                 let row = kinds
                     .entry(unit.kind as u16)
                     .or_insert_with(|| SelectedCombatRecord::new(unit.kind));
                 row.count += 1;
                 row.alive_ticks += self.unit_alive_ticks(id);
-                row
+                (row, unit.player)
             } else if let Some(building) = self.building(id).filter(|b| {
-                b.player == viewer && b.hp > 0 && building_combat(b.kind).attack.is_some()
+                b.hp > 0
+                    && (b.player != viewer || building_combat(b.kind).attack.is_some())
+                    && self.record_visible(viewer, id, b.player)
             }) {
-                kinds
+                let row = kinds
                     .entry(256 + building.kind as u16)
-                    .or_insert_with(|| SelectedCombatRecord::new(building.kind))
+                    .or_insert_with(|| SelectedCombatRecord::new(building.kind));
+                (row, building.player)
             } else {
                 continue;
             };
-            if let Some(record) = self.combat.records.live.get(&(id, viewer)) {
+            if let Some(record) = self.combat.records.live.get(&(id, owner)) {
                 row.kills += record.observed.kills;
                 row.razes += record.observed.razes;
                 row.conversions += record.observed.conversions;

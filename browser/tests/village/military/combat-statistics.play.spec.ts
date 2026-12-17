@@ -37,6 +37,20 @@ test("a real fight reports replacement value and the selected soldier's kills", 
   if (!paladin || !foe || !general)
     throw new Error("Combat scenario actors missing");
 
+  // A visible enemy shows its own kills and razes in the centre, before the fight.
+  await page.mouse.click(foe.x, foe.y);
+  await expect(page.locator("#selection-name")).toHaveText("Militia");
+  for (const stat of ["kills", "razes"]) {
+    const total = page.locator(`#selection-record [title="${stat}"] b`);
+    await expect(total).toBeVisible();
+    await expect(total).toHaveText("0", { timeout: 30_000 });
+  }
+  await expect(page.locator('#selection-record [title="value"]')).toBeHidden();
+  await page.getByRole("tab", { name: "Details" }).click();
+  const stats = page.locator("#selection-stats");
+  await expect(stats).toBeVisible();
+  await expect(stats).toContainText("Armour");
+  await expect(stats).not.toContainText("Cost");
   const samples: {
     request: number;
     response: number;
@@ -104,11 +118,8 @@ test("a real fight reports replacement value and the selected soldier's kills", 
     headers: { "X-AoeWorld-Controller-Token": token },
     data: { selected: [foe.id] },
   });
-  expect(response.status()).toBe(200);
-  expect(await response.json()).toMatchObject({
-    records: [],
-    selected_battle: null,
-  });
+  // A visible enemy answers with its record; one that fell or left sight is refused.
+  expect([200, 404]).toContain(response.status());
   expect(
     (
       await request.post(endpoint, { data: { selected: [paladin.id] } })

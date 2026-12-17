@@ -26,10 +26,10 @@ export function axisFraction(key, value) {
 }
 
 // Axes clockwise from the top: attack, melee armour, pierce armour, range,
-// speed, and hit points — or the work rate for a villager, whose sixth axis
+// speed, and hit points — or the work rate for an owned villager, whose sixth axis
 // is the rate at the job it holds rather than its health.
 export function sealAxes(actor) {
-  const sixth = actor.kind === 'Villager'
+  const sixth = actor.owned !== false && actor.kind === 'Villager'
     ? { key: 'workrate', label: 'work rate', icon: 'workrate', value: null }
     : { key: 'hp', label: 'hit points', icon: 'hp', value: actor.maxHp };
   return [
@@ -111,13 +111,21 @@ function details(actor) {
     <div class="victims">${portraits || (record ? record.kills + ' kills' : '')}</div>
     ${row('Dealt', record?.dealt ?? '–', 'damage')}
     ${row('Taken', record?.taken ?? '–', 'hp')}
-    ${row('Cost', cost || '0', 'gold')}</section>`;
+    ${price == null ? '' : row('Cost', cost || '0', 'gold')}</section>`;
+}
+
+// The seal reads one actor: a single owned unit, or a single visible enemy
+// unit or building (the 'enemy' card), whose attack, armour, HP and range the
+// HUD already sends for every visible actor.
+export function sealSubject(next) {
+  if (next?.count !== 1) return null;
+  return next.type === 'unit' || next.type === 'enemy' ? next.first : null;
 }
 
 function paint() {
   const node = host();
   if (!node) return;
-  const actor = card?.count === 1 && card.type === 'unit' ? card.first : null;
+  const actor = sealSubject(card);
   const stats = document.getElementById('selection-stats');
   if (!actor) {
     if (sheet) stats.replaceChildren();
