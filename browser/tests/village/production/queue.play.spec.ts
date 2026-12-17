@@ -122,3 +122,37 @@ test("a population-blocked building accepts fifteen units and explains housing",
     "all fifteen queue icons fit the panel at a narrow viewport",
   ).toBe(true);
 });
+
+test("wheel on a Details timeline run adds or removes one unit of its batch", async ({
+  page,
+}) => {
+  const center = { id: 40, kind: 0, x: 8187, y: 8190, queue: [0, 0] };
+  const { commands } = await productionFixture(page, [center]);
+  const actor = await page.locator("#scene").evaluate((canvas) =>
+    (
+      JSON.parse(canvas.getAttribute("data-actors") ?? "[]") as {
+        id: number;
+        x: number;
+        y: number;
+      }[]
+    ).find((a) => a.id === 40),
+  );
+  if (!actor) throw new Error("Town Center missing");
+  await page.mouse.click(actor.x, actor.y);
+  await page.locator("#tab-details").click();
+  const run = page.locator("#production-timeline .tl-run").first();
+  await expect(run.locator("b")).toHaveText("×2");
+  const before = commands.length;
+  await run.hover();
+  await page.mouse.wheel(0, -100);
+  // One more villager is queued: the run grows to ×3.
+  await expect(run.locator("b")).toHaveText("×3");
+  expect(commands.length).toBe(before + 1);
+  await page.mouse.wheel(0, 100);
+  // The fixture does not model cancellation; the cancel order for the batch's last unit (id 3) is sent.
+  await expect.poll(() => commands.length).toBe(before + 2);
+  // Wire: CancelProductionOrder is tag 6, then sequence, building id, entry id
+  // (crates/protocol/tests/economy/commands.rs).
+  const cancel = commands.at(-1) ?? [];
+  expect([cancel[0], cancel[2], cancel[3]]).toEqual([6, 40, 3]);
+});

@@ -19,9 +19,11 @@ export function batchesOf(units) {
     if (last && last.kind === unit.kind) {
       last.count++;
       last.units.push(unit.seconds);
+      last.lastLow = unit.low;
+      last.lastHigh = unit.high;
       last.seconds += unit.seconds;
     } else {
-      batches.push({ kind: unit.kind, low: unit.low, high: unit.high, first, start, count: 1, units: [unit.seconds], seconds: unit.seconds });
+      batches.push({ kind: unit.kind, low: unit.low, high: unit.high, lastLow: unit.low, lastHigh: unit.high, first, start, count: 1, units: [unit.seconds], seconds: unit.seconds });
     }
     start += unit.seconds;
   });
@@ -64,7 +66,8 @@ export function timelineMarkup(batches, end, { art, name, building }) {
     const label = `${name(batch.kind)} ×${batch.count}`;
     return `<button type="button" class="tl-run${batch.kind < 0 ? ' research' : ''}${index === 0 ? ' current' : ''}"
       style="--row:${row};--left:${pct(left)};--end:${pct(left + width)}" data-production="${batch.low},${batch.high},${building}"
-      title="${label} · right-click cancels" aria-label="${label}">${art(batch.kind)}<b>×${batch.count}</b>${ticks}</button>`;
+      data-kind="${batch.kind}" data-last="${batch.lastLow},${batch.lastHigh}"
+      title="${label} · wheel up adds one, wheel down removes one, right-click cancels" aria-label="${label}">${art(batch.kind)}<b>×${batch.count}</b>${ticks}</button>`;
   }).join('');
   const marks = marksFor(end).map(t => `<span class="tl-mark" style="left:${pct(axisAt(t, end))}">${clock(t)}</span>`).join('');
   return `<div class="tl-track" style="--rows:${rowEnds.length}">${runs}</div><div class="tl-axis">${marks}<span class="tl-end">queue ends ${clock(end)}</span></div>`;

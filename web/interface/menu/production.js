@@ -123,8 +123,22 @@ export function productionRows(send) {
     const [low, high, building] = run.dataset.production.split(',').map(Number);
     send(25, low, building, high, 0);
   });
+  // Wheel on a run: up trains one more of its unit, down cancels its last unit.
+  timeline.addEventListener('wheel', event => {
+    const run = event.target.closest('button[data-production]');
+    if (!run || !event.deltaY) return;
+    event.preventDefault();
+    const building = Number(run.dataset.production.split(',')[2]);
+    const kind = Number(run.dataset.kind);
+    if (event.deltaY < 0) {
+      if (kind >= 0) send(1, kind, 0, 1);
+    } else {
+      const [low, high] = run.dataset.last.split(',').map(Number);
+      send(25, low, building, high, 0);
+    }
+  }, { passive: false });
   let page = 0, pageSize = 1, queueKey = '', timelineKey = '', groupsKey = '', groups = [];
-  artReady.then(() => { queueKey = ''; groupsKey = ''; });
+  artReady.then(() => { queueKey = ''; groupsKey = ''; timelineKey = ''; });
   const visibleGroups = () => groups.slice(page * pageSize, (page + 1) * pageSize);
   const pageCount = () => Math.ceil(groups.length / pageSize);
   function groupProgress() {
