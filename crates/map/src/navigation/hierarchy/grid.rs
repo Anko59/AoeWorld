@@ -61,7 +61,7 @@ impl std::ops::Index<usize> for Labels {
 
 pub(super) struct Grid {
     edges: Box<[[u16; 8]; CELLS]>,
-    open: Box<[bool; CELLS]>,
+    pub(super) open: Box<[bool; CELLS]>,
     flat: bool,
     pub(super) uniform_height: bool,
 }
@@ -74,13 +74,21 @@ impl std::fmt::Debug for Grid {
 
 impl Grid {
     pub(super) fn new(ground: &Ground<'_>, key: Key) -> Result<Self> {
+        let cells = ground.generator.navigation_cells(key, ground.cancelled)?;
+        Self::from_cells(ground, key, &cells)
+    }
+
+    pub(super) fn from_cells(
+        ground: &Ground<'_>,
+        key: Key,
+        cells: &[Option<WalkCell>],
+    ) -> Result<Self> {
         let mut grid = Self {
             edges: Box::new([[0; 8]; CELLS]),
             open: Box::new([false; CELLS]),
             flat: false,
             uniform_height: false,
         };
-        let cells = ground.generator.navigation_cells(key, ground.cancelled)?;
         let height = cells
             .iter()
             .flatten()
@@ -104,9 +112,9 @@ impl Grid {
             });
         }
         if bridged {
-            grid.deck_steps(ground, key, &cells)?;
+            grid.deck_steps(ground, key, cells)?;
         } else {
-            grid.land_steps(ground, key, &cells)?;
+            grid.land_steps(ground, key, cells)?;
         }
         grid.flat = grid.open.iter().all(|open| *open)
             && (0..CELLS).all(|at| {

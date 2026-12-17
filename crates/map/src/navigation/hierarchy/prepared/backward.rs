@@ -15,7 +15,7 @@ const REVERSE_PROBES: usize = (crate::MAX_ROUTE_PLANNER_WORK / 16 / CHUNK_WORK) 
 pub(super) struct Reverse {
     pub(super) reached: BTreeSet<Component>,
     pub(super) rejected: BTreeSet<Component>,
-    frontier: BTreeSet<(i64, TileCoord, Option<Component>)>,
+    frontier: Frontier,
     next: BTreeMap<Component, Option<Component>>,
     pub(super) join: Option<Component>,
     // Each scanned chunk contributes its best remaining tile. Rejection
@@ -65,7 +65,7 @@ impl Reverse {
             parent(hash, Some(key));
             parent(hash, value);
         }
-        for &(distance, tile, next) in &self.frontier {
+        for (distance, tile, next) in self.frontier.ordered() {
             parent(hash, next);
             hash.update(&distance.to_le_bytes());
             hash.update(&tile.x.to_le_bytes());
@@ -219,11 +219,9 @@ impl Resolution {
         // Old entries may have different priorities after a rejection, but
         // still describe valid directed paths on the same captured ground.
         if self.parents.is_empty() {
-            self.heap.insert((distance, self.origin, None));
+            self.heap.start(distance, self.origin);
         }
-        self.reverse
-            .frontier
-            .insert((distance, self.candidate, None));
+        self.reverse.frontier.start(distance, self.candidate);
         self.reverse.turn = false;
     }
 
@@ -296,13 +294,7 @@ impl Resolution {
             self.outcome = Some(ResolutionOutcome::Destination(Some(self.candidate)));
             return Ok(());
         }
-        let mut enqueue = |tile| {
-            self.reverse.frontier.insert((
-                squared_distance(tile, self.origin),
-                tile,
-                Some(component),
-            ));
-        };
+        let mut enqueue = self.reverse.frontier.expand(component, self.origin);
         for (from, to) in chunk.links() {
             if to == label
                 && let Some(at) = chunk.first_tile(from)

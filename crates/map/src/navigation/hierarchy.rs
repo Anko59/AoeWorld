@@ -16,6 +16,7 @@ use std::cell::RefCell;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, HashMap};
 use std::sync::{Arc, OnceLock};
+mod border;
 mod decoded;
 mod grid;
 mod snapshot;
@@ -147,7 +148,6 @@ struct Ground<'a> {
     generator: &'a MapChunkGenerator,
     cancelled: &'a dyn Fn() -> bool,
     overlay: &'a ResourceOverlay,
-    walk: RefCell<HashMap<TileCoord, Option<WalkCell>>>,
     /// The chunks this view has looked up: a search reads a chunk at every
     /// expansion, and its collision fingerprint is a hash.
     portals: RefCell<HashMap<Key, Arc<ChunkPortals>>>,
@@ -163,67 +163,21 @@ impl<'a> Ground<'a> {
             generator,
             cancelled,
             overlay,
-            walk: RefCell::default(),
             portals: RefCell::default(),
         }
     }
 }
 
 impl Ground<'_> {
-    fn open(&self, tile: TileCoord) -> Result<Option<WalkCell>> {
-        if let Some(value) = self.walk.borrow().get(&tile) {
-            return Ok(*value);
-        }
-        let value = self.generator.walk_at_with_cancel(tile, self.cancelled)?;
-        self.walk.borrow_mut().insert(tile, value);
-        Ok(value)
-    }
-
     fn is_open(&self, tile: TileCoord) -> Result<bool> {
-        Ok(self.open(tile)?.is_some_and(|cell| {
-            (cell.passable || self.overlay.bridge_connections(tile).is_some())
-                && !self.overlay.blocks_tile(tile)
-                && cell.node.is_none_or(|node| !self.overlay.blocks_node(node))
-        }))
-    }
-
-    fn edge(&self, from: TileCoord, to: TileCoord) -> Result<bool> {
-        if let Some(clear) = self.overlay.bridge_edge(from, to) {
-            return Ok(clear);
-        }
-        let (Some(a), Some(b)) = (self.open(from)?, self.open(to)?) else {
-            return Ok(false);
-        };
-        Ok(a.passable
-            && b.passable
-            && a.walkable_surface
-            && b.walkable_surface
-            && (i32::from(a.game_height_level) - i32::from(b.game_height_level)).abs() <= 1)
-    }
-
-    fn diagonal_transition(&self, from: TileCoord, to: TileCoord) -> Result<Option<u32>> {
-        if !self.is_open(from)? || !self.is_open(to)? || !self.edge(from, to)? {
-            return Ok(None);
-        }
-        if self.overlay.bridge_edge(from, to) == Some(true) {
-            return Ok(Some(step_cost(from, to, false)));
-        }
-        let corners = [TileCoord::new(to.x, from.y), TileCoord::new(from.x, to.y)];
-        for corner in corners {
-            if !self.is_open(corner)? || !self.edge(from, corner)? {
-                return Ok(None);
-            }
-        }
-        for corner in corners {
-            if self.edge(corner, to)? {
-                return Ok(None);
-            }
-        }
-        Ok(Some(step_cost(
-            from,
-            to,
-            self.open(to)?.is_some_and(|cell| cell.mud),
-        )))
+        Ok(self
+            .generator
+            .walk_at_with_cancel(tile, self.cancelled)?
+            .is_some_and(|cell| {
+                (cell.passable || self.overlay.bridge_connections(tile).is_some())
+                    && !self.overlay.blocks_tile(tile)
+                    && cell.node.is_none_or(|node| !self.overlay.blocks_node(node))
+            }))
     }
 
     /// Dijkstra confined to one chunk from `source`; cost to every reached tile.
@@ -280,80 +234,9 @@ impl Ground<'_> {
         }
         // The grid needs this projection in every case. Build it before border
         // probes so their inside cells reuse the same prepared walk chunk.
-        let grid = grid::Grid::new(self, key)?;
-        let mut portals = Vec::new();
-        for side in 0..4 {
-            let border = |i| border_pair(side, origin, i);
-            let mut open = [false; CHUNK_TILES as usize];
-            let mut linked = [false; CHUNK_TILES as usize];
-            for i in 0..CHUNK_TILES {
-                let (a, b) = border(i);
-                open[i as usize] = self.is_open(a)? && self.is_open(b)? && self.edge(a, b)?;
-                if i > 0 && open[i as usize] && open[i as usize - 1] {
-                    let (before_a, before_b) = border(i - 1);
-                    linked[i as usize] = self.edge(before_a, a)? && self.edge(before_b, b)?;
-                }
-            }
-            for (start, end) in entrance_runs(&open, &linked) {
-                let (tile, cross) = border((start + end - 1) / 2);
-                portals.push(Portal {
-                    tile,
-                    cross,
-                    crossing_cost: step_cost(
-                        tile,
-                        cross,
-                        self.open(cross)?.is_some_and(|cell| cell.mud),
-                    ),
-                    bidirectional: true,
-                });
-            }
-        }
-        // Only diagonal border transitions that have no two-cardinal-step
-        // equivalent need extra portals. Most chunks have none.
-        for at in 0..grid::CELLS {
-            let from = grid::tile(key, at);
-            if from.x != origin.x
-                && from.x != origin.x + CHUNK_TILES - 1
-                && from.y != origin.y
-                && from.y != origin.y + CHUNK_TILES - 1
-            {
-                continue;
-            }
-            if !self.is_open(from)? {
-                continue;
-            }
-            for (dx, dy) in [(-1, -1), (-1, 1), (1, -1), (1, 1)] {
-                let to = TileCoord::new(from.x + dx, from.y + dy);
-                if inside(key, to) {
-                    continue;
-                }
-                // Flat land side crossings have a cardinal equivalent, but
-                // a diagonal bridge's side cells may be water. Keep its exact
-                // portal even when the terrain heights are uniform.
-                if grid.uniform_height
-                    && (chunk_of(to).0 == key.0 || chunk_of(to).1 == key.1)
-                    && self.overlay.bridge_edge(from, to) != Some(true)
-                {
-                    continue;
-                }
-                if let Some(cost) = self.diagonal_transition(from, to)? {
-                    portals.push(Portal {
-                        tile: from,
-                        cross: to,
-                        crossing_cost: cost,
-                        bidirectional: false,
-                    });
-                }
-                if self.diagonal_transition(to, from)?.is_some() {
-                    portals.push(Portal {
-                        tile: from,
-                        cross: to,
-                        crossing_cost: 0,
-                        bidirectional: false,
-                    });
-                }
-            }
-        }
+        let cells = self.generator.navigation_cells(key, self.cancelled)?;
+        let grid = grid::Grid::from_cells(self, key, &cells)?;
+        let portals = border::portals(self, key, &grid, &cells)?;
         let (labels, components, links) = grid.components();
         let chunk = ChunkPortals {
             costs: OnceLock::new(),
