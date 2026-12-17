@@ -163,3 +163,35 @@ fn an_ahead_member_keeps_advancing_on_an_offensive_click() {
 mod queued;
 mod stopped;
 mod waiting;
+
+#[test]
+fn a_corridor_follower_waits_for_the_slot_centre_to_clear() {
+    use crate::game_world::terrain_fixtures::{build, trees};
+
+    for tree in [true, false] {
+        let mut f = build("army-woods");
+        let w = &mut f.world;
+        let start = WorldPosition::from_tile_center(TileCoord::new(30, 100)).unwrap();
+        if tree {
+            trees(w, TileRect::from_xywh(30, 104, 1, 1));
+        }
+        let id = w.spawn_kind(PlayerId(0), UnitKind::Militia, start).unwrap();
+        w.issue_formation_move(
+            PlayerId(0),
+            &[id],
+            Formation::Line,
+            WorldPosition::new(start.x + 40 * 1024, start.y),
+            false,
+            false,
+        )
+        .unwrap();
+        let mut group = w.formations.remove(&id).unwrap();
+        group.form_distance = 0;
+        group.members[0].offset = WorldPosition::new(4 * 1024, 0);
+        group.members[0].following_corridor = true;
+        w.prepare_group_targets(id, &mut group);
+        let member = &group.members[0];
+        assert_eq!(member.ideal.tile_floor(), TileCoord::new(30, 104));
+        assert_eq!(member.following_corridor, tree);
+    }
+}

@@ -351,6 +351,8 @@ impl GameWorld {
                 // Return to the slot when the way to it is clear, not only in
                 // the open: a tree in view is no reason to stay in file.
                 && !self.near_deck(unit.position)
+                // The footprint test excludes the tile containing the centre.
+                && self.static_clearance(unit.kind, ideal.tile_floor()) > 0
                 && self.body_position_clear(unit.kind, ideal)
                 && self.body_step_clear(
                     unit.kind,
