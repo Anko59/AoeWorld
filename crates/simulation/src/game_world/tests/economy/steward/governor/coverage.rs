@@ -151,6 +151,38 @@ fn clustered_towns_leave_room_for_a_distant_foundation() {
 }
 
 #[test]
+fn a_distant_governor_foundation_always_has_a_dispatched_builder() {
+    let (mut w, first) = world_with_provinces([1, 2]);
+    let governor = governor_at(&mut w, first);
+    w.spawn_villager(
+        P0,
+        WorldPosition::from_tile_center(TileCoord::new(89, 95)).unwrap(),
+    )
+    .unwrap();
+    let near = TileCoord::new(20, 20);
+    w.issue_governor_order(P0, governor, GovernorOrder::FoundTown(near))
+        .unwrap();
+    let ticks = 2 * tick_hz(&w);
+    advance(&mut w, ticks);
+
+    let foundation = w
+        .player_buildings_of(P0, BuildingKind::TownCenter)
+        .find(|b| {
+            b.id != first
+                && (b.footprint.min.x - near.x).abs() <= 24
+                && (b.footprint.min.y - near.y).abs() <= 24
+        })
+        .expect("the Governor placed the ordered town");
+    assert!(
+        w.economy
+            .builders
+            .values()
+            .any(|task| task.building == foundation.id),
+        "paying for a distant foundation must also dispatch its builder"
+    );
+}
+
+#[test]
 fn an_explored_offset_is_enough_even_when_chunk_centres_are_dark() {
     let (mut w, _, town) = village();
     let player = w.economy.players.get_mut(&P0).unwrap();
