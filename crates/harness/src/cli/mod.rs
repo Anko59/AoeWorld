@@ -206,7 +206,7 @@ enum Command {
     /// The save replay at the merge base and the head, one table posted on the issue (`make measure ISSUE=N`).
     Measure,
     #[cfg(any(test, feature = "save-upgrade"))]
-    /// Convert a save from envelope 47 to the current game format.
+    /// Convert a save from snapshot 77 to 78 offline.
     SaveUpgrade(crate::save_upgrade::Options),
     /// The roadmap from the GitHub issue tree: goals, their open stories and status counts (docs/planning.md#roadmap).
     Roadmap,

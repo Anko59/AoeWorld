@@ -90,7 +90,7 @@ table prints it.
 
 ## Benchmark a saved game
 
-For a save written in format 47, first [upgrade a copy of the save](../save-upgrade.md).
+For a save with snapshot 77, first [upgrade a copy of the save](../save-upgrade.md).
 
 `--save <path.save>` resumes the current save format through `POST /skirmish`.
 Keep the JSON card beside the postcard file. The card's `map_hash` must name

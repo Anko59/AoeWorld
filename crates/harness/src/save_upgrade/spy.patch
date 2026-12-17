@@ -1,0 +1,42 @@
+--- a/crates/core/src/economy_kinds.rs
++++ b/crates/core/src/economy_kinds.rs
+@@ -20,7 +20,9 @@
+                     };
+                     serializer.serialize_str(name)
+                 } else {
+-                    <$repr as serde::Serialize>::serialize(&(*self as $repr), serializer)
++                    let code = *self as $repr;
++                    let shift = stringify!($kind) == "UnitKind" && code >= 66;
++                    <$repr as serde::Serialize>::serialize(&(code + shift as $repr), serializer)
+                 }
+             }
+         }
+--- a/crates/simulation/src/game_world/civilisation/mod.rs
++++ b/crates/simulation/src/game_world/civilisation/mod.rs
+@@ -74,6 +74,7 @@
+ pub struct CivilisationRules {
+     id: u16,
+     bonuses: bonuses::Bonuses,
++    #[serde(serialize_with = "with_spy_slot")]
+     units: Vec<Option<UnitCombat>>,
+     buildings: Vec<Option<BuildingBaseline>>,
+     techs: Vec<Option<ResearchBaseline>>,
+@@ -95,2 +96,12 @@
+     team_unit_stats: team_stats::TeamStats,
++}
++
++fn with_spy_slot<S: serde::Serializer>(
++    units: &[Option<UnitCombat>],
++    serializer: S,
++) -> Result<S::Ok, S::Error> {
++    if units.len() != 66 {
++        return Err(serde::ser::Error::custom("expected 66 built-in unit slots"));
++    }
++    serializer.collect_seq(units.iter().chain(std::iter::once(&None)))
+ }
+--- a/crates/simulation/src/game_world/match_statistics/tally.rs
++++ b/crates/simulation/src/game_world/match_statistics/tally.rs
+@@ -16,2 +16,3 @@
+     /// Units killed, by victim kind code (`UnitKind as u16`).
++    #[serde(serialize_with = "super::upgrade_kills::serialize")]
+     pub(crate) kills: BTreeMap<u16, u32>,
