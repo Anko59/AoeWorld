@@ -328,7 +328,10 @@ test("a host hidden by the bottom panel leaves its cell to a visible group", asy
   expect(counts).toEqual([20]);
 });
 
-async function settlementBoard(page: import("@playwright/test").Page) {
+async function settlementBoard(
+  page: import("@playwright/test").Page,
+  records = [40, 4290, 4290, 1, 0x4191f5],
+) {
   await page.route("**/board-test", (route) =>
     route.fulfill({
       contentType: "text/html",
@@ -336,15 +339,15 @@ async function settlementBoard(page: import("@playwright/test").Page) {
     }),
   );
   await page.goto("/board-test");
-  return page.evaluateHandle(async () => {
+  return page.evaluateHandle(async (rows) => {
     const { initStrategic } = await import(
       "/navigation/strategic.js" as string
     );
     return initStrategic(
       { disabled: true, canvas: document.createElement("canvas"), revision: 0 },
-      { records: () => [40, 4290, 4290, 1, 0x4191f5], revision: () => 1 },
+      { records: () => rows, revision: () => 1 },
     );
-  });
+  }, records);
 }
 
 test("clicking the scout below a capital focuses the scout", async ({
@@ -429,4 +432,24 @@ test("far camera frames at 1080p with 64000 soldiers", async ({ page }) => {
   });
   console.log("far frame", result);
   expect(result.picks).toBeGreaterThan(0);
+});
+
+test("an army disc wins over the nearby scout's extended click target", async ({
+  page,
+}) => {
+  const rows = Array.from({ length: 6400 }, () => [
+    40, 4000, 4000, 1, 0x4191f5,
+  ]).flat();
+  rows.push(40, 4050, 3950, 1, 0x4191f5);
+  const board = await settlementBoard(page, rows);
+  const targets = await board.evaluate((s) => {
+    s.frame([8000, 8000, 4000, 4000, 1280, 720, 0.01, 2]);
+    // The scout is 64 CSS pixels to the right of a disc of radius 46.4.
+    return [s.pick(684, 360), s.pick(704, 360), s.pick(714, 360)];
+  });
+  expect(targets).toEqual([
+    [4000, 4000],
+    [4050, 3950],
+    [4050, 3950],
+  ]);
 });

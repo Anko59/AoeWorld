@@ -291,8 +291,9 @@ export function initStrategic(fog, actors) {
     for (const pixel of picks) {
       const dx = x - pixel.x, dy = y - pixel.y;
       const next = dx * dx + dy * dy;
-      if (next < distance && (next <= pixel.radius * pixel.radius
-        || (Math.abs(dx) <= pickRadius && Math.abs(dy) <= pickRadius))) {
+      // A direct hit beats the forgiving target around a nearby marker.
+      if (next <= pixel.radius * pixel.radius) return pixel.world;
+      if (next < distance && Math.abs(dx) <= pickRadius && Math.abs(dy) <= pickRadius) {
         nearest = pixel.world; distance = next;
       }
     }

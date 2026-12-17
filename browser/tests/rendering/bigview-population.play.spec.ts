@@ -42,7 +42,7 @@ test("maximum client population stays clustered on the full map and keeps explor
   // The full map should combine multiple eight-man sites per disc,
   // while retaining distinct hosts across the continent.
   const men = clusters.reduce((sum, cluster) => sum + cluster.count, 0);
-  expect(clusters.length).toBeGreaterThan(0);
+  expect(clusters.length).toBeGreaterThan(1);
   expect(men).toBeLessThanOrEqual(population);
   expect(clusters.some((cluster) => cluster.count >= 100)).toBe(true);
   expect(clusters.every((cluster) => cluster.count < population / 2)).toBe(
