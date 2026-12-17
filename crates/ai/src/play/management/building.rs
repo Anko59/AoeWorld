@@ -37,6 +37,28 @@ impl ManagementManager {
             ctx.board.bump("saving_for_town_center");
             return Ok(());
         }
+        // Try the usual rotation first. One busy turn should not divert
+        // checks from idle workers. If every funded attempt for a circuit
+        // started out of queries, share the reserve until a site is ordered
+        // or ordinary checks become available again.
+        if !ctx.land_budget_exhausted() {
+            ctx.board.expansion_starved = 0;
+            return self.settle(ctx, total);
+        }
+        if ctx.board.expansion_starved < total.max(1) {
+            ctx.board.expansion_starved += 1;
+            return self.settle(ctx, total);
+        }
+        let limit = ctx.land_query_limit;
+        let reserve = cfg.land_queries_per_decision.saturating_sub(limit);
+        ctx.land_query_limit += reserve / 2;
+        let result = self.settle(ctx, total);
+        ctx.land_query_limit = limit;
+        result
+    }
+
+    fn settle(&mut self, ctx: &mut Context<'_>, total: usize) -> Done {
+        let cfg = ctx.config;
         let centers: Vec<Tile> = ctx
             .buildings
             .iter()
@@ -120,6 +142,7 @@ impl ManagementManager {
             // Reach is proved here, as for Castles: a footprint the builders cannot walk
             // to falls through to the next site in this decision.
             if self.place(ctx, BuildingKind::TownCenter, near, &builders, (8, 1), true)? {
+                ctx.board.expansion_starved = 0;
                 ctx.board.bump("expansions");
                 let wait = 40 * ctx.hz();
                 ctx.board.cool("expand", ctx.tick, wait);
