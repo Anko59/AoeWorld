@@ -96,14 +96,14 @@ impl GameWorld {
         if landing < due
             && actor.planning_since + 1 >= self.tick.0
             && !self.commute_is_visible(u.position, to)
-            && self.combat.chased.binary_search(&id).is_err()
+            && !self.combat.chased.contains(id)
         {
             self.agenda.schedule(Phase::Mover, id, due - 1);
             return true;
         }
         let valid = landing >= due
             && self.quiet_commute(index, to)
-            && self.combat.chased.binary_search(&id).is_err()
+            && !self.combat.chased.contains(id)
             && !self.position_occupied(index, to, false);
         self.economy.commuting.remove(&id);
         self.stop_movement(index);

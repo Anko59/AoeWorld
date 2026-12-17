@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) mod acquisition;
 mod approach;
+mod attackers;
 pub(crate) use approach::building::in_building_contact;
 #[path = "combat/castle/mod.rs"]
 mod castle;
@@ -162,12 +163,11 @@ pub(crate) struct Combat {
     pub(crate) impacts: BTreeSet<(Tick, u64)>,
     pub(crate) next_projectile: u64,
     pub(crate) tower_ready: BTreeMap<EntityId, u64>,
-    pub(crate) attackers: BTreeMap<EntityId, Attacker>,
+    pub(crate) attackers: attackers::Attackers,
     /// Hostile hits this combat step, drained before the next tick.
     ally_attacks: Vec<(PlayerId, TileCoord, EntityId)>,
-    /// The attackers' targets, sorted, taken as each movement step starts:
-    /// a unit being chased keeps the full model like its pursuers.
-    pub(crate) chased: Vec<EntityId>,
+    /// Targets at movement start keep the full model like their pursuers.
+    pub(crate) chased: acquisition::marks::Marks,
     /// End ticks of stationary transitions, keyed by unit in its destination form.
     pub(crate) trebuchets_transforming: BTreeMap<EntityId, u64>,
     /// Units on attack-move legs that use individual routes.
