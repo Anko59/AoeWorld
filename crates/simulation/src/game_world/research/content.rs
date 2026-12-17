@@ -84,7 +84,6 @@ pub struct BrowserContent {
     pub buildings: Vec<BrowserBuilding>,
     pub techs: Vec<BrowserTech>,
     pub units: Vec<BrowserUnit>,
-    pub villager_food: u32,
 }
 
 fn cost(row: &[i32]) -> Stockpile {
@@ -104,16 +103,15 @@ impl BrowserContent {
         let buildings = crate::BUILDING_RULES.len();
         let techs = crate::TECH_RULES.len();
         let units = UnitKind::ALL.len();
-        let length = 5 + buildings * BUILDING_WORDS + techs * TECH_WORDS + units * UNIT_WORDS;
+        let length = 4 + buildings * BUILDING_WORDS + techs * TECH_WORDS + units * UNIT_WORDS;
         if data.len() != length
             || data[..4] != [MAGIC, buildings as i32, techs as i32, units as i32]
-            || !(1..=65535).contains(&data[4])
         {
             return Err("invalid game content header");
         }
         // Bound every word before constructing records. Melee armour, the
         // absent-speed sentinel and upgrade masks can be signed.
-        for (index, &word) in data[5..].iter().enumerate() {
+        for (index, &word) in data[4..].iter().enumerate() {
             let unit_start = buildings * BUILDING_WORDS + techs * TECH_WORDS;
             let building = index < buildings * BUILDING_WORDS;
             let tech_mask = !building
@@ -139,12 +137,11 @@ impl BrowserContent {
                 return Err("invalid game content word");
             }
         }
-        let mut offset = 5;
+        let mut offset = 4;
         let mut result = Self {
             buildings: Vec::with_capacity(buildings),
             techs: Vec::with_capacity(techs),
             units: Vec::with_capacity(units),
-            villager_food: data[4] as u32,
         };
         for kind in 0..buildings {
             let r = &data[offset..offset + BUILDING_WORDS];

@@ -261,3 +261,34 @@ mod mixed;
 mod population;
 mod queues;
 mod timers;
+
+#[test]
+fn roster_links_every_queue_to_the_combat_row_for_its_wire_code() {
+    for kind in UnitKind::ALL {
+        let row = crate::UNIT_COMBAT[kind as usize];
+        assert_eq!(row.kind, kind);
+        let mut producers = Vec::new();
+        for building in crate::BUILDING_RULES {
+            let queue: &[UnitKind] = {
+                let producer = building.kind;
+                aoe_core::unit_roster!(queue producer)
+            };
+            assert_eq!(building.trainable, queue, "{:?}", building.kind);
+            if queue.contains(&kind) {
+                producers.push(building.kind);
+            }
+        }
+        let count = match kind {
+            UnitKind::Governor => 2,
+            UnitKind::Captain
+            | UnitKind::Merchant
+            | UnitKind::Pioneer
+            | UnitKind::TrebuchetUnpacked => 0,
+            _ => 1,
+        };
+        assert_eq!(producers.len(), count, "{kind:?}");
+        if count > 0 {
+            assert!(row.training.unwrap().seconds > 0, "{kind:?}");
+        }
+    }
+}

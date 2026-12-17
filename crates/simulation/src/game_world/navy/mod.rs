@@ -14,7 +14,6 @@ mod office;
 pub use office::NavyGoal;
 pub(crate) use office::{FleetCheckpoint, FleetWork};
 mod stats;
-pub(super) use stats::NAVAL;
 pub(super) use stats::attack_range;
 
 const CAPACITY: usize = 5;

@@ -14,7 +14,6 @@ pub fn browser_content_for(profile: Option<&crate::civilisation::CivilisationRul
         crate::BUILDING_RULES.len() as i32,
         crate::TECH_RULES.len() as i32,
         crate::UNIT_COMBAT.len() as i32,
-        crate::VILLAGE_RULES.villager_food_cost as i32,
     ];
     let price = |c: Stockpile| [c.food as i32, c.wood as i32, c.gold as i32, c.stone as i32];
     for r in crate::BUILDING_RULES {

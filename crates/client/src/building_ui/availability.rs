@@ -314,16 +314,7 @@ fn stock_training_cost(
         .and_then(|catalog| catalog.owner())
         .map(|seat| seat.prices());
     let native_kind = sim::UnitKind::from_code(kind as u16)?;
-    let base = rules.units[kind as usize]
-        .combat
-        .training
-        .map(|training| training.cost.into())
-        .or_else(|| {
-            (kind == UnitKind::Villager).then_some(sim::Stockpile {
-                food: rules.villager_food,
-                ..Default::default()
-            })
-        })?;
+    let base = rules.units[kind as usize].combat.training?.cost.into();
     Some(stock(unit_production_price(
         prices,
         native_kind,

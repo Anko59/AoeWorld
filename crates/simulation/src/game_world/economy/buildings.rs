@@ -6,8 +6,6 @@ mod age;
 mod barriers;
 #[path = "buildings/fishing.rs"]
 mod fishing;
-#[path = "buildings/lines.rs"]
-mod lines;
 #[path = "buildings/towers.rs"]
 mod towers;
 #[path = "buildings/wonder.rs"]
@@ -61,7 +59,6 @@ const fn cost(food: u32, wood: u32, gold: u32, stone: u32) -> Stockpile {
 const NONE: [bool; 4] = [false; 4];
 const ALL: [bool; 4] = [true; 4];
 const NO_UNITS: &[UnitKind] = &[];
-const VILLAGERS: &[UnitKind] = &[UnitKind::Villager, UnitKind::Steward, UnitKind::Governor];
 
 /// Canonical order of `BuildingKind`.
 pub const BUILDING_RULES: [BuildingRules; 28] = [
@@ -75,7 +72,7 @@ pub const BUILDING_RULES: [BuildingRules; 28] = [
         los: 8,
         population_support: 5,
         accepts: ALL,
-        trainable: VILLAGERS,
+        trainable: aoe_core::unit_roster!(TownCenter),
         requires: None,
         buildable: true,
         blocks: true,
@@ -177,7 +174,7 @@ pub const BUILDING_RULES: [BuildingRules; 28] = [
         los: 5,
         population_support: 0,
         accepts: NONE,
-        trainable: lines::MILITIA,
+        trainable: aoe_core::unit_roster!(Barracks),
         requires: None,
         buildable: true,
         blocks: true,
@@ -228,7 +225,7 @@ pub const BUILDING_RULES: [BuildingRules; 28] = [
         los: 8,
         population_support: 0,
         accepts: [true, false, false, false],
-        trainable: lines::DOCK,
+        trainable: aoe_core::unit_roster!(Dock),
         requires: None,
         buildable: true,
         blocks: true,
@@ -245,7 +242,7 @@ pub const BUILDING_RULES: [BuildingRules; 28] = [
         los: 6,
         population_support: 0,
         accepts: NONE,
-        trainable: lines::RANGE,
+        trainable: aoe_core::unit_roster!(ArcheryRange),
         requires: Some(BuildingKind::Barracks),
         buildable: true,
         blocks: true,
@@ -262,7 +259,7 @@ pub const BUILDING_RULES: [BuildingRules; 28] = [
         los: 6,
         population_support: 0,
         accepts: NONE,
-        trainable: lines::STABLE,
+        trainable: aoe_core::unit_roster!(Stable),
         requires: Some(BuildingKind::Barracks),
         buildable: true,
         blocks: true,
@@ -296,7 +293,7 @@ pub const BUILDING_RULES: [BuildingRules; 28] = [
         los: 6,
         population_support: 0,
         accepts: NONE,
-        trainable: &[UnitKind::TradeCart],
+        trainable: aoe_core::unit_roster!(Market),
         requires: Some(BuildingKind::Mill),
         buildable: true,
         blocks: true,
@@ -327,14 +324,7 @@ pub const BUILDING_RULES: [BuildingRules; 28] = [
         200,
         4800,
         (4, 11),
-        &[
-            UnitKind::Vassal,
-            UnitKind::Governor,
-            UnitKind::General,
-            UnitKind::Trebuchet,
-            UnitKind::Petard,
-            UnitKind::Spy,
-        ],
+        aoe_core::unit_roster!(Castle),
         None,
     ),
     castle(
@@ -343,7 +333,7 @@ pub const BUILDING_RULES: [BuildingRules; 28] = [
         40,
         2100,
         (3, 6),
-        &[UnitKind::Monk, UnitKind::Abbot],
+        aoe_core::unit_roster!(Monastery),
         None,
     ),
     castle(
@@ -361,7 +351,7 @@ pub const BUILDING_RULES: [BuildingRules; 28] = [
         40,
         1500,
         (4, 6),
-        lines::SIEGE,
+        aoe_core::unit_roster!(SiegeWorkshop),
         Some(BuildingKind::Blacksmith),
     ),
     BuildingRules {

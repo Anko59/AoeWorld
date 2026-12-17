@@ -41,3 +41,5 @@ macro_rules! serialise_economy_kind {
         }
     };
 }
+
+include!(concat!(env!("OUT_DIR"), "/roster.rs"));

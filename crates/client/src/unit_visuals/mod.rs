@@ -52,7 +52,6 @@ pub(crate) fn unit_pose(u: &GameplayUnitState, animal: Option<&AnimalState>) -> 
     }
     if u.hp == 0 {
         return match u.kind {
-            UnitKind::Militia => MilitiaDie,
             UnitKind::FishingShip => unreachable!(),
             UnitKind::Villager => match u.death_hunt {
                 Some(AnimalKind::Sheep) => ShepherdDie,
@@ -60,15 +59,6 @@ pub(crate) fn unit_pose(u: &GameplayUnitState, animal: Option<&AnimalState>) -> 
                 None => VillagerDie,
             },
             _ => unreachable!(),
-        };
-    }
-    if u.kind == UnitKind::Militia {
-        return if u.moving {
-            MilitiaWalk
-        } else if u.task == UnitTask::Attacking {
-            MilitiaAttack
-        } else {
-            MilitiaStand
         };
     }
     if (u.moving

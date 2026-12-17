@@ -380,3 +380,14 @@ fn a_resource_hull_excludes_the_corners_of_its_sprite_rectangle() {
     assert!(resource_hidden(true, true, None, 10.0));
     assert!(resource_hidden(true, false, Some(11.0), 10.0));
 }
+
+#[wasm_bindgen_test]
+fn roster_assigns_poses_to_every_non_worker() {
+    for kind in UnitKind::ALL {
+        assert_eq!(
+            super::military_poses(kind).is_some(),
+            !matches!(kind, UnitKind::Villager | UnitKind::FishingShip),
+            "{kind:?}"
+        );
+    }
+}

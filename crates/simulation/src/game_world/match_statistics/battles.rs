@@ -259,11 +259,7 @@ fn own_value(world: &GameWorld, owner: PlayerId, kind: UnitKind) -> u64 {
 }
 
 fn enemy_value(kind: UnitKind) -> u64 {
-    // Use standard prices so hidden rules and technology stay private. Town
-    // Centers price Villagers outside the combat training table.
-    if kind == UnitKind::Villager {
-        return u64::from(crate::VILLAGE_RULES.villager_food_cost);
-    }
+    // Use standard prices so hidden rules and technology stay private.
     value(GameWorld::unit_training(kind))
 }
 
