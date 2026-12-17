@@ -131,4 +131,44 @@ fn clustered_towns_leave_room_for_a_distant_foundation() {
             .count(),
         1
     );
+
+    let site = towns.iter().find(|t| !t.is_complete()).unwrap().id;
+    drop(towns);
+    assert!(
+        w.economy
+            .builders
+            .values()
+            .any(|task| task.building == site)
+    );
+    // Allow the walk across the province plus 150 seconds of construction.
+    for _ in 0..(600 * tick_hz(&w)) {
+        if w.building(site).unwrap().is_complete() {
+            return;
+        }
+        w.advance();
+    }
+    panic!("no worker finished the distant town");
+}
+
+#[test]
+fn an_explored_offset_is_enough_even_when_chunk_centres_are_dark() {
+    let (mut w, _, town) = village();
+    let player = w.economy.players.get_mut(&P0).unwrap();
+    player.age = Age::Castle;
+    player.stockpile = Stockpile {
+        food: 10000,
+        wood: 10000,
+        gold: 10000,
+        stone: 10000,
+    };
+    w.install_provinces(atlas([1, 2]));
+    fixture::survey(&mut w, P0, TileCoord::new(50, 130), 5);
+    governor_at(&mut w, town);
+    let ticks = 12 * tick_hz(&w);
+    advance(&mut w, ticks);
+    let foundation = w
+        .player_buildings_of(P0, BuildingKind::TownCenter)
+        .find(|b| b.id != town)
+        .expect("reachable offset on the edge of vision");
+    assert!((125..=132).contains(&foundation.footprint.min.y));
 }

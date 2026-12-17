@@ -102,7 +102,7 @@ impl Offices {
 enum Action {
     /// The flag marks a player's order that this action fulfils.
     Train(EntityId, UnitKind, bool),
-    Build(BuildingKind, TileCoord),
+    Build(TileCoord, Option<EntityId>),
     Focus(EntityId, [u8; 4]),
     Finish,
 }
@@ -260,54 +260,6 @@ impl GameWorld {
         sites
     }
 
-    /// A free 4 x 4 site for a Town Center around `near`, inside the province
-    /// and on ground the realm has explored.
-    fn town_site(
-        &self,
-        player: PlayerId,
-        province: u64,
-        near: TileCoord,
-        seats: &[TileCoord],
-    ) -> Option<TileCoord> {
-        let [side, depth] = self.building_footprint(player, BuildingKind::TownCenter);
-        let rings = [0, 4, 8, 12, 16, 24];
-        let offsets = [
-            (0, 0),
-            (1, 0),
-            (0, 1),
-            (-1, 0),
-            (0, -1),
-            (1, 1),
-            (-1, 1),
-            (1, -1),
-            (-1, -1),
-        ];
-        rings
-            .into_iter()
-            .flat_map(|d| {
-                offsets
-                    .into_iter()
-                    .filter(move |&o| d > 0 || o == (0, 0))
-                    .map(move |o| (d, o))
-            })
-            .map(|(d, (x, y))| TileCoord::new(near.x + x * d, near.y + y * d))
-            .find(|&site| {
-                let area = aoe_core::TileRect::from_xywh(site.x, site.y, side, depth);
-                area.valid(self.config.width_tiles, self.config.height_tiles)
-                    && expansion::spaced(site, seats)
-                    && (area.min.y..area.max.y).all(|y| {
-                        (area.min.x..area.max.x).all(|x| {
-                            let tile = TileCoord::new(x, y);
-                            self.economy.provinces.at(tile) == Some(province)
-                                && self.visibility(player, tile) != TileVisibility::Unexplored
-                        })
-                    })
-                    && self
-                        .validate_building_placement(player, BuildingKind::TownCenter, site)
-                        .is_ok()
-            })
-    }
-
     fn decide_governor(&self, id: OfficeId) -> Option<Plan> {
         let office = self.office(id)?;
         let (holder, player) = (office.holder?, office.player);
@@ -368,9 +320,10 @@ impl GameWorld {
                     .any(|b| near(b.footprint.min))
                 {
                     plan.actions.push(Action::Finish);
-                } else if let Some(site) = self.town_site(player, province, at, &[]) {
-                    plan.actions
-                        .push(Action::Build(BuildingKind::TownCenter, site));
+                } else if let Some(action) =
+                    self.town_site(player, province, [at], None, &mut plan.work)
+                {
+                    plan.actions.push(action);
                 }
             }
             Some((GovernorGoal::Focus(weights), _)) => {
@@ -428,8 +381,17 @@ impl GameWorld {
                             self.economy.offices.clear_intent(id);
                         }
                     }
-                    Action::Build(kind, at) => {
-                        let _ = self.issue_build(player, &[], kind, at, false);
+                    Action::Build(at, builder) => {
+                        // Two Governors can choose the same worker on a shared phase.
+                        if builder.is_none_or(|id| !self.economy.builders.contains_key(&id)) {
+                            let _ = self.issue_build(
+                                player,
+                                builder.as_slice(),
+                                BuildingKind::TownCenter,
+                                at,
+                                false,
+                            );
+                        }
                     }
                     Action::Focus(steward, weights) => {
                         self.set_steward_weights(player, steward, weights);

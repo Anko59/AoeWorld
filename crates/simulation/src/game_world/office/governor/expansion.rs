@@ -73,18 +73,13 @@ impl GameWorld {
                 .is_ok()
         {
             let at = atlas.seat(province).unwrap_or(office.territory.seat);
-            let player = office.player;
             // A new foundation must also clear the unstaffed towns in a cluster.
             let towns: Vec<_> = sites.towns.iter().map(|t| t.at).collect();
             let mut candidates = Vec::new();
             for &tile in &land.centres {
                 plan.work += 1;
                 let gap = separation(tile, &towns);
-                if gap >= SPACING * SPACING
-                    && self.visibility(player, tile) != TileVisibility::Unexplored
-                {
-                    candidates.push((gap, tile));
-                }
+                candidates.push((gap, tile));
             }
             candidates.sort_by_key(|&(gap, tile)| (std::cmp::Reverse(gap), tile.y, tile.x));
             let anchors = seats
@@ -93,18 +88,14 @@ impl GameWorld {
                 .into_iter()
                 .chain(seats.is_empty().then_some(office.territory.seat))
                 .chain(candidates.into_iter().map(|(_, tile)| tile));
-            // The outermost site can be across water. Don't keep submitting
-            // an unreachable foundation while closer sites go unused.
-            let [width, height] = self.building_footprint(player, BuildingKind::TownCenter);
-            if let Some(site) = anchors
-                .filter_map(|near| self.town_site(player, province, near, &towns))
-                .find(|site| {
-                    let area = aoe_core::TileRect::from_xywh(site.x, site.y, width, height);
-                    self.validate_foundation_reach(player, &[], area).is_ok()
-                })
-            {
-                plan.actions
-                    .insert(0, Action::Build(BuildingKind::TownCenter, site));
+            if let Some(action) = self.town_site(
+                office.player,
+                province,
+                anchors,
+                Some(&towns),
+                &mut plan.work,
+            ) {
+                plan.actions.insert(0, action);
             }
         }
         if target >= 2
@@ -116,8 +107,111 @@ impl GameWorld {
                 .push(Action::Train(castle, UnitKind::Vassal, false));
         }
     }
-}
 
-pub(super) fn spaced(site: TileCoord, seats: &[TileCoord]) -> bool {
-    separation(site, seats) >= SPACING * SPACING
+    /// A free 4 x 4 site for a Town Center around `near`, inside the province
+    /// and on ground the realm has explored.
+    pub(super) fn town_site(
+        &self,
+        player: PlayerId,
+        province: u64,
+        anchors: impl IntoIterator<Item = TileCoord>,
+        seats: Option<&[TileCoord]>,
+        work: &mut u64,
+    ) -> Option<Action> {
+        // Ordinary foundation dispatch is local. Send a specific available
+        // villager to this outpost, leaving player orders and other crews alone.
+        let mut workers = Vec::new();
+        for &id in self
+            .economy
+            .villagers
+            .get(&player)
+            .filter(|_| seats.is_some())
+            .into_iter()
+            .flatten()
+        {
+            *work += 1;
+            let Some(u) = self.unit(id) else { continue };
+            let gathering =
+                self.economy.gatherers.contains_key(&id) || u.task == crate::UnitTask::Farming;
+            let managed = self.steward_controller(id).is_some();
+            if u.hp > 0
+                && !self.embarked(id)
+                && !self.excluded_from_hiring(id)
+                && !self.economy.builders.contains_key(&id)
+                && !self.steward_has_held_job(id)
+                && !self.economy.stewards.transfers.contains_key(&id)
+                && !self.economy.garrison_orders.contains_key(&id)
+                && (u.carried.is_none() || managed)
+                && u.attack_target.is_none()
+                && (gathering || (u.task == crate::UnitTask::Idle && !u.moving && !u.planning))
+            {
+                workers.push((
+                    (gathering, u.carried.is_some()),
+                    u.position.tile_floor(),
+                    id,
+                ));
+            }
+        }
+        if workers.is_empty() && seats.is_some() {
+            return None;
+        }
+
+        let [side, depth] = self.building_footprint(player, BuildingKind::TownCenter);
+        let rings = [0, 4, 8, 12, 16, 24];
+        let offsets = [
+            (0, 0),
+            (1, 0),
+            (0, 1),
+            (-1, 0),
+            (0, -1),
+            (1, 1),
+            (-1, 1),
+            (1, -1),
+            (-1, -1),
+        ];
+        anchors
+            .into_iter()
+            .flat_map(|near| {
+                rings
+                    .into_iter()
+                    .flat_map(move |d| {
+                        offsets
+                            .into_iter()
+                            .filter(move |&o| d > 0 || o == (0, 0))
+                            .map(move |o| (d, o))
+                    })
+                    .map(move |(d, (x, y))| TileCoord::new(near.x + x * d, near.y + y * d))
+            })
+            .find_map(|site| {
+                *work += 1;
+                let area = aoe_core::TileRect::from_xywh(site.x, site.y, side, depth);
+                let valid = area.valid(self.config.width_tiles, self.config.height_tiles)
+                    && seats.is_none_or(|towns| separation(site, towns) >= SPACING * SPACING)
+                    && (area.min.y..area.max.y).all(|y| {
+                        (area.min.x..area.max.x).all(|x| {
+                            let tile = TileCoord::new(x, y);
+                            self.economy.provinces.at(tile) == Some(province)
+                                && self.visibility(player, tile) != TileVisibility::Unexplored
+                        })
+                    })
+                    && self
+                        .validate_building_placement(player, BuildingKind::TownCenter, site)
+                        .is_ok();
+                if !valid {
+                    return None;
+                }
+                // A direct royal order can place a foundation for local dispatch
+                // even while all villagers are busy, like a player build command.
+                if seats.is_none() {
+                    return Some(Action::Build(site, None));
+                }
+                workers.sort_unstable_by_key(|&(busy, at, id)| (busy, distance(at, site), id));
+                workers.iter().find_map(|&(_, _, id)| {
+                    *work += 1;
+                    self.validate_builders_reach(player, &[id], area)
+                        .ok()
+                        .map(|()| Action::Build(site, Some(id)))
+                })
+            })
+    }
 }
