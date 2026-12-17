@@ -1,7 +1,8 @@
 //! Idle occupancy and deterministic bounded separation work.
+use super::super::IdSet;
 use super::cells::{Cell, OFFSETS, adjacent, key};
 use aoe_core::{EntityId, TileCoord};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 /// Bodies one visit inspects in a cell: far above a settled crowd (about six
 /// per tile).
 /// Record threshold: cell
@@ -16,7 +17,8 @@ pub(crate) struct IdleSpacing {
     /// overlaps, with no per-tick cap. It is a function of the positions, so it is not
     /// hashed or saved: a restore wakes every unit once, and a unit that is asleep
     /// never has a lower-numbered idle body inside its radius that it can leave.
-    dirty: [BTreeSet<EntityId>; 4],
+    // Phase supplies the low two bits, so all four sets together take one bit per id.
+    dirty: [IdSet; 4],
     #[cfg(test)]
     pub(crate) inspected_units: usize,
     #[cfg(test)]
@@ -25,9 +27,9 @@ pub(crate) struct IdleSpacing {
     pub(crate) woken_visits: usize,
 }
 impl IdleSpacing {
-    /// Wake every idle unit in the tile and its occupied neighbours.
+    /// Schedule this identity for its next spacing phase.
     pub(crate) fn wake(&mut self, id: EntityId) {
-        self.dirty[id.0 as usize % 4].insert(id);
+        self.dirty[id.0 as usize % 4].insert(EntityId(id.0 / 4));
     }
 
     /// Wake every idle unit in the tile and its occupied neighbours.
@@ -42,9 +44,14 @@ impl IdleSpacing {
         // A cell over the window is a stack: its members keep themselves
         // awake while their scans are incomplete, so waking each of them for
         // every neighbour that moves would be quadratic.
-        let mut woken = Vec::new();
+        let dirty = &mut self.dirty;
+        let mut wake = |ids: &[EntityId]| {
+            for id in ids {
+                dirty[id.0 as usize % 4].insert(EntityId(id.0 / 4));
+            }
+        };
         if cell.units.len() <= NEAR_WINDOW {
-            woken.extend_from_slice(&cell.units);
+            wake(&cell.units);
         }
         while occupied != 0 {
             let direction = occupied.trailing_zeros() as usize;
@@ -53,11 +60,8 @@ impl IdleSpacing {
             if let Some(cell) = self.cells.get(&key(TileCoord::new(tile.x + x, tile.y + y)))
                 && cell.units.len() <= NEAR_WINDOW
             {
-                woken.extend_from_slice(&cell.units);
+                wake(&cell.units);
             }
-        }
-        for id in woken {
-            self.wake(id);
         }
     }
 
@@ -71,7 +75,7 @@ impl IdleSpacing {
             };
             if cell.units.len() <= NEAR_WINDOW {
                 for &id in &cell.units {
-                    self.dirty[id.0 as usize % 4].insert(id);
+                    self.dirty[id.0 as usize % 4].insert(EntityId(id.0 / 4));
                 }
             }
         }
@@ -106,7 +110,10 @@ impl IdleSpacing {
     /// it moves or is blocked, so a settled crowd costs nothing and a stacked
     /// one costs work in proportion to its overlaps.
     pub(crate) fn take_woken(&mut self, phase: usize) -> Vec<EntityId> {
-        let batch: Vec<_> = std::mem::take(&mut self.dirty[phase]).into_iter().collect();
+        let dirty = &mut self.dirty[phase];
+        let mut batch = Vec::with_capacity(dirty.len());
+        batch.extend(dirty.iter().map(|id| EntityId(id.0 * 4 + phase as u32)));
+        dirty.clear();
         #[cfg(test)]
         {
             self.woken_visits = batch.len();
@@ -178,7 +185,7 @@ impl IdleSpacing {
         if let Some(displaced) = cell.units.get(slot) {
             self.slots[displaced.0 as usize] = slot;
         }
-        self.dirty[id.0 as usize % 4].remove(&id);
+        self.dirty[id.0 as usize % 4].remove(EntityId(id.0 / 4));
         if cell.units.is_empty() {
             let mut occupied = cell.adjacent;
             self.cells.remove(&key(tile));
