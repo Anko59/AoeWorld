@@ -1,5 +1,6 @@
 //! Bounded, canonical search for a firing tile in the attacker's component.
 use super::{MELEE_RANGE_SUBUNITS, tick::Goal};
+mod batch;
 mod costs;
 use costs::{NEIGHBOURS, step_mask};
 mod crowd;
@@ -148,7 +149,7 @@ impl GameWorld {
             Some(search) => search,
             None => {
                 let mut crowd = None;
-                let result = self.attack_search_core(id, goal, &mut crowd)?;
+                let result = self.attack_search_core(id, goal, &mut crowd, None)?;
                 if let Some(crowd) = crowd {
                     self.combat.crowds.insert(id, crowd);
                 }
@@ -170,6 +171,7 @@ impl GameWorld {
         id: EntityId,
         goal: &Goal,
         crowd: &mut Option<Crowd>,
+        batch: Option<&mut batch::Blocked>,
     ) -> Result<AttackSearch, GameWorldError> {
         let unit = self.unit(id).ok_or(GameWorldError::UnknownEntity)?;
         let stats = self.unit_state_stats(&unit);
@@ -235,10 +237,11 @@ impl GameWorld {
             .planning_probe
             .as_ref()
             .and_then(|p| p.movement_span("attack_position_search"));
+        let mut free_tile = self.firing_check(&unit, batch);
         if melee.is_none()
             && !shared
             && let Some(previous) = self.combat.crowds.get(&id)
-            && previous.still_full(self, &unit, goal, (min, range))
+            && previous.still_full(self, &unit, goal, (min, range), &mut free_tile)
         {
             return self.far_search(&unit, goal, min, range, None);
         }
@@ -279,7 +282,7 @@ impl GameWorld {
                 met_range = true;
                 let destination = if let Some(points) = &melee {
                     points.iter().copied().find(|p| p.tile_floor() == tile)
-                } else if shared || self.interaction_point_free(id, at) {
+                } else if shared || free_tile(at) {
                     Some(at)
                 } else {
                     None

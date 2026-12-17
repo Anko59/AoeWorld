@@ -28,29 +28,41 @@ impl GameWorld {
         if fighters.get(MIN_ATTACKERS - 1).is_none() {
             return;
         }
-        let picked = fighters
+        let mut picked = fighters
             .iter()
-            .filter_map(|&id| Some((id, self.search_goal(id, now)?)))
+            .filter_map(|&id| Some((id, self.search_goal(id, now)?, None)))
             .collect::<Vec<_>>();
         if picked.get(MIN_PREFETCH - 1).is_none() {
             return;
         }
         let world = &*self;
-        let found = crate::game_world::parallel::par_map_each(&picked, |(id, goal)| {
-            let mut crowd = None;
-            world
-                .attack_search_core(*id, goal, &mut crowd)
-                .map(|mut search| {
+        // A fixed split preserves task order and diagnostics at every
+        // worker count. Like the fighter check above, look for a full
+        // group before batching. Every selected search runs in either case.
+        let width = if picked.get(MIN_ATTACKERS - 1).is_some() {
+            16
+        } else {
+            1
+        };
+        let mut chunks = picked.chunks_mut(width).collect::<Vec<_>>();
+        crate::game_world::parallel::par_each_mut(&mut chunks, |chunk| {
+            let mut batch = (width > 1).then(super::batch::Blocked::default);
+            for (id, goal, result) in chunk.iter_mut() {
+                let mut crowd = None;
+                if let Ok(mut search) =
+                    world.attack_search_core(*id, goal, &mut crowd, batch.as_mut())
+                {
                     if search.free_spot
                         && let Some(taken) = search.destination
                     {
                         search.spares = world.spare_spots(*id, goal, taken);
                     }
-                    (search, crowd)
-                })
+                    *result = Some((search, crowd));
+                }
+            }
         });
-        for (&(id, goal), search) in picked.iter().zip(found) {
-            if let Ok((search, crowd)) = search {
+        for (id, goal, result) in picked {
+            if let Some((search, crowd)) = result {
                 if let Some(crowd) = crowd {
                     self.combat.crowds.insert(id, crowd);
                 }

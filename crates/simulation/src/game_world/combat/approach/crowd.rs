@@ -40,6 +40,7 @@ impl Crowd {
         unit: &GameUnit,
         goal: &Goal,
         ranges: (i64, i64),
+        mut free: impl FnMut(WorldPosition) -> bool,
     ) -> bool {
         // Only the initial heap entry uses the exact attacker position.
         // It is always popped first. After that only the tile matters.
@@ -51,8 +52,7 @@ impl Crowd {
             && world.combat.ground.unchanged(&self.ground)
             && self.offsets.iter().all(|&(dx, dy)| {
                 let tile = TileCoord::new(from.x + i32::from(dx), from.y + i32::from(dy));
-                WorldPosition::from_tile_center(tile)
-                    .is_ok_and(|at| !world.interaction_point_free(unit.id, at))
+                WorldPosition::from_tile_center(tile).is_ok_and(|at| !free(at))
             })
     }
 }
