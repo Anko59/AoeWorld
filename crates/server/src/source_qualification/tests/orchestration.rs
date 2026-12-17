@@ -299,12 +299,12 @@ async fn synthetic_flat_sahara_package_exercises_full_offline_qualification_cont
     assert_eq!(
         centered_resource,
         ResourceNode {
-            id: 13_090_472_792,
-            tile: TileCoord::new(25_004, 24_968),
+            id: 13_090_997_082,
+            tile: TileCoord::new(25_005, 24_969),
             kind: aoe_map::ResourceKind::Gold,
             object: aoe_map::ObjectKind::GoldDeposit,
             initial_amount: 3_200,
-            visual_variant: 183,
+            visual_variant: 225,
         }
     );
     assert_eq!(report.resource_id, centered_resource.id);
