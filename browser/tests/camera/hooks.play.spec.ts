@@ -56,6 +56,20 @@ test("a second page's camera fragments settle on terrain the first page opened a
       page.evaluate(() => localStorage.getItem("aoeworld.resume-token")),
     )
     .toBeTruthy();
+  // A connected socket can still be receiving the replacement world. Let its
+  // terrain and WebGPU presentation settle before another renderer competes
+  // for the same browser worker.
+  await expect(page.locator("#minimap")).toHaveAttribute(
+    "data-map-hash",
+    activation.content_hash,
+  );
+  await expect(page.locator("#minimap")).toHaveAttribute(
+    "data-raster",
+    "ready",
+  );
+  await expect(
+    page.locator('#scene[data-chunks-pending="0"][data-chunks-failed="0"]'),
+  ).toHaveAttribute("data-view-painted", "true");
   const context = await browser.newContext();
   try {
     const second = await context.newPage();
