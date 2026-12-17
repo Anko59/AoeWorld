@@ -39,7 +39,7 @@ pub(super) struct Evidence {
 pub(super) async fn measure(
     world: GameWorld,
     phases: &mut BTreeMap<String, Series>,
-    wood: u32,
+    wood: u64,
     initial_bound: usize,
 ) -> Result<(ClientResult, Evidence), Box<dyn Error>> {
     let before = Census::take(&world, wood, initial_bound);
@@ -158,6 +158,9 @@ pub(super) async fn measure(
         .inspect_scale_world(|world| (Census::take(world, wood, initial_bound), hash(world)))
         .await;
     after.validate()?;
+    if after.deposited <= before.deposited {
+        return Err("late-game server interval stopped wood deliveries".into());
+    }
     if result.snapshots != 100 + camera_updates as u16 || camera_updates != 400 {
         return Err("late-game camera snapshot workload incomplete".into());
     }

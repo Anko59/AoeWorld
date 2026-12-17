@@ -1,5 +1,5 @@
 //! Activity requirements shared by timing and deterministic kernel setup.
-use aoe_simulation::{GameWorld, UnitKind, UnitTask};
+use aoe_simulation::{BuildingKind, GameWorld, UnitKind, UnitTask};
 use serde::Serialize;
 use std::error::Error;
 
@@ -17,19 +17,31 @@ pub(in crate::perf) struct Census {
     pub(in crate::perf) trained_units: usize,
     pub(in crate::perf) research: usize,
     pub(in crate::perf) wildlife: usize,
-    pub(in crate::perf) deposited: u32,
+    pub(in crate::perf) deposited: u64,
     pub(in crate::perf) displaced: usize,
     pub(in crate::perf) exploring: usize,
     pub(in crate::perf) formation_members: usize,
     pub(in crate::perf) garrisoned: usize,
+    pub(in crate::perf) staffed_towers: usize,
+    pub(in crate::perf) seated_stewards: usize,
     pub(in crate::perf) monks: usize,
     pub(in crate::perf) naval: usize,
     pub(in crate::perf) mature_queues: usize,
 }
 impl Census {
+    // Measure real credits, independent of spending by the server's AI seats.
+    // The entire run must fit in the delivery ledger, including setup.
+    pub(super) fn wood_delivered(world: &GameWorld) -> u64 {
+        assert!(world.tick().0 < 60 * u64::from(world.config().tick_hz));
+        world
+            .players()
+            .map(|p| world.recent_deliveries(p.player)[aoe_map::ResourceKind::Wood as usize])
+            .sum()
+    }
+
     pub(in crate::perf) fn take(
         world: &GameWorld,
-        initial_wood: u32,
+        initial_wood: u64,
         initial_bound: usize,
     ) -> Self {
         Self {
@@ -43,6 +55,22 @@ impl Census {
                 .filter(|u| world.formation(u.id).is_some())
                 .count(),
             garrisoned: world.buildings().map(|b| b.garrison.len()).sum(),
+            seated_stewards: world
+                .buildings()
+                .filter(|b| {
+                    b.kind == BuildingKind::TownCenter
+                        && b.garrison.iter().any(|g| g.unit.kind == UnitKind::Steward)
+                })
+                .count(),
+            // The generator assigns one archer to each village's tower.
+            // Other units taking shelter cannot substitute for those archers.
+            staffed_towers: world
+                .buildings()
+                .filter(|b| {
+                    b.kind == BuildingKind::WatchTower
+                        && b.garrison.iter().any(|g| g.unit.kind == UnitKind::Archer)
+                })
+                .count(),
             monks: world.units().filter(|u| u.kind == UnitKind::Monk).count(),
             naval: world.units().filter(|u| u.kind.is_naval()).count(),
             mature_queues: world
@@ -92,11 +120,7 @@ impl Census {
                 })
                 .count(),
             wildlife: world.animals().count(),
-            deposited: world
-                .players()
-                .map(|p| p.stockpile.wood)
-                .sum::<u32>()
-                .saturating_sub(initial_wood),
+            deposited: Self::wood_delivered(world).saturating_sub(initial_wood),
         }
     }
     pub(in crate::perf) fn validate_after(&self, before: &Self) -> Result<(), Box<dyn Error>> {
@@ -126,7 +150,8 @@ impl Census {
             || self.marching_army < 2_000
             || self.exploring != 100
             || self.formation_members != 1_200
-            || self.garrisoned != 100
+            || self.staffed_towers != 100
+            || self.garrisoned != self.staffed_towers + self.seated_stewards
             || self.monks != 100
             || self.naval != 200
             || self.mature_queues < 15

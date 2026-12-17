@@ -157,3 +157,58 @@ fn the_survey_receipt_counts_the_timber_actually_banked() {
     assert!(loads > 0);
     assert_eq!(run(false), (gain, 0, 0));
 }
+
+#[test]
+fn unwatched_first_trip_finishes_the_carried_load_once() {
+    let (mut w, ids) = camp_world(4, false);
+    let id = ids[0];
+    let tree =
+        ResourceNode::starting(TileCoord::new(TOWN.x + 8, TOWN.y - 8), ResourceKind::Wood).unwrap();
+    let initial = w.resource_remaining(tree.id).unwrap();
+    let index = w.lookup[&id];
+    w.units[index].state.carried = Some(crate::CarriedResource {
+        kind: ResourceKind::Wood,
+        amount: 9,
+    });
+    for (before, expected) in [(0, 1), (1, 11)] {
+        for _ in 0..2_000 {
+            let changes = w.advance();
+            if w.resource_remaining(tree.id) != Some(initial - before) {
+                if before == 0 {
+                    assert!(changes.iter().any(|u| u.id == id && u.carried.is_none()));
+                }
+                break;
+            }
+        }
+        assert_eq!(w.resource_remaining(tree.id), Some(initial - expected));
+        assert_eq!(w.unit(id).unwrap().carried, None);
+    }
+}
+
+#[test]
+fn upgrading_a_partial_trip_preserves_its_walk() {
+    fn first_delivery(upgrade_tick: u64) -> u64 {
+        let (mut w, ids) = camp_world(16, false);
+        let id = ids[0];
+        let index = w.lookup[&id];
+        w.units[index].state.carried = Some(crate::CarriedResource {
+            kind: ResourceKind::Wood,
+            amount: 9,
+        });
+        let player = PlayerId(0);
+        for tick in 0..2_000 {
+            if tick == upgrade_tick {
+                let owner = w.economy.players.get_mut(&player).unwrap();
+                owner.researched |= crate::Tech::DoubleBitAxe.bit();
+                w.wake_player_gatherers(player);
+            }
+            w.advance();
+            if w.unit(id).unwrap().carried.is_none() {
+                return tick;
+            }
+        }
+        panic!("no delivery");
+    }
+    // Both upgrades precede arrival. The same one wood and walk are due.
+    assert_eq!(first_delivery(2), first_delivery(0));
+}
