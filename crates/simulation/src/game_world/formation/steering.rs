@@ -354,11 +354,11 @@ impl GameWorld {
                 // The footprint test excludes the tile containing the centre.
                 && self.static_clearance(unit.kind, ideal.tile_floor()) > 0
                 && self.body_position_clear(unit.kind, ideal)
-                && self.body_step_clear(
-                    unit.kind,
-                    unit.position,
-                    path::step(unit.position, ideal, 512),
-                )
+                && {
+                    let step = path::step(unit.position, ideal, 512);
+                    self.static_clearance(unit.kind, step.tile_floor()) > 0
+                        && self.body_step_clear(unit.kind, unit.position, step)
+                }
             {
                 member.following_corridor = false;
             }

@@ -168,12 +168,12 @@ mod waiting;
 fn a_corridor_follower_waits_for_the_slot_centre_to_clear() {
     use crate::game_world::terrain_fixtures::{build, trees};
 
-    for tree in [true, false] {
+    for tree in [Some(104), Some(101), None] {
         let mut f = build("army-woods");
         let w = &mut f.world;
         let start = WorldPosition::from_tile_center(TileCoord::new(30, 100)).unwrap();
-        if tree {
-            trees(w, TileRect::from_xywh(30, 104, 1, 1));
+        if let Some(y) = tree {
+            trees(w, TileRect::from_xywh(30, y, 1, 1));
         }
         let id = w.spawn_kind(PlayerId(0), UnitKind::Militia, start).unwrap();
         w.issue_formation_move(
@@ -192,6 +192,28 @@ fn a_corridor_follower_waits_for_the_slot_centre_to_clear() {
         w.prepare_group_targets(id, &mut group);
         let member = &group.members[0];
         assert_eq!(member.ideal.tile_floor(), TileCoord::new(30, 104));
-        assert_eq!(member.following_corridor, tree);
+        assert_eq!(member.following_corridor, tree.is_some());
     }
+}
+
+#[test]
+fn an_unwatched_column_keeps_up_with_its_anchor_on_a_road() {
+    let mut w = GameWorld::new(WorldConfig::new(256, 256, aoe_core::Seed(1)).unwrap()).unwrap();
+    w.set_human_seats(&[PlayerId(1)]);
+    for x in 20..200 {
+        w.economy.roads.insert(TileCoord::new(x, 100));
+    }
+    let at = |x| WorldPosition::from_tile_center(TileCoord::new(x, 100)).unwrap();
+    let id = w
+        .spawn_kind(PlayerId(0), UnitKind::Militia, at(30))
+        .unwrap();
+    w.issue_formation_move(PlayerId(0), &[id], Formation::Line, at(190), false, false)
+        .unwrap();
+    for _ in 0..300 {
+        w.advance();
+    }
+    let group = &w.formations[&id];
+    assert!(group.column_since.is_some());
+    assert!(group.anchor.x > at(35).x);
+    assert!(path::distance(group.anchor, w.unit(id).unwrap().position) < 64);
 }

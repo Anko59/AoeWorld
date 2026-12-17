@@ -215,7 +215,8 @@ impl GameWorld {
                 at.x.saturating_add(m.goal.x - g.destination.x),
                 at.y.saturating_add(m.goal.y - g.destination.y),
             );
-            let speed = matched_speed(g.speed, speeds(u.kind, u.player));
+            let own = self.road_speed(u.kind, u.position, speeds(u.kind, u.player));
+            let speed = matched_speed(g.speed, own);
             let reach = (u128::from(elapsed) * u128::from(speed) / u128::from(FRACTION)) as i64;
             let to = if u.position == target {
                 target
