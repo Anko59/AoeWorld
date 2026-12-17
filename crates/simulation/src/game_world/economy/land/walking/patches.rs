@@ -1,6 +1,7 @@
 //! A patch is a geographic group of like resources. Harvesting changes
 //! availability for gathering and routing, but cannot split its ownership.
-use super::{BLOCK_TILES, Field, neighbors, page, pages};
+mod flood;
+use super::{BLOCK_TILES, Field, page, pages};
 use crate::{GameWorld, Terrain};
 use aoe_core::{EntityId, TileCoord, TileRect};
 use aoe_map::{CHUNK_TILES, MapChunkGenerator, ObjectKind, ResourceKind, ResourceOverlay};
@@ -234,32 +235,7 @@ impl<'a> PatchBlocks<'a> {
             if block.patch[at] != u32::MAX || (seed != tile && block.kinds[at] != Some(kind)) {
                 continue;
             }
-            block.patch[at] = next;
-            let mut cursor = tiles.len();
-            tiles.push(seed);
-            // Finish this connected piece with one catalog lookup. A patch
-            // can leave a chunk and re-enter a disconnected piece of it.
-            while let Some(&from) = tiles.get(cursor) {
-                cursor += 1;
-                for neighbor in neighbors(from) {
-                    if neighbor.x < 0
-                        || neighbor.y < 0
-                        || neighbor.x >= size.0
-                        || neighbor.y >= size.1
-                    {
-                        continue;
-                    }
-                    if page(neighbor, CHUNK_TILES) != key {
-                        seams.push(neighbor);
-                        continue;
-                    }
-                    let at = super::ground::chunk_index(neighbor);
-                    if block.patch[at] == u32::MAX && block.kinds[at] == Some(kind) {
-                        block.patch[at] = next;
-                        tiles.push(neighbor);
-                    }
-                }
-            }
+            block.flood(seed, kind, next, size, &mut tiles, &mut seams);
         }
         tiles.sort_unstable();
         self.catalog.patches.push(Patch {
