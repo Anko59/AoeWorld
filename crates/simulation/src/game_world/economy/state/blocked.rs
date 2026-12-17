@@ -43,6 +43,40 @@ impl BlockedTiles {
             .is_some_and(|chunk| chunk.bits[word] & mask != 0)
     }
 
+    /// Row-major 3 by 3 mask, top left in bit zero. Read all neighbours
+    /// with a single chunk lookup unless this square crosses a seam.
+    #[inline]
+    pub(crate) fn neighborhood(&self, tile: TileCoord) -> u16 {
+        const _: () = assert!(64 % CHUNK_TILES == 0);
+        if self.is_empty() {
+            return 0;
+        }
+        let x = tile.x.rem_euclid(CHUNK_TILES);
+        let y = tile.y.rem_euclid(CHUNK_TILES);
+        if x == 0 || y == 0 || x == CHUNK_TILES - 1 || y == CHUNK_TILES - 1 {
+            return self.seam_neighborhood(tile);
+        }
+        let Some(chunk) = self.chunks.get(&address(tile).0) else {
+            return 0;
+        };
+        let row = |y: i32| {
+            let at = (y * CHUNK_TILES + x - 1) as usize;
+            ((chunk.bits[at / 64] >> (at % 64)) & 7) as u16
+        };
+        row(y - 1) | (row(y) << 3) | (row(y + 1) << 6)
+    }
+
+    fn seam_neighborhood(&self, tile: TileCoord) -> u16 {
+        let mut mask = 0;
+        for dy in 0..3 {
+            for dx in 0..3 {
+                let at = TileCoord::new(tile.x + dx - 1, tile.y + dy - 1);
+                mask |= u16::from(self.contains(&at)) << (dy * 3 + dx);
+            }
+        }
+        mask
+    }
+
     pub(crate) fn insert(&mut self, tile: TileCoord) -> bool {
         let (key, word, mask) = address(tile);
         let chunk = self.chunks.entry(key).or_default();
