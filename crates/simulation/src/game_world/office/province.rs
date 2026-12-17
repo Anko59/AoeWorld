@@ -9,6 +9,14 @@ struct Run {
     province: u64,
 }
 
+/// Immutable settlement inputs kept with the atlas, never scanned from terrain on a tick.
+#[derive(Debug)]
+pub(super) struct Settlement {
+    pub area: u32,
+    pub resources: [u64; 4],
+    pub centres: Vec<TileCoord>,
+}
+
 /// One entry per atlas run. Do not expand an atlas into a tile-sized grid.
 #[derive(Debug, Default)]
 pub(crate) struct Provinces {
@@ -16,7 +24,7 @@ pub(crate) struct Provinces {
     side: i32,
     chunks: BTreeMap<u32, Vec<Run>>,
     seats: BTreeMap<u64, TileCoord>,
-    resources: BTreeMap<u64, [u64; 4]>,
+    settlements: BTreeMap<u64, Settlement>,
     crossings: BTreeMap<u64, Vec<(u64, ProvinceCrossing)>>,
 }
 
@@ -25,12 +33,28 @@ impl GameWorld {
     pub fn install_provinces(&mut self, atlas: ProvinceAtlas) {
         let mut chunks = BTreeMap::<_, Vec<Run>>::new();
         let mut seats = BTreeMap::new();
-        let mut resources = BTreeMap::new();
+        let mut settlements = BTreeMap::new();
         let mut crossings = BTreeMap::new();
         let chunks_across = (atlas.side + CHUNK_TILES - 1) / CHUNK_TILES;
         for province in atlas.provinces {
+            // One search anchor per occupied chunk, independent of run fragmentation.
+            let mut cells: Vec<_> = province.runs.iter().map(|r| r.chunk as i32).collect();
+            cells.sort_unstable();
+            cells.dedup();
+            let centre = |c| c * CHUNK_TILES + CHUNK_TILES / 2;
+            let centres = cells
+                .into_iter()
+                .map(|c| TileCoord::new(centre(c % chunks_across), centre(c / chunks_across)))
+                .collect();
             seats.insert(province.id, province.seat);
-            resources.insert(province.id, province.resources);
+            settlements.insert(
+                province.id,
+                Settlement {
+                    area: province.area,
+                    resources: province.resources,
+                    centres,
+                },
+            );
             crossings.insert(
                 province.id,
                 province
@@ -55,7 +79,7 @@ impl GameWorld {
             chunks_across,
             chunks,
             seats,
-            resources,
+            settlements,
             crossings,
         };
     }
@@ -73,9 +97,8 @@ impl Provinces {
         self.seats.get(&province).copied()
     }
 
-    /// Initial land resource amounts (food, wood, gold, stone) of a province.
-    pub(crate) fn resources(&self, province: u64) -> [u64; 4] {
-        self.resources.get(&province).copied().unwrap_or_default()
+    pub(super) fn settlement(&self, province: u64) -> Option<&Settlement> {
+        self.settlements.get(&province)
     }
 
     pub(crate) fn crossings(&self, province: u64) -> &[(u64, ProvinceCrossing)] {

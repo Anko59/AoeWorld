@@ -95,6 +95,12 @@ has resources. The Marshal raises Generals at the realm's Castles, the Admiral C
 Abbots at Monasteries, the Spymaster Rangers, the Master of Coin Merchants at Markets. A higher-up spends from the
 realm's stock (its treasury share, section 8). Before the higher-up exists, the player trains these managers.
 
+**Automatic settlement (#2193).** Divide land area by 25,000 tiles and initial land resources by 10,000 units,
+rounding each up. The smaller result, capped at six, is the Steward target. The Governor favours its seat first,
+then the most distant towns, keeping at least 64 tiles between automatic seats. It founds one Town Center at a
+time on explored, reachable land to fill gaps. A province supporting two or more seats gets a Vassal once
+it has a completed town and a Castle. Explicit royal orders take precedence.
+
 **Succession.** None automatic. A manager's death leaves its office vacant; its crew or subordinates keep their last
 orders, which makes killing commanders matter. The player trains a new holder, which takes the vacant office.
 

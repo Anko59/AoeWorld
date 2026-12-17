@@ -37,7 +37,7 @@ impl GameWorld {
     /// site they cannot reach used to be placed, charged, refunded and
     /// removed in the same call: 92% of the foundations placed on the
     /// owner's Asia game (#978).
-    pub(in super::super) fn validate_builders_reach(
+    pub(in crate::game_world) fn validate_builders_reach(
         &self,
         player: PlayerId,
         builders: &[EntityId],
