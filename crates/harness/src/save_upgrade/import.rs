@@ -1,67 +1,21 @@
-//! Offline import of a named export from a pinned save writer.
-use aoe_core::{PlayerId, TileRect};
+//! Validate, convert and publish a separate saved game.
 use aoe_server::{
     SAVE_VERSION,
     save_upgrade::{MAX_SAVE_BYTES, SaveCard, SaveFile, valid_id},
 };
-use aoe_simulation::{
-    BuildingKind, ConstructionState, Stockpile, WORLD_SNAPSHOT_VERSION,
-    civilisation::CivilisationRules,
-};
+use aoe_simulation::WORLD_SNAPSHOT_VERSION;
 use ciborium::value::Value;
-use serde::Deserialize;
 use std::{
     error::Error,
     fs,
-    io::{BufReader, Write},
+    io::Write,
     path::{Path, PathBuf},
 };
 
-mod defaults;
 #[cfg(test)]
 mod tests;
 
 type UpgradeResult<T> = Result<T, Box<dyn Error>>;
-
-#[derive(Deserialize)]
-struct LegacyBuilding {
-    player: PlayerId,
-    kind: BuildingKind,
-    footprint: TileRect,
-    state: ConstructionState,
-}
-
-/// Convert an export into the compiled save format and copy its archive.
-pub(super) fn import_legacy_save(
-    export: &Path,
-    source: &Path,
-    destination: &Path,
-) -> UpgradeResult<PathBuf> {
-    let mut portable: Value = ciborium::from_reader(BufReader::new(fs::File::open(export)?))?;
-    if *field(&mut portable, "schema")? != Value::from(1u16) {
-        return Err("unsupported named save export version".into());
-    }
-    let card: SaveCard = field(&mut portable, "card")?.deserialized()?;
-    validate_source(source, &card)?;
-    let original_card: SaveCard =
-        serde_json::from_slice(&fs::read(source.with_extension("json"))?)?;
-    if Value::serialized(&original_card)? != Value::serialized(&card)? {
-        return Err("the named export does not match the source listing card".into());
-    }
-    let checksum: [u8; 32] = field(&mut portable, "source_checksum")?.deserialized()?;
-    let mut original = BufReader::new(fs::File::open(source)?);
-    let mut hasher = blake3::Hasher::new();
-    std::io::copy(&mut original, &mut hasher)?;
-    if *hasher.finalize().as_bytes() != checksum {
-        return Err("the named export checksum does not match the source save".into());
-    }
-    let data = field(&mut portable, "save")?;
-    check_archive(source, field(data, "history")?)?;
-    migrate(data)?;
-    let save: SaveFile = data.deserialized()?;
-    check_preserved(data, &Value::serialized(&save)?, "save")?;
-    write_current(source, destination, card, save)
-}
 
 fn validate_source(source: &Path, card: &SaveCard) -> UpgradeResult<()> {
     if !valid_id(&card.id)
@@ -75,11 +29,14 @@ fn validate_source(source: &Path, card: &SaveCard) -> UpgradeResult<()> {
 }
 
 // Before shifting imported unit discriminants, verify the original layout
-// round-trips. The pinned writer then moves all typed unit references together.
-pub(super) fn upgrade_77(source: &Path, destination: &Path) -> UpgradeResult<PathBuf> {
+// round-trips. The isolated writer then moves all typed unit references together.
+pub(super) fn upgrade(source: &Path, destination: &Path) -> UpgradeResult<PathBuf> {
     let card: SaveCard = serde_json::from_slice(&fs::read(source.with_extension("json"))?)?;
     validate_source(source, &card)?;
     let bytes = fs::read(source)?;
+    if postcard::take_from_bytes::<u16>(&bytes)?.0 != 62 {
+        return Err("expected save 62 / snapshot 77".into());
+    }
     let (save, trailing) = postcard::take_from_bytes::<SaveFile>(&bytes)?;
     if (SAVE_VERSION, WORLD_SNAPSHOT_VERSION) != (62, 78)
         || (save.version, save.world.version) != (62, 77)
@@ -99,7 +56,7 @@ pub(super) fn upgrade_77(source: &Path, destination: &Path) -> UpgradeResult<Pat
     drop(bytes);
     let stage = tempfile::tempdir()?;
     let converted = stage.path().join("converted.save");
-    super::export(source, &converted, &super::WORLD_77)?;
+    super::export(source, &converted)?;
     let save = read_converted(&fs::read(converted)?, &kinds)?;
     write_current(source, destination, card, save)
 }
@@ -146,101 +103,6 @@ fn write_current(
     store(source, destination, &bytes, &card)
 }
 
-/// Bring an exported save from any supported source envelope to the compiled
-/// format. Each source lists only the fields added after it was written.
-fn migrate(save: &mut Value) -> UpgradeResult<()> {
-    let version = field(save, "version")?;
-    let envelope = version.clone();
-    *version = Value::from(SAVE_VERSION);
-    let world = field(save, "world")?;
-    let version = field(world, "version")?;
-    let snapshot = version.clone();
-    *version = Value::from(WORLD_SNAPSHOT_VERSION);
-    if envelope == Value::from(47u16) && snapshot == Value::from(53u16) {
-        defaults::world(world, defaults::EMPTY_WORLD_FIELDS)?;
-        migrate_47(world)?;
-    } else if envelope == Value::from(52u16) && snapshot == Value::from(58u16) {
-        defaults::world(world, defaults::SINCE_58)?;
-    } else {
-        return Err(
-            "expected an exported save at envelope 47 / world 53 or envelope 52 / world 58".into(),
-        );
-    }
-    defaults::relics(field(world, "relics")?)
-}
-
-fn migrate_47(world: &mut Value) -> UpgradeResult<()> {
-    let damage = defaults::damage()?;
-    let saved_rules = field(world, "civilisations")?;
-    for seat in array(saved_rules, "civilisations")? {
-        let [_, rules] = array(seat, "saved civilisation")?.as_mut_slice() else {
-            return Err("expected a player and rules for each saved civilisation".into());
-        };
-        defaults::civilisation(rules, &damage)?;
-    }
-    let rules: Vec<(PlayerId, CivilisationRules)> = saved_rules.deserialized()?;
-    for building in array(field(world, "buildings")?, "buildings")? {
-        add_construction_paid(building, &rules)?;
-    }
-    for memory in array(field(world, "building_memory")?, "building memory")? {
-        for building in array(field(memory, "buildings")?, "remembered buildings")? {
-            add_construction_paid(building, &rules)?;
-        }
-    }
-    Ok(())
-}
-
-fn add_construction_paid(
-    building: &mut Value,
-    rules: &[(PlayerId, CivilisationRules)],
-) -> UpgradeResult<()> {
-    let row: LegacyBuilding = building.deserialized()?;
-    let mut paid = Stockpile::default();
-    if row.state != ConstructionState::Complete {
-        let player_rules = rules
-            .iter()
-            .find_map(|(player, rules)| (*player == row.player).then_some(rules));
-        let baseline = if row.kind.is_imported() {
-            player_rules
-                .and_then(|rules| rules.imported_building(row.kind))
-                .or_else(|| {
-                    rules
-                        .iter()
-                        .find_map(|(_, rules)| rules.imported_building(row.kind))
-                })
-                .map(|building| building.baseline)
-        } else {
-            player_rules.and_then(|rules| rules.building(row.kind))
-        };
-        paid = baseline.map_or(row.kind.rules().cost, |row| row.cost);
-        if row.kind == BuildingKind::Bridge {
-            let width = i64::from(row.footprint.max.x) - i64::from(row.footprint.min.x);
-            let height = i64::from(row.footprint.max.y) - i64::from(row.footprint.min.y);
-            let segments = u32::try_from(width.max(height) - 2)
-                .map_err(|_| "invalid bridge span in the named export")?;
-            paid = Stockpile {
-                food: paid
-                    .food
-                    .checked_mul(segments)
-                    .ok_or("bridge cost exceeds u32")?,
-                wood: paid
-                    .wood
-                    .checked_mul(segments)
-                    .ok_or("bridge cost exceeds u32")?,
-                gold: paid
-                    .gold
-                    .checked_mul(segments)
-                    .ok_or("bridge cost exceeds u32")?,
-                stone: paid
-                    .stone
-                    .checked_mul(segments)
-                    .ok_or("bridge cost exceeds u32")?,
-            };
-        }
-    }
-    insert(building, "construction_paid", &paid)
-}
-
 fn field<'a>(value: &'a mut Value, name: &str) -> UpgradeResult<&'a mut Value> {
     value
         .as_map_mut()
@@ -257,42 +119,6 @@ fn array<'a>(value: &'a mut Value, name: &str) -> UpgradeResult<&'a mut Vec<Valu
     value
         .as_array_mut()
         .ok_or_else(|| format!("{name} in the named export is not a sequence").into())
-}
-
-fn insert(value: &mut Value, name: &str, data: &impl serde::Serialize) -> UpgradeResult<()> {
-    let record = value.as_map_mut().ok_or("expected a named record")?;
-    if record.iter().any(|(key, _)| key.as_text() == Some(name)) {
-        return Err(format!("the named export already contains {name}").into());
-    }
-    record.push((name.into(), Value::serialized(data)?));
-    Ok(())
-}
-
-// Serde may reorder struct fields and silently skip an unknown field. Compare
-// named fields by key and preserve the order of every saved sequence.
-fn check_preserved(expected: &Value, actual: &Value, path: &str) -> UpgradeResult<()> {
-    match (expected, actual) {
-        (Value::Map(before), Value::Map(after)) if before.len() == after.len() => {
-            for (index, (key, value)) in before.iter().enumerate() {
-                let path = format!("{path}.{}", key.as_text().unwrap_or("<map key>"));
-                let same_key = |(candidate, _): &&(Value, Value)| candidate == key;
-                let (_, converted) = after
-                    .get(index)
-                    .filter(same_key)
-                    .or_else(|| after.iter().find(same_key))
-                    .ok_or_else(|| format!("upgrade dropped saved field at {path}"))?;
-                check_preserved(value, converted, &path)?;
-            }
-        }
-        (Value::Array(before), Value::Array(after)) if before.len() == after.len() => {
-            for (index, (value, converted)) in before.iter().zip(after).enumerate() {
-                check_preserved(value, converted, &format!("{path}[{index}]"))?;
-            }
-        }
-        _ if expected == actual => {}
-        _ => return Err(format!("upgrade changed saved value at {path}").into()),
-    }
-    Ok(())
 }
 
 fn check_archive(source: &Path, history: &mut Value) -> UpgradeResult<()> {

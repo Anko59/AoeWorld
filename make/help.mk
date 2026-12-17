@@ -111,7 +111,7 @@ help:
 	@echo '  make scale-match-smoke  The same path with 4 players for one minute'
 	@echo '  make save-replay     Repeat local recorded save commands, thread instruction phases and hashes (AOE_SAVE_REPLAY_ARGS)'
 	@echo '  make measure ISSUE=N  Save replay at the merge base and the head; before/after table posted on issue N (AOE_MEASURE_INPUTS)'
-	@echo '  make save-upgrade    Convert a saved game from envelope 47 to the current format (SAVE_UPGRADE_ARGS)'
+	@echo '  make save-upgrade    Convert a saved game from snapshot 77 to 78 (SAVE_UPGRADE_ARGS)'
 	@echo '  make roadmap         Goals and their open stories from the GitHub issue tree (docs/planning.md)'
 	@echo '  make quality-metrics Seeded gameplay quality numbers and revision-keyed reports (QUALITY_METRICS_ARGS)'
 	@echo '  make save-replay-counter-check  Check Docker access to the thread instruction PMU'

@@ -21,9 +21,7 @@
      units: Vec<Option<UnitCombat>>,
      buildings: Vec<Option<BuildingBaseline>>,
      techs: Vec<Option<ResearchBaseline>>,
-@@ -93,4 +94,14 @@
-     creation_effects: BTreeMap<CreationTarget, Vec<(Option<Tech>, u32)>>,
-     unit_traits: BTreeMap<UnitKind, traits::NativeTraits>,
+@@ -95,2 +96,12 @@
      team_unit_stats: team_stats::TeamStats,
 +}
 +
@@ -36,3 +34,9 @@
 +    }
 +    serializer.collect_seq(units.iter().chain(std::iter::once(&None)))
  }
+--- a/crates/simulation/src/game_world/match_statistics/tally.rs
++++ b/crates/simulation/src/game_world/match_statistics/tally.rs
+@@ -16,2 +16,3 @@
+     /// Units killed, by victim kind code (`UnitKind as u16`).
++    #[serde(serialize_with = "super::upgrade_kills::serialize")]
+     pub(crate) kills: BTreeMap<u16, u32>,

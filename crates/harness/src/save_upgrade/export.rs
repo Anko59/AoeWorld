@@ -1,4 +1,4 @@
-//! Built only against snapshot 77. The patch changes serialization alone.
+//! Built only in a temporary copy of the current checkout. The patch changes serialization alone.
 use super::SaveFile;
 use crate::GameplayService;
 

@@ -13,7 +13,6 @@ fn an_occupied_output_is_rejected_before_exporting() {
 
     let error = run(Options {
         source,
-        intermediate: Some(intermediate.clone()),
         output: output.clone(),
     })
     .unwrap_err();
@@ -23,13 +22,26 @@ fn an_occupied_output_is_rejected_before_exporting() {
     assert_eq!(fs::read(output.join("original")).unwrap(), b"keep me");
 }
 
+#[path = "kills.rs"]
+mod kills;
+
 #[test]
-fn the_writer_is_chosen_from_the_save_envelope() {
-    let staging = tempfile::tempdir().unwrap();
-    for (envelope, expected) in [(47u16, Some(53)), (52, Some(58)), (48, None)] {
-        let save = staging.path().join(format!("{envelope}.save"));
-        fs::write(&save, postcard::to_allocvec(&(envelope, 0u8)).unwrap()).unwrap();
-        let found = super::source_for(&save).ok().map(|source| source.snapshot);
-        assert_eq!(found, expected);
-    }
+fn raw_victim_codes_move_with_land_and_naval_units() {
+    use std::collections::BTreeMap;
+    #[derive(serde::Serialize)]
+    struct Tallies(#[serde(serialize_with = "kills::serialize")] BTreeMap<u16, u32>);
+    let old = Tallies(BTreeMap::from([
+        (65, 1),
+        (66, 2),
+        (385, 3),
+        (386, 4),
+        (409, 5),
+    ]));
+    let bytes = postcard::to_allocvec(&old).unwrap();
+    let converted = postcard::from_bytes::<BTreeMap<u16, u32>>(&bytes).unwrap();
+    assert_eq!(
+        converted,
+        BTreeMap::from([(65, 1), (67, 2), (386, 3), (387, 4), (410, 5)])
+    );
+    assert!(postcard::to_allocvec(&Tallies(BTreeMap::from([(410, 1)]))).is_err());
 }
