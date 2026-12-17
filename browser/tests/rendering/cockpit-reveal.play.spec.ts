@@ -105,6 +105,38 @@ test("a stale cockpit restore cannot overwrite the saved tab on a same-seat rese
   );
 });
 
+test("a reset during restore still restores the visible saved tab", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.evaluate(async () => {
+    sessionStorage.setItem(
+      "aoeworld.cockpit-layout",
+      JSON.stringify({
+        identity: "00".repeat(32),
+        collapsed: false,
+        tab: "stats",
+      }),
+    );
+    let release!: (value: ArrayBuffer) => void;
+    const pending = new Promise<ArrayBuffer>((resolve) => {
+      release = resolve;
+    });
+    crypto.subtle.digest = () => pending;
+    const s = (window as unknown as RevealWindow).revealTest;
+    s.frame([8000, 8000, 500, 500, 1280, 720, 0.04, 1]);
+    // No later frame arrives while the reconnected game is paused.
+    s.reset();
+    release(new ArrayBuffer(32));
+    await pending;
+  });
+  await expect(page.locator('[data-tab="stats"]')).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.locator("#cockpit-details")).toBeVisible();
+});
+
 test("a cockpit opened before connection saves the first connected choice", async ({
   page,
 }) => {

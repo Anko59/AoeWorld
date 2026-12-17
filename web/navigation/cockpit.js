@@ -149,5 +149,10 @@ export function initCockpit(changed = () => {}) {
       this.dock = dock;
     },
     show(value) { if (value) void restore(); panel.hidden = !value; statistics.show(value && !collapsed && active === 'stats'); if (this.dock) this.dock.hidden = !value; production.show(value); building.show(value); },
-    reset() { session = null; touched = false; identity = ''; select('build', false); signature = ''; statistics.reset(); production.reset(); building.reset(); update(); } };
+    reset() {
+      session = null; touched = false; identity = '';
+      select('build', false); signature = ''; statistics.reset(); production.reset(); building.reset(); update();
+      // A paused reconnect may not produce another frame to call show().
+      if (!panel.hidden) void restore();
+    } };
 }
