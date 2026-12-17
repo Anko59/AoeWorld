@@ -170,3 +170,27 @@ fn late_game_exercises_exploration_marches_and_backlogged_production() {
     );
     assert!(world.units().filter(|u| u.auto_scout).count() >= 2);
 }
+
+#[test]
+fn unwatched_villages_return_and_bank_wood_through_the_timed_window() {
+    let mut world = build(8, 1).unwrap();
+    // Exclude the watched village and any deliveries during setup.
+    let wood = |w: &GameWorld| {
+        (1..8)
+            .map(|seat| w.player_economy(PlayerId(seat)).unwrap().stockpile.wood)
+            .sum::<u32>()
+    };
+    let initial = wood(&world);
+    for _ in 0..384 {
+        world.advance();
+    }
+    let warm = wood(&world);
+    assert!(warm > initial);
+    for tick in 384..=512 {
+        assert!(world.trips_on_return_leg() >= 7, "tick {tick}");
+        if tick < 512 {
+            world.advance();
+        }
+    }
+    assert!(wood(&world) > warm);
+}

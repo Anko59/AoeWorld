@@ -157,3 +157,27 @@ fn the_survey_receipt_counts_the_timber_actually_banked() {
     assert!(loads > 0);
     assert_eq!(run(false), (gain, 0, 0));
 }
+
+#[test]
+fn unwatched_first_trip_finishes_the_carried_load_once() {
+    let (mut w, ids) = camp_world(4, false);
+    let id = ids[0];
+    let tree =
+        ResourceNode::starting(TileCoord::new(TOWN.x + 8, TOWN.y - 8), ResourceKind::Wood).unwrap();
+    let initial = w.resource_remaining(tree.id).unwrap();
+    let index = w.lookup[&id];
+    w.units[index].state.carried = Some(crate::CarriedResource {
+        kind: ResourceKind::Wood,
+        amount: 9,
+    });
+    for (before, expected) in [(0, 1), (1, 11)] {
+        for _ in 0..2_000 {
+            w.advance();
+            if w.resource_remaining(tree.id) != Some(initial - before) {
+                break;
+            }
+        }
+        assert_eq!(w.resource_remaining(tree.id), Some(initial - expected));
+        assert_eq!(w.unit(id).unwrap().carried, None);
+    }
+}

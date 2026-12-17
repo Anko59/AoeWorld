@@ -91,9 +91,9 @@ impl GameWorld {
                 let now = self.tick.0;
                 let walked = (now + trip.period).saturating_sub(trip.due);
                 let ahead = trip.due.saturating_sub(now + trip.period);
-                retime && self.start_trips(id, index, walked, ahead)
+                retime && self.start_trips(id, index, Some(walked), ahead)
             }
-            None => self.start_trips(id, index, 0, 0),
+            None => self.start_trips(id, index, None, 0),
         }
     }
 
@@ -130,22 +130,29 @@ impl GameWorld {
             };
             let (kind, tile, woodlot) = (task.kind, task.tile, task.woodlot);
             let remaining = self.task_remaining(task).unwrap_or_default();
-            let amount = self
+            let carried = trip.unit.carried.map_or(0, |cargo| cargo.amount);
+            let gathered = self
                 .harvest(
                     trip.unit.player,
                     task.gather_source(trip.unit.kind),
                     task.target(),
                     remaining,
-                    trip.load,
+                    trip.load.saturating_sub(carried),
                     sink,
                 )
                 .map_or(0, |(cargo, _)| cargo);
+            let amount = carried + gathered;
             if amount > 0 {
                 let load = CarriedResource { kind, amount };
                 let player = trip.unit.player;
                 let wood = |w: &GameWorld| w.player_economy(player).map_or(0, |p| p.stockpile.wood);
                 let before = if woodlot { wood(self) } else { 0 };
-                self.record_worker_delivery(player, trip.unit.kind, load, Some(tile));
+                if self.record_worker_delivery(player, trip.unit.kind, load, Some(tile))
+                    && carried > 0
+                {
+                    self.units[self.lookup[&id]].state.carried = None;
+                    trip.unit.carried = None;
+                }
                 if woodlot {
                     let paid = wood(self).saturating_sub(before);
                     self.route_metrics.woodlot_paid += u64::from(paid);
@@ -240,7 +247,7 @@ impl GameWorld {
         &mut self,
         id: EntityId,
         index: usize,
-        walked: u64,
+        walked: Option<u64>,
         ahead: u64,
     ) -> bool {
         let Some(task) = self.economy.gatherers.get(&id) else {
@@ -276,6 +283,15 @@ impl GameWorld {
         let Some((work, walk, load)) = self.trip_times(index, task, to, dropoff.footprint) else {
             return false;
         };
+        // A retimed trip already includes this credit in its elapsed ticks.
+        // Only the first harvest fills the space left by existing cargo.
+        let walked = walked.unwrap_or_else(|| {
+            unit.carried.map_or(0, |cargo| {
+                let missing = u64::from(load.saturating_sub(cargo.amount));
+                let threshold = u64::from(self.config.tick_hz) * 1_000_000;
+                work - (missing * threshold).div_ceil(self.gather_tick_rate(index, task))
+            })
+        });
         let mut way_there = ahead;
         if task.phase == GatherPhase::Approaching {
             let from = unit.position.tile_floor();
