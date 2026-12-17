@@ -187,3 +187,27 @@ fn wounded_soldiers_keep_their_home_trip_without_new_general_orders() {
         before
     );
 }
+
+#[test]
+fn army_2192_general_leads_roster_to_own_barracks_edge() {
+    let (mut w, _) = setup();
+    w.set_fog_disabled(true);
+    let (ids, g) = muster(&mut w);
+    let footprint = aoe_core::TileRect::from_xywh(135, 103, 3, 3);
+    w.insert_building(PlayerId(0), BuildingKind::Barracks, footprint, true)
+        .unwrap();
+    w.issue_player_formation_move(
+        PlayerId(0),
+        &[g],
+        aoe_core::Formation::Line,
+        at(136, 104),
+        false,
+        true,
+    )
+    .unwrap();
+    advance(&mut w, 1_200);
+    for id in ids {
+        let tile = w.unit(id).unwrap().position.tile_floor();
+        assert!(tile.x > 120 && !footprint.contains(tile), "{tile:?}");
+    }
+}

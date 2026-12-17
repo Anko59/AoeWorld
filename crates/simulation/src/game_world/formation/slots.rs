@@ -182,6 +182,41 @@ impl GameWorld {
         self.project_members(group);
     }
 
+    /// Against an owned building the front rank can often stand on the
+    /// marker. Keep the line across the courtyard instead of stretching
+    /// narrow files all the way back through the base.
+    fn align_muster_front(
+        &self,
+        group: &Group,
+        slots: &mut [WorldPosition],
+        largest: UnitKind,
+    ) -> bool {
+        let owner = self.units[self.lookup[&group.members[0].id]].state.player;
+        let tile = group.destination.tile_floor();
+        if !group.attack_move
+            || !crate::game_world::economy::placement::perimeter(TileRect::from_xywh(
+                tile.x, tile.y, 1, 1,
+            ))
+            .into_iter()
+            .any(|t| self.muster_site(owner, t).is_some())
+        {
+            return false;
+        }
+        let front = slots.iter().map(|p| p.y).max().unwrap_or(0);
+        if !slots.iter().all(|p| {
+            let offset = WorldPosition::new(p.x, p.y - front);
+            let at = layout::oriented(group.destination, offset, group.heading);
+            self.static_clearance(largest, at.tile_floor()) > 0
+                && self.body_position_clear(largest, at)
+        }) {
+            return false;
+        }
+        for slot in slots {
+            slot.y -= front;
+        }
+        true
+    }
+
     pub(super) fn layout_group_slots(&self, group: &mut Group) {
         group.long_files = false;
         let count = group.members.len();
@@ -208,6 +243,7 @@ impl GameWorld {
                     layout::oriented(group.destination, offset, group.heading),
                 )
             })
+            && !self.align_muster_front(group, &mut slots, largest)
         {
             let files = (i32::from(clearance) * 1024 / group.narrow_gap).max(1) as usize;
             slots = (0..count)

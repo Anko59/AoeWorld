@@ -11,6 +11,17 @@ impl GameWorld {
         queued: bool,
         attack_move: bool,
     ) -> Result<(), EconomyError> {
+        let destination = if attack_move && self.config.valid_map_position(destination) {
+            let unit = self.unit(id).ok_or(EconomyError::UnknownEntity)?;
+            self.muster_destination(
+                unit.player,
+                &[id],
+                unit.position,
+                self.config.snap_ground_position(destination),
+            )?
+        } else {
+            destination
+        };
         let destination = self.validate_queued_leg(id, destination, attack_move)?;
         let army = self
             .economy

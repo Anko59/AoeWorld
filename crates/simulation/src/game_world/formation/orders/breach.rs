@@ -41,6 +41,75 @@ impl GameWorld {
         })
     }
 
+    /// Only production sites used by the army muster are implicit ground
+    /// orders. A blocked hop on a house or a gate is still a failed hop.
+    pub(super) fn muster_site(&self, player: PlayerId, tile: TileCoord) -> Option<TileRect> {
+        use crate::BuildingKind::{ArcheryRange, Barracks, Castle, Stable};
+        let building = self.building(self.building_at_tile(tile)?)?;
+        (building.player == player
+            && building.is_complete()
+            && matches!(building.kind, ArcheryRange | Barracks | Castle | Stable))
+        .then_some(building.footprint)
+    }
+
+    /// The AI can name its own barracks centre as a muster point. Approach
+    /// the nearest reachable edge, leaving open gates and enemy breaches alone.
+    pub(crate) fn muster_destination(
+        &self,
+        player: PlayerId,
+        ids: &[EntityId],
+        centroid: WorldPosition,
+        destination: WorldPosition,
+    ) -> Result<WorldPosition, EconomyError> {
+        let tile = destination.tile_floor();
+        let Some(footprint) = self.muster_site(player, tile) else {
+            return Ok(destination);
+        };
+        // The fallback muster names the centre. A hop clipping a corner
+        // of a production site must not redirect an unrelated march.
+        let centre = TileCoord::new(
+            footprint.min.x + footprint.width() / 2,
+            footprint.min.y + footprint.height() / 2,
+        );
+        if tile != centre {
+            return Ok(destination);
+        }
+        let origin = self.formation_origin(ids, centroid)?;
+        let mut tiles = crate::game_world::economy::placement::perimeter(footprint);
+        tiles.retain(|&t| {
+            WorldPosition::from_tile_center(t).is_ok_and(|at| self.config.valid_map_position(at))
+        });
+        let reachable = if self.has_route_navigation() {
+            self.land_reachable_each(
+                player,
+                self.formation_bucket(ids),
+                origin.tile_floor(),
+                &tiles,
+            )?
+        } else {
+            vec![true; tiles.len()]
+        };
+        let mut best = None;
+        for (tile, accessible) in tiles.into_iter().zip(reachable) {
+            if !accessible
+                || !self.route_tile_admitted(player, tile)
+                || !self
+                    .unit_tile_passable(UnitKind::Militia, tile, &|| false)
+                    .map_err(GameWorldError::Environment)?
+            {
+                continue;
+            }
+            if let Ok(at) = WorldPosition::from_tile_center(tile) {
+                let distance = path::squared(origin, at);
+                if best.is_none_or(|(d, _)| distance < d) {
+                    best = Some((distance, at));
+                }
+            }
+        }
+        best.map(|(_, at)| at)
+            .ok_or(GameWorldError::Unreachable.into())
+    }
+
     pub(super) fn validate_formation_destination(
         &self,
         player: PlayerId,

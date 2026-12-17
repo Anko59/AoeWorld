@@ -168,11 +168,12 @@ impl GameWorld {
             let shares = strategic
                 && unit.stance == CombatStance::Aggressive
                 && crate::game_world::combat::office::plain_weapon(unit.kind);
-            if shares && let Some(&pick) = fronts.picks.get(&key) {
-                fronts.reused += 1;
+            let shared = if shares { fronts.picks.get(&key) } else { None };
+            if let Some(&pick) = shared {
                 if let Some(target) = pick
                     && self.attack_spot_free(id, target)
                 {
+                    fronts.reused += 1;
                     released.push((
                         id,
                         unit.position,
@@ -180,8 +181,14 @@ impl GameWorld {
                         resume,
                         self.detached_waypoints(id),
                     ));
+                    continue;
                 }
-                continue;
+                // A miss by the first soldier must not silence an exposed
+                // flank. Only the pursued soldier needs another look.
+                if self.combat.chased.binary_search(&id).is_err() {
+                    fronts.reused += 1;
+                    continue;
+                }
             }
             let general = general.filter(|g| self.general_controller(id) == Some(g.id));
             let sight = i64::from(los) * i64::from(FIXED_SUBUNITS_PER_TILE);
@@ -204,7 +211,8 @@ impl GameWorld {
                 TileRect::from_xywh(tile.x - tiles, tile.y - tiles, 2 * tiles + 1, 2 * tiles + 1)
                     .clamp(self.config.width_tiles, self.config.height_tiles);
             seen.clear();
-            if let Some((enemy, goal)) = breach
+            if shared.is_none()
+                && let Some((enemy, goal)) = breach
                 && let Some(d) = sees(goal)
             {
                 seen.push((true, d, enemy));
@@ -217,16 +225,23 @@ impl GameWorld {
                     if *cells & cell_mask(chunk, bounds) == 0 {
                         continue;
                     }
-                    seen.extend(
-                        contacts
-                            .iter()
-                            .filter_map(|&(enemy, goal)| sees(goal).map(|d| (false, d, enemy))),
-                    );
+                    seen.extend(contacts.iter().filter_map(|&(enemy, goal)| {
+                        let d = sees(goal)?;
+                        // On a shared miss answer the attacker, not a
+                        // bystander closer to the exposed soldier.
+                        if shared.is_some()
+                            && self.units[self.lookup[&enemy]].state.attack_target != Some(id)
+                        {
+                            return None;
+                        }
+                        Some((false, d, enemy))
+                    }));
                 }
             }
             let mut target = self.reachable_group_contact(id, &mut seen);
             // A resumed march has fresh sight, even on the same waypoint.
             if target.is_none()
+                && shared.is_none()
                 && self.enemy_buildings_near(bounds, player)
                 && (!group.continuing_after_building
                     || unit.kind.targets_buildings_only()
@@ -248,7 +263,7 @@ impl GameWorld {
                 }
                 target = self.reachable_group_contact(id, &mut seen);
             }
-            if shares {
+            if shares && shared.is_none() {
                 fronts.picks.insert(key, target);
             }
             if let Some(target) = target {
