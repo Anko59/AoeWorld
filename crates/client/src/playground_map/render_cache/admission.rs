@@ -24,6 +24,7 @@ impl NativeCoverage<'_> {
     /// already on screen. Keep every current cell in the pinned set.
     pub(crate) fn admit_transients(
         &self,
+        art: &aoe_rendering::GameArt,
         required: &mut Vec<u32>,
         cold: usize,
         transient: Vec<u32>,
@@ -39,10 +40,19 @@ impl NativeCoverage<'_> {
         }
         // Interleave subsequent phases with looping poses so a busy
         // scene cannot leave a death frozen on its first resident cell.
+        // Hits need pinning, but cost no upload. They must not spend
+        // either side's turn (e.g. a long row of settled corpses).
         let mut loops = required.split_off(cold).into_iter();
         required.extend(transient.iter().copied().filter(|id| missing.contains(id)));
         for id in transient.into_iter().filter(|id| !missing.contains(id)) {
-            required.extend(loops.next());
+            if !super::resident(art, id) {
+                for pose in loops.by_ref() {
+                    required.push(pose);
+                    if !super::resident(art, pose) {
+                        break;
+                    }
+                }
+            }
             required.push(id);
         }
         required.extend(loops);

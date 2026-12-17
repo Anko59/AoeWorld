@@ -315,7 +315,7 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 (Vec::new(), Vec::new())
             };
             map::render_cache::lead(&client, &ahead, camera, &mut required, cold, &mut prefetch);
-            coverage.admit_transients(&mut required, cold, transient);
+            coverage.admit_transients(&client.art, &mut required, cold, transient);
             drop(culling);
             #[cfg(feature = "frame-bench")]
             let streaming_detail = perf::Scope::new(55);
