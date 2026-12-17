@@ -273,6 +273,12 @@ pub(super) fn building_select(
     } else {
         None
     };
+    // Only decode and upload the displayed collapse pose. Large one-shot
+    // cells sampled 100/200 ms ahead may never be drawn. Still look ahead
+    // across the transition to persistent rubble.
+    if ahead != 0 && state == Some(0) {
+        return;
+    }
     let damage = if destroyed || unit.kind.is_foundation() || unit.visual.ghost() {
         None
     } else {

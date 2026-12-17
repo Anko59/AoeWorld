@@ -494,3 +494,6 @@ fn settled_edge_keeps_demand_to_accept_downloads_then_stops() {
     assert!(!budget.sample(v, 3200));
     assert!(budget.sample(v, 3600));
 }
+
+#[path = "tests/admission.rs"]
+mod admission;

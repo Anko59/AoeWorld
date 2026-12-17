@@ -203,3 +203,50 @@ fn cold_building_click_uses_displayed_alpha() {
         );
     }
 }
+
+#[wasm_bindgen_test]
+fn collapse_streams_the_displayed_pose_and_looks_ahead_only_to_rubble() {
+    let mut art = art();
+    let mut part = animation(&mut art);
+    let mut ruin = part.clone();
+    ruin.animation.clear();
+    ruin.frame.stream = 5;
+    part.frame_rate = 0.1;
+    part.animation = (1..=4)
+        .map(|stream| GameFrame {
+            stream,
+            ..part.frame
+        })
+        .collect();
+    art.compositions[0].states = vec![(0, vec![part]), (1, vec![ruin])];
+    let mut building = unit(SceneUnitKind::TownCenter);
+    building.visual.set_moving(true);
+    for (elapsed, current, future) in [(1.0, 1, vec![]), (211.0, 3, vec![5]), (420.0, 5, vec![])] {
+        art.building_clocks = vec![(building.id.0, elapsed)];
+        assert_eq!(
+            crate::scene_native_prefetch(&art, &[building], camera(), 0),
+            (vec![current], future)
+        );
+    }
+}
+
+#[wasm_bindgen_test]
+fn imported_collapse_streams_only_the_current_pose() {
+    let mut art = art();
+    let slot = 600;
+    art.actors.resize(slot + 1, Vec::new());
+    art.actor_rows.resize(slot + 1, 1);
+    let frame = art.village[1][0];
+    art.actors[slot] = (1..=4)
+        .map(|stream| GameFrame { stream, ..frame })
+        .collect();
+    let mut building = unit(SceneUnitKind::imported_actor(slot as u16, true, true).unwrap());
+    building.visual.set_moving(true);
+    for phase in 0..4 {
+        let scene = [building.with_actor_frame(phase << 4)];
+        assert_eq!(
+            crate::scene_native_prefetch(&art, &scene, camera(), 0),
+            (vec![u32::from(phase) + 1], vec![])
+        );
+    }
+}

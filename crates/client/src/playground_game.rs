@@ -315,8 +315,7 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 (Vec::new(), Vec::new())
             };
             map::render_cache::lead(&client, &ahead, camera, &mut required, cold, &mut prefetch);
-            let blocking = required.len();
-            required.extend(transient);
+            coverage.admit_transients(&mut required, cold, transient);
             drop(culling);
             #[cfg(feature = "frame-bench")]
             let streaming_detail = perf::Scope::new(55);
@@ -347,7 +346,8 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             drop(streaming_detail);
             let grid = client.grid;
             let animation = time as usize;
-            let asset_ready = coverage.ready(&client.art, &required[..blocking])
+            // The tail has protected substitutes or is nonblocking.
+            let asset_ready = coverage.ready(&client.art, &required[..cold])
                 && client.native.as_ref().is_none_or(|native| native.ready());
             #[cfg(feature = "frame-bench")]
             if !asset_ready {
