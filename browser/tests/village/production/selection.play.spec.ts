@@ -268,7 +268,7 @@ async function showQueue(page: Page, entries: number[][]) {
     path: new URL("../fixtures/selection-states.js", import.meta.url).pathname,
   });
   await page.waitForFunction(
-    () => "queueTimeline" in (window as unknown as { __h: object }).__h,
+    () => "queueTimeline" in ((window as unknown as { __h?: object }).__h ?? {}),
   );
   await page.evaluate(
     (units) =>
