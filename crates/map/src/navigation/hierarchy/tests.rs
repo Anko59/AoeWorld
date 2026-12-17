@@ -443,3 +443,30 @@ fn pinned_collision_snapshots_reuse_their_own_portal_graphs() {
     assert_eq!(cache.retained_bytes(), old.bytes() + current.bytes());
     assert!(cache.chunk((2, 3), [3; 32]).is_none());
 }
+
+#[test]
+fn rebuilt_portals_follow_both_sides_of_a_seam_when_gaps_open_and_close() {
+    let generator = flat_terrain_with_water_wall(96, -1, -1);
+    let mut overlay = crate::ResourceOverlay::default();
+    let wall = aoe_core::TileRect::from_xywh(32, 32, 1, 32);
+    let inner = aoe_core::TileRect::from_xywh(31, 32, 1, 15);
+    let crossings = |overlay: &crate::ResourceOverlay| {
+        let ground = Ground::new(&generator, overlay, &|| false);
+        ground
+            .build_portals((0, 1))
+            .unwrap()
+            .portals
+            .into_iter()
+            .filter(|p| p.cross.x == 32 && p.tile.y == p.cross.y)
+            .map(|p| p.cross.y)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(crossings(&overlay), [47]);
+    overlay.add_footprint(wall).unwrap();
+    assert!(crossings(&overlay).is_empty());
+    overlay.add_footprint(inner).unwrap();
+    overlay.remove_footprint(wall);
+    assert_eq!(crossings(&overlay), [55]);
+    overlay.remove_footprint(inner);
+    assert_eq!(crossings(&overlay), [47]);
+}

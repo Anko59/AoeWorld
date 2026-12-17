@@ -3,6 +3,9 @@
 use super::*;
 #[path = "backward.rs"]
 mod backward;
+#[path = "frontier/mod.rs"]
+mod frontier;
+use frontier::Frontier;
 
 pub(crate) const CHUNK_WORK: u32 = grid::CELLS as u32;
 
@@ -25,7 +28,7 @@ pub(crate) struct Resolution {
     chunks: BTreeSet<Key>,
     geometric: BTreeSet<(i64, Key)>,
     geometric_seen: BTreeSet<Key>,
-    heap: BTreeSet<(i64, TileCoord, Option<Component>)>,
+    heap: Frontier,
     parents: BTreeMap<Component, Option<Component>>,
     best: (i64, i32, i32),
     best_component: Option<Component>,
@@ -81,7 +84,7 @@ impl Resolution {
                 key,
             )]),
             geometric_seen: BTreeSet::from([key]),
-            heap: BTreeSet::new(),
+            heap: Frontier::default(),
             parents: BTreeMap::new(),
             best: (squared_distance(origin, destination), origin.y, origin.x),
             best_component: None,
@@ -188,10 +191,9 @@ impl Resolution {
             if *remaining == 0 {
                 return Ok(None);
             }
+            let next = self.next_key();
             if self.credit == 0 {
-                let chunk = self
-                    .next_key()
-                    .is_some_and(|key| !self.chunks.contains(&key));
+                let chunk = next.is_some_and(|key| !self.chunks.contains(&key));
                 self.stage_work = if chunk { CHUNK_WORK } else { 1 };
             }
             let allowed = limits.map_or(u32::MAX, |(maximum, _)| {
@@ -207,7 +209,9 @@ impl Resolution {
                 return Ok(None);
             }
             self.credit = 0;
-            if let Some(key) = self.next_key() {
+            if self.stage_work == CHUNK_WORK
+                && let Some(key) = next
+            {
                 self.chunks.insert(key);
             }
             self.step(&ground)?;
@@ -325,25 +329,17 @@ impl Resolution {
         if self.improve_endpoint(key, &chunk, |local| local == label) {
             self.best_component = Some(component);
         }
+        let mut enqueue = self.heap.expand(component, self.candidate);
         for (from, to) in chunk.links() {
             if from == label
                 && let Some(at) = chunk.first_tile(to)
             {
-                let tile = grid::tile(key, at);
-                self.heap.insert((
-                    squared_distance(tile, self.candidate),
-                    tile,
-                    Some(component),
-                ));
+                enqueue(grid::tile(key, at));
             }
         }
         for portal in chunk.portals() {
             if portal.crossing_cost > 0 && chunk.label(grid::index(portal.tile)) == label {
-                self.heap.insert((
-                    squared_distance(portal.cross, self.candidate),
-                    portal.cross,
-                    Some(component),
-                ));
+                enqueue(portal.cross);
             }
         }
         Ok(())
@@ -432,11 +428,11 @@ impl Resolution {
             hash.update(&key.1.to_le_bytes());
         }
         hash.update(&(self.heap.len() as u64).to_le_bytes());
-        for (distance, tile, parent) in &self.heap {
+        for (distance, tile, parent) in self.heap.ordered() {
             hash.update(&distance.to_le_bytes());
             hash.update(&tile.x.to_le_bytes());
             hash.update(&tile.y.to_le_bytes());
-            hash_component(hash, *parent);
+            hash_component(hash, parent);
         }
         hash.update(&(self.parents.len() as u64).to_le_bytes());
         for (component, parent) in &self.parents {
