@@ -78,7 +78,9 @@ for (const [tier, zoom, level] of [
           }) => [
             count,
             hostile,
-            ...ctx.getImageData(x, y, 1, 1).data.slice(0, 3),
+            ...ctx
+              .getImageData(count === 10 ? x - 4 : x, y, 1, 1)
+              .data.slice(0, 3),
           ],
         );
       },
@@ -86,7 +88,7 @@ for (const [tier, zoom, level] of [
     );
     expect(result).toHaveLength(5);
     for (const count of [1, 10]) {
-      expect(result).toContainEqual([count, true, 138, 138, 138]);
+      expect(result).toContainEqual([count, true, 224, 48, 42]);
       expect(result).toContainEqual([count, false, 65, 145, 245]);
     }
   });
@@ -147,7 +149,7 @@ test("quiet land, inward glow at marker zoom and separate name plates for neighb
     const pick = JSON.parse(canvas.dataset.picks ?? "[]")[0];
     if (!pick) throw new Error("Missing host");
     const tokenCorner = Array.from(
-      ctx.getImageData(pick.x - 18, pick.y - 16, 1, 1).data,
+      ctx.getImageData(pick.x - 11, pick.y - 11, 1, 1).data,
     );
     // Pan by 32 backing pixels, then replace the authorised runs at fixed zoom.
     s.frame([5000, 5000, 2506.25, 2493.75, 1280, 720, 0.04, 1]);
@@ -169,7 +171,7 @@ test("quiet land, inward glow at marker zoom and separate name plates for neighb
   );
 });
 
-test("continent combines nearby hosts of one realm and reserves a compact crossed-swords badge", async ({
+test("only busy views combine nearby hosts of one realm and fights reserve a large badge", async ({
   page,
 }) => {
   await page.goto("/diagnostics.html");
@@ -188,10 +190,26 @@ test("continent combines nearby hosts of one realm and reserves a compact crosse
       40, 100, 100, 1, 0x4191f5, 40, 220, 100, 1, 0x4191f5, 48, 101, 100, 2,
       0xe0302a,
     ]).flat();
-    actors.update(records, 1, 0);
-    const counts = actors
-      .theatres()
-      .map((host: { count: number }) => host.count);
+    const visible = (offset: number) =>
+      actors
+        .visible(
+          ([x, y]: [number, number]) => [x * 0.5 - offset, y * 0.5],
+          1920,
+          1080,
+          0.006,
+          offset * 3,
+          0,
+          1,
+          true,
+          false,
+        )
+        .map((host: { count: number }) => host.count);
+    for (let i = 0; i < 250; i++) {
+      records.push(32, 3842 + (i % 5) * 20, 300 + Math.floor(i / 5) * 28, 3, 0);
+    }
+    actors.update(records, 2, 500);
+    const quiet = visible(0);
+    const counts = visible(45).filter((n: number) => n >= 800);
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Missing context");
@@ -204,18 +222,47 @@ test("continent combines nearby hosts of one realm and reserves a compact crosse
       fill(text, x, y);
     };
     drawFights(ctx, fights, () => [100, 75], 300, 150, 1, space, true);
-    actors.update(records.slice(0, 5), 2, 500);
+    const warm = ctx.getImageData(126, 75, 1, 1).data[3];
+    ctx.clearRect(0, 0, 300, 150);
+    space.clear();
+    drawFights(
+      ctx,
+      [
+        {
+          ...fights[0],
+          total: 40,
+          sides: fights[0].sides.map((side: object) => ({
+            ...side,
+            count: 20,
+          })),
+        },
+      ],
+      () => [100, 75],
+      300,
+      150,
+      1,
+      space,
+      true,
+    );
+    const small = ctx.getImageData(126, 75, 1, 1).data[3];
+    actors.update(records.slice(0, 5), 3, 1000);
     return {
       counts,
       labels,
-      cleared: actors.theatres().length,
+      quiet,
+      cleared: actors.groups().length,
       free: space.free(90, 65, 110, 85),
       hot: ctx.getImageData(100, 75, 1, 1).data[3],
-      cool: ctx.getImageData(116, 75, 1, 1).data[3],
+      warm,
+      small,
+      cool: ctx.getImageData(134, 75, 1, 1).data[3],
     };
   });
+  expect(read.quiet).toEqual([800, 800, 800]);
+  expect(read.warm).toBeGreaterThan(200);
   expect(read.counts).toEqual([1600, 800]);
-  expect(read.labels).toEqual(["800 vs 800"]);
+  expect(read.small).toBeLessThan(80);
+  expect(read.labels).toEqual(["800 vs 800", "20 vs 20"]);
   expect(read.cleared).toBe(0);
   expect(read.free).toBe(false);
   expect(read.hot).toBeGreaterThan(200);
@@ -275,17 +322,16 @@ test("a host hidden by the bottom panel leaves its cell to a visible group", asy
       1,
       space,
       () => null,
-      [],
-      [],
-      true,
-      true,
     );
     return picks.map((p: { count: number }) => p.count);
   });
   expect(counts).toEqual([20]);
 });
 
-async function settlementBoard(page: import("@playwright/test").Page) {
+async function settlementBoard(
+  page: import("@playwright/test").Page,
+  records = [40, 4290, 4290, 1, 0x4191f5],
+) {
   await page.route("**/board-test", (route) =>
     route.fulfill({
       contentType: "text/html",
@@ -293,15 +339,15 @@ async function settlementBoard(page: import("@playwright/test").Page) {
     }),
   );
   await page.goto("/board-test");
-  return page.evaluateHandle(async () => {
+  return page.evaluateHandle(async (rows) => {
     const { initStrategic } = await import(
       "/navigation/strategic.js" as string
     );
     return initStrategic(
       { disabled: true, canvas: document.createElement("canvas"), revision: 0 },
-      { records: () => [40, 4290, 4290, 1, 0x4191f5], revision: () => 1 },
+      { records: () => rows, revision: () => 1 },
     );
-  });
+  }, records);
 }
 
 test("clicking the scout below a capital focuses the scout", async ({
@@ -343,4 +389,67 @@ test("an isolated Castle outranks a larger village at marker zoom", async ({
     "data-kind",
     "Castle",
   );
+});
+
+test("far camera frames at 1080p with 64000 soldiers", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.route("**/board-test", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<canvas id="scene" style="width:1920px;height:1080px"></canvas>',
+    }),
+  );
+  await page.goto("/board-test");
+  const result = await page.evaluate(async () => {
+    const { initStrategic } = await import(
+      "/navigation/strategic.js" as string
+    );
+    const rows: number[] = [];
+    for (let i = 0; i < 320; i++) {
+      for (let j = 0; j < 200; j++) {
+        rows.push(
+          40,
+          3000 + (i % 20) * 100,
+          3200 + Math.floor(i / 20) * 100,
+          1,
+          0x4191f5,
+        );
+      }
+    }
+    const s = initStrategic(
+      { disabled: true, canvas: document.createElement("canvas"), revision: 0 },
+      { records: () => rows, revision: () => 1 },
+    );
+    const draw = (i: number) =>
+      s.frame([8000, 8000, 4000 + i, 4000, 1920, 1080, 0.006, 2]);
+    for (let i = 0; i < 10; i++) draw(i);
+    const start = performance.now();
+    for (let i = 0; i < 100; i++) draw(i);
+    const ms = (performance.now() - start) / 100;
+    const canvas =
+      document.querySelector<HTMLCanvasElement>("#strategic-scene");
+    return { ms, picks: JSON.parse(canvas?.dataset.picks ?? "[]").length };
+  });
+  console.log("far frame", result);
+  expect(result.picks).toBeGreaterThan(0);
+});
+
+test("an army disc wins over the nearby scout's extended click target", async ({
+  page,
+}) => {
+  const rows = Array.from({ length: 6400 }, () => [
+    40, 4000, 4000, 1, 0x4191f5,
+  ]).flat();
+  rows.push(40, 4050, 3950, 1, 0x4191f5);
+  const board = await settlementBoard(page, rows);
+  const targets = await board.evaluate((s) => {
+    s.frame([8000, 8000, 4000, 4000, 1280, 720, 0.01, 2]);
+    // The scout is 64 CSS pixels to the right of a disc of radius 46.4.
+    return [s.pick(684, 360), s.pick(704, 360), s.pick(714, 360)];
+  });
+  expect(targets).toEqual([
+    [4000, 4000],
+    [4050, 3950],
+    [4050, 3950],
+  ]);
 });

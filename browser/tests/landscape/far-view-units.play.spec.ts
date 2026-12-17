@@ -314,7 +314,7 @@ test("a continuous front stops at the 96 tile block", async ({ page }) => {
   expect(found.map((a) => a.count)).toEqual([40, 40]);
 });
 
-test("under 100 men is a dot; villagers and trade are not armies, warships are", async ({
+test("small armies get symbols; villagers and trade are not armies, warships are", async ({
   page,
 }) => {
   const found = await armies(page, [
@@ -326,12 +326,12 @@ test("under 100 men is a dot; villagers and trade are not armies, warships are",
   ]);
   expect(found.map((a) => [a.count, a.dot, a.type])).toEqual([
     [100, false, 0],
-    [99, true, 0],
-    [20, true, 4],
+    [99, false, 0],
+    [20, false, 4],
   ]);
 });
 
-test("army symbols take a size tier by men, other realms one tier smaller", async ({
+test("army disc area follows strength between legibility and occupancy limits", async ({
   page,
 }) => {
   await page.route("**/tiers-test", (route) =>
@@ -341,19 +341,16 @@ test("army symbols take a size tier by men, other realms one tier smaller", asyn
   const sizes = await page.evaluate(async () => {
     // @ts-expect-error Served browser module.
     const { armyDiameter } = await import("/navigation/landscape/units.js");
-    const counts = [100, 399, 400, 1499, 1500, 4999, 5000, 9000];
     return [
-      counts.map((n) => armyDiameter(n, true)),
-      counts.map((n) => armyDiameter(n, false)),
+      ...[6, 400, 1600, 6400].map((n) => armyDiameter(n, 6400)),
+      armyDiameter(10000, 40000),
+      armyDiameter(40000, 40000),
     ];
   });
-  expect(sizes).toEqual([
-    [20, 20, 26, 26, 32, 32, 38, 38],
-    [20, 20, 20, 20, 26, 26, 32, 32],
-  ]);
+  expect(sizes).toEqual([12, 23.2, 46.4, 92.8, 48, 96]);
 });
 
-test("your army keeps its colour and rim while another realm is grey, with a name on the biggest", async ({
+test("equal armies show equal owner-coloured discs, with a name on yours", async ({
   page,
 }) => {
   const OTHER = 0xe0302a;
@@ -365,7 +362,7 @@ test("your army keeps its colour and rim while another realm is grey, with a nam
   const mine = found.find((p) => !p.hostile);
   const other = found.find((p) => p.hostile);
   if (!mine || !other) throw new Error(JSON.stringify(found));
-  // 500 men: 26 px for you, one tier smaller (20 px) for the other realm.
+  // Sample the fill between the central glyph and the 13 px outer radius.
   const rim = (x: number, y: number) =>
     page
       .locator("#strategic-scene")
@@ -377,8 +374,8 @@ test("your army keeps its colour and rim while another realm is grey, with a nam
           ),
         [Math.round(x), Math.round(y)],
       );
-  expect(await rim(mine.x - 13, mine.y)).toEqual([0x41, 0x91, 0xf5, 255]);
-  expect(await rim(other.x - 10, other.y)).toEqual([138, 138, 138, 255]);
+  expect(await rim(mine.x - 10, mine.y)).toEqual([0x41, 0x91, 0xf5, 255]);
+  expect(await rim(other.x - 10, other.y)).toEqual([224, 48, 42, 255]);
   await expect(page.locator("#strategic-scene")).toHaveAttribute(
     "data-army-labels",
     "1",

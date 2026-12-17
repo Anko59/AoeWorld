@@ -2,7 +2,6 @@ import { trainingKinds, unitKind } from '/interface/menu/catalog.js';
 import { actorColour } from '/minimap.js';
 import { ARMY_CELL } from '/navigation/landscape/groups.js';
 
-const GREY = '#8a8a8a';
 
 // Command buttons retain the General portrait. Map hosts use compact ink silhouettes.
 export function drawPortraitToken(context, x, y, size, type, colour, art) {
@@ -40,8 +39,8 @@ const glyphs = {
 function host(context, x, y, size, group, rim, art, u) {
   context.save(); context.translate(x, y); context.scale(u, u);
   context.beginPath(); context.arc(0, 0, size / 2, 0, Math.PI * 2);
-  context.fillStyle = 'rgba(22,16,9,.92)'; context.fill();
-  context.lineWidth = 2.5; context.strokeStyle = rim; context.stroke();
+  context.fillStyle = rim; context.fill();
+  context.lineWidth = 2; context.strokeStyle = '#211b16'; context.stroke();
   context.scale(size / 28, size / 28);
   if (art) context.drawImage(art, -8, -8, 16, 16);
   else {
@@ -54,15 +53,12 @@ function host(context, x, y, size, group, rim, art, u) {
   context.restore();
 }
 
-// Diameter in CSS pixels by men; 20 is the floor. Other realms draw one tier smaller.
-const DIAMETERS = [20, 26, 32, 38];
-const TIER_MEN = [0, 400, 1500, 5000];
+// A common scale keeps areas proportional even for several giant hosts.
+// Leave enough room for a glyph when a small detachment shares the view.
 export const HALO_MEN = 1500;
 export const NAMED = 2;
-export function armyDiameter(count, mine) {
-  let tier = TIER_MEN.findLastIndex(men => count >= men);
-  if (!mine) tier = Math.max(0, tier - 1);
-  return DIAMETERS[tier];
+export function armyDiameter(count, largest) {
+  return Math.max(12, Math.sqrt(count) * Math.min(1.16, 96 / Math.sqrt(largest)));
 }
 
 const countText = count => count >= 1000 ? `${(Math.floor(count / 100) / 10).toFixed(1)}k` : String(count);
@@ -102,10 +98,10 @@ for (const r of [16, 32, 48, 64]) {
 }
 
 // One symbol per army at its centroid, biggest first so they win the space.
-// Yours is in colour; other rims are grey and a tier smaller. Armies under
-// 100 men are dots, and your two biggest on screen carry a name.
-export function drawUnits(context, groups, project, width, height, scale, space, artFor, scouts, workers, continent, map) {
+export function drawUnits(context, groups, project, width, height, scale, space, artFor) {
   const picks = [], dots = [], named = [];
+  // Both the world and merged lists rank armies by descending strength.
+  const largest = groups.find(group => !group.dot)?.count ?? 1;
   let representedUnits = 0;
   const u = 1 / scale;
   for (const group of groups) {
@@ -113,8 +109,8 @@ export function drawUnits(context, groups, project, width, height, scale, space,
     if (!(x >= 0 && y >= 0 && x < width && y < height)) continue;
     representedUnits += group.count;
     const px = x * scale, py = y * scale, mine = group.friendly;
-    if (group.dot || (continent && group.count < HALO_MEN)) { dots.push({ group, px, py }); continue; }
-    const size = armyDiameter(group.count, mine), fs = Math.max(10, size * .28);
+    if (group.dot) { dots.push({ group, px, py }); continue; }
+    const size = armyDiameter(group.count, largest), fs = Math.max(10, size * .28);
     const label = mine && named.length < NAMED ? `Your host · ${countText(group.count)}` : '';
     context.font = `italic bold ${13 * u}px Georgia,serif`;
     const halfName = label ? context.measureText(label).width * scale / 2 + 8 : 0;
@@ -125,7 +121,7 @@ export function drawUnits(context, groups, project, width, height, scale, space,
     };
     // A HUD reservation may cover the centroid even on an empty map.
     // Avoid spreading entire stacks of opponents around occupied towns.
-    const options = mine || space.owner(...rect(centre[0], false)) === -1 ? steps : centre;
+    const options = mine || groups.length <= 12 || space.owner(...rect(centre[0], false)) === -1 ? steps : centre;
     const place = name => options.find(step => {
       const box = rect(step, name);
       return box[0] >= 0 && box[1] >= 0 && box[2] <= width * scale
@@ -136,7 +132,7 @@ export function drawUnits(context, groups, project, width, height, scale, space,
     if (!step) { dots.push({ group, px, py }); continue; }
     space.take(...rect(step, namedSpot), -2);
     const sx = x + step[0] * u, sy = y + step[1] * u, colour = actorColour(group.colour);
-    const rim = mine ? colour : GREY, art = group.kind >= trainingKinds.length ? artFor(group.kind) : null;
+    const art = group.kind >= trainingKinds.length ? artFor(group.kind) : null;
     if (mine && group.count >= HALO_MEN) {
       const halo = context.createRadialGradient(sx, sy, size * .4 * u, sx, sy, (size * .5 + 7) * u);
       halo.addColorStop(0, colour); halo.addColorStop(1, 'transparent');
@@ -144,10 +140,10 @@ export function drawUnits(context, groups, project, width, height, scale, space,
       context.beginPath(); context.arc(sx, sy, (size * .5 + 7) * u, 0, Math.PI * 2); context.fill();
       context.globalAlpha = 1;
     }
-    host(context, sx, sy, size, group, rim, art, u);
-    drawPlate(context, sx, sy + (size * .53 + fs * .7) * u, countText(group.count), size, rim, mine, u);
+    host(context, sx, sy, size, group, colour, art, u);
+    drawPlate(context, sx, sy + (size * .53 + fs * .7) * u, countText(group.count), size, colour, mine, u);
     if (namedSpot) named.push({ text: label, sx, sy, size, colour });
-    picks.push({ x: sx, y: sy, count: group.count, kind: group.kind, class: group.type, art: !!art, hostile: !mine, world: group.world });
+    picks.push({ x: sx, y: sy, radius: size * .5 * u, count: group.count, kind: group.kind, class: group.type, art: !!art, hostile: !mine, world: group.world });
   }
   let labels = 0;
   for (const { text, sx, sy, size, colour } of named) {
@@ -155,35 +151,22 @@ export function drawUnits(context, groups, project, width, height, scale, space,
     drawName(context, sx, ly * u, text, colour, u);
     labels++;
   }
-  // At world scale a whole town may project to a few pixels. Keep one
-  // representative per side and category in each screen cell, largest first.
-  const occupied = new Set(), spacing = continent ? 128 : map ? 96 : 64;
   function dot(group, px, py) {
     const mine = group.friendly;
-    const key = ((Math.floor(px / spacing) * 4096 + Math.floor(py / spacing)) * 8 + (continent ? 0 : group.type) + Number(mine));
-    if (occupied.has(key)) return;
     for (const [dx, dy] of dotSteps) {
       const cx = px + dx, cy = py + dy;
       if (cx < 4 || cy < 4 || cx > width * scale - 4 || cy > height * scale - 4) continue;
       if (!space.free(cx - 4, cy - 4, cx + 4, cy + 4)) continue;
       space.take(cx - 4, cy - 4, cx + 4, cy + 4, -2);
-      occupied.add(key);
       const x = cx * u, y = cy * u;
       context.beginPath(); context.arc(x, y, 3 * u, 0, Math.PI * 2);
-      context.fillStyle = mine ? actorColour(group.colour) : GREY; context.fill();
+      context.fillStyle = actorColour(group.colour); context.fill();
       context.lineWidth = u; context.strokeStyle = group.type & 2 ? '#f5db94' : '#17130f'; context.stroke();
-      picks.push({ x, y, count: group.count, kind: group.kind, class: group.type, art: false, hostile: !mine, world: group.world });
+      picks.push({ x, y, radius: 3 * u, count: group.count, kind: group.kind, class: group.type, art: false, hostile: !mine, world: group.world });
       return;
     }
   }
   for (const { group, px, py } of dots) dot(group, px, py);
-  for (const list of [scouts, workers]) for (const group of list) {
-    const [x, y] = project(group.world);
-    if (x >= 0 && y >= 0 && x < width && y < height) {
-      representedUnits += group.count;
-      dot(group, x * scale, y * scale);
-    }
-  }
   return { picks, representedUnits, labels };
 }
 
@@ -265,12 +248,12 @@ export function drawFights(context, fights, project, width, height, scale, space
   for (const fight of fights) {
     let [x, y] = project([fight.x, fight.y]);
     if (!(x >= 0 && y >= 0 && x < width && y < height)) continue;
-    const radius = fight.yours ? 11 : 9;
+    const radius = (fight.yours ? 11 : 9) * (2 + Math.min(1, Math.sqrt(fight.total / 2500)));
     if (continent && fight.total < 40) continue;
     const [a, b] = fight.sides;
     const text = `${countText(a.count)} vs ${countText(b.count)}${fight.more > 0 ? ` +${fight.more}` : ''}`;
     context.font = `bold ${11 * u}px Georgia,serif`;
-    const half = context.measureText(text).width * scale / 2 + 5;
+    const half = Math.max(radius + 3, context.measureText(text).width * scale / 2 + 5);
     const px = x * scale, py = y * scale, reach = radius + 3;
     // Contacts often fall at the foot of a castle. Try its immediate
     // surroundings before omitting a badge on a crowded front.
