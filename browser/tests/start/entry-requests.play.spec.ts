@@ -172,3 +172,31 @@ test("a browser without streaming compilation starts from one module request", a
   });
   expect(modules).toEqual([MODULE]);
 });
+
+test("the module starts downloading while the interface graph is still blocked", async ({
+  page,
+}) => {
+  const modules = requested(page, [MODULE]);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let blocked = false;
+  await page.route("**/interface/hud.js", async (route) => {
+    blocked = true;
+    await gate;
+    await route.continue();
+  });
+  const navigation = page.goto("/?skipIntro=1");
+  try {
+    await expect.poll(() => [blocked, ...modules]).toEqual([true, MODULE]);
+    expect(await page.evaluate(() => Reflect.has(window, "aoeStart"))).toBe(
+      false,
+    );
+  } finally {
+    release();
+    await navigation;
+  }
+  await expect(page.locator("#main-menu")).toBeVisible();
+  expect(modules).toEqual([MODULE]);
+});
