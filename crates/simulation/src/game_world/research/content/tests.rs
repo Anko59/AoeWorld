@@ -17,7 +17,7 @@ fn browser_content_rejects_truncated_extra_and_invalid_records() {
         bad[index] = -1;
         assert!(BrowserContent::decode(&bad).is_err(), "header {index}");
     }
-    for index in [10, 11] {
+    for index in [9, 10] {
         let mut bad = data.clone();
         bad[index] = 1_000_000;
         assert!(
@@ -49,4 +49,17 @@ fn browser_research_tooltips_cover_the_entire_research_catalog() {
     ] {
         assert!(tooltips[tech as usize].contains(effect), "{:?}", tech);
     }
+}
+
+#[test]
+fn browser_roster_round_trips_base_training_for_every_unit() {
+    let rules = BrowserContent::decode(&browser_content()).unwrap();
+    for row in crate::UNIT_COMBAT {
+        assert_eq!(rules.units[row.kind as usize].combat.training, row.training);
+    }
+    let villager = rules.units[UnitKind::Villager as usize]
+        .combat
+        .training
+        .unwrap();
+    assert_eq!((villager.cost.food, villager.seconds), (50, 25));
 }

@@ -1,0 +1,118 @@
+//! Compile the browser's data-only roster into the typed consumers. No asset
+//! pack is required to build the SDK or run a game without a civilisation.
+use std::{collections::BTreeMap, env, error::Error, fs, path::PathBuf};
+
+type Row = (
+    usize,
+    String,
+    String,
+    u16,
+    Option<u16>,
+    Option<u16>,
+    Vec<(String, usize)>,
+    String,
+    (u16, u16, i16, u16),
+    (u32, Option<u32>),
+    [u8; 3],
+    Option<[u32; 5]>,
+    Option<[String; 4]>,
+);
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let path = "../../web/interface/menu/units.js";
+    println!("cargo:rerun-if-changed={path}");
+    let source = fs::read_to_string(path)?;
+    let (_, data) = source
+        .split_once("export default ")
+        .ok_or("missing roster")?;
+    let rows: Vec<Row> = serde_json::from_str(
+        data.trim_end()
+            .strip_suffix(';')
+            .ok_or("missing terminator")?,
+    )?;
+    let mut kinds = String::new();
+    let mut bindings = String::new();
+    let mut stats = String::new();
+    let mut combat = String::new();
+    let mut poses = String::new();
+    let mut queues = BTreeMap::<String, BTreeMap<usize, String>>::new();
+    for (index, row) in rows.into_iter().enumerate() {
+        let (
+            code,
+            kind,
+            name,
+            _,
+            tree,
+            object,
+            locations,
+            damage,
+            (hp, attack, melee, pierce),
+            (period, speed),
+            [range, min, los],
+            training,
+            actions,
+        ) = row;
+        assert_eq!(index, code, "unexpected wire position for {kind}");
+        assert!(!name.is_empty() && kind.bytes().all(|c| c.is_ascii_alphanumeric()));
+        assert!(matches!(damage.as_str(), "Melee" | "Pierce"));
+        kinds.push_str(&format!("{kind},"));
+        if let Some(id) = tree {
+            bindings.push_str(&format!("($unit::{kind}, {id}),"));
+        }
+        if let Some(id) = object {
+            stats.push_str(&format!("$unit::{kind} => {id},"));
+        }
+        if let Some(actions) = actions {
+            for action in &actions {
+                assert!(action.bytes().all(|c| c.is_ascii_alphanumeric()));
+            }
+            let [idle, walk, attack_pose, death] = actions;
+            poses.push_str(&format!("UnitKind::{kind} => Some([Pose::{idle}, Pose::{walk}, Pose::{attack_pose}, Pose::{death}]),"));
+        }
+        for (building, slot) in locations {
+            assert!(building.bytes().all(|c| c.is_ascii_alphanumeric()));
+            let queue = queues.entry(building).or_default();
+            assert!(
+                queue.insert(slot, kind.clone()).is_none(),
+                "duplicate slot for {kind}"
+            );
+        }
+        let cost =
+            training.map(|[food, wood, gold, stone, seconds]| (food, wood, gold, stone, seconds));
+        combat.push_str(&format!(
+            "record(UnitKind::{kind}, DamageKind::{damage}, ({hp},{attack},{melee},{pierce}),
+            ({period},{speed:?}), ({range},{min},{los}), {cost:?}),"
+        ));
+    }
+    let mut menus = String::new();
+    let mut producers = String::new();
+    for (building, queue) in queues {
+        let mut units = String::new();
+        for (index, (position, kind)) in queue.into_iter().enumerate() {
+            assert_eq!(index, position, "missing position in {building}");
+            units.push_str(&format!("UnitKind::{kind},"));
+        }
+        producers.push_str(&format!("BuildingKind::{building} => &[{units}],"));
+        menus.push_str(&format!("({building}) => {{ &[{units}] }};\n"));
+    }
+    let generated = format!(
+        r#"
+#[doc(hidden)]
+#[macro_export]
+macro_rules! unit_roster {{
+    (kinds [$($callback:tt)+] [$($args:tt)*] $land:tt $naval:tt) => {{
+        $($callback)+!($($args)* [{kinds}] $land $naval);
+    }};
+    (bindings $unit:ident) => {{ &[{bindings}] }};
+    (stats $unit:ident $kind:ident $id:ident) => {{ match $kind {{ {stats} _ => $id }} }};
+    (poses $kind:ident) => {{ match $kind {{ {poses} _ => None }} }};
+    (queue $building:ident) => {{ match $building {{ {producers} _ => &[] }} }};
+    (combat) => {{ [{combat}] }};
+    {menus}
+}}
+"#
+    );
+    let output = PathBuf::from(env::var_os("OUT_DIR").ok_or("missing output directory")?);
+    fs::write(output.join("roster.rs"), generated)?;
+    Ok(())
+}

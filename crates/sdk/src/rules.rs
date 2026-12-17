@@ -99,30 +99,21 @@ pub fn unit_needs_food_upkeep(kind: UnitKind) -> bool {
 
 /// What queueing a unit costs.
 pub fn unit_cost(kind: UnitKind) -> Stockpile {
-    match kind {
-        UnitKind::Villager => Stockpile {
-            food: sim::VILLAGE_RULES.villager_food_cost,
-            ..Stockpile::default()
-        },
-        _ => sim::GameWorld::unit_training(native_unit(kind))
-            .map(|training| Stockpile {
-                food: training.cost.food,
-                wood: training.cost.wood,
-                gold: training.cost.gold,
-                stone: training.cost.stone,
-            })
-            .unwrap_or_default(),
-    }
+    sim::GameWorld::unit_training(native_unit(kind))
+        .map(|training| Stockpile {
+            food: training.cost.food,
+            wood: training.cost.wood,
+            gold: training.cost.gold,
+            stone: training.cost.stone,
+        })
+        .unwrap_or_default()
 }
 
 /// Seconds a unit takes to train.
 pub fn unit_train_seconds(kind: UnitKind) -> u32 {
-    match kind {
-        UnitKind::Villager => sim::VILLAGE_RULES.villager_training_seconds,
-        _ => sim::GameWorld::unit_training(native_unit(kind))
-            .map(|training| training.seconds)
-            .unwrap_or(0),
-    }
+    sim::GameWorld::unit_training(native_unit(kind))
+        .map(|training| training.seconds)
+        .unwrap_or(0)
 }
 
 /// What researching a technology costs.

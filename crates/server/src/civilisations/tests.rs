@@ -183,3 +183,20 @@ fn roster_identity_projects_the_first_nonempty_description_line() {
     assert_eq!(identity["emblem"], "/civilisations/3/emblem");
     assert!(identity.get("tree").is_none());
 }
+
+#[test]
+fn roster_distinguishes_tree_ids_from_stats_and_project_portraits() {
+    use aoe_simulation::UnitKind;
+    let bindings: BTreeMap<_, _> = bindings::UNITS.iter().copied().collect();
+    assert_eq!(bindings.len(), 57);
+    assert_eq!(bindings[&UnitKind::BatteringRam], 1258);
+    assert_eq!(bindings[&UnitKind::TrebuchetUnpacked], 331);
+    assert_eq!(
+        bindings::unit_stats_id(UnitKind::TrebuchetUnpacked, 331),
+        42
+    );
+    assert_eq!(bindings::unit_stats_id(UnitKind::Trebuchet, 331), 331);
+    for kind in [UnitKind::Spy, UnitKind::Ranger, UnitKind::Steward] {
+        assert!(!bindings.contains_key(&kind));
+    }
+}

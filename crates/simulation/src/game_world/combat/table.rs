@@ -42,15 +42,10 @@ pub struct UnitCombat {
     pub range: u8,
     pub min_range: u8,
     pub los: u8,
-    /// `None` for units not trained through this table (the villager uses
-    /// `VILLAGE_RULES`). Starting and Stable scouts share this table.
+    /// Training terms for the base unit, before civilisation modifiers.
     pub training: Option<UnitTraining>,
 }
 
-#[path = "table/heroes.rs"]
-mod heroes;
-#[path = "table/land.rs"]
-mod land;
 #[path = "table/units.rs"]
 mod units;
 pub use units::UNIT_COMBAT;

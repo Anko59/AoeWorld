@@ -86,7 +86,7 @@ fn apply_unit(rules: &mut CivilisationRules, kind: UnitKind, row: &NativeObject)
         stat.melee_armour = class_amount(&combat.armours, 4);
         stat.pierce_armour = nonnegative(class_amount(&combat.armours, 3));
     }
-    if (stat.training.is_some() || kind == UnitKind::Villager)
+    if stat.training.is_some()
         && let Some(location) = row
             .locations
             .iter()

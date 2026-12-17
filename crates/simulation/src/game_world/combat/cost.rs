@@ -13,15 +13,7 @@ impl GameWorld {
     /// What `player` pays and waits for `kind`: Shipwright takes 20% off the
     /// wood of every ship and builds it 50% faster (help string 28377).
     pub fn player_unit_training(&self, player: PlayerId, kind: UnitKind) -> Option<UnitTraining> {
-        let mut training = self.base_unit_stats(player, kind).training.or_else(|| {
-            (kind == UnitKind::Villager).then_some(UnitTraining {
-                cost: UnitCost {
-                    food: crate::VILLAGE_RULES.villager_food_cost,
-                    ..UnitCost::default()
-                },
-                seconds: crate::VILLAGE_RULES.villager_training_seconds,
-            })
-        })?;
+        let mut training = self.base_unit_stats(player, kind).training?;
         let researched = self
             .player_economy(player)
             .map_or(0, |state| state.researched);

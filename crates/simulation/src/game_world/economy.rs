@@ -199,6 +199,10 @@ pub struct VillageRules {
     pub replacement_radius_tiles: i32,
     pub start_search_radius_tiles: i32,
 }
+const VILLAGER_TRAINING: crate::UnitTraining = crate::UNIT_COMBAT[UnitKind::Villager as usize]
+    .training
+    .expect("villager must have training terms");
+
 pub const VILLAGE_RULES: VillageRules = VillageRules {
     villager_speed_numerator: 4,
     villager_speed_denominator: 5,
@@ -212,8 +216,8 @@ pub const VILLAGE_RULES: VillageRules = VillageRules {
         gold: 100,
         stone: 200,
     },
-    villager_food_cost: 50,
-    villager_training_seconds: 25,
+    villager_food_cost: VILLAGER_TRAINING.cost.food,
+    villager_training_seconds: VILLAGER_TRAINING.seconds,
     production_queue_limit: 15,
     replacement_radius_tiles: 10,
     start_search_radius_tiles: 32,

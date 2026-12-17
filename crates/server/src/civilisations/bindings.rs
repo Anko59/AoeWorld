@@ -1,72 +1,14 @@
 //! Bind the current fixed gameplay identities to Genie slots.
 use aoe_simulation::{BuildingKind as B, Tech as T, UnitKind as U};
 
-pub(super) const UNITS: &[(U, u16)] = &[
-    (U::Villager, 83),
-    (U::Scout, 448),
-    (U::Militia, 74),
-    (U::FishingShip, 13),
-    (U::Archer, 4),
-    (U::Skirmisher, 7),
-    (U::Spearman, 93),
-    (U::ManAtArms, 75),
-    (U::LongSwordsman, 77),
-    (U::Pikeman, 358),
-    (U::Crossbowman, 24),
-    (U::EliteSkirmisher, 6),
-    (U::Knight, 38),
-    (U::LightCavalry, 546),
-    (U::Monk, 125),
-    (U::Mangonel, 280),
-    (U::BatteringRam, 1258),
-    (U::Galley, 539),
-    (U::FireShip, 529),
-    (U::DemolitionShip, 527),
-    (U::TransportShip, 545),
-    (U::WarGalley, 21),
-    (U::TwoHandedSwordsman, 473),
-    (U::Champion, 567),
-    (U::Halberdier, 359),
-    (U::Arbalester, 492),
-    (U::Cavalier, 283),
-    (U::Paladin, 569),
-    (U::Hussar, 441),
-    (U::CappedRam, 422),
-    (U::SiegeRam, 548),
-    (U::Onager, 550),
-    (U::TradeCart, 128),
-    (U::TradeCog, 17),
-    (U::FireGalley, 1103),
-    (U::FastFireShip, 532),
-    (U::DemolitionRaft, 1104),
-    (U::HeavyDemolitionShip, 528),
-    (U::Galleon, 442),
-    (U::CannonGalleon, 420),
-    (U::EliteCannonGalleon, 691),
-    (U::Hulk, 2626),
-    (U::WarHulk, 2627),
-    (U::Carrack, 2628),
-    (U::CatapultGalleon, 2633),
-    (U::CavalryArcher, 39),
-    (U::HeavyCavalryArcher, 474),
-    (U::CamelRider, 329),
-    (U::HeavyCamelRider, 330),
-    (U::Scorpion, 279),
-    (U::HeavyScorpion, 542),
-    (U::HandCannoneer, 5),
-    (U::BombardCannon, 36),
-    (U::Trebuchet, 331),
-    (U::TrebuchetUnpacked, 331),
-    (U::Petard, 440),
-    (U::SiegeOnager, 588),
-];
+pub(super) const UNITS: &[(U, u16)] = aoe_core::unit_roster!(bindings U);
 
 // The operating Town Center supplies its combat stats and research location.
 // The separate construction object supplies the price and build time.
 pub(super) const TOWN_CENTER_CONSTRUCTION: u16 = 621;
 
 pub(super) fn unit_stats_id(kind: U, id: u16) -> u16 {
-    if kind == U::TrebuchetUnpacked { 42 } else { id }
+    aoe_core::unit_roster!(stats U kind id)
 }
 
 pub(super) const BUILDINGS: &[(B, u16)] = &[
