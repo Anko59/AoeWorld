@@ -7,10 +7,7 @@ mod destinations;
 pub(crate) use destinations::Destinations;
 mod idle;
 pub(crate) use idle::IdleSpacing;
-/// The step of one visit is one of 24 lengths from this value down to an eighth
-/// of it, on 16 headings (a stack opens by the longest, a gentle overlap by the
-/// shortest that clears it). A visit happens once per four ticks.
-/// the deepest overlap it sees, so a stack opens in a few visits, not dozens.
+/// Six step lengths from one eighth to four times this value on 16 headings.
 const PUSH: i64 = 128;
 
 impl GameWorld {
@@ -86,7 +83,7 @@ impl GameWorld {
             // The bodies this one gives way to: (x, y, reach) of each.
             let mut lowers: Vec<(i64, i64, i64)> = Vec::new();
             for id in neighbours {
-                if id == unit.id {
+                if id == unit.id || (!working && id > unit.id) {
                     continue;
                 }
                 let Some(&other_index) = self.lookup.get(&id) else {
@@ -116,8 +113,12 @@ impl GameWorld {
                     // lowest body of a pack is fixed and each next one settles
                     // around those. A body within a sixteenth of its neighbour's
                     // reach is at rest: the pack stops at the edge of the overlap.
-                    if id < unit.id {
-                        lowers.push((ox, oy, clearance - clearance / 16));
+                    let reach = clearance - clearance / 16;
+                    // No candidate moves more than four pushes on either axis.
+                    if (ox - i64::from(unit.position.x)).abs() < reach + 4 * PUSH
+                        && (oy - i64::from(unit.position.y)).abs() < reach + 4 * PUSH
+                    {
+                        lowers.push((ox, oy, reach));
                     }
                     continue;
                 }
@@ -144,23 +145,22 @@ impl GameWorld {
                 px += dx * 32 / scale;
                 py += dy * 32 / scale;
             }
-            let steps = if working {
-                let (x, y) = (px.clamp(-32, 32) as i32, py.clamp(-32, 32) as i32);
-                vec![(x, y), (x, 0), (0, y)]
-            } else {
-                separation_candidates(unit.position, &lowers)
+            let clear = |dx, dy, squeeze| {
+                let at = WorldPosition::new(unit.position.x + dx, unit.position.y + dy);
+                self.separation_clear(index, at, squeeze)
             };
-            let squeezes = if working { 1 } else { 2 };
-            let mut moved = false;
-            'attempts: for squeeze in [false, true].into_iter().take(squeezes) {
-                for &(dx, dy) in &steps {
-                    if (dx, dy) == (0, 0) {
-                        continue;
-                    }
+            let decision = if working {
+                let (x, y) = (px.clamp(-32, 32) as i32, py.clamp(-32, 32) as i32);
+                [(x, y), (x, 0), (0, y)]
+                    .into_iter()
+                    .find(|&(dx, dy)| (dx, dy) != (0, 0) && clear(dx, dy, false))
+                    .map_or(Separation::Still, |(x, y)| Separation::Step(x, y))
+            } else {
+                separation_step(unit.position, &lowers, clear)
+            };
+            match decision {
+                Separation::Step(dx, dy) => {
                     let at = WorldPosition::new(unit.position.x + dx, unit.position.y + dy);
-                    if !self.separation_clear(index, at, squeeze) {
-                        continue;
-                    }
                     self.units[index].state.previous_position = unit.position;
                     self.units[index].state.position = at;
                     let after = self.units[index].state;
@@ -176,14 +176,13 @@ impl GameWorld {
                     self.idle_spacing.wake(unit.id);
                     self.idle_spacing.wake_around(at.tile_floor());
                     changed.push(unit.id);
-                    moved = true;
-                    break 'attempts;
                 }
-            }
-            if !moved && !working && !steps.is_empty() {
-                // Blocked for now: it stays awake until the way opens, so a
-                // restored save (which wakes every unit once) plays the same.
-                self.idle_spacing.wake(unit.id);
+                Separation::Still => {}
+                Separation::Blocked => {
+                    // Blocked for now: it stays awake until the way opens, so a
+                    // restored save (which wakes every unit once) plays the same.
+                    self.idle_spacing.wake(unit.id);
+                }
             }
         }
     }
@@ -223,12 +222,23 @@ impl GameWorld {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum Separation {
+    Still,
+    Blocked,
+    Step(i32, i32),
+}
+
 /// Where an idle unit may step to be less deep inside the bodies it gives way
-/// to, best first. Every candidate listed buries it strictly less than it is
+/// to, best first. Every step tried buries it strictly less than it is
 /// now, so a unit only ever improves against bodies that stay put, and the
 /// lowest-numbered body of a pack never moves: a crowd converges instead of
 /// passing its overlaps around.
-fn separation_candidates(position: WorldPosition, lowers: &[(i64, i64, i64)]) -> Vec<(i32, i32)> {
+fn separation_step(
+    position: WorldPosition,
+    lowers: &[(i64, i64, i64)],
+    mut clear: impl FnMut(i32, i32, bool) -> bool,
+) -> Separation {
     const DIRECTIONS: [(i64, i64); 16] = [
         (256, 0),
         (181, 181),
@@ -264,26 +274,49 @@ fn separation_candidates(position: WorldPosition, lowers: &[(i64, i64, i64)]) ->
     let (x, y) = (i64::from(position.x), i64::from(position.y));
     let here = burial(x, y);
     if here == 0 {
-        return Vec::new();
+        return Separation::Still;
     }
+    // Exact exits precede every partial improvement. Try them directly
+    // in rank order and keep blocked exits for the squeeze pass.
+    let mut exits = Vec::new();
     let mut ranked = Vec::new();
-    for (shell, length) in [4 * PUSH, 2 * PUSH, PUSH, PUSH / 2, PUSH / 4, PUSH / 8]
+    for (shell, length) in [PUSH / 8, PUSH / 4, PUSH / 2, PUSH, 2 * PUSH, 4 * PUSH]
         .into_iter()
         .enumerate()
     {
         for (heading, (ux, uy)) in DIRECTIONS.into_iter().enumerate() {
             let (dx, dy) = (ux * length / 256, uy * length / 256);
             let depth = burial(x + dx, y + dy);
-            if depth < here {
-                // Clear of every body: the shortest such step. Otherwise the least buried.
-                let rank = if depth == 0 { 0 } else { 1 + depth };
-                ranked.push((rank, 7 - shell, heading, dx as i32, dy as i32));
+            let (dx, dy) = (dx as i32, dy as i32);
+            if depth == 0 {
+                if clear(dx, dy, false) {
+                    return Separation::Step(dx, dy);
+                }
+                exits.push((dx, dy));
+            } else if depth < here {
+                ranked.push((depth, shell, heading, dx, dy));
             }
         }
     }
+    if ranked.is_empty() && exits.is_empty() {
+        return Separation::Still;
+    }
     ranked.sort_unstable();
-    ranked
+    for &(_, _, _, dx, dy) in &ranked {
+        if clear(dx, dy, false) {
+            return Separation::Step(dx, dy);
+        }
+    }
+    for (dx, dy) in exits
         .into_iter()
-        .map(|(_, _, _, dx, dy)| (dx, dy))
-        .collect()
+        .chain(ranked.into_iter().map(|(_, _, _, dx, dy)| (dx, dy)))
+    {
+        if clear(dx, dy, true) {
+            return Separation::Step(dx, dy);
+        }
+    }
+    Separation::Blocked
 }
+
+#[cfg(test)]
+mod tests;
