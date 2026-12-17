@@ -263,3 +263,72 @@ fn firing_costs_count_unique_tiles_through_every_window_edge() {
         }
     }
 }
+
+#[test]
+fn a_crowded_archer_rechecks_every_spot_and_searches_again_when_one_opens() {
+    use crate::UnitKind;
+    use aoe_core::{PlayerId, WorldConfig};
+    let mut w = GameWorld::new(WorldConfig::default()).unwrap();
+    w.set_fog_disabled(true);
+    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+    let archer = w
+        .spawn_kind(PlayerId(0), UnitKind::Archer, at(80, 100))
+        .unwrap();
+    let mut blockers = Vec::new();
+    for y in 94..=106 {
+        for x in 94..=106 {
+            let id = w.spawn_villager(PlayerId(0), at(x, y)).unwrap();
+            blockers.push((id, at(x, y)));
+        }
+    }
+    let goal = Goal::Unit(at(100, 100), 0);
+    let first = w.attack_search(archer, &goal).unwrap();
+    assert!(first.far);
+    let unit = w.unit(archer).unwrap();
+    let ranges = w.native_attack_ranges(unit.player, &w.unit_state_stats(&unit));
+    let full = |w: &GameWorld| w.combat.crowds[&archer].still_full(w, &unit, &goal, ranges);
+    assert!(full(&w));
+    let moved = Goal::Unit(
+        WorldPosition {
+            x: at(100, 100).x + 1,
+            ..at(100, 100)
+        },
+        0,
+    );
+    let crowd = &w.combat.crowds[&archer];
+    assert!(!crowd.still_full(&w, &unit, &moved, ranges));
+    assert!(!crowd.still_full(&w, &unit, &goal, (ranges.0 + 1, ranges.1)));
+    assert!(!crowd.still_full(
+        &w,
+        &GameUnit {
+            position: at(81, 100),
+            ..unit
+        },
+        &goal,
+        ranges
+    ));
+    w.collision_opened(TileRect::new(
+        TileCoord::new(300, 300),
+        TileCoord::new(301, 301),
+    ));
+    assert!(full(&w));
+    assert_eq!(
+        w.attack_search(archer, &goal).unwrap().destination,
+        first.destination
+    );
+    w.collision_opened(TileRect::new(
+        TileCoord::new(92, 100),
+        TileCoord::new(93, 101),
+    ));
+    assert!(!full(&w));
+    assert!(w.attack_search(archer, &goal).unwrap().far);
+    assert!(full(&w));
+    let spot = at(100, 101);
+    w.remove_unit(blockers.iter().find(|(_, p)| *p == spot).unwrap().0);
+    assert!(!full(&w));
+    let fresh = w.attack_search(archer, &goal).unwrap();
+    assert!(!fresh.far);
+    assert_eq!(fresh.destination, Some(spot));
+    w.cancel_attack(archer);
+    assert!(w.combat.crowds.is_empty());
+}

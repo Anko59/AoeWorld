@@ -188,6 +188,7 @@ pub(crate) struct Combat {
     /// state, consumed in attacker order and always empty between ticks:
     /// their goal and the outcome.
     pub(crate) prefetched: BTreeMap<EntityId, (tick::Goal, approach::AttackSearch)>,
+    pub(crate) crowds: BTreeMap<EntityId, approach::Crowd>,
     /// Collision ground changes, for the answers sealed searches keep.
     pub(crate) ground: approach::GroundChanges,
     /// Each attacker's last sealed search: its target tile and its answer.
@@ -422,33 +423,6 @@ impl GameWorld {
         } else {
             UnitTask::Moving
         };
-    }
-
-    /// A move, gather or stop order replaces any attack order, and with it an
-    /// attack-move member's pending way back to its slot.
-    pub(crate) fn cancel_attack(&mut self, id: EntityId) {
-        self.clear_scalar_march(id);
-        self.cancel_patrol(id);
-        self.combat.resuming.remove(&id);
-        if self.combat.attackers.remove(&id).is_some()
-            && let Some(&index) = self.lookup.get(&id)
-        {
-            self.units[index].state.attack_target = None;
-            if self.units[index].order.is_some() {
-                self.index_destination(id);
-            }
-        }
-    }
-
-    pub(crate) fn clear_scalar_march(&mut self, id: EntityId) {
-        if self.combat.scalar_marches.remove(&id)
-            && self
-                .unit(id)
-                .is_some_and(|u| u.kind == crate::UnitKind::Villager)
-        {
-            self.combat.seekers.remove(&id);
-            self.combat.quiet.leave(id);
-        }
     }
 
     pub(crate) fn repath_ticks(&self) -> u64 {

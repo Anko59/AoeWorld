@@ -37,17 +37,23 @@ impl GameWorld {
         }
         let world = &*self;
         let found = crate::game_world::parallel::par_map_each(&picked, |(id, goal)| {
-            world.attack_search_core(*id, goal).map(|mut search| {
-                if search.free_spot
-                    && let Some(taken) = search.destination
-                {
-                    search.spares = world.spare_spots(*id, goal, taken);
-                }
-                search
-            })
+            let mut crowd = None;
+            world
+                .attack_search_core(*id, goal, &mut crowd)
+                .map(|mut search| {
+                    if search.free_spot
+                        && let Some(taken) = search.destination
+                    {
+                        search.spares = world.spare_spots(*id, goal, taken);
+                    }
+                    (search, crowd)
+                })
         });
         for (&(id, goal), search) in picked.iter().zip(found) {
-            if let Ok(search) = search {
+            if let Ok((search, crowd)) = search {
+                if let Some(crowd) = crowd {
+                    self.combat.crowds.insert(id, crowd);
+                }
                 self.combat.prefetched.insert(id, (goal, search));
             }
         }

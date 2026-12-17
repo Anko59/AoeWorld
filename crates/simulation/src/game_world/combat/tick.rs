@@ -102,6 +102,7 @@ impl GameWorld {
             self.lookup.get(&id),
             self.combat.attackers.get(&id).copied(),
         ) else {
+            self.combat.crowds.remove(&id);
             self.combat.attackers.remove(&id);
             return;
         };
@@ -382,6 +383,7 @@ impl GameWorld {
 
     /// Stops the attack: the target is gone, unreachable or friendly.
     pub(crate) fn end_attack(&mut self, id: EntityId, changed: &mut Vec<EntityId>) {
+        self.combat.crowds.remove(&id);
         let ended = self.combat.attackers.remove(&id);
         let Some(&index) = self.lookup.get(&id) else {
             return;
