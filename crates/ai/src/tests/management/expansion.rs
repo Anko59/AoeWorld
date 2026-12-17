@@ -242,3 +242,30 @@ fn spacing_is_measured_between_centers_even_west_of_home() {
         .unwrap();
     assert!(tape.orders().builds().is_empty());
 }
+
+#[test]
+fn a_funded_town_still_checks_the_crew_after_other_managers_spend_their_land_queries() {
+    for reachable in [false, true] {
+        let mut realm = kingdom(210, 6);
+        let start = origin(&mut realm);
+        realm.world.route_fn = Some(Box::new(move |from, to| {
+            (reachable || from == start || to.0 < 20).then_some(vec![from, to])
+        }));
+        let tape = realm.tape();
+        let mut ctx = realm.ctx();
+        let full = ctx.config.land_queries_per_decision;
+        let reserve = ctx.config.idle_land_query_reserve.min(full / 2);
+        ctx.land_query_limit = full - reserve;
+        for i in 0..ctx.land_query_limit {
+            assert!(ctx.land_reachable(start, (10, 10 + i as i32)));
+        }
+        assert!(ctx.land_budget_exhausted());
+        ManagementManager::default().expand(&mut ctx).unwrap();
+        assert_eq!(tape.orders().builds().len(), usize::from(reachable));
+        assert_eq!(ctx.land_query_limit, full - reserve);
+        ctx.land_query_limit = full;
+        for i in 0..reserve.div_ceil(2) {
+            assert!(ctx.land_reachable(start, (11, 10 + i as i32)));
+        }
+    }
+}

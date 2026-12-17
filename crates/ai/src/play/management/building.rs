@@ -37,6 +37,19 @@ impl ManagementManager {
             ctx.board.bump("saving_for_town_center");
             return Ok(());
         }
+        // A busy realm can spend every general land query before expansion
+        // runs. Share the idle reserve only on a funded attempt. The other
+        // half stays available to workers even if every crew route fails.
+        let limit = ctx.land_query_limit;
+        let reserve = cfg.land_queries_per_decision.saturating_sub(limit);
+        ctx.land_query_limit += reserve / 2;
+        let result = self.settle(ctx, total);
+        ctx.land_query_limit = limit;
+        result
+    }
+
+    fn settle(&mut self, ctx: &mut Context<'_>, total: usize) -> Done {
+        let cfg = ctx.config;
         let centers: Vec<Tile> = ctx
             .buildings
             .iter()
