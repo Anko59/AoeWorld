@@ -1,7 +1,7 @@
 //! Close small enclosed gaps in the published territory raster.
 use super::{CHUNK_TILES, page};
 use aoe_core::{EntityId, TileCoord};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 pub(super) type Chunks = BTreeMap<TileCoord, [u32; 32]>;
 const CLEARING_AREA: usize = 16;
@@ -58,9 +58,9 @@ pub(super) fn fill(
             }
         }
     }
-    let mut rejected = BTreeSet::new();
+    let mut rejected = Chunks::new();
     for seed in seeds {
-        if contains(chunks, seed) || rejected.contains(&seed) {
+        if contains(chunks, seed) || contains(&rejected, seed) {
             continue;
         }
         if !unclaimed(seed) {
@@ -78,9 +78,11 @@ pub(super) fn fill(
                 }
                 let Some(slot) = tiles
                     .get_mut(size)
-                    .filter(|_| unclaimed(at) && !rejected.contains(&at))
+                    .filter(|_| unclaimed(at) && !contains(&rejected, at))
                 else {
-                    rejected.extend(tiles[..size].iter().copied());
+                    for &seen in &tiles[..size] {
+                        insert(&mut rejected, seen);
+                    }
                     size = 0;
                     break 'component;
                 };
