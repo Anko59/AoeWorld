@@ -214,28 +214,50 @@ impl<'a> PatchBlocks<'a> {
 
     fn patch_at(&mut self, tile: TileCoord, kind: ResourceKind) -> usize {
         let next = self.catalog.patches.len() as u32;
-        let at = &mut self.block(page(tile, CHUNK_TILES)).patch[super::ground::chunk_index(tile)];
-        if *at != u32::MAX {
-            return *at as usize;
+        let block = self.block(page(tile, CHUNK_TILES));
+        let known = block.patch[super::ground::chunk_index(tile)];
+        if known != u32::MAX {
+            return known as usize;
         }
-        *at = next;
-        let mut tiles = vec![tile];
-        let mut cursor = 0;
-        while let Some(&tile) = tiles.get(cursor) {
-            cursor += 1;
-            for neighbor in neighbors(tile) {
-                if neighbor.x < 0
-                    || neighbor.y < 0
-                    || neighbor.x >= self.world.config.width_tiles
-                    || neighbor.y >= self.world.config.height_tiles
-                {
-                    continue;
-                }
-                let block = self.block(page(neighbor, CHUNK_TILES));
-                let at = super::ground::chunk_index(neighbor);
-                if block.patch[at] == u32::MAX && block.kinds[at] == Some(kind) {
-                    block.patch[at] = next;
-                    tiles.push(neighbor);
+        let size = (
+            self.world.config.width_tiles,
+            self.world.config.height_tiles,
+        );
+        let mut tiles = Vec::new();
+        let mut seams = vec![tile];
+        while let Some(seed) = seams.pop() {
+            let key = page(seed, CHUNK_TILES);
+            let block = self.block(key);
+            let at = super::ground::chunk_index(seed);
+            // tree_ids can seed the search directly. Only subsequent
+            // crossings have to prove that the patch continues here.
+            if block.patch[at] != u32::MAX || (seed != tile && block.kinds[at] != Some(kind)) {
+                continue;
+            }
+            block.patch[at] = next;
+            let mut cursor = tiles.len();
+            tiles.push(seed);
+            // Finish this connected piece with one catalog lookup. A patch
+            // can leave a chunk and re-enter a disconnected piece of it.
+            while let Some(&from) = tiles.get(cursor) {
+                cursor += 1;
+                for neighbor in neighbors(from) {
+                    if neighbor.x < 0
+                        || neighbor.y < 0
+                        || neighbor.x >= size.0
+                        || neighbor.y >= size.1
+                    {
+                        continue;
+                    }
+                    if page(neighbor, CHUNK_TILES) != key {
+                        seams.push(neighbor);
+                        continue;
+                    }
+                    let at = super::ground::chunk_index(neighbor);
+                    if block.patch[at] == u32::MAX && block.kinds[at] == Some(kind) {
+                        block.patch[at] = next;
+                        tiles.push(neighbor);
+                    }
                 }
             }
         }
@@ -438,3 +460,7 @@ impl PatchOwners {
 fn slot(tile: TileCoord) -> usize {
     (tile.y.rem_euclid(BLOCK_TILES) * BLOCK_TILES + tile.x.rem_euclid(BLOCK_TILES)) as usize
 }
+
+#[cfg(test)]
+#[path = "tests/patch_flood.rs"]
+mod patch_flood;
