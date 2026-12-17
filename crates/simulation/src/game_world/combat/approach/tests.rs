@@ -224,3 +224,42 @@ fn a_proved_no_firing_tile_is_kept_until_its_ground_changes() {
     ));
     assert!(w.sealed_answer(archer, &goal).is_none());
 }
+
+#[test]
+fn building_masks_include_only_destination_and_diagonal_corners() {
+    for (dx, dy) in NEIGHBOURS {
+        for y in -1..=1 {
+            for x in -1..=1 {
+                let needed = (dx, dy) == (x, y)
+                    || (dx != 0 && dy != 0 && ((dx, 0) == (x, y) || (0, dy) == (x, y)));
+                assert_eq!(step_mask(dx, dy) & (1 << (4 + 3 * y + x)) != 0, needed);
+            }
+        }
+    }
+}
+
+#[test]
+fn firing_costs_count_unique_tiles_through_every_window_edge() {
+    let origin = TileCoord::new(700, 300);
+    let mut costs = costs::Costs::new(origin);
+    let mut count = 1;
+    for (dx, dy) in NEIGHBOURS {
+        for step in [1, 31, 32, 33, 900] {
+            let tile = TileCoord::new(origin.x + step * dx, origin.y + step * dy);
+            assert!(costs.get(tile) > 1_500_000);
+            costs.insert(tile, 1_400_000);
+            costs.insert(tile, 1_200_000);
+            count += 1;
+            assert_eq!(costs.len(), count);
+        }
+    }
+    assert_eq!(costs.get(origin), 0);
+    for (dx, dy) in NEIGHBOURS {
+        for step in [1, 31, 32, 33, 900] {
+            assert_eq!(
+                costs.get(TileCoord::new(origin.x + step * dx, origin.y + step * dy)),
+                1_200_000
+            );
+        }
+    }
+}

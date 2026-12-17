@@ -1,13 +1,12 @@
 //! Bounded, canonical search for a firing tile in the attacker's component.
 use super::{MELEE_RANGE_SUBUNITS, tick::Goal};
-use crate::game_world::movement_step::{CellHasher, tile_key};
+mod costs;
 use crate::{GameUnit, GameWorld, GameWorldError};
 use aoe_core::{EntityId, TileCoord, TileRect, WorldPosition};
 pub(crate) use sealed::{GroundChanges, Sealed};
 use std::{
     cmp::Reverse,
-    collections::{BTreeSet, BinaryHeap, HashMap},
-    hash::BuildHasherDefault,
+    collections::{BTreeSet, BinaryHeap},
 };
 
 /// Bounds both search work and retained frontier entries, independent of map size.
@@ -29,6 +28,17 @@ const NEIGHBOURS: [(i32, i32); 8] = [
     (-1, 1),
     (1, 1),
 ];
+/// Destination and both adjacent cardinals for a diagonal. Never
+/// require the source to be free: a unit may be leaving a footprint.
+fn step_mask(dx: i32, dy: i32) -> u16 {
+    let target = 1 << (4 + 3 * dy + dx);
+    if dx == 0 || dy == 0 {
+        target
+    } else {
+        target | (1 << (4 + dx)) | (1 << (4 + 3 * dy))
+    }
+}
+
 /// A melee attacker that finds every spot round its target taken waits
 /// only within this many tiles of its reach; farther off it walks up.
 const CROWD_WAIT_TILES: i64 = 4;
@@ -245,9 +255,7 @@ impl GameWorld {
                 / 1000
         };
         // Only point reads and writes: the heap alone orders the search.
-        let mut reached: HashMap<u64, u64, BuildHasherDefault<CellHasher>> =
-            HashMap::with_capacity_and_hasher(64, BuildHasherDefault::default());
-        reached.insert(tile_key(origin), 0);
+        let mut reached = costs::Costs::new(origin);
         let mut frontier = BinaryHeap::from([Reverse((
             estimate(unit.position),
             0_u64,
@@ -263,7 +271,7 @@ impl GameWorld {
         let detour_limit = estimate(unit.position) + ATTACK_DETOUR_SLACK;
         'search: while let Some(Reverse((_, cost, y, x))) = frontier.pop() {
             let tile = TileCoord::new(x, y);
-            if reached.get(&tile_key(tile)) != Some(&cost) {
+            if reached.get(tile) != cost {
                 continue;
             }
             let at = WorldPosition::from_tile_center(tile)
@@ -290,27 +298,12 @@ impl GameWorld {
                 capped = true;
                 break;
             }
-            for (dx, dy) in [
-                (0, -1),
-                (-1, 0),
-                (1, 0),
-                (0, 1),
-                (-1, -1),
-                (1, -1),
-                (-1, 1),
-                (1, 1),
-            ] {
+            let buildings = self.economy.blocked_tiles.neighborhood(tile);
+            for (dx, dy) in NEIGHBOURS {
                 let next = TileCoord::new(x + dx, y + dy);
                 let next_cost = cost + if dx == 0 || dy == 0 { 1024 } else { 1448 };
-                if reached
-                    .get(&tile_key(next))
-                    .is_some_and(|&old| old <= next_cost)
-                    || self.economy.blocked_tiles.contains(&next)
-                    || (dx != 0
-                        && dy != 0
-                        && [TileCoord::new(x + dx, y), TileCoord::new(x, y + dy)]
-                            .iter()
-                            .any(|t| self.economy.blocked_tiles.contains(t)))
+                if reached.get(next) <= next_cost
+                    || buildings & step_mask(dx, dy) != 0
                     || !self
                         .unit_step_clear(unit.kind, tile, next)
                         .map_err(GameWorldError::Environment)?
@@ -327,7 +320,7 @@ impl GameWorld {
                 }
                 let at = WorldPosition::from_tile_center(next)
                     .map_err(|_| GameWorldError::InvalidPosition)?;
-                reached.insert(tile_key(next), next_cost);
+                reached.insert(next, next_cost);
                 area = sealed::include(area, next);
                 frontier.push(Reverse((
                     next_cost + estimate(at),
