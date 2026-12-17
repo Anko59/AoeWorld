@@ -1,3 +1,5 @@
+#[path = "render_cache/admission.rs"]
+mod admission;
 use super::{Client, scene::PreparedScene};
 use aoe_rendering::{SceneCamera, SceneResource, SceneUnit};
 use std::rc::Rc;
@@ -38,23 +40,6 @@ impl<'a> NativeCoverage<'a> {
             substitutes,
             keep,
         }
-    }
-    pub(crate) fn prioritize(&self, required: &mut [u32]) -> usize {
-        // Stable two-way partition: no general comparison sort is needed for
-        // the binary cold/covered priority, and each group retains its order.
-        let mut warm = Vec::new();
-        let mut cold = 0;
-        for index in 0..required.len() {
-            let id = required[index];
-            if self.covered.binary_search(&id).is_ok() {
-                warm.push(id);
-            } else {
-                required[cold] = id;
-                cold += 1;
-            }
-        }
-        required[cold..].copy_from_slice(&warm);
-        cold
     }
     pub(crate) fn ready(&self, art: &aoe_rendering::GameArt, required: &[u32]) -> bool {
         required

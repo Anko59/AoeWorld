@@ -179,6 +179,7 @@ fn demand(
             (false, true) => continue,
             (false, false) => 0..=0,
             (true, false) => 1..=2,
+            (true, true) if unit.kind.imported_building() => 0..=0,
             (true, true) => 0..=2,
         };
         let mut require = |id, offset| {
