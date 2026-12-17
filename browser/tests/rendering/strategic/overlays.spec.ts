@@ -430,7 +430,8 @@ test("last sightings survive a reused HUD buffer and retire on return or death",
     // @ts-expect-error Served browser module.
     const { initContacts } = await import("/navigation/contacts.js");
     const contacts = initContacts();
-    const context = document.querySelector("canvas")!.getContext("2d");
+    const context = document.querySelector("canvas")?.getContext("2d");
+    if (!context) throw new Error("Missing contact canvas");
     const read = () => {
       const points: number[][] = [];
       contacts.draw(
