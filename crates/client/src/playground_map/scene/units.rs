@@ -68,6 +68,15 @@ pub(in super::super::super) fn gather(
     };
     let mut ahead = Vec::new();
     let player = super::super::super::village::owner(client);
+    // Selection order matters to commands. Borrow an ordered selection
+    // directly and sort a temporary copy only for out-of-order clicks.
+    let mut selected = std::borrow::Cow::Borrowed(client.selected.units.as_slice());
+    if !selected.is_sorted() {
+        selected.to_mut().sort_unstable();
+    }
+    // The authoritative unit map visits IDs in order, even after culling.
+    // Animals and relics below are separate streams and can revisit low IDs.
+    let mut remaining = selected.as_ref();
     let mut units = client
         .units
         .values()
@@ -87,6 +96,9 @@ pub(in super::super::super) fn gather(
             let unit = &shown;
             let kind = aoe_rendering::SceneUnitKind::actor(pose as u16);
             let facing = actors::animation_frame(client, unit, pose, travelled);
+            while remaining.first().is_some_and(|&id| id < unit.id) {
+                remaining = &remaining[1..];
+            }
             let body = aoe_rendering::SceneUnit {
                 kind,
                 id: unit.id,
@@ -95,7 +107,7 @@ pub(in super::super::super) fn gather(
                     unit.moving || position != unit.position.as_tiles(),
                 )
                 .with_player(Some(unit.player), player, client.team_colour, unit.hp > 0)
-                .with_selected(unit.hp > 0 && client.selected.units.contains(&unit.id)),
+                .with_selected(unit.hp > 0 && remaining.first() == Some(&unit.id)),
                 facing: 0,
                 elevation_meters: height,
             }
@@ -165,7 +177,7 @@ pub(in super::super::super) fn gather(
             position,
             visual: aoe_rendering::SceneUnitVisual::new(animal.moving)
                 .with_player(animal.owner, player, client.team_colour, animal.hp > 0)
-                .with_selected(live && client.selected.units.contains(&animal.id) && animal.hp > 0),
+                .with_selected(live && selected.binary_search(&animal.id).is_ok() && animal.hp > 0),
             facing: 0,
             elevation_meters: height,
         }
@@ -194,7 +206,7 @@ pub(in super::super::super) fn gather(
             id: relic.id,
             position,
             visual: aoe_rendering::SceneUnitVisual::new(false)
-                .with_selected(live && client.selected.units.contains(&relic.id)),
+                .with_selected(live && selected.binary_search(&relic.id).is_ok()),
             facing: 0,
             elevation_meters: height,
         });
