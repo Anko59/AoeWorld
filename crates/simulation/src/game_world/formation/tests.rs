@@ -1,5 +1,6 @@
 use super::*;
 mod parking;
+mod wood_slot;
 
 #[test]
 fn slot_shifts_cover_the_square_in_nearest_first_tie_order() {

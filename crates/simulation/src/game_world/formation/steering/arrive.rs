@@ -5,7 +5,7 @@ use super::*;
 impl GameWorld {
     /// Sets each unarrived member on its final slot, arrived and idle. False,
     /// with nothing moved, when a slot is refused: the group then steers.
-    pub(super) fn place_arrived_group(
+    pub(in crate::game_world::formation) fn place_arrived_group(
         &mut self,
         leader: EntityId,
         changed: &mut Vec<EntityId>,
@@ -44,13 +44,20 @@ impl GameWorld {
             match reason {
                 Some(reason @ (Refusal::Terrain | Refusal::Building)) => {
                     beside[reason as usize - Refusal::Terrain as usize] += 1;
-                    goal = self
+                    // A member with no landing at all is not left idle where
+                    // it stands, far from its slot: the group steers, and
+                    // detour and detach route it round (#1789).
+                    let landing = self
                         .beside_final_slot(kind, goal, group.destination, taken.clone())
                         .or_else(|| {
                             let walk = self.partway_landing(kind, (stands, goal), i64::MAX, taken);
                             walk.map(|(to, _)| to)
-                        })
-                        .unwrap_or(stands);
+                        });
+                    let Some(landing) = landing else {
+                        self.ride_refusals[reason as usize] += 1;
+                        return false;
+                    };
+                    goal = landing;
                 }
                 Some(reason) => {
                     self.ride_refusals[reason as usize] += 1;
