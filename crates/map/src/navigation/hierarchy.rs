@@ -115,10 +115,14 @@ fn border_pair(side: u8, origin: TileCoord, i: i32) -> (TileCoord, TileCoord) {
 }
 
 fn step_cost(from: TileCoord, to: TileCoord, mud: bool) -> u32 {
-    let base = if from.x == to.x || from.y == to.y {
-        ORTHOGONAL_COST
-    } else {
+    terrain_cost(from.x != to.x && from.y != to.y, mud)
+}
+
+fn terrain_cost(diagonal: bool, mud: bool) -> u32 {
+    let base = if diagonal {
         DIAGONAL_COST
+    } else {
+        ORTHOGONAL_COST
     };
     base * if mud { 3 } else { 2 } / 2
 }

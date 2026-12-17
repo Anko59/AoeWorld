@@ -60,7 +60,10 @@ impl std::ops::Index<usize> for Labels {
 }
 
 pub(super) struct Grid {
-    edges: Box<[[u16; 8]; CELLS]>,
+    // Direction bits index OFFSETS. Incoming bits point to predecessors.
+    outgoing: Box<[u8; CELLS]>,
+    incoming: Box<[u8; CELLS]>,
+    mud: Box<[bool; CELLS]>,
     pub(super) open: Box<[bool; CELLS]>,
     flat: bool,
     pub(super) uniform_height: bool,
@@ -84,7 +87,9 @@ impl Grid {
         cells: &[Option<WalkCell>],
     ) -> Result<Self> {
         let mut grid = Self {
-            edges: Box::new([[0; 8]; CELLS]),
+            outgoing: Box::new([0; CELLS]),
+            incoming: Box::new([0; CELLS]),
+            mud: Box::new([false; CELLS]),
             open: Box::new([false; CELLS]),
             flat: false,
             uniform_height: false,
@@ -103,6 +108,7 @@ impl Grid {
         let bridged = ground.overlay.bridge_in_chunk(key);
         for (at, cell) in cells.iter().enumerate() {
             let tile = tile(key, at);
+            grid.mud[at] = cell.is_some_and(|cell| cell.mud);
             grid.open[at] = cell.is_some_and(|cell| {
                 (cell.passable || (bridged && ground.overlay.bridge_connections(tile).is_some()))
                     && !ground.overlay.blocks_tile(tile)
@@ -114,30 +120,42 @@ impl Grid {
         if bridged {
             grid.deck_steps(ground, key, cells)?;
         } else {
-            grid.land_steps(ground, key, cells)?;
+            grid.land_steps(ground, cells)?;
         }
-        grid.flat = grid.open.iter().all(|open| *open)
-            && (0..CELLS).all(|at| {
-                let from = tile(key, at);
-                OFFSETS.iter().enumerate().all(|(direction, (dx, dy))| {
-                    let to = TileCoord::new(from.x + dx, from.y + dy);
-                    let expected = if inside(key, to) {
-                        step_cost(from, to, false) as u16
-                    } else {
-                        0
-                    };
-                    grid.edges[at][direction] == expected
-                })
-            });
+        grid.index_edges();
         Ok(grid)
     }
 
-    fn land_steps(
-        &mut self,
-        ground: &Ground<'_>,
-        key: Key,
-        cells: &[Option<crate::WalkCell>],
-    ) -> Result<()> {
+    fn index_edges(&mut self) {
+        // Shift each direction's bit plane to its destinations. Steps never
+        // cross the rim of this grid, so no wraparound edges can be present.
+        self.incoming.fill(0);
+        for (dir, (dx, dy)) in OFFSETS.into_iter().enumerate() {
+            let delta = dx + dy * CHUNK_TILES;
+            let len = CELLS - delta.unsigned_abs() as usize;
+            let from = (-delta).max(0) as usize;
+            let to = delta.max(0) as usize;
+            for (dest, &src) in self.incoming[to..to + len]
+                .iter_mut()
+                .zip(&self.outgoing[from..from + len])
+            {
+                *dest |= ((src >> dir) & 1) << (7 - dir);
+            }
+        }
+        // Every possible directed step must be present for octile costs.
+        let side = CHUNK_TILES as u32;
+        let complete = 4 * (side - 1) * (side + side - 1);
+        self.flat = self.open.iter().all(|open| *open)
+            && !self.mud.contains(&true)
+            && self
+                .outgoing
+                .iter()
+                .map(|mask| mask.count_ones())
+                .sum::<u32>()
+                == complete;
+    }
+
+    fn land_steps(&mut self, ground: &Ground<'_>, cells: &[Option<crate::WalkCell>]) -> Result<()> {
         let mut surface = crate::navigation::surface::Surface::new();
         for (at, cell) in cells.iter().enumerate() {
             if let Some(cell) = cell
@@ -151,19 +169,10 @@ impl Grid {
                 );
             }
         }
-        for (at, mut mask) in surface.masks().into_iter().enumerate() {
-            if (ground.cancelled)() {
-                return Err(EnvironmentPageError::Cancelled);
-            }
-            let from = tile(key, at);
-            while mask != 0 {
-                let bit = mask.trailing_zeros() as usize;
-                mask &= mask - 1;
-                let dest = Self::neighbor(at, bit);
-                self.edges[at][bit] =
-                    step_cost(from, tile(key, dest), cells[dest].is_some_and(|c| c.mud)) as u16;
-            }
+        if (ground.cancelled)() {
+            return Err(EnvironmentPageError::Cancelled);
         }
+        *self.outgoing = surface.masks();
         Ok(())
     }
 
@@ -214,8 +223,7 @@ impl Grid {
                         continue;
                     }
                 }
-                self.edges[at][direction] =
-                    step_cost(from, to, cells[next].is_some_and(|cell| cell.mud)) as u16;
+                self.outgoing[at] |= 1 << direction;
             }
         }
         Ok(())
@@ -271,19 +279,22 @@ impl Grid {
             if best[at] != cost {
                 continue;
             }
-            for direction in 0..8 {
-                let Some(next) = Self::adjacent(at, direction) else {
-                    continue;
-                };
-                let step = if reverse {
-                    self.edges[next][7 - direction]
-                } else {
-                    self.edges[at][direction]
-                };
-                if step == 0 {
-                    continue;
-                }
-                let total = cost + u32::from(step);
+            let mut mask = if reverse {
+                self.incoming[at]
+            } else {
+                self.outgoing[at]
+            };
+            while mask != 0 {
+                let direction = mask.trailing_zeros() as usize;
+                mask &= mask - 1;
+                let next = Self::neighbor(at, direction);
+                let (dx, dy) = OFFSETS[direction];
+                // Mud belongs to the forward destination, even in a reverse flood.
+                let step = terrain_cost(
+                    dx != 0 && dy != 0,
+                    self.mud[if reverse { at } else { next }],
+                );
+                let total = cost + step;
                 if total < best[next] {
                     best[next] = total;
                     heap.push(Reverse((total, next)));
@@ -297,66 +308,34 @@ impl Grid {
         if self.flat {
             return (Labels::Open, 1, Vec::new());
         }
-        // Kosaraju: directed diagonal cliff transitions must not be treated
-        // as undirected land. Retain their arcs between local components.
-        let mut seen = [false; CELLS];
-        let mut order = Vec::new();
-        let mut frames = Vec::new();
-        for start in 0..CELLS {
-            if !self.open[start] || seen[start] {
-                continue;
-            }
-            seen[start] = true;
-            frames.push((start, 0));
-            while let Some((at, direction)) = frames.pop() {
-                if direction == 8 {
-                    order.push(at);
-                    continue;
-                }
-                frames.push((at, direction + 1));
-                if self.edges[at][direction] == 0 {
-                    continue;
-                }
-                let next = Self::neighbor(at, direction);
-                if !seen[next] {
-                    seen[next] = true;
-                    frames.push((next, 0));
-                }
-            }
-        }
         let mut labels = Box::new([0; CELLS]);
-        let mut count = 0;
-        let mut stack = Vec::new();
-        for start in order.into_iter().rev() {
-            if labels[start] != 0 {
-                continue;
-            }
-            count += 1;
-            labels[start] = count;
-            stack.push(start);
-            while let Some(at) = stack.pop() {
-                for direction in 0..8 {
-                    let Some(next) = Self::adjacent(at, direction) else {
-                        continue;
-                    };
-                    if self.edges[next][7 - direction] != 0 && labels[next] == 0 {
-                        labels[next] = count;
-                        stack.push(next);
-                    }
+        let mut links = std::collections::BTreeSet::new();
+        let count = if self.outgoing == self.incoming {
+            // With reciprocal steps the first DFS would finish whole
+            // components in seed order. Number them backwards just as the
+            // reverse pass would, without computing that finishing order.
+            let count = self.label_from(0..CELLS, &mut labels);
+            for label in labels.iter_mut() {
+                if *label != 0 {
+                    *label = count + 1 - *label;
                 }
             }
-        }
-        let mut links = std::collections::BTreeSet::new();
-        for at in 0..CELLS {
-            for direction in 0..8 {
-                if self.edges[at][direction] != 0 {
-                    let next = Self::neighbor(at, direction);
+            count
+        } else {
+            // Directed diagonal cliff transitions require both Kosaraju passes.
+            let count = self.label_from(self.finish_order().into_iter().rev(), &mut labels);
+            for at in 0..CELLS {
+                let mut mask = self.outgoing[at] & !self.incoming[at];
+                while mask != 0 {
+                    let next = Self::neighbor(at, mask.trailing_zeros() as usize);
+                    mask &= mask - 1;
                     if labels[at] != labels[next] {
                         links.insert((labels[at], labels[next]));
                     }
                 }
             }
-        }
+            count
+        };
         let labels = if count == 0 {
             Labels::Empty
         } else if count == 1 && self.open.iter().all(|open| *open) {
@@ -367,10 +346,57 @@ impl Grid {
         (labels, count, links.into_iter().collect())
     }
 
-    fn adjacent(at: usize, direction: usize) -> Option<usize> {
-        let (dx, dy) = OFFSETS[direction];
-        let (x, y) = (at as i32 % CHUNK_TILES + dx, at as i32 / CHUNK_TILES + dy);
-        (x >= 0 && y >= 0 && x < CHUNK_TILES && y < CHUNK_TILES)
-            .then_some((y * CHUNK_TILES + x) as usize)
+    fn label_from(&self, seeds: impl Iterator<Item = usize>, labels: &mut [u16; CELLS]) -> u16 {
+        let mut count = 0;
+        let mut stack = Vec::new();
+        for start in seeds {
+            if !self.open[start] || labels[start] != 0 {
+                continue;
+            }
+            count += 1;
+            labels[start] = count;
+            stack.push(start);
+            while let Some(at) = stack.pop() {
+                let mut mask = self.incoming[at];
+                while mask != 0 {
+                    let next = Self::neighbor(at, mask.trailing_zeros() as usize);
+                    mask &= mask - 1;
+                    if labels[next] == 0 {
+                        labels[next] = count;
+                        stack.push(next);
+                    }
+                }
+            }
+        }
+        count
+    }
+
+    fn finish_order(&self) -> Vec<usize> {
+        let mut seen = [false; CELLS];
+        let mut order = Vec::new();
+        let mut frames = Vec::new();
+        for start in 0..CELLS {
+            if !self.open[start] || seen[start] {
+                continue;
+            }
+            seen[start] = true;
+            frames.push((start, self.outgoing[start]));
+            while let Some((at, mask)) = frames.pop() {
+                if mask == 0 {
+                    order.push(at);
+                    continue;
+                }
+                frames.push((at, mask & (mask - 1)));
+                let next = Self::neighbor(at, mask.trailing_zeros() as usize);
+                if !seen[next] {
+                    seen[next] = true;
+                    frames.push((next, self.outgoing[next]));
+                }
+            }
+        }
+        order
     }
 }
+
+#[cfg(test)]
+mod tests;
