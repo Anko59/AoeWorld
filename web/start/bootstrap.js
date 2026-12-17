@@ -1,3 +1,4 @@
+import { gameModule } from '/start/loading/module.js';
 import { initButtonTooltips } from '/interface/controls/tooltip.js';
 import { initInterface } from '/interface/hud.js';
 import { initNavigation } from '/navigation.js';
@@ -7,11 +8,6 @@ import { initSkirmish } from '/start/skirmish.js';
 import { initCivilisations } from '/start/civilisations.js';
 import { initSaves } from '/start/saves.js';
 import { initDevTools } from '/dev/tools.js';
-// The game module downloads and compiles behind the cinematic or the resume
-// probe. Without streaming compilation, or if this fails, the client fetches
-// the module itself when it starts and reports any failure there.
-const gameModule = typeof globalThis.WebAssembly?.compileStreaming === 'function'
-  ? WebAssembly.compileStreaming(fetch('/pkg/aoe_client_bg.wasm')).catch(() => undefined) : undefined;
 const clientHealth = window.aoeClientHealth;
 initDevTools();
 initButtonTooltips();

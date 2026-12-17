@@ -6,9 +6,11 @@ Existing camera fragments also open the game directly, preserving capture links.
 `?introStills=1` keeps the cinematic timing but uses its animated poster fallback.
 The game renderer starts after the cinematic finishes or is skipped, so GPU
 recovery cannot replace the entry document during its playback. Its module
-(`/pkg/aoe_client_bg.wasm`) is downloaded and compiled from the first script on,
-behind the cinematic or the resume probe, and handed to the client compiled
-(`bootstrap.js`): one request per page. If that early attempt fails, or the
+(`/pkg/aoe_client_bg.wasm`) is downloaded and compiled by
+`loading/module.js` while the interface modules are still loading. The async
+script and `bootstrap.js` import share the same promise. The HTML also preloads
+the client glue module without evaluating it. The renderer waits for the
+cinematic and resume decision as before. If that early attempt fails, or the
 browser has no streaming compilation, the client downloads the module itself
 when it starts, and a failure is reported there as before.
 
