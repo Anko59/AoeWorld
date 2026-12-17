@@ -42,7 +42,8 @@ fn wildlife_counts_live_units_outside_sight_and_scores_across_a_cell_edge() {
     w.advance_wildlife(&mut changed);
     assert!(w.unit(distant).is_some());
     assert_eq!(w.animal(other).unwrap().owner, Some(PlayerId(1)));
-    assert_eq!(w.wildlife_stats().candidate_pairs, 3);
+    // The first sheep is now owned and sleeps through the second spawn.
+    assert_eq!(w.wildlife_stats().candidate_pairs, 2);
 }
 
 #[test]

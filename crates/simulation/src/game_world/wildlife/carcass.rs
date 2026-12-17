@@ -4,6 +4,9 @@ use aoe_core::EntityId;
 
 impl GameWorld {
     pub(crate) fn strike_animal(&mut self, id: EntityId, attacker: EntityId, damage: u16) -> bool {
+        if let Some(unit) = self.unit(attacker) {
+            self.frighten_deer(id, unit.position);
+        }
         let Some(a) = self.wildlife.animals.get_mut(&id) else {
             return true;
         };
@@ -30,6 +33,8 @@ impl GameWorld {
         if a.state.death_tick.is_some() {
             return;
         }
+        a.graze = None;
+        a.returning = false;
         a.state.hp = 0;
         a.hp_quarters = 0;
         a.state.moving = false;
@@ -45,6 +50,7 @@ impl GameWorld {
         {
             self.wildlife.carcass_patches.insert(id, patch);
         }
+        self.wildlife.forget_animal(id, self.config.tick_hz);
         self.herd_lost_member(id);
         self.wildlife.engaged.remove(&id);
         self.update_observer(id, None);

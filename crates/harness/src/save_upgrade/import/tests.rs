@@ -36,7 +36,7 @@ fn snapshot_77_import_requires_the_spy_gap_before_imported_units() {
     assert!(super::read_converted(&encode(&world), &[66]).is_err());
     world.units[0].unit.kind = UnitKind::from_imported_land(0).unwrap();
     let converted = super::read_converted(&encode(&world), &[66]).unwrap();
-    world.version = 78;
+    world.version = aoe_simulation::WORLD_SNAPSHOT_VERSION;
     assert_eq!(postcard::to_allocvec(&converted).unwrap(), encode(&world));
     assert!(super::read_converted(&encode(&world), &[66]).is_err());
 }

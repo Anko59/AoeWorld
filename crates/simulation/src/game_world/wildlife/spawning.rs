@@ -15,7 +15,7 @@ impl GameWorld {
                 animal.herd = None;
                 animal.speed_carry = 0;
                 animal.state.moving = false;
-                self.wildlife.engaged.remove(&id);
+                self.wildlife.engaged.insert(id);
             }
         }
     }
@@ -43,6 +43,9 @@ impl GameWorld {
                 food_remaining: a.state.food_remaining,
                 facing: a.state.facing,
                 home: a.home,
+                graze: a.graze,
+                returning: a.returning,
+                speed_carry: a.speed_carry,
             })
             .collect()
     }
@@ -115,6 +118,17 @@ impl GameWorld {
             animal.state.food_remaining = record.food_remaining;
             animal.state.facing = record.facing;
             animal.home = record.home;
+            if preserve_position {
+                animal.speed_carry = record.speed_carry % (100 * u64::from(self.config.tick_hz));
+                animal.graze = record.graze.filter(|&to| {
+                    self.config.valid_ground_position(to)
+                        && super::distance(to, animal.state.position) <= super::radius(2)
+                });
+                animal.returning = record.returning && record.kind == AnimalKind::Wolf;
+                if animal.graze.is_some() || animal.returning {
+                    self.wildlife.engaged.insert(id);
+                }
+            }
         }
         Some(id)
     }
@@ -214,6 +228,8 @@ impl GameWorld {
                     death_tick: None,
                 },
                 home: at,
+                graze: None,
+                returning: false,
                 hp_quarters: 0,
                 cooldown: 0,
                 speed_carry: 0,
@@ -221,6 +237,7 @@ impl GameWorld {
                 herd: None,
             },
         );
+        self.wildlife.wake_animal(id);
         self.wildlife.cells.entry(cell(at)).or_default().insert(id);
         Ok(id)
     }
@@ -236,6 +253,7 @@ impl GameWorld {
             .collect();
         for (id, key) in found {
             self.herd_lost_member(id);
+            self.wildlife.forget_animal(id, self.config.tick_hz);
             self.wildlife.animals.remove(&id);
             self.wildlife.engaged.remove(&id);
             self.update_observer(id, None);

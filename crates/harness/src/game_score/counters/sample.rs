@@ -110,6 +110,7 @@ pub(in crate::game_score) struct Sample {
     pub spies_revealed: u64,
     /// Villagers idle a minute outside every realm that a Steward took in (#2121).
     pub steward_strays_adopted: u64,
+    pub wildlife_graze_steps: u64,
     /// Researches started at a diffusion discount (#2119).
     pub diffused_research_discounts: u64,
     /// Buildings whose id showed for the first time, since the start.
@@ -216,6 +217,7 @@ pub(in crate::game_score) fn capture(
         market_lots_traded: world.market_lots_traded(),
         spies_revealed: world.spies_revealed(),
         steward_strays_adopted: world.steward_strays_adopted(),
+        wildlife_graze_steps: world.wildlife_graze_steps(),
         diffused_research_discounts: world.diffused_research_discounts(),
         buildings_born,
         technologies_researched: world

@@ -178,6 +178,7 @@ impl GameWorld {
             units,
             formations: self.formation_records(),
             animals: self.animal_records(),
+            graze_steps: self.wildlife_graze_steps(),
             relics: self.relics.clone(),
             herd_recovery: self.herd_records(),
             next_herd_recruit: self.wildlife.next_herd_recruit,
@@ -356,6 +357,7 @@ impl GameWorld {
             return Err(SnapshotError::Recovery);
         }
         self.wildlife.next_herd_recruit = snapshot.next_herd_recruit;
+        self.wildlife.graze_steps = snapshot.graze_steps;
         self.next_entity_id = snapshot.next_entity_id;
         self.restore_relics(take(&mut snapshot.relics))?;
         self.combat.hp_quarters = take(&mut snapshot.hp_quarters);

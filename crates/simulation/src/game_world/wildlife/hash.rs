@@ -3,6 +3,10 @@ use super::Wildlife;
 impl Wildlife {
     pub(crate) fn update_hash(&self, hash: &mut blake3::Hasher) {
         self.recovery.update_hash(hash);
+        if self.graze_steps != 0 {
+            hash.update(b"graze steps");
+            hash.update(&self.graze_steps.to_le_bytes());
+        }
         if !self.carcass_patches.is_empty() {
             hash.update(b"carcass patches\0");
             hash.update(&(self.carcass_patches.len() as u64).to_le_bytes());
@@ -40,6 +44,14 @@ impl Wildlife {
             for p in [s.position, a.home] {
                 hash.update(&p.x.to_le_bytes());
                 hash.update(&p.y.to_le_bytes());
+            }
+            if let Some(to) = a.graze {
+                hash.update(b"grazing");
+                hash.update(&to.x.to_le_bytes());
+                hash.update(&to.y.to_le_bytes());
+            }
+            if a.returning {
+                hash.update(b"returning");
             }
             hash.update(&a.cooldown.to_le_bytes());
             hash.update(&a.speed_carry.to_le_bytes());

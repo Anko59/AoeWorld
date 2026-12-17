@@ -1,14 +1,15 @@
 use super::*;
 
 #[test]
-fn hunters_can_shoot_deer_before_it_runs_out_of_bow_range() {
+fn hunter_closes_after_the_first_arrow_spooks_the_deer() {
     let mut w = world();
     let hunter = w.spawn_villager(PlayerId(0), at(100, 100)).unwrap();
     let deer = w.spawn_animal(AnimalKind::Deer, at(104, 100)).unwrap();
     w.issue_hunt(PlayerId(0), &[hunter], deer).unwrap();
     run(&mut w, 80);
     assert_eq!(w.animal(deer).unwrap().hp, 0);
-    assert_eq!(w.animal(deer).unwrap().position, at(104, 100));
+    assert_eq!(w.animal(deer).unwrap().position, at(106, 100));
+    assert!(w.unit(hunter).unwrap().position.x > at(100, 100).x);
 }
 
 #[test]
