@@ -4,6 +4,36 @@ use crate::{GameWorld, UnitTask};
 use aoe_core::EntityId;
 
 impl GameWorld {
+    /// A move, gather or stop order replaces any attack order, and with it an
+    /// attack-move member's pending way back to its slot.
+    pub(crate) fn cancel_attack(&mut self, id: EntityId) {
+        self.clear_scalar_march(id);
+        self.cancel_patrol(id);
+        self.combat.resuming.remove(&id);
+        if !self.combat.crowds.is_empty() {
+            self.combat.crowds.remove(&id);
+        }
+        if self.combat.attackers.remove(&id).is_some()
+            && let Some(&index) = self.lookup.get(&id)
+        {
+            self.units[index].state.attack_target = None;
+            if self.units[index].order.is_some() {
+                self.index_destination(id);
+            }
+        }
+    }
+
+    pub(crate) fn clear_scalar_march(&mut self, id: EntityId) {
+        if self.combat.scalar_marches.remove(&id)
+            && self
+                .unit(id)
+                .is_some_and(|u| u.kind == crate::UnitKind::Villager)
+        {
+            self.combat.seekers.remove(&id);
+            self.combat.quiet.leave(id);
+        }
+    }
+
     /// Cancel an owned actor's orders at its exact authoritative position.
     pub fn issue_stop(
         &mut self,
@@ -237,6 +267,7 @@ impl GameWorld {
         self.combat.quiet.leave(id);
         self.combat.target_rounds.remove(&id);
         self.combat.sealed.remove(&id);
+        self.combat.crowds.remove(&id);
         self.stop_gathering(id);
         self.cancel_hunt(id);
         self.economy.builders.remove(&id);
@@ -339,6 +370,7 @@ impl GameWorld {
         self.combat.quiet.leave(id);
         self.combat.target_rounds.remove(&id);
         self.combat.sealed.remove(&id);
+        self.combat.crowds.remove(&id);
         self.stop_gathering(id);
         self.economy.builders.remove(&id);
         self.collision_subscribers.errors.remove(&id);

@@ -61,3 +61,25 @@ impl Costs {
         *slot = cost as u32;
     }
 }
+
+/// Destination and both adjacent cardinals for a diagonal. Never
+/// require the source to be free: a unit may be leaving a footprint.
+pub(super) fn step_mask(dx: i32, dy: i32) -> u16 {
+    let target = 1 << (4 + 3 * dy + dx);
+    if dx == 0 || dy == 0 {
+        target
+    } else {
+        target | (1 << (4 + dx)) | (1 << (4 + 3 * dy))
+    }
+}
+
+pub(super) const NEIGHBOURS: [(i32, i32); 8] = [
+    (0, -1),
+    (-1, 0),
+    (1, 0),
+    (0, 1),
+    (-1, -1),
+    (1, -1),
+    (-1, 1),
+    (1, 1),
+];

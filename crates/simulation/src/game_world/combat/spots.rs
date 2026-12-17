@@ -229,12 +229,14 @@ impl GameWorld {
         // Check the firing area against land connectivity. The winning
         // target gets the full approach search when it is assigned.
         if unit.kind.is_naval() {
-            return self.attack_search_core(id, &goal).is_ok_and(|search| {
-                search
-                    .destination
-                    .is_some_and(|at| self.interaction_point_free(id, at))
-                    || search.wait.is_some()
-            });
+            return self
+                .attack_search_core(id, &goal, &mut None)
+                .is_ok_and(|search| {
+                    search
+                        .destination
+                        .is_some_and(|at| self.interaction_point_free(id, at))
+                        || search.wait.is_some()
+                });
         }
         self.firing_area_destination(&unit, &goal, min, range, FiringArea::Acquisition)
             .is_ok_and(|destination| destination.is_some())

@@ -1,8 +1,11 @@
 //! Bounded, canonical search for a firing tile in the attacker's component.
 use super::{MELEE_RANGE_SUBUNITS, tick::Goal};
 mod costs;
+use costs::{NEIGHBOURS, step_mask};
+mod crowd;
 use crate::{GameUnit, GameWorld, GameWorldError};
 use aoe_core::{EntityId, TileCoord, TileRect, WorldPosition};
+pub(crate) use crowd::Crowd;
 pub(crate) use sealed::{GroundChanges, Sealed};
 use std::{
     cmp::Reverse,
@@ -18,27 +21,6 @@ const REGION_PROOF_TILES: i64 = 400;
 /// Candidate tiles proven on the region layer per search, so a target in a
 /// sealed pocket costs a bounded number of proofs.
 const MAX_HIERARCHY_PROOFS: u32 = 4;
-const NEIGHBOURS: [(i32, i32); 8] = [
-    (0, -1),
-    (-1, 0),
-    (1, 0),
-    (0, 1),
-    (-1, -1),
-    (1, -1),
-    (-1, 1),
-    (1, 1),
-];
-/// Destination and both adjacent cardinals for a diagonal. Never
-/// require the source to be free: a unit may be leaving a footprint.
-fn step_mask(dx: i32, dy: i32) -> u16 {
-    let target = 1 << (4 + 3 * dy + dx);
-    if dx == 0 || dy == 0 {
-        target
-    } else {
-        target | (1 << (4 + dx)) | (1 << (4 + 3 * dy))
-    }
-}
-
 /// A melee attacker that finds every spot round its target taken waits
 /// only within this many tiles of its reach; farther off it walks up.
 const CROWD_WAIT_TILES: i64 = 4;
@@ -164,7 +146,14 @@ impl GameWorld {
         }
         let search = match cached.or_else(|| self.sealed_answer(id, goal)) {
             Some(search) => search,
-            None => self.attack_search_core(id, goal)?,
+            None => {
+                let mut crowd = None;
+                let result = self.attack_search_core(id, goal, &mut crowd)?;
+                if let Some(crowd) = crowd {
+                    self.combat.crowds.insert(id, crowd);
+                }
+                result
+            }
         };
         self.keep_sealed(id, goal, search);
         self.route_metrics.field_rallies += u64::from(search.rendezvous);
@@ -180,6 +169,7 @@ impl GameWorld {
         &self,
         id: EntityId,
         goal: &Goal,
+        crowd: &mut Option<Crowd>,
     ) -> Result<AttackSearch, GameWorldError> {
         let unit = self.unit(id).ok_or(GameWorldError::UnknownEntity)?;
         let stats = self.unit_state_stats(&unit);
@@ -245,6 +235,14 @@ impl GameWorld {
             .planning_probe
             .as_ref()
             .and_then(|p| p.movement_span("attack_position_search"));
+        if melee.is_none()
+            && !shared
+            && let Some(previous) = self.combat.crowds.get(&id)
+            && previous.still_full(self, &unit, goal, (min, range))
+        {
+            return self.far_search(&unit, goal, min, range, None);
+        }
+        let mut occupied = Vec::new();
         let estimate = |at: WorldPosition| {
             // Diagonal steps cost 1448 rather than sqrt(2)*1024. This small
             // discount keeps the Euclidean lower bound below that grid cost.
@@ -292,6 +290,9 @@ impl GameWorld {
                         ..AttackSearch::to(Some(destination), !shared)
                     });
                 }
+                if melee.is_none() && !unit.kind.is_naval() {
+                    occupied.push(((x - origin.x) as i16, (y - origin.y) as i16));
+                }
             }
             expanded += 1;
             if expanded >= MAX_ATTACK_SEARCH_TILES {
@@ -331,19 +332,13 @@ impl GameWorld {
             }
         }
         if capped {
-            // The bounded local search ran out before it met the target: a
-            // far target. Pick the firing tile at the target instead.
-            let destination =
-                self.firing_area_destination(&unit, goal, min, range, FiringArea::FarApproach)?;
-            // Free spots and occupancy never entered a search that met no
-            // tile in range, so only its ground can change its answer.
-            let sealed = (!met_range && melee.is_none() && !unit.kind.is_naval())
-                .then(|| self.combat.ground.seal(origin, range, area));
-            return Ok(AttackSearch {
-                far: true,
-                sealed,
-                ..AttackSearch::to(destination, false)
-            });
+            let ground = || self.combat.ground.seal(origin, range, area);
+            let ranged = melee.is_none() && !shared && !unit.kind.is_naval();
+            if met_range && ranged {
+                *crowd = Some(Crowd::new(ground(), unit.kind, *goal, min, occupied));
+            }
+            let sealed = (!met_range && melee.is_none() && !unit.kind.is_naval()).then(ground);
+            return self.far_search(&unit, goal, min, range, sealed);
         }
         // The whole reachable ground round the attacker was searched and no
         // tile of it is in range: a proof, unlike a capped search (#1524

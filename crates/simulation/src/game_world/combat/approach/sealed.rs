@@ -74,7 +74,7 @@ impl GroundChanges {
         }
     }
 
-    fn unchanged(&self, sealed: &Sealed) -> bool {
+    pub(super) fn unchanged(&self, sealed: &Sealed) -> bool {
         if self.everywhere > sealed.serial {
             return false;
         }
