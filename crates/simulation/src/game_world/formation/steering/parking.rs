@@ -73,7 +73,7 @@ impl GameWorld {
         }
         // Let steering mark a formation that has finished all of its slots
         // as settled, so it sheds its wake subscriptions entirely.
-        needs_slots.then_some(Watch { owner, chunks })
+        needs_slots.then_some(Watch::sparse(owner, chunks))
     }
 
     pub(super) fn park_formation(
@@ -107,8 +107,10 @@ impl GameWorld {
     }
 
     pub(crate) fn wake_parked_formation(&mut self, leader: EntityId) {
-        let doze = self.formations.dozing(&leader);
-        if self.formations.wake(leader) {
+        let Some((waiting, doze)) = self.formations.wake(leader) else {
+            return;
+        };
+        if waiting {
             self.active_movers.insert(leader);
         }
         if let Some(doze) = doze {
