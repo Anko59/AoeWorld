@@ -321,18 +321,24 @@ fn soldiers_swing_only_with_their_target_in_reach() {
     let mut u = villager(UnitTask::Attacking, None);
     u.kind = UnitKind::Militia;
     u.attack_target = Some(EntityId(9));
-    assert_eq!(scene_pose(&u, None, Some(TILE)), Pose::MilitiaAttack);
-    assert_eq!(scene_pose(&u, None, None), Pose::MilitiaAttack);
-    assert_eq!(scene_pose(&u, None, Some(4 * TILE)), Pose::MilitiaStand);
+    assert_eq!(scene_pose(&u, None, || Some(TILE)), Pose::MilitiaAttack);
+    assert_eq!(scene_pose(&u, None, || None), Pose::MilitiaAttack);
+    assert_eq!(scene_pose(&u, None, || Some(4 * TILE)), Pose::MilitiaStand);
     u.moving = true;
-    assert_eq!(scene_pose(&u, None, Some(4 * TILE)), Pose::MilitiaWalk);
+    assert_eq!(
+        scene_pose(&u, None, || panic!("walking queried a target")),
+        Pose::MilitiaWalk
+    );
     u.moving = false;
     u.kind = UnitKind::ManAtArms;
-    assert_eq!(scene_pose(&u, None, Some(4 * TILE)), Pose::ManAtArmsStand);
+    assert_eq!(
+        scene_pose(&u, None, || Some(4 * TILE)),
+        Pose::ManAtArmsStand
+    );
     // An archer shoots from four tiles; past its range it stands as well.
     u.kind = UnitKind::Archer;
-    assert_eq!(scene_pose(&u, None, Some(4 * TILE)), Pose::ArcherAttack);
-    assert_eq!(scene_pose(&u, None, Some(9 * TILE)), Pose::ArcherStand);
+    assert_eq!(scene_pose(&u, None, || Some(4 * TILE)), Pose::ArcherAttack);
+    assert_eq!(scene_pose(&u, None, || Some(9 * TILE)), Pose::ArcherStand);
 }
 
 #[wasm_bindgen_test]
@@ -425,4 +431,34 @@ fn loaded_hunters_keep_native_carry_idle_and_walk_after_stop_or_move() {
             assert!(!walks_as_villager(&worker, animal));
         }
     }
+}
+
+#[wasm_bindgen_test]
+async fn siege_target_distance_uses_the_retained_footprint_and_handles_gaps() {
+    use aoe_core::{FIXED_SUBUNITS_PER_TILE as TILE, TileRect};
+    let mut client = super::review_tests::picking::fixture(0.25).await;
+    let template = client.village.buildings.pop().unwrap();
+    for (id, x) in [(7, 1), (12, 4), (90, 8)] {
+        let mut building = template.clone();
+        building.id = EntityId(id);
+        building.footprint = TileRect::from_xywh(x, 0, 2, 2);
+        client.village.buildings.push(building);
+    }
+    let mut soldier = villager(UnitTask::Attacking, None);
+    soldier.kind = UnitKind::Militia;
+    soldier.position = WorldPosition::new(5 * TILE, TILE);
+    for (id, tiles) in [
+        (7, Some(2)),
+        (12, Some(0)),
+        (90, Some(3)),
+        (11, None),
+        (91, None),
+    ] {
+        soldier.attack_target = Some(EntityId(id));
+        assert_eq!(
+            super::target_distance(&client, &soldier),
+            tiles.map(|n| i64::from(n * TILE))
+        );
+    }
+    client.canvas.remove();
 }

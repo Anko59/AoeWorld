@@ -398,12 +398,10 @@ fn target_distance(client: &Client, unit: &aoe_protocol::GameplayUnitState) -> O
     let (tx, ty) = if let Some(other) = client.units.get(&target) {
         (i64::from(other.position.x), i64::from(other.position.y))
     } else {
-        let footprint = client
-            .village
-            .buildings
-            .iter()
-            .find(|b| b.id == target)?
-            .footprint;
+        // Snapshots arrive in ID order and merge_buildings preserves it.
+        let buildings = &client.village.buildings;
+        let index = buildings.binary_search_by_key(&target, |b| b.id).ok()?;
+        let footprint = buildings[index].footprint;
         let tile = i64::from(aoe_core::FIXED_SUBUNITS_PER_TILE);
         (
             x.clamp(

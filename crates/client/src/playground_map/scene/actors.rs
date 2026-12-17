@@ -36,7 +36,7 @@ pub(super) fn shown_pose(
         visuals::Pose::VillagerWalk
     } else {
         visuals::lifecycle_pose(
-            visuals::scene_pose(unit, animal, super::target_distance(client, unit)),
+            visuals::scene_pose(unit, animal, || super::target_distance(client, unit)),
             unit.death_tick,
             client.village.tick,
             client.config.tick_hz,
