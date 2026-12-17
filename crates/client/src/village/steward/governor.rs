@@ -4,10 +4,10 @@ use super::*;
 use aoe_protocol::{GovernorCommand, GovernorIntent, GovernorReport};
 
 #[wasm_bindgen(
-    inline_js = "export function governor_update(label, weights, held) { window.aoeGovernor?.update(label, weights, held); } export function governor_settings() { return window.aoeGovernor?.settings() ?? new Uint8Array(); }"
+    inline_js = "export function governor_update(label, weights, held, province) { window.aoeGovernor?.update(label, weights, held, province); } export function governor_settings() { return window.aoeGovernor?.settings() ?? new Uint8Array(); }"
 )]
 extern "C" {
-    fn governor_update(label: &str, weights: &[u8], held: bool);
+    fn governor_update(label: &str, weights: &[u8], held: bool, province: &str);
     fn governor_settings() -> Vec<u8>;
 }
 
@@ -63,7 +63,7 @@ pub(super) fn describe(r: GovernorReport) -> String {
 
 pub(super) fn present(client: &Client) {
     let Some((_, governor)) = seated(client) else {
-        governor_update("", &[], false);
+        governor_update("", &[], false, "");
         return;
     };
     let Some(report) = governor.governor else {
@@ -73,15 +73,21 @@ pub(super) fn present(client: &Client) {
         Some(GovernorIntent::Focus(weights)) => weights.to_vec(),
         _ => Vec::new(),
     };
-    governor_update(&describe(report), &weights, report.held_by_king);
+    let province = super::province::describe(
+        report,
+        &client.village.buildings,
+        &intent_text(report.intent),
+    );
+    governor_update(&describe(report), &weights, report.held_by_king, &province);
 }
 
 pub(super) fn hide() {
-    governor_update("", &[], false);
+    governor_update("", &[], false, "");
 }
 
-/// Codes 3 to 6: set the focus mix, found a town, train a Steward, release.
-pub(super) fn order(client: &mut Client, code: u32) {
+/// Codes 3 to 6 and 14: set the focus mix, found a town, train a Steward, release, and train a
+/// Steward at the named town of the province (the province view's vacant seat).
+pub(super) fn order(client: &mut Client, code: u32, town: u32) {
     let Some((building, governor)) = seated(client) else {
         return;
     };
@@ -95,6 +101,21 @@ pub(super) fn order(client: &mut Client, code: u32) {
         }
         4 => GovernorCommand::FoundTown { near: place },
         5 => GovernorCommand::TrainSteward { at: place },
+        14 => {
+            let named = governor
+                .governor
+                .is_some_and(|r| r.towns.contains(&Some(EntityId(town))));
+            let Some(at) = client
+                .village
+                .buildings
+                .iter()
+                .find(|b| b.id.0 == town && named && b.kind == BuildingKind::TownCenter)
+                .map(|b| b.footprint.min)
+            else {
+                return;
+            };
+            GovernorCommand::TrainSteward { at }
+        }
         _ => GovernorCommand::Release,
     };
     let message = aoe_protocol::GameplayClientMessage::GovernorOrder {

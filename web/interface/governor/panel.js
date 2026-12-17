@@ -1,4 +1,5 @@
 import { byId, mountPanel, renderFields } from '/interface/menu/render.js';
+import { initProvince } from '/interface/selection/province.js';
 
 // Codes of the Governor's four orders; crates/client/src/village/steward/governor.rs reads them.
 const orders = [
@@ -32,10 +33,24 @@ export function initGovernor() {
   const back = Object.assign(document.createElement("button"), { id: "vassal-governor-switch", type: "button", textContent: "Governor", title: "Show the Governor of this province" });
   back.addEventListener("click", flip("governor"));
   byId("vassal-heading")?.append(back);
+  const showProvince = initProvince((...args) => window.aoeBuildings?.command?.(...args));
+  // A Governor sits in a building: the Building button shows that building's own card.
+  const cardButton = Object.assign(document.createElement('button'), { id: 'governor-card-switch', type: 'button', textContent: 'Building', title: 'Show the building the Governor sits in' });
+  cardButton.addEventListener('click', () => {
+    const content = byId('selection-content');
+    content.dataset.card = content.dataset.card === 'building' ? 'governor' : 'building';
+    cardButton.textContent = content.dataset.card === 'building' ? 'Province' : 'Building';
+  });
+  byId('governor-chooser').append(cardButton);
   let shown = '';
   window.aoeGovernor = {
     settings() { return Uint8Array.from(presets[Number(select.value)][1]); },
-    update(label, mix, held) {
+    update(label, mix, held, province) {
+      showProvince(province ? JSON.parse(province) : null);
+      if (!province && byId('selection-content').dataset.card === 'building') {
+        delete byId('selection-content').dataset.card;
+        cardButton.textContent = 'Building';
+      }
       renderFields({ 'governor-panel': { hidden: !label, 'data-held': held } });
       renderFields({ 'governor-status': { textContent: label, title: label } });
       // Show the King's standing focus when it is one of the presets.

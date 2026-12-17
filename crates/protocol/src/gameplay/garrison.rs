@@ -34,7 +34,19 @@ pub struct GovernorReport {
     pub vassals: u8,
     pub held_by_king: bool,
     pub intent: Option<GovernorIntent>,
+    /// Steward seats the province's size and resources call for (at most 6).
+    pub capacity: u8,
+    /// The province's Town Centers, nearest to the seat first; towns beyond
+    /// `GOVERNOR_TOWNS` are left out. Each Steward's own report is on its town.
+    pub towns: [Option<EntityId>; GOVERNOR_TOWNS],
+    /// The Castle that holds, or could train, the province's Vassal.
+    pub castle: Option<EntityId>,
+    /// Resources delivered inside the province in the last minute (food, wood, gold, stone).
+    pub income: [u32; 4],
 }
+
+/// Most towns of one province a Governor's card names.
+pub const GOVERNOR_TOWNS: usize = 8;
 
 /// Owner-only finite fortification progress and defence alert.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -188,6 +200,7 @@ fn steward_valid(u: &GarrisonUnitState) -> bool {
 fn governor_valid(u: &GarrisonUnitState) -> bool {
     u.governor.is_none_or(|r| {
         u.kind == UnitKind::Governor
+            && r.capacity <= 6
             && match r.intent {
                 Some(GovernorIntent::Focus(w)) => {
                     w.iter().all(|v| *v <= 100) && w.iter().any(|v| *v > 0)

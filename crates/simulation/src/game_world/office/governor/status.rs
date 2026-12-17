@@ -9,6 +9,10 @@ pub struct GovernorStatus {
     pub vassals: u8,
     pub held_by_king: bool,
     pub intent: Option<(GovernorGoal, TileCoord)>,
+    pub capacity: u8,
+    pub towns: [Option<EntityId>; GOVERNOR_TOWNS],
+    pub castle: Option<EntityId>,
+    pub income: [u32; 4],
 }
 
 impl GameWorld {
@@ -22,6 +26,10 @@ impl GameWorld {
             stewards: card.stewards,
             vassals: card.vassals,
             held_by_king: card.held_by_king,
+            capacity: card.capacity,
+            towns: card.towns,
+            castle: card.castle,
+            income: card.income,
             intent: card.intent.and_then(|intent| match intent.goal {
                 Goal::Governor(goal) => Some((goal, intent.at)),
                 _ => None,
