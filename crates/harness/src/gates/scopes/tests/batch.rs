@@ -48,7 +48,7 @@ fn batch_rejects_non_oid_missing_object_and_wrong_type() {
 #[test]
 fn bulk_export_preserves_newline_quotes_binary_and_duplicate_blob_paths() {
     let repo = repo();
-    for name in ["with\nnewline", "with\"quote", "duplicate"] {
+    for name in ["with\nnewline", "with\"quote", "duplicate", "雪 x\t\r"] {
         put(repo.path(), name, b"\0\xffbinary\n");
     }
     run(repo.path(), &["add", "."]);
@@ -83,4 +83,26 @@ fn sha256_index_and_commit_export_keep_object_format() {
         assert_eq!(snapshot.identity.tree.as_ref().unwrap().len(), 64);
         snapshot.content_witness().unwrap();
     }
+    check_hidden_edit(repo.path(), "file");
+}
+
+#[test]
+fn working_probe_checks_raw_bytes_even_when_git_assumes_an_empty_file_is_unchanged() {
+    let repo = repo();
+    put(repo.path(), "empty", b"");
+    run(repo.path(), &["add", "empty"]);
+    run(repo.path(), &["commit", "--quiet", "-m", "empty"]);
+    check_hidden_edit(repo.path(), "empty");
+}
+
+fn check_hidden_edit(root: &Path, name: &str) {
+    run(root, &["update-index", "--assume-unchanged", name]);
+    let clean = Snapshot::prepare(root, Kind::Working).unwrap();
+    assert!(clean.identity.clean_commit);
+    put(root, name, b"\xff\0hidden edit\n");
+    assert!(run(root, &["status", "--porcelain"]).is_empty());
+    assert!(clean.verify_source().is_err());
+    let dirty = Snapshot::prepare(root, Kind::Working).unwrap();
+    assert!(!dirty.identity.clean_commit);
+    assert_eq!(dirty.paths, [name]);
 }

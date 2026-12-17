@@ -31,21 +31,25 @@ fn recipe(file: &str, goal: &str) -> String {
 
 #[test]
 fn the_light_gates_run_through_the_pinned_judge_and_not_cargo_run() {
-    for (goal, subcommand) in [
-        ("fmt-check", "fmt-check"),
-        ("structure-check", "structure-check"),
-        ("architecture-check", "architecture-check"),
-        ("docs-check", "docs-check"),
-        ("pre-commit", "pre-commit"),
-        ("preflight-light", "preflight --part light"),
+    for goal in [
+        "fmt",
+        "fmt-check",
+        "structure-check",
+        "architecture-check",
+        "docs-check",
+        "hooks-install",
+        "hooks-check",
+        "pre-commit",
     ] {
-        let recipe = recipe("Makefile", goal);
-        assert!(
-            recipe.contains(&format!("$(LIGHT_GATE) {subcommand}")),
-            "{goal}: {recipe}"
+        assert_eq!(
+            recipe("Makefile", goal).trim(),
+            "@$(LIGHT_GATE) $@",
+            "{goal}"
         );
-        assert!(!recipe.contains("cargo run"), "{goal}: {recipe}");
     }
+    let light = recipe("Makefile", "preflight-light");
+    assert!(light.contains("$(LIGHT_GATE) preflight --part light"));
+    assert!(!light.contains("cargo run"));
     let fixtures = recipe("make/geodata.mk", "check-fixtures-report");
     assert!(fixtures.contains("$(LIGHT_FIND) "), "{fixtures}");
     assert!(

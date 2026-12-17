@@ -286,7 +286,6 @@ impl Scenario {
 
     /// Whether the scenario has the number at `path` (of `service`, as the report names it): the
     /// choke numbers only a staged scenario has, the fight numbers only one with two armies.
-    #[cfg(test)]
     pub fn measures(&self, path: &str) -> bool {
         match (path.split('.').next(), self.start) {
             (Some("choke"), Start::Staged(_)) => true,

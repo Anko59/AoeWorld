@@ -93,6 +93,18 @@ fn long_make_targets_acquire_before_workload_prerequisites_and_recipes() {
     }
     long.sort_unstable();
     long.dedup();
+    // A cached harness can predate the heavy native job classification.
+    for target in [
+        "map-test",
+        "geodata-test",
+        "test-navigation",
+        "test-navigation-perf",
+        "test-bridges",
+        "test-formations",
+        "test-formations-perf",
+    ] {
+        assert!(long.contains(&target), "{target} must use the long runner");
+    }
     let resources = fs::read_to_string(root().join("make/resources.mk")).unwrap();
     let mut guarded: Vec<_> = resources
         .lines()

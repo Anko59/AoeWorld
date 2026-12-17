@@ -1,8 +1,10 @@
-use super::{MapRequest, http_json, setup};
+use super::{Server, http_json};
+use aoe_map::MapRequest;
 
 #[tokio::test]
 async fn setup_estimate_uses_villager_speed_and_canonical_enemy_spacing() {
-    let (address, server, ticker) = setup().await;
+    let server = Server::start(None, None).await;
+    let address = server.address;
     let request = serde_json::to_string(&MapRequest::default()).expect("request JSON");
     for (opponents, distance) in [(0, None), (1, Some(339)), (3, Some(240)), (99, Some(40))] {
         let request = request.clone();
@@ -30,6 +32,4 @@ async fn setup_estimate_uses_villager_speed_and_canonical_enemy_spacing() {
     .await
     .expect("response");
     assert!(response.starts_with("HTTP/1.1 400"));
-    server.abort();
-    ticker.abort();
 }

@@ -52,7 +52,9 @@ request, but it is never silent. The rule, in `crates/harness/src/e2e/quarantine
   its traces to `.cache/playwright-results/retry-<n>-<attempt>`, so the failed first
   attempt keeps its trace (the CI artifact `e2e-<shard>-diagnostics` holds both).
 - More than three failed tests in one run (timeouts counted) are a broken change, not a
-  flake: nothing unlisted is retried.
+  flake: nothing unlisted is retried. When no `test-e2e` exception is listed,
+  Playwright stops after the fourth failure. The run fails, retains diagnostics for
+  completed tests and cannot supply passing evidence. Other shards keep running.
 - It passes the rerun: the job passes, and the test is recorded as flaky (below).
 - It fails the rerun: the job fails. A test that fails twice fails the job.
 - A test in `gates/flaky.json` keeps its two reruns and names its issue in the record; the

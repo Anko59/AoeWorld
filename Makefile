@@ -236,11 +236,8 @@ include make/profiling.mk
 include make/resources.mk
 include make/agents.mk make/ship.mk make/qualification.mk make/jobs.mk make/phony.mk make/help.mk make/assets.mk make/geodata.mk make/release.mk make/sdk.mk
 
-structure-check:
-	@$(LIGHT_GATE) structure-check
-
-architecture-check:
-	@$(LIGHT_GATE) architecture-check
+fmt fmt-check structure-check architecture-check docs-check hooks-install hooks-check pre-commit:
+	@$(LIGHT_GATE) $@
 
 .PHONY: review-subject
 
@@ -256,18 +253,9 @@ review-subject: tools
 	@$(if $(findstring $(REVIEW_COMMA),$(REVIEW_OUTPUT)$(REVIEW_INPUT)),$(error review-subject Docker mount paths must not contain CSV commas),:)
 	@$(REVIEW_RUN) cargo run --locked -p aoe-harness -- review-subject --base $(call REVIEW_QUOTE,$(REVIEW_BASE)) $(if $(REVIEW_INDEX),--index) $(if $(REVIEW_CANDIDATE),--candidate $(call REVIEW_QUOTE,$(REVIEW_CANDIDATE))) --output $(call REVIEW_QUOTE,$(REVIEW_OUTPUT)) $(if $(REVIEW_INPUT),--review $(call REVIEW_QUOTE,$(REVIEW_INPUT)))
 
-docs-check:
-	@$(LIGHT_GATE) docs-check
-
-fmt-check:
-	@$(LIGHT_GATE) fmt-check
-
 .PHONY: workflow-lint
 workflow-lint: resource-bootstrap
 	@$(RESOURCE_RUN) docker run $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) $(call BIND_MOUNT,$(ROOT),/repo,ro) -w /repo $(ACTIONLINT_IMAGE) -shellcheck= -pyflakes=
-
-fmt:
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- fmt
 
 lint:
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- lint
@@ -347,9 +335,6 @@ qa-serve:
 	@$(MAKE) --no-print-directory orchestrator-tools browser-deps 1>&2
 	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) -i --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e AOE_QA_BASE_URL $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- qa-serve
 
-pre-commit:
-	@$(LIGHT_GATE) pre-commit
-
 # CI's static job runs these two halves as parallel legs.
 preflight-checks: disk-precheck
 	@$(MAKE) --no-print-directory deny build-wasm workflow-lint
@@ -374,7 +359,7 @@ preflight-unit-steps: disk-precheck
 # commit (AOE_SHIP_EVIDENCE, checked in Rust), otherwise run the light checks:
 # CI compiles and tests (docs/shipping.md).
 pre-push:
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- prepush-evidence || $(MAKE) --no-print-directory preflight-light
+	@$(LIGHT_GATE) prepush-evidence || $(MAKE) --no-print-directory preflight-light
 
 .PHONY: test-memory-source
 test-memory-source: build-wasm browser-deps job-bootstrap

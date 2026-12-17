@@ -4,13 +4,10 @@ use aoe_protocol::*;
 use aoe_server::GameplayService;
 use tokio::sync::mpsc;
 
-fn drain(rx: &mut mpsc::Receiver<GameplayServerMessage>) -> Vec<GameplayServerMessage> {
-    let mut messages = Vec::new();
-    while let Ok(message) = rx.try_recv() {
-        let bytes = encode_gameplay_server(&message).unwrap();
-        messages.push(decode_gameplay_server(&bytes).unwrap());
-    }
-    messages
+use super::{Rx, on_wire, village_view};
+
+fn drain_wire(rx: &mut Rx) -> Vec<GameplayServerMessage> {
+    std::iter::from_fn(|| rx.try_recv().ok().map(on_wire)).collect()
 }
 
 #[tokio::test]
@@ -22,9 +19,9 @@ async fn wildlife_hunting_scenario_over_the_wire() {
     let GameplayServerMessage::Welcome { tick_hz, .. } = welcome else {
         panic!("welcome");
     };
-    let region = TileRect::new(TileCoord::new(8000, 8000), TileCoord::new(8384, 8384));
+    let region = village_view();
     service.subscribe(id, 1, region, true).await;
-    let initial = drain(&mut rx);
+    let initial = drain_wire(&mut rx);
     let units = initial
         .iter()
         .find_map(|m| match m {
@@ -105,7 +102,7 @@ async fn wildlife_hunting_scenario_over_the_wire() {
     let mut accepted = false;
     for tick in 1..=10_000 {
         service.tick().await;
-        for message in drain(&mut rx) {
+        for message in drain_wire(&mut rx) {
             match message {
                 GameplayServerMessage::CommandAck {
                     sequence: 1,
@@ -164,10 +161,10 @@ async fn wildlife_hunting_scenario_over_the_wire() {
     let (tx, mut observer) = mpsc::channel(16);
     let (second, _) = service.register(None, tx).await;
     service.queue_hunt(second, 1, vec![worker], sheep).await;
-    assert!(drain(&mut observer).is_empty());
+    assert!(drain_wire(&mut observer).is_empty());
     service.queue_hunt(id, 1, vec![EntityId(0)], sheep).await;
     assert!(matches!(
-        drain(&mut rx)[0],
+        drain_wire(&mut rx)[0],
         GameplayServerMessage::CommandAck {
             result: CommandResult::RejectedSequence,
             ..
@@ -176,7 +173,7 @@ async fn wildlife_hunting_scenario_over_the_wire() {
     service.resync(id, 2).await;
     // The carcass, slaughtered beside the Town Center, is exhausted; its
     // decay may already have removed it when the last load is delivered.
-    assert!(drain(&mut rx).iter().any(|m| matches!(m, GameplayServerMessage::WildlifeState { revision: 2, animals, .. } if animals.iter().all(|a| a.id != sheep || a.food_remaining == 0))));
+    assert!(drain_wire(&mut rx).iter().any(|m| matches!(m, GameplayServerMessage::WildlifeState { revision: 2, animals, .. } if animals.iter().all(|a| a.id != sheep || a.food_remaining == 0))));
     log.push(
         "scenario PASS: carcass exhausted, 100 food delivered; resync and authority verified"
             .to_owned(),
@@ -192,15 +189,8 @@ async fn wildlife_subscription_replaces_the_region_and_a_full_queue_keeps_the_co
     service.set_fog_disabled(true).await;
     let (tx, mut rx) = mpsc::channel(16);
     let (id, _) = service.register(None, tx).await;
-    service
-        .subscribe(
-            id,
-            1,
-            TileRect::new(TileCoord::new(8000, 8000), TileCoord::new(8384, 8384)),
-            true,
-        )
-        .await;
-    assert!(drain(&mut rx).iter().any(|m| matches!(m, GameplayServerMessage::WildlifeState { revision: 1, animals, .. } if animals.len() == 18)));
+    service.subscribe(id, 1, village_view(), true).await;
+    assert!(drain_wire(&mut rx).iter().any(|m| matches!(m, GameplayServerMessage::WildlifeState { revision: 1, animals, .. } if animals.len() == 18)));
     service
         .subscribe(
             id,
@@ -209,23 +199,16 @@ async fn wildlife_subscription_replaces_the_region_and_a_full_queue_keeps_the_co
             true,
         )
         .await;
-    assert!(drain(&mut rx).iter().any(|m| matches!(m, GameplayServerMessage::WildlifeState { revision: 2, animals, .. } if animals.is_empty())));
+    assert!(drain_wire(&mut rx).iter().any(|m| matches!(m, GameplayServerMessage::WildlifeState { revision: 2, animals, .. } if animals.is_empty())));
     service.resync(id, 3).await;
-    assert!(drain(&mut rx).iter().any(|m| matches!(m, GameplayServerMessage::WildlifeState { revision: 3, animals, .. } if animals.is_empty())));
+    assert!(drain_wire(&mut rx).iter().any(|m| matches!(m, GameplayServerMessage::WildlifeState { revision: 3, animals, .. } if animals.is_empty())));
 
     // One slot holds the snapshot, but not the animal replacement: the
     // page keeps its seat and the replacement waits for room.
     let service = GameplayService::new(Seed(1));
     let (tx, _blocked) = mpsc::channel(1);
     let (id, welcome) = service.register(None, tx).await;
-    service
-        .subscribe(
-            id,
-            1,
-            TileRect::new(TileCoord::new(8000, 8000), TileCoord::new(8384, 8384)),
-            true,
-        )
-        .await;
+    service.subscribe(id, 1, village_view(), true).await;
     let GameplayServerMessage::Welcome {
         resume_token: token,
         ..

@@ -30,12 +30,18 @@ legs: an agent may run them, no hook does.
 
 ## Which build runs a light gate
 
-`make fmt-check`, `structure-check`, `architecture-check`, `docs-check`, `check-fixtures-report`,
-`pre-commit` and `preflight-light` run the judge that `.agents/hooks/harness.sh` builds from
+`make fmt`, `fmt-check`, `structure-check`, `architecture-check`, `docs-check`, `check-fixtures-report`,
+`hooks-install`, `hooks-check`, `pre-commit`, `pre-push` and `preflight-light` run the judge that `.agents/hooks/harness.sh` builds from
 origin/dev (`harness.sh program` prints it, building it if missing). Every worktree shares it, so a
 change to a game crate rebuilds nothing before these checks: each takes under a second plus its own
 work, instead of 40 to 55 seconds and 3 GB to rebuild the harness first. The judge itself is built
 once per change of dev's compiled inputs (26 builds in 4.4 days on this Mac: median 51 s, p90 74 s).
+
+The pre-push hook checks ship evidence with the same judge as the light gates. Missing or
+rejected evidence still runs the light preflight. If the branch is behind origin/dev on the
+harness, gates, hook launcher or Make files, the launcher falls back to the checkout's build.
+The same applies without a merge base. A change to `gates/benchmark/rows.json` alone
+needs no fallback because the architecture check reads the rows from the checkout.
 
 CI, and any run with `AOE_BRANCH_GATES=1`, run this checkout's own build (`cargo run -p aoe-harness`).
 The trade: a branch that changes a gate's own code (a structure limit, the architecture rules, the
@@ -64,8 +70,9 @@ tests still call the same functions.
 
 A compile, lint or dependency error now shows in CI. `make ship` pushes a draft before the review,
 so CI runs beside it. Run `make ship-watch` in the background after the ship: it reads CI of HEAD
-every 20 seconds and ends at the first failed job, naming the job, its failed step and the last 40
-lines of its log, while the other jobs still run. It ends green when every job passed. Ship itself
+every 20 seconds and ends at the first failed job, naming the job, its failed step and up to 40
+lines from the job log when available. It reads the completed job directly while other jobs
+still run and ends the excerpt at the process error when present, before artifact uploads. It ends green when every job passed. Ship itself
 reads CI once at its end and prints this command.
 
 ## The trade

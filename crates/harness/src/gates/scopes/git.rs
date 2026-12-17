@@ -184,8 +184,12 @@ pub(super) fn hash_files(root: &Path, paths: &[PathBuf], write: bool) -> Result<
     let mut input = Vec::new();
     for path in paths {
         input.push(b'"');
-        for byte in path.as_os_str().as_encoded_bytes() {
-            input.extend_from_slice(format!("\\{byte:03o}").as_bytes());
+        for &byte in path.as_os_str().as_encoded_bytes() {
+            if byte.is_ascii_control() || matches!(byte, b'"' | b'\\') {
+                write!(input, "\\{byte:03o}")?;
+            } else {
+                input.push(byte);
+            }
         }
         input.extend_from_slice(b"\"\n");
     }

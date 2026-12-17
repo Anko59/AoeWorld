@@ -4,11 +4,7 @@
 //! every step; the observed steps are written to `.cache/techs/scenario.log`
 //! for the local narrated demonstration.
 use super::*;
-use aoe_protocol::{Age, BuildingKind, Tech, decode_gameplay_server, encode_gameplay_server};
-
-fn on_wire(message: GameplayServerMessage) -> GameplayServerMessage {
-    decode_gameplay_server(&encode_gameplay_server(&message).unwrap()).unwrap()
-}
+use aoe_protocol::{Age, BuildingKind, Tech};
 
 fn villager_hp(units: &[aoe_protocol::GameplayUnitState]) -> Vec<(u16, u16)> {
     units
@@ -21,16 +17,12 @@ fn villager_hp(units: &[aoe_protocol::GameplayUnitState]) -> Vec<(u16, u16)> {
 #[tokio::test]
 async fn the_town_center_researches_loom_and_gates_town_watch_over_the_wire() {
     let service = GameplayService::new(Seed(1));
-    let (tx, mut rx) = mpsc::channel(256);
-    let (id, _) = service.register(None, tx).await;
-    service
-        .subscribe(
-            id,
-            1,
-            TileRect::new(TileCoord::new(0, 0), TileCoord::new(256, 256)),
-            true,
-        )
-        .await;
+    let (id, mut rx) = subscribe(
+        &service,
+        TileRect::new(TileCoord::new(0, 0), TileCoord::new(256, 256)),
+        256,
+    )
+    .await;
     let GameplayServerMessage::Snapshot {
         units,
         players,

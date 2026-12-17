@@ -1,32 +1,9 @@
 //! What the CI jobs do not repeat: the setup a job does not use, and the job a step can replace.
-use std::path::Path;
+use super::job_mapping::workflow_job as job;
 
-fn root() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
-fn read(path: &str) -> String {
-    std::fs::read_to_string(root().join(path)).unwrap_or_else(|error| panic!("{path}: {error}"))
-}
-
-/// The text of one top-level job of `ci.yml`, up to the next job.
-fn job(workflow: &str, name: &str) -> String {
-    let start = workflow
-        .find(&format!("\n  {name}:\n"))
-        .unwrap_or_else(|| panic!("workflow job {name}"))
-        + 1;
-    let mut text = String::new();
-    for (index, line) in workflow[start..].lines().enumerate() {
-        let next_job = line.starts_with("  ")
-            && !line.starts_with("   ")
-            && !line.trim_start().starts_with('#');
-        if index > 0 && next_job {
-            break;
-        }
-        text.push_str(line);
-        text.push('\n');
-    }
-    text
+pub(super) fn read(path: &str) -> String {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    std::fs::read_to_string(root.join(path)).unwrap_or_else(|error| panic!("{path}: {error}"))
 }
 
 #[test]

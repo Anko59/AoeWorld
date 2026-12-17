@@ -237,21 +237,10 @@ fn the_command_reads_the_reports_of_each_seed_and_writes_the_spread() {
 #[test]
 fn the_committed_spread_covers_every_judged_number_of_every_window_of_every_scenario() {
     let spread = Spread::committed().expect("the committed spread parses");
-    let seeded = scenarios::ALL
-        .iter()
-        .filter(|scenario| !matches!(scenario.start, scenarios::Start::Stage(_)));
-    for scenario in seeded {
-        for span in scenario.spans {
-            for path in judged().filter(|path| scenario.measures(path)) {
-                assert!(
-                    spread.entry(scenario.id, span.id, path).is_some(),
-                    "{}/{} {path} is not in scenarios/spread.json: measure it again",
-                    scenario.id,
-                    span.id
-                );
-            }
-        }
-    }
+    spread.check_rows(numbers::known()).unwrap();
+    let mut incomplete = spread.clone();
+    incomplete.scenarios.remove("natural");
+    assert!(incomplete.check_rows(numbers::known()).is_err());
 }
 
 #[test]

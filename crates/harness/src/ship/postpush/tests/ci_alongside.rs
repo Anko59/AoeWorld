@@ -55,6 +55,7 @@ if [ "$1" = api ]; then
       if [ -f "$GH_DIR/runs" ]; then cat "$GH_DIR/runs"; exit 0; fi
       head=$(git rev-parse HEAD)
       printf '{"workflow_runs":[{"id":123,"head_sha":"%s","status":"completed","html_url":"https://github.com/project/checkout/actions/runs/123"}]}' "$head" ;;
+    *'/actions/jobs/11/logs'*) cat "$GH_DIR/job-log" ;;
     *'/actions/runs/123/jobs'*)
       # `jobs-first` answers once, so a watcher sees the run change between two reads.
       if [ -f "$GH_DIR/jobs-first" ]; then cat "$GH_DIR/jobs-first"; rm "$GH_DIR/jobs-first"; else cat "$GH_DIR/jobs"; fi ;;

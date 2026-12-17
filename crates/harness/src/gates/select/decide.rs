@@ -430,6 +430,18 @@ pub(crate) fn decide(
         jobs.insert(job.clone(), runs);
         reasons.insert(job.clone(), reason);
     }
+    // wasm-bindgen-test uses crate-local JS and browser/webdriver.json. A fixture
+    // read by a game crate (e.g. a wire golden) still gets the full browser job.
+    let browser = if jobs.get("browser") == Some(&true)
+        && found.everything.is_none()
+        && found.reads.keys().all(|name| name == HARNESS)
+        && paths.iter().all(|p| {
+            p.starts_with("web/") || p.starts_with("browser/tests/") || p == "gates/e2e-tiers.json"
+        }) {
+        BrowserScope::Check
+    } else {
+        BrowserScope::Full
+    };
     let perf = if jobs.get("target-performance") == Some(&true) {
         perf_scope(rules, graph, &found)
     } else {
@@ -478,10 +490,6 @@ pub(crate) fn decide(
         reasons,
         static_parts,
         unit,
-        scopes: Scopes {
-            browser: BrowserScope::Full,
-            perf,
-            e2e,
-        },
+        scopes: Scopes { browser, perf, e2e },
     }
 }

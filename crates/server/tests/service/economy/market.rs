@@ -2,20 +2,16 @@
 //! Age or Town Center trade is refused, then a completed Market sells food
 //! and buys wood, moving only the traded price.
 use super::*;
-use aoe_protocol::{
-    BuildingKind, MarketPrices, Tech, TradeResource, decode_gameplay_server, encode_gameplay_server,
-};
+use aoe_protocol::{BuildingKind, MarketPrices, Tech, TradeResource};
 
-fn acks(rx: &mut mpsc::Receiver<GameplayServerMessage>) -> Vec<(u64, CommandResult)> {
+fn acks(rx: &mut Rx) -> Vec<(u64, CommandResult)> {
     drain(rx)
         .into_iter()
-        .filter_map(|m| {
-            match decode_gameplay_server(&encode_gameplay_server(&m).unwrap()).unwrap() {
-                GameplayServerMessage::CommandAck {
-                    sequence, result, ..
-                } => Some((sequence, result)),
-                _ => None,
-            }
+        .filter_map(|m| match on_wire(m) {
+            GameplayServerMessage::CommandAck {
+                sequence, result, ..
+            } => Some((sequence, result)),
+            _ => None,
         })
         .collect()
 }
@@ -23,16 +19,12 @@ fn acks(rx: &mut mpsc::Receiver<GameplayServerMessage>) -> Vec<(u64, CommandResu
 #[tokio::test]
 async fn a_completed_market_trades_and_moves_prices_over_the_wire() {
     let service = GameplayService::feudal_demo(Seed(1)).unwrap();
-    let (tx, mut rx) = mpsc::channel(256);
-    let (session, _) = service.register(None, tx).await;
-    service
-        .subscribe(
-            session,
-            1,
-            TileRect::new(TileCoord::new(0, 0), TileCoord::new(256, 256)),
-            true,
-        )
-        .await;
+    let (session, mut rx) = subscribe(
+        &service,
+        TileRect::new(TileCoord::new(0, 0), TileCoord::new(256, 256)),
+        256,
+    )
+    .await;
     let GameplayServerMessage::Snapshot {
         units,
         players,
@@ -83,7 +75,7 @@ async fn a_completed_market_trades_and_moves_prices_over_the_wire() {
         for m in drain(&mut rx) {
             if let GameplayServerMessage::Tick {
                 changed_buildings, ..
-            } = decode_gameplay_server(&encode_gameplay_server(&m).unwrap()).unwrap()
+            } = on_wire(m)
             {
                 market = market.or(changed_buildings
                     .iter()
@@ -107,7 +99,7 @@ async fn a_completed_market_trades_and_moves_prices_over_the_wire() {
     let mut accepted = Vec::new();
     let mut prices = None;
     for m in drain(&mut rx) {
-        match decode_gameplay_server(&encode_gameplay_server(&m).unwrap()).unwrap() {
+        match on_wire(m) {
             GameplayServerMessage::CommandAck {
                 sequence, result, ..
             } => accepted.push((sequence, result)),

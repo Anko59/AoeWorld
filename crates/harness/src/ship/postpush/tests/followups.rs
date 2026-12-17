@@ -119,12 +119,27 @@ fn next_cli_pins_every_lookup_to_origin_despite_gh_host() {
     let mut world = World::new();
     world.set("GH_HOST", "enterprise.example");
     let head = world.head();
-    world.answer("pulls.json", &serde_json::json!([{"number":5,"title":"Needs review","head":{"sha":head},"auto_merge":{}}]).to_string());
-    world.answer("comments-5.json", "[]");
+    // A long discussion still reads all pages from the origin host.
+    world.answer("list.json", &serde_json::json!([{"data":{"repository":{"pullRequests":{"nodes":[
+        {"number":5,"title":"Needs review","headRefOid":head,"autoMergeRequest":{},"comments":{"totalCount":21,"nodes":[]}}
+    ]}}}}]).to_string());
+    let body = format!(
+        "`harness/review` was not carried to {}: policy changed",
+        &head[..12]
+    );
+    world.answer(
+        "comments-5.json",
+        &serde_json::json!([[{"id":1,"body":body}],[]]).to_string(),
+    );
     world.answer("tree.json", &super::stub::tree(&[(1, "Ready task", &[])]));
     let output = world.cli("next");
     assert!(output.status.success(), "{output:?}");
-    assert!(String::from_utf8_lossy(&output.stdout).contains("#1 Ready task"));
+    let out = String::from_utf8_lossy(&output.stdout);
+    assert!(out.contains("#1 Ready task"), "{out}");
+    assert!(
+        out.contains("#5 Needs review — reship: policy changed"),
+        "{out}"
+    );
     let calls = world.calls();
     let requests: Vec<_> = calls
         .split("---\n")
@@ -141,11 +156,6 @@ fn next_cli_pins_every_lookup_to_origin_despite_gh_host() {
             "origin hostname missing: {request}"
         );
     }
-    writeln!(
-        std::io::stdout(),
-        "GH_HOST=enterprise.example: all three next API requests pinned to github.com"
-    )
-    .unwrap();
 }
 
 #[test]

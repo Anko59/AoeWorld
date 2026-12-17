@@ -201,16 +201,13 @@ fn gameplay_match_file_and_nested_production_sources_are_scanned() {
         .unwrap();
     }
     let findings = scan(root).unwrap();
-    assert_eq!(findings.len(), 2, "{findings:?}");
-    assert!(
-        findings
-            .iter()
-            .any(|f| f.file.ends_with("gameplay_match.rs"))
-    );
-    assert!(
-        findings
-            .iter()
-            .any(|f| f.file.ends_with("gameplay_match/routes.rs"))
+    let files: Vec<_> = findings.iter().map(|f| f.file.as_str()).collect();
+    assert_eq!(
+        files,
+        [
+            "crates/server/src/gameplay_match/routes.rs",
+            "crates/server/src/gameplay_match.rs"
+        ]
     );
 }
 
@@ -325,8 +322,13 @@ fn a_threshold_marked_in_one_file_is_accepted_in_another() {
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("limits.rs"), MARKED).unwrap();
     fs::write(
+        dir.join("z.rs"),
+        r#"#[doc = "Record\x20threshold: unit"] const UNIT_FULL: u8 = 5;"#,
+    )
+    .unwrap();
+    fs::write(
         dir.join("used.rs"),
-        "fn f(c: &C) -> bool { c.used >= CELL_FULL }",
+        "fn f(c: &C) -> bool { c.used >= CELL_FULL || c.used >= UNIT_FULL }",
     )
     .unwrap();
     let found = scan(temp.path()).unwrap();

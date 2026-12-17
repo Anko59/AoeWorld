@@ -260,10 +260,9 @@ fn focused_test_filter_reaches_docker_as_literal_data() {
     fs::write(&docker, "#!/bin/sh\nprintf '<%s>\\n' \"$@\"\n").unwrap();
     fs::set_permissions(&docker, fs::Permissions::from_mode(0o755)).unwrap();
     let filter = "can't match $literal";
-    // Exercise the steps directly: the host wrapper's admission is audited separately.
     let result = make(&workspace)
         .args([
-            "test-harness-focused-steps",
+            "test-harness-focused",
             &format!("HARNESS_TEST_FILTER={filter}"),
         ])
         .env(
@@ -394,7 +393,7 @@ fn cache_mount_options_keep_spaces_in_cargo_and_target_paths() {
         .unwrap()
         .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(86400))
         .unwrap();
-    for recipe in ["ci-select", "job-bootstrap", "test-harness-focused-steps"] {
+    for recipe in ["ci-select", "job-bootstrap", "test-harness-focused"] {
         let result = make(&workspace)
             .arg(recipe)
             .arg(format!("HARNESS_CARGO_CACHE={}", cargo.display()))

@@ -104,15 +104,22 @@ pub(crate) fn mention_needles(file: &str) -> Vec<String> {
 
 /// The Rust sources of `dir`, concatenated, skipping build output.
 pub(crate) fn read_sources(dir: &Path, out: &mut String) {
+    read_sources_except(dir, out, |_| false);
+}
+
+pub(crate) fn read_sources_except(dir: &Path, out: &mut String, skip: fn(&Path) -> bool) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
     let mut entries: Vec<_> = entries.flatten().map(|e| e.path()).collect();
     entries.sort();
     for path in entries {
+        if skip(&path) {
+            continue;
+        }
         if path.is_dir() {
             if path.file_name().is_some_and(|n| n != "target") {
-                read_sources(&path, out);
+                read_sources_except(&path, out, skip);
             }
         } else if path.extension().is_some_and(|e| e == "rs")
             && let Ok(text) = std::fs::read_to_string(&path)
@@ -342,13 +349,16 @@ pub(crate) fn plan(root: &Path, base: &str) -> Result<Selection, String> {
     Ok(select(&packages, &files))
 }
 
-/// The selected packages that have a library target, the only ones with doctests.
-pub(crate) fn library_crates(root: &Path, names: &[String]) -> Result<Vec<String>, String> {
+/// Cargo rejects --doc on binaries alone. In a mixed selection it tests only libraries
+/// and keeps the dependency features already compiled for Nextest.
+pub(super) fn doctest_packages<'a>(
+    root: &Path,
+    names: &'a [String],
+) -> Result<Option<&'a [String]>, String> {
     Ok(metadata(root)?
-        .into_iter()
-        .filter(|p| p.lib && names.contains(&p.name))
-        .map(|p| p.name)
-        .collect())
+        .iter()
+        .any(|p| p.lib && names.contains(&p.name))
+        .then_some(names))
 }
 
 #[cfg(test)]

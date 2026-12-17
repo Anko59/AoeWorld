@@ -1,55 +1,75 @@
-//! Read-only reship notices for `make next`: refusals already posted by the carry.
+//! Read-only notices for armed pull requests before `make next` suggests new work.
 use super::{Result, api, comments, short};
 use std::path::Path;
 
+const WAITING: &str = r#"query=query ListWaiting($owner:String!, $name:String!, $endCursor:String) {
+  repository(owner:$owner, name:$name) {
+    pullRequests(states:OPEN, baseRefName:"dev", first:50, after:$endCursor, orderBy:{field:CREATED_AT,direction:DESC}) {
+      nodes {
+        number title url headRefOid mergeable autoMergeRequest { enabledAt }
+        comments(last:20) { totalCount nodes { body } }
+      }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}
+"#;
+
 pub(in crate::ship) fn print(root: &Path, repository: &str) -> Result<()> {
-    let pages = api(
-        root,
-        &[
-            "--paginate",
-            "--slurp",
-            &format!("repos/{repository}/pulls?state=open&base=dev&per_page=100"),
-        ],
-    )?;
-    let mut refusals = Vec::new();
-    for page in pages
-        .as_array()
-        .ok_or("pull request listing is not an array")?
-    {
-        let pulls = page
+    let (owner, name) = repository
+        .split_once('/')
+        .ok_or("missing repository owner")?;
+    let owner = format!("owner={owner}");
+    let name = format!("name={name}");
+    let fields = ["-f", WAITING, "-f", &owner, "-f", &name];
+    let args = ["graphql", "--paginate", "--slurp"];
+    let pages = api(root, &[&args[..], &fields].concat())?;
+    for page in pages.as_array().ok_or("missing pull request pages")? {
+        let pulls = page["data"]["repository"]["pullRequests"]["nodes"]
             .as_array()
-            .map(|a| a.as_slice())
-            .unwrap_or(std::slice::from_ref(page));
+            .ok_or("missing pull requests")?;
         for pull in pulls {
-            if pull["auto_merge"].is_null() {
+            if pull["autoMergeRequest"].is_null() {
                 continue;
             }
             let number = pull["number"]
                 .as_u64()
                 .ok_or("pull request has no number")?;
-            let head = pull
-                .pointer("/head/sha")
-                .and_then(|v| v.as_str())
-                .ok_or("pull request has no head")?;
+            let head = pull["headRefOid"].as_str().ok_or("missing PR head")?;
+            let title = pull["title"].as_str().unwrap_or("");
+            let url = pull["url"].as_str().unwrap_or("");
+            if pull["mergeable"] == "CONFLICTING" {
+                println!("#{number} {title} — merge conflict with dev\n{url}");
+            }
+            // Both APIs list comments oldest first. Never truncate a long discussion.
+            let notes = &pull["comments"];
+            let nodes = notes["nodes"].as_array().ok_or("missing comments")?;
             let refusal = format!("`harness/review` was not carried to {}: ", short(head));
             let success = format!("`harness/review` was carried to {}: ", short(head));
-            let notes = comments(root, repository, number)?;
-            let title = pull["title"].as_str().unwrap_or("");
-            let url = pull["html_url"].as_str().unwrap_or("");
-            let latest = notes
+            let relevant = |body: &str| body.starts_with(&refusal) || body.starts_with(&success);
+            let mut latest = nodes
                 .iter()
-                .filter(|c| c.body.starts_with(&refusal) || c.body.starts_with(&success))
-                .max_by_key(|c| c.id);
-            if let Some(reason) = latest.and_then(|c| c.body.strip_prefix(&refusal)) {
+                .rev()
+                .filter_map(|n| n["body"].as_str())
+                .find(|body| relevant(body))
+                .map(str::to_owned);
+            if latest.is_none() && notes["totalCount"].as_u64() != Some(nodes.len() as u64) {
+                latest = comments(root, repository, number)?
+                    .into_iter()
+                    .rev()
+                    .map(|note| note.body)
+                    .find(|body| relevant(body));
+            }
+            if let Some(reason) = latest
+                .as_deref()
+                .and_then(|body| body.strip_prefix(&refusal))
+            {
                 let reason = reason
                     .strip_suffix(". Ship again for a review of the change.")
                     .unwrap_or(reason);
-                refusals.push(format!("#{number} {title} — reship: {reason}\n{url}"));
+                println!("#{number} {title} — reship: {reason}\n{url}");
             }
         }
-    }
-    for line in &refusals {
-        println!("{line}");
     }
     Ok(())
 }

@@ -16,6 +16,30 @@ fn registry() -> Registry {
 }
 
 #[test]
+fn heavy_native_jobs_take_slots_while_focused_filters_stay_short() {
+    let registry = registry();
+    let env = JobEnv::default();
+    for name in [
+        "map-test",
+        "geodata-test",
+        "test-navigation",
+        "test-navigation-perf",
+        "test-bridges",
+        "test-formations",
+        "test-formations-perf",
+    ] {
+        assert!(guard::is_long(&registry, name, &env), "{name}");
+    }
+    for name in [
+        "test-native-focused",
+        "test-harness-focused",
+        "test-game-focused",
+    ] {
+        assert!(!guard::is_long(&registry, name, &env), "{name}");
+    }
+}
+
+#[test]
 fn only_benchmarks_full_e2e_coverage_and_their_aggregates_are_long() {
     let registry = registry();
     let expected: BTreeSet<_> = [

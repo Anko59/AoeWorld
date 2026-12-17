@@ -1,5 +1,26 @@
 use super::*;
 
+// Equivalent to Git's hash-object --no-filters --stdin on the exact bytes
+// fingerprinted below, without spawning Git or reopening the path per file.
+fn matches_blob(object: &str, bytes: &[u8]) -> bool {
+    fn matches<D: sha2::Digest>(object: &str, bytes: &[u8]) -> bool {
+        let mut digest = D::new();
+        digest.update(format!("blob {}\0", bytes.len()));
+        digest.update(bytes);
+        const HEX: &[u8] = b"0123456789abcdef";
+        digest
+            .finalize()
+            .iter()
+            .zip(object.as_bytes().as_chunks::<2>().0)
+            .all(|(&b, &pair)| pair == [HEX[(b >> 4) as usize], HEX[(b & 15) as usize]])
+    }
+    match object.len() {
+        40 => matches::<sha1::Sha1>(object, bytes),
+        64 => matches::<sha2::Sha256>(object, bytes),
+        _ => false,
+    }
+}
+
 /// What the index holds that a gate can see: every entry (mode, object, stage, path) and the
 /// per-entry flags (`ls-files -v`: skip-worktree, assume-unchanged). Never the file's raw bytes:
 /// `git diff` and `git status` refresh the cached stat data of a dirty working tree and rewrite
@@ -114,17 +135,9 @@ pub(super) fn probe(root: &Path, index: &Path, working: bool) -> Result<Probe> {
                     let bytes = fs::read(path)?;
                     hash.update(&(bytes.len() as u64).to_le_bytes());
                     hash.update(&bytes);
-                    if let Some(entry) = expected {
-                        let actual = line(git_at(
-                            root,
-                            Some(index),
-                            &["hash-object", "--no-filters", "--stdin"],
-                            Some(&bytes),
-                        )?)?;
-                        if actual != entry.object {
-                            working_clean = false;
-                            paths.insert(name.to_owned());
-                        }
+                    if expected.is_some_and(|entry| !matches_blob(&entry.object, &bytes)) {
+                        working_clean = false;
+                        paths.insert(name.to_owned());
                     }
                 }
                 Err(error) => {

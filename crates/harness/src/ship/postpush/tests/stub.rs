@@ -28,34 +28,15 @@ all="$*"
 case "$all" in
   *issueFieldValues*) cat "$GH_DIR/tree.json" ;;
   *"--method POST"*|*"--method PATCH"*)
-    case "$4" in
-      */dispatches*) [ -f "$GH_DIR/dispatch-fails" ] && { echo "dispatch denied" >&2; exit 1; } ;;
-      */statuses/*) [ -f "$GH_DIR/carry-fails" ] && { echo "status denied" >&2; exit 1; } ;;
-    esac
     [ -f "$GH_DIR/write-fails" ] && { echo "stub failure" >&2; exit 1; }
     echo '{}' ;;
-  *UpdateBranch*)
-    id=$(printf '%s\n' "$@" | sed -n 's/^id=//p')
-    if [ -f "$GH_DIR/rebase-fails-$id" ]; then cat "$GH_DIR/rebase-fails-$id" >&2; exit 1; fi
-    echo '{"data":{}}' ;;
   *ListWaiting*) cat "$GH_DIR/list.json" ;;
-  *UpdatedHead*)
-    n=$(printf '%s\n' "$@" | sed -n 's/^number=//p')
-    if [ -f "$GH_DIR/poll-old-$n.json" ]; then
-      cat "$GH_DIR/poll-old-$n.json"
-      rm "$GH_DIR/poll-old-$n.json"
-    else cat "$GH_DIR/head-$n.json"; fi ;;
-  */compare/*)
-    oid=$(printf '%s\n' "$@" | sed -n 's|.*/compare/dev\.\.\.||p')
-    cat "$GH_DIR/compare-$oid.json" ;;
   */commits/*/status*)
     sha=$(printf '%s\n' "$@" | sed -n 's|.*/commits/\([^/]*\)/status.*|\1|p')
     if [ -f "$GH_DIR/status-$sha.json" ]; then cat "$GH_DIR/status-$sha.json"; else echo '{"statuses":[]}'; fi ;;
   */workflows/ci.yml/runs*)
     sha=$(printf '%s\n' "$@" | sed -n 's|.*head_sha=\([^&]*\).*|\1|p')
     if [ -f "$GH_DIR/runs-$sha.json" ]; then cat "$GH_DIR/runs-$sha.json"; else echo '{"workflow_runs":[]}'; fi ;;
-  *"/pulls?"*) cat "$GH_DIR/pulls.json" ;;
-  *"/issues?"*) cat "$GH_DIR/issues.json" ;;
   */pulls/*)
     n=$(printf '%s\n' "$@" | sed -n 's|.*/pulls/\([0-9]*\)$|\1|p')
     cat "$GH_DIR/pull-$n.json" ;;

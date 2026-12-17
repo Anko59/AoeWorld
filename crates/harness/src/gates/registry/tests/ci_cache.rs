@@ -1,30 +1,6 @@
 //! The Rust build caches of the CI jobs and the budget that keeps them under the repository's 10 GB.
+use super::{ci_setup::read, job_mapping::workflow_job as job};
 use std::path::Path;
-
-fn read(path: &str) -> String {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    std::fs::read_to_string(root.join(path)).unwrap_or_else(|error| panic!("{path}: {error}"))
-}
-
-/// The text of one top-level job of `ci.yml`, up to the next job.
-fn job(workflow: &str, name: &str) -> String {
-    let start = workflow
-        .find(&format!("\n  {name}:\n"))
-        .unwrap_or_else(|| panic!("workflow job {name}"))
-        + 1;
-    let mut text = String::new();
-    for (index, line) in workflow[start..].lines().enumerate() {
-        let next_job = line.starts_with("  ")
-            && !line.starts_with("   ")
-            && !line.trim_start().starts_with('#');
-        if index > 0 && next_job {
-            break;
-        }
-        text.push_str(line);
-        text.push('\n');
-    }
-    text
-}
 
 /// The steps of a job, one string each (a step starts with `      - `).
 fn steps(block: &str) -> Vec<String> {
@@ -62,7 +38,7 @@ fn every_compiling_job_restores_a_leg_and_the_green_job_saves_it_last() {
         assert!(block.contains(&restore), "{name} restores leg {leg}");
         assert!(block.contains(&save), "{name} saves leg {leg}");
         // The save prunes the workspace artifacts: only artifact uploads may follow it.
-        let all = steps(&block);
+        let all = steps(block);
         let at = all
             .iter()
             .position(|step| step.contains("rust-cache-save"))
@@ -94,6 +70,20 @@ fn the_game_score_job_reads_the_release_dependencies_of_the_performance_leg_and_
     let performance = job(&workflow, "target-performance");
     assert!(performance.contains("rust-cache-save, with: { leg: perf }"));
     assert!(performance.contains("run: make perf-bundle"));
+}
+
+#[test]
+fn debug_harness_jobs_read_the_checks_cache_without_saving_it() {
+    let workflow = read(".github/workflows/ci.yml");
+    for name in ["select", "required", "game-score", "fuzz-smoke"] {
+        let block = job(&workflow, name);
+        let restore = block
+            .find("rust-cache-restore, with: { leg: checks }")
+            .expect(name);
+        assert!(restore < block.find("run: make ").expect(name), "{name}");
+        assert!(!block.contains("rust-cache-save"), "{name}");
+    }
+    assert!(job(&workflow, "static").contains("matrix.part == 'light' && 'checks' || matrix.part"));
 }
 
 #[test]

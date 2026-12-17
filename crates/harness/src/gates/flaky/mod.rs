@@ -73,6 +73,10 @@ impl Policy {
         Ok(Self(entries))
     }
 
+    pub(crate) fn has_gate(&self, gate: &str) -> bool {
+        self.0.iter().any(|entry| entry.gate == gate)
+    }
+
     pub(crate) fn find(&self, gate: &str, test: &str) -> Option<&Entry> {
         self.0
             .iter()

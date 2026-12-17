@@ -33,8 +33,10 @@ when the move is beyond the row's usual spread
      `efficiency.*` keep their prefix); an engine counter is `counters.<name>`.
    - `kind`: `cost`, `effect` or `timing`, in that order in the file. A
      timing is wall time or memory on a shared runner.
-   - `better`: `higher`, `lower` or `neither`.
-   - `declare`: give it when `better` is not `neither`. It is the name a
+   - `better`: use `neither` to report an observation. Judging an effect as
+     `higher` or `lower` also requires a declaration name and a measured
+     spread across eight seeds (`make game-score-spread`).
+   - `declare`: give it when `better` is not `neither`, except for `cost.*`. It is the name a
      pull request description uses to explain a move
      (`game-score: <scenario>/<window> <name> <change> because <reason>`).
    - `headline`: optional. When `true`, the row is shown even when nothing
@@ -60,7 +62,11 @@ when the move is beyond the row's usual spread
    Or, to keep a number out of the comment, add it under `hidden` with a
    `why`. `*` stands for any run of characters.
 
-`make test-harness-focused HARNESS_TEST_FILTER=numbers::` checks the file.
+`make architecture-check` and the commit hook check literal counter inserts,
+declarations and spread coverage against the files being checked. The compiled
+report also covers generated counter names. Run
+`make test-harness-focused HARNESS_TEST_FILTER=game_score::pr::` for both
+the report and spread tests.
 The check fails in these cases:
 
 - The game exposes a number that the file neither shows nor hides.

@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { fetch-depth: 0 }
       - uses: ./.github/actions/docker-setup
-      - run: make tools
+      - { uses: ./.github/actions/rust-cache-restore, with: { leg: checks } }
       - id: manifest
         env:
           AOE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -60,8 +60,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { fetch-depth: 0 }
       - uses: ./.github/actions/docker-setup
-      - uses: ./.github/actions/rust-cache-restore
-        with: { leg: '${{ matrix.part }}' }
+      - { uses: ./.github/actions/rust-cache-restore, with: { leg: "${{ matrix.part == 'light' && 'checks' || matrix.part }}" } }
       - run: make preflight-${{ matrix.part }}
         env: { AOE_UNIT_SCOPE: '${{ needs.select.outputs.unit_scope }}' }
       - uses: ./.github/actions/rust-cache-save
@@ -168,7 +167,7 @@ jobs:
     if: ${{ !cancelled() && needs.select.outputs.game_score == 'true' }}
     runs-on: ubuntu-24.04
     permissions: { contents: read, actions: read, pull-requests: write }
-    steps: [{ uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262', with: { persist-credentials: false } }, { uses: ./.github/actions/docker-setup }, { uses: 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333', with: { pattern: 'game-stage-*', path: reports/game-stages } }, { run: make benchmark-pool-check }, { run: make game-score-join, env: { GITHUB_TOKEN: "${{ github.token }}", AOE_PR_NUMBER: "${{ github.event.pull_request.number }}" } }]
+    steps: [{ uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262', with: { persist-credentials: false } }, { uses: ./.github/actions/docker-setup }, { uses: ./.github/actions/rust-cache-restore, with: { leg: checks } }, { uses: 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333', with: { pattern: 'game-stage-*', path: reports/game-stages } }, { run: make benchmark-pool-check }, { run: make game-score-join, env: { GITHUB_TOKEN: "${{ github.token }}", AOE_PR_NUMBER: "${{ github.event.pull_request.number }}" } }]
   fuzz-smoke:
     needs: select
     if: ${{ needs.select.outputs.fuzz_smoke == 'true' }}
@@ -177,6 +176,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: ./.github/actions/docker-setup
+      - { uses: ./.github/actions/rust-cache-restore, with: { leg: checks } }
       - run: make fuzz-smoke sdk-python-bindings
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -208,7 +208,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { fetch-depth: 0 }
       - uses: ./.github/actions/docker-setup
-      - run: make tools
+      - { uses: ./.github/actions/rust-cache-restore, with: { leg: checks } }
       - name: Validate selection and selected jobs
         env:
           AOE_BASE_SHA: ${{ github.event.pull_request.base.sha }}

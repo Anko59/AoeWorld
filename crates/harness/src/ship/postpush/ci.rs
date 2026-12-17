@@ -243,31 +243,40 @@ pub(in crate::ship) fn recorded_grade(root: &Path, branch: &str, head: &str) -> 
 pub(in crate::ship) const POLL: Duration = Duration::from_secs(20);
 pub(in crate::ship) const LIMIT: Duration = Duration::from_secs(90 * 60);
 
-/// The last lines of the failed job's log: the compiler or test error itself.
-fn log_tail(root: &Path, run: u64, job: &Failed) -> String {
-    let (Ok(repository), true) = (git::origin_repository(root), job.id != 0) else {
-        return String::new();
-    };
-    let run = run.to_string();
-    let id = job.id.to_string();
-    super::gh(
-        root,
-        &[
-            "run",
-            "view",
-            &run,
-            "--job",
-            &id,
-            "--log-failed",
-            "--repo",
-            &repository,
-        ],
-    )
-    .map(|log| {
-        let lines: Vec<&str> = log.lines().collect();
-        lines[lines.len().saturating_sub(40)..].join("\n")
-    })
-    .unwrap_or_default()
+/// `gh run view --log-failed` waits for the entire workflow. A finished job
+/// already has its own log. Keep the bounded tail and never echo raw controls.
+fn log_tail(root: &Path, job: &Failed) -> Option<String> {
+    use crate::process::{Cancellation, CaptureExit, capture_command};
+    if job.id == 0 {
+        return None;
+    }
+    let (host, repository) = git::origin_host_repository(root).ok()?;
+    let path = format!("repos/{repository}/actions/jobs/{}/logs", job.id);
+    let mut command = crate::ship::gh_command().ok()?;
+    command.current_dir(root).args([
+        "api",
+        "--hostname",
+        &host,
+        "--allow-escape-sequences",
+        &path,
+    ]);
+    let output = capture_command(command, POLL, &Cancellation::default());
+    if !matches!(output.exit, CaptureExit::Success) {
+        return None;
+    }
+    let log = String::from_utf8_lossy(&output.stdout);
+    let mut lines: Vec<_> = log.lines().collect();
+    // Upload and checkout cleanup can bury the diagnostic under 90 more lines.
+    if let Some(end) = lines
+        .iter()
+        .rposition(|line| line.contains("##[error]Process completed"))
+    {
+        lines.truncate(end + 1);
+    }
+    let mut tail =
+        crate::ship::run::strip_ansi(&lines[lines.len().saturating_sub(40)..].join("\n"));
+    tail.retain(|c| c == '\n' || c == '\t' || !c.is_control());
+    (!tail.is_empty()).then_some(tail)
 }
 
 /// `make ship-watch`: read CI of `head` every `poll` until a job fails (an error naming the job,
@@ -291,13 +300,10 @@ pub(in crate::ship) fn watch(
                     eprintln!("ship-watch: {line}");
                     last = line;
                 }
-                if let (Some(run), Some(first)) = (&state.run, state.failed.first()) {
-                    let tail = log_tail(root, run.id, first);
-                    let tail = if tail.is_empty() {
-                        String::new()
-                    } else {
-                        format!("\n--- {} (last 40 lines) ---\n{tail}", first.name)
-                    };
+                if let Some(first) = state.failed.first() {
+                    let tail = log_tail(root, first)
+                        .map(|log| format!("\n--- {} (up to 40 lines) ---\n{log}", first.name))
+                        .unwrap_or_default();
                     return Err(format!("CI failed: {}{tail}", state.failures()).into());
                 }
                 if state.passed_all() {

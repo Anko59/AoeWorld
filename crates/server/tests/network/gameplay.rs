@@ -1,57 +1,21 @@
+use super::{Server, Socket};
 use aoe_core::{EntityId, TileCoord, TileRect, WorldPosition};
 use aoe_protocol::{
     CommandResult, GAMEPLAY_VERSION, GameplayClientMessage, GameplayServerMessage, ResumeToken,
     decode_gameplay_server, encode_gameplay_client,
 };
-use aoe_scenario::SMOKE;
-use aoe_server::{AppState, Config, app};
 use futures_util::{SinkExt, StreamExt};
 use std::{
     io::{Read, Write},
     net::{SocketAddr, TcpStream},
     time::Duration,
 };
-use tokio::{net::TcpListener, task::JoinHandle, time::timeout};
-use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async, tungstenite::Message};
+use tokio::time::timeout;
+use tokio_tungstenite::{connect_async, tungstenite::Message};
 
-type Socket = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
-
-#[cfg(test)]
-#[path = "gameplay/subscription.rs"]
-mod subscription;
-
-#[path = "gameplay/start_fixture.rs"]
+mod setup_estimate;
 mod start_fixture;
-
-async fn setup() -> (SocketAddr, JoinHandle<()>, JoinHandle<()>) {
-    setup_with_directory(None).await
-}
-
-async fn setup_with_directory(
-    directory: Option<std::path::PathBuf>,
-) -> (SocketAddr, JoinHandle<()>, JoinHandle<()>) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    let state = AppState::new(
-        &Config {
-            bind: address,
-            scenario: SMOKE,
-            tick_hz: 20,
-            asset_pack: None,
-            map_package_directory: directory,
-            open_map_package: None,
-            map_worker: None,
-            geodata_cache_directory: ".cache/geodata".into(),
-        },
-        "game-test",
-    )
-    .expect("state");
-    let ticker = tokio::spawn(state.clone().run_ticks());
-    let server = tokio::spawn(async move {
-        axum::serve(listener, app(state)).await.unwrap();
-    });
-    (address, server, ticker)
-}
+mod subscription;
 
 async fn send(socket: &mut Socket, message: GameplayClientMessage) {
     socket
@@ -121,7 +85,8 @@ async fn open(address: SocketAddr, token: Option<ResumeToken>) -> (Socket, Gamep
 
 #[tokio::test]
 async fn gameplay_protocol_seven_handshake_is_rejected_by_version_eight() {
-    let (address, server, ticker) = setup().await;
+    let server = Server::start(None, None).await;
+    let address = server.address;
     let (mut stale, _) = connect_async(format!("ws://{address}/game/ws"))
         .await
         .expect("connect gameplay websocket");
@@ -137,8 +102,6 @@ async fn gameplay_protocol_seven_handshake_is_rejected_by_version_eight() {
         receive(&mut stale).await,
         GameplayServerMessage::Error { code: 426, .. }
     ));
-    server.abort();
-    ticker.abort();
 }
 
 fn http_json(address: SocketAddr, path: &str, body: &str) -> String {
@@ -187,7 +150,8 @@ fn http_json_as_controller(
 
 #[tokio::test]
 async fn controller_owns_orders_and_reconnects_with_a_resume_token() {
-    let (address, server, ticker) = setup().await;
+    let server = Server::start(None, None).await;
+    let address = server.address;
     let (mut controller, welcome) = open(address, None).await;
     let GameplayServerMessage::Welcome {
         primary_unit_id,
@@ -298,13 +262,12 @@ async fn controller_owns_orders_and_reconnects_with_a_resume_token() {
         welcome,
         GameplayServerMessage::Welcome { resume_token, .. } if resume_token == token
     ));
-    server.abort();
-    ticker.abort();
 }
 
 #[tokio::test]
 async fn gameplay_rejects_obsolete_revisions_and_invalid_regions() {
-    let (address, server, ticker) = setup().await;
+    let server = Server::start(None, None).await;
+    let address = server.address;
     let (mut socket, _) = open(address, None).await;
     send(
         &mut socket,
@@ -345,8 +308,6 @@ async fn gameplay_rejects_obsolete_revisions_and_invalid_regions() {
     )
     .await;
     subscription::receive_error(&mut socket, 400).await;
-    server.abort();
-    ticker.abort();
 }
 
 #[tokio::test]
@@ -354,8 +315,8 @@ async fn map_activation_keeps_existing_gameplay_when_no_land_start_exists() {
     let directory = tempfile::tempdir().unwrap();
     let hash = start_fixture::ocean_package(directory.path());
     let path = format!("/maps/{hash}");
-    let (address, server, ticker) =
-        setup_with_directory(Some(directory.path().to_path_buf())).await;
+    let server = Server::start(Some(directory), None).await;
+    let address = server.address;
     let (mut controller, welcome) = open(address, None).await;
     let GameplayServerMessage::Welcome {
         world_id: previous_world_id,
@@ -418,8 +379,6 @@ async fn map_activation_keeps_existing_gameplay_when_no_land_start_exists() {
     .await
     .expect("response");
     assert!(response.starts_with("HTTP/1.1 200"));
-    server.abort();
-    ticker.abort();
 }
 
 #[allow(dead_code)]

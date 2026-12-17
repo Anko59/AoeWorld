@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     gates::registry::{Cadence, Registry},
-    native::affected::Selection,
+    native::affected::{Selection, read_sources_except},
 };
 use std::{
     collections::BTreeSet,
@@ -29,31 +29,10 @@ fn rules() -> Rules {
     Rules::load(&root(), &registry()).expect("ci rules")
 }
 
-/// The Rust sources of `dir`, except the tests of the selection itself: they name the
-/// probe paths of the table, which would make the harness "read" every one of them.
-fn sources(dir: &Path, out: &mut String) {
-    let mut entries: Vec<_> = std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .collect();
-    entries.sort();
-    for path in entries {
-        let name = path.to_string_lossy();
-        if name.contains("gates/select/tests") || name.ends_with("gates/tests.rs") {
-            continue;
-        }
-        if path.is_dir() {
-            if path.file_name().is_some_and(|n| n != "target") {
-                sources(&path, out);
-            }
-        } else if path.extension().is_some_and(|e| e == "rs")
-            && let Ok(text) = std::fs::read_to_string(&path)
-        {
-            out.push_str(&text);
-        }
-    }
+// The selection tests name probe paths that would make the harness "read" them.
+fn selection_test(path: &Path) -> bool {
+    let name = path.to_string_lossy();
+    name.contains("gates/select/tests") || name.ends_with("gates/tests.rs")
 }
 
 /// The real workspace graph, with sources, loaded once: every test measures real crates.
@@ -62,7 +41,8 @@ fn graph() -> &'static Graph {
     GRAPH.get_or_init(|| {
         let mut graph = Graph::load(&root(), &rules(), false).expect("crate graph");
         for package in &mut graph.packages {
-            sources(&root().join(&package.dir), &mut package.text);
+            let dir = root().join(&package.dir);
+            read_sources_except(&dir, &mut package.text, selection_test);
         }
         graph
     })
@@ -73,9 +53,10 @@ fn paths(items: &[&str]) -> Vec<String> {
 }
 
 fn decide_for(cadence: Cadence, items: &[&str]) -> Decision {
-    let registry = registry();
-    let eligible = eligible(&registry, cadence);
-    decide(&rules(), graph(), &registry, &eligible, &paths(items))
+    static POLICY: OnceLock<(Registry, Rules)> = OnceLock::new();
+    let (registry, rules) = POLICY.get_or_init(|| (registry(), rules()));
+    let jobs = eligible(registry, cadence);
+    decide(rules, graph(), registry, &jobs, &paths(items))
 }
 
 fn pull_request(items: &[&str]) -> Decision {
@@ -199,6 +180,17 @@ fn the_narrowed_jobs_take_the_cheap_scope_only_when_nothing_needs_more() {
     assert_eq!(mixed.1, P::Full);
     // The npm bump type-checks the browser tooling and runs no WebAssembly test.
     assert_eq!(scopes(&["browser/package-lock.json"]), (B::Check, P::Full));
+    let spec = "browser/tests/play.spec.ts";
+    assert_eq!(scopes(&[spec, "gates/e2e-tiers.json"]).0, B::Check);
+    assert_eq!(scopes(&["web/index.html"]).0, B::Check);
+    assert_eq!(scopes(&["browser/tests/wire/villager.hex"]).0, B::Full);
+    for input in [
+        "browser/webdriver.json",
+        "crates/client/src/lib.rs",
+        "unknown",
+    ] {
+        assert_eq!(scopes(&[spec, input]).0, B::Full, "{input}");
+    }
     // A job that does not run says `full`, so the value follows the paths alone.
     assert_eq!(scopes(&["docs/new-guide.md"]), (B::Full, P::Full));
     assert_eq!(scopes(&["Cargo.lock"]), (B::Full, P::Full));
@@ -209,23 +201,15 @@ fn the_narrowed_jobs_take_the_cheap_scope_only_when_nothing_needs_more() {
 fn the_summary_names_the_scopes_that_are_not_full() {
     let client = pull_request(&["crates/client/src/lib.rs"]);
     assert!(client.scopes.line().unwrap().contains("bundle size only"));
-    assert!(
-        client.reasons["target-performance"].contains("the bundle-size check only"),
-        "{}",
-        client.reasons["target-performance"]
-    );
-    let npm = pull_request(&["browser/package.json"]);
-    assert!(npm.scopes.line().unwrap().contains("browser-check only"));
-    // The e2e tier is narrowed for every change that runs the job, so a simulation change names it.
-    let simulation = pull_request(&["crates/simulation/src/lib.rs"]);
-    assert!(
-        simulation
-            .scopes
-            .line()
-            .unwrap()
-            .contains("e2e: the pull-request tier")
-    );
-    assert!(!simulation.scopes.line().unwrap().contains("bundle size"));
+    let reason = &client.reasons["target-performance"];
+    assert!(reason.contains("the bundle-size check only"), "{reason}");
+    let line = |path| pull_request(&[path]).scopes.line().unwrap();
+    for path in ["browser/package.json", "web/index.html"] {
+        assert!(line(path).contains("browser-check only"), "{path}");
+    }
+    let simulation = line("crates/simulation/src/lib.rs");
+    assert!(simulation.contains("e2e: the pull-request tier"));
+    assert!(!simulation.contains("bundle size"));
     assert_eq!(pull_request(&["docs/new-guide.md"]).scopes.line(), None);
 }
 

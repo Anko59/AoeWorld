@@ -23,12 +23,6 @@ agent-smoke:
 lease:
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- lease '$(AOE_LEASE_TARGET)' $(or $(AOE_LEASE_MINUTES),60)
 
-hooks-install:
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- hooks-install
-
-hooks-check:
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- hooks-check
-
 # Docker creates missing nested bind destinations as root in the checkout.
 # This bootstrap must run as the caller, before any cache-using container.
 ifneq ($(strip $(CACHE_MOUNTS)),)

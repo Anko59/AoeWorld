@@ -1,6 +1,22 @@
 use super::*;
 use serde_json::json;
 
+pub(super) fn policy(directory: &Path, listed: bool) -> flaky::Policy {
+    fs::create_dir(directory.join("gates")).unwrap();
+    let entries = if listed {
+        let today = Command::new("date")
+            .args(["-u", "+%Y-%m-%d"])
+            .output()
+            .unwrap();
+        json!([{"test":"memory.shared-surfaces", "gate":"test-e2e", "issue":"#391",
+            "added":String::from_utf8(today.stdout).unwrap().trim(), "reason":"fixture"}])
+    } else {
+        json!([])
+    };
+    fs::write(directory.join("gates/flaky.json"), entries.to_string()).unwrap();
+    flaky::Policy::load(directory).unwrap()
+}
+
 pub(super) fn report() -> serde_json::Value {
     json!({"config":{"rootDir":"/checkout/browser/tests", "metadata":{"aoeQuarantine":{
         "status":"failed", "selected":["case-a"], "results":{"case-a":{
@@ -118,28 +134,7 @@ fn flaky_playwright_orchestration_gives_listed_cases_two_reruns_and_others_one()
         (true, 2, true, 3, false),
     ] {
         let directory = tempfile::tempdir().unwrap();
-        fs::create_dir(directory.path().join("gates")).unwrap();
-        let entries = if listed {
-            json!([{"test":"memory.shared-surfaces", "gate":"test-e2e",
-            "issue":"#391", "added":"2026-10-19", "reason":"fixture"}])
-        } else {
-            json!([])
-        };
-        // Policy tests pin date handling separately; this fixture loads the current day.
-        let mut entries = entries;
-        if listed {
-            let output = Command::new("date")
-                .args(["-u", "+%Y-%m-%d"])
-                .output()
-                .unwrap();
-            entries[0]["added"] = json!(String::from_utf8(output.stdout).unwrap().trim());
-        }
-        fs::write(
-            directory.path().join("gates/flaky.json"),
-            serde_json::to_vec(&entries).unwrap(),
-        )
-        .unwrap();
-        let policy = flaky::Policy::load(directory.path()).unwrap();
+        let policy = policy(directory.path(), listed);
         let path = directory.path().join("run.jsonl");
         let mut journal = flaky::Journal::create(&path).unwrap();
         let mut calls = 0;
@@ -151,6 +146,10 @@ fn flaky_playwright_orchestration_gives_listed_cases_two_reruns_and_others_one()
             &directory.path().join("run.json"),
             |args, _| {
                 calls += 1;
+                assert_eq!(
+                    args.iter().any(|a| a == "--max-failures=4"),
+                    !listed && calls == 1
+                );
                 if calls > 1 {
                     assert!(args.iter().any(|arg| arg == "--project=webgpu"));
                     assert_eq!(args.len(), 5);
@@ -194,7 +193,8 @@ fn flaky_disabled_duel_checks_keep_the_ordinary_failure_contract_without_retryin
         &mut record::Log::unsaved(),
         &[],
         &directory.path().join("run.json"),
-        |_, _| {
+        |args, _| {
+            assert!(args.is_empty());
             calls += 1;
             Ok((false, report()))
         },
@@ -309,21 +309,7 @@ fn assert_rejected_without_retry(value: Value, kind: &str) {
 fn assert_rejected(value: Value, kind: &str, during_retry: bool) {
     let expected_calls = if during_retry { 2 } else { 1 };
     let directory = tempfile::tempdir().unwrap();
-    fs::create_dir(directory.path().join("gates")).unwrap();
-    let date = Command::new("date")
-        .args(["-u", "+%Y-%m-%d"])
-        .output()
-        .unwrap();
-    fs::write(
-        directory.path().join("gates/flaky.json"),
-        serde_json::to_vec(&json!([{
-            "test":"memory.shared-surfaces", "gate":"test-e2e", "issue":"#391",
-            "added":String::from_utf8(date.stdout).unwrap().trim(), "reason":"regression"
-        }]))
-        .unwrap(),
-    )
-    .unwrap();
-    let policy = flaky::Policy::load(directory.path()).unwrap();
+    let policy = policy(directory.path(), true);
     let journal_path = directory.path().join("run.jsonl");
     let mut journal = flaky::Journal::create(&journal_path).unwrap();
     let mut calls = 0;
