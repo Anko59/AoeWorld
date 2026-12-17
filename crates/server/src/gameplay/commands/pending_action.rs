@@ -22,6 +22,7 @@ pub(super) enum PendingAction {
         entity_id: Option<EntityId>,
     },
     Trade(EntityId, EntityId),
+    AlliedTrade(EntityId, aoe_core::TileCoord),
     Load {
         unit_ids: Vec<EntityId>,
         transport_id: EntityId,

@@ -264,14 +264,30 @@ impl GameWorld {
         &self,
         player: PlayerId,
     ) -> impl Iterator<Item = (PlayerId, TileCoord)> + '_ {
+        self.allied_trade_positions(player)
+            .filter(|&(_, kind, _)| kind == BuildingKind::Market)
+            .map(|(owner, _, tile)| (owner, tile))
+    }
+
+    /// Where allied Markets and Docks stand: what tribute and trade routes
+    /// may name without sharing sight.
+    pub fn allied_trade_positions(
+        &self,
+        player: PlayerId,
+    ) -> impl Iterator<Item = (PlayerId, BuildingKind, TileCoord)> + '_ {
         self.diplomatic_overrides(player)
             .filter(|&(_, stance)| stance == DiplomaticStance::Ally)
-            .flat_map(|(owner, _)| self.player_buildings_of(owner, BuildingKind::Market))
+            .flat_map(move |(owner, _)| {
+                [BuildingKind::Market, BuildingKind::Dock]
+                    .into_iter()
+                    .flat_map(move |kind| self.player_buildings_of(owner, kind))
+            })
             .filter(|b| b.is_complete() && b.hp > 0)
             .map(|b| {
                 let rect = b.footprint;
                 (
                     b.player,
+                    b.kind,
                     TileCoord::new(
                         rect.min.x + rect.width() / 2,
                         rect.min.y + rect.height() / 2,

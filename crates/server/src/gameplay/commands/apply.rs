@@ -139,6 +139,7 @@ pub(in crate::gameplay) fn apply_prepared(
         PendingAction::TownBell(building) => world.issue_town_bell(player, building),
         PendingAction::BackToWork(building) => world.issue_back_to_work(player, building),
         PendingAction::Trade(unit, building) => world.issue_trade(player, unit, building),
+        PendingAction::AlliedTrade(unit, tile) => world.issue_trade_at(player, unit, tile),
         PendingAction::Load {
             unit_ids,
             transport_id,

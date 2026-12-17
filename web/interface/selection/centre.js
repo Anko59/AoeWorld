@@ -46,6 +46,12 @@ function chipsFor(card, scene, selected) {
   const current = group ? tasks.size > 1 ? 'Mixed orders' : [...tasks][0] : card.task;
   const order = card.building ? card.task : ORDERS[scene.dataset.orderMode] ?? current;
   if (order) chips.push({ label: order, current: true });
+  // A trader on a route carries the gold its leg will pay.
+  const routes = selected.filter(actor => actor.owned && (actor.kind === 'TradeCart' || actor.kind === 'TradeCog') && actor.resource === 'gold' && actor.amount > 0);
+  if (routes.length) {
+    const pay = routes.reduce((sum, actor) => sum + actor.amount, 0);
+    chips.push({ label: routes.length === 1 ? `Trade route: ${pay} gold per trip` : `${routes.length} trade routes: ${pay} gold per trip` });
+  }
   // The stance is '' when the selection mixes stances or holds no fighter.
   const stance = scene.dataset.selectedStance ? STANCES[Number(scene.dataset.selectedStance)] : '';
   if (!card.building && stance) chips.push({ label: stance });

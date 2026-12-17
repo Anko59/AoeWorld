@@ -236,6 +236,15 @@ impl GameplayService {
                     .queue_trade(session_id, sequence, entity_id, building_id)
                     .await
             }
+            GameplayClientMessage::AlliedTradeOrder {
+                sequence,
+                entity_id,
+                tile,
+            } => {
+                service
+                    .queue_allied_trade(session_id, sequence, entity_id, tile)
+                    .await
+            }
             GameplayClientMessage::GarrisonOrder {
                 sequence,
                 entity_id,

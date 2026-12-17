@@ -374,6 +374,13 @@ pub enum ClientMessage {
         ranger_id: EntityId,
         command: RangerCommand,
     },
+    /// `TradeOrder` toward the allied Market (or Dock) standing at `tile`,
+    /// known by position only: the trader runs between it and its nearest own one.
+    AlliedTradeOrder {
+        sequence: u64,
+        entity_id: EntityId,
+        tile: TileCoord,
+    },
 }
 
 pub const MAX_TRAIN_BATCH: usize = 5;

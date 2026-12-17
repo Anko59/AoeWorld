@@ -439,6 +439,7 @@ pub(in super::super) fn worker_resource(
     unit: &aoe_protocol::GameplayUnitState,
 ) -> Option<ResourceKind> {
     if unit.hp == 0
+        || matches!(unit.kind, UnitKind::TradeCart | UnitKind::TradeCog)
         || matches!(
             unit.task,
             UnitTask::Idle

@@ -189,6 +189,7 @@ fn an_allied_market_receives_one_tribute_request_for_a_real_shortage() {
         markets: vec![AlliedMarket {
             player: ally,
             tile: TileCoord::new(100, 50),
+            kind: BuildingKind::Market,
         }],
         ..Default::default()
     });
@@ -249,6 +250,7 @@ fn attack_and_tribute_requests_share_a_recipient_interval() {
     let market = |player| AlliedMarket {
         player,
         tile: TileCoord::new(100 + i32::from(player.0), 50),
+        kind: BuildingKind::Market,
     };
     world.diplomacy = Some(DiplomacyView {
         seats: vec![ally(first)],

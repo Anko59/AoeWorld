@@ -56,7 +56,14 @@ async fn viewer_receives_a_name_and_only_their_own_allies_market_positions() {
     assert_eq!(view.seats[1].name.as_deref(), Some("Lyon"));
     assert_eq!(view.stance(ally), DiplomaticStance::Ally);
     let tile = TileCoord::new(192, 192);
-    assert_eq!(view.markets, [AlliedMarket { player: ally, tile }]);
+    assert_eq!(
+        view.markets,
+        [AlliedMarket {
+            player: ally,
+            tile,
+            kind: aoe_protocol::BuildingKind::Market
+        }]
+    );
     assert!(view.tribute_market.is_some());
     // Allies share market positions, not vision (#2103): the tile stays unseen.
     assert_eq!(world.visibility(player, tile), TileVisibility::Unexplored);

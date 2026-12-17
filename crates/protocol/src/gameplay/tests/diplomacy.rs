@@ -44,6 +44,7 @@ fn diplomacy_messages_pin_the_current_wire() {
         markets: vec![AlliedMarket {
             player: PlayerId(2),
             tile: TileCoord::new(3, 4),
+            kind: crate::BuildingKind::Dock,
         }],
         tribute_market: Some(EntityId(9)),
         tribute_fee_permyriad: 0,
@@ -69,8 +70,8 @@ fn diplomacy_messages_pin_the_current_wire() {
         ..DiplomacyView::default()
     });
     let bytes = [
-        15, 7, 0, 1, 2, 1, 4, 76, 121, 111, 110, 2, 0, 1, 2, 6, 8, 1, 9, 0, 1, 1, 2, 0, 6, 1, 0, 1,
-        2, 2, 2, 0, 5, 15, 30, 60, 1, 2, 6, 8, 37, 0, 1,
+        15, 7, 0, 1, 2, 1, 4, 76, 121, 111, 110, 2, 0, 1, 2, 6, 8, 9, 1, 9, 0, 1, 1, 2, 0, 6, 1, 0,
+        1, 2, 2, 2, 0, 5, 15, 30, 60, 1, 2, 6, 8, 37, 0, 1,
     ];
     assert_eq!(encode_server(&view).unwrap(), bytes);
     assert_eq!(decode_server(&bytes).unwrap(), view);
@@ -93,6 +94,7 @@ fn diplomacy_rejects_non_allied_markets_and_unbounded_names() {
         markets: vec![AlliedMarket {
             player: PlayerId(2),
             tile: TileCoord::new(3, 4),
+            kind: crate::BuildingKind::Dock,
         }],
         ..base.clone()
     });

@@ -119,10 +119,9 @@ pub(super) fn ally(ctx: &Context<'_>, topic: Topic) -> Option<PlayerId> {
         .filter(|seat| seat.stance == DiplomaticStance::Ally && ready(ctx, seat.player, topic))
         .filter(|seat| {
             topic != Topic::Tribute
-                || view
-                    .markets
-                    .iter()
-                    .any(|market| market.player == seat.player)
+                || view.markets.iter().any(|market| {
+                    market.player == seat.player && market.kind == aoe_sdk::BuildingKind::Market
+                })
         })
         .min_by_key(|seat| {
             ctx.board

@@ -124,20 +124,35 @@ pub(in super::super) fn commerce(client: &Client) -> Vec<f64> {
     )
 }
 
-/// Right-clicking an own, complete Market or Dock with Trade Carts or Cogs
-/// selected sends them shuttling between it and the farthest other one.
+/// Right-clicking a complete Market or Dock, own or allied, with Trade Carts or
+/// Cogs selected sends them shuttling between it and the farthest other own one
+/// (an allied one: between it and the nearest own one). An allied building is
+/// known by position only, so it is named by its tile.
 pub(super) fn trade_interact(client: &mut Client, point: aoe_core::ScreenPoint) -> bool {
-    let Some(b) = construction::target(client, point) else {
-        return false;
-    };
-    let (building_id, kind) = (b.id, b.kind);
-    if b.player != owner(client)
-        || b.construction != aoe_protocol::ConstructionState::Complete
-        || !matches!(
-            kind,
-            aoe_protocol::BuildingKind::Market | aoe_protocol::BuildingKind::Dock
+    let own = construction::target(client, point).map(|b| {
+        (
+            b.kind,
+            b.id,
+            b.construction == aoe_protocol::ConstructionState::Complete,
         )
-    {
+    });
+    let (kind, building_id, tile) = match own {
+        Some((kind, id, true)) => (kind, Some(id), None),
+        Some(_) => return false,
+        None => {
+            let Some(at) = construction::origin(client, point) else {
+                return false;
+            };
+            let found = [BuildingKind::Market, BuildingKind::Dock]
+                .into_iter()
+                .find_map(|k| super::diplomacy::trade_site(client, k, at).map(|t| (k, t)));
+            let Some((kind, tile)) = found else {
+                return false;
+            };
+            (kind, None, Some(tile))
+        }
+    };
+    if !matches!(kind, BuildingKind::Market | BuildingKind::Dock) {
         return false;
     }
     let ids: Vec<_> = client
@@ -150,8 +165,8 @@ pub(super) fn trade_interact(client: &mut Client, point: aoe_core::ScreenPoint) 
                 u.player == owner(client)
                     && u.hp > 0
                     && match u.kind {
-                        UnitKind::TradeCart => kind == aoe_protocol::BuildingKind::Market,
-                        UnitKind::TradeCog => kind == aoe_protocol::BuildingKind::Dock,
+                        UnitKind::TradeCart => kind == BuildingKind::Market,
+                        UnitKind::TradeCog => kind == BuildingKind::Dock,
                         _ => false,
                     }
             })
@@ -159,14 +174,20 @@ pub(super) fn trade_interact(client: &mut Client, point: aoe_core::ScreenPoint) 
         .collect();
     for &entity_id in &ids {
         let sequence = client.next_sequence;
-        super::orders::send(
-            client,
-            aoe_protocol::GameplayClientMessage::TradeOrder {
+        let message = match (building_id, tile) {
+            (Some(building_id), _) => aoe_protocol::GameplayClientMessage::TradeOrder {
                 sequence,
                 entity_id,
                 building_id,
             },
-        );
+            (None, Some(tile)) => aoe_protocol::GameplayClientMessage::AlliedTradeOrder {
+                sequence,
+                entity_id,
+                tile,
+            },
+            (None, None) => continue,
+        };
+        super::orders::send(client, message);
     }
     !ids.is_empty()
 }

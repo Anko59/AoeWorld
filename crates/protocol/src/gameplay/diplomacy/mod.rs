@@ -27,11 +27,12 @@ pub struct DiplomacySeat {
     pub offer: AllianceOffer,
 }
 
-/// Market location only. No entity ID, building state or fog data.
+/// Market or Dock location only. No entity ID, building state or fog data.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 pub struct AlliedMarket {
     pub player: PlayerId,
     pub tile: TileCoord,
+    pub kind: super::economy::BuildingKind,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]

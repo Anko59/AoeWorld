@@ -99,6 +99,8 @@ pub(crate) struct Economy {
     /// Market lots executed by every player, buys and sells alike. Telemetry
     /// only: not hashed and not snapshotted.
     pub(crate) market_lots_traded: u64,
+    /// Gold earned by trade legs since this world was made or loaded (observation only).
+    pub(crate) trade_gold: u64,
     /// Researches started with a diffusion discount. Telemetry only: not
     /// hashed and not snapshotted.
     pub(crate) diffused_research_discounts: u64,

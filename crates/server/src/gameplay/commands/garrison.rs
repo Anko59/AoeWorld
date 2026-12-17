@@ -32,6 +32,20 @@ impl GameplayService {
         )
         .await;
     }
+    pub async fn queue_allied_trade(
+        &self,
+        session_id: u64,
+        sequence: u64,
+        entity_id: EntityId,
+        tile: aoe_core::TileCoord,
+    ) {
+        self.queue_command(
+            session_id,
+            sequence,
+            PendingAction::AlliedTrade(entity_id, tile),
+        )
+        .await;
+    }
     pub async fn queue_ungarrison(
         &self,
         session_id: u64,
