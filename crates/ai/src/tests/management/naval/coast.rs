@@ -304,3 +304,28 @@ fn a_walled_ford_blocks_pursuit() {
     step(&mut realm);
     assert!(realm.tape().orders().is_empty());
 }
+
+#[test]
+fn scout_past_a_river_bend_that_no_straight_line_follows() {
+    let mut realm = galley();
+    // A one-tile river runs south, east, then north into unexplored water.
+    realm.world.passable_fn = Some(Box::new(|(x, y)| {
+        let wet = (x == 59 && (50..=60).contains(&y))
+            || (y == 60 && (59..=65).contains(&x))
+            || (x == 65 && (40..=60).contains(&y));
+        Some(!wet)
+    }));
+    realm.world.visibility_fn = Some(Box::new(|(_, y)| {
+        if y < 41 {
+            Visibility::Unexplored
+        } else {
+            Visibility::Visible
+        }
+    }));
+    step(&mut realm);
+    let orders = realm.tape().orders();
+    assert!(
+        matches!(orders.as_slice(), [Order::Move { unit, to }] if unit.0 == 200 && (to.x, to.y) == (65, 41)),
+        "{orders:?}"
+    );
+}

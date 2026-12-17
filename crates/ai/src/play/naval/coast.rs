@@ -9,7 +9,7 @@ use crate::play::combat::CombatManager;
 use crate::roster::profile;
 use crate::view::{Tile, Unit, View};
 use std::cell::OnceCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 
 /// Even a fishing boat or a Dock makes this a contested coast. Keep the
 /// composition for choosing a counter without copying the nearby land army.
@@ -84,6 +84,38 @@ impl<'a> Channel<'a> {
             (_, true) => Some(north_south),
             _ => None,
         }
+    }
+
+    /// Nearest explored water tile beside the fog, found by a bounded
+    /// breadth-first walk, so a bend no straight ray follows is still scouted.
+    fn frontier(&self, ship: &Unit, bad: &BTreeSet<Tile>) -> Option<Tile> {
+        let start = ship.tile();
+        let mut queue = VecDeque::from([start]);
+        let mut seen = BTreeSet::from([start]);
+        let (width, height) = self.world.map_size();
+        let mut expanded = 0;
+        while let Some((x, y)) = queue.pop_front() {
+            expanded += 1;
+            if expanded > self.detour_budget * 8 {
+                break;
+            }
+            for next in [(x, y - 1), (x - 1, y), (x + 1, y), (x, y + 1)] {
+                if !(0..width).contains(&next.0)
+                    || !(0..height).contains(&next.1)
+                    || !seen.insert(next)
+                {
+                    continue;
+                }
+                if self.world.visibility(next) == Visibility::Unexplored {
+                    if (x, y) != start && !bad.contains(&(x, y)) {
+                        return Some((x, y));
+                    }
+                } else if self.open(next) {
+                    queue.push_back(next);
+                }
+            }
+        }
+        None
     }
 
     /// Search only when the direct approach stalls. Cardinal steps cannot cut
@@ -249,7 +281,9 @@ pub(super) fn dispatch(ctx: &mut Context<'_>) -> Done {
         if ctx.board.cooling(&key, ctx.tick) {
             continue;
         }
-        if let Some((x, y)) = explore(ctx, ship, &water) {
+        let spot =
+            explore(ctx, ship, &water).or_else(|| water.frontier(ship, &ctx.board.bad_moves));
+        if let Some((x, y)) = spot {
             let unit = EntityId(ship.id);
             command(
                 ctx,
