@@ -144,3 +144,37 @@ async fn rubble_age_uses_the_removal_tick_even_for_different_art_durations() {
     assert_eq!(clocks, [(7, 150.0), (9, 150.0), (5, 0.0)]);
     client.canvas.remove();
 }
+
+#[wasm_bindgen_test]
+async fn crowded_selection_preserves_click_order_and_only_marks_living_members() {
+    let scene = contact_scene();
+    let mut client = client(&scene).await;
+    let template = client.units[&EntityId(1)];
+    for n in 2..=1024 {
+        let mut unit = template;
+        unit.id = EntityId(n);
+        if n == 7 {
+            unit.hp = 0;
+        }
+        client.units.insert(unit.id, unit);
+    }
+    let mut ids = (1..=1025).step_by(2).map(EntityId).collect::<Vec<_>>();
+    for _ in 0..2 {
+        client.selected.units(ids.clone());
+        let shown = units(&client, &scene);
+        let selected = shown
+            .iter()
+            .filter(|actor| actor.visual.selected())
+            .map(|actor| actor.id)
+            .collect::<Vec<_>>();
+        let expected = (1..=1024)
+            .step_by(2)
+            .filter(|&n| n != 7)
+            .map(EntityId)
+            .collect::<Vec<_>>();
+        assert_eq!(selected, expected);
+        assert_eq!(client.selected.units, ids);
+        ids.reverse();
+    }
+    client.canvas.remove();
+}
