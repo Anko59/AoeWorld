@@ -4,12 +4,14 @@
 //! hidden target does not drift with the army.
 use std::collections::BTreeSet;
 
-use super::{hidden, house, spearmen, step};
+use super::{hidden, house, raider, spearmen, step};
 use crate::blackboard::Blackboard;
 use crate::config::Config;
 use crate::play::combat::CombatManager;
 use crate::play::combat::march::{Purpose, march};
-use crate::tests::fake::{FakeWorld, base, with_context};
+use crate::tests::fake::{
+    FakeWorld, base, building, marching, soldier, under_attack, with_context,
+};
 use crate::view::Unit;
 
 const HZ: u64 = 20;
@@ -132,4 +134,47 @@ fn test_the_stand_off_tile_of_a_hidden_target_stays_while_the_army_moves() {
     }
     assert!(goals[0].is_some());
     assert_eq!(goals[0], goals[1]);
+}
+
+#[test]
+fn a_second_town_uses_local_guards_until_the_field_army_is_free() {
+    for confirmed in [false, true] {
+        let (mut units, mut buildings) = base(3);
+        let hit = under_attack(buildings[0].id, Some(901), true, (55, 54));
+        buildings.push(building(600, aoe_sdk::BuildingKind::TownCenter, (145, 150)));
+        units.push(marching(300, (109, 52)));
+        units.push(soldier(301, (143, 148)));
+        let mut world = FakeWorld::new(units, buildings);
+        world.tick = 100;
+        world.enemies.push(raider(901, (55, 54)));
+        let mut board = Blackboard::default();
+        let cfg = Config::default();
+        let first = step(&world, &[hit], &mut board, &cfg);
+        assert!(first.formation_moves().iter().any(|order| order.0 == [300]));
+
+        let other = under_attack(600, Some(902), true, (150, 150));
+        world.enemies.push(raider(902, (150, 150)));
+        world.tick += 5;
+        let second = step(&world, std::slice::from_ref(&other), &mut board, &cfg);
+        assert_eq!(board.raid_tile, Some((55, 54)));
+        assert!(second.attacks().contains(&(301, 902)));
+        assert!(
+            second
+                .formation_moves()
+                .iter()
+                .all(|order| !order.0.contains(&300))
+        );
+
+        world.enemies.remove(0);
+        if confirmed {
+            world.tick += 5;
+            step(&world, &[], &mut board, &cfg);
+            assert!(board.raid_clear_confirmed);
+            world.tick += 5;
+        } else {
+            world.tick = board.raid_until as u64;
+        }
+        step(&world, &[other], &mut board, &cfg);
+        assert_eq!(board.raid_tile, Some((150, 150)));
+    }
 }

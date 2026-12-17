@@ -58,6 +58,17 @@ pub fn observe(ctx: &mut Context<'_>) {
     if ctx.world.visibility(tile) != Visibility::Visible {
         crate::worker_view::focus_army(ctx, tile);
     }
+    // Keep the field army on its current recall until that town is clear.
+    // Local guards still engage at the other towns during the defence.
+    if ctx.board.raid_until > ctx.tick as i64
+        && !ctx.board.raid_clear_confirmed
+        && ctx
+            .board
+            .raid_tile
+            .is_some_and(|at| dist(at, tile) > f64::from(ctx.config.defend_radius))
+    {
+        return;
+    }
     begin(ctx, tile, enemy.as_ref());
 }
 
