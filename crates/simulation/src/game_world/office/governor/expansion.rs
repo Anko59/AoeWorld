@@ -120,20 +120,14 @@ impl GameWorld {
     ) -> Option<Action> {
         // Ordinary foundation dispatch is local. Send a specific available
         // villager to this outpost, leaving player orders and other crews alone.
+        // Global path reachability is not a substitute for an available builder:
+        // automatic expansion and direct orders with a free worker both name one.
         let mut workers = Vec::new();
-        for &id in self
-            .economy
-            .villagers
-            .get(&player)
-            .filter(|_| seats.is_some())
-            .into_iter()
-            .flatten()
-        {
+        for &id in self.economy.villagers.get(&player).into_iter().flatten() {
             *work += 1;
             let Some(u) = self.unit(id) else { continue };
             let gathering =
                 self.economy.gatherers.contains_key(&id) || u.task == crate::UnitTask::Farming;
-            let managed = self.steward_controller(id).is_some();
             if u.hp > 0
                 && !self.embarked(id)
                 && !self.excluded_from_hiring(id)
@@ -141,15 +135,11 @@ impl GameWorld {
                 && !self.steward_has_held_job(id)
                 && !self.economy.stewards.transfers.contains_key(&id)
                 && !self.economy.garrison_orders.contains_key(&id)
-                && (u.carried.is_none() || managed)
+                && u.carried.is_none()
                 && u.attack_target.is_none()
                 && (gathering || (u.task == crate::UnitTask::Idle && !u.moving && !u.planning))
             {
-                workers.push((
-                    (gathering, u.carried.is_some()),
-                    u.position.tile_floor(),
-                    id,
-                ));
+                workers.push((gathering, u.position.tile_floor(), id));
             }
         }
         if workers.is_empty() && seats.is_some() {
@@ -200,9 +190,9 @@ impl GameWorld {
                 if !valid {
                     return None;
                 }
-                // A direct royal order can place a foundation for local dispatch
-                // even while all villagers are busy, like a player build command.
-                if seats.is_none() {
+                // Preserve a direct royal order's local-dispatch fallback when
+                // every villager is busy. Automatic expansion never uses it.
+                if workers.is_empty() {
                     return Some(Action::Build(site, None));
                 }
                 workers.sort_unstable_by_key(|&(busy, at, id)| (busy, distance(at, site), id));
