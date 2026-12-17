@@ -198,11 +198,7 @@ impl GameWorld {
                 tile.x, tile.y, 1, 1,
             ))
             .into_iter()
-            .any(|t| {
-                self.building_at_tile(t)
-                    .and_then(|id| self.building(id))
-                    .is_some_and(|b| b.player == owner && !b.kind.is_gate())
-            })
+            .any(|t| self.muster_site(owner, t).is_some())
         {
             return false;
         }

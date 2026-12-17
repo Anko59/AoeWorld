@@ -41,6 +41,17 @@ impl GameWorld {
         })
     }
 
+    /// Only production sites used by the army muster are implicit ground
+    /// orders. A blocked hop on a house or a gate is still a failed hop.
+    pub(super) fn muster_site(&self, player: PlayerId, tile: TileCoord) -> Option<TileRect> {
+        use crate::BuildingKind::{ArcheryRange, Barracks, Castle, Stable};
+        let building = self.building(self.building_at_tile(tile)?)?;
+        (building.player == player
+            && building.is_complete()
+            && matches!(building.kind, ArcheryRange | Barracks | Castle | Stable))
+        .then_some(building.footprint)
+    }
+
     /// The AI can name its own barracks centre as a muster point. Approach
     /// the nearest reachable edge, leaving open gates and enemy breaches alone.
     pub(crate) fn muster_destination(
@@ -51,17 +62,11 @@ impl GameWorld {
         destination: WorldPosition,
     ) -> Result<WorldPosition, EconomyError> {
         let tile = destination.tile_floor();
-        let Some(building) = self
-            .building_at_tile(tile)
-            .and_then(|id| self.building(id))
-            .filter(|b| {
-                !b.kind.is_gate() && b.player == player && !self.route_tile_admitted(player, tile)
-            })
-        else {
+        let Some(footprint) = self.muster_site(player, tile) else {
             return Ok(destination);
         };
         let origin = self.formation_origin(ids, centroid)?;
-        let mut tiles = crate::game_world::economy::placement::perimeter(building.footprint);
+        let mut tiles = crate::game_world::economy::placement::perimeter(footprint);
         tiles.retain(|&t| {
             WorldPosition::from_tile_center(t).is_ok_and(|at| self.config.valid_map_position(at))
         });

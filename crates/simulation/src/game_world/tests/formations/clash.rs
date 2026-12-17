@@ -190,3 +190,27 @@ fn army_2192_exposed_flank_answers_fire_on_the_march() {
         "{dealt:?} vs {received}"
     );
 }
+
+#[test]
+fn an_attack_hop_on_a_house_does_not_redirect_the_army_to_its_own_base() {
+    let mut w = wide_world();
+    let ids = army(&mut w, 10);
+    w.insert_building(
+        PlayerId(0),
+        BuildingKind::House,
+        aoe_core::TileRect::from_xywh(80, 42, 2, 2),
+        true,
+    )
+    .unwrap();
+    assert_eq!(
+        w.issue_formation_move(
+            PlayerId(0),
+            &ids,
+            Formation::Line,
+            center(81, 43),
+            false,
+            true
+        ),
+        Err(crate::GameWorldError::InvalidPosition.into())
+    );
+}
