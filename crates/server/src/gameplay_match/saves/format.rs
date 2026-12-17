@@ -43,3 +43,10 @@ pub struct SaveCard {
     /// Milliseconds the snapshot, encoding and write took.
     pub save_ms: u64,
 }
+
+#[cfg(feature = "save-upgrade")]
+impl SaveFile {
+    pub fn saved_history(&self) -> impl Serialize + '_ {
+        &self.history
+    }
+}

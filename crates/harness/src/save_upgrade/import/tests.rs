@@ -340,3 +340,24 @@ fn a_save_52_export_gains_the_navy_chat_and_relic_fields() {
     assert_eq!(fs::read(&source).unwrap(), legacy_bytes);
     assert_eq!(fs::read(source.with_extension("json")).unwrap(), json);
 }
+
+#[test]
+fn snapshot_77_import_requires_the_spy_gap_before_imported_units() {
+    let mut game = GameWorld::new(WorldConfig::new(64, 64, Seed(7)).unwrap()).unwrap();
+    game.spawn_unit(PlayerId(1), aoe_core::WorldPosition::new(1024, 1024))
+        .unwrap();
+    let mut world = game.snapshot([0; 32]).unwrap();
+    world.version = 77;
+    let encode = |world: &aoe_simulation::WorldSnapshot| {
+        postcard::to_allocvec(&(62u16, Vec::<u8>::new(), world, None::<u8>)).unwrap()
+    };
+    let scout = UnitKind::Scout as u16;
+    assert!(super::read_converted(&encode(&world), &[scout]).is_ok());
+    world.units[0].unit.kind = UnitKind::Spy;
+    assert!(super::read_converted(&encode(&world), &[66]).is_err());
+    world.units[0].unit.kind = UnitKind::from_imported_land(0).unwrap();
+    let converted = super::read_converted(&encode(&world), &[66]).unwrap();
+    world.version = 78;
+    assert_eq!(postcard::to_allocvec(&converted).unwrap(), encode(&world));
+    assert!(super::read_converted(&encode(&world), &[66]).is_err());
+}

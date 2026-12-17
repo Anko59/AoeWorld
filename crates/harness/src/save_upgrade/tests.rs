@@ -13,7 +13,7 @@ fn an_occupied_output_is_rejected_before_exporting() {
 
     let error = run(Options {
         source,
-        intermediate: intermediate.clone(),
+        intermediate: Some(intermediate.clone()),
         output: output.clone(),
     })
     .unwrap_err();

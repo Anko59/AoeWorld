@@ -23,6 +23,13 @@ struct Source {
     manifest: &'static str,
 }
 
+const WORLD_77: Source = Source {
+    envelope: 62,
+    snapshot: 77,
+    revision: "f061715fd499899562665eecb0838007f863f454",
+    manifest: include_str!("legacy/v62/spy.patch"),
+};
+
 const SOURCES: &[Source] = &[
     Source {
         envelope: 47,
@@ -47,9 +54,9 @@ pub(crate) struct Options {
     /// Path to a copy of the old .save, with its .json and .statistics alongside.
     #[arg(long)]
     source: PathBuf,
-    /// Named export to create or reuse, under the workspace's Docker mount.
+    /// Named export to create or reuse for envelopes 47 and 52.
     #[arg(long)]
-    intermediate: PathBuf,
+    intermediate: Option<PathBuf>,
     /// New directory for the converted files. Its parent must exist.
     #[arg(long)]
     output: PathBuf,
@@ -65,16 +72,14 @@ pub(crate) fn run(options: Options) -> Result<()> {
         Err(error) => return Err(error.into()),
         Ok(_) => return Err(format!("output already exists: {}", options.output.display()).into()),
     }
-    let intermediate = std::path::absolute(options.intermediate)?;
-    match fs::symlink_metadata(&intermediate) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            export(&source, &intermediate, source_for(&source)?)?;
-        }
-        Err(error) => return Err(error.into()),
-        Ok(metadata) if metadata.is_file() => {}
-        Ok(_) => return Err("--intermediate must be a regular file".into()),
-    }
-    let save = import::import_legacy_save(&intermediate, &source, &options.output)?;
+    let save = if envelope(&source)? == 62 {
+        import::upgrade_77(&source, &options.output)?
+    } else {
+        let intermediate = options
+            .intermediate
+            .ok_or("--intermediate is required for named exports")?;
+        upgrade_named(&source, intermediate, &options.output)?
+    };
     println!(
         "Upgraded to save {} / snapshot {} at {}",
         aoe_server::SAVE_VERSION,
@@ -84,13 +89,30 @@ pub(crate) fn run(options: Options) -> Result<()> {
     Ok(())
 }
 
-/// The writer for a save, chosen from the envelope version at its start.
-fn source_for(save: &Path) -> Result<&'static Source> {
+fn upgrade_named(source: &Path, intermediate: PathBuf, output: &Path) -> Result<PathBuf> {
+    let intermediate = std::path::absolute(intermediate)?;
+    match fs::symlink_metadata(&intermediate) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            export(source, &intermediate, source_for(source)?)?;
+        }
+        Err(error) => return Err(error.into()),
+        Ok(metadata) if metadata.is_file() => {}
+        Ok(_) => return Err("--intermediate must be a regular file".into()),
+    }
+    import::import_legacy_save(&intermediate, source, output)
+}
+
+fn envelope(save: &Path) -> Result<u16> {
     let mut head = [0u8; 3];
     let read = fs::File::open(save)?.read(&mut head)?;
     let envelope = postcard::take_from_bytes::<u16>(&head[..read])
         .map_err(|error| format!("could not read the save envelope version: {error}"))?
         .0;
+    Ok(envelope)
+}
+
+fn source_for(save: &Path) -> Result<&'static Source> {
+    let envelope = envelope(save)?;
     SOURCES
         .iter()
         .find(|source| source.envelope == envelope)
@@ -117,7 +139,11 @@ fn export(source: &Path, intermediate: &Path, writer: &Source) -> Result<()> {
     fs::write(server.join("bin/aoe-save-export.rs"), LEGACY_MAIN)?;
     fs::write(
         server.join("gameplay_match/saves/upgrade_export.rs"),
-        LEGACY_EXPORT,
+        if writer.envelope == 62 {
+            include_str!("legacy/v62/export.rs")
+        } else {
+            LEGACY_EXPORT
+        },
     )?;
     let mut saves = fs::OpenOptions::new()
         .append(true)

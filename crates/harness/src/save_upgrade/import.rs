@@ -41,14 +41,8 @@ pub(super) fn import_legacy_save(
     if *field(&mut portable, "schema")? != Value::from(1u16) {
         return Err("unsupported named save export version".into());
     }
-    let mut card: SaveCard = field(&mut portable, "card")?.deserialized()?;
-    if !valid_id(&card.id)
-        || source.file_stem().and_then(|id| id.to_str()) != Some(&card.id)
-        || card.bytes > MAX_SAVE_BYTES
-        || fs::metadata(source)?.len() != card.bytes
-    {
-        return Err("the named export does not match the source save".into());
-    }
+    let card: SaveCard = field(&mut portable, "card")?.deserialized()?;
+    validate_source(source, &card)?;
     let original_card: SaveCard =
         serde_json::from_slice(&fs::read(source.with_extension("json"))?)?;
     if Value::serialized(&original_card)? != Value::serialized(&card)? {
@@ -66,6 +60,76 @@ pub(super) fn import_legacy_save(
     migrate(data)?;
     let save: SaveFile = data.deserialized()?;
     check_preserved(data, &Value::serialized(&save)?, "save")?;
+    write_current(source, destination, card, save)
+}
+
+fn validate_source(source: &Path, card: &SaveCard) -> UpgradeResult<()> {
+    if !valid_id(&card.id)
+        || source.file_stem().and_then(|id| id.to_str()) != Some(&card.id)
+        || card.bytes > MAX_SAVE_BYTES
+        || fs::metadata(source)?.len() != card.bytes
+    {
+        return Err("the listing card does not match the saved game".into());
+    }
+    Ok(())
+}
+
+// Before shifting imported unit discriminants, verify the original layout
+// round-trips. The pinned writer then moves all typed unit references together.
+pub(super) fn upgrade_77(source: &Path, destination: &Path) -> UpgradeResult<PathBuf> {
+    let card: SaveCard = serde_json::from_slice(&fs::read(source.with_extension("json"))?)?;
+    validate_source(source, &card)?;
+    let bytes = fs::read(source)?;
+    let (save, trailing) = postcard::take_from_bytes::<SaveFile>(&bytes)?;
+    if (SAVE_VERSION, WORLD_SNAPSHOT_VERSION) != (62, 78)
+        || (save.version, save.world.version) != (62, 77)
+        || !trailing.is_empty()
+        || postcard::to_allocvec(&save)? != bytes
+    {
+        return Err("expected exactly one round-trippable save 62 / snapshot 77".into());
+    }
+    check_archive(source, &mut Value::serialized(&save.saved_history())?)?;
+    let kinds: Vec<_> = save
+        .world
+        .units
+        .iter()
+        .map(|row| row.unit.kind as u16)
+        .collect();
+    drop(save);
+    drop(bytes);
+    let stage = tempfile::tempdir()?;
+    let converted = stage.path().join("converted.save");
+    super::export(source, &converted, &super::WORLD_77)?;
+    let save = read_converted(&fs::read(converted)?, &kinds)?;
+    write_current(source, destination, card, save)
+}
+
+fn read_converted(bytes: &[u8], kinds: &[u16]) -> UpgradeResult<SaveFile> {
+    let (mut save, trailing) = postcard::take_from_bytes::<SaveFile>(bytes)?;
+    if !trailing.is_empty() || postcard::to_allocvec(&save)? != bytes {
+        return Err("converted save failed its binary round trip".into());
+    }
+    if (save.version, save.world.version) != (62, 77)
+        || save.world.units.len() != kinds.len()
+        || save
+            .world
+            .units
+            .iter()
+            .zip(kinds)
+            .any(|(row, &old)| row.unit.kind as u16 != old + u16::from(old >= 66))
+    {
+        return Err("converted save changed the unit roster".into());
+    }
+    save.world.version = WORLD_SNAPSHOT_VERSION;
+    Ok(save)
+}
+
+fn write_current(
+    source: &Path,
+    destination: &Path,
+    mut card: SaveCard,
+    save: SaveFile,
+) -> UpgradeResult<PathBuf> {
     if card.tick != save.world.tick
         || card.units != save.world.units.len()
         || card.buildings != save.world.buildings.len()

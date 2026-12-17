@@ -7,6 +7,7 @@ the envelope version at the start of the `.save` and picks the writer itself.
 | ---- | -------- | --------------- |
 | 47 | 53 | `ab7a1af338791e56b86646c27713bd17cfab535d` |
 | 52 | 58 | `0b58ffc84790ce5987d74d5003007f4796252eae` |
+| 62 | 77 | `f061715fd499899562665eecb0838007f863f454` |
 
 Run it from the checkout you intend to play. A full Git checkout is needed to
 build the pinned exporter the first time.
@@ -27,7 +28,12 @@ into the server's map-package `saves/` directory. The server still needs the
 original map package and its terrain pages, identified by the card's map hash.
 Use **Load Game** to start the match.
 
-The first invocation builds an exporter against the pinned source. It reopens
+For save 62 / snapshot 77 omit `--intermediate`. The pinned exporter writes
+a temporary binary file, shifting imported unit codes by one and appending an
+empty Spy slot to each civilisation’s built-in unit table. The upgrader checks
+both binary round trips and the roster before writing snapshot 78.
+
+For the other versions the first invocation builds an exporter against the pinned source. It reopens
 the staged CBOR file and checks that it re-encodes the original save byte for byte.
 Later invocations reuse the intermediate and check it against the original
 file and card. Use a fresh output directory when rerunning the import from a
