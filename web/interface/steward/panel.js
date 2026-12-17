@@ -2,6 +2,8 @@ import { attribute, set } from '/interface/dom/update.js';
 import { byId, mountPanel, renderFields } from '/interface/menu/render.js';
 import { sliders } from '/interface/menu/slider.js';
 import { updateButtonTooltip } from '/interface/controls/tooltip.js';
+import { reportManager } from '/interface/hierarchy/mount.js';
+import { stewardManager } from '/interface/hierarchy/sources.js';
 import { entityIcon } from '/interface/ui-art.js';
 
 const send = code => window.aoeBuildings?.command?.(18, code);
@@ -47,6 +49,7 @@ export function initSteward() {
   window.aoeSteward = {
     settings() { return Uint8Array.from([...weights.map(control => control.input.value), Number(toggle.checked)]); },
     update(values, label, settings) {
+      reportManager('Steward', label.startsWith('Steward domain active') ? stewardManager(label) : null);
       renderFields({
         'steward-status': { hidden: !label, textContent: label, title: label },
         'steward-controls': { hidden: !settings.length },

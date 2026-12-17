@@ -6,6 +6,7 @@ import { actorKind, isBuilding, names } from '/interface/menu/catalog.js';
 import { initSteward, initVassal } from '/interface/steward/panel.js';
 import { initGeneralPanel } from '/interface/general-panel.js';
 import { initGovernor } from '/interface/governor/panel.js';
+import { initManagerCard } from '/interface/hierarchy/mount.js';
 import { initAbbot } from '/interface/abbot/panel.js';
 import { initRanger } from '/interface/ranger/panel.js';
 import { updateDetails } from '/interface/details.js';
@@ -30,6 +31,7 @@ export function initInterface() {
   initDiplomacy();
   initSteward();
   initVassal();
+  initManagerCard();
   initGovernor();
   initAbbot();
   initRanger();

@@ -72,7 +72,8 @@
     "tests/village/diplomacy/flares.play.spec.ts",
     "tests/village/hud/live-state.play.spec.ts",
     "tests/village/finders/idle-villagers.play.spec.ts",
-    "tests/village/steward/settings.spec.ts"
+    "tests/village/steward/settings.spec.ts",
+    "tests/village/hierarchy/manager-card.spec.ts"
   ],
   "post_merge": [
     "tests/camera.play.spec.ts",

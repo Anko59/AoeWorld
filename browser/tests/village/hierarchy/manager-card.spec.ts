@@ -1,0 +1,177 @@
+import { expect, type Page } from "@playwright/test";
+import { test } from "../../../server.js";
+
+// #2023: one information card for the selected manager and the far-view hover.
+const province = {
+  province: 2,
+  order: "focus food 100 wood 0 gold 0 stone 0",
+  held: false,
+  capacity: 2,
+  stewards: 2,
+  vassals: 1,
+  income: [10, 0, 0, 0],
+  towns: [
+    {
+      id: 11,
+      x: 4,
+      y: 5,
+      complete: true,
+      queueFree: true,
+      training: false,
+      seated: true,
+      managed: 40,
+      residents: 50,
+      cap: 60,
+      weights: [100, 0, 0, 0],
+      wait: null,
+    },
+    {
+      id: 12,
+      x: 9,
+      y: 5,
+      complete: true,
+      queueFree: true,
+      training: false,
+      seated: true,
+      managed: 12,
+      residents: 20,
+      cap: 60,
+      weights: null,
+      wait: null,
+    },
+  ],
+  vassal: {
+    castle: 21,
+    seated: true,
+    training: false,
+    queueFree: true,
+    crew: 3,
+    completed: 1,
+    total: 4,
+    next: null,
+  },
+};
+
+const page_html =
+  '<section id="selection" data-view="overview"><div id="selection-content"></div></section>' +
+  '<div id="layer"><button id="token" data-manager="Steward">token</button></div>';
+
+type Mount = {
+  reportGovernor(province: string, label: string): void;
+  reportGeneral(values: number[]): void;
+  reportManager(role: string, manager: unknown): void;
+  initManagerHover(layer: Element | null): void;
+};
+type Scope = { mount: Mount; sent: number[][] };
+
+async function fixture(page: Page) {
+  await page.route("**/manager-card-fixture", (route) =>
+    route.fulfill({ contentType: "text/html", body: page_html }),
+  );
+  await page.goto("/manager-card-fixture");
+  await page.addStyleTag({ url: "/interface/hierarchy/card.css" });
+  await page.evaluate(async () => {
+    const source = "/interface/hierarchy/mount.js";
+    const mount = await import(source);
+    mount.initManagerCard();
+    const scope = window as unknown as Scope;
+    scope.mount = mount;
+    scope.sent = [];
+    Reflect.set(window, "aoeBuildings", {
+      command: (...args: number[]) => scope.sent.push(args),
+    });
+  });
+}
+
+async function report(page: Page, name: keyof Mount, ...args: unknown[]) {
+  await page.evaluate(
+    ([call, values]) => {
+      const mount = (window as unknown as Scope).mount;
+      const run = Reflect.get(mount, call as string);
+      return Reflect.apply(run, mount, values as unknown[]);
+    },
+    [name, args],
+  );
+}
+
+test("a seated Governor shows the whole card without order buttons", async ({
+  page,
+}) => {
+  await fixture(page);
+  await report(page, "reportGovernor", JSON.stringify(province), "Report");
+  const card = page.locator("#manager-card .manager-card");
+  await expect(card.locator(".mc-title")).toHaveText("Governor of Province 2");
+  await expect(card.locator(".mc-role")).toContainText("Governor · seated");
+  await expect(card.locator(".mc-area")).toContainText(
+    "2 towns · 52 villagers · 2 Stewards · 1 Vassal (max 6 + 1)",
+  );
+  await expect(card.locator(".mc-order")).toContainText("focus food 100");
+  await expect(card.locator(".mc-chip")).toHaveText("from the King");
+  await expect(card.locator(".mc-report")).toContainText("Report");
+  await expect(card.locator(".mc-sub")).toHaveCount(3);
+  // Information only: the portraits of the managers below and one Go.
+  await expect(card.locator("button")).toHaveCount(4);
+  await expect(card.getByRole("button", { name: "Go" })).toHaveCount(1);
+  await card.getByRole("button", { name: "Go" }).click();
+  await card.locator(".mc-sub").nth(2).click();
+  const sent = await page.evaluate(() => (window as unknown as Scope).sent);
+  expect(sent).toEqual([
+    [14, 0, 11],
+    [14, 0, 21],
+  ]);
+  // A released province hides the card.
+  await report(page, "reportGovernor", "", "");
+  await expect(page.locator("#manager-card")).toBeHidden();
+});
+
+test("a General and a Steward fill the same card", async ({ page }) => {
+  await fixture(page);
+  const mix = [20, 20, 20, 20, 20];
+  const counts = [90, 40, 30, 10, 10];
+  const squads = [70, 0, 20, 1, 71, 1, 15, 0];
+  const values = [7, 180, 1, 0, 0, ...mix, ...counts, 2, ...squads];
+  await report(page, "reportGeneral", values);
+  const card = page.locator("#manager-card .manager-card");
+  await expect(card.locator(".mc-title")).toHaveText("General");
+  await expect(card.locator(".mc-area")).toContainText(
+    "2 squads · 180 soldiers",
+  );
+  await expect(card.locator(".mc-order")).toContainText("marching");
+  await expect(card.locator(".mc-sub")).toHaveCount(2);
+  await report(page, "reportGeneral", []);
+  const label =
+    "Steward domain active · 38/60 villagers managed · 41 in territory · waiting: not enough food";
+  await page.evaluate(async (text) => {
+    const source = "/interface/hierarchy/sources.js";
+    const { stewardManager } = await import(source);
+    const scope = window as unknown as Scope;
+    scope.mount.reportManager("Steward", stewardManager(text));
+  }, label);
+  await expect(card.locator(".mc-title")).toHaveText("Steward");
+  await expect(card.locator(".mc-area")).toContainText(
+    "38 villagers · limit 60",
+  );
+  await expect(card.locator(".mc-report")).toContainText("not enough food");
+});
+
+test("the far-view hover shows the compact card", async ({ page }) => {
+  await fixture(page);
+  await page.evaluate(async () => {
+    const source = "/interface/hierarchy/sources.js";
+    const { stewardTokenManager } = await import(source);
+    const token = document.getElementById("token") as HTMLElement;
+    const row = [5, 9, 0, 0, 0, 38, 41, 2, 20, 10, 5, 3, 2];
+    Reflect.set(token, "managerData", stewardTokenManager(row));
+    const scope = window as unknown as Scope;
+    scope.mount.initManagerHover(token.parentElement);
+  });
+  await page.locator("#token").hover();
+  const card = page.locator("#manager-hover .manager-card");
+  await expect(card).toHaveAttribute("data-size", "compact");
+  await expect(card.locator(".mc-title")).toHaveText("Steward");
+  await expect(card.locator(".mc-area")).toContainText(
+    "41 residents · 38 villagers",
+  );
+  await expect(card.locator(".mc-report")).toContainText("At capacity");
+  await expect(card.locator(".mc-go, .mc-sub")).toHaveCount(0);
+});
