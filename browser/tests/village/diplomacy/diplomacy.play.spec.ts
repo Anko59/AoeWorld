@@ -143,17 +143,14 @@ test("Lyon answers through the diplomacy log and surrenders after its Town Cente
   await expect(log).toContainText("You → Lyon: Send 100 food");
   await expect(log).toContainText("Lyon → You: Accepted · Send 100 food");
 
-  // The surrender toast lasts 8 s and may come while the panel is still open:
-  // record that it was shown instead of polling for it afterwards (#1810).
+  // The 8 s toast shows only the newest incoming line (+N in chat), so it may
+  // name another Lyon message: record that Lyon's notice was shown at all.
   await page.evaluate(() => {
     const notice = document.getElementById("diplomacy-notice");
     if (!notice) throw new Error("#diplomacy-notice is missing");
     new MutationObserver(() => {
-      if (
-        !notice.hidden &&
-        notice.textContent?.includes("Lyon surrendered to you.")
-      )
-        Reflect.set(window, "surrenderNoticed", true);
+      if (!notice.hidden && notice.textContent?.includes("Lyon"))
+        Reflect.set(window, "lyonNoticed", true);
     }).observe(notice, {
       attributes: true,
       childList: true,
@@ -167,16 +164,18 @@ test("Lyon answers through the diplomacy log and surrenders after its Town Cente
   await page.mouse.move(town.x, town.y);
   await expect(canvas).toHaveAttribute("data-command-cursor", "attack");
   await page.mouse.click(town.x, town.y, { button: "right" });
-  await expect
-    .poll(() => page.evaluate(() => Reflect.get(window, "surrenderNoticed")), {
-      timeout: 60_000,
-    })
-    .toBe(true);
+  await page.getByRole("button", { name: "Diplomacy", exact: true }).click();
+  // The log is authoritative and persistent; the eight-second toast can come
+  // and go while the AI is answering or the runner is busy.
+  await expect(log).toContainText("Lyon surrendered to you.", {
+    timeout: 60_000,
+  });
   await expect
     .poll(async () => (await actors(page)).map((actor) => actor.id))
     .not.toContain(town.id);
-  await page.getByRole("button", { name: "Diplomacy", exact: true }).click();
-  await expect(log).toContainText("Lyon surrendered to you.");
+  expect(await page.evaluate(() => Reflect.get(window, "lyonNoticed"))).toBe(
+    true,
+  );
 });
 
 test("the live scoreboard sorts scores and groups a new ally", async ({
