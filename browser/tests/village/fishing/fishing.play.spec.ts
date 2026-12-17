@@ -37,6 +37,13 @@ async function frame(page: Page, tile: Tile, zoom = 0.55) {
     )
     .toBeCloseTo(zoom, 3);
   await freshHud(page);
+  // HUD coordinates switch cameras before picking does. Wait until the
+  // destination view is painted so the coordinates below hit the same scene.
+  await expect(page.locator("#scene")).toHaveAttribute(
+    "data-view-painted",
+    "true",
+    { timeout: 30_000 },
+  );
 }
 
 async function point(page: Page, tile: Tile) {
@@ -147,6 +154,10 @@ test("coastal village builds a Dock, trains a Fishing Ship, and deposits fish fo
   const wood = await frameResource(page, 1);
   await page.mouse.click(wood.x, wood.y, { button: "right" });
   await centerVillage(page);
+  await expect(page.locator("#scene")).toHaveAttribute(
+    "data-view-painted",
+    "true",
+  );
   // Walk the shore fisher to the validated staging tile during scouting.
   const worker = (await actors(page)).find((a) => a.id === fisher.id);
   if (!worker) throw new Error("Fisher missing");
