@@ -75,8 +75,13 @@ pub(super) fn view(
     }
     seats.sort_unstable_by_key(|seat| seat.player);
     let mut markets: Vec<_> = world
-        .allied_market_positions(viewer)
-        .map(|(player, tile)| AlliedMarket { player, tile })
+        .allied_trade_positions(viewer)
+        .map(|(player, kind, tile)| AlliedMarket {
+            player,
+            tile,
+            kind: aoe_protocol::BuildingKind::from_code(kind as u8)
+                .unwrap_or(aoe_protocol::BuildingKind::Market),
+        })
         .collect();
     markets.sort_unstable();
     markets.dedup();

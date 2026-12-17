@@ -4,7 +4,7 @@ use super::super::*;
 use crate::Tech;
 
 /// Gold of a leg whose centres are `tiles` apart on x and `dy` on y.
-fn gold(kind: UnitKind, tiles: u32, dy: u32, edge: i32) -> u32 {
+pub(super) fn gold(kind: UnitKind, tiles: u32, dy: u32, edge: i32) -> u32 {
     crate::game_world::economy::leg_gold(kind, tiles * 2, dy * 2, edge)
 }
 
@@ -15,7 +15,7 @@ fn market(world: &mut GameWorld, x: i32, y: i32) -> EntityId {
         .unwrap()
 }
 
-fn feudal_world_with_markets(far: i32) -> (GameWorld, EntityId, EntityId) {
+pub(super) fn feudal_world_with_markets(far: i32) -> (GameWorld, EntityId, EntityId) {
     let (mut world, _, _) = village();
     world.complete_research(PlayerId(0), Tech::FeudalAge, &mut Vec::new());
     let a = market(&mut world, 90, 80);
@@ -23,7 +23,7 @@ fn feudal_world_with_markets(far: i32) -> (GameWorld, EntityId, EntityId) {
     (world, a, b)
 }
 
-fn train_cart(world: &mut GameWorld, market: EntityId) -> EntityId {
+pub(super) fn train_cart(world: &mut GameWorld, market: EntityId) -> EntityId {
     set_stock(world, 0, 100, 50, 0);
     let before = world.unit_count();
     world

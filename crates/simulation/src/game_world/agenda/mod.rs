@@ -33,8 +33,11 @@ pub(crate) enum Phase {
     Group,
     /// Never scheduled: counts the group members steered (proposed a step).
     Member,
+    /// A trade unit between looks at its route: walking a leg or waiting for
+    /// a partner.
+    Trade,
 }
-const PHASES: usize = 3;
+const PHASES: usize = 4;
 
 #[derive(Clone, Copy, Debug)]
 struct Entry {

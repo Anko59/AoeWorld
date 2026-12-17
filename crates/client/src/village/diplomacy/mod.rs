@@ -30,6 +30,8 @@ extern "C" {
 pub(super) struct Diplomacy {
     relations: Vec<(PlayerId, DiplomaticStance)>,
     market: Option<EntityId>,
+    /// Allied Markets and Docks by position, the only way to name them.
+    trade_sites: Vec<(aoe_protocol::BuildingKind, TileCoord)>,
     pending: Option<u64>,
     pending_chat: Option<u64>,
     log: Vec<DiplomacyEntry>,
@@ -38,6 +40,22 @@ pub(super) struct Diplomacy {
 
 pub(super) fn attackable(client: &Client, player: PlayerId) -> bool {
     player != super::owner(client) && stance(client, player) != DiplomaticStance::Ally
+}
+
+/// The allied Market or Dock of `kind` whose centre lies within three tiles of `at`.
+pub(super) fn trade_site(
+    client: &Client,
+    kind: aoe_protocol::BuildingKind,
+    at: TileCoord,
+) -> Option<TileCoord> {
+    client
+        .village
+        .diplomacy
+        .trade_sites
+        .iter()
+        .filter(|&&(k, tile)| k == kind && (tile.x - at.x).abs() <= 3 && (tile.y - at.y).abs() <= 3)
+        .map(|&(_, tile)| tile)
+        .min_by_key(|tile| (tile.x - at.x).pow(2) + (tile.y - at.y).pow(2))
 }
 
 fn stance(client: &Client, player: PlayerId) -> DiplomaticStance {
@@ -61,6 +79,7 @@ pub(crate) fn map_colour(client: &Client, player: PlayerId, owner: PlayerId) -> 
 pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
     let can_signal = view.surrendered_to.is_none() && !view.seats.is_empty();
     client.village.diplomacy.market = view.tribute_market;
+    client.village.diplomacy.trade_sites = view.markets.iter().map(|m| (m.kind, m.tile)).collect();
     client.village.diplomacy.relations.clear();
     let names = js_sys::Array::new();
     let mut rows = vec![
@@ -105,6 +124,7 @@ pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
     let markets: Vec<_> = view
         .markets
         .into_iter()
+        .filter(|market| market.kind == aoe_protocol::BuildingKind::Market)
         .flat_map(|market| {
             [
                 u32::from(market.player.0),

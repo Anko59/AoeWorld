@@ -54,6 +54,11 @@ impl GameWorld {
                 .load(std::sync::atomic::Ordering::Relaxed),
         );
         counters.insert("groups_visited".to_owned(), self.group_visits());
+        counters.insert(
+            "traders_visited".to_owned(),
+            self.agenda.visited(crate::game_world::agenda::Phase::Trade),
+        );
+        counters.insert("trade_gold".to_owned(), self.economy.trade_gold);
         counters.insert("members_steered".to_owned(), self.members_steered());
         counters.insert("hidden_cameras".to_owned(), self.vision.hidden_cameras);
         counters.insert(
