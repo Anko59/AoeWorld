@@ -165,7 +165,11 @@ impl GameWorld {
                 tile.y.div_euclid(4),
                 group.continuing_after_building,
             );
+            // The first soldier in a cell may not see the archer firing
+            // on its flank. A pursued member uses its own sight and spots,
+            // without replacing the choice shared by the rest of the line.
             let shares = strategic
+                && self.combat.chased.binary_search(&id).is_err()
                 && unit.stance == CombatStance::Aggressive
                 && crate::game_world::combat::office::plain_weapon(unit.kind);
             if shares && let Some(&pick) = fronts.picks.get(&key) {

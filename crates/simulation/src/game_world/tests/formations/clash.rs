@@ -111,3 +111,82 @@ fn combat_metrics_for_two_hundred_attack_movers_on_each_side() {
     assert!(fight.hits > 3_000 && fight.kills > 300, "{fight:?}");
     assert!(fight.first_hit_p95 <= Some(520), "{fight:?}");
 }
+
+#[test]
+fn army_2192_reaches_a_muster_building_from_inside_a_base() {
+    let mut w = wide_world();
+    w.set_fog_disabled(true);
+    let ids = cohort(&mut w, PlayerId(0), (40, 40), 40, 5);
+    for x in (37..54).step_by(4) {
+        for y in [37, 49] {
+            w.insert_building(
+                PlayerId(0),
+                BuildingKind::House,
+                aoe_core::TileRect::from_xywh(x, y, 2, 2),
+                true,
+            )
+            .unwrap();
+        }
+    }
+    w.insert_building(
+        PlayerId(0),
+        BuildingKind::Barracks,
+        aoe_core::TileRect::from_xywh(80, 42, 3, 3),
+        true,
+    )
+    .unwrap();
+    let result = w.issue_formation_move(
+        PlayerId(0),
+        &ids,
+        Formation::Line,
+        center(81, 43),
+        false,
+        true,
+    );
+    for _ in 0..1200 {
+        w.advance();
+    }
+    result.unwrap();
+    let out = ids
+        .iter()
+        .filter(|&&id| w.unit(id).unwrap().position.tile_floor().x > 70)
+        .count();
+    assert_eq!(out, ids.len(), "left base={out}/40");
+}
+
+#[test]
+fn army_2192_exposed_flank_answers_fire_on_the_march() {
+    let mut w = wide_world();
+    w.set_human_seats(&[PlayerId(1)]);
+    w.set_fog_disabled(true);
+    let ids = cohort(&mut w, PlayerId(0), (40, 40), 4, 1);
+    let enemy = w
+        .spawn_kind(PlayerId(1), UnitKind::Archer, center(40, 46))
+        .unwrap();
+    w.issue_formation_move(
+        PlayerId(0),
+        &ids,
+        Formation::Line,
+        center(90, 42),
+        false,
+        true,
+    )
+    .unwrap();
+    w.issue_attack(PlayerId(1), enemy, ids[3]).unwrap();
+    // Advance the march, then isolate the scheduled look before impact.
+    w.advance_movement();
+    for _ in 0..20 {
+        w.tick.0 += 1;
+        w.engage_formations(&mut Vec::new());
+    }
+    let targets = ids
+        .iter()
+        .map(|&id| w.unit(id).unwrap().attack_target)
+        .collect::<Vec<_>>();
+    assert!(targets.contains(&Some(enemy)), "targets={targets:?}");
+    let (dealt, received) = clash(&mut w, &ids, 400);
+    assert!(
+        received > 0 && dealt.iter().sum::<u64>() > 0,
+        "{dealt:?} vs {received}"
+    );
+}

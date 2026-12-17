@@ -41,6 +41,59 @@ impl GameWorld {
         })
     }
 
+    /// The AI can name its own barracks centre as a muster point. Approach
+    /// the nearest reachable edge, leaving open gates and enemy breaches alone.
+    pub(crate) fn muster_destination(
+        &self,
+        player: PlayerId,
+        ids: &[EntityId],
+        centroid: WorldPosition,
+        destination: WorldPosition,
+    ) -> Result<WorldPosition, EconomyError> {
+        let tile = destination.tile_floor();
+        let Some(building) = self
+            .building_at_tile(tile)
+            .and_then(|id| self.building(id))
+            .filter(|b| b.player == player && !self.route_tile_admitted(player, tile))
+        else {
+            return Ok(destination);
+        };
+        let origin = self.formation_origin(ids, centroid)?;
+        let mut tiles = crate::game_world::economy::placement::perimeter(building.footprint);
+        tiles.retain(|&t| {
+            WorldPosition::from_tile_center(t).is_ok_and(|at| self.config.valid_map_position(at))
+        });
+        let reachable = if self.has_route_navigation() {
+            self.land_reachable_each(
+                player,
+                self.formation_bucket(ids),
+                origin.tile_floor(),
+                &tiles,
+            )?
+        } else {
+            vec![true; tiles.len()]
+        };
+        let mut best = None;
+        for (tile, accessible) in tiles.into_iter().zip(reachable) {
+            if !accessible
+                || !self.route_tile_admitted(player, tile)
+                || !self
+                    .unit_tile_passable(UnitKind::Militia, tile, &|| false)
+                    .map_err(GameWorldError::Environment)?
+            {
+                continue;
+            }
+            if let Ok(at) = WorldPosition::from_tile_center(tile) {
+                let distance = path::squared(origin, at);
+                if best.is_none_or(|(d, _)| distance < d) {
+                    best = Some((distance, at));
+                }
+            }
+        }
+        best.map(|(_, at)| at)
+            .ok_or(GameWorldError::Unreachable.into())
+    }
+
     pub(super) fn validate_formation_destination(
         &self,
         player: PlayerId,

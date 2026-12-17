@@ -126,8 +126,15 @@ impl GameWorld {
             } else {
                 self.config.snap_ground_position(destination)
             };
-            self.validate_formation_destination(player, destination, attack_move)
-                .map(|()| destination)
+            let point = if attack_move {
+                self.muster_destination(player, &ids, centroid, destination)
+            } else {
+                Ok(destination)
+            };
+            point.and_then(|at| {
+                self.validate_formation_destination(player, at, attack_move)
+                    .map(|()| at)
+            })
         } else {
             Err(GameWorldError::InvalidPosition.into())
         };
