@@ -169,7 +169,7 @@ impl GameWorld {
             self.refine_gather_approach(id);
             if self.gather_visit_skips(id)
                 || self.unwatched_unit_stops(id)
-                || self.remote_gather(id, sink)
+                || self.remote_gather(id, sink, changed)
             {
                 continue;
             }

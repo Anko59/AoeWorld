@@ -27,6 +27,8 @@ pub(crate) use spots::ParkedSpots;
 pub(crate) struct RemoteTrip {
     pub(crate) due: u64,
     period: u64,
+    /// Excludes the approach and any work already carried into this trip.
+    current_period: u64,
     /// Ticks of the round-trip walk between work and the drop-off.
     walk: u64,
     load: u16,
@@ -64,6 +66,7 @@ impl GameWorld {
         &mut self,
         id: EntityId,
         sink: &mut impl FnMut(&PreparedResourceDepletion<'_>) -> bool,
+        changed: &mut Vec<EntityId>,
     ) -> bool {
         if self.vision.human_seats.is_empty() || self.economy.no_sleep || self.economy.no_trips {
             return false;
@@ -74,7 +77,7 @@ impl GameWorld {
         };
         match task.remote {
             Some(trip) if self.trip_holds(index, task, &trip) => {
-                self.next_trip(id, trip, sink);
+                self.next_trip(id, trip, sink, changed);
                 true
             }
             Some(trip) => {
@@ -86,14 +89,13 @@ impl GameWorld {
                 self.economy
                     .gatherers
                     .update_progress(&id, |task| task.remote = None);
-                // Part of a trip already walked, or the way there to work
-                // still ahead of it (`start_trips`), carries over.
+                // Carry elapsed time or the outstanding approach into the new timing.
                 let now = self.tick.0;
-                let walked = (now + trip.period).saturating_sub(trip.due);
-                let ahead = trip.due.saturating_sub(now + trip.period);
-                retime && self.start_trips(id, index, Some(walked), ahead)
+                let walked = (now + trip.current_period).saturating_sub(trip.due);
+                let ahead = trip.due.saturating_sub(now + trip.current_period);
+                retime && self.start_trips(id, index, walked, ahead)
             }
-            None => self.start_trips(id, index, None, 0),
+            None => self.start_trips(id, index, 0, 0),
         }
     }
 
@@ -123,6 +125,7 @@ impl GameWorld {
         id: EntityId,
         mut trip: RemoteTrip,
         sink: &mut impl FnMut(&PreparedResourceDepletion<'_>) -> bool,
+        changed: &mut Vec<EntityId>,
     ) {
         if self.tick.0 >= trip.due {
             let Some(task) = self.economy.gatherers.get(&id) else {
@@ -152,6 +155,7 @@ impl GameWorld {
                 {
                     self.units[self.lookup[&id]].state.carried = None;
                     trip.unit.carried = None;
+                    changed.push(id);
                 }
                 if woodlot {
                     let paid = wood(self).saturating_sub(before);
@@ -159,6 +163,7 @@ impl GameWorld {
                     self.route_metrics.woodlot_returns += u64::from(paid > 0);
                 }
             }
+            trip.current_period = trip.period;
             trip.due = trip.due.saturating_add(trip.period);
         }
         self.economy
@@ -247,7 +252,7 @@ impl GameWorld {
         &mut self,
         id: EntityId,
         index: usize,
-        walked: Option<u64>,
+        walked: u64,
         ahead: u64,
     ) -> bool {
         let Some(task) = self.economy.gatherers.get(&id) else {
@@ -283,15 +288,13 @@ impl GameWorld {
         let Some((work, walk, load)) = self.trip_times(index, task, to, dropoff.footprint) else {
             return false;
         };
-        // A retimed trip already includes this credit in its elapsed ticks.
-        // Only the first harvest fills the space left by existing cargo.
-        let walked = walked.unwrap_or_else(|| {
-            unit.carried.map_or(0, |cargo| {
+        // Reprice missing work on every wake without counting cargo as elapsed travel.
+        let current_period = walk
+            + unit.carried.map_or(work, |cargo| {
                 let missing = u64::from(load.saturating_sub(cargo.amount));
                 let threshold = u64::from(self.config.tick_hz) * 1_000_000;
-                work - (missing * threshold).div_ceil(self.gather_tick_rate(index, task))
-            })
-        });
+                (missing * threshold).div_ceil(self.gather_tick_rate(index, task))
+            });
         let mut way_there = ahead;
         if task.phase == GatherPhase::Approaching {
             let from = unit.position.tile_floor();
@@ -315,7 +318,8 @@ impl GameWorld {
         };
         self.route_metrics.departure_delay += delay;
         let trip = RemoteTrip {
-            due: self.tick.0 + delay + way_there + (work + walk).saturating_sub(walked),
+            due: self.tick.0 + delay + way_there + current_period.saturating_sub(walked),
+            current_period,
             period: work + walk,
             walk,
             load,
