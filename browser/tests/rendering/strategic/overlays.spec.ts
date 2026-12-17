@@ -418,3 +418,63 @@ test("minimap ownership votes need extra maps only for contested pixels", async 
   expect(result.singleMaps).toBeLessThanOrEqual(2);
   expect(result.maps).toBeLessThanOrEqual(4);
 });
+
+test("last sightings survive a reused HUD buffer and retire on return or death", async ({
+  page,
+}) => {
+  await page.route("**/contacts-test", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<canvas></canvas>" }),
+  );
+  await page.goto("/contacts-test");
+  const results = await page.evaluate(async () => {
+    // @ts-expect-error Served browser module.
+    const { initContacts } = await import("/navigation/contacts.js");
+    const contacts = initContacts();
+    const context = document.querySelector("canvas")?.getContext("2d");
+    if (!context) throw new Error("Missing contact canvas");
+    const read = () => {
+      const points: number[][] = [];
+      contacts.draw(
+        context,
+        (point: number[]) => {
+          points.push([...point]);
+          return point;
+        },
+        300,
+        150,
+        1,
+      );
+      return points;
+    };
+    const buffer = new Float64Array([
+      1, 10, 10, 0, 3, 30, 30, 0, 5, 50, 50, 0, 7, 70, 70, 0,
+    ]);
+    contacts.update(buffer);
+    buffer.set([2, 20, 20, 0, 3, 31, 31, 0, 5, NaN, NaN, 0]);
+    contacts.update(buffer.subarray(0, 12));
+    const left = read();
+    contacts.update([1, 11, 11, 0, 7, NaN, NaN, 0]);
+    const returned = read();
+    contacts.update([]);
+    const gone = read();
+    contacts.reset();
+    contacts.update([]);
+    return [left, returned, gone, read()];
+  });
+  expect(results).toEqual([
+    [
+      [10, 10],
+      [70, 70],
+    ],
+    [
+      [20, 20],
+      [31, 31],
+    ],
+    [
+      [20, 20],
+      [31, 31],
+      [11, 11],
+    ],
+    [],
+  ]);
+});

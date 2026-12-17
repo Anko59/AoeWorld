@@ -16,7 +16,10 @@ export function initContacts() {
   panel.hidden = true;
   document.body.append(panel);
 
-  let current = new Map(), observedAt = 0, revision = 0, rendered = '';
+  // The HUD sends four numbers per contact in unit ID order (the client's
+  // BTreeMap). Its WASM view expires on return. Keep a packed copy and only
+  // allocate history entries for units that actually leave sight.
+  let current = new Float64Array(0), used = 0, observedAt = 0, revision = 0, rendered = '';
   let nextExpiry = Infinity;
   const history = new Map();
   const hide = () => { if (!panel.hidden) panel.hidden = true; };
@@ -37,7 +40,8 @@ export function initContacts() {
     hide,
     reset() {
       history.clear();
-      current.clear();
+      current = new Float64Array(0);
+      used = 0;
       nextExpiry = Infinity;
       hide();
       revision++;
@@ -47,22 +51,30 @@ export function initContacts() {
       return revision;
     },
     update(values) {
-      const next = new Map();
       let changed = false;
-      for (let at = 0; at + 3 < values.length; at += 4) {
-        const id = values[at], x = values[at + 1], y = values[at + 2], kind = values[at + 3];
-        // A visible corpse retires the old report without creating a new one.
-        if (history.delete(id)) changed = true;
-        if (Number.isFinite(x) && Number.isFinite(y)) next.set(id, { world: [x, y], kind });
-        else current.delete(id);
+      for (let at = 0; history.size && at < values.length; at += 4) {
+        if (history.delete(values[at])) changed = true;
       }
-      for (const [id, contact] of current) {
-        if (next.has(id)) continue;
-        history.set(id, { ...contact, time: observedAt });
+      // A corpse is present in the merge, so it retires the old sighting.
+      // Its non-finite position can never seed a later report.
+      let next = 0;
+      for (let at = 0; at < used; at += 4) {
+        const id = current[at];
+        while (next < values.length && values[next] < id) next += 4;
+        if (values[next] === id) continue;
+        const x = current[at + 1], y = current[at + 2];
+        if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+        history.set(id, { world: [x, y], kind: current[at + 3], time: observedAt });
         nextExpiry = Math.min(nextExpiry, observedAt + lifetime);
         changed = true;
       }
-      current = next;
+      used = values.length;
+      // Leave room for arrivals while a camera moves, and give the space
+      // back when a crowd leaves. Never retain a view into WASM memory.
+      if (used > current.length || used * 2 < current.length) {
+        current = new Float64Array(used + Math.floor(used / 4));
+      }
+      current.set(values);
       observedAt = performance.now();
       expire(observedAt);
       if (changed) revision++;
