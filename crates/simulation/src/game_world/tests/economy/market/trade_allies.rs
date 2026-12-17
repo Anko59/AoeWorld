@@ -129,3 +129,21 @@ fn allied_trade_is_deterministic_and_wakes_rarely() {
         "a walking cart is looked at {visits} times"
     );
 }
+
+#[test]
+fn a_move_order_keeps_a_villagers_load() {
+    let (mut world, _, _) = feudal_world_with_markets(40);
+    let unit = world
+        .spawn_villager(PlayerId(0), WorldPosition::new(100 * 256, 100 * 256))
+        .unwrap();
+    let index = world.lookup[&unit];
+    let load = crate::CarriedResource {
+        kind: aoe_map::ResourceKind::Wood,
+        amount: 10,
+    };
+    world.units[index].state.carried = Some(load);
+    world
+        .issue_move(unit, WorldPosition::new(104 * 256, 100 * 256))
+        .unwrap();
+    assert_eq!(world.unit(unit).unwrap().carried, Some(load));
+}

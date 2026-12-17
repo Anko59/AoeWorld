@@ -257,7 +257,11 @@ impl GameWorld {
     }
 
     pub(crate) fn cancel_trade(&mut self, id: EntityId) {
-        self.economy.trade.remove(&id);
+        // Only a trader's leg payment is dropped: every manual order reaches
+        // here, and a villager's gathered load must survive it.
+        if self.economy.trade.remove(&id).is_none() {
+            return;
+        }
         self.agenda.cancel(Phase::Trade, id);
         if let Some(&index) = self.lookup.get(&id) {
             self.units[index].state.carried = None;
