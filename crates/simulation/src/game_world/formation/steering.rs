@@ -272,10 +272,15 @@ impl GameWorld {
                 member.progress = projected;
                 member.cursor = projected_cursor;
             }
+            // In open ranks a detour follows the advancing slot. A perpetual
+            // lead over the body itself lets fast units outrun the anchor.
             member.target_progress = (group.progress + i64::from(offset.y))
                 .max(
                     member.progress
-                        + if member.following_corridor && !stretching {
+                        + if member.following_corridor
+                            && !stretching
+                            && (files < count || !navigating)
+                        {
                             1024
                         } else {
                             0
@@ -336,21 +341,21 @@ impl GameWorld {
                 && end == group.destination
                 && member.progress >= group.path.end() + goal_along.min(0) - 1024;
             let ideal = rotation.oriented(group.anchor, offset);
-            let forward_to_slot = i64::from(ideal.x - unit.position.x) * i64::from(heading.x)
-                + i64::from(ideal.y - unit.position.y) * i64::from(heading.y);
+            // A faster member can already be ahead when the corridor opens.
+            // Release it too: below we remove the backward component and let
+            // the rank catch up while it spreads sideways.
             if member.following_corridor
                 && !final_approach
                 && files == count
                 && !catching_up
-                && forward_to_slot >= 0
                 // Return to the slot when the way to it is clear, not only in
                 // the open: a tree in view is no reason to stay in file.
-                && self.static_clearance(unit.kind, unit.position.tile_floor()) >= 4
-                && self.static_clearance(unit.kind, ideal.tile_floor()) >= 3
+                && !self.near_deck(unit.position)
+                && self.body_position_clear(unit.kind, ideal)
                 && self.body_step_clear(
                     unit.kind,
                     unit.position,
-                    path::step(unit.position, ideal, 6 * 1024),
+                    path::step(unit.position, ideal, 512),
                 )
             {
                 member.following_corridor = false;
@@ -358,7 +363,7 @@ impl GameWorld {
             member.ideal = if !continuing && (!navigating || group.direct || final_approach) {
                 member.goal
             } else {
-                rotation.oriented(group.anchor, offset)
+                ideal
             };
             if final_approach {
                 member.center = member.goal;

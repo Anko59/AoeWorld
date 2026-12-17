@@ -243,7 +243,7 @@ impl GameWorld {
         if elapsed == 0 {
             return Decision::Wait;
         }
-        Decision::Walk(self.column_step(group, index, reach, step))
+        Decision::Walk(self.column_step(group, index, reach, elapsed, step))
     }
 
     fn column_candidate(&self, carrier: usize, g: &Group) -> bool {
@@ -386,6 +386,7 @@ impl GameWorld {
         g: &Group,
         index: usize,
         reach: i64,
+        elapsed: u64,
         step: &mut ColumnStep,
     ) -> Option<WorldPosition> {
         if reach == 0 {
@@ -395,31 +396,7 @@ impl GameWorld {
         if at == g.anchor || self.watched_tile(at.tile_floor()) {
             return None;
         }
-        let mut moves = Vec::with_capacity(g.members.len());
-        let mut any = false;
-        for m in &g.members {
-            let i = self.lookup[&m.id];
-            let u = &self.units[i].state;
-            let target = WorldPosition::new(
-                at.x.saturating_add(m.goal.x - g.destination.x),
-                at.y.saturating_add(m.goal.y - g.destination.y),
-            );
-            let to = self
-                .partway_landing(u.kind, (u.position, target), reach, std::iter::empty())
-                .or_else(|| {
-                    self.partway_landing(u.kind, (u.position, at), reach, std::iter::empty())
-                })
-                .map_or(u.position, |(p, _)| p);
-            if self.watched_tile(to.tile_floor()) {
-                return None;
-            }
-            any |= to != u.position;
-            moves.push((i, to, 0, 0, false));
-        }
-        if !any {
-            return None;
-        }
-        step.moves = moves;
+        step.moves = self.column_landings(g, at, elapsed)?;
         Some(at)
     }
 

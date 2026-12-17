@@ -368,10 +368,14 @@ impl GameWorld {
         moves: Vec<RideMove>,
         changed: &mut Vec<EntityId>,
     ) {
-        let interval = GROUP_RIDE_TICKS as u16;
         let Some(group) = self.formations.get_mut(&leader) else {
             return;
         };
+        let interval = group.column_since.map_or(GROUP_RIDE_TICKS as u16, |since| {
+            u16::try_from(self.tick.0.saturating_sub(since))
+                .unwrap_or(u16::MAX)
+                .saturating_mul(self.config.reference_ticks_per_tick())
+        });
         let facing = group.facing;
         for (member, &(_, slot, progress, cursor, stuck)) in group.members.iter_mut().zip(&moves) {
             member.progress = progress;
