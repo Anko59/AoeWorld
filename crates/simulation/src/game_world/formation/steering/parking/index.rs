@@ -2,7 +2,13 @@
 //! parked formation retains its order and slots, but only its subscriptions
 //! are reachable from the events that can make it active again.
 use super::*;
-use std::collections::BTreeSet;
+use crate::game_world::visibility::TileHasher;
+use std::collections::{BTreeSet, HashMap};
+use std::hash::BuildHasherDefault;
+
+// Only point lookups. Each bucket retains canonical (owner, leader) order.
+type Subscriptions =
+    HashMap<ChunkCoord, BTreeSet<(PlayerId, EntityId)>, BuildHasherDefault<TileHasher>>;
 
 #[derive(Debug, Default)]
 pub(crate) struct Formations {
@@ -15,7 +21,7 @@ pub(crate) struct Formations {
     pub(crate) assembling: bool,
     pub(in crate::game_world::formation) active: BTreeMap<EntityId, Group>,
     inactive: BTreeMap<EntityId, Inactive>,
-    by_chunk: BTreeMap<ChunkCoord, BTreeSet<(PlayerId, EntityId)>>,
+    by_chunk: Subscriptions,
     pub(crate) waiting: IdSet,
     pub(super) woken_waiters: Vec<EntityId>,
     /// Groups that steer this tick only because it is their turn
@@ -67,7 +73,42 @@ pub(crate) struct Place(Option<(Option<Watch>, Option<Doze>)>);
 #[derive(Debug)]
 pub(in crate::game_world::formation::steering) struct Watch {
     pub(in crate::game_world::formation::steering) owner: PlayerId,
-    pub(in crate::game_world::formation::steering) chunks: BTreeSet<ChunkCoord>,
+    chunks: Coverage,
+}
+
+#[derive(Debug)]
+enum Coverage {
+    Area(TileRect),
+    Sparse(BTreeSet<ChunkCoord>),
+}
+
+impl Watch {
+    pub(in crate::game_world::formation::steering) fn area(
+        owner: PlayerId,
+        area: TileRect,
+    ) -> Self {
+        Self {
+            owner,
+            chunks: Coverage::Area(area),
+        }
+    }
+
+    pub(super) fn sparse(owner: PlayerId, chunks: BTreeSet<ChunkCoord>) -> Self {
+        Self {
+            owner,
+            chunks: Coverage::Sparse(chunks),
+        }
+    }
+
+    // A rider's area is a rectangle. Keep its exact bounds even if the
+    // group's footprint changes before it wakes. Parked files instead
+    // subscribe to a sparse union of disjoint member neighbourhoods.
+    fn visit(&self, visit: impl FnMut(ChunkCoord)) {
+        match &self.chunks {
+            Coverage::Area(area) => look_chunks(*area, SPATIAL_CHUNK_TILES).for_each(visit),
+            Coverage::Sparse(keys) => keys.iter().copied().for_each(visit),
+        }
+    }
 }
 
 impl Formations {
@@ -130,7 +171,12 @@ impl Formations {
         if let Some(group) = self.active.remove(id) {
             return Some(group);
         }
-        let Inactive { group, watch, doze } = self.inactive.remove(id)?;
+        let inactive = self.inactive.remove(id)?;
+        Some(self.unsubscribe(id, inactive))
+    }
+
+    fn unsubscribe(&mut self, id: &EntityId, inactive: Inactive) -> Group {
+        let Inactive { group, watch, doze } = inactive;
         if doze.is_some_and(|d| d.escort) {
             for member in &group.members {
                 self.escorted.remove(member.id);
@@ -139,20 +185,20 @@ impl Formations {
         self.dozing -= usize::from(doze.is_some());
         self.sleeping_carriers -=
             usize::from(doze.is_some_and(|d| d.anchor || group.column_since.is_some()));
-        if let Some(Watch { owner, chunks }) = watch {
+        if let Some(watch) = watch {
             self.waiting.remove(*id);
-            for chunk in chunks {
-                if let std::collections::btree_map::Entry::Occupied(mut bucket) =
+            watch.visit(|chunk| {
+                if let std::collections::hash_map::Entry::Occupied(mut bucket) =
                     self.by_chunk.entry(chunk)
                 {
-                    bucket.get_mut().remove(&(owner, *id));
+                    bucket.get_mut().remove(&(watch.owner, *id));
                     if bucket.get().is_empty() {
                         bucket.remove();
                     }
                 }
-            }
+            });
         }
-        Some(group)
+        group
     }
 
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&EntityId, &Group)> {
@@ -243,12 +289,12 @@ impl Formations {
             return false;
         };
         if let Some(watch) = &watch {
-            for &chunk in &watch.chunks {
+            watch.visit(|chunk| {
                 self.by_chunk
                     .entry(chunk)
                     .or_default()
                     .insert((watch.owner, id));
-            }
+            });
         }
         self.inactive.insert(id, Inactive { group, watch, doze });
         true
@@ -260,24 +306,27 @@ impl Formations {
             .is_some_and(|g| g.watch.is_some() || g.doze.is_some())
     }
 
-    /// True if waking also puts a route back in the mover rotation.
-    pub(super) fn wake(&mut self, id: EntityId) -> bool {
-        if !self.is_parked(&id) {
-            return false;
+    /// One lookup retrieves the wake, its mover status and the original
+    /// subscriptions. Settled groups have no wake and stay inactive.
+    pub(super) fn wake(&mut self, id: EntityId) -> Option<(bool, Option<Doze>)> {
+        let std::collections::btree_map::Entry::Occupied(entry) = self.inactive.entry(id) else {
+            return None;
+        };
+        let inactive = entry.get();
+        let doze = inactive.doze;
+        if doze.is_none() && inactive.watch.is_none() {
+            return None;
         }
         let waiting = self.waiting.contains(id)
-            || self.dozing(&id).is_some_and(|d| d.anchor)
-            || self
-                .get(&id)
-                .is_some_and(|group| group.column_since.is_some());
-        let Some(group) = self.remove(&id) else {
-            return false;
-        };
+            || doze.is_some_and(|d| d.anchor)
+            || inactive.group.column_since.is_some();
+        let inactive = entry.remove();
+        let group = self.unsubscribe(&id, inactive);
         if waiting {
             self.woken_waiters.push(id);
         }
         self.active.insert(id, group);
-        waiting
+        Some((waiting, doze))
     }
 
     pub(super) fn watched_in(

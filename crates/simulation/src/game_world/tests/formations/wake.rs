@@ -415,3 +415,26 @@ fn an_enemy_unit_beside_a_refused_attack_move_group_is_still_searched() {
         "an enemy army six tiles away never made the refused group look for a clash"
     );
 }
+
+#[test]
+fn a_riders_watch_wakes_on_a_member_in_view_only_once() {
+    use crate::game_world::agenda::Phase;
+    for attack_move in [false, true] {
+        let (mut w, ids) = rider(attack_move);
+        ride_until_riding(&mut w);
+        let leader = *w.formations.keys().next().unwrap();
+        assert!((0..600).any(|_| {
+            tick(&mut w);
+            w.agenda.due(Phase::Group, leader).is_some()
+        }));
+        let due = w.agenda.due(Phase::Group, leader);
+        let at = w.unit(*ids.last().unwrap()).unwrap().position.tile_floor();
+        w.wake_formations_in_view(aoe_core::TileRect::from_xywh(at.x, at.y + 20, 1, 1));
+        assert_eq!(w.agenda.due(Phase::Group, leader), due);
+        let view = aoe_core::TileRect::from_xywh(at.x, at.y, 1, 1);
+        w.wake_formations_in_view(view);
+        assert_eq!(w.agenda.due(Phase::Group, leader), None);
+        w.wake_formations_in_view(view);
+        assert_eq!(w.formations.len(), 1);
+    }
+}

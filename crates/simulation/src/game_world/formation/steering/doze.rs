@@ -13,7 +13,6 @@
 //! a rider is placed on its turn alone (`place_riding_groups`). A sitting-out
 //! group banks the slot walk of every tick it dozed when it wakes, as it did
 //! tick by tick before.
-use super::super::combat::look_chunks;
 use super::parking::{Doze, Watch};
 use super::*;
 use crate::game_world::agenda::Phase;
@@ -153,8 +152,7 @@ impl GameWorld {
                 bounds.max.y = bounds.max.y.max(tile.y + 1);
             }
             let area = self.contact_area(group, bounds);
-            let chunks = look_chunks(area, SPATIAL_CHUNK_TILES).collect();
-            Some(Watch { owner, chunks })
+            Some(Watch::area(owner, area))
         } else {
             None
         };
