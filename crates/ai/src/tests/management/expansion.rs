@@ -245,32 +245,37 @@ fn spacing_is_measured_between_centers_even_west_of_home() {
 
 #[test]
 fn a_funded_town_still_checks_the_crew_after_other_managers_spend_their_land_queries() {
-    for (workers, reachable, builds) in [(359, true, 0), (360, false, 0), (360, true, 1)] {
-        let mut realm = kingdom(workers, 6);
+    for reachable in [false, true] {
+        let mut realm = kingdom(360, 6);
         let start = origin(&mut realm);
         realm.world.route_fn = Some(Box::new(move |from, to| {
             (reachable || from == start || to.0 < 20).then_some(vec![from, to])
         }));
         let tape = realm.tape();
-        let mut ctx = realm.ctx();
-        let full = ctx.config.land_queries_per_decision;
-        let reserve = ctx.config.idle_land_query_reserve.min(full / 2);
-        ctx.land_query_limit = full - reserve;
-        for i in 0..ctx.land_query_limit {
-            assert!(ctx.land_reachable(start, (10, 10 + i as i32)));
+        for attempt in 0..=6 {
+            realm.world.tick += 1000;
+            let mut ctx = realm.ctx();
+            let full = ctx.config.land_queries_per_decision;
+            let reserve = ctx.config.idle_land_query_reserve.min(full / 2);
+            ctx.land_query_limit = full - reserve;
+            for i in 0..ctx.land_query_limit {
+                assert!(ctx.land_reachable(start, (10, 10 + i as i32)));
+            }
+            assert!(ctx.land_budget_exhausted());
+            ManagementManager::default().expand(&mut ctx).unwrap();
+            let built = attempt == 6 && reachable;
+            assert_eq!(tape.orders().builds().len(), usize::from(built));
+            assert_eq!(ctx.land_query_limit, full - reserve);
+            ctx.land_query_limit = full;
+            let remaining = if attempt < 6 {
+                reserve
+            } else {
+                reserve.div_ceil(2)
+            };
+            for i in 0..remaining {
+                assert!(ctx.land_reachable(start, (11, 10 + i as i32)));
+            }
         }
-        assert!(ctx.land_budget_exhausted());
-        ManagementManager::default().expand(&mut ctx).unwrap();
-        assert_eq!(tape.orders().builds().len(), builds);
-        assert_eq!(ctx.land_query_limit, full - reserve);
-        ctx.land_query_limit = full;
-        let remaining = if workers < 360 {
-            reserve
-        } else {
-            reserve.div_ceil(2)
-        };
-        for i in 0..remaining {
-            assert!(ctx.land_reachable(start, (11, 10 + i as i32)));
-        }
+        assert_eq!(realm.board.expansion_starved, if reachable { 0 } else { 6 });
     }
 }

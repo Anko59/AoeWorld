@@ -37,16 +37,18 @@ impl ManagementManager {
             ctx.board.bump("saving_for_town_center");
             return Ok(());
         }
-        // While the existing towns still need workers, leave their entire
-        // reserve for finding jobs. Ordinary expansion keeps its usual checks.
-        if !ctx.land_budget_exhausted()
-            || ctx.villagers.len() < total * cfg.workers_per_center as usize
-        {
+        // Try the usual rotation first. One busy turn should not divert
+        // checks from idle workers. If every funded attempt for a circuit
+        // started out of queries, share the reserve until a site is ordered
+        // or ordinary checks become available again.
+        if !ctx.land_budget_exhausted() {
+            ctx.board.expansion_starved = 0;
             return self.settle(ctx, total);
         }
-        // A busy realm can spend every general land query before expansion
-        // runs. Share the idle reserve only on a funded attempt. The other
-        // half stays available to workers even if every crew route fails.
+        if ctx.board.expansion_starved < total.max(1) {
+            ctx.board.expansion_starved += 1;
+            return self.settle(ctx, total);
+        }
         let limit = ctx.land_query_limit;
         let reserve = cfg.land_queries_per_decision.saturating_sub(limit);
         ctx.land_query_limit += reserve / 2;
@@ -140,6 +142,7 @@ impl ManagementManager {
             // Reach is proved here, as for Castles: a footprint the builders cannot walk
             // to falls through to the next site in this decision.
             if self.place(ctx, BuildingKind::TownCenter, near, &builders, (8, 1), true)? {
+                ctx.board.expansion_starved = 0;
                 ctx.board.bump("expansions");
                 let wait = 40 * ctx.hz();
                 ctx.board.cool("expand", ctx.tick, wait);
