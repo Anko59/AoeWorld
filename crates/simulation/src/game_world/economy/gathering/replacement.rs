@@ -193,6 +193,7 @@ impl GameWorld {
                     .movement_order(id)
                     .map(|o| o.destination)
                     .or_else(|| self.unit(id).map(|u| u.position));
+                task.office_spot = None;
                 task.node = node.id;
                 task.tile = node.tile;
                 task.fish = self.fish_object(node.id);

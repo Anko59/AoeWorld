@@ -57,19 +57,20 @@ impl GameWorld {
     ) -> Option<(WorldPosition, u16)> {
         let unit = self.units[index].state;
         let dropoff = self.trip_dropoff(&unit, task)?;
-        let (work, walk, _) = self.trip_times(index, task, dropoff.footprint)?;
-        let share =
-            (work * u64::from(WHOLE) / (work + walk).max(1)).clamp(1, u64::from(WHOLE)) as u32;
         let parked = &self.economy.gatherers.parked;
         self.static_work_positions(unit.kind, task.tile)
             .inner
             .iter()
             .copied()
-            .find(|&at| {
-                parked.load(at) + share <= WHOLE
+            .find_map(|at| {
+                let (work, walk, _) =
+                    self.trip_times(index, task, at.tile_floor(), dropoff.footprint)?;
+                let share = (work * u64::from(WHOLE) / (work + walk).max(1))
+                    .clamp(1, u64::from(WHOLE)) as u32;
+                (parked.load(at) + share <= WHOLE
                     && !self.destination_point_reserved(at, unit.id)
-                    && !self.position_occupied(index, at, true)
+                    && !self.position_occupied(index, at, true))
+                .then_some((at, share as u16))
             })
-            .map(|at| (at, share as u16))
     }
 }

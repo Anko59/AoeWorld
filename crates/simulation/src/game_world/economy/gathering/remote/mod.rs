@@ -272,7 +272,12 @@ impl GameWorld {
         let Some(task) = self.economy.gatherers.get(&id) else {
             return false;
         };
-        let Some((work, walk, load)) = self.trip_times(index, task, dropoff.footprint) else {
+        // Walk between contact points. The held spot can be a tile
+        // nearer the camp than the tree, or on its far side.
+        let from = task
+            .office_spot
+            .map_or(task.tile, |(at, _)| at.tile_floor());
+        let Some((work, walk, load)) = self.trip_times(index, task, from, dropoff.footprint) else {
             return false;
         };
         let mut way_there = ahead;
@@ -330,6 +335,7 @@ impl GameWorld {
         &self,
         index: usize,
         task: &GatherTask,
+        from: TileCoord,
         dropoff: aoe_core::TileRect,
     ) -> Option<(u64, u64, u16)> {
         let unit = self.units[index].state;
@@ -340,7 +346,7 @@ impl GameWorld {
         }
         let threshold = u64::from(self.config.tick_hz) * 1_000_000;
         let work = (u64::from(load) * threshold).div_ceil(rate);
-        let tiles = super::super::dropoff::ring_distance(dropoff, task.tile).isqrt();
+        let tiles = super::super::dropoff::ring_distance(dropoff, from).isqrt();
         Some((work, 2 * self.office_walk_ticks(&unit, tiles), load))
     }
 
