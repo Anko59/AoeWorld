@@ -1,6 +1,7 @@
 use super::*;
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use aoe_protocol::{Age, GarrisonUnitState, StewardReport};
+use serde_json::{Value, json};
 use wasm_bindgen_test::wasm_bindgen_test;
 
 fn building(id: u32, kind: BuildingKind, x: i32) -> GameplayBuildingState {
