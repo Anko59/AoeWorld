@@ -123,7 +123,7 @@ pub(super) fn measure() -> Result<WorkloadResult, Box<dyn Error>> {
             setup.elapsed().as_secs_f64()
         );
         let initial_bound = world.entity_id_bound();
-        let wood = world.players().map(|p| p.stockpile.wood).sum();
+        let wood = Census::wood_delivered(&world);
         let warmup = Instant::now();
         for _ in 0..WARMUP {
             world.advance();

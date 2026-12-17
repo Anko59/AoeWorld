@@ -166,10 +166,23 @@ fn late_game_report_rejects_a_collapsed_workload_and_preserves_phases() {
         exploring: 100,
         formation_members: 1_200,
         garrisoned: 100,
+        staffed_towers: 100,
+        seated_stewards: 0,
         monks: 100,
         naval: 200,
         mature_queues: 25,
     };
+    result.validate().unwrap();
+    result.garrisoned = 104;
+    assert!(result.validate().is_err());
+    result.seated_stewards = 4;
+    result.validate().unwrap();
+    result.staffed_towers = 99;
+    assert!(result.validate().is_err());
+    result.staffed_towers = 100;
+    result.returning = 99;
+    assert!(result.validate_activity().is_err());
+    result.returning = 100;
     result.validate().unwrap();
     result.queued = 999;
     assert!(
