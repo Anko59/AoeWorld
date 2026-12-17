@@ -65,6 +65,15 @@ impl GameWorld {
         let Some(footprint) = self.muster_site(player, tile) else {
             return Ok(destination);
         };
+        // The fallback muster names the centre. A hop clipping a corner
+        // of a production site must not redirect an unrelated march.
+        let centre = TileCoord::new(
+            footprint.min.x + footprint.width() / 2,
+            footprint.min.y + footprint.height() / 2,
+        );
+        if tile != centre {
+            return Ok(destination);
+        }
         let origin = self.formation_origin(ids, centroid)?;
         let mut tiles = crate::game_world::economy::placement::perimeter(footprint);
         tiles.retain(|&t| {

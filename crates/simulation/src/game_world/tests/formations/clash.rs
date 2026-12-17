@@ -135,6 +135,18 @@ fn army_2192_reaches_a_muster_building_from_inside_a_base() {
         true,
     )
     .unwrap();
+    // Clipping the corner is a blocked hop, not a muster.
+    assert_eq!(
+        w.issue_formation_move(
+            PlayerId(0),
+            &ids,
+            Formation::Line,
+            center(80, 42),
+            false,
+            true
+        ),
+        Err(crate::GameWorldError::InvalidPosition.into())
+    );
     let result = w.issue_formation_move(
         PlayerId(0),
         &ids,
@@ -172,6 +184,8 @@ fn army_2192_exposed_flank_answers_fire_on_the_march() {
         true,
     )
     .unwrap();
+    // A closer bystander on the same flank must not divert the response.
+    w.spawn_militia(PlayerId(1), center(40, 45)).unwrap();
     w.issue_attack(PlayerId(1), enemy, ids[3]).unwrap();
     // Advance the march, then isolate the scheduled look before impact.
     w.advance_movement();
@@ -184,6 +198,7 @@ fn army_2192_exposed_flank_answers_fire_on_the_march() {
         .map(|&id| w.unit(id).unwrap().attack_target)
         .collect::<Vec<_>>();
     assert!(targets.contains(&Some(enemy)), "targets={targets:?}");
+    assert_eq!(targets[3], Some(enemy));
     let (dealt, received) = clash(&mut w, &ids, 400);
     assert!(
         received > 0 && dealt.iter().sum::<u64>() > 0,

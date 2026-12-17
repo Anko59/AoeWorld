@@ -211,7 +211,8 @@ impl GameWorld {
                 TileRect::from_xywh(tile.x - tiles, tile.y - tiles, 2 * tiles + 1, 2 * tiles + 1)
                     .clamp(self.config.width_tiles, self.config.height_tiles);
             seen.clear();
-            if let Some((enemy, goal)) = breach
+            if shared.is_none()
+                && let Some((enemy, goal)) = breach
                 && let Some(d) = sees(goal)
             {
                 seen.push((true, d, enemy));
@@ -224,11 +225,17 @@ impl GameWorld {
                     if *cells & cell_mask(chunk, bounds) == 0 {
                         continue;
                     }
-                    seen.extend(
-                        contacts
-                            .iter()
-                            .filter_map(|&(enemy, goal)| sees(goal).map(|d| (false, d, enemy))),
-                    );
+                    seen.extend(contacts.iter().filter_map(|&(enemy, goal)| {
+                        let d = sees(goal)?;
+                        // On a shared miss answer the attacker, not a
+                        // bystander closer to the exposed soldier.
+                        if shared.is_some()
+                            && self.units[self.lookup[&enemy]].state.attack_target != Some(id)
+                        {
+                            return None;
+                        }
+                        Some((false, d, enemy))
+                    }));
                 }
             }
             let mut target = self.reachable_group_contact(id, &mut seen);
