@@ -149,8 +149,12 @@ impl GameWorld {
             return None;
         }
         let go = reach.min(total);
-        let dx = i64::from(to.x - from.x) * go / total;
-        let dy = i64::from(to.y - from.y) * go / total;
+        let (dx, dy) = (i64::from(to.x - from.x), i64::from(to.y - from.y));
+        let (dx, dy) = if go == total {
+            (dx, dy)
+        } else {
+            (dx * go / total, dy * go / total)
+        };
         let end = WorldPosition::new(from.x + dx as i32, from.y + dy as i32);
         let (a, b) = (from.tile_floor(), end.tile_floor());
         // One more step than tiles spanned: no step crosses two tiles.
@@ -164,7 +168,7 @@ impl GameWorld {
         };
         let mut reached = 0;
         for k in 1..=steps {
-            let at = point(k);
+            let at = if k == steps { end } else { point(k) };
             let tile = at.tile_floor();
             if tile != previous
                 && !(matches!(self.unit_step_clear(kind, previous, tile), Ok(true))
@@ -178,7 +182,7 @@ impl GameWorld {
         // Only the endpoint needs a body and spacing test. Work backwards
         // over the reachable prefix so the furthest eligible sample wins.
         for k in (1..=reached).rev() {
-            let at = point(k);
+            let at = if k == steps { end } else { point(k) };
             if !self.near_deck(at) && self.body_position_clear(kind, at) && apart(at, taken.clone())
             {
                 return Some((at, go * k / steps * 1024 / total));
@@ -190,4 +194,61 @@ impl GameWorld {
 
 fn apart(to: WorldPosition, mut taken: impl Iterator<Item = WorldPosition>) -> bool {
     taken.all(|other| path::squared(other, to) >= APART * APART)
+}
+
+impl GameWorld {
+    /// A column advances at its slowest member's pace. Give each body the
+    /// same catch-up speed and blocked-slot recovery as a riding rank.
+    pub(super) fn column_landings(
+        &self,
+        g: &Group,
+        at: WorldPosition,
+        elapsed: u64,
+    ) -> Option<Vec<super::group_ride::RideMove>> {
+        let mut moves: Vec<super::group_ride::RideMove> = Vec::with_capacity(g.members.len());
+        let mut speeds = self.member_speeds();
+        let mut any = false;
+        for m in &g.members {
+            let i = self.lookup[&m.id];
+            let u = &self.units[i].state;
+            let target = WorldPosition::new(
+                at.x.saturating_add(m.goal.x - g.destination.x),
+                at.y.saturating_add(m.goal.y - g.destination.y),
+            );
+            let own = self.road_speed(u.kind, u.position, speeds(u.kind, u.player));
+            let speed = matched_speed(g.speed, own);
+            let reach = (u128::from(elapsed) * u128::from(speed) / u128::from(FRACTION)) as i64;
+            let to = if u.position == target {
+                target
+            } else {
+                self.partway_landing(u.kind, (u.position, target), reach, std::iter::empty())
+                    .or_else(|| {
+                        self.partway_landing(u.kind, (u.position, at), reach, std::iter::empty())
+                    })
+                    .map(|(p, _)| p)
+                    .or_else(|| {
+                        (m.blocked >= super::super::detach::DETACH_AFTER)
+                            .then(|| {
+                                self.rejoin_landing(
+                                    u.kind,
+                                    target,
+                                    at,
+                                    moves.iter().map(|&(_, to, ..)| to),
+                                )
+                            })
+                            .flatten()
+                    })
+                    .unwrap_or(u.position)
+            };
+            if self.watched_tile(to.tile_floor()) {
+                return None;
+            }
+            any |= to != u.position;
+            moves.push((i, to, 0, 0, to == u.position && to != target));
+        }
+        if !any {
+            return None;
+        }
+        Some(moves)
+    }
 }
