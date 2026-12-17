@@ -14,8 +14,8 @@ body[data-start-state="game"] #playground { visibility: visible; }
 .gold-rule::before, .gold-rule::after { content: ''; height: 1px; flex: 1; background: linear-gradient(90deg, transparent, #b69558); }
 .gold-rule::after { transform: rotate(180deg); }
 #start-sequence input:focus-visible, #start-sequence select:focus-visible { outline: 2px solid #ffe4a6; outline-offset: 4px; }
-#start-sequence .button-large { justify-content:space-between; gap:16px; font-family:var(--font-heading); }
-#start-sequence .button-large small { font:11px var(--font-body); color:#ddc8a1; }
+#start-sequence .button-large { position:relative; justify-content:center; text-align:center; gap:16px; font-family:var(--font-heading); }
+#start-sequence .button-large small { position:absolute; right:30px; top:50%; transform:translateY(-50%); font:11px var(--font-body); color:#ddc8a1; }
 #start-sequence .button-compact { font-family:var(--font-body); }
 .start-footer { position: absolute; bottom: 26px; left: 5vw; right: 5vw; display: flex; justify-content: space-between; font: 9px var(--font-heading); letter-spacing: .18em; color: #bdaa88; }
 #main-menu { background: linear-gradient(90deg, #100b08f5 0%, #17100ce8 24%, #15100c50 48%, #0000 75%), linear-gradient(0deg, #100b08c9, #0000 35%), var(--menu-art, var(--ui-menu-image, url('/art/royal-archive.webp'))) center / cover; }

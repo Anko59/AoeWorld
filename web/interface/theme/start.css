@@ -53,14 +53,3 @@ html[data-theme-art=original] #saves-list li {
   color: #f4e3c3;
 }
 html[data-theme-art=original] #saves-list li small { color: #f4e3c3; }
-html[data-theme-art=original] #start-sequence button.button-large {
-  position: relative;
-  justify-content: center;
-  text-align: center;
-}
-html[data-theme-art=original] #start-sequence button.button-large small {
-  position: absolute;
-  right: 30px;
-  top: 50%;
-  transform: translateY(-50%);
-}

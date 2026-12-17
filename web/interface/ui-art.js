@@ -135,7 +135,10 @@ export function initArt() {
     if (!base && !overlay && !civilisations) return;
     const data=base ?? {};
     // The theme loads its own pages on demand: its art is not preloaded with the menu atlas.
-    const families = data.families ?? overlay?.families; delete data.families;
+    // Families and theme panels may come from either pack: the DE import writes
+    // them to the buildings overlay, so a fresh pack has them only there.
+    const families = data.families || overlay?.families ? { ...overlay?.families, ...data.families } : undefined;
+    delete data.families;
     const themeArts = {};
     if (data.panels) { data.panels = {...data.panels}; for (const role of Object.keys(data.panels)) if (isThemeRole(role)) { themeArts[role] = data.panels[role]; delete data.panels[role]; } }
     for (const [pack, prefix, groups] of [
