@@ -44,3 +44,22 @@ fn enemy_record_is_read_only_while_the_viewer_sees_the_entity() {
         [("Militia", 1)]
     );
 }
+
+#[test]
+fn visible_enemy_house_has_zero_kills_and_razes() {
+    let viewer = PlayerId(0);
+    let mut w = GameWorld::new(Default::default()).unwrap();
+    let house = w
+        .insert_building(
+            PlayerId(1),
+            crate::BuildingKind::House,
+            aoe_core::TileRect::from_xywh(8, 8, 2, 2),
+            true,
+        )
+        .unwrap();
+    assert!(w.selected_combat_records(viewer, &[house]).is_empty());
+    w.set_fog_disabled(true);
+    let rows = w.selected_combat_records(viewer, &[house]);
+    assert_eq!(rows.len(), 1);
+    assert_eq!((rows[0].kills, rows[0].razes), (0, 0));
+}

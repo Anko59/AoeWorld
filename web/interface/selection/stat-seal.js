@@ -26,10 +26,10 @@ export function axisFraction(key, value) {
 }
 
 // Axes clockwise from the top: attack, melee armour, pierce armour, range,
-// speed, and hit points — or the work rate for a villager, whose sixth axis
+// speed, and hit points — or the work rate for an owned villager, whose sixth axis
 // is the rate at the job it holds rather than its health.
 export function sealAxes(actor) {
-  const sixth = actor.kind === 'Villager'
+  const sixth = actor.owned !== false && actor.kind === 'Villager'
     ? { key: 'workrate', label: 'work rate', icon: 'workrate', value: null }
     : { key: 'hp', label: 'hit points', icon: 'hp', value: actor.maxHp };
   return [
@@ -111,7 +111,7 @@ function details(actor) {
     <div class="victims">${portraits || (record ? record.kills + ' kills' : '')}</div>
     ${row('Dealt', record?.dealt ?? '–', 'damage')}
     ${row('Taken', record?.taken ?? '–', 'hp')}
-    ${row('Cost', cost || '0', 'gold')}</section>`;
+    ${price == null ? '' : row('Cost', cost || '0', 'gold')}</section>`;
 }
 
 // The seal reads one actor: a single owned unit, or a single visible enemy

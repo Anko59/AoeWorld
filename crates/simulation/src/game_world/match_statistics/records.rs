@@ -261,7 +261,7 @@ impl GameWorld {
                 (row, unit.player)
             } else if let Some(building) = self.building(id).filter(|b| {
                 b.hp > 0
-                    && building_combat(b.kind).attack.is_some()
+                    && (b.player != viewer || building_combat(b.kind).attack.is_some())
                     && self.record_visible(viewer, id, b.player)
             }) {
                 let row = kinds

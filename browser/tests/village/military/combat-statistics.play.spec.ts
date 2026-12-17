@@ -40,13 +40,17 @@ test("a real fight reports replacement value and the selected soldier's kills", 
   // A visible enemy shows its own kills and razes in the centre, before the fight.
   await page.mouse.click(foe.x, foe.y);
   await expect(page.locator("#selection-name")).toHaveText("Militia");
-  await expect(page.locator('#selection-record [title="kills"] b')).toHaveText(
-    "0",
-    { timeout: 30_000 },
-  );
-  await expect(page.locator('#selection-record [title="razes"] b')).toHaveText(
-    "0",
-  );
+  for (const stat of ["kills", "razes"]) {
+    const total = page.locator(`#selection-record [title="${stat}"] b`);
+    await expect(total).toBeVisible();
+    await expect(total).toHaveText("0", { timeout: 30_000 });
+  }
+  await expect(page.locator('#selection-record [title="value"]')).toBeHidden();
+  await page.getByRole("tab", { name: "Details" }).click();
+  const stats = page.locator("#selection-stats");
+  await expect(stats).toBeVisible();
+  await expect(stats).toContainText("Armour");
+  await expect(stats).not.toContainText("Cost");
   const samples: {
     request: number;
     response: number;

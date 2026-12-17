@@ -104,10 +104,14 @@ test("stat seal reads a single enemy unit or building, never a group", async ({
   const result = await page.evaluate(async () => {
     const source = "/interface/selection/stat-seal.js";
     const seal = (await import(source)) as {
+      sealAxes: (actor: Record<string, unknown>) => { key: string }[];
       sealSubject: (card: Record<string, unknown>) => unknown;
     };
     const actor = { kind: "Militia", attack: 4 };
     return {
+      enemyAxes: seal
+        .sealAxes({ kind: "Villager", owned: false, maxHp: 40 })
+        .map((axis) => axis.key),
       enemyUnit: seal.sealSubject({ type: "enemy", count: 1, first: actor }),
       enemyBuilding: seal.sealSubject({
         type: "enemy",
@@ -121,6 +125,7 @@ test("stat seal reads a single enemy unit or building, never a group", async ({
     };
   });
   expect(result).toEqual({
+    enemyAxes: ["attack", "melee", "pierce", "range", "speed", "hp"],
     enemyUnit: { kind: "Militia", attack: 4 },
     enemyBuilding: { kind: "Barracks" },
     enemyGroup: null,
