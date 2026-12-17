@@ -19,6 +19,24 @@ export function initTokens() {
   const nodes = new Map();
   let armies = [], economy = [], bridges = [], roads = null, portraits = new Map(), hits = [];
   const zones = new Map();
+  let crossings = new Float64Array(0), roster = '';
+  // Roads change independently of moving armies. Keep our own copy of
+  // the borrowed WASM view and compare its numbers without serializing.
+  function updateCrossings(values) {
+    if (values.length === crossings.length && crossings.every((n, i) => Object.is(n, values[i]))) return false;
+    crossings = new Float64Array(values);
+    bridges = [];
+    roads = null;
+    for (let at = 0; at + 5 <= crossings.length; at += 5) {
+      const x0 = crossings[at], y0 = crossings[at + 1], x1 = crossings[at + 2], y1 = crossings[at + 3];
+      if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) continue;
+      if (crossings[at + 4] === 23) {
+        roads ??= new Path2D();
+        roads.rect(x0, y0, x1 - x0, y1 - y0);
+      } else bridges.push([x0, y0, x1, y1]);
+    }
+    return true;
+  }
   function button(key, className) {
     let node = nodes.get(key);
     if (node) return node;
@@ -66,19 +84,15 @@ export function initTokens() {
       layer.hidden = !value; if (!value) hits = [];
     },
     update(a, e, b, art = []) {
+      const changed = updateCrossings(b);
+      const next = [a, e, art].map(v => Array.from(v).join(',')).join(';');
+      if (roster === next) return changed;
+      roster = next;
       portraits = new Map(rows(art, 3).map(([id, kind, rgb]) => [id, [kind, rgb]]));
       armies = rows(a, ARMY_LAYOUT_FIELDS); economy = rows(e, 13);
-      // Keep finished road footprints in world space. A pan changes only
-      // their transform. Bridge widths stay in screen pixels.
-      bridges = []; roads = null;
-      for (const [x0, y0, x1, y1, kind] of rows(b, 5)) {
-        if (kind === 23) {
-          roads ??= new Path2D();
-          roads.rect(x0, y0, x1 - x0, y1 - y0);
-        } else bridges.push([x0, y0, x1, y1]);
-      }
       const live = new Set([...armies.map(r => `a${r[0]}`), ...economy.map(r => `e${r[0]}`)]);
       for (const [key, node] of nodes) if (!live.has(key)) { node.remove(); nodes.delete(key); }
+      return true;
     },
     entity(x, y) {
       if (layer.hidden) return NaN;

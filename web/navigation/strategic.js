@@ -46,7 +46,7 @@ export function initStrategic(fog, actors) {
     previous = '';
   };
   let resourceSnapshot = false;
-  let modelRevision = 0, modelSignature = '', lastState = null, realms = new Map();
+  let modelRevision = 0, lastState = null, realms = new Map();
   // The diplomacy roster names every realm for the capital labels.
   window.addEventListener('aoe-seats', event => {
     realms = event.detail;
@@ -315,9 +315,7 @@ export function initStrategic(fog, actors) {
   }
   function update(a, e, b, c = [], portraits = []) {
       contacts.update(c);
-      const next = [a, e, b, portraits].map(v => Array.from(v).join(',')).join(';');
-      if (next === modelSignature) return;
-      modelSignature = next; tokens.update(a, e, b, portraits); modelRevision++;
+      if (tokens.update(a, e, b, portraits)) modelRevision++;
   }
   return { frame, pick, present, preview, installSprites,
     visibleUnits: () => canvas.hidden || canvas.dataset.detailPreview ? null : representedUnits,
@@ -373,7 +371,7 @@ export function initStrategic(fog, actors) {
       intelligence.reset();
       knownResources.forEach(cache => cache.clear());
       retiredResources.clear(); resourceSnapshot = false; resourceRevision++;
-      modelSignature = ''; modelRevision++; previous = '';
+      modelRevision++; previous = '';
     },
     terrain(raster) {
       const started = performance.now();

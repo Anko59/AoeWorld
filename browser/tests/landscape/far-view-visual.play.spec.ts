@@ -288,11 +288,14 @@ test("panning draws all road tiles together and keeps bridge strokes in screen p
     if (!context) throw new Error("Missing test context");
     const roads = [];
     for (let x = 0; x < 128; x++) roads.push(x, 0, x + 1, 10, 23);
-    tokens.update([], [], [...roads, 0, 30, 128, 30, 7]);
+    const input = new Float64Array([...roads, 0, 30, 128, 30, 7]);
+    tokens.update([], [], input);
     let fills = 0;
+    const paths: Path2D[] = [];
     context.fill = new Proxy(context.fill, {
       apply(target, self, args) {
         fills++;
+        if (args[0] instanceof Path2D) paths.push(args[0]);
         return Reflect.apply(target, self, args);
       },
     });
@@ -316,14 +319,38 @@ test("panning draws all road tiles together and keeps bridge strokes in screen p
       ];
     }
     const a = sample(context, 0);
+    const army = [7, 500, 500, 1, 0, 42, 1, 0, NaN, NaN, 20, 10, 10, 1, 1];
+    tokens.update(army, [], input);
     const b = sample(context, 80);
+    // WASM can reuse the same view. Remove two road tiles and move the
+    // bridge without changing the array length or the army.
+    input[2] = 0;
+    input[7] = 1;
+    input[input.length - 4] = 40;
+    input[input.length - 2] = 40;
+    tokens.update(army, [], input);
+    const changed = sample(context, 80);
+    input.fill(0);
+    const borrowed = sample(context, 80);
     tokens.update([], [], []);
-    return [a, b, sample(context, 80)];
+    return [
+      a,
+      b,
+      changed,
+      borrowed,
+      sample(context, 80),
+      paths[0] === paths[1],
+      paths[1] !== paths[2],
+    ];
   });
   expect(frames).toEqual([
     [255, 255, 255, 0, true, 1],
     [255, 255, 255, 0, true, 1],
+    [0, 255, 0, 0, true, 1],
+    [0, 255, 0, 0, true, 1],
     [0, 0, 0, 0, true, 0],
+    true,
+    true,
   ]);
 });
 
