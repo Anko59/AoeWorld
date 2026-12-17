@@ -277,6 +277,7 @@ impl GameWorld {
         // (`bulk.rs`).
         let bulk = self.steward_domain_unwatched(s);
         let mut searched = false;
+        let mut refreshed = false;
         // A stale vacancy list is retired together. Only the neighbours
         // of a worker who actually tried every kind of work can share a
         // refusal. First attempts have a smaller radius. Cargo, interruptions and people in a
@@ -359,7 +360,7 @@ impl GameWorld {
                     }
                 });
             let quick = if bulk && searched {
-                self.steward_bulk_job(worker, s, budget, work)
+                self.steward_bulk_job(worker, s, budget, work, &mut refreshed)
             } else {
                 searched = true;
                 Some(None)

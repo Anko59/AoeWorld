@@ -414,6 +414,7 @@ fn ten_minute_four_river_stewards_finish_mills_without_helper_swarms() {
 fn river_stewards_reassign_and_deliver_out_of_view() {
     let watched = observe(1, 2, false, Some(true), 180);
     let office = observe(1, 2, false, Some(false), 180);
+    assert_eq!(office, observe(4, 2, false, Some(false), 180));
     let report = format!("watched {watched:#?}\noffice {office:#?}");
     let root =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cache/steward-stability");
@@ -423,6 +424,12 @@ fn river_stewards_reassign_and_deliver_out_of_view() {
         assert!(run.node_changes + run.resource_changes > 0, "{report}");
         assert!(run.delivered.iter().sum::<u64>() > 0, "{report}");
     }
+    let watched_total = watched.delivered.iter().sum::<u64>();
+    let office_total = office.delivered.iter().sum::<u64>();
+    assert!(
+        office_total.abs_diff(watched_total) * 100 <= watched_total * 15,
+        "office delivered {office_total} against {watched_total} watched: {report}"
+    );
     assert!(!watched.office_trips && office.office_trips, "{report}");
     assert_eq!(
         office.starts_from_idle, watched.starts_from_idle,

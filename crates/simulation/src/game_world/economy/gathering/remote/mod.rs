@@ -272,22 +272,13 @@ impl GameWorld {
         let Some(task) = self.economy.gatherers.get(&id) else {
             return false;
         };
-        let Some((work, walk, load)) = self.trip_times(index, task, dropoff.footprint) else {
+        let to = task.office_contact();
+        let Some((work, walk, load)) = self.trip_times(index, task, to, dropoff.footprint) else {
             return false;
         };
         let mut way_there = ahead;
         if task.phase == GatherPhase::Approaching {
-            // To the work spot it holds (`office_approach`), else the site.
             let from = unit.position.tile_floor();
-            let to = if task.farm.is_some() {
-                // A parked farmer holds its departure tile. Pay the walk to the field.
-                task.tile
-            } else {
-                task.office_spot
-                    .map(|(at, _)| at)
-                    .or(task.work_position)
-                    .map_or(task.tile, |at| at.tile_floor())
-            };
             let tiles = from.x.abs_diff(to.x).max(from.y.abs_diff(to.y));
             way_there = self.office_walk_ticks(&unit, u64::from(tiles));
             let at_work = self.working_task(task);
@@ -330,6 +321,7 @@ impl GameWorld {
         &self,
         index: usize,
         task: &GatherTask,
+        from: TileCoord,
         dropoff: aoe_core::TileRect,
     ) -> Option<(u64, u64, u16)> {
         let unit = self.units[index].state;
@@ -340,7 +332,7 @@ impl GameWorld {
         }
         let threshold = u64::from(self.config.tick_hz) * 1_000_000;
         let work = (u64::from(load) * threshold).div_ceil(rate);
-        let tiles = super::super::dropoff::ring_distance(dropoff, task.tile).isqrt();
+        let tiles = super::super::dropoff::ring_distance(dropoff, from).isqrt();
         Some((work, 2 * self.office_walk_ticks(&unit, tiles), load))
     }
 
