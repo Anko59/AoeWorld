@@ -348,3 +348,28 @@ test("skirmish offers bounded AoE map sizes and persists the selection", async (
     "SELECT",
   );
 });
+
+// Plank labels are centred whether or not the pack supplied the theme art (#2086).
+test("start-menu plank labels are centred, including the coming-later rows", async ({
+  page,
+}) => {
+  await page.goto("/?skipIntro=1");
+  await expect(page.locator("#main-menu")).toBeVisible();
+  const offsets = await page
+    .locator("#main-menu nav button")
+    .evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const range = document.createRange();
+        range.selectNodeContents(button.firstChild ?? button);
+        const label = range.getBoundingClientRect();
+        const box = button.getBoundingClientRect();
+        return {
+          name: button.textContent?.trim() ?? "",
+          offset: label.left + label.width / 2 - (box.left + box.width / 2),
+        };
+      }),
+    );
+  expect(offsets.length).toBeGreaterThan(1);
+  for (const { name, offset } of offsets)
+    expect(Math.abs(offset), name).toBeLessThanOrEqual(4);
+});
