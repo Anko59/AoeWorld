@@ -452,11 +452,43 @@ fn a_worker_at_a_second_town_flees_the_local_raider_and_requests_help_there() {
                 .iter()
                 .any(|&(unit, (x, _))| unit == id && x < 150)
         );
-        if !first_visible {
-            assert!(orders.orders.contains(&Order::DiplomacyMessage {
-                player: ally,
-                message: DiplomacyMessage::Defend(TileCoord::new(150, 150)),
-            }));
-        }
+        assert!(orders.orders.contains(&Order::DiplomacyMessage {
+            player: ally,
+            message: DiplomacyMessage::Defend(TileCoord::new(150, 150)),
+        }));
     }
+}
+
+#[test]
+fn the_second_raider_is_not_an_alliance_candidate_through_an_idle_unit() {
+    use crate::tests::fake::{enemy, under_attack};
+    use crate::tests::play::play;
+    use aoe_sdk::UnitKind;
+
+    let (mut units, buildings) = base(6);
+    let id = units[0].id;
+    units[0].x = 150;
+    units[0].y = 150;
+    let mut world = FakeWorld::new(units, buildings);
+    let (mut brain, _) = play_fresh(&world);
+    world.tick += 5;
+    world.enemies.push(enemy(800, UnitKind::Militia, (55, 54)));
+    let first = under_attack(world.buildings[0].id, Some(800), true, (55, 54));
+    play(&world, &mut brain, &[first]);
+    world.tick += 5;
+    world.enemies = vec![
+        enemy(801, UnitKind::Militia, (151, 150)),
+        enemy(802, UnitKind::Militia, (160, 150)),
+    ];
+    for unit in &mut world.enemies {
+        unit.owner = 3;
+    }
+    world.enemies[0].attack_target = Some(id);
+    let hit = under_attack(id, Some(801), false, (150, 150));
+    let orders = play(&world, &mut brain, &[hit]);
+    assert_eq!(brain.board.raid_help, Some(((150, 150), Some(3))));
+    assert!(!orders.orders.contains(&Order::Diplomacy {
+        player: PlayerId(3),
+        stance: DiplomaticStance::Ally,
+    }));
 }

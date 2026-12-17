@@ -146,7 +146,8 @@ pub struct Blackboard {
     pub raid_started: i64,
     pub raid_until: i64,
     pub raid_workers: BTreeMap<u32, (Option<u32>, u64)>,
-    pub raid_help_at: Option<Tile>,
+    /// Threatened location and the attacker there, if identified.
+    pub raid_help: Option<(Tile, Option<u16>)>,
     pub counter_owner: Option<u16>,
     pub counter_bearing: Option<Tile>,
     pub counter_until: i64,
@@ -269,7 +270,7 @@ impl Default for Blackboard {
             raid_started: -1,
             raid_until: -1,
             raid_workers: BTreeMap::new(),
-            raid_help_at: None,
+            raid_help: None,
             counter_owner: None,
             counter_bearing: None,
             counter_until: -1,
