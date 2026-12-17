@@ -71,6 +71,13 @@ impl GameWorld {
         id: EntityId,
         task: &mut GatherTask,
     ) {
+        // Office mode walks only exceptional approaches (for instance when
+        // all parked spots are held). Their queues are not a sample of normal
+        // traffic. Time the full walking model, including its ordinary trips.
+        if self.office_walker(id, task).is_some() {
+            task.walk_started = None;
+            return;
+        }
         task.walk_started = self
             .unit(id)
             .map(|u| (self.tick.0, u.position.tile_floor()));
