@@ -133,6 +133,7 @@ test("dense forest resize and camera cycles keep backing and WASM memory bounded
     await expect(scene).toHaveAttribute("data-view-painted", "true");
     const samples: number[] = [];
     const residentSamples: ProcessMemory[] = [];
+    const beforeCollectionSamples: ProcessMemory[] = [];
     const rendererSamples: RendererMemory[] = [];
     for (let cycle = 0; cycle < 6; cycle++) {
       for (const key of ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"]) {
@@ -145,6 +146,12 @@ test("dense forest resize and camera cycles keep backing and WASM memory bounded
       await resizeAndPresent(page, 800, 450);
       await page.mouse.move(400, 225);
       samples.push(await wasmBytes(page));
+      beforeCollectionSamples.push(await processMemory(session));
+      // Compare retained memory at the same collection boundary. Otherwise
+      // uncollected IPC/rendering temporaries and engine GC scheduling make RSS
+      // grow despite flat WASM and renderer resource counts. Keep pre-GC RSS as
+      // evidence and under the absolute ceiling below.
+      await page.requestGC();
       residentSamples.push(await processMemory(session));
       rendererSamples.push(await rendererMemory(page));
       await writeFile(
@@ -178,6 +185,7 @@ test("dense forest resize and camera cycles keep backing and WASM memory bounded
         rssBudgetBytes: CHROMIUM_RSS_BUDGET,
         wasmBytes: samples,
         chromiumProcessMemory: residentSamples,
+        chromiumProcessMemoryBeforeCollection: beforeCollectionSamples,
         limitation:
           "Six synthetic camera/resize cycles; summed Chromium VmRSS includes shared pages, excludes host GPU allocations and thousands-of-units qualification",
       }),
@@ -196,7 +204,11 @@ test("dense forest resize and camera cycles keep backing and WASM memory bounded
       16 * 1024 * 1024,
     );
     expect(
-      Math.max(maximumBackingMemory.residentBytes, ...residentBytes),
+      Math.max(
+        maximumBackingMemory.residentBytes,
+        ...residentBytes,
+        ...beforeCollectionSamples.map((sample) => sample.residentBytes),
+      ),
     ).toBeLessThanOrEqual(CHROMIUM_RSS_BUDGET);
     // Growth, not fluctuation: summed RSS wobbles by tens of MiB with no trend (20
     // idle CI runs: summed spread 11-48 MiB, the GPU process alone up to 33 MiB of
