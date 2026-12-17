@@ -1,6 +1,6 @@
 import { actorColour } from '/minimap.js';
 
-// Below this zoom the whole continent is in view: nearby hosts merge.
+// Below this zoom use the continent ownership wash.
 export const CONTINENT_ZOOM = 0.003;
 // Keep a small margin around the viewport so a pan usually costs a blit.
 // The blurred border is clipped by the authorised fill. Using the borders

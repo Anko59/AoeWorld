@@ -39,12 +39,15 @@ test("maximum client population stays clustered on the full map and keeps explor
   expect(Number(await map.getAttribute("data-clusters"))).toBeLessThan(1000);
   const counts = await map.getAttribute("data-picks");
   const clusters = JSON.parse(counts ?? "[]") as { count: number }[];
-  // Every site is an army of eight: a dot, and dots yield where they would
-  // overlap, so the map carries far fewer symbols than the 2048 sites.
+  // The full map should combine multiple eight-man sites per disc,
+  // while retaining distinct hosts across the continent.
   const men = clusters.reduce((sum, cluster) => sum + cluster.count, 0);
   expect(clusters.length).toBeGreaterThan(0);
   expect(men).toBeLessThanOrEqual(population);
-  expect(clusters.every((cluster) => cluster.count < 100)).toBe(true);
+  expect(clusters.some((cluster) => cluster.count >= 100)).toBe(true);
+  expect(clusters.every((cluster) => cluster.count < population / 2)).toBe(
+    true,
+  );
   console.log(
     `BIGVIEW MAX ${info.project.name}: ${JSON.stringify(measurements)}`,
   );

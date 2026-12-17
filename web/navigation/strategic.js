@@ -251,11 +251,10 @@ export function initStrategic(fog, actors) {
     let labels = 0;
     // Fights take their space before the army symbols so none hides one.
     canvas.dataset.fights = String(level ? drawFights(context, fightsOf(groups), project, width, height, scale, space, continent) : 0);
-    const nearby = unitGroups.nearby(project, width, height, zoom, cx, cy);
-    const hosts = continent && layers.enabled.armies ? unitGroups.theatres() : groups;
+    const hosts = unitGroups.visible(project, width, height, zoom, cx, cy, scale,
+      layers.enabled.armies, layers.enabled.economy);
     ({ picks, representedUnits, labels } = drawUnits(context, hosts, project, width, height, scale,
-      space, portrait, layers.enabled.armies ? nearby.scouts : [],
-      layers.enabled.economy ? nearby.workers : [], continent, level === 2));
+      space, portrait));
     canvas.dataset.armyLabels = String(labels);
     if (level === 2) {
       // At continent zoom each large realm carries its name.
@@ -292,7 +291,8 @@ export function initStrategic(fog, actors) {
     for (const pixel of picks) {
       const dx = x - pixel.x, dy = y - pixel.y;
       const next = dx * dx + dy * dy;
-      if (Math.abs(dx) <= pickRadius && Math.abs(dy) <= pickRadius && next < distance) {
+      if (next < distance && (next <= pixel.radius * pixel.radius
+        || (Math.abs(dx) <= pickRadius && Math.abs(dy) <= pickRadius))) {
         nearest = pixel.world; distance = next;
       }
     }

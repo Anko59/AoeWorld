@@ -1,10 +1,10 @@
 // The actor stream is sampled at HUD cadence. Camera animation reprojects the
 // previous army centroids between samples.
 const CADENCE_MS = 250;
-// Armies are grouped in world tiles, so zooming never regroups them.
+// Stable world groups feed contact detection and the screen-space grouping pass.
 export const ARMY_CELL = 24;     // tiles per grouping cell
 export const ARMY_MIN_CELL = 6;  // units that make a cell count
-export const ARMY_DOT = 100;     // under this many men an army is a dot
+export const ARMY_DOT = ARMY_MIN_CELL;
 const BLOCK = 4;                 // cells per block side: 96 tiles
 const STRIDE = 4096;
 
@@ -57,7 +57,7 @@ export function groupArmies(records, scouts = [], workers = []) {
       if (n > best || (n === best && k < kind)) { kind = k; best = n; }
     }
     const { owner, colour, friendly, count } = cell;
-    (cell.type ? workers : scouts).push({ owner, colour, friendly, count, kind, dot: true,
+    (cell.type ? workers : scouts).push({ owner, colour, friendly, count, kind, kinds: cell.kinds, sea: cell.sea, dot: true,
       type: cell.type || (cell.sea * 2 > count ? 4 : 0), world: [cell.x / count, cell.y / count] });
   }
   const find = cell => {
@@ -103,29 +103,31 @@ export function groupArmies(records, scouts = [], workers = []) {
 
 // Merge around the largest host of each theatre. Fixed anchors keep the
 // neighbourhood search bounded even on a long front of touching groups.
-function theatres(groups) {
-  const radius = 150, bins = new Map(), result = [];
+function theatres(groups, project, radius) {
+  if (!radius) return groups;
+  const bins = new Map(), result = [];
   for (const group of groups) {
-    const [x, y] = group.world;
+    const [x, y] = project(group.world);
     const cx = Math.floor(x / radius), cy = Math.floor(y / radius);
-    const key = (dx, dy) => (group.owner * STRIDE + cy + dy) * STRIDE + cx + dx;
+    const key = (dx, dy) => `${group.owner}:${group.type & 2 ? group.type : 0}:${cx + dx}:${cy + dy}`;
     let host;
     for (let dx = -1; dx <= 1 && !host; dx++) for (let dy = -1; dy <= 1 && !host; dy++) {
       host = bins.get(key(dx, dy))?.find(h => Math.hypot(x - h.anchor[0], y - h.anchor[1]) < radius);
     }
     if (!host) {
-      host = { ...group, ...emptyGroup(), sea: 0, world: [0, 0], anchor: group.world };
+      host = { ...group, ...emptyGroup(), sea: 0, world: [0, 0], anchor: [x, y] };
       result.push(host);
       const id = key(0, 0);
       if (!bins.has(id)) bins.set(id, []);
       bins.get(id).push(host);
     }
     for (const [kind, n] of group.kinds) tally(host, kind, n);
-    host.world[0] += x * group.count; host.world[1] += y * group.count;
+    host.world[0] += group.world[0] * group.count; host.world[1] += group.world[1] * group.count;
     host.sea += group.sea;
   }
   for (const host of result) {
     host.world[0] /= host.count; host.world[1] /= host.count;
+    if (host.type & 2) continue;
     host.type = host.sea * 2 > host.count ? 4 : 0;
     host.dot = host.count < ARMY_DOT;
   }
@@ -145,19 +147,38 @@ export function initUnitGroups() {
       revision = nextRevision; stamp = now;
     },
     groups: () => groups,
-    theatres: () => merged ??= theatres(groups),
-    // Keep a padded shortlist for minor markers. The exact screen check
-    // stays in drawUnits. A pan inside the padding never scans the world.
-    nearby(project, width, height, zoom, cx, cy) {
+    // Camera motion only translates anchors. Reuse the merge while the
+    // visible membership and projection scale stay the same.
+    visible(project, width, height, zoom, cx, cy, scale, armies, economy) {
       if (!nearby || nearby.zoom !== zoom || nearby.width !== width || nearby.height !== height
         || (Math.abs(cx - nearby.cx) + Math.abs(cy - nearby.cy)) * 64 * zoom > 128) {
         const inRange = group => {
           const [x, y] = project(group.world);
           return x >= -128 && x < width + 128 && y >= -128 && y < height + 128;
         };
-        nearby = { zoom, width, height, cx, cy, scouts: scouts.filter(inRange), workers: workers.filter(inRange) };
+        nearby = { zoom, width, height, cx, cy, groups: groups.filter(inRange),
+          scouts: scouts.filter(inRange), workers: workers.filter(inRange) };
       }
-      return nearby;
+      const visible = [];
+      const collect = list => {
+        for (const group of list) {
+          const [x, y] = project(group.world);
+          if (x >= 0 && x < width && y >= 0 && y < height) visible.push(group);
+        }
+      };
+      if (armies) { collect(nearby.groups); collect(nearby.scouts); }
+      if (economy) collect(nearby.workers);
+      // Allow one independent marker per 160 x 160 CSS pixels, then
+      // widen the search up to 112 px on the busiest boards.
+      const budget = Math.max(12, width * height * scale * scale / (160 * 160));
+      const radius = Math.min(112, Math.max(0, visible.length / budget - 1) * 48) / scale;
+      if (merged && merged.zoom === zoom && merged.radius === radius
+        && visible.length === merged.visible.length && visible.every((g, i) => g === merged.visible[i])) {
+        return merged.hosts;
+      }
+      const hosts = theatres(visible, project, radius);
+      merged = { visible, hosts, zoom, radius };
+      return hosts;
     },
     reset() { nearby = merged = revision = undefined; stamp = -Infinity; groups = []; scouts = []; workers = []; },
   };
