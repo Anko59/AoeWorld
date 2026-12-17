@@ -74,3 +74,18 @@ impl GameWorld {
             })
     }
 }
+
+impl GatherTask {
+    /// The approach and repeated trips meet at the same spot, whether
+    /// reserved remotely or reached on foot before the camera left.
+    pub(in crate::game_world::economy::gathering) fn office_contact(&self) -> TileCoord {
+        if self.farm.is_some() {
+            // A parked farmer holds its departure tile, not the field.
+            return self.tile;
+        }
+        self.office_spot
+            .map(|(at, _)| at)
+            .or(self.work_position)
+            .map_or(self.tile, |at| at.tile_floor())
+    }
+}

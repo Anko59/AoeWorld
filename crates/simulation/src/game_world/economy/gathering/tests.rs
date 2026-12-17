@@ -399,3 +399,18 @@ fn civilisation_work_rates_distinguish_farms_hunts_herds_and_berries() {
         u64::from(crate::game_world::economy::farm::FARMER_WORK_HUNDREDTHS) * 12_300
     );
 }
+
+#[test]
+fn office_contact_matches_a_walked_approach_when_the_view_leaves() {
+    let tree = TileCoord::new(13, 10);
+    let contact = TileCoord::new(12, 10);
+    let spot = WorldPosition::from_tile_center(contact).unwrap();
+    let mut task = GatherTask::new(1, tree, ResourceKind::Wood, None);
+    task.phase = GatherPhase::Gathering;
+    task.work_position = Some(spot);
+    assert_eq!(task.office_contact(), contact);
+
+    task.work_position = WorldPosition::from_tile_center(TileCoord::new(10, 10)).ok();
+    task.office_spot = Some((spot, 500));
+    assert_eq!(task.office_contact(), contact);
+}

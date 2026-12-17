@@ -272,27 +272,13 @@ impl GameWorld {
         let Some(task) = self.economy.gatherers.get(&id) else {
             return false;
         };
-        // Walk between contact points. The held spot can be a tile
-        // nearer the camp than the tree, or on its far side.
-        let from = task
-            .office_spot
-            .map_or(task.tile, |(at, _)| at.tile_floor());
-        let Some((work, walk, load)) = self.trip_times(index, task, from, dropoff.footprint) else {
+        let to = task.office_contact();
+        let Some((work, walk, load)) = self.trip_times(index, task, to, dropoff.footprint) else {
             return false;
         };
         let mut way_there = ahead;
         if task.phase == GatherPhase::Approaching {
-            // To the work spot it holds (`office_approach`), else the site.
             let from = unit.position.tile_floor();
-            let to = if task.farm.is_some() {
-                // A parked farmer holds its departure tile. Pay the walk to the field.
-                task.tile
-            } else {
-                task.office_spot
-                    .map(|(at, _)| at)
-                    .or(task.work_position)
-                    .map_or(task.tile, |at| at.tile_floor())
-            };
             let tiles = from.x.abs_diff(to.x).max(from.y.abs_diff(to.y));
             way_there = self.office_walk_ticks(&unit, u64::from(tiles));
             let at_work = self.working_task(task);
