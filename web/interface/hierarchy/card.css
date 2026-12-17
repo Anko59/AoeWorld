@@ -24,9 +24,32 @@
 .mc-sub { width: 34px; height: 34px; padding: 0; overflow: hidden; border: 1px solid var(--rule); background: #fbf0d6; cursor: pointer; }
 .mc-sub .art-icon { width: 100%; height: 100%; }
 .mc-go { justify-self: end; min-height: 22px; padding: 1px 12px; border: 1px solid var(--rule); background: #fbf0d6aa; color: var(--ink); font: 700 12px/1.1 var(--font-body); cursor: pointer; }
-#manager-card { grid-column: 1; grid-row: 1 / span 12; min-width: 0; overflow: auto; }
-#manager-card .manager-card { width: 100%; --mc-portrait: 76px; border-width: 22px; border-image-width: 22px; }
+/* Out of flow: the card fills column 1 of the centre and scrolls, so it never stretches the panel. */
+#selection-content:has(#manager-card:not([hidden])) { position: relative; }
+#manager-card { grid-column: 1; min-width: 0; min-height: 0; overflow: auto; }
+#manager-card:not([data-role=Governor]) { position: absolute; inset: 0 auto 0 0; width: calc(100% - 242px); }
+#manager-card[data-role=Governor] { max-height: 180px; }
+/* In the short selection centre the card is a dense two-column strip (the full 104px layout
+   needs the bottom-menu board's own room); the compact fields stay, the under row shows four. */
+#manager-card .manager-card {
+  --mc-portrait: 30px; width: 100%; height: 100%; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 0;
+  border-width: 5px; border-image: none; border: 1px solid var(--rule); padding: 2px 6px; font-size: 11px; line-height: 1.2;
+}
+#manager-card .manager-card > :not(.mc-under, .mc-go) { grid-column: 1; min-width: 0; overflow: hidden; }
+#manager-card :is(.mc-role, .mc-title, .mc-report) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
+#manager-card .mc-order { display: block; max-height: 2.4em; }
+#manager-card .mc-chip { white-space: normal; }
+#manager-card .mc-title { font-size: 13px; }
+#manager-card .mc-role { font-size: 11px; }
+#manager-card .mc-name, #manager-card .mc-rule { display: none; }
+#manager-card .mc-under { grid-column: 2; grid-row: 1 / span 2; flex-wrap: wrap; width: 62px; margin: 0; align-content: start; }
+#manager-card .mc-sub { width: 28px; height: 28px; }
+#manager-card .mc-sub:nth-child(n + 5) { display: none; }
+#manager-card .mc-go { grid-column: 2; grid-row: 3; min-height: 18px; padding: 0 8px; font-size: 11px; }
+#selection[data-minimized] #manager-card { display: none; }
 /* The card is the Overview of a selected manager; Details keeps the province table. */
-#selection[data-view=details] #manager-card { display: none; }
-#selection[data-view=overview] #selection-content:has(#manager-card:not([hidden])) #province-view { display: none; }
+#selection[data-view=details] #manager-card:not([data-role=Governor]) { display: none; }
+/* A Governor's Overview stays the province board (#2015); its card sits under the town table in Details. */
+#selection[data-view=overview] #manager-card[data-role=Governor] { display: none; }
+#manager-card[data-role=Governor] { grid-row: auto; }
 #manager-hover { position: fixed; z-index: 30; pointer-events: none; }

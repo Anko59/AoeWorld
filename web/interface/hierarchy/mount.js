@@ -21,6 +21,7 @@ function paint() {
   if (key === shown) return;
   shown = key;
   host.hidden = !manager;
+  host.dataset.role = manager?.role ?? '';
   host.replaceChildren(...(manager ? [managerCard(manager, { size: 'full' })] : []));
 }
 

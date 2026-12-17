@@ -99,6 +99,12 @@ test("a seated Governor shows the whole card without order buttons", async ({
 }) => {
   await fixture(page);
   await report(page, "reportGovernor", JSON.stringify(province), "Report");
+  // Overview stays the province board; the card shows in Details.
+  await expect(page.locator("#manager-card")).toBeHidden();
+  await page.evaluate(() =>
+    document.getElementById("selection")?.setAttribute("data-view", "details"),
+  );
+  await expect(page.locator("#manager-card")).toBeVisible();
   const card = page.locator("#manager-card .manager-card");
   await expect(card.locator(".mc-title")).toHaveText("Governor of Province 2");
   await expect(card.locator(".mc-role")).toContainText("Governor · seated");
