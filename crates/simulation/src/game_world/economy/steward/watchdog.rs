@@ -75,7 +75,9 @@ impl GameWorld {
                         use super::super::GatherPhase;
                         task.phase != GatherPhase::WaitingApproach
                             && !(task.phase == GatherPhase::Approaching
-                                && task.office_spot.is_some())
+                                && (task.office_spot.is_some()
+                                    || (task.farm.is_some()
+                                        && task.work_position == Some(unit.position))))
                     })
             }
             UnitTask::Returning => !has_route(),

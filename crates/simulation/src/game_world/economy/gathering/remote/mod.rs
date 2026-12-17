@@ -244,6 +244,7 @@ impl GameWorld {
                 let threshold = u64::from(self.config.tick_hz) * 1_000_000;
                 (missing * threshold).div_ceil(self.gather_tick_rate(index, task))
             });
+        let reservation = task.office_spot;
         let mut way_there = ahead;
         if task.phase == GatherPhase::Approaching {
             let from = unit.position.tile_floor();
@@ -266,6 +267,16 @@ impl GameWorld {
             0
         };
         self.route_metrics.departure_delay += delay;
+        // A shorter haul occupies the spot for more of each trip. If it
+        // no longer fits, leave the job awake for ordinary contact selection.
+        if let Some(old) = reservation {
+            let Some(spot) = self.economy.gatherers.parked.resize(old, work, walk) else {
+                return false;
+            };
+            self.economy
+                .gatherers
+                .update_progress(&id, |task| task.office_spot = Some(spot));
+        }
         let trip = RemoteTrip {
             due: self.tick.0 + delay + way_there + current_period.saturating_sub(walked),
             current_period,

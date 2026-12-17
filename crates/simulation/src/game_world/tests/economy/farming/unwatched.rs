@@ -124,3 +124,17 @@ fn the_last_office_delivery_releases_the_plot_for_reseeding() {
     }
     panic!("no final delivery");
 }
+
+#[test]
+fn an_office_farmer_has_work_before_the_first_trip() {
+    let (mut w, worker, _, farm) = mill_and_farm();
+    finish(&mut w, farm, 700);
+    w.issue_stop(PlayerId(0), worker).unwrap();
+    w.set_human_seats(&[PlayerId(1)]);
+    w.issue_farm(PlayerId(0), worker, farm).unwrap();
+    assert!(w.movement_order(worker).is_none());
+    assert_eq!(
+        w.worker_activity(&w.unit(worker).unwrap()),
+        UnitTask::Moving
+    );
+}

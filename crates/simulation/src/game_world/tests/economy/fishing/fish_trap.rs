@@ -72,3 +72,17 @@ fn a_fishing_ship_harvests_a_trap_to_the_dock_and_the_spent_trap_collapses() {
         30
     );
 }
+
+#[test]
+fn an_office_trapper_has_work_before_the_first_trip() {
+    let (mut w, _, ship, spot) = trap_world();
+    let trap = w
+        .issue_build(PlayerId(0), &[ship], BuildingKind::FishTrap, spot, false)
+        .unwrap();
+    advance(&mut w, 70 * 20);
+    w.issue_stop(PlayerId(0), ship).unwrap();
+    w.set_human_seats(&[PlayerId(1)]);
+    w.issue_farm(PlayerId(0), ship, trap).unwrap();
+    assert!(w.movement_order(ship).is_none());
+    assert_eq!(w.worker_activity(&w.unit(ship).unwrap()), UnitTask::Moving);
+}
