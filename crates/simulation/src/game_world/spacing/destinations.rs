@@ -42,7 +42,10 @@ impl Destinations {
 }
 
 impl GameWorld {
-    fn reserved_positions(&self, id: EntityId) -> [Option<WorldPosition>; 2] {
+    pub(in crate::game_world) fn reserved_positions(
+        &self,
+        id: EntityId,
+    ) -> [Option<WorldPosition>; 2] {
         [
             self.lookup.get(&id).and_then(|&index| {
                 let unit = &self.units[index];

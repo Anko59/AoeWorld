@@ -286,7 +286,9 @@ fn a_crowded_archer_rechecks_every_spot_and_searches_again_when_one_opens() {
     assert!(first.far);
     let unit = w.unit(archer).unwrap();
     let ranges = w.native_attack_ranges(unit.player, &w.unit_state_stats(&unit));
-    let full = |w: &GameWorld| w.combat.crowds[&archer].still_full(w, &unit, &goal, ranges);
+    let full = |w: &GameWorld| {
+        w.combat.crowds[&archer].still_full(w, &unit, &goal, ranges, w.firing_check(&unit, None))
+    };
     assert!(full(&w));
     let moved = Goal::Unit(
         WorldPosition {
@@ -296,8 +298,8 @@ fn a_crowded_archer_rechecks_every_spot_and_searches_again_when_one_opens() {
         0,
     );
     let crowd = &w.combat.crowds[&archer];
-    assert!(!crowd.still_full(&w, &unit, &moved, ranges));
-    assert!(!crowd.still_full(&w, &unit, &goal, (ranges.0 + 1, ranges.1)));
+    assert!(!crowd.still_full(&w, &unit, &moved, ranges, |_| panic!()));
+    assert!(!crowd.still_full(&w, &unit, &goal, (ranges.0 + 1, ranges.1), |_| panic!()));
     assert!(!crowd.still_full(
         &w,
         &GameUnit {
@@ -305,7 +307,8 @@ fn a_crowded_archer_rechecks_every_spot_and_searches_again_when_one_opens() {
             ..unit
         },
         &goal,
-        ranges
+        ranges,
+        |_| panic!()
     ));
     w.collision_opened(TileRect::new(
         TileCoord::new(300, 300),
@@ -331,4 +334,50 @@ fn a_crowded_archer_rechecks_every_spot_and_searches_again_when_one_opens() {
     assert_eq!(fresh.destination, Some(spot));
     w.cancel_attack(archer);
     assert!(w.combat.crowds.is_empty());
+}
+
+#[test]
+fn shared_firing_checks_ignore_the_callers_own_body_and_orders() {
+    use crate::UnitKind;
+    use aoe_core::{PlayerId, WorldConfig};
+    let mut w = GameWorld::new(WorldConfig::default()).unwrap();
+    let at = |x| WorldPosition::from_tile_center(TileCoord::new(x, 100)).unwrap();
+    let first = w.spawn_kind(PlayerId(0), UnitKind::Archer, at(60)).unwrap();
+    let owner = w.spawn_kind(PlayerId(1), UnitKind::Archer, at(70)).unwrap();
+    let third = w.spawn_kind(PlayerId(2), UnitKind::Archer, at(80)).unwrap();
+    let compare = |w: &GameWorld, spot| {
+        let mut batch = batch::Blocked::default();
+        for id in [first, third, owner, first] {
+            let unit = w.unit(id).unwrap();
+            let free = w.firing_check(&unit, Some(&mut batch))(spot);
+            assert_eq!(free, w.interaction_point_free(id, spot));
+            assert_eq!(free, id == owner);
+        }
+    };
+    compare(&w, at(70));
+    w.issue_move(owner, at(90)).unwrap();
+    compare(&w, at(90));
+    w.issue_stop(PlayerId(1), owner).unwrap();
+    assert!(w.firing_check(
+        &w.unit(first).unwrap(),
+        Some(&mut batch::Blocked::default())
+    )(at(90)));
+}
+
+#[test]
+fn a_large_body_cannot_rule_out_a_smaller_archers_firing_tile() {
+    use crate::UnitKind;
+    use aoe_core::{PlayerId, WorldConfig};
+    let mut w = GameWorld::new(WorldConfig::default()).unwrap();
+    let at = |x| WorldPosition::from_tile_center(TileCoord::new(x, 100)).unwrap();
+    let large = w.spawn_kind(PlayerId(0), UnitKind::Scout, at(60)).unwrap();
+    let small = w.spawn_kind(PlayerId(0), UnitKind::Archer, at(70)).unwrap();
+    let point = at(80);
+    w.spawn_villager(PlayerId(0), WorldPosition::new(point.x + 440, point.y))
+        .unwrap();
+    let mut batch = batch::Blocked::default();
+    for id in [large, small, large] {
+        let unit = w.unit(id).unwrap();
+        assert_eq!(w.firing_check(&unit, Some(&mut batch))(point), id == small);
+    }
 }

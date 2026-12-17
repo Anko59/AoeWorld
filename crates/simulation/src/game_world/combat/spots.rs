@@ -230,7 +230,7 @@ impl GameWorld {
         // target gets the full approach search when it is assigned.
         if unit.kind.is_naval() {
             return self
-                .attack_search_core(id, &goal, &mut None)
+                .attack_search_core(id, &goal, &mut None, None)
                 .is_ok_and(|search| {
                     search
                         .destination
