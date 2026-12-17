@@ -185,7 +185,7 @@ impl GameWorld {
                 }
                 // A miss by the first soldier must not silence an exposed
                 // flank. Only the pursued soldier needs another look.
-                if self.combat.chased.binary_search(&id).is_err() {
+                if !self.combat.chased.contains(id) {
                     fronts.reused += 1;
                     continue;
                 }

@@ -44,16 +44,14 @@ impl GameWorld {
         if self.vision.human_seats.is_empty() {
             return;
         }
-        let mut chased = std::mem::take(&mut self.combat.chased);
         self.passes.record(
             crate::game_world::Pass::ChasedRebuild,
             self.combat.attackers.len(),
         );
-        chased.clear();
-        chased.extend(self.combat.attackers.values().map(|a| a.target));
-        chased.sort_unstable();
-        chased.dedup();
-        self.combat.chased = chased;
+        self.combat.chased.clear();
+        for order in self.combat.attackers.values() {
+            self.combat.chased.insert(order.target);
+        }
         movers.retain(|&id| {
             if !self.economy.commuting.is_empty() && self.advance_commute(id, changed) {
                 return false;
@@ -247,7 +245,7 @@ impl GameWorld {
         !self.vision.human_seats.is_empty()
             && !self.combat.attackers.contains_key(&id)
             && self.units[index].state.attack_target.is_none()
-            && self.combat.chased.binary_search(&id).is_err()
+            && !self.combat.chased.contains(id)
             && !self.seen_by_a_person(index)
     }
 

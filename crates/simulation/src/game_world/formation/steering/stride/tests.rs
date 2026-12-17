@@ -84,7 +84,7 @@ fn visible_ai_ranks_spend_their_walk_without_parking_player_or_engaged_soldiers(
     assert!(!can_bank(&w));
     w.set_human_seats(&[PlayerId(0)]);
     w.set_human_views(&[view]);
-    w.combat.chased.push(member);
+    w.combat.chased.insert(member);
     assert!(!can_bank(&w));
     w.combat.chased.clear();
     let start = w.unit(member).unwrap().position;

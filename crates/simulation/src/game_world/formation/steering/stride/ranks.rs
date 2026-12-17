@@ -38,7 +38,7 @@ impl GameWorld {
                 || u.attack_target.is_some()
                 || self.embarked(m.id)
                 || self.combat.attackers.contains_key(&m.id)
-                || self.combat.chased.binary_search(&m.id).is_ok()
+                || self.combat.chased.contains(m.id)
             {
                 return None;
             }
