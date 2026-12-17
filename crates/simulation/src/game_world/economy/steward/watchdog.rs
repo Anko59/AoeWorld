@@ -69,8 +69,16 @@ impl GameWorld {
         let stale = match unit.task {
             UnitTask::Moving => {
                 !has_route()
-                    && gather()
-                        .is_none_or(|task| task.phase != super::super::GatherPhase::WaitingApproach)
+                    && gather().is_none_or(|task| {
+                        // A parked approach has a reserved work spot instead of
+                        // a route until its first gathering visit starts the trip.
+                        use super::super::GatherPhase;
+                        task.phase != GatherPhase::WaitingApproach
+                            && !(task.phase == GatherPhase::Approaching
+                                && (task.office_spot.is_some()
+                                    || (task.farm.is_some()
+                                        && task.work_position == Some(unit.position))))
+                    })
             }
             UnitTask::Returning => !has_route(),
             UnitTask::Gathering | UnitTask::Farming | UnitTask::Fishing => {
@@ -91,7 +99,13 @@ impl GameWorld {
             .get(&id)
             .and_then(|(steward, _)| self.economy.steward_homes.get(steward))
             .and_then(|home| home.stalls.get(&id))
-            .is_some_and(|stall| stall.stalled && !stall.sample.moved_or_delivered(unit));
+            .is_some_and(|stall| {
+                // A replacement trip progresses without moving the unit or
+                // changing its load. Match the watchdog between town visits.
+                stall.stalled
+                    && !stall.sample.moved_or_delivered(unit)
+                    && gather().is_none_or(|task| task.remote.is_none())
+            });
         if stale || stalled {
             UnitTask::Idle
         } else {

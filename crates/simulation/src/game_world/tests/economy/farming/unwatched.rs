@@ -104,3 +104,37 @@ fn the_departure_delay_is_paid_only_on_the_first_trip() {
     assert!(stock(&game).0 > food);
     assert_eq!(game.route_metrics.departure_delay, delay);
 }
+
+#[test]
+fn the_last_office_delivery_releases_the_plot_for_reseeding() {
+    let (mut w, worker, mill, farm) = mill_and_farm();
+    finish(&mut w, farm, 700);
+    w.issue_farm_reseed(PlayerId(0), mill, true).unwrap();
+    w.building_mut(farm).unwrap().food_remaining = Some(1);
+    w.set_unwatched_trips(true);
+    w.set_human_seats(&[PlayerId(1)]);
+    for _ in 0..3000 {
+        w.advance();
+        if stock(&w).0 == 1 {
+            w.advance();
+            assert!(!w.building(farm).unwrap().is_complete());
+            assert!(w.economy.builders.contains_key(&worker));
+            return;
+        }
+    }
+    panic!("no final delivery");
+}
+
+#[test]
+fn an_office_farmer_has_work_before_the_first_trip() {
+    let (mut w, worker, _, farm) = mill_and_farm();
+    finish(&mut w, farm, 700);
+    w.issue_stop(PlayerId(0), worker).unwrap();
+    w.set_human_seats(&[PlayerId(1)]);
+    w.issue_farm(PlayerId(0), worker, farm).unwrap();
+    assert!(w.movement_order(worker).is_none());
+    assert_eq!(
+        w.worker_activity(&w.unit(worker).unwrap()),
+        UnitTask::Moving
+    );
+}

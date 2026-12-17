@@ -396,6 +396,17 @@ impl GameWorld {
                 self.economy.stewards.relocated.remove(&worker);
                 if let Some(home) = self.economy.steward_homes.get_mut(&id) {
                     home.unemployed.remove(&worker);
+                    // A different worksite gets its own progress interval.
+                    // Keep the failed site's avoidance memory and strikes.
+                    if let Some(stall) = home.stalls.get_mut(&worker)
+                        && stall.stalled
+                        && let Some(failed) = stall.avoid_tile
+                        && let Some(task) = self.economy.gatherers.get(&worker)
+                        && task.tile != failed
+                    {
+                        stall.stalled = false;
+                        stall.since = now;
+                    }
                 }
                 self.claim_steward_worker(id, worker, kind);
                 changed.push(worker);

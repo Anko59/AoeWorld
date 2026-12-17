@@ -352,3 +352,43 @@ fn parked_miners_are_capped_per_gold_tile() {
         gap * 100.0
     );
 }
+
+#[test]
+fn a_running_office_trip_uses_a_new_camp_after_delivery() {
+    fn deliveries(build: bool) -> [u64; 2] {
+        let (mut w, ids) = camp_world(16, false);
+        advance(&mut w, 50);
+        let tree = w.gather_target(ids[0]).unwrap();
+        if build {
+            w.insert_building(
+                PlayerId(0),
+                BuildingKind::LumberCamp,
+                aoe_core::TileRect::from_xywh(TOWN.x + 15, TOWN.y - 14, 2, 2),
+                true,
+            )
+            .unwrap();
+        }
+        std::array::from_fn(|_| {
+            let before = w.resource_remaining(tree);
+            for _ in 0..2000 {
+                w.advance();
+                if w.resource_remaining(tree) != before {
+                    return w.tick.0;
+                }
+            }
+            panic!("missing delivery");
+        })
+    }
+    let old = deliveries(false);
+    let new = deliveries(true);
+    assert_eq!(old[0], new[0]);
+    assert!(new[1] < old[1], "{new:?} against {old:?}");
+}
+
+#[test]
+fn a_reserved_office_approach_is_work_before_the_first_tick() {
+    let (w, ids) = camp_world(16, false);
+    let worker = w.unit(ids[0]).unwrap();
+    assert!(w.movement_order(worker.id).is_none());
+    assert_eq!(w.worker_activity(&worker), UnitTask::Moving);
+}

@@ -16,6 +16,7 @@
 use super::*;
 use aoe_core::FIXED_SUBUNITS_PER_TILE;
 
+mod destination;
 mod pace;
 mod spots;
 pub(crate) use pace::WalkPace;
@@ -134,7 +135,8 @@ impl GameWorld {
             let (kind, tile, woodlot) = (task.kind, task.tile, task.woodlot);
             let remaining = self.task_remaining(task).unwrap_or_default();
             let carried = trip.unit.carried.map_or(0, |cargo| cargo.amount);
-            let gathered = self
+            let fish = task.fish.is_some();
+            let (gathered, left) = self
                 .harvest(
                     trip.unit.player,
                     task.gather_source(trip.unit.kind),
@@ -143,7 +145,7 @@ impl GameWorld {
                     trip.load.saturating_sub(carried),
                     sink,
                 )
-                .map_or(0, |(cargo, _)| cargo);
+                .unwrap_or((0, remaining));
             let amount = carried + gathered;
             if amount > 0 {
                 let load = CarriedResource { kind, amount };
@@ -163,6 +165,24 @@ impl GameWorld {
                     self.route_metrics.woodlot_returns += u64::from(paid > 0);
                 }
             }
+            // A final delivery ends the job now. Let the ordinary gathering
+            // step replace the resource or reseed the field on the next tick.
+            if left == 0 {
+                self.economy
+                    .gatherers
+                    .update_progress(&id, |task| task.remote = None);
+                return;
+            }
+            // Finish the paid trip before switching to a newly built camp.
+            // A changed drop-off invalidates the site's cached answer.
+            let site = destination::trip_site(&trip.unit, tile, kind, fish);
+            if self.economy.trip_dropoffs.get(trip.unit.player, site) != Some(Some(trip.dropoff)) {
+                self.economy
+                    .gatherers
+                    .update_progress(&id, |task| task.remote = None);
+                self.start_trips(id, self.lookup[&id], 0, 0);
+                return;
+            }
             trip.current_period = trip.period;
             trip.due = trip.due.saturating_add(trip.period);
         }
@@ -170,77 +190,6 @@ impl GameWorld {
             .gatherers
             .update_progress(&id, |task| task.remote = Some(trip));
         self.economy.gatherers.doze_until(id, trip.due);
-    }
-
-    /// A gatherer at work holds no drop-off yet: the nearest one it may turn
-    /// back to, by a return's rule (`return_dropoff_allowed`): a ship only a
-    /// Dock its water reaches, a villager a Dock only with fish.
-    /// The answer is kept per site (`TripDropoffs`) and read back while its
-    /// drop-off stands finished and owned.
-    fn trip_dropoff(
-        &mut self,
-        unit: &crate::GameUnit,
-        task: &GatherTask,
-    ) -> Option<crate::GameBuilding> {
-        let site = (task.tile, task.kind, task.fish.is_some());
-        self.trip_dropoff_at(unit, site)
-    }
-
-    /// `trip_dropoff` for a work site: its tile, resource and whether it is fish.
-    fn trip_dropoff_at(
-        &mut self,
-        unit: &crate::GameUnit,
-        (tile, kind, fish): (TileCoord, ResourceKind, bool),
-    ) -> Option<crate::GameBuilding> {
-        use crate::game_world::economy::TripSite;
-        let key = if unit.kind == UnitKind::FishingShip {
-            TripSite::Water((tile, kind))
-        } else {
-            TripSite::Land((tile, kind, fish))
-        };
-        let kept = self.economy.trip_dropoffs.get(unit.player, key);
-        match kept {
-            Some(None) => return None,
-            Some(Some(id)) => {
-                if let Some(b) = self
-                    .building(id)
-                    .filter(|b| b.player == unit.player && b.is_complete())
-                {
-                    return Some(b.into_owned());
-                }
-            }
-            None => {}
-        }
-        let found = self.find_trip_dropoff(unit, (tile, kind, fish));
-        self.economy
-            .trip_dropoffs
-            .insert(unit.player, key, found.as_ref().map(|b| b.id));
-        found
-    }
-
-    fn find_trip_dropoff(
-        &self,
-        unit: &crate::GameUnit,
-        (from, kind, fish): (TileCoord, ResourceKind, bool),
-    ) -> Option<crate::GameBuilding> {
-        // From the work site: a parked gatherer may stand elsewhere.
-        if unit.kind != UnitKind::FishingShip {
-            let id = self.nearest_land_dropoff(unit.player, from, kind, fish)?;
-            return self.building(id).map(|b| b.into_owned());
-        }
-        self.trip_dock_order(unit.player, from, kind)
-            .into_iter()
-            .filter_map(|id| self.building(id))
-            .find(|b| {
-                crate::game_world::economy::placement::perimeter(b.footprint)
-                    .into_iter()
-                    .any(|tile| {
-                        self.unit_tile_passable(unit.kind, tile, &|| false)
-                            .unwrap_or(false)
-                            && !self.naval_route_disconnected(from, tile)
-                    })
-            })
-            .map(|b| b.into_owned())
     }
 
     /// The first trip of a villager or fishing ship that works a map
@@ -295,6 +244,7 @@ impl GameWorld {
                 let threshold = u64::from(self.config.tick_hz) * 1_000_000;
                 (missing * threshold).div_ceil(self.gather_tick_rate(index, task))
             });
+        let reservation = task.office_spot;
         let mut way_there = ahead;
         if task.phase == GatherPhase::Approaching {
             let from = unit.position.tile_floor();
@@ -317,6 +267,16 @@ impl GameWorld {
             0
         };
         self.route_metrics.departure_delay += delay;
+        // A shorter haul occupies the spot for more of each trip. If it
+        // no longer fits, leave the job awake for ordinary contact selection.
+        if let Some(old) = reservation {
+            let Some(spot) = self.economy.gatherers.parked.resize(old, work, walk) else {
+                return false;
+            };
+            self.economy
+                .gatherers
+                .update_progress(&id, |task| task.office_spot = Some(spot));
+        }
         let trip = RemoteTrip {
             due: self.tick.0 + delay + way_there + current_period.saturating_sub(walked),
             current_period,

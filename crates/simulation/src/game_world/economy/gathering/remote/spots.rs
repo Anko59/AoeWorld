@@ -18,7 +18,31 @@ pub(crate) struct ParkedSpots {
     held: HashMap<(i32, i32), u32>,
 }
 
+#[cfg(test)]
+mod tests;
+
+fn duty(work: u64, walk: u64) -> u16 {
+    (work * u64::from(WHOLE) / (work + walk).max(1)).clamp(1, u64::from(WHOLE)) as u16
+}
+
 impl ParkedSpots {
+    /// Reprice an existing reservation without displacing another worker.
+    /// On refusal the ordinary approach will release the old spot.
+    pub(super) fn resize(
+        &mut self,
+        old: (WorldPosition, u16),
+        work: u64,
+        walk: u64,
+    ) -> Option<(WorldPosition, u16)> {
+        let (at, share) = old;
+        let new = (at, duty(work, walk));
+        if new.1 > share && self.load(at) + u32::from(new.1 - share) > WHOLE {
+            return None;
+        }
+        self.replace(Some(old), Some(new));
+        Some(new)
+    }
+
     fn load(&self, at: WorldPosition) -> u32 {
         self.held.get(&(at.x, at.y)).copied().unwrap_or(0)
     }
@@ -65,12 +89,11 @@ impl GameWorld {
             .find_map(|at| {
                 let (work, walk, _) =
                     self.trip_times(index, task, at.tile_floor(), dropoff.footprint)?;
-                let share = (work * u64::from(WHOLE) / (work + walk).max(1))
-                    .clamp(1, u64::from(WHOLE)) as u32;
-                (parked.load(at) + share <= WHOLE
+                let share = duty(work, walk);
+                (parked.load(at) + u32::from(share) <= WHOLE
                     && !self.destination_point_reserved(at, unit.id)
                     && !self.position_occupied(index, at, true))
-                .then_some((at, share as u16))
+                .then_some((at, share))
             })
     }
 }

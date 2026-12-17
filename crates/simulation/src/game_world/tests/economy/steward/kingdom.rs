@@ -8,6 +8,7 @@ mod discovery;
 mod income;
 mod long_run;
 mod manual;
+mod paired;
 mod rebalancing;
 mod territory;
 mod throughput;
