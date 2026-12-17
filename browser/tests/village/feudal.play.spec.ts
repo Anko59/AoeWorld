@@ -89,11 +89,29 @@ test("reach Feudal, build a Blacksmith and research Double-Bit Axe", async ({
   await select(page, "LumberCamp");
   await expect(page.locator("#research-double-bit-axe")).toBeEnabled();
   const wood = Number(await page.locator("#stockpile-wood").textContent());
+  // A short research can finish before a later read: record every label
+  // text from the click on, then check the research was shown at all.
+  await page.evaluate(() => {
+    const label = document.getElementById("production-label");
+    const seen: string[] = [];
+    (window as unknown as { __labels: string[] }).__labels = seen;
+    if (!label) return;
+    new MutationObserver(() => seen.push(label.textContent ?? "")).observe(
+      label,
+      { childList: true, characterData: true, subtree: true },
+    );
+  });
   await page.locator("#research-double-bit-axe").click();
   await expect(page.locator("#stockpile-wood")).toHaveText(String(wood - 50));
-  await expect(page.locator("#production-label")).toContainText(
-    "Double-Bit Axe",
-  );
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (window as unknown as { __labels: string[] }).__labels.some((text) =>
+          text.includes("Double-Bit Axe"),
+        ),
+      ),
+    )
+    .toBe(true);
   await expect(page.locator("#production-label")).toHaveText("", {
     timeout: 10_000,
   });
