@@ -43,10 +43,17 @@ pub(super) fn fill(
         let east = chunks.get(&TileCoord::new(at.x + 1, at.y));
         for (y, &occupied) in rows.iter().enumerate() {
             let neighbor = (occupied >> 1) | east.map_or(0, |rows| rows[y] << 31);
+            // A clearing of at most sixteen tiles must meet its east
+            // boundary within this row and the next chunk's row. Check
+            // the whole ray at once, before allocating a flood seed.
+            let line = u64::from(occupied) | (u64::from(east.map_or(0, |rows| rows[y])) << 32);
             let mut edges = occupied & !neighbor;
             while edges != 0 {
                 let x = at.x * CHUNK_TILES + edges.trailing_zeros() as i32 + 1;
-                seeds.push(TileCoord::new(x, at.y * CHUNK_TILES + y as i32));
+                let ray = line >> (edges.trailing_zeros() + 2);
+                if ray.trailing_zeros() < CLEARING_AREA as u32 {
+                    seeds.push(TileCoord::new(x, at.y * CHUNK_TILES + y as i32));
+                }
                 edges &= edges - 1;
             }
         }
@@ -56,9 +63,7 @@ pub(super) fn fill(
         if contains(chunks, seed) || rejected.contains(&seed) {
             continue;
         }
-        let bounded = (1..=CLEARING_AREA as i32)
-            .any(|dx| contains(chunks, TileCoord::new(seed.x + dx, seed.y)));
-        if !bounded || !unclaimed(seed) {
+        if !unclaimed(seed) {
             continue;
         }
         let mut tiles = [seed; CLEARING_AREA];
