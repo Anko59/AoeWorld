@@ -63,6 +63,9 @@ async fn report(
     let (selected, selection_key) = request.select(world_id, viewer)?;
     let report = {
         let game = service.world.read().await;
+        if hidden_entity(&selected, |id| game.entity_record_visible(viewer, id)) {
+            return Err(StatusCode::NOT_FOUND);
+        }
         let limits = game.config();
         let alert = request
             .alert
@@ -102,6 +105,27 @@ async fn report(
         response.headers_mut().insert(SELECTION_HEADER, key.into());
     }
     Ok(response)
+}
+
+/// A request for one entity the viewer cannot see has no record to give, so
+/// it is refused instead of answered with an empty report.
+fn hidden_entity(selected: &[EntityId], visible: impl Fn(EntityId) -> bool) -> bool {
+    matches!(selected, [id] if !visible(*id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_single_visible_entity_is_answered_and_a_hidden_one_is_refused() {
+        let enemy = EntityId(7);
+        assert!(!hidden_entity(&[enemy], |id| id == enemy));
+        assert!(hidden_entity(&[enemy], |_| false));
+        // Groups are answered with whatever the viewer can see.
+        assert!(!hidden_entity(&[enemy, EntityId(8)], |_| false));
+        assert!(!hidden_entity(&[], |_| false));
+    }
 }
 
 pub(super) fn routes() -> Router<AppState> {

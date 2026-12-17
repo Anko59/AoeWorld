@@ -190,7 +190,7 @@ export function selectionCentre(send) {
     if (report.textContent !== summary) report.textContent = summary;
     renderVillagerJobs(selected, snapshot, job => send(29, job));
     // An enemy's price follows its own civilisation, which this client does not know.
-    paintStatSeal(card, card.first && card.type !== 'enemy' && actorCost(card.kind, rules));
+    paintStatSeal(card, card.first && card.type !== 'enemy' ? actorCost(card.kind, rules) : null);
     model = { chips: chipsFor(card, scene, selected), value: selectionValue(selected, rules), type: card.type };
     paint();
     if (!card.count) model = null;

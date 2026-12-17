@@ -1,6 +1,8 @@
 use super::*;
 use aoe_core::{Seed, WorldPosition};
 
+mod enemy;
+
 #[test]
 fn fresh_world_engine_counters_are_named_and_zeroed() {
     let (world, _) = GameWorld::default_with_village(Seed(24));
@@ -307,7 +309,6 @@ fn selected_records_are_summed_by_kind_and_keep_razes_separate() {
             .collect::<Vec<_>>(),
         [("Archer", 1, 0), ("Militia", 2, 1)]
     );
-    assert!(w.selected_combat_records(enemy, &[a, b, c]).is_empty());
 
     let save = w.snapshot([0; 32]).unwrap();
     let mut restored = GameWorld::new(Default::default()).unwrap();
