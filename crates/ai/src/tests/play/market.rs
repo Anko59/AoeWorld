@@ -29,7 +29,7 @@ fn market_orders(seat: &crate::tests::fake::Recorder) -> Vec<&Order> {
 #[test]
 fn ai_refuses_to_sell_below_the_minimum_price() {
     for (price, sells) in [(49, false), (50, true)] {
-        let mut economy = eco(5_000, 200, 100, 4, 10);
+        let mut economy = eco(5_000, 500, 100, 4, 10);
         economy.food_price = price;
         let (_, seat) = play_fresh(&world(economy));
         let orders = market_orders(&seat);
@@ -46,7 +46,7 @@ fn ai_refuses_to_sell_below_the_minimum_price() {
 
 /// A Castle Age economy with only surplus food to sell, at `food_price`.
 fn food_surplus(food_price: u16) -> Economy {
-    let mut economy = with_age(eco(9_000, 0, 0, 4, 10), Age::Castle, &[]);
+    let mut economy = with_age(eco(9_000, 500, 0, 4, 10), Age::Castle, &[]);
     economy.food_price = food_price;
     economy.stone = 0;
     economy
@@ -83,6 +83,45 @@ fn a_sale_at_exactly_the_floor_is_one_lot_and_below_it_sells_nothing() {
     );
     let (_, seat) = play_fresh(&world(food_surplus(49)));
     assert!(market_orders(&seat).is_empty());
+}
+
+/// #2290: a realm out of wood (50) beside a food glut sold nothing at the
+/// floor price and bought nothing without 1,400 gold, so its idle villagers
+/// never found work again. It now sells food at any price and buys wood first.
+#[test]
+fn a_realm_out_of_wood_sells_food_below_the_usual_floor() {
+    let mut economy = with_age(eco(90_000, 50, 0, 4, 10), Age::Castle, &[]);
+    economy.food_price = 30;
+    let (_, seat) = play_fresh(&world(economy));
+    let orders = market_orders(&seat);
+    assert!(
+        matches!(
+            orders.as_slice(),
+            [Order::MarketTrade {
+                resource: TradeResource::Food,
+                buy: false,
+                ..
+            }]
+        ),
+        "expected a food sale at price 30, got {orders:?}"
+    );
+}
+
+#[test]
+fn a_realm_out_of_wood_buys_it_with_gold_below_the_reserve() {
+    let economy = with_age(eco(90_000, 50, 1_000, 4, 10), Age::Castle, &[]);
+    let (_, seat) = play_fresh(&world(economy));
+    let orders = market_orders(&seat);
+    assert!(
+        matches!(
+            orders.as_slice(),
+            [Order::MarketBuy {
+                resource: TradeResource::Wood,
+                ..
+            }]
+        ),
+        "expected a wood purchase, got {orders:?}"
+    );
 }
 
 #[test]

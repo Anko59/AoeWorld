@@ -11,6 +11,8 @@ const LOT_SIZE: i64 = 100;
 /// The AI refuses to sell below this price: dumping recovers only one point
 /// per game minute, so a cheap sale stays cheap for a long time.
 pub(crate) const AI_MIN_SELL_PRICE: u16 = 50;
+/// A realm out of wood sells down to the market's own lowest price (20).
+pub(crate) const AI_STARVED_SELL_PRICE: u16 = 20;
 /// The AI refuses to buy above this price.
 pub(crate) const AI_MAX_BUY_PRICE: u16 = 300;
 
@@ -62,7 +64,13 @@ pub fn step(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
     let stone_goal = i64::from(next_stone_cost(ctx));
     let stone_short = i64::from(eco.stone) - spent[3] < stone_goal;
     let gold_reserve = i64::from(cfg.market_gold_reserve);
-    if stone_short && ctx.castle() {
+    // A realm out of wood can raise neither camps, fields, houses nor a new
+    // Town Center, so its idle villagers stay idle for good (#2290: 800 idle
+    // beside 170,000 food and 50 wood). The market is its only way back:
+    // gold goes to wood before stone, whatever the reserve, and food sells at
+    // any price the market allows.
+    let wood_starved = stocks[1] - spent[1] < reserves[1] / 2;
+    if stone_short && ctx.castle() && !wood_starved {
         let quote = market_quote(eco.stone_price, true);
         if eco.stone_price <= AI_MAX_BUY_PRICE
             && gold >= i64::from(cfg.market_stone_gold_floor) + i64::from(quote)
@@ -75,6 +83,21 @@ pub fn step(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
             return trade(ctx, "market_buy", order, interval);
         }
     }
+    if wood_starved && eco.wood_price <= AI_MAX_BUY_PRICE {
+        let quote = market_quote(eco.wood_price, true);
+        if gold >= i64::from(quote) && ctx.try_spend([0, 0, quote, 0])? {
+            let order = Order::MarketBuy {
+                building: market,
+                resource: TradeResource::Wood,
+            };
+            return trade(ctx, "market_buy", order, interval);
+        }
+    }
+    let sell_floor = if wood_starved {
+        AI_STARVED_SELL_PRICE
+    } else {
+        AI_MIN_SELL_PRICE
+    };
     if (if bulk { gold } else { i64::from(eco.gold) }) < gold_reserve {
         let surplus: [i64; 4] = std::array::from_fn(|i| stocks[i] - reserves[i]);
         let available: [i64; 4] = std::array::from_fn(|i| surplus[i] - spent[i]);
@@ -105,13 +128,13 @@ pub fn step(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
                 .min((i64::from(eco.stone) - spent[3] - floor).div_euclid(LOT_SIZE));
             (i, kind, price) = (3, TradeResource::Stone, eco.stone_price);
         }
-        if price < AI_MIN_SELL_PRICE {
+        if price < sell_floor {
             return Ok(());
         }
         // Each lot lowers the price by one step, so cap the order where its
         // last lot still sells at or above the floor.
         let floor_lots =
-            (i64::from(price) - i64::from(AI_MIN_SELL_PRICE)) / i64::from(MARKET_PRICE_STEP) + 1;
+            (i64::from(price) - i64::from(sell_floor)) / i64::from(MARKET_PRICE_STEP) + 1;
         lots = lots.min(floor_lots);
         if lots <= 0 {
             return Ok(());
