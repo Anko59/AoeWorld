@@ -82,6 +82,13 @@ fn prepare_elevation_dataset_bounded(
     let mut source = dataset
         .spatial_ref()
         .map_err(|_| GeodataError::Projection)?;
+    // ETOPO is WGS 84 plus an EGM2008 height. Transforming a `+over` world
+    // projection into that compound system returns radians, so every sample
+    // read the pixels beside (0, 0) and land came out as deep ocean. The raster
+    // position only needs the horizontal system.
+    if source.is_compound() {
+        source = source.geog_cs().map_err(|_| GeodataError::Projection)?;
+    }
     target.set_axis_mapping_strategy(AxisMappingStrategy::TraditionalGisOrder);
     source.set_axis_mapping_strategy(AxisMappingStrategy::TraditionalGisOrder);
     let transform = CoordTransform::new(&target, &source).map_err(|_| GeodataError::Projection)?;
@@ -406,5 +413,49 @@ mod tests {
             prepare_elevation_dataset(&overflow, request, 1),
             Err(GeodataError::Preparation(reason)) if reason.contains("outside direct")
         ));
+    }
+
+    /// The whole-world map keeps relief. ETOPO is a compound WGS 84 + EGM2008
+    /// raster; transforming the `+over` world projection into it once returned
+    /// radians and flattened every continent. A raster whose height is the
+    /// longitude (meters per degree east of 180 W) lands as a west-to-east ramp.
+    #[test]
+    fn whole_world_samples_follow_longitude_in_a_compound_etopo_raster() {
+        let driver = DriverManager::get_driver_by_name("MEM").expect("MEM driver");
+        let mut dataset = driver
+            .create_with_band_type::<f64, _>("world", 360, 180, 1)
+            .unwrap();
+        dataset
+            .set_geo_transform(&[-180.0, 1.0, 0.0, 90.0, 0.0, -1.0])
+            .unwrap();
+        dataset
+            .set_spatial_ref(&SpatialRef::from_definition("EPSG:4326+3855").unwrap())
+            .unwrap();
+        for row in 0..180_usize {
+            let mut values = Buffer::new(
+                (360, 1),
+                (0..360).map(|column| column as f64 * 10.0).collect(),
+            );
+            dataset
+                .rasterband(1)
+                .unwrap()
+                .write((0, row as isize), (360, 1), &mut values)
+                .unwrap();
+        }
+        let request = MapRequest {
+            requested_side_meters: aoe_map::WHOLE_WORLD_SIDE_METERS,
+            compression: aoe_map::Ratio::new(1000, 1).unwrap(),
+            ..MapRequest::default()
+        };
+        let prepared = prepare_elevation_dataset(&dataset, request, 64).unwrap();
+        let page = &prepared.pages[0];
+        let row = 32 * 64;
+        let west = page.geographic_height_centimeters[row + 1];
+        let middle = page.geographic_height_centimeters[row + 32];
+        let east = page.geographic_height_centimeters[row + 62];
+        // Sample 32 of 64 is longitude 0 (column 180 = 1,800 m).
+        assert!(west < 20_000, "west edge {west} cm");
+        assert!((170_000..=190_000).contains(&middle), "middle {middle} cm");
+        assert!(east > 340_000, "east edge {east} cm");
     }
 }
