@@ -114,9 +114,14 @@ export function placeFights(context, fights, project, width, height, scale, spac
 }
 
 // Painted after the army symbols so a battle is never hidden under one.
-export function paintFights(context, placed, scale) {
+export function paintFights(context, placed, scale, picks = []) {
   const u = 1 / scale;
-  for (const { x, y, r, half, text, a, b, yours } of placed) {
+  for (const mark of placed) {
+    const { r, half, text, a, b, yours } = mark;
+    let { x, y } = mark;
+    // A battle on top of an army pins its badge to the army's upper right, so the portraits stay readable.
+    const host = picks.find(p => p.count > 1 && Math.hypot(p.x - x, p.y - y) < p.radius * .6);
+    if (host) { x = host.x + host.radius * .78; y = host.y - host.radius * .78; }
     context.beginPath(); context.arc(x, y, r, 0, Math.PI * 2);
     context.fillStyle = yours ? '#c81e12' : '#a12719'; context.fill();
     context.lineWidth = 2.2 * u; context.strokeStyle = '#fff1c8'; context.stroke();

@@ -258,7 +258,7 @@ export function initStrategic(fog, actors) {
       layers.enabled.armies, layers.enabled.economy);
     ({ picks, representedUnits, labels } = drawUnits(context, hosts, project, width, height, scale,
       space, portrait, realms, settlements.homes()));
-    paintFights(context, fightMarks, scale);
+    paintFights(context, fightMarks, scale, picks);
     canvas.dataset.armyLabels = String(labels);
     if (level === 2) {
       // At continent zoom each large realm carries its name.
