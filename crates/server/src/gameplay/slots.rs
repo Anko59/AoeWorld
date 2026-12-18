@@ -155,6 +155,9 @@ impl GameplayService {
             .map(|seat| seat.player)
             .collect();
         world.set_diplomacy_ai_seats(&ai_seats);
+        if world.tick().0 == 0 && checkpoint.is_none() {
+            world.seat_start_stewards();
+        }
         let mut names =
             crate::gameplay_match::unique_names(setups.iter().map(|setup| setup.player), names);
         let slots = setups

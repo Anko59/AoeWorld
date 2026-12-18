@@ -1,6 +1,6 @@
-//! AI realms' free economic office (#1524 W3, rule of 2026-12-08): every finished Town Center
-//! of an AI seat holds a Steward from the Dark Age on, at no cost and with no villager cap.
-//! A person's Town Center keeps the Steward rules.
+//! AI realms' Stewards (#1976): the match start kit seats one in each starting Town Center; every
+//! later Town Center waits for a trained, paid Steward like a person's. A realm's office has no
+//! villager cap.
 use super::*;
 use crate::Age;
 
@@ -20,30 +20,61 @@ fn seated(w: &GameWorld, town_center: EntityId) -> Option<EntityId> {
 }
 
 #[test]
-fn an_ai_town_center_holds_a_free_steward_from_the_dark_age() {
+fn an_ai_start_town_center_holds_a_steward_for_the_start_kit() {
     let (mut w, town_center) = dark_age_town();
     w.set_diplomacy_ai_seats(&[PlayerId(0)]);
-    let before = w.player_economy(PlayerId(0)).unwrap().stockpile;
+    w.seat_start_stewards();
     let hz = w.config().tick_hz;
     advance(&mut w, 30 * hz);
     let steward = seated(&w, town_center).expect("the office is seated");
-    assert_eq!(
-        w.player_economy(PlayerId(0)).unwrap().stockpile.gold,
-        before.gold
-    );
     assert_eq!(w.steward_town_center(steward), Some(town_center));
-    // One office: later seatings add no second Steward.
-    let hz = w.config().tick_hz;
-    advance(&mut w, 20 * hz);
+    // One office per Town Center, nothing more is granted later.
+    advance(&mut w, 120 * hz);
     let stewards = w.units().filter(|u| u.kind == UnitKind::Steward).count()
         + w.building(town_center).unwrap().garrison.len();
     assert_eq!(stewards, 1);
 }
 
 #[test]
-fn a_persons_town_center_gets_no_free_steward() {
+fn an_ai_town_center_founded_later_is_not_given_a_steward() {
+    let (mut w, first) = dark_age_town();
+    w.set_diplomacy_ai_seats(&[PlayerId(0)]);
+    w.seat_start_stewards();
+    let second = w
+        .insert_building(
+            PlayerId(0),
+            BuildingKind::TownCenter,
+            aoe_core::TileRect::from_xywh(140, 90, 4, 4),
+            true,
+        )
+        .unwrap();
+    let before = w.player_economy(PlayerId(0)).unwrap().stockpile;
+    let hz = w.config().tick_hz;
+    advance(&mut w, 300 * hz);
+    assert!(seated(&w, first).is_some());
+    assert_eq!(seated(&w, second), None);
+    assert!(w.player_economy(PlayerId(0)).unwrap().stockpile.gold >= before.gold);
+}
+
+#[test]
+fn a_realm_trains_and_pays_for_a_steward_like_a_person() {
+    let (mut w, town_center) = setup();
+    w.set_diplomacy_ai_seats(&[PlayerId(0)]);
+    let before = w.player_economy(PlayerId(0)).unwrap().stockpile;
+    w.issue_train(PlayerId(0), town_center, UnitKind::Steward)
+        .unwrap();
+    let after = w.player_economy(PlayerId(0)).unwrap().stockpile;
+    assert_eq!(
+        (before.food - after.food, before.gold - after.gold),
+        (1_000, 1_000)
+    );
+}
+
+#[test]
+fn a_persons_town_center_gets_no_start_steward() {
     let (mut w, town_center) = dark_age_town();
     w.set_diplomacy_ai_seats(&[]);
+    w.seat_start_stewards();
     let hz = w.config().tick_hz;
     advance(&mut w, 30 * hz);
     assert_eq!(seated(&w, town_center), None);
@@ -54,6 +85,7 @@ fn a_persons_town_center_gets_no_free_steward() {
 fn an_ai_realms_office_has_no_villager_cap() {
     let (mut w, town_center) = dark_age_town();
     w.set_diplomacy_ai_seats(&[PlayerId(0)]);
+    w.seat_start_stewards();
     let hz = w.config().tick_hz;
     advance(&mut w, 30 * hz);
     let steward = seated(&w, town_center).expect("the office is seated");
@@ -70,53 +102,4 @@ fn an_ai_realms_domain_ignores_fog_and_a_persons_does_not() {
     assert!(!w.realm_knows_map(PlayerId(1)));
     w.set_diplomacy_ai_seats(&[]);
     assert!(!w.realm_knows_map(PlayerId(0)));
-}
-
-#[test]
-fn an_isolated_idle_steward_does_not_leave_an_ai_town_unstaffed() {
-    let (mut w, town) = dark_age_town();
-    let player = PlayerId(0);
-    let isolated = isolate_steward(&mut w, player);
-    let at = w.unit(isolated).unwrap().position;
-    w.set_diplomacy_ai_seats(&[player]);
-    let hz = w.config().tick_hz;
-    advance(&mut w, 30 * hz);
-    let local = seated(&w, town).expect("the town needs a local Steward");
-    assert_ne!(local, isolated);
-    assert_eq!(w.unit(isolated).unwrap().position, at);
-}
-
-#[test]
-fn a_reachable_idle_steward_is_reused_before_raising_a_local_one() {
-    let (mut w, town) = dark_age_town();
-    let player = PlayerId(0);
-    isolate_steward(&mut w, player);
-    // The starting Town Center at (64, 64) is visited first. It must not
-    // be able to reserve the second town's reachable candidate.
-    wall(&mut w, player, 80);
-    let at = WorldPosition::from_tile_center(TileCoord::new(89, 92)).unwrap();
-    let nearby = w.spawn_kind(player, UnitKind::Steward, at).unwrap();
-    w.set_diplomacy_ai_seats(&[player]);
-    let hz = w.config().tick_hz;
-    advance(&mut w, 30 * hz);
-    assert_eq!(seated(&w, town), Some(nearby));
-}
-
-fn isolate_steward(w: &mut GameWorld, player: PlayerId) -> EntityId {
-    let at = WorldPosition::from_tile_center(TileCoord::new(10, 10)).unwrap();
-    let isolated = w.spawn_kind(player, UnitKind::Steward, at).unwrap();
-    wall(w, player, 50);
-    isolated
-}
-
-fn wall(w: &mut GameWorld, player: PlayerId, x: i32) {
-    for y in 0..w.config().height_tiles {
-        w.insert_building(
-            player,
-            BuildingKind::StoneWall,
-            TileRect::from_xywh(x, y, 1, 1),
-            true,
-        )
-        .unwrap();
-    }
 }
