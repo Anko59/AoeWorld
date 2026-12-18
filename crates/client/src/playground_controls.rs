@@ -301,13 +301,29 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
     canvas.add_event_listener_with_callback("dblclick", ondouble.as_ref().unchecked_ref())?;
     ondouble.forget();
     let left = shared.clone();
-    let onleave = Closure::<dyn FnMut(PointerEvent)>::new(move |_| {
-        left.borrow_mut().pointer = None;
+    let onleave = Closure::<dyn FnMut(Event)>::new(move |event: Event| {
+        let mut client = left.borrow_mut();
+        // Only leaving the page stops edge panning (#2288): moving onto the
+        // HUD keeps the pointer, so the bottom edge still pans.
+        let still_here = match event.type_().as_str() {
+            "visibilitychange" => !client.document.hidden(),
+            "mouseout" => event
+                .dyn_ref::<web_sys::MouseEvent>()
+                .is_some_and(|mouse| mouse.related_target().is_some()),
+            _ => false,
+        };
+        if still_here {
+            return;
+        }
+        client.pointer = None;
     });
-    shared
-        .borrow()
-        .document
-        .add_event_listener_with_callback("pointerleave", onleave.as_ref().unchecked_ref())?;
+    let document = shared.borrow().document.clone();
+    for event in ["pointerleave", "mouseleave", "mouseout", "visibilitychange"] {
+        document.add_event_listener_with_callback(event, onleave.as_ref().unchecked_ref())?;
+    }
+    if let Some(window) = web_sys::window() {
+        window.add_event_listener_with_callback("blur", onleave.as_ref().unchecked_ref())?;
+    }
     onleave.forget();
     let context = Closure::<dyn FnMut(Event)>::new(move |event: Event| event.prevent_default());
     canvas.add_event_listener_with_callback("contextmenu", context.as_ref().unchecked_ref())?;
