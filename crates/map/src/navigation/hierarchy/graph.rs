@@ -9,6 +9,8 @@ pub(crate) struct ChunkPortals {
     pub(super) components: u16,
     pub(super) links: Vec<(u16, u16)>,
     pub(super) packed: Option<PackedChunk>,
+    /// Each component's entrances, listed once for every search that visits it.
+    pub(super) steps: OnceLock<Steps>,
 }
 
 impl ChunkPortals {
@@ -20,6 +22,7 @@ impl ChunkPortals {
             components: 0,
             links: Vec::new(),
             packed: Some(packed),
+            steps: OnceLock::new(),
         }
     }
     pub(super) fn portal_count(&self) -> usize {
@@ -92,7 +95,7 @@ impl ChunkPortals {
 /// borrow it straight from the map, without allocating a ChunkPortals and
 /// pinning it in every search's local cache.
 pub(super) enum ComponentGraph<'a> {
-    Packed(packed::View<'a>),
+    Packed(packed::View<'a>, &'a OnceLock<Steps>),
     Shared(Arc<ChunkPortals>),
 }
 
@@ -100,39 +103,135 @@ impl Ground<'_> {
     pub(super) fn component_graph(&self, key: Key) -> Result<ComponentGraph<'_>> {
         if let Some(snapshot) = self.generator.static_navigation().get()
             && self.overlay.navigation_key(key) == [0; 32]
-            && let Some(view) = snapshot.packed_graph(key)
+            && let Some((view, steps)) = snapshot.packed_graph(key)
         {
-            return Ok(ComponentGraph::Packed(view));
+            return Ok(ComponentGraph::Packed(view, steps));
         }
         self.portals(key).map(ComponentGraph::Shared)
     }
 }
 
+/// Where a component can be entered from, or left to, in the next chunk or
+/// another component of the same one. Each list keeps the order in which
+/// `links` and then `portals` yield its entrances.
+#[derive(Debug, Default)]
+struct Entrances {
+    starts: Box<[u32]>,
+    tiles: Box<[TileCoord]>,
+}
+
+impl Entrances {
+    fn of(&self, label: u16) -> &[TileCoord] {
+        let at = usize::from(label);
+        match (self.starts.get(at), self.starts.get(at + 1)) {
+            (Some(&from), Some(&to)) => &self.tiles[from as usize..to as usize],
+            _ => &[],
+        }
+    }
+
+    fn pack(lists: Vec<Vec<TileCoord>>) -> Self {
+        let mut starts = Vec::with_capacity(lists.len() + 1);
+        let mut tiles = Vec::new();
+        for list in lists {
+            starts.push(tiles.len() as u32);
+            tiles.extend(list);
+        }
+        starts.push(tiles.len() as u32);
+        Self {
+            starts: starts.into(),
+            tiles: tiles.into(),
+        }
+    }
+}
+
+/// The tiles a search enqueues when it settles a component, forward from the
+/// origin and backward from the endpoint. Reading them is a slice, where
+/// deriving them scanned every link and portal of the chunk, searching its
+/// label runs for each, on each visit.
+#[derive(Debug, Default)]
+pub(super) struct Steps {
+    outgoing: Entrances,
+    incoming: Entrances,
+}
+
+impl Steps {
+    pub(super) fn outgoing(&self, label: u16) -> &[TileCoord] {
+        self.outgoing.of(label)
+    }
+
+    pub(super) fn incoming(&self, label: u16) -> &[TileCoord] {
+        self.incoming.of(label)
+    }
+
+    fn build(graph: &ComponentGraph<'_>, key: Key) -> Self {
+        let mut outgoing = vec![Vec::new(); usize::from(graph.components()) + 1];
+        let mut incoming = outgoing.clone();
+        let add = |lists: &mut Vec<Vec<TileCoord>>, label: u16, tile: TileCoord| {
+            let at = usize::from(label);
+            if at >= lists.len() {
+                lists.resize(at + 1, Vec::new());
+            }
+            lists[at].push(tile);
+        };
+        for (from, to) in graph.links() {
+            if let Some(at) = graph.first_tile(to) {
+                add(&mut outgoing, from, grid::tile(key, at));
+            }
+            if let Some(at) = graph.first_tile(from) {
+                add(&mut incoming, to, grid::tile(key, at));
+            }
+        }
+        for portal in graph.portals() {
+            let label = graph.label(grid::index(portal.tile));
+            // A one-way portal has a positive outgoing entry at the source
+            // and a zero-cost incoming entry at the destination.
+            if portal.crossing_cost > 0 {
+                add(&mut outgoing, label, portal.cross);
+            }
+            if portal.bidirectional || portal.crossing_cost == 0 {
+                add(&mut incoming, label, portal.cross);
+            }
+        }
+        Self {
+            outgoing: Entrances::pack(outgoing),
+            incoming: Entrances::pack(incoming),
+        }
+    }
+}
+
 impl ComponentGraph<'_> {
+    pub(super) fn steps(&self, key: Key) -> &Steps {
+        let cell = match self {
+            Self::Packed(_, steps) => steps,
+            Self::Shared(chunk) => &chunk.steps,
+        };
+        cell.get_or_init(|| Steps::build(self, key))
+    }
+
     pub(super) fn label(&self, at: usize) -> u16 {
         match self {
-            Self::Packed(view) => view.label(at),
+            Self::Packed(view, _) => view.label(at),
             Self::Shared(chunk) => chunk.label(at),
         }
     }
 
     pub(super) fn first_tile(&self, label: u16) -> Option<usize> {
         match self {
-            Self::Packed(view) => view.first_tile(label),
+            Self::Packed(view, _) => view.first_tile(label),
             Self::Shared(chunk) => chunk.first_tile(label),
         }
     }
 
     pub(super) fn components(&self) -> u16 {
         match self {
-            Self::Packed(view) => view.components(),
+            Self::Packed(view, _) => view.components(),
             Self::Shared(chunk) => chunk.components(),
         }
     }
 
     fn sources(&self) -> (Option<packed::View<'_>>, Option<&ChunkPortals>) {
         match self {
-            Self::Packed(view) => (Some(*view), None),
+            Self::Packed(view, _) => (Some(*view), None),
             Self::Shared(chunk) => (None, Some(chunk)),
         }
     }

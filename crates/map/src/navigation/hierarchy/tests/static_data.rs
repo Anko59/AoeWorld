@@ -15,7 +15,7 @@ fn check_component_graph(terrain: &MapChunkGenerator, overlay: &ResourceOverlay,
     let ground = Ground::new(terrain, overlay, &|| false);
     for key in [(0, 0), (1, 0)] {
         let graph = ground.component_graph(key).unwrap();
-        assert_eq!(matches!(graph, graph::ComponentGraph::Packed(_)), packed);
+        assert_eq!(matches!(graph, graph::ComponentGraph::Packed(..)), packed);
         if packed {
             assert!(ground.portals.borrow().is_empty());
         }
@@ -34,7 +34,44 @@ fn check_component_graph(terrain: &MapChunkGenerator, overlay: &ResourceOverlay,
                 reference.labels().position(|v| v == label)
             );
         }
+        check_steps(&graph, key);
     }
+}
+
+/// The listed entrances are those that scanning every link and portal of the
+/// chunk yields for the component, in the same order.
+fn check_steps(graph: &graph::ComponentGraph<'_>, key: Key) {
+    let steps = graph.steps(key);
+    for label in 1..=graph.components() {
+        let mut outgoing = Vec::new();
+        let mut incoming = Vec::new();
+        for (from, to) in graph.links() {
+            if from == label
+                && let Some(at) = graph.first_tile(to)
+            {
+                outgoing.push(grid::tile(key, at));
+            }
+            if to == label
+                && let Some(at) = graph.first_tile(from)
+            {
+                incoming.push(grid::tile(key, at));
+            }
+        }
+        for portal in graph.portals() {
+            if graph.label(grid::index(portal.tile)) != label {
+                continue;
+            }
+            if portal.crossing_cost > 0 {
+                outgoing.push(portal.cross);
+            }
+            if portal.bidirectional || portal.crossing_cost == 0 {
+                incoming.push(portal.cross);
+            }
+        }
+        assert_eq!(steps.outgoing(label), outgoing);
+        assert_eq!(steps.incoming(label), incoming);
+    }
+    assert!(steps.outgoing(graph.components() + 1).is_empty());
 }
 
 fn bridge_updates_static_navigation(packed: bool) {

@@ -330,17 +330,8 @@ impl Resolution {
             self.best_component = Some(component);
         }
         let mut enqueue = self.heap.expand(component, self.candidate);
-        for (from, to) in chunk.links() {
-            if from == label
-                && let Some(at) = chunk.first_tile(to)
-            {
-                enqueue(grid::tile(key, at));
-            }
-        }
-        for portal in chunk.portals() {
-            if portal.crossing_cost > 0 && chunk.label(grid::index(portal.tile)) == label {
-                enqueue(portal.cross);
-            }
+        for &tile in chunk.steps(key).outgoing(label) {
+            enqueue(tile);
         }
         Ok(())
     }
