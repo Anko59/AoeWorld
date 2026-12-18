@@ -36,3 +36,8 @@
 #bottom-panel #selection-content:has(>#governor-panel:not([hidden])):has(>#province-view:not([hidden])) { grid-template-rows:minmax(0,1fr); align-items:stretch; }
 #bottom-panel #selection-content:has(>#governor-panel:not([hidden])):has(>#province-view:not([hidden])) > #governor-panel { grid-row:1; min-height:0; max-height:100%; overflow:auto; }
 #bottom-panel #selection-content > #province-view:not([hidden]) { grid-row:1; min-height:0; max-height:100%; overflow:hidden; }
+/* A Town Center with a Steward and a Governor: the Steward controls keep their own row above the scrolling Governor card. */
+#bottom-panel #selection-content:has(>#governor-panel:not([hidden])):has(>#province-view:not([hidden])):has(>#steward-controls:not([hidden])) { grid-template-rows:auto minmax(0,1fr); }
+#bottom-panel #selection-content:has(>#governor-panel:not([hidden])):has(>#province-view:not([hidden])):has(>#steward-controls:not([hidden])) > #steward-controls { grid-row:1; }
+#bottom-panel #selection-content:has(>#governor-panel:not([hidden])):has(>#province-view:not([hidden])):has(>#steward-controls:not([hidden])) > #governor-panel { grid-row:2; }
+#bottom-panel #selection-content:has(>#governor-panel:not([hidden])):has(>#province-view:not([hidden])):has(>#steward-controls:not([hidden])) > #province-view { grid-row:1 / span 2; }

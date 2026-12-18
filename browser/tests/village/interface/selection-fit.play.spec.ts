@@ -332,4 +332,26 @@ for (const [width, height] of [
     );
     expect(governor.y).toBeGreaterThanOrEqual(bottom.y - 0.5);
   });
+
+  test(`a Town Center's Steward and Governor cards do not overlap at ${width}x${height}`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width, height });
+    await nativeMenu(page);
+    await fixture(page);
+    await run(page, "governorSteward");
+    await expect(page.locator("#steward-controls")).toBeVisible();
+    const [bottom, steward, governor] = await Promise.all([
+      page.locator("#bottom-panel").boundingBox(),
+      page.locator("#steward-controls").boundingBox(),
+      page.locator("#governor-panel").boundingBox(),
+    ]);
+    if (!bottom || !steward || !governor) throw new Error("panels missing");
+    // The Steward controls keep their own row above the Governor card.
+    expect(governor.y).toBeGreaterThanOrEqual(steward.y + steward.height - 0.5);
+    expect(governor.y + governor.height).toBeLessThanOrEqual(
+      bottom.y + bottom.height + 0.5,
+    );
+  });
 }

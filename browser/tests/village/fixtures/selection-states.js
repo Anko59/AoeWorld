@@ -205,6 +205,11 @@
     );
     await frames();
   };
+  H.governorSteward = async () => {
+    await H.governorProvince(14);
+    O["aoeSteward.update"]([], "Steward", [1, 40, 30, 20, 10, 100, 1]);
+    await frames();
+  };
   H.castleGovernor = async () => {
     await H.castle();
     O["aoeGovernor.update"](
