@@ -179,6 +179,37 @@
     );
     await frames();
   };
+  // A full province: many towns with seats, vacant seats and a Vassal (#2281).
+  H.governorProvince = async (towns = 14) => {
+    await H.governor();
+    const list = Array.from({ length: towns }, (_, i) => ({
+      ...{ id: 100 + i * 10, seated: i % 3 !== 2, training: i === 4 },
+      ...{ managed: 12 + (i % 5), cap: 20, weights: [40, 30, 20, 10] },
+      ...{ complete: true, queueFree: i % 2 === 0, x: 20 + i * 7 },
+      ...{ y: 30 + i * 3, wait: i % 4 === 0 ? "waiting for villagers" : null },
+    }));
+    const vassal = { seated: true, crew: 5, completed: 3, total: 9 };
+    O["aoeGovernor.update"](
+      "Province 7 · Stewards 9/12 · Vassal 1/1 · focus food 40 wood 30 gold 20 stone 10 · held by the King",
+      new Uint8Array([40, 30, 20, 10]),
+      true,
+      JSON.stringify({
+        province: 7,
+        capacity: 12,
+        towns: list,
+        vassal: { ...vassal, castle: 55, next: "Tower at 98, 97" },
+        income: [40, 30, 20, 10],
+        held: true,
+        order: "Food focus",
+      }),
+    );
+    await frames();
+  };
+  H.governorSteward = async () => {
+    await H.governorProvince(14);
+    O["aoeSteward.update"]([], "Steward", [1, 40, 30, 20, 10, 100, 1]);
+    await frames();
+  };
   H.castleGovernor = async () => {
     await H.castle();
     O["aoeGovernor.update"](

@@ -61,7 +61,7 @@
 #bottom-panel[data-frame=native] #general-trainer-view>#general-train-note { font-size:9px; line-height:1.2; margin:0; }
 #bottom-panel[data-frame=native] #general-train { margin:0; }
 #bottom-panel[data-frame=native] .submode { border-color:#6a5632; color:#6a5632; }
-#bottom-panel[data-frame=native] .submode[aria-current=true] { color:#2b1d0c; border-color:#2b1d0c; background:#e0b96655; }
+#bottom-panel[data-frame=native] .submode[aria-current=true] { color:#2b1d0c; border-color:#2b1d0c; background:#e0b96633; }
 
 /* The five crops come from the private DE interface atlas. Browser ranges
    keep their native input semantics, hit area and keyboard handling. */
