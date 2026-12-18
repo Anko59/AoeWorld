@@ -142,6 +142,7 @@ fn portals_of(count: usize) -> Arc<ChunkPortals> {
         components: 0,
         links: Vec::new(),
         packed: None,
+        steps: OnceLock::new(),
     })
 }
 

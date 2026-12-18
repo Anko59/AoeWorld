@@ -233,6 +233,7 @@ impl Ground<'_> {
                 components: 0,
                 links: Vec::new(),
                 packed: None,
+                steps: OnceLock::new(),
             };
             return Ok((empty, None));
         }
@@ -249,6 +250,7 @@ impl Ground<'_> {
             components,
             links,
             packed: None,
+            steps: OnceLock::new(),
         };
         Ok((chunk, Some(grid)))
     }

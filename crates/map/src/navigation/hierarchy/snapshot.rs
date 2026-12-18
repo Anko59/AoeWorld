@@ -21,6 +21,8 @@ pub struct NavigationSnapshot {
     decoded: super::decoded::Decoded,
     /// Water components joined across chunks, once at installation.
     bodies: Bodies,
+    /// Each packed chunk's component entrances, listed on first use.
+    steps: Box<[std::sync::OnceLock<graph::Steps>]>,
 }
 impl NavigationSnapshot {
     pub fn retained_bytes(&self) -> usize {
@@ -86,6 +88,7 @@ impl NavigationSnapshot {
         Ok(Self {
             side,
             decoded: super::decoded::Decoded::new(records.len()),
+            steps: (0..records.len()).map(|_| Default::default()).collect(),
             chunks: Chunks::Packed { storage, records },
             bytes,
             bodies,
@@ -161,12 +164,17 @@ impl NavigationSnapshot {
         Some(self.bodies.body(at, run.label))
     }
 
-    pub(super) fn packed_graph(&self, key: Key) -> Option<View<'_>> {
+    pub(super) fn packed_graph(
+        &self,
+        key: Key,
+    ) -> Option<(View<'_>, &std::sync::OnceLock<graph::Steps>)> {
         let Chunks::Packed { storage, records } = &self.chunks else {
             return None;
         };
-        Some(View::new(
-            &storage.bytes()[records[self.index(key)?].clone()],
+        let at = self.index(key)?;
+        Some((
+            View::new(&storage.bytes()[records[at].clone()]),
+            &self.steps[at],
         ))
     }
 
@@ -310,6 +318,7 @@ impl MapChunkGenerator {
             chunks: Chunks::Owned(chunks),
             bytes,
             decoded: super::decoded::Decoded::new(0),
+            steps: Box::default(),
             bodies,
         }))
     }

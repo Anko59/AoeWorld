@@ -98,6 +98,7 @@ fn chunk(
             components,
             links: Vec::new(),
             packed: None,
+            steps: OnceLock::new(),
         }),
         packed: None,
     }
