@@ -439,7 +439,7 @@ fn session_views_reuse_the_same_bounded_worker_pool_across_ticks() {
         for (slot, unit) in world.units().enumerate() {
             assert_eq!(
                 *built.frame.state(slot as u32),
-                super::super::economy::wire_unit(&unit, None, None)
+                super::super::economy::unit_state(&world, &unit)
             );
         }
         let states = built

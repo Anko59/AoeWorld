@@ -125,6 +125,17 @@ impl UnitKind {
 }
 
 impl GameWorld {
+    /// Whether `player`'s `kind` may explore automatically: built-in kinds by
+    /// their line, imported kinds by the DAT class of their own rules.
+    pub fn can_auto_scout(&self, player: PlayerId, kind: UnitKind) -> bool {
+        if kind.is_imported() {
+            self.imported_unit_stats(player, kind)
+                .is_some_and(|row| row.is_cavalry())
+        } else {
+            kind.can_auto_scout()
+        }
+    }
+
     /// Toggle one living cavalry unit. Manual movement, combat and Stop cancel it.
     pub fn issue_auto_scout(
         &mut self,
@@ -139,7 +150,7 @@ impl GameWorld {
         if unit.player != player {
             return Err(EconomyError::NotOwner);
         }
-        if !unit.kind.can_auto_scout() {
+        if !self.can_auto_scout(player, unit.kind) {
             return Err(EconomyError::WrongUnitKind);
         }
         if enabled == unit.auto_scout {

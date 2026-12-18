@@ -30,18 +30,19 @@ fn board_cursor_requires_land_passengers_and_a_living_allied_transport_with_room
 }
 
 #[wasm_bindgen_test]
-fn auto_scout_button_counts_cavalry_warships_and_transports_but_not_workers_or_fishers() {
+fn auto_scout_button_counts_only_the_units_the_server_lets_scout() {
     use super::super::automation::tally;
+    // (can_auto_scout, auto_scout): workers and fishers arrive as false.
     assert_eq!(
         tally([
-            (UnitKind::Galley, false),
-            (UnitKind::WarGalley, true),
-            (UnitKind::TransportShip, true),
-            (UnitKind::Scout, false),
-            (UnitKind::FishingShip, true),
-            (UnitKind::Villager, true),
+            (true, false),
+            (true, true),
+            (true, true),
+            (true, false),
+            (false, true),
+            (false, false),
         ]),
         [4.0, 2.0]
     );
-    assert_eq!(tally([(UnitKind::FishingShip, false)]), [0.0, 0.0]);
+    assert_eq!(tally([(false, false)]), [0.0, 0.0]);
 }
