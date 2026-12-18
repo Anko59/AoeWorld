@@ -16,6 +16,8 @@ pub(crate) struct ShelterIntent {
     pub(crate) bell: Option<EntityId>,
     /// Pulled back by an office from a fight (`office.rs`); it lets go when the danger is past.
     pub(crate) office: bool,
+    /// It was a builder a Vassal's works hired: hired again when it goes back.
+    pub(crate) hired: bool,
 }
 
 fn center(rect: TileRect) -> aoe_core::TileCoord {
@@ -54,6 +56,7 @@ impl GameWorld {
             work,
             bell: None,
             office: false,
+            hired: false,
         }
     }
 

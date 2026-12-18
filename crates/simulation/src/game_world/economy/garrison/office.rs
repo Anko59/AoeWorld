@@ -26,12 +26,61 @@ fn cell(tile: TileCoord) -> Cell {
     (tile.x.div_euclid(CELL_TILES), tile.y.div_euclid(CELL_TILES))
 }
 
-/// Where danger is, rebuilt every pass; derived, so neither hashed nor saved.
+/// Where danger is, rebuilt every pass, and the calm clocks; saved in the snapshot, not hashed.
 #[derive(Debug, Default)]
 pub(crate) struct Safety {
     danger: BTreeMap<PlayerId, BTreeSet<Cell>>,
     /// Since when each shelter with pulled-back villagers has had no danger near.
     calm_since: BTreeMap<EntityId, u64>,
+}
+
+/// The shelter state a save keeps: the rung town bells, where offices see
+/// armed enemies and since when each shelter has been calm, so a restored
+/// world decides what the running one would.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct ShelterRecords {
+    pub(crate) bells: Vec<EntityId>,
+    danger: Vec<(PlayerId, Vec<Cell>)>,
+    calm: Vec<(EntityId, u64)>,
+}
+
+impl GameWorld {
+    pub(crate) fn shelter_records(&self) -> ShelterRecords {
+        ShelterRecords {
+            bells: self.economy.town_bells.iter().copied().collect(),
+            danger: self.economy.safety.danger_records(),
+            calm: self.economy.safety.calm_records(),
+        }
+    }
+
+    pub(crate) fn restore_shelters(&mut self, saved: &ShelterRecords) {
+        self.restore_town_bells(&saved.bells);
+        self.economy.safety.restore(&saved.danger, &saved.calm);
+    }
+}
+
+impl Safety {
+    pub(crate) fn danger_records(&self) -> Vec<(PlayerId, Vec<Cell>)> {
+        self.danger
+            .iter()
+            .map(|(&player, cells)| (player, cells.iter().copied().collect()))
+            .collect()
+    }
+
+    pub(crate) fn calm_records(&self) -> Vec<(EntityId, u64)> {
+        self.calm_since
+            .iter()
+            .map(|(&id, &tick)| (id, tick))
+            .collect()
+    }
+
+    pub(crate) fn restore(&mut self, danger: &[(PlayerId, Vec<Cell>)], calm: &[(EntityId, u64)]) {
+        self.danger = danger
+            .iter()
+            .map(|(player, cells)| (*player, cells.iter().copied().collect()))
+            .collect();
+        self.calm_since = calm.iter().copied().collect();
+    }
 }
 
 /// An office's seat: whose it is, where its domain is centred, and the Town
@@ -70,7 +119,10 @@ impl GameWorld {
     /// A villager an office put to work: a Steward's worker or a builder a
     /// Vassal's works hired.
     fn office_villager(&self, id: EntityId) -> bool {
-        self.steward_controller(id).is_some() || self.economy.dispatch.hired.contains(&id)
+        self.steward_controller(id).is_some()
+            || self.economy.dispatch.hired.contains(&id)
+            // On its way to a shelter, a pulled-back builder has left both.
+            || self.economy.shelter_intents.get(&id).is_some_and(|i| i.hired)
     }
 
     /// Counts a villager dying on an office's job (the benchmark counter).
@@ -220,9 +272,12 @@ impl GameWorld {
             .collect();
         shelters.sort_unstable();
         shelters.dedup_by_key(|&mut (_, shelter)| shelter);
+        let hired = self.economy.dispatch.hired.contains(&id);
         for &(_, shelter) in &shelters {
             if self.issue_garrison(player, id, shelter).is_ok() {
-                self.economy.shelter_intents.entry(id).or_default().office = true;
+                let intent = self.economy.shelter_intents.entry(id).or_default();
+                intent.office = true;
+                intent.hired = hired;
                 return;
             }
         }
@@ -235,7 +290,9 @@ impl GameWorld {
             return;
         };
         let u = &self.units[self.lookup[&id]].state;
-        if near <= 25 && !u.moving && !u.planning {
+        let walking = u.moving || u.planning;
+        // Already on its way to the door, or standing at it: leave it be.
+        if (near <= 25 && !walking) || (walking && u.task == UnitTask::Moving) {
             return;
         }
         if self.approach_garrison(id, footprint).is_ok() {
@@ -278,7 +335,24 @@ impl GameWorld {
             }
             let since = *self.economy.safety.calm_since.entry(shelter).or_insert(now);
             if now.saturating_sub(since) >= hold {
+                let rehire: Vec<_> =
+                    self.economy
+                        .buildings
+                        .get(&shelter)
+                        .map_or_else(Vec::new, |b| {
+                            b.garrison
+                                .iter()
+                                .filter(|g| g.intent.office && g.intent.hired)
+                                .map(|g| g.unit.id)
+                                .collect()
+                        });
                 self.release_matching(shelter, |occupant| occupant.intent.office, true);
+                // Back on the works' job, the builder is the works' again.
+                for id in rehire {
+                    if self.economy.builders.contains_key(&id) {
+                        self.economy.dispatch.hired.insert(id);
+                    }
+                }
                 self.economy.safety.calm_since.remove(&shelter);
             }
         }

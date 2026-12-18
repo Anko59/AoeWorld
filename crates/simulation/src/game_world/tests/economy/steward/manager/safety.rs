@@ -113,6 +113,51 @@ fn no_new_job_is_given_within_reach_of_an_enemy_until_it_leaves() {
 }
 
 #[test]
+fn a_world_saved_mid_raid_decides_like_the_one_that_kept_running() {
+    let (mut w, town_center, steward) = active();
+    let ticks = seconds(&w, 20);
+    advance(&mut w, ticks);
+    let crew = working(&w, steward);
+    let spot = w.unit(crew[0]).unwrap().position.tile_floor();
+    let enemy = raider(&mut w, spot.x + 5, spot.y);
+    let ticks = seconds(&w, 70) + 7;
+    advance(&mut w, ticks);
+    assert!(sheltered(&w, town_center) >= 1);
+    let snapshot = w.snapshot([0; 32]).unwrap();
+    let mut restored = GameWorld::new(w.config()).unwrap();
+    restored
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    for world in [&mut w, &mut restored] {
+        kill(world, enemy);
+        let ticks = seconds(world, 30);
+        advance(world, ticks);
+    }
+    assert_eq!(sheltered(&w, town_center), 0);
+    let outcome = |w: &GameWorld| {
+        let mut rows: Vec<_> = w
+            .units()
+            .filter(|u| u.kind == UnitKind::Villager)
+            .map(|u| {
+                (
+                    u.id,
+                    u.position.tile_floor(),
+                    u.moving,
+                    w.gathering_kind(u.id).is_some(),
+                )
+            })
+            .collect();
+        rows.sort_by_key(|r| r.0);
+        (
+            rows,
+            sheltered(w, town_center),
+            w.counters()["office_villagers_lost"],
+        )
+    };
+    assert_eq!(outcome(&restored), outcome(&w));
+}
+
+#[test]
 fn an_enemy_far_from_the_workers_leaves_them_working() {
     let (mut w, town_center, steward) = active();
     let ticks = seconds(&w, 20);

@@ -93,6 +93,51 @@ fn enemies_near_the_works_pull_the_builders_into_the_castle_and_they_build_again
 }
 
 #[test]
+fn a_hired_builder_pulled_back_twice_is_pulled_and_counted_both_times() {
+    let (mut w, castle, hired) = crew();
+    let far = |w: &GameWorld, id: EntityId| {
+        let tile = w.unit(id).unwrap().position.tile_floor();
+        (tile.x - 91).abs() + (tile.y - 91).abs()
+    };
+    let first = hired.iter().copied().max_by_key(|&id| far(&w, id)).unwrap();
+    let spot = w.unit(first).unwrap().position.tile_floor();
+    let enemy = raider(&mut w, spot.x + 5, spot.y);
+    let ticks = 120 * w.config().tick_hz;
+    advance(&mut w, ticks);
+    let pulled: Vec<_> = w
+        .building(castle)
+        .unwrap()
+        .garrison
+        .iter()
+        .filter(|g| g.unit.kind == UnitKind::Villager)
+        .map(|g| g.unit.id)
+        .collect();
+    assert!(!pulled.is_empty(), "the first raid pulls a builder back");
+    let victim = pulled[0];
+    w.kill_unit(w.lookup[&enemy]);
+    let ticks = 60 * w.config().tick_hz;
+    advance(&mut w, ticks);
+    assert_eq!(sheltered(&w, castle), 0, "released after the first raid");
+    assert!(
+        w.economy.dispatch.hired.contains(&victim),
+        "the builder is the works' again"
+    );
+    let spot = w.unit(victim).unwrap().position.tile_floor();
+    raider(&mut w, spot.x + 4, spot.y);
+    let ticks = 2 * w.config().tick_hz;
+    advance(&mut w, ticks);
+    assert!(
+        w.economy.garrison_orders.contains_key(&victim) || sheltered(&w, castle) > 0,
+        "the second raid pulls it back too"
+    );
+    assert_eq!(w.counters()["office_villagers_lost"], 0);
+    if w.unit(victim).is_some() {
+        w.kill_unit(w.lookup[&victim]);
+        assert_eq!(w.counters()["office_villagers_lost"], 1);
+    }
+}
+
+#[test]
 fn no_villager_is_hired_for_works_within_reach_of_an_enemy() {
     let (mut w, _, _) = setup();
     w.set_fog_disabled(true);
