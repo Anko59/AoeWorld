@@ -12,6 +12,9 @@ use std::collections::{BTreeMap, BTreeSet};
 /// crew has time to leave a clearing, and a felled woodlot does not bounce
 /// back inside one short cycle of work.
 const FOREST_QUIET_SECONDS: u64 = 900;
+/// A unit that can walk further than this many tiles from a new tree (without
+/// crossing it) is not in a pocket the tree could seal.
+const POCKET_CLEARANCE: i32 = 3;
 const TREE_GROWTH_SECONDS: u64 = 120;
 const TREE_GROWTH_WOOD: u16 = 10;
 /// Forage bushes and fish shoals that nobody gathers regain this much food a
@@ -386,7 +389,57 @@ impl GameWorld {
             let dy = i64::from(unit.position.y)
                 - i64::from(unit.position.y.clamp(cell.min.y, cell.max.y));
             dx * dx + dy * dy < radius * radius
-        })
+        }) && !self.tree_would_seal_units(tile)
+    }
+
+    /// True when a tree on `tile` would leave a unit within two tiles in a
+    /// closed pocket whose only way out was `tile`. A flood fill over
+    /// passable tiles (candidate excluded) from each such unit's tile either
+    /// leaves the box `POCKET_CLEARANCE` tiles around the candidate (open
+    /// ground) or exhausts; an exhausted region that touched the candidate
+    /// would be sealed by it. The box bounds the fill to 49 tiles.
+    fn tree_would_seal_units(&self, tile: TileCoord) -> bool {
+        let reach = TileRect::new(
+            TileCoord::new((tile.x - 2).max(0), (tile.y - 2).max(0)),
+            TileCoord::new(
+                (tile.x + 3).min(self.config.width_tiles),
+                (tile.y + 3).min(self.config.height_tiles),
+            ),
+        );
+        let starts = self
+            .query(reach)
+            .0
+            .into_iter()
+            .map(|unit| unit.position.tile_floor())
+            .collect::<BTreeSet<_>>();
+        let mut checked = BTreeSet::new();
+        for start in starts {
+            if checked.contains(&start) || start == tile {
+                continue;
+            }
+            let mut seen = BTreeSet::from([start]);
+            let mut queue = std::collections::VecDeque::from([start]);
+            let (mut touched, mut escaped) = (false, false);
+            while let Some(at) = queue.pop_front() {
+                if (at.x - tile.x).abs().max((at.y - tile.y).abs()) > POCKET_CLEARANCE {
+                    escaped = true;
+                    break;
+                }
+                for next in neighbors(at) {
+                    if next == tile {
+                        touched = true;
+                    } else if self.tile_passable(next) && seen.insert(next) {
+                        queue.push_back(next);
+                    }
+                }
+            }
+            if !escaped && touched {
+                return true;
+            }
+            // Open ground, or a closed region the tree never touches.
+            checked.extend(seen);
+        }
+        false
     }
 
     fn recover_resource(
