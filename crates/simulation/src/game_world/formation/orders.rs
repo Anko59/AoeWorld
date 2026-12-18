@@ -1,6 +1,7 @@
 use super::*;
 use crate::game_path::segment_length;
 
+mod busy;
 mod regiment;
 
 impl GameWorld {
@@ -103,8 +104,7 @@ impl GameWorld {
                 !group.settled
                     && group.form == form
                     && group.attack_move == attack_move
-                    // Combat firing points are contacts, like individual
-                    // attack approaches; a nearby point may enter range.
+                    // Combat firing points are contacts: a nearby one may enter range.
                     && if attack_move {
                         group.marker.position == destination
                     } else {
@@ -130,9 +130,8 @@ impl GameWorld {
             && group.members.iter().map(|m| m.id).eq(ids.iter().copied())
             && !group.settled
         {
-            // A group leg would run before a member's earlier scalar legs.
-            // Keep every member's order by appending to the scalar FIFOs,
-            // which carry the attack-move flag of each leg.
+            // A group leg would run before a member's earlier scalar legs:
+            // append to the scalar FIFOs, which keep each leg's attack-move.
             let pending = group.queue.len();
             let width = Self::move_queue_width();
             if ids.iter().any(|id| {
@@ -178,6 +177,14 @@ impl GameWorld {
             self.wake_parked_formation(existing);
             return Ok(());
         }
+        if queued && self.queue_behind_busy_members(&mut ids, destination, attack_move)? {
+            if ids.is_empty() {
+                return Ok(());
+            }
+            centroid = self.formation_members(player, &ids)?.1;
+            leg = None;
+        }
+        let leader = ids[0];
         let laid_out = leg.is_some();
         let leg = match leg {
             Some(leg) => leg?,

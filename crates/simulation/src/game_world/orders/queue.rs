@@ -318,7 +318,7 @@ impl GameWorld {
         })
     }
 
-    fn queued_move_active(&self, id: EntityId) -> bool {
+    pub(crate) fn queued_move_active(&self, id: EntityId) -> bool {
         self.movement_order(id).is_some()
             || self.offensive_resume(id).is_some()
             || self

@@ -99,3 +99,133 @@ fn stop_clears_a_fighting_members_march() {
     }
     panic!("the knight did not break off to fight");
 }
+
+/// Three shift-queued attack-move legs, three non-attacking enemies on leg
+/// `on_leg`. Every member must reach each leg in order and fight on the way.
+/// `scalar` sends one order per unit, as the client does for a lone unit.
+fn three_attack_legs(kinds: &[UnitKind], watched: bool, on_leg: usize, scalar: bool, stagger: u32) {
+    let mut w = wide_world();
+    w.set_fog_disabled(true);
+    let seat = PlayerId(5);
+    w.set_human_seats(&[seat]);
+    let look = if watched { (64, 60) } else { (200, 200) };
+    w.set_human_views(&[crate::HumanView {
+        player: seat,
+        region: aoe_core::TileRect::from_xywh(look.0 - 16, look.1 - 10, 32, 20),
+        unit_zoom: true,
+    }]);
+    let ids: Vec<_> = kinds
+        .iter()
+        .enumerate()
+        .map(|(n, &kind)| {
+            w.spawn_kind(PlayerId(0), kind, center(40, 40 + n as i32))
+                .unwrap()
+        })
+        .collect();
+    let legs = [center(65, 40), center(64, 62), center(79, 62)];
+    let spot = [(63, 40), (64, 58), (77, 62)][on_leg];
+    let enemies: Vec<_> = (0..3)
+        .map(|n| {
+            let enemy = w
+                .spawn_kind(PlayerId(1), UnitKind::Militia, center(spot.0, spot.1 + n))
+                .unwrap();
+            w.issue_stance(PlayerId(1), &[enemy], CombatStance::NoAttack)
+                .unwrap();
+            enemy
+        })
+        .collect();
+    let issue = |w: &mut GameWorld, n: usize| {
+        let at = legs[n];
+        if scalar {
+            for &id in &ids {
+                if n == 0 {
+                    w.issue_attack_move(id, at).unwrap();
+                } else {
+                    w.issue_queued_leg(id, at, true).unwrap();
+                }
+            }
+        } else {
+            w.issue_formation_move(PlayerId(0), &ids, Formation::Line, at, n > 0, true)
+                .unwrap();
+        }
+    };
+    let mut order = vec![Vec::new(); ids.len()];
+    for tick in 0..5000_u32 {
+        for n in 0..3 {
+            if tick == n as u32 * stagger {
+                issue(&mut w, n);
+            }
+        }
+        w.advance();
+        for (n, &id) in ids.iter().enumerate() {
+            let position = w.unit(id).unwrap().position;
+            for (leg, at) in legs.into_iter().enumerate() {
+                let near = position.x.abs_diff(at.x) <= 4096 && position.y.abs_diff(at.y) <= 4096;
+                if near && order[n].last() != Some(&leg) {
+                    order[n].push(leg);
+                }
+            }
+        }
+    }
+    let label =
+        format!("watched {watched}, enemies on leg {on_leg}, scalar {scalar}, stagger {stagger}");
+    for enemy in enemies {
+        assert!(
+            w.unit(enemy).is_none_or(|u| u.hp == 0),
+            "{label}: enemy lives"
+        );
+    }
+    for (n, &id) in ids.iter().enumerate() {
+        assert_eq!(
+            order[n],
+            [0, 1, 2],
+            "{label}: {:?} legs out of order",
+            kinds[n]
+        );
+        assert!(
+            w.move_waypoints(id).is_empty(),
+            "{label}: {:?} kept a leg",
+            kinds[n]
+        );
+    }
+}
+
+#[test]
+fn a_group_runs_three_queued_attack_move_legs_in_order_watched_or_not() {
+    for watched in [true, false] {
+        for on_leg in 0..3 {
+            for stagger in [0, 40, 300] {
+                three_attack_legs(&[UnitKind::Militia; 4], watched, on_leg, false, stagger);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_mixed_speed_army_runs_three_queued_attack_move_legs_in_order() {
+    let kinds = [
+        UnitKind::Militia,
+        UnitKind::Knight,
+        UnitKind::Archer,
+        UnitKind::Knight,
+    ];
+    for watched in [true, false] {
+        for on_leg in 0..3 {
+            for stagger in [0, 40, 300] {
+                three_attack_legs(&kinds, watched, on_leg, false, stagger);
+            }
+        }
+    }
+}
+
+#[test]
+fn units_ordered_one_by_one_run_three_queued_attack_move_legs_in_order() {
+    let kinds = [UnitKind::Militia, UnitKind::Knight];
+    for watched in [true, false] {
+        for on_leg in 0..3 {
+            for stagger in [0, 40, 300] {
+                three_attack_legs(&kinds, watched, on_leg, true, stagger);
+            }
+        }
+    }
+}
