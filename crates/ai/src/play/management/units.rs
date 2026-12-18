@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use aoe_sdk::rules::unit_train_seconds;
 use aoe_sdk::{BuildingKind, EntityId, Order, TileCoord, UnitKind, UnitTask};
 
-use super::{Done, ManagementManager, available_vassals, garrisoned};
+use super::{Done, ManagementManager, available_vassals, garrisoned, unstaffed, unstaffed_towns};
 use crate::context::Context;
 use crate::geometry::{dist, dist2};
 use crate::play::buildorder::{self, Stage};
@@ -72,6 +72,19 @@ impl ManagementManager {
             let wait = 15 * ctx.hz();
             ctx.board.cool(&key, ctx.tick, wait);
             ctx.board.bump(&format!("seated_{}", lower(kind)));
+        }
+        Ok(())
+    }
+
+    /// Every Town Center holds a Steward the realm trained and paid for, as a person's does
+    /// (#1976): walk the idle ones in, and queue one in each office that has none and has none
+    /// coming. Every decision, so the first Castle Age second that can pay queues it.
+    pub fn staff(&mut self, ctx: &mut Context<'_>) -> Done {
+        self.seat(ctx, UnitKind::Steward, BuildingKind::TownCenter)?;
+        if unstaffed_towns(ctx) > 0 {
+            self.train(ctx, BuildingKind::TownCenter, UnitKind::Steward, |_, b| {
+                unstaffed(b)
+            })?;
         }
         Ok(())
     }

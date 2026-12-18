@@ -157,6 +157,11 @@ pub(super) fn view_region(center: TileCoord) -> TileRect {
 }
 
 pub(super) async fn start() -> Fixture {
+    start_with(false).await
+}
+
+/// The scenario, with every seat a person's when `people`: no AI seat gets a start-kit Steward.
+pub(super) async fn start_with(people: bool) -> Fixture {
     let mut world = GameWorld::from_map(package()).unwrap();
     let mut setups = Vec::new();
     let mut placed = Vec::new();
@@ -167,7 +172,7 @@ pub(super) async fn start() -> Fixture {
         setups.push(SlotSetup {
             player,
             primary_unit_id: primary,
-            human: index == 0,
+            human: people || index == 0,
         });
     }
     let service = GameplayService::from_world_slots(world, setups, None, None);

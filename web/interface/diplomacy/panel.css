@@ -87,8 +87,11 @@
   font: 700 var(--size-button) / 1.15 var(--font-body);
   cursor: pointer;
 }
-/* The far dock (layer and view toggles) owns the top-right corner at far zoom: sit below its two rows. */
-html:is([data-lod=map],[data-lod=markers]) #scoreboard { top: 176px; }
+/* The far dock (layer and view toggles) owns the top-right corner at far zoom: sit below its two rows (bottom edge 178px). */
+html:is([data-lod=map],[data-lod=markers]) #scoreboard { top: 186px; }
+/* The minimap and bottom panel fill the bottom --bottom px of the screen, so the table scrolls in the column above them
+   (summary and footer take about 80px of the panel's height). */
+html:is([data-lod=map],[data-lod=markers]) #scoreboard .scoreboard-scroll { max-height: max(120px, calc(100vh - 186px - var(--bottom, 208px) - 108px)); }
 .civilisation-identity {
   display: inline-flex;
   align-items: center;
