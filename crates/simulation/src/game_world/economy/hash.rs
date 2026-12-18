@@ -40,6 +40,12 @@ impl Economy {
                 hash.update(&vassal.map_or(u32::MAX, |id| id.0).to_le_bytes());
             }
         }
+        if !self.dispatch.hired.is_empty() {
+            hash.update(b"construction-hired");
+            for worker in &self.dispatch.hired {
+                hash.update(&worker.0.to_le_bytes());
+            }
+        }
         if !self.dispatch.lent.is_empty() {
             use super::gathering::WorkTarget;
             hash.update(b"construction-lent");
