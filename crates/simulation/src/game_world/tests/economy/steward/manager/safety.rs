@@ -157,6 +157,79 @@ fn a_world_saved_mid_raid_decides_like_the_one_that_kept_running() {
     assert_eq!(outcome(&restored), outcome(&w));
 }
 
+/// Route orders that ended stuck or expired in a minute, with a crowd of
+/// villagers at work and, if asked, several raiders among them (#2283: a
+/// crowd pulled toward a full door must not flood the router).
+fn routes_in_a_minute(raiders: bool) -> (u64, u64, u64, usize, usize) {
+    let (mut w, town_center, steward) = active();
+    for i in 0..60 {
+        w.spawn_villager(PlayerId(0), at(78 + i % 12, 100 + i / 12))
+            .unwrap();
+    }
+    // The town center is full of other villagers.
+    for _ in 0..14 {
+        let id = w.spawn_villager(PlayerId(0), at(92, 96)).unwrap();
+        w.issue_garrison(PlayerId(0), id, town_center).unwrap();
+    }
+    let ticks = seconds(&w, 90);
+    advance(&mut w, ticks);
+    let crew = working(&w, steward);
+    if raiders {
+        for &worker in crew.iter().step_by(crew.len().div_ceil(6).max(1)) {
+            let at = w.unit(worker).unwrap().position.tile_floor();
+            let (dx, dy) = (-6..=6)
+                .flat_map(|dx| (-6..=6).map(move |dy| (dx, dy)))
+                .find(|&(dx, dy)| {
+                    (dx * dx + dy * dy) as u32 >= 9
+                        && w.terrain()
+                            .passable(TileCoord::new(at.x + dx, at.y + dy), w.config())
+                })
+                .unwrap();
+            let id = raider(&mut w, at.x + dx, at.y + dy);
+            let index = w.lookup[&id];
+            w.units[index].state.hp = 60_000;
+            w.units[index].state.max_hp = 60_000;
+        }
+    }
+    // A closed ring of walls cuts the town center off from the field, as a
+    // river or a palisade does on a real map: its doors cannot be reached.
+    for i in 85..98 {
+        for (x, y) in [(i, 85), (i, 97), (85, i), (97, i)] {
+            let _ = w.insert_building(
+                PlayerId(0),
+                BuildingKind::StoneWall,
+                TileRect::from_xywh(x, y, 1, 1),
+                true,
+            );
+        }
+    }
+    let before = (
+        w.route_metrics.stuck,
+        w.route_metrics.expired,
+        w.route_metrics.orders,
+    );
+    let ticks = seconds(&w, 60);
+    advance(&mut w, ticks);
+    (
+        w.route_metrics.stuck - before.0,
+        w.route_metrics.expired - before.1,
+        w.route_metrics.orders - before.2,
+        crew.len(),
+        w.economy.garrison_orders.len(),
+    )
+}
+
+#[test]
+fn raiders_among_a_crowd_at_a_full_shelter_do_not_flood_the_router() {
+    // Before the reachability check: calm stuck 0, raided stuck 396, orders 153 vs 534.
+    let calm = routes_in_a_minute(false);
+    let raided = routes_in_a_minute(true);
+    assert!(
+        raided.0 <= calm.0 + 5 && raided.1 <= calm.1 + 5,
+        "calm {calm:?}, raided {raided:?}"
+    );
+}
+
 #[test]
 fn an_enemy_far_from_the_workers_leaves_them_working() {
     let (mut w, town_center, steward) = active();

@@ -267,6 +267,30 @@ impl GameWorld {
         }
     }
 
+    /// Whether the region layer can connect `from` to a free tile beside
+    /// `shelter`; what it cannot decide counts as reachable.
+    fn door_reachable(&self, id: EntityId, from: TileCoord, shelter: EntityId) -> bool {
+        let (Some(unit), Some(building)) = (self.unit(id), self.economy.buildings.get(&shelter))
+        else {
+            return false;
+        };
+        let Some(bucket) = aoe_map::LandBucket::for_radius(unit.kind.collision_radius()) else {
+            return true;
+        };
+        let doors = perimeter(building.footprint)
+            .into_iter()
+            .filter(|tile| self.tile_passable(*tile));
+        let mut any = false;
+        for door in doors {
+            any = true;
+            match self.land_reachable_bounded(unit.player, bucket, from, door) {
+                Ok(aoe_map::RegionReachability::Unreachable) => {}
+                _ => return true,
+            }
+        }
+        !any
+    }
+
     /// Garrisons one villager in the nearest shelter with room, or walks it
     /// to the door of the nearest when every one is full.
     fn pull_back(&mut self, player: PlayerId, id: EntityId, seats: &[Seat]) {
@@ -280,6 +304,9 @@ impl GameWorld {
             .collect();
         shelters.sort_unstable();
         shelters.dedup_by_key(|&mut (_, shelter)| shelter);
+        // A door the villager cannot walk to (a river, a wall) is not tried:
+        // every try is a route order the router can only refuse.
+        shelters.retain(|&(_, shelter)| self.door_reachable(id, at, shelter));
         let hired = self.economy.dispatch.hired.contains(&id);
         for &(_, shelter) in &shelters {
             if self.issue_garrison(player, id, shelter).is_ok() {
