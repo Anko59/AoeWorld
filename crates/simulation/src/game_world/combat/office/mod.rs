@@ -23,6 +23,7 @@ use std::collections::BTreeMap;
 mod clash;
 mod members;
 mod round;
+use members::held_weapon;
 pub(crate) use members::plain_weapon;
 #[cfg(test)]
 mod tests;
@@ -57,6 +58,9 @@ pub(crate) struct Held {
     pub(crate) dissolved: u64,
     /// Blows dealt by held battles since the world began; diagnostics only.
     pub(crate) blows: u64,
+    /// Bodies hurt by the splash of held blows since the world began;
+    /// diagnostics only (`counters.held_splash_victims`).
+    pub(crate) splash_victims: u64,
     /// Groups held through `hold_group_clash`; diagnostics only.
     pub(crate) group_clashes: u64,
     /// Refused groups' clash searches that ran; diagnostics only.
@@ -250,6 +254,11 @@ impl GameWorld {
         (self.combat.held.folded, self.combat.held.group_clashes)
     }
 
+    /// Bodies hurt by the splash of held blows since the world began.
+    pub fn held_splash_victims(&self) -> u64 {
+        self.combat.held.splash_victims
+    }
+
     /// Gives an idle or attack-moving soldier the nearest of `enemies`.
     fn arm_for_clash(&mut self, id: EntityId, enemies: &[EntityId]) {
         let Some(unit) = self.unit(id) else {
@@ -261,7 +270,7 @@ impl GameWorld {
         if self.combat.attackers.contains_key(&id)
             || !ready
             || unit.kind == crate::UnitKind::Villager
-            || !plain_weapon(unit.kind)
+            || !held_weapon(unit.kind)
             || unit.stance == aoe_core::CombatStance::NoAttack
             || super::unit_combat(unit.kind).attack == 0
         {

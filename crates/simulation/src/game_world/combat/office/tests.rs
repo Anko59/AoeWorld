@@ -1,17 +1,18 @@
 //! Held battles: plausibility against detail combat (spec section 6), the
 //! transition back to detail when a person looks, and the clash entry point.
+mod splash;
 use crate::{GameWorld, HumanView, UnitKind};
 use aoe_core::{EntityId, PlayerId, Seed, TileCoord, TileRect, WorldConfig, WorldPosition};
 
 const SEAT: PlayerId = PlayerId(5);
 const FIGHT: TileCoord = TileCoord::new(100, 100);
 
-fn at(x: i32, y: i32) -> WorldPosition {
+pub(super) fn at(x: i32, y: i32) -> WorldPosition {
     WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap()
 }
 
 /// A person at `SEAT` looking at the fight, or far from it.
-fn look(world: &mut GameWorld, watched: bool) {
+pub(super) fn look(world: &mut GameWorld, watched: bool) {
     let centre = if watched {
         FIGHT
     } else {
@@ -26,7 +27,7 @@ fn look(world: &mut GameWorld, watched: bool) {
 }
 
 /// Two armies of `kinds` (with counts) facing each other `gap` tiles apart.
-fn armies(kinds: [&[(UnitKind, i32)]; 2], gap: i32) -> (GameWorld, [Vec<EntityId>; 2]) {
+pub(super) fn armies(kinds: [&[(UnitKind, i32)]; 2], gap: i32) -> (GameWorld, [Vec<EntityId>; 2]) {
     let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
     world.set_fog_disabled(true);
     let mut sides = [Vec::new(), Vec::new()];
@@ -49,7 +50,7 @@ fn armies(kinds: [&[(UnitKind, i32)]; 2], gap: i32) -> (GameWorld, [Vec<EntityId
     (world, sides)
 }
 
-fn alive(world: &GameWorld, ids: &[EntityId]) -> usize {
+pub(super) fn alive(world: &GameWorld, ids: &[EntityId]) -> usize {
     ids.iter()
         .filter(|&&id| world.unit(id).is_some_and(|u| u.hp > 0))
         .count()

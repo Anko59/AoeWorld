@@ -1,6 +1,7 @@
 //! Blows of a held battle (`combat/office`): a fighter's own weapon, armour,
 //! class bonuses, research and elevation, struck without a projectile and
 //! folded `blows` at a time, through the ordinary hit, death and statistics.
+use super::blast::BlastImpact;
 use super::{HitPower, TargetClasses, Weapon, native};
 use crate::GameWorld;
 use crate::game_world::combat::{table, unit_combat};
@@ -23,7 +24,11 @@ impl GameWorld {
         let power = HitPower {
             attack: stats.attack,
             bonus,
-            kind: stats.attack_kind,
+            kind: if stats.kind.is_artillery() {
+                Self::artillery_damage_kind(Some(stats.kind))
+            } else {
+                stats.attack_kind
+            },
             elevation: true,
             weapon: Some(Weapon::Unit(stats.kind, researched)),
             area_hundredths: None,
@@ -71,8 +76,48 @@ impl GameWorld {
         changed: &mut Vec<EntityId>,
     ) {
         if let Some((power, player)) = self.held_power(attacker, target, blows) {
+            let splash = self.held_splash(attacker, target, power);
+            let stone = Self::held_stone_radius(&power)
+                .filter(|_| splash.is_none())
+                .zip(self.attack_goal(target, player).map(|goal| goal.centre()));
             self.resolve_damage((attacker, player), target, power, changed);
+            if let Some(splash) = splash {
+                self.resolve_native_area(splash, changed);
+            } else if let Some((radius, centre)) = stone {
+                let source = (attacker, player);
+                self.held_stone_splash(source, target, centre, radius, power, changed);
+            }
         }
+    }
+
+    /// The area of the blows of a fighter with a splash weapon, as the
+    /// watched model deals it (`resolve_unit_hit`): around the struck unit's
+    /// hull, for every body there at the time of the round, so the share of
+    /// the opposing group it reaches follows how densely it stands. One
+    /// area per fold of `blows` blows, not one per blow, and a search only
+    /// for fighters that have a splash at all.
+    fn held_splash(
+        &self,
+        attacker: EntityId,
+        target: EntityId,
+        power: HitPower,
+    ) -> Option<BlastImpact> {
+        let Some(Weapon::Unit(kind, researched)) = power.weapon else {
+            return None;
+        };
+        let player = self.unit(attacker)?.player;
+        let blast = self
+            .native_blast_at(player, kind, researched)
+            .filter(|blast| blast.active())?;
+        let centre = self.attack_goal(target, player)?.centre();
+        Some(BlastImpact {
+            source: (attacker, player),
+            primary_target: Some(target),
+            centre,
+            blast,
+            power,
+            projectile: false,
+        })
     }
 
     /// Damage of one blow of `power` on the building `target`, before
