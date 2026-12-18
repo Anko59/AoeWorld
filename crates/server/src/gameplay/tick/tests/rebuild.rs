@@ -1,19 +1,12 @@
 //! A session whose delivery misses a tick's building changes must still end
 //! up with the buildings its viewer knows: nothing may leave it stale.
-use super::scenario::{Fixture, start, view_region};
+use super::scenario::{Fixture, start_with, view_region};
 
 /// The scenario with every seat a person's: each session here is a browser, and an AI
-/// realm's own office (a Steward seated by the server, #1542) would change its Town Center
-/// on ticks an AI seat is not shown.
+/// realm's start-kit Steward (#1976) would change its Town Center on ticks an AI seat is not
+/// shown.
 async fn start_people() -> Fixture {
-    let fixture = start().await;
-    fixture
-        .service
-        .world
-        .write()
-        .await
-        .set_diplomacy_ai_seats(&[]);
-    fixture
+    start_with(true).await
 }
 use crate::gameplay::economy;
 use aoe_core::{EntityId, PlayerId, TileCoord};

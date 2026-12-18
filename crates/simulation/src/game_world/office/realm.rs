@@ -16,7 +16,13 @@ impl GameWorld {
                 .filter(|b| b.is_complete() && b.hp > 0 && !self.steward_reserved(b, None))
                 .map(|b| (b.id, b.footprint))
                 .collect();
-            for (town, footprint) in towns {
+            // A match laid from a stage list already holds its Stewards: only the Town Centers
+            // they do not cover get one.
+            let present = self
+                .units()
+                .filter(|u| u.player == player && u.kind == UnitKind::Steward)
+                .count();
+            for (town, footprint) in towns.into_iter().skip(present) {
                 if let Some(steward) = self.stand_up_steward(player, footprint) {
                     let _ = self.issue_garrison(player, steward, town);
                 }
