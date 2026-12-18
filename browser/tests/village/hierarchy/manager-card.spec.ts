@@ -191,7 +191,13 @@ test("a crew hero shows its chain, order and report once, in the card", async ({
   await page.evaluate(async () => {
     const source = "/interface/menu/manager.js";
     const { crewStatus } = await import(source);
-    crewStatus("ranger", "Ranger", "Scout", "sweeping · 4 scouts · 2 camps found · sweep", false);
+    crewStatus(
+      "ranger",
+      "Ranger",
+      "Scout",
+      "sweeping · 4 scouts · 2 camps found · sweep",
+      false,
+    );
   });
   await expect(page.locator("#manager-card .manager-card")).toHaveCount(1);
   await expect(page.locator("#manager-card .mc-title")).toHaveText("Ranger");
@@ -199,7 +205,9 @@ test("a crew hero shows its chain, order and report once, in the card", async ({
     await expect(page.locator(`#ranger-${field}`)).toBeHidden();
   }
   // Details hides the card, so the older lines show the hero's state there.
-  await page.locator("#selection").evaluate((node) => node.setAttribute("data-view", "details"));
+  await page
+    .locator("#selection")
+    .evaluate((node) => node.setAttribute("data-view", "details"));
   await expect(page.locator("#manager-card .manager-card")).toBeHidden();
   await expect(page.locator("#ranger-order")).toBeVisible();
   await expect(page.locator("#ranger-report")).toBeVisible();
