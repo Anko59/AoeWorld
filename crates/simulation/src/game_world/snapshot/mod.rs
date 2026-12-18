@@ -402,8 +402,8 @@ impl GameWorld {
         self.mark_all_buildings_changed();
         self.remember_visible_buildings();
         probe(RestorePhase::FogAndVision);
-        // Releasing the rest of a large save takes time too.
         drop(snapshot);
+        self.warm_walking_ground();
         probe(RestorePhase::Rest);
         Ok(self.refreshed_diffusion(report))
     }

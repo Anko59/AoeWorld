@@ -39,6 +39,13 @@ struct Group {
 }
 
 impl Groups {
+    /// Every office of every group, in group and office order.
+    pub(super) fn source_rects(&self) -> impl Iterator<Item = TileRect> + '_ {
+        self.0
+            .values()
+            .flat_map(|group| group.sources.values().copied())
+    }
+
     pub(super) fn clearing_count(&self) -> u64 {
         self.0
             .values()
