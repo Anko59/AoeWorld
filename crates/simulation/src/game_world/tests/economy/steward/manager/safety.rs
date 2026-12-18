@@ -187,3 +187,50 @@ fn a_villager_lost_on_an_offices_job_is_counted_and_a_stray_is_not() {
     kill(&mut w, worker);
     assert_eq!(w.counters()["office_villagers_lost"], 1);
 }
+
+#[test]
+fn with_every_shelter_full_a_villager_walking_toward_a_raider_is_turned_to_the_door() {
+    let (mut w, town_center, steward) = active();
+    let ticks = seconds(&w, 20);
+    advance(&mut w, ticks);
+    let crew = working(&w, steward);
+    assert!(!crew.is_empty(), "the Steward put villagers to work");
+    let footprint = w.building(town_center).unwrap().footprint;
+    let door = at(footprint.min.x - 1, footprint.min.y - 1);
+    // Fill the Town Center with villagers no office owns.
+    loop {
+        let filler = w.spawn_kind(PlayerId(0), UnitKind::Villager, door).unwrap();
+        if w.issue_garrison(PlayerId(0), filler, town_center).is_err() {
+            break;
+        }
+        advance(&mut w, 1);
+    }
+    let walker = crew[0];
+    let spot = w.unit(walker).unwrap().position.tile_floor();
+    raider(&mut w, spot.x + 3, spot.y);
+    // The Steward walks it on, deeper into the danger (a player's order would
+    // take the villager from the office).
+    w.issue_task_move(walker, at(spot.x + 2, spot.y)).unwrap();
+    assert_eq!(
+        w.steward_controller(walker),
+        Some(steward),
+        "still the office's"
+    );
+    let ticks = seconds(&w, 3);
+    advance(&mut w, ticks);
+    let ring = |tile: TileCoord| {
+        tile.x >= footprint.min.x - 2
+            && tile.x <= footprint.max.x + 2
+            && tile.y >= footprint.min.y - 2
+            && tile.y <= footprint.max.y + 2
+    };
+    let unit = w.unit(walker).unwrap();
+    let here = unit.position.tile_floor();
+    let goal = w.units[w.lookup[&walker]]
+        .order
+        .map(|o| o.destination.tile_floor());
+    assert!(
+        goal.is_some_and(ring) || ring(here),
+        "the walker is turned to the full Town Center's door, not left at {here:?} heading to {goal:?}"
+    );
+}

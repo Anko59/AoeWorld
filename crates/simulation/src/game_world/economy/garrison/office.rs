@@ -92,6 +92,14 @@ pub(crate) struct Seat {
     pub(crate) shelter: EntityId,
 }
 
+/// Whether a tile lies on or next to a building's footprint (its door ring).
+fn beside(rect: TileRect, tile: TileCoord) -> bool {
+    tile.x >= rect.min.x - 2
+        && tile.x <= rect.max.x + 2
+        && tile.y >= rect.min.y - 2
+        && tile.y <= rect.max.y + 2
+}
+
 fn footprint_center(rect: TileRect) -> TileCoord {
     TileCoord::new(
         rect.min.x + rect.width() / 2,
@@ -283,16 +291,20 @@ impl GameWorld {
         }
         // No room anywhere: flee to the nearest door and wait there; the
         // Steward finds the villager new work when the danger is past.
-        let Some(&(near, shelter)) = shelters.first() else {
+        let Some(&(_, shelter)) = shelters.first() else {
             return;
         };
         let Some(footprint) = self.economy.buildings.get(&shelter).map(|b| b.footprint) else {
             return;
         };
-        let u = &self.units[self.lookup[&id]].state;
-        let walking = u.moving || u.planning;
-        // Already on its way to the door, or standing at it: leave it be.
-        if (near <= 25 && !walking) || (walking && u.task == UnitTask::Moving) {
+        let unit = &self.units[self.lookup[&id]];
+        let walking = unit.state.moving || unit.state.planning;
+        // Already on its way to this shelter's door, or standing at it: leave
+        // it be. A villager walking anywhere else is turned to the door.
+        let to_door = unit
+            .order
+            .is_some_and(|order| beside(footprint, order.destination.tile_floor()));
+        if (!walking && beside(footprint, at)) || (walking && to_door) {
             return;
         }
         if self.approach_garrison(id, footprint).is_ok() {
