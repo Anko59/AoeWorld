@@ -1,0 +1,92 @@
+// Adapters from the manager state the client already receives (province JSON, Steward and
+// General values, hero labels, far-view token rows) to the plain object managerCard takes.
+// No new wire field is needed.
+const STEWARDS_MAX = 6, VASSALS_MAX = 1;
+const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+const states = ['idle', 'marching', 'fighting', 'retreating'];
+const ROLES = ['Infantry', 'Archers', 'Cavalry', 'Siege', 'Scouts'];
+const waits = ['Training villagers', 'Census busy', 'At capacity', 'No Town Center', 'Food shortage', 'Housing shortage'];
+
+export function governorManager(data, label = '') {
+  const seated = data.towns.filter(town => town.seated);
+  const villagers = seated.reduce((sum, town) => sum + (town.managed ?? 0), 0);
+  const first = data.towns[0];
+  const under = [
+    ...seated.map(town => ({ role: 'Steward', label: `Steward · ${town.managed} / ${town.cap} villagers`, go: { building: town.id } })),
+    ...(data.vassal?.seated ? [{ role: 'Vassal', label: 'Vassal · garrisoned in the Castle', go: { building: data.vassal.castle } }] : []),
+  ];
+  return {
+    role: 'Governor', place: `Province ${data.province}`, seat: 'seated in the province',
+    area: `Province ${data.province} · ${plural(data.towns.length, 'town')}`,
+    headcount: plural(villagers, 'villager'),
+    limit: `${plural(data.stewards, 'Steward')} · ${plural(data.vassals, 'Vassal')} (max ${STEWARDS_MAX} + ${VASSALS_MAX})`,
+    order: { text: data.order || 'own judgement', held: data.held, source: data.held || !data.order || data.order === 'own judgement' ? '' : 'from the King' },
+    report: label ? { text: label } : null,
+    under, go: first ? { building: first.id } : undefined,
+  };
+}
+
+// values: the General panel array [id, army, state, training, pending, mix*5, count*5, squads, (leader, kind, size, state)*].
+export function generalManager(values) {
+  const [id, army, state, training] = values;
+  const squads = values[15] ?? 0;
+  const under = [];
+  for (let n = 0; n < Math.min(10, squads); n++) {
+    const [leader, kind, size, status] = values.slice(16 + n * 4, 20 + n * 4);
+    under.push({ role: 'Captain', label: `${ROLES[kind]} squad · ${size} · ${states[status]}`, go: { unit: leader } });
+  }
+  return {
+    role: 'General', seat: 'in the field',
+    area: plural(squads, 'squad'), headcount: plural(army, 'soldier'),
+    order: { text: states[state] ?? 'idle', source: 'from the King' },
+    report: { text: training === 1 ? 'training squad vacancies' : 'no training queued' },
+    under, go: { unit: id },
+  };
+}
+
+// label: "role · crew · report · order" as the Abbot and Ranger panels receive it.
+export function crewManager(role, label, held) {
+  const [, crew, report, order] = label.split(' · ');
+  return {
+    role, seat: 'in the field', area: crew || '',
+    order: { text: order || '', held, source: held || !order ? '' : 'from the King' },
+    report: report ? { text: report } : null,
+  };
+}
+
+// A Steward from the label Rust sends: "... · N/limit villagers managed · R in territory · why".
+export function stewardManager(label) {
+  const [, managed, residents, why] = label.split(' · ');
+  const parts = /(\d+)\/(\d+)/.exec(managed ?? '');
+  return {
+    role: 'Steward', seat: 'seated in a Town Center',
+    area: residents || '', headcount: parts ? plural(Number(parts[1]), 'villager') : '',
+    limit: parts ? `limit ${parts[2]}` : '',
+    order: { text: 'manage the economy', source: 'from the Governor' },
+    report: why ? { text: why } : null,
+  };
+}
+
+// Far-view token rows (web/navigation/tokens.js).
+export function stewardTokenManager(row) {
+  const [castle, , , , , managed, residents, wait, food, wood, gold, stone, idle] = row;
+  return {
+    role: 'Steward', seat: `seated in Town Center ${castle}`,
+    area: `${residents < 0 ? '?' : residents} residents`, headcount: managed >= 0 ? plural(managed, 'villager') : 'villagers unknown',
+    order: { text: 'manage the economy', source: 'from the Governor' },
+    report: { text: `food ${food} · wood ${wood} · gold ${gold} · stone ${stone} · ${idle} idle · ${wait === -1 ? 'inactive' : waits[wait] ?? 'evaluating'}` },
+    go: { building: castle },
+  };
+}
+
+export function armyTokenManager(row) {
+  const [id, , , owned, , size, state, , , , ...counts] = row;
+  if (!owned) return null;
+  return {
+    role: 'General', seat: 'in the field',
+    area: ROLES.map((name, i) => counts[i] ? `${counts[i]} ${name.toLowerCase()}` : '').filter(Boolean).join(' · '),
+    headcount: size < 0 ? '' : plural(size, 'soldier'),
+    order: { text: states[state] ?? 'idle', source: 'from the King' },
+    report: null, go: { unit: id },
+  };
+}

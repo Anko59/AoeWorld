@@ -1,4 +1,6 @@
 import { entityIcon } from '../ui-art.js';
+import { reportManager } from '/interface/hierarchy/mount.js';
+import { crewManager } from '/interface/hierarchy/sources.js';
 import { escapeMarkup, renderFields } from './render.js';
 
 // These are role portraits. The order holder and the crew come from the
@@ -10,12 +12,15 @@ export function chainMarkup(links) {
 
 export function crewStatus(id, kind, crewKind, label, held) {
   const [role, crew, report, order] = label.split(' · ');
+  reportManager(kind, label ? crewManager(kind, label, held) : null);
   const links = [held && ['Vassal', 'King'], [kind, role], [crewKind, crew]];
   renderFields({
     [id + '-panel']: { hidden: !label, 'data-held': held },
-    [id + '-chain']: { innerHTML: label ? chainMarkup(links) : '' },
-    [id + '-order']: { textContent: order ? 'Order · ' + order : '' },
-    [id + '-report']: { textContent: report ? 'Report · ' + report : '' },
+    // The manager card shows the chain, order and report in Overview; card.css hides these lines
+    // there only, so Details (where the card is hidden) still shows them.
+    [id + '-chain']: { innerHTML: label ? chainMarkup(links) : '', 'data-carded': !!label },
+    [id + '-order']: { textContent: order ? 'Order · ' + order : '', 'data-carded': !!label },
+    [id + '-report']: { textContent: report ? 'Report · ' + report : '', 'data-carded': !!label },
     [id + '-status']: { title: label },
   });
 }

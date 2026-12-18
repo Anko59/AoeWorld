@@ -13,24 +13,25 @@ def test_garrison_and_selective_ejection_preserve_population(server, secret):
         center = first.world.town_center()
         worker = first.world.my_units(UnitKind.VILLAGER)[0]
         population = first.world.economy.population
-        assert center.garrison_capacity == 15 and center.garrison == []
+        assert center.garrison_capacity == 15
+        assert all(g[0] != worker.id for g in center.garrison)
         client.garrison(worker.id, center.id)
         deadline = time.time() + 20
         while time.time() < deadline:
             decision = client.wait_decision(timeout=2)
-            if decision and decision.world.town_center().garrison:
+            if decision and any(g[0] == worker.id for g in decision.world.town_center().garrison):
                 current = decision.world
                 break
         else:
             pytest.fail("villager did not enter the Town Center")
-        assert current.town_center().garrison[0][0] == worker.id
+        assert any(g[0] == worker.id for g in current.town_center().garrison)
         assert len(current.my_units(UnitKind.VILLAGER)) == 2
         assert current.economy.population == population
         client.ungarrison(center.id, worker.id)
         deadline = time.time() + 10
         while time.time() < deadline:
             decision = client.wait_decision(timeout=2)
-            if decision and not decision.world.town_center().garrison:
+            if decision and not any(g[0] == worker.id for g in decision.world.town_center().garrison):
                 assert any(u.id == worker.id for u in decision.world.my_units(UnitKind.VILLAGER))
                 assert decision.world.economy.population == population
                 return

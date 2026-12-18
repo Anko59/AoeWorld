@@ -209,8 +209,14 @@ async fn a_match_laid_from_its_stage_list_seats_the_same_players_and_their_units
         .gameplay()
         .inspect_scale_world(|world| world.stage_list())
         .await;
+    // A Steward seated in a Town Center is not a unit in the list, and the match laid from it
+    // starts its AI seats with the start-kit Steward again (#1976): compare the other units.
     let sorted = |units: &[aoe_simulation::StageUnit]| {
-        let mut units: Vec<String> = units.iter().map(|unit| format!("{unit:?}")).collect();
+        let mut units: Vec<String> = units
+            .iter()
+            .filter(|unit| unit.kind != aoe_simulation::UnitKind::Steward)
+            .map(|unit| format!("{unit:?}"))
+            .collect();
         units.sort();
         units
     };

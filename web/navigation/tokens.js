@@ -1,6 +1,8 @@
 import { entityIcon } from '/interface/ui-art.js';
 import { actorColour } from '/minimap.js';
 import { drawPortraitToken } from '/navigation/landscape/units.js';
+import { initManagerHover } from '/interface/hierarchy/mount.js';
+import { armyTokenManager, stewardTokenManager } from '/interface/hierarchy/sources.js';
 
 export const ARMY_LAYOUT_FIELDS = 15;
 export const ARMY_FIELDS = ARMY_LAYOUT_FIELDS + 2;
@@ -16,6 +18,7 @@ export function initTokens() {
   const layer = document.createElement('div');
   layer.id = 'strategic-tokens'; layer.hidden = true;
   (document.getElementById('playground') ?? document.body).append(layer);
+  initManagerHover(layer);
   const nodes = new Map();
   let armies = [], economy = [], bridges = [], roads = null, portraits = new Map(), hits = [];
   const zones = new Map();
@@ -200,8 +203,9 @@ export function initTokens() {
           const part = (n, colour) => `<i style="flex:${n};background:${colour}"></i>`;
           node.innerHTML = `<span class="sc-art">${entityIcon('Steward')}</span><span class="sc-body"><b>${managed < 0 ? '?' : managed}</b><small>${idle} idle</small></span>`
             + `<span class="sc-jobs">${part(f, '#d65c6a')}${part(w, '#c28a4b')}${part(g, '#f0c63e')}${part(s, '#aeb4c0')}${part(idle, '#555')}</span>`;
+          node.managerData = stewardTokenManager(r); node.dataset.manager = 'Steward';
           node.dataset.state = wait === -1 ? 'inactive' : wait >= 0 && wait !== 0 ? 'waiting' : 'working';
-          node.title = `Steward #${steward} · ${managed < 0 ? '?' : managed} managed / ${residents < 0 ? '?' : residents} residents\nObserved jobs: food ${f} · wood ${w} · gold ${g} · stone ${s} · ${idle} idle\n${label}\nClick to select the Town Center and open Steward controls`;
+          node.removeAttribute('title'); node.ariaLabel = `Steward #${steward} · ${managed < 0 ? '?' : managed} managed / ${residents < 0 ? '?' : residents} residents\nObserved jobs: food ${f} · wood ${w} · gold ${g} · stone ${s} · ${idle} idle\n${label}\nClick to select the Town Center and open Steward controls`;
         }
         node.dataset.castle = String(id); node.dataset.steward = String(steward);
         node.setAttribute('aria-pressed', String(!!selected));
@@ -218,7 +222,7 @@ export function initTokens() {
         const order = owned ? states[state] ?? 'idle' : 'visible enemy';
         const visible = options.armies && inView(x, y) && positions.has(`a${id}`);
         const art = visible ? artFor(kind) : null;
-        const signature = [size, order, stance, kind, rgb, !!art, ...counts].join(',');
+        const signature = [size, order, stance, kind, rgb, !!art, owned, ...counts].join(',');
         if (node.dataset.signature !== signature) {
           const total = counts.reduce((a, b) => a + b, 0);
           node.replaceChildren();
@@ -237,7 +241,8 @@ export function initTokens() {
             bar.append(part);
           });
           node.append(portrait, title, mode, bar); node.dataset.signature = signature;
-          node.title = `General #${id} · ${order} · ${stances[stance] ?? 'unknown stance'}\n${size < 0 ? 'Enemy army details unknown' : roles.map((name, i) => `${name}: ${counts[i]}`).join(' · ')}\nClick to select · right-click ground to march · Alt: General alone`;
+          node.managerData = armyTokenManager(r); node.dataset.manager = node.managerData ? 'General' : '';
+          node[node.managerData ? 'ariaLabel' : 'title'] = `General #${id} · ${order} · ${stances[stance] ?? 'unknown stance'}\n${size < 0 ? 'Enemy army details unknown' : roles.map((name, i) => `${name}: ${counts[i]}`).join(' · ')}\nClick to select · right-click ground to march · Alt: General alone`;
         }
         node.dataset.entity = String(id); node.dataset.owned = String(!!owned); node.dataset.order = order;
         node.setAttribute('aria-pressed', String(!!selected));

@@ -286,3 +286,56 @@ fn test_settings_are_not_resent_for_a_small_drift() {
     }
     assert!(sent <= 2, "settings sent {sent} times");
 }
+
+/// #1976: no Town Center is handed a Steward; the realm queues and pays for one in each, and
+/// every Town Center has one within a bounded number of decisions (here 20 s apart).
+#[test]
+fn test_every_town_center_gets_a_paid_steward_within_a_few_decisions() {
+    let (units, mut buildings) = castle_base(30, 0);
+    buildings[0].garrison.clear();
+    buildings[0].steward = None;
+    buildings.push(building(510, BuildingKind::TownCenter, (150, 60)));
+    buildings.push(building(511, BuildingKind::TownCenter, (60, 150)));
+    let mut brain = Brain::new(Config::default());
+    let mut queued: BTreeSet<u32> = BTreeSet::new();
+    for step in 0..6_u64 {
+        let mut world = world_of(units.clone(), buildings.clone(), rich());
+        world.tick = 100 + step * 400;
+        let seat = play(&world, &mut brain, &[]);
+        for order in &seat.orders {
+            if let Order::Train {
+                building,
+                kind: UnitKind::Steward,
+            } = order
+            {
+                assert!(queued.insert(building.0), "{} queued twice", building.0);
+                let b = buildings.iter_mut().find(|b| b.id == building.0).unwrap();
+                b.queued_units = vec![UnitKind::Steward];
+                b.queue_length = 1;
+            }
+        }
+    }
+    assert_eq!(queued, BTreeSet::from([500, 510, 511]));
+}
+
+#[test]
+fn test_no_steward_is_trained_before_the_castle_age() {
+    let (units, mut buildings) = castle_base(30, 0);
+    buildings[0].garrison.clear();
+    buildings[0].steward = None;
+    let mut world = world_of(units, buildings, rich());
+    world.economy = Some(with_age(
+        eco(3000, 900, 3000, 70, 150),
+        Age::Feudal,
+        &[Tech::Loom],
+    ));
+    let mut brain = Brain::new(Config::default());
+    let seat = play(&world, &mut brain, &[]);
+    assert!(!seat.orders.iter().any(|o| matches!(
+        o,
+        Order::Train {
+            kind: UnitKind::Steward,
+            ..
+        }
+    )));
+}
