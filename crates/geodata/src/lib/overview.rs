@@ -396,6 +396,9 @@ fn prepare_overview_fields_from_verified_sources(
             preprocessing_identity(
                 if sources.elevation_tiles.is_some() {
                     crate::copernicus::OVERVIEW_ETOPO_FILL_IDENTITY
+                } else if request.is_whole_world() {
+                    // Older whole-world packages carry no relief: new hash.
+                    "etopo-overview-gdal-0.19-horizontal-crs"
                 } else {
                     "etopo-overview-gdal-0.19"
                 }
