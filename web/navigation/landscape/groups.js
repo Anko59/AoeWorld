@@ -7,6 +7,9 @@ export const ARMY_MIN_CELL = 6;  // units that make a cell count
 export const ARMY_DOT = ARMY_MIN_CELL;
 const BLOCK = 4;                 // cells per block side: 96 tiles
 const STRIDE = 4096;
+const KNEE_CROWD = 112 / 48;     // crowd at which the merge reach is 112 px
+// Actor tag bit (set by the client): the unit is trading blows with an enemy.
+export const BLOWS = 1 << 20;
 
 // A single-kind group already represents its complete histogram. Only
 // allocate a map if a different kind joins, at any grouping level.
@@ -30,12 +33,13 @@ export function tally(group, kind, count = 1) {
 }
 
 function combine(host, group) {
+  host.fighting += group.fighting;
   if (!group.kinds) tally(host, group.kind, group.count);
   else for (const [kind, n] of group.kinds) tally(host, kind, n);
 }
 
 export function emptyGroup() {
-  return { kinds: null, count: 0, dominantCount: 0, kind: -1 };
+  return { kinds: null, count: 0, dominantCount: 0, kind: -1, fighting: 0 };
 }
 
 // Connected world cells of one owner become one army. Villagers and trade
@@ -55,21 +59,22 @@ export function groupArmies(records, scouts = [], workers = []) {
     const id = type ? -1 - key * 8 - type : key;
     let cell = cells.get(id);
     if (!cell) {
-      cell = { type, cx, cy, owner, key, colour: records[at + 4], friendly: false, count: 0, sea: 0,
+      cell = { type, cx, cy, owner, key, colour: records[at + 4], friendly: false, count: 0, sea: 0, fighting: 0,
         x: 0, y: 0, kind: -1, dominantCount: 0, kinds: null, parent: null };
       cells.set(id, cell);
     }
-    const kind = (tag >> 4) - 1;
+    const kind = ((tag >> 4) & 0xffff) - 1;
     tally(cell, kind);
     cell.x += x; cell.y += y;
     if (tag & 4) cell.sea++;
     if (tag & 8) cell.friendly = true;
+    if (tag & BLOWS) cell.fighting++;
   }
   const live = [];
   for (const cell of cells.values()) {
     if (!cell.type && cell.count >= ARMY_MIN_CELL) { live.push(cell); continue; }
-    const { owner, colour, friendly, count, kind } = cell;
-    (cell.type ? workers : scouts).push({ owner, colour, friendly, count, kind, kinds: cell.kinds, sea: cell.sea, dot: true,
+    const { owner, colour, friendly, count, kind, fighting } = cell;
+    (cell.type ? workers : scouts).push({ owner, colour, friendly, count, kind, fighting, kinds: cell.kinds, sea: cell.sea, dot: true,
       type: cell.type || (cell.sea * 2 > count ? 4 : 0), world: [cell.x / count, cell.y / count] });
   }
   const find = cell => {
@@ -140,7 +145,7 @@ function theatres(groups, project, radius) {
     }
     if (!host) {
       host = { owner: group.owner, colour: group.colour, friendly: group.friendly,
-        type: group.type, dot: group.dot, kinds: null, count: 0, dominantCount: 0, kind: -1,
+        type: group.type, dot: group.dot, kinds: null, count: 0, dominantCount: 0, kind: -1, fighting: 0,
         sea: 0, world: [0, 0], anchor: [x, y] };
       result.push(host);
       let column = columns.get(cx);
@@ -199,10 +204,13 @@ export function initUnitGroups() {
       };
       if (armies) { collect(nearby.groups); collect(nearby.scouts); }
       if (economy) collect(nearby.workers);
-      // Allow one independent marker per 160 x 160 CSS pixels, then
-      // widen the search up to 112 px on the busiest boards.
+      // Allow one independent marker per 160 x 160 CSS pixels, then widen
+      // the merge reach with the crowd: linearly to 112 px, then with its
+      // square root without a ceiling, so a fuller board folds into fewer,
+      // larger symbols instead of piling them up.
       const budget = Math.max(12, width * height * scale * scale / (160 * 160));
-      const radius = Math.min(112, Math.max(0, visible.length / budget - 1) * 48) / scale;
+      const crowd = Math.max(0, visible.length / budget - 1);
+      const radius = (crowd <= KNEE_CROWD ? crowd * 48 : 112 * Math.sqrt(crowd / KNEE_CROWD)) / scale;
       if (merged && merged.zoom === zoom && merged.radius === radius
         && visible.length === merged.visible.length && visible.every((g, i) => g === merged.visible[i])) {
         return merged.hosts;

@@ -424,7 +424,7 @@ test("a fight is one marker with both sides' men whenever two realms meet, howev
     const { groupArmies } = await import("/navigation/landscape/groups.js");
     const squad = (owner: number, x: number, men: number, mine = 0) =>
       Array.from({ length: men }, () => [
-        16 | mine,
+        16 | mine | (owner === 1 ? 0 : 2 ** 20),
         x,
         2500,
         owner,

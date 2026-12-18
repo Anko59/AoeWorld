@@ -114,7 +114,7 @@ export function initCockpit(changed = () => {}) {
     const share = !Number.isFinite(values[11]) ? '?' : values[11] === 0 && values[10] > 0
       ? '<0.0001' : (values[11] / 10000).toFixed(values[11] > 0 && values[11] < 100 ? 4 : 2);
     text('[data-land]', `${number(values[10])} tiles · ${share}% of map`);
-    text('[data-land-coverage]', values[12] === 0 ? 'Boundary detail limited; area total is complete.' : '');
+    text('[data-land-coverage]', values[12] === 0 ? 'Boundary drawn in coarse cells; area total is exact.' : '');
     const counts = new Map();
     for (let kind = 0; kind < Math.min(census.length, trainingKinds.length); kind++) {
       const count = census[kind];

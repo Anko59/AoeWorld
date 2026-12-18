@@ -183,11 +183,11 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 revision,
                 tick,
                 shapes,
-                complete,
+                cell,
             }) => {
                 if revision == client.revision && tick.0 >= client.village.tick {
                     client.village.holdings = shapes;
-                    client.village.holdings_complete = complete;
+                    client.village.holdings_cell = cell;
                 }
             }
             Ok(GameplayServerMessage::OfficeZone {

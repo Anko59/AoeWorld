@@ -22,7 +22,7 @@
     {"count":1,"expr":"MAX_PENDING_ACKS","file":"crates/server/src/gameplay/deliver.rs","kind":"use"},
     {"count":1,"expr":"MAX_ECONOMY_BUILDINGS","file":"crates/server/src/gameplay/economy.rs","kind":"use"},
     {"count":1,"expr":"MAX_SUBSCRIBED_UNITS","file":"crates/server/src/gameplay/economy.rs","kind":"use"},
-    {"count":2,"expr":"MAX_HOLDING_SPANS","file":"crates/server/src/gameplay/economy/holdings.rs","kind":"use"},
+    {"count":1,"expr":"MAX_HOLDING_SPANS","file":"crates/server/src/gameplay/economy/holdings.rs","kind":"use"},
     {"count":1,"expr":"MAX_SUBSCRIBED_UNITS","file":"crates/server/src/gameplay/fanout.rs","kind":"use"},
     {"count":2,"expr":"MAX_SUBSCRIBED_UNITS","file":"crates/server/src/gameplay/frame.rs","kind":"use"},
     {"count":1,"expr":"MAX_FORMATION_MEMBERS","file":"crates/server/src/gameplay/preparation.rs","kind":"use"},

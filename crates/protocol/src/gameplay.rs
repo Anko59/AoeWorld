@@ -342,13 +342,16 @@ pub enum ServerMessage {
         #[serde(deserialize_with = "bounded_vec")]
         queues: Vec<MoveQueue>,
     },
-    /// Independent low-rate, viewer-authorized ownership geometry.
+    /// Independent low-rate, viewer-authorized ownership geometry. `cell` is the
+    /// side in tiles of the grid the spans lie on: 1 is exact. Land too wide for
+    /// the span bound is sent on a coarser grid, each span `cell` rows tall from
+    /// its `y`, never with rows left out.
     Holdings {
         revision: u64,
         tick: Tick,
         #[serde(deserialize_with = "economy::bounded_holdings")]
         shapes: Vec<HoldingSpan>,
-        complete: bool,
+        cell: u8,
     },
     /// One part of an owner-only walking zone, ordered on the match socket.
     /// A start replaces any unfinished transfer. An empty start and end removes it.

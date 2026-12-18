@@ -106,6 +106,7 @@
     "tests/landscape/far-view-board.play.spec.ts",
     "tests/landscape/far-view-units.play.spec.ts",
     "tests/landscape/far-view-visual.play.spec.ts",
+    "tests/landscape/far-view-rules.play.spec.ts",
     "tests/landscape/feedback-return.play.spec.ts",
     "tests/landscape/feedback.play.spec.ts",
     "tests/landscape/forest.play.spec.ts",

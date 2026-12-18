@@ -11,15 +11,15 @@ function strip(path, y) {
   const index = Math.floor(y / STRIP);
   let part = path.parts.get(index);
   if (!part) {
-    part = { fill: new Path2D(), border: new Path2D(), left: Infinity, right: -Infinity,
+    part = { fill: new Path2D(), border: new Path2D(), len: 0, sx: 0, sy: 0, left: Infinity, right: -Infinity,
       top: Infinity, bottom: -Infinity };
     path.parts.set(index, part);
   }
   return part;
 }
-function extend(piece, x0, x1, y) {
-  piece.left = Math.min(piece.left, x0 - y - 1); piece.right = Math.max(piece.right, x1 - y);
-  piece.top = Math.min(piece.top, x0 + y); piece.bottom = Math.max(piece.bottom, x1 + y + 1);
+function extend(piece, x0, x1, y, rows) {
+  piece.left = Math.min(piece.left, x0 - y - rows); piece.right = Math.max(piece.right, x1 - y);
+  piece.top = Math.min(piece.top, x0 + y); piece.bottom = Math.max(piece.bottom, x1 + y + rows);
 }
 function paint(context, matrix, paths, zoom, scale, continent, scratch) {
   const px = 1 / (57 * zoom * scale);
@@ -75,18 +75,21 @@ function paint(context, matrix, paths, zoom, scale, continent, scratch) {
 export function initHoldings() {
   const surface = document.createElement('canvas'), scratch = document.createElement('canvas');
   let cached = null;
-  let previous = new Float64Array(), paths = new Map(), count = 0;
+  let previous = new Float64Array(), paths = new Map(), count = 0, grid = 1;
   return {
-    update(values = []) {
+    // `rows` is the side in tiles of the grid the runs lie on: each run is that
+    // many rows tall. Land too wide to send exactly arrives on a coarser grid.
+    update(values = [], rows = 1) {
       // Keep an owned numeric snapshot: a string signature boxes every value
       // even when the first changed row already tells us to rebuild the paths.
-      let same = values.length === previous.length;
+      rows = rows >= 1 ? rows : 1;
+      let same = values.length === previous.length && rows === grid;
       for (let i = 0; same && i < values.length; i++) {
         const value = values[i], old = previous[i];
         same = value === old || Number.isNaN(value) && Number.isNaN(old);
       }
       if (same) return false;
-      cached = null;
+      cached = null; grid = rows;
       previous = new Float64Array(values); paths = new Map(); count = 0;
       const edges = new Map(), horizontal = new Map();
       function edge(colour, x0, y0, x1, y1) {
@@ -102,18 +105,21 @@ export function initHoldings() {
         // Include the lower edge in the next strip's bounds when it lies
         // exactly on a strip boundary. Shared edges cancel before partitioning.
         const piece = strip(path, y);
-        extend(piece, x0, x1, y);
-        const lower = strip(path, y + 1);
-        if (lower !== piece) extend(lower, x0, x1, y);
-        piece.fill.rect(x0, y, x1-x0, 1); paths.set(colour, path); count++;
-        // The weighted centre of a realm's rows places its name.
-        path.len += x1 - x0; path.sx += (x1 - x0) * (x0 + x1) / 2; path.sy += (x1 - x0) * (y + .5);
-        for (const [row, sign] of [[y,1],[y+1,-1]]) {
+        extend(piece, x0, x1, y, rows);
+        const lower = strip(path, y + rows);
+        if (lower !== piece) extend(lower, x0, x1, y, rows);
+        piece.fill.rect(x0, y, x1-x0, rows); paths.set(colour, path); count++;
+        // The weighted centre of a realm's land places its name, per strip
+        // as well, so a name can follow the part of the realm in view.
+        const area = (x1 - x0) * rows, cx = (x0 + x1) / 2, cy = y + rows / 2;
+        path.len += area; path.sx += area * cx; path.sy += area * cy;
+        piece.len += area; piece.sx += area * cx; piece.sy += area * cy;
+        for (const [row, sign] of [[y,1],[y+rows,-1]]) {
           const key = `${colour}:${row}`;
           const line = horizontal.get(key) ?? { colour, row, events: [] };
           line.events.push([x0,sign],[x1,-sign]); horizontal.set(key,line);
         }
-        edge(colour,x0,y,x0,y+1); edge(colour,x1,y,x1,y+1);
+        edge(colour,x0,y,x0,y+rows); edge(colour,x1,y,x1,y+rows);
       }
       for (const { colour, row, events } of horizontal.values()) {
         events.sort((a,b) => a[0]-b[0]);
@@ -159,35 +165,54 @@ export function initHoldings() {
       context.globalCompositeOperation = 'source-over';
       return count;
     },
-    // Two prominent names orient the continent view without a plate on every castle.
-    labels(context, project, scale, zoom, space, nameOf) {
-      const u = 1 / scale;
-      context.font = `bold ${16 * u}px Georgia,serif`;
+    // Each realm in view is named on its land, the strongest first so they win
+    // the space and are set larger. A name needs land to stand on: it appears
+    // once the realm's visible area can hold it, so zooming out names the
+    // bigger realms and zooming in names every one. `who(colour)` gives
+    // { name, share (0..1 of the strongest realm), star }.
+    labels(context, project, scale, zoom, space, who) {
+      const u = 1 / scale, width = context.canvas.width, height = context.canvas.height;
+      const realms = [];
+      for (const [colour, path] of paths) {
+        // The part of the realm in view: its strips whose centre is on screen.
+        let len = 0, sx = 0, sy = 0;
+        for (const part of path.parts.values()) {
+          if (!part.len) continue;
+          const [x, y] = project([part.sx / part.len, part.sy / part.len]);
+          if (x < 0 || y < 0 || x >= width || y >= height) continue;
+          len += part.len; sx += part.sx; sy += part.sy;
+        }
+        const realm = len && who(colour);
+        if (realm?.name) realms.push({ ...realm, len, at: [sx / len, sy / len] });
+      }
+      realms.sort((a, b) => b.share - a.share || b.len - a.len);
       context.textAlign = 'center'; context.textBaseline = 'middle';
       let drawn = 0;
-      for (const [colour, path] of [...paths].sort((a, b) => b[1].len - a[1].len)) {
-        if (drawn === 2) break;
-        const name = nameOf(colour)?.toUpperCase();
+      for (const { name, share, star, len, at } of realms) {
+        const text = `${star ? '★ ' : ''}${name.toUpperCase()}`;
+        const font = 11 + 9 * Math.sqrt(share);
+        context.font = `bold ${font * u}px Georgia,serif`;
+        const wide = context.measureText(text).width * scale;
         // Area on screen: 4096 x zoom² px² per tile on the isometric plane.
-        if (!name || path.len * 4096 * zoom * zoom < 400) continue;
-        const [x, y] = project([path.sx / path.len, path.sy / path.len]);
-        const half = context.measureText(name).width / 2 * scale + 5;
+        if (wide > Math.sqrt(len * 4096 * zoom * zoom) * 1.6) continue;
+        const [x, y] = project(at);
+        const half = wide / 2 + 5, tall = font * 1.4 / 2;
         const shift = [0, -28, 28, -56, 56].find(dy => {
-          const top = y * scale + dy - 11;
-          return top >= 0 && top + 22 <= context.canvas.height * scale
-            && x * scale >= half && x * scale + half <= context.canvas.width * scale
-            && space.free(x * scale - half, top, x * scale + half, top + 22);
+          const top = y * scale + dy - tall;
+          return top >= 0 && top + 2 * tall <= height * scale
+            && x * scale >= half && x * scale + half <= width * scale
+            && space.free(x * scale - half, top, x * scale + half, top + 2 * tall);
         });
         if (shift === undefined) continue;
         const cy = y + shift * u;
-        space.take(x * scale - half, cy * scale - 11, x * scale + half, cy * scale + 11, -3);
+        space.take(x * scale - half, cy * scale - tall, x * scale + half, cy * scale + tall, -3);
         context.strokeStyle = 'rgba(20,12,6,.85)'; context.lineWidth = 3.5 * u;
-        context.lineJoin = 'round'; context.strokeText(name, x, cy + .5 * u);
-        context.fillStyle = '#fff6dc'; context.fillText(name, x, cy + .5 * u);
+        context.lineJoin = 'round'; context.strokeText(text, x, cy + .5 * u);
+        context.fillStyle = star ? '#ffe28a' : '#fff6dc'; context.fillText(text, x, cy + .5 * u);
         drawn++;
       }
       return drawn;
     },
-    reset() { cached = null; surface.width = scratch.width = 0; previous = new Float64Array(); paths.clear(); count = 0; },
+    reset() { cached = null; surface.width = scratch.width = 0; previous = new Float64Array(); paths.clear(); count = 0; grid = 1; },
   };
 }
