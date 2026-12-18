@@ -101,6 +101,7 @@ fn test_peaceful_vassal_stops_development_and_releases_reserved_workers() {
 #[test]
 fn test_peaceful_castle_recruits_general_without_saving_for_a_vassal() {
     let mut realm = kingdom(35, 1);
+    realm.world.buildings[0].garrison = vec![(900, UnitKind::Steward, 50, 50)];
     realm.push_building(building(950, BuildingKind::Castle, (65, 65)));
     let tape = realm.tape();
     let mut ctx = realm.ctx();
