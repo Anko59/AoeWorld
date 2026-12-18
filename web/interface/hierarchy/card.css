@@ -9,7 +9,7 @@
 /* In the bottom panel the card sits on the panel's own parchment (#2280): no second frame, no cream box. */
 #selection .manager-card { background: transparent; border: 0; border-image: none; }
 .mc-header { display: flex; gap: 8px; align-items: center; min-width: 0; }
-.mc-portrait { flex: none; width: var(--mc-portrait); height: var(--mc-portrait); overflow: hidden; border: 1px solid var(--rule); background: #fbf0d6; }
+.mc-portrait { flex: none; width: var(--mc-portrait); height: var(--mc-portrait); overflow: hidden; border: 1px solid var(--rule); background: transparent; }
 .mc-portrait .art-icon { width: 100%; height: 100%; }
 .mc-heading { min-width: 0; }
 .mc-heading > * { margin: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -23,9 +23,9 @@
 .mc-chip[data-held=true] { border-color: var(--important); }
 .mc-progress { margin-left: 6px; color: var(--ink-soft); }
 .mc-under { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
-.mc-sub { width: 34px; height: 34px; padding: 0; overflow: hidden; border: 1px solid var(--rule); background: #fbf0d6; cursor: pointer; }
+.mc-sub { width: 34px; height: 34px; padding: 0; overflow: hidden; border: 1px solid var(--rule); background: transparent; cursor: pointer; }
 .mc-sub .art-icon { width: 100%; height: 100%; }
-.mc-go { justify-self: end; min-height: 22px; padding: 1px 12px; border: 1px solid var(--rule); background: #fbf0d6aa; color: var(--ink); font: 700 12px/1.1 var(--font-body); cursor: pointer; }
+.mc-go { justify-self: end; min-height: 22px; padding: 1px 12px; border: 1px solid var(--rule); background: transparent; color: var(--ink); font: 700 12px/1.1 var(--font-body); cursor: pointer; }
 /* Out of flow: the card fills column 1 of the centre and scrolls, so it never stretches the panel. */
 #selection-content:has(#manager-card:not([hidden])) { position: relative; }
 #manager-card { grid-column: 1; min-width: 0; min-height: 0; overflow: auto; }
