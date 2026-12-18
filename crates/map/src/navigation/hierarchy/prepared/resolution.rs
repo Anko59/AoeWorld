@@ -26,6 +26,8 @@ pub(crate) struct Resolution {
     stage_work: u32,
     work: u64,
     chunks: BTreeSet<Key>,
+    /// `chunks` as a bit per atlas chunk: the poll loop asks it once per step.
+    visited: Vec<u64>,
     geometric: BTreeSet<(i64, Key)>,
     geometric_seen: BTreeSet<Key>,
     heap: Frontier,
@@ -69,6 +71,7 @@ impl Resolution {
             key.0.clamp(0, atlas.side - 1),
             key.1.clamp(0, atlas.side - 1),
         );
+        let visited = vec![0; (atlas.side as usize).pow(2).div_ceil(64)];
         Self {
             atlas,
             origin,
@@ -78,6 +81,7 @@ impl Resolution {
             credit: 0,
             stage_work: 0,
             work: 0,
+            visited,
             chunks: BTreeSet::new(),
             geometric: BTreeSet::from([(
                 squared_distance(closest_in_chunk(key, destination), destination),
@@ -95,7 +99,35 @@ impl Resolution {
     }
 
     pub(crate) fn inherit_chunks(&mut self, chunks: BTreeSet<Key>) {
+        self.visited.fill(0);
+        for &key in &chunks {
+            if let Some((word, bit)) = self.chunk_bit(key) {
+                self.visited[word] |= bit;
+            }
+        }
         self.chunks = chunks;
+    }
+
+    fn chunk_bit(&self, key: Key) -> Option<(usize, u64)> {
+        let side = i64::from(self.atlas.side);
+        let (x, y) = (i64::from(key.0), i64::from(key.1));
+        let at = y * side + x;
+        ((0..side).contains(&x) && (0..side).contains(&y))
+            .then_some((at as usize / 64, 1 << (at % 64)))
+    }
+
+    fn has_chunk(&self, key: Key) -> bool {
+        match self.chunk_bit(key) {
+            Some((word, bit)) => self.visited[word] & bit != 0,
+            None => self.chunks.contains(&key),
+        }
+    }
+
+    fn add_chunk(&mut self, key: Key) {
+        if let Some((word, bit)) = self.chunk_bit(key) {
+            self.visited[word] |= bit;
+        }
+        self.chunks.insert(key);
     }
 
     pub(crate) fn exclude_sealed(&mut self, tiles: BTreeSet<TileCoord>) {
@@ -193,7 +225,7 @@ impl Resolution {
             }
             let next = self.next_key();
             if self.credit == 0 {
-                let chunk = next.is_some_and(|key| !self.chunks.contains(&key));
+                let chunk = next.is_some_and(|key| !self.has_chunk(key));
                 self.stage_work = if chunk { CHUNK_WORK } else { 1 };
             }
             let allowed = limits.map_or(u32::MAX, |(maximum, _)| {
@@ -212,7 +244,7 @@ impl Resolution {
             if self.stage_work == CHUNK_WORK
                 && let Some(key) = next
             {
-                self.chunks.insert(key);
+                self.add_chunk(key);
             }
             self.step(&ground)?;
         }
