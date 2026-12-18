@@ -194,6 +194,13 @@ fn walk<S: Sink>(message: &ServerMessage, sink: &mut S) {
                 whole(sink, "Diplomacy", "diplomacy_view_in_range", Class::Economy);
             }
         }
+        ServerMessage::HierarchyAlerts {
+            revision, alerts, ..
+        } => {
+            if *revision == 0 || !super::alerts::valid(alerts) {
+                whole(sink, "HierarchyAlerts", "alerts_in_range", Class::Economy);
+            }
+        }
         ServerMessage::Relics(view) => {
             if !view.valid() {
                 whole(sink, "Relics", "relic_view_in_range", Class::Economy);

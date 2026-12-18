@@ -269,6 +269,7 @@ impl GameplayService {
             players: players.values().cloned().collect(),
             buildings: buildings.values().cloned().collect(),
         };
+        session.alerts_sent = 0;
         let had_relics = session.resident_relics.is_some();
         session.resident_relics =
             relics::view(&world, player, revision, region, relics::markers(&world));

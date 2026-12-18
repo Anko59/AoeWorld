@@ -396,6 +396,9 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             }
             // A camera request advances the revision while the prior view drains.
             Ok(GameplayServerMessage::Diplomacy(_) | GameplayServerMessage::Relics(_)) => {}
+            Ok(GameplayServerMessage::HierarchyAlerts {
+                revision, alerts, ..
+            }) => alerts::hierarchy(&mut client, revision, &alerts),
             Ok(GameplayServerMessage::WildlifeState {
                 revision,
                 tick,

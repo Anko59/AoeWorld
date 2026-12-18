@@ -204,13 +204,22 @@ impl GameWorld {
     /// Hands a finished building to `to`: it is rebuilt under the new owner on
     /// the same footprint with its hit points (garrison ejected, queues lost).
     pub(crate) fn convert_building(&mut self, id: EntityId, to: PlayerId) -> bool {
-        let Some((kind, footprint, span, hp)) = self
-            .building(id)
-            .map(|b| (b.kind, b.footprint, b.bridge_span, b.hp))
-        else {
+        let Some((kind, footprint, span, hp, owner, complete)) = self.building(id).map(|b| {
+            (
+                b.kind,
+                b.footprint,
+                b.bridge_span,
+                b.hp,
+                b.player,
+                b.is_complete(),
+            )
+        }) else {
             return false;
         };
         self.remove_building(id);
+        if kind == BuildingKind::TownCenter && complete && owner != to {
+            self.alert_town_lost(id, owner, footprint.min, true);
+        }
         let Ok(new) = self.insert_building_shape(to, kind, footprint, true, span) else {
             return false;
         };

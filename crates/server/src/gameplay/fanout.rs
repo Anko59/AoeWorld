@@ -65,6 +65,7 @@ pub(super) struct SessionBuild {
     pub projectiles: Vec<ProjectileState>,
     pub move_queues: Vec<aoe_protocol::MoveQueue>,
     pub office_zones: super::deliver::OfficeZones,
+    pub alerts: Option<super::deliver::Alerts>,
 }
 
 pub(super) struct Built {
@@ -269,6 +270,7 @@ fn build_session(
         },
         move_queues,
         office_zones: super::deliver::office_zone_view(world, view.viewer, view.ai),
+        alerts: super::deliver::alerts_view(world, view.viewer, view.ai),
     })
 }
 

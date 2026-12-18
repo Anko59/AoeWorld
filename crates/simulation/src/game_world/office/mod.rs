@@ -5,6 +5,8 @@ use aoe_core::{EntityId, PlayerId, TileCoord, WorldPosition};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
+mod alerts;
+pub(crate) use alerts::Alerts;
 mod checkpoint;
 mod economy;
 mod income;
@@ -221,6 +223,7 @@ pub(crate) struct Offices {
     phases: PhaseIndex,
     wakes: BTreeMap<OfficeRank, BTreeMap<u64, BTreeSet<OfficeId>>>,
     governor_work: u64,
+    alerts: Alerts,
 }
 
 impl Offices {
@@ -408,6 +411,7 @@ impl Offices {
     }
 
     pub(crate) fn report(&mut self, id: OfficeId, report: OfficeReport) {
+        self.queue_alert(id, &report);
         let Some(office) = self.records.get_mut(&id) else {
             return;
         };
