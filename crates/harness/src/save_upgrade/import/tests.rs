@@ -1,6 +1,6 @@
 use super::{SaveCard, check_archive};
 use aoe_core::{PlayerId, Seed, WorldConfig};
-use aoe_simulation::{GameWorld, UnitKind};
+use aoe_simulation::GameWorld;
 use ciborium::value::Value;
 use std::fs;
 
@@ -21,24 +21,21 @@ fn export_with_history_requires_its_original_statistics_segment() {
 }
 
 #[test]
-fn snapshot_77_import_requires_the_spy_gap_before_imported_units() {
+fn only_a_converted_snapshot_78_is_raised_to_the_current_version() {
     let mut game = GameWorld::new(WorldConfig::new(64, 64, Seed(7)).unwrap()).unwrap();
     game.spawn_unit(PlayerId(1), aoe_core::WorldPosition::new(1024, 1024))
         .unwrap();
     let mut world = game.snapshot([0; 32]).unwrap();
-    world.version = 77;
     let encode = |world: &aoe_simulation::WorldSnapshot| {
         postcard::to_allocvec(&(62u16, Vec::<u8>::new(), world, None::<u8>)).unwrap()
     };
-    let scout = UnitKind::Scout as u16;
-    assert!(super::read_converted(&encode(&world), &[scout]).is_ok());
-    world.units[0].unit.kind = UnitKind::Spy;
-    assert!(super::read_converted(&encode(&world), &[66]).is_err());
-    world.units[0].unit.kind = UnitKind::from_imported_land(0).unwrap();
-    let converted = super::read_converted(&encode(&world), &[66]).unwrap();
+    world.version = 78;
+    let converted = super::read_converted(&encode(&world)).unwrap();
     world.version = aoe_simulation::WORLD_SNAPSHOT_VERSION;
     assert_eq!(postcard::to_allocvec(&converted).unwrap(), encode(&world));
-    assert!(super::read_converted(&encode(&world), &[66]).is_err());
+    assert!(super::read_converted(&encode(&world)).is_err());
+    world.version = 77;
+    assert!(super::read_converted(&encode(&world)).is_err());
 }
 
 fn card(bytes: u64) -> SaveCard {
@@ -68,8 +65,8 @@ fn unsupported_envelopes_fail_before_export() {
     )
     .unwrap();
     fs::write(&source, [61]).unwrap();
-    let error = super::upgrade(&source, &output).unwrap_err();
-    assert!(error.to_string().contains("expected save 62 / snapshot 77"));
+    let error = super::upgrade(&source, &output, &dir.path().join("pack.json")).unwrap_err();
+    assert!(error.to_string().contains("expected save 62 / snapshot 78"));
     assert!(!output.exists());
 }
 
@@ -86,7 +83,7 @@ fn converted_world_and_statistics_are_only_published_with_matching_counts() {
         .snapshot([0; 32])
         .unwrap();
     world.tick = 123;
-    world.version = 77;
+    world.version = 78;
     let bytes = postcard::to_allocvec(&(62u16, Vec::<u8>::new(), &world, None::<u8>)).unwrap();
     fs::write(&source, &bytes).unwrap();
     let listing = card(bytes.len() as u64);
@@ -94,7 +91,7 @@ fn converted_world_and_statistics_are_only_published_with_matching_counts() {
     fs::write(source.with_extension("json"), &json).unwrap();
     super::validate_source(&source, &listing).unwrap();
     assert!(super::validate_source(&source, &card(0)).is_err());
-    let converted = || super::read_converted(&bytes, &[]).unwrap();
+    let converted = || super::read_converted(&bytes).unwrap();
     let mut incorrect = listing.clone();
     incorrect.units = 1;
     assert!(super::write_current(&source, &output, incorrect, converted()).is_err());
