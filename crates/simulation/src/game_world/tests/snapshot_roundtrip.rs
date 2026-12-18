@@ -17,6 +17,8 @@ mod fog;
 mod general;
 #[path = "snapshot_roundtrip/stagger.rs"]
 mod stagger;
+#[path = "snapshot_roundtrip/warm.rs"]
+mod warm;
 pub(super) fn flat() -> (GameWorld, TileCoord) {
     let (package, pages, water) = flat_fixture(false);
     let generator = package
