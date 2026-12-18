@@ -4288,3 +4288,5 @@
 {"id":"15795455|terrain triangles textured over the script","metric":"terrain triangles textured over the script","sha":"15795455","value":17766,"when":"2026-12-18T06:13:38Z"}
 {"id":"15795455|texture bytes uploaded over the script","metric":"texture bytes uploaded over the script","sha":"15795455","value":0,"when":"2026-12-18T06:13:38Z"}
 {"id":"15795455|texture uploads over the script","metric":"texture uploads over the script","sha":"15795455","value":0,"when":"2026-12-18T06:13:38Z"}
+{"id":"48cf9f22|Optimized WASM gzip (bytes)","metric":"Optimized WASM gzip (bytes)","sha":"48cf9f22","value":586857,"when":"2026-12-18T07:32:12Z"}
+{"id":"48cf9f22|Optimized WASM raw (bytes)","metric":"Optimized WASM raw (bytes)","sha":"48cf9f22","value":1351820,"when":"2026-12-18T07:32:12Z"}
