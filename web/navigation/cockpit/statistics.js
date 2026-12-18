@@ -1,4 +1,4 @@
-import { clock, drawChart, historyPoints } from '/navigation/cockpit/history.js';
+import { averageRates, clock, drawChart, historyPoints } from '/navigation/cockpit/history.js';
 import { encounters, views } from '/navigation/cockpit/metrics.js';
 import { dragToZoom, minZoomTicks } from '/navigation/cockpit/zoom.js';
 
@@ -56,7 +56,7 @@ export function initStatistics(body) {
     range = { ...(zoom ?? { from: windowSelect.value === 'all' ? 0 : windowStart(), until: now }), hz, gaps: [] };
     controls();
     get('[data-history-range]').textContent = `${clock(range.from, hz)} – ${clock(range.until, hz)}`;
-    const visible = rows.filter(row => row.tick >= range.from && row.tick <= range.until);
+    const visible = averageRates(rows, hz).filter(row => row.tick >= range.from && row.tick <= range.until);
     let previous = range.from;
     const markGap = (start, end) => {
       start = Math.max(start, range.from);
@@ -93,7 +93,7 @@ export function initStatistics(body) {
     for (const chart of plot) {
       chart.series = chart.metric.series.map(series => ({
         ...series,
-        points: historyPoints(visible, series.source, range, !chart.metric.cumulative),
+        points: historyPoints(visible, series.source, range, !chart.metric.cumulative && !chart.metric.averaged),
       }));
       chart.output.textContent = visible.length ? `${clock(previous, hz)} · ` + chart.series.map(({ name, points }) =>
         `${name} ${format(points.at(-1)?.[1])}`).join(' · ') : '';

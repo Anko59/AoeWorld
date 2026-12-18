@@ -95,3 +95,29 @@ export function historyPoints(rows, source, range, smooth) {
     return [tick, (points[i - 1][1] + 2 * value + next[1]) / 4, split];
   });
 }
+
+// Deliveries arrive in loads of 10-20, so one five-second sample swings
+// wildly. Each row's rate becomes the mean over the contiguous rows that end
+// within the last `seconds` (at least the row itself), weighted by their true
+// lengths, so a short or partial row never counts as a whole one. `span` holds
+// the measured and villager ticks each rate was divided by.
+export function averageRates(rows, hz, seconds = 60) {
+  const target = seconds * hz;
+  rows.forEach((row, i) => {
+    row.average = {};
+    for (const [key, slot] of [['rate', 0], ['productivity', 1]]) {
+      if (!row[key] || !row.span?.[slot]) continue;
+      const sums = [0, 0, 0, 0];
+      let length = 0, edge = row.tick;
+      for (let j = i; j >= 0 && length < target; j--) {
+        const earlier = rows[j];
+        if (!earlier[key] || !earlier.span?.[slot] || earlier.tick !== edge) break;
+        edge = earlier.start;
+        length += earlier.span[slot];
+        for (let k = 0; k < 4; k++) sums[k] += earlier[key][k] * earlier.span[slot];
+      }
+      row.average[key] = sums.map(sum => sum / length);
+    }
+  });
+  return rows;
+}

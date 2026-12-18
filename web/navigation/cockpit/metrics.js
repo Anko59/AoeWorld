@@ -3,7 +3,7 @@ const resourceColours = ['#a73545', '#8b552e', '#886000', '#586574'];
 const forces = ['Infantry', 'Ranged', 'Cavalry', 'Siege', 'Other'];
 const forceColours = ['#71502f', '#35704a', '#2b6494', '#a45327', '#766099'];
 const gauge = i => row => row.gauges[i];
-const flow = (key, i) => row => [[row.tick, row[key]?.[i] ?? null]];
+const flow = (key, i) => row => [[row.tick, row.average?.[key]?.[i] ?? null]];
 const gauges = start => i => gauge(start + i);
 const collection = (names, colours, sources) => names.map((name, i) => ({ name, colour: colours[i], source: sources(i) }));
 
@@ -11,11 +11,13 @@ export const views = {
   economy: [
     { key: 'stock', title: 'Stockpile', hint: 'Each line is scaled to its own peak.', normalize: true,
       series: collection(resources, resourceColours, gauges(0)) },
-    { key: 'rate', title: 'Collected per minute',
+    { key: 'rate', title: 'Collected per minute', averaged: true,
+      hint: 'Resources delivered to drop sites per minute, averaged over the last minute of complete samples.',
       series: collection(resources, resourceColours, i => flow('rate', i)) },
     { key: 'pop', title: 'Population',
       series: collection(['Used', 'Cap', 'Villagers'], ['#2b6494', '#71502f', '#35704a'], gauges(4)) },
-    { key: 'productivity', title: 'Collected per villager-minute', hint: 'Actual villager deliveries divided by time alive. Includes sheltered and embarked villagers.',
+    { key: 'productivity', title: 'Collected per villager-minute', averaged: true,
+      hint: 'Villager deliveries per villager-minute alive, averaged over the last minute of complete samples. Includes sheltered and embarked villagers.',
       series: collection(resources, resourceColours, i => flow('productivity', i)) },
   ],
   military: [
