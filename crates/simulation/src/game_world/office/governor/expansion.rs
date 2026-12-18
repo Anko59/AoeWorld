@@ -2,6 +2,8 @@
 use super::*;
 
 const SPACING: i32 = 64;
+/// How far from its Castle a standing Vassal is found and sent in.
+const NEAR_VASSAL_TILES: i32 = 24;
 
 /// A district needs both land and resources. Count the last partial district
 /// so even a small settled province can maintain its first Steward.
@@ -98,14 +100,59 @@ impl GameWorld {
                 plan.actions.insert(0, action);
             }
         }
-        if target >= 2
-            && sites.towns.iter().any(|t| t.complete)
-            && usize::from(sites.vassals) < GOVERNOR_VASSALS
+        if usize::from(sites.vassals) < GOVERNOR_VASSALS
             && let Some(castle) = sites.castle
         {
-            plan.actions
-                .push(Action::Train(castle, UnitKind::Vassal, false));
+            // A Vassal of the realm standing near the Castle is sent in before a
+            // new one is paid for; one already walking in counts as seated.
+            match self.loose_vassal(office.player, castle, &mut plan.work) {
+                Some((_, true)) => {}
+                Some((vassal, false)) => plan.actions.push(Action::Garrison(vassal, castle)),
+                None if target >= 2 && sites.towns.iter().any(|t| t.complete) => {
+                    plan.actions
+                        .push(Action::Train(castle, UnitKind::Vassal, false));
+                }
+                None => {}
+            }
         }
+    }
+
+    /// The lowest-id Vassal of `player` within `NEAR_VASSAL_TILES` of the Castle and
+    /// whether it is already walking into a building: one local bucket query on the
+    /// Governor's own visit.
+    fn loose_vassal(
+        &self,
+        player: PlayerId,
+        castle: EntityId,
+        work: &mut u64,
+    ) -> Option<(EntityId, bool)> {
+        let at = self.building(castle)?.footprint;
+        let (width, height) = (self.config.width_tiles, self.config.height_tiles);
+        let (x0, y0) = (
+            (at.min.x - NEAR_VASSAL_TILES).max(0),
+            (at.min.y - NEAR_VASSAL_TILES).max(0),
+        );
+        let (x1, y1) = (
+            (at.max.x + NEAR_VASSAL_TILES).min(width),
+            (at.max.y + NEAR_VASSAL_TILES).min(height),
+        );
+        let mut found: Option<EntityId> = None;
+        self.visit_units_in_rect(
+            aoe_core::TileRect::from_xywh(x0, y0, x1 - x0, y1 - y0),
+            |unit| {
+                *work += 1;
+                if unit.kind == UnitKind::Vassal
+                    && unit.player == player
+                    && unit.hp > 0
+                    && found.is_none_or(|prior| unit.id < prior)
+                {
+                    found = Some(unit.id);
+                }
+            },
+        );
+        let id = found?;
+        let walking = self.economy.garrison_orders.contains_key(&id);
+        Some((id, walking))
     }
 
     /// A free 4 x 4 site for a Town Center around `near`, inside the province

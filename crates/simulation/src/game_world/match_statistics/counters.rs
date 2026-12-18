@@ -149,6 +149,18 @@ impl GameWorld {
             "governor_work".to_owned(),
             self.economy.offices.governor_work(),
         );
+        counters.insert(
+            "governor_centres_funded".to_owned(),
+            self.governor_centres_funded(),
+        );
+        counters.insert(
+            "governor_vassals_garrisoned".to_owned(),
+            self.governor_vassals_garrisoned(),
+        );
+        counters.insert(
+            "governor_training_enabled".to_owned(),
+            self.governor_training_enabled(),
+        );
         counters.insert("abbot_work".to_owned(), self.abbot_work());
         counters.insert("castle_rolls".to_owned(), routes.castle_rolls);
         counters.insert("escort_turns".to_owned(), routes.escort_turns);
