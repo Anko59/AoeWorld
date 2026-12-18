@@ -267,7 +267,7 @@ test("statistics use simulation time, change windows and zoom across views", asy
     let tick = 0;
     for (let i = 0; i < 60; i++) {
       const length = i === 59 ? 10 : 100;
-      const amount = i === 59 ? 1 : loads[i % loads.length];
+      const amount = i === 59 ? 1 : (loads[i % loads.length] ?? 0);
       rows.push({
         start: tick,
         tick: tick + length,
@@ -277,13 +277,13 @@ test("statistics use simulation time, change windows and zoom across views", asy
       });
       tick += length;
     }
-    const raw = rows.map((row) => (row.rate as number[])[1]);
+    const raw = rows.map((row) => (row.rate as number[])[1] ?? 0);
     const averaged = averageRates(rows, 20).map(
       (row: { average: { rate?: number[] } }) => row.average.rate?.[1] ?? 0,
     );
     // 50 villagers: villager-ticks are 50 times the elapsed ticks.
     const perVillager = rows.map(
-      (row) => (row.average as { productivity: number[] }).productivity[1],
+      (row) => (row.average as { productivity: number[] }).productivity[1] ?? 0,
     );
     return {
       raw: raw.slice(12),
