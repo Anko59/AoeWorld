@@ -232,16 +232,8 @@ test("train one Steward per Town Center and activate its visible economic domain
   const outline = page.locator(
     '#steward-domain path[data-office="steward"][data-selected="true"]',
   );
-  await expect(outline).toBeVisible();
-  // The smoothed outline crosses the forest instead of cutting holes
-  // near the Town Center (#2213). Inspect the southeast edge at unit zoom.
-  await page.evaluate(() => {
-    location.hash = "x=204&y=199&zoom=.5";
-  });
-  await expect(page.locator("#minimap")).toHaveAttribute(
-    "data-camera-x",
-    "204",
-  );
+  // The domain covers explored ground only (#1362), so its edge lies around
+  // the village rather than at the far weighted diagonal, which is still black.
   await expect(outline).toBeVisible();
   await expect
     .poll(async () => {
