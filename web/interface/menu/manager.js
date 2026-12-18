@@ -16,9 +16,11 @@ export function crewStatus(id, kind, crewKind, label, held) {
   const links = [held && ['Vassal', 'King'], [kind, role], [crewKind, crew]];
   renderFields({
     [id + '-panel']: { hidden: !label, 'data-held': held },
-    [id + '-chain']: { innerHTML: label ? chainMarkup(links) : '' },
-    [id + '-order']: { textContent: order ? 'Order · ' + order : '' },
-    [id + '-report']: { textContent: report ? 'Report · ' + report : '' },
+    // The manager card shows the chain, order and report; these stay in the DOM, hidden, so the
+    // panel never renders the same manager twice.
+    [id + '-chain']: { innerHTML: label ? chainMarkup(links) : '', hidden: !!label },
+    [id + '-order']: { textContent: order ? 'Order · ' + order : '', hidden: !!label },
+    [id + '-report']: { textContent: report ? 'Report · ' + report : '', hidden: !!label },
     [id + '-status']: { title: label },
   });
 }

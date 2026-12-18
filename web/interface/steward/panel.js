@@ -49,9 +49,11 @@ export function initSteward() {
   window.aoeSteward = {
     settings() { return Uint8Array.from([...weights.map(control => control.input.value), Number(toggle.checked)]); },
     update(values, label, settings) {
-      reportManager('Steward', label.startsWith('Steward domain active') ? stewardManager(label) : null);
+      const carded = label.startsWith('Steward domain active');
+      reportManager('Steward', carded ? stewardManager(label) : null);
       renderFields({
-        'steward-status': { hidden: !label, textContent: label, title: label },
+        // The manager card shows an active Steward; the plain line stays only for other states.
+        'steward-status': { hidden: !label || carded, textContent: label, title: label },
         'steward-controls': { hidden: !settings.length },
       });
       const next = settings.join(',');

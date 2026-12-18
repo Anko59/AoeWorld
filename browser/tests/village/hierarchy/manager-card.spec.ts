@@ -54,7 +54,9 @@ const province = {
 
 const page_html =
   '<section id="selection" data-view="overview"><div id="selection-content"></div></section>' +
-  '<div id="layer"><button id="token" data-manager="Steward">token</button></div>';
+  '<div id="layer"><button id="token" data-manager="Steward">token</button></div>' +
+  '<div id="ranger-panel"><p id="ranger-status"></p><p id="ranger-chain"></p>' +
+  '<p id="ranger-order"></p><p id="ranger-report"></p></div>';
 
 type Mount = {
   reportGovernor(province: string, label: string): void;
@@ -180,4 +182,20 @@ test("the far-view hover shows the compact card", async ({ page }) => {
   );
   await expect(card.locator(".mc-report")).toContainText("At capacity");
   await expect(card.locator(".mc-go, .mc-sub")).toHaveCount(0);
+});
+
+test("a crew hero shows its chain, order and report once, in the card", async ({
+  page,
+}) => {
+  await fixture(page);
+  await page.evaluate(async () => {
+    const source = "/interface/menu/manager.js";
+    const { crewStatus } = await import(source);
+    crewStatus("ranger", "Ranger", "Scout", "sweeping · 4 scouts · 2 camps found · sweep", false);
+  });
+  await expect(page.locator("#manager-card .manager-card")).toHaveCount(1);
+  await expect(page.locator("#manager-card .mc-title")).toHaveText("Ranger");
+  for (const field of ["chain", "order", "report"]) {
+    await expect(page.locator(`#ranger-${field}`)).toBeHidden();
+  }
 });

@@ -205,7 +205,7 @@ export function initTokens() {
             + `<span class="sc-jobs">${part(f, '#d65c6a')}${part(w, '#c28a4b')}${part(g, '#f0c63e')}${part(s, '#aeb4c0')}${part(idle, '#555')}</span>`;
           node.managerData = stewardTokenManager(r); node.dataset.manager = 'Steward';
           node.dataset.state = wait === -1 ? 'inactive' : wait >= 0 && wait !== 0 ? 'waiting' : 'working';
-          node.title = `Steward #${steward} · ${managed < 0 ? '?' : managed} managed / ${residents < 0 ? '?' : residents} residents\nObserved jobs: food ${f} · wood ${w} · gold ${g} · stone ${s} · ${idle} idle\n${label}\nClick to select the Town Center and open Steward controls`;
+          node.removeAttribute('title'); node.ariaLabel = `Steward #${steward} · ${managed < 0 ? '?' : managed} managed / ${residents < 0 ? '?' : residents} residents\nObserved jobs: food ${f} · wood ${w} · gold ${g} · stone ${s} · ${idle} idle\n${label}\nClick to select the Town Center and open Steward controls`;
         }
         node.dataset.castle = String(id); node.dataset.steward = String(steward);
         node.setAttribute('aria-pressed', String(!!selected));
@@ -242,7 +242,7 @@ export function initTokens() {
           });
           node.append(portrait, title, mode, bar); node.dataset.signature = signature;
           node.managerData = armyTokenManager(r); node.dataset.manager = node.managerData ? 'General' : '';
-          node.title = `General #${id} · ${order} · ${stances[stance] ?? 'unknown stance'}\n${size < 0 ? 'Enemy army details unknown' : roles.map((name, i) => `${name}: ${counts[i]}`).join(' · ')}\nClick to select · right-click ground to march · Alt: General alone`;
+          node[node.managerData ? 'ariaLabel' : 'title'] = `General #${id} · ${order} · ${stances[stance] ?? 'unknown stance'}\n${size < 0 ? 'Enemy army details unknown' : roles.map((name, i) => `${name}: ${counts[i]}`).join(' · ')}\nClick to select · right-click ground to march · Alt: General alone`;
         }
         node.dataset.entity = String(id); node.dataset.owned = String(!!owned); node.dataset.order = order;
         node.setAttribute('aria-pressed', String(!!selected));
