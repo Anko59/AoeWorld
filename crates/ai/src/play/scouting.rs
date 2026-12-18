@@ -109,7 +109,7 @@ impl ScoutManager {
             // Once both a route and its replacement fail at this origin,
             // use the ordinary exploration order to find a reachable edge
             // of the fog, even when the scout is outside our terrain view.
-            if failures >= cfg.scout_unreachable_routes.max(1) && scout.kind.can_auto_scout() {
+            if failures >= cfg.scout_unreachable_routes.max(1) && scout.can_auto_scout {
                 ctx.order_or_stop(
                     "auto_scout",
                     Order::AutoScout {

@@ -76,6 +76,7 @@ fn general_summary_and_command_tags_are_bounded_owner_only_state() {
         hunt_target: None,
         death_hunt: None,
         auto_scout: false,
+        can_auto_scout: false,
         sergeant: false,
         cargo_count: 0,
         native_action: None,

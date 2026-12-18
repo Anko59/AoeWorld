@@ -45,7 +45,7 @@ pub use projectiles::{ProjectileKind, ProjectileState};
 pub use resources::{MAX_RESOURCE_CACHE, MAX_RESOURCE_CHANGES, ResourceAmount, ResourceState};
 pub use wildlife::*;
 
-pub const VERSION: u16 = 55;
+pub const VERSION: u16 = 56;
 pub const MAX_OFFICE_ZONE_CHUNKS: usize = 64;
 /// Coordinates in 32-tile chunks, then one row of x bits per local y.
 pub type OfficeZoneChunk = (TileCoord, [u32; 32]);
@@ -96,6 +96,8 @@ pub struct UnitState {
     pub death_hunt: Option<AnimalKind>,
     /// Authoritative cavalry exploration toggle.
     pub auto_scout: bool,
+    /// Whether the server lets this unit explore: cavalry by kind or DAT class.
+    pub can_auto_scout: bool,
     /// Public identity of a promoted squad officer, including its corpse.
     pub sergeant: bool,
     pub cargo_count: u8,

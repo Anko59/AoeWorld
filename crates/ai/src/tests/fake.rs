@@ -24,6 +24,7 @@ pub fn unit(id: u32, tile: Tile) -> Unit {
         max_hp: 25,
         moving: false,
         auto_scout: false,
+        can_auto_scout: false,
         cargo_count: 0,
         home_castle: None,
         managed_by: None,
@@ -49,6 +50,8 @@ pub fn unit_of(id: u32, kind: UnitKind, tile: Tile) -> Unit {
     Unit {
         kind,
         military,
+        // The server's flag: scouts are cavalry, which may explore on their own.
+        can_auto_scout: kind == UnitKind::Scout,
         ..unit(id, tile)
     }
 }
