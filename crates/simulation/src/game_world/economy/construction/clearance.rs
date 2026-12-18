@@ -38,6 +38,12 @@ pub(super) enum Obstruction {
 }
 
 impl GameWorld {
+    /// Own and allied units are walked off a foundation; any other seat's
+    /// units are never moved and block it.
+    fn yields_foundation(&self, owner: aoe_core::PlayerId, other: aoe_core::PlayerId) -> bool {
+        owner == other || self.allied_seats(owner, other)
+    }
+
     /// A pending foundation is staffed only when its footprint is clear.
     pub(crate) fn foundation_has_blocker(&self, id: EntityId) -> bool {
         self.foundation_blocker(id, false, None)
@@ -47,9 +53,10 @@ impl GameWorld {
         self.foundation_blocker(id, true, None)
     }
 
-    /// A continuing builder may already touch its next work site.
+    /// A continuing builder may already touch its next work site, and walks
+    /// own or allied bystanders off it on arrival: only others block it.
     pub(super) fn foundation_has_other_blocker(&self, id: EntityId, builder: EntityId) -> bool {
-        self.foundation_blocker(id, false, Some(builder))
+        self.foundation_blocker(id, true, Some(builder))
     }
 
     fn foundation_blocker(
@@ -77,14 +84,12 @@ impl GameWorld {
                     }
                     self.unit(unit_id).is_some_and(|u| {
                         u.hp > 0
-                            && (!foreign_only || u.player != b.player)
+                            && (!foreign_only || !self.yields_foundation(b.player, u.player))
                             && overlaps(rect, &u)
                             && !self.embarked(u.id)
-                            && self
-                                .economy
-                                .builders
-                                .get(&u.id)
-                                .is_none_or(|job| job.building != id)
+                            && self.economy.builders.get(&u.id).is_none_or(|job| {
+                                job.building != id && rect.contains(u.position.tile_floor())
+                            })
                     })
                 })
         })
@@ -181,17 +186,20 @@ impl GameWorld {
             .filter(|u| overlaps(footprint, u))
             // This foundation's own builders never block it: pressed against
             // the edge they still work, and any on the footprint are lifted
-            // off by `builder_leaves_foundation`.
-            .filter(|u| {
-                self.economy
-                    .builders
-                    .get(&u.id)
-                    .is_none_or(|task| task.building != building)
+            // off by `builder_leaves_foundation`. Another site's builder
+            // blocks only when it stands inside the footprint.
+            .filter(|u| match self.economy.builders.get(&u.id) {
+                None => true,
+                Some(task) => {
+                    task.building != building && footprint.contains(u.position.tile_floor())
+                }
             })
             .collect::<Vec<_>>();
         let mut taken = BTreeSet::new();
         for unit in &inside {
-            if unit.player != owner || self.economy.builders.contains_key(&unit.id) {
+            // Another site's builder is moved only when truly inside: one
+            // working at this footprint's edge keeps its own work spot.
+            if !self.yields_foundation(owner, unit.player) {
                 continue;
             }
             let Some(tile) = self.exit_tile(unit.id, footprint, &taken, true) else {
@@ -209,7 +217,10 @@ impl GameWorld {
             self.slide_toward(unit.id, at, footprint);
             changed.push(unit.id);
         }
-        if inside.iter().any(|u| u.player != owner) {
+        if inside
+            .iter()
+            .any(|u| !self.yields_foundation(owner, u.player))
+        {
             Some(Obstruction::Foreign)
         } else {
             (!inside.is_empty()).then_some(Obstruction::Clearing)
