@@ -230,6 +230,9 @@ impl GameWorld {
                 }
             }
         }
+        if power.held {
+            self.combat.held.splash_victims += victims.len() as u64;
+        }
         for (victim, damage) in victims {
             if let Some(Weapon::Unit(kind, _)) = power.weapon {
                 power.bonus = self.unit_damage_bonus(kind, victim);

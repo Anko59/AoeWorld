@@ -4,6 +4,7 @@ use crate::GameWorld;
 use crate::game_world::match_statistics::{BattleImpact, Credit, Death};
 mod blast;
 mod held;
+mod held_stone;
 mod native;
 mod reflect;
 use aoe_core::{EntityId, PlayerId, Tick};

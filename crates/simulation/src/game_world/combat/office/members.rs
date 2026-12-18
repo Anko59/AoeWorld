@@ -66,7 +66,7 @@ impl GameWorld {
                         || v.state.attack_target == Some(id)
                         || (v.state.attack_target.is_none()
                             && v.state.stance == aoe_core::CombatStance::Aggressive
-                            && plain_weapon(v.state.kind)
+                            && held_weapon(v.state.kind)
                             && v.state.kind != crate::UnitKind::Villager
                             && self.offensive_continuation(target).is_some())
                 }
@@ -147,7 +147,7 @@ impl GameWorld {
             && !self.embarked(id)
             && !self.watched_tile(unit.position.tile_floor())
             && self.combat.attackers.get(&id).is_none_or(|a| {
-                plain_weapon(unit.kind) || (unit.kind.is_ram() && self.building(a.target).is_some())
+                held_weapon(unit.kind) || (unit.kind.is_ram() && self.building(a.target).is_some())
             })
     }
 
@@ -199,4 +199,12 @@ pub(crate) fn plain_weapon(kind: crate::UnitKind) -> bool {
         || kind.is_artillery()
         || kind.is_trebuchet()
         || kind.is_cannon_ship())
+}
+
+/// Units that may strike in a held battle: the ordinary blows of
+/// `plain_weapon`, and the stone throwers whose splash a battle deals itself
+/// (`damage/held_stone.rs`). Trebuchets and cannons stay in detail combat.
+pub(crate) fn held_weapon(kind: crate::UnitKind) -> bool {
+    use crate::UnitKind as K;
+    plain_weapon(kind) || matches!(kind, K::Mangonel | K::Onager | K::SiegeOnager)
 }

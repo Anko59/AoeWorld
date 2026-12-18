@@ -186,6 +186,7 @@ impl GameWorld {
         let (held_battles, held_group_clashes) = self.held_battle_totals();
         counters.insert("held_battles".to_owned(), held_battles);
         counters.insert("held_group_clashes".to_owned(), held_group_clashes);
+        counters.insert("held_splash_victims".to_owned(), self.held_splash_victims());
 
         for (reason, count) in self.group_ride_refusals() {
             counters.insert(format!("ride_refused_{reason}"), count);
