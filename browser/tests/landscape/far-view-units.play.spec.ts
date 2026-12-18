@@ -358,7 +358,7 @@ test("equal armies show equal owner-coloured rings, each named", async ({
   const mine = found.find((p) => !p.hostile);
   const other = found.find((p) => p.hostile);
   if (!mine || !other) throw new Error(JSON.stringify(found));
-  // A 500-man bubble is 63 px wide: sample the middle of its 4 px player ring.
+  // A 500-man bubble is 73 px wide: sample the middle of its 5 px player ring.
   const rim = (x: number, y: number) =>
     page
       .locator("#strategic-scene")
@@ -370,8 +370,8 @@ test("equal armies show equal owner-coloured rings, each named", async ({
           ),
         [Math.round(x), Math.round(y)],
       );
-  expect(await rim(mine.x - 29, mine.y)).toEqual([0x41, 0x91, 0xf5, 255]);
-  expect(await rim(other.x - 29, other.y)).toEqual([224, 48, 42, 255]);
+  expect(await rim(mine.x - 34, mine.y)).toEqual([0x41, 0x91, 0xf5, 255]);
+  expect(await rim(other.x - 34, other.y)).toEqual([224, 48, 42, 255]);
   await expect(page.locator("#strategic-scene")).toHaveAttribute(
     "data-army-labels",
     "2",

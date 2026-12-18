@@ -446,16 +446,22 @@ test("an army disc wins over the nearby scout's extended click target", async ({
   const rows = Array.from({ length: 6400 }, () => [
     40, 4000, 4000, 1, 0x4191f5,
   ]).flat();
-  rows.push(40, 4050, 3950, 1, 0x4191f5);
+  rows.push(40, 4095, 3905, 1, 0x4191f5);
   const board = await settlementBoard(page, rows);
   const targets = await board.evaluate((s) => {
     s.frame([8000, 8000, 4000, 4000, 1280, 720, 0.01, 2]);
-    // The scout is 64 CSS pixels to the right of a disc of radius 46.4.
-    return [s.pick(684, 360), s.pick(704, 360), s.pick(714, 360)];
+    // The scout is 122 CSS pixels to the right of a disc of radius 75.
+    return [
+      s.pick(684, 360),
+      s.pick(710, 360),
+      s.pick(740, 360),
+      s.pick(750, 360),
+    ];
   });
   expect(targets).toEqual([
     [4000, 4000],
-    [4050, 3950],
-    [4050, 3950],
+    [4000, 4000],
+    [4095, 3905],
+    [4095, 3905],
   ]);
 });

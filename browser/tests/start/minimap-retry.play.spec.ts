@@ -66,7 +66,7 @@ test("far view waits for the fine terrain when a reload has only coarse water", 
     releaseFine();
   }
   await expect(minimap).toHaveAttribute("data-raster", "ready");
-  expect(await sample()).toEqual({ draws: "1", pixel: [171, 178, 155, 255] });
+  expect(await sample()).toEqual({ draws: "1", pixel: [124, 164, 82, 255] });
 });
 
 for (const resumed of [false, true]) {
