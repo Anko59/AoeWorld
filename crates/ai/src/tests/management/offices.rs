@@ -190,6 +190,42 @@ fn test_villager_training_is_an_intent_off_at_the_target() {
     );
 }
 
+/// #2290: past the Town Centers' complement the offices keep training while the
+/// villagers have work, however large the army, and stop once one in twenty idles.
+#[test]
+fn test_villager_training_continues_past_the_complement_while_employed() {
+    let training = |idle: u32| {
+        let config = Config::default();
+        let villagers = config.workers_per_center * 3;
+        let mut world = governed(villagers, villagers);
+        // No age left to save for, and a large army on top of the villagers.
+        world.economy.as_mut().unwrap().age = Age::Imperial;
+        world.units.extend(
+            (0..400).map(|i| crate::tests::fake::unit_of(5000 + i, UnitKind::Halberdier, (60, 60))),
+        );
+        for v in world
+            .units
+            .iter_mut()
+            .filter(|u| u.kind == UnitKind::Villager)
+            .skip(idle as usize)
+        {
+            v.idle = false;
+        }
+        let mut brain = Brain::new(config);
+        let seat = play(&world, &mut brain, &[]);
+        seat.orders
+            .iter()
+            .find_map(|o| match o {
+                Order::StewardSettings { training, .. } => Some(*training),
+                _ => None,
+            })
+            .expect("the office gets its intents")
+    };
+    assert!(training(0), "all employed: keep training");
+    assert!(training(9), "under one in twenty idle: keep training");
+    assert!(!training(60), "a third idle: no more villagers");
+}
+
 /// The town saves for the Feudal Age only once the food is within reach of its
 /// price: far from it, villagers keep training and nothing is set aside.
 #[test]

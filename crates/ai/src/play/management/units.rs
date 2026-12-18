@@ -326,7 +326,10 @@ impl ManagementManager {
         let held = ctx.tick as i64 - ctx.board.hold_villagers_tick
             < (STEWARD_HOLD_SECONDS * ctx.hz()) as i64;
         // The offices train villagers up to the build order's target.
-        let wanted = ctx.villagers.len() < buildorder::villager_target(ctx);
+        // Up to the complement for the centers, and beyond it while the
+        // villagers already there all have work.
+        let wanted = ctx.villagers.len() < buildorder::villager_target(ctx)
+            || buildorder::villagers_employed(ctx);
         let training = wanted && !(ctx.hold_town_center || held);
         // An AI realm's office has no villager cap (a server rule); 100 is the setting's limit.
         let cap = 100;
