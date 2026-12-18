@@ -10,6 +10,8 @@ use crate::{
     game_world::office::worker::map_due,
 };
 
+#[path = "governor/apply.rs"]
+mod apply;
 #[path = "governor/orders.rs"]
 mod orders;
 pub use orders::GovernorOrder;
@@ -107,6 +109,17 @@ impl Offices {
     pub(crate) fn governor_work(&self) -> u64 {
         self.governor_work
     }
+
+    fn governor_acted(&mut self, act: GovernorAct) {
+        self.governor_acts[act as usize] += 1;
+    }
+}
+
+#[derive(Clone, Copy)]
+enum GovernorAct {
+    CentreFunded,
+    VassalGarrisoned,
+    TrainingEnabled,
 }
 
 enum Action {
@@ -115,6 +128,10 @@ enum Action {
     Build(TileCoord, Option<EntityId>),
     Focus(EntityId, [u8; 4]),
     Finish,
+    /// Send the Vassal into the Castle.
+    Garrison(EntityId, EntityId),
+    /// Switch villager training on for this Steward.
+    Grow(EntityId),
 }
 
 struct Plan {
@@ -146,6 +163,21 @@ struct Sites {
 }
 
 impl GameWorld {
+    /// Town Center foundations Governors paid for and started (benchmark row).
+    pub fn governor_centres_funded(&self) -> u64 {
+        self.economy.offices.governor_acts[GovernorAct::CentreFunded as usize]
+    }
+
+    /// Vassals Governors sent into a Castle of their province (benchmark row).
+    pub fn governor_vassals_garrisoned(&self) -> u64 {
+        self.economy.offices.governor_acts[GovernorAct::VassalGarrisoned as usize]
+    }
+
+    /// Stewards whose villager training a Governor switched on (benchmark row).
+    pub fn governor_training_enabled(&self) -> u64 {
+        self.economy.offices.governor_acts[GovernorAct::TrainingEnabled as usize]
+    }
+
     pub fn province_rule(&self, province: u64) -> ProvinceRule {
         let mut owners = self
             .economy
@@ -212,8 +244,11 @@ impl GameWorld {
             }),
             _ => false,
         };
-        if place {
-            let _ = self.issue_garrison(player, unit, building);
+        if place && self.issue_garrison(player, unit, building).is_ok() && kind == UnitKind::Vassal
+        {
+            self.economy
+                .offices
+                .governor_acted(GovernorAct::VassalGarrisoned);
         }
     }
 
@@ -375,12 +410,27 @@ impl GameWorld {
                     let Some(steward) = town.steward else {
                         continue;
                     };
-                    if self.steward_settings(steward) == Some(StewardSettings::default()) {
+                    // Training is the Governor's own switch, not the owner's mix.
+                    let unmixed = self
+                        .steward_settings(steward)
+                        .map(|settings| StewardSettings {
+                            training: false,
+                            ..settings
+                        });
+                    if unmixed == Some(StewardSettings::default()) {
                         plan.actions.push(Action::Focus(steward, weights));
                     }
                 }
             }
             None => {}
+        }
+        // A Steward under its headcount target grows: its Governor switches training on.
+        for town in &sites.towns {
+            if let Some(steward) = town.steward
+                && self.steward_wants_training(steward)
+            {
+                plan.actions.push(Action::Grow(steward));
+            }
         }
         plan.report.progress = sites.towns.iter().filter(|t| t.steward.is_some()).count() as u32;
         plan.report.working = seats as u32;
@@ -419,37 +469,7 @@ impl GameWorld {
                 }
             }
             for action in plan.actions {
-                match action {
-                    Action::Train(site, kind, order) => {
-                        match self.issue_train(player, site, kind) {
-                            Ok(_) if order => {
-                                self.alert_governor_order(id, None);
-                                self.economy.offices.clear_intent(id);
-                            }
-                            Err(error) if order => self.alert_governor_order(id, Some(error)),
-                            _ => {}
-                        }
-                    }
-                    Action::Build(at, builder) => {
-                        // Two Governors can choose the same worker on a shared phase.
-                        if builder.is_none_or(|id| !self.economy.builders.contains_key(&id)) {
-                            let _ = self.issue_build(
-                                player,
-                                builder.as_slice(),
-                                BuildingKind::TownCenter,
-                                at,
-                                false,
-                            );
-                        }
-                    }
-                    Action::Focus(steward, weights) => {
-                        self.set_steward_weights(player, steward, weights);
-                    }
-                    Action::Finish => {
-                        self.alert_governor_order(id, None);
-                        self.economy.offices.clear_intent(id);
-                    }
-                }
+                self.apply_governor_action(id, player, action);
             }
             self.economy.offices.report(id, plan.report);
             if let Some(holder) = self.office(id).and_then(|office| office.holder) {

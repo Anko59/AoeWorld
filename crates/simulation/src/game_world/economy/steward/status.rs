@@ -32,3 +32,14 @@ pub struct StewardStatus {
     pub residents: u16,
     pub wait: StewardWait,
 }
+
+impl crate::GameWorld {
+    /// A Steward with villager training off that manages fewer villagers than its cap.
+    pub(crate) fn steward_wants_training(&self, id: aoe_core::EntityId) -> bool {
+        self.economy.steward_homes.get(&id).is_some_and(|home| {
+            !home.settings.training
+                && !home.realm_office
+                && usize::from(home.status.managed) < home.cap()
+        })
+    }
+}
