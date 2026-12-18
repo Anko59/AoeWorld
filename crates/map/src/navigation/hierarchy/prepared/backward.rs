@@ -295,21 +295,8 @@ impl Resolution {
             return Ok(());
         }
         let mut enqueue = self.reverse.frontier.expand(component, self.origin);
-        for (from, to) in chunk.links() {
-            if to == label
-                && let Some(at) = chunk.first_tile(from)
-            {
-                enqueue(grid::tile(key, at));
-            }
-        }
-        for portal in chunk.portals() {
-            // A one-way portal has a positive outgoing entry at the source
-            // and a zero-cost incoming entry at the destination.
-            if (portal.bidirectional || portal.crossing_cost == 0)
-                && chunk.label(grid::index(portal.tile)) == label
-            {
-                enqueue(portal.cross);
-            }
+        for &tile in chunk.steps(key).incoming(label) {
+            enqueue(tile);
         }
         Ok(())
     }
