@@ -126,6 +126,20 @@ impl GameWorld {
         let Some(waypoint) = path.pop_front() else {
             return false;
         };
+        // A search that returns the waypoint the unit already walks to found
+        // no detour. Once the unit has been blocked there for a pass-after
+        // wait, that is no refinement: without the old per-tick budget every
+        // blocked mover of a crowd got it each tick and never reached the
+        // sidesteps that fan the clump out. A short block keeps walking.
+        if pops == 0
+            && path.is_empty()
+            && waypoint == order.waypoint
+            && self.units[index]
+                .obstruction
+                .is_some_and(|o| o.blocked >= super::settling::PASS_AFTER_TICKS)
+        {
+            return false;
+        }
         // Repeated transient obstruction cannot grow retained detours forever.
         let retains_waypoint = short_join
             && !bypass
@@ -220,7 +234,7 @@ impl GameWorld {
 
     /// At most 306 expansions (289 quarter-tile points, exact start and 16 corner exits), with
     /// ten normal edges each and sixteen extra source edges for work approaches.
-    /// A world shares at most four searches per tick; blocked actors request
+    /// No world count limits the searches: every blocked actor searches on its own turn and requests
     /// a retry on their deterministic eight-tick cadence. Each edge uses at
     /// most five half-tile probes through the bounded fine collision cells.
     /// The exact goal can be reached from any adjacent cell,
@@ -230,12 +244,6 @@ impl GameWorld {
         index: usize,
         goal: WorldPosition,
     ) -> Option<VecDeque<WorldPosition>> {
-        let reserve =
-            u32::from(self.units[index].formation.is_none() && !self.formations.is_empty()) * 2;
-        if self.local_refinement_left <= reserve {
-            return None;
-        }
-        self.local_refinement_left -= 1;
         self.local_search(index, goal, false, STEP)
     }
 
@@ -244,12 +252,6 @@ impl GameWorld {
         index: usize,
         goal: WorldPosition,
     ) -> Option<VecDeque<WorldPosition>> {
-        let reserve =
-            u32::from(self.units[index].formation.is_none() && !self.formations.is_empty()) * 2;
-        if self.local_refinement_left <= reserve {
-            return None;
-        }
-        self.local_refinement_left -= 1;
         self.local_search(index, goal, true, STEP)
     }
 

@@ -94,3 +94,26 @@ fn spawn_overlap_repair_cannot_push_a_body_into_a_separated_neighbour() {
         }
     }
 }
+
+/// #2277: no world count limits local detours. Forty movers, each with a body
+/// in front of it, all ask in the same tick, and every one gets its detour:
+/// the former budget gave four a tick and left the rest standing.
+#[test]
+fn every_mover_blocked_in_one_tick_gets_its_local_detour() {
+    let mut w = world();
+    let mut movers = Vec::new();
+    for n in 0..40 {
+        let (x, y) = (12 + n % 8 * 6, 12 + n / 8 * 6);
+        let id = w.spawn_villager(PlayerId(0), at(x, y)).unwrap();
+        w.spawn_villager(PlayerId(0), at(x + 1, y)).unwrap();
+        w.issue_move_waypoints(id, &[at(x + 4, y)]).unwrap();
+        movers.push(id);
+    }
+    let mut detoured = 0;
+    for id in movers {
+        let i = w.lookup[&id];
+        let mut order = w.units[i].order.unwrap();
+        detoured += usize::from(w.refine_unit_route(i, &mut order));
+    }
+    assert_eq!(detoured, 40, "every blocked mover gets a detour this tick");
+}

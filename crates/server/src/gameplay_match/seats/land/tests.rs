@@ -159,7 +159,7 @@ fn seats_follow_area_avoid_shores_and_repeat_across_workers() {
     assert_eq!(single, run(4));
     assert_eq!(
         single.1,
-        "133f4457b05059792f5ca4479cfa86e4c8c39128fb1a2fa3b8974281213acdb8"
+        "20aca2f8b1b1511470dd0a8f5a9775c1150cda6467002a27ca9506d69088f64c"
     );
 }
 

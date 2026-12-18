@@ -489,7 +489,7 @@ Implementation evidence and differences from the design:
   slow the army: pace 42/45); catch-up is now 1.5× (was 1.25×), capped by own speed.
   Initial offsets blend toward the fixed destination layout while walking.
 - Five clearance samples cover eight tiles ahead/behind. Static obstruction
-  for 120 ticks permits at most four detached scheduler requests per tick;
+  for 120 ticks permits a detached scheduler request per blocked member;
   members rejoin within two tiles. Sealed members give up independently.
 - Scheduler storage belongs to a member (route handover on leave/detach); group
   ids and in-group Engaged remain absent: PR 4 one-unit resumes stay.

@@ -210,7 +210,6 @@ pub struct GameWorld {
     /// Derived clearance valid only while one sequential mover owns the turn.
     pub(crate) work_approach_clearance: Option<(EntityId, WorldPosition, bool)>,
     pub(crate) melee_traffic_clearance: Option<(EntityId, WorldPosition, bool)>,
-    pub(crate) local_refinement_left: u32,
     pub(crate) formations: formation::Formations,
     pub(crate) move_queues: BTreeMap<EntityId, PlayerMoveQueue>,
     pub(crate) waypoint_order: u32,
@@ -280,7 +279,6 @@ impl GameWorld {
             work_approach_clearance: None,
             melee_traffic_clearance: None,
             collisions: Default::default(),
-            local_refinement_left: 4,
             move_queues: BTreeMap::new(),
             waypoint_order: 0,
             formations: crate::game_world::formation::Formations::new(),
