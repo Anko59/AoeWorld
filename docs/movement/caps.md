@@ -20,8 +20,8 @@ assignment and is marked *(assigned)*.
 | 3 | Attack searches | 16 per tick | `combat/approach.rs:20`, checked `approach.rs:72-77`, `combat/tick.rs:60` | world, per tick | 6 *(assigned: the melee perimeter-spot search, §4.8)* |
 | 4 | Gather repicks | 4 per tick | `game_movement.rs:42`, spent `economy/gathering/replacement.rs:21-39` | world, per tick | 4 *(assigned)* |
 | 5 | Navigation preparations | 8 per tick | `lib.rs:25`, refilled `route_scheduler/issue.rs:39`, spent `economy/navigation/preparation.rs` | world, per tick | 4 |
-| 6 | Refinements | 4 per tick (2 reserved for formation members) | `route_scheduler/issue.rs:34`, spent `movement_step/refinement.rs:215-232`, `refinement/work.rs:8-11` | world, per tick | 4 (refinement deleted) |
-| 7 | Detaches | 4 per tick (a literal) | `formation/detach.rs:188` (`.take(4)`) | world, per tick | 4 (`detach.rs` deleted) |
+| 6 | Refinements | Removed (#2277): no count; every blocked mover searches on its own turn | was `route_scheduler/issue.rs`, `movement_step/refinement.rs`, `refinement/work.rs` | was world, per tick | Done |
+| 7 | Detaches | Removed (#2277): no count per tick | was `formation/detach.rs` (`.take(4)`) | was world, per tick | Done |
 | 8 | Yields | 8 asks per tick, 2 bodies per ask | `movement_step/yielding.rs:13,14,192` | world, per tick | 2 (yields deleted); §5 lists the yield cap with phase 4 |
 | 9 | Idle visits | 32 per tick, from 4 phase queues | `spacing/idle.rs:6,21-29` | world, per tick | 2 (idle push deleted, resting relaxation restored) |
 | 10 | Idle acquisitions | 128 per tick | `combat/acquisition.rs:7,132` | world, per tick | 6 |

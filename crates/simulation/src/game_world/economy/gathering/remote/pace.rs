@@ -40,6 +40,12 @@ impl WalkPace {
 }
 
 impl GameWorld {
+    /// A pace another game measured, for a test of the unwatched model at it.
+    #[cfg(test)]
+    pub(crate) fn seed_walk_pace(&mut self, permille: u64) {
+        self.economy.walk_pace_game = WalkPace { permille };
+    }
+
     /// A seat's pace in thousandths: its own walkers' running mean, else the
     /// mean of every walker in the game (a seat nobody watches has no walkers
     /// of its own and takes what the walkers of this game really take). Only
