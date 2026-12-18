@@ -164,13 +164,13 @@
 {"day":"2026-12-17","id":"2026-12-17|static (unit)","job":"static (unit)","jobs":30,"median_minutes":24.2}
 {"day":"2026-12-17","id":"2026-12-17|target-performance","job":"target-performance","jobs":30,"median_minutes":13.2}
 {"day":"2026-12-18","id":"2026-12-18|browser","job":"browser","jobs":6,"median_minutes":8.5}
-{"day":"2026-12-18","id":"2026-12-18|e2e","job":"e2e","jobs":20,"median_minutes":23.8}
+{"day":"2026-12-18","id":"2026-12-18|e2e","job":"e2e","jobs":22,"median_minutes":22.7}
 {"day":"2026-12-18","id":"2026-12-18|e2e-evidence","job":"e2e-evidence","jobs":1,"median_minutes":2.3}
-{"day":"2026-12-18","id":"2026-12-18|fuzz-smoke","job":"fuzz-smoke","jobs":5,"median_minutes":6.9}
-{"day":"2026-12-18","id":"2026-12-18|game-score","job":"game-score","jobs":5,"median_minutes":2.5}
-{"day":"2026-12-18","id":"2026-12-18|game-stage (early)","job":"game-stage (early)","jobs":5,"median_minutes":7.6}
-{"day":"2026-12-18","id":"2026-12-18|game-stage (late)","job":"game-stage (late)","jobs":5,"median_minutes":16.6}
-{"day":"2026-12-18","id":"2026-12-18|game-stage (middle)","job":"game-stage (middle)","jobs":5,"median_minutes":9.2}
+{"day":"2026-12-18","id":"2026-12-18|fuzz-smoke","job":"fuzz-smoke","jobs":6,"median_minutes":6.6}
+{"day":"2026-12-18","id":"2026-12-18|game-score","job":"game-score","jobs":6,"median_minutes":2.5}
+{"day":"2026-12-18","id":"2026-12-18|game-stage (early)","job":"game-stage (early)","jobs":6,"median_minutes":7.6}
+{"day":"2026-12-18","id":"2026-12-18|game-stage (late)","job":"game-stage (late)","jobs":6,"median_minutes":17.1}
+{"day":"2026-12-18","id":"2026-12-18|game-stage (middle)","job":"game-stage (middle)","jobs":6,"median_minutes":9.4}
 {"day":"2026-12-18","id":"2026-12-18|static (checks)","job":"static (checks)","jobs":6,"median_minutes":5.5}
-{"day":"2026-12-18","id":"2026-12-18|static (unit)","job":"static (unit)","jobs":5,"median_minutes":24.1}
+{"day":"2026-12-18","id":"2026-12-18|static (unit)","job":"static (unit)","jobs":6,"median_minutes":24.9}
 {"day":"2026-12-18","id":"2026-12-18|target-performance","job":"target-performance","jobs":6,"median_minutes":13.4}
