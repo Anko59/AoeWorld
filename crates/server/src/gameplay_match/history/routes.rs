@@ -18,7 +18,7 @@ static READERS: Semaphore = Semaphore::const_new(8);
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum View {
+pub(super) enum View {
     Economy,
     Military,
     Territory,
@@ -57,7 +57,7 @@ struct Page {
 }
 
 #[derive(Serialize)]
-struct Row {
+pub(super) struct Row {
     start: u64,
     tick: u64,
     gap: Option<[u64; 2]>,
@@ -66,12 +66,16 @@ struct Row {
     rate: Option<[f64; 4]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     productivity: Option<[f64; 4]>,
+    /// Measured and villager ticks the two rates divide by, so the client can
+    /// average neighbouring windows by their true lengths.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    span: Option<[u64; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     encounter: Option<[u64; 6]>,
 }
 
 impl Row {
-    fn from_window(window: Window, view: View, encounter: Option<[u64; 6]>) -> Self {
+    pub(super) fn from_window(window: Window, view: View, encounter: Option<[u64; 6]>) -> Self {
         let economy = matches!(view, View::Economy) && window.gap.is_none();
         Self {
             start: window.start,
@@ -92,6 +96,7 @@ impl Row {
                 .then(|| per_minute(window.deliveries, window.measured_ticks)),
             productivity: (economy && window.villager_ticks > 0)
                 .then(|| per_minute(window.villager_deliveries, window.villager_ticks)),
+            span: economy.then_some([window.measured_ticks, window.villager_ticks]),
             encounter,
         }
     }
