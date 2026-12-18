@@ -238,6 +238,7 @@ impl Civilisation {
             }),
             death_millis: row.death_millis,
             stat_effects: production.stat_effects,
+            unit_class: row.unit_class,
         });
         Ok(())
     }

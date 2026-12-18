@@ -21,6 +21,7 @@ fn a_foreign_unit_does_not_inherit_the_research_slot_of_its_new_owner() {
         windup_millis: None,
         range_hundredths: [0, 100],
         death_millis: None,
+        unit_class: 6,
         stat_effects: vec![
             NativeUnitEffect {
                 tech,
@@ -191,6 +192,7 @@ fn imported_melee_projectile_releases_at_native_range_and_hits_melee_armour() {
         windup_millis: Some(250),
         range_hundredths: [0, 260],
         death_millis: None,
+        unit_class: 6,
         stat_effects: vec![
             NativeUnitEffect {
                 tech: Tech::Forging,
@@ -232,6 +234,7 @@ fn imported_melee_projectile_releases_at_native_range_and_hits_melee_armour() {
         windup_millis: None,
         range_hundredths: [0, 0],
         death_millis: None,
+        unit_class: 6,
         stat_effects: vec![NativeUnitEffect {
             tech: Tech::ScaleBardingArmor,
             stat: NativeUnitStat::Armour(4),
@@ -382,6 +385,7 @@ fn fletching_updates_an_imported_foot_archers_attack_range_and_sight() {
         windup_millis: None,
         range_hundredths: [0, u16::from(combat.range) * 100],
         death_millis: None,
+        unit_class: 6,
         stat_effects: [
             NativeUnitStat::Attack(3),
             NativeUnitStat::Range,

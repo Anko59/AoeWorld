@@ -102,6 +102,8 @@ pub struct UnitState {
     pub death_hunt: Option<AnimalKind>,
     /// Authoritative cavalry exploration toggle.
     pub auto_scout: bool,
+    /// Whether the server lets this unit explore: cavalry by kind or DAT class.
+    pub can_auto_scout: bool,
     /// Public identity of a promoted squad officer, including its corpse.
     pub sergeant: bool,
     pub cargo_count: u8,

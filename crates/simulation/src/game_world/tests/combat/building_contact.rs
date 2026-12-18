@@ -29,6 +29,7 @@ fn imported_melee(w: &mut GameWorld, player: PlayerId, range: u16) -> UnitKind {
         windup_millis: Some(500),
         range_hundredths: [0, range],
         death_millis: None,
+        unit_class: 6,
         stat_effects: vec![],
     });
     w.set_civilisation_rules(player, rules).unwrap();

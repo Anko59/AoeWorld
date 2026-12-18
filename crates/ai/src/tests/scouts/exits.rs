@@ -105,6 +105,7 @@ fn an_ineligible_civilisation_scout_keeps_using_manual_orders() {
     rules.set_starting_scout(aoe_simulation::UnitKind::Militia);
     world.civilisation = Some(aoe_sdk::rules::Civilisation::from_rules(rules));
     world.units.last_mut().unwrap().kind = UnitKind::Militia;
+    world.units.last_mut().unwrap().can_auto_scout = false;
     let mut brain = route();
     let first = play(&world, &mut brain, &[]);
     let second = play(

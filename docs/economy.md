@@ -246,7 +246,10 @@ each building state carries `construction`, `progress_permille`, `hp`, `max_hp`,
 `los` and `food_remaining`; `UnitTask` gains `Building` and `Farming`. Hit
 points are authoritative state for the combat track to change.
 
-Auto-scout is a per-cavalry toggle (Scout Cavalry is the current mounted kind).
+Auto-scout is a per-cavalry toggle. Built-in cavalry lines qualify by kind;
+imported units qualify by their DE unit class (12, 36 or 47), so Steppe Lancers
+and Camel Scouts qualify too. The server sends each unit's `can_auto_scout`
+flag, and the client button and the order check both use it.
 It finds the nearest reachable explored land frontier by integer walking cost,
 with tile coordinates breaking ties, then uses ordinary authoritative movement.
 Searches use only explored terrain, respect water, cliffs and building corners,
