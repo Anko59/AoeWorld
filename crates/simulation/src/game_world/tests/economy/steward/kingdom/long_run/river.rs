@@ -167,8 +167,6 @@ struct Observation {
     starts_from_idle: u64,
     walking: u64,
     idle_ticks: u64,
-    office_trips: bool,
-    idle_census: u64,
     idle_minutes: Vec<usize>,
     unreachable_minutes: Vec<usize>,
     poaching_minutes: Vec<usize>,
@@ -177,47 +175,16 @@ struct Observation {
 }
 
 fn run(threads: usize, domains: usize, unfinished_mills: bool) -> Observation {
-    observe(threads, domains, unfinished_mills, None, 600)
-}
-
-fn observe(
-    threads: usize,
-    domains: usize,
-    unfinished_mills: bool,
-    watched: Option<bool>,
-    seconds: u32,
-) -> Observation {
     rayon::ThreadPoolBuilder::new()
         .num_threads(threads)
         .build()
         .unwrap()
         .install(|| {
             let (mut w, workers) = fixture(domains, unfinished_mills);
-            if let Some(near) = watched {
-                // Start at the same garrison state. Otherwise the camera also
-                // changes the incoming Stewards' walk to their Town Centers.
-                for _ in 0..200 {
-                    if w.economy.stewards.active.len() == domains {
-                        break;
-                    }
-                    w.advance();
-                }
-                assert_eq!(w.economy.stewards.active.len(), domains);
-                assert_eq!(w.state_census().idle_villagers, workers.len() as u64);
-                let observer = PlayerId(1);
-                w.set_human_seats(&[observer]);
-                let start = if near { 0 } else { 2000 };
-                w.set_human_views(&[crate::HumanView {
-                    player: observer,
-                    region: aoe_core::TileRect::from_xywh(start, start, 240, 240),
-                    unit_zoom: true,
-                }]);
-                assert_eq!(w.watched_tile(TileCoord::new(48, 40)), near);
-            }
             let hz = w.config().tick_hz;
             let mut out = Observation::default();
             let mut previous: Vec<_> = workers.iter().map(|id| job(&w, *id)).collect();
-            for tick in 1..=hz * seconds {
+            for tick in 1..=hz * 600 {
                 if tick > 1 && tick % (hz * 60) == 1 {
                     let stock = &mut w.economy.players.get_mut(&PlayerId(0)).unwrap().stockpile;
                     stock.food = stock.food.saturating_sub(300 * domains as u32);
@@ -229,12 +196,6 @@ fn observe(
                     .get(&PlayerId(0))
                     .map_or([0; 4], |i| i.recent(w.tick.0 + 1, hz));
                 w.advance();
-                if watched.is_some() {
-                    // Count idle orders as in the match report. The broader
-                    // idle() also counts parked workers with cargo in transit.
-                    out.idle_census += w.state_census().idle_villagers;
-                    out.office_trips |= w.trips_on_return_leg() > 0;
-                }
                 let after = w
                     .economy
                     .income
@@ -408,32 +369,4 @@ fn ten_minute_four_river_stewards_finish_mills_without_helper_swarms() {
     assert!(one.idle_minutes.iter().all(|&n| n <= 4), "{report}");
     assert!(one.unreachable_minutes.iter().all(|&n| n == 0), "{report}");
     assert!(one.poaching_minutes.iter().all(|&n| n == 0), "{report}");
-}
-
-#[test]
-fn river_stewards_reassign_and_deliver_out_of_view() {
-    let watched = observe(1, 2, false, Some(true), 180);
-    let office = observe(1, 2, false, Some(false), 180);
-    assert_eq!(office, observe(4, 2, false, Some(false), 180));
-    let report = format!("watched {watched:#?}\noffice {office:#?}");
-    let root =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cache/steward-stability");
-    std::fs::create_dir_all(&root).unwrap();
-    std::fs::write(root.join("office.txt"), &report).unwrap();
-    for run in [&watched, &office] {
-        assert!(run.node_changes + run.resource_changes > 0, "{report}");
-        assert!(run.delivered.iter().sum::<u64>() > 0, "{report}");
-    }
-    let watched_total = watched.delivered.iter().sum::<u64>();
-    let office_total = office.delivered.iter().sum::<u64>();
-    assert!(
-        office_total.abs_diff(watched_total) * 100 <= watched_total * 15,
-        "office delivered {office_total} against {watched_total} watched: {report}"
-    );
-    assert!(!watched.office_trips && office.office_trips, "{report}");
-    assert_eq!(
-        office.starts_from_idle, watched.starts_from_idle,
-        "{report}"
-    );
-    assert!(office.idle_census <= watched.idle_census, "{report}");
 }

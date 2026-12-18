@@ -189,11 +189,11 @@ not demonstrate finished RTS performance or qualify the owner's hardware.
 
 Selecting a completed owned Town Center shows yellow planning circles around
 owned Town Centers. Solid outlines mark active Stewards, and dashed circles
-mark inactive ones. Steward and Vassal outlines each divide overlapping
-service circles by nearest seat, with the lower office ID winning ties.
-Forest, rock and water do not interrupt these borders. They show nominal
-territory. Work still follows walking costs and whole resource patches,
-which can extend beyond the circle. Selected managed villagers show “Managed by
+mark inactive ones. The overlay uses the server's land ownership, including whole claimed resource
+patches beyond the walk radius. An edge-connected clearing of at most 16
+unclaimed tiles is included when that Steward surrounds it on every edge.
+Large gaps, openings to the exterior and tiles claimed by another Steward
+retain their borders. Routing uses the walking field. Selected managed villagers show “Managed by
 Steward”. Steward production is disabled while that Town Center has a queued or garrisoned Steward. Incoming Stewards also reserve its place on the server.
 An occupied Town Center also offers “Dismiss idle villagers”: it kills idle owned
 villagers in that Steward's territory that no Steward currently manages, including

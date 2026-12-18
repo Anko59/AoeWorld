@@ -46,13 +46,6 @@ impl GameWorld {
             self.formations_parked_total(),
         );
         counters.insert("movers_visited".to_owned(), self.movement_visits());
-        counters.insert(
-            "office_outline_tiles".to_owned(),
-            self.economy
-                .walking
-                .outline_tiles
-                .load(std::sync::atomic::Ordering::Relaxed),
-        );
         counters.insert("groups_visited".to_owned(), self.group_visits());
         counters.insert(
             "traders_visited".to_owned(),
