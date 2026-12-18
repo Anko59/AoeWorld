@@ -1,0 +1,193 @@
+//! The result of a match as the AI ladder reads it (`game_result`): who won and how, the order
+//! the seats were eliminated in, and each seat's closeness to victory and its features once a
+//! minute of game time (`closeness.rs`, `features.rs`). `HeadlessMatch::play_to_result` produces
+//! it; the admin summary reads the same evaluation for the live match.
+mod closeness;
+mod features;
+#[cfg(test)]
+mod tests;
+
+use aoe_core::PlayerId;
+use aoe_simulation::{GameWorld, RelicVictory};
+use closeness::{Outcome, closeness};
+use features::Seat;
+use serde::Serialize;
+use std::collections::BTreeMap;
+
+/// The version of the record's shape. One current version: a change to the record changes this
+/// number in place, with the ladder that reads it.
+pub const SCHEMA: u32 = 1;
+
+/// How the match ended, or `TickCap` when it was stopped with nobody decided.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Condition {
+    /// The relic countdown ran out for its holder (or its allies).
+    RelicVictory,
+    /// Every other seat was eliminated.
+    LastStanding,
+    /// Nobody is left alive.
+    NoSurvivor,
+    /// The tick cap came first.
+    TickCap,
+}
+
+/// One seat at one sample.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SeatSample {
+    pub player: u16,
+    pub alive: bool,
+    pub closeness: f64,
+    pub features: BTreeMap<&'static str, f64>,
+}
+
+/// Every seat at one tick.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Sample {
+    pub tick: u64,
+    pub seats: Vec<SeatSample>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+pub struct Elimination {
+    pub player: u16,
+    /// The first sample at which the seat had no unit or building left.
+    pub tick: u64,
+}
+
+/// One game, as the ladder records it. It holds no wall-clock time or worker count: the same
+/// seeds give the same record at any worker count.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct GameResult {
+    pub schema: u32,
+    pub tick_hz: u32,
+    pub condition: Condition,
+    /// The tick the game stopped at.
+    pub ended_at_tick: u64,
+    pub winners: Vec<u16>,
+    pub elimination_order: Vec<Elimination>,
+    /// One sample per sample period, the last at `ended_at_tick`.
+    pub series: Vec<Sample>,
+}
+
+/// The world's state read for the score: who has decided it, and every seat's closeness.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Evaluation {
+    pub decided: Option<(Condition, Vec<PlayerId>)>,
+    pub seats: Vec<Seat>,
+    pub closeness: Vec<f64>,
+}
+
+/// Reads `world` for the seats `players`. The weights come from the data file; a file that does
+/// not parse is a build error, caught by the tests.
+pub(crate) fn evaluate(world: &GameWorld, players: &[PlayerId], tick_hz: u32) -> Evaluation {
+    let weights = closeness::weights().expect("closeness_weights.json is valid");
+    let seats = features::read(world, players, tick_hz);
+    let decided = decision(world, &seats, players.len());
+    let outcome = Outcome {
+        winners: decided
+            .as_ref()
+            .map(|(_, winners)| winners.clone())
+            .unwrap_or_default(),
+    };
+    let closeness = closeness(&seats, weights, outcome);
+    Evaluation {
+        decided,
+        seats,
+        closeness,
+    }
+}
+
+fn decision(world: &GameWorld, seats: &[Seat], total: usize) -> Option<(Condition, Vec<PlayerId>)> {
+    if let Some(RelicVictory::Won(winner)) = world.relic_victory() {
+        let mut winners = world.relic_victors().to_vec();
+        if winners.is_empty() {
+            winners.push(winner);
+        }
+        return Some((Condition::RelicVictory, winners));
+    }
+    let alive: Vec<PlayerId> = seats
+        .iter()
+        .filter(|seat| seat.alive)
+        .map(|seat| seat.player)
+        .collect();
+    match alive.as_slice() {
+        [] => Some((Condition::NoSurvivor, Vec::new())),
+        [only] if total > 1 => Some((Condition::LastStanding, vec![*only])),
+        _ => None,
+    }
+}
+
+/// The samples of one game in progress, and who has been eliminated so far.
+pub(crate) struct ResultLog {
+    tick_hz: u32,
+    players: Vec<PlayerId>,
+    eliminated: Vec<Elimination>,
+    samples: Vec<Sample>,
+    decided: Option<(Condition, Vec<PlayerId>)>,
+}
+
+impl ResultLog {
+    pub(crate) fn new(tick_hz: u32, players: Vec<PlayerId>) -> Self {
+        Self {
+            tick_hz,
+            players,
+            eliminated: Vec::new(),
+            samples: Vec::new(),
+            decided: None,
+        }
+    }
+
+    /// Whether a sample has decided the game, so the caller can stop.
+    pub(crate) fn decided(&self) -> bool {
+        self.decided.is_some()
+    }
+
+    /// Adds the state of `world` as a sample. A sample at the tick of the last one is not added twice.
+    pub(crate) fn observe(&mut self, world: &GameWorld) {
+        let tick = world.tick().0;
+        if self.samples.last().is_some_and(|last| last.tick == tick) {
+            return;
+        }
+        let evaluation = evaluate(world, &self.players, self.tick_hz);
+        for seat in evaluation.seats.iter().filter(|seat| !seat.alive) {
+            if !self.eliminated.iter().any(|e| e.player == seat.player.0) {
+                self.eliminated.push(Elimination {
+                    player: seat.player.0,
+                    tick,
+                });
+            }
+        }
+        let seats = evaluation
+            .seats
+            .iter()
+            .zip(&evaluation.closeness)
+            .map(|(seat, &closeness)| SeatSample {
+                player: seat.player.0,
+                alive: seat.alive,
+                closeness,
+                features: seat.features.named(),
+            })
+            .collect();
+        self.samples.push(Sample { tick, seats });
+        if evaluation.decided.is_some() {
+            self.decided = evaluation.decided;
+        }
+    }
+
+    /// The record of the game observed so far.
+    pub(crate) fn finish(self) -> GameResult {
+        let ended_at_tick = self.samples.last().map_or(0, |sample| sample.tick);
+        let (condition, mut winners) = self.decided.unwrap_or((Condition::TickCap, Vec::new()));
+        winners.sort_unstable();
+        GameResult {
+            schema: SCHEMA,
+            tick_hz: self.tick_hz,
+            condition,
+            ended_at_tick,
+            winners: winners.into_iter().map(|p| p.0).collect(),
+            elimination_order: self.eliminated,
+            series: self.samples,
+        }
+    }
+}

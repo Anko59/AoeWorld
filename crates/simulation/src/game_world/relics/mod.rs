@@ -9,7 +9,7 @@ mod persistence;
 mod victory;
 use lifecycle::RelicTarget;
 pub(crate) use lifecycle::Relics;
-pub use victory::RelicVictory;
+pub use victory::{RELIC_VICTORY_SECONDS, RelicVictory};
 
 /// Adapt DE Arabia's balanced relics to geographic maps. Small games get
 /// two relics per seat and one contested relic. More seats keep a local
