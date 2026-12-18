@@ -127,10 +127,17 @@ impl GameWorld {
             return false;
         };
         // A search that returns the waypoint the unit already walks to found
-        // no detour. Without the old per-tick budget every blocked mover of a
-        // crowd got that answer each tick and counted it as a refinement, so
-        // none of them reached the sidesteps that fan a clump out.
-        if pops == 0 && path.is_empty() && waypoint == order.waypoint {
+        // no detour. Once the unit has been blocked there for a pass-after
+        // wait, that is no refinement: without the old per-tick budget every
+        // blocked mover of a crowd got it each tick and never reached the
+        // sidesteps that fan the clump out. A short block keeps walking.
+        if pops == 0
+            && path.is_empty()
+            && waypoint == order.waypoint
+            && self.units[index]
+                .obstruction
+                .is_some_and(|o| o.blocked >= super::settling::PASS_AFTER_TICKS)
+        {
             return false;
         }
         // Repeated transient obstruction cannot grow retained detours forever.
