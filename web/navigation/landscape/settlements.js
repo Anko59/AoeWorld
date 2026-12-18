@@ -1,8 +1,7 @@
 import { buildingKind, buildingKinds, names, nativeEntry } from '/interface/menu/catalog.js';
 import { actorColour } from '/minimap.js';
 import { buildingSprite } from '/navigation/landscape/sprites.js';
-import { drawChips } from '/navigation/landscape/chips.js';
-import { drawBases, groupBases } from '/navigation/landscape/bases.js';
+import { drawBases, drawChips, groupBases } from '/navigation/landscape/bases.js';
 
 // Minimum on-screen width (CSS px) per building kind; true size takes over when zoomed in.
 const MIN = { 0: 84, 16: 88, 17: 56, 18: 56, 19: 56, 1: 30, 2: 34, 3: 34, 4: 40, 8: 28, 14: 30 };
@@ -190,10 +189,12 @@ export function initSettlements(portraitFor) {
       return { fields, borders, icons: placed.length, sprites };
     },
     // The realm that holds a colour, for the realm labels.
-    realmOf(colour, realms) {
+    realmOf(colour, realms) { return realms.get(this.ownerOf(colour)); },
+    // The seat whose bases wear a colour.
+    ownerOf(colour) {
       rankedBases();
       byColour ??= new Map(bases.map(base => [base.colour, base.owner]));
-      return realms.get(byColour.get(colour));
+      return byColour.get(colour);
     },
     // Place large settlements first so a village never displaces a capital.
     bases(context, project, width, height, scale, space, realms, continent, markers) {

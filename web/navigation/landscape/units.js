@@ -27,8 +27,14 @@ export function drawPortraitToken(context, x, y, size, type, colour, art) {
 // strength: 1 man is a 26 px token, 100 men 46, 800 men 86, 3600 men and more 150.
 export const HALO_MEN = 1500;
 export const NAMED = 5;
-export const MIN_BUBBLE = 24, MAX_BUBBLE = 150;
-export const armyDiameter = count => Math.min(MAX_BUBBLE, MIN_BUBBLE + 2.2 * Math.sqrt(count));
+// Past 3300 men (150 px) it keeps growing, slowly, one octave of men for 40 px,
+// so the biggest hosts are still told apart instead of all wearing one size.
+export const MIN_BUBBLE = 24, KNEE_BUBBLE = 150;
+const KNEE_MEN = ((KNEE_BUBBLE - MIN_BUBBLE) / 2.2) ** 2;
+export const armyDiameter = count => {
+  const size = MIN_BUBBLE + 2.2 * Math.sqrt(count);
+  return size <= KNEE_BUBBLE ? size : KNEE_BUBBLE + 40 * Math.log2(count / KNEE_MEN);
+};
 const WORKER = 20;
 
 // The most represented unit kinds of a group, biggest first. Kinds below 15% of

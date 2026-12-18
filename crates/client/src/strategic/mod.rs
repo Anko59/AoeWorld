@@ -53,6 +53,10 @@ pub(crate) fn append_bridge_crossings(crossings: &mut Vec<f64>, span: aoe_core::
 }
 
 #[cfg(any(target_arch = "wasm32", test))]
+mod combat;
+#[cfg(target_arch = "wasm32")]
+pub(crate) use combat::{TRADING_BLOWS, trading_blows};
+#[cfg(any(target_arch = "wasm32", test))]
 mod armies;
 #[cfg(target_arch = "wasm32")]
 pub(crate) use armies::ArmyKinds;
