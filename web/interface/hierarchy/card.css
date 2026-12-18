@@ -36,8 +36,12 @@
   border-width: 5px; border-image: none; border: 1px solid var(--rule); padding: 2px 6px; font-size: 11px; line-height: 1.2;
 }
 #manager-card .manager-card > :not(.mc-under, .mc-go) { grid-column: 1; min-width: 0; overflow: hidden; }
-#manager-card :is(.mc-role, .mc-title, .mc-report) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
-#manager-card .mc-order { display: block; max-height: 2.4em; }
+#manager-card :is(.mc-role, .mc-title, .mc-text) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+#manager-card :is(.mc-order, .mc-report) { display: flex; align-items: baseline; gap: 4px; }
+#manager-card :is(.mc-label, .mc-progress) { flex: none; margin: 0; }
+#manager-card .mc-chip { flex: 0 1 auto; max-width: 45%; margin: 0; }
+#manager-card .mc-text { flex: 1 1 0; min-width: 0; }
+#manager-card .mc-order .mc-text { -webkit-line-clamp: 2; }
 #manager-card .mc-chip { white-space: normal; }
 #manager-card .mc-title { font-size: 13px; }
 #manager-card .mc-role { font-size: 11px; }
@@ -50,7 +54,20 @@
 /* The card is the Overview of a selected manager; Details keeps the province table. */
 #selection[data-view=details] #manager-card:not([data-role=Governor]) { display: none; }
 /* Where the card shows (Overview), the older manager lines it replaces are hidden; Details keeps them. */
-#selection:not([data-view=details]) [data-carded=true] { display: none; }
+/* A selected building keeps its own panel (queue, garrison) in the centre: no card there, so its lines stay. */
+#selection-content:has(> #building-panel:not([hidden])) #manager-card:not([data-role=Governor]) { display: none; }
+/* The native menu's General, Abbot and Ranger panels leave no room for a card below 1600px: there the
+   old lines stay and the card hides. Wider, a General's panel takes the second column and the card the first. */
+@media (max-width: 1599px) {
+  #bottom-panel[data-frame=native] #selection-content:has(> :is(#general-panel, #abbot-panel, #ranger-panel):not([hidden])) #manager-card { display: none; }
+  #selection:not([data-view=details]) #selection-content:not(:has(> #building-panel:not([hidden])), #bottom-panel[data-frame=native] #selection-content:has(> :is(#general-panel, #abbot-panel, #ranger-panel):not([hidden]))) [data-carded=true] { display: none; }
+}
+@media (min-width: 1600px) {
+  #selection:not([data-view=details]) #selection-content:not(:has(> #building-panel:not([hidden]))) [data-carded=true] { display: none; }
+  #bottom-panel[data-frame=native][data-frame=native] #selection-content:has(#general-panel:not([hidden])) { grid-template-columns: minmax(150px, 1fr) minmax(250px, 560px); }
+  #bottom-panel[data-frame=native][data-frame=native] #selection-content > #general-panel:not([hidden]) { grid-column: 2; }
+  #bottom-panel[data-frame=native] #selection-content:has(> #general-panel:not([hidden])) #manager-card[data-role=General] { position: static; width: auto; grid-column: 1; grid-row: 1 / span 12; align-self: stretch; }
+}
 /* A Governor's Overview stays the province board (#2015); its card sits under the town table in Details. */
 #selection[data-view=overview] #manager-card[data-role=Governor] { display: none; }
 #manager-card[data-role=Governor] { grid-row: auto; }

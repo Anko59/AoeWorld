@@ -52,7 +52,9 @@ export function managerCard(manager, { size = 'full', onGo = send } = {}) {
 
   const order = manager.order;
   const line = element('p', 'mc-order');
-  line.append(element('span', 'mc-label', 'Order'), element('span', 'mc-text', order?.text || 'Own judgement'));
+  const orderText = element('span', 'mc-text', order?.text || 'Own judgement');
+  orderText.title = orderText.textContent;
+  line.append(element('span', 'mc-label', 'Order'), orderText);
   if (order?.progress) line.append(element('span', 'mc-progress', order.progress));
   const source = order?.held ? 'held by the King' : order?.source;
   if (source) {
