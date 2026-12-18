@@ -28,54 +28,31 @@ fn validate_source(source: &Path, card: &SaveCard) -> UpgradeResult<()> {
     Ok(())
 }
 
-// Before shifting imported unit discriminants, verify the original layout
-// round-trips. The isolated writer then moves all typed unit references together.
-pub(super) fn upgrade(source: &Path, destination: &Path) -> UpgradeResult<PathBuf> {
+// The old layout is read only by the temporary exporter; this side checks the
+// converted bytes under the current types before anything is published.
+pub(super) fn upgrade(source: &Path, destination: &Path, pack: &Path) -> UpgradeResult<PathBuf> {
     let card: SaveCard = serde_json::from_slice(&fs::read(source.with_extension("json"))?)?;
     validate_source(source, &card)?;
-    let bytes = fs::read(source)?;
-    if postcard::take_from_bytes::<u16>(&bytes)?.0 != 62 {
-        return Err("expected save 62 / snapshot 77".into());
+    if postcard::take_from_bytes::<u16>(&fs::read(source)?)?.0 != 62 {
+        return Err("expected save 62 / snapshot 78".into());
     }
-    let (save, trailing) = postcard::take_from_bytes::<SaveFile>(&bytes)?;
-    if (SAVE_VERSION, WORLD_SNAPSHOT_VERSION) != (62, 78)
-        || (save.version, save.world.version) != (62, 77)
-        || !trailing.is_empty()
-        || postcard::to_allocvec(&save)? != bytes
-    {
-        return Err("expected exactly one round-trippable save 62 / snapshot 77".into());
-    }
-    check_archive(source, &mut Value::serialized(&save.saved_history())?)?;
-    let kinds: Vec<_> = save
-        .world
-        .units
-        .iter()
-        .map(|row| row.unit.kind as u16)
-        .collect();
-    drop(save);
-    drop(bytes);
     let stage = tempfile::tempdir()?;
     let converted = stage.path().join("converted.save");
-    super::export(source, &converted)?;
-    let save = read_converted(&fs::read(converted)?, &kinds)?;
+    super::export(source, &converted, pack)?;
+    let save = read_converted(&fs::read(converted)?)?;
+    check_archive(source, &mut Value::serialized(&save.saved_history())?)?;
     write_current(source, destination, card, save)
 }
 
-fn read_converted(bytes: &[u8], kinds: &[u16]) -> UpgradeResult<SaveFile> {
+fn read_converted(bytes: &[u8]) -> UpgradeResult<SaveFile> {
     let (mut save, trailing) = postcard::take_from_bytes::<SaveFile>(bytes)?;
     if !trailing.is_empty() || postcard::to_allocvec(&save)? != bytes {
         return Err("converted save failed its binary round trip".into());
     }
-    if (save.version, save.world.version) != (62, 77)
-        || save.world.units.len() != kinds.len()
-        || save
-            .world
-            .units
-            .iter()
-            .zip(kinds)
-            .any(|(row, &old)| row.unit.kind as u16 != old + u16::from(old >= 66))
+    if (SAVE_VERSION, WORLD_SNAPSHOT_VERSION) != (62, 80)
+        || (save.version, save.world.version) != (62, 78)
     {
-        return Err("converted save changed the unit roster".into());
+        return Err("expected a converted save 62 / snapshot 78 for snapshot 80".into());
     }
     save.world.version = WORLD_SNAPSHOT_VERSION;
     Ok(save)

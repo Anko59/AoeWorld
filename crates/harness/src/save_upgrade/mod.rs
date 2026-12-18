@@ -22,6 +22,9 @@ pub(crate) struct Options {
     /// New directory for the converted files. Its parent must exist.
     #[arg(long)]
     output: PathBuf,
+    /// The civilisation pack (civilisations.json) the save's game was built from.
+    #[arg(long)]
+    pack: PathBuf,
 }
 
 pub(crate) fn run(options: Options) -> Result<()> {
@@ -34,7 +37,8 @@ pub(crate) fn run(options: Options) -> Result<()> {
         Err(error) => return Err(error.into()),
         Ok(_) => return Err(format!("output already exists: {}", options.output.display()).into()),
     }
-    let save = import::upgrade(&source, &options.output)?;
+    let pack = fs::canonicalize(options.pack)?;
+    let save = import::upgrade(&source, &options.output, &pack)?;
     println!(
         "Upgraded to save {} / snapshot {} at {}",
         aoe_server::SAVE_VERSION,
@@ -44,22 +48,14 @@ pub(crate) fn run(options: Options) -> Result<()> {
     Ok(())
 }
 
-fn export(source: &Path, intermediate: &Path) -> Result<()> {
+fn export(source: &Path, intermediate: &Path, pack: &Path) -> Result<()> {
     let cache = std::path::absolute(".cache/save-upgrade")?;
     fs::create_dir_all(&cache)?;
     let staging = tempfile::Builder::new()
         .prefix("exporter-")
         .tempdir_in(&cache)?;
     unpack(staging.path())?;
-    patch(staging.path(), include_str!("spy.patch"))?;
-    let stats = staging
-        .path()
-        .join("crates/simulation/src/game_world/match_statistics");
-    fs::write(stats.join("upgrade_kills.rs"), include_str!("kills.rs"))?;
-    fs::OpenOptions::new()
-        .append(true)
-        .open(stats.join("mod.rs"))?
-        .write_all(b"\nmod upgrade_kills;\n")?;
+    patch(staging.path(), include_str!("layout.patch"))?;
     let server = staging.path().join("crates/server/src");
     fs::create_dir_all(server.join("bin"))?;
     fs::write(
@@ -92,6 +88,7 @@ fn export(source: &Path, intermediate: &Path) -> Result<()> {
         ])
         .arg(source)
         .arg(intermediate)
+        .arg(pack)
         .status()?;
     require_success(status, "offline save exporter")
 }
