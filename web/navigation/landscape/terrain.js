@@ -1,15 +1,13 @@
 // One cartographic surface per authoritative AWMM raster. No generated terrain,
 // height, waterways or land-use guesses. Relief is the source-derived shade.
+// Full terrain colour, as before the quiet wash (#2177): the owner asked for
+// less white and more colour. Snow and rock stay light but not paper-white.
 const palette = [
-  [150,168,96], [196,180,120], [78,108,62], [170,140,96],
-  [222,202,150], [160,148,128], [240,236,222], [190,210,206],
-  [150,192,196], [135,179,187], [96,144,162], [60,112,140],
-  [205,180,110], [170,176,108],
-].map(rgb => {
-  // The board's quiet wash keeps 45% of the chroma over a cool paper base.
-  const light = rgb[0] * .30 + rgb[1] * .59 + rgb[2] * .11;
-  return rgb.map((v, i) => (v * .45 + light * .55) * .82 + (i === 2 ? 50 : 46));
-});
+  [124,164,82], [185,172,111], [47,87,57], [155,124,84],
+  [215,195,143], [146,140,126], [214,218,206], [180,207,209],
+  [108,165,167], [54,116,142], [44,101,132], [32,74,105],
+  [190,164,93], [151,166,99],
+];
 // Filter the measured shade and colour together once at load time. Replicate
 // the edge samples so the kernel never pulls transparency onto the map.
 export function paintTerrain({ samples, cells }) {
@@ -22,7 +20,7 @@ export function paintTerrain({ samples, cells }) {
   for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
     const cell = cells[clamp(y) * samples + clamp(x)], base = palette[cell & 15];
     if (!base) return null;
-    const shade = 1 + ((cell >> 4) - 8) * .045;
+    const shade = 1 + ((cell >> 4) - 8) * .065;
     const at = (y * side + x) * 4;
     for (let c = 0; c < 3; c++) pixels[at + c] = base[c] * shade;
     pixels[at + 3] = 255;

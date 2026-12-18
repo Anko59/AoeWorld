@@ -1,9 +1,7 @@
-import { trainingKinds, unitKind } from '/interface/menu/catalog.js';
 import { actorColour } from '/minimap.js';
-import { ARMY_CELL } from '/navigation/landscape/groups.js';
+import { countText, dotSteps } from '/navigation/landscape/fights.js';
 
-
-// Command buttons retain the General portrait. Map hosts use compact ink silhouettes.
+// Command buttons retain the General portrait. Map hosts use the unit portraits.
 export function drawPortraitToken(context, x, y, size, type, colour, art) {
   const w = size * .5, h = size * .44;
   const rim = new Path2D();
@@ -22,53 +20,108 @@ export function drawPortraitToken(context, x, y, size, type, colour, art) {
     context.drawImage(art, x - wide / 2, y - high / 2, wide, high);
     context.restore();
   }
-  if (!art) {
-    context.save(); context.translate(x, y); context.scale(size / 28, size / 28);
-    context.fillStyle = '#ffedbf'; context.fill(glyphs.shield); context.restore();
-  }
   context.lineWidth = size * .07; context.strokeStyle = colour; context.stroke(rim);
 }
 
-const glyphs = {
-  ship: new Path2D('M-8 2H8L4 6H-5ZM-2 0V-8L6 0Z'),
-  shield: new Path2D('M-6 -5L0 -7L6 -5V0Q6 5 0 8Q-6 5 -6 0Z'),
-  horse: new Path2D('M-5 7L0 -2L-6 1L-8 -2L-2 -7V-9Q8 -6 6 7Z'),
-  bow: new Path2D('M-6 -7Q9 0 -6 7Q3 0 -6 -7M-7 -1H4V-3L8 0L4 3V1H-7Z'),
-  siege: new Path2D('M-7 -2H7V2H-7ZM-5 -3L4 -8L6 -5L-2 -3ZM-6 3H-2V7H-6ZM2 3H6V7H2Z'),
-};
-function host(context, x, y, size, group, rim, art, u) {
+// A bubble grows with the square root of its headcount, so its area follows
+// strength: 1 man is a 26 px token, 100 men 46, 800 men 86, 3600 men and more 150.
+export const HALO_MEN = 1500;
+export const NAMED = 5;
+export const MIN_BUBBLE = 24, MAX_BUBBLE = 150;
+export const armyDiameter = count => Math.min(MAX_BUBBLE, MIN_BUBBLE + 2.2 * Math.sqrt(count));
+const WORKER = 20;
+
+// The most represented unit kinds of a group, biggest first. Kinds below 15% of
+// the men are noise; the first always stays.
+export function topKinds(group, most) {
+  const list = group.kinds ? [...group.kinds] : [[group.kind, group.count]];
+  list.sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+  const shown = [];
+  for (const entry of list) {
+    if (shown.length === most || (shown.length && entry[1] < group.count * .15)) break;
+    shown.push(entry);
+  }
+  return shown;
+}
+
+// Portrait tiles inside a disc of radius R (CSS px, origin at the centre).
+function layout(count, R) {
+  if (count === 1) return [[0, 0, R * 1.5]];
+  if (count === 2) return [[-R * .5, 0, R * 1.0], [R * .5, 0, R * 1.0]];
+  return [[0, -R * .42, R * .98], [-R * .52, R * .42, R * .86], [R * .52, R * .42, R * .86]];
+}
+
+function tile(context, art, x, y, s, colour, text) {
+  context.save();
+  context.beginPath(); context.roundRect(x - s / 2, y - s / 2, s, s, s * .2);
+  context.fillStyle = colour; context.globalAlpha = .55; context.fill(); context.globalAlpha = 1;
+  context.clip();
+  if (art) {
+    const draw = Math.max(s / art.width, s / art.height);
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(art, x - art.width * draw / 2, y - art.height * draw / 2, art.width * draw, art.height * draw);
+  }
+  context.restore();
+  context.beginPath(); context.roundRect(x - s / 2, y - s / 2, s, s, s * .2);
+  context.lineWidth = 1; context.strokeStyle = 'rgba(23,19,15,.8)'; context.stroke();
+  if (text) {
+    const font = Math.max(9, s * .3);
+    context.font = `bold ${font}px Georgia,serif`; context.textAlign = 'center'; context.textBaseline = 'middle';
+    context.lineWidth = 3; context.lineJoin = 'round'; context.strokeStyle = '#140f08';
+    context.strokeText(text, x, y + s / 2 - font * .45); context.fillStyle = '#fff6d8'; context.fillText(text, x, y + s / 2 - font * .45);
+  }
+}
+
+// The army bubble: a player-colour ring around the portraits of its most
+// represented unit kinds, with their counts once it is big enough to hold them.
+function bubble(context, x, y, size, group, colour, artFor, threat, u) {
+  const R = size / 2, ring = Math.min(7, Math.max(2.5, size * .07));
   context.save(); context.translate(x, y); context.scale(u, u);
-  context.beginPath(); context.arc(0, 0, size / 2, 0, Math.PI * 2);
-  context.fillStyle = rim; context.fill();
-  context.lineWidth = 2; context.strokeStyle = '#211b16'; context.stroke();
-  context.scale(size / 28, size / 28);
-  if (art) context.drawImage(art, -8, -8, 16, 16);
-  else {
-    const name = unitKind(group.kind);
-    const glyph = group.type & 4 ? 'ship' : /Archer|Skirmisher|Crossbow|Arbalester/.test(name) ? 'bow'
-      : /Knight|Scout|Camel|Caval|Paladin|Hussar/.test(name) ? 'horse'
-      : /Ram|Onager|Mangonel|Scorpion|Cannon|Trebuchet/.test(name) ? 'siege' : 'shield';
-    context.fillStyle = '#fff6d8'; context.fill(glyphs[glyph]);
+  if (threat || (group.friendly && group.count >= HALO_MEN)) {
+    const glow = context.createRadialGradient(0, 0, R * .8, 0, 0, R + 9);
+    glow.addColorStop(0, threat ? 'rgba(255,50,30,.75)' : colour); glow.addColorStop(1, 'transparent');
+    context.globalAlpha = threat ? 1 : .5; context.fillStyle = glow;
+    context.beginPath(); context.arc(0, 0, R + 9, 0, Math.PI * 2); context.fill(); context.globalAlpha = 1;
+  }
+  context.beginPath(); context.arc(0, 0, R, 0, Math.PI * 2);
+  context.fillStyle = '#1d1812'; context.fill();
+  context.save(); context.clip();
+  const kinds = topKinds(group, size >= 56 ? 3 : size >= 40 ? 2 : 1);
+  const spots = layout(kinds.length, R - ring * .6);
+  kinds.forEach(([kind, n], i) => {
+    const [dx, dy, s] = spots[i];
+    tile(context, kind >= 0 ? artFor(kind) : null, dx, dy, s, colour, size >= 64 && kinds.length > 1 ? countText(n) : '');
+  });
+  context.restore();
+  context.lineWidth = ring + 2; context.strokeStyle = '#17130f';
+  context.beginPath(); context.arc(0, 0, R - ring / 2 + 1, 0, Math.PI * 2); context.stroke();
+  context.lineWidth = ring; context.strokeStyle = colour;
+  context.beginPath(); context.arc(0, 0, R - ring / 2, 0, Math.PI * 2); context.stroke();
+  if (threat) {
+    context.lineWidth = 2.5; context.strokeStyle = '#ff3b2a'; context.setLineDash([5, 3]);
+    context.beginPath(); context.arc(0, 0, R + 4, 0, Math.PI * 2); context.stroke(); context.setLineDash([]);
   }
   context.restore();
 }
 
-// A common scale keeps areas proportional even for several giant hosts.
-// Leave enough room for a glyph when a small detachment shares the view.
-export const HALO_MEN = 1500;
-export const NAMED = 2;
-export function armyDiameter(count, largest) {
-  return Math.max(12, Math.sqrt(count) * Math.min(1.16, 96 / Math.sqrt(largest)));
+// Villagers and traders: a small dashed medallion, never an army.
+function worker(context, x, y, group, colour, artFor, u) {
+  const R = WORKER / 2;
+  context.save(); context.translate(x, y); context.scale(u, u);
+  context.beginPath(); context.arc(0, 0, R, 0, Math.PI * 2); context.fillStyle = '#524126'; context.fill();
+  context.save(); context.clip();
+  const art = group.kind >= 0 ? artFor(group.kind) : null;
+  if (art) context.drawImage(art, -R, -R, WORKER, WORKER);
+  context.restore();
+  context.lineWidth = 2; context.strokeStyle = colour; context.setLineDash([4, 2]); context.stroke(); context.setLineDash([]);
+  context.restore();
 }
 
-const countText = count => count >= 1000 ? `${(Math.floor(count / 100) / 10).toFixed(1)}k` : String(count);
-
 // Count plate under a symbol: dark parchment ink.
-function drawPlate(context, x, y, text, size, rim, mine, u) {
-  const font = Math.max(10, size * .28) * u;
-  context.font = `bold ${font}px Georgia,serif`;
+function drawPlate(context, x, y, text, font, rim, mine, u) {
+  context.font = `bold ${font * u}px Georgia,serif`;
   context.textAlign = 'center'; context.textBaseline = 'middle';
-  const w = context.measureText(text).width + 8 * u, h = font + 5 * u;
+  const w = context.measureText(text).width + 8 * u, h = (font + 5) * u;
   context.beginPath(); context.roundRect(x - w / 2, y - h / 2, w, h, 3 * u);
   context.fillStyle = 'rgba(22,16,9,.92)'; context.fill();
   context.lineWidth = u; context.strokeStyle = rim; context.stroke();
@@ -92,58 +145,59 @@ for (const ring of [1, 2]) for (const dy of [0, -1, 1, -2, 2]) for (const dx of 
   if (Math.max(Math.abs(dx), Math.abs(dy)) === ring) steps.push([dx * STEP, dy * STEP]);
 }
 
-const dotSteps = [[0, 0]];
-for (const r of [16, 32, 48, 64]) {
-  dotSteps.push([-r, 0], [r, 0], [0, -r], [0, r], [-r, -r], [r, -r], [-r, r], [r, r]);
-}
+// Small tokens may spread farther than a fight badge does, to clear a big host.
+const spread = [...dotSteps];
+for (const r of [80, 96, 112]) spread.push([-r, 0], [r, 0], [0, -r], [0, r], [-r, -r], [r, -r], [-r, r], [r, r]);
+
+const inside = (group, homes) => homes.some(({ x, y, r }) =>
+  (group.world[0] - x) ** 2 + (group.world[1] - y) ** 2 < r * r);
 
 // One symbol per army at its centroid, biggest first so they win the space.
-export function drawUnits(context, groups, project, width, height, scale, space, artFor) {
-  const picks = [], dots = [], named = [];
-  // Both the world and merged lists rank armies by descending strength.
-  const largest = groups.find(group => !group.dot)?.count ?? 1;
+// Small groups are tokens of the same kind, never dots; a symbol that finds no
+// free cell is drawn over its neighbours instead of being dropped. Hostile
+// groups inside one of your `homes` (world circles) take a red warning ring.
+export function drawUnits(context, groups, project, width, height, scale, space, artFor, realms = new Map(), homes = []) {
+  const picks = [], named = [];
   let representedUnits = 0;
   const u = 1 / scale;
   for (const group of groups) {
     const [x, y] = project(group.world);
     if (!(x >= 0 && y >= 0 && x < width && y < height)) continue;
     representedUnits += group.count;
-    const px = x * scale, py = y * scale, mine = group.friendly;
-    if (group.dot) { dots.push({ group, px, py }); continue; }
-    const size = armyDiameter(group.count, largest), fs = Math.max(10, size * .28);
-    const label = mine && named.length < NAMED ? `Your host · ${countText(group.count)}` : '';
+    const px = x * scale, py = y * scale, mine = group.friendly, colour = actorColour(group.colour);
+    const eco = !!(group.type & 2);
+    const threat = !mine && !eco && homes.length > 0 && inside(group, homes);
+    const size = eco ? WORKER : armyDiameter(group.count) + (threat ? 6 : 0);
+    const fs = Math.min(16, Math.max(10, size * .22));
+    const text = group.count > 1 ? countText(group.count) : '';
+    const label = !eco && named.length < NAMED && group.count >= (mine ? 30 : 200)
+      ? `${mine ? 'Your host' : realms.get(group.owner) ?? 'Hostile host'} · ${countText(group.count)}` : '';
     context.font = `italic bold ${13 * u}px Georgia,serif`;
     const halfName = label ? context.measureText(label).width * scale / 2 + 8 : 0;
+    const bottom = size * .5 + (text ? fs * 1.5 + 4 : 3);
     const rect = ([dx, dy], name) => {
-      const half = Math.max(size / 2 + 3, group.count >= 1000 ? 20 : 14, name ? halfName : 0);
-      return [px + dx - half, py + dy - size * .5 - (name ? 26 : 3),
-        px + dx + half, py + dy + size * .53 + fs * 1.5 + 4];
+      const half = Math.max(size / 2 + 3, text ? 14 : 0, name ? halfName : 0);
+      return [px + dx - half, py + dy - size * .5 - (name ? 26 : 3), px + dx + half, py + dy + bottom];
     };
-    // A HUD reservation may cover the centroid even on an empty map.
-    // Avoid spreading entire stacks of opponents around occupied towns.
-    const options = mine || groups.length <= 12 || space.owner(...rect(centre[0], false)) === -1 ? steps : centre;
+    // Spread small tokens tightly; avoid scattering stacks of opponents around occupied towns.
+    const options = size < 40 ? spread : mine || groups.length <= 12 || space.owner(...rect(centre[0], false)) === -1 ? steps : centre;
     const place = name => options.find(step => {
       const box = rect(step, name);
       return box[0] >= 0 && box[1] >= 0 && box[2] <= width * scale
         && box[3] <= height * scale && space.free(...box);
     });
     const namedSpot = label && place(true);
-    const step = namedSpot || place(false);
-    if (!step) { dots.push({ group, px, py }); continue; }
-    space.take(...rect(step, namedSpot), -2);
-    const sx = x + step[0] * u, sy = y + step[1] * u, colour = actorColour(group.colour);
-    const art = group.kind >= trainingKinds.length ? artFor(group.kind) : null;
-    if (mine && group.count >= HALO_MEN) {
-      const halo = context.createRadialGradient(sx, sy, size * .4 * u, sx, sy, (size * .5 + 7) * u);
-      halo.addColorStop(0, colour); halo.addColorStop(1, 'transparent');
-      context.globalAlpha = .5; context.fillStyle = halo;
-      context.beginPath(); context.arc(sx, sy, (size * .5 + 7) * u, 0, Math.PI * 2); context.fill();
-      context.globalAlpha = 1;
-    }
-    host(context, sx, sy, size, group, colour, art, u);
-    drawPlate(context, sx, sy + (size * .53 + fs * .7) * u, countText(group.count), size, colour, mine, u);
+    const found = namedSpot || place(false), step = found || centre[0];
+    // A symbol with no free cell overlaps its neighbours, but never the HUD.
+    if (!found && space.at(px, py) === -1) continue;
+    if (found) space.take(...rect(step, namedSpot), -2);
+    const sx = x + step[0] * u, sy = y + step[1] * u;
+    if (eco) worker(context, sx, sy, group, colour, artFor, u);
+    else bubble(context, sx, sy, size, group, colour, artFor, threat, u);
+    if (text) drawPlate(context, sx, sy + (size * .5 + fs * .7) * u, text, fs, colour, mine, u);
     if (namedSpot) named.push({ text: label, sx, sy, size, colour });
-    picks.push({ x: sx, y: sy, radius: size * .5 * u, count: group.count, kind: group.kind, class: group.type, art: !!art, hostile: !mine, world: group.world });
+    picks.push({ x: sx, y: sy, radius: size * .5 * u, count: group.count, kind: group.kind, class: group.type,
+      art: group.kind >= 0 && !!artFor(group.kind), hostile: !mine, threat, world: group.world });
   }
   let labels = 0;
   for (const { text, sx, sy, size, colour } of named) {
@@ -151,134 +205,5 @@ export function drawUnits(context, groups, project, width, height, scale, space,
     drawName(context, sx, ly * u, text, colour, u);
     labels++;
   }
-  function dot(group, px, py) {
-    const mine = group.friendly;
-    for (const [dx, dy] of dotSteps) {
-      const cx = px + dx, cy = py + dy;
-      if (cx < 4 || cy < 4 || cx > width * scale - 4 || cy > height * scale - 4) continue;
-      if (!space.free(cx - 4, cy - 4, cx + 4, cy + 4)) continue;
-      space.take(cx - 4, cy - 4, cx + 4, cy + 4, -2);
-      const x = cx * u, y = cy * u;
-      context.beginPath(); context.arc(x, y, 3 * u, 0, Math.PI * 2);
-      context.fillStyle = actorColour(group.colour); context.fill();
-      context.lineWidth = u; context.strokeStyle = group.type & 2 ? '#f5db94' : '#17130f'; context.stroke();
-      picks.push({ x, y, radius: 3 * u, count: group.count, kind: group.kind, class: group.type, art: false, hostile: !mine, world: group.world });
-      return;
-    }
-  }
-  for (const { group, px, py } of dots) dot(group, px, py);
   return { picks, representedUnits, labels };
-}
-
-
-// A fight is armies of different realms close enough to be in contact: their
-// centroids lie within NEAR tiles. The actor stream carries no alliances or
-// orders, so contact is the signal; a badge needs MIN_MEN across all sides.
-const NEAR = ARMY_CELL;
-const MIN_MEN = 15;
-
-
-// Armies are binned in NEAR-tile cells, so each one meets only its 3 x 3 neighbours.
-export function findFights(groups) {
-  const bins = new Map();
-  const key = (cx, cy) => cx * 100003 + cy;
-  groups.forEach((group, index) => {
-    const k = key(Math.floor(group.world[0] / NEAR), Math.floor(group.world[1] / NEAR));
-    (bins.get(k) ?? bins.set(k, []).get(k)).push(index);
-  });
-  const parent = groups.map((_, index) => index);
-  const find = i => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
-  groups.forEach((group, index) => {
-    const cx = Math.floor(group.world[0] / NEAR), cy = Math.floor(group.world[1] / NEAR);
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-      for (const other of bins.get(key(cx + dx, cy + dy)) ?? []) {
-        const rival = groups[other];
-        if (other <= index || rival.owner === group.owner) continue;
-        if (Math.hypot(rival.world[0] - group.world[0], rival.world[1] - group.world[1]) > NEAR) continue;
-        const a = find(index), b = find(other);
-        if (a !== b) parent[Math.max(a, b)] = Math.min(a, b);
-      }
-    }
-  });
-  const crowds = new Map();
-  groups.forEach((group, index) => {
-    const root = find(index);
-    (crowds.get(root) ?? crowds.set(root, []).get(root)).push(group);
-  });
-  const fights = [];
-  for (const crowd of crowds.values()) {
-    const sides = new Map();
-    for (const group of crowd) {
-      const side = sides.get(group.owner) ?? { owner: group.owner, colour: group.colour, count: 0, friendly: false };
-      side.count += group.count; side.friendly ||= group.friendly;
-      sides.set(group.owner, side);
-    }
-    const total = crowd.reduce((sum, group) => sum + group.count, 0);
-    if (sides.size < 2 || total < MIN_MEN) continue;
-    const ranked = [...sides.values()].sort((a, b) => b.count - a.count || a.owner - b.owner);
-    fights.push({
-      x: crowd.reduce((sum, group) => sum + group.world[0] * group.count, 0) / total,
-      y: crowd.reduce((sum, group) => sum + group.world[1] * group.count, 0) / total,
-      sides: ranked.slice(0, 2), more: ranked.length - 2, total,
-      yours: ranked.some(side => side.friendly),
-    });
-  }
-  return fights.sort((a, b) => b.total - a.total || a.x - b.x || a.y - b.y);
-}
-
-function swords(context, x, y, s) {
-  context.save(); context.translate(x, y); context.lineCap = 'round';
-  for (const turn of [-.785, .785]) {
-    context.save(); context.rotate(turn);
-    context.strokeStyle = '#fff6e0'; context.lineWidth = s * .13;
-    context.beginPath(); context.moveTo(0, -s * .5); context.lineTo(0, s * .3); context.stroke();
-    context.strokeStyle = '#e2b54a'; context.lineWidth = s * .12;
-    context.beginPath(); context.moveTo(-s * .17, s * .22); context.lineTo(s * .17, s * .22); context.stroke();
-    context.restore();
-  }
-  context.restore();
-}
-
-// Red disc with crossed swords at the centre of each fight, a plate with both
-// sides' men under it, larger when you are in it. The disc takes its
-// space before army symbols, so a fight is never hidden under one.
-export function drawFights(context, fights, project, width, height, scale, space, continent) {
-  const u = 1 / scale;
-  let drawn = 0;
-  for (const fight of fights) {
-    let [x, y] = project([fight.x, fight.y]);
-    if (!(x >= 0 && y >= 0 && x < width && y < height)) continue;
-    const radius = (fight.yours ? 11 : 9) * (2 + Math.min(1, Math.sqrt(fight.total / 2500)));
-    if (continent && fight.total < 40) continue;
-    const [a, b] = fight.sides;
-    const text = `${countText(a.count)} vs ${countText(b.count)}${fight.more > 0 ? ` +${fight.more}` : ''}`;
-    context.font = `bold ${11 * u}px Georgia,serif`;
-    const half = Math.max(radius + 3, context.measureText(text).width * scale / 2 + 5);
-    const px = x * scale, py = y * scale, reach = radius + 3;
-    // Contacts often fall at the foot of a castle. Try its immediate
-    // surroundings before omitting a badge on a crowded front.
-    const offset = dotSteps.find(([dx, dy]) => {
-      const left = px + dx - half, top = py + dy - reach;
-      const right = px + dx + half, bottom = py + dy + radius + 22;
-      if (left < 0 || top < 0 || right > width * scale || bottom > height * scale
-        || !space.free(left, top, right, bottom)) return false;
-      space.take(left, top, right, bottom, -3);
-      return true;
-    });
-    if (!offset) continue;
-    x += offset[0] * u; y += offset[1] * u;
-    const r = radius * u;
-    context.beginPath(); context.arc(x, y, r, 0, Math.PI * 2);
-    context.fillStyle = fight.yours ? '#c81e12' : '#a12719'; context.fill();
-    context.lineWidth = 2.2 * u; context.strokeStyle = '#fff1c8'; context.stroke();
-    swords(context, x, y, r * 1.55);
-    context.textAlign = 'center'; context.textBaseline = 'middle';
-    const w = half * 2 * u, h = 15 * u, top = y + r + 3 * u;
-    context.fillStyle = 'rgba(20,10,6,.9)'; context.fillRect(x - w / 2, top, w, h);
-    context.fillStyle = actorColour(a.colour); context.fillRect(x - w / 2, top, 3 * u, h);
-    context.fillStyle = actorColour(b.colour); context.fillRect(x + w / 2 - 3 * u, top, 3 * u, h);
-    context.fillStyle = '#fff'; context.fillText(text, x, top + h / 2 + .5 * u);
-    drawn++;
-  }
-  return drawn;
 }

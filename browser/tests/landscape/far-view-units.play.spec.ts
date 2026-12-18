@@ -331,7 +331,7 @@ test("small armies get symbols; villagers and trade are not armies, warships are
   ]);
 });
 
-test("army disc area follows strength between legibility and occupancy limits", async ({
+test("army bubble area follows headcount: a lone man is a token, 800 are unmistakable", async ({
   page,
 }) => {
   await page.route("**/tiers-test", (route) =>
@@ -341,16 +341,12 @@ test("army disc area follows strength between legibility and occupancy limits", 
   const sizes = await page.evaluate(async () => {
     // @ts-expect-error Served browser module.
     const { armyDiameter } = await import("/navigation/landscape/units.js");
-    return [
-      ...[6, 400, 1600, 6400].map((n) => armyDiameter(n, 6400)),
-      armyDiameter(10000, 40000),
-      armyDiameter(40000, 40000),
-    ];
+    return [1, 100, 800, 5000, 40000].map((n) => Math.round(armyDiameter(n)));
   });
-  expect(sizes).toEqual([12, 23.2, 46.4, 92.8, 48, 96]);
+  expect(sizes).toEqual([26, 46, 86, 150, 150]);
 });
 
-test("equal armies show equal owner-coloured discs, with a name on yours", async ({
+test("equal armies show equal owner-coloured rings, each named", async ({
   page,
 }) => {
   const OTHER = 0xe0302a;
@@ -362,7 +358,7 @@ test("equal armies show equal owner-coloured discs, with a name on yours", async
   const mine = found.find((p) => !p.hostile);
   const other = found.find((p) => p.hostile);
   if (!mine || !other) throw new Error(JSON.stringify(found));
-  // Sample the fill between the central glyph and the 13 px outer radius.
+  // A 500-man bubble is 73 px wide: sample the middle of its 5 px player ring.
   const rim = (x: number, y: number) =>
     page
       .locator("#strategic-scene")
@@ -374,11 +370,11 @@ test("equal armies show equal owner-coloured discs, with a name on yours", async
           ),
         [Math.round(x), Math.round(y)],
       );
-  expect(await rim(mine.x - 10, mine.y)).toEqual([0x41, 0x91, 0xf5, 255]);
-  expect(await rim(other.x - 10, other.y)).toEqual([224, 48, 42, 255]);
+  expect(await rim(mine.x - 34, mine.y)).toEqual([0x41, 0x91, 0xf5, 255]);
+  expect(await rim(other.x - 34, other.y)).toEqual([224, 48, 42, 255]);
   await expect(page.locator("#strategic-scene")).toHaveAttribute(
     "data-army-labels",
-    "1",
+    "2",
   );
 });
 

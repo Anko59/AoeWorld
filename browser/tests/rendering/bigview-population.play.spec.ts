@@ -83,10 +83,17 @@ test("maximum client population stays clustered on the full map and keeps explor
     const canvas = element as HTMLCanvasElement;
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Strategic canvas missing context");
-    const y = canvas.height / 2 + 60;
-    for (let x = canvas.width / 2 - 30; x < canvas.width / 2 + 30; x++) {
-      const rgb = context.getImageData(x, y, 1, 1).data;
-      if (rgb[0] === 171 && rgb[1] === 178 && rgb[2] === 155) return { x, y };
+    // Bubbles are big now: search several rows across the whole canvas.
+    const rows = Array.from(
+      { length: 25 },
+      (_, i) => canvas.height * (0.3 + i * 0.02),
+    );
+    for (const row of [canvas.height / 2 + 60, ...rows]) {
+      const y = Math.floor(row);
+      for (let x = 0; x < canvas.width; x++) {
+        const rgb = context.getImageData(x, y, 1, 1).data;
+        if (rgb[0] === 124 && rgb[1] === 164 && rgb[2] === 82) return { x, y };
+      }
     }
     throw new Error("No unobscured terrain probe found");
   });
@@ -132,8 +139,8 @@ test("maximum client population stays clustered on the full map and keeps explor
   await fog(0);
   await expect.poll(pixel).toEqual([0, 0, 0]);
   await fog(1);
-  await expect.poll(pixel).toEqual([77, 80, 70]);
+  await expect.poll(pixel).toEqual([56, 74, 37]);
   await fog(2);
-  await expect.poll(pixel).toEqual([171, 178, 155]);
+  await expect.poll(pixel).toEqual([124, 164, 82]);
   await fog(3);
 });

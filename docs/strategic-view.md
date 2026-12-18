@@ -60,9 +60,8 @@ At most 2,048 authorized building footprints feed farm plots, owner-coloured plo
 borders and 192 retained settlement symbols. Plot paths are batched by owner
 colour and rebuilt only when the HUD records change. An explicit owned flag gives your settlement symbols a bright ring and priority;
 colour never establishes ownership. Capital/Castle symbols take priority
-when icons share a screen cell. Architectural symbols distinguish capitals,
-Castles, towers, mills, barracks and harbours; the near scene and cockpit retain
-original game art. Enemy buildings require explored terrain; the server's authorized
+when icons share a screen cell. Places are the pack's building art, never
+invented glyphs: while a sprite bakes the building portrait of the bottom panel stands in. Enemy buildings require explored terrain; the server's authorized
 building stream remains the source. The legend gives a scale along a world tile
 axis. Empty near-view command/selection compartments make room for land; selecting
 an entity still opens its ordinary controls. `data-frame-ms` measures strategic
@@ -180,19 +179,22 @@ take one symbol each, with 92, 58 and 30 pixel widths for capitals, cities and
 towns. Villages become dots, except isolated fortified sites at marker zoom. A single CSS pixel grid reserves
 room for the HUD, places, command tokens, battles, army tokens and their name
 plates. Armies join touching 24-tile cells of at least six soldiers inside
-96-tile blocks. Smaller patrols stay visible as dots without joining armies.
-Workers and trade have gold-edged dots on the Economy layer. They never enter
-battle counts. Small symbols share a representative per side and category in
-64-pixel cells at marker zoom and 96-pixel cells on the map. A crowded
-hostile army falls back to a dot near its centre.
-Small red crossed swords carry the two largest sides’ counts. At continent
-scale, contacts below 40 soldiers disappear and hosts within 150 tiles of
-a larger force of the same owner share its symbol. The map keeps capitals, realm labels and tokens for
-armies of at least 1,500. Smaller forces share a dot per side in 128-pixel cells.
-The dominant kind selects the silhouette inside a dark 20–38 pixel disc,
-with ties going to the lowest kind ordinal. Native units use a small inset
-from the roster. Counts sit below the disc. Up to two of your largest hosts
-also carry a name. Buildings use architectural ink while their sprites load. The HUD refreshes groups on actor changes at most four times per
+96-tile blocks. Smaller patrols are tokens of their own, never dots, and
+stay out of armies. Workers and trade are small dashed medallions on the
+Economy layer; they never enter battle counts. A symbol that finds no free
+cell is drawn over its neighbours (never over the HUD) instead of vanishing.
+An army bubble grows with its men, 24 + 2.2 sqrt(men) pixels across (26 for
+one man, 86 for 800, 150 at most), with a player-colour ring and the unit
+portraits of its up to three most represented kinds (kinds under 15% of the
+men are left out; ties go to the lowest kind ordinal). From 64 pixels each
+portrait carries its own count, and the total sits below the bubble. Native
+units use their roster portrait. Your hosts of 30 men and any host of 200 name
+themselves, five names at most. A hostile group inside the circle around one of
+your settlements gets a red glow and dashed ring. Contact between two realms
+is a fight at any size: crossed swords with both sides' counts, a small disc
+under 15 men and the larger badge above; every fight in view is drawn. At
+continent scale, contacts below 40 soldiers disappear and hosts within 150
+tiles of a larger force of the same owner share its symbol. The HUD refreshes groups on actor changes at most four times per
 second. Camera animation reprojects cached groups. The ownership layer retains
 a viewport with a 64-pixel margin and a quarter-resolution glow mask. Panning
 past the margin, zooming, resizing or changing holdings rebuilds the layer.
