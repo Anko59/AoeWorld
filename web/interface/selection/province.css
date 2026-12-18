@@ -2,7 +2,7 @@
 #province-view { grid-column:1; min-width:0; }
 #province-view:not([hidden]) { display:grid; grid-template-rows:auto minmax(0,1fr); row-gap:5px; align-content:start; color:#2a1c0e; font:12px/1.25 var(--font-body); }
 /* The province view replaces the building's own card until Building is pressed. */
-#selection-content:has(#province-view:not([hidden])):not([data-card=vassal],[data-card=building]) > :not(#province-view,#governor-panel,#steward-controls,#general-panel,#abbot-panel,#ranger-panel) { display:none; }
+#selection-content:has(#province-view:not([hidden])):not([data-card=vassal],[data-card=building]) > :not(#province-view,#manager-card,#governor-panel,#steward-controls,#general-panel,#abbot-panel,#ranger-panel) { display:none; }
 #selection-content:is([data-card=vassal],[data-card=building]) #province-view { display:none; }
 #province-head { display:flex; gap:5px; align-items:center; flex-wrap:wrap; }
 #province-head > b { font:600 14px/1.2 var(--font-heading); letter-spacing:.06em; margin-right:4px; }

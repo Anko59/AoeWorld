@@ -1,4 +1,5 @@
 import { byId, mountPanel, renderFields } from '/interface/menu/render.js';
+import { reportGovernor } from '/interface/hierarchy/mount.js';
 import { initProvince } from '/interface/selection/province.js';
 
 // Codes of the Governor's four orders; crates/client/src/village/steward/governor.rs reads them.
@@ -47,6 +48,7 @@ export function initGovernor() {
     settings() { return Uint8Array.from(presets[Number(select.value)][1]); },
     update(label, mix, held, province) {
       showProvince(province ? JSON.parse(province) : null);
+      reportGovernor(province, label);
       if (!province && byId('selection-content').dataset.card === 'building') {
         delete byId('selection-content').dataset.card;
         cardButton.textContent = 'Building';

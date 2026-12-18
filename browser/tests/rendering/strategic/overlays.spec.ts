@@ -84,7 +84,7 @@ test("strategic tokens retain identity, layers and fog-safe reports", async ({
       return [style.borderTopColor, style.borderBottomColor];
     });
     const cardNode = document.querySelector<HTMLElement>(".steward-card");
-    const card = `${cardNode?.textContent} ${cardNode?.title}`;
+    const card = `${cardNode?.textContent} ${cardNode?.ariaLabel}`;
     const bounds = [
       ...document.querySelectorAll(".army-token,.steward-card"),
     ].map((e) => {
