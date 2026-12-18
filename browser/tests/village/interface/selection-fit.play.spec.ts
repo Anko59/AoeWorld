@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { isolatedTest as test } from "../../../server.js";
 import { nativeMenu, zoomFor } from "../fixtures/native-menu.js";
 
@@ -217,5 +217,119 @@ for (const [width, height] of [
         ).toBeVisible();
       }
     }
+  });
+}
+
+// The bottom menu sits on the parchment (#2280): the General and Steward
+// Overview tabs must not paint an opaque container over it. The Governor card
+// of a full province (#2281) must fit inside the bottom panel and the viewport.
+const fixture = async (page: Page) => {
+  await page.addScriptTag({
+    path: new URL("../fixtures/selection-states.js", import.meta.url).pathname,
+  });
+  await page.waitForFunction(() => "__h" in window);
+};
+const run = (page: Page, name: string, ...args: unknown[]) =>
+  page.evaluate(
+    ([f, a]) =>
+      (
+        window as unknown as {
+          __h: Record<string, (...x: unknown[]) => Promise<void>>;
+        }
+      ).__h[f as string]?.(...(a as unknown[])),
+    [name, args] as const,
+  );
+
+// Elements in the panel whose own background colour covers the parchment (alpha above .3).
+const opaque = (page: Page, selector: string) =>
+  page.evaluate((sel) => {
+    const root = document.querySelector(sel);
+    if (!root) return [];
+    const out: string[] = [];
+    for (const el of [root, ...root.querySelectorAll("*")]) {
+      const cs = getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden") continue;
+      if (el.closest("[hidden]")) continue;
+      const match = cs.backgroundColor.match(/rgba?\(([^)]+)\)/);
+      if (!match) continue;
+      const parts = (match[1] ?? "")
+        .split(/[ ,/]+/)
+        .filter(Boolean)
+        .map(Number);
+      const alpha = parts.length === 4 ? (parts[3] ?? 1) : 1;
+      if (alpha <= 0.3 || cs.backgroundImage.includes("url(")) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width * r.height < 600) continue;
+      const id = el.id
+        ? `#${el.id}`
+        : el.tagName.toLowerCase() +
+          (el.className ? `.${String(el.className).split(" ")[0]}` : "");
+      out.push(`${id} ${cs.backgroundColor}`);
+    }
+    return [...new Set(out)];
+  }, selector);
+
+for (const [width, height] of [
+  [1920, 1080],
+  [1366, 768],
+] as const) {
+  test(`General and Steward overviews keep the parchment at ${width}x${height}`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width, height });
+    await nativeMenu(page);
+    await fixture(page);
+    const zoom = zoomFor(width);
+    for (const [name, fn, args] of [
+      ["General overview", "general", ["captain", 10]],
+      ["Steward overview", "steward", []],
+    ] as const) {
+      await run(page, fn, ...args);
+      const white = await opaque(page, "#selection");
+      console.log(`${name} opaque: ${JSON.stringify(white)} zoom ${zoom}`);
+      await page.locator("#bottom-panel").screenshot({
+        path: `../reports/e2e/${fn}-overview-${width}.png`,
+      });
+      expect(white, `${name}: opaque containers hide the parchment`).toEqual(
+        [],
+      );
+    }
+  });
+
+  test(`the Governor panel of a full province fits at ${width}x${height}`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width, height });
+    await nativeMenu(page);
+    await fixture(page);
+    await run(page, "governorProvince", 14);
+    const [bottom, governor, province, viewport] = await Promise.all([
+      page.locator("#bottom-panel").boundingBox(),
+      page.locator("#governor-panel").boundingBox(),
+      page.locator("#province-view").boundingBox(),
+      page.evaluate(() => ({ w: innerWidth, h: innerHeight })),
+    ]);
+    if (!bottom || !governor || !province)
+      throw new Error("Governor panels missing");
+    await page.locator("#bottom-panel").screenshot({
+      path: `../reports/e2e/governor-province-${width}.png`,
+    });
+    // The province seats and table sit in the bottom menu as well.
+    expect(province.y + province.height).toBeLessThanOrEqual(
+      bottom.y + bottom.height + 0.5,
+    );
+    expect(province.x + province.width).toBeLessThanOrEqual(
+      bottom.x + bottom.width + 0.5,
+    );
+    expect(governor.x).toBeGreaterThanOrEqual(0);
+    expect(governor.y).toBeGreaterThanOrEqual(0);
+    expect(governor.x + governor.width).toBeLessThanOrEqual(viewport.w);
+    expect(governor.y + governor.height).toBeLessThanOrEqual(viewport.h);
+    expect(governor.y + governor.height).toBeLessThanOrEqual(
+      bottom.y + bottom.height + 0.5,
+    );
+    expect(governor.y).toBeGreaterThanOrEqual(bottom.y - 0.5);
   });
 }
