@@ -98,8 +98,8 @@ fn attack_move_kills_ten_enemies_then_resumes_to_the_slots() {
         ],
     );
     // With no fixed reservation count, 33 soldiers deal a blow. The last
-    // enemy falls at tick 1173, and all 60 soldiers reach their slots alive.
-    assert_eq!((cleared, foes_alive), (Some(1173), 0));
+    // enemy falls at tick 1180, and all 60 soldiers reach their slots alive.
+    assert_eq!((cleared, foes_alive), (Some(1180), 0));
     assert_eq!((survivors, own_idle, still_moving), (60, 60, 0));
     assert_eq!((at_destination, strikers.len()), (60, 33));
     assert!(

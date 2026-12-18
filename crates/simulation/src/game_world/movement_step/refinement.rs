@@ -126,6 +126,13 @@ impl GameWorld {
         let Some(waypoint) = path.pop_front() else {
             return false;
         };
+        // A search that returns the waypoint the unit already walks to found
+        // no detour. Without the old per-tick budget every blocked mover of a
+        // crowd got that answer each tick and counted it as a refinement, so
+        // none of them reached the sidesteps that fan a clump out.
+        if pops == 0 && path.is_empty() && waypoint == order.waypoint {
+            return false;
+        }
         // Repeated transient obstruction cannot grow retained detours forever.
         let retains_waypoint = short_join
             && !bypass
