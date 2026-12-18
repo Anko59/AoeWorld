@@ -105,7 +105,9 @@ def test_reseed_sdk_uses_authoritative_ordinary_orders(server, secret):
             verdict = next((e for e in decision.events if e.kind == "order_result" and e.sequence == sequence), None) if decision else None
             if verdict is not None:
                 assert verdict.result == aoeworld.CommandResult.REJECTED_FARM_UNAVAILABLE
-                assert decision.world.economy.wood == 200
+                # The start-kit Steward may spend wood on its own; the refusal
+                # itself must not prepay a reseed.
+                assert decision.world.town_center().farm_reseeds == 0
                 return
         pytest.fail("reseed order was not acknowledged")
 
@@ -124,7 +126,10 @@ def test_bulk_market_trade_receives_the_server_verdict(server, secret):
             for event in decision.events:
                 if event.kind == "order_result" and event.sequence == sequence:
                     assert event.result == aoeworld.CommandResult.REJECTED_NO_MARKET
-                    assert decision.world.economy.wood == 200
+                    # No trade happened: no gold paid and no wood bought. The
+                    # start-kit Steward may spend wood on its own meanwhile.
+                    assert decision.world.economy.gold == first.world.economy.gold
+                    assert decision.world.economy.wood <= first.world.economy.wood
                     return
         pytest.fail("bulk market trade was not acknowledged")
 
