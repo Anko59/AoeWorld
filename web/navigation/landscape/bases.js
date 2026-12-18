@@ -86,7 +86,7 @@ const nativeOf = (base, tier) => (tier === 0 ? [CASTLE, TOWN_CENTER, HOUSE] : ti
 
 // Draws the bases of the given tiers and reserves their screen rectangles. Anything
 // that does not fit is dropped, never stacked. Returns what it drew.
-export function drawBases(context, bases, continent, project, width, height, scale, space, realms, symbolFor, markers) {
+export function drawBases(context, bases, continent, project, width, height, scale, space, realms, portraitFor, markers) {
   const u = 1 / scale, drawn = [];
   const take = (r, id) => space.take(r[0], r[1], r[2], r[3], id);
   bases.forEach((base, id) => {
@@ -124,7 +124,7 @@ export function drawBases(context, bases, continent, project, width, height, sca
       const s = w / sprite.width;
       context.drawImage(sprite.canvas, x - sprite.ox * s, y - sprite.oy * s, w, sprite.height * s);
     } else {
-      const icon = symbolFor(kind);
+      const icon = portraitFor(kind);
       if (icon) context.drawImage(icon, x - w * .35, y - w * .62, w * .7, w * .7);
     }
     // Continent labels are placed once per realm on the holdings layer.

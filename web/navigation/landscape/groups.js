@@ -164,7 +164,7 @@ function theatres(groups, project, radius) {
 
 export function initUnitGroups() {
   let revision, stamp = -Infinity;
-  let nearby, merged, groups = [], scouts = [], workers = [];
+  let nearby, merged, contacts = [], groups = [], scouts = [], workers = [];
   return {
     ready(nextRevision, now) {
       return nextRevision !== revision && now - stamp >= CADENCE_MS;
@@ -172,9 +172,12 @@ export function initUnitGroups() {
     update(records, nextRevision, now) {
       nearby = merged = undefined; scouts = []; workers = [];
       groups = groupArmies(records, scouts, workers);
+      contacts = [...groups, ...scouts];
       revision = nextRevision; stamp = now;
     },
     groups: () => groups,
+    // Armies and lone patrols alike: any of them can be in a fight.
+    contacts: () => contacts,
     // Camera motion only translates anchors. Reuse the merge while the
     // visible membership and projection scale stay the same.
     visible(project, width, height, zoom, cx, cy, scale, armies, economy) {
@@ -208,6 +211,6 @@ export function initUnitGroups() {
       merged = { visible, hosts, zoom, radius };
       return hosts;
     },
-    reset() { nearby = merged = revision = undefined; stamp = -Infinity; groups = []; scouts = []; workers = []; },
+    reset() { nearby = merged = revision = undefined; stamp = -Infinity; groups = []; contacts = []; scouts = []; workers = []; },
   };
 }

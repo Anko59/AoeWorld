@@ -7,10 +7,11 @@ import { paintTerrain } from '/navigation/landscape/terrain.js';
 import { initSettlements } from '/navigation/landscape/settlements.js';
 import { CONTINENT_ZOOM, initHoldings } from '/navigation/landscape/holdings.js';
 import { initMapKey } from '/navigation/landscape/key.js';
-import { drawUnits, findFights, drawFights } from '/navigation/landscape/units.js';
+import { drawUnits } from '/navigation/landscape/units.js';
+import { drawFights, findFights } from '/navigation/landscape/fights.js';
 import { initUnitGroups } from '/navigation/landscape/groups.js';
 import { artReady, kindSprite } from '/interface/ui-art.js';
-import { onNativeCatalog, unitKind } from '/interface/menu/catalog.js';
+import { buildingKind, onNativeCatalog, unitKind } from '/interface/menu/catalog.js';
 import { initResourceMarkers } from '/navigation/landscape/resources.js';
 import { initProvinces } from '/navigation/landscape/provinces.js';
 import { initIntelligence } from '/navigation/landscape/intelligence.js';
@@ -56,7 +57,8 @@ export function initStrategic(fog, actors) {
   let controlsVisible = null;
   const tokens = initTokens(), contacts = initContacts();
   const cockpit = initCockpit(() => { layout.invalidate(); modelRevision++; previous = ''; if (lastState) frame(lastState); }), reveal = initReveal();
-  const settlements = initSettlements(), holdingsLayer = initHoldings();
+  const buildingArt = kind => kindSprite(buildingKind(kind), 96);
+  const settlements = initSettlements(buildingArt), holdingsLayer = initHoldings();
   const mapKey = initMapKey(), space = createSpace(), unitGroups = initUnitGroups();
   let fightSource = null, fightList = [];
   const fightsOf = groups => {
@@ -247,14 +249,14 @@ export function initStrategic(fog, actors) {
         canvas.dataset.rallyFlagY = String(Math.round(py));
       }
     }
-    const groups = layers.enabled.armies ? unitGroups.groups() : [];
+    const groups = layers.enabled.armies ? unitGroups.contacts() : [];
     let labels = 0;
     // Fights take their space before the army symbols so none hides one.
     canvas.dataset.fights = String(level ? drawFights(context, fightsOf(groups), project, width, height, scale, space, continent) : 0);
     const hosts = unitGroups.visible(project, width, height, zoom, cx, cy, scale,
       layers.enabled.armies, layers.enabled.economy);
     ({ picks, representedUnits, labels } = drawUnits(context, hosts, project, width, height, scale,
-      space, portrait));
+      space, portrait, realms, settlements.homes()));
     canvas.dataset.armyLabels = String(labels);
     if (level === 2) {
       // At continent zoom each large realm carries its name.

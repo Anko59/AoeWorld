@@ -1,6 +1,5 @@
 import { buildingKind, buildingKinds, names, nativeEntry } from '/interface/menu/catalog.js';
 import { actorColour } from '/minimap.js';
-import { settlementSymbols } from '/navigation/landscape/symbols.js';
 import { buildingSprite } from '/navigation/landscape/sprites.js';
 import { drawChips } from '/navigation/landscape/chips.js';
 import { drawBases, groupBases } from '/navigation/landscape/bases.js';
@@ -80,11 +79,11 @@ function* visibleSymbols(groups) {
   }
 }
 
-export function initSettlements() {
+export function initSettlements(portraitFor) {
   const layer = document.createElement('div');
   layer.id = 'strategic-settlements'; layer.hidden = true;
   document.body.append(layer);
-  const nodes = new Map(), symbolFor = settlementSymbols();
+  const nodes = new Map();
   let placed = [], hits = [], snapshot = new Float64Array(), groups = [], bases = null, byColour = null;
   let live = new Set();
   // Accessible label of every drawn place.
@@ -99,7 +98,7 @@ export function initSettlements() {
     if (node.dataset.native !== String(native)) node.dataset.native = String(native);
     live.add(id);
   }
-  let markerBases = null;
+  let markerBases = null, homeCircles = null;
   const rank = tier => (a, b) => a[tier] - b[tier] || b.owned - a.owned || b.size - a.size;
   const rankedBases = () => bases ??= groupBases(snapshot).sort(rank('tier'));
   const prune = () => { for (const [id,node] of nodes) if (!live.has(id)) { node.remove(); nodes.delete(id); } };
@@ -113,7 +112,7 @@ export function initSettlements() {
       // The input can alias WASM memory. Own the latest sites immediately,
       // but build paths and symbol rows only when the map draws them.
       snapshot = new Float64Array(values);
-      groups = null; bases = null; markerBases = null; byColour = null;
+      groups = null; bases = null; markerBases = null; homeCircles = null; byColour = null;
       return true;
     },
     show(value) { layer.hidden = !value; },
@@ -183,7 +182,7 @@ export function initSettlements() {
         context.globalAlpha = owned ? .32 : .18; context.fillStyle = tint; context.fill(); context.globalAlpha = 1;
         context.lineWidth = owned ? 2 / scale : 1 / scale; context.strokeStyle = owned ? '#fff8d6' : '#2b2116'; context.stroke();
         if (sprite) { context.drawImage(sprite.canvas, left, top, w, h); sprites++; }
-        else { const icon = symbolFor(kind); if (icon) context.drawImage(icon, x - w / 2, y - w * .75, w, w); }
+        else { const art = portraitFor(kind); if (art) context.drawImage(art, x - w * .4, y - w * .7, w * .8, w * .8); }
         touch(id, kind, native, owned);
         hits.push({ x: left + w / 2, y: top + h / 2, w, h, world: placed[index].world });
       }
@@ -201,7 +200,7 @@ export function initSettlements() {
       rankedBases();
       if (markers) markerBases ??= bases.slice().sort(rank('markerTier'));
       const drawn = drawBases(context, markers ? markerBases : bases, continent, project, width, height,
-        scale, space, realms, symbolFor, markers);
+        scale, space, realms, portraitFor, markers);
       let sprites = 0;
       for (const { id, base, x, y, w, h, kind, native, sprite } of drawn) {
         if (sprite) sprites++;
@@ -210,6 +209,11 @@ export function initSettlements() {
       }
       prune();
       return { icons: drawn.length, sprites };
+    },
+    // World circles around your own settlements: hostile groups inside them are raiders.
+    homes() {
+      rankedBases();
+      return homeCircles ??= bases.filter(base => base.owned).map(base => ({ x: base.x, y: base.y, r: Math.max(24, Math.sqrt(base.size) * 3.5) }));
     },
     // Building counts of each place; armies are never folded into them.
     chips(context, scale) { drawChips(context, placed, scale); },

@@ -78,9 +78,15 @@ for (const [tier, zoom, level] of [
           }) => [
             count,
             hostile,
-            ...ctx
-              .getImageData(count === 10 ? x - 4 : x, y, 1, 1)
-              .data.slice(0, 3),
+            // The ring is the owner colour: find it anywhere in the symbol.
+            (() => {
+              const [r, g, b] = hostile ? [224, 48, 42] : [65, 145, 245];
+              const block = ctx.getImageData(x - 17, y - 17, 35, 35).data;
+              for (let i = 0; i < block.length; i += 4)
+                if (block[i] === r && block[i + 1] === g && block[i + 2] === b)
+                  return 1;
+              return 0;
+            })(),
           ],
         );
       },
@@ -88,13 +94,13 @@ for (const [tier, zoom, level] of [
     );
     expect(result).toHaveLength(5);
     for (const count of [1, 10]) {
-      expect(result).toContainEqual([count, true, 224, 48, 42]);
-      expect(result).toContainEqual([count, false, 65, 145, 245]);
+      expect(result).toContainEqual([count, true, 1]);
+      expect(result).toContainEqual([count, false, 1]);
     }
   });
 }
 
-test("quiet land, inward glow at marker zoom and separate name plates for neighbouring hosts", async ({
+test("coloured land, inward glow at marker zoom and separate name plates for neighbouring hosts", async ({
   page,
 }) => {
   await page.route("**/board-test", (route) =>
@@ -149,7 +155,7 @@ test("quiet land, inward glow at marker zoom and separate name plates for neighb
     const pick = JSON.parse(canvas.dataset.picks ?? "[]")[0];
     if (!pick) throw new Error("Missing host");
     const tokenCorner = Array.from(
-      ctx.getImageData(pick.x - 11, pick.y - 11, 1, 1).data,
+      ctx.getImageData(pick.x - 40, pick.y + 25, 1, 1).data,
     );
     // Pan by 32 backing pixels, then replace the authorised runs at fixed zoom.
     s.frame([5000, 5000, 2506.25, 2493.75, 1280, 720, 0.04, 1]);
@@ -158,7 +164,7 @@ test("quiet land, inward glow at marker zoom and separate name plates for neighb
     s.frame([5000, 5000, 2506.25, 2493.75, 1280, 720, 0.04, 1]);
     return { ...first, shifted, cleared: pixel(516), tokenCorner };
   });
-  expect(read.land).toEqual([171, 178, 155, 255]);
+  expect(read.land).toEqual([124, 164, 82, 255]);
   expect((read.edge[0] ?? 0) - (read.centre[0] ?? 0)).toBeGreaterThan(15);
   expect(read.tokenCorner).toEqual(read.land);
   expect(read.shifted).toEqual(read.edge);
@@ -180,7 +186,7 @@ test("only busy views combine nearby hosts of one realm and fights reserve a lar
       "/navigation/landscape/groups.js" as string
     );
     const { drawFights, findFights } = await import(
-      "/navigation/landscape/units.js" as string
+      "/navigation/landscape/fights.js" as string
     );
     const { createSpace } = await import(
       "/navigation/landscape/space.js" as string
@@ -214,7 +220,7 @@ test("only busy views combine nearby hosts of one realm and fights reserve a lar
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Missing context");
     const space = createSpace();
-    const fights = findFights(actors.groups());
+    const fights = findFights(actors.contacts());
     const labels: string[] = [];
     const fill = ctx.fillText.bind(ctx);
     ctx.fillText = (text, x, y) => {
