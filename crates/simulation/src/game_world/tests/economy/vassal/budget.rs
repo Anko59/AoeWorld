@@ -71,8 +71,9 @@ fn vassal_caps_reserve_pause_and_completed_land_stops_spending() {
         "pausing stops placement"
     );
     let ticks_per_minute = u64::from(w.config().tick_hz) * 60;
-    // The Scout was alone for setup's two ticks before 25 Militia joined.
-    let upkeep = |tick: u64| ((26 * tick - 50) / ticks_per_minute) as u32;
+    // The Scout (3 food a minute) was alone for setup's two ticks before 25
+    // Militia (2 each) joined: 3 * 2 + 53 * (tick - 2) = 53 * tick - 100.
+    let upkeep = |tick: u64| ((53 * tick - 100) / ticks_per_minute) as u32;
     let paid = upkeep(w.tick().0);
     let mut before = w.player_economy(PlayerId(0)).unwrap().stockpile;
     advance(&mut w, 40);

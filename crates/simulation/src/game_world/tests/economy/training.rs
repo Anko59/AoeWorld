@@ -150,7 +150,7 @@ fn food_queue_and_serial_training_limits_use_one_rules_table() {
     assert!(world.building(center).unwrap().production_queue.is_empty());
     assert_eq!(
         world.player_economy(PlayerId(0)).unwrap().stockpile.food,
-        50 - 6 // Six game minutes of upkeep for the starting Scout.
+        50 - 18 // Six game minutes of upkeep for the starting Scout (3 food a minute).
     );
     world
         .economy

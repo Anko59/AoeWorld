@@ -59,9 +59,10 @@ fn housing_lifecycle() -> [u8; 32] {
         Err(EconomyError::TrainingQueueFull)
     );
     assert_eq!(world.canonical_hash(), full);
+    // 1000 minus 16 villagers at 50, less one food of Scout upkeep (3 a minute, 25 s).
     assert_eq!(
         world.player_economy(PlayerId(0)).unwrap().stockpile.food,
-        200
+        199
     );
     advance(&mut world, 500);
     assert_eq!(world.unit_count(), 5);
@@ -100,7 +101,7 @@ fn housing_lifecycle() -> [u8; 32] {
     assert_eq!(world.building(center).unwrap().production_queue.len(), 13);
     assert_eq!(
         world.player_economy(PlayerId(0)).unwrap().stockpile.food,
-        250 - 1 // One whole minute of upkeep for the starting Scout.
+        250 - 5 // Scout upkeep for the 100 s of 2,000 ticks at 20 Hz (3 food a minute).
     );
     world.canonical_hash()
 }

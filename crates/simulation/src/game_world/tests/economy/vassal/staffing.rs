@@ -51,11 +51,12 @@ fn vassal_foundations_share_villagers_with_the_economy() {
         "Vassals plan buildings and never own villagers"
     );
     // Regression pin of the current output (Vassal works leave a Steward's
-    // villagers to it, and return the ones they hired to an office): 159
-    // foundations and 43 idle samples out of 4,860. The earlier pin was 68 and 37.
+    // villagers to it, and return the ones they hired to an office): 157
+    // foundations and 62 idle samples out of 4,860. Cost-weighted army upkeep
+    // (a Militia bills 2 food a minute) moved these from 159 and 43.
     assert_eq!(total, 4_860);
-    assert!(finished >= 159, "foundation throughput fell below baseline");
-    assert!(idle <= 43, "idle share exceeded baseline: {idle}/{total}");
+    assert!(finished >= 157, "foundation throughput fell below baseline");
+    assert!(idle <= 62, "idle share exceeded baseline: {idle}/{total}");
 }
 
 #[test]

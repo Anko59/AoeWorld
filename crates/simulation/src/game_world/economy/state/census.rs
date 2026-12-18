@@ -80,19 +80,21 @@ impl GameWorld {
             );
             collector.villagers(player, tick, to == villager, count);
         }
-        let supplied =
-            |kind: Option<crate::UnitKind>| kind.is_some_and(crate::UnitKind::needs_food_upkeep);
-        match (supplied(from), supplied(to)) {
-            (false, true) => *self.economy.upkeep_units.entry(player).or_default() += count,
-            (true, false) => {
-                if let Some(total) = self.economy.upkeep_units.get_mut(&player) {
-                    *total -= count;
-                    if *total == 0 {
-                        self.economy.upkeep_units.remove(&player);
-                    }
-                }
+        // Each unit adds its food weight (`UnitKind::food_upkeep_weight`), so
+        // the bill is one sum per player and no per-unit work per tick.
+        let weight = |kind: Option<crate::UnitKind>| {
+            kind.map_or(0, crate::UnitKind::food_upkeep_weight) * count
+        };
+        let (before, after) = (weight(from), weight(to));
+        if after > before {
+            *self.economy.upkeep_units.entry(player).or_default() += after - before;
+        } else if before > after
+            && let Some(total) = self.economy.upkeep_units.get_mut(&player)
+        {
+            *total -= before - after;
+            if *total == 0 {
+                self.economy.upkeep_units.remove(&player);
             }
-            _ => {}
         }
         let cache = self
             .economy

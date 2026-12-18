@@ -11,8 +11,26 @@ impl PlayerEconomy {
 }
 
 impl UnitKind {
-    /// Units supplied at one food per game minute, including Scouts, Monks
-    /// and Generals. Garrisoning and embarking leave the bill unchanged.
+    /// Food per game minute one unit of this kind costs. A unit's base price
+    /// in food, wood, gold and stone, divided by 30 and rounded to the nearest
+    /// whole food with ties down, and at least 1. A unit without a training
+    /// price costs 1; an exempt unit costs nothing.
+    pub fn food_upkeep_weight(self) -> u32 {
+        if !self.needs_food_upkeep() {
+            return 0;
+        }
+        match GameWorld::unit_training(self) {
+            Some(training) => {
+                let cost = training.cost;
+                let total = cost.food + cost.wood + cost.gold + cost.stone;
+                ((total + 14) / 30).max(1)
+            }
+            None => 1,
+        }
+    }
+
+    /// Units supplied at their food weight per game minute, including Scouts,
+    /// Monks and Generals. Garrisoning and embarking leave the bill unchanged.
     pub const fn needs_food_upkeep(self) -> bool {
         !matches!(
             self,
@@ -55,6 +73,7 @@ impl GameWorld {
         // Adjacent endpoints partition each second exactly at any tick rate.
         // Carry is stored in these clock-independent quanta across saves.
         let elapsed = (phase + 1) * QUANTA_PER_SECOND / hz - phase * QUANTA_PER_SECOND / hz;
+        let mut paid_now = 0_u64;
         for (player, state) in &mut self.economy.players {
             let units = self.economy.upkeep_units.get(player).copied().unwrap_or(0);
             if units == 0 {
@@ -65,11 +84,13 @@ impl GameWorld {
             let bill = (due / QUANTA_PER_FOOD) as u32;
             state.upkeep_remainder = (due % QUANTA_PER_FOOD) as u32;
             let food = state.stockpile.food;
+            paid_now += u64::from(bill.min(food));
             // Forgive the unpaid whole portion. Fresh food lifts the shortage
             // immediately, and each subsequent tick collects only its own bill.
             state.stockpile.food = food.saturating_sub(bill);
             state.upkeep_shortage = bill > food || (food == 0 && state.upkeep_shortage);
             state.upkeep_slow_ticks += u64::from(state.upkeep_shortage);
         }
+        self.economy.upkeep_food_paid += paid_now;
     }
 }
