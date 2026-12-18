@@ -343,7 +343,7 @@ test("army bubble area follows headcount: a lone man is a token, 800 are unmista
     const { armyDiameter } = await import("/navigation/landscape/units.js");
     return [1, 100, 800, 5000, 40000].map((n) => Math.round(armyDiameter(n)));
   });
-  expect(sizes).toEqual([26, 42, 73, 132, 132]);
+  expect(sizes).toEqual([26, 46, 86, 150, 150]);
 });
 
 test("equal armies show equal owner-coloured rings, each named", async ({

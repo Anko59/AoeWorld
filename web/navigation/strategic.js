@@ -8,7 +8,7 @@ import { initSettlements } from '/navigation/landscape/settlements.js';
 import { CONTINENT_ZOOM, initHoldings } from '/navigation/landscape/holdings.js';
 import { initMapKey } from '/navigation/landscape/key.js';
 import { drawUnits } from '/navigation/landscape/units.js';
-import { drawFights, findFights } from '/navigation/landscape/fights.js';
+import { findFights, paintFights, placeFights } from '/navigation/landscape/fights.js';
 import { initUnitGroups } from '/navigation/landscape/groups.js';
 import { artReady, kindSprite } from '/interface/ui-art.js';
 import { buildingKind, onNativeCatalog, unitKind } from '/interface/menu/catalog.js';
@@ -252,11 +252,13 @@ export function initStrategic(fog, actors) {
     const groups = layers.enabled.armies ? unitGroups.contacts() : [];
     let labels = 0;
     // Fights take their space before the army symbols so none hides one.
-    canvas.dataset.fights = String(level ? drawFights(context, fightsOf(groups), project, width, height, scale, space, continent) : 0);
+    const fightMarks = level ? placeFights(context, fightsOf(groups), project, width, height, scale, space, continent) : [];
+    canvas.dataset.fights = String(fightMarks.length);
     const hosts = unitGroups.visible(project, width, height, zoom, cx, cy, scale,
       layers.enabled.armies, layers.enabled.economy);
     ({ picks, representedUnits, labels } = drawUnits(context, hosts, project, width, height, scale,
       space, portrait, realms, settlements.homes()));
+    paintFights(context, fightMarks, scale);
     canvas.dataset.armyLabels = String(labels);
     if (level === 2) {
       // At continent zoom each large realm carries its name.

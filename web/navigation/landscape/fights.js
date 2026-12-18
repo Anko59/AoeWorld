@@ -82,9 +82,9 @@ function swords(context, x, y, s) {
 // battle grows with its men and is larger when you are in it. Every fight in
 // view is drawn: when its surroundings are full it overlaps rather than vanishes.
 // The disc takes its space before army symbols, so a fight is never hidden under one.
-export function drawFights(context, fights, project, width, height, scale, space, continent) {
+export function placeFights(context, fights, project, width, height, scale, space, continent) {
   const u = 1 / scale;
-  let drawn = 0;
+  const placed = [];
   for (const fight of fights) {
     let [x, y] = project([fight.x, fight.y]);
     if (!(x >= 0 && y >= 0 && x < width && y < height)) continue;
@@ -108,18 +108,31 @@ export function drawFights(context, fights, project, width, height, scale, space
       return true;
     }) ?? [0, 0];
     x += offset[0] * u; y += offset[1] * u;
-    const r = radius * u;
+    placed.push({ x, y, r: radius * u, half, text, a, b, yours: fight.yours });
+  }
+  return placed;
+}
+
+// Painted after the army symbols so a battle is never hidden under one.
+export function paintFights(context, placed, scale) {
+  const u = 1 / scale;
+  for (const { x, y, r, half, text, a, b, yours } of placed) {
     context.beginPath(); context.arc(x, y, r, 0, Math.PI * 2);
-    context.fillStyle = fight.yours ? '#c81e12' : '#a12719'; context.fill();
+    context.fillStyle = yours ? '#c81e12' : '#a12719'; context.fill();
     context.lineWidth = 2.2 * u; context.strokeStyle = '#fff1c8'; context.stroke();
     swords(context, x, y, r * 1.55);
+    context.font = `bold ${11 * u}px Georgia,serif`;
     context.textAlign = 'center'; context.textBaseline = 'middle';
     const w = half * 2 * u, h = 15 * u, top = y + r + 3 * u;
     context.fillStyle = 'rgba(20,10,6,.9)'; context.fillRect(x - w / 2, top, w, h);
     context.fillStyle = actorColour(a.colour); context.fillRect(x - w / 2, top, 3 * u, h);
     context.fillStyle = actorColour(b.colour); context.fillRect(x + w / 2 - 3 * u, top, 3 * u, h);
     context.fillStyle = '#fff'; context.fillText(text, x, top + h / 2 + .5 * u);
-    drawn++;
   }
-  return drawn;
+}
+
+export function drawFights(context, fights, project, width, height, scale, space, continent) {
+  const placed = placeFights(context, fights, project, width, height, scale, space, continent);
+  paintFights(context, placed, scale);
+  return placed.length;
 }

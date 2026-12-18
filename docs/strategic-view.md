@@ -183,8 +183,8 @@ plates. Armies join touching 24-tile cells of at least six soldiers inside
 stay out of armies. Workers and trade are small dashed medallions on the
 Economy layer; they never enter battle counts. A symbol that finds no free
 cell is drawn over its neighbours (never over the HUD) instead of vanishing.
-An army bubble grows with its men, 24 + 1.75 sqrt(men) pixels across (26 for
-one man, 73 for 800, 132 at most), with a player-colour ring and the unit
+An army bubble grows with its men, 24 + 2.2 sqrt(men) pixels across (26 for
+one man, 86 for 800, 150 at most), with a player-colour ring and the unit
 portraits of its up to three most represented kinds (kinds under 15% of the
 men are left out; ties go to the lowest kind ordinal). From 64 pixels each
 portrait carries its own count, and the total sits below the bubble. Native

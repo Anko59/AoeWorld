@@ -24,11 +24,11 @@ export function drawPortraitToken(context, x, y, size, type, colour, art) {
 }
 
 // A bubble grows with the square root of its headcount, so its area follows
-// strength: 1 man is a 26 px token, 100 men 42, 800 men 73, 5000 men 132.
+// strength: 1 man is a 26 px token, 100 men 46, 800 men 86, 3600 men and more 150.
 export const HALO_MEN = 1500;
 export const NAMED = 5;
-export const MIN_BUBBLE = 24, MAX_BUBBLE = 132;
-export const armyDiameter = count => Math.min(MAX_BUBBLE, MIN_BUBBLE + 1.75 * Math.sqrt(count));
+export const MIN_BUBBLE = 24, MAX_BUBBLE = 150;
+export const armyDiameter = count => Math.min(MAX_BUBBLE, MIN_BUBBLE + 2.2 * Math.sqrt(count));
 const WORKER = 20;
 
 // The most represented unit kinds of a group, biggest first. Kinds below 15% of
@@ -145,6 +145,10 @@ for (const ring of [1, 2]) for (const dy of [0, -1, 1, -2, 2]) for (const dx of 
   if (Math.max(Math.abs(dx), Math.abs(dy)) === ring) steps.push([dx * STEP, dy * STEP]);
 }
 
+// Small tokens may spread farther than a fight badge does, to clear a big host.
+const spread = [...dotSteps];
+for (const r of [80, 96, 112]) spread.push([-r, 0], [r, 0], [0, -r], [0, r], [-r, -r], [r, -r], [-r, r], [r, r]);
+
 const inside = (group, homes) => homes.some(({ x, y, r }) =>
   (group.world[0] - x) ** 2 + (group.world[1] - y) ** 2 < r * r);
 
@@ -176,7 +180,7 @@ export function drawUnits(context, groups, project, width, height, scale, space,
       return [px + dx - half, py + dy - size * .5 - (name ? 26 : 3), px + dx + half, py + dy + bottom];
     };
     // Spread small tokens tightly; avoid scattering stacks of opponents around occupied towns.
-    const options = size < 40 ? dotSteps : mine || groups.length <= 12 || space.owner(...rect(centre[0], false)) === -1 ? steps : centre;
+    const options = size < 40 ? spread : mine || groups.length <= 12 || space.owner(...rect(centre[0], false)) === -1 ? steps : centre;
     const place = name => options.find(step => {
       const box = rect(step, name);
       return box[0] >= 0 && box[1] >= 0 && box[2] <= width * scale
