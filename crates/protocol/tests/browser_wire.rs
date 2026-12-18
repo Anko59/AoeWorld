@@ -127,6 +127,7 @@ fn browser_unit_combat_fragments_match_the_current_codec() {
             hunt_target: None,
             death_hunt: None,
             auto_scout: false,
+            can_auto_scout: false,
             sergeant: false,
             cargo_count,
             native_action: None,

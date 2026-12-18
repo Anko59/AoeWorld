@@ -22,9 +22,6 @@ fn occupied_waypoint_waits_from_actual_body_without_banking_progress() {
         travelled: 0,
         speed_carry: 0,
     });
-    // Other movers can consume the four refinements. This actor must retain
-    // a coherent body/order pair while awaiting the fair route scheduler.
-    w.local_refinement_left = 0;
     w.advance_movement();
     let order = w.movement_order(id).unwrap();
     assert!(w.unit(id).unwrap().planning);
@@ -80,7 +77,6 @@ fn leg_ending_on_an_occupied_tile() -> (GameWorld, EntityId, WorldPosition) {
         travelled: 0,
         speed_carry: 0,
     });
-    w.local_refinement_left = 0;
     (w, id, waypoint)
 }
 

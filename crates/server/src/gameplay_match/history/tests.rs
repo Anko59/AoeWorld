@@ -218,3 +218,20 @@ fn a_twenty_minute_zoom_keeps_native_samples_across_a_saved_prefix() {
         (0..=240).map(|n| n * STEP).collect::<Vec<_>>()
     );
 }
+
+#[test]
+fn economy_row_reports_the_ticks_its_rates_divide_by() {
+    let mut row = RealmStatistics {
+        player: PlayerId(0),
+        villager_ticks: 400,
+        ..Default::default()
+    };
+    row.deliveries[1] = 30;
+    row.villager_deliveries[1] = 20;
+    let window = window::Window::new(100, 200, None, row);
+    let page = routes::Row::from_window(window, routes::View::Economy, None);
+    let json = serde_json::to_value(page).unwrap();
+    assert_eq!(json["span"], serde_json::json!([100, 400]));
+    assert_eq!(json["rate"][1], 30.0 * 1200.0 / 100.0);
+    assert_eq!(json["productivity"][1], 20.0 * 1200.0 / 400.0);
+}

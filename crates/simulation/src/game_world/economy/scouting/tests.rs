@@ -185,3 +185,59 @@ fn equally_near_frontiers_are_chosen_in_all_four_directions() {
         "{sectors:?}"
     );
 }
+
+#[test]
+fn auto_scout_accepts_imported_cavalry_by_dat_class_and_refuses_imported_infantry() {
+    use crate::civilisation::{CivilisationRules, ImportedUnit};
+    let player = PlayerId(0);
+    let mut w = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    let mut rules = CivilisationRules::new(7);
+    // DE unit classes: 12 is the mounted melee and camel class, 6 is infantry.
+    for (slot, unit_class, name) in [
+        (0, 12, "Steppe Lancer"),
+        (1, 12, "Camel Scout"),
+        (2, 6, "Pikeman"),
+    ] {
+        let kind = UnitKind::from_imported_land(slot).unwrap();
+        let mut combat = *crate::unit_combat(UnitKind::Archer);
+        combat.kind = kind;
+        rules.add_imported_unit(ImportedUnit {
+            native_id: 3000 + slot as u16,
+            name: name.into(),
+            age: crate::Age::Castle,
+            combat,
+            training_sites: vec![],
+            required: None,
+            counted_prerequisites: None,
+            projectile: None,
+            windup_millis: None,
+            range_hundredths: [0, 100],
+            death_millis: None,
+            stat_effects: vec![],
+            unit_class,
+        });
+    }
+    w.set_civilisation_rules(player, rules).unwrap();
+    let lancer = w
+        .spawn_kind(player, UnitKind::from_imported_land(0).unwrap(), at(64, 64))
+        .unwrap();
+    let camel = w
+        .spawn_kind(player, UnitKind::from_imported_land(1).unwrap(), at(66, 64))
+        .unwrap();
+    let pikeman = w
+        .spawn_kind(player, UnitKind::from_imported_land(2).unwrap(), at(68, 64))
+        .unwrap();
+    let archer = w.spawn_kind(player, UnitKind::Archer, at(70, 64)).unwrap();
+    assert_eq!(w.issue_auto_scout(player, lancer, true), Ok(()));
+    assert_eq!(w.issue_auto_scout(player, camel, true), Ok(()));
+    assert_eq!(
+        w.issue_auto_scout(player, pikeman, true),
+        Err(EconomyError::WrongUnitKind)
+    );
+    assert_eq!(
+        w.issue_auto_scout(player, archer, true),
+        Err(EconomyError::WrongUnitKind)
+    );
+    assert!(w.unit(lancer).unwrap().auto_scout);
+    assert!(w.unit(camel).unwrap().auto_scout);
+}

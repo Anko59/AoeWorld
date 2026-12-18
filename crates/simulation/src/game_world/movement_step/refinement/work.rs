@@ -3,12 +3,6 @@ use super::*;
 
 impl GameWorld {
     pub(super) fn refine_work_detour(&mut self, index: usize, order: &mut MovementOrder) -> bool {
-        let reserve =
-            u32::from(self.units[index].formation.is_none() && !self.formations.is_empty()) * 2;
-        if self.local_refinement_left <= reserve {
-            return false;
-        }
-        self.local_refinement_left -= 1;
         // Half-tile edges cover four tiles in each direction with the same
         // 289 lattice nodes and exact swept-body checks as ordinary refinement.
         let Some(mut path) = self.local_search(index, order.destination, true, STEP * 2) else {

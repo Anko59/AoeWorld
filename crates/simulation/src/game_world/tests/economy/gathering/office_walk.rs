@@ -116,11 +116,14 @@ fn a_view_over_the_work_site_alone_sends_its_parked_villagers_walking() {
 /// Gold banked over 3,000 ticks by 30 villagers sent to a mine of six gold
 /// tiles 8 tiles from their Town Center, more than its edge has work spots
 /// for, and the most of them that worked it at once while parked.
-fn crowded_mine(watched: bool) -> (u32, usize) {
+fn crowded_mine(watched: bool, shift: i32, pace: Option<u64>) -> (u32, usize, u64) {
     let mut w = crate::game_world::tests::far_orders::wide_world();
     let player = PlayerId(0);
     w.set_fog_disabled(true);
     w.set_unwatched_trips(true);
+    if let Some(pace) = pace {
+        w.seed_walk_pace(pace);
+    }
     w.place_town_center(player, TOWN).unwrap();
     let tile = TileCoord::new(TOWN.x + 12, TOWN.y + 1);
     let mut nodes = Vec::new();
@@ -139,7 +142,10 @@ fn crowded_mine(watched: bool) -> (u32, usize) {
     // More villagers than the six tiles have spots, so the cap is what limits parking.
     let villagers = GOLD_MINERS_PER_TILE as u32 * 6 + 10;
     for n in 0..villagers {
-        let at = TileCoord::new(TOWN.x + 4 + n as i32 % 5, TOWN.y - 6 + n as i32 / 5 * 2);
+        let at = TileCoord::new(
+            TOWN.x + 4 + n as i32 % 5,
+            TOWN.y - 6 + shift + n as i32 / 5 * 2,
+        );
         let id = w
             .spawn_villager(player, WorldPosition::from_tile_center(at).unwrap())
             .unwrap();
@@ -162,27 +168,42 @@ fn crowded_mine(watched: bool) -> (u32, usize) {
             .count();
         parked = parked.max(now);
     }
-    (w.player_economy(player).unwrap().stockpile.gold, parked)
+    (
+        w.player_economy(player).unwrap().stockpile.gold,
+        parked,
+        w.walk_permille(player),
+    )
 }
 
 /// A site holds the workers it has room for, parked or walking: the other
 /// villagers sent there do not bank its gold from where they stand.
 #[test]
 fn a_crowded_site_parks_no_more_workers_than_it_has_spots() {
-    let (watched, _) = crowded_mine(true);
-    let (unwatched, parked) = crowded_mine(false);
+    // One crowded run is chaotic (a row of start offset moves a camp by a few
+    // percent), so parity is judged on the mean of five starts at the same 20%
+    // band. The unwatched camp is timed at the walk pace the watched run
+    // measured, as in a real game (`walk_permille`): with no walkers of its
+    // own it would take the open-ground guess, which a crowded mine is not.
+    const STARTS: i32 = 5;
+    let (mut watched, mut unwatched) = (0, 0);
+    for shift in 0..STARTS {
+        let (watched_gold, _, pace) = crowded_mine(true, shift, None);
+        let (unwatched_gold, parked, _) = crowded_mine(false, shift, Some(pace));
+        watched += watched_gold;
+        unwatched += unwatched_gold;
+        // Six gold tiles admit GOLD_MINERS_PER_TILE miners each; the rest are refused and idle.
+        assert!(
+            parked <= GOLD_MINERS_PER_TILE * 6,
+            "{parked} miners parked on six gold tiles"
+        );
+    }
     assert!(watched > 0);
-    // Six gold tiles admit GOLD_MINERS_PER_TILE miners each; the rest are refused and idle.
-    assert!(
-        parked <= GOLD_MINERS_PER_TILE * 6,
-        "{parked} miners parked on six gold tiles"
-    );
     let gap = (f64::from(unwatched) - f64::from(watched)) / f64::from(watched);
-    // Five miners per tile (measured 2026-12-15): the watched and unwatched camps
-    // bank 5.2% apart (580 against 610), inside the 20% parity band.
+    // Five miners per tile: the watched and unwatched camps bank within the 20%
+    // parity band over the mean of five starts.
     assert!(
         gap.abs() <= 0.20,
-        "gold: unwatched {unwatched} against watched {watched} ({:+.1}%)",
+        "gold over {STARTS} starts: unwatched {unwatched} against watched {watched} ({:+.1}%)",
         gap * 100.0
     );
 }

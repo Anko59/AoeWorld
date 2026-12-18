@@ -118,6 +118,7 @@ pub(super) fn unit_state(world: &GameWorld, unit: &GameUnit) -> GameplayUnitStat
         state.gathering = None;
     }
     state.cargo_count = world.transport_cargo(unit.id).len() as u8;
+    state.can_auto_scout = world.can_auto_scout(unit.player, unit.kind);
     command_state(world, unit, &mut state);
     if unit.kind.is_trebuchet()
         && let Some(until) = world.trebuchet_transform_until(unit.id)
@@ -179,6 +180,8 @@ pub(super) fn wire_unit(
         death_tick: unit.death_tick,
         hunt_target,
         auto_scout: unit.auto_scout,
+        // Set by `unit_state`, which has the owner's civilisation rules.
+        can_auto_scout: false,
         sergeant: unit.sergeant,
         cargo_count: 0,
         native_action: None,
