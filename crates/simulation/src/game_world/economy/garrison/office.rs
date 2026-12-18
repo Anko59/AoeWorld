@@ -1,0 +1,290 @@
+//! Offices keep their villagers out of a fight (#2283). Once a second the
+//! offices' domains are read for armed enemies they can see, from the chunk
+//! presence counts (no per-villager scan of enemies): the 8-tile cells within
+//! reach of one are the player's danger cells. A villager an office put to
+//! work (Steward worker, or builder hired by a Vassal's works) standing in a
+//! danger cell is garrisoned in the nearest Town Center or castle with room,
+//! or sent to its door; automatic orders do not start work in a danger cell;
+//! and once no danger cell is near the shelter for a while, the garrisoned
+//! villagers go back to what they were doing.
+use super::*;
+use aoe_core::{ChunkCoord, SPATIAL_CHUNK_TILES, TileCoord};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Side of a danger cell, in tiles.
+const CELL_TILES: i32 = 8;
+/// Cells around an armed enemy's own cell that are in its reach.
+const REACH_CELLS: i32 = 2;
+/// Cells around a shelter that must be free of danger before it lets go.
+const CALM_CELLS: i32 = 3;
+/// Seconds without danger near a shelter before its villagers go back.
+const CALM_SECONDS: u64 = 10;
+
+type Cell = (i32, i32);
+
+fn cell(tile: TileCoord) -> Cell {
+    (tile.x.div_euclid(CELL_TILES), tile.y.div_euclid(CELL_TILES))
+}
+
+/// Where danger is, rebuilt every pass; derived, so neither hashed nor saved.
+#[derive(Debug, Default)]
+pub(crate) struct Safety {
+    danger: BTreeMap<PlayerId, BTreeSet<Cell>>,
+    /// Since when each shelter with pulled-back villagers has had no danger near.
+    calm_since: BTreeMap<EntityId, u64>,
+}
+
+/// An office's seat: whose it is, where its domain is centred, and the Town
+/// Center or castle its villagers shelter in.
+#[derive(Clone, Copy)]
+pub(crate) struct Seat {
+    pub(crate) player: PlayerId,
+    pub(crate) at: TileCoord,
+    pub(crate) shelter: EntityId,
+}
+
+fn footprint_center(rect: TileRect) -> TileCoord {
+    TileCoord::new(
+        rect.min.x + rect.width() / 2,
+        rect.min.y + rect.height() / 2,
+    )
+}
+
+impl GameWorld {
+    /// Whether an armed enemy one of `player`'s offices sees is near `tile`.
+    /// Constant time, and nothing when no enemy is about.
+    pub(crate) fn office_danger_at(&self, player: PlayerId, tile: TileCoord) -> bool {
+        let danger = &self.economy.safety.danger;
+        !danger.is_empty()
+            && danger
+                .get(&player)
+                .is_some_and(|cells| cells.contains(&cell(tile)))
+    }
+
+    /// An automatic order (an office's, or a resumed job) is refused at
+    /// `tile` while an armed enemy is near it; a player's own order is not.
+    pub(crate) fn office_wary(&self, player: PlayerId, tile: TileCoord) -> bool {
+        self.economy.stewards.automatic && self.office_danger_at(player, tile)
+    }
+
+    /// A villager an office put to work: a Steward's worker or a builder a
+    /// Vassal's works hired.
+    fn office_villager(&self, id: EntityId) -> bool {
+        self.steward_controller(id).is_some() || self.economy.dispatch.hired.contains(&id)
+    }
+
+    /// Counts a villager dying on an office's job (the benchmark counter).
+    pub(crate) fn record_office_loss(&mut self, id: EntityId) {
+        if self.office_villager(id) {
+            self.route_metrics.office_villagers_lost += 1;
+        }
+    }
+
+    fn office_seats(&self) -> Vec<Seat> {
+        let mut seats = Vec::new();
+        for id in &self.economy.stewards.active {
+            let Some(home) = self.economy.steward_homes.get(id) else {
+                continue;
+            };
+            let Some(town_center) = home
+                .town_center
+                .and_then(|c| self.economy.buildings.get(&c))
+            else {
+                continue;
+            };
+            seats.push(Seat {
+                player: home.player,
+                at: footprint_center(town_center.footprint),
+                shelter: town_center.id,
+            });
+        }
+        self.vassal_seats(&mut seats);
+        seats.retain(|seat| {
+            self.economy
+                .buildings
+                .get(&seat.shelter)
+                .is_some_and(|b| b.hp > 0 && b.is_complete())
+        });
+        seats
+    }
+
+    /// The pass: read the danger, pull back the threatened, release the calm.
+    pub(crate) fn advance_office_safety(&mut self) {
+        if !self.tick.0.is_multiple_of(u64::from(self.config.tick_hz)) {
+            return;
+        }
+        let seats = self.office_seats();
+        let mut danger = BTreeMap::<PlayerId, BTreeSet<Cell>>::new();
+        let mut scanned = BTreeSet::new();
+        for seat in &seats {
+            self.scan_domain(seat, &mut scanned, danger.entry(seat.player).or_default());
+        }
+        danger.retain(|_, cells| !cells.is_empty());
+        self.economy.safety.danger = danger;
+        if !self.economy.safety.danger.is_empty() {
+            self.pull_threatened(&seats);
+        }
+        if !self.economy.occupied_garrisons.is_empty() {
+            self.release_calm(&seats);
+        }
+    }
+
+    /// Marks the danger cells of the armed enemies in the chunks of `seat`'s
+    /// domain that hold an enemy at all.
+    fn scan_domain(
+        &self,
+        seat: &Seat,
+        scanned: &mut BTreeSet<(PlayerId, i32, i32)>,
+        cells: &mut BTreeSet<Cell>,
+    ) {
+        let r = crate::STEWARD_RULES.radius_tiles;
+        let size = SPATIAL_CHUNK_TILES;
+        for y in (seat.at.y - r).max(0).div_euclid(size)..=(seat.at.y + r).div_euclid(size) {
+            for x in (seat.at.x - r).max(0).div_euclid(size)..=(seat.at.x + r).div_euclid(size) {
+                let chunk = ChunkCoord { x, y };
+                if !self.enemies_present(&self.chunks.presence, chunk, seat.player)
+                    || !scanned.insert((seat.player, x, y))
+                {
+                    continue;
+                }
+                let mut marked = BTreeSet::new();
+                for id in self.chunks.get(&chunk).into_iter().flatten() {
+                    let Some(&index) = self.lookup.get(id) else {
+                        continue;
+                    };
+                    let u = &self.units[index].state;
+                    let here = cell(u.position.tile_floor());
+                    if u.hp > 0
+                        && self.is_enemy(seat.player, u.player)
+                        && super::super::general::role(u.kind).is_some()
+                        && !marked.contains(&here)
+                        && self.unit_visible_to(seat.player, *id)
+                    {
+                        marked.insert(here);
+                    }
+                }
+                for (cx, cy) in marked {
+                    for dx in -REACH_CELLS..=REACH_CELLS {
+                        for dy in -REACH_CELLS..=REACH_CELLS {
+                            cells.insert((cx + dx, cy + dy));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn pull_threatened(&mut self, seats: &[Seat]) {
+        let players: Vec<_> = self.economy.safety.danger.keys().copied().collect();
+        for player in players {
+            let mut chunks = BTreeSet::new();
+            for &(x, y) in &self.economy.safety.danger[&player] {
+                let per_chunk = SPATIAL_CHUNK_TILES / CELL_TILES;
+                chunks.insert((x.div_euclid(per_chunk), y.div_euclid(per_chunk)));
+            }
+            let mut threatened = Vec::new();
+            for (x, y) in chunks {
+                for id in self.chunks.get(&ChunkCoord { x, y }).into_iter().flatten() {
+                    let Some(&index) = self.lookup.get(id) else {
+                        continue;
+                    };
+                    let u = &self.units[index].state;
+                    if u.player == player
+                        && u.kind == UnitKind::Villager
+                        && u.hp > 0
+                        && self.office_danger_at(player, u.position.tile_floor())
+                        && !self.economy.garrison_orders.contains_key(id)
+                        && self.office_villager(*id)
+                    {
+                        threatened.push(*id);
+                    }
+                }
+            }
+            threatened.sort_unstable();
+            for id in threatened {
+                self.pull_back(player, id, seats);
+            }
+        }
+    }
+
+    /// Garrisons one villager in the nearest shelter with room, or walks it
+    /// to the door of the nearest when every one is full.
+    fn pull_back(&mut self, player: PlayerId, id: EntityId, seats: &[Seat]) {
+        let Some(at) = self.unit(id).map(|u| u.position.tile_floor()) else {
+            return;
+        };
+        let mut shelters: Vec<_> = seats
+            .iter()
+            .filter(|seat| seat.player == player)
+            .map(|seat| (distance_squared(at, seat.at), seat.shelter))
+            .collect();
+        shelters.sort_unstable();
+        shelters.dedup_by_key(|&mut (_, shelter)| shelter);
+        for &(_, shelter) in &shelters {
+            if self.issue_garrison(player, id, shelter).is_ok() {
+                self.economy.shelter_intents.entry(id).or_default().office = true;
+                return;
+            }
+        }
+        // No room anywhere: flee to the nearest door and wait there; the
+        // Steward finds the villager new work when the danger is past.
+        let Some(&(near, shelter)) = shelters.first() else {
+            return;
+        };
+        let Some(footprint) = self.economy.buildings.get(&shelter).map(|b| b.footprint) else {
+            return;
+        };
+        let u = &self.units[self.lookup[&id]].state;
+        if near <= 25 && !u.moving && !u.planning {
+            return;
+        }
+        if self.approach_garrison(id, footprint).is_ok() {
+            self.stop_gathering(id);
+            self.economy.builders.remove(&id);
+            self.units[self.lookup[&id]].state.task = UnitTask::Moving;
+        }
+    }
+
+    /// Lets the pulled-back villagers of a shelter go back to work once no
+    /// danger has been near it for a while.
+    fn release_calm(&mut self, seats: &[Seat]) {
+        let now = self.tick.0;
+        let hold = CALM_SECONDS * u64::from(self.config.tick_hz);
+        let held: BTreeSet<_> = seats
+            .iter()
+            .map(|seat| (seat.shelter, seat.player, seat.at))
+            .collect();
+        let mut kept = BTreeSet::new();
+        for (shelter, player, at) in held {
+            if !self.economy.occupied_garrisons.contains(&shelter)
+                || !self
+                    .economy
+                    .buildings
+                    .get(&shelter)
+                    .is_some_and(|b| b.garrison.iter().any(|g| g.intent.office))
+            {
+                continue;
+            }
+            kept.insert(shelter);
+            let (cx, cy) = cell(at);
+            let calm = self.economy.safety.danger.get(&player).is_none_or(|cells| {
+                cells
+                    .range((cx - CALM_CELLS, i32::MIN)..=(cx + CALM_CELLS, i32::MAX))
+                    .all(|&(_, y)| (y - cy).abs() > CALM_CELLS)
+            });
+            if !calm {
+                self.economy.safety.calm_since.remove(&shelter);
+                continue;
+            }
+            let since = *self.economy.safety.calm_since.entry(shelter).or_insert(now);
+            if now.saturating_sub(since) >= hold {
+                self.release_matching(shelter, |occupant| occupant.intent.office, true);
+                self.economy.safety.calm_since.remove(&shelter);
+            }
+        }
+        self.economy
+            .safety
+            .calm_since
+            .retain(|shelter, _| kept.contains(shelter));
+    }
+}

@@ -190,6 +190,7 @@ fn works_repair_assigns_the_only_builder_to_a_wall_before_a_house() {
         );
         assert!(w.building(building).unwrap().hp < hp);
     }
+    w.kill_unit(w.lookup[&raider]); // an enemy at the wall keeps hires away (#2283)
     let worker = w.spawn_villager(PlayerId(0), from_tile(86, 97)).unwrap();
     for _ in 0..24 {
         w.advance();

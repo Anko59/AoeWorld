@@ -5,6 +5,7 @@ use aoe_core::{EntityId, PlayerId, TileRect};
 
 pub(crate) mod controls;
 mod hash;
+pub(crate) mod office;
 mod release;
 mod research;
 pub(crate) mod timers;

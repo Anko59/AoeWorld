@@ -127,6 +127,7 @@ impl GameWorld {
         }
         probe(TickPhase::ResearchTraining);
         let army_turns = self.prepare_army_turns();
+        self.with_order_issuer(crate::OrderIssuer::Steward, |w| w.advance_office_safety());
         self.with_order_issuer(crate::OrderIssuer::Vassal, |w| {
             w.advance_vassals(&mut changed)
         });

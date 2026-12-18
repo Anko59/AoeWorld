@@ -14,6 +14,8 @@ pub(crate) enum Work {
 pub(crate) struct ShelterIntent {
     pub(crate) work: Option<Work>,
     pub(crate) bell: Option<EntityId>,
+    /// Pulled back by an office from a fight (`office.rs`); it lets go when the danger is past.
+    pub(crate) office: bool,
 }
 
 fn center(rect: TileRect) -> aoe_core::TileCoord {
@@ -48,7 +50,11 @@ impl GameWorld {
                     .get(&unit)
                     .map(|task| Work::Build(task.building))
             });
-        ShelterIntent { work, bell: None }
+        ShelterIntent {
+            work,
+            bell: None,
+            office: false,
+        }
     }
 
     pub(super) fn resume_sheltered_work(

@@ -227,7 +227,7 @@ impl GameWorld {
         if state.is_complete() && state.hp == state.max_hp {
             return Err(EconomyError::AlreadyComplete);
         }
-        if self.foundation_has_blocker(building) {
+        if self.foundation_has_blocker(building) || self.office_wary(player, state.footprint.min) {
             return Err(EconomyError::InvalidFootprint);
         }
         if self.assign_builders(&builders, |_| building) {

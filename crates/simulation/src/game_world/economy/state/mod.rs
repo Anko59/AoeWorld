@@ -71,6 +71,8 @@ pub(crate) struct Economy {
     pub(crate) garrison_orders: BTreeMap<EntityId, EntityId>,
     pub(crate) shelter_intents: BTreeMap<EntityId, super::garrison::controls::ShelterIntent>,
     pub(crate) town_bells: BTreeSet<EntityId>,
+    /// Where armed enemies threaten offices' villagers; derived (`garrison/office.rs`).
+    pub(crate) safety: super::garrison::office::Safety,
     /// Derived from live Steward garrison orders, at most one per Town Center.
     pub(crate) garrison_stewards: BTreeMap<EntityId, EntityId>,
     pub(crate) garrison_reservations: BTreeMap<EntityId, u8>,

@@ -81,6 +81,7 @@
   {"path": "counters.held_battles", "label": "unwatched fights held as battles", "kind": "effect", "better": "neither"},
   {"path": "counters.held_group_clashes", "label": "unwatched army groups held at a clash", "kind": "effect", "better": "neither"},
   {"path": "counters.held_splash_victims", "label": "bodies hurt by the splash of unwatched fights (held blows)", "kind": "effect", "better": "neither"},
+  {"path": "counters.office_villagers_lost", "label": "villagers killed while on an office's job", "kind": "effect", "better": "neither"},
   {"path": "counters.general_retreats", "label": "armies a General sent home (a led army fights as one and leaves only when beaten; #1934)", "kind": "effect", "better": "neither"},
   {"path": "counters.clash_searches", "label": "clash searches of refused army groups", "kind": "effect", "better": "neither"},
   {"path": "counters.clash_looks_skipped", "label": "clash searches skipped: building contact covers the clash box", "kind": "effect", "better": "neither"},
