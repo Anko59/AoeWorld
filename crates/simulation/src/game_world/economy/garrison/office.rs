@@ -4,7 +4,7 @@
 //! reach of one are the player's danger cells. A villager an office put to
 //! work (Steward worker, or builder hired by a Vassal's works) standing in a
 //! danger cell is garrisoned in the nearest Town Center or castle with room,
-//! or sent to its door; automatic orders do not start work in a danger cell;
+//! or, with no room left, held in place; automatic orders do not start work in a danger cell;
 //! and once no danger cell is near the shelter for a while, the garrisoned
 //! villagers go back to what they were doing.
 use super::*;
@@ -32,6 +32,8 @@ pub(crate) struct Safety {
     danger: BTreeMap<PlayerId, BTreeSet<Cell>>,
     /// Since when each shelter with pulled-back villagers has had no danger near.
     calm_since: BTreeMap<EntityId, u64>,
+    /// The tile a villager stood on when its route to a shelter was refused.
+    pub(crate) refused: BTreeMap<(EntityId, EntityId), (i32, i32)>,
 }
 
 /// The shelter state a save keeps: the rung town bells, where offices see
@@ -42,6 +44,8 @@ pub(crate) struct ShelterRecords {
     pub(crate) bells: Vec<EntityId>,
     danger: Vec<(PlayerId, Vec<Cell>)>,
     calm: Vec<(EntityId, u64)>,
+    #[serde(default)]
+    refused: Vec<(EntityId, EntityId, i32, i32)>,
 }
 
 impl GameWorld {
@@ -50,12 +54,24 @@ impl GameWorld {
             bells: self.economy.town_bells.iter().copied().collect(),
             danger: self.economy.safety.danger_records(),
             calm: self.economy.safety.calm_records(),
+            refused: self
+                .economy
+                .safety
+                .refused
+                .iter()
+                .map(|(&(id, shelter), &(x, y))| (id, shelter, x, y))
+                .collect(),
         }
     }
 
     pub(crate) fn restore_shelters(&mut self, saved: &ShelterRecords) {
         self.restore_town_bells(&saved.bells);
         self.economy.safety.restore(&saved.danger, &saved.calm);
+        self.economy.safety.refused = saved
+            .refused
+            .iter()
+            .map(|&(id, shelter, x, y)| ((id, shelter), (x, y)))
+            .collect();
     }
 }
 
@@ -181,6 +197,7 @@ impl GameWorld {
         }
         danger.retain(|_, cells| !cells.is_empty());
         self.economy.safety.danger = danger;
+        self.prune_refused();
         if !self.economy.safety.danger.is_empty() {
             self.pull_threatened(&seats);
         }
@@ -291,12 +308,15 @@ impl GameWorld {
         !any
     }
 
-    /// Garrisons one villager in the nearest shelter with room, or walks it
-    /// to the door of the nearest when every one is full.
+    /// Garrisons one villager in the nearest shelter with room (walkers to its
+    /// door count against the room). A shelter whose route was refused from
+    /// this tile is not asked again until the villager moves; with no shelter
+    /// left, the villager holds where it stands and sends no order (#2283).
     fn pull_back(&mut self, player: PlayerId, id: EntityId, seats: &[Seat]) {
         let Some(at) = self.unit(id).map(|u| u.position.tile_floor()) else {
             return;
         };
+        let here = (at.x, at.y);
         let mut shelters: Vec<_> = seats
             .iter()
             .filter(|seat| seat.player == player)
@@ -309,35 +329,90 @@ impl GameWorld {
         shelters.retain(|&(_, shelter)| self.door_reachable(id, at, shelter));
         let hired = self.economy.dispatch.hired.contains(&id);
         for &(_, shelter) in &shelters {
-            if self.issue_garrison(player, id, shelter).is_ok() {
-                let intent = self.economy.shelter_intents.entry(id).or_default();
-                intent.office = true;
-                intent.hired = hired;
-                return;
+            if self.economy.safety.refused.get(&(id, shelter)) == Some(&here)
+                || !self.shelter_has_room_for(id, shelter)
+            {
+                continue;
+            }
+            match self.issue_garrison(player, id, shelter) {
+                Ok(()) => {
+                    let intent = self.economy.shelter_intents.entry(id).or_default();
+                    intent.office = true;
+                    intent.hired = hired;
+                    return;
+                }
+                Err(EconomyError::Movement(crate::GameWorldError::Unreachable)) => {
+                    self.economy.safety.refused.insert((id, shelter), here);
+                }
+                Err(_) => {}
             }
         }
-        // No room anywhere: flee to the nearest door and wait there; the
-        // Steward finds the villager new work when the danger is past.
-        let Some(&(_, shelter)) = shelters.first() else {
+        self.hold_back(id);
+    }
+
+    /// Whether `shelter` has room for one more villager once the villagers
+    /// already walking to its door (pulled back, not yet inside) are counted.
+    fn shelter_has_room_for(&self, id: EntityId, shelter: EntityId) -> bool {
+        let Some(building) = self.building(shelter) else {
+            return false;
+        };
+        let footprint = building.footprint;
+        let capacity = usize::from(self.building_garrison_capacity(&building));
+        let reserved = usize::from(
+            self.economy
+                .garrison_reservations
+                .get(&shelter)
+                .copied()
+                .unwrap_or(0),
+        );
+        let walkers = self
+            .economy
+            .shelter_intents
+            .iter()
+            .filter(|&(&other, intent)| {
+                other != id
+                    && intent.office
+                    && !self.economy.garrison_orders.contains_key(&other)
+                    && self.lookup.get(&other).is_some_and(|&index| {
+                        self.units[index]
+                            .order
+                            .is_some_and(|order| beside(footprint, order.destination.tile_floor()))
+                    })
+            })
+            .count();
+        building.garrison.len() + reserved + walkers < capacity
+    }
+
+    /// The villager stops its work and stands still; it sends no order.
+    fn hold_back(&mut self, id: EntityId) {
+        let Some(&index) = self.lookup.get(&id) else {
             return;
         };
-        let Some(footprint) = self.economy.buildings.get(&shelter).map(|b| b.footprint) else {
-            return;
-        };
-        let unit = &self.units[self.lookup[&id]];
-        let walking = unit.state.moving || unit.state.planning;
-        // Already on its way to this shelter's door, or standing at it: leave
-        // it be. A villager walking anywhere else is turned to the door.
-        let to_door = unit
-            .order
-            .is_some_and(|order| beside(footprint, order.destination.tile_floor()));
-        if (!walking && beside(footprint, at)) || (walking && to_door) {
-            return;
-        }
-        if self.approach_garrison(id, footprint).is_ok() {
-            self.stop_gathering(id);
-            self.economy.builders.remove(&id);
-            self.units[self.lookup[&id]].state.task = UnitTask::Moving;
+        self.stop_gathering(id);
+        self.economy.builders.remove(&id);
+        self.stop_movement(index);
+        self.units[index].state.task = UnitTask::Idle;
+    }
+
+    /// Forgets a refused shelter route once its villager has moved, or the
+    /// villager or the shelter is gone.
+    fn prune_refused(&mut self) {
+        let stale: Vec<_> = self
+            .economy
+            .safety
+            .refused
+            .iter()
+            .filter(|&(&(id, shelter), &(x, y))| {
+                !self.economy.buildings.contains_key(&shelter)
+                    || self.unit(id).is_none_or(|u| {
+                        let tile = u.position.tile_floor();
+                        (tile.x, tile.y) != (x, y)
+                    })
+            })
+            .map(|(&key, _)| key)
+            .collect();
+        for key in stale {
+            self.economy.safety.refused.remove(&key);
         }
     }
 

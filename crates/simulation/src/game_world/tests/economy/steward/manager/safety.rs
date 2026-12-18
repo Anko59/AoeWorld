@@ -1,6 +1,6 @@
 //! A Steward does not send villagers to their death (#2283): armed enemies
 //! in the domain stop new work near them, pull the threatened villagers into
-//! the Town Center (or to its door when it is full) and, once the enemies are
+//! the Town Center (or hold when it is full) and, once the enemies are
 //! gone, hand the work back.
 use super::super::*;
 use super::{active, pass};
@@ -291,19 +291,94 @@ fn with_every_shelter_full_a_villager_walking_toward_a_raider_is_turned_to_the_d
     );
     let ticks = seconds(&w, 3);
     advance(&mut w, ticks);
-    let ring = |tile: TileCoord| {
-        tile.x >= footprint.min.x - 2
-            && tile.x <= footprint.max.x + 2
-            && tile.y >= footprint.min.y - 2
-            && tile.y <= footprint.max.y + 2
-    };
-    let unit = w.unit(walker).unwrap();
-    let here = unit.position.tile_floor();
+    let here = w.unit(walker).unwrap().position.tile_floor();
     let goal = w.units[w.lookup[&walker]]
         .order
         .map(|o| o.destination.tile_floor());
+    // A full shelter sends no villager to its door: the walker holds and
+    // gives no route order (#2283).
     assert!(
-        goal.is_some_and(ring) || ring(here),
-        "the walker is turned to the full Town Center's door, not left at {here:?} heading to {goal:?}"
+        goal.is_none(),
+        "the walker holds at {here:?}, no order to {goal:?}"
     );
+}
+
+#[test]
+fn a_villager_whose_shelter_route_was_refused_from_its_tile_is_not_asked_again_and_holds() {
+    let (mut w, town_center, steward) = active();
+    let ticks = seconds(&w, 20);
+    advance(&mut w, ticks);
+    let walker = working(&w, steward)[0];
+    let spot = w.unit(walker).unwrap().position.tile_floor();
+    // The route from this very tile was refused before (the record a refused
+    // shelter order leaves).
+    w.economy
+        .safety
+        .refused
+        .insert((walker, town_center), (spot.x, spot.y));
+    raider(&mut w, spot.x + 3, spot.y);
+    let stuck = w.route_metrics.stuck;
+    let ticks = seconds(&w, 5);
+    advance(&mut w, ticks);
+    assert_eq!(
+        w.route_metrics.stuck, stuck,
+        "a refused pair is not asked again while the villager stays on its tile"
+    );
+    assert!(
+        !w.economy.garrison_orders.contains_key(&walker),
+        "no garrison order is given"
+    );
+    assert!(
+        w.units[w.lookup[&walker]].order.is_none(),
+        "the villager holds with no order"
+    );
+}
+
+#[test]
+fn a_full_shelter_admits_no_villager_beyond_its_room_at_its_door() {
+    let (mut w, town_center, steward) = active();
+    let ticks = seconds(&w, 20);
+    advance(&mut w, ticks);
+    let crew = working(&w, steward);
+    assert!(!crew.is_empty(), "the Steward put villagers to work");
+    let footprint = w.building(town_center).unwrap().footprint;
+    let door = at(footprint.min.x - 1, footprint.min.y - 1);
+    loop {
+        let filler = w.spawn_kind(PlayerId(0), UnitKind::Villager, door).unwrap();
+        if w.issue_garrison(PlayerId(0), filler, town_center).is_err() {
+            break;
+        }
+        advance(&mut w, 1);
+    }
+    let spot = w.unit(crew[0]).unwrap().position.tile_floor();
+    raider(&mut w, spot.x + 3, spot.y);
+    let ticks = seconds(&w, 3);
+    advance(&mut w, ticks);
+    // Every villager the office pulls back that is not inside is either
+    // walking to the door (counted as room taken) or holding; none may pile
+    // beside a full shelter.
+    let inside = sheltered(&w, town_center);
+    let walking = w
+        .economy
+        .shelter_intents
+        .iter()
+        .filter(|&(&id, intent)| {
+            intent.office
+                && !w.economy.garrison_orders.contains_key(&id)
+                && w.units[w.lookup[&id]]
+                    .order
+                    .is_some_and(|o| beside_footprint(footprint, o.destination.tile_floor()))
+        })
+        .count();
+    assert_eq!(
+        walking, 0,
+        "no villager walks to a full shelter's door (inside {inside})"
+    );
+}
+
+fn beside_footprint(rect: TileRect, tile: TileCoord) -> bool {
+    tile.x >= rect.min.x - 2
+        && tile.x <= rect.max.x + 2
+        && tile.y >= rect.min.y - 2
+        && tile.y <= rect.max.y + 2
 }
