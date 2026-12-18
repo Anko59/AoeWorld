@@ -98,9 +98,10 @@ export function historyPoints(rows, source, range, smooth) {
 
 // Deliveries arrive in loads of 10-20, so one five-second sample swings
 // wildly. Each row's rate becomes the mean over the contiguous rows that end
-// within the last `seconds` (at least the row itself), weighted by their true
-// lengths, so a short or partial row never counts as a whole one. `span` holds
-// the measured and villager ticks each rate was divided by.
+// within the last `seconds` of elapsed time (at least the row itself). `span`
+// holds the measured ticks and villager-ticks each rate was divided by: the
+// window is bounded by measured ticks, and each rate is weighted by its own
+// divisor, so a short or partial row never counts as a whole one.
 export function averageRates(rows, hz, seconds = 60) {
   const target = seconds * hz;
   rows.forEach((row, i) => {
@@ -108,15 +109,16 @@ export function averageRates(rows, hz, seconds = 60) {
     for (const [key, slot] of [['rate', 0], ['productivity', 1]]) {
       if (!row[key] || !row.span?.[slot]) continue;
       const sums = [0, 0, 0, 0];
-      let length = 0, edge = row.tick;
-      for (let j = i; j >= 0 && length < target; j--) {
+      let elapsed = 0, weight = 0, edge = row.tick;
+      for (let j = i; j >= 0 && elapsed < target; j--) {
         const earlier = rows[j];
         if (!earlier[key] || !earlier.span?.[slot] || earlier.tick !== edge) break;
         edge = earlier.start;
-        length += earlier.span[slot];
+        elapsed += earlier.span[0];
+        weight += earlier.span[slot];
         for (let k = 0; k < 4; k++) sums[k] += earlier[key][k] * earlier.span[slot];
       }
-      row.average[key] = sums.map(sum => sum / length);
+      row.average[key] = sums.map(sum => sum / weight);
     }
   });
   return rows;

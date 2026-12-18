@@ -272,7 +272,8 @@ test("statistics use simulation time, change windows and zoom across views", asy
         start: tick,
         tick: tick + length,
         rate: [0, (amount * 1200) / length, 0, 0],
-        span: [length, 0],
+        productivity: [0, (amount * 1200) / (50 * length), 0, 0],
+        span: [length, 50 * length],
       });
       tick += length;
     }
@@ -280,7 +281,15 @@ test("statistics use simulation time, change windows and zoom across views", asy
     const averaged = averageRates(rows, 20).map(
       (row: { average: { rate?: number[] } }) => row.average.rate?.[1] ?? 0,
     );
-    return { raw: raw.slice(12), averaged: averaged.slice(12) };
+    // 50 villagers: villager-ticks are 50 times the elapsed ticks.
+    const perVillager = rows.map(
+      (row) => (row.average as { productivity: number[] }).productivity[1],
+    );
+    return {
+      raw: raw.slice(12),
+      averaged: averaged.slice(12),
+      perVillager: perVillager.slice(12),
+    };
   });
   const steady = 120; // 10 wood per 100 ticks, per minute
   expect(Math.max(...settled.raw) - Math.min(...settled.raw)).toBeGreaterThan(
@@ -288,6 +297,9 @@ test("statistics use simulation time, change windows and zoom across views", asy
   );
   for (const value of settled.averaged) {
     expect(Math.abs(value - steady) / steady).toBeLessThan(0.12);
+  }
+  for (const value of settled.perVillager) {
+    expect(Math.abs(value - steady / 50) / (steady / 50)).toBeLessThan(0.12);
   }
 
   await page.reload();
