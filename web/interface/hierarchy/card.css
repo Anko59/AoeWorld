@@ -6,6 +6,8 @@
   background: #fbf0d6;
 }
 .manager-card[data-size=compact] { --mc-portrait: 76px; width: 330px; border-width: 22px; border-image-width: 22px; }
+/* In the bottom panel the card sits on the panel's own parchment (#2280): no second frame, no cream box. */
+#selection .manager-card { background: transparent; border: 0; border-image: none; }
 .mc-header { display: flex; gap: 8px; align-items: center; min-width: 0; }
 .mc-portrait { flex: none; width: var(--mc-portrait); height: var(--mc-portrait); overflow: hidden; border: 1px solid var(--rule); background: #fbf0d6; }
 .mc-portrait .art-icon { width: 100%; height: 100%; }

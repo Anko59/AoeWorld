@@ -109,6 +109,17 @@ test("a seated Governor shows the whole card without order buttons", async ({
   await expect(page.locator("#manager-card")).toBeVisible();
   const card = page.locator("#manager-card .manager-card");
   await expect(card.locator(".mc-title")).toHaveText("Governor of Province 2");
+  // In the bottom panel the card lies on the panel's parchment: no cream box,
+  // no second frame (#2280).
+  const paint = await card.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return [
+      style.backgroundColor,
+      style.borderImageSource,
+      style.borderTopWidth,
+    ];
+  });
+  expect(paint).toEqual(["rgba(0, 0, 0, 0)", "none", "0px"]);
   await expect(card.locator(".mc-role")).toContainText("Governor · seated");
   await expect(card.locator(".mc-area")).toContainText(
     "2 towns · 52 villagers · 2 Stewards · 1 Vassal (max 6 + 1)",
