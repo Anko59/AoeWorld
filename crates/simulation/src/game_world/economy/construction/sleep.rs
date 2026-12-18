@@ -110,6 +110,10 @@ impl GameWorld {
             self.economy.construction.due.remove(&(clock.until, id));
             self.economy.construction.subscribe(id, rect, false);
             self.economy.buildings.insert(id, projected);
+            // The clock no longer lists this site as progressing, so a wake
+            // later in a tick than the last publication would otherwise leave
+            // the remembered snapshot one tick of work behind.
+            self.mark_building_changed(id);
         }
         self.economy.builders.wake(id);
     }

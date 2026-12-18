@@ -5,6 +5,7 @@ mod approach;
 mod continuation;
 mod crowd;
 mod eject;
+mod next_foundation;
 mod orders;
 mod timers;
 

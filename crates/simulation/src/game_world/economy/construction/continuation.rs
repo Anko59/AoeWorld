@@ -125,10 +125,9 @@ impl GameWorld {
                 }
                 self.finish_farm_builder(builder, player, building);
             } else if !self.next_queued_build(builder)
-                && (kind == BuildingKind::Farm
-                    || self.steward_has_held_job(builder)
-                    || self.economy.dispatch.lent.contains_key(&builder)
-                    || !self.continue_foundation(builder, player, kind))
+                // The nearest foundation in reach comes before going back to a
+                // borrowed job: `after_building` restores it once none is left.
+                && (kind == BuildingKind::Farm || !self.continue_foundation(builder, player, kind))
             {
                 self.after_building(builder, player, building, kind, footprint);
             }
@@ -236,7 +235,12 @@ impl GameWorld {
         };
         let fishing = unit.kind == UnitKind::FishingShip;
         let from = unit.position.tile_floor();
-        let steward = if fishing {
+        // Only a builder the Steward lent to construction stays inside its
+        // realm; one the player sent walks to any foundation in reach.
+        let steward = if fishing
+            || !(self.steward_has_held_job(builder)
+                || self.economy.dispatch.lent.contains_key(&builder))
+        {
             None
         } else {
             self.steward_controller(builder)
