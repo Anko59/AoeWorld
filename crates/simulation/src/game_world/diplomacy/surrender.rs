@@ -52,6 +52,9 @@ impl Conquests {
 impl GameWorld {
     pub fn set_diplomacy_ai_seats(&mut self, players: &[PlayerId]) {
         self.diplomacy.conquests.ai_seats = players.iter().copied().collect();
+        for home in self.economy.steward_homes.values_mut() {
+            home.realm_office = players.contains(&home.player);
+        }
     }
 
     pub fn surrendered_to(&self, player: PlayerId) -> Option<PlayerId> {

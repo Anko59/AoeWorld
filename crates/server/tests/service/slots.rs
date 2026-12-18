@@ -79,7 +79,8 @@ async fn rejoining_with_the_token_leaves_the_old_connection_to_end_on_its_own() 
     let infos = service.slot_infos().await;
     let mut first = seat(&service, infos[0].token).await;
     let second = seat(&service, infos[0].token).await;
-    assert_eq!(second.units.len(), 4);
+    // Three villagers, a scout and the start-kit Steward of an AI seat.
+    assert_eq!(second.units.len(), 5);
     drop(second);
     // Both connections hold the seat: the old one is not cut off.
     assert!(!matches!(

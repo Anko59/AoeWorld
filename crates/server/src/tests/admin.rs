@@ -141,9 +141,10 @@ async fn player_details_page_entities_and_reject_unbounded_limits() {
         assert_eq!(body["id"], 1);
         assert_eq!(body["offset"], offset);
         assert_eq!(body["limit"], 2);
-        assert_eq!(body["total"], 5);
+        // The village's five entities and the AI seat's start-kit Steward (#1976).
+        assert_eq!(body["total"], 6);
         let entities = body["entities"].as_array().unwrap();
-        assert_eq!(entities.len(), if offset == 4 { 1 } else { 2 });
+        assert_eq!(entities.len(), 2);
         assert_eq!(
             body["next_offset"],
             if offset == 4 {

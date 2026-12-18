@@ -312,9 +312,19 @@ async fn a_rust_seat_gets_an_observation_each_period_and_no_frames() {
         }
     };
     whole.observe(game.observe_seat(seat.session).await.unwrap());
+    // The start-kit Steward staffs the new foundation, whose progress then moves every tick: the
+    // mirror and the whole look agree on every other field, so compare a foundation without its
+    // progress and hit points (#1976).
+    let settled = |world: &aoe_sdk::World| {
+        let mut buildings = aoe_ai::View::my_buildings(world);
+        for b in buildings.iter_mut().filter(|b| !b.complete) {
+            (b.progress, b.hp) = (0, 0);
+        }
+        format!("{buildings:?}")
+    };
     assert_eq!(
-        format!("{:?}", aoe_ai::View::my_buildings(seat.mirror.world())),
-        format!("{:?}", aoe_ai::View::my_buildings(whole.world())),
+        settled(seat.mirror.world()),
+        settled(whole.world()),
         "at tick {last}"
     );
     assert!(aoe_ai::View::my_buildings(seat.mirror.world()).len() >= 2);

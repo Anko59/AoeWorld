@@ -1,5 +1,5 @@
 //! The realm's economy belongs to its Stewards (#1524 W3). Every Town Center of an AI realm
-//! holds a free economic office from the Dark Age on (a server rule for AI seats), and its
+//! holds an economic office (a Steward: the start kit has the first, the realm pays for the rest), and its
 //! domain employs every villager it reaches: jobs, balance, houses, farms, camps, reseeds and
 //! villager training. The AI sets the offices' intents (the resource mix and whether to train,
 //! `management::units::settings`) and walks a villager no domain reaches to a Town Center.

@@ -72,8 +72,8 @@ pub(crate) struct Home {
     pub(crate) stalls: BTreeMap<EntityId, watchdog::Stall>,
     pub(super) status: StewardStatus,
     pub(crate) settings: StewardSettings,
-    /// An AI realm's free economic office (`office/realm.rs`): no villager cap. Derived from
-    /// the seat list on every seating, so not saved.
+    /// An AI realm's office (`office/realm.rs`): no villager cap. Derived from
+    /// the seat list when the Steward is registered, so not saved.
     pub(crate) realm_office: bool,
 }
 impl Home {
@@ -186,7 +186,7 @@ impl GameWorld {
                 stalls: BTreeMap::new(),
                 status: StewardStatus::default(),
                 settings: StewardSettings::default(),
-                realm_office: false,
+                realm_office: self.diplomacy.conquests.ai_seats.contains(&player),
             },
         );
     }
