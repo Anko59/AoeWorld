@@ -103,6 +103,24 @@ fn busy() -> GameWorld {
             change: crate::civilisation::NativeStatChange::Multiply(8_000),
         }],
     );
+    // A field added to an imported unit changes the saved rules of every seat.
+    let mut lancer = *crate::unit_combat(crate::UnitKind::Knight);
+    lancer.kind = crate::UnitKind::from_imported_land(0).unwrap();
+    civilisation.add_imported_unit(crate::civilisation::ImportedUnit {
+        native_id: 1132,
+        name: "Steppe Lancer".into(),
+        age: crate::Age::Castle,
+        combat: lancer,
+        training_sites: vec![],
+        required: None,
+        counted_prerequisites: None,
+        projectile: None,
+        windup_millis: None,
+        range_hundredths: [0, 0],
+        death_millis: None,
+        stat_effects: vec![],
+        unit_class: 12,
+    });
     world
         .set_civilisation_rules(PlayerId(0), civilisation)
         .unwrap();
