@@ -4270,6 +4270,8 @@
 {"id":"dfa0a4d4|texture uploads over the script","metric":"texture uploads over the script","sha":"dfa0a4d4","value":0,"when":"2026-12-18T06:00:06Z"}
 {"id":"15795455|Optimized WASM gzip (bytes)","metric":"Optimized WASM gzip (bytes)","sha":"15795455","value":585094,"when":"2026-12-18T06:13:38Z"}
 {"id":"15795455|Optimized WASM raw (bytes)","metric":"Optimized WASM raw (bytes)","sha":"15795455","value":1346890,"when":"2026-12-18T06:13:38Z"}
+{"id":"15795455|Pressure snapshot latency p50 (µs)","metric":"Pressure snapshot latency p50 (µs)","sha":"15795455","value":3548,"when":"2026-12-18T06:13:38Z"}
+{"id":"15795455|Pressure snapshot latency p95 (µs)","metric":"Pressure snapshot latency p95 (µs)","sha":"15795455","value":13016,"when":"2026-12-18T06:13:38Z"}
 {"id":"15795455|WebGL draw calls over the script","metric":"WebGL draw calls over the script","sha":"15795455","value":96,"when":"2026-12-18T06:13:38Z"}
 {"id":"15795455|WebGL error checks over the script","metric":"WebGL error checks over the script","sha":"15795455","value":0,"when":"2026-12-18T06:13:38Z"}
 {"id":"15795455|WebGL instances drawn over the script","metric":"WebGL instances drawn over the script","sha":"15795455","value":147472,"when":"2026-12-18T06:13:38Z"}
