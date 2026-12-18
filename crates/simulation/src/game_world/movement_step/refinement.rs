@@ -220,7 +220,7 @@ impl GameWorld {
 
     /// At most 306 expansions (289 quarter-tile points, exact start and 16 corner exits), with
     /// ten normal edges each and sixteen extra source edges for work approaches.
-    /// A world shares at most four searches per tick; blocked actors request
+    /// No world count limits the searches: every blocked actor searches on its own turn and requests
     /// a retry on their deterministic eight-tick cadence. Each edge uses at
     /// most five half-tile probes through the bounded fine collision cells.
     /// The exact goal can be reached from any adjacent cell,
@@ -230,12 +230,6 @@ impl GameWorld {
         index: usize,
         goal: WorldPosition,
     ) -> Option<VecDeque<WorldPosition>> {
-        let reserve =
-            u32::from(self.units[index].formation.is_none() && !self.formations.is_empty()) * 2;
-        if self.local_refinement_left <= reserve {
-            return None;
-        }
-        self.local_refinement_left -= 1;
         self.local_search(index, goal, false, STEP)
     }
 
@@ -244,12 +238,6 @@ impl GameWorld {
         index: usize,
         goal: WorldPosition,
     ) -> Option<VecDeque<WorldPosition>> {
-        let reserve =
-            u32::from(self.units[index].formation.is_none() && !self.formations.is_empty()) * 2;
-        if self.local_refinement_left <= reserve {
-            return None;
-        }
-        self.local_refinement_left -= 1;
         self.local_search(index, goal, true, STEP)
     }
 

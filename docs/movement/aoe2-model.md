@@ -80,9 +80,9 @@ obstruction policy is unpublished.
   and ship dimensions, not land-unit assumptions.
 * Keep all decisions integer and deterministic, with canonical tie breaks.
   Bound neighbour probes, candidate slots, local search and replanning per
-  tick; defer excess work fairly. The implementation shares four local
-  refinements per tick; attack-position searches run once per attacker when
-  due, with no world-wide limit (#978). Formations retain two local-search slots while present;
+  tick; defer excess work fairly. The implementation has no world count for local
+  refinements or detaches: every blocked mover searches on its own turn;
+  attack-position searches run once per attacker when
   movement and group rotation prevent a permanently favoured first actor.
   Local refinements retain at most 306 nodes in a 17-by-17 window plus exact
   endpoints/corner exits. Nodes are a quarter tile apart, covering a two-tile
@@ -99,8 +99,8 @@ obstruction policy is unpublished.
   edge. Planning and movement use the same clearance. The long-route
   scheduler keeps its budget. If sustained obstruction leaves no useful
   forward point in the local window, try a remembered lateral escape before
-  requesting a fresh static route. Both lateral searches spend the same shared
-  four-search allowance; an escape must gain at least half a tile laterally.
+  requesting a fresh static route. Both lateral searches run without a world
+  allowance; an escape must gain at least half a tile laterally.
   The final destination and queued orders stay intact. This permits a detour
   that initially moves away from the target rather than returning to the same
   pocket, without displacing stationary workers. A mover that makes no
@@ -152,7 +152,7 @@ Melee approaches choose free perimeter positions through static reachability;
 unit-target candidates use the sum of both collision radii (clamped to the
 existing attack reach), while building candidates follow its footprint;
 ranged approaches retain the existing attack-range rules. Cheap nearby static
-rays are bounded, and costlier searches share the four-search budget. A spent
+rays are bounded, and costlier searches have no world budget. A spent
 budget or a temporarily full perimeter defers an attack without dropping its
 job. Melee actors already overlapping must separate before hitting.
 

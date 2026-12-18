@@ -195,7 +195,6 @@ impl GameWorld {
                 }
             })
             .map(|member| member.id)
-            .take(4)
             .collect::<Vec<_>>();
         for id in ids {
             self.detach_member(id);
