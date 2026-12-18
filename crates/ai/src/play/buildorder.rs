@@ -275,6 +275,18 @@ pub fn villager_target(ctx: &Context<'_>) -> usize {
     (cfg.base_villagers as usize).max(ahead * cfg.workers_per_center as usize)
 }
 
+/// Whether the realm still has work for more villagers: at most one in twenty
+/// stands idle. Past the Town Center complement this, not a head count, decides
+/// whether the offices keep training (a fixed ceiling held the biggest realms
+/// at about sixty villagers per center while their land and food went unused).
+pub fn villagers_employed(ctx: &Context<'_>) -> bool {
+    let idle = ctx.villagers.iter().filter(|v| v.idle).count();
+    idle * IDLE_VILLAGER_SHARE <= ctx.villagers.len()
+}
+
+/// One idle villager in this many is the most a growing realm tolerates.
+const IDLE_VILLAGER_SHARE: usize = 20;
+
 pub fn wanted_castles(ctx: &Context<'_>) -> usize {
     let castles = ctx.config.castles as usize;
     if castles == 0 {
