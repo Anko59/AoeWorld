@@ -72,7 +72,7 @@ fn a_walking_zone_respects_walls_and_its_owners_gate() {
     world.set_gate_locked(player, gate, true).unwrap();
     let locked = refresh(&mut world, player).unwrap();
     assert!(!locked.owns(EntityId(1000), far));
-    assert_eq!(published_shape(&world, player, sources[0].0), open_shape);
+    assert_ne!(published_shape(&world, player, sources[0].0), open_shape);
 }
 
 #[test]
@@ -149,7 +149,11 @@ fn refresh(world: &mut GameWorld, player: PlayerId) -> Option<Arc<Walking>> {
     let key = Groups::key(player);
     let cache = &world.economy.walking;
     let next = cache.stewards.refresh(world, key, false)?;
-    world.economy.walking.stewards.publish(key, next.clone());
+    world
+        .economy
+        .walking
+        .stewards
+        .publish(key, next.clone(), true);
     Some(next)
 }
 
@@ -370,7 +374,7 @@ fn published_shape(
 }
 
 #[test]
-fn outlying_patch_work_does_not_extend_the_display_disc() {
+fn an_enclosed_forest_clearing_is_in_the_published_shape_up_to_sixteen_tiles() {
     use crate::game_world::terrain_fixtures::trees;
 
     let mut world = build("general-forest").world;
@@ -392,13 +396,34 @@ fn outlying_patch_work_does_not_extend_the_display_disc() {
     let origin = TileRect::from_xywh(43, 30, 4, 4);
     let walking = install(&mut world, player, &[(office, origin)]);
     let bitmap = published_shape(&world, player, office);
+    let includes = |bitmap: &[crate::OfficeZoneChunk], tile: TileCoord| {
+        let (cx, cy) = page(tile, CHUNK_TILES);
+        bitmap.iter().any(|(chunk, rows)| {
+            *chunk == TileCoord::new(cx, cy)
+                && rows[tile.y.rem_euclid(CHUNK_TILES) as usize]
+                    & (1 << tile.x.rem_euclid(CHUNK_TILES))
+                    != 0
+        })
+    };
     for tile in field::tiles(TileRect::from_xywh(30, 137, 4, 4)) {
         assert!(
             !walking.owns(office, tile),
             "the clearing is past the walking radius"
         );
-        assert!(!includes(&bitmap, tile));
+        assert!(
+            includes(&bitmap, tile),
+            "missing small enclosed clearing tile {tile:?}"
+        );
     }
+    assert!(
+        !includes(&bitmap, TileCoord::new(44, 138)),
+        "keep holes larger than sixteen tiles"
+    );
+    assert!(
+        !includes(&bitmap, TileCoord::new(59, 138)),
+        "an opening stays part of the unowned exterior"
+    );
+
     let key = Groups::key(player);
     world
         .economy
@@ -411,7 +436,11 @@ fn outlying_patch_work_does_not_extend_the_display_disc() {
         .vassals
         .refresh(&world, key, true)
         .unwrap();
-    world.economy.walking.vassals.publish(key, vassals.clone());
+    world
+        .economy
+        .walking
+        .vassals
+        .publish(key, vassals.clone(), false);
     let (_, bitmap) = world.office_zones(player, true).next().unwrap();
     for tile in field::tiles(TileRect::from_xywh(30, 137, 4, 4)) {
         assert_eq!(
@@ -419,7 +448,7 @@ fn outlying_patch_work_does_not_extend_the_display_disc() {
             Some(office)
         );
         assert!(vassals.owns(office, tile));
-        assert!(!includes(&bitmap, tile));
+        assert!(includes(&bitmap, tile));
     }
     for tile in [TileCoord::new(44, 138), TileCoord::new(59, 138)] {
         assert_eq!(world.economy.walking.vassals.owner(player, tile), None);
@@ -449,15 +478,6 @@ fn vassal_clearings_reject_a_component_that_another_office_owns() {
     assert!(holes::claim(candidates(), |tile| (tile == east).then_some(rival)).is_empty());
     let claimed = holes::claim(candidates(), |tile| (tile == east).then_some(office));
     assert_eq!(claimed, BTreeMap::from([(west, office)]));
-}
-
-fn includes(bitmap: &[crate::OfficeZoneChunk], tile: TileCoord) -> bool {
-    let (cx, cy) = page(tile, CHUNK_TILES);
-    bitmap.iter().any(|(chunk, rows)| {
-        *chunk == TileCoord::new(cx, cy)
-            && rows[tile.y.rem_euclid(CHUNK_TILES) as usize] & (1 << tile.x.rem_euclid(CHUNK_TILES))
-                != 0
-    })
 }
 
 mod shape;

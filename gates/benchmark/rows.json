@@ -66,7 +66,6 @@
   {"path": "counters.regrowth_deferred", "label": "regrowths deferred by occupancy", "kind": "effect", "better": "neither"},
   {"path": "counters.naval_weapon_hits", "label": "damaging naval weapon impacts", "kind": "effect", "better": "neither"},
   {"path": "counters.warship_purchases", "label": "accepted warship purchases", "kind": "effect", "better": "neither"},
-  {"path": "counters.office_outline_tiles", "label": "tiles evaluated when rebuilding Steward and Vassal outlines", "kind": "effect", "better": "neither"},
   {"path": "counters.groups_visited", "label": "groups the movement phase visited", "kind": "effect", "better": "neither"},
   {"path": "counters.members_steered", "label": "group members steered (proposed a step)", "kind": "effect", "better": "neither"},
   {"path": "counters.traders_visited", "label": "looks at a Trade Cart or Cog on its route (woken, not every tick)", "kind": "effect", "better": "neither"},
