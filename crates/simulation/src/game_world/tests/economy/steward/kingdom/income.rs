@@ -55,7 +55,7 @@ fn stalled_food(
     w.issue_garrison(PlayerId(0), remote, town_center).unwrap();
     let earned = make_farmers(w, workers, anchor);
     assert!(
-        earned >= 200,
+        earned >= 120,
         "stalled group must have old real deposits to expire"
     );
     w.issue_ungarrison(PlayerId(0), town_center, Some(remote))
@@ -246,7 +246,8 @@ fn remote_income_world(kind: ResourceKind, stalled: bool) -> RemoteIncome {
     } else {
         place_near(&mut w, BuildingKind::LumberCamp, source.tile)
     };
-    let remote_workers = workers_near(&mut w, source.tile, 20);
+    // Twelve 4x4 farms fit inside the Steward's zone; twenty do not.
+    let remote_workers = workers_near(&mut w, source.tile, 12);
     assert!(
         remote_workers.iter().all(|id| {
             !w.building(dropoff)
@@ -307,12 +308,12 @@ fn remote_income_world(kind: ResourceKind, stalled: bool) -> RemoteIncome {
             observed_deposits(&mut w, 1_000, kind)
         };
         assert!(
-            deposits >= 200,
+            deposits >= 120,
             "remote {kind:?} group must actually deposit during the last50seconds: {deposits}"
         );
         (deposits, deposits)
     };
-    assert!(assigned(&w, remote, &remote_workers, kind) >= 18);
+    assert!(assigned(&w, remote, &remote_workers, kind) >= 11);
     let local_town_center = w
         .player_buildings_of(PlayerId(0), BuildingKind::TownCenter)
         .find(|b| b.footprint == local_rect)
@@ -378,9 +379,9 @@ fn food_jobs(group: &RemoteIncome) -> usize {
 fn stalled_remote_food_jobs_do_not_count_as_income_without_deposits() {
     let mut productive = remote_income_world(ResourceKind::Food, false);
     let mut stalled = remote_income_world(ResourceKind::Food, true);
-    assert!(productive.deposits >= 200);
+    assert!(productive.deposits >= 120);
     assert!(
-        stalled.warmup_deposits >= 200,
+        stalled.warmup_deposits >= 120,
         "test real history expiry, not a never-productive group"
     );
     assert_eq!(stalled.deposits, 0);
@@ -391,9 +392,9 @@ fn stalled_remote_food_jobs_do_not_count_as_income_without_deposits() {
             &productive.remote_workers,
             ResourceKind::Food
         ),
-        20
+        12
     );
-    // All 20 stay managed; one sealed-off farmer was released from its job
+    // All 12 stay managed; one sealed-off farmer was released from its job
     // (see `stalled_food`).
     assert_eq!(
         stalled
@@ -401,7 +402,7 @@ fn stalled_remote_food_jobs_do_not_count_as_income_without_deposits() {
             .iter()
             .filter(|id| stalled.w.steward_controller(**id) == Some(stalled.remote))
             .count(),
-        20
+        12
     );
     assert_eq!(
         productive.w.player_economy(PlayerId(0)).unwrap().stockpile,

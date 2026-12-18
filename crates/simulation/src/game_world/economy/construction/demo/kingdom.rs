@@ -41,25 +41,29 @@ impl GameWorld {
             TileCoord::new(origin.x - 5, origin.y - 7),
         )?;
         let mut farms = Vec::new();
-        for (dx, dy) in [(-7, 0), (-16, 9), (-25, 0)] {
+        for (dx, dy) in [(-7, 0), (-16, 12), (-25, 0)] {
             let at = TileCoord::new(origin.x + dx, origin.y + dy);
             kingdom_building(&mut world, BuildingKind::Mill, at)?;
             for (x, y) in [
-                (-3, -3),
-                (0, -3),
-                (3, -3),
-                (-3, 0),
-                (3, 0),
-                (-3, 3),
-                (0, 3),
-                (3, 3),
+                (-4, -4),
+                (0, -4),
+                (4, -4),
+                (-4, 0),
+                (4, 0),
+                (-4, 4),
+                (0, 4),
+                (4, 4),
             ] {
                 if farms.len() == 20 {
                     break;
                 }
                 let at = TileCoord::new(at.x + x, at.y + y);
-                let farm = kingdom_building(&mut world, BuildingKind::Farm, at)?;
-                farms.push((farm, TileCoord::new(at.x + 1, at.y + 1)));
+                // A 4x4 field may not fit the terrain at every grid spot; the
+                // demo keeps the spots that do.
+                let Ok(farm) = kingdom_building(&mut world, BuildingKind::Farm, at) else {
+                    continue;
+                };
+                farms.push((farm, TileCoord::new(at.x + 2, at.y + 2)));
             }
         }
         world.complete_research(PlayerId(0), Tech::FeudalAge, &mut Vec::new());

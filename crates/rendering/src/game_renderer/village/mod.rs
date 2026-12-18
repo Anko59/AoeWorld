@@ -202,11 +202,16 @@ pub(super) fn building_select(
     if unit.visual.ghost() && unit.kind == SceneUnitKind::Farm {
         // Farms are terrain, not scaffolding. Draw their native crop diamonds
         // as translucent sprites without mutating the cached ground mesh.
-        for y in -1..=1 {
-            for x in -1..=1 {
+        // The position is the footprint's centre, so tile centres sit half a
+        // tile in from each edge: offsets -1, 0, 1 for a 3x3 and -1.5 .. 1.5
+        // for a 4x4 farm.
+        let side = unit.kind.building_side().map_or(3, |s| s as i32);
+        let half = f64::from(side) / 2.0;
+        for y in 0..side {
+            for x in 0..side {
                 let position = [
-                    unit.position[0] + f64::from(x),
-                    unit.position[1] + f64::from(y),
+                    unit.position[0] + f64::from(x) + 0.5 - half,
+                    unit.position[1] + f64::from(y) + 0.5 - half,
                 ];
                 let tile = position.map(|v| v.floor() as i32);
                 let native = crate::surface_mesh::terrain_texture_frame(
@@ -216,10 +221,11 @@ pub(super) fn building_select(
                 )
                 .or_else(|| {
                     let mut frame = *art.buildings[5].first()?;
-                    frame.atlas.uv[0] += frame.atlas.uv[2] * (x + 1) as f32 / 3.0;
-                    frame.atlas.uv[1] += frame.atlas.uv[3] * (y + 1) as f32 / 3.0;
-                    frame.atlas.uv[2] /= 3.0;
-                    frame.atlas.uv[3] /= 3.0;
+                    let cells = side as f32;
+                    frame.atlas.uv[0] += frame.atlas.uv[2] * x as f32 / cells;
+                    frame.atlas.uv[1] += frame.atlas.uv[3] * y as f32 / cells;
+                    frame.atlas.uv[2] /= cells;
+                    frame.atlas.uv[3] /= cells;
                     Some(frame)
                 });
                 if let Some(mut frame) = native {

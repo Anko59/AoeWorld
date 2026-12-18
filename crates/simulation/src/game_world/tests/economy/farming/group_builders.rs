@@ -11,7 +11,8 @@ fn queued_group_farms_leave_one_farmer_on_each_completed_farm() {
         ];
         world.issue_construct(PlayerId(0), &workers, farm).unwrap();
         let mut farms = vec![farm];
-        for x in [106, 109] {
+        // The first farm spans x 103..=106, so the next two start at 107 and 111.
+        for x in [107, 111] {
             fixture::survey(&mut world, PlayerId(0), at(x + 1, 101), 3);
             farms.push(
                 world
@@ -19,16 +20,21 @@ fn queued_group_farms_leave_one_farmer_on_each_completed_farm() {
                     .unwrap(),
             );
         }
-        advance(&mut world, 2500);
+        // Three 4x4 fields in a row: the farmers walk further around them.
+        advance(&mut world, 6000);
         for farm in farms {
             let footprint = world.building(farm).unwrap().footprint;
+            let centre = TileCoord::new(
+                footprint.min.x + footprint.width() / 2,
+                footprint.min.y + footprint.height() / 2,
+            );
             assert_eq!(
                 workers
                     .iter()
-                    .filter(
-                        |id| world.unit(**id).is_some_and(|u| u.task == UnitTask::Farming
-                            && footprint.contains(u.position.tile_floor()))
-                    )
+                    .filter(|id| world
+                        .unit(**id)
+                        .is_some_and(|u| u.task == UnitTask::Farming)
+                        && world.gather_tile(**id) == Some(centre))
                     .count(),
                 1,
                 "farm {farm:?} must have one farmer"

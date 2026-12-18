@@ -141,11 +141,11 @@ fn castle_economic_techs_stack_and_heavy_plow_adds_farmer_capacity() {
         .insert_building(
             PlayerId(0),
             BuildingKind::Farm,
-            aoe_core::TileRect::from_xywh(100, 100, 3, 3),
+            aoe_core::TileRect::from_xywh(100, 100, 4, 4),
             true,
         )
         .unwrap();
-    assert_eq!(w.building(farm).unwrap().food_remaining, Some(375));
+    assert_eq!(w.building(farm).unwrap().food_remaining, Some(340));
     let worker = w.units().find(|u| u.kind == UnitKind::Villager).unwrap().id;
     w.issue_farm(PlayerId(0), worker, farm).unwrap();
     assert_eq!(w.gather_capacity(&w.unit(worker).unwrap(), true), 21);

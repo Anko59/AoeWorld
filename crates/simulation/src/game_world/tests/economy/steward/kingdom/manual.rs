@@ -16,7 +16,10 @@ fn accepted_manual_farm_stays_manual_after_initial_adoption_and_need_change() {
     reserves(&mut w, 0, 30_000, 30_000, 30_000);
     let first = place_near(&mut w, BuildingKind::Farm, mill);
     let first_rect = w.building(first).unwrap().footprint;
-    let first_tile = TileCoord::new(first_rect.min.x + 1, first_rect.min.y + 1);
+    let first_tile = TileCoord::new(
+        first_rect.min.x + first_rect.width() / 2,
+        first_rect.min.y + first_rect.height() / 2,
+    );
     w.issue_farm(PlayerId(0), worker, first).unwrap();
     let mut initially_farmed = false;
     for _ in 0..2_000 {
@@ -42,7 +45,10 @@ fn accepted_manual_farm_stays_manual_after_initial_adoption_and_need_change() {
     let manual = place_near(&mut w, BuildingKind::Farm, mill);
     assert_ne!(manual, first);
     let rect = w.building(manual).unwrap().footprint;
-    let manual_tile = TileCoord::new(rect.min.x + 1, rect.min.y + 1);
+    let manual_tile = TileCoord::new(
+        rect.min.x + rect.width() / 2,
+        rect.min.y + rect.height() / 2,
+    );
     w.issue_farm(PlayerId(0), worker, manual).unwrap();
     assert_eq!(w.steward_controller(worker), None);
     reserves(&mut w, 30_000, 0, 30_000, 30_000);
