@@ -4,6 +4,10 @@ pub use gameplay::HUMAN_COMMAND_BURST;
 pub use gameplay::MoveQueue;
 pub use gameplay::NativeAction;
 pub use gameplay::{
+    ALERT_DEBOUNCE_SECONDS, AlertKind, AlertPlace, AlertRole, AlertUrgency, HierarchyAlert,
+    MAX_ALERT_TEXT_BYTES, MAX_HIERARCHY_ALERTS,
+};
+pub use gameplay::{
     AllianceOffer, AlliedFlare, AlliedMarket, DiplomacyEntry, DiplomacyMessage, DiplomacyNotice,
     DiplomacySeat, DiplomacyView, DiplomaticStance, ScoreboardSeat, valid_diplomacy_name,
 };

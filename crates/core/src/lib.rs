@@ -1,4 +1,9 @@
 //! Configuration-independent values shared by diagnostics and gameplay.
+mod alerts;
+pub use alerts::{
+    ALERT_DEBOUNCE_SECONDS, AlertKind, AlertPlace, AlertRole, AlertUrgency, HierarchyAlert,
+    MAX_ALERT_TEXT_BYTES, MAX_HIERARCHY_ALERTS, unseen as unseen_alerts,
+};
 mod bridge;
 pub use bridge::{BridgeSpan, raster_bridge_line, snap_bridge_start};
 #[cfg(test)]

@@ -91,6 +91,41 @@ pub(super) fn tell(
     }
 }
 
+/// Keeps the owner's hierarchy alerts and stars the urgent ones on the minimap, as a battle is.
+/// A new subscription sends the log again: only ids above the newest held are new.
+pub(super) fn hierarchy(
+    client: &mut Client,
+    revision: u64,
+    alerts: &[aoe_protocol::HierarchyAlert],
+) {
+    if revision != client.revision {
+        return;
+    }
+    let seen = client.village.hierarchy_alerts.last().map_or(0, |a| a.id);
+    // Ids restart with a new world.
+    if alerts.last().is_some_and(|newest| newest.id < seen) {
+        client.village.hierarchy_alerts.clear();
+        return hierarchy(client, revision, alerts);
+    }
+    let fresh: Vec<_> = alerts.iter().filter(|alert| alert.id > seen).collect();
+    let mut places: Vec<[f64; 2]> = fresh
+        .iter()
+        .filter(|alert| alert.urgency == aoe_protocol::AlertUrgency::Urgent)
+        .map(|alert| [alert.place.tile.x, alert.place.tile.y].map(|n| f64::from(n) + 0.5))
+        .collect();
+    let log = &mut client.village.hierarchy_alerts;
+    log.extend(fresh.into_iter().cloned());
+    if log.len() > aoe_protocol::MAX_HIERARCHY_ALERTS {
+        log.drain(..log.len() - aoe_protocol::MAX_HIERARCHY_ALERTS);
+    }
+    if !strategic::active(client) && !controls::navigation::overview_active() {
+        places.retain(|place| !on_screen(client, *place));
+    }
+    if !places.is_empty() {
+        controls::navigation::navigation_hits(places.as_flattened());
+    }
+}
+
 fn on_screen(client: &Client, place: [f64; 2]) -> bool {
     let [x, y] = place.map(|value| value.floor() as i32);
     // Land that is not loaded has no height: the camera's own plane is nearer

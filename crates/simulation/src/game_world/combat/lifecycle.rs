@@ -205,6 +205,10 @@ impl GameWorld {
         }
         if unit.death_tick.is_none() {
             self.record_unit_outcome(unit.id, unit.player, unit.kind, cause);
+            if !matches!(cause, Death::Voluntary) {
+                let at = unit.position.tile_floor();
+                self.alert_manager_killed(unit.id, unit.player, unit.kind, at);
+            }
             self.credit_death_refund(unit);
             self.forget_foundation_worker(unit);
             if unit.kind == crate::UnitKind::Villager {

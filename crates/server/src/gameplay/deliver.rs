@@ -7,6 +7,9 @@ use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use tokio::sync::mpsc::error::TrySendError;
 
+#[path = "deliver/alerts.rs"]
+mod alerts;
+pub(super) use alerts::{Alerts, view as alerts_view};
 #[path = "deliver/office_zones.rs"]
 mod office_zones;
 pub(super) use office_zones::{OfficeZones, view as office_zone_view};
@@ -385,6 +388,7 @@ fn deliver_session(
         }
     }
     office_zones::deliver(session, build, &mut failed);
+    alerts::deliver(session, build, built.tick, &mut failed);
     (applied, failed)
 }
 

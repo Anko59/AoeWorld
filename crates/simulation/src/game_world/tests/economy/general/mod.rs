@@ -1,6 +1,7 @@
 use super::*;
 use crate::{Age, GeneralState, Stockpile};
 
+mod alerts;
 mod detached;
 mod engage;
 mod fighting;

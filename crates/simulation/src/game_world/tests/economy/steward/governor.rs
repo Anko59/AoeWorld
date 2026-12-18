@@ -275,6 +275,7 @@ fn a_finished_builder_takes_the_near_foundation_not_the_far_one_across_the_borde
     );
 }
 
+mod alerts;
 mod coverage;
 
 #[test]

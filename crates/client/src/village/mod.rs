@@ -41,6 +41,8 @@ pub(crate) struct Village {
     pub buildings: Vec<GameplayBuildingState>,
     /// What the player lately ordered away, at which tick.
     pub deleted: std::collections::BTreeMap<aoe_core::EntityId, u64>,
+    /// The owner's newest hierarchy alerts, oldest first: the report feed reads these.
+    pub hierarchy_alerts: Vec<aoe_protocol::HierarchyAlert>,
     pub tick: u64,
     pub pending_training: production::PendingTraining,
     pub pending_far_builds: std::collections::BTreeSet<u64>,

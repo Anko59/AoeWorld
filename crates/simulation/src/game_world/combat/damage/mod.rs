@@ -398,6 +398,7 @@ impl GameWorld {
                 }
                 self.destroy_building(target);
                 if completed_center {
+                    self.alert_town_lost(target, player, footprint.min, false);
                     self.town_center_conquered(player, attacker_player);
                 }
                 if !power.held {

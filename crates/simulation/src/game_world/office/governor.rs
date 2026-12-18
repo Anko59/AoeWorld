@@ -421,8 +421,13 @@ impl GameWorld {
             for action in plan.actions {
                 match action {
                     Action::Train(site, kind, order) => {
-                        if self.issue_train(player, site, kind).is_ok() && order {
-                            self.economy.offices.clear_intent(id);
+                        match self.issue_train(player, site, kind) {
+                            Ok(_) if order => {
+                                self.alert_governor_order(id, None);
+                                self.economy.offices.clear_intent(id);
+                            }
+                            Err(error) if order => self.alert_governor_order(id, Some(error)),
+                            _ => {}
                         }
                     }
                     Action::Build(at, builder) => {
@@ -440,7 +445,10 @@ impl GameWorld {
                     Action::Focus(steward, weights) => {
                         self.set_steward_weights(player, steward, weights);
                     }
-                    Action::Finish => self.economy.offices.clear_intent(id),
+                    Action::Finish => {
+                        self.alert_governor_order(id, None);
+                        self.economy.offices.clear_intent(id);
+                    }
                 }
             }
             self.economy.offices.report(id, plan.report);

@@ -5,6 +5,12 @@ use serde::{
 };
 use std::{fmt, marker::PhantomData};
 
+#[path = "gameplay/diplomacy/alerts.rs"]
+mod alerts;
+pub use alerts::{
+    ALERT_DEBOUNCE_SECONDS, AlertKind, AlertPlace, AlertRole, AlertUrgency, HierarchyAlert,
+    MAX_ALERT_TEXT_BYTES, MAX_HIERARCHY_ALERTS,
+};
 mod automation;
 mod diplomacy;
 pub use diplomacy::*;
@@ -45,7 +51,7 @@ pub use projectiles::{ProjectileKind, ProjectileState};
 pub use resources::{MAX_RESOURCE_CACHE, MAX_RESOURCE_CHANGES, ResourceAmount, ResourceState};
 pub use wildlife::*;
 
-pub const VERSION: u16 = 55;
+pub const VERSION: u16 = 56;
 pub const MAX_OFFICE_ZONE_CHUNKS: usize = 64;
 /// Coordinates in 32-tile chunks, then one row of x bits per local y.
 pub type OfficeZoneChunk = (TileCoord, [u32; 32]);
@@ -359,6 +365,14 @@ pub enum ServerMessage {
     },
     Relics(RelicView),
     Diplomacy(DiplomacyView),
+    /// Owner-only: the player's newest hierarchy alerts, oldest first. Each is sent once
+    /// with the ids above the last the client holds (all of them on a new subscription).
+    HierarchyAlerts {
+        revision: u64,
+        tick: Tick,
+        #[serde(deserialize_with = "alerts::bounded_alerts")]
+        alerts: Vec<HierarchyAlert>,
+    },
 }
 
 impl ServerMessage {
