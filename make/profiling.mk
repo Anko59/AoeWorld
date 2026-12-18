@@ -1,6 +1,6 @@
 # Match telemetry stays outside Git. Mount just the chosen input as read-only: one match's
 # telemetry.jsonl, or a directory of matches (default: every game the owner's build recorded here).
-.PHONY: match-telemetry
+.PHONY: match-telemetry ai-games ai-games-admitted
 MATCH_TELEMETRY ?= local-assets/map-packages/matches
 MATCH_TELEMETRY_INPUT = $(shell realpath -e -- $(call MOUNT_QUOTE,$(MATCH_TELEMETRY)))
 match-telemetry:
@@ -86,6 +86,13 @@ game-score-admitted: job-bootstrap
 
 game-score-steps:
 	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- game-score $(GAME_SCORE_ARGS)
+
+# Small headless games played by the Rust AI, one result line per game (#2316). AI_GAMES_ARGS passes flags.
+ai-games: resource-bootstrap
+	@$(RESOURCE_LONG) ai-games -- $(MAKE) --no-print-directory ai-games-admitted
+
+ai-games-admitted: job-bootstrap
+	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- ai-games $(AI_GAMES_ARGS)
 
 # The game score of this branch against its merge base, by hand (CI runs `game-score-ci`): the debug harness
 # decides, then release-builds this checkout (and, on a cache miss, the merge base in the shared home) and
