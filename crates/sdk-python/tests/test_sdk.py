@@ -59,7 +59,8 @@ def test_first_decision_exposes_a_typed_world(server, secret):
         assert center is not None and center.kind == BuildingKind.TOWN_CENTER and center.complete
         economy = world.economy
         assert (economy.food, economy.wood, economy.gold, economy.stone) == (200, 200, 100, 200)
-        assert economy.population == 4
+        # Three villagers, a scout and the start-kit Steward (#1976).
+        assert economy.population == 5
         assert economy.can_afford(food=50) and not economy.can_afford(gold=1000)
         assert world.visible_enemies() == []
         assert world.known_enemy_buildings() == []
