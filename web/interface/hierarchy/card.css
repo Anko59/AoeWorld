@@ -49,6 +49,8 @@
 #selection[data-minimized] #manager-card { display: none; }
 /* The card is the Overview of a selected manager; Details keeps the province table. */
 #selection[data-view=details] #manager-card:not([data-role=Governor]) { display: none; }
+/* Where the card shows (Overview), the older manager lines it replaces are hidden; Details keeps them. */
+#selection:not([data-view=details]) [data-carded=true] { display: none; }
 /* A Governor's Overview stays the province board (#2015); its card sits under the town table in Details. */
 #selection[data-view=overview] #manager-card[data-role=Governor] { display: none; }
 #manager-card[data-role=Governor] { grid-row: auto; }

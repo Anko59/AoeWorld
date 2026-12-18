@@ -52,8 +52,8 @@ export function initSteward() {
       const carded = label.startsWith('Steward domain active');
       reportManager('Steward', carded ? stewardManager(label) : null);
       renderFields({
-        // The manager card shows an active Steward; the plain line stays only for other states.
-        'steward-status': { hidden: !label || carded, textContent: label, title: label },
+        // The manager card shows an active Steward in Overview; card.css hides this line there only.
+        'steward-status': { hidden: !label, 'data-carded': carded, textContent: label, title: label },
         'steward-controls': { hidden: !settings.length },
       });
       const next = settings.join(',');

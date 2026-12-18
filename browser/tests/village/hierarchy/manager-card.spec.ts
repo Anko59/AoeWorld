@@ -53,10 +53,10 @@ const province = {
 };
 
 const page_html =
-  '<section id="selection" data-view="overview"><div id="selection-content"></div></section>' +
-  '<div id="layer"><button id="token" data-manager="Steward">token</button></div>' +
+  '<section id="selection" data-view="overview"><div id="selection-content">' +
   '<div id="ranger-panel"><p id="ranger-status"></p><p id="ranger-chain"></p>' +
-  '<p id="ranger-order"></p><p id="ranger-report"></p></div>';
+  '<p id="ranger-order"></p><p id="ranger-report"></p></div></div></section>' +
+  '<div id="layer"><button id="token" data-manager="Steward">token</button></div>';
 
 type Mount = {
   reportGovernor(province: string, label: string): void;
@@ -198,4 +198,9 @@ test("a crew hero shows its chain, order and report once, in the card", async ({
   for (const field of ["chain", "order", "report"]) {
     await expect(page.locator(`#ranger-${field}`)).toBeHidden();
   }
+  // Details hides the card, so the older lines show the hero's state there.
+  await page.locator("#selection").evaluate((node) => node.setAttribute("data-view", "details"));
+  await expect(page.locator("#manager-card .manager-card")).toBeHidden();
+  await expect(page.locator("#ranger-order")).toBeVisible();
+  await expect(page.locator("#ranger-report")).toBeVisible();
 });
