@@ -72,6 +72,59 @@ impl GameWorld {
             .any(|home| home.contains(at))
     }
 
+    /// Whether a Steward already has this villager: it controls or is walking
+    /// it, or the villager stands in a domain of its owner. Such a villager
+    /// belongs to that office and is never another office's to take.
+    pub(crate) fn steward_claims(
+        &self,
+        player: PlayerId,
+        worker: EntityId,
+        at: WorldPosition,
+    ) -> bool {
+        let offices = &self.economy.stewards;
+        offices.controlled.contains_key(&worker)
+            || offices.transfers.contains_key(&worker)
+            || offices.by_player.get(&player).is_some_and(|towns| {
+                towns.keys().any(|id| {
+                    self.economy
+                        .steward_homes
+                        .get(id)
+                        .is_some_and(|home| home.contains(at))
+                })
+            })
+    }
+
+    /// A villager another office has released (a Vassal's builder whose job
+    /// ended) walks to the nearest Steward domain of its owner it can reach,
+    /// with room, as a stray taken in, but at once: no idle minute, and for
+    /// any owner. A villager already in a domain is left to that Steward's
+    /// job pass.
+    pub(crate) fn steward_take_in_released(&mut self, worker: EntityId) -> bool {
+        let Some(unit) = self.unit(worker) else {
+            return false;
+        };
+        let (player, at) = (unit.player, unit.position);
+        if unit.kind != UnitKind::Villager
+            || self.economy.stewards.controlled.contains_key(&worker)
+            || self.economy.stewards.manual.contains(&worker)
+            || self.economy.stewards.transfers.contains_key(&worker)
+            || self.inside_any_domain(at)
+        {
+            return false;
+        }
+        let Some((dest, to)) = self.nearest_steward_with_room(player, at) else {
+            return false;
+        };
+        if !self.walk_to_steward_domain(worker, to) {
+            return false;
+        }
+        self.economy.stewards.manual.insert(worker);
+        self.economy.stewards.transfers.insert(worker, dest);
+        self.economy.steward_idle_since.remove(&(player, worker));
+        self.route_metrics.steward_strays_adopted += 1;
+        true
+    }
+
     /// On a Steward's visit: takes in the owner's strays for which this Steward is the nearest
     /// active one by Town Center distance, while its domain has room.
     pub(super) fn steward_take_in_strays(

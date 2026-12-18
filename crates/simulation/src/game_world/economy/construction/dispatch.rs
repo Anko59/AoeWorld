@@ -24,6 +24,10 @@ pub(crate) struct ConstructionDispatch {
     /// Manual gatherers lent to construction and the job each one returns to.
     /// Like Steward held jobs this is transient: a restore drops it.
     pub(crate) lent: BTreeMap<EntityId, (aoe_map::ResourceKind, WorkTarget)>,
+    /// Villagers a Vassal's works hired and that no Steward owns. When their
+    /// job ends they return to an office instead of idling where they stand.
+    /// Transient like `lent`: a restore drops it.
+    pub(crate) hired: std::collections::BTreeSet<EntityId>,
 }
 
 impl GameWorld {
@@ -90,6 +94,13 @@ impl GameWorld {
                 .dispatch
                 .lent
                 .retain(|id, _| working.contains_key(id));
+        }
+        if !self.economy.dispatch.hired.is_empty() {
+            let working = &self.economy.builders;
+            self.economy
+                .dispatch
+                .hired
+                .retain(|id| working.contains_key(id));
         }
         let automatic = std::mem::replace(&mut self.economy.stewards.automatic, true);
         let mut rosters = BTreeMap::new();
@@ -263,6 +274,17 @@ impl GameWorld {
             } else {
                 continue;
             };
+            // A Vassal's works never take a villager a Steward owns or is
+            // walking in, nor one standing in its owner's Steward domain that
+            // the Steward has not adopted yet. The one loan is a villager the
+            // Steward found no work for: it stays the Steward's meanwhile and
+            // returns to its job pass, never to idle elsewhere.
+            if works
+                && self.steward_claims(player, u.id, u.position)
+                && !(tier == 0 && steward.is_some() && self.steward_found_no_work(u.id))
+            {
+                continue;
+            }
             if jobless_only && (tier != 0 || !self.steward_found_no_work(u.id)) {
                 continue;
             }
@@ -303,6 +325,9 @@ impl GameWorld {
                 }
                 if let Some(job) = job {
                     self.economy.dispatch.lent.insert(worker, job);
+                }
+                if works && self.steward_controller(worker).is_none() {
+                    self.economy.dispatch.hired.insert(worker);
                 }
                 changed.push(worker);
                 borrowed += usize::from(from_gathering);

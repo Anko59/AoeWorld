@@ -50,9 +50,61 @@ fn vassal_foundations_share_villagers_with_the_economy() {
         controlled, 0,
         "Vassals plan buildings and never own villagers"
     );
-    // The same seeded scenario with Vassal rosters completed 68 foundations
-    // and recorded 37 idle samples out of 4,860.
+    // Regression pin of the current output (Vassal works leave a Steward's
+    // villagers to it, and return the ones they hired to an office): 159
+    // foundations and 43 idle samples out of 4,860. The earlier pin was 68 and 37.
     assert_eq!(total, 4_860);
-    assert!(finished >= 68, "foundation throughput fell below baseline");
-    assert!(idle <= 37, "idle share exceeded baseline: {idle}/{total}");
+    assert!(finished >= 159, "foundation throughput fell below baseline");
+    assert!(idle <= 43, "idle share exceeded baseline: {idle}/{total}");
+}
+
+#[test]
+fn vassal_works_never_take_a_villager_a_steward_owns_or_may_adopt() {
+    let (mut w, vassal, _) = setup();
+    let player = PlayerId(0);
+    w.set_fog_disabled(true);
+    let town = w
+        .player_buildings_of(player, BuildingKind::TownCenter)
+        .next()
+        .unwrap()
+        .id;
+    let steward = w.spawn_kind(player, UnitKind::Steward, at(63, 64)).unwrap();
+    w.issue_garrison(player, steward, town).unwrap();
+    advance(&mut w, 2);
+    let wall = w
+        .insert_building(
+            player,
+            BuildingKind::StoneWall,
+            TileRect::from_xywh(94, 96, 1, 1),
+            true,
+        )
+        .unwrap();
+    let enemy = PlayerId(1);
+    let raider = w.spawn_kind(enemy, UnitKind::Militia, at(93, 96)).unwrap();
+    w.resolve_hit(
+        (raider, enemy),
+        wall,
+        37,
+        0,
+        DamageKind::Melee,
+        &mut Vec::new(),
+    );
+    assert!(w.building(wall).unwrap().hp < w.building(wall).unwrap().max_hp);
+    let villagers: Vec<_> = (0..6)
+        .map(|i| w.spawn_villager(player, at(80 + i, 78)).unwrap())
+        .collect();
+    for _ in 0..400 {
+        w.advance();
+        for &v in &villagers {
+            let hired = w.economy.builders.get(&v).is_some_and(|task| {
+                w.economy.dispatch.sites.get(&task.building) == Some(&Some(vassal))
+            });
+            // Only a villager the Steward found no work for may be lent, and
+            // it stays the Steward's: nothing is taken before it adopts them.
+            assert!(
+                !hired || (w.steward_controller(v).is_some() && w.steward_found_no_work(v)),
+                "Vassal works took a villager the Steward owns or may adopt"
+            );
+        }
+    }
 }

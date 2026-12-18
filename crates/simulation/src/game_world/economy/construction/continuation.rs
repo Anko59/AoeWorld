@@ -298,6 +298,11 @@ impl GameWorld {
         if self.steward_has_held_job(builder) {
             return;
         }
+        // A villager a Vassal's works hired returns to an office when the
+        // job ends, instead of idling wherever the site was.
+        if self.economy.dispatch.hired.remove(&builder) && self.steward_take_in_released(builder) {
+            return;
+        }
         // A manual gatherer lent to construction goes back to its resource.
         if let Some((_, target)) = self.economy.dispatch.lent.remove(&builder) {
             use super::super::gathering::WorkTarget;
