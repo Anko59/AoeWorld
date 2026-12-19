@@ -225,6 +225,15 @@ impl GameWorld {
         Some(self.formations.get(&leader)?.form)
     }
 
+    /// Files the block marches in now and its member count; fewer files than
+    /// members means the block has narrowed for a passage.
+    #[cfg(test)]
+    pub(crate) fn formation_files(&self, id: EntityId) -> Option<(usize, usize)> {
+        let leader = self.units[*self.lookup.get(&id)?].formation?;
+        let group = self.formations.get(&leader)?;
+        Some((group.packing_files, group.members.len()))
+    }
+
     pub fn formation_anchor(&self, id: EntityId) -> Option<WorldPosition> {
         let leader = self.units[*self.lookup.get(&id)?].formation?;
         Some(self.formations.get(&leader)?.anchor)
