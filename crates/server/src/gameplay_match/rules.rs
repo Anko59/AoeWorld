@@ -119,6 +119,8 @@ pub struct MatchRules {
     /// Seeds which village each slot gets (and the human's seat in it). `None`
     /// keeps the canonical layout; a hosted match gets a fresh seed.
     pub seed: Option<u64>,
+    /// Headless playfield in source tiles.
+    pub(super) cut: Option<aoe_core::TileRect>,
     /// Optional local start anchors for reproducible scenario benchmarks.
     pub start_tiles: Option<Vec<TileCoord>>,
     pub(super) civilisations: crate::civilisations::SeatCivilisations,
@@ -157,6 +159,7 @@ impl MatchRules {
             relic_victory: false,
             seed: None,
             start_tiles: None,
+            cut: None,
             civilisations: Default::default(),
         })
     }

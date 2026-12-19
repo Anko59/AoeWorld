@@ -150,29 +150,6 @@ impl MapChunkGenerator {
         )
     }
 
-    /// The exact composed land surface, loose rocks included, without resource or
-    /// dressing objects; gameplay keeps the complete point query. Strategic
-    /// rasters read `raster_surface_with_cancel` and tests compare it with this
-    /// one. Shared exclusions still determine canopy.
-    pub fn landscape_surface_with_cancel(
-        &self,
-        position: TileCoord,
-        cancelled: &dyn Fn() -> bool,
-    ) -> Result<Option<super::LandscapePoint>, EnvironmentPageError> {
-        self.evaluate_default_point::<true, true>(position, cancelled)
-    }
-
-    pub(in crate::terrain) fn evaluate_default_point<
-        const SURFACE_ONLY: bool,
-        const PHYSICAL: bool,
-    >(
-        &self,
-        position: TileCoord,
-        cancelled: &dyn Fn() -> bool,
-    ) -> Result<Option<super::LandscapePoint>, EnvironmentPageError> {
-        self.evaluate_point_with_rocks::<SURFACE_ONLY, PHYSICAL>(position, None, cancelled)
-    }
-
     /// The default-policy point with known loose-rock flags (anchor, covered);
     /// `None` searches for the rocks that cover the tile.
     pub(in crate::terrain) fn evaluate_point_with_rocks<
@@ -184,6 +161,15 @@ impl MapChunkGenerator {
         rocks: Option<(bool, bool)>,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Option<super::LandscapePoint>, EnvironmentPageError> {
+        if let Some(cut) = &self.cut {
+            let Some(global) = cut.global(position) else {
+                return Ok(None);
+            };
+            return Ok(cut
+                .source
+                .evaluate_point_with_rocks::<SURFACE_ONLY, PHYSICAL>(global, rocks, cancelled)?
+                .map(|point| cut.point(point)));
+        }
         let reserved_at = |at| self.landscape_reservations_at(at);
         let memoize_rocks = PHYSICAL && !SURFACE_ONLY && crate::terrain::point_memo::SLOTS > 0;
         // Native builds keep one tagged table set per thread and generator,

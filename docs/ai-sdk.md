@@ -178,9 +178,9 @@ The arena and headless game score step Rust seats explicitly for repeatable comp
 `python` uses the hosts above. `make ai-compare` plays each seed with both, and
 `make scale-match SCALE_MATCH_ARGS="--ai python"` uses Python.
 
-`make ai-games AI_GAMES_ARGS="--games 1 --candidates seats.json --rotate"` plays one seed twice,
-reversing seat order. Use `[{},{"code":"default","decision_hz":1}]` for default versus 1 Hz.
-See [code candidates](../crates/harness/src/ai_games/registry.rs) for registration and JSONL hashes.
+`make ai-games AI_GAMES_ARGS="--games 1 --candidates seats.json --rotate"` plays both orders of `[{},{"code":"default","decision_hz":1}]` (default vs 1 Hz).
+See [code candidates](../crates/harness/src/ai_games/registry.rs) for registration and JSONL hashes. Keep seats.json outside the map package directory.
+Add `--source-package <hash>.json` with `--cut river20` or `--cut ffa50` on the 10k world, or `--cut x,y,width,height --seats 10` on any package. JSONL includes the source hash, half-open tile rectangle and river tile count.
 
 Rust seats check visible threats around their Town Centers on every decision
 and check other occupied sites on a short cadence. A single scout draws a

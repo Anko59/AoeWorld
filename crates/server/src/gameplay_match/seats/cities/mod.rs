@@ -181,6 +181,7 @@ pub(in crate::gameplay_match) fn names(
     estimate: MapEstimate,
     humans: &[bool],
     geodata_cache: &Path,
+    origin: aoe_core::TileCoord,
 ) -> BTreeMap<PlayerId, String> {
     let atlas = match load(&geodata_cache.join(GAZETTEER)) {
         Ok(cities) if !cities.is_empty() => cities,
@@ -193,7 +194,12 @@ pub(in crate::gameplay_match) fn names(
             return BTreeMap::new();
         }
     };
-    let starts = town_centres(world, &MapCoordinates::new(request, estimate), humans.len());
+    let starts = town_centres(
+        world,
+        &MapCoordinates::new(request, estimate),
+        humans.len(),
+        origin,
+    );
     assign_cities(&atlas, starts, humans)
 }
 
@@ -202,6 +208,7 @@ pub(in crate::gameplay_match) fn town_centres(
     world: &GameWorld,
     map: &MapCoordinates,
     seats: usize,
+    origin: aoe_core::TileCoord,
 ) -> BTreeMap<PlayerId, [f64; 3]> {
     let mut starts = BTreeMap::new();
     for building in world
@@ -216,7 +223,7 @@ pub(in crate::gameplay_match) fn town_centres(
         let y = f64::from(rect.min.y + rect.max.y) / 2.0;
         starts
             .entry(building.player)
-            .or_insert_with(|| map.location(x, y));
+            .or_insert_with(|| map.location(x + f64::from(origin.x), y + f64::from(origin.y)));
     }
     starts
 }

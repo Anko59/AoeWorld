@@ -160,6 +160,7 @@ pub struct MapChunkGenerator {
     geography_key: [u8; 32],
     procedural_seed: u64,
     width_tiles: i32,
+    cut: Option<Arc<landscape_dispatch::cut::Cut>>,
     elevation: Option<Arc<PreparedElevation>>,
     water: Option<Arc<PreparedWater>>,
     biome: Option<Arc<PreparedBiome>>,
@@ -182,6 +183,7 @@ impl MapChunkGenerator {
             geography_key,
             procedural_seed,
             width_tiles,
+            cut: None,
             elevation: None,
             water: None,
             biome: None,
@@ -247,24 +249,13 @@ impl MapChunkGenerator {
         validate_vector_environment(environment)?;
         let level_zero = crate::environment::level_zero_pages(environment, pages)?;
         Ok(Self {
-            geography_key: self.geography_key,
-            procedural_seed: self.procedural_seed,
-            width_tiles: self.width_tiles,
             elevation: Some(Arc::new(PreparedElevation::verified(
                 environment.samples_per_axis,
                 compression,
                 level_zero,
             ))),
-            water: self.water,
-            biome: self.biome,
-            historical_land_use: self.historical_land_use,
-            latitude: self.latitude,
-            provider: self.provider,
-            provider_environment: self.provider_environment,
-            provider_compression: self.provider_compression,
-            river_queries: self.river_queries,
             derived: Default::default(),
-            loose_rocks: self.loose_rocks,
+            ..self
         })
     }
 
@@ -284,25 +275,14 @@ impl MapChunkGenerator {
         };
         let level_zero = level_zero_water_pages(field, pages)?;
         Ok(Self {
-            geography_key: self.geography_key,
-            procedural_seed: self.procedural_seed,
-            width_tiles: self.width_tiles,
-            elevation: self.elevation,
             water: Some(Arc::new(PreparedWater::new(
                 environment
                     .water_samples_per_axis()
                     .ok_or(EnvironmentError::InvalidPyramid)?,
                 level_zero,
             ))),
-            biome: self.biome,
-            historical_land_use: self.historical_land_use,
-            latitude: self.latitude,
-            provider: self.provider,
-            provider_environment: self.provider_environment,
-            provider_compression: self.provider_compression,
-            river_queries: self.river_queries,
             derived: Default::default(),
-            loose_rocks: self.loose_rocks,
+            ..self
         })
     }
 
@@ -322,25 +302,14 @@ impl MapChunkGenerator {
         };
         let level_zero = level_zero_biome_pages(field, pages)?;
         Ok(Self {
-            geography_key: self.geography_key,
-            procedural_seed: self.procedural_seed,
-            width_tiles: self.width_tiles,
-            elevation: self.elevation,
-            water: self.water,
             biome: Some(Arc::new(PreparedBiome::new(
                 environment
                     .vegetation_samples_per_axis()
                     .ok_or(EnvironmentError::InvalidPyramid)?,
                 level_zero,
             ))),
-            historical_land_use: self.historical_land_use,
-            latitude: self.latitude,
-            provider: self.provider,
-            provider_environment: self.provider_environment,
-            provider_compression: self.provider_compression,
-            river_queries: self.river_queries,
             derived: Default::default(),
-            loose_rocks: self.loose_rocks,
+            ..self
         })
     }
 
@@ -359,25 +328,14 @@ impl MapChunkGenerator {
         };
         let level_zero = level_zero_land_use_pages(field, pages)?;
         Ok(Self {
-            geography_key: self.geography_key,
-            procedural_seed: self.procedural_seed,
-            width_tiles: self.width_tiles,
-            elevation: self.elevation,
-            water: self.water,
-            biome: self.biome,
             historical_land_use: Some(Arc::new(HistoricalLandUse::new(
                 environment
                     .historical_samples_per_axis()
                     .ok_or(EnvironmentError::InvalidPyramid)?,
                 level_zero,
             ))),
-            latitude: self.latitude,
-            provider: self.provider,
-            provider_environment: self.provider_environment,
-            provider_compression: self.provider_compression,
-            river_queries: self.river_queries,
             derived: Default::default(),
-            loose_rocks: self.loose_rocks,
+            ..self
         })
     }
 
@@ -397,6 +355,14 @@ impl MapChunkGenerator {
         }
         if tile.x < 0 || tile.y < 0 || tile.x >= self.width_tiles || tile.y >= self.width_tiles {
             return Ok(None);
+        }
+        if let Some(cut) = &self.cut {
+            let Some(global) = cut.global(tile) else {
+                return Ok(None);
+            };
+            return cut
+                .source
+                .geographic_height_at_with_cancel(global, cancelled);
         }
         let height = if let Some(environment) = &self.provider_environment
             && environment.samples_per_axis > 0

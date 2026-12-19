@@ -1,6 +1,7 @@
 //! Authoritative composed-landscape dispatch. Reservations are procedural
 //! geometry, not proof that source water/cliffs admit an exit; no bridges are
 //! synthesized.
+pub(super) mod cut;
 use super::*;
 use crate::landscape_ecology::Reservations;
 
@@ -82,9 +83,22 @@ impl MapChunkGenerator {
         if tile.x < 0 || tile.y < 0 || tile.x >= self.width_tiles || tile.y >= self.width_tiles {
             return Ok(None);
         }
+        if self
+            .cut
+            .as_ref()
+            .is_some_and(|cut| cut.global(tile).is_none())
+        {
+            return Ok(None);
+        }
         // A prepared package keeps every tile's water: no page is read.
         if let Some(kind) = self.static_water(tile) {
             return Ok(Some(kind));
+        }
+        if let Some(cut) = &self.cut {
+            let Some(global) = cut.global(tile) else {
+                return Ok(None);
+            };
+            return cut.source.water_at_with_cancel(global, cancelled);
         }
         if self.provider.is_some() {
             if let Some(kind) = self
@@ -119,6 +133,9 @@ impl MapChunkGenerator {
         if cancelled() {
             return Err(EnvironmentPageError::Cancelled);
         }
+        if self.cut.is_some() {
+            return Ok(true);
+        }
         if self.provider.is_some() {
             provider::water::water_near(self, tile, radius, cancelled)
         } else {
@@ -139,6 +156,9 @@ impl MapChunkGenerator {
         }
         let inside = |value: i32| value >= radius && value < self.width_tiles - radius;
         if !inside(tile.x) || !inside(tile.y) {
+            return Ok(false);
+        }
+        if self.cut.is_some() {
             return Ok(false);
         }
         if self.provider.is_some() {
@@ -251,6 +271,29 @@ impl MapChunkGenerator {
         self.evaluate_default_point::<false, false>(tile, cancelled)
     }
 
+    /// The exact composed land surface, loose rocks included, without resource or
+    /// dressing objects; gameplay keeps the complete point query. Strategic
+    /// rasters read `raster_surface_with_cancel` and tests compare it with this
+    /// one. Shared exclusions still determine canopy.
+    pub fn landscape_surface_with_cancel(
+        &self,
+        position: TileCoord,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Option<LandscapePoint>, EnvironmentPageError> {
+        self.evaluate_default_point::<true, true>(position, cancelled)
+    }
+
+    pub(in crate::terrain) fn evaluate_default_point<
+        const SURFACE_ONLY: bool,
+        const PHYSICAL: bool,
+    >(
+        &self,
+        position: TileCoord,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Option<LandscapePoint>, EnvironmentPageError> {
+        self.evaluate_point_with_rocks::<SURFACE_ONLY, PHYSICAL>(position, None, cancelled)
+    }
+
     /// The raster's projection of [`Self::landscape_surface_with_cancel`]: the
     /// same composition, told that no rock covers the tile instead of looking
     /// for one around nine tiles. Water, its provenance and the height come
@@ -309,6 +352,9 @@ impl MapChunkGenerator {
     ) -> Result<LandscapeChunk, EnvironmentPageError> {
         if cancelled() {
             return Err(EnvironmentPageError::Cancelled);
+        }
+        if let Some(cut) = &self.cut {
+            return cut.chunk::<PHYSICAL>(x, y, cancelled);
         }
         let reserved = |position| self.landscape_reservations_at(position);
         Ok(if PHYSICAL {
