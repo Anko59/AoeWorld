@@ -99,6 +99,15 @@ pub(crate) fn evaluate(world: &GameWorld, players: &[PlayerId], tick_hz: u32) ->
     }
 }
 
+/// The seats of `players` that still have a unit or a building.
+pub(crate) fn living(world: &GameWorld, players: &[PlayerId], tick_hz: u32) -> Vec<PlayerId> {
+    features::read(world, players, tick_hz)
+        .into_iter()
+        .filter(|seat| seat.alive)
+        .map(|seat| seat.player)
+        .collect()
+}
+
 fn decision(world: &GameWorld, seats: &[Seat], total: usize) -> Option<(Condition, Vec<PlayerId>)> {
     if let Some(RelicVictory::Won(winner)) = world.relic_victory() {
         let mut winners = world.relic_victors().to_vec();

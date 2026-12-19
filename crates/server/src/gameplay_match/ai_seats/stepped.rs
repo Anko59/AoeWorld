@@ -5,6 +5,12 @@ use super::driver::{Messages, Seat, dispatch};
 use crate::{AppState, GameplayService, maps::SeatTerrain};
 use rayon::prelude::*;
 
+/// How a failure names its seat. `make ai-games` reads "(candidate N)" back to
+/// blame only that candidate (`ai_games/runner.rs`).
+pub(crate) fn seat_label(session: u64, index: usize) -> String {
+    format!("seat {session} (candidate {index})")
+}
+
 pub(crate) struct SteppedSeats {
     seats: Vec<Seat>,
     failure: Option<String>,
@@ -36,7 +42,8 @@ impl SteppedSeats {
             let config = candidates
                 .map(|configs| configs[index].clone())
                 .unwrap_or_default();
-            if let Some(seat) = Seat::connect(game, info, true, config).await {
+            if let Some(mut seat) = Seat::connect(game, info, true, config).await {
+                seat.index = index;
                 seats.push(seat);
             }
         }
@@ -50,12 +57,17 @@ impl SteppedSeats {
         }
     }
 
-    pub(crate) fn idle_session(&self, now: u64, limit: u64) -> Option<u64> {
+    /// Seats without an order for `limit` ticks, as (session, player, candidate index).
+    pub(crate) fn quiet_seats(
+        &self,
+        now: u64,
+        limit: u64,
+    ) -> Vec<(u64, aoe_core::PlayerId, usize)> {
         self.seats
             .iter()
             .filter(|seat| now.saturating_sub(seat.last_command_tick) >= limit)
-            .map(|seat| seat.session)
-            .min()
+            .map(|seat| (seat.session, seat.player, seat.index))
+            .collect()
     }
 
     pub(crate) fn len(&self) -> usize {
@@ -108,12 +120,13 @@ impl SteppedSeats {
         let decided = tokio::task::spawn_blocking(move || {
             due.into_par_iter()
                 .map(|(mut seat, loaded, observation)| {
-                    let mut exceeded = false;
+                    let mut exceeded = None;
                     let round = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         seat.think(loaded, observation, |seat| {
                             let start = std::time::Instant::now();
                             let messages = seat.decide(&stats);
-                            exceeded = limit.is_some_and(|wall| start.elapsed() > wall);
+                            let took = start.elapsed();
+                            exceeded = limit.filter(|wall| took > *wall).map(|_| took);
                             messages
                         })
                     }))
@@ -123,12 +136,16 @@ impl SteppedSeats {
                             .map(String::as_str)
                             .or_else(|| panic.downcast_ref::<&str>().copied())
                             .unwrap_or("unknown panic");
-                        format!("AI seat {} decision panicked: {reason}", seat.session)
+                        format!(
+                            "AI {} decision panicked: {reason}",
+                            seat_label(seat.session, seat.index)
+                        )
                     })?;
-                    if exceeded {
+                    if let Some(took) = exceeded {
                         return Err(format!(
-                            "AI seat {} decision wall limit exceeded",
-                            seat.session
+                            "AI {} decision wall limit exceeded ({} ms)",
+                            seat_label(seat.session, seat.index),
+                            took.as_millis()
                         ));
                     }
                     Ok((seat, round))

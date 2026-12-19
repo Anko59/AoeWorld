@@ -23,11 +23,9 @@ impl io::Write for Output {
 }
 
 impl Game {
-    pub(super) fn supervise(&mut self, wall: Duration) -> (String, bool) {
-        match self.launch(wall) {
-            Ok(line) => (line, false),
-            Err(error) => (self.failed(error.to_string()), true),
-        }
+    pub(super) fn supervise(&mut self, wall: Duration) -> String {
+        self.launch(wall)
+            .unwrap_or_else(|error| self.failed(error.to_string()))
     }
 
     fn launch(&mut self, wall: Duration) -> Result<String, BoxError> {
@@ -59,7 +57,9 @@ impl Game {
             capture_command_retaining_stdout(command, wall, &Cancellation::default(), &mut output);
         match captured.exit {
             CaptureExit::Success => {
-                let text = std::str::from_utf8(&output.0)?;
+                // Candidate output may be unterminated or not UTF-8; the child
+                // starts its record on a fresh line.
+                let text = String::from_utf8_lossy(&output.0);
                 let mut records = text.lines().filter_map(|line| line.strip_prefix(&nonce));
                 let line = records.next().ok_or("missing child record")?;
                 if records.next().is_some() {

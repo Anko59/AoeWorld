@@ -214,6 +214,41 @@ impl aoe_ai::Candidate for Hold {
     }
 }
 
+/// Spends longer than the test's decision wall limit in every economy step.
+#[derive(Debug)]
+pub(super) struct Slow;
+
+impl aoe_ai::Candidate for Slow {
+    fn name(&self) -> &'static str {
+        "slow"
+    }
+
+    fn economy(&self, _ctx: &mut aoe_ai::context::Context<'_>) -> aoe_ai::candidate::Decision {
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        Ok(())
+    }
+}
+
+#[test]
+fn one_slow_decision_fails_the_game_and_names_its_candidate() {
+    let dir = tempfile::tempdir().unwrap();
+    let seats = dir.path().join("seats.json");
+    std::fs::write(&seats, r#"[{"code":"slow"},{}]"#).unwrap();
+    let mut batch = options(1, 2);
+    batch.side_tiles = 128;
+    batch.ticks = 100;
+    batch.sample_ticks = 100;
+    batch.decision_ms = 200;
+    batch.candidates = Some(seats);
+    batch.out = dir.path().join("out");
+    batch.packages = dir.path().join("packages");
+    run(batch.clone()).unwrap();
+    let rows = std::fs::read_to_string(batch.out).unwrap();
+    assert!(rows.contains(r#""outcome":"failed""#), "{rows}");
+    assert!(rows.contains("decision wall limit"), "{rows}");
+    assert!(rows.contains("(candidate 0)"), "{rows}");
+}
+
 #[test]
 fn registry_rejects_misspelled_config_and_hashes_code_with_settings() {
     assert!(super::registry::parse(r#"{"code":"default","decision_hzz":1}"#).is_err());
@@ -238,7 +273,7 @@ fn failures_are_bounded_and_do_not_stop_the_batch() {
     batch.packages = dir.path().join("maps");
     batch.out = dir.path().join("results");
     batch.side_tiles = 128;
-    batch.workers = 4;
+    batch.workers = 2;
     batch.ticks = 600;
     batch.sample_ticks = 600;
     batch.idle_minutes = 1;
@@ -276,7 +311,6 @@ fn failures_are_bounded_and_do_not_stop_the_batch() {
 #[test]
 fn game_child() {
     if let Some(path) = std::env::var_os("AOE_GAME_REQUEST") {
-        println!();
         super::run_child(std::path::Path::new(&path)).unwrap();
     }
 }
@@ -321,6 +355,11 @@ pub(super) fn inject(game: &super::Game) {
             println!(r#"{{"game":0,"outcome":"tick_cap"}}"#);
             std::process::exit(0);
         }
+        "unterminated" => {
+            use std::io::Write;
+            print!("thinking");
+            std::io::stdout().flush().unwrap();
+        }
         "crash" => std::process::abort(),
         "hang" => std::thread::sleep(std::time::Duration::from_secs(180)),
         _ => {}
@@ -328,7 +367,7 @@ pub(super) fn inject(game: &super::Game) {
 }
 
 #[test]
-fn process_failure_skips_remaining_seeds_and_rotations() {
+fn a_process_failure_fails_only_its_own_game() {
     for fault in [
         "fake",
         "hang",
@@ -348,9 +387,64 @@ fn process_failure_skips_remaining_seeds_and_rotations() {
         run(batch.clone()).unwrap();
         let rows = std::fs::read_to_string(batch.out).unwrap();
         assert_eq!(rows.lines().count(), 4);
-        assert_eq!(rows.matches("skipped").count(), 3, "{fault} {rows}");
-        assert_eq!(rows.matches(r#""outcome":"failed""#).count(), 4);
+        assert!(!rows.contains("skipped"), "{fault} {rows}");
+        assert_eq!(
+            rows.matches(r#""outcome":"failed""#).count(),
+            1,
+            "{fault} {rows}"
+        );
+        assert!(
+            rows.lines()
+                .next()
+                .unwrap()
+                .contains(r#""outcome":"failed""#)
+        );
     }
+}
+
+#[test]
+fn failures_give_the_same_records_at_any_worker_count() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut outputs = Vec::new();
+    for workers in [1, 2, 4] {
+        let mut batch = options(4, 2);
+        batch.side_tiles = 128;
+        batch.workers = workers;
+        batch.ticks = 600;
+        batch.sample_ticks = 600;
+        batch.idle_minutes = 1;
+        batch.faults = vec!["crash", "idle", "bad_seed"];
+        batch.packages = dir.path().join(format!("packages-{workers}"));
+        batch.out = dir.path().join(format!("{workers}.jsonl"));
+        run(batch.clone()).unwrap();
+        outputs.push(std::fs::read_to_string(batch.out).unwrap());
+    }
+    assert_eq!(
+        outputs[0].matches(r#""outcome":"failed""#).count(),
+        3,
+        "{}",
+        outputs[0]
+    );
+    assert!(
+        outputs[0].lines().nth(3).unwrap().contains("tick_cap"),
+        "{}",
+        outputs[0]
+    );
+    assert_eq!(outputs[0], outputs[1]);
+    assert_eq!(outputs[0], outputs[2]);
+}
+
+#[test]
+fn unterminated_candidate_output_keeps_the_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut batch = options(1, 2);
+    batch.side_tiles = 128;
+    batch.out = dir.path().join("out");
+    batch.packages = dir.path().join("packages");
+    batch.faults = vec!["unterminated"];
+    run(batch.clone()).unwrap();
+    let rows = std::fs::read_to_string(batch.out).unwrap();
+    assert!(rows.contains(r#""outcome":"tick_cap""#), "{rows}");
 }
 
 #[test]

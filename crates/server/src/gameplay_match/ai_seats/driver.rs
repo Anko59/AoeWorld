@@ -34,6 +34,9 @@ pub(super) type Messages = Vec<GameplayClientMessage>;
 
 pub(super) struct Seat {
     pub(super) session: u64,
+    pub(super) player: PlayerId,
+    /// Position among the match's AI seats: the candidate that plays it.
+    pub(super) index: usize,
     #[cfg(test)]
     pub(super) fail_decision: bool,
     pub(super) last_command_tick: u64,
@@ -106,6 +109,8 @@ impl Seat {
             #[cfg(test)]
             fail_decision: false,
             session,
+            player: slot.player,
+            index: 0,
             receiver,
             mirror,
             events: Vec::new(),

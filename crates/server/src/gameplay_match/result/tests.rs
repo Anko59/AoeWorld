@@ -206,6 +206,17 @@ fn features_read_a_staged_world() {
 }
 
 #[test]
+fn only_seats_with_a_unit_or_building_are_living() {
+    // The idle check of `play_to_result` asks only these seats (F15).
+    let mut world =
+        GameWorld::new(WorldConfig::new(128, 128, Seed(13)).expect("config")).expect("world");
+    let at = WorldPosition::from_tile_center(TileCoord::new(64, 64)).expect("tile");
+    world.spawn_villager(PlayerId(1), at).expect("villager");
+    let players = [PlayerId(0), PlayerId(1), PlayerId(2)];
+    assert_eq!(super::living(&world, &players, 10), vec![PlayerId(1)]);
+}
+
+#[test]
 fn a_staged_match_with_one_seat_left_is_decided_for_it() {
     let mut world =
         GameWorld::new(WorldConfig::new(128, 128, Seed(13)).expect("config")).expect("world");

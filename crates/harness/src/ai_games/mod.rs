@@ -214,9 +214,9 @@ fn play_all(options: &Options) -> Result<(), BoxError> {
         fs::create_dir_all(parent)?;
     }
     let mut file = fs::File::create(&options.out)?;
-    // Every game contains this same candidate field, including rotations.
-    // Finish only the already admitted wave after a process failure.
-    let mut stopped = false;
+    // Every game reports its own outcome: a failure never removes another
+    // game, so the records are the same at any worker count. Choosing what
+    // to play after a failure belongs to the scheduler (#2316 Task 22).
     let width = pool.current_num_threads();
     for first in (0..count).step_by(width) {
         let rows: Vec<_> = pool.install(|| {
@@ -247,19 +247,11 @@ fn play_all(options: &Options) -> Result<(), BoxError> {
                     let wall = Duration::from_secs(options.wall_seconds);
                     #[cfg(test)]
                     let wall = tests::configure(&mut request, wall);
-                    if stopped {
-                        (
-                            request.failed("skipped after candidate process failure".into()),
-                            false,
-                        )
-                    } else {
-                        request.supervise(wall)
-                    }
+                    request.supervise(wall)
                 })
                 .collect()
         });
-        for (line, fatal) in rows {
-            stopped |= fatal;
+        for line in rows {
             writeln!(file, "{line}")?;
         }
     }

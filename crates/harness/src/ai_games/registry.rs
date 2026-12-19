@@ -14,6 +14,8 @@ const REGISTERED: &[&dyn Candidate] = &[
     &Reference,
     #[cfg(test)]
     &super::tests::Hold,
+    #[cfg(test)]
+    &super::tests::Slow,
 ];
 
 #[derive(Deserialize)]

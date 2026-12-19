@@ -20,7 +20,7 @@ use std::{
 
 mod driver;
 mod stepped;
-pub(super) use stepped::SteppedSeats;
+pub(super) use stepped::{SteppedSeats, seat_label};
 
 /// One order an in-process seat had applied.
 #[derive(Clone, Debug, PartialEq)]

@@ -1,6 +1,7 @@
 //! Playing a headless match to its result (`game_result.rs` in `gameplay_match`), and the tiny
 //! packages such matches are played on.
 use super::{HeadlessError, HeadlessMatch};
+use crate::gameplay_match::ai_seats::seat_label;
 use crate::gameplay_match::result::{GameResult, ResultLog};
 use crate::map_store;
 use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest, Ratio};
@@ -51,14 +52,14 @@ impl HeadlessMatch {
         let tick_hz = self.gameplay().tick_hz().await;
         let idle_ticks = u64::from(idle_minutes) * 60 * u64::from(tick_hz);
         self.seats.lock().await.decision_wall = Some(decision_wall);
-        let players = self
+        let players: Vec<_> = self
             .gameplay()
             .slot_infos()
             .await
             .into_iter()
             .map(|slot| slot.player)
             .collect();
-        let mut log = ResultLog::new(tick_hz, players);
+        let mut log = ResultLog::new(tick_hz, players.clone());
         self.observe_result(&mut log).await;
         loop {
             let (now, _) = self.gameplay().tick_and_units().await;
@@ -70,9 +71,27 @@ impl HeadlessMatch {
             if self.gameplay().ai_seats.decisions() > max_decisions {
                 return Err(HeadlessError("AI decision limit exceeded".into()));
             }
-            if let Some(session) = self.seats.lock().await.idle_session(now, idle_ticks) {
+            let quiet = self.seats.lock().await.quiet_seats(now, idle_ticks);
+            // An eliminated seat has nothing to order: only living seats can be idle.
+            let session = if quiet.is_empty() {
+                None
+            } else {
+                let living = self
+                    .gameplay()
+                    .inspect_scale_world(|world| {
+                        crate::gameplay_match::result::living(world, &players, tick_hz)
+                    })
+                    .await;
+                quiet
+                    .into_iter()
+                    .filter(|(_, player, _)| living.contains(player))
+                    .map(|(session, _, index)| (session, index))
+                    .min()
+            };
+            if let Some((session, index)) = session {
                 return Err(HeadlessError(format!(
-                    "seat {session} idle for {idle_ticks} ticks"
+                    "{} idle for {idle_ticks} ticks",
+                    seat_label(session, index)
                 )));
             }
             if now % sample_ticks == 0 {

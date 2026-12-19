@@ -24,7 +24,7 @@ pub(crate) fn run(path: &Path) -> Result<(), BoxError> {
     };
     #[cfg(test)]
     let line = super::tests::alter(&game, line);
-    println!("{nonce}{line}");
+    println!("\n{nonce}{line}");
     #[cfg(test)]
     if game.fault == "bad_exit" {
         std::process::exit(1);

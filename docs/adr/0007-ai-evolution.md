@@ -31,9 +31,10 @@ independent of the server result schema.
 
 - `--wall-seconds 45` covers child startup, map preparation and play.
   The parent watchdog kills and reaps a timed-out child. A crash, timeout or
-  invalid response skips all remaining unscheduled games because every
-  rotation includes the same candidates. Already launched games finish
-  under their own deadlines. Reasons are bounded to 1,024 UTF-8 bytes.
+  invalid response fails only that game; every other game still runs and
+  reports its own outcome, so records do not depend on the worker count.
+  Dropping a failed candidate from later games is the scheduler's choice
+  (#2316 Task 22), not the batch's. Reasons are bounded to 1,024 UTF-8 bytes.
 - `--memory-mib 2048` sets both Linux RLIMIT_AS limits before starting the
   game runtime. This limits virtual address space including mapped files,
   not resident memory. Allocation failure can appear as a crash. Docker's
@@ -43,8 +44,9 @@ independent of the server result schema.
   Check after each stepped tick, including all decisions due together.
 - `--decision-ms 1000` times each seat decision separately. A call over
   budget fails on return. The child watchdog handles calls that never
-  return. The SDK exposes no per-decision work or instruction count, so
-  records carry `decision_wall_ms` and `decision_instruction_limit: null`.
+  return. This branch has no per-decision instruction count: the work
+  counter and its ceiling come with #2359 (Task 4), so records carry
+  `decision_wall_ms` and `decision_instruction_limit: null` until then.
   The total decision cap cannot bound work within one call.
 - `--idle-minutes 2` fails a game after two consecutive game minutes
   without an order from any individual seat. Each seat has its own timer
