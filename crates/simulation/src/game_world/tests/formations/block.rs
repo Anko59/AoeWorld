@@ -184,3 +184,41 @@ fn blocked_member_routes_out_of_a_west_facing_pocket_and_rejoins() {
         assert_eq!(w.active_mover_count(), 0);
     }
 }
+
+/// #2317: on open ground a block that left its spawn shape behind re-forms
+/// within the march and then keeps the chosen formation, never a column.
+#[test]
+fn a_line_formation_on_open_ground_re_forms_and_keeps_its_shape_on_the_march() {
+    let mut w = wide_world();
+    w.set_fog_disabled(true);
+    let ids = army(&mut w, 40);
+    w.issue_formation_move(
+        PlayerId(0),
+        &ids,
+        Formation::Line,
+        center(160, 45),
+        false,
+        false,
+    )
+    .unwrap();
+    for tick in 0..2000 {
+        w.advance();
+        let (files, count) = w.formation_files(ids[0]).unwrap();
+        assert_eq!(files, count, "narrowed to files on open ground at {tick}");
+        if tick >= 1000 {
+            let worst = ids
+                .iter()
+                .map(|&id| {
+                    path_distance(w.unit(id).unwrap().position, w.formation_slot(id).unwrap())
+                })
+                .max()
+                .unwrap();
+            assert!(worst <= 2048, "tick {tick}: {worst} subunits off its slot");
+        }
+    }
+}
+
+fn path_distance(a: WorldPosition, b: WorldPosition) -> i64 {
+    let (dx, dy) = (i64::from(a.x - b.x), i64::from(a.y - b.y));
+    (dx * dx + dy * dy).isqrt()
+}

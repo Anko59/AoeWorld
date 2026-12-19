@@ -106,6 +106,42 @@ fn twenty_unit_formation_crosses_a_two_tile_forest_pass_and_reforms_apart() {
     assert_eq!(w.route_scheduler_stats().metrics.orders, 1);
 }
 
+/// #2317: the block narrows only for the pass and is whole again after it.
+#[test]
+fn a_formation_narrows_to_files_only_for_the_two_tile_gap_and_widens_after() {
+    let (mut w, ids) = forest_pass_army();
+    w.issue_formation_move(
+        PlayerId(0),
+        &ids,
+        Formation::Line,
+        center(95, 50),
+        false,
+        false,
+    )
+    .unwrap();
+    let (mut in_pass, mut widened) = (false, false);
+    for _ in 0..3500 {
+        w.advance();
+        let (files, count) = w.formation_files(ids[0]).unwrap();
+        let rear = ids
+            .iter()
+            .map(|&id| w.unit(id).unwrap().position.tile_floor().x)
+            .min()
+            .unwrap();
+        let front = ids
+            .iter()
+            .map(|&id| w.unit(id).unwrap().position.tile_floor().x)
+            .max()
+            .unwrap();
+        in_pass |= (64..70).contains(&front) && files < count;
+        widened |= rear >= 72 && files == count;
+    }
+    assert!(in_pass, "the block went to files inside the pass");
+    assert!(widened, "the block widened again once past the pass");
+    let (files, count) = w.formation_files(ids[0]).unwrap();
+    assert_eq!(files, count);
+}
+
 #[test]
 fn every_member_makes_progress_through_the_two_tile_gap() {
     let (mut w, ids) = forest_pass_army();
