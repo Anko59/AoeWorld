@@ -177,7 +177,9 @@ export function initSettlements(portraitFor) {
         const left = sprite ? x - sprite.ox * s : x - w / 2, top = sprite ? y - sprite.oy * s : y - w * .75;
         const h = sprite ? sprite.height * s : w;
         if (left > width || left + w < 0 || top > height || top + h < 0) continue;
-        const r = [left * scale, (top + h * .1) * scale, (left + w) * scale, (top + h) * scale + 12];
+        // Include the sprite and the count chip drawn after grouping.
+        const r = [Math.min(left * scale, x * scale - 36), top * scale,
+          Math.max((left + w) * scale, x * scale + 36), (top + h) * scale + 17];
         const at = space.owner(...r);
         if (at !== undefined) {
           if (at >= 0) placed[at]?.fold(kind);
@@ -211,8 +213,7 @@ export function initSettlements(portraitFor) {
       for (const { id, base, x, y, w, h, kind, native, sprite } of drawn) {
         if (sprite) sprites++;
         touch(`base${id}`, kind, native, base.owned);
-        // The last drawn symbol is on top, so it wins a click.
-        hits.unshift({ x, y, w, h, world: [base.x, base.y] });
+        hits.push({ x, y, w, h, world: [base.x, base.y] });
       }
       prune();
       return { icons: drawn.length, sprites,

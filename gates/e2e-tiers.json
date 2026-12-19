@@ -99,6 +99,7 @@
     "tests/country/source.spec.ts",
     "tests/game-assets.spec.ts",
     "tests/lab.spec.ts",
+    "tests/capture2320/world.play.spec.ts",
     "tests/landscape/building-age.play.spec.ts",
     "tests/landscape/cockpit-layout.play.spec.ts",
     "tests/landscape/construction-visibility.play.spec.ts",

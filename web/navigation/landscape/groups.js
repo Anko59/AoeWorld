@@ -131,7 +131,7 @@ function theatres(groups, project, scale) {
     const [x, y] = project(group.world);
     return { x: x * scale, y: y * scale, count: group.count, members: [group], lane: 0, eco: !!(group.type & 2) };
   });
-  const radius = item => symbolDiameter(item.eco, item.count) / 2;
+  const radius = item => symbolDiameter(item.eco, item.count) / 2 + 2;
   const merge = (host, item) => {
     const total = host.count + item.count;
     host.x = (host.x * host.count + item.x * item.count) / total;
@@ -139,7 +139,7 @@ function theatres(groups, project, scale) {
     host.count = total; host.eco &&= item.eco;
     for (const member of item.members) host.members.push(member);
   };
-  return declutter(items, radius, merge).map(({ members, eco }) => {
+  return declutter(items, radius, merge, true).map(({ members, eco }) => {
     if (members.length === 1) return members[0];
     const shares = new Map();
     const host = { ...emptyGroup(), owner: -1, colour: 0, friendly: false, type: 0, sea: 0, world: [0, 0], dot: false, owners: null };
@@ -156,6 +156,7 @@ function theatres(groups, project, scale) {
     const owners = [...shares.values()].sort((a, b) => b.count - a.count || a.owner - b.owner);
     const lead = owners[0];
     // The biggest owner names the symbol: its colour, owner and unit kinds.
+    host.members = members;
     host.owner = lead.owner; host.colour = lead.colour; host.kinds = lead.kinds; host.kind = lead.kind;
     host.friendly = lead.friendly;
     host.dominantCount = lead.dominantCount;

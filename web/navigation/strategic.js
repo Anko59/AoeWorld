@@ -7,7 +7,7 @@ import { paintTerrain } from '/navigation/landscape/terrain.js';
 import { initSettlements } from '/navigation/landscape/settlements.js';
 import { CONTINENT_ZOOM, holdingOwner, initHoldings } from '/navigation/landscape/holdings.js';
 import { initMapKey } from '/navigation/landscape/key.js';
-import { drawUnits } from '/navigation/landscape/units.js';
+import { drawUnits, planUnits } from '/navigation/landscape/units.js';
 import { findFights, paintFights, placeFights } from '/navigation/landscape/fights.js';
 import { initUnitGroups } from '/navigation/landscape/groups.js';
 import { initStanding } from '/navigation/landscape/standing.js';
@@ -208,14 +208,6 @@ export function initStrategic(fog, actors) {
     canvas.dataset.holdingRuns = String(holdingsLayer.draw(context, plane, zoom, layers.enabled.ownership, level, scale, land));
     context.setTransform(1, 0, 0, 1, 0, 0);
     if (layers.enabled.roads) tokens.drawRoads(context, project, plane);
-    // Resources are the bottom symbol layer: drawn before buildings and units.
-    if (remapResources) resourceMarkers.update(state, scale, project, fog, resources, resourceSource, camera, now);
-    resourceMarkers.begin();
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    const resourceOn = layers.enabled.resources;
-    canvas.dataset.forests = String(resourceOn ? resourceMarkers.drawForests(context, project, scale, width, height) : 0);
-    canvas.dataset.fishingGrounds = String(resourceOn ? resourceMarkers.drawFishingGrounds(context, project, scale, width, height) : 0);
-    if (resourceOn) resourceMarkers.drawDeposits(context, project, scale, width, height);
     // One screen-space grid arbitrates every symbol: HUD, places, army symbols.
     space.clear(width * scale, height * scale); layout.reserve(space);
     const continent = level === 2 && zoom < CONTINENT_ZOOM;
@@ -224,6 +216,16 @@ export function initStrategic(fog, actors) {
     const holdings = settlements.draw(context, project, layers.enabled.ownership, width, height, scale, plane, zoom,
       space, tiered, layers.enabled);
     if (tiered && layers.enabled.buildings) Object.assign(holdings, settlements.bases(context, project, width, height, scale, space, realms, continent, level === 1));
+    const hosts = unitGroups.visible(project, width, height, zoom, cx, cy, scale,
+      layers.enabled.armies, layers.enabled.economy);
+    const { entries, cards } = planUnits(context, hosts, project, width, height, scale, space, settlements.homes(),
+      items => tokens.plan(project, layers.enabled, scale, width, height, space, items));
+    if (remapResources) resourceMarkers.update(state, scale, project, fog, resources, resourceSource, camera, now);
+    resourceMarkers.begin(space);
+    const resourceOn = layers.enabled.resources;
+    canvas.dataset.forests = String(resourceOn ? resourceMarkers.drawForests(context, project, scale, width, height) : 0);
+    canvas.dataset.fishingGrounds = String(resourceOn ? resourceMarkers.drawFishingGrounds(context, project, scale, width, height) : 0);
+    if (resourceOn) resourceMarkers.drawDeposits(context, project, scale, width, height);
     window.aoeTelemetry?.mark(18);
     window.aoeTelemetry?.mark(13);
     paintFog(state, plane);
@@ -237,24 +239,23 @@ export function initStrategic(fog, actors) {
       contacts.hide();
       intelligence.hide();
     } else {
-      intelligence.draw(context, project, width, height, scale);
+      intelligence.draw(context, project, width, height, scale, space);
     }
-    canvas.dataset.threats = String(showThreats ? contacts.draw(context, project, width, height, scale) : 0);
+    canvas.dataset.threats = String(showThreats ? contacts.draw(context, project, width, height, scale, space) : 0);
     tokens.drawZones(context, layers.enabled, plane, zoom);
-    tokens.draw(context, project, layers.enabled, scale, width, height, space, portrait);
+    tokens.draw(context, project, scale, cards.stewards(), portrait);
     // Rally flag for the selected production building. Rust publishes it on
     // #scene in fixed-point subunits (1024 per tile), so convert to tiles.
-    // The flag yields only to reserved HUD (-1), never to a place symbol:
-    // a rally beside its building would otherwise sit under that symbol.
     canvas.dataset.rallyFlag = '0';
     const rally = (scene.dataset.rallyPoint ?? '').split(',').map(Number);
     if (layers.enabled.buildings && rally.length === 2 && rally.every(Number.isFinite)) {
-      const [rx, ry] = project([rally[0] / 1024, rally[1] / 1024]);
-      const px = rx * scale, py = ry * scale, u = 1 / scale;
-      const rect = [px - 9, py - 18, px + 9, py + 3];
-      if (rx >= -20 && ry >= -20 && rx <= width + 20 && ry <= height + 20
-        && space.owner(...rect) !== -1) {
-        space.take(...rect, -5);
+      let [rx, ry] = project([rally[0] / 1024, rally[1] / 1024]);
+      const u = 1 / scale;
+      const flag = rx >= 0 && ry >= 0 && rx < width && ry < height
+        && space.place(rx * scale, ry * scale, 13, 18, 3, -5, 'rally');
+      if (flag) {
+        const [px, py] = flag;
+        rx = px * u; ry = py * u;
         context.setTransform(1, 0, 0, 1, 0, 0);
         context.beginPath();
         context.moveTo(rx, ry);
@@ -274,7 +275,7 @@ export function initStrategic(fog, actors) {
     }
     if (level === 2) {
       // Every realm in view carries its name on its land, the strongest largest
-      // and starred. They take their space before fights and army symbols.
+      // and starred. They take their space before fights and host names.
       canvas.dataset.realmNames = String(layers.enabled.ownership
         ? holdingsLayer.labels(context, project, scale, zoom, space, colour => {
           const owner = holdingOwner(colour);
@@ -284,19 +285,18 @@ export function initStrategic(fog, actors) {
     } else canvas.dataset.realmNames = '0';
     const groups = layers.enabled.armies ? unitGroups.contacts() : [];
     let labels = 0;
-    // Fights take their space before the army symbols so none hides one.
+    // Fight badges take their space before optional host names.
     const fightMarks = level ? placeFights(context, fightsOf(groups), project, width, height, scale, space, continent) : [];
     canvas.dataset.fights = String(fightMarks.length);
-    const hosts = unitGroups.visible(project, width, height, zoom, cx, cy, scale,
-      layers.enabled.armies, layers.enabled.economy);
     ({ picks, representedUnits, labels } = drawUnits(context, hosts, project, width, height, scale,
-      space, portrait, realms, settlements.homes()));
-    paintFights(context, fightMarks, scale, picks);
+      space, portrait, realms, [], entries));
+    paintFights(context, fightMarks, scale);
     canvas.dataset.armyLabels = String(labels);
     settlements.chips(context, scale);
     canvas.dataset.provinceLabels = String(showProvinces
       ? provinces.labels(context, project, width, height, scale, zoom, space) : 0);
     // Every symbol's screen disc (CSS px), by layer: the far view's layout contract.
+    canvas.symbolLayout = { zoom, width: width * scale, boxes: space.boxes, failed: space.failed };
     canvas.dataset.symbols = JSON.stringify([...resourceMarkers.rects(), ...(holdings.symbols ?? []),
       ...picks.map(p => ({ layer: 'units', lane: p.lane, x: p.x * scale, y: p.y * scale, r: p.r, count: p.count }))]);
     window.aoeTelemetry?.mark(18);

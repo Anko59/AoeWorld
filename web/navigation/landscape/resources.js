@@ -1,9 +1,7 @@
 import { declutter, grow } from '/navigation/landscape/layout/declutter.js';
 
 const CADENCE_MS = 250;
-// Resource symbols of one kind that overlap on screen merge into one with a
-// count, until none overlap. They are the bottom layer: drawn first, under
-// buildings and units, and they claim no screen space from either.
+// Merge resource nodes within their kind before the shared placement pass.
 const BASE = { forest: 12, fish: 16, deposit: 6 };
 const LANES = { forest: 100, fish: 101, deposit: 200 };
 const BIN = 8;
@@ -74,8 +72,16 @@ export function initResourceMarkers() {
       const u = 1 / scale;
       for (const symbol of symbols) {
         if (symbol.kind !== kind) continue;
-        const [x, y] = project(symbol.world);
+        let [x, y] = project(symbol.world);
         if (!(x >= 0 && x < width && y >= 0 && y < height)) continue;
+        if (this.space) {
+          const r = symbol.r, label = String(symbol.count);
+          const half = kind === 'deposit' ? r : Math.max(r * 1.06, 5 + label.length * 4);
+          const below = kind === 'deposit' || symbol.count === 1 ? r : Math.max(r, 8 * r / BASE[kind] + 16);
+          const point = this.space.place(x * scale, y * scale, half, r, below, -6, kind);
+          if (!point) continue;
+          x = point[0] * u; y = point[1] * u;
+        }
         context.save();
         context.translate(x, y);
         const s = symbol.r / BASE[kind] * u;
@@ -87,7 +93,7 @@ export function initResourceMarkers() {
           context.fillStyle = COLOURS[symbol.id]; context.fillRect(-side / 2, -side / 2, side, side);
           if (symbol.count > 1) {
             context.font = "bold 9px 'Linux Libertine', serif"; context.textAlign = 'center'; context.textBaseline = 'middle';
-            context.fillStyle = '#101910'; context.fillText(String(symbol.count), 0, .5);
+            context.fillStyle = '#101910'; context.fillText(String(symbol.count), 0, .5, side);
           }
         } else {
           context.strokeStyle = '#18252a'; context.lineWidth = 3;
@@ -114,7 +120,7 @@ export function initResourceMarkers() {
       }
       return count;
     },
-    begin() { rects = []; },
+    begin(space) { rects = []; this.space = space; },
     drawDeposits(context, project, scale, width, height) { return this.draw(context, project, scale, width, height, 'deposit'); },
     drawForests(context, project, scale, width, height) { return this.draw(context, project, scale, width, height, 'forest'); },
     drawFishingGrounds(context, project, scale, width, height) { return this.draw(context, project, scale, width, height, 'fish'); },

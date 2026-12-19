@@ -112,7 +112,7 @@ export function mergePlaces(bases, markers, project, width, height, scale) {
       host.tier = item.tier; host.base = item.base; host.id = item.id; host.landmark = item.landmark;
     }
   };
-  const places = declutter(items, radius, merge);
+  const places = declutter(items, radius, merge, true);
   for (const place of places) {
     // The heaviest owner names a mixed symbol; `owners` lists every share.
     const owners = [...place.shares.values()].sort((a, b) => b.weight - a.weight || a.owner - b.owner);
@@ -127,11 +127,19 @@ export function drawBases(context, bases, continent, project, width, height, sca
   const u = 1 / scale, drawn = [];
   for (const place of mergePlaces(bases, markers, project, width, height, scale)) {
     const { id, base, tier, landmark, places } = place;
-    const px = place.x, py = place.y, x = px * u, y = py * u, colour = actorColour(place.lead.colour);
-    const sw = place.r * 2;
+    const r = place.r, sw = r * 2, colour = actorColour(place.lead.colour);
+    const { kind, native } = nativeOf(base, landmark ? 0 : tier) ?? { kind: HOUSE, native: -1 };
+    const sprite = tier === 3 ? null : buildingSprite(native, base.colour);
+    const ratio = sprite ? sw / sprite.width : 0;
+    const half = Math.max(r + 2, places > 1 ? 6 + String(places).length * 4 : 0,
+      sprite ? Math.max(sprite.ox, sprite.width - sprite.ox) * ratio : 0);
+    const above = tier === 3 ? r : Math.max(sw * .63, sprite ? sprite.oy * ratio : 0);
+    const below = Math.max((tier === 3 ? r : r / 2) + (places > 1 ? 13 : 2),
+      sprite ? (sprite.height - sprite.oy) * ratio : 0);
+    const point = space.place(place.x, place.y, half, above, below, id, 'building');
+    if (!point) continue;
+    const [px, py] = point, x = px * u, y = py * u;
     if (tier === 3) {
-      const r = place.r;
-      space.take(px - r, py - r, px + r, py + r, id);
       context.beginPath(); context.arc(x, y, r * .64 * u, 0, Math.PI * 2);
       context.fillStyle = colour; context.fill();
       context.lineWidth = 1.2 * u; context.strokeStyle = '#1b130a'; context.stroke();
@@ -140,9 +148,6 @@ export function drawBases(context, bases, continent, project, width, height, sca
       drawn.push({ id, base, x, y, w: sw * u, h: sw * u, kind: HOUSE, native: -1, sprite: false, sx: px, sy: py, r: place.r, places });
       continue;
     }
-    const rect = [px - sw / 2, py - sw * .6, px + sw / 2, py + sw * .25 + 2];
-    space.take(...rect, id);
-    const { kind, native } = nativeOf(base, landmark ? 0 : tier) ?? { kind: HOUSE, native: -1 };
     const mine = !!place.owned, w = sw * u, rx = w / 2, ry = w / 4;
     if (tier === 0) {
       const glow = context.createRadialGradient(x, y, 4 * u, x, y, w * .75);
@@ -153,7 +158,6 @@ export function drawBases(context, bases, continent, project, width, height, sca
     context.beginPath(); context.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); context.fill(); context.globalAlpha = 1;
     context.lineWidth = (mine ? 2.5 : 1.5) * u; context.strokeStyle = mine ? '#fff2a8' : '#1b130a'; context.stroke();
     if (place.owners) shareRing(context, place.owners, 3.2 * u, (a, b) => context.ellipse(x, y, rx, ry, 0, a, b));
-    const sprite = buildingSprite(native, base.colour);
     if (sprite) {
       const s = w / sprite.width;
       context.drawImage(sprite.canvas, x - sprite.ox * s, y - sprite.oy * s, w, sprite.height * s);
@@ -167,17 +171,17 @@ export function drawBases(context, bases, continent, project, width, height, sca
     const label = tier === 0 ? { size: 15, bold: 'bold ', colour: '#fff6dc' } : { size: 12, bold: '', colour: '#f2ead6' };
     if (name) {
       context.font = `${label.bold}${label.size * u}px Georgia,serif`;
-      const half = context.measureText(name).width / 2 / u, ly = py + sw * .25 + label.size * .9 + 2 + (places > 1 ? 14 : 0);
-      const text = [px - half, ly - label.size / 2, px + half, ly + label.size / 2];
-      if (space.free(...text)) {
-        space.take(...text, id);
+      const half = context.measureText(name).width / 2 / u, ly = py + below + label.size / 2 + 11;
+      const text = [px - half - 3, ly - label.size / 2 - 3, px + half + 3, ly + label.size / 2 + 3];
+      if (text[0] >= 0 && text[2] <= width * scale && text[3] <= height * scale && space.free(...text)) {
+        space.take(...text, id, 'town-name');
         context.textAlign = 'center'; context.textBaseline = 'middle'; context.lineJoin = 'round';
         context.lineWidth = 3.5 * u; context.strokeStyle = 'rgba(20,12,6,.85)'; context.strokeText(name, x, ly * u);
         context.fillStyle = label.colour; context.fillText(name, x, ly * u);
       }
     }
     // The reserved symbol extends farther above its anchor than below it.
-    const hitY = (rect[1] + rect[3]) * .5 * u, h = (rect[3] - rect[1]) * u;
+    const hitY = (py + (below - above) / 2) * u, h = (above + below) * u;
     drawn.push({ id, base, x, y: hitY, w, h, kind, native, sprite: !!sprite, sx: px, sy: py, r: place.r, places });
   }
   return drawn;

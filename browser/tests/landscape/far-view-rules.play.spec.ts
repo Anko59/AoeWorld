@@ -1,3 +1,4 @@
+import { readLayout } from "../capture2320/layout.js";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { test } from "../../server.js";
 
@@ -317,6 +318,9 @@ for (const [zoom, level] of [
     const { symbols, places } = await crowded(page, zoom, level, info);
     const layer = (name: string) => symbols.filter((s) => s.layer === name);
     expect(overlapping(symbols)).toEqual([]);
+    const layout = await readLayout(page);
+    expect(layout.hits).toEqual({});
+    expect(layout.failed).toBe(0);
     // Buildings group instead of disappearing: the symbols hold every place.
     const held = layer("buildings").reduce((sum, s) => sum + s.count, 0);
     expect(layer("buildings").length).toBeGreaterThan(0);

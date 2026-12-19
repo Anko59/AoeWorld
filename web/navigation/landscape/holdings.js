@@ -83,13 +83,18 @@ function paint(context, matrix, paths, zoom, scale, continent, scratch) {
     if (!subpixel) context.clip(path.fill);
     context.lineCap = 'round';
     context.fillStyle = seat.tint ?? actorColour(colour);
-    context.globalAlpha = seat.hostile ? .44 : .28;
+    context.globalAlpha = subpixel ? (seat.hostile ? .85 : .65) : seat.hostile ? .44 : .28;
     context.fill(path.fill);
     context.globalAlpha = .95;
-    context.lineWidth = (seat.hostile ? 7 : 3) * px;
+    context.lineWidth = (subpixel ? (seat.hostile ? 13 : 6) : seat.hostile ? 7 : 3) * px;
     context.strokeStyle = context.fillStyle;
     context.stroke(path.border);
     if (seat.hostile) {
+      if (subpixel) {
+        context.strokeStyle = '#ff4029';
+        context.lineWidth = 8 * px;
+        context.stroke(path.border);
+      }
       context.strokeStyle = '#ffe1ae';
       context.lineWidth = 2 * px;
       context.stroke(path.border);

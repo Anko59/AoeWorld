@@ -79,7 +79,7 @@ export function initContacts() {
       expire(observedAt);
       if (changed) revision++;
     },
-    draw(context, project, width, height, scale) {
+    draw(context, project, width, height, scale, space) {
       if (!history.size || !(scale > 0)) { hide(); return 0; }
       const counts = new Map(), markers = new Map();
       const step = markerStep / scale, columns = Math.ceil(width / step);
@@ -107,8 +107,9 @@ export function initContacts() {
       context.setLineDash([3 / scale, 2 / scale]);
       const size = 10 / scale;
       for (const { x, y, units } of markers.values()) {
-        const left = x / units - size / 2;
-        const top = y / units - size / 2;
+        const point = space ? space.place(x * scale / units, y * scale / units, 6, 6, 6, -7, 'contact') : [x * scale / units, y * scale / units];
+        if (!point) continue;
+        const left = point[0] / scale - size / 2, top = point[1] / scale - size / 2;
         context.fillRect(left, top, size, size);
         context.strokeRect(left, top, size, size);
       }

@@ -1,3 +1,4 @@
+import { planCards } from '/navigation/landscape/layout/cards.js';
 import { entityIcon } from '/interface/ui-art.js';
 import { actorColour } from '/minimap.js';
 import { drawPortraitToken } from '/navigation/landscape/units.js';
@@ -152,63 +153,24 @@ export function initTokens() {
       }
       context.restore();
     },
-    draw(context, project, options, scale, width, height, space, artFor) {
+    plan(project, options, scale, width, height, space, entries) {
+      return planCards(armies, economy, options, project, scale, width, height, space, entries);
+    },
+    draw(context, project, scale, cards, artFor) {
       hits = [];
       const holdingColour = teamColours[document.getElementById('playground')?.dataset.playerColour] ?? teamColours.blue;
-      const inView = (x, y) => x >= -100 && y >= -60 && x <= width + 100 && y <= height + 60;
-      const positions = new Map();
-      let grouped = 0;
-      // A small screen grid keeps nearby armies and cards individually usable.
-      // Selected armies get their anchor first; displaced labels keep a leader
-      // line to the actual world position. This never scans gameplay units.
-      // Crowded kingdoms shrink Steward plaques to icons so they never hide land.
-      const dense = economy.length > 12;
-      const density = dense ? 'high' : 'normal';
-      if (layer.dataset.density !== density) layer.dataset.density = density;
-      const labels = [
-        ...armies.filter(() => options.armies).map(r => ({ key: `a${r[0]}`, world: r.slice(1, 3), selected: r[4], owned: r[3], w: 84, h: 38 })),
-        ...economy.filter(() => options.economy && !dense).map(r => ({ key: `e${r[0]}`, world: r.slice(2, 4), selected: r[4], owned: 1, w: 118, h: 34 })),
-      ].sort((a, b) => b.selected - a.selected || b.owned - a.owned);
-      if (dense && options.economy) for (const r of economy) {
-        // Keep compact flags tied to their towns. A flag under the scoreboard
-        // or dock needs the same placement search as a full card.
-        const world = r.slice(2, 4), key = `e${r[0]}`;
-        const [ax, ay] = project(world).map(v => v * scale);
-        const box = [ax + 18, ay - 59, ax + 58, ay - 21];
-        if (space.hud(...box)) {
-          labels.push({ key, world, w: 40, h: 38 });
-        } else {
-          positions.set(key, [(ax + 38) / scale, (ay - 40) / scale]);
-          space.take(...box, -3);
-        }
-      }
-      for (const label of labels) {
-        const [ax, ay] = project(label.world).map(v => v * scale);
-        if (!inView(ax / scale, ay / scale)) continue;
-        for (let attempt = 0; attempt < 65; attempt++) {
-          const ring = Math.ceil(attempt / 8), angle = (attempt - 1) % 8 * Math.PI / 4;
-          const x = Math.max(label.w / 2 + 8, Math.min(width * scale - label.w / 2 - 8, ax + (attempt ? Math.cos(angle) * ring * 92 : 0)));
-          const y = Math.max(120 + label.h / 2, Math.min(height * scale - 190 - label.h / 2, ay + (attempt ? Math.sin(angle) * ring * 56 : 0)));
-          const box = [x - label.w / 2 - 3, y - label.h / 2 - 3, x + label.w / 2 + 3, y + label.h / 2 + 3];
-          if (!space.free(...box)) continue;
-          space.take(...box, -3); positions.set(label.key, [x / scale, y / scale]);
-          if (Math.hypot(x - ax, y - ay) > 4) {
-            context.strokeStyle = '#f4e9bb99'; context.lineWidth = 1;
-            context.beginPath(); context.moveTo(ax / scale, ay / scale); context.lineTo(x / scale, y / scale); context.stroke();
-          }
-          break;
-        }
-        if (!positions.has(label.key)) grouped++;
-      }
-      if (layer.dataset.grouped !== String(grouped)) layer.dataset.grouped = String(grouped);
+      const { positions, dense, grouped } = cards;
+      layer.dataset.density = dense ? 'high' : 'normal';
+      layer.dataset.grouped = String(grouped);
       for (const r of economy) {
         const [id, steward, wx, wy, selected, managed, residents, wait, f, w, g, s, idle] = r;
         const node = button(`e${id}`, 'steward-card');
         const [x, y] = project([wx, wy]);
-        const visible = options.economy && inView(x, y) && positions.has(`e${id}`);
+        const visible = positions.has(`e${id}`);
         const label = waits[wait] ?? (wait === -1 ? 'Inactive · garrison in Town Center' : 'Evaluating');
-        const total = f + w + g + s + idle || 1;
-        const signature = [managed, residents, f, w, g, s, idle, wait].join(',');
+        const reports = positions.get(`e${id}`)?.reports ?? 1;
+        node.dataset.reports = String(reports);
+        const signature = [managed, residents, f, w, g, s, idle, wait, reports].join(',');
         if (node.dataset.signature !== signature) {
           node.dataset.signature = signature;
           const part = (n, colour) => `<i style="flex:${n};background:${colour}"></i>`;
@@ -216,12 +178,12 @@ export function initTokens() {
             + `<span class="sc-jobs">${part(f, '#d65c6a')}${part(w, '#c28a4b')}${part(g, '#f0c63e')}${part(s, '#aeb4c0')}${part(idle, '#555')}</span>`;
           node.managerData = stewardTokenManager(r); node.dataset.manager = 'Steward';
           node.dataset.state = wait === -1 ? 'inactive' : wait >= 0 && wait !== 0 ? 'waiting' : 'working';
-          node.removeAttribute('title'); node.ariaLabel = `Steward #${steward} · ${managed < 0 ? '?' : managed} managed / ${residents < 0 ? '?' : residents} residents\nObserved jobs: food ${f} · wood ${w} · gold ${g} · stone ${s} · ${idle} idle\n${label}\nClick to select the Town Center and open Steward controls`;
+          node.removeAttribute('title'); node.ariaLabel = (reports > 1 ? `${reports} Stewards · Select lead · ` : '') + `Steward #${steward} · ${managed < 0 ? '?' : managed} managed / ${residents < 0 ? '?' : residents} residents\nObserved jobs: food ${f} · wood ${w} · gold ${g} · stone ${s} · ${idle} idle\n${label}\nClick to select the Town Center and open Steward controls`;
         }
         node.dataset.castle = String(id); node.dataset.steward = String(steward);
         node.setAttribute('aria-pressed', String(!!selected));
-        const position = positions.get(`e${id}`) ?? [x, y];
-        place(node, ...position, visible, dense ? 40 : 118, dense ? 38 : 34, -id - 1, scale);
+        const position = positions.get(`e${id}`)?.point ?? [x, y];
+        place(node, ...position, visible, dense ? 52 : 118, dense ? 38 : 34, -id - 1, scale);
       }
       for (const r of armies) {
         const [id, wx, wy, owned, selected, size, state, stance, tx, ty, infantry, archers, cavalry, siege, scouts] = r;
@@ -231,14 +193,15 @@ export function initTokens() {
         const node = button(`a${id}`, 'army-token');
         const [x, y] = project([wx, wy]);
         const order = owned ? states[state] ?? 'idle' : 'visible enemy';
-        const visible = options.armies && inView(x, y) && positions.has(`a${id}`);
+        const visible = positions.has(`a${id}`);
         const art = visible ? artFor(kind) : null;
-        const signature = [size, order, stance, kind, rgb, !!art, owned, ...counts].join(',');
+        const reports = positions.get(`a${id}`)?.reports ?? 1;
+        const signature = [reports, size, order, stance, kind, rgb, !!art, owned, ...counts].join(',');
         if (node.dataset.signature !== signature) {
           const total = counts.reduce((a, b) => a + b, 0);
           node.replaceChildren();
           const glyph = { marching: '➜', fighting: '⚔', retreating: '↩' }[order] ?? '';
-          const title = document.createElement('b'); title.textContent = `${size < 0 ? '?' : size}${glyph ? ' ' + glyph : ''}`;
+          const title = document.createElement('b'); title.textContent = reports > 1 ? `×${reports}` : `${size < 0 ? '?' : size}${glyph ? ' ' + glyph : ''}`;
           const mode = document.createElement('small'); mode.textContent = owned ? (stances[stance] ?? '') : 'enemy';
           const portrait = document.createElement('canvas'); portrait.width = portrait.height = 64;
           portrait.className = 'army-portrait';
@@ -253,7 +216,7 @@ export function initTokens() {
           });
           node.append(portrait, title, mode, bar); node.dataset.signature = signature;
           node.managerData = armyTokenManager(r); node.dataset.manager = node.managerData ? 'General' : '';
-          node[node.managerData ? 'ariaLabel' : 'title'] = `General #${id} · ${order} · ${stances[stance] ?? 'unknown stance'}\n${size < 0 ? 'Enemy army details unknown' : roles.map((name, i) => `${name}: ${counts[i]}`).join(' · ')}\nClick to select · right-click ground to march · Alt: General alone`;
+          node[node.managerData ? 'ariaLabel' : 'title'] = (reports > 1 ? `${reports} Generals · Select lead · ` : '') + `General #${id} · ${order} · ${stances[stance] ?? 'unknown stance'}\n${size < 0 ? 'Enemy army details unknown' : roles.map((name, i) => `${name}: ${counts[i]}`).join(' · ')}\nClick to select · right-click ground to march · Alt: General alone`;
         }
         node.dataset.entity = String(id); node.dataset.owned = String(!!owned); node.dataset.order = order;
         node.setAttribute('aria-pressed', String(!!selected));
@@ -269,7 +232,7 @@ export function initTokens() {
             context.lineTo(ax, ay); context.lineTo(ax - ux * 9 + uy * 5, ay - uy * 9 - ux * 5); context.stroke();
           }
         }
-        const position = positions.get(`a${id}`) ?? [x, y];
+        const position = positions.get(`a${id}`)?.point ?? [x, y];
         place(node, ...position, visible, 84, 38, id, scale);
       }
     },

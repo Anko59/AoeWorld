@@ -13,12 +13,6 @@ export const BATTLE_MEN = 15;
 
 export const countText = count => count >= 1000 ? `${(Math.floor(count / 100) / 10).toFixed(1)}k` : String(count);
 
-// Search offsets, in CSS pixels, around a point for the nearest free rectangle.
-export const dotSteps = [[0, 0]];
-for (const r of [16, 32, 48, 64]) {
-  dotSteps.push([-r, 0], [r, 0], [0, -r], [0, r], [-r, -r], [r, -r], [-r, r], [r, r]);
-}
-
 // Groups are binned in NEAR-tile cells, so each one meets only its 3 x 3 neighbours.
 // `teamOf` names the alliance network of an owner; allies are one side.
 export function findFights(groups, teamOf = owner => owner) {
@@ -88,9 +82,7 @@ export function swords(context, x, y, s) {
 
 // Red disc with crossed swords at the centre of each fight, a plate with both
 // sides' men under it. A skirmish (under BATTLE_MEN men) is a small disc, a
-// battle grows with its men and is larger when you are in it. Every fight in
-// view is drawn: when its surroundings are full it overlaps rather than vanishes.
-// The disc takes its space before army symbols, so a fight is never hidden under one.
+// battle grows with its men and is larger when you are in it.
 export function placeFights(context, fights, project, width, height, scale, space, continent) {
   const u = 1 / scale;
   const placed = [];
@@ -106,31 +98,20 @@ export function placeFights(context, fights, project, width, height, scale, spac
     context.font = `bold ${11 * u}px Georgia,serif`;
     const half = Math.max(radius + 3, context.measureText(text).width * scale / 2 + 5);
     const px = x * scale, py = y * scale, reach = radius + 3;
-    // Contacts often fall at the foot of a castle. Try its immediate
-    // surroundings, then draw in place on top of whatever is there.
-    const offset = dotSteps.find(([dx, dy]) => {
-      const left = px + dx - half, top = py + dy - reach;
-      const right = px + dx + half, bottom = py + dy + radius + 22;
-      if (left < 0 || top < 0 || right > width * scale || bottom > height * scale
-        || !space.free(left, top, right, bottom)) return false;
-      space.take(left, top, right, bottom, -3);
-      return true;
-    }) ?? [0, 0];
-    x += offset[0] * u; y += offset[1] * u;
+    const point = space.place(px, py, half, reach, radius + 22, -3, 'fight');
+    if (!point) continue;
+    x = point[0] * u; y = point[1] * u;
     placed.push({ x, y, r: radius * u, half, text, a, b, yours: fight.yours });
   }
   return placed;
 }
 
 // Painted after the army symbols so a battle is never hidden under one.
-export function paintFights(context, placed, scale, picks = []) {
+export function paintFights(context, placed, scale) {
   const u = 1 / scale;
   for (const mark of placed) {
     const { r, half, text, a, b, yours } = mark;
-    let { x, y } = mark;
-    // A battle on top of an army pins its badge to the army's upper right, so the portraits stay readable.
-    const host = picks.find(p => p.count > 1 && Math.hypot(p.x - x, p.y - y) < p.radius * .6);
-    if (host) { x = host.x + host.radius; y = host.y - host.radius; }
+    const { x, y } = mark;
     context.beginPath(); context.arc(x, y, r, 0, Math.PI * 2);
     context.fillStyle = yours ? '#c81e12' : '#a12719'; context.fill();
     context.lineWidth = 2.2 * u; context.strokeStyle = '#fff1c8'; context.stroke();

@@ -30,7 +30,6 @@ export function drawPortraitToken(context, x, y, size, type, colour, art) {
 // overlap, and a bubble whose area followed its men would swallow a whole
 // continent of armies into one.
 export const HALO_MEN = 1500;
-export const NAMED = 5;
 export const MIN_BUBBLE = 24, KNEE_BUBBLE = 46;
 const KNEE_MEN = ((KNEE_BUBBLE - MIN_BUBBLE) / 2.2) ** 2;
 export const armyDiameter = count => {
@@ -165,102 +164,98 @@ function drawName(context, x, y, text, colour, u) {
   context.fillStyle = '#1d140a'; context.fillText(text, x, y + .5 * u);
 }
 
-const inside = (group, homes) => homes.some(({ x, y, r }) =>
-  (group.world[0] - x) ** 2 + (group.world[1] - y) ** 2 < r * r);
-
-// Placed unit discs, binned in 64 px cells (every disc is under 128 px wide).
-function discs() {
-  const cells = new Map();
-  const at = (x, y) => Math.floor(x / 64) * 65536 + Math.floor(y / 64);
-  return {
-    add(disc) {
-      const key = at(disc.x, disc.y);
-      (cells.get(key) ?? cells.set(key, []).get(key)).push(disc);
-    },
-    hit(x, y, r, self, lane) {
-      for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
-        for (const d of cells.get(at(x + dx * 64, y + dy * 64)) ?? []) {
-          if ((self === undefined || d.self !== self) && (lane === undefined || d.lane === lane) && (d.x - x) ** 2 + (d.y - y) ** 2 < (d.r + r) ** 2) return true;
-        }
+// A hostile host only needs the home circles covering its world cell.
+function homeIndex(homes) {
+  const cells = new Map(), cell = x => Math.floor(x / 64);
+  for (const home of homes) {
+    const { x, y, r } = home;
+    for (let i = cell(x - r); i <= cell(x + r); i++) {
+      for (let j = cell(y - r); j <= cell(y + r); j++) {
+        const key = i * 65536 + j;
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push(home);
       }
-      return false;
-    },
-  };
+    }
+  }
+  return ([x, y]) => cells.get(cell(x) * 65536 + cell(y))?.some(home =>
+    (x - home.x) ** 2 + (y - home.y) ** 2 < home.r ** 2) ?? false;
 }
 
-// Offsets, in CSS pixels, to try when a symbol of another owner sits on a spot.
-const offsets = [];
-for (const r of [18, 36, 54, 72, 96, 112]) {
-  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]]) offsets.push([dx * r, dy * r]);
-}
-
-// One symbol per merged group, biggest first. groups.js merged every pair of
-// same-lane symbols that overlap, so only symbols of different owners can meet:
-// those slide to the nearest free spot, never onto a placed symbol. Units are the
-// top layer: they draw over buildings and resources and never move for them.
-// Hostile groups inside one of your `homes` (world circles) take a red warning ring.
-export function drawUnits(context, groups, project, width, height, scale, space, artFor, realms = new Map(), homes = []) {
-  const picks = [], named = [], placed = discs(), claims = discs(), waiting = [];
-  let representedUnits = 0;
-  const u = 1 / scale;
-  const entries = [];
+// Reserve the complete painted envelope before placing cards and optional names.
+export function planUnits(context, groups, project, width, height, scale, space, homes, prepareCards) {
+  const entries = [], inside = homeIndex(homes);
   for (const group of groups) {
     const [x, y] = project(group.world);
     if (!(x >= 0 && y >= 0 && x < width && y < height)) continue;
-    const px = x * scale, py = y * scale, eco = !!(group.type & 2);
+    const ax = x * scale, ay = y * scale, eco = !!(group.type & 2);
+    if (space.at(ax, ay) === -1) continue;
     const size = eco ? workerDiameter(group.count) : armyDiameter(group.count);
-    const below = size * .5 + (group.count > 1 ? Math.min(16, Math.max(10, size * .22)) * 1.5 + 4 : 3);
-    const entry = { group, px, py, size, eco, r: size / 2, below, lane: 0 };
-    entries.push(entry);
-    if (placed.hit(px, py, entry.r) || space.hud(px - entry.r, py - entry.r, px + entry.r, py + entry.below)) { waiting.push(entry); claims.add({ x: px, y: py, r: entry.r, self: entry, lane: entry.lane }); }
-    else placed.add({ x: px, y: py, r: entry.r });
-  }
-  for (const entry of waiting) {
-    const { px, py, r } = entry;
-    const reach = entry.size < 40 ? 112 : 88;
-    const free = offsets.find(([dx, dy]) => {
-      if (Math.max(Math.abs(dx), Math.abs(dy)) > reach) return false;
-      const x = px + dx, y = py + dy;
-      return x - r >= 0 && y - r >= 0 && x + r <= width * scale && y + r <= height * scale
-        && !space.hud(x - r, y - r, x + r, y + entry.below) && !placed.hit(x, y, r) && !claims.hit(x, y, r, entry, entry.lane);
-    });
-    // A symbol that finds no free spot overlaps its neighbours, but never the HUD.
-    if (!free && space.at(px, py) === -1) entry.hidden = true;
-    entry.px = px + (free ? free[0] : 0); entry.py = py + (free ? free[1] : 0);
-    placed.add({ x: entry.px, y: entry.py, r });
-  }
-  for (const { group, px, py, size, eco, hidden } of entries) {
-    if (hidden) continue;
-    representedUnits += group.count;
-    const x = px * u, y = py * u, mine = group.friendly, colour = actorColour(group.colour);
-    const threat = !mine && !eco && homes.length > 0 && inside(group, homes);
+    const threat = !group.friendly && !eco && inside(group.world);
+    const margin = threat || (!eco && group.count >= HALO_MEN) ? 10 : group.fighting ? 6 : 3;
+    const r = size / 2 + margin;
     const fs = Math.min(16, Math.max(10, size * .22));
     const text = group.count > 1 ? countText(group.count) : '';
+    context.font = `bold ${fs / scale}px Georgia,serif`;
+    const half = text ? Math.max(r, context.measureText(text).width * scale / 2 + 6) : r;
+    const below = text ? r + fs + 7 : r;
+    entries.push({ group, ax, ay, r, half, below, size, eco, threat, fs, text });
+  }
+  const cards = prepareCards?.(entries);
+  // A General and its host travel as a single piece. Reserve the shield on
+  // the right rim, but report the actual button separately through the DOM.
+  const placed = [];
+  for (const entry of entries) {
+    const { ax, ay, half, r, below, eco, card } = entry;
+    const extra = card ? 45 : 0;
+    const point = space.place(ax + extra, ay, half + extra, card ? Math.max(r, 22) : r,
+      card ? Math.max(below, 22) : below, -2, card ? 'card' : eco ? 'worker' : 'army');
+    if (!point) continue;
+    const px = point[0] - extra, py = point[1];
+    entry.px = px; entry.py = py;
+    if (card) {
+      space.boxes.push({ kind: 'army', x0: px - half, y0: py - r, x1: px + half, y1: py + below });
+      cards.attach(entry);
+    }
+    placed.push(entry);
+  }
+  cards?.generals();
+  return { entries: placed, cards };
+}
+
+export function drawUnits(context, groups, project, width, height, scale, space, artFor, realms = new Map(), homes = [],
+  entries = planUnits(context, groups, project, width, height, scale, space, homes).entries) {
+  const picks = [];
+  let representedUnits = 0, labels = 0;
+  const u = 1 / scale;
+  // Paint tethers underneath the hosts and labels, never across their faces.
+  context.beginPath();
+  for (const { ax, ay, px, py, r } of entries) {
+    if (Math.hypot(ax - px, ay - py) <= r + 12) continue;
+    context.moveTo(ax * u, ay * u); context.lineTo(px * u, py * u);
+  }
+  context.strokeStyle = '#fff1be80'; context.lineWidth = u; context.stroke();
+  for (const { group, px, py, r, size, eco, threat, fs, text } of entries) {
+    representedUnits += group.count;
+    const x = px * u, y = py * u, mine = group.friendly, colour = actorColour(group.colour);
     if (eco) worker(context, x, y, size, group, colour, artFor, u);
     else bubble(context, x, y, size, group, colour, artFor, threat, u);
-    if (text) drawPlate(context, x, y + (size * .5 + fs * .7) * u, text, fs, colour, mine, u);
-    if (!eco && named.length < NAMED && group.count >= (mine ? 30 : 200)) {
+    if (text) drawPlate(context, x, y + (r + (fs + 5) / 2) * u, text, fs, colour, mine, u);
+    if (!eco && group.count >= (mine ? 30 : 200)) {
       const label = `${mine ? 'Your host' : realms.get(group.owner) ?? 'Hostile host'} · ${countText(group.count)}`;
       context.font = `italic bold ${13 * u}px Georgia,serif`;
       const half = context.measureText(label).width * scale / 2 + 8;
-      // Name plates climb above their symbol until they clear every other plate.
-      for (let lift = 0; lift <= 80; lift += 22) {
-        const box = [px - half, py - size * .5 - 26 - lift, px + half, py - size * .5 - 3 - lift];
-        if (space.hud(...box) || named.some(n => box[0] < n.box[2] && n.box[0] < box[2] && box[1] < n.box[3] && n.box[1] < box[3])) continue;
-        named.push({ text: label, sx: x, sy: y, size, colour, lift, box });
+      for (const ly of [py - r - 20, py + r + fs + 27]) {
+        const box = [px - half, ly - 11, px + half, ly + 11];
+        if (box[0] < 0 || box[1] < 0 || box[2] > width * scale || box[3] > height * scale || !space.free(...box)) continue;
+        space.take(...box, -4, 'name');
+        drawName(context, x, ly * u, label, colour, u);
+        labels++;
         break;
       }
     }
-    space.take(px - size / 2, py - size / 2, px + size / 2, py + size * .5 + (text ? fs * 1.5 + 4 : 3), -2);
     picks.push({ x, y, radius: size * .5 * u, lane: 0, count: group.count,
       kind: group.kind, class: group.type, art: group.kind >= 0 && !!artFor(group.kind), hostile: !mine, threat,
       world: group.world, r: size / 2 });
-  }
-  let labels = 0;
-  for (const { text, sx, sy, size, colour, lift } of named) {
-    const ly = sy / u - size * .5 - 14 - lift;
-    drawName(context, sx, ly * u, text, colour, u);
-    labels++;
   }
   return { picks, representedUnits, labels };
 }

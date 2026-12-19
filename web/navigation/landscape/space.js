@@ -7,8 +7,11 @@ export function createSpace() {
   // Dense viewport cells avoid allocating a Map entry for every covered
   // 10x8 rectangle. Keep signed HUD ids and zero (the first settlement).
   const EMPTY = -2147483648, PAD = 32;
+  const boxes = [];
+  let wide, high, failed;
   let cells = new Int32Array(), columns = 0, rows = 0;
   function clear(width = 1280, height = 720) {
+    failed = 0; wide = width; high = height; boxes.length = 0;
     columns = Math.ceil(width / CW) + PAD * 2;
     rows = Math.ceil(height / CH) + PAD * 2;
     if (cells.length < columns * rows) cells = new Int32Array(columns * rows);
@@ -24,16 +27,39 @@ export function createSpace() {
     return undefined;
   }
   return {
-    clear, owner,
-    // True when any cell of the rectangle is reserved HUD.
-    hud(x0, y0, x1, y1) {
-      const a = Math.max(0, Math.floor(x0 / CW) + PAD), b = Math.max(0, Math.floor(y0 / CH) + PAD);
-      const c = Math.min(columns, Math.ceil(x1 / CW) + PAD), d = Math.min(rows, Math.ceil(y1 / CH) + PAD);
-      for (let x = a; x < c; x++) for (let i = x * rows + b; i < x * rows + d; i++) if (cells[i] === -1) return true;
-      return false;
+    clear, owner, boxes,
+    get failed() { return failed; },
+    // Distances from the world anchor to the painted edges, in CSS pixels.
+    // Probe outward on the viewport grid only after grouping like symbols.
+    // A failed search never grants permission to draw over a neighbour.
+    place(px, py, half, above, below, id, kind) {
+      const left = half, right = wide - half, top = above, bottom = high - below;
+      if (left > right || top > bottom) { failed++; return null; }
+      const cx = Math.max(left, Math.min(right, px)), cy = Math.max(top, Math.min(bottom, py));
+      const tryAt = (x, y) => {
+        if (x < left || x > right || y < top || y > bottom) return null;
+        if (owner(x - half, y - above, x + half, y + below) !== undefined) return null;
+        this.take(x - half, y - above, x + half, y + below, id, kind);
+        return [x, y];
+      };
+      const here = tryAt(cx, cy);
+      if (here) return here;
+      for (let d = 10; d <= Math.max(wide, high); d += 10) {
+        for (let i = 0; i <= d; i += 10) {
+          for (const sign of i ? [-1, 1] : [1]) {
+            const offset = sign * i;
+            const spot = tryAt(cx + offset, cy - d) || tryAt(cx + offset, cy + d)
+              || tryAt(cx - d, cy + offset) || tryAt(cx + d, cy + offset);
+            if (spot) return spot;
+          }
+        }
+      }
+      failed++;
+      return null;
     },
     free(x0, y0, x1, y1) { return owner(x0, y0, x1, y1) === undefined; },
-    take(x0, y0, x1, y1, id) {
+    take(x0, y0, x1, y1, id, kind = id >= 0 ? 'building' : 'label') {
+      if (kind !== 'hud' && kind !== 'card') boxes.push({ kind, x0, y0, x1, y1 });
       const a = Math.max(0, Math.floor(x0 / CW) + PAD), b = Math.max(0, Math.floor(y0 / CH) + PAD);
       const c = Math.min(columns, Math.ceil(x1 / CW) + PAD), d = Math.min(rows, Math.ceil(y1 / CH) + PAD);
       for (let x = a; x < c; x++) for (let i = x * rows + b; i < x * rows + d; i++) {
@@ -48,7 +74,7 @@ export function createSpace() {
 // hidden controls that a zoom just revealed. Re-observe at HUD cadence because
 // a fully visible panel can move without crossing an intersection threshold.
 export function observeHud(initialScene, changed) {
-  const selector = '#strategic-cockpit,#cockpit-details,#far-dock,#general-panel,#bottom-panel,#strategic-map-key,#strategic-label,#performance-overlay,#scoreboard,#kingdom-activity';
+  const selector = '#strategic-cockpit,#cockpit-details,#far-dock,#general-panel,#bottom-panel,#strategic-map-key,#strategic-label,#performance-overlay,#scoreboard,#kingdom-activity,#governor-panel,#manager-card,#minimap';
   let scene = initialScene, cssWidth = scene.clientWidth, rects = [];
   let measuredAt = -Infinity, pending = false;
   const observer = new IntersectionObserver(entries => {
@@ -73,6 +99,6 @@ export function observeHud(initialScene, changed) {
       for (const panel of document.querySelectorAll(selector)) observer.observe(panel);
     },
     scale(width) { return (cssWidth || width) / width; },
-    reserve(space) { for (const r of rects) space.take(...r, -1); },
+    reserve(space) { for (const r of rects) space.take(...r, -1, 'hud'); },
   };
 }
