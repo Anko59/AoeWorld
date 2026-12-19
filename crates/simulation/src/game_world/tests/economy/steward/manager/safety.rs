@@ -180,9 +180,10 @@ fn routes_in_a_minute(raiders: bool) -> (u64, u64, u64, usize, usize) {
             let (dx, dy) = (-6..=6)
                 .flat_map(|dx| (-6..=6).map(move |dy| (dx, dy)))
                 .find(|&(dx, dy)| {
+                    let tile = TileCoord::new(at.x + dx, at.y + dy);
                     (dx * dx + dy * dy) as u32 >= 9
-                        && w.terrain()
-                            .passable(TileCoord::new(at.x + dx, at.y + dy), w.config())
+                        && w.terrain().passable(tile, w.config())
+                        && !w.economy.blocked_tiles.contains(&tile)
                 })
                 .unwrap();
             let id = raider(&mut w, at.x + dx, at.y + dy);

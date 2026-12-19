@@ -94,7 +94,9 @@ fn all_four_loads_deposit_into_only_the_matching_player_stockpile_field() {
         ResourceKind::Stone,
     ] {
         let (mut world, node, id) = resource_world(kind);
-        world.initialize_village(PlayerId(0), node.tile).unwrap();
+        let scout = world.initialize_village(PlayerId(0), node.tile).unwrap();
+        // Only deposits should change the stockpile during the walk.
+        world.kill_unit(world.lookup[&scout]);
         let before = world.player_economy(PlayerId(0)).unwrap().stockpile;
         world.issue_gather(PlayerId(0), id, node.id).unwrap();
         for _ in 0..4000 {
