@@ -3,11 +3,7 @@ use aoe_map::{
     ENVIRONMENT_PAGE_SAMPLES, ElevationPage, FieldPyramid, MapRequest, PreparedEnvironment,
     PyramidLevel, ordered_page_root,
 };
-use gdal::{
-    Dataset, GeoTransformEx,
-    raster::ResampleAlg,
-    spatial_ref::{AxisMappingStrategy, CoordTransform, SpatialRef},
-};
+use gdal::{Dataset, GeoTransformEx, raster::ResampleAlg};
 use std::path::Path;
 
 /// Direct preparation remains intentionally bounded until page streaming is
@@ -76,22 +72,7 @@ fn prepare_elevation_dataset_bounded(
     let estimate = request
         .estimate()
         .map_err(|_| GeodataError::Preparation("invalid request estimate"))?;
-    let definition = crate::request_projection(request)?;
-    let mut target =
-        SpatialRef::from_definition(&definition).map_err(|_| GeodataError::Projection)?;
-    let mut source = dataset
-        .spatial_ref()
-        .map_err(|_| GeodataError::Projection)?;
-    // ETOPO is WGS 84 plus an EGM2008 height. Transforming a `+over` world
-    // projection into that compound system returns radians, so every sample
-    // read the pixels beside (0, 0) and land came out as deep ocean. The raster
-    // position only needs the horizontal system.
-    if source.is_compound() {
-        source = source.geog_cs().map_err(|_| GeodataError::Projection)?;
-    }
-    target.set_axis_mapping_strategy(AxisMappingStrategy::TraditionalGisOrder);
-    source.set_axis_mapping_strategy(AxisMappingStrategy::TraditionalGisOrder);
-    let transform = CoordTransform::new(&target, &source).map_err(|_| GeodataError::Projection)?;
+    let transform = crate::raster_transform(dataset, request)?;
     let (width, height) = dataset.raster_size();
     let inverse = dataset.geo_transform()?.invert()?;
     let side = estimate.effective_side_meters as f64;
@@ -243,7 +224,7 @@ fn reduce_elevation(axis: u16, values: &[i32]) -> Result<Vec<i32>, GeodataError>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gdal::{DriverManager, raster::Buffer};
+    use gdal::{DriverManager, raster::Buffer, spatial_ref::SpatialRef};
 
     #[test]
     fn landscape_high_cap_samples_varied_physical_geometry_without_relaxing_direct_cap() {
