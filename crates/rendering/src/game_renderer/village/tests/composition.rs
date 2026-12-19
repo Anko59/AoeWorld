@@ -65,7 +65,7 @@ fn placement_ghost_preserves_native_parts_and_tints_only_invalid_sites() {
 }
 
 #[wasm_bindgen_test]
-fn farm_ghost_draws_nine_native_crop_tiles_without_painting_ground() {
+fn farm_ghost_draws_one_native_crop_tile_per_footprint_cell_without_painting_ground() {
     let mut art = art();
     art.foundation.0 = vec![art.compositions[0].parts[0].frame];
     let farm = SceneUnit {
@@ -73,7 +73,8 @@ fn farm_ghost_draws_nine_native_crop_tiles_without_painting_ground() {
         ..unit(SceneUnitKind::Farm)
     };
     let frames = super::super::world_sprite_frames(&art, &[], &[], &[farm], camera(), 0);
-    assert_eq!(frames.len(), 9);
+    let side = SceneUnitKind::Farm.building_side().unwrap() as usize;
+    assert_eq!(frames.len(), side * side);
     assert!(
         frames
             .iter()

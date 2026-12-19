@@ -10,6 +10,19 @@ use aoe_core::{EntityId, TileCoord, TileRect};
 use aoe_map::ResourceKind;
 use std::collections::BTreeSet;
 
+/// The footprint centre, as `farm.rs` computes a farm's gather spot.
+fn farm_centre(footprint: TileRect) -> TileCoord {
+    TileCoord::new(
+        footprint.min.x + footprint.width() / 2,
+        footprint.min.y + footprint.height() / 2,
+    )
+}
+
+/// Farm-sized cells needed to cover `extent` tiles: the ceiling of extent / pitch.
+fn ring_cells(extent: i32, pitch: i32) -> i32 {
+    (extent + pitch - 1) / pitch
+}
+
 impl GameWorld {
     /// Adopted farms need the same short delivery trips as newly tiled farms.
     /// Prefer an unloaded idle helper, preserving productive farmers. If no
@@ -53,7 +66,7 @@ impl GameWorld {
             if stored.kind != BuildingKind::Farm || !s.home.covers(stored.footprint, 0) {
                 continue;
             }
-            let near = TileCoord::new(stored.footprint.min.x + 1, stored.footprint.min.y + 1);
+            let near = farm_centre(stored.footprint);
             if dropoffs.iter().any(|&rect| {
                 super::super::dropoff::ring_distance(rect, near) <= FARM_DROPOFF_DISTANCE_SQUARED
             }) || self.steward_controller(*worker) != Some(s.steward)
@@ -252,6 +265,7 @@ impl GameWorld {
             .buildings
             .iter()
             .any(|b| b.kind == BuildingKind::Mill && !b.is_complete());
+        let farm = BuildingKind::Farm.rules();
         let anchors: Vec<_> = s
             .buildings
             .iter()
@@ -295,8 +309,10 @@ impl GameWorld {
             }
             let (kind, tile) = if candidate < farm_slots {
                 let rect = anchors[candidate / 16].1;
-                let columns = (rect.width() + 2) / 3 + 2;
-                let rows = (rect.height() + 2) / 3 + 2;
+                // Farm cells tile the anchor's ring at the farm's own pitch.
+                let (fw, fd) = (farm.side, farm.depth);
+                let columns = ring_cells(rect.width(), fw) + 2;
+                let rows = ring_cells(rect.height(), fd) + 2;
                 let slot = (candidate % 16) as i32;
                 let (x, y) = (slot % columns, slot / columns);
                 if y >= rows || (x > 0 && x < columns - 1 && y > 0 && y < rows - 1) {
@@ -304,13 +320,14 @@ impl GameWorld {
                 }
                 (
                     BuildingKind::Farm,
-                    TileCoord::new(rect.min.x + (x - 1) * 3, rect.min.y + (y - 1) * 3),
+                    TileCoord::new(rect.min.x + (x - 1) * fw, rect.min.y + (y - 1) * fd),
                 )
             } else {
                 let offset = candidate - farm_slots;
                 let rect = anchors[offset / 8].1;
-                let dx = (rect.width() + 2) / 3 * 3 + 6;
-                let dy = (rect.height() + 2) / 3 * 3 + 6;
+                // One farm-sized gap beyond the farm ring on each axis.
+                let dx = ring_cells(rect.width(), farm.side) * farm.side + 2 * farm.side;
+                let dy = ring_cells(rect.height(), farm.depth) * farm.depth + 2 * farm.depth;
                 let (x, y) = [
                     (dx, 0),
                     (0, dy),

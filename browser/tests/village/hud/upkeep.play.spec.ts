@@ -19,7 +19,11 @@ test("the food HUD shows the upkeep bill, deduction and shortage in a live match
   const upkeep = page.locator("#food-upkeep");
   const food = page.locator("#stockpile-food");
   const shortage = page.locator("#food-upkeep-shortage");
-  await expect(upkeep).toHaveText("−31/min");
+  // Food weights per game minute (price over 30, at least 1): the starting
+  // Scout bills 3, and the 30 Militia of the scenario bill 2 each.
+  const scout = 3;
+  const militia = 2;
+  await expect(upkeep).toHaveText(`−${scout + 30 * militia}/min`);
   await expect(shortage).toBeHidden();
   await expect(food).toHaveText("12");
   await page.getByRole("button", { name: "Resume game" }).click();

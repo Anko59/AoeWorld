@@ -208,11 +208,13 @@ fn distant_farms_do_not_enter_the_per_triangle_candidates() {
         "100 distant farms must cause zero farm predicates per terrain triangle"
     );
     units.push(farm(100, camera.center, 0.0));
-    // A footprint whose center is offscreen can still cover visible ground.
+    // A footprint whose center is offscreen can still cover visible ground:
+    // its edge sits half a footprint (farm_half tiles) left of the viewport.
+    let edge = farm_half() * aoe_core::ISO_TILE_WIDTH;
     units.push(farm(
         101,
         projection.screen_to_world(ScreenPoint {
-            x: -190.0,
+            x: -edge + 2.0,
             y: 300.0,
         }),
         0.0,
@@ -220,7 +222,7 @@ fn distant_farms_do_not_enter_the_per_triangle_candidates() {
     units.push(farm(
         102,
         projection.screen_to_world(ScreenPoint {
-            x: -194.0,
+            x: -edge - 2.0,
             y: 300.0,
         }),
         0.0,
