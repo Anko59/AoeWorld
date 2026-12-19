@@ -302,7 +302,7 @@ fn deliver_session(
     {
         applied = true;
     }
-    // The world report belongs to the viewer, independent of camera revisions.
+    // Keep only the latest world report, independent of camera revisions.
     if !session.ai
         && session.viewer == build.viewer
         && let Some(map) = built
@@ -310,7 +310,26 @@ fn deliver_session(
             .get(&build.viewer)
             .and_then(|v| v.minimap.as_ref())
     {
-        send(session, map.clone(), &mut failed, id);
+        session.pending_minimap = Some(map.clone());
+    }
+    if current
+        && let Some(view) = &build.diplomacy
+        && let Some(message) = super::diplomacy::message(session, build.revision, view.as_ref())
+    {
+        if send(session, message, &mut failed, id) {
+            session.resident_diplomacy.clone_from(view);
+        } else {
+            return (applied, failed);
+        }
+    }
+    if let Some(map) = session.pending_minimap.take() {
+        match session.sender.try_send(map) {
+            Ok(()) => {}
+            Err(TrySendError::Full(map)) => session.pending_minimap = Some(map),
+            Err(TrySendError::Closed(_)) => {
+                failed.insert(id);
+            }
+        }
     }
     if failed.contains(&id) || !current {
         return (applied, failed);
@@ -356,15 +375,6 @@ fn deliver_session(
         };
         if send(session, message, &mut failed, id) {
             session.resident_animals = build.animals.clone();
-        } else {
-            return (applied, failed);
-        }
-    }
-    if let Some(view) = &build.diplomacy
-        && let Some(message) = super::diplomacy::message(session, build.revision, view.as_ref())
-    {
-        if send(session, message, &mut failed, id) {
-            session.resident_diplomacy.clone_from(view);
         } else {
             return (applied, failed);
         }

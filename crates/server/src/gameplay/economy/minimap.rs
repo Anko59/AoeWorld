@@ -26,37 +26,47 @@ pub(crate) fn overview(world: &GameWorld, viewer: PlayerId) -> GameplayServerMes
         let f = b.footprint;
         (cell(f.min.x + f.max.x, f.min.y + f.max.y), b.player)
     });
-    GameplayServerMessage::Minimap {
-        units: layer(viewer, units),
-        buildings: layer(viewer, buildings),
-    }
+    let [units, buildings] = layers(units, buildings);
+    GameplayServerMessage::Minimap { units, buildings }
 }
 
-fn layer(
-    viewer: PlayerId,
-    actors: impl Iterator<Item = (u16, PlayerId)>,
-) -> Vec<(u16, PlayerId, u32)> {
-    let mut counts = BTreeMap::new();
-    for key in actors {
-        *counts.entry(key).or_insert(0) += 1;
-    }
-    let mut entries: Vec<_> = counts
-        .into_iter()
-        .map(|((cell, player), count)| (cell, player, count))
-        .collect();
-    if !GameplayServerMessage::minimap_layer_fits(entries.len()) {
-        // Preserve coverage of every occupied cell within the wire budget.
-        // Prefer our actors, then the largest group. Never pool owners.
-        for cell in entries.chunk_by_mut(|a, b| a.0 == b.0) {
-            if let Some(best) = cell.iter().copied().max_by_key(|&(_, player, count)| {
-                (player == viewer, count, std::cmp::Reverse(player))
-            }) {
-                cell[0] = best;
+type Layer = Vec<(u16, PlayerId, u32)>;
+
+fn layers(
+    units: impl Iterator<Item = (u16, PlayerId)>,
+    buildings: impl Iterator<Item = (u16, PlayerId)>,
+) -> [Layer; 2] {
+    let mut counts = [BTreeMap::new(), BTreeMap::new()];
+    let mut side = 1u16;
+    let actors = units
+        .map(|actor| (0, actor))
+        .chain(buildings.map(|actor| (1, actor)));
+    for (index, (cell, owner)) in actors {
+        *counts[index]
+            .entry((center(cell, side), owner))
+            .or_insert(0) += 1;
+        // Bound scratch space as we go. At side 256 even every possible
+        // PlayerId fits in one cell. Both layers always use the same grid.
+        while !GameplayServerMessage::minimap_layer_fits(counts[index].len()) {
+            side *= 2;
+            for layer in &mut counts {
+                for ((cell, owner), count) in std::mem::take(layer) {
+                    *layer.entry((center(cell, side), owner)).or_insert(0) += count;
+                }
             }
         }
-        entries.dedup_by_key(|entry| entry.0);
     }
-    entries
+    counts.map(|layer| {
+        layer
+            .into_iter()
+            .map(|((cell, owner), count)| (cell, owner, count))
+            .collect()
+    })
+}
+
+/// Snap both bytes (x and y) to the middle of their power-of-two block.
+fn center(cell: u16, side: u16) -> u16 {
+    (cell & !((side - 1) * 0x0101)) | ((side / 2) * 0x0101)
 }
 
 #[path = "minimap/tests.rs"]

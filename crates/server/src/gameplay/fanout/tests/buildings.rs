@@ -258,7 +258,12 @@ async fn minimap_populates_on_paused_join_and_reconnect() {
         service
             .subscribe(id, 1, TileRect::from_xywh(0, 0, 96, 96), true)
             .await;
-        assert!(std::iter::from_fn(|| rx.try_recv().ok()).any(|message| {
+        let mut initial = std::iter::from_fn(|| rx.try_recv().ok());
+        assert!(matches!(
+            initial.find(|m| matches!(m, M::Diplomacy(_) | M::Minimap { .. })),
+            Some(M::Diplomacy(_))
+        ));
+        assert!(initial.any(|message| {
             matches!(message, M::Minimap { units, buildings } if !units.is_empty() && !buildings.is_empty())
         }));
         service.disconnect(id).await;
@@ -312,4 +317,33 @@ async fn minimap_survives_pending_snapshot_with_queue_space() {
         rx.try_recv().unwrap(),
         built.viewers[&PlayerId(0)].minimap.clone().unwrap()
     );
+}
+
+#[tokio::test]
+async fn minimap_retries_after_full_queue_on_next_tick() {
+    use aoe_protocol::GameplayServerMessage as M;
+    let service = crate::GameplayService::new(Seed(7));
+    let (sender, mut rx) = tokio::sync::mpsc::channel(64);
+    let (id, _) = service.register(None, sender.clone()).await;
+    service
+        .subscribe(id, 1, TileRect::from_xywh(0, 0, 96, 96), true)
+        .await;
+    while rx.try_recv().is_ok() {}
+    let mut reserved = Some(sender.try_reserve_many(64).unwrap());
+    for tick in 0..3 {
+        let built = capture_buildings(&service, id).await;
+        assert_eq!(built.viewers[&PlayerId(0)].minimap.is_some(), tick == 0);
+        {
+            let mut sessions = service.sessions.lock().await;
+            crate::gameplay::deliver::deliver(&mut sessions, &built, BTreeMap::new());
+        }
+        let reports = std::iter::from_fn(|| rx.try_recv().ok())
+            .filter(|m| matches!(m, M::Minimap { .. }))
+            .count();
+        assert_eq!(reports, usize::from(tick == 1));
+        if tick == 0 {
+            drop(reserved.take());
+        }
+        service.world.write().await.advance();
+    }
 }

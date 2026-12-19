@@ -208,6 +208,7 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
             .unwrap()
             .pending()
     );
+    assert!(matches!(receiver.try_recv().unwrap(), M::Minimap { .. }));
     assert!(receiver.is_empty());
 
     // Every following await takes an uncontended lock and completes inline.
@@ -225,6 +226,10 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
                 .pending()
         );
         assert!(deliver(&mut sessions, &covered, BTreeMap::new()).is_empty());
+        assert_eq!(
+            receiver.try_recv().unwrap(),
+            covered.viewers[&PlayerId(0)].minimap.clone().unwrap()
+        );
         assert!(
             !sessions[&id].rebuild_buildings,
             "a pending snapshot already covers building changes from its own tick"
@@ -295,6 +300,10 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
     assert_ne!(before_animals, fresh.animals);
     assert_ne!(before_projectiles, fresh.projectiles);
     assert!(deliver(&mut sessions, &built, BTreeMap::new()).is_empty());
+    assert_eq!(
+        receiver.try_recv().unwrap(),
+        built.viewers[&PlayerId(0)].minimap.clone().unwrap()
+    );
     assert!(
         receiver.is_empty(),
         "every revision update must wait for its snapshot"
@@ -338,7 +347,7 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
             .pending()
     );
     assert!(deliver(&mut sessions, &built, BTreeMap::new()).is_empty());
-    let mut delivered = [false; 6];
+    let mut delivered = [false; 7];
     while let Ok(message) = receiver.try_recv() {
         match message {
             M::FogState(fog) => {
@@ -374,10 +383,11 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
                 assert_eq!(&view, expected_diplomacy);
                 delivered[5] = true;
             }
+            M::Minimap { .. } => delivered[6] = true,
             message => panic!("unexpected retry message: {message:?}"),
         }
     }
-    assert_eq!(delivered, [true; 6]);
+    assert_eq!(delivered, [true; 7]);
     let session = &sessions[&id];
     assert_eq!(session.resident_fog, Some(expected_fog));
     assert_eq!(session.vision_revision, Some(expected_vision));

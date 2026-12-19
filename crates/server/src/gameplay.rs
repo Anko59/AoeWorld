@@ -325,9 +325,6 @@ impl GameplayService {
         let holding_message = economy::holdings::message(&land, revision, world.tick());
         session.resident_land = Some(land);
         let mut initial = vec![snapshot, wildlife, fog, projectile_message, holding_message];
-        if initial_map {
-            initial.push(minimap::overview(&world, player));
-        }
         let had_diplomacy = session.resident_diplomacy.is_some();
         let scores = (!session.ai).then(|| diplomacy::scores::Scores::new(&world, &self.slots));
         session.resident_diplomacy = diplomacy::view(
@@ -344,6 +341,10 @@ impl GameplayService {
                 revision,
                 session.resident_diplomacy.as_ref(),
             ));
+        }
+        if initial_map {
+            session.pending_minimap = None;
+            initial.push(minimap::overview(&world, player));
         }
         if let Some(view) = session.resident_relics.clone() {
             initial.push(GameplayServerMessage::Relics(view));

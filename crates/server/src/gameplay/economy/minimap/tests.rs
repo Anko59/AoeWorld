@@ -9,8 +9,8 @@ fn minimap_counts_every_actor_independent_of_order() {
         (42, PlayerId(1), 23333),
         (42, PlayerId(2), 23333),
     ];
-    assert_eq!(layer(PlayerId(2), actors.clone()), expected);
-    assert_eq!(layer(PlayerId(2), actors.rev()), expected);
+    assert_eq!(layers(actors.clone(), std::iter::empty())[0], expected);
+    assert_eq!(layers(actors.rev(), std::iter::empty())[0], expected);
 }
 
 #[test]
@@ -55,10 +55,13 @@ fn minimap_does_not_make_one_town_from_two_players() {
 }
 
 #[test]
-fn minimap_layer_overflow_preserves_coverage_without_pooling_owners() {
-    let all = (0..=u16::MAX).map(|cell| (cell, PlayerId(0)));
-    let entries = layer(PlayerId(1), all.chain([(0, PlayerId(1))]));
-    assert_eq!(entries.len(), 65536);
-    assert_eq!(entries[0], (0, PlayerId(1), 1));
-    assert_eq!(entries[65535], (65535, PlayerId(0), 1));
+fn minimap_overflow_keeps_both_owners_in_every_coarse_cell() {
+    let actors = (0..=u16::MAX).flat_map(|cell| [(cell, PlayerId(0)), (cell, PlayerId(1))]);
+    let [entries, buildings] = layers(actors, [(0, PlayerId(0)), (257, PlayerId(0))].into_iter());
+    assert_eq!(buildings, [(257, PlayerId(0), 2)]);
+    assert_eq!(entries.len(), 128 * 128 * 2);
+    for pair in entries.chunks_exact(2) {
+        let cell = pair[0].0;
+        assert_eq!(pair, [(cell, PlayerId(0), 4), (cell, PlayerId(1), 4)]);
+    }
 }
