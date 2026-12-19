@@ -453,3 +453,47 @@ test("map zoom draws bases by tier: houses vanish, the capital shows its realm",
   // Two bases are drawn; the 120 buildings are not.
   await expect(canvas).toHaveAttribute("data-settlements", "2");
 });
+
+test("a realm with several unnamed towns is named once at its capital", async ({
+  page,
+}) => {
+  await page.route("**/town-names", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<canvas></canvas>" }),
+  );
+  await page.goto("/town-names");
+  const labels = await page.evaluate(
+    async (rows) => {
+      // @ts-expect-error Served browser module.
+      const bases = await import("/navigation/landscape/bases.js");
+      // @ts-expect-error Served browser module.
+      const { createSpace } = await import("/navigation/landscape/space.js");
+      const ctx = document.querySelector("canvas")?.getContext("2d");
+      if (!ctx) throw Error("Missing canvas context");
+      const names: string[] = [];
+      ctx.fillText = (text, x) => {
+        names.push(text);
+        if (x > 200) throw Error("Named a secondary town");
+      };
+      bases.drawBases(
+        ctx,
+        bases.groupBases(rows),
+        false,
+        (point: number[]) => point,
+        1280,
+        720,
+        1,
+        createSpace(),
+        new Map([[1, "Ürümqi"]]),
+        () => null,
+        false,
+      );
+      return names;
+    },
+    [
+      ...block(81, 100, 100, 1, 0),
+      ...block(300, 400, 100, 1, 1, 100),
+      ...block(250, 700, 100, 1, 1, 500),
+    ],
+  );
+  expect(labels).toEqual(["Ürümqi"]);
+});

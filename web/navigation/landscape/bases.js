@@ -125,7 +125,18 @@ export function mergePlaces(bases, markers, project, width, height, scale) {
 // above. Returns what it drew.
 export function drawBases(context, bases, continent, project, width, height, scale, space, realms, portraitFor, markers) {
   const u = 1 / scale, drawn = [];
-  for (const place of mergePlaces(bases, markers, project, width, height, scale)) {
+  const visible = mergePlaces(bases, markers, project, width, height, scale);
+  // Sites carry no town names. Choose one anchor per realm before painting
+  // smaller symbols first, so a city cannot take its capital's name.
+  const anchors = new Map();
+  for (const place of visible) {
+    if (continent || place.landmark || place.tier > 2) continue;
+    const owner = place.lead.owner, held = anchors.get(owner);
+    if (!held || place.tier < held.tier || (place.tier === held.tier && place.lead.weight > held.lead.weight)) {
+      anchors.set(owner, place);
+    }
+  }
+  for (const place of visible) {
     const { id, base, tier, landmark, places } = place;
     const r = place.r, sw = r * 2, colour = actorColour(place.lead.colour);
     const { kind, native } = nativeOf(base, landmark ? 0 : tier) ?? { kind: HOUSE, native: -1 };
@@ -167,7 +178,7 @@ export function drawBases(context, bases, continent, project, width, height, sca
     }
     if (places > 1) badge(context, x, y + ry + 4 * u, String(places), u);
     // Continent labels are placed once per realm on the holdings layer.
-    const name = continent || landmark || tier > 1 ? '' : realms.get(place.lead.owner) ?? (mine ? 'Your realm' : '');
+    const name = anchors.get(place.lead.owner) === place ? realms.get(place.lead.owner) ?? (base.owned ? 'Your realm' : '') : '';
     const label = tier === 0 ? { size: 15, bold: 'bold ', colour: '#fff6dc' } : { size: 12, bold: '', colour: '#f2ead6' };
     if (name) {
       context.font = `${label.bold}${label.size * u}px Georgia,serif`;
@@ -175,6 +186,7 @@ export function drawBases(context, bases, continent, project, width, height, sca
       const text = [px - half - 3, ly - label.size / 2 - 3, px + half + 3, ly + label.size / 2 + 3];
       if (text[0] >= 0 && text[2] <= width * scale && text[3] <= height * scale && space.free(...text)) {
         space.take(...text, id, 'town-name');
+        space.namedRealms.add(place.lead.owner);
         context.textAlign = 'center'; context.textBaseline = 'middle'; context.lineJoin = 'round';
         context.lineWidth = 3.5 * u; context.strokeStyle = 'rgba(20,12,6,.85)'; context.strokeText(name, x, ly * u);
         context.fillStyle = label.colour; context.fillText(name, x, ly * u);

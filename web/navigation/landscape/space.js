@@ -7,11 +7,11 @@ export function createSpace() {
   // Dense viewport cells avoid allocating a Map entry for every covered
   // 10x8 rectangle. Keep signed HUD ids and zero (the first settlement).
   const EMPTY = -2147483648, PAD = 32;
-  const boxes = [];
+  const boxes = [], namedRealms = new Set();
   let wide, high, failed;
   let cells = new Int32Array(), columns = 0, rows = 0;
   function clear(width = 1280, height = 720) {
-    failed = 0; wide = width; high = height; boxes.length = 0;
+    failed = 0; wide = width; high = height; boxes.length = 0; namedRealms.clear();
     columns = Math.ceil(width / CW) + PAD * 2;
     rows = Math.ceil(height / CH) + PAD * 2;
     if (cells.length < columns * rows) cells = new Int32Array(columns * rows);
@@ -27,7 +27,7 @@ export function createSpace() {
     return undefined;
   }
   return {
-    clear, owner, boxes,
+    clear, owner, boxes, namedRealms,
     get failed() { return failed; },
     // Distances from the world anchor to the painted edges, in CSS pixels.
     // Probe outward on the viewport grid only after grouping like symbols.

@@ -279,6 +279,7 @@ export function initStrategic(fog, actors) {
       canvas.dataset.realmNames = String(layers.enabled.ownership
         ? holdingsLayer.labels(context, project, scale, zoom, space, colour => {
           const owner = holdingOwner(colour);
+          if (space.namedRealms.has(owner)) return null;
           const name = realms.get(owner);
           return name ? { name, ...standing.weigh(owner) } : null;
         }) : 0);
