@@ -132,10 +132,10 @@ impl Game {
     }
 
     /// One tick; the hits it landed, as (attacker, target) ids, in a staged world.
-    async fn tick(&mut self) -> Vec<(u32, u32)> {
-        match self {
+    async fn tick(&mut self) -> Result<Vec<(u32, u32)>, BoxError> {
+        Ok(match self {
             Self::Match(game) => {
-                game.tick().await;
+                game.tick().await?;
                 Vec::new()
             }
             Self::Staged { world, .. } => {
@@ -146,7 +146,7 @@ impl Game {
                     .map(|hit| (hit.attacker.0, hit.target.0))
                     .collect()
             }
-        }
+        })
     }
 
     async fn look<R>(&self, read: impl FnOnce(&GameWorld) -> R) -> R {
@@ -262,7 +262,7 @@ async fn play(
         }
         slices.before(n);
         let begun = Instant::now();
-        let hits = game.tick().await;
+        let hits = game.tick().await?;
         let spent = begun.elapsed();
         slices.after(n);
         if snapshot_ticks.contains(&n)

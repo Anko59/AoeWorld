@@ -11,6 +11,8 @@ mod game_result;
 mod human;
 mod snapshot;
 pub(super) mod stage;
+#[cfg(test)]
+mod tests;
 
 use super::{MatchRules, StartUnits, ai_seats::SteppedSeats, launch};
 use crate::{AppState, Config, GameplayService};
@@ -156,10 +158,13 @@ impl HeadlessMatch {
         plan: &HeadlessPlan,
         candidates: Option<&[aoe_ai::Config]>,
     ) -> Result<Self, HeadlessError> {
-        if let Some(configs) = candidates
-            && configs.len() != plan.seats.saturating_sub(usize::from(plan.human))
-        {
-            return Err(HeadlessError("expected one candidate per AI seat".into()));
+        if let Some(configs) = candidates {
+            if configs.len() != plan.seats.saturating_sub(usize::from(plan.human)) {
+                return Err(HeadlessError("expected one candidate per AI seat".into()));
+            }
+            for config in configs {
+                config.validate_against_default().map_err(HeadlessError)?;
+            }
         }
         let (state, package) = open(&plan.package_directory, &plan.map_hash).await?;
         let rules = match plan.late_game_percent {
@@ -205,15 +210,19 @@ impl HeadlessMatch {
     }
 
     /// Advances the scripted clients first, then calls the gameplay tick.
-    pub async fn tick(&self) {
+    pub async fn tick(&self) -> Result<(), HeadlessError> {
         if let Some(human) = &self.human {
             human.lock().await.act(&self.gameplay).await;
         }
         let mut seats = self.seats.lock().await;
         let deciding = std::time::Instant::now();
-        seats.before_tick(&self.gameplay).await;
+        seats
+            .before_tick(&self.gameplay)
+            .await
+            .map_err(HeadlessError)?;
         self.add_phases([("ai_seats", deciding.elapsed().as_micros() as u64)]);
         self.gameplay.tick().await;
+        Ok(())
     }
 
     /// Simulate all units at watched detail for the headless reference benchmark.

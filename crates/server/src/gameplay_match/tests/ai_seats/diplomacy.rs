@@ -31,7 +31,7 @@ async fn diplomacy_orders_reach_a_rust_seat_and_it_accepts_peaceful_offers() {
         .await;
     }
     for _ in 0..80 {
-        seats.before_tick(&game).await;
+        seats.before_tick(&game).await.unwrap();
         game.tick().await;
         if game.world.read().await.diplomatic_stance(human, first) == DiplomaticStance::Ally {
             break;

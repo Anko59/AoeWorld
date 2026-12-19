@@ -224,7 +224,7 @@ async fn play(
             );
             break;
         }
-        game.tick().await;
+        game.tick().await?;
     }
     Ok(())
 }

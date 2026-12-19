@@ -94,3 +94,32 @@ fn hashes_cover_resolved_strategy_settings() {
     assert!(super::Candidate::new(&parse(r#"{"decision_hz":0}"#)).is_err());
     assert!(serde_json::from_str::<aoe_ai::Config>(r#"{"decision_hzz":1}"#).is_err());
 }
+
+#[test]
+fn zero_expansion_divisor_names_the_candidate_path() {
+    let config = serde_json::from_str(r#"{"expand_workers_per_center":0}"#).unwrap();
+    let error = super::Candidate::new(&config).err().unwrap().to_string();
+    assert!(error.contains("$.expand_workers_per_center"), "{error}");
+}
+
+#[tokio::test]
+async fn seat_limit_precedes_candidate_loading() {
+    let mut batch = options(1, aoe_server::MAX_MATCH_SLOTS + 1);
+    batch.candidates = Some("missing-candidates.json".into());
+    let error = super::play_all(&batch).await.unwrap_err().to_string();
+    assert!(
+        error.contains(&aoe_server::MAX_MATCH_SLOTS.to_string()),
+        "{error}"
+    );
+}
+
+#[tokio::test]
+async fn seat_limit_precedes_default_config_allocation() {
+    // Allocating a Vec<Config> this large would panic with capacity overflow.
+    let error = super::play_all(&options(1, usize::MAX)).await.unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains(&aoe_server::MAX_MATCH_SLOTS.to_string())
+    );
+}

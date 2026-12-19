@@ -390,13 +390,13 @@ async fn stepped_seats_keep_distinct_cadences_after_reordering() {
     let ticks = game.tick_hz().await;
     // Allow time for both mirrors to load their terrain.
     for _ in 0..5 * ticks {
-        seats.before_tick(&game).await;
+        seats.before_tick(&game).await.unwrap();
         game.tick().await;
     }
     let decisions = || game.rust_ai_perf()["decisions"].as_u64().unwrap();
     let before = decisions();
     for _ in 0..2 * ticks {
-        seats.before_tick(&game).await;
+        seats.before_tick(&game).await.unwrap();
         game.tick().await;
     }
     assert_eq!(decisions() - before, 6);

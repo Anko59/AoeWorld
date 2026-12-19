@@ -7,6 +7,7 @@ use rayon::prelude::*;
 
 pub(crate) struct SteppedSeats {
     seats: Vec<Seat>,
+    failure: Option<String>,
     chunks: SeatTerrain,
     // A decision from view k provides input for tick k + 2.
     next: Vec<(u64, Messages)>,
@@ -40,6 +41,7 @@ impl SteppedSeats {
         }
         Self {
             seats,
+            failure: None,
             chunks: SeatTerrain::new(state, game).await,
             next: Vec::new(),
             following: Vec::new(),
@@ -50,7 +52,20 @@ impl SteppedSeats {
         self.seats.len()
     }
 
-    pub(crate) async fn before_tick(&mut self, game: &GameplayService) {
+    #[cfg(test)]
+    pub(crate) fn fail_first_decision(&mut self) -> u64 {
+        self.seats[0].fail_decision = true;
+        self.seats[0].session
+    }
+
+    pub(crate) fn check_failure(&self) -> Result<(), String> {
+        self.failure
+            .as_ref()
+            .map_or(Ok(()), |error| Err(error.clone()))
+    }
+
+    pub(crate) async fn before_tick(&mut self, game: &GameplayService) -> Result<(), String> {
+        self.check_failure()?;
         let mut sent = false;
         for (session, messages) in std::mem::take(&mut self.next) {
             sent |= !messages.is_empty();
@@ -75,27 +90,38 @@ impl SteppedSeats {
             }
         }
         if due.is_empty() {
-            return;
+            return Ok(());
         }
         let stats = game.ai_seats.stats.clone();
-        let Ok(decided) = tokio::task::spawn_blocking(move || {
+        // A failed batch owns the removed seats. Never resume this match without them.
+        let decided = tokio::task::spawn_blocking(move || {
             due.into_par_iter()
                 .map(|(mut seat, loaded, observation)| {
-                    let round = seat.think(loaded, observation, |seat| seat.decide(&stats));
-                    (seat, round)
+                    let round = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        seat.think(loaded, observation, |seat| seat.decide(&stats))
+                    }))
+                    .map_err(|panic| {
+                        let reason = panic
+                            .downcast_ref::<String>()
+                            .map(String::as_str)
+                            .or_else(|| panic.downcast_ref::<&str>().copied())
+                            .unwrap_or("unknown panic");
+                        format!("AI seat {} decision panicked: {reason}", seat.session)
+                    })?;
+                    Ok((seat, round))
                 })
-                .collect::<Vec<_>>()
+                .collect::<Result<Vec<_>, String>>()
         })
         .await
-        else {
-            tracing::error!("the stepped Rust AI decision worker failed");
-            return;
-        };
+        .map_err(|error| format!("stepped AI decision worker failed: {error}"))
+        .flatten()
+        .inspect_err(|error| self.failure = Some(error.clone()))?;
         for (mut seat, round) in decided {
             seat.fetch(&self.chunks, game, round.wanted);
             self.following.push((seat.session, round.messages));
             self.seats.push(seat);
         }
         self.following.sort_unstable_by_key(|(session, _)| *session);
+        Ok(())
     }
 }

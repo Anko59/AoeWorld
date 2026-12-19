@@ -6,7 +6,7 @@
 mod tests;
 
 use aoe_ai::Config;
-use aoe_server::{HeadlessMatch, HeadlessPlan};
+use aoe_server::{HeadlessMatch, HeadlessPlan, MAX_MATCH_SLOTS};
 use clap::Args;
 use serde::Serialize;
 use std::{fs, io::Write, path::PathBuf};
@@ -72,6 +72,7 @@ struct Candidate {
 
 impl Candidate {
     fn new(config: &Config) -> Result<Self, BoxError> {
+        config.validate_against_default()?;
         if config.decision_hz < 0.05 || !config.decision_hz.is_finite() {
             return Err("decision_hz must be finite and at least 0.05".into());
         }
@@ -115,6 +116,9 @@ pub fn run(options: Options) -> Result<(), BoxError> {
 }
 
 async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
+    if options.seats > MAX_MATCH_SLOTS {
+        return Err(format!("ai-games supports at most {MAX_MATCH_SLOTS} seats").into());
+    }
     let mut configs: Vec<Config> = match &options.candidates {
         Some(path) => serde_json::from_slice(&fs::read(path)?)?,
         None => vec![Config::default(); options.seats],
@@ -146,7 +150,7 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
             let result = serde_json::to_value(
                 headless
                     .play_to_result(options.ticks, options.sample_ticks)
-                    .await,
+                    .await?,
             )?;
             lines.push(serde_json::to_string(&Line {
                 game: lines.len(),

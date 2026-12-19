@@ -8,6 +8,7 @@ description = "The everyday computer player in Rust: the Python AI's strategy, p
 
 [dependencies]
 serde.workspace = true
+serde_json = "1.0"
 aoe-core.workspace = true
 aoe-sdk = { path = "../sdk" }
 

@@ -62,3 +62,17 @@ fn struct_update_overrides_one_tunable_and_keeps_the_rest() {
     assert_eq!(c.orders_per_decision, 3);
     assert_eq!(c.land_queries_per_decision, 16);
 }
+
+#[test]
+fn candidate_numbers_follow_defaults_even_in_arrays() {
+    let mut config = Config::default();
+    config.validate_against_default().unwrap();
+    config.army_mix.push(config.army_mix[0]);
+    config.army_mix.last_mut().unwrap().1 = -1.0;
+    let error = config.validate_against_default().unwrap_err();
+    assert!(error.contains("$.army_mix[3][1]"), "{error}");
+    config.army_mix.pop();
+    config.dark_shares[0] = f64::INFINITY;
+    let error = config.validate_against_default().unwrap_err();
+    assert!(error.contains("$.dark_shares[0]"), "{error}");
+}

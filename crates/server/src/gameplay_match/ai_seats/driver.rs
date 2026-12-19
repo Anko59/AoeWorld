@@ -34,6 +34,8 @@ pub(super) type Messages = Vec<GameplayClientMessage>;
 
 pub(super) struct Seat {
     pub(super) session: u64,
+    #[cfg(test)]
+    pub(super) fail_decision: bool,
     pub(super) period: u64,
     receiver: mpsc::Receiver<GameplayServerMessage>,
     mirror: Mirror,
@@ -100,6 +102,8 @@ impl Seat {
         game.dispatch_client_message(session, mirror.first_subscribe())
             .await;
         Some(Self {
+            #[cfg(test)]
+            fail_decision: false,
             session,
             receiver,
             mirror,
@@ -206,6 +210,8 @@ impl Seat {
     }
 
     pub(super) fn decide(&mut self, stats: &Stats) -> Messages {
+        #[cfg(test)]
+        assert!(!self.fail_decision, "injected decision failure");
         let started = thread_cpu();
         let mut out = Orders {
             next: self.next_sequence,

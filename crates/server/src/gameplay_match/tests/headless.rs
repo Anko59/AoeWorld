@@ -96,7 +96,7 @@ async fn watched(ticks: u32) -> ([u8; 32], Delivered, u64) {
     .expect("a headless match with a person");
     let mut delivered = Delivered::default();
     for _ in 0..ticks {
-        game.tick().await;
+        game.tick().await.unwrap();
         delivered.add(game.take_delivered().await);
     }
     let hash = game
@@ -135,7 +135,7 @@ async fn watching_all_units_gives_the_staged_simulation_a_whole_map_view() {
     .await
     .expect("a headless match with a person");
     game.watch_all_units().await;
-    game.tick().await;
+    game.tick().await.unwrap();
     game.gameplay()
         .inspect_scale_world(|world| {
             let [view] = world.human_views() else {
@@ -170,7 +170,7 @@ async fn without_a_person_nothing_is_delivered_and_the_viewer_work_drains() {
         .await
         .expect("a headless match");
     for _ in 0..20 {
-        game.tick().await;
+        game.tick().await.unwrap();
     }
     assert_eq!(game.take_delivered().await, Delivered::default());
     let _ = game.take_viewer_micros();
@@ -186,7 +186,7 @@ async fn a_match_laid_from_its_stage_list_seats_the_same_players_and_their_units
     };
     let game = HeadlessMatch::start(&plan).await.expect("a headless match");
     for _ in 0..50 {
-        game.tick().await;
+        game.tick().await.unwrap();
     }
     let list = game
         .gameplay()
@@ -246,7 +246,7 @@ async fn a_match_laid_from_its_stage_list_seats_the_same_players_and_their_units
     let second = reordered.gameplay().inspect_scale_world(ids).await;
     assert_ne!(first, second, "another seed, other ids");
     for _ in 0..20 {
-        laid.tick().await;
+        laid.tick().await.unwrap();
     }
     assert!(laid.human_orders().await == 0, "no order before tick 300");
 }
