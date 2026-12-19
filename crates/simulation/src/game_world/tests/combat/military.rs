@@ -225,3 +225,34 @@ fn production_queues_pay_refund_train_and_enforce_age_and_roster() {
         w.economy.players.get_mut(&PlayerId(0)).unwrap().age = Age::Feudal;
     }
 }
+
+fn check_restored_arrow(shooter: PlayerId, owner: PlayerId) {
+    let mut w = world();
+    let archer = w
+        .spawn_kind(shooter, UnitKind::Archer, at(100, 100))
+        .unwrap();
+    let victim = w.spawn_villager(PlayerId(1), at(104, 100)).unwrap();
+    w.issue_attack(shooter, archer, victim).unwrap();
+    w.advance();
+    w.kill_unit(w.lookup[&archer]);
+    let mut saved = w.snapshot([0; 32]).unwrap();
+    saved.projectiles[0].player = owner;
+    saved.players.retain(|p| p.player != owner);
+    let mut restored = world();
+    restored
+        .restore_snapshot(&saved, [0; 32], &|| false)
+        .unwrap();
+    advance(&mut restored, 12);
+    assert_eq!(restored.unit(victim).unwrap().hp, 21);
+    assert_eq!(restored.owner_load(owner).hits, 1);
+}
+
+#[test]
+fn owner_load_restores_dead_shooter_above_default_limit() {
+    check_restored_arrow(PlayerId(199), PlayerId(199));
+}
+
+#[test]
+fn owner_load_restores_projectile_without_registered_owner() {
+    check_restored_arrow(PlayerId(0), PlayerId(250));
+}

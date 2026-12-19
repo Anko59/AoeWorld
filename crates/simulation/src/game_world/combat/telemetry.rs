@@ -59,8 +59,33 @@ impl GameWorld {
         }
     }
 
-    pub(in crate::game_world) fn load_mut(&mut self, player: PlayerId) -> &mut OwnerLoad {
-        &mut self.combat.telemetry.owners.0[usize::from(player.0)]
+    pub(in crate::game_world) fn register_saved_owners(&mut self, saved: &crate::WorldSnapshot) {
+        // A projectile can outlive its shooter and the shooter's economy row.
+        let owners = saved
+            .units
+            .iter()
+            .map(|u| u.unit.player)
+            .chain(saved.buildings.iter().map(|b| b.player))
+            .chain(saved.projectiles.iter().map(|p| p.player));
+        if let Some(last) = owners.max() {
+            self.register_load_owner(last);
+        }
+    }
+
+    pub(in crate::game_world) fn update_load(
+        &mut self,
+        player: PlayerId,
+        charge: impl FnOnce(&mut OwnerLoad),
+    ) {
+        if let Some(row) = self
+            .combat
+            .telemetry
+            .owners
+            .0
+            .get_mut(usize::from(player.0))
+        {
+            charge(row);
+        }
     }
 
     pub fn owner_load(&self, player: PlayerId) -> OwnerLoad {
@@ -126,10 +151,11 @@ impl GameWorld {
             counts.ranged_hits += u64::from(ranged);
             counts.deaths += u64::from(killed);
         }
+        self.update_load(victim, |row| row.hits_taken += 1);
         if killed {
-            self.load_mut(victim).losses += 1;
+            self.update_load(victim, |row| row.losses += 1);
             if let Some(attacker) = attacker.filter(|player| *player != victim) {
-                self.load_mut(attacker).kills += 1;
+                self.update_load(attacker, |row| row.kills += 1);
             }
         }
     }

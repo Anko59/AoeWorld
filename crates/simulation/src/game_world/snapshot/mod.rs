@@ -279,6 +279,7 @@ impl GameWorld {
                 .map_err(|error| SnapshotError::Map(error.to_string()))?;
         }
         probe(RestorePhase::Resources);
+        self.register_saved_owners(&snapshot);
         // Rebuild sight after restore so temporary positions outside shelters reveal nothing.
         self.set_fog_disabled(true);
         for player in &snapshot.players {

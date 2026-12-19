@@ -11,6 +11,9 @@ fn villagers_close_to_melee_wolves_instead_of_shooting() {
     assert_ne!(w.unit(villager).unwrap().task, UnitTask::Hunting);
     run(&mut w, 120);
     assert!(w.animal(wolf).unwrap().hp < AnimalKind::Wolf.rules().hp);
+    let hits = w.combat_telemetry().melee_hits;
+    assert!(hits > 0);
+    assert_eq!(w.owner_load(PlayerId(0)).hits_taken, hits);
 }
 
 #[test]

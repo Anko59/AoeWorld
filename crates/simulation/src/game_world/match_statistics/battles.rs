@@ -142,10 +142,7 @@ impl GameWorld {
         let own_loss = viewer == impact.victim.1;
         let lost = impact.lost.map(|(kind, hp)| {
             let cost = if own_loss {
-                let value = own_value(self, viewer, kind);
-                self.load_mut(viewer).value_lost += value;
-                self.load_mut(impact.source.1).value_destroyed += value;
-                value
+                own_value(self, viewer, kind)
             } else {
                 enemy_value(kind)
             };
@@ -257,7 +254,7 @@ impl GameWorld {
     }
 }
 
-fn own_value(world: &GameWorld, owner: PlayerId, kind: UnitKind) -> u64 {
+pub(super) fn own_value(world: &GameWorld, owner: PlayerId, kind: UnitKind) -> u64 {
     value(world.player_unit_training(owner, kind))
 }
 

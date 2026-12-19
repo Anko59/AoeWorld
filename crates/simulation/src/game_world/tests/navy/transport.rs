@@ -192,6 +192,15 @@ fn sinking_records_cargo_without_revealing_the_manifest_to_the_attacker() {
     let stats = w.take_match_statistics();
     assert_eq!(stats.realms[0].losses, 2);
     assert_eq!(stats.realms[0].cargo_losses, 1);
+    let value = [UnitKind::TransportShip, UnitKind::Militia]
+        .into_iter()
+        .map(|kind| {
+            let c = w.player_unit_training(owner, kind).unwrap().cost;
+            u64::from(c.food + c.wood + c.gold + c.stone)
+        })
+        .sum::<u64>();
+    assert_eq!(w.owner_load(owner).value_lost, value);
+    assert_eq!(w.owner_load(enemy).value_destroyed, value);
     assert_eq!(stats.realms[1].kills, 2);
     assert_eq!(stats.realms[1].reportable_kills, 1);
     assert_eq!(stats.pairs.iter().map(|p| p.kills).sum::<u64>(), 2);

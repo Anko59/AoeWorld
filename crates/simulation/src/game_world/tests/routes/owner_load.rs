@@ -74,6 +74,6 @@ fn owner_load_counts_resumed_work_once_above_the_default_seat_limit() {
     );
 
     let hash = world.canonical_hash();
-    *world.load_mut(player) = Default::default();
+    world.update_load(player, |row| *row = Default::default());
     assert_eq!(world.canonical_hash(), hash);
 }
