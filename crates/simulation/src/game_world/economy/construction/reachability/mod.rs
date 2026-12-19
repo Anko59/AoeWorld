@@ -112,6 +112,26 @@ impl GameWorld {
         Err(GameWorldError::Unreachable.into())
     }
 
+    /// The route reserves a tile centre, but a worker can arrive beside
+    /// that point. A bystander at the centre need not overlap the worker.
+    /// Keep the centre reserved for coordinated Vassal works.
+    pub(super) fn builder_contact_free(&self, index: usize, target: EntityId) -> bool {
+        let actor = &self.units[index];
+        let unit = &actor.state;
+        let free = self.arrival_position_free(index);
+        if free
+            && !self
+                .economy
+                .dispatch
+                .sites
+                .get(&target)
+                .is_some_and(Option::is_some)
+        {
+            return true;
+        }
+        (actor.order.is_none() || free) && !self.work_spot_busy(unit.position.tile_floor(), unit.id)
+    }
+
     /// Walk to a reachable contact beside `footprint`. Rotate the choices
     /// when a previous attempt could not use its point.
     pub(super) fn approach_building(

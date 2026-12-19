@@ -227,7 +227,9 @@ impl GameWorld {
         if state.is_complete() && state.hp == state.max_hp {
             return Err(EconomyError::AlreadyComplete);
         }
-        if self.foundation_has_blocker(building) || self.office_wary(player, state.footprint.min) {
+        if self.foreign_foundation_blocker(building)
+            || self.office_wary(player, state.footprint.min)
+        {
             return Err(EconomyError::InvalidFootprint);
         }
         if self.assign_builders(&builders, |_| building) {
@@ -274,8 +276,7 @@ impl GameWorld {
         Ok(())
     }
 
-    /// Send each builder toward its target foundation. `false` when none
-    /// could find a route.
+    /// Change jobs only for builders that can approach their target.
     pub(super) fn assign_builders(
         &mut self,
         builders: &[EntityId],
@@ -403,10 +404,8 @@ impl GameWorld {
             );
             if adjacent(footprint, tile)
                 && ((self.units[index].order.is_none() && settled)
-                    || ((self.units[index].order.is_none() || self.arrival_position_free(index))
-                        && (settled
-                            || (!held.contains(&tile) && !self.economy.builders.holds(tile)))
-                        && !self.work_spot_busy(tile, id)))
+                    || ((settled || (!held.contains(&tile) && !self.economy.builders.holds(tile)))
+                        && self.builder_contact_free(index, target)))
             {
                 held.insert(tile);
                 if self.units[index].order.is_some() || self.units[index].state.planning {
@@ -433,9 +432,9 @@ impl GameWorld {
                 }
                 continue;
             }
-            if attempts >= MAX_APPROACH_ATTEMPTS
-                || self.units[index].last_movement_error == Some(crate::GameWorldError::Unreachable)
-            {
+            // Losing one route need not seal the whole perimeter. Recheck
+            // reachable contacts below before dropping the construction job.
+            if attempts >= MAX_APPROACH_ATTEMPTS {
                 self.next_queued_build(id);
                 continue;
             }
