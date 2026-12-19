@@ -179,6 +179,10 @@ the headless game score step Rust seats explicitly for repeatable comparisons.
 `python` uses the hosts above. `make ai-compare` plays each seed with both, and
 `make scale-match SCALE_MATCH_ARGS="--ai python"` uses Python.
 
+`make ai-games AI_GAMES_ARGS="--games 1 --candidates seats.json --rotate"` plays one seed twice,
+reversing seat order. Use `[{},{"decision_hz":1}]` for default versus 1 Hz. Each JSONL line lists
+the configured Hz and BLAKE3 hash of each full [config](../crates/ai/src/config.rs) in seat order.
+
 Rust seats check visible threats around their Town Centers on every decision
 and check other occupied sites on a short cadence. A single scout draws a
 local interceptor. A push recalls available military. Spare troops can intercept

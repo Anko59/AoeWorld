@@ -5,7 +5,8 @@ use aoe_sdk::{Formation, UnitKind};
 /// Preferred share of villagers per resource: food, wood, gold, stone.
 pub type Shares = [f64; 4];
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct Config {
     /// Which draft this is; shown in tournament reports.
     pub name: String,

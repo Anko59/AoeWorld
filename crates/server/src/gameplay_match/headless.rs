@@ -148,6 +148,19 @@ impl HeadlessMatch {
 
     /// Loads the package directory, builds the match and seats its AIs.
     pub async fn start(plan: &HeadlessPlan) -> Result<Self, HeadlessError> {
+        Self::start_with_candidates(plan, None).await
+    }
+
+    /// One config per AI in slot order. Omission selects the default for every seat.
+    pub async fn start_with_candidates(
+        plan: &HeadlessPlan,
+        candidates: Option<&[aoe_ai::Config]>,
+    ) -> Result<Self, HeadlessError> {
+        if let Some(configs) = candidates
+            && configs.len() != plan.seats.saturating_sub(usize::from(plan.human))
+        {
+            return Err(HeadlessError("expected one candidate per AI seat".into()));
+        }
         let (state, package) = open(&plan.package_directory, &plan.map_hash).await?;
         let rules = match plan.late_game_percent {
             None => MatchRules::default(),
@@ -165,16 +178,19 @@ impl HeadlessMatch {
         let launched = launch(&state, package, humans, rules)
             .await
             .map_err(|(_, message)| HeadlessError(message))?;
-        Ok(Self::with_gameplay(&state, launched.service, plan).await)
+        Ok(Self::with_gameplay(&state, launched.service, plan, candidates).await)
     }
 
     async fn with_gameplay(
         state: &AppState,
         gameplay: GameplayService,
         plan: &HeadlessPlan,
+        candidates: Option<&[aoe_ai::Config]>,
     ) -> Self {
         gameplay.ai_seats.record_orders(plan.record_orders);
-        let seats = tokio::sync::Mutex::new(SteppedSeats::new(state, &gameplay).await);
+        let seats = tokio::sync::Mutex::new(
+            SteppedSeats::with_candidates(state, &gameplay, candidates).await,
+        );
         let human = if plan.human {
             Some(tokio::sync::Mutex::new(human::Human::join(&gameplay).await))
         } else {

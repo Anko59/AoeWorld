@@ -8,7 +8,6 @@ use rayon::prelude::*;
 pub(crate) struct SteppedSeats {
     seats: Vec<Seat>,
     chunks: SeatTerrain,
-    period: u64,
     // A decision from view k provides input for tick k + 2.
     next: Vec<(u64, Messages)>,
     following: Vec<(u64, Messages)>,
@@ -16,22 +15,32 @@ pub(crate) struct SteppedSeats {
 
 impl SteppedSeats {
     pub(crate) async fn new(state: &AppState, game: &GameplayService) -> Self {
-        let period = crate::gameplay::observation_period(game.tick_hz().await);
+        Self::with_candidates(state, game, None).await
+    }
+
+    pub(crate) async fn with_candidates(
+        state: &AppState,
+        game: &GameplayService,
+        candidates: Option<&[aoe_ai::Config]>,
+    ) -> Self {
         let mut seats = Vec::new();
-        for info in game
+        for (index, info) in game
             .slot_infos()
             .await
             .into_iter()
             .filter(|slot| !slot.human)
+            .enumerate()
         {
-            if let Some(seat) = Seat::connect(game, info, true).await {
+            let config = candidates
+                .map(|configs| configs[index].clone())
+                .unwrap_or_default();
+            if let Some(seat) = Seat::connect(game, info, true, config).await {
                 seats.push(seat);
             }
         }
         Self {
             seats,
             chunks: SeatTerrain::new(state, game).await,
-            period,
             next: Vec::new(),
             following: Vec::new(),
         }
@@ -53,10 +62,10 @@ impl SteppedSeats {
         std::mem::swap(&mut self.next, &mut self.following);
         let tick = game.tick_and_units().await.0;
         let mut due = Vec::new();
-        let period = self.period;
         let mut index = 0;
         while index < self.seats.len() {
-            if (tick + self.seats[index].session).is_multiple_of(period) {
+            let seat = &self.seats[index];
+            if (tick + seat.session).is_multiple_of(seat.period) {
                 let mut seat = self.seats.swap_remove(index);
                 let loaded = seat.loaded_chunks(true).await;
                 let observation = game.ai_seats.take(seat.session);

@@ -424,12 +424,13 @@ async fn rust_seat_drops_public_amounts_and_restarts_its_private_baseline() {
     .unwrap();
     let (sender, _receiver) = tokio::sync::mpsc::channel(64);
     let (id, _) = service.register(None, sender).await;
-    service.mark_rust_ai(id, true).await;
+    let period = service
+        .mark_rust_ai(id, true, aoe_ai::Config::default().decision_hz)
+        .await;
     service
         .subscribe(id, 1, aoe_core::TileRect::from_xywh(0, 0, 64, 64), false)
         .await;
     assert!(!service.world.read().await.starting_resources().is_empty());
-    let period = crate::gameplay::observation_period(service.tick_hz().await);
     for disabled in [false, true, false] {
         service.set_fog_disabled(disabled).await;
         for _ in 0..period {

@@ -7,6 +7,7 @@ rust-version.workspace = true
 description = "The everyday computer player in Rust: the Python AI's strategy, played through the SDK's fog-filtered world model"
 
 [dependencies]
+serde.workspace = true
 aoe-core.workspace = true
 aoe-sdk = { path = "../sdk" }
 

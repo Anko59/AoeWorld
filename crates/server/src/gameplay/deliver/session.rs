@@ -19,6 +19,7 @@ pub(crate) struct Session {
     /// AI slots get a higher order budget and quiet idle ticks.
     pub(crate) ai: bool,
     pub(crate) rust_ai: bool,
+    pub(crate) observation_period: u64,
     pub(crate) sender: mpsc::Sender<GameplayServerMessage>,
     pub(crate) subscription_delivery: Option<fanout::subscription::Delivery>,
     pub(crate) subscription: Option<Subscription>,

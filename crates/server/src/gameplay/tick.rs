@@ -4,7 +4,7 @@ use super::{GameplayService, PendingCommand, Session};
 use aoe_core::PlayerId;
 use aoe_protocol::GameplayServerMessage;
 use aoe_simulation::OrderIssuer;
-use fanout::observation::{Marks, observation_due, observation_period};
+use fanout::observation::{Marks, observation_due};
 use std::collections::BTreeMap;
 use tokio::sync::{OwnedMutexGuard, oneshot};
 
@@ -85,13 +85,13 @@ impl GameplayService {
         self.probe.phase("sessions", started.elapsed());
         let started = std::time::Instant::now();
         // The Rust seats whose buildings the tick keeps changes for.
-        let rust_seats: Vec<(u64, PlayerId)> = self
+        let rust_seats: Vec<_> = self
             .sessions
             .lock()
             .await
             .iter()
             .filter(|(_, session)| session.rust_ai && session.subscription.is_some())
-            .map(|(id, session)| (*id, session.viewer))
+            .map(|(id, session)| (*id, session.viewer, session.observation_period))
             .collect();
         let mut world = self.world.clone().write_owned().await;
         self.probe.phase("world_lock", started.elapsed());
@@ -186,18 +186,17 @@ impl GameplayService {
         // their building changes until then.
         let ai_due = world.tick().0 != barrier
             && (world.relic_winner().is_some() || world.tick().0.is_multiple_of(AI_VIEW_TICKS));
-        let period = observation_period(world.config().tick_hz);
         let due_seats: std::collections::BTreeSet<u64> = rust_seats
             .iter()
-            .filter(|(id, _)| {
-                world.tick().0 != barrier && observation_due(world.tick().0, *id, period)
+            .filter(|(id, _, period)| {
+                world.tick().0 != barrier && observation_due(world.tick().0, *id, *period)
             })
-            .map(|(id, _)| *id)
+            .map(|(id, _, _)| *id)
             .collect();
         let due_viewers: std::collections::BTreeSet<PlayerId> = rust_seats
             .iter()
-            .filter(|(id, _)| due_seats.contains(id))
-            .map(|(_, viewer)| *viewer)
+            .filter(|(id, _, _)| due_seats.contains(id))
+            .map(|(_, viewer, _)| *viewer)
             .collect();
         let mut changes = if ai_due {
             world.take_remembered_building_changes()
@@ -208,7 +207,7 @@ impl GameplayService {
         };
         // A Rust seat's mirror learns its buildings from changes kept since
         // its last observation, however few ticks it skipped.
-        for (id, viewer) in &rust_seats {
+        for (id, viewer, _) in &rust_seats {
             if let Some(ids) = changes.get(viewer) {
                 self.ai_seats.note_buildings(*id, ids);
             }

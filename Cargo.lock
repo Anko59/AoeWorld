@@ -92,6 +92,7 @@ dependencies = [
  "aoe-core",
  "aoe-sdk",
  "aoe-simulation",
+ "serde",
 ]
 
 [[package]]
@@ -161,6 +162,7 @@ dependencies = [
 name = "aoe-harness"
 version = "0.1.0"
 dependencies = [
+ "aoe-ai",
  "aoe-assets",
  "aoe-core",
  "aoe-map",
