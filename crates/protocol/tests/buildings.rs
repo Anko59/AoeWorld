@@ -54,13 +54,13 @@ fn farm(construction: ConstructionState, permille: u16) -> GameplayBuildingState
     GameplayBuildingState {
         id: EntityId(9),
         kind: BuildingKind::Farm,
-        footprint: TileRect::new(TileCoord::new(20, 20), TileCoord::new(23, 23)),
+        footprint: TileRect::new(TileCoord::new(20, 20), TileCoord::new(24, 24)),
         construction,
         progress_permille: permille,
         hp: 480,
         max_hp: 480,
         los: 2,
-        food_remaining: Some(175),
+        food_remaining: Some(140),
         production_queue: vec![],
         ..building()
     }
@@ -208,7 +208,7 @@ fn every_building_kind_round_trips_with_its_construction_state() {
             progress_permille: 250,
             hp: 20,
             max_hp: 600,
-            food_remaining: (*kind == BuildingKind::Farm).then_some(175),
+            food_remaining: (*kind == BuildingKind::Farm).then_some(140),
             production_queue: vec![],
             ..building()
         })
@@ -256,6 +256,10 @@ fn inconsistent_building_state_is_rejected() {
         },
         farm(ConstructionState::UnderConstruction, 1000),
         farm(ConstructionState::Complete, 500),
+        GameplayBuildingState {
+            footprint: TileRect::from_xywh(20, 20, 3, 3),
+            ..farm(ConstructionState::Complete, 1000)
+        },
         GameplayBuildingState {
             food_remaining: None,
             ..farm(ConstructionState::Complete, 1000)

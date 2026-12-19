@@ -11,6 +11,7 @@ impl BuildingKind {
         match self {
             Self::Wonder => 5,
             Self::TownCenter
+            | Self::Farm
             | Self::Market
             | Self::PalisadeGate
             | Self::StoneGate
@@ -18,8 +19,7 @@ impl BuildingKind {
             | Self::University
             | Self::SiegeWorkshop => 4,
             Self::House | Self::LumberCamp | Self::MiningCamp | Self::Mill | Self::FishTrap => 2,
-            Self::Farm
-            | Self::Barracks
+            Self::Barracks
             | Self::Dock
             | Self::ArcheryRange
             | Self::Stable

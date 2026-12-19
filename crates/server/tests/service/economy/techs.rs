@@ -36,6 +36,7 @@ async fn the_town_center_researches_loom_and_gates_town_watch_over_the_wire() {
     assert_eq!(buildings[0].kind, BuildingKind::TownCenter);
     assert_eq!(players[0].age, Age::Dark);
     assert_eq!(players[0].researched, 0);
+    assert_eq!(players[0].food_upkeep_per_minute, 3, "starting Scout");
     assert_eq!(villager_hp(&units), vec![(25, 25); 3]);
     let mut log = vec![format!(
         "village: age Dark, food {} gold {}, three villagers at 25 hp, town center sight {}",
@@ -162,8 +163,8 @@ async fn the_town_center_researches_loom_and_gates_town_watch_over_the_wire() {
     assert_eq!(researched, 0b1, "Loom finished; Town Watch needs Feudal");
     assert_eq!(
         (gold, food),
-        (50, 200),
-        "Loom paid once; refused Town Watch costs nothing"
+        (50, 199),
+        "Loom paid once, one food for Scout upkeep, refused Town Watch costs nothing"
     );
     assert_eq!(los, 8, "Town Watch was refused before Feudal");
     assert_eq!(age, Age::Dark, "the Feudal Age was never reachable");
