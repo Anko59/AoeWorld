@@ -14,6 +14,17 @@ import {
 
 type Tile = { x: number; y: number };
 
+async function centerForPicking(page: Page) {
+  await centerVillage(page);
+  // H selects the Town Center. Wait for Escape to clear that selection
+  // and for picking to use the recentered view before reading actor pixels.
+  await expect(page.locator("#selection")).toHaveAttribute("data-count", "0");
+  await expect(page.locator("#scene")).toHaveAttribute(
+    "data-view-painted",
+    "true",
+  );
+}
+
 async function frame(page: Page, tile: Tile, zoom = 0.55) {
   await page.evaluate(
     ({ x, y, zoom }) => {
@@ -142,7 +153,7 @@ test("coastal village builds a Dock, trains a Fishing Ship, and deposits fish fo
     scene.hash,
     { timeout: 30_000 },
   );
-  await centerVillage(page);
+  await centerForPicking(page);
   // Gather the Dock and ship wood while the scout and builder walk to the coast.
   const workers = (await actors(page)).filter((a) => a.kind === "Villager");
   const woodcutter = workers[0],
@@ -152,23 +163,30 @@ test("coastal village builds a Dock, trains a Fishing Ship, and deposits fish fo
     throw new Error("Three villagers required");
   await page.mouse.click(woodcutter.x, woodcutter.y);
   const wood = await frameResource(page, 1);
-  await page.mouse.click(wood.x, wood.y, { button: "right" });
-  await centerVillage(page);
   await expect(page.locator("#scene")).toHaveAttribute(
     "data-view-painted",
     "true",
   );
+  await page.mouse.click(wood.x, wood.y, { button: "right" });
+  await centerForPicking(page);
   // Walk the shore fisher to the validated staging tile during scouting.
   const worker = (await actors(page)).find((a) => a.id === fisher.id);
   if (!worker) throw new Error("Fisher missing");
   await page.mouse.click(worker.x, worker.y);
   await expect(page.locator("#selection-name")).toHaveText("Villager");
+  const expectFisher = () =>
+    expect
+      .poll(async () =>
+        (await actors(page)).filter((a) => a.selected).map((a) => a.id),
+      )
+      .toEqual([fisher.id]);
+  await expectFisher();
   await page.keyboard.press("Control+1");
   await frame(page, scene.fisher_wait);
   const wait = await point(page, scene.fisher_wait);
   await page.mouse.click(wait.x, wait.y, { button: "right" });
   await expect(page.locator("#unit-state")).not.toHaveText("unit idle");
-  await centerVillage(page);
+  await centerForPicking(page);
   const scout = (await actors(page)).find((a) => a.kind === "Scout");
   if (!scout) throw new Error("Scout missing");
   await page.mouse.click(scout.x, scout.y);
@@ -185,7 +203,7 @@ test("coastal village builds a Dock, trains a Fishing Ship, and deposits fish fo
   await expect(page.locator("#selection-name")).toHaveText("Shore fish");
   await expect(page.locator("#unit-health-bars .unit-hp-bar")).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await centerVillage(page);
+  await centerForPicking(page);
   const buildActor = (await actors(page)).find((a) => a.id === builder.id);
   if (!buildActor) throw new Error("Builder missing");
   await page.mouse.click(buildActor.x, buildActor.y);
@@ -242,11 +260,7 @@ test("coastal village builds a Dock, trains a Fishing Ship, and deposits fish fo
   if (!dock) throw new Error("Dock missing");
   const recallFisher = async () => {
     await page.keyboard.press("1");
-    await expect
-      .poll(async () =>
-        (await actors(page)).filter((a) => a.selected).map((a) => a.id),
-      )
-      .toEqual([fisher.id]);
+    await expectFisher();
   };
   await recallFisher();
   await page.mouse.click(dock.x, dock.y, { button: "right" });

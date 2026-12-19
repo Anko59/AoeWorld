@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 80;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 81;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -52,7 +52,8 @@ pub struct WorldSnapshot {
     pub(crate) relics: super::super::relics::Relics,
     pub(crate) herd_recovery: Vec<HerdRecord>,
     pub(crate) next_herd_recruit: u32,
-    pub(crate) town_bells: Vec<EntityId>,
+    /// Rung town bells, and where offices see danger (`economy/garrison/office.rs`).
+    pub(crate) shelters: super::super::economy::ShelterRecords,
     /// Idle villagers and the tick each went idle (`steward/manager/strays.rs`).
     pub(crate) steward_idle_since: Vec<(PlayerId, EntityId, u64, aoe_core::WorldPosition)>,
     pub explored: Vec<(PlayerId, crate::game_world::visibility::ExploredChunks)>,

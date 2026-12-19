@@ -378,7 +378,8 @@ impl GameWorld {
         }
         if self.economy.stewards.automatic
             && ((!expedition && !self.managed_target_allowed(id, position(node.tile)?))
-                || !self.walking_resource_reachable(id, node.tile))
+                || !self.walking_resource_reachable(id, node.tile)
+                || self.office_danger_at(player, node.tile))
         {
             return Err(EconomyError::InvalidResource);
         }

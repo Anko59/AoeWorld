@@ -7,6 +7,7 @@
 //! wants it. Every slot is an AI seat played by the Rust AI in process, except
 //! slot 0 when the plan asks for a person (`human`). This driver schedules
 //! those seats explicitly so game-score histories can be compared.
+mod game_result;
 mod human;
 mod snapshot;
 pub(super) mod stage;

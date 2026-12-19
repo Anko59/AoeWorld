@@ -19,6 +19,7 @@ mod fishing;
 #[path = "economy/garrison/mod.rs"]
 mod garrison;
 pub(crate) use garrison::controls::ShelterIntent;
+pub(crate) use garrison::office::ShelterRecords;
 #[path = "economy/construction/gates.rs"]
 mod gates;
 mod gathering;

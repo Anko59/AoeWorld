@@ -178,6 +178,11 @@ impl GameWorld {
             .get(&id)
             .is_some_and(Option::is_some);
         let works_repair = b.is_complete() && works;
+        // No crew is sent where an armed enemy is: the office hires again
+        // when it has left (#2283).
+        if self.office_danger_at(player, footprint.min) {
+            return (0, 0);
+        }
         let need = self.automatic_builder_limit(&b);
         let assigned = self.economy.builders.assigned_count(id);
         if assigned >= need {
@@ -231,7 +236,7 @@ impl GameWorld {
         });
         self.route_metrics.crew_searches += 1;
         for &(worker, at) in roster.iter() {
-            if !area.contains(at) {
+            if !area.contains(at) || self.office_danger_at(player, at) {
                 continue;
             }
             let distance = foundations::footprint_gap(at, target);

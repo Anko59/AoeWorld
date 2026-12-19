@@ -1,6 +1,6 @@
 # Upgrade a snapshot 78 save
 
-This one-time offline conversion writes snapshot 80 in save envelope 62.
+This one-time offline conversion writes snapshot 81 in save envelope 62.
 The game accepts only its current format.
 
 Copy the original `.save`, its JSON listing card and its `.statistics`

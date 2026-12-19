@@ -1,0 +1,68 @@
+//! Playing a headless match to its result (`game_result.rs` in `gameplay_match`), and the tiny
+//! packages such matches are played on.
+use super::{HeadlessError, HeadlessMatch};
+use crate::gameplay_match::result::{GameResult, ResultLog};
+use crate::map_store;
+use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest, Ratio};
+use std::path::Path;
+
+impl HeadlessMatch {
+    /// A square procedural package of `side_tiles` tiles (the map the match-bench builds), stored
+    /// in `directory` as `<hash>.json`: returns its hash. The same side and seed give the same hash.
+    pub fn store_square_package(
+        directory: &Path,
+        side_tiles: u32,
+        seed: u64,
+    ) -> Result<String, HeadlessError> {
+        let request = MapRequest {
+            center_latitude_e7: 466_000_000,
+            center_longitude_e7: 25_000_000,
+            // Compression 30:1 with 60 meters a tile makes `side_tiles` tiles per side exactly.
+            requested_side_meters: u64::from(side_tiles) * 2 * 30,
+            compression: Ratio::new(30, 1).map_err(|error| HeadlessError(error.to_string()))?,
+            seed,
+            ..MapRequest::default()
+        };
+        let package = MapPackage::new(MAP_GENERATOR_VERSION, request, Vec::new())
+            .map_err(|error| HeadlessError(error.to_string()))?;
+        map_store::persist_cancelled(Some(directory), &package, &|| false)
+            .map_err(|error| HeadlessError(error.to_string()))?;
+        Ok(package.content_hash_hex())
+    }
+
+    /// Plays the match until a seat decides it or the world reaches `cap_ticks`, sampling every
+    /// `sample_ticks` ticks. Every seat is the Rust AI; nothing is timed, so the record depends
+    /// on the seeds and the plan only.
+    pub async fn play_to_result(&self, cap_ticks: u64, sample_ticks: u64) -> GameResult {
+        let sample_ticks = sample_ticks.max(1);
+        let tick_hz = self.gameplay().tick_hz().await;
+        let players = self
+            .gameplay()
+            .slot_infos()
+            .await
+            .into_iter()
+            .map(|slot| slot.player)
+            .collect();
+        let mut log = ResultLog::new(tick_hz, players);
+        self.observe_result(&mut log).await;
+        loop {
+            let (now, _) = self.gameplay().tick_and_units().await;
+            if now >= cap_ticks || log.decided() {
+                break;
+            }
+            self.tick().await;
+            let (now, _) = self.gameplay().tick_and_units().await;
+            if now % sample_ticks == 0 {
+                self.observe_result(&mut log).await;
+            }
+        }
+        self.observe_result(&mut log).await;
+        log.finish()
+    }
+
+    async fn observe_result(&self, log: &mut ResultLog) {
+        self.gameplay()
+            .inspect_scale_world(|world| log.observe(world))
+            .await;
+    }
+}

@@ -29,7 +29,7 @@ pub use game_world::{HoldingSpan, LandControl};
 /// One 32-by-32 walking-zone bitmap, in chunk coordinates and row order.
 pub type OfficeZoneChunk = (aoe_core::TileCoord, [u32; 32]);
 pub type OfficeZone = (aoe_core::EntityId, std::sync::Arc<[OfficeZoneChunk]>);
-pub use game_world::relics::RelicVictory;
+pub use game_world::relics::{RELIC_VICTORY_SECONDS, RelicVictory};
 pub use game_world::{
     ArmyGoal, Goal, IntelContact, IntelContactKind, IntelReport, Intent, NavyGoal, Office,
     OfficeAlert, OfficeId, OfficeRank, OfficeReport, OfficeThreat, Territory, WorksGoal,

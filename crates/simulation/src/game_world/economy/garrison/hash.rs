@@ -13,7 +13,7 @@ fn hash_intent(hash: &mut blake3::Hasher, intent: controls::ShelterIntent) {
         Some(Work::Build(id)) => (4, u64::from(id.0)),
     };
     hash.update(b"shelter intent");
-    hash.update(&[kind]);
+    hash.update(&[kind, u8::from(intent.office), u8::from(intent.hired)]);
     hash.update(&target.to_le_bytes());
     hash.update(
         &intent

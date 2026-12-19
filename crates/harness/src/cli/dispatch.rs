@@ -1,9 +1,9 @@
 use super::{Command, DevCommand};
 use crate::{
-    agents, architecture, assets, coverage, dev, e2e, format_commands, fuzz, game_map, game_score,
-    gates, hooks, jobs, ledger, native, perf, perf_comment, perf_hardware, perf_pressure,
-    perf_scale, perf_size, perf_soak, perf_stress, policy, process, qa, qa_mcp, release,
-    release_promotion, release_publish, repo_policy, review, ship, timeline, wasm_test,
+    agents, ai_games, architecture, assets, coverage, dev, e2e, format_commands, fuzz, game_map,
+    game_score, gates, hooks, jobs, ledger, native, perf, perf_comment, perf_hardware,
+    perf_pressure, perf_scale, perf_size, perf_soak, perf_stress, policy, process, qa, qa_mcp,
+    release, release_promotion, release_publish, repo_policy, review, ship, timeline, wasm_test,
 };
 use std::{
     path::{Path, PathBuf},
@@ -158,6 +158,7 @@ pub(super) fn run(
         Command::QualityMetrics(options) => crate::quality_metrics::run(options)?,
         Command::MatchBench(options) => perf_scale::match_bench::run(options)?,
         Command::GameScore(options) => game_score::run(options)?,
+        Command::AiGames(options) => ai_games::run(options)?,
         Command::BalanceMatch(options) => game_score::balance::run(options)?,
         Command::GameScorePr(options) => game_score::pr::run(options)?,
         Command::GameScoreCi(options) => game_score::pr::ci::run(options)?,
