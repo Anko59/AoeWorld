@@ -206,7 +206,7 @@ pub(in super::super) fn update(client: &Client) {
                     f64::from(b.footprint.min.y),
                     f64::from(b.footprint.max.x),
                     f64::from(b.footprint.max.y),
-                    f64::from(BuildingKind::Road as u8),
+                    crate::strategic::road_tag(b.player == owner),
                 ]),
                 _ => {}
             }
@@ -250,12 +250,13 @@ pub(in super::super) fn update(client: &Client) {
         .holdings
         .iter()
         .flat_map(|s| {
-            let [r, g, b] = village::diplomacy::map_colour(client, s.player, owner).map(u32::from);
+            // Keep distinct land colours even when several seats share a stance.
+            let colour = aoe_rendering::player_colour(s.player, owner, client.team_colour);
             [
                 f64::from(s.x0),
                 f64::from(s.y),
                 f64::from(s.x1),
-                f64::from(r << 16 | g << 8 | b),
+                crate::strategic::holding_key(s.player, colour),
             ]
         })
         .collect();

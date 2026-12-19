@@ -5,7 +5,7 @@ import { initReveal } from '/navigation/reveal.js';
 import { initCockpit } from '/navigation/cockpit.js';
 import { paintTerrain } from '/navigation/landscape/terrain.js';
 import { initSettlements } from '/navigation/landscape/settlements.js';
-import { CONTINENT_ZOOM, initHoldings } from '/navigation/landscape/holdings.js';
+import { CONTINENT_ZOOM, holdingOwner, initHoldings } from '/navigation/landscape/holdings.js';
 import { initMapKey } from '/navigation/landscape/key.js';
 import { drawUnits } from '/navigation/landscape/units.js';
 import { findFights, paintFights, placeFights } from '/navigation/landscape/fights.js';
@@ -48,10 +48,21 @@ export function initStrategic(fog, actors) {
     previous = '';
   };
   let resourceSnapshot = false;
-  let modelRevision = 0, lastState = null, realms = new Map();
+  let modelRevision = 0, lastState = null, realms = new Map(), land = new Map();
   // The diplomacy roster names every realm for the capital labels.
   window.addEventListener('aoe-seats', event => {
-    realms = event.detail;
+    const { viewer, seats } = event.detail;
+    realms = new Map(); land = new Map();
+    const used = new Set([seats.get(viewer)?.colour]);
+    for (const [id, seat] of seats) {
+      realms.set(id, seat.realm);
+      // Large matches cycle through the palette. Give repeated colours
+      // distinct hues without ever reassigning the viewer’s own colour.
+      const own = id === viewer;
+      const tint = !own && used.has(seat.colour) ? `hsl(${id * 137.508} 80% 58%)` : null;
+      used.add(seat.colour);
+      land.set(id, { own, hostile: !own && seat.stance === 0, tint });
+    }
     modelRevision++; previous = '';
     if (lastState && !canvas.hidden) frame(lastState);
   });
@@ -193,8 +204,8 @@ export function initStrategic(fog, actors) {
     pickRadius = 22;
     if (regroup) unitGroups.update(actors.records(), revision, now);
     context.setTransform(1, 0, 0, 1, 0, 0);
-    mapKey.update(zoom, scale);
-    canvas.dataset.holdingRuns = String(holdingsLayer.draw(context, plane, zoom, layers.enabled.ownership, level, scale));
+    mapKey.update(zoom, scale, layers.enabled);
+    canvas.dataset.holdingRuns = String(holdingsLayer.draw(context, plane, zoom, layers.enabled.ownership, level, scale, land));
     context.setTransform(1, 0, 0, 1, 0, 0);
     if (layers.enabled.roads) tokens.drawRoads(context, project, plane);
     // Resources are the bottom symbol layer: drawn before buildings and units.
@@ -210,8 +221,9 @@ export function initStrategic(fog, actors) {
     const continent = level === 2 && zoom < CONTINENT_ZOOM;
     // Once a town spans only a few symbols, reserve the settlement as a whole.
     const tiered = level === 2 || zoom <= .05;
-    const holdings = settlements.draw(context, project, layers.enabled.ownership, width, height, scale, plane, zoom, space, tiered);
-    if (tiered) Object.assign(holdings, settlements.bases(context, project, width, height, scale, space, realms, continent, level === 1));
+    const holdings = settlements.draw(context, project, layers.enabled.ownership, width, height, scale, plane, zoom,
+      space, tiered, layers.enabled);
+    if (tiered && layers.enabled.buildings) Object.assign(holdings, settlements.bases(context, project, width, height, scale, space, realms, continent, level === 1));
     window.aoeTelemetry?.mark(18);
     window.aoeTelemetry?.mark(13);
     paintFog(state, plane);
@@ -236,7 +248,7 @@ export function initStrategic(fog, actors) {
     // a rally beside its building would otherwise sit under that symbol.
     canvas.dataset.rallyFlag = '0';
     const rally = (scene.dataset.rallyPoint ?? '').split(',').map(Number);
-    if (rally.length === 2 && rally.every(Number.isFinite)) {
+    if (layers.enabled.buildings && rally.length === 2 && rally.every(Number.isFinite)) {
       const [rx, ry] = project([rally[0] / 1024, rally[1] / 1024]);
       const px = rx * scale, py = ry * scale, u = 1 / scale;
       const rect = [px - 9, py - 18, px + 9, py + 3];
@@ -265,11 +277,11 @@ export function initStrategic(fog, actors) {
       // and starred. They take their space before fights and army symbols.
       canvas.dataset.realmNames = String(layers.enabled.ownership
         ? holdingsLayer.labels(context, project, scale, zoom, space, colour => {
-          const owner = settlements.ownerOf(colour);
+          const owner = holdingOwner(colour);
           const name = realms.get(owner);
           return name ? { name, ...standing.weigh(owner) } : null;
         }) : 0);
-    }
+    } else canvas.dataset.realmNames = '0';
     const groups = layers.enabled.armies ? unitGroups.contacts() : [];
     let labels = 0;
     // Fights take their space before the army symbols so none hides one.
@@ -384,6 +396,7 @@ export function initStrategic(fog, actors) {
     },
     reset() {
       controlsVisible = null;
+      realms.clear(); land.clear();
       cockpit.reset(); reveal.reset();
       settlements.reset(); holdingsLayer.reset(); unitGroups.reset(); standing.reset();
       tokens.resetZones(); tokens.update([], [], []); contacts.reset(); resources = [];

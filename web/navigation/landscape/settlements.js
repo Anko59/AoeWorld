@@ -27,7 +27,7 @@ function groupSites(values) {
     if (!column) { column = new Map(); columns.set(x, column); }
     let group = column.get(y);
     if (!group) {
-      group = { bounds: [x0, y0, x1, y1], pending: [], plots: new Map(), farms: null, furrows: null,
+      group = { bounds: [x0, y0, x1, y1], pending: [], plots: new Map(), walls: new Map(), farms: null, furrows: null,
         fields: 0, borders: 0, symbols: [] };
       column.set(y, group);
       groups.push(group); // Keep first-seen order for equal-ranked symbols.
@@ -46,6 +46,14 @@ function prepareGroup(group, values) {
   for (const at of group.pending) {
     const x0 = values[at + 1], y0 = values[at + 2], x1 = values[at + 3], y1 = values[at + 4];
     const kind = values[at + 5], colour = values[at + 6];
+    if ([7, 15, 20, 21, 22, 23].includes(kind)) {
+      // Walls, gates and crossing foundations belong to the road switch.
+      const key = colour + values[at + 7] * 0x1000000;
+      let path = group.walls.get(key);
+      if (!path) { path = new Path2D(); group.walls.set(key, path); }
+      path.rect(x0, y0, x1 - x0, y1 - y0);
+      continue;
+    }
     if (kind === 5) {
       group.fields++;
       group.farms ??= new Path2D();
@@ -60,8 +68,6 @@ function prepareGroup(group, values) {
       let path = group.plots.get(colour);
       if (!path) { path = new Path2D(); group.plots.set(colour, path); }
       path.rect(x0, y0, x1 - x0, y1 - y0);
-    }
-    if (![5, 7, 15, 20, 21, 22, 23].includes(kind)) {
       const row = values.subarray(at, at + STRIDE);
       const rank = rankOf(row);
       (group.symbols[rank] ??= []).push(row);
@@ -83,7 +89,7 @@ export function initSettlements(portraitFor) {
   layer.id = 'strategic-settlements'; layer.hidden = true;
   document.body.append(layer);
   const nodes = new Map();
-  let placed = [], hits = [], snapshot = new Float64Array(), groups = [], bases = null, byColour = null;
+  let placed = [], hits = [], snapshot = new Float64Array(), groups = [], bases = null;
   let live = new Set();
   // Accessible label of every drawn place.
   function touch(id, kind, native, owned) {
@@ -111,12 +117,12 @@ export function initSettlements(portraitFor) {
       // The input can alias WASM memory. Own the latest sites immediately,
       // but build paths and symbol rows only when the map draws them.
       snapshot = new Float64Array(values);
-      groups = null; bases = null; markerBases = null; homeCircles = null; byColour = null;
+      groups = null; bases = null; markerBases = null; homeCircles = null;
       return true;
     },
     show(value) { layer.hidden = !value; },
     // The outer marker range and map zoom draw bases by tier instead of building symbols; see bases().
-    draw(context, project, ownership, width, height, scale, plane, zoom, space, tiered = false) {
+    draw(context, project, ownership, width, height, scale, plane, zoom, space, tiered = false, { buildings = true, roads = true } = {}) {
       groups ??= groupSites(snapshot);
       const visible = [];
       let fields = 0, borders = 0;
@@ -131,6 +137,12 @@ export function initSettlements(portraitFor) {
         if (group.pending) prepareGroup(group, snapshot);
         visible.push(group);
         if (left <= width && right >= 0 && top <= height && bottom >= 0) {
+          if (roads) for (const [key, path] of group.walls) {
+            context.fillStyle = actorColour(key & 0xffffff);
+            context.globalAlpha = key >= 0x1000000 ? .12 : .45;
+            context.fill(path); context.globalAlpha = 1;
+          }
+          if (!buildings) continue;
           if (group.farms) fields += group.fields;
           if (group.farms && !tiered) {
             context.fillStyle = '#baa05a'; context.fill(group.farms);
@@ -150,6 +162,7 @@ export function initSettlements(portraitFor) {
       // its screen rectangle, and anything that would overlap folds into it as a count.
       placed = []; hits = []; live = new Set();
       let sprites = 0;
+      if (!buildings) { prune(); return { fields, borders, icons: 0, sprites }; }
       if (tiered) return { fields, borders, icons: 0, sprites };
       for (const row of visibleSymbols(visible)) {
         // Avoid allocating a typed-array iterator for every house in a city.
@@ -187,14 +200,6 @@ export function initSettlements(portraitFor) {
       }
       prune();
       return { fields, borders, icons: placed.length, sprites };
-    },
-    // The realm that holds a colour, for the realm labels.
-    realmOf(colour, realms) { return realms.get(this.ownerOf(colour)); },
-    // The seat whose bases wear a colour.
-    ownerOf(colour) {
-      rankedBases();
-      byColour ??= new Map(bases.map(base => [base.colour, base.owner]));
-      return byColour.get(colour);
     },
     // Place large settlements first so a village never displaces a capital.
     bases(context, project, width, height, scale, space, realms, continent, markers) {

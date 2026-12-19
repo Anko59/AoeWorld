@@ -43,10 +43,17 @@ html[data-far-art=original] .far-rail { padding:0; }
 .far-seg { display:inline-flex; gap:4px; }
 .far-seg button { --button-font-size:11px; }
 /* Right dock: layer toggles and view jumps as keycap icon buttons. */
-#far-dock { position:fixed; right:8px; top:62px; z-index:4; display:flex; flex-direction:column; gap:4px; align-items:flex-end; pointer-events:none; }
+:root { --far-dock-top:62px; }
+#far-dock { position:fixed; right:8px; top:var(--far-dock-top); z-index:4; display:flex; flex-direction:column; gap:4px; align-items:flex-end; pointer-events:none; }
 #far-dock > * { pointer-events:auto; }
 #far-dock .dock-row { display:flex; gap:3px; padding:2px; }
 .dock-btn { width:42px; height:44px; flex-direction:column; gap:0; }
+.layer-name { display:none; }
+@media (min-width:1280px) {
+  #strategic-layers .dock-btn { width:52px; height:48px; padding:1px; }
+  #strategic-layers .layer-name { display:block; font-size:10px; line-height:12px; }
+  #strategic-layers kbd { top:1px; bottom:auto; }
+}
 .dock-btn .icon { width:26px; height:26px; display:block; }
 .dock-btn .art-icon { display:block; line-height:0; }
 .dock-btn kbd { position:absolute; inset:auto 1px 1px auto; font-size:8px; line-height:8px; }

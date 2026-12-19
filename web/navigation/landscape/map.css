@@ -6,7 +6,7 @@ html:is([data-lod=map],[data-lod=markers]) #bottom-panel:has(#selection[data-cou
 html:is([data-lod=map],[data-lod=markers]) #selection[data-count="0"] { visibility:hidden; }
 html:is([data-lod=map],[data-lod=markers]) #minimap { position:fixed; right:0; bottom:0; }
 html[data-lod=map] #minimap,html[data-lod=markers] #minimap { height:208px; width:230px; }
-#strategic-map-key { position:fixed; left:50%; bottom:16px; translate:-50% 0; z-index:2; pointer-events:none; color:#eee2bb; text-shadow:0 1px 2px #101d20; background:#192725d9; border:1px solid #9c906455; padding:7px 12px; font:11px var(--font-body); }
+#strategic-map-key { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); z-index:2; pointer-events:none; color:#eee2bb; text-shadow:0 1px 2px #101d20; background:#192725d9; border:1px solid #9c906455; padding:7px 12px; font:11px var(--font-body); }
 #strategic-map-key>div { display:flex; align-items:center; justify-content:center; gap:12px; }
 #strategic-map-key span:before { content:''; display:inline-block; width:8px; height:8px; margin-right:4px; border:1px solid #ddd5ac66; }
 #strategic-map-key .forest:before { background:#b7d389; }
@@ -14,6 +14,8 @@ html[data-lod=map] #minimap,html[data-lod=markers] #minimap { height:208px; widt
 #strategic-map-key .fields:before { background:#bea45d; }
 #strategic-map-key .water:before { background:#36748e; }
 #strategic-map-key .holdings:before { background:var(--player-colour,#4191f5); border-color:#fff8d6; border-radius:50%; }
+#strategic-map-key .foreign:before { background:linear-gradient(135deg,#32be41 50%,#af41dc 50%); }
+#strategic-map-key .enemy:before { background:#f54141; border-color:#ffe1ae; }
 #strategic-map-key .map-scale { margin-top:7px; gap:8px; font:10px var(--font-body); }
 .map-scale i { display:block; height:5px; border:1px solid #e3d6b0; border-top:0; transform:rotate(26.565deg); }
 
@@ -21,7 +23,7 @@ html:is([data-lod=map],[data-lod=markers]) #performance-overlay { top:150px; lef
 /* A transformed strip would make its fixed drawer move during first reveal. */
 html[data-cockpit-reveal=cockpit] #strategic-cockpit { animation-name:cockpit-strip-arrives; }
 @keyframes cockpit-strip-arrives { from { opacity:0; } to { opacity:1; } }
-html:is([data-lod=map],[data-lod=markers]) #bottom-panel:has(>#selection:not([data-count="0"])) ~ #strategic-map-key { left:auto; right:242px; translate:none; bottom:calc(var(--bottom) + 12px); }
+html:is([data-lod=map],[data-lod=markers]) #bottom-panel:has(>#selection:not([data-count="0"])) ~ #strategic-map-key { left:auto; right:242px; transform:none; bottom:calc(var(--bottom) + 12px); }
 
 #last-seen-units { position:fixed; z-index:2; right:12px; bottom:calc(var(--bottom) + 12px); width:190px; padding:8px 10px; pointer-events:none; }
 #last-seen-title { font:small-caps bold 16px var(--font-body); border-bottom:1px solid #9a875d; padding-bottom:4px; }

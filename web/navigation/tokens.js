@@ -20,7 +20,7 @@ export function initTokens() {
   (document.getElementById('playground') ?? document.body).append(layer);
   initManagerHover(layer);
   const nodes = new Map();
-  let armies = [], economy = [], bridges = [], roads = null, portraits = new Map(), hits = [];
+  let armies = [], economy = [], bridges = [], roads = [], portraits = new Map(), hits = [];
   const zones = new Map();
   let crossings = new Float64Array(0), roster = '';
   // Roads change independently of moving armies. Keep our own copy of
@@ -29,13 +29,15 @@ export function initTokens() {
     if (values.length === crossings.length && crossings.every((n, i) => Object.is(n, values[i]))) return false;
     crossings = new Float64Array(values);
     bridges = [];
-    roads = null;
+    roads = [];
     for (let at = 0; at + 5 <= crossings.length; at += 5) {
       const x0 = crossings[at], y0 = crossings[at + 1], x1 = crossings[at + 2], y1 = crossings[at + 3];
       if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) continue;
-      if (crossings[at + 4] === 23) {
-        roads ??= new Path2D();
-        roads.rect(x0, y0, x1 - x0, y1 - y0);
+      const kind = crossings[at + 4];
+      if ((kind & 255) === 23) {
+        const own = (kind >> 8) & 1;
+        roads[own] ??= new Path2D();
+        roads[own].rect(x0, y0, x1 - x0, y1 - y0);
       } else bridges.push([x0, y0, x1, y1]);
     }
     return true;
@@ -105,11 +107,13 @@ export function initTokens() {
     },
     mine() { const c = teamColours[document.getElementById('playground')?.dataset.playerColour] ?? teamColours.blue; return parseInt(c.slice(1), 16); },
     drawRoads(context, project, plane) {
-      if (roads) {
+      for (const [own, path] of roads.entries()) {
+        if (!path) continue;
         context.save();
         plane();
+        context.globalAlpha = own ? .25 : 1;
         context.fillStyle = '#d6b57b';
-        context.fill(roads);
+        context.fill(path);
         context.restore();
       }
       if (!bridges.length) return;
@@ -137,12 +141,12 @@ export function initTokens() {
     },
     resetZones() { zones.clear(); },
     drawZones(context, options, plane, zoom) {
-      if (!zones.size || !(options.ownership || options.economy)) return;
+      if (!zones.size || !options.ownership) return;
       context.save();
       plane();
-      context.lineWidth = 1.5 / (64 * zoom);
+      context.globalAlpha = .32;
+      context.lineWidth = 1 / (64 * zoom);
       for (const { vassal, path } of zones.values()) {
-        if (vassal && !options.ownership) continue;
         context.strokeStyle = vassal ? '#df9dff' : '#eac24d';
         context.stroke(path);
       }
@@ -165,6 +169,19 @@ export function initTokens() {
         ...armies.filter(() => options.armies).map(r => ({ key: `a${r[0]}`, world: r.slice(1, 3), selected: r[4], owned: r[3], w: 84, h: 38 })),
         ...economy.filter(() => options.economy && !dense).map(r => ({ key: `e${r[0]}`, world: r.slice(2, 4), selected: r[4], owned: 1, w: 118, h: 34 })),
       ].sort((a, b) => b.selected - a.selected || b.owned - a.owned);
+      if (dense && options.economy) for (const r of economy) {
+        // Keep compact flags tied to their towns. A flag under the scoreboard
+        // or dock needs the same placement search as a full card.
+        const world = r.slice(2, 4), key = `e${r[0]}`;
+        const [ax, ay] = project(world).map(v => v * scale);
+        const box = [ax + 18, ay - 59, ax + 58, ay - 21];
+        if (space.hud(...box)) {
+          labels.push({ key, world, w: 40, h: 38 });
+        } else {
+          positions.set(key, [(ax + 38) / scale, (ay - 40) / scale]);
+          space.take(...box, -3);
+        }
+      }
       for (const label of labels) {
         const [ax, ay] = project(label.world).map(v => v * scale);
         if (!inView(ax / scale, ay / scale)) continue;
@@ -182,12 +199,6 @@ export function initTokens() {
           break;
         }
         if (!positions.has(label.key)) grouped++;
-      }
-      if (dense && options.economy) for (const r of economy) {
-        // One flag per town, tied to its Town Center sprite instead of floating free.
-        const [ax, ay] = project(r.slice(2, 4)).map(v => v * scale);
-        positions.set(`e${r[0]}`, [(ax + 38) / scale, (ay - 40) / scale]);
-        space.take(ax + 20, ay - 56, ax + 56, ay - 24, -3);
       }
       if (layer.dataset.grouped !== String(grouped)) layer.dataset.grouped = String(grouped);
       for (const r of economy) {

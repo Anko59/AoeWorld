@@ -163,7 +163,7 @@ export function initDiplomacy() {
         matchChat.setPlayers(viewer, seats);
         body.replaceChildren(...rows);
         scores.setPlayers(viewer, seats);
-        window.dispatchEvent(new CustomEvent('aoe-seats', { detail: new Map(Array.from(seats, ([id, seat]) => [id, seat.realm])) }));
+        window.dispatchEvent(new CustomEvent('aoe-seats', { detail: { viewer, seats } }));
       }
       let path = '';
       for (let i = 0; i + 2 < marks.length; i += 3) {
