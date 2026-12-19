@@ -1,7 +1,6 @@
 use aoe_core::{PlayerId, Tick};
 use aoe_protocol::{GameplayServerMessage, HoldingSpan, MAX_HOLDING_SPANS};
 use aoe_simulation::{HoldingSpan as Held, LandControl};
-use std::{cmp::Reverse, collections::BTreeMap};
 
 pub(crate) fn message(land: &LandControl, revision: u64, tick: Tick) -> GameplayServerMessage {
     let (cell, shapes) = grid(&land.shapes);
@@ -45,27 +44,38 @@ fn grid(shapes: &[Held]) -> (u8, Vec<HoldingSpan>) {
 /// lower id on a tie, and only where it holds a quarter of the cell, so a
 /// border moves by less than a cell and a lone tile never paints one.
 fn coarsen(shapes: &[Held], cell: i32) -> Vec<HoldingSpan> {
-    let mut cells = BTreeMap::<(i32, i32), Vec<(PlayerId, u32)>>::new();
+    // One flat list of (row, column, player, tiles), sorted once: no map or
+    // per-cell allocation, linear in the pieces after the sort.
+    let mut pieces = Vec::with_capacity(shapes.len() * 2);
     for span in shapes {
         let row = span.y.div_euclid(cell);
         for column in span.x0.div_euclid(cell)..=(span.x1 - 1).div_euclid(cell) {
             let tiles = span.x1.min((column + 1) * cell) - span.x0.max(column * cell);
-            let owners = cells.entry((row, column)).or_default();
-            match owners.iter_mut().find(|(player, _)| *player == span.player) {
-                Some((_, held)) => *held += tiles as u32,
-                None => owners.push((span.player, tiles as u32)),
-            }
+            pieces.push((row, column, span.player, tiles as u32));
         }
     }
+    pieces.sort_unstable_by_key(|&(row, column, player, _)| (row, column, player));
     let needed = ((cell * cell) as u32 / 4).max(1);
     let mut out: Vec<HoldingSpan> = Vec::new();
-    for ((row, column), owners) in cells {
-        let Some(&(player, held)) = owners
-            .iter()
-            .max_by_key(|&&(player, held)| (held, Reverse(player)))
-        else {
-            continue;
-        };
+    let mut at = 0;
+    while at < pieces.len() {
+        let (row, column) = (pieces[at].0, pieces[at].1);
+        let mut best: Option<(PlayerId, u32)> = None;
+        while at < pieces.len() && (pieces[at].0, pieces[at].1) == (row, column) {
+            let player = pieces[at].2;
+            let mut held = 0;
+            while at < pieces.len()
+                && (pieces[at].0, pieces[at].1, pieces[at].2) == (row, column, player)
+            {
+                held += pieces[at].3;
+                at += 1;
+            }
+            // Players come in ascending order, so a tie keeps the lower id.
+            if best.is_none_or(|(_, most)| held > most) {
+                best = Some((player, held));
+            }
+        }
+        let Some((player, held)) = best else { continue };
         if held < needed {
             continue;
         }
