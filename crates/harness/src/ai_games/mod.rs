@@ -17,7 +17,8 @@ const TICKS_PER_MINUTE: u64 = 60 * 10;
 
 #[derive(Args, Debug, Clone)]
 pub struct Options {
-    /// Games to play; games 2k and 2k+1 share seed `seed + k` (a pair: one map, one start).
+    /// Games to play; game k uses seed `seed + k`. Every seat runs the same AI until candidates
+    /// can be placed per seat, so a repeated seed would only repeat the game.
     #[arg(long, default_value_t = 2)]
     games: u32,
     /// Seats per game, all the Rust AI.
@@ -32,7 +33,7 @@ pub struct Options {
     /// Ticks between samples (default one game minute).
     #[arg(long, default_value_t = TICKS_PER_MINUTE)]
     sample_ticks: u64,
-    /// Seed of the first pair.
+    /// Seed of the first game.
     #[arg(long, default_value_t = 1)]
     seed: u64,
     /// Rayon and runtime worker threads. Never changes the output.
@@ -49,7 +50,6 @@ pub struct Options {
 #[derive(Serialize)]
 struct Line<'a> {
     game: u32,
-    pair: u32,
     seed: u64,
     map_hash: &'a str,
     seats: usize,
@@ -88,8 +88,7 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
     fs::create_dir_all(&options.packages)?;
     let mut lines = Vec::new();
     for game in 0..options.games {
-        let pair = game / 2;
-        let seed = options.seed + u64::from(pair);
+        let seed = options.seed + u64::from(game);
         let map_hash =
             HeadlessMatch::store_square_package(&options.packages, options.side_tiles, seed)?;
         let plan = HeadlessPlan {
@@ -109,7 +108,6 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
         )?;
         lines.push(serde_json::to_string(&Line {
             game,
-            pair,
             seed,
             map_hash: &map_hash,
             seats: options.seats,

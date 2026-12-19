@@ -51,7 +51,8 @@ pub struct Sample {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 pub struct Elimination {
     pub player: u16,
-    /// The first sample at which the seat had no unit or building left.
+    /// The first sample at which the seat had no unit or building left. Seats eliminated at the
+    /// same tick are tied: their order in `elimination_order` (player id) is no placement.
     pub tick: u64,
 }
 
