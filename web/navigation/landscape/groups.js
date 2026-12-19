@@ -7,7 +7,6 @@ export const ARMY_MIN_CELL = 6;  // units that make a cell count
 export const ARMY_DOT = ARMY_MIN_CELL;
 const BLOCK = 4;                 // cells per block side: 96 tiles
 const STRIDE = 4096;
-const KNEE_CROWD = 112 / 48;     // crowd at which the merge reach is 112 px
 // Actor tag bit (set by the client): the unit is trading blows with an enemy.
 export const BLOWS = 1 << 20;
 
@@ -118,12 +117,15 @@ export function groupArmies(records, scouts = [], workers = []) {
     || a.world[0] - b.world[0] || a.world[1] - b.world[1] || a.owner - b.owner);
 }
 
-// Merge around the largest host of each theatre. Fixed anchors keep the
-// neighbourhood search bounded even on a long front of touching groups.
+// Leader clustering: the largest group of each place becomes an anchor, and a
+// group joins only an anchor within reach of its own position. Anchors never
+// move, so a chain of groups cannot fold a continent into one host.
 function theatres(groups, project, radius) {
   if (!radius) return groups;
   const bins = new Map(), result = [];
-  for (const group of groups) {
+  const ordered = [...groups].sort((a, b) => b.count - a.count
+    || a.world[0] - b.world[0] || a.world[1] - b.world[1] || a.owner - b.owner);
+  for (const group of ordered) {
     const [x, y] = project(group.world);
     const cx = Math.floor(x / radius), cy = Math.floor(y / radius);
     // Keep the search order and the full projected coordinates. Tiny
@@ -205,12 +207,9 @@ export function initUnitGroups() {
       if (armies) { collect(nearby.groups); collect(nearby.scouts); }
       if (economy) collect(nearby.workers);
       // Allow one independent marker per 160 x 160 CSS pixels, then widen
-      // the merge reach with the crowd: linearly to 112 px, then with its
-      // square root without a ceiling, so a fuller board folds into fewer,
-      // larger symbols instead of piling them up.
+      // the merge reach with the crowd, up to the 112 px symbol size.
       const budget = Math.max(12, width * height * scale * scale / (160 * 160));
-      const crowd = Math.max(0, visible.length / budget - 1);
-      const radius = (crowd <= KNEE_CROWD ? crowd * 48 : 112 * Math.sqrt(crowd / KNEE_CROWD)) / scale;
+      const radius = Math.min(112, Math.max(0, visible.length / budget - 1) * 48) / scale;
       if (merged && merged.zoom === zoom && merged.radius === radius
         && visible.length === merged.visible.length && visible.every((g, i) => g === merged.visible[i])) {
         return merged.hosts;
