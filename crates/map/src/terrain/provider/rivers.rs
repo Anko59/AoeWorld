@@ -141,6 +141,9 @@ impl super::MapChunkGenerator {
     /// Whether rivers come with persisted source geometry. Procedural fallback
     /// maps have none, so their rivers have no width to rank by importance.
     pub fn has_river_geometry(&self) -> bool {
+        if let Some(cut) = &self.cut {
+            return cut.source.has_river_geometry();
+        }
         self.provider_environment
             .as_ref()
             .is_some_and(|environment| environment.hydrology_evidence.is_some())
@@ -157,6 +160,14 @@ impl super::MapChunkGenerator {
         min_width_units: u16,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<bool, EnvironmentPageError> {
+        if let Some(cut) = &self.cut {
+            let Some(global) = cut.global(tile) else {
+                return Ok(false);
+            };
+            return cut
+                .source
+                .river_within_with_cancel(global, radius, min_width_units, cancelled);
+        }
         let mode = Mode::Footprint { min_width_units };
         query(self, tile, radius, mode, cancelled).map(|hit| hit.is_some())
     }

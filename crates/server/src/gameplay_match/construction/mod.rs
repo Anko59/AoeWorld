@@ -106,16 +106,40 @@ impl GameplayService {
         let content_hash = package.content_hash;
         let content_hash_hex = package.content_hash_hex();
         let metadata = crate::gameplay_map::map_metadata(&package);
-        let mut world = match provider {
-            Some(provider) => GameWorld::from_page_provider(package, provider)?,
-            None if package.environment.samples_per_axis == 0 => GameWorld::from_map(package)?,
-            None => return Err(GameWorldError::InvalidTerrain.into()),
+        let mut world = if let Some(rect) = rules.cut {
+            let mut world = GameWorld::from_map_cut(package, provider, rect)?;
+            if let aoe_simulation::Terrain::Map { generator, .. } = world.terrain() {
+                let directory = directory
+                    .ok_or_else(|| MatchError::Navigation("missing source directory".into()))?;
+                let atlas = map_store::provinces::read_atlas(
+                    directory,
+                    content_hash,
+                    estimate.tiles_per_side as i32,
+                )
+                .map_err(MatchError::Navigation)?;
+                let local = atlas
+                    .clip(rect, generator, cancelled)
+                    .map_err(GameWorldError::Environment)?;
+                // A temporary snapshot must never replace the source package's navigation.
+                map_store::navigation::prepare(generator, content_hash, None, cancelled)
+                    .map_err(MatchError::Navigation)?;
+                world.install_provinces(local);
+            }
+            world
+        } else {
+            let mut world = match provider {
+                Some(provider) => GameWorld::from_page_provider(package, provider)?,
+                None if package.environment.samples_per_axis == 0 => GameWorld::from_map(package)?,
+                None => return Err(GameWorldError::InvalidTerrain.into()),
+            };
+            map_store::provinces::install(&mut world, content_hash, directory)
+                .map_err(MatchError::Navigation)?;
+
+            map_store::navigation::prepare_world(&world, content_hash, directory, cancelled)
+                .map_err(MatchError::Navigation)?;
+            world
         };
-        map_store::provinces::install(&mut world, content_hash, directory)
-            .map_err(MatchError::Navigation)?;
         world.set_tick_hz(crate::Config::sim_hz_from_env());
-        map_store::navigation::prepare_world(&world, content_hash, directory, cancelled)
-            .map_err(MatchError::Navigation)?;
         let navigation_started = std::time::Instant::now();
         world
             .prepare_navigation(cancelled)
@@ -128,12 +152,13 @@ impl GameplayService {
         // A seat's civilisation is its choice, or its homeland's: installed
         // at its selected Town Center, before it owns any unit.
         let map = seats::cities::MapCoordinates::new(request, estimate);
+        let origin = rules.cut.map_or(TileCoord::new(0, 0), |rect| rect.min);
         let mut install =
             |world: &mut GameWorld, player: PlayerId, tile: TileCoord| -> Result<(), MatchError> {
                 if world.civilisation_rules(player).is_none()
                     && let Some(civilisation) =
                         rules.civilisations.for_seat(usize::from(player.0), || {
-                            map.location(f64::from(tile.x), f64::from(tile.y))
+                            map.location(f64::from(tile.x + origin.x), f64::from(tile.y + origin.y))
                         })
                 {
                     world.set_civilisation_rules(player, civilisation.clone())?;
@@ -158,7 +183,7 @@ impl GameplayService {
                 &mut install,
             )?,
         };
-        let names = seats::cities::names(&world, request, estimate, humans, &paths.geodata);
+        let names = seats::cities::names(&world, request, estimate, humans, &paths.geodata, origin);
         let terrain = warmup::camera(&world, &starts, humans, &content_hash_hex, cancelled)?;
         warmup::prepare(&world, &starts, cancelled)?;
         let seeded = rules::seed_units(&mut world, &starts, rules, cancelled)?;

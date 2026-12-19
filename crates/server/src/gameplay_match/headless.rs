@@ -75,18 +75,47 @@ pub struct HeadlessMatch {
 
 /// The state of a server that serves `directory`, and the package `hash` in it.
 async fn open(directory: &Path, hash: &str) -> Result<(AppState, MapPackage), HeadlessError> {
+    open_source(directory, hash, true).await
+}
+
+async fn open_source(
+    directory: &Path,
+    hash: &str,
+    bake: bool,
+) -> Result<(AppState, MapPackage), HeadlessError> {
     let config = Config {
         bind: ([127, 0, 0, 1], 0).into(),
         scenario: aoe_scenario::SMOKE,
         tick_hz: Config::DEFAULT_SIM_HZ,
         asset_pack: None,
-        map_package_directory: Some(directory.to_owned()),
+        map_package_directory: bake.then(|| directory.to_owned()),
         open_map_package: None,
         map_worker: None,
         geodata_cache_directory: Config::DEFAULT_GEODATA_CACHE_DIRECTORY.into(),
     };
-    let state =
+    let mut state =
         AppState::new(&config, "headless").map_err(|error| HeadlessError(error.to_string()))?;
+    if !bake {
+        // Directory loading repairs missing atlases for every package. A cut
+        // only reads its selected source and never writes to the store.
+        if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(HeadlessError("invalid source hash".into()));
+        }
+        let package = crate::read_package(&directory.join(format!("{hash}.json")))
+            .map_err(|error| HeadlessError(error.to_string()))?;
+        if package.content_hash_hex() != hash {
+            return Err(HeadlessError("source hash mismatch".into()));
+        }
+        crate::map_store::verify_environment(directory, &package)
+            .map_err(|error| HeadlessError(error.to_string()))?;
+        state.map_package_directory = Some(directory.to_owned());
+        state
+            .map_packages
+            .write()
+            .await
+            .insert(hash.into(), package.clone());
+        return Ok((state, package));
+    }
     let package = state
         .map_packages
         .read()
@@ -94,6 +123,7 @@ async fn open(directory: &Path, hash: &str) -> Result<(AppState, MapPackage), He
         .get(hash)
         .cloned()
         .ok_or_else(|| HeadlessError(format!("no map package {hash}")))?;
+
     // A headless match is measured: bake the package's static navigation and
     // water before the first tick (once; later opens map the file), instead
     // of ticking on lazy terrain beside a background bake.
@@ -158,6 +188,15 @@ impl HeadlessMatch {
         plan: &HeadlessPlan,
         candidates: Option<&[aoe_ai::Config]>,
     ) -> Result<Self, HeadlessError> {
+        Self::start_on_region(plan, candidates, None).await
+    }
+
+    /// The cut is in source tiles. Its navigation is baked only after clipping.
+    pub async fn start_on_region(
+        plan: &HeadlessPlan,
+        candidates: Option<&[aoe_ai::Config]>,
+        cut: Option<aoe_core::TileRect>,
+    ) -> Result<Self, HeadlessError> {
         if let Some(configs) = candidates {
             if configs.len() != plan.seats.saturating_sub(usize::from(plan.human)) {
                 return Err(HeadlessError("expected one candidate per AI seat".into()));
@@ -166,8 +205,9 @@ impl HeadlessMatch {
                 config.validate_against_default().map_err(HeadlessError)?;
             }
         }
-        let (state, package) = open(&plan.package_directory, &plan.map_hash).await?;
-        let rules = match plan.late_game_percent {
+        let (state, package) =
+            open_source(&plan.package_directory, &plan.map_hash, cut.is_none()).await?;
+        let mut rules = match plan.late_game_percent {
             None => MatchRules::default(),
             Some(percent) => MatchRules::new(Some(StartUnits {
                 late_game: true,
@@ -177,6 +217,7 @@ impl HeadlessMatch {
             .map_err(|error| HeadlessError(error.to_string()))?,
         }
         .with_seed(plan.seed);
+        rules.cut = cut;
         let humans = (0..plan.seats)
             .map(|slot| plan.human && slot == 0)
             .collect();

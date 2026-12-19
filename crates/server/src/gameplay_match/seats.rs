@@ -222,7 +222,7 @@ pub(super) fn place_villages_observed(
     install: Install<'_>,
     observe: &mut dyn FnMut(usize, TileCoord, TileCoord, f64),
 ) -> Result<Vec<aoe_core::EntityId>, MatchError> {
-    let side = world.config().width_tiles;
+    let side = world.config().width_tiles.max(world.config().height_tiles);
     let masses = world
         .terrain()
         .land_masses(world.config(), cancelled)
