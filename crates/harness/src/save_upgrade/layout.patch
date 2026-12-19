@@ -1,0 +1,64 @@
+diff --git a/crates/simulation/src/game_world/civilisation/imported.rs b/crates/simulation/src/game_world/civilisation/imported.rs
+index aba47825b..cea3d5186 100644
+--- a/crates/simulation/src/game_world/civilisation/imported.rs
++++ b/crates/simulation/src/game_world/civilisation/imported.rs
+@@ -25,6 +25,7 @@ pub struct ImportedUnit {
+     pub death_millis: Option<u16>,
+     pub stat_effects: Vec<NativeUnitEffect>,
+     /// The DAT unit class, which decides whether the unit is cavalry.
++    #[serde(skip_deserializing)]
+     pub unit_class: i16,
+ }
+ 
+diff --git a/crates/simulation/src/game_world/civilisation/mod.rs b/crates/simulation/src/game_world/civilisation/mod.rs
+index e84721e84..8ec5fb102 100644
+--- a/crates/simulation/src/game_world/civilisation/mod.rs
++++ b/crates/simulation/src/game_world/civilisation/mod.rs
+@@ -468,3 +468,9 @@ pub(crate) struct SeatRules {
+ 
+ #[cfg(test)]
+ mod tests;
++
++impl CivilisationRules {
++    pub fn upgrade_units_mut(&mut self) -> impl Iterator<Item = &mut ImportedUnit> {
++        self.imported_units.values_mut()
++    }
++}
+diff --git a/crates/simulation/src/game_world/snapshot/records.rs b/crates/simulation/src/game_world/snapshot/records.rs
+index 13148e297..b58985457 100644
+--- a/crates/simulation/src/game_world/snapshot/records.rs
++++ b/crates/simulation/src/game_world/snapshot/records.rs
+@@ -48,6 +48,7 @@ pub struct WorldSnapshot {
+     pub(crate) navy: super::super::navy::FleetCheckpoint,
+     pub formations: Vec<FormationRecord>,
+     pub animals: Vec<AnimalRecord>,
++    #[serde(skip_deserializing)]
+     pub(crate) graze_steps: u64,
+     pub(crate) relics: super::super::relics::Relics,
+     pub(crate) herd_recovery: Vec<HerdRecord>,
+@@ -105,8 +106,11 @@ pub struct AnimalRecord {
+     pub food_remaining: u16,
+     pub facing: Facing,
+     pub home: WorldPosition,
++    #[serde(skip_deserializing)]
+     pub(crate) graze: Option<WorldPosition>,
++    #[serde(skip_deserializing)]
+     pub(crate) returning: bool,
++    #[serde(skip_deserializing)]
+     pub(crate) speed_carry: u64,
+ }
+ 
+@@ -322,3 +326,13 @@ pub enum SnapshotError {
+     #[error(transparent)]
+     World(#[from] GameWorldError),
+ }
++
++impl WorldSnapshot {
++    pub fn upgrade_imported_units(
++        &mut self,
++    ) -> impl Iterator<Item = &mut crate::civilisation::ImportedUnit> {
++        self.civilisations
++            .iter_mut()
++            .flat_map(|(_, rules)| rules.upgrade_units_mut())
++    }
++}
