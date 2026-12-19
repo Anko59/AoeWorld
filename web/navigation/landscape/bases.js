@@ -94,7 +94,8 @@ export function mergePlaces(bases, markers, project, width, height, scale) {
     const [x, y] = project([base.x, base.y]);
     if (x < -120 || y < -120 || x > width + 120 || y > height + 120) return;
     const tier = markers ? base.markerTier : base.tier;
-    items.push({ x: x * scale, y: y * scale, lane: base.owner, id, base, tier, landmark: tier !== base.tier,
+    items.push({ x: x * scale, y: y * scale, lane: 0, id, base, tier, landmark: tier !== base.tier,
+      shares: new Map([[base.owner, { owner: base.owner, colour: base.colour, weight: base.size }]]),
       places: 1, weight: base.size, owned: base.owned });
   });
   const radius = item => grow(WIDTH[item.tier] / 2, item.places);
@@ -103,11 +104,21 @@ export function mergePlaces(bases, markers, project, width, height, scale) {
     host.x = (host.x * host.weight + item.x * item.weight) / weight;
     host.y = (host.y * host.weight + item.y * item.weight) / weight;
     host.weight = weight; host.places += item.places; host.owned ||= item.owned;
+    for (const [owner, share] of item.shares) {
+      const held = host.shares.get(owner);
+      if (held) held.weight += share.weight; else host.shares.set(owner, { ...share });
+    }
     if (item.tier < host.tier || (item.tier === host.tier && item.base.size > host.base.size)) {
       host.tier = item.tier; host.base = item.base; host.id = item.id; host.landmark = item.landmark;
     }
   };
-  return declutter(items, radius, merge).sort((a, b) => b.tier - a.tier || a.id - b.id);
+  const places = declutter(items, radius, merge);
+  for (const place of places) {
+    // The heaviest owner names a mixed symbol; `owners` lists every share.
+    const owners = [...place.shares.values()].sort((a, b) => b.weight - a.weight || a.owner - b.owner);
+    place.lead = owners[0]; place.owners = owners.length > 1 ? owners : null;
+  }
+  return places.sort((a, b) => b.tier - a.tier || a.id - b.id);
 }
 
 // Draws the merged places and reserves their screen rectangles for the layers
@@ -116,7 +127,7 @@ export function drawBases(context, bases, continent, project, width, height, sca
   const u = 1 / scale, drawn = [];
   for (const place of mergePlaces(bases, markers, project, width, height, scale)) {
     const { id, base, tier, landmark, places } = place;
-    const px = place.x, py = place.y, x = px * u, y = py * u, colour = actorColour(base.colour);
+    const px = place.x, py = place.y, x = px * u, y = py * u, colour = actorColour(place.lead.colour);
     const sw = place.r * 2;
     if (tier === 3) {
       const r = place.r;
@@ -124,6 +135,7 @@ export function drawBases(context, bases, continent, project, width, height, sca
       context.beginPath(); context.arc(x, y, r * .64 * u, 0, Math.PI * 2);
       context.fillStyle = colour; context.fill();
       context.lineWidth = 1.2 * u; context.strokeStyle = '#1b130a'; context.stroke();
+      if (place.owners) shareRing(context, place.owners, 2.6 * u, (a, b) => context.arc(x, y, r * .64 * u, a, b));
       if (places > 1) badge(context, x, y + r * u, String(places), u);
       drawn.push({ id, base, x, y, w: sw * u, h: sw * u, kind: HOUSE, native: -1, sprite: false, sx: px, sy: py, r: place.r, places });
       continue;
@@ -140,6 +152,7 @@ export function drawBases(context, bases, continent, project, width, height, sca
     context.globalAlpha = .58; context.fillStyle = colour;
     context.beginPath(); context.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); context.fill(); context.globalAlpha = 1;
     context.lineWidth = (mine ? 2.5 : 1.5) * u; context.strokeStyle = mine ? '#fff2a8' : '#1b130a'; context.stroke();
+    if (place.owners) shareRing(context, place.owners, 3.2 * u, (a, b) => context.ellipse(x, y, rx, ry, 0, a, b));
     const sprite = buildingSprite(native, base.colour);
     if (sprite) {
       const s = w / sprite.width;
@@ -150,7 +163,7 @@ export function drawBases(context, bases, continent, project, width, height, sca
     }
     if (places > 1) badge(context, x, y + ry + 4 * u, String(places), u);
     // Continent labels are placed once per realm on the holdings layer.
-    const name = continent || landmark || tier > 1 ? '' : realms.get(base.owner) ?? (mine ? 'Your realm' : '');
+    const name = continent || landmark || tier > 1 ? '' : realms.get(place.lead.owner) ?? (mine ? 'Your realm' : '');
     const label = tier === 0 ? { size: 15, bold: 'bold ', colour: '#fff6dc' } : { size: 12, bold: '', colour: '#f2ead6' };
     if (name) {
       context.font = `${label.bold}${label.size * u}px Georgia,serif`;
@@ -168,6 +181,19 @@ export function drawBases(context, bases, continent, project, width, height, sca
     drawn.push({ id, base, x, y: hitY, w, h, kind, native, sprite: !!sprite, sx: px, sy: py, r: place.r, places });
   }
   return drawn;
+}
+
+// The outline of a mixed symbol, split among its owners by the weight they hold.
+function shareRing(context, owners, width, trace) {
+  const total = owners.reduce((sum, share) => sum + share.weight, 0);
+  let from = -Math.PI / 2;
+  context.lineWidth = width;
+  for (const share of owners) {
+    const to = from + share.weight / total * Math.PI * 2;
+    context.strokeStyle = actorColour(share.colour);
+    context.beginPath(); trace(from, to); context.stroke();
+    from = to;
+  }
 }
 
 // A count plate for a merged symbol: how many places it holds.

@@ -211,7 +211,7 @@ export function initSettlements(portraitFor) {
       }
       prune();
       return { icons: drawn.length, sprites,
-        symbols: drawn.map(d => ({ layer: 'buildings', lane: d.base.owner, x: d.sx, y: d.sy, r: d.r, count: d.places })) };
+        symbols: drawn.map(d => ({ layer: 'buildings', lane: 0, x: d.sx, y: d.sy, r: d.r, count: d.places })) };
     },
     // World circles around your own settlements: hostile groups inside them are raiders.
     homes() {

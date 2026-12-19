@@ -15,7 +15,7 @@ test("mixed cells keep every vote when the screen joins single-kind armies and w
     ...men(10, 10, 2, 1, 66),
     ...men(10, 10, 1, 1, 82),
     ...men(10, 10, 1, 1, 86),
-    ...men(10, 10, 1, 2, 64),
+    ...men(10, 70, 1, 2, 64),
     ...Array.from({ length: 20 }, (_, i) => men(i * 24, 80, 1, 3)).flat(),
   ];
   await page.route("**/groups-test", (route) =>
@@ -28,9 +28,9 @@ test("mixed cells keep every vote when the screen joins single-kind armies and w
     const groups = initUnitGroups();
     groups.update(flat, 1, 0);
     return groups.visible(
-      ([x, y]: [number, number]) => [x / 10, y / 10],
-      160,
-      160,
+      ([x, y]: [number, number]) => [x, y],
+      1500,
+      1500,
       1,
       0,
       0,
@@ -39,14 +39,25 @@ test("mixed cells keep every vote when the screen joins single-kind armies and w
       true,
     );
   }, values);
-  expect(markers).toHaveLength(5);
+  // Workers overlapping an army join it; owners that meet share one mixed
+  // symbol led by the biggest; no vote is lost: every man is counted once.
+  const total = markers.reduce(
+    (sum: number, group: { count: number }) => sum + group.count,
+    0,
+  );
+  expect(total).toBe(values.length / 5);
   expect(markers).toEqual(
     expect.arrayContaining([
-      expect.objectContaining({ owner: 1, count: 20, kind: 1, type: 0 }),
-      expect.objectContaining({ owner: 1, count: 3, kind: 3, type: 2 }),
-      expect.objectContaining({ owner: 1, count: 1, kind: 4, type: 6 }),
-      expect.objectContaining({ owner: 2, count: 1, kind: 3, type: 0 }),
-      expect.objectContaining({ owner: 3, count: 20, kind: 1, type: 0 }),
+      expect.objectContaining({ owner: 1, count: 16, kind: 2, type: 0 }),
+      expect.objectContaining({ owner: 1, count: 8, kind: 1, type: 0 }),
+      expect.objectContaining({
+        owner: 3,
+        count: 3,
+        owners: [
+          expect.objectContaining({ owner: 3, count: 2 }),
+          expect.objectContaining({ owner: 2, count: 1 }),
+        ],
+      }),
     ]),
   );
 });

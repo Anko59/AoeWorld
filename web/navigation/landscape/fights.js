@@ -73,7 +73,7 @@ export function findFights(groups, teamOf = owner => owner) {
   return fights.sort((a, b) => b.total - a.total || a.x - b.x || a.y - b.y);
 }
 
-function swords(context, x, y, s) {
+export function swords(context, x, y, s) {
   context.save(); context.translate(x, y); context.lineCap = 'round';
   for (const turn of [-.785, .785]) {
     context.save(); context.rotate(turn);

@@ -1,5 +1,5 @@
 import { actorColour } from '/minimap.js';
-import { countText } from '/navigation/landscape/fights.js';
+import { countText, swords } from '/navigation/landscape/fights.js';
 import { grow } from '/navigation/landscape/layout/declutter.js';
 
 // Command buttons retain the General portrait. Map hosts use the unit portraits.
@@ -104,8 +104,21 @@ function bubble(context, x, y, size, group, colour, artFor, threat, u) {
   context.restore();
   context.lineWidth = ring + 2; context.strokeStyle = '#17130f';
   context.beginPath(); context.arc(0, 0, R - ring / 2 + 1, 0, Math.PI * 2); context.stroke();
-  context.lineWidth = ring; context.strokeStyle = colour;
-  context.beginPath(); context.arc(0, 0, R - ring / 2, 0, Math.PI * 2); context.stroke();
+  context.lineWidth = ring;
+  if (group.owners) {
+    // A mixed bubble: the ring is split among its owners by headcount.
+    let from = -Math.PI / 2;
+    for (const share of group.owners) {
+      const to = from + share.count / group.count * Math.PI * 2;
+      context.strokeStyle = actorColour(share.colour);
+      context.beginPath(); context.arc(0, 0, R - ring / 2, from, to); context.stroke();
+      from = to;
+    }
+    if (group.fighting > 0) swords(context, R * .72, -R * .72, Math.max(16, R * .6));
+  } else {
+    context.strokeStyle = colour;
+    context.beginPath(); context.arc(0, 0, R - ring / 2, 0, Math.PI * 2); context.stroke();
+  }
   if (threat) {
     context.lineWidth = 2.5; context.strokeStyle = '#ff3b2a'; context.setLineDash([5, 3]);
     context.beginPath(); context.arc(0, 0, R + 4, 0, Math.PI * 2); context.stroke(); context.setLineDash([]);
@@ -197,7 +210,7 @@ export function drawUnits(context, groups, project, width, height, scale, space,
     const px = x * scale, py = y * scale, eco = !!(group.type & 2);
     const size = eco ? workerDiameter(group.count) : armyDiameter(group.count);
     const below = size * .5 + (group.count > 1 ? Math.min(16, Math.max(10, size * .22)) * 1.5 + 4 : 3);
-    const entry = { group, px, py, size, eco, r: size / 2, below, lane: group.owner * 8 + (eco ? group.type : 0) };
+    const entry = { group, px, py, size, eco, r: size / 2, below, lane: 0 };
     entries.push(entry);
     if (placed.hit(px, py, entry.r) || space.hud(px - entry.r, py - entry.r, px + entry.r, py + entry.below)) { waiting.push(entry); claims.add({ x: px, y: py, r: entry.r, self: entry, lane: entry.lane }); }
     else placed.add({ x: px, y: py, r: entry.r });
@@ -239,7 +252,7 @@ export function drawUnits(context, groups, project, width, height, scale, space,
       }
     }
     space.take(px - size / 2, py - size / 2, px + size / 2, py + size * .5 + (text ? fs * 1.5 + 4 : 3), -2);
-    picks.push({ x, y, radius: size * .5 * u, lane: group.owner * 8 + (eco ? group.type : 0), count: group.count,
+    picks.push({ x, y, radius: size * .5 * u, lane: 0, count: group.count,
       kind: group.kind, class: group.type, art: group.kind >= 0 && !!artFor(group.kind), hostile: !mine, threat,
       world: group.world, r: size / 2 });
   }

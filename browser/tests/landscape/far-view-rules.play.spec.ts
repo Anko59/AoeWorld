@@ -275,6 +275,11 @@ async function crowded(
   );
   const canvas = page.locator("#strategic-scene");
   await expect(canvas).toHaveAttribute("data-picks", /./);
+  // Dismiss the intro overlay so the capture shows the layout alone.
+  await page
+    .getByRole("button", { name: "Skip" })
+    .click({ timeout: 2000 })
+    .catch(() => undefined);
   await info.attach(`crowded-${zoom}`, {
     body: await canvas.screenshot(),
     contentType: "image/png",
@@ -286,7 +291,9 @@ async function crowded(
   return { symbols, places };
 }
 
-// Two symbols of one layer and lane may touch but never overlap on screen.
+// Units and buildings share one lane, so no two symbols of those layers touch whatever
+// their owner; resources never overlap within a kind (a forest and a fish may).
+// Touching is allowed, overlapping is not.
 const overlapping = (symbols: Symbol[]) => {
   const found: string[] = [];
   symbols.forEach((a, i) =>

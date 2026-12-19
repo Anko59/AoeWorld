@@ -121,36 +121,47 @@ export function groupArmies(records, scouts = [], workers = []) {
     || a.world[0] - b.world[0] || a.world[1] - b.world[1] || a.owner - b.owner);
 }
 
-// Screen-space merge: groups of one owner and economy lane whose drawn symbols
-// overlap become one host, repeated until none overlap (see declutter). Items
-// are in CSS pixels; the radius is the symbol's drawn radius.
-const lanes = group => group.owner * 8 + (group.type & 2 ? group.type : 0);
+// Screen-space merge: any groups whose drawn symbols overlap, whatever their
+// owner, become one host, repeated until none overlap (see declutter). Items
+// are in CSS pixels; the radius is the symbol's drawn radius. A host of several
+// owners is mixed: it keeps the biggest owner's colour and icon and lists every
+// owner's share in `owners` for the split ring.
 function theatres(groups, project, scale) {
   const items = groups.map(group => {
     const [x, y] = project(group.world);
-    return { x: x * scale, y: y * scale, count: group.count, members: [group], lane: lanes(group) };
+    return { x: x * scale, y: y * scale, count: group.count, members: [group], lane: 0, eco: !!(group.type & 2) };
   });
-  const radius = item => symbolDiameter(item.members[0].type & 2, item.count) / 2;
+  const radius = item => symbolDiameter(item.eco, item.count) / 2;
   const merge = (host, item) => {
     const total = host.count + item.count;
     host.x = (host.x * host.count + item.x * item.count) / total;
     host.y = (host.y * host.count + item.y * item.count) / total;
-    host.count = total;
+    host.count = total; host.eco &&= item.eco;
     for (const member of item.members) host.members.push(member);
   };
-  return declutter(items, radius, merge).map(({ members }) => {
+  return declutter(items, radius, merge).map(({ members, eco }) => {
     if (members.length === 1) return members[0];
-    const first = members[0];
-    const host = { owner: first.owner, colour: first.colour, friendly: false, type: first.type, kinds: null,
-      count: 0, dominantCount: 0, kind: -1, fighting: 0, sea: 0, world: [0, 0], dot: false };
+    const shares = new Map();
+    const host = { ...emptyGroup(), owner: -1, colour: 0, friendly: false, type: 0, sea: 0, world: [0, 0], dot: false, owners: null };
     for (const group of members) {
-      combine(host, group);
+      let share = shares.get(group.owner);
+      if (!share) { share = { ...emptyGroup(), owner: group.owner, colour: group.colour, friendly: false }; shares.set(group.owner, share); }
+      combine(share, group);
+      share.friendly ||= group.friendly;
+      host.fighting += group.fighting;
+      host.count += group.count;
       host.world[0] += group.world[0] * group.count; host.world[1] += group.world[1] * group.count;
       host.sea += group.sea;
       host.friendly ||= group.friendly;
     }
+    const owners = [...shares.values()].sort((a, b) => b.count - a.count || a.owner - b.owner);
+    const lead = owners[0];
+    // The biggest owner names the symbol: its colour, owner and unit kinds.
+    host.owner = lead.owner; host.colour = lead.colour; host.kinds = lead.kinds; host.kind = lead.kind;
+    host.dominantCount = lead.dominantCount;
+    if (owners.length > 1) host.owners = owners.map(({ owner, colour, count, friendly }) => ({ owner, colour, count, friendly }));
     host.world[0] /= host.count; host.world[1] /= host.count;
-    if (!(host.type & 2)) host.type = host.sea * 2 > host.count ? 4 : 0;
+    host.type = eco ? members[0].type : host.sea * 2 > host.count ? 4 : 0;
     return host;
   }).sort((a, b) => b.count - a.count);
 }
