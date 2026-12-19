@@ -83,6 +83,11 @@ pub enum Order {
         unit: EntityId,
         to: WorldPosition,
     },
+    /// Move selected Generals together without leading their armies.
+    GeneralMoveAloneSelection {
+        units: Vec<EntityId>,
+        to: WorldPosition,
+    },
     /// Press (or release) the General's Train button.
     GeneralTrain {
         unit: EntityId,
@@ -94,6 +99,10 @@ pub enum Order {
         weights: [u8; 4],
         cap: u8,
         training: bool,
+    },
+    /// Dismiss an owned Steward.
+    StewardDismiss {
+        unit: EntityId,
     },
     /// Set an owned Vassal's fortification strength, road density and building speed (0–100).
     VassalSettings {

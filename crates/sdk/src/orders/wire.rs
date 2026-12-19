@@ -147,6 +147,11 @@ impl Order {
                 entity_id: unit,
                 command: aoe_protocol::GeneralCommand::MoveAlone { destination: to },
             },
+            Order::GeneralMoveAloneSelection { units, to } => M::GeneralMoveAloneSelectionOrder {
+                sequence,
+                entity_ids: units,
+                destination: to,
+            },
             Order::GeneralTrain { unit, enabled } => M::GeneralOrder {
                 sequence,
                 entity_id: unit,
@@ -163,6 +168,10 @@ impl Order {
                 weights,
                 cap,
                 training,
+            },
+            Order::StewardDismiss { unit } => M::StewardDismissOrder {
+                sequence,
+                steward_id: unit,
             },
             Order::AbbotAttachGeneral { unit, general } => {
                 abbot(sequence, unit, A::AttachGeneral { general })

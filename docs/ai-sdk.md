@@ -98,11 +98,10 @@ else. Every slot has a 192-bit token (48 hex digits) created with the match.
   player's unit is answered `RejectedNotOwner`. Snapshots, tick deltas, the
   fog state, wildlife, projectiles and resource amounts are computed per
   slot ([fog of war](fog-of-war.md)); another player's economy never appears.
-  Enemy buildings arrive as fog memory.
-* AI slots get a larger order budget (100 orders a second, burst 200 against a
-  human's 10 and 20), no idle `Tick` messages (a heartbeat every half second
-  keeps the clock moving) and a fog view rebuilt at most once a second.
-  Tokens of AI slots never authorise server administration (map activation).
+  Enemy buildings remain in memory. Rust seats refresh fog early when one leaves sight.
+* AI slots get 100 orders per second with a burst of 200 (humans get 10 and 20),
+  a half-second heartbeat instead of idle `Tick` messages and normally at most
+  one fog update per second. AI tokens never authorise map activation.
 
 ## Starting a match
 
