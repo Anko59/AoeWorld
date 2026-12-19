@@ -362,3 +362,38 @@ fn actor_marker(
     let [r, g, b] = super::diplomacy::map_colour(client, player, owner).map(u32::from);
     values.extend_from_slice(&[f64::from(player.0), f64::from(r << 16 | g << 8 | b)]);
 }
+
+#[wasm_bindgen::prelude::wasm_bindgen(
+    inline_js = "export function minimap_update(values) { window.aoeNavigation?.minimap?.(values); }"
+)]
+extern "C" {
+    fn minimap_update(values: &[f64]);
+}
+
+/// Only the minimap uses coarse cells. Strategic groups still need the exact
+/// actor kinds and locations from the HUD stream.
+pub(in super::super) fn minimap(
+    client: &Client,
+    units: Vec<(u16, aoe_core::PlayerId, u32)>,
+    buildings: Vec<(u16, aoe_core::PlayerId, u32)>,
+) {
+    let viewer = owner(client);
+    let size = [client.config.width_tiles, client.config.height_tiles];
+    let mut values = Vec::with_capacity((units.len() + buildings.len()) * 6);
+    for (building, layer) in [(0, units), (1, buildings)] {
+        for (cell, player, count) in layer {
+            let kind = building | (u8::from(player == viewer) << 3);
+            let position = crate::strategic::minimap_position(cell, size);
+            actor_marker(
+                client,
+                &mut values,
+                f64::from(kind),
+                position,
+                player,
+                viewer,
+            );
+            values.push(f64::from(count));
+        }
+    }
+    minimap_update(&values);
+}

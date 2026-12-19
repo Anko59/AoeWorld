@@ -292,6 +292,8 @@ export function initNavigation() {
   window.aoeNavigation = {
     clearGroups() {
       views.reset();
+      view.actors([]);
+      view.minimap([]);
       alerts.clear();
       strategic.reset();
       groups.forEach(group => group.clear());
@@ -330,6 +332,7 @@ export function initNavigation() {
     flares: flares.update,
     hits: alerts.hits,
     actors: view.actors,
+    minimap: view.minimap,
     resources: strategic.resources,
     strategic,
     production: strategic.production,

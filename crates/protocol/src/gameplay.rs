@@ -51,7 +51,7 @@ pub use projectiles::{ProjectileKind, ProjectileState};
 pub use resources::{MAX_RESOURCE_CACHE, MAX_RESOURCE_CHANGES, ResourceAmount, ResourceState};
 pub use wildlife::*;
 
-pub const VERSION: u16 = 57;
+pub const VERSION: u16 = 58;
 pub const MAX_OFFICE_ZONE_CHUNKS: usize = 64;
 /// Coordinates in 32-tile chunks, then one row of x bits per local y.
 pub type OfficeZoneChunk = (TileCoord, [u32; 32]);
@@ -375,8 +375,15 @@ pub enum ServerMessage {
         #[serde(deserialize_with = "alerts::bounded_alerts")]
         alerts: Vec<HierarchyAlert>,
     },
+    /// Full world replacement. Sorted (256-square raster cell, player, count).
+    /// Both layers use one entry per represented owner in a cell.
+    Minimap {
+        #[serde(deserialize_with = "bounded_vec")]
+        units: Vec<(u16, PlayerId, u32)>,
+        #[serde(deserialize_with = "bounded_vec")]
+        buildings: Vec<(u16, PlayerId, u32)>,
+    },
 }
-
 impl ServerMessage {
     /// Builds the next bounded piece of an office raster and returns the
     /// offset to retain after the piece has been queued.

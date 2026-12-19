@@ -244,3 +244,72 @@ fn public_buildings_match_camera_scans_across_bucket_edges_and_keep_plans_privat
         );
     }
 }
+
+#[tokio::test]
+async fn minimap_populates_on_paused_join_and_reconnect() {
+    use aoe_protocol::GameplayServerMessage as M;
+    let service = crate::GameplayService::new(Seed(7));
+    service
+        .paused
+        .store(true, std::sync::atomic::Ordering::Release);
+    for _ in 0..2 {
+        let (sender, mut rx) = tokio::sync::mpsc::channel(64);
+        let (id, _) = service.register(None, sender).await;
+        service
+            .subscribe(id, 1, TileRect::from_xywh(0, 0, 96, 96), true)
+            .await;
+        assert!(std::iter::from_fn(|| rx.try_recv().ok()).any(|message| {
+            matches!(message, M::Minimap { units, buildings } if !units.is_empty() && !buildings.is_empty())
+        }));
+        service.disconnect(id).await;
+    }
+}
+
+#[tokio::test]
+async fn minimap_survives_a_superseded_camera_revision() {
+    let service = crate::GameplayService::new(Seed(7));
+    let (sender, mut rx) = tokio::sync::mpsc::channel(64);
+    let (id, _) = service.register(None, sender).await;
+    service
+        .subscribe(id, 1, TileRect::from_xywh(0, 0, 96, 96), true)
+        .await;
+    for _ in 0..20 {
+        service.world.write().await.advance();
+    }
+    let built = capture_buildings(&service, id).await;
+    let expected = built.viewers[&PlayerId(0)].minimap.clone().unwrap();
+    service
+        .subscribe(id, 2, TileRect::from_xywh(8, 8, 96, 96), true)
+        .await;
+    while rx.try_recv().is_ok() {}
+    let mut sessions = service.sessions.lock().await;
+    crate::gameplay::deliver::deliver(&mut sessions, &built, BTreeMap::new());
+    assert_eq!(rx.try_recv().unwrap(), expected);
+    assert!(rx.is_empty());
+}
+
+#[tokio::test]
+async fn minimap_survives_pending_snapshot_with_queue_space() {
+    let service = crate::GameplayService::new(Seed(7));
+    let (sender, mut rx) = tokio::sync::mpsc::channel(1);
+    let (id, _) = service.register(None, sender).await;
+    service
+        .subscribe(id, 1, TileRect::from_xywh(0, 0, 96, 96), true)
+        .await;
+    // The current-thread worker cannot drain the remaining frames until we yield.
+    let built = capture_buildings(&service, id).await;
+    let mut sessions = service.sessions.lock().await;
+    assert!(
+        sessions[&id]
+            .subscription_delivery
+            .as_ref()
+            .unwrap()
+            .pending()
+    );
+    rx.try_recv().unwrap();
+    crate::gameplay::deliver::deliver(&mut sessions, &built, BTreeMap::new());
+    assert_eq!(
+        rx.try_recv().unwrap(),
+        built.viewers[&PlayerId(0)].minimap.clone().unwrap()
+    );
+}

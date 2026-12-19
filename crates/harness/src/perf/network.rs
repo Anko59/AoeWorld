@@ -215,6 +215,11 @@ async fn gameplay_client(
         return Err("gameplay holdings snapshot missing".into());
     }
     result.bytes += size as u64;
+    let (minimap, size) = receive_gameplay(&mut socket).await?;
+    if !matches!(minimap, GameplayServerMessage::Minimap { .. }) {
+        return Err("gameplay minimap snapshot missing".into());
+    }
+    result.bytes += size as u64;
     let (diplomacy, size) = receive_gameplay(&mut socket).await?;
     if !matches!(diplomacy, GameplayServerMessage::Diplomacy(view) if view.revision == 1 && !view.scoreboard.is_empty())
     {
@@ -227,6 +232,7 @@ async fn gameplay_client(
         match message {
             GameplayServerMessage::Tick { revision: 1, .. } => result.deltas += 1,
             GameplayServerMessage::Holdings { revision: 1, .. } => {}
+            GameplayServerMessage::Minimap { .. } => {}
             GameplayServerMessage::Diplomacy(view) if view.revision == 1 => {}
             _ => return Err("gameplay tick missing".into()),
         }

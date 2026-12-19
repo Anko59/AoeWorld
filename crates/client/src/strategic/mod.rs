@@ -97,3 +97,11 @@ pub fn focus_zoom(zoom: f64, viewport: [f64; 2]) -> f64 {
     };
     (target * viewport_scale(viewport)).min(3.0)
 }
+
+/// Cells are world-relative, independent of the current terrain subscription.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn minimap_position(cell: u16, size: [i32; 2]) -> [f64; 2] {
+    let [x, y] = cell.to_le_bytes();
+    let center = |axis, tiles| (f64::from(axis) + 0.5) * f64::from(tiles) / 256.0;
+    [center(x, size[0]), center(y, size[1])]
+}

@@ -15,6 +15,7 @@ test("actor updates retain minimap pixels without synchronous layout reads", asy
     if (!svg) throw new Error("Minimap SVG missing");
     const view = initMinimapView(svg, panel, () => {});
     view.update([512, 512], [256, 256]);
+    svg.dispatchEvent(new WheelEvent("wheel", { deltaY: -950 }));
     await new Promise<void>((resolve) =>
       requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
     );
@@ -63,6 +64,7 @@ test("dense typed actor streams are copied without per-value iterator work and s
     if (!svg) throw new Error("Minimap SVG missing");
     const view = initMinimapView(svg, panel, () => {});
     view.update([512, 512], [256, 256]);
+    svg.dispatchEvent(new WheelEvent("wheel", { deltaY: -950 }));
     const values = new Float64Array(20_000 * 5);
     for (let at = 0; at < values.length; at += 5)
       values.set([0, 256, 256, 1, 0xff0000], at);

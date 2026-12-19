@@ -34,6 +34,7 @@ fn classify(message: &GameplayServerMessage, expected_code: u16) -> Result<bool,
             ..
         } if projectiles.is_empty() => Ok(false),
         GameplayServerMessage::Holdings { revision: 1, .. } => Ok(false),
+        GameplayServerMessage::Minimap { .. } => Ok(false),
         GameplayServerMessage::Diplomacy(view) if view.revision == 1 => Ok(false),
         GameplayServerMessage::Tick {
             revision: 1,

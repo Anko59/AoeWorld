@@ -31,9 +31,10 @@ function grid(world, view, { width, height }, cell) {
 // The cells of every owner: units first, then buildings. A cell keeps its own
 // actors and one other player, the majority, then the smaller owner id: a
 // raider is found however many defend the place.
-function occupied(actors, { cell, across, down, origin, left, top, width, height, columns }) {
+function occupied(actors, { cell, across, down, origin, left, top, width, height, columns }, stride) {
   const layers = [new Map(), new Map()];
-  for (let at = 0; at + 4 < actors.length; at += 5) {
+  for (let at = 0; at + 4 < actors.length; at += stride) {
+    const count = stride === 6 ? actors[at + 5] : 1;
     const kind = actors[at], owner = actors[at + 3];
     const dx = actors[at + 1] * across, dy = actors[at + 2] * down;
     // From the origin of the world: the same bits wherever the camera is.
@@ -45,8 +46,8 @@ function occupied(actors, { cell, across, down, origin, left, top, width, height
     let votes = places.get(place);
     if (!votes) places.set(place, votes = new Map());
     const vote = votes.get(owner);
-    if (vote) vote.count++;
-    else votes.set(owner, { place, owner, own: (kind & 8) !== 0, colour: actors[at + 4], count: 1 });
+    if (vote) vote.count += count;
+    else votes.set(owner, { place, owner, own: (kind & 8) !== 0, colour: actors[at + 4], count });
   }
   return layers.map(places => {
     const sides = new Map();
@@ -195,12 +196,12 @@ export function initMarks(layer) {
     while (nodes.length > paths.length) nodes.pop().remove();
     shown = paths;
   }
-  return (actors, world, view, frame) => {
+  return (actors, world, view, frame, stride = 5) => {
     if (!frame) { show([]); return; }
     const cell = Math.min(frame.width, frame.height) >= LARGE || view.zoom >= 3 ? 3 : 2;
     const grow = Math.max(.5, Math.min(3, (1.5 * frame.width * view.zoom / Math.max(...world) - cell) / 2));
     const cells = grid(world, view, frame, cell);
-    const [units, blocks] = occupied(actors, cells);
+    const [units, blocks] = occupied(actors, cells, stride);
     // One unit is one page px. The browser puts the svg on a whole px itself,
     // so the origin of the grid is rounded within it, letterboxing included.
     const shift = frame.inset.map((value, axis) => f(Math.round(value + cells.origin[axis]) - value)).join(' ');

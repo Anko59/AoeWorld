@@ -35,3 +35,40 @@ fn boundaries_have_an_independent_appended_wire_and_are_bounded() {
     assert!(encode_gameplay_server(&message).is_err());
     assert!(decode_gameplay_server(&postcard::to_allocvec(&message).unwrap()).is_err());
 }
+
+#[test]
+fn minimap_wire_is_bounded_and_canonical() {
+    let mut message = GameplayServerMessage::Minimap {
+        units: vec![(1, PlayerId(3), 70000)],
+        buildings: vec![(65535, PlayerId(1), 1)],
+    };
+    let bytes = encode_gameplay_server(&message).unwrap();
+    assert_eq!(bytes, [17, 1, 1, 3, 240, 162, 4, 1, 255, 255, 3, 1, 1]);
+    assert_eq!(decode_gameplay_server(&bytes).unwrap(), message);
+    for size in [2, 65537] {
+        if let GameplayServerMessage::Minimap { units, .. } = &mut message {
+            units.resize(size, units[0]);
+        }
+        assert!(encode_gameplay_server(&message).is_err());
+        assert!(decode_gameplay_server(&postcard::to_allocvec(&message).unwrap()).is_err());
+    }
+}
+
+#[test]
+fn minimap_layers_are_ordered_by_cell_then_owner() {
+    let report = |units: [u16; 2], buildings: [u16; 2]| GameplayServerMessage::Minimap {
+        units: units.map(|p| (7, PlayerId(p), 3)).to_vec(),
+        buildings: buildings.map(|p| (7, PlayerId(p), 3)).to_vec(),
+    };
+    let valid = [0, 1];
+    let message = report(valid, valid);
+    let bytes = encode_gameplay_server(&message).unwrap();
+    assert_eq!(bytes, [17, 2, 7, 0, 3, 7, 1, 3, 2, 7, 0, 3, 7, 1, 3]);
+    assert_eq!(decode_gameplay_server(&bytes).unwrap(), message);
+    for bad in [[1, 0], [1, 1]] {
+        for invalid in [report(bad, valid), report(valid, bad)] {
+            assert!(encode_gameplay_server(&invalid).is_err());
+            assert!(decode_gameplay_server(&postcard::to_allocvec(&invalid).unwrap()).is_err());
+        }
+    }
+}
