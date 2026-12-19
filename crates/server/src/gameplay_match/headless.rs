@@ -158,6 +158,50 @@ impl HeadlessMatch {
         plan: &HeadlessPlan,
         candidates: Option<&[aoe_ai::Config]>,
     ) -> Result<Self, HeadlessError> {
+        Self::start_inner(plan, candidates, false).await
+    }
+
+    /// Save the first AI's inputs from join through the requested decision.
+    /// Return the stream and the peak number of units in one observation.
+    pub async fn capture_probe(
+        plan: &HeadlessPlan,
+        decisions: usize,
+        tick_limit: u64,
+    ) -> Result<(Vec<u8>, usize), HeadlessError> {
+        let game = Self::start_inner(plan, None, true).await?;
+        for _ in 0..tick_limit {
+            game.tick().await?;
+            let seats = game.seats.lock().await;
+            let probe = seats
+                .probe()
+                .ok_or_else(|| HeadlessError("missing probe seat".into()))?;
+            if probe.decisions() == decisions {
+                let bytes =
+                    postcard::to_allocvec(probe).map_err(|e| HeadlessError(e.to_string()))?;
+                return Ok((bytes, probe.peak_units()));
+            }
+        }
+        Err(HeadlessError(
+            "probe did not reach requested decisions".into(),
+        ))
+    }
+
+    /// Toggle collection around each counted feed and decide, never setup or dispatch.
+    pub fn replay_probe(
+        bytes: &[u8],
+        config: aoe_ai::Config,
+        toggle: impl FnMut(),
+    ) -> Result<usize, HeadlessError> {
+        let probe: super::ai_seats::Probe =
+            postcard::from_bytes(bytes).map_err(|e| HeadlessError(e.to_string()))?;
+        probe.replay(config, toggle).map_err(HeadlessError)
+    }
+
+    async fn start_inner(
+        plan: &HeadlessPlan,
+        candidates: Option<&[aoe_ai::Config]>,
+        record: bool,
+    ) -> Result<Self, HeadlessError> {
         if let Some(configs) = candidates {
             if configs.len() != plan.seats.saturating_sub(usize::from(plan.human)) {
                 return Err(HeadlessError("expected one candidate per AI seat".into()));
@@ -183,7 +227,7 @@ impl HeadlessMatch {
         let launched = launch(&state, package, humans, rules)
             .await
             .map_err(|(_, message)| HeadlessError(message))?;
-        Ok(Self::with_gameplay(&state, launched.service, plan, candidates).await)
+        Ok(Self::with_gameplay(&state, launched.service, plan, candidates, record).await)
     }
 
     async fn with_gameplay(
@@ -191,10 +235,11 @@ impl HeadlessMatch {
         gameplay: GameplayService,
         plan: &HeadlessPlan,
         candidates: Option<&[aoe_ai::Config]>,
+        record: bool,
     ) -> Self {
         gameplay.ai_seats.record_orders(plan.record_orders);
         let seats = tokio::sync::Mutex::new(
-            SteppedSeats::with_candidates(state, &gameplay, candidates).await,
+            SteppedSeats::with_candidates(state, &gameplay, candidates, record).await,
         );
         let human = if plan.human {
             Some(tokio::sync::Mutex::new(human::Human::join(&gameplay).await))

@@ -16,13 +16,14 @@ pub(crate) struct SteppedSeats {
 
 impl SteppedSeats {
     pub(crate) async fn new(state: &AppState, game: &GameplayService) -> Self {
-        Self::with_candidates(state, game, None).await
+        Self::with_candidates(state, game, None, false).await
     }
 
     pub(crate) async fn with_candidates(
         state: &AppState,
         game: &GameplayService,
         candidates: Option<&[aoe_ai::Config]>,
+        record: bool,
     ) -> Self {
         let mut seats = Vec::new();
         for (index, info) in game
@@ -35,7 +36,8 @@ impl SteppedSeats {
             let config = candidates
                 .map(|configs| configs[index].clone())
                 .unwrap_or_default();
-            if let Some(seat) = Seat::connect(game, info, true, config).await {
+            if let Some(seat) = Seat::connect(game, info, true, config, record && index == 0).await
+            {
                 seats.push(seat);
             }
         }
@@ -46,6 +48,10 @@ impl SteppedSeats {
             next: Vec::new(),
             following: Vec::new(),
         }
+    }
+
+    pub(in crate::gameplay_match) fn probe(&self) -> Option<&super::Probe> {
+        self.seats.iter().find_map(|seat| seat.probe.as_deref())
     }
 
     pub(crate) fn len(&self) -> usize {
@@ -98,9 +104,12 @@ impl SteppedSeats {
             due.into_par_iter()
                 .map(|(mut seat, loaded, observation)| {
                     let round = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        seat.think(loaded, observation, |seat| seat.decide(&stats))
+                        seat.think(loaded, observation, |seat| seat.timed_decision(&stats))
                     }))
                     .map_err(|panic| {
+                        if panic.is::<aoe_ai::sdk_view::QueryLimitExceeded>() {
+                            return format!("AI seat {} SDK query ceiling exceeded", seat.session);
+                        }
                         let reason = panic
                             .downcast_ref::<String>()
                             .map(String::as_str)

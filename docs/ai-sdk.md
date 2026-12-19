@@ -180,6 +180,7 @@ The arena and headless game score step Rust seats explicitly for repeatable comp
 `make ai-games AI_GAMES_ARGS="--games 1 --candidates seats.json --rotate"` plays one seed twice,
 reversing seat order. Use `[{},{"code":"default","decision_hz":1}]` for default versus 1 Hz.
 See [code candidates](../crates/harness/src/ai_games/registry.rs) for registration and JSONL hashes.
+See [decision cost](scale/ai-cost.md) for saved inputs, Callgrind and the seat query limit.
 
 Rust seats check visible threats around their Town Centers on every decision
 and check other occupied sites on a short cadence. A single scout draws a
