@@ -166,3 +166,19 @@ fn water_projection_propagates_page_errors_and_retries_before_caching_success() 
         Err(EnvironmentPageError::Cancelled)
     );
 }
+
+#[test]
+fn map_cut_preserves_river_footprints() {
+    let cut = crossing()
+        .cut(aoe_core::TileRect::from_xywh(100, 10, 64, 48))
+        .unwrap();
+    assert!(cut.has_river_geometry());
+    assert!(
+        cut.river_within_with_cancel(TileCoord::new(33, 21), 4, 0, &|| false)
+            .unwrap()
+    );
+    assert!(
+        !cut.river_within_with_cancel(TileCoord::new(33, 48), 4, 0, &|| false)
+            .unwrap()
+    );
+}

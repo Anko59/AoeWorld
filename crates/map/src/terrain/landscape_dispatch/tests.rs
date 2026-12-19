@@ -463,3 +463,6 @@ fn query_workers_keep_identical_surfaces_with_independent_memos() {
         Err(EnvironmentPageError::Cancelled)
     );
 }
+
+#[path = "tests/cut.rs"]
+mod cut_tests;

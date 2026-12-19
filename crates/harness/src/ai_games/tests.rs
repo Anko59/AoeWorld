@@ -3,6 +3,8 @@ use super::{Options, run};
 fn options(games: u32, seats: usize) -> Options {
     Options {
         games,
+        source_package: None,
+        cut: None,
         candidates: None,
         rotate: false,
         seats,
@@ -196,4 +198,152 @@ fn registry_rejects_misspelled_config_and_hashes_code_with_settings() {
         .collect();
     assert_eq!(hashes[0], hashes[2]);
     assert_ne!(hashes[0], hashes[1]);
+}
+
+#[derive(clap::Parser)]
+struct Cli {
+    #[command(flatten)]
+    args: Options,
+}
+
+#[test]
+fn cut_options_validate_source_and_bounds() {
+    use clap::Parser;
+    assert!(Cli::try_parse_from(["test", "--cut", "river20"]).is_err());
+    let dir = tempfile::tempdir().unwrap();
+    let hash = aoe_server::HeadlessMatch::store_square_package(dir.path(), 128, 3).unwrap();
+    let path = dir.path().join(format!("{hash}.json"));
+    let mut batch = options(1, 20);
+    batch.source_package = Some(path.clone());
+    batch.cut = Some("0,0,64,64".parse().unwrap());
+    assert!(super::cut::Cut::resolve(&batch).is_ok());
+    for cut in ["-1,2,64,64", "0,0,0,1", "1,0,128,100", "river20", "ffa50"] {
+        batch.cut = Some(cut.parse().unwrap());
+        assert!(super::cut::Cut::resolve(&batch).is_err());
+    }
+    let file = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+    file.set_len(aoe_server::MAX_PACKAGE_BYTES + 1).unwrap();
+    let error = super::cut::Cut::resolve(&batch).err().unwrap();
+    assert!(error.to_string().contains("bounded regular file"));
+}
+
+#[test]
+fn synthetic_cuts_repeat_across_workers() {
+    compare_cuts(false);
+}
+
+#[test]
+#[ignore = "requires the local 10000-tile world package"]
+fn real_cuts_repeat_across_workers() {
+    compare_cuts(true);
+}
+
+fn compare_cuts(real: bool) {
+    use clap::Parser;
+    use std::{path::PathBuf, process::Command};
+    const CHILD: &str = "AOE_CUT_TEST_DIR";
+    const WORLD: &str = "777372452a37866f5904b06d8864e3ee8e06e517414e03a8aefd32c969a4fb85";
+    if let Some(dir) = std::env::var_os(CHILD) {
+        let dir = PathBuf::from(dir);
+        let workers = std::env::var("AOE_TEST_THREADS").unwrap();
+        let seats = std::env::var("AOE_CUT_SEATS").unwrap();
+        let source = if real {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../local-assets/map-packages")
+                .join(format!("{WORLD}.json"))
+        } else {
+            let maps = dir.join("maps");
+            std::fs::create_dir_all(&maps).unwrap();
+            let hash = aoe_server::HeadlessMatch::store_square_package(&maps, 640, 3).unwrap();
+            maps.join(format!("{hash}.json"))
+        };
+        let mut command = vec![
+            "test",
+            "--source-package",
+            source.to_str().unwrap(),
+            "--games",
+            "1",
+            "--workers",
+            &workers,
+            "--ticks",
+            "10",
+            "--cut",
+        ];
+        if real {
+            command.push(if seats == "20" { "river20" } else { "ffa50" });
+        } else {
+            command.extend([
+                if seats == "20" {
+                    "64,96,320,288"
+                } else {
+                    "32,64,512,448"
+                },
+                "--seats",
+                &seats,
+            ]);
+        }
+        let mut batch = Cli::parse_from(command).args;
+        assert_eq!(batch.seats.to_string(), seats);
+        if !real && batch.seats == 20 {
+            let path = dir.join("candidates.json");
+            let mut entries = vec![serde_json::json!({}); batch.seats];
+            entries[0] = serde_json::json!({"code": "hold"});
+            std::fs::write(&path, serde_json::to_vec(&entries).unwrap()).unwrap();
+            batch.candidates = Some(path);
+        }
+        batch.out = dir.join(format!("{seats}-{workers}.jsonl"));
+        run(batch).unwrap();
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    for seats in [20, 50] {
+        for workers in [1, 4] {
+            let mut command = Command::new(std::env::current_exe().unwrap());
+            if real {
+                command.arg("--ignored");
+            }
+            let status = command
+                .args([
+                    "--exact",
+                    std::thread::current().name().unwrap(),
+                    "--nocapture",
+                ])
+                .env(CHILD, dir.path())
+                .env("AOE_TEST_THREADS", workers.to_string())
+                .env("AOE_CUT_SEATS", seats.to_string())
+                .status()
+                .unwrap();
+            assert!(status.success());
+        }
+        let read = |workers| {
+            std::fs::read_to_string(dir.path().join(format!("{seats}-{workers}.jsonl"))).unwrap()
+        };
+        let line = read(1);
+        assert!(line == read(4));
+        let game: serde_json::Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(game["cut"]["source_map_hash"], game["map_hash"]);
+        if seats == 20 {
+            if !real {
+                assert_eq!(game["candidates"][0]["code"], "hold");
+                assert!(game["candidates"][1].get("code").is_none());
+            }
+            assert!(game["cut"]["river_tiles"].as_u64().unwrap() > 0);
+        }
+        eprintln!("{}", game["cut"]);
+        if real {
+            assert_eq!(game["map_hash"], WORLD);
+        }
+        assert_eq!(game["result"]["ended_at_tick"], 10);
+        assert_eq!(
+            game["result"]["series"][0]["seats"]
+                .as_array()
+                .unwrap()
+                .len(),
+            seats
+        );
+        eprintln!(
+            "{seats} seats, identical JSONL {}",
+            blake3::hash(line.as_bytes())
+        );
+    }
 }

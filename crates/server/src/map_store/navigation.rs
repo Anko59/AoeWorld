@@ -123,7 +123,7 @@ fn load(
     Ok(())
 }
 
-fn prepare(
+pub(crate) fn prepare(
     generator: &MapChunkGenerator,
     hash: [u8; 32],
     directory: Option<&Path>,

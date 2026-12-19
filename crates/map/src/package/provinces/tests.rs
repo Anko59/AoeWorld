@@ -201,3 +201,57 @@ fn provinces_grow_across_windows_toward_the_area_target() {
         windows.len() >= 3
     }));
 }
+
+#[test]
+fn map_cut_reindexes_retained_crossings_and_discards_outside_banks() {
+    let terrain = MapChunkGenerator::new([47; 32], 11, 96);
+    let rect = aoe_core::TileRect::from_xywh(29, 17, 14, 40);
+    let local = terrain.cut(rect).unwrap();
+    let bank = |x, y| TileCoord::new(x, y);
+    let province = |x, y, other| {
+        let p = bank(x, y);
+        Province {
+            id: tile_order(96, p),
+            area: 1,
+            centre: p,
+            seat: p,
+            harbour: None,
+            terrain: [0; MATERIALS],
+            resources: [0; 4],
+            runs: vec![ChunkRun {
+                chunk: (x / 32) as u32,
+                start: (y * 32 + x % 32) as u16,
+                len: 1,
+            }],
+            neighbors: vec![ProvinceNeighbor {
+                id: tile_order(96, other),
+                crossing: Some(ProvinceCrossing {
+                    from: p,
+                    to: other,
+                    kind: CrossingKind::Ford,
+                    walking_seconds: 12,
+                }),
+            }],
+        }
+    };
+    let atlas = ProvinceAtlas {
+        side: 96,
+        provinces: vec![
+            province(31, 18, bank(33, 18)),
+            province(33, 18, bank(31, 18)),
+            province(28, 19, bank(30, 19)),
+            province(30, 19, bank(28, 19)),
+        ],
+    };
+    let clipped = atlas.clip(rect, &local, &|| false).unwrap();
+    assert_eq!(clipped.side, 40);
+    assert_eq!(clipped.provinces.len(), 3);
+    clipped.encode([1; 32]).unwrap();
+    let left = &clipped.provinces[0];
+    assert_eq!(left.id, 43);
+    assert_eq!(left.runs[0].tiles(40).next(), Some(bank(2, 1)));
+    assert_eq!(left.neighbors[0].id, 45);
+    let ford = left.neighbors[0].crossing.unwrap();
+    assert_eq!((ford.from, ford.to), (bank(2, 1), bank(4, 1)));
+    assert!(clipped.provinces[2].neighbors.is_empty());
+}

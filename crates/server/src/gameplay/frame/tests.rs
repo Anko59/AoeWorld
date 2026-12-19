@@ -207,3 +207,64 @@ fn a_recycled_frame_slot_is_reachable_only_through_its_new_id() {
     assert_eq!(index.get(&EntityId(69_999)), None);
     assert_eq!(index.get(&next), Some(&0));
 }
+
+#[test]
+fn restored_trebuchets_match_live_state_through_transform_deadlines() {
+    use aoe_core::{TileCoord, WorldPosition};
+    use aoe_simulation::UnitKind::{Trebuchet, TrebuchetUnpacked};
+
+    let new_world = || {
+        let mut world = GameWorld::new(WorldConfig::new(128, 128, Seed(7)).unwrap()).unwrap();
+        world.set_fog_disabled(true);
+        world
+    };
+    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+    let mut world = new_world();
+    let player = PlayerId(0);
+    let mut stage = world.stage_list();
+    for (owner, x, y) in [(player, 40, 40), (PlayerId(1), 72, 60)] {
+        stage.buildings.push(aoe_simulation::StageBuilding {
+            player: owner,
+            kind: aoe_simulation::BuildingKind::Castle,
+            footprint: TileRect::from_xywh(x, y, 4, 4),
+        });
+    }
+    assert_eq!(world.apply_stage_list(&stage).buildings_placed, 2);
+    let castle = |owner| world.buildings().find(|b| b.player == owner).unwrap().id;
+    let (home, enemy) = (castle(player), castle(PlayerId(1)));
+    let sheltered = world.spawn_kind(player, Trebuchet, at(39, 40)).unwrap();
+    world.issue_garrison(player, sheltered, home).unwrap();
+    let packing = world
+        .spawn_kind(player, TrebuchetUnpacked, at(20, 20))
+        .unwrap();
+    let unpacking = world.spawn_kind(player, Trebuchet, at(60, 60)).unwrap();
+    let firing = world
+        .spawn_kind(player, TrebuchetUnpacked, at(60, 65))
+        .unwrap();
+    world.issue_move(packing, at(30, 20)).unwrap();
+    world.issue_attack(player, unpacking, enemy).unwrap();
+    world.issue_attack(player, firing, enemy).unwrap();
+    world.advance();
+    world.advance();
+
+    let snapshot = world.snapshot([0; 32]).unwrap();
+    let mut restored = new_world();
+    restored
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    for id in [packing, unpacking] {
+        let until = world.trebuchet_transform_until(id).unwrap();
+        assert_eq!(restored.trebuchet_transform_until(id), Some(until));
+    }
+    assert!(restored.native_attack_started(firing).is_some());
+    let mut frame = UnitFrame::build(&restored, 1, 0, None).unwrap();
+    assert!(restored.unit(sheltered).is_none());
+    restored
+        .issue_ungarrison(player, home, Some(sheltered))
+        .unwrap();
+    for generation in 1..=600 {
+        restored.advance();
+        frame = UnitFrame::build(&restored, 1, generation, Some(frame)).unwrap();
+        frame.assert_matches_world(&restored);
+    }
+}

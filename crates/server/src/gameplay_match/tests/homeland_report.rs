@@ -65,7 +65,8 @@ fn asia_hundred_seats_report_homeland_civilisations_and_city_names() {
     .expect("the Asia match is made");
     let world = service.world.try_read().unwrap();
     let map = seats::cities::MapCoordinates::new(request, estimate);
-    let starts = seats::cities::town_centres(&world, &map, humans.len());
+    let starts =
+        seats::cities::town_centres(&world, &map, humans.len(), aoe_core::TileCoord::new(0, 0));
     let mut table = String::from(
         "| seat | start lat | start lon | city | city km | civilisation | homeland km |\n\
          |---:|---:|---:|---|---:|---|---:|\n",
