@@ -49,10 +49,10 @@ fn read_converted(bytes: &[u8]) -> UpgradeResult<SaveFile> {
     if !trailing.is_empty() || postcard::to_allocvec(&save)? != bytes {
         return Err("converted save failed its binary round trip".into());
     }
-    if (SAVE_VERSION, WORLD_SNAPSHOT_VERSION) != (62, 80)
+    if (SAVE_VERSION, WORLD_SNAPSHOT_VERSION) != (62, 81)
         || (save.version, save.world.version) != (62, 78)
     {
-        return Err("expected a converted save 62 / snapshot 78 for snapshot 80".into());
+        return Err("expected a converted save 62 / snapshot 78 for snapshot 81".into());
     }
     save.world.version = WORLD_SNAPSHOT_VERSION;
     Ok(save)
