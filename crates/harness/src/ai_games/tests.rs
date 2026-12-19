@@ -127,3 +127,73 @@ async fn seat_limit_precedes_default_config_allocation() {
             .contains(&aoe_server::MAX_MATCH_SLOTS.to_string())
     );
 }
+
+#[tokio::test]
+async fn code_candidates_share_a_game_and_preserve_reference_records() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut batch = options(1, 2);
+    batch.packages = dir.path().join("maps");
+    batch.side_tiles = 128;
+    batch.ticks = 100;
+    let reference = super::play_all(&batch).await.unwrap();
+    assert_eq!(
+        blake3::hash(reference[0].as_bytes()).to_hex().as_str(),
+        "dbb3bce0d49ab5d180944db0083a39ee058adfc1067e86dbf6b395052ed96920"
+    );
+
+    let path = dir.path().join("seats.json");
+    batch.candidates = Some(path.clone());
+    std::fs::write(&path, r#"[{"code":"default"},{}]"#).unwrap();
+    assert_eq!(super::play_all(&batch).await.unwrap(), reference);
+    std::fs::write(&path, r#"[{"code":"hold"},{}]"#).unwrap();
+    let mixed = super::play_all(&batch).await.unwrap();
+    // Player ids are zero-based. Only the first seat ran Hold.
+    assert_eq!(HOLD_SEATS.load(std::sync::atomic::Ordering::Relaxed), 1);
+    let game: serde_json::Value = serde_json::from_str(&mixed[0]).unwrap();
+    let seats = &game["candidates"];
+    assert_eq!(seats[0]["code"], "hold");
+    assert_eq!(seats[0]["hash"].as_str().unwrap().len(), 64);
+    assert_ne!(seats[0]["hash"], seats[1]["hash"]);
+    let original: serde_json::Value = serde_json::from_str(&reference[0]).unwrap();
+    assert_eq!(seats[1], original["candidates"][1]);
+    std::fs::write(&path, r#"[{"code":"missing"},{}]"#).unwrap();
+    assert!(super::play_all(&batch).await.is_err());
+}
+
+#[derive(Debug)]
+pub(super) struct Hold;
+
+static HOLD_SEATS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+impl aoe_ai::Candidate for Hold {
+    fn name(&self) -> &'static str {
+        "hold"
+    }
+
+    fn commit_army(
+        &self,
+        ctx: &mut aoe_ai::context::Context<'_>,
+        _army: &[aoe_ai::view::Unit],
+    ) -> aoe_ai::candidate::Decision {
+        HOLD_SEATS.fetch_or(
+            1 << ctx.world.me().unwrap(),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        Ok(())
+    }
+}
+
+#[test]
+fn registry_rejects_misspelled_config_and_hashes_code_with_settings() {
+    assert!(super::registry::parse(br#"[{"code":"default","decision_hzz":1}]"#).is_err());
+    let configs = super::registry::parse(
+        br#"[{"code":"hold"},{"code":"hold","decision_hz":1},{"decision_hz":2,"code":"hold"}]"#,
+    )
+    .unwrap();
+    let hashes: Vec<_> = configs
+        .iter()
+        .map(|config| super::Candidate::new(config).unwrap().hash)
+        .collect();
+    assert_eq!(hashes[0], hashes[2]);
+    assert_ne!(hashes[0], hashes[1]);
+}

@@ -74,6 +74,14 @@ impl CombatManager {
         if ctx.board.cooling("allied_hold_offensive", ctx.tick) {
             return Ok(());
         }
+        ctx.config.strategy.commit_army(ctx, &army)
+    }
+
+    pub(crate) fn commit_army(
+        &self,
+        ctx: &mut Context<'_>,
+        army: &[Unit],
+    ) -> Result<(), OrderBudgetExhausted> {
         let mut attack_size = ctx.config.attack_army_size;
         let countering = raid::countering(ctx);
         if countering {
@@ -81,10 +89,10 @@ impl CombatManager {
         }
         let before = ctx.orders;
         let result = if ctx.board.attacking {
-            let field = self.field_army(ctx, &army);
+            let field = self.field_army(ctx, army);
             self.attack(ctx, &field)
         } else if army.len() >= attack_size as usize {
-            let formed = self.assembled(ctx, &army);
+            let formed = self.assembled(ctx, army);
             if formed.len() >= attack_size as usize {
                 let mem = &mut *ctx.board;
                 mem.attacking = true;

@@ -10,6 +10,9 @@ pub type Shares = [f64; 4];
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
+    /// Resolved by the headless runner only. Ordinary seats use Reference.
+    #[serde(skip)]
+    pub strategy: &'static dyn crate::Candidate,
     /// Which draft this is; shown in tournament reports.
     pub name: String,
 
@@ -256,6 +259,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            strategy: &crate::Reference,
             name: "baseline".to_owned(),
             decision_hz: 2.0,
             bridge_retry_seconds: 30,

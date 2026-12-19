@@ -1,0 +1,56 @@
+//! Register local Rust strategies here. Only the headless runner resolves
+//! names. No network request or live match can select a code candidate.
+//!
+//! On a candidate branch implement aoe_ai::Candidate, add a static reference
+//! to REGISTERED and put its unique name in a seat's "code" field. Omission
+//! selects "default". JSONL seats record Hz and BLAKE3 of the resolved config.
+//! Alternatives also record their name and prefix the hash input with the
+//! binary digest and zero-terminated name, so rebuilding can change identity.
+use super::BoxError;
+use aoe_ai::{Candidate, Config, Reference};
+use serde::Deserialize;
+
+const REGISTERED: &[&dyn Candidate] = &[
+    &Reference,
+    #[cfg(test)]
+    &super::tests::Hold,
+];
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Entry {
+    #[serde(default = "reference")]
+    code: String,
+    #[serde(flatten)]
+    config: Config,
+}
+
+fn reference() -> String {
+    Reference.name().to_owned()
+}
+
+pub(super) fn parse(bytes: &[u8]) -> Result<Vec<Config>, BoxError> {
+    serde_json::from_slice::<Vec<Entry>>(bytes)?
+        .into_iter()
+        .map(|mut entry| {
+            entry.config.strategy = REGISTERED
+                .iter()
+                .copied()
+                .find(|candidate| candidate.name() == entry.code)
+                .ok_or_else(|| format!("unknown code candidate {:?}", entry.code))?;
+            Ok(entry.config)
+        })
+        .collect()
+}
+
+/// Stream the actual local build once, including uncommitted candidate edits.
+pub(super) fn build_id() -> Result<blake3::Hash, BoxError> {
+    static ID: std::sync::LazyLock<std::io::Result<blake3::Hash>> =
+        std::sync::LazyLock::new(|| {
+            let mut file = std::fs::File::open(std::env::current_exe()?)?;
+            let mut hash = blake3::Hasher::new();
+            std::io::copy(&mut file, &mut hash)?;
+            Ok(hash.finalize())
+        });
+    Ok(*ID.as_ref().map_err(ToString::to_string)?)
+}
