@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 /// Idle AI sessions still hear the clock this often (in ticks).
 pub(super) const AI_HEARTBEAT_TICKS: u64 = 10;
-/// An AI's fog view is rebuilt at most this often (in ticks).
+/// Normal minimum interval between AI fog updates, in ticks.
 pub(super) const AI_FOG_TICKS: u64 = 20;
 
 /// A subscribed session's inputs to one tick, copied out of the session lock.
@@ -204,7 +204,7 @@ fn build_session(
     } = view.subscription;
     let vision = viewers.get(&view.viewer)?.vision;
     let tick = world.tick();
-    // An AI gets a changed fog view at most once a second. A view whose
+    // AI fog normally refreshes at most once a second. A view whose
     // region and overview did not change since the held one would equal it
     // (and not be sent), so it is not rebuilt.
     let mode_changed = view.fog_disabled != Some(world.fog_disabled());
