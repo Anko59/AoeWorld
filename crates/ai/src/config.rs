@@ -461,7 +461,7 @@ pub(crate) const VASSAL_PEACE: [u8; 3] = [50, 50, 0];
 pub(crate) const VASSAL_THREAT: [u8; 3] = [65, 35, 65];
 
 impl Config {
-    /// Check resolved candidate numbers against the sign and zero constraints of the defaults.
+    /// Check resolved candidate numbers against default signs and required positive sizes.
     pub fn validate_against_default(&self) -> Result<(), String> {
         let value = serde_json::to_value(self).map_err(|error| error.to_string())?;
         let default = serde_json::to_value(Self::default()).map_err(|error| error.to_string())?;

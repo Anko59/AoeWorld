@@ -211,7 +211,9 @@ impl Seat {
 
     pub(super) fn decide(&mut self, stats: &Stats) -> Messages {
         #[cfg(test)]
-        assert!(!self.fail_decision, "injected decision failure");
+        if self.fail_decision {
+            let _ = 1 / std::hint::black_box(0);
+        }
         let started = thread_cpu();
         let mut out = Orders {
             next: self.next_sequence,

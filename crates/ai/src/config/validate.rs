@@ -24,11 +24,30 @@ pub(super) fn numbers(value: &Value, default: &Value, path: &str) -> Result<(), 
             if number < 0.0 && reference >= 0.0 {
                 return Err(format!("{path} must be non-negative"));
             }
-            if number == 0.0 && reference != 0.0 {
-                return Err(format!("{path} must be non-zero"));
+            if number == 0.0 && requires_positive(path) {
+                return Err(format!("{path} must be positive"));
             }
         }
         Value::String(_) | Value::Bool(_) => {}
     }
     Ok(())
+}
+
+fn requires_positive(path: &str) -> bool {
+    matches!(
+        path,
+        // Build order and fortification divide villager counts by these thresholds.
+        "$.expand_workers_per_center" | "$.fort_workers_per_tower"
+            // Worker view, fort alerts and combat divide tile coordinates with div_euclid.
+            | "$.worker_view_cell_tiles"
+            | "$.fort_alert_cell"
+            | "$.army_muster_tiles"
+            | "$.combat_engage_tiles"
+            | "$.march_group_tiles"
+            // Roster scoring divides counter and siege bonuses by their caps.
+            | "$.army_counter_bonus_cap"
+            | "$.army_siege_bonus_cap"
+            // March and defence split groups with slice::chunks.
+            | "$.march_group_members"
+    )
 }

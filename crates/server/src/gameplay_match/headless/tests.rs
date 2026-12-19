@@ -17,6 +17,6 @@ async fn ai_seats_panicking_decision_fails_the_match() {
     for cap in [100, 100, 0] {
         let error = game.play_to_result(cap, 10).await.unwrap_err().to_string();
         assert!(error.contains(&format!("seat {session}")), "{error}");
-        assert!(error.contains("injected decision failure"), "{error}");
+        assert!(error.contains("divide by zero"), "{error}");
     }
 }
