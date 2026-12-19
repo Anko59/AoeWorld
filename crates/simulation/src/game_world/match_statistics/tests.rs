@@ -2,6 +2,7 @@ use super::*;
 use aoe_core::{Seed, WorldPosition};
 
 mod enemy;
+mod identity;
 mod waste;
 
 #[test]

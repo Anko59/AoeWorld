@@ -15,6 +15,9 @@ pub(crate) struct Waste {
     pub(super) marches: HashMap<EntityId, Packed>,
     wide: HashMap<EntityId, March>,
     seats: Vec<Option<Seat>>,
+    /// Tests switch tracking off to prove it only observes.
+    #[cfg(test)]
+    pub(super) off: bool,
 }
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -161,6 +164,10 @@ impl Waste {
 
 impl GameWorld {
     pub(crate) fn record_march(&mut self, id: EntityId, goal: WorldPosition, unfinished: bool) {
+        #[cfg(test)]
+        if self.waste.off {
+            return;
+        }
         let Some(entry) = self.waste.marches.get_mut(&id) else {
             return;
         };
@@ -184,6 +191,10 @@ impl GameWorld {
 
     #[inline(never)]
     pub(crate) fn sample_waste(&mut self) {
+        #[cfg(test)]
+        if self.waste.off {
+            return;
+        }
         let mut waste = std::mem::take(&mut self.waste);
         for (&id, entry) in &mut waste.marches {
             let unit = &self.units[self.lookup[&id]];
