@@ -46,6 +46,16 @@ pub(in crate::gameplay) fn apply_prepared(
     action: PendingAction,
     prepared: Option<aoe_simulation::PreparedFormationMove>,
 ) -> CommandResult {
+    apply_with_slots(world, player, action, prepared, None)
+}
+
+fn apply_with_slots(
+    world: &mut aoe_simulation::GameWorld,
+    player: aoe_core::PlayerId,
+    action: PendingAction,
+    prepared: Option<aoe_simulation::PreparedFormationMove>,
+    slots: Option<&mut aoe_simulation::SelectionSlots>,
+) -> CommandResult {
     if world.relic_winner().is_some() {
         return CommandResult::RejectedInvalidTarget;
     }
@@ -304,6 +314,10 @@ pub(in crate::gameplay) fn apply_prepared(
                     queued,
                     attack_move,
                 )
+            } else if let Some(slots) = slots {
+                world
+                    .issue_selection_leg(entity_id, slots, queued, attack_move)
+                    .map(|_| ())
             } else if queued {
                 world
                     .issue_queued_leg(entity_id, destination, attack_move)
