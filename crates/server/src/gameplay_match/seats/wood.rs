@@ -8,13 +8,13 @@ pub(in crate::gameplay_match) fn natural_wood_near(
     let Terrain::Map { generator, .. } = world.terrain() else {
         return Ok(0);
     };
-    let side = world.config().width_tiles;
+    let config = world.config();
     let mut count = 0;
     for y in ((at.y - 32).max(0) / aoe_map::CHUNK_TILES)
-        ..=((at.y + 32).min(side - 1) / aoe_map::CHUNK_TILES)
+        ..=((at.y + 32).min(config.height_tiles - 1) / aoe_map::CHUNK_TILES)
     {
         for x in ((at.x - 32).max(0) / aoe_map::CHUNK_TILES)
-            ..=((at.x + 32).min(side - 1) / aoe_map::CHUNK_TILES)
+            ..=((at.x + 32).min(config.width_tiles - 1) / aoe_map::CHUNK_TILES)
         {
             let chunk = generator
                 .landscape_chunk_with_cancel(x, y, &|| false)

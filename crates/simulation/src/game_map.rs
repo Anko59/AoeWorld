@@ -9,14 +9,46 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 impl GameWorld {
+    /// Build a fresh world with local coordinates over a rectangle of a source map.
+    pub fn from_map_cut(
+        package: MapPackage,
+        provider: Option<Arc<dyn EnvironmentPageProvider>>,
+        rect: aoe_core::TileRect,
+    ) -> Result<Self, GameWorldError> {
+        let source = match provider {
+            Some(p) => package
+                .generator_with_page_provider(p)
+                .map_err(|_| GameWorldError::InvalidTerrain)?,
+            None if package.environment.samples_per_axis == 0 => package.generator(),
+            None => return Err(GameWorldError::InvalidTerrain),
+        };
+        let generator = source.cut(rect).map_err(GameWorldError::Environment)?;
+        let config = cavalry_config(WorldConfig::new(
+            rect.width(),
+            rect.height(),
+            Seed(package.request.seed),
+        )?);
+        Ok(Self::new_map(
+            config,
+            Terrain::Map {
+                generator,
+                overlay: Default::default(),
+            },
+        ))
+    }
+
     pub fn from_map(package: MapPackage) -> Result<Self, GameWorldError> {
         let width = i32::try_from(package.estimate.tiles_per_side)
             .map_err(|_| GameWorldError::InvalidPosition)?;
         let config = cavalry_config(WorldConfig::new(width, width, Seed(package.request.seed))?);
-        Ok(Self {
+        Ok(Self::new_map(config, Terrain::from_package(&package)))
+    }
+
+    fn new_map(config: WorldConfig, terrain: Terrain) -> Self {
+        Self {
             statistics: None,
             clearance: Default::default(),
-            terrain: Terrain::from_package(&package),
+            terrain,
             config,
             tick: Tick(0),
             next_entity_id: 0,
@@ -64,7 +96,7 @@ impl GameWorld {
             order_diagnostics: Default::default(),
             route_metrics: Default::default(),
             planning_probe: None,
-        })
+        }
     }
 
     /// Removes loose rock piles from this world's terrain. Fixtures that place

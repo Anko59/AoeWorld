@@ -124,7 +124,7 @@ impl Terrain {
         let Self::Map { generator, .. } = self else {
             return Ok(None);
         };
-        let side = config.width_tiles;
+        let side = config.width_tiles.max(config.height_tiles);
         let stride = ((side + 511) / 512).max(8);
         let cells = side / stride;
         let at = |i| i * stride + stride / 2;

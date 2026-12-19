@@ -265,7 +265,10 @@ pub(super) fn verify_stored(
     Ok(stored)
 }
 
-fn verify_environment(directory: &Path, package: &MapPackage) -> Result<(), MapStoreError> {
+pub(crate) fn verify_environment(
+    directory: &Path,
+    package: &MapPackage,
+) -> Result<(), MapStoreError> {
     verify::environment(directory, package)
 }
 
@@ -376,7 +379,7 @@ fn same_page_bytes(path: &Path, expected: &[u8], limit: u64) -> Result<(), MapSt
     Ok(())
 }
 
-fn read_package(path: &Path) -> Result<MapPackage, MapStoreError> {
+pub fn read_package(path: &Path) -> Result<MapPackage, MapStoreError> {
     let bytes = read_bounded_file(path, MAX_PACKAGE_BYTES, "package")?;
     let package: MapPackage =
         serde_json::from_slice(&bytes).map_err(|error| MapStoreError::InvalidPackage {

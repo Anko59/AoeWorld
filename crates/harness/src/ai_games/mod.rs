@@ -3,6 +3,7 @@
 //! record holds no timing or worker count, so the file is the same at any
 //! worker count for the same seeds (#2316 task 1).
 mod cost;
+mod cut;
 mod registry;
 #[cfg(test)]
 mod tests;
@@ -39,8 +40,19 @@ pub struct Options {
     /// Replay each seed with the candidate order reversed.
     #[arg(long)]
     rotate: bool,
+    /// Source <hash>.json, alongside its pages directory.
+    #[arg(long, requires = "cut", conflicts_with = "side_tiles")]
+    source_package: Option<PathBuf>,
+    /// Source tiles x,y,width,height or a world preset (river20, ffa50).
+    #[arg(long, requires = "source_package")]
+    cut: Option<cut::Selection>,
     /// Seats per game, all the Rust AI.
-    #[arg(long, default_value_t = 2)]
+    #[arg(
+        long,
+        default_value_t = 2,
+        default_value_if("cut", "river20", "20"),
+        default_value_if("cut", "ffa50", "50")
+    )]
     seats: usize,
     /// Side of the square map in tiles.
     #[arg(long, default_value_t = 128)]
@@ -71,6 +83,8 @@ struct Line<'a> {
     candidates: &'a [Candidate],
     seed: u64,
     map_hash: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cut: Option<&'a cut::Cut>,
     seats: usize,
     cap_ticks: u64,
     result: &'a serde_json::Value,
@@ -154,14 +168,25 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
         .iter()
         .map(Candidate::new)
         .collect::<Result<Vec<_>, _>>()?;
-    fs::create_dir_all(&options.packages)?;
+    let mut cut = cut::Cut::resolve(options)?;
+    let directory = if let Some(path) = &options.source_package {
+        path.parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(std::path::Path::new("."))
+            .to_owned()
+    } else {
+        fs::create_dir_all(&options.packages)?;
+        options.packages.clone()
+    };
     let mut lines = Vec::new();
     for game in 0..options.games {
         let seed = options.seed + u64::from(game);
-        let map_hash =
-            HeadlessMatch::store_square_package(&options.packages, options.side_tiles, seed)?;
+        let map_hash = match &cut {
+            Some(cut) => cut.source_map_hash.clone(),
+            None => HeadlessMatch::store_square_package(&directory, options.side_tiles, seed)?,
+        };
         let plan = HeadlessPlan {
-            package_directory: options.packages.clone(),
+            package_directory: directory.clone(),
             map_hash: map_hash.clone(),
             seats: options.seats,
             seed,
@@ -170,7 +195,20 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
             human: false,
         };
         for _ in 0..=u8::from(options.rotate) {
-            let headless = HeadlessMatch::start_with_candidates(&plan, Some(&configs)).await?;
+            let headless = HeadlessMatch::start_on_region(
+                &plan,
+                Some(&configs),
+                cut.as_ref().map(|c| c.rectangle),
+            )
+            .await?;
+            if lines.is_empty()
+                && let Some(cut) = &mut cut
+            {
+                cut.river_tiles = headless.gameplay().inspect_scale_world(cut::rivers).await?;
+                if matches!(options.cut, Some(cut::Selection::River20)) && cut.river_tiles == 0 {
+                    return Err("river20 contains no river on this source".into());
+                }
+            }
             let result = serde_json::to_value(
                 headless
                     .play_to_result(options.ticks, options.sample_ticks)
@@ -181,6 +219,7 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
                 candidates: &candidates,
                 seed,
                 map_hash: &map_hash,
+                cut: cut.as_ref(),
                 seats: options.seats,
                 cap_ticks: options.ticks,
                 result: &result,

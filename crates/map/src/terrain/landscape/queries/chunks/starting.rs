@@ -6,6 +6,15 @@ impl MapChunkGenerator {
         &self,
         position: TileCoord,
     ) -> Result<Option<ResourceNode>, EnvironmentPageError> {
+        if let Some(cut) = &self.cut {
+            let Some(global) = cut.global(position) else {
+                return Ok(None);
+            };
+            return Ok(cut
+                .source
+                .starting_tree_at(global)?
+                .map(|node| cut.node(node)));
+        }
         let Some(base) = self.base_physical_tile_with_cancel(position, &|| false)? else {
             return Ok(None);
         };
