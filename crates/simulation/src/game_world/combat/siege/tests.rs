@@ -185,3 +185,25 @@ fn trebuchets_unpack_before_firing_and_pack_to_move() {
         "the accepted move starts after packing"
     );
 }
+
+#[test]
+fn owner_load_charges_the_detonated_petard_only_to_its_owner() {
+    let mut w = imperial(&[]);
+    let owner = PlayerId(0);
+    let enemy = PlayerId(1);
+    let petard = w.spawn_kind(owner, UnitKind::Petard, at(100, 100)).unwrap();
+    let target = w
+        .spawn_kind(enemy, UnitKind::Militia, at(101, 100))
+        .unwrap();
+    let cost = w
+        .player_unit_training(owner, UnitKind::Petard)
+        .unwrap()
+        .cost;
+    w.detonate_petard(petard, target, 1, &mut Vec::new());
+    w.advance();
+    assert_eq!(
+        w.owner_load(owner).value_lost,
+        u64::from(cost.food + cost.gold)
+    );
+    assert_eq!(w.owner_load(enemy).value_destroyed, 0);
+}

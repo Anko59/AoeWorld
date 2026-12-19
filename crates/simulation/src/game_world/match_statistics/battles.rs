@@ -254,7 +254,7 @@ impl GameWorld {
     }
 }
 
-fn own_value(world: &GameWorld, owner: PlayerId, kind: UnitKind) -> u64 {
+pub(super) fn own_value(world: &GameWorld, owner: PlayerId, kind: UnitKind) -> u64 {
     value(world.player_unit_training(owner, kind))
 }
 

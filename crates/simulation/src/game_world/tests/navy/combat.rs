@@ -161,3 +161,27 @@ fn naval_hits_include_demolition_damage() {
     assert!(world.unit(victim).is_none_or(|u| u.hp < hp));
     assert_eq!(world.counters()["naval_weapon_hits"], 1);
 }
+
+#[test]
+fn owner_load_charges_the_detonated_ship_only_to_its_owner() {
+    let mut world = coast();
+    let (_, water) = bank(&world);
+    let kind = UnitKind::DemolitionShip;
+    let attacker = ship(&mut world, kind, water, 0);
+    let target = ship(
+        &mut world,
+        UnitKind::Galley,
+        TileCoord::new(water.x + 1, water.y),
+        1,
+    );
+    let owner = PlayerId(0);
+    let cost = world.player_unit_training(owner, kind).unwrap().cost;
+    world.issue_attack(owner, attacker, target).unwrap();
+    world.advance();
+    world.advance();
+    assert_eq!(
+        world.owner_load(owner).value_lost,
+        u64::from(cost.wood + cost.gold)
+    );
+    assert_eq!(world.owner_load(PlayerId(1)).value_destroyed, 0);
+}

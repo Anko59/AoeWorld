@@ -208,8 +208,10 @@ impl GameWorld {
         let spent = planner.work().saturating_sub(work_before);
         let work_kind = self.units[index].route_work_kind;
         self.route_metrics.count_order_work(work_kind, spent);
+        self.update_load(player, |row| row.route_work += u64::from(spent));
         if work_before == 0 && spent > 0 {
             self.route_metrics.searches_started += 1;
+            self.update_load(player, |row| row.route_searches += 1);
         }
         let (from, to) = (planner.origin(), planner.destination());
         let spent = if let Some((allowance, full)) = fast {

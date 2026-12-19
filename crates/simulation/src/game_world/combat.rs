@@ -36,7 +36,7 @@ mod table;
 mod targeting;
 mod telemetry;
 pub(super) mod tick;
-pub use telemetry::{CombatTelemetry, DamageObservation};
+pub use telemetry::{CombatTelemetry, DamageObservation, OwnerLoad};
 pub use tick::COMBAT_SPANS;
 mod towers;
 

@@ -331,7 +331,10 @@ impl GameWorld {
         self.combat.healing.notify(at);
         self.record_combat_hit(None, victim, false, killed);
         if killed {
-            self.kill_unit(index);
+            self.kill_unit_with_cause(
+                index,
+                crate::game_world::match_statistics::Death::UncreditedCombat,
+            );
         }
         changed.push(self.units[index].state.id);
         a.cooldown = (self.config.tick_hz * rules.attack_period_centiseconds / 100).max(1);

@@ -56,6 +56,7 @@ impl GameWorld {
         let spent = planner.work().saturating_sub(before);
         if before == 0 && spent > 0 {
             self.route_metrics.searches_started += 1;
+            self.update_load(player, |row| row.route_searches += 1);
             if !kind.is_naval() && self.has_route_navigation() && self.local_approach(planner) {
                 self.route_metrics.local_starts += 1;
             }
@@ -66,6 +67,7 @@ impl GameWorld {
         }
         self.charge_fast_route(spent);
         self.route_metrics.issue_work += u64::from(spent);
+        self.update_load(player, |row| row.route_work += u64::from(spent));
         self.route_metrics
             .count_order_work(self.current_route_work_kind(), spent);
         self.demand_route_work(None, 0, spent);

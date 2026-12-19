@@ -236,6 +236,7 @@ impl GameWorld {
             tick: Tick(self.tick.0),
         };
         self.combat.stats.hits += 1;
+        self.update_load(attacker_player, |row| row.hits += 1);
         // A hit is contact: a dozing rider that is hit wakes next tick.
         self.wake_formation_of(target);
         if let Some(&victim_index) = self.lookup.get(&target) {
@@ -304,7 +305,7 @@ impl GameWorld {
             }
             if hp == 0 {
                 let cause = if allied {
-                    Death::Unattributed
+                    Death::UncreditedCombat
                 } else {
                     Death::Weapon(attacker_id, attacker_player)
                 };

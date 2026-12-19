@@ -22,6 +22,13 @@ fn wildlife_killing_a_player_unit_counts_hit_death_and_loss_without_player_kill_
         assert_eq!(world.player_combat_totals(PlayerId(1)), (0, 0));
         advance(&mut world, 650);
         assert!(world.unit(victim).is_none());
+        let owner = world.owner_load(PlayerId(0));
+        assert_eq!(
+            (owner.value_lost, owner.value_destroyed),
+            (50, 0),
+            "{kind:?}"
+        );
+        assert_eq!(world.owner_load(PlayerId(1)).value_destroyed, 0);
         assert_eq!(world.player_combat_totals(PlayerId(0)), (0, 1));
     }
 }

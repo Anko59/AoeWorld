@@ -56,6 +56,7 @@ pub(crate) struct Collector {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Death {
     Unattributed,
+    UncreditedCombat,
     Voluntary,
     Weapon(EntityId, PlayerId),
     Cargo(Option<(EntityId, PlayerId)>),
@@ -230,6 +231,17 @@ impl GameWorld {
         kind: UnitKind,
         cause: Death,
     ) {
+        // Combat can cost the owner a unit even when no opponent earns credit.
+        if !matches!(cause, Death::Voluntary | Death::Unattributed) {
+            let value = battles::own_value(self, victim, kind);
+            self.update_load(victim, |row| row.value_lost += value);
+            if let Some((_, attacker)) = cause.source()
+                && attacker != victim
+                && !self.allied_seats(attacker, victim)
+            {
+                self.update_load(attacker, |row| row.value_destroyed += value);
+            }
+        }
         let mut killer = None;
         if let Death::Weapon(id, attacker) = cause
             && attacker != victim

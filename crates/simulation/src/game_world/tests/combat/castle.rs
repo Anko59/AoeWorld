@@ -231,3 +231,35 @@ fn masonry_preserves_damage_and_applies_to_future_buildings_not_walls() {
         .unwrap();
     assert_eq!(w.building(next).unwrap().max_hp, 990);
 }
+
+#[test]
+fn owner_load_prices_friendly_fire_without_crediting_a_kill() {
+    for owner in [PlayerId(0), PlayerId(2)] {
+        let mut w = castle();
+        let me = PlayerId(0);
+        if owner != me {
+            let mut ally = w.economy.players[&me];
+            ally.player = owner;
+            w.economy.players.insert(owner, ally);
+            w.set_diplomatic_stance(me, owner, crate::DiplomaticStance::Ally)
+                .unwrap();
+        }
+        let m = w.spawn_kind(me, UnitKind::Mangonel, at(100, 100)).unwrap();
+        let target = w
+            .spawn_kind(PlayerId(1), UnitKind::Knight, at(105, 100))
+            .unwrap();
+        let friend = w.spawn_kind(owner, UnitKind::Knight, at(105, 101)).unwrap();
+        w.units[w.lookup[&friend]].state.hp = 1;
+        let cost = w
+            .player_unit_training(owner, UnitKind::Knight)
+            .unwrap()
+            .cost;
+        w.issue_attack(me, m, target).unwrap();
+        advance(&mut w, 30);
+        let load = w.owner_load(owner);
+        assert_eq!(load.losses, 1);
+        assert_eq!(load.value_lost, u64::from(cost.food + cost.gold));
+        assert_eq!(w.owner_load(me).value_destroyed, 0);
+        assert_eq!(w.owner_load(me).kills, 0);
+    }
+}

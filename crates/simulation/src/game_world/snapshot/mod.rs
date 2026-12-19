@@ -279,11 +279,11 @@ impl GameWorld {
                 .map_err(|error| SnapshotError::Map(error.to_string()))?;
         }
         probe(RestorePhase::Resources);
-        // Sheltered units are briefly placed outside before re-entering their
-        // building. Those temporary positions must not explore the new layout.
-        // Rebuild sight once every entity has its final restored position.
+        self.register_saved_owners(&snapshot);
+        // Rebuild sight after restore so temporary positions outside shelters reveal nothing.
         self.set_fog_disabled(true);
         for player in &snapshot.players {
+            self.register_load_owner(player.player);
             self.economy.players.insert(player.player, *player);
         }
         self.diplomacy
