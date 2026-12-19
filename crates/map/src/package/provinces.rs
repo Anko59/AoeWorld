@@ -3,6 +3,7 @@ use crate::{CHUNK_TILES, EnvironmentPageError, MapChunkGenerator};
 use aoe_core::TileCoord;
 use serde::{Deserialize, Serialize};
 
+mod clip;
 mod generate;
 mod view;
 mod wire;

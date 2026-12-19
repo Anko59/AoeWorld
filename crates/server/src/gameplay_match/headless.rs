@@ -88,13 +88,34 @@ async fn open_source(
         scenario: aoe_scenario::SMOKE,
         tick_hz: Config::DEFAULT_SIM_HZ,
         asset_pack: None,
-        map_package_directory: Some(directory.to_owned()),
+        map_package_directory: bake.then(|| directory.to_owned()),
         open_map_package: None,
         map_worker: None,
         geodata_cache_directory: Config::DEFAULT_GEODATA_CACHE_DIRECTORY.into(),
     };
-    let state =
+    let mut state =
         AppState::new(&config, "headless").map_err(|error| HeadlessError(error.to_string()))?;
+    if !bake {
+        // Directory loading repairs missing atlases for every package. A cut
+        // only reads its selected source and never writes to the store.
+        if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(HeadlessError("invalid source hash".into()));
+        }
+        let package = crate::read_package(&directory.join(format!("{hash}.json")))
+            .map_err(|error| HeadlessError(error.to_string()))?;
+        if package.content_hash_hex() != hash {
+            return Err(HeadlessError("source hash mismatch".into()));
+        }
+        crate::map_store::verify_environment(directory, &package)
+            .map_err(|error| HeadlessError(error.to_string()))?;
+        state.map_package_directory = Some(directory.to_owned());
+        state
+            .map_packages
+            .write()
+            .await
+            .insert(hash.into(), package.clone());
+        return Ok((state, package));
+    }
     let package = state
         .map_packages
         .read()
@@ -102,9 +123,7 @@ async fn open_source(
         .get(hash)
         .cloned()
         .ok_or_else(|| HeadlessError(format!("no map package {hash}")))?;
-    if !bake {
-        return Ok((state, package));
-    }
+
     // A headless match is measured: bake the package's static navigation and
     // water before the first tick (once; later opens map the file), instead
     // of ticking on lazy terrain beside a background bake.

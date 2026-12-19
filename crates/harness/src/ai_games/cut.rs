@@ -1,6 +1,5 @@
 use super::{BoxError, Options};
 use aoe_core::TileRect;
-use aoe_map::MapPackage;
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug)]
@@ -46,7 +45,7 @@ impl Cut {
             (Some(path), Some(selection)) => (path, selection),
             _ => return Err("give both --source-package and --cut".into()),
         };
-        let package: MapPackage = serde_json::from_slice(&std::fs::read(path)?)?;
+        let package = aoe_server::read_package(path)?;
         let source_map_hash = package.content_hash_hex();
         if path.file_name() != Some(std::ffi::OsStr::new(&format!("{source_map_hash}.json"))) {
             return Err("source package must be named <content hash>.json".into());

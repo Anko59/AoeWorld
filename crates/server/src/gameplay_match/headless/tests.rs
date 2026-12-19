@@ -43,6 +43,7 @@ async fn map_cut_uses_local_bounds_and_seeded_starts() {
         let game = HeadlessMatch::start_on_region(&plan, None, Some(rect))
             .await
             .unwrap();
+        check_province_management(&game).await;
         let starts = game
             .gameplay()
             .inspect_scale_world(|world| {
@@ -61,4 +62,37 @@ async fn map_cut_uses_local_bounds_and_seeded_starts() {
     }
     assert_eq!(layouts[0], layouts[2]);
     assert_ne!(layouts[0], layouts[1]);
+
+    let atlas = directory
+        .path()
+        .join(aoe_map::ProvinceAtlas::file_name(&plan.map_hash));
+    std::fs::remove_file(&atlas).unwrap();
+    let rect = TileRect::from_xywh(29, 17, 128, 160);
+    assert!(
+        HeadlessMatch::start_on_region(&plan, None, Some(rect))
+            .await
+            .is_err()
+    );
+    assert!(!atlas.exists(), "cut startup baked the full source atlas");
+}
+
+async fn check_province_management(game: &HeadlessMatch) {
+    use aoe_simulation::OfficeRank;
+
+    // Let the AI realms' starting Stewards walk into their Town Centers.
+    for _ in 0..10 {
+        game.tick().await.unwrap();
+    }
+    let world = game.gameplay().world.read().await;
+    let prefects = world
+        .offices()
+        .filter(|office| office.id.rank == OfficeRank::Prefect)
+        .collect::<Vec<_>>();
+    assert_eq!(prefects.len(), 2);
+    for prefect in prefects {
+        let steward = world.office(prefect.parent.unwrap()).unwrap();
+        assert_eq!(steward.id.rank, OfficeRank::Steward);
+        assert!(prefect.territory.province.is_some());
+        assert_eq!(prefect.territory.province, steward.territory.province);
+    }
 }

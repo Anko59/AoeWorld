@@ -213,12 +213,18 @@ fn cut_options_validate_source_and_bounds() {
     let dir = tempfile::tempdir().unwrap();
     let hash = aoe_server::HeadlessMatch::store_square_package(dir.path(), 128, 3).unwrap();
     let path = dir.path().join(format!("{hash}.json"));
+    let mut batch = options(1, 20);
+    batch.source_package = Some(path.clone());
+    batch.cut = Some("0,0,64,64".parse().unwrap());
+    assert!(super::cut::Cut::resolve(&batch).is_ok());
     for cut in ["-1,2,64,64", "0,0,0,1", "1,0,128,100", "river20", "ffa50"] {
-        let mut batch = options(1, 20);
-        batch.source_package = Some(path.clone());
         batch.cut = Some(cut.parse().unwrap());
         assert!(super::cut::Cut::resolve(&batch).is_err());
     }
+    let file = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+    file.set_len(aoe_server::MAX_PACKAGE_BYTES + 1).unwrap();
+    let error = super::cut::Cut::resolve(&batch).err().unwrap();
+    assert!(error.to_string().contains("bounded regular file"));
 }
 
 #[test]

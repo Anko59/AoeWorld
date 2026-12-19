@@ -107,11 +107,23 @@ impl GameplayService {
         let content_hash_hex = package.content_hash_hex();
         let metadata = crate::gameplay_map::map_metadata(&package);
         let mut world = if let Some(rect) = rules.cut {
-            let world = GameWorld::from_map_cut(package, provider, rect)?;
+            let mut world = GameWorld::from_map_cut(package, provider, rect)?;
             if let aoe_simulation::Terrain::Map { generator, .. } = world.terrain() {
+                let directory = directory
+                    .ok_or_else(|| MatchError::Navigation("missing source directory".into()))?;
+                let atlas = map_store::provinces::read_atlas(
+                    directory,
+                    content_hash,
+                    estimate.tiles_per_side as i32,
+                )
+                .map_err(MatchError::Navigation)?;
+                let local = atlas
+                    .clip(rect, generator, cancelled)
+                    .map_err(GameWorldError::Environment)?;
                 // A temporary snapshot must never replace the source package's navigation.
                 map_store::navigation::prepare(generator, content_hash, None, cancelled)
                     .map_err(MatchError::Navigation)?;
+                world.install_provinces(local);
             }
             world
         } else {

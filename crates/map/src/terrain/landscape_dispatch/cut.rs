@@ -57,11 +57,56 @@ impl Cut {
         point
     }
 
-    pub(super) fn chunk<const PHYSICAL: bool>(
+    // Composition reads a halo in the source. Keep its default inputs
+    // outside the cut so callers can index a rectangle-sized policy grid.
+    pub(in crate::terrain) fn reservations(
+        &self,
+        p: TileCoord,
+        reserved_at: &dyn Fn(TileCoord) -> Reservations,
+    ) -> Reservations {
+        if self.rect.contains(p) {
+            reserved_at(self.local(p))
+        } else {
+            self.source.landscape_reservations_at(p)
+        }
+    }
+
+    pub(in crate::terrain) fn evaluate(
         &self,
         x: i32,
         y: i32,
+        policy_at: &dyn Fn(TileCoord, Tile) -> LandscapePolicy,
+        reserved_at: &dyn Fn(TileCoord) -> Reservations,
         cancelled: &dyn Fn() -> bool,
+    ) -> Result<Option<LandscapeChunk>, EnvironmentPageError> {
+        if cancelled() {
+            return Err(EnvironmentPageError::Cancelled);
+        }
+        let chunk = self.chunk(x, y, |cx, cy| {
+            self.source
+                .evaluate_landscape_chunk_with_cancel(
+                    cx,
+                    cy,
+                    &|p, t| {
+                        if self.rect.contains(p) {
+                            policy_at(self.local(p), t)
+                        } else {
+                            default_policy(p, t)
+                        }
+                    },
+                    &|p| self.reservations(p, reserved_at),
+                    cancelled,
+                )?
+                .ok_or(EnvironmentPageError::Invalid)
+        })?;
+        Ok((!chunk.tiles.is_empty()).then_some(chunk))
+    }
+
+    pub(in crate::terrain) fn chunk(
+        &self,
+        x: i32,
+        y: i32,
+        compose: impl Fn(i32, i32) -> Result<LandscapeChunk, EnvironmentPageError>,
     ) -> Result<LandscapeChunk, EnvironmentPageError> {
         let mut result = LandscapeChunk {
             x,
@@ -83,7 +128,7 @@ impl Cut {
         let bounds = TileRect::new(min, max);
         for cy in min.y / CHUNK_TILES..=(max.y - 1) / CHUNK_TILES {
             for cx in min.x / CHUNK_TILES..=(max.x - 1) / CHUNK_TILES {
-                let scene = self.source.compose_chunk::<PHYSICAL>(cx, cy, cancelled)?;
+                let scene = compose(cx, cy)?;
                 for mut tile in scene.tiles.into_iter().filter(|t| bounds.contains(t.tile)) {
                     tile.tile = self.local(tile.tile);
                     result.tiles.push(tile);

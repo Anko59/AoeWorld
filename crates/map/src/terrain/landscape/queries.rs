@@ -77,6 +77,20 @@ impl MapChunkGenerator {
         reservations: &dyn Fn(TileCoord) -> Reservations,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Option<LandscapeSample>, EnvironmentPageError> {
+        if let Some(cut) = &self.cut {
+            if cancelled() {
+                return Err(EnvironmentPageError::Cancelled);
+            }
+            let Some(global) = cut.global(tile) else {
+                return Ok(None);
+            };
+            return cut.source.evaluate_landscape_with_cancel(
+                global,
+                policy,
+                &|p| cut.reservations(p, reservations),
+                cancelled,
+            );
+        }
         self.evaluate_landscape_inner(
             tile,
             &|_, _| policy,

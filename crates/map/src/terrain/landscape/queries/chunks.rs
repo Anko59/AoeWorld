@@ -41,6 +41,9 @@ impl MapChunkGenerator {
         reserved_at: &dyn Fn(TileCoord) -> Reservations,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Option<LandscapeChunk>, EnvironmentPageError> {
+        if let Some(cut) = &self.cut {
+            return cut.evaluate(x, y, policy_at, reserved_at, cancelled);
+        }
         self.evaluate_chunk::<false>(x, y, policy_at, reserved_at, cancelled)
     }
 

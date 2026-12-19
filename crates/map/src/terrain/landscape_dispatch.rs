@@ -316,6 +316,12 @@ impl MapChunkGenerator {
     /// from base terrain only. Actual physical exits remain subject to source
     /// passability and require geographic qualification.
     pub fn landscape_reservations_at(&self, tile: TileCoord) -> Reservations {
+        if let Some(cut) = &self.cut {
+            return cut
+                .global(tile)
+                .map(|p| cut.source.landscape_reservations_at(p))
+                .unwrap_or_default();
+        }
         Reservations {
             route: landscape::starting_connector_contains(self, tile),
             start: landscape::starting_glade(self, tile),
@@ -354,7 +360,9 @@ impl MapChunkGenerator {
             return Err(EnvironmentPageError::Cancelled);
         }
         if let Some(cut) = &self.cut {
-            return cut.chunk::<PHYSICAL>(x, y, cancelled);
+            return cut.chunk(x, y, |cx, cy| {
+                cut.source.compose_chunk::<PHYSICAL>(cx, cy, cancelled)
+            });
         }
         let reserved = |position| self.landscape_reservations_at(position);
         Ok(if PHYSICAL {
