@@ -225,9 +225,9 @@ impl GameWorld {
 impl GameWorld {
     /// Pace reserved for cohesion, in 64ths of the slowest member's speed.
     /// It scales with how far the rearmost tenth of the pending members
-    /// trails its slot: nothing within two tiles, the full 1/8 from ten on
-    /// the march. A few blocked stragglers never hold the march, and a long
-    /// march does not wait for laggards that cannot close the gap anyway.
+    /// trails its slot: nothing within one tile, the full 1/4 from three on
+    /// the march. A few blocked stragglers never hold the march (members
+    /// blocked for 240 ticks stop counting).
     /// Within a block length of the destination the full reserve needs only
     /// six tiles and also counts a slot's remaining sideways distance, so
     /// the ranks arrive together.
@@ -286,12 +286,16 @@ impl GameWorld {
             trailing.len().div_ceil(10) - 1
         };
         let (_, &mut lag, _) = trailing.select_nth_unstable_by(rank, |a, b| b.cmp(a));
-        let (free, ramp) = if arriving {
-            (1024, 4 * 1024)
+        // On the march the reserve is a quarter of the pace, taken in full at
+        // three tiles of lag. Closing a gap of d tiles costs the anchor d tiles
+        // of delay at any rate, so a trickle (1/64 at three tiles) never
+        // re-formed a block that left its spawn shape behind.
+        let (free, ramp, reserve) = if arriving {
+            (1024, 4 * 1024, 8)
         } else {
-            (2 * 1024, 8 * 1024)
+            (1024, 2 * 1024, 16)
         };
-        ((lag - free).clamp(0, ramp) * 8 / ramp) as u64
+        ((lag - free).clamp(0, ramp) * reserve / ramp) as u64
     }
 
     /// Emit only already proven continuations. Keep a bounded FIFO ahead of
