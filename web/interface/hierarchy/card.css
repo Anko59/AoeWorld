@@ -2,12 +2,14 @@
 .manager-card {
   --mc-portrait: 104px;
   box-sizing: border-box; display: grid; gap: 4px; min-width: 0; color: var(--ink); font: 13px/1.3 var(--font-body);
-  border: 30px solid transparent; border-image: var(--ui-frame-parchment, none) 48 fill / 30px stretch;
+  background: transparent;
+}
+/* Only the floating card needs its own parchment. The bottom panel supplies it in Overview. */
+.manager-card[data-size=compact] {
+  --mc-portrait: 76px; width: 330px;
+  border: 22px solid transparent; border-image: var(--ui-frame-parchment, none) 48 fill / 22px stretch;
   background: #fbf0d6;
 }
-.manager-card[data-size=compact] { --mc-portrait: 76px; width: 330px; border-width: 22px; border-image-width: 22px; }
-/* In the bottom panel the card sits on the panel's own parchment (#2280): no second frame, no cream box. */
-#selection .manager-card { background: transparent; border: 0; border-image: none; }
 .mc-header { display: flex; gap: 8px; align-items: center; min-width: 0; }
 .mc-portrait { flex: none; width: var(--mc-portrait); height: var(--mc-portrait); overflow: hidden; border: 1px solid var(--rule); background: transparent; }
 .mc-portrait .art-icon { width: 100%; height: 100%; }
@@ -35,7 +37,7 @@
    needs the bottom-menu board's own room); the compact fields stay, the under row shows four. */
 #manager-card .manager-card {
   --mc-portrait: 30px; width: 100%; height: 100%; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 0;
-  border-width: 5px; border-image: none; border: 1px solid var(--rule); padding: 2px 6px; font-size: 11px; line-height: 1.2;
+  border: 1px solid var(--rule); padding: 2px 6px; font-size: 11px; line-height: 1.2;
 }
 #manager-card .manager-card > :not(.mc-under, .mc-go) { grid-column: 1; min-width: 0; overflow: hidden; }
 #manager-card :is(.mc-role, .mc-title, .mc-text) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
