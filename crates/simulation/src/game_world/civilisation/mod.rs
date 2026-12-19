@@ -142,7 +142,12 @@ impl CivilisationRules {
         self.units[stats.kind as usize] = Some(stats);
     }
 
-    pub fn set_building(&mut self, kind: BuildingKind, baseline: BuildingBaseline) {
+    pub fn set_building(&mut self, kind: BuildingKind, mut baseline: BuildingBaseline) {
+        // Farm area, like its base food, is a game rule shared by every seat.
+        if kind == BuildingKind::Farm {
+            let rule = kind.rules();
+            baseline.footprint = [rule.side as u8, rule.depth as u8];
+        }
         self.buildings[kind as usize] = Some(baseline);
     }
 

@@ -12,7 +12,7 @@ impl GameWorld {
     pub fn set_civilisation_rules(
         &mut self,
         player: PlayerId,
-        rules: CivilisationRules,
+        mut rules: CivilisationRules,
     ) -> Result<(), CivilisationError> {
         let index = usize::from(player.0);
         if !rules.valid()
@@ -21,6 +21,11 @@ impl GameWorld {
             || (self.next_entity_id != 0 && self.units().any(|unit| unit.player == player))
         {
             return Err(CivilisationError(player));
+        }
+        // Deserialised profiles bypass the setter. Apply the same placement
+        // rule before hashing the seat, leaving saved building records alone.
+        if let Some(farm) = rules.building(BuildingKind::Farm) {
+            rules.set_building(BuildingKind::Farm, farm);
         }
         let bytes = postcard::to_allocvec(&rules).map_err(|_| CivilisationError(player))?;
         let automatic_research = crate::TECH_RULES
