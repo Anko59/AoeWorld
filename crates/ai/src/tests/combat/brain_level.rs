@@ -350,3 +350,39 @@ fn test_an_army_left_on_the_same_tile_is_not_sent_the_same_hop_again() {
     world.tick += brain.config.march_pause_seconds * 20 + 20;
     assert!(!army_dests(&play(&world, &mut brain, &[])).is_empty());
 }
+
+#[test]
+fn replacing_march_keeps_reference_army_commitment() {
+    #[derive(Debug)]
+    struct Stay;
+
+    impl crate::Candidate for Stay {
+        fn name(&self) -> &'static str {
+            "stay"
+        }
+
+        fn march(
+            &self,
+            ctx: &mut crate::context::Context<'_>,
+            _army: &[Unit],
+            _middle: Tile,
+            _goal: Tile,
+            purpose: crate::play::combat::march::Purpose,
+        ) -> crate::candidate::Decision {
+            if purpose == crate::play::combat::march::Purpose::Attack {
+                ctx.board.bump("held_attack");
+            }
+            Ok(())
+        }
+    }
+
+    let world = assault(muster(), vec![hidden(house(900, (250, 250)))]);
+    let mut brain = Brain::new(Config {
+        strategy: &Stay,
+        ..hop_config()
+    });
+    let seat = play(&world, &mut brain, &[]);
+    assert!(brain.board.attacking);
+    assert_eq!(brain.board.stats.get("held_attack"), Some(&1));
+    assert!(army_dests(&seat).is_empty());
+}

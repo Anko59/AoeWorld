@@ -38,6 +38,16 @@ pub fn march(
     goal: Tile,
     purpose: Purpose,
 ) -> Result<(), OrderBudgetExhausted> {
+    ctx.config.strategy.march(ctx, army, middle, goal, purpose)
+}
+
+pub(crate) fn plan(
+    ctx: &mut Context<'_>,
+    army: &[Unit],
+    middle: Tile,
+    goal: Tile,
+    purpose: Purpose,
+) -> Result<(), OrderBudgetExhausted> {
     let config = ctx.config;
     let pause = (config.march_pause_seconds * ctx.hz()) as i64;
     let stall = (config.march_stall_seconds * ctx.hz()) as i64;

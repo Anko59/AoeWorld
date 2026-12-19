@@ -9,9 +9,8 @@ use crate::blackboard::{Blackboard, Tracked};
 use crate::config::Config;
 use crate::context::{Context, OrderBudgetExhausted};
 use crate::geometry::dist;
-use crate::play::bridges::BridgeManager;
 use crate::play::combat::CombatManager;
-use crate::play::economy::{self, unemployed};
+use crate::play::economy::unemployed;
 use crate::play::fortification::FortificationManager;
 use crate::play::fortification::threat::observe;
 use crate::play::management::ManagementManager;
@@ -112,7 +111,7 @@ fn run_managers(ctx: &mut Context<'_>) {
         ctx.land_query_limit -= config.idle_land_query_reserve.min(ctx.land_query_limit / 2);
     }
     constructor::refresh(ctx);
-    run(ctx, 1, crate::play::naval::landing::step);
+    run(ctx, 1, |c| config.strategy.landing(c));
     let combat = CombatManager::default();
     let mut defending = true;
     run(ctx, 14, |c| {
@@ -122,7 +121,7 @@ fn run_managers(ctx: &mut Context<'_>) {
     let remaining_combat = 14_u32.saturating_sub(ctx.orders);
     // Before the rest, so the busier managers do not spend the decision's
     // orders first: an army stopped by water waits for this one (#1928).
-    run(ctx, 1, |c| BridgeManager::default().step(c));
+    run(ctx, 1, |c| config.strategy.bridges(c));
     run(ctx, 1, |c| {
         diplomacy::seek_support(c);
         Ok(())
@@ -168,7 +167,7 @@ fn run_managers(ctx: &mut Context<'_>) {
         run(ctx, 4, military::train);
     }
     ctx.land_query_limit = config.land_queries_per_decision;
-    run(ctx, 18, economy::work);
+    run(ctx, 18, |c| config.strategy.economy(c));
     survey_workers(ctx);
     run(ctx, 2, constructor::step);
     if !forming_army {

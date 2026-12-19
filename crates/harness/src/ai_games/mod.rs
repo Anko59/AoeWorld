@@ -2,10 +2,11 @@
 //! per game with its result record (`HeadlessMatch::play_to_result`). The
 //! record holds no timing or worker count, so the file is the same at any
 //! worker count for the same seeds (#2316 task 1).
+mod registry;
 #[cfg(test)]
 mod tests;
 
-use aoe_ai::Config;
+use aoe_ai::{Candidate as _, Config, Reference};
 use aoe_server::{HeadlessMatch, HeadlessPlan, MAX_MATCH_SLOTS};
 use clap::Args;
 use serde::Serialize;
@@ -21,7 +22,7 @@ pub struct Options {
     /// Seeds to play, starting at --seed.
     #[arg(long, default_value_t = 2)]
     games: u32,
-    /// JSON array of config overrides in seat order, e.g. [{},{"decision_hz":1}].
+    /// JSON array of seat overrides, e.g. [{},{"code":"default","decision_hz":1}].
     #[arg(long)]
     candidates: Option<PathBuf>,
     /// Replay each seed with the candidate order reversed.
@@ -66,6 +67,8 @@ struct Line<'a> {
 
 #[derive(Serialize)]
 struct Candidate {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code: Option<&'static str>,
     hash: String,
     decision_hz: f64,
 }
@@ -78,11 +81,18 @@ impl Candidate {
         }
         // Hash the full typed config in declaration order, independent of input key
         // order, whitespace and whether defaults were spelled out.
-        let hash = blake3::hash(&serde_json::to_vec(config)?)
-            .to_hex()
-            .to_string();
+        let name = config.strategy.name();
+        let code = (name != Reference.name()).then_some(name);
+        let mut hash = blake3::Hasher::new();
+        if let Some(name) = code {
+            hash.update(registry::build_id()?.as_bytes());
+            hash.update(name.as_bytes());
+            hash.update(&[0]);
+        }
+        hash.update(&serde_json::to_vec(config)?);
         Ok(Self {
-            hash,
+            code,
+            hash: hash.finalize().to_hex().to_string(),
             decision_hz: config.decision_hz,
         })
     }
@@ -120,7 +130,7 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
         return Err(format!("ai-games supports at most {MAX_MATCH_SLOTS} seats").into());
     }
     let mut configs: Vec<Config> = match &options.candidates {
-        Some(path) => serde_json::from_slice(&fs::read(path)?)?,
+        Some(path) => registry::parse(&fs::read(path)?)?,
         None => vec![Config::default(); options.seats],
     };
     if configs.len() != options.seats {
