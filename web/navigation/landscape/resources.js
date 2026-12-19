@@ -94,18 +94,21 @@ export function initResourceMarkers() {
           context.fillStyle = kind === 'forest' ? '#b7d389' : '#a0def6';
           const shape = kind === 'forest' ? trees : fish;
           context.stroke(shape); context.fill(shape);
-          const label = String(symbol.count);
-          if (kind === 'fish' || symbol.count > 1) {
-            context.font = "bold 16px 'Linux Libertine', serif";
-            const badge = Math.max(26, context.measureText(label).width + 12);
-            context.beginPath(); context.roundRect(-badge / 2, 8, badge, 22, 6);
-            context.fillStyle = '#18252a'; context.fill();
-            context.fillStyle = '#fff6d8';
-            context.textAlign = 'center'; context.textBaseline = 'middle';
-            context.fillText(label, 0, 19);
-          }
         }
         context.restore();
+        // The count plate keeps one small size however big the group grows.
+        if (kind !== 'deposit' && symbol.count > 1) {
+          const label = String(symbol.count);
+          context.save();
+          context.translate(x, y + (8 * symbol.r / BASE[kind] + 8) * u); context.scale(u, u);
+          context.font = "bold 11px 'Linux Libertine', serif";
+          const badge = Math.max(18, context.measureText(label).width + 8);
+          context.beginPath(); context.roundRect(-badge / 2, -7, badge, 14, 4);
+          context.fillStyle = '#18252a'; context.fill();
+          context.fillStyle = '#fff6d8'; context.textAlign = 'center'; context.textBaseline = 'middle';
+          context.fillText(label, 0, .5);
+          context.restore();
+        }
         rects.push({ layer: 'resources', lane: kind === 'deposit' ? 200 + symbol.id : kind === 'fish' ? 101 : 100, kind, x: x * scale, y: y * scale, r: symbol.r, count: symbol.count });
         count++;
       }
