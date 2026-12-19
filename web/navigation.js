@@ -292,6 +292,7 @@ export function initNavigation() {
   window.aoeNavigation = {
     clearGroups() {
       views.reset();
+      view.actors([]);
       view.minimap([]);
       alerts.clear();
       strategic.reset();

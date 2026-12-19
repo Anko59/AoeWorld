@@ -2,6 +2,7 @@ import { expect } from "@playwright/test";
 import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
 import { postcardFields } from "../../wire/combat.js";
+import { stillMap, type Still } from "../still-map.js";
 
 test("the starting village stays on the minimap outside the subscription", async ({
   page,
@@ -71,4 +72,29 @@ test("the starting village stays on the minimap outside the subscription", async
   await expect.poll(() => reports).toBeGreaterThan(previous);
   await expect(page.locator("#connection")).toHaveText("connected");
   expect(await capture()).toEqual(home);
+});
+
+test("fine zoom follows resident units without duplicating their cell", async ({
+  page,
+}) => {
+  await stillMap(page, "square");
+  const result = await page.evaluate(() => {
+    const still = Reflect.get(window, "still") as Still;
+    const nav = Reflect.get(window, "aoeNavigation") as {
+      minimap(records: Float64Array): void;
+    };
+    still.present(8192.5, 8192.5, 1, 16384);
+    nav.minimap(new Float64Array([8, 8224, 8224, 0, 255, 1]));
+    still.wheel(512);
+    const count = () =>
+      document.querySelectorAll("#minimap-entities .minimap-unit").length;
+    still.actors([8, 8192.5, 8192.5, 0, 255]);
+    const centred = count();
+    const drawn = !!document.querySelector("#minimap-marks path");
+    still.wheel(1 / 8);
+    const nearby = count();
+    still.actors([]);
+    return { centred, drawn, nearby, fallback: count() };
+  });
+  expect(result).toEqual({ centred: 1, drawn: true, nearby: 1, fallback: 1 });
 });

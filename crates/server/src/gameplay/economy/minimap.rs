@@ -1,4 +1,4 @@
-//! One vote per authorized actor. A crowded cell still counts every actor,
+//! One vote per authorized actor. A crowded unit cell still counts every actor,
 //! preferring the viewer's colour, then the lowest player id.
 use aoe_core::PlayerId;
 use aoe_protocol::GameplayServerMessage;
@@ -29,8 +29,35 @@ pub(crate) fn overview(world: &GameWorld, viewer: PlayerId) -> GameplayServerMes
     });
     GameplayServerMessage::Minimap {
         units: layer(viewer, units),
-        buildings: layer(viewer, buildings),
+        buildings: building_layer(viewer, buildings),
     }
+}
+
+fn building_layer(
+    viewer: PlayerId,
+    buildings: impl Iterator<Item = (u16, PlayerId)>,
+) -> Vec<(u16, PlayerId, u32)> {
+    let mut counts = BTreeMap::new();
+    for key in buildings {
+        *counts.entry(key).or_insert(0) += 1;
+    }
+    let mut entries: Vec<_> = counts
+        .into_iter()
+        .map(|((cell, player), count)| (cell, player, count))
+        .collect();
+    if !GameplayServerMessage::minimap_layer_fits(entries.len()) {
+        // Preserve coverage of every occupied cell within the wire budget.
+        // Prefer our buildings, then the largest town. Never pool owners.
+        for cell in entries.chunk_by_mut(|a, b| a.0 == b.0) {
+            if let Some(best) = cell.iter().copied().max_by_key(|&(_, player, count)| {
+                (player == viewer, count, std::cmp::Reverse(player))
+            }) {
+                cell[0] = best;
+            }
+        }
+        entries.dedup_by_key(|entry| entry.0);
+    }
+    entries
 }
 
 fn layer(

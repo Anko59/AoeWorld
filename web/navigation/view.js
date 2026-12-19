@@ -11,6 +11,28 @@ function drawnMap(bounds, stretch) {
   return { width, height, stretch, inset, origin: [bounds.left + inset[0], bounds.top + inset[1]] };
 }
 
+// At fine zoom a 1/256-world cell can span the whole panel. Replace its
+// coarse mark with resident positions, retaining distant cells and layers.
+function detailedActors(actors, overview, world) {
+  const axis = (value, size) => Math.min(255, Math.max(0, Math.floor(value * 256 / size)));
+  function key(values, at) {
+    const cell = axis(values[at + 1], world[0]) + 256 * axis(values[at + 2], world[1]);
+    // Units have one combined count, buildings one count per owner.
+    return cell + (values[at] & 1 ? 65536 * (1 + values[at + 3]) : 0);
+  }
+  const resident = new Set(), dots = [];
+  for (let at = 0; at < actors.length; at += 5) {
+    resident.add(key(actors, at));
+    dots.push(actors[at], actors[at + 1], actors[at + 2], actors[at + 3], actors[at + 4], 1);
+  }
+  for (let at = 0; at < overview.length; at += 6) {
+    if (!resident.has(key(overview, at))) {
+      dots.push(overview[at], overview[at + 1], overview[at + 2], overview[at + 3], overview[at + 4], overview[at + 5]);
+    }
+  }
+  return dots;
+}
+
 // Terrain/fog are retained SVG images. Only their transform and occupied actor
 // pixels change; neither zoom nor panning regenerates a world raster.
 export function initMinimapView(svg, panel, jump, order, { alerts, flares, pings, inspectAlert } = {}) {
@@ -30,6 +52,7 @@ export function initMinimapView(svg, panel, jump, order, { alerts, flares, pings
     value = String(value);
     if (node.getAttribute(key) !== value) node.setAttribute(key, value);
   }
+  const fine = () => zoom >= 4;
   function render() {
     locator.draw(ground, world, state());
     const next = [world, center, zoom, side, generation, frame?.width, frame?.height, frame?.inset].flat().join(',');
@@ -41,7 +64,8 @@ export function initMinimapView(svg, panel, jump, order, { alerts, flares, pings
     const label = `${Number(zoom.toFixed(1))}×`;
     if (indicator.textContent !== label) indicator.textContent = label;
     const live = new Set();
-    const dots = overview ?? actors, stride = overview ? 6 : 5;
+    const stride = overview ? 6 : 5;
+    const dots = overview && fine() ? detailedActors(actors, overview, world) : overview ?? actors;
     for (const pixel of aggregateActors(dots, world, state(), side, stride)) {
       live.add(pixel.key);
       let node = nodes.get(pixel.key);
@@ -146,6 +170,6 @@ export function initMinimapView(svg, panel, jump, order, { alerts, flares, pings
       // Own a bulk copy: the incoming typed view belongs to WASM and may be
       // overwritten or detached as soon as this callback returns.
       actors = new Float64Array(values); revision++;
-      if (!overview) { generation++; render(); }
+      if (!overview || fine()) { generation++; render(); }
     } };
 }

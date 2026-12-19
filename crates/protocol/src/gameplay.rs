@@ -375,8 +375,8 @@ pub enum ServerMessage {
         #[serde(deserialize_with = "alerts::bounded_alerts")]
         alerts: Vec<HierarchyAlert>,
     },
-    /// Full world replacement. Each layer has at most one (row-major cell,
-    /// representative player, population) per cell of a 256-square raster.
+    /// Full world replacement. Sorted (256-square raster cell, player, count).
+    /// Units use one representative per cell, buildings one entry per owner in a cell.
     Minimap {
         #[serde(deserialize_with = "bounded_vec")]
         units: Vec<(u16, PlayerId, u32)>,

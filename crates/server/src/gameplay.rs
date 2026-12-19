@@ -293,6 +293,9 @@ impl GameplayService {
             tick: world.tick(),
             animals: animals.clone(),
         };
+        let initial_map = !session.ai
+            && (session.subscription.is_none()
+                || self.paused.load(std::sync::atomic::Ordering::Acquire));
         session.subscription = Some(Subscription {
             revision,
             region,
@@ -322,6 +325,9 @@ impl GameplayService {
         let holding_message = economy::holdings::message(&land, revision, world.tick());
         session.resident_land = Some(land);
         let mut initial = vec![snapshot, wildlife, fog, projectile_message, holding_message];
+        if initial_map {
+            initial.push(minimap::overview(&world, player));
+        }
         let had_diplomacy = session.resident_diplomacy.is_some();
         let scores = (!session.ai).then(|| diplomacy::scores::Scores::new(&world, &self.slots));
         session.resident_diplomacy = diplomacy::view(

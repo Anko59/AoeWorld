@@ -302,6 +302,16 @@ fn deliver_session(
     {
         applied = true;
     }
+    // The world report belongs to the viewer, independent of camera revisions.
+    if !session.ai
+        && session.viewer == build.viewer
+        && let Some(map) = built
+            .viewers
+            .get(&build.viewer)
+            .and_then(|v| v.minimap.as_ref())
+    {
+        send(session, map.clone(), &mut failed, id);
+    }
     if failed.contains(&id) || !current {
         return (applied, failed);
     }
@@ -389,14 +399,6 @@ fn deliver_session(
     }
     office_zones::deliver(session, build, &mut failed);
     alerts::deliver(session, build, built.tick, &mut failed);
-    if !session.ai
-        && let Some(map) = built
-            .viewers
-            .get(&build.viewer)
-            .and_then(|v| v.minimap.as_ref())
-    {
-        send(session, map.clone(), &mut failed, id);
-    }
     (applied, failed)
 }
 

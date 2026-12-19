@@ -53,3 +53,19 @@ fn minimap_wire_is_bounded_and_canonical() {
         assert!(decode_gameplay_server(&postcard::to_allocvec(&message).unwrap()).is_err());
     }
 }
+
+#[test]
+fn minimap_buildings_are_ordered_by_cell_then_owner() {
+    let report = |players: [u16; 2]| GameplayServerMessage::Minimap {
+        units: vec![],
+        buildings: players.map(|p| (7, PlayerId(p), 3)).to_vec(),
+    };
+    let message = report([0, 1]);
+    let bytes = encode_gameplay_server(&message).unwrap();
+    assert_eq!(bytes, [17, 0, 2, 7, 0, 3, 7, 1, 3]);
+    assert_eq!(decode_gameplay_server(&bytes).unwrap(), message);
+    for invalid in [report([1, 0]), report([1, 1])] {
+        assert!(encode_gameplay_server(&invalid).is_err());
+        assert!(decode_gameplay_server(&postcard::to_allocvec(&invalid).unwrap()).is_err());
+    }
+}
