@@ -257,6 +257,7 @@ fn interrupted_temporary_snapshot_is_recovered_without_accumulating_files() {
     assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
 }
 
+#[track_caller]
 fn resource_message(
     receiver: &mut tokio::sync::mpsc::Receiver<aoe_protocol::GameplayServerMessage>,
 ) -> aoe_protocol::ResourceState {
@@ -291,6 +292,8 @@ async fn subscribers_receive_snapshot_delta_and_reconnect_snapshot() {
     service
         .subscribe(id, 1, aoe_core::TileRect::from_xywh(0, 0, 64, 64), true)
         .await;
+    // Drain subscription frames so the tick and resource snapshot both fit.
+    while receiver.try_recv().is_ok() {}
     service.tick().await;
     let initial = resource_message(&mut receiver);
     assert_eq!(initial.from_revision, None);
@@ -343,6 +346,7 @@ async fn subscribers_receive_snapshot_delta_and_reconnect_snapshot() {
     service
         .subscribe(id, 1, aoe_core::TileRect::from_xywh(0, 0, 64, 64), true)
         .await;
+    while receiver.try_recv().is_ok() {}
     service.tick().await;
     let restored = resource_message(&mut receiver);
     assert_eq!(restored.from_revision, None);

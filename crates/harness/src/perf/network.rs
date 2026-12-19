@@ -215,15 +215,15 @@ async fn gameplay_client(
         return Err("gameplay holdings snapshot missing".into());
     }
     result.bytes += size as u64;
-    let (minimap, size) = receive_gameplay(&mut socket).await?;
-    if !matches!(minimap, GameplayServerMessage::Minimap { .. }) {
-        return Err("gameplay minimap snapshot missing".into());
-    }
-    result.bytes += size as u64;
     let (diplomacy, size) = receive_gameplay(&mut socket).await?;
     if !matches!(diplomacy, GameplayServerMessage::Diplomacy(view) if view.revision == 1 && !view.scoreboard.is_empty())
     {
         return Err("gameplay scoreboard snapshot missing".into());
+    }
+    result.bytes += size as u64;
+    let (minimap, size) = receive_gameplay(&mut socket).await?;
+    if !matches!(minimap, GameplayServerMessage::Minimap { .. }) {
+        return Err("gameplay minimap snapshot missing".into());
     }
     result.bytes += size as u64;
     while result.deltas < 2 {
