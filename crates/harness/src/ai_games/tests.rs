@@ -11,6 +11,11 @@ fn options(games: u32, seats: usize) -> Options {
         sample_ticks: 10,
         seed: 1,
         workers: 1,
+        wall_seconds: 110,
+        memory_mib: 2048,
+        max_decisions: 1_000_000,
+        idle_minutes: 2,
+        faults: Vec::new(),
         out: std::env::temp_dir().join("ai-games-unused.jsonl"),
         packages: std::env::temp_dir().join("ai-games-unused"),
     }
@@ -24,22 +29,6 @@ fn a_game_needs_two_seats_and_at_least_one_game() {
 
 #[test]
 fn paired_games_repeat_across_worker_counts() {
-    // Each run owns its process-wide Rayon pool.
-    const CHILD: &str = "AOE_AI_GAMES_TEST_DIR";
-    if let Some(dir) = std::env::var_os(CHILD) {
-        let dir = std::path::PathBuf::from(dir);
-        let mut batch = options(1, 2);
-        batch.candidates = Some(dir.join("seats.json"));
-        batch.rotate = true;
-        batch.workers = std::env::var("AOE_TEST_THREADS").unwrap().parse().unwrap();
-        batch.out = dir.join(format!("{}.jsonl", batch.workers));
-        batch.packages = dir.join("maps");
-        batch.side_tiles = 128;
-        batch.seed = 3;
-        batch.ticks = 100;
-        run(batch).unwrap();
-        return;
-    }
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
     std::fs::write(
@@ -47,17 +36,17 @@ fn paired_games_repeat_across_worker_counts() {
         r#"[{"generals":0},{"decision_hz":1}]"#,
     )
     .unwrap();
-    for workers in ["1", "4"] {
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "ai_games::tests::paired_games_repeat_across_worker_counts",
-            ])
-            .env(CHILD, dir)
-            .env("AOE_TEST_THREADS", workers)
-            .status()
-            .unwrap();
-        assert!(status.success());
+    for workers in [1, 4] {
+        let mut batch = options(1, 2);
+        batch.candidates = Some(dir.join("seats.json"));
+        batch.rotate = true;
+        batch.workers = workers;
+        batch.out = dir.join(format!("{workers}.jsonl"));
+        batch.packages = dir.join("maps");
+        batch.side_tiles = 128;
+        batch.seed = 3;
+        batch.ticks = 100;
+        run(batch).unwrap();
     }
     let lines = std::fs::read_to_string(dir.join("1.jsonl")).unwrap();
     assert_eq!(lines, std::fs::read_to_string(dir.join("4.jsonl")).unwrap());
@@ -66,6 +55,9 @@ fn paired_games_repeat_across_worker_counts() {
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
     assert_eq!(games.len(), 2);
+    for game in &games {
+        assert_eq!(game["outcome"], "tick_cap", "{game}");
+    }
     assert_eq!(games[0]["seed"], 3);
     assert_eq!(games[1]["seed"], 3);
     assert_eq!(games[0]["map_hash"], games[1]["map_hash"]);
@@ -106,21 +98,21 @@ fn zero_expansion_divisor_names_the_candidate_path() {
     assert!(error.contains("$.expand_workers_per_center"), "{error}");
 }
 
-#[tokio::test]
-async fn seat_limit_precedes_candidate_loading() {
+#[test]
+fn seat_limit_precedes_candidate_loading() {
     let mut batch = options(1, aoe_server::MAX_MATCH_SLOTS + 1);
     batch.candidates = Some("missing-candidates.json".into());
-    let error = super::play_all(&batch).await.unwrap_err().to_string();
+    let error = super::play_all(&batch).unwrap_err().to_string();
     assert!(
         error.contains(&aoe_server::MAX_MATCH_SLOTS.to_string()),
         "{error}"
     );
 }
 
-#[tokio::test]
-async fn seat_limit_precedes_default_config_allocation() {
+#[test]
+fn seat_limit_precedes_default_config_allocation() {
     // Allocating a Vec<Config> this large would panic with capacity overflow.
-    let error = super::play_all(&options(1, usize::MAX)).await.unwrap_err();
+    let error = super::play_all(&options(1, usize::MAX)).unwrap_err();
     assert!(
         error
             .to_string()
@@ -128,28 +120,33 @@ async fn seat_limit_precedes_default_config_allocation() {
     );
 }
 
-#[tokio::test]
-async fn code_candidates_share_a_game_and_preserve_reference_records() {
+#[test]
+fn code_candidates_share_a_game_and_preserve_reference_records() {
     let dir = tempfile::tempdir().unwrap();
     let mut batch = options(1, 2);
     batch.packages = dir.path().join("maps");
     batch.side_tiles = 128;
     batch.ticks = 100;
-    let reference = super::play_all(&batch).await.unwrap();
+    batch.out = dir.path().join("games.jsonl");
+    let reference = super::play_all(&batch).unwrap();
     assert_eq!(
-        blake3::hash(reference[0].as_bytes()).to_hex().as_str(),
+        blake3::hash({
+            let mut row: serde_json::Value = serde_json::from_str(&reference[0]).unwrap();
+            row["revision"] = serde_json::Value::Null;
+            row.to_string()
+        }.as_bytes()).to_hex().as_str(),
         "dbb3bce0d49ab5d180944db0083a39ee058adfc1067e86dbf6b395052ed96920"
     );
 
     let path = dir.path().join("seats.json");
     batch.candidates = Some(path.clone());
     std::fs::write(&path, r#"[{"code":"default"},{}]"#).unwrap();
-    assert_eq!(super::play_all(&batch).await.unwrap(), reference);
+    assert_eq!(super::play_all(&batch).unwrap(), reference);
     std::fs::write(&path, r#"[{"code":"hold"},{}]"#).unwrap();
-    let mixed = super::play_all(&batch).await.unwrap();
-    // Player ids are zero-based. Only the first seat ran Hold.
-    assert_eq!(HOLD_SEATS.load(std::sync::atomic::Ordering::Relaxed), 1);
+    let mixed = super::play_all(&batch).unwrap();
+
     let game: serde_json::Value = serde_json::from_str(&mixed[0]).unwrap();
+    assert_eq!(game["outcome"], "tick_cap", "{game}");
     let seats = &game["candidates"];
     assert_eq!(seats[0]["code"], "hold");
     assert_eq!(seats[0]["hash"].as_str().unwrap().len(), 64);
@@ -157,7 +154,14 @@ async fn code_candidates_share_a_game_and_preserve_reference_records() {
     let original: serde_json::Value = serde_json::from_str(&reference[0]).unwrap();
     assert_eq!(seats[1], original["candidates"][1]);
     std::fs::write(&path, r#"[{"code":"missing"},{}]"#).unwrap();
-    assert!(super::play_all(&batch).await.is_err());
+    assert!(super::play_all(&batch).is_err());
+}
+
+// The strategy runs in the child, so inspect its process-local counter there.
+pub(super) fn check_strategy(game: &super::Game) {
+    if game.candidates[0].code.as_deref() == Some("hold") {
+        assert_eq!(HOLD_SEATS.load(std::sync::atomic::Ordering::Relaxed), 1);
+    }
 }
 
 #[derive(Debug)]
@@ -185,15 +189,93 @@ impl aoe_ai::Candidate for Hold {
 
 #[test]
 fn registry_rejects_misspelled_config_and_hashes_code_with_settings() {
-    assert!(super::registry::parse(br#"[{"code":"default","decision_hzz":1}]"#).is_err());
-    let configs = super::registry::parse(
-        br#"[{"code":"hold"},{"code":"hold","decision_hz":1},{"decision_hz":2,"code":"hold"}]"#,
-    )
-    .unwrap();
+    assert!(super::registry::parse(r#"{"code":"default","decision_hzz":1}"#).is_err());
+    let configs = [
+        r#"{"code":"hold"}"#,
+        r#"{"code":"hold","decision_hz":1}"#,
+        r#"{"decision_hz":2,"code":"hold"}"#,
+    ]
+    .map(|raw| super::registry::parse(raw).unwrap());
     let hashes: Vec<_> = configs
         .iter()
         .map(|config| super::Candidate::new(config).unwrap().hash)
         .collect();
     assert_eq!(hashes[0], hashes[2]);
     assert_ne!(hashes[0], hashes[1]);
+}
+
+#[test]
+fn failures_are_bounded_and_do_not_stop_the_batch() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut batch = options(4, 2);
+    batch.packages = dir.path().join("maps");
+    batch.out = dir.path().join("results");
+    batch.side_tiles = 128;
+    batch.workers = 2;
+    batch.ticks = 600;
+    batch.sample_ticks = 600;
+    batch.idle_minutes = 1;
+    batch.faults = vec!["crash", "hang", "idle"];
+    let start = std::time::Instant::now();
+    run(batch.clone()).unwrap();
+    assert!(start.elapsed().as_secs() < 120);
+    let lines = std::fs::read_to_string(batch.out).unwrap();
+    assert_eq!(lines.lines().count(), 4);
+    for (i, line) in lines.lines().enumerate() {
+        let row: serde_json::Value = serde_json::from_str(line).unwrap();
+        assert_eq!(row["game"], i);
+        assert_eq!(row["seed"], i + 1);
+        assert_eq!(row["revision"].as_str().unwrap().len(), 40);
+        assert_eq!(row["rules_version"], 1);
+        assert_eq!(row["seats"], 2);
+        for seat in 0..2 {
+            assert_eq!(row["candidates"][seat]["hash"].as_str().unwrap().len(), 64);
+        }
+        if i < 3 {
+            assert_eq!(row["outcome"], "failed");
+            assert!(
+                row["reason"].as_str().unwrap().contains(batch.faults[i]),
+                "{line}"
+            );
+            assert!(row["result"].is_null());
+        } else {
+            assert_eq!(row["outcome"], "tick_cap", "{line}");
+            assert_eq!(row["result"]["ended_at_tick"], 600);
+        }
+    }
+}
+
+// Unit tests re-exec libtest instead of clap, entering the same child function.
+#[test]
+fn game_child() {
+    if let Some(path) = std::env::var_os("AOE_GAME_REQUEST") {
+        println!();
+        super::run_child(std::path::Path::new(&path)).unwrap();
+    }
+}
+
+pub(super) fn configure(game: &mut super::Game, wall: std::time::Duration) -> std::time::Duration {
+    match game.fault.as_str() {
+        "hang" => return std::time::Duration::from_secs(2),
+        "idle" => {
+            for (config, candidate) in game.configs.iter_mut().zip(&mut game.candidates) {
+                *config = serde_json::from_str(r#"{"orders_per_decision":0}"#).unwrap();
+                *candidate =
+                    super::Candidate::new(&serde_json::from_str(config.get()).unwrap()).unwrap();
+            }
+        }
+        _ => {}
+    }
+    wall
+}
+
+pub(super) fn inject(game: &super::Game) {
+    use nix::sys::resource::{Resource, getrlimit};
+    let bytes = u64::from(game.memory_mib) << 20;
+    assert_eq!(getrlimit(Resource::RLIMIT_AS).unwrap(), (bytes, bytes));
+    match game.fault.as_str() {
+        "crash" => std::process::abort(),
+        "hang" => std::thread::sleep(std::time::Duration::from_secs(180)),
+        _ => {}
+    }
 }

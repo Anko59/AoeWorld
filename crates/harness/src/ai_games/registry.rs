@@ -29,18 +29,14 @@ fn reference() -> String {
     Reference.name().to_owned()
 }
 
-pub(super) fn parse(bytes: &[u8]) -> Result<Vec<Config>, BoxError> {
-    serde_json::from_slice::<Vec<Entry>>(bytes)?
-        .into_iter()
-        .map(|mut entry| {
-            entry.config.strategy = REGISTERED
-                .iter()
-                .copied()
-                .find(|candidate| candidate.name() == entry.code)
-                .ok_or_else(|| format!("unknown code candidate {:?}", entry.code))?;
-            Ok(entry.config)
-        })
-        .collect()
+pub(super) fn parse(raw: &str) -> Result<Config, BoxError> {
+    let mut entry: Entry = serde_json::from_str(raw)?;
+    entry.config.strategy = REGISTERED
+        .iter()
+        .copied()
+        .find(|candidate| candidate.name() == entry.code)
+        .ok_or_else(|| format!("unknown code candidate {:?}", entry.code))?;
+    Ok(entry.config)
 }
 
 /// Stream the actual local build once, including uncommitted candidate edits.

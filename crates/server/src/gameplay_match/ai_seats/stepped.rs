@@ -8,6 +8,7 @@ use rayon::prelude::*;
 pub(crate) struct SteppedSeats {
     seats: Vec<Seat>,
     failure: Option<String>,
+    pub(crate) last_command_tick: u64,
     chunks: SeatTerrain,
     // A decision from view k provides input for tick k + 2.
     next: Vec<(u64, Messages)>,
@@ -42,6 +43,7 @@ impl SteppedSeats {
         Self {
             seats,
             failure: None,
+            last_command_tick: 0,
             chunks: SeatTerrain::new(state, game).await,
             next: Vec::new(),
             following: Vec::new(),
@@ -117,6 +119,16 @@ impl SteppedSeats {
         .flatten()
         .inspect_err(|error| self.failure = Some(error.clone()))?;
         for (mut seat, round) in decided {
+            // A terrain subscription is not an order. Decisions here use the
+            // pre-tick view and count towards the tick about to complete.
+            if round.messages.iter().any(|message| {
+                !matches!(
+                    message,
+                    aoe_protocol::GameplayClientMessage::Subscribe { .. }
+                )
+            }) {
+                self.last_command_tick = tick + 1;
+            }
             seat.fetch(&self.chunks, game, round.wanted);
             self.following.push((seat.session, round.messages));
             self.seats.push(seat);
