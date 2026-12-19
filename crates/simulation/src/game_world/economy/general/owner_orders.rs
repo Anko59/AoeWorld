@@ -185,7 +185,7 @@ impl GameWorld {
         self.set_army_intent(id, None);
     }
 
-    fn general_unit_busy(&self, u: &GameUnit) -> bool {
+    pub(super) fn general_unit_busy(&self, u: &GameUnit) -> bool {
         u.moving
             || u.planning
             || u.attack_target.is_some()
