@@ -90,8 +90,11 @@ game-score-steps:
 # Reuse the isolated analysis build with real Valgrind client requests.
 AI_COST_RUN = $(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e $(call MOUNT_QUOTE,CARGO_TARGET_DIR=$(ROOT)/.cache/match-bench/target) $(CALLGRIND_ENV) $(ROOT_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) $(JOB_CARGO_ENV)
 .PHONY: ai-cost ai-cost-test ai-cost-admitted ai-cost-test-admitted
-ai-cost ai-cost-test: resource-bootstrap
-	@$(RESOURCE_LONG) $@ -- $(MAKE) --no-print-directory $@-admitted
+ai-cost: resource-bootstrap
+	@$(RESOURCE_LONG) ai-cost -- $(MAKE) --no-print-directory ai-cost-admitted
+
+ai-cost-test: resource-bootstrap
+	@$(RESOURCE_LONG) ai-cost-test -- $(MAKE) --no-print-directory ai-cost-test-admitted
 
 ai-cost-admitted: job-bootstrap
 	@$(MAKE) --no-print-directory analysis-tools
