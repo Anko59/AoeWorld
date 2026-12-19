@@ -112,7 +112,6 @@ test("Lyon answers through the diplomacy log and surrenders after its Town Cente
   const canvas = page.locator("#scene");
   await expect(canvas).toHaveAttribute("data-connected", "true");
   await freshHud(page);
-  // Select the firing line while paused to target Lyon directly.
   const scene = await actors(page);
   const cannon = scene.find((a) => a.owned && a.kind === "BombardCannon");
   const town = scene.find((a) => !a.owned && a.kind === "TownCenter");
@@ -122,6 +121,9 @@ test("Lyon answers through the diplomacy log and surrenders after its Town Cente
   await page.mouse.dblclick(cannon.x, cannon.y);
   await expect(page.locator("#selection")).toHaveAttribute("data-count", "6");
   await page.locator("#unpause-game").click();
+  // Prevent auto-fire from destroying Lyon while the panel is still open.
+  await page.locator("#stance-no-attack").click();
+  await expect(canvas).toHaveAttribute("data-selected-stance", "3");
 
   await page.getByRole("button", { name: "Diplomacy", exact: true }).click();
   const stance = page.getByRole("combobox", { name: "Stance toward Lyon" });
