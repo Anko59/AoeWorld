@@ -255,13 +255,16 @@ impl GameWorld {
         &mut self,
         changed: &mut Vec<EntityId>,
     ) -> Vec<EntityId> {
+        // Movement advances the clock after this batch. Report expiry for
+        // that end-of-tick frame, but hold the mover through its final step.
+        let now = self.tick.0;
+        let next = now.saturating_add(1);
         let jobs = &mut self.combat.trebuchets_transforming;
         jobs.retain(|id, until| {
-            if *until <= self.tick.0 {
+            if *until == next {
                 changed.push(*id);
-                return false;
             }
-            true
+            *until > now
         });
         jobs.keys()
             .copied()

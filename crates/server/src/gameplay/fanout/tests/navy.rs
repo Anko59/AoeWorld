@@ -179,3 +179,35 @@ fn unit_frames_deliver_cargo_counts_and_hide_passengers_from_owners_and_enemies(
         0
     );
 }
+
+#[test]
+fn restored_trebuchet_finishes_packing_aboard_ship_before_unloading() {
+    let (mut world, land, _, ship, _) = bank_fixture();
+    let player = PlayerId(0);
+    let at = |tile| WorldPosition::from_tile_center(tile).unwrap();
+    let id = world
+        .spawn_kind(player, UnitKind::TrebuchetUnpacked, at(land))
+        .unwrap();
+    world
+        .issue_move(id, at(TileCoord::new(land.x - 1, land.y)))
+        .unwrap();
+    world.issue_load(player, &[id], ship).unwrap();
+
+    let mut restored = coast();
+    restored
+        .restore_snapshot(&world.snapshot([0; 32]).unwrap(), [0; 32], &|| false)
+        .unwrap();
+    assert_eq!(restored.transport_cargo(ship), &[id]);
+    let until = restored.trebuchet_transform_until(id).unwrap();
+    let mut frame = UnitFrame::build(&restored, 1, 0, None).unwrap();
+    while restored.tick() < until {
+        restored.advance();
+        frame = UnitFrame::build(&restored, 1, restored.tick().0, Some(frame)).unwrap();
+        frame.assert_matches_world(&restored);
+    }
+    restored.issue_unload(player, ship, land).unwrap();
+    restored.advance();
+    frame = UnitFrame::build(&restored, 1, restored.tick().0, Some(frame)).unwrap();
+    frame.assert_matches_world(&restored);
+    assert!(restored.transport_cargo(ship).is_empty());
+}
