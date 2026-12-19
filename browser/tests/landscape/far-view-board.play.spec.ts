@@ -177,7 +177,7 @@ test("coloured land, inward glow at marker zoom and separate name plates for nei
   );
 });
 
-test("only busy views combine nearby hosts of one realm and fights reserve a large badge", async ({
+test("hosts of one realm combine only where their symbols overlap, and fights reserve a large badge", async ({
   page,
 }) => {
   await page.goto("/diagnostics.html");
@@ -277,7 +277,7 @@ test("only busy views combine nearby hosts of one realm and fights reserve a lar
       cool: ctx.getImageData(134, 75, 1, 1).data[3],
     };
   });
-  expect(read.quiet).toEqual([800, 800, 800]);
+  expect(read.quiet).toEqual([1600, 800]);
   expect(read.warm).toBeGreaterThan(200);
   expect(read.counts).toEqual([1600, 800]);
   expect(read.small).toBeLessThan(80);
@@ -404,7 +404,7 @@ test("an isolated Castle outranks a larger village at marker zoom", async ({
     return s.pick(640, 360);
   });
   expect(target).toEqual([106, 106]);
-  await expect(page.locator(".settlement-label")).toHaveAttribute(
+  await expect(page.locator(".settlement-label").last()).toHaveAttribute(
     "data-kind",
     "Castle",
   );
@@ -463,10 +463,10 @@ test("an army disc wins over the nearby scout's extended click target", async ({
   const board = await settlementBoard(page, rows);
   const targets = await board.evaluate((s) => {
     s.frame([8000, 8000, 4000, 4000, 1280, 720, 0.01, 2]);
-    // The scout is 122 CSS pixels to the right of a disc of radius 75.
+    // The scout is 122 CSS pixels to the right of a disc of radius 65.
     return [
       s.pick(684, 360),
-      s.pick(710, 360),
+      s.pick(700, 360),
       s.pick(740, 360),
       s.pick(750, 360),
     ];

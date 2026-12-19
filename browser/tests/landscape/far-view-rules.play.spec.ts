@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { test } from "../../server.js";
 
 const BLOWS = 2 ** 20;
@@ -144,4 +144,254 @@ test("realm names stand on their land, the strongest first and largest, only whe
     "BRAVO",
   ]);
   expect(read.named[0]?.[1]).toBeGreaterThan(read.named[1]?.[1] ?? 99);
+});
+
+const MINE = 0x4191f5;
+const OTHERS = [0xe0302a, 0x3fb34f, 0xe8c230];
+type Unit = [number, number, number, number, number];
+type Symbol = {
+  layer: "units" | "buildings" | "resources";
+  lane: number;
+  x: number;
+  y: number;
+  r: number;
+  count: number;
+};
+
+// A seeded generator keeps the crowded fixture identical in every run.
+const random = (seed: number) => () => {
+  seed = (seed * 1664525 + 1013904223) >>> 0;
+  return seed / 2 ** 32;
+};
+
+// World tile that projects to backing pixel (sx, sy) for a 1280 x 720 frame.
+const world = (zoom: number, sx: number, sy: number): [number, number] => {
+  const a = (sx - 640) / (128 * zoom);
+  const b = (sy - 360) / (64 * zoom);
+  return [500 + (a + b) / 2, 500 + (b - a) / 2];
+};
+
+const men = (
+  zoom: number,
+  sx: number,
+  sy: number,
+  count: number,
+  owner: number,
+) =>
+  Array.from({ length: count }, (): Unit => {
+    const [x, y] = world(zoom, sx, sy);
+    return [
+      48 + (owner === 1 ? 8 : 0),
+      x,
+      y,
+      owner,
+      owner === 1 ? MINE : (OTHERS[owner - 2] ?? 0),
+    ];
+  });
+
+// Rows of ten: id, x0, y0, x1, y1, kind, colour, owned, native, owner.
+const houses = (
+  n: number,
+  x: number,
+  y: number,
+  owner: number,
+  first: number,
+) =>
+  Array.from({ length: n }, (_, i) => [
+    first + i,
+    x + (i % 20),
+    y + Math.floor(i / 20),
+    x + (i % 20) + 1,
+    y + Math.floor(i / 20) + 1,
+    1,
+    owner === 1 ? MINE : (OTHERS[owner - 2] ?? 0),
+    owner === 1 ? 1 : 0,
+    -1,
+    owner,
+  ]);
+
+async function crowded(
+  page: Page,
+  zoom: number,
+  level: number,
+  info: TestInfo,
+) {
+  const next = random(7);
+  const at = (): [number, number] => [150 + next() * 980, 110 + next() * 500];
+  const units = Array.from({ length: 150 }, (_, i) => {
+    const [sx, sy] = at();
+    return men(zoom, sx, sy, 6 + Math.floor(next() * 40), 1 + (i % 4));
+  }).flat();
+  const rows = Array.from({ length: 40 }, (_, i) => {
+    const [x, y] = world(zoom, ...at());
+    return houses(
+      60 + Math.floor(next() * 40),
+      Math.floor(x),
+      Math.floor(y),
+      1 + (i % 4),
+      i * 1000,
+    );
+  }).flat(2);
+  const nodes = [
+    ...Array.from({ length: 400 }, () => [1, ...world(zoom, ...at())]),
+    ...Array.from({ length: 60 }, () => [4, ...world(zoom, ...at())]),
+    ...Array.from({ length: 80 }, (_, i) => [
+      [0, 2, 3][i % 3],
+      ...world(zoom, ...at()),
+    ]),
+  ].flatMap(([kind, x, y], i) => [kind ?? 0, x ?? 0, y ?? 0, i, 0]);
+  await page.route("**/landscape-test", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<link rel="stylesheet" href="/interface/game.css"><canvas id="scene" style="width:1280px;height:720px"></canvas><section id="bottom-panel"><div id="commands"></div><div id="selection" data-count="0"></div></section>',
+    }),
+  );
+  await page.goto("/landscape-test");
+  const places = await page.evaluate(
+    async ({ flat, rows, nodes, frame }) => {
+      // @ts-expect-error Served browser module.
+      const { initStrategic } = await import("/navigation/strategic.js");
+      // @ts-expect-error Served browser module.
+      const { groupBases } = await import("/navigation/landscape/bases.js");
+      const s = initStrategic(
+        {
+          disabled: true,
+          canvas: document.createElement("canvas"),
+          revision: 0,
+        },
+        { records: () => flat, revision: () => 1 },
+      );
+      s.settlements(rows);
+      s.resources(nodes);
+      s.frame(frame);
+      return groupBases(rows).length as number;
+    },
+    {
+      flat: units.flat(),
+      rows: rows.flat(),
+      nodes,
+      frame: [8000, 8000, 500, 500, 1280, 720, zoom, level],
+    },
+  );
+  const canvas = page.locator("#strategic-scene");
+  await expect(canvas).toHaveAttribute("data-picks", /./);
+  await info.attach(`crowded-${zoom}`, {
+    body: await canvas.screenshot(),
+    contentType: "image/png",
+  });
+  await expect(canvas).toHaveAttribute("data-symbols", /./);
+  const symbols = JSON.parse(
+    (await canvas.getAttribute("data-symbols")) ?? "[]",
+  ) as Symbol[];
+  return { symbols, places };
+}
+
+// Two symbols of one layer and lane may touch but never overlap on screen.
+const overlapping = (symbols: Symbol[]) => {
+  const found: string[] = [];
+  symbols.forEach((a, i) =>
+    symbols.slice(i + 1).forEach((b) => {
+      if (a.layer !== b.layer || a.lane !== b.lane) return;
+      if (Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r - 0.5)
+        found.push(JSON.stringify([a, b]));
+    }),
+  );
+  return found;
+};
+
+for (const [zoom, level] of [
+  [0.04, 1],
+  [0.02, 2],
+  [0.008, 2],
+] as const) {
+  test(`far view at zoom ${zoom}: no two symbols of a layer and lane overlap, nothing vanishes`, async ({
+    page,
+  }, info) => {
+    const { symbols, places } = await crowded(page, zoom, level, info);
+    const layer = (name: string) => symbols.filter((s) => s.layer === name);
+    expect(overlapping(symbols)).toEqual([]);
+    // Buildings group instead of disappearing: the symbols hold every place.
+    const held = layer("buildings").reduce((sum, s) => sum + s.count, 0);
+    expect(layer("buildings").length).toBeGreaterThan(0);
+    expect(
+      held,
+      "every settlement in view is inside some building symbol",
+    ).toBe(places);
+    // The crowd merged on overlap alone: several symbols remain per layer.
+    expect(layer("units").length).toBeGreaterThan(1);
+    expect(layer("units").some((s) => s.count > 40)).toBe(true);
+    const nodes = layer("resources").reduce((sum, s) => sum + s.count, 0);
+    expect(nodes, "resource nodes are grouped, none dropped").toBeGreaterThan(
+      0,
+    );
+  });
+}
+
+test("resources draw under units", async ({ page }) => {
+  const frame = [8000, 8000, 500, 500, 1280, 720, 0.04, 1];
+  const [tx, ty] = world(0.04, 640, 360);
+  const trees = Array.from({ length: 300 }, (_, i) => [1, tx, ty, i, 0]).flat();
+  await page.route("**/landscape-test", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<link rel="stylesheet" href="/interface/game.css"><canvas id="scene" style="width:1280px;height:720px"></canvas><section id="bottom-panel"><div id="commands"></div><div id="selection" data-count="0"></div></section>',
+    }),
+  );
+  await page.goto("/landscape-test");
+  await page.evaluate(
+    async ({ flat, nodes, frame }) => {
+      // @ts-expect-error Served browser module.
+      const { initStrategic } = await import("/navigation/strategic.js");
+      const s = initStrategic(
+        {
+          disabled: true,
+          canvas: document.createElement("canvas"),
+          revision: 0,
+        },
+        { records: () => flat, revision: () => 1 },
+      );
+      s.settlements([]);
+      s.resources(nodes);
+      s.frame(frame);
+    },
+    { flat: men(0.04, 640, 360, 6, 1).flat(), nodes: trees, frame },
+  );
+  const canvas = page.locator("#strategic-scene");
+  await expect(canvas).toHaveAttribute("data-symbols", /./);
+  const symbols = JSON.parse(
+    (await canvas.getAttribute("data-symbols")) ?? "[]",
+  ) as Symbol[];
+  const unit = symbols.find((s) => s.layer === "units");
+  const forest = symbols.find((s) => s.layer === "resources");
+  if (!unit || !forest) throw new Error(JSON.stringify(symbols));
+  expect(forest.r).toBeGreaterThan(unit.r);
+  // Walk the unit's player ring: every pixel stays player blue, so no tree is over it.
+  const ring = await canvas.evaluate(
+    (element: HTMLCanvasElement, at) => {
+      const context = element.getContext("2d");
+      let blue = 0; // leaf pixels found on the ring
+      let leaf = 0;
+      for (let i = 0; i < 72; i++) {
+        const a = (i / 72) * Math.PI * 2;
+        const d = context?.getImageData(
+          Math.round(at.x + Math.cos(a) * at.ring),
+          Math.round(at.y + Math.sin(a) * at.ring),
+          1,
+          1,
+        ).data;
+        if (d && d[0] === 183 && d[1] === 211 && d[2] === 137) blue++;
+      }
+      // Beyond the bubble the forest is there to be seen.
+      for (let x = at.x - 60; x < at.x + 60; x += 2) {
+        for (let y = at.y - 60; y < at.y + 60; y += 2) {
+          const d = context?.getImageData(x, y, 1, 1).data;
+          if (d && d[0] === 183 && d[1] === 211 && d[2] === 137) leaf++;
+        }
+      }
+      return { blue, leaf };
+    },
+    { x: unit.x, y: unit.y, ring: unit.r - 1.25 },
+  );
+  expect(ring.leaf, "the forest symbol is drawn").toBeGreaterThan(0);
+  expect(ring.blue, "no leaf pixel on the unit ring").toBe(0);
 });

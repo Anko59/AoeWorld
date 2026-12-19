@@ -1,150 +1,119 @@
-const FOREST = 96, CADENCE_MS = 250;
+import { declutter, grow } from '/navigation/landscape/layout/declutter.js';
 
-function patches(size, width) {
-  const bins = new Map();
-  const stride = Math.ceil(width / size) + 2;
-  return {
-    add(x, y, world) {
-      const col = Math.floor(x / size), row = Math.floor(y / size);
-      const key = (row + 1) * stride + col + 1;
-      let patch = bins.get(key), best = size * size;
-      if (!patch) {
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-          const near = bins.get(key + dy * stride + dx);
-          if (!near) continue;
-          const distance = (near.x - x) ** 2 + (near.y - y) ** 2;
-          if (distance < best) { patch = near; best = distance; }
-        }
-      }
-      if (patch) {
-        patch.count++;
-        patch.sumX += world[0]; patch.sumY += world[1];
-        return;
-      }
-      bins.set(key, { x, y, world, count: 1, sumX: world[0], sumY: world[1] });
-    },
-    values(useCenter = () => true) {
-      return [...bins.values()].map(({ count, world, sumX, sumY }) => {
-        const center = [sumX / count, sumY / count];
-        return { count, world: useCenter(center) ? center : world };
-      });
-    },
-  };
-}
+const CADENCE_MS = 250;
+// Resource symbols of one kind that overlap on screen merge into one with a
+// count, until none overlap. They are the bottom layer: drawn first, under
+// buildings and units, and they claim no screen space from either.
+const BASE = { forest: 12, fish: 16, deposit: 6 };
+const LANES = { forest: 100, fish: 101, deposit: 200 };
+const BIN = 8;
 
 const fish = new Path2D('M-9 0Q-2-8 5-2L10-6V6L5 2Q-2 8-9 0Z');
 const trees = new Path2D('M-11 5l4-8 4 8Zm7 0 5-13 5 13Zm8 0 4-9 4 9ZM0 5h2v3H0Z');
+const COLOURS = ['#e85b8a', '#3c8f4a', '#f2cf50', '#c4c8d0'];
 
-function icon(context, [x, y], count, scale, forest) {
-  context.save();
-  context.translate(x, y);
-  const size = forest ? Math.min(1.4, 1 + Math.log2(count) / 12) : 1;
-  context.scale(size / scale, size / scale);
-  context.lineJoin = 'round';
-  context.strokeStyle = '#18252a'; context.lineWidth = 3;
-  context.fillStyle = forest ? '#b7d389' : '#a0def6';
-  const shape = forest ? trees : fish;
-  context.stroke(shape); context.fill(shape);
-  if (!forest) {
-    const label = String(count);
-    context.font = "bold 16px 'Linux Libertine', serif";
-    const badge = Math.max(26, context.measureText(label).width + 12);
-    context.beginPath(); context.roundRect(-badge / 2, 8, badge, 22, 6);
-    context.fillStyle = '#18252a'; context.fill();
-    context.fillStyle = '#fff6d8';
-    context.textAlign = 'center'; context.textBaseline = 'middle';
-    context.fillText(label, 0, 19);
+// Nodes within one 8 px bin are certain to overlap, so they start as one item.
+function layout(nodes, kind, lane, project, scale, width, height, usable) {
+  const bins = new Map();
+  for (const node of nodes) {
+    const [x, y] = project(node.world);
+    if (!(x >= 0 && x < width && y >= 0 && y < height) || !usable(node)) continue;
+    const px = x * scale, py = y * scale;
+    const key = (Math.floor(px / BIN) * 65536 + Math.floor(py / BIN)) * 8 + (lane & 7);
+    const bin = bins.get(key);
+    if (bin) { bin.count++; bin.x += px; bin.y += py; bin.sumX += node.world[0]; bin.sumY += node.world[1]; continue; }
+    bins.set(key, { x: px, y: py, count: 1, lane, kind, sumX: node.world[0], sumY: node.world[1], first: node.world });
   }
-  context.restore();
+  const items = [...bins.values()].map(bin => ({ ...bin, x: bin.x / bin.count, y: bin.y / bin.count }));
+  const merge = (host, item) => {
+    const total = host.count + item.count;
+    host.x = (host.x * host.count + item.x * item.count) / total;
+    host.y = (host.y * host.count + item.y * item.count) / total;
+    host.count = total; host.sumX += item.sumX; host.sumY += item.sumY;
+  };
+  return declutter(items, item => grow(BASE[kind === 'deposit' ? 'deposit' : kind], item.count), merge);
 }
 
 export function initResourceMarkers() {
   let raster = null, source, view, stamp = -Infinity;
-  let grounds = [], forests = [], deposits = [];
+  let symbols = [], rects = [];
   return {
     terrain(value) { raster = value; },
+    rects: () => rects,
     ready(nextSource, nextView, now) {
       return nextSource !== source || (nextView !== view && now - stamp >= CADENCE_MS);
     },
     update(state, scale, project, fog, resources, nextSource, nextView, now) {
-      const [worldWidth, worldHeight, , , width, height, zoom] = state;
+      const [worldWidth, worldHeight, , , width, height] = state;
       source = nextSource; view = nextView; stamp = now;
-      deposits = [];
-      // Cover at most three columns by two rows, with a 24-tile minimum span.
-      const groundSize = Math.max(width / 3, height / 2, 24 * 64 * zoom) * scale;
-      const water = patches(groundSize, width * scale), wood = patches(FOREST, width * scale);
-      const inView = (x, y) => x >= 0 && x < width && y >= 0 && y < height;
-      const nodes = resources.filter(node => node.kind >= 4)
-        .sort((a, b) => a.world[0] - b.world[0] || a.world[1] - b.world[1]);
-      for (const node of nodes) {
-        const [x, y] = project(node.world);
-        if (inView(x, y)) water.add(x * scale, y * scale, node.world);
-      }
-      for (const node of resources) {
-        if (node.kind >= 4) continue;
-        const [x, y] = project(node.world);
-        if (!inView(x, y)) continue;
-        if (node.kind === 1) {
-          if (fog.disabled || fog.explored(node.world[0] / worldWidth, node.world[1] / worldHeight)) {
-            wood.add(x * scale, y * scale, node.world);
-          }
-        } else deposits.push(node);
-      }
-      // A ground that straddles a coast keeps its marker over known fish.
-      const terrainAt = (x, y) => {
+      const explored = ([x, y]) => fog.disabled || fog.explored(x / worldWidth, y / worldHeight);
+      const terrainAt = ([x, y]) => {
         const { samples, cells } = raster;
-        return cells[Math.floor(y * samples) * samples + Math.floor(x * samples)] & 15;
+        return cells[Math.floor(y / worldHeight * samples) * samples + Math.floor(x / worldWidth * samples)] & 15;
       };
-      grounds = water.values(([x, y]) => {
-        if (!raster) return true;
-        const u = x / worldWidth, v = y / worldHeight;
-        const kind = terrainAt(u, v);
-        return kind >= 8 && kind <= 11 && (fog.disabled || fog.explored(u, v));
+      const wet = center => !raster || (terrainAt(center) >= 8 && terrainAt(center) <= 11 && explored(center));
+      const run = (kind, filter, usable) => layout(resources.filter(filter), kind, LANES[kind], project, scale, width, height, usable);
+      // A centre that lands off the water or the explored map keeps a member's spot.
+      const place = (list, ok) => list.map(item => {
+        const center = [item.sumX / item.count, item.sumY / item.count];
+        return { ...item, world: ok(center) ? center : item.first };
       });
-      forests = wood.values(([x, y]) => fog.disabled || fog.explored(x / worldWidth, y / worldHeight));
+      symbols = [
+        ...place(run('forest', node => node.kind === 1, node => explored(node.world)), explored)
+          .map(s => ({ ...s, kind: 'forest' })),
+        ...place(run('fish', node => node.kind >= 4, () => true), wet).map(s => ({ ...s, kind: 'fish' })),
+        ...resources.filter(node => node.kind !== 1 && node.kind < 4)
+          .reduce((all, node) => (all[node.kind] ??= []).push(node) && all, [])
+          .flatMap((nodes, id) => nodes ? place(layout(nodes, 'deposit', LANES.deposit + id, project, scale, width, height, () => true),
+            () => true).map(s => ({ ...s, kind: 'deposit', id })) : []),
+      ];
     },
-    drawDeposits(context, project, level) {
-      const colours = ['#e85b8a', '#3c8f4a', '#f2cf50', '#c4c8d0'];
-      const radius = level === 2 ? 3 : 2;
-      for (const { world, kind } of deposits) {
-        const [x, y] = project(world);
-        context.fillStyle = '#101910';
-        context.fillRect(x - radius - 1, y - radius - 1, radius * 2 + 2, radius * 2 + 2);
-        context.fillStyle = colours[kind];
-        context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
-      }
-    },
-    drawForests(context, project, scale, width, height) {
+    // Draws one kind of symbol and returns how many it drew.
+    draw(context, project, scale, width, height, kind) {
       let count = 0;
-      for (const patch of forests) {
-        const [x, y] = project(patch.world);
-        if (x >= 0 && x < width && y >= 0 && y < height) {
-          icon(context, [x, y], patch.count, scale, true);
-          count++;
-        }
-      }
-      return count;
-    },
-    drawFishingGrounds(context, project, scale, width, height, space) {
-      let count = 0;
-      const offsets = [[0, 0], [0, 44], [44, 0], [-44, 0], [0, -44], [44, 44], [-44, 44], [44, -44], [-44, -44]];
-      for (const patch of grounds) {
-        const [x, y] = project(patch.world);
+      const u = 1 / scale;
+      for (const symbol of symbols) {
+        if (symbol.kind !== kind) continue;
+        const [x, y] = project(symbol.world);
         if (!(x >= 0 && x < width && y >= 0 && y < height)) continue;
-        const px = x * scale, py = y * scale;
-        const chosen = offsets.find(([dx, dy]) => {
-          const sx = px + dx, sy = py + dy;
-          const rect = [sx - 28, sy - 9, sx + 28, sy + 32];
-          if (rect[0] < 0 || rect[1] < 0 || rect[2] > width * scale || rect[3] > height * scale
-            || !space.free(...rect)) return false;
-          space.take(...rect, -4);
-          return true;
-        });
-        const [dx, dy] = chosen ?? offsets[0];
-        icon(context, [(px + dx) / scale, (py + dy) / scale], patch.count, scale, false);
+        context.save();
+        context.translate(x, y);
+        const s = symbol.r / BASE[kind] * u;
+        context.scale(s, s);
+        context.lineJoin = 'round';
+        if (kind === 'deposit') {
+          const side = BASE.deposit * 2 - 2;
+          context.fillStyle = '#101910'; context.fillRect(-side / 2 - 1, -side / 2 - 1, side + 2, side + 2);
+          context.fillStyle = COLOURS[symbol.id]; context.fillRect(-side / 2, -side / 2, side, side);
+          if (symbol.count > 1) {
+            context.font = "bold 9px 'Linux Libertine', serif"; context.textAlign = 'center'; context.textBaseline = 'middle';
+            context.fillStyle = '#101910'; context.fillText(String(symbol.count), 0, .5);
+          }
+        } else {
+          context.strokeStyle = '#18252a'; context.lineWidth = 3;
+          context.fillStyle = kind === 'forest' ? '#b7d389' : '#a0def6';
+          const shape = kind === 'forest' ? trees : fish;
+          context.stroke(shape); context.fill(shape);
+          const label = String(symbol.count);
+          if (kind === 'fish' || symbol.count > 1) {
+            context.font = "bold 16px 'Linux Libertine', serif";
+            const badge = Math.max(26, context.measureText(label).width + 12);
+            context.beginPath(); context.roundRect(-badge / 2, 8, badge, 22, 6);
+            context.fillStyle = '#18252a'; context.fill();
+            context.fillStyle = '#fff6d8';
+            context.textAlign = 'center'; context.textBaseline = 'middle';
+            context.fillText(label, 0, 19);
+          }
+        }
+        context.restore();
+        rects.push({ layer: 'resources', lane: kind === 'deposit' ? 200 + symbol.id : kind === 'fish' ? 101 : 100, kind, x: x * scale, y: y * scale, r: symbol.r, count: symbol.count });
         count++;
       }
       return count;
     },
+    begin() { rects = []; },
+    drawDeposits(context, project, scale, width, height) { return this.draw(context, project, scale, width, height, 'deposit'); },
+    drawForests(context, project, scale, width, height) { return this.draw(context, project, scale, width, height, 'forest'); },
+    drawFishingGrounds(context, project, scale, width, height) { return this.draw(context, project, scale, width, height, 'fish'); },
   };
 }

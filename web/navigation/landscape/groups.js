@@ -1,6 +1,10 @@
 // The actor stream is sampled at HUD cadence. Camera animation reprojects the
 // previous army centroids between samples.
+import { armyDiameter, workerDiameter } from '/navigation/landscape/units.js';
+import { declutter } from '/navigation/landscape/layout/declutter.js';
+
 const CADENCE_MS = 250;
+const symbolDiameter = (eco, count) => eco ? workerDiameter(count) : armyDiameter(count);
 // Stable world groups feed contact detection and the screen-space grouping pass.
 export const ARMY_CELL = 24;     // tiles per grouping cell
 export const ARMY_MIN_CELL = 6;  // units that make a cell count
@@ -117,56 +121,38 @@ export function groupArmies(records, scouts = [], workers = []) {
     || a.world[0] - b.world[0] || a.world[1] - b.world[1] || a.owner - b.owner);
 }
 
-// Leader clustering: the largest group of each place becomes an anchor, and a
-// group joins only an anchor within reach of its own position. Anchors never
-// move, so a chain of groups cannot fold a continent into one host.
-function theatres(groups, project, radius) {
-  if (!radius) return groups;
-  const bins = new Map(), result = [];
-  const ordered = [...groups].sort((a, b) => b.count - a.count
-    || a.world[0] - b.world[0] || a.world[1] - b.world[1] || a.owner - b.owner);
-  for (const group of ordered) {
+// Screen-space merge: groups of one owner and economy lane whose drawn symbols
+// overlap become one host, repeated until none overlap (see declutter). Items
+// are in CSS pixels; the radius is the symbol's drawn radius.
+const lanes = group => group.owner * 8 + (group.type & 2 ? group.type : 0);
+function theatres(groups, project, scale) {
+  const items = groups.map(group => {
     const [x, y] = project(group.world);
-    const cx = Math.floor(x / radius), cy = Math.floor(y / radius);
-    // Keep the search order and the full projected coordinates. Tiny
-    // radii can produce very large indices, so avoid a fixed grid stride.
-    const lane = group.owner * 8 + (group.type & 2 ? group.type : 0);
-    let columns = bins.get(lane);
-    if (!columns) { columns = new Map(); bins.set(lane, columns); }
-    let host;
-    for (let dx = -1; dx <= 1 && !host; dx++) {
-      const column = columns.get(cx + dx);
-      if (!column) continue;
-      for (let dy = -1; dy <= 1 && !host; dy++) {
-        const bucket = column.get(cy + dy);
-        if (!bucket) continue;
-        for (const h of bucket) {
-          if (Math.hypot(x - h.anchor[0], y - h.anchor[1]) < radius) { host = h; break; }
-        }
-      }
+    return { x: x * scale, y: y * scale, count: group.count, members: [group], lane: lanes(group) };
+  });
+  const radius = item => symbolDiameter(item.members[0].type & 2, item.count) / 2;
+  const merge = (host, item) => {
+    const total = host.count + item.count;
+    host.x = (host.x * host.count + item.x * item.count) / total;
+    host.y = (host.y * host.count + item.y * item.count) / total;
+    host.count = total;
+    for (const member of item.members) host.members.push(member);
+  };
+  return declutter(items, radius, merge).map(({ members }) => {
+    if (members.length === 1) return members[0];
+    const first = members[0];
+    const host = { owner: first.owner, colour: first.colour, friendly: false, type: first.type, kinds: null,
+      count: 0, dominantCount: 0, kind: -1, fighting: 0, sea: 0, world: [0, 0], dot: false };
+    for (const group of members) {
+      combine(host, group);
+      host.world[0] += group.world[0] * group.count; host.world[1] += group.world[1] * group.count;
+      host.sea += group.sea;
+      host.friendly ||= group.friendly;
     }
-    if (!host) {
-      host = { owner: group.owner, colour: group.colour, friendly: group.friendly,
-        type: group.type, dot: group.dot, kinds: null, count: 0, dominantCount: 0, kind: -1, fighting: 0,
-        sea: 0, world: [0, 0], anchor: [x, y] };
-      result.push(host);
-      let column = columns.get(cx);
-      if (!column) { column = new Map(); columns.set(cx, column); }
-      let bucket = column.get(cy);
-      if (!bucket) { bucket = []; column.set(cy, bucket); }
-      bucket.push(host);
-    }
-    combine(host, group);
-    host.world[0] += group.world[0] * group.count; host.world[1] += group.world[1] * group.count;
-    host.sea += group.sea;
-  }
-  for (const host of result) {
     host.world[0] /= host.count; host.world[1] /= host.count;
-    if (host.type & 2) continue;
-    host.type = host.sea * 2 > host.count ? 4 : 0;
-    host.dot = host.count < ARMY_DOT;
-  }
-  return result.sort((a, b) => b.count - a.count);
+    if (!(host.type & 2)) host.type = host.sea * 2 > host.count ? 4 : 0;
+    return host;
+  }).sort((a, b) => b.count - a.count);
 }
 
 export function initUnitGroups() {
@@ -185,8 +171,9 @@ export function initUnitGroups() {
     groups: () => groups,
     // Armies and lone patrols alike: any of them can be in a fight.
     contacts: () => contacts,
-    // Camera motion only translates anchors. Reuse the merge while the
-    // visible membership and projection scale stay the same.
+    // Camera motion only translates symbols, so overlaps do not change: merge
+    // the groups near the view once and reuse it until the projection scale or
+    // the nearby membership changes.
     visible(project, width, height, zoom, cx, cy, scale, armies, economy) {
       if (!nearby || nearby.zoom !== zoom || nearby.width !== width || nearby.height !== height
         || (Math.abs(cx - nearby.cx) + Math.abs(cy - nearby.cy)) * 64 * zoom > 128) {
@@ -196,27 +183,18 @@ export function initUnitGroups() {
         };
         nearby = { zoom, width, height, cx, cy, groups: groups.filter(inRange),
           scouts: scouts.filter(inRange), workers: workers.filter(inRange) };
+        merged = undefined;
       }
-      const visible = [];
-      const collect = list => {
-        for (const group of list) {
-          const [x, y] = project(group.world);
-          if (x >= 0 && x < width && y >= 0 && y < height) visible.push(group);
-        }
-      };
-      if (armies) { collect(nearby.groups); collect(nearby.scouts); }
-      if (economy) collect(nearby.workers);
-      // Allow one independent marker per 160 x 160 CSS pixels, then widen
-      // the merge reach with the crowd, up to the 112 px symbol size.
-      const budget = Math.max(12, width * height * scale * scale / (160 * 160));
-      const radius = Math.min(112, Math.max(0, visible.length / budget - 1) * 48) / scale;
-      if (merged && merged.zoom === zoom && merged.radius === radius
-        && visible.length === merged.visible.length && visible.every((g, i) => g === merged.visible[i])) {
-        return merged.hosts;
+      if (!merged || merged.scale !== scale || merged.armies !== armies || merged.economy !== economy) {
+        const near = [];
+        if (armies) near.push(...nearby.groups, ...nearby.scouts);
+        if (economy) near.push(...nearby.workers);
+        merged = { scale, armies, economy, hosts: theatres(near, project, scale) };
       }
-      const hosts = theatres(visible, project, radius);
-      merged = { visible, hosts, zoom, radius };
-      return hosts;
+      return merged.hosts.filter(group => {
+        const [x, y] = project(group.world);
+        return x >= 0 && x < width && y >= 0 && y < height;
+      });
     },
     reset() { nearby = merged = revision = undefined; stamp = -Infinity; groups = []; contacts = []; scouts = []; workers = []; },
   };

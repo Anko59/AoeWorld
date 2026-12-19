@@ -197,6 +197,14 @@ export function initStrategic(fog, actors) {
     canvas.dataset.holdingRuns = String(holdingsLayer.draw(context, plane, zoom, layers.enabled.ownership, level, scale));
     context.setTransform(1, 0, 0, 1, 0, 0);
     if (layers.enabled.roads) tokens.drawRoads(context, project, plane);
+    // Resources are the bottom symbol layer: drawn before buildings and units.
+    if (remapResources) resourceMarkers.update(state, scale, project, fog, resources, resourceSource, camera, now);
+    resourceMarkers.begin();
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    const resourceOn = layers.enabled.resources;
+    canvas.dataset.forests = String(resourceOn ? resourceMarkers.drawForests(context, project, scale, width, height) : 0);
+    canvas.dataset.fishingGrounds = String(resourceOn ? resourceMarkers.drawFishingGrounds(context, project, scale, width, height) : 0);
+    if (resourceOn) resourceMarkers.drawDeposits(context, project, scale, width, height);
     // One screen-space grid arbitrates every symbol: HUD, places, army symbols.
     space.clear(width * scale, height * scale); layout.reserve(space);
     const continent = level === 2 && zoom < CONTINENT_ZOOM;
@@ -220,9 +228,6 @@ export function initStrategic(fog, actors) {
       intelligence.draw(context, project, width, height, scale);
     }
     canvas.dataset.threats = String(showThreats ? contacts.draw(context, project, width, height, scale) : 0);
-    if (remapResources) resourceMarkers.update(state, scale, project, fog, resources, resourceSource, camera, now);
-    const forests = layers.enabled.resources ? resourceMarkers.drawForests(context, project, scale, width, height) : 0;
-    canvas.dataset.forests = String(forests);
     tokens.drawZones(context, layers.enabled, plane, zoom);
     tokens.draw(context, project, layers.enabled, scale, width, height, space, portrait);
     // Rally flag for the selected production building. Rust publishes it on
@@ -277,12 +282,11 @@ export function initStrategic(fog, actors) {
     paintFights(context, fightMarks, scale, picks);
     canvas.dataset.armyLabels = String(labels);
     settlements.chips(context, scale);
-    const fishingGrounds = layers.enabled.resources
-      ? resourceMarkers.drawFishingGrounds(context, project, scale, width, height, space) : 0;
-    canvas.dataset.fishingGrounds = String(fishingGrounds);
     canvas.dataset.provinceLabels = String(showProvinces
       ? provinces.labels(context, project, width, height, scale, zoom, space) : 0);
-    if (layers.enabled.resources) resourceMarkers.drawDeposits(context, project, level);
+    // Every symbol's screen disc (CSS px), by layer: the far view's layout contract.
+    canvas.dataset.symbols = JSON.stringify([...resourceMarkers.rects(), ...(holdings.symbols ?? []),
+      ...picks.map(p => ({ layer: 'units', lane: p.lane, x: p.x * scale, y: p.y * scale, r: p.r, count: p.count }))]);
     window.aoeTelemetry?.mark(18);
     canvas.dataset.resources = String(resources.length);
     canvas.dataset.clusters = String(picks.length);

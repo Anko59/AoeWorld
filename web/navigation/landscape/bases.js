@@ -1,6 +1,7 @@
 import { buildingKinds, nativeEntry } from '/interface/menu/catalog.js';
 import { actorColour } from '/minimap.js';
 import { buildingSprite } from '/navigation/landscape/sprites.js';
+import { declutter, grow } from '/navigation/landscape/layout/declutter.js';
 
 // Map zoom draws one symbol per settlement, by tier: capital, city, town and a
 // village dot. A settlement is a set of connected 20-tile cells of one owner.
@@ -79,38 +80,58 @@ export function groupBases(values) {
   return bases;
 }
 
-const WIDTH = [92, 58, 30];
+const WIDTH = [92, 58, 30, 10];
 const GLOW = 'rgba(255,236,170,';
 const nativeOf = (base, tier) => (tier === 0 ? [CASTLE, TOWN_CENTER, HOUSE] : tier === 1 ? [TOWN_CENTER, HOUSE] : [HOUSE, TOWN_CENTER])
   .map(kind => ({ kind, native: base.natives.get(kind) })).find(({ native }) => native !== undefined);
 
-// Draws the bases of the given tiers and reserves their screen rectangles. Anything
-// that does not fit is dropped, never stacked. Returns what it drew.
+// Places of one realm whose drawn symbols overlap merge into one symbol of the
+// best tier that carries a count of the places it holds, repeated until none
+// overlap (see declutter). Nothing is dropped: a far-away town is a symbol too.
+export function mergePlaces(bases, markers, project, width, height, scale) {
+  const items = [];
+  bases.forEach((base, id) => {
+    const [x, y] = project([base.x, base.y]);
+    if (x < -120 || y < -120 || x > width + 120 || y > height + 120) return;
+    const tier = markers ? base.markerTier : base.tier;
+    items.push({ x: x * scale, y: y * scale, lane: base.owner, id, base, tier, landmark: tier !== base.tier,
+      places: 1, weight: base.size, owned: base.owned });
+  });
+  const radius = item => grow(WIDTH[item.tier] / 2, item.places);
+  const merge = (host, item) => {
+    const weight = host.weight + item.weight;
+    host.x = (host.x * host.weight + item.x * item.weight) / weight;
+    host.y = (host.y * host.weight + item.y * item.weight) / weight;
+    host.weight = weight; host.places += item.places; host.owned ||= item.owned;
+    if (item.tier < host.tier || (item.tier === host.tier && item.base.size > host.base.size)) {
+      host.tier = item.tier; host.base = item.base; host.id = item.id; host.landmark = item.landmark;
+    }
+  };
+  return declutter(items, radius, merge).sort((a, b) => b.tier - a.tier || a.id - b.id);
+}
+
+// Draws the merged places and reserves their screen rectangles for the layers
+// above. Returns what it drew.
 export function drawBases(context, bases, continent, project, width, height, scale, space, realms, portraitFor, markers) {
   const u = 1 / scale, drawn = [];
-  const take = (r, id) => space.take(r[0], r[1], r[2], r[3], id);
-  bases.forEach((base, id) => {
-    if (continent && base.tier !== 0) return;
-    const tier = markers ? base.markerTier : base.tier;
-    const landmark = tier !== base.tier;
-    const [x, y] = project([base.x, base.y]);
-    if (x < -60 || y < -60 || x > width + 60 || y > height + 60) return;
-    const px = x * scale, py = y * scale, colour = actorColour(base.colour);
+  for (const place of mergePlaces(bases, markers, project, width, height, scale)) {
+    const { id, base, tier, landmark, places } = place;
+    const px = place.x, py = place.y, x = px * u, y = py * u, colour = actorColour(base.colour);
+    const sw = place.r * 2;
     if (tier === 3) {
-      const r = [px - 5, py - 5, px + 5, py + 5];
-      if (!space.free(...r)) return;
-      take(r, id);
-      context.beginPath(); context.arc(x, y, 3.2 * u, 0, Math.PI * 2);
+      const r = place.r;
+      space.take(px - r, py - r, px + r, py + r, id);
+      context.beginPath(); context.arc(x, y, r * .64 * u, 0, Math.PI * 2);
       context.fillStyle = colour; context.fill();
       context.lineWidth = 1.2 * u; context.strokeStyle = '#1b130a'; context.stroke();
-      drawn.push({ id, base, x, y, w: 10 * u, h: 10 * u, kind: HOUSE, native: -1, sprite: false });
-      return;
+      if (places > 1) badge(context, x, y + r * u, String(places), u);
+      drawn.push({ id, base, x, y, w: sw * u, h: sw * u, kind: HOUSE, native: -1, sprite: false, sx: px, sy: py, r: place.r, places });
+      continue;
     }
-    const sw = WIDTH[tier], rect = [px - sw / 2, py - sw * .6, px + sw / 2, py + sw * .25 + 2];
-    if (!space.free(...rect)) return;
-    take(rect, id);
+    const rect = [px - sw / 2, py - sw * .6, px + sw / 2, py + sw * .25 + 2];
+    space.take(...rect, id);
     const { kind, native } = nativeOf(base, landmark ? 0 : tier) ?? { kind: HOUSE, native: -1 };
-    const mine = !!base.owned, w = sw * u, rx = w / 2, ry = w / 4;
+    const mine = !!place.owned, w = sw * u, rx = w / 2, ry = w / 4;
     if (tier === 0) {
       const glow = context.createRadialGradient(x, y, 4 * u, x, y, w * .75);
       glow.addColorStop(0, `${GLOW}.7)`); glow.addColorStop(1, `${GLOW}0)`);
@@ -127,15 +148,16 @@ export function drawBases(context, bases, continent, project, width, height, sca
       const icon = portraitFor(kind);
       if (icon) context.drawImage(icon, x - w * .35, y - w * .62, w * .7, w * .7);
     }
+    if (places > 1) badge(context, x, y + ry + 4 * u, String(places), u);
     // Continent labels are placed once per realm on the holdings layer.
     const name = continent || landmark || tier > 1 ? '' : realms.get(base.owner) ?? (mine ? 'Your realm' : '');
     const label = tier === 0 ? { size: 15, bold: 'bold ', colour: '#fff6dc' } : { size: 12, bold: '', colour: '#f2ead6' };
     if (name) {
       context.font = `${label.bold}${label.size * u}px Georgia,serif`;
-      const half = context.measureText(name).width / 2 / u, ly = py + sw * .25 + label.size * .9 + 2;
+      const half = context.measureText(name).width / 2 / u, ly = py + sw * .25 + label.size * .9 + 2 + (places > 1 ? 14 : 0);
       const text = [px - half, ly - label.size / 2, px + half, ly + label.size / 2];
       if (space.free(...text)) {
-        take(text, id);
+        space.take(...text, id);
         context.textAlign = 'center'; context.textBaseline = 'middle'; context.lineJoin = 'round';
         context.lineWidth = 3.5 * u; context.strokeStyle = 'rgba(20,12,6,.85)'; context.strokeText(name, x, ly * u);
         context.fillStyle = label.colour; context.fillText(name, x, ly * u);
@@ -143,9 +165,20 @@ export function drawBases(context, bases, continent, project, width, height, sca
     }
     // The reserved symbol extends farther above its anchor than below it.
     const hitY = (rect[1] + rect[3]) * .5 * u, h = (rect[3] - rect[1]) * u;
-    drawn.push({ id, base, x, y: hitY, w, h, kind, native, sprite: !!sprite });
-  });
+    drawn.push({ id, base, x, y: hitY, w, h, kind, native, sprite: !!sprite, sx: px, sy: py, r: place.r, places });
+  }
   return drawn;
+}
+
+// A count plate for a merged symbol: how many places it holds.
+function badge(context, x, y, text, u) {
+  context.font = `bold ${11 * u}px Georgia,serif`;
+  context.textAlign = 'center'; context.textBaseline = 'middle';
+  const w = context.measureText(text).width + 8 * u, h = 14 * u;
+  context.beginPath(); context.roundRect(x - w / 2, y - h / 2, w, h, 3 * u);
+  context.fillStyle = 'rgba(22,16,9,.92)'; context.fill();
+  context.lineWidth = u; context.strokeStyle = '#d8c594'; context.stroke();
+  context.fillStyle = '#fff6d8'; context.fillText(text, x, y + .5 * u);
 }
 
 // Small plaques count the buildings folded into each place. Armies are never

@@ -25,6 +25,13 @@ export function createSpace() {
   }
   return {
     clear, owner,
+    // True when any cell of the rectangle is reserved HUD.
+    hud(x0, y0, x1, y1) {
+      const a = Math.max(0, Math.floor(x0 / CW) + PAD), b = Math.max(0, Math.floor(y0 / CH) + PAD);
+      const c = Math.min(columns, Math.ceil(x1 / CW) + PAD), d = Math.min(rows, Math.ceil(y1 / CH) + PAD);
+      for (let x = a; x < c; x++) for (let i = x * rows + b; i < x * rows + d; i++) if (cells[i] === -1) return true;
+      return false;
+    },
     free(x0, y0, x1, y1) { return owner(x0, y0, x1, y1) === undefined; },
     take(x0, y0, x1, y1, id) {
       const a = Math.max(0, Math.floor(x0 / CW) + PAD), b = Math.max(0, Math.floor(y0 / CH) + PAD);

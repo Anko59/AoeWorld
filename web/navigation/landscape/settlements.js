@@ -206,10 +206,12 @@ export function initSettlements(portraitFor) {
       for (const { id, base, x, y, w, h, kind, native, sprite } of drawn) {
         if (sprite) sprites++;
         touch(`base${id}`, kind, native, base.owned);
-        hits.push({ x, y, w, h, world: [base.x, base.y] });
+        // The last drawn symbol is on top, so it wins a click.
+        hits.unshift({ x, y, w, h, world: [base.x, base.y] });
       }
       prune();
-      return { icons: drawn.length, sprites };
+      return { icons: drawn.length, sprites,
+        symbols: drawn.map(d => ({ layer: 'buildings', lane: d.base.owner, x: d.sx, y: d.sy, r: d.r, count: d.places })) };
     },
     // World circles around your own settlements: hostile groups inside them are raiders.
     homes() {
