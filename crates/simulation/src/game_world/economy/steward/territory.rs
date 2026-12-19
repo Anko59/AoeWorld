@@ -333,17 +333,17 @@ impl GameWorld {
 impl GameWorld {
     /// Test hook: label every tile within `margin` of `rect` as its own
     /// component, or restore ordinary labelling when `rect` is `None`.
-    pub(crate) fn steward_cut_territory(&mut self, id: EntityId, rect: Option<TileRect>) {
+    pub(crate) fn steward_cut_territory(&mut self, id: EntityId, rect: Option<TileRect>) -> bool {
         self.steward_ensure_regions(id);
         let Some(home) = self.economy.steward_homes.get_mut(&id) else {
-            return;
+            return false;
         };
         let Some(rect) = rect else {
             home.regions = None;
-            return;
+            return true;
         };
         let Some(old) = home.regions.as_ref() else {
-            return;
+            return false;
         };
         let mut labels = old.labels.clone();
         let width = old.bounds.width();
@@ -363,6 +363,7 @@ impl GameWorld {
             bounds: old.bounds,
             labels,
         }));
+        true
     }
 }
 
