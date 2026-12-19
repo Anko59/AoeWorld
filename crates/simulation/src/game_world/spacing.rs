@@ -3,6 +3,8 @@ use super::{GameWorld, GameWorldError};
 use aoe_core::{ChunkCoord, EntityId, TileCoord, WorldPosition};
 
 mod cells;
+mod selection;
+pub use selection::SelectionSlots;
 mod destinations;
 pub(crate) use destinations::Destinations;
 mod idle;

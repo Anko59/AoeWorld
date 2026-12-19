@@ -246,3 +246,6 @@ fn a_wall_order_at_the_coordinate_limit_is_rejected_as_invalid_placement() {
     );
     assert_eq!(result, CommandResult::RejectedInvalidPlacement);
 }
+
+#[path = "tests/selections.rs"]
+mod selections;

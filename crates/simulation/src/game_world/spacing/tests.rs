@@ -91,3 +91,37 @@ fn a_boxed_in_idle_unit_retries_on_its_next_phase_without_an_external_wake() {
     assert_eq!(changed, [higher]);
     assert_ne!(w.unit(higher).unwrap().position, at);
 }
+
+#[test]
+fn shared_selection_slots_stay_connected_and_queue_the_original_click() {
+    use aoe_core::{PlayerId, Seed, WorldConfig};
+    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+    for y in 0..256 {
+        world.economy.blocked_tiles.insert(TileCoord::new(101, y));
+    }
+    let ids: Vec<_> = (0..32)
+        .map(|i| world.spawn_villager(PlayerId(0), at(50, 80 + i)).unwrap())
+        .collect();
+    let mut first = SelectionSlots::new(at(100, 100), ids.len());
+    let mut second = SelectionSlots::new(at(80, 90), ids.len());
+    for &id in &ids {
+        world
+            .issue_selection_leg(id, &mut first, true, true)
+            .unwrap();
+    }
+    world.share_selection_waypoint(&ids, at(100, 100), true, true);
+    for &id in &ids {
+        let slot = world.movement_order(id).unwrap().destination;
+        assert!(slot.tile_floor().x <= 100);
+        assert!(!world.destination_point_reserved(slot, id));
+        world
+            .issue_selection_leg(id, &mut second, true, false)
+            .unwrap();
+        assert_eq!(world.movement_order(id).unwrap().destination, slot);
+        assert_eq!(
+            world.move_waypoints(id),
+            [(at(100, 100), true), (at(80, 90), false)]
+        );
+    }
+}

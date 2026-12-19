@@ -81,11 +81,13 @@ pub(super) fn move_selection(
     if scalar.is_empty() {
         return group.unwrap_or(CommandResult::RejectedUnknownEntity);
     }
+    let mut slots =
+        (scalar.len() > 1).then(|| aoe_simulation::SelectionSlots::new(destination, scalar.len()));
     let mut accepted = Vec::new();
     let mut result = CommandResult::RejectedUnknownEntity;
     for (i, entity_id) in scalar.into_iter().enumerate() {
         let unit = world.unit(entity_id);
-        let verdict = apply(
+        let verdict = apply_with_slots(
             world,
             player,
             PendingAction::Move {
@@ -95,6 +97,8 @@ pub(super) fn move_selection(
                 attack_move: attack_move
                     && unit.is_some_and(|u| aoe_simulation::unit_combat(u.kind).attack > 0),
             },
+            None,
+            slots.as_mut(),
         );
         if verdict == CommandResult::Accepted {
             accepted.push(entity_id);
