@@ -60,8 +60,8 @@ fn minimap_overflow_keeps_both_owners_in_every_coarse_cell() {
     let [entries, buildings] = layers(actors, [(0, PlayerId(0)), (257, PlayerId(0))].into_iter());
     assert_eq!(buildings, [(257, PlayerId(0), 2)]);
     assert_eq!(entries.len(), 128 * 128 * 2);
-    for pair in entries.chunks_exact(2) {
+    for pair in entries.as_chunks::<2>().0 {
         let cell = pair[0].0;
-        assert_eq!(pair, [(cell, PlayerId(0), 4), (cell, PlayerId(1), 4)]);
+        assert_eq!(*pair, [(cell, PlayerId(0), 4), (cell, PlayerId(1), 4)]);
     }
 }
