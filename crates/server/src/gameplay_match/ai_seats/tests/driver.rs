@@ -401,3 +401,5 @@ async fn stepped_seats_keep_distinct_cadences_after_reordering() {
     }
     assert_eq!(decisions() - before, 6);
 }
+
+mod fog;

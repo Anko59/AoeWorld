@@ -58,10 +58,11 @@ impl PlayerVision {
             } else if let Some(watched) = index.watched.get(&building)
                 && watched.owner != player
             {
-                out.push(Watch::Loss {
-                    building,
-                    hidden: !self.any_visible(watched.footprint),
-                });
+                let hidden = !self.any_visible(watched.footprint);
+                if hidden {
+                    self.building_loss_revision = self.revision;
+                }
+                out.push(Watch::Loss { building, hidden });
             }
         }
     }
@@ -98,6 +99,14 @@ impl Vision {
 }
 
 impl GameWorld {
+    /// Has a foreign building left sight since this viewer received fog?
+    pub fn lost_building_since(&self, player: PlayerId, revision: u64) -> bool {
+        self.vision
+            .players
+            .get(&player)
+            .is_some_and(|v| v.building_loss_revision > revision)
+    }
+
     pub(crate) fn building_at_for(&self, player: PlayerId, tile: TileCoord) -> Option<EntityId> {
         self.building_at(tile).or_else(|| {
             self.vision
