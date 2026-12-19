@@ -324,3 +324,6 @@ async fn prepared_seats_read_public_ground_without_reopening_source_pages() {
         Err(axum::http::StatusCode::NOT_FOUND)
     );
 }
+
+#[path = "ai_seats/hierarchy.rs"]
+mod hierarchy;

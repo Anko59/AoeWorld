@@ -29,6 +29,11 @@ impl Order {
                 command,
             }
         }
+        if let Order::GeneralMoveAloneSelection { units, .. } = self
+            && !M::valid_selection(units)
+        {
+            return None;
+        }
         Some(match self.clone() {
             Order::Relic(action) => M::RelicOrder { sequence, action },
             Order::DiplomacyMessage { player, message } => M::DiplomacyMessageOrder {
