@@ -104,25 +104,29 @@ function bubble(context, x, y, size, group, colour, artFor, threat, u) {
   context.lineWidth = ring + 2; context.strokeStyle = '#17130f';
   context.beginPath(); context.arc(0, 0, R - ring / 2 + 1, 0, Math.PI * 2); context.stroke();
   context.lineWidth = ring;
+  ownerRing(context, group, colour, R - ring / 2);
+  if (group.owners && group.fighting > 0) swords(context, R * .72, -R * .72, Math.max(16, R * .6));
+  if (threat) {
+    context.lineWidth = 2.5; context.strokeStyle = '#ff3b2a'; context.setLineDash([5, 3]);
+    context.beginPath(); context.arc(0, 0, R + 4, 0, Math.PI * 2); context.stroke(); context.setLineDash([]);
+  }
+  context.restore();
+}
+
+function ownerRing(context, group, colour, radius) {
   if (group.owners) {
     // A mixed bubble: the ring is split among its owners by headcount.
     let from = -Math.PI / 2;
     for (const share of group.owners) {
       const to = from + share.count / group.count * Math.PI * 2;
       context.strokeStyle = actorColour(share.colour);
-      context.beginPath(); context.arc(0, 0, R - ring / 2, from, to); context.stroke();
+      context.beginPath(); context.arc(0, 0, radius, from, to); context.stroke();
       from = to;
     }
-    if (group.fighting > 0) swords(context, R * .72, -R * .72, Math.max(16, R * .6));
   } else {
     context.strokeStyle = colour;
-    context.beginPath(); context.arc(0, 0, R - ring / 2, 0, Math.PI * 2); context.stroke();
+    context.beginPath(); context.arc(0, 0, radius, 0, Math.PI * 2); context.stroke();
   }
-  if (threat) {
-    context.lineWidth = 2.5; context.strokeStyle = '#ff3b2a'; context.setLineDash([5, 3]);
-    context.beginPath(); context.arc(0, 0, R + 4, 0, Math.PI * 2); context.stroke(); context.setLineDash([]);
-  }
-  context.restore();
 }
 
 // Villagers and traders: a small dashed medallion, never an army.
@@ -139,7 +143,8 @@ function worker(context, x, y, size, group, colour, artFor, u) {
     context.drawImage(art, -art.width * draw / 2, -art.height * draw / 2, art.width * draw, art.height * draw);
   }
   context.restore();
-  context.lineWidth = 2; context.strokeStyle = colour; context.setLineDash([4, 2]); context.stroke(); context.setLineDash([]);
+  context.lineWidth = 2; context.setLineDash([4, 2]);
+  ownerRing(context, group, colour, R);
   context.restore();
 }
 

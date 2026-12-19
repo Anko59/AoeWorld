@@ -136,12 +136,8 @@ export function initHoldings() {
         const [x0, y, x1, colour] = values.slice(i, i + 4);
         if (![x0,y,x1,colour].every(Number.isFinite) || x1 <= x0) continue;
         const path = paths.get(colour) ?? { parts: new Map(), len: 0, sx: 0, sy: 0 };
-        // Include the lower edge in the next strip's bounds when it lies
-        // exactly on a strip boundary. Shared edges cancel before partitioning.
         const piece = strip(path, y);
         extend(piece, x0, x1, y, rows);
-        const lower = strip(path, y + rows);
-        if (lower !== piece) extend(lower, x0, x1, y, rows);
         piece.fill.rect(x0, y, x1-x0, rows); paths.set(colour, path); count++;
         // The weighted centre of a realm's land places its name, per strip
         // as well, so a name can follow the part of the realm in view.
@@ -157,10 +153,14 @@ export function initHoldings() {
       }
       for (const { colour, row, events } of horizontal.values()) {
         events.sort((a,b) => a[0]-b[0]);
-        const border = strip(paths.get(colour), row).border;
         let balance = 0, previous = 0;
         for (const [x, delta] of events) {
-          if (balance !== 0 && x > previous) { border.moveTo(previous,row); border.lineTo(x,row); }
+          if (balance !== 0 && x > previous) {
+            // A negative balance exposes the bottom of the run above.
+            // Keep each rim with the fill that clips it, even across strips.
+            const border = strip(paths.get(colour), balance < 0 ? row - rows : row).border;
+            border.moveTo(previous,row); border.lineTo(x,row);
+          }
           balance += delta; previous = x;
         }
       }

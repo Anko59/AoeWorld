@@ -244,35 +244,6 @@ export function initStrategic(fog, actors) {
     canvas.dataset.threats = String(showThreats ? contacts.draw(context, project, width, height, scale, space) : 0);
     tokens.drawZones(context, layers.enabled, plane, zoom);
     tokens.draw(context, project, scale, cards.stewards(), portrait);
-    // Rally flag for the selected production building. Rust publishes it on
-    // #scene in fixed-point subunits (1024 per tile), so convert to tiles.
-    canvas.dataset.rallyFlag = '0';
-    const rally = (scene.dataset.rallyPoint ?? '').split(',').map(Number);
-    if (layers.enabled.buildings && rally.length === 2 && rally.every(Number.isFinite)) {
-      let [rx, ry] = project([rally[0] / 1024, rally[1] / 1024]);
-      const u = 1 / scale;
-      const flag = rx >= 0 && ry >= 0 && rx < width && ry < height
-        && space.place(rx * scale, ry * scale, 13, 18, 3, -5, 'rally');
-      if (flag) {
-        const [px, py] = flag;
-        rx = px * u; ry = py * u;
-        context.setTransform(1, 0, 0, 1, 0, 0);
-        context.beginPath();
-        context.moveTo(rx, ry);
-        context.lineTo(rx, ry - 16 * u);
-        context.lineTo(rx + 11 * u, ry - 12 * u);
-        context.lineTo(rx, ry - 8 * u);
-        context.closePath();
-        context.fillStyle = '#ffd94a';
-        context.strokeStyle = '#66390e';
-        context.lineWidth = 1.2 * u;
-        context.fill();
-        context.stroke();
-        canvas.dataset.rallyFlag = '1';
-        canvas.dataset.rallyFlagX = String(Math.round(px));
-        canvas.dataset.rallyFlagY = String(Math.round(py));
-      }
-    }
     if (level === 2) {
       // Every realm in view carries its name on its land, the strongest largest
       // and starred. They take their space before fights and host names.
@@ -296,6 +267,21 @@ export function initStrategic(fog, actors) {
     settlements.chips(context, scale);
     canvas.dataset.provinceLabels = String(showProvinces
       ? provinces.labels(context, project, width, height, scale, zoom, space) : 0);
+    // Rally flag for the selected production building. Rust publishes it on
+    // #scene in fixed-point subunits (1024 per tile), so convert to tiles.
+    canvas.dataset.rallyFlag = '0';
+    const rally = (scene.dataset.rallyPoint ?? '').split(',').map(Number);
+    if (layers.enabled.buildings && rally.length === 2 && rally.every(Number.isFinite)) {
+      const [rx, ry] = project([rally[0] / 1024, rally[1] / 1024]);
+      const flag = rx >= 0 && ry >= 0 && rx < width && ry < height
+        && drawRally(context, space, rx, ry, scale);
+      if (flag) {
+        const [px, py] = flag;
+        canvas.dataset.rallyFlag = '1';
+        canvas.dataset.rallyFlagX = String(Math.round(px));
+        canvas.dataset.rallyFlagY = String(Math.round(py));
+      }
+    }
     // Every symbol's screen disc (CSS px), by layer: the far view's layout contract.
     canvas.symbolLayout = { zoom, width: width * scale, boxes: space.boxes, failed: space.failed };
     canvas.dataset.symbols = JSON.stringify([...resourceMarkers.rects(), ...(holdings.symbols ?? []),
@@ -449,4 +435,33 @@ export function initStrategic(fog, actors) {
       retiredResources.clear(); resourceSnapshot = false;
       if (changed) refreshResources();
     } };
+}
+
+function drawRally(context, space, x, y, scale) {
+  const flag = space.place(x * scale, y * scale, 13, 18, 3, -5, 'rally');
+  if (!flag) return null;
+  const u = 1 / scale;
+  const [px, py] = flag;
+  const rx = px * u, ry = py * u;
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  if (rx !== x || ry !== y) {
+    context.beginPath(); context.moveTo(rx, ry); context.lineTo(x, y);
+    context.strokeStyle = '#66390e'; context.lineWidth = 3 * u; context.stroke();
+    context.strokeStyle = '#ffd94a'; context.lineWidth = 1.5 * u; context.stroke();
+    context.beginPath(); context.arc(x, y, 3 * u, 0, Math.PI * 2);
+    context.fillStyle = '#ffd94a'; context.fill();
+    context.strokeStyle = '#66390e'; context.stroke();
+  }
+  context.beginPath();
+  context.moveTo(rx, ry);
+  context.lineTo(rx, ry - 16 * u);
+  context.lineTo(rx + 11 * u, ry - 12 * u);
+  context.lineTo(rx, ry - 8 * u);
+  context.closePath();
+  context.fillStyle = '#ffd94a';
+  context.strokeStyle = '#66390e';
+  context.lineWidth = 1.2 * u;
+  context.fill();
+  context.stroke();
+  return flag;
 }

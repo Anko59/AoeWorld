@@ -28,10 +28,10 @@ fn grid(shapes: &[Held]) -> (u8, Vec<HoldingSpan>) {
         });
         return (1, exact.collect());
     }
-    // Spans shrink at least as fast as the grid grows: start at half the ratio.
-    let first = (shapes.len().div_ceil(bound).next_power_of_two().ilog2()).max(2) - 1;
+    // Adjacent cells can coalesce even when the input has many gaps.
+    // Span count alone cannot rule out any finer grid.
     let mut coarse = Vec::new();
-    for shift in first..=7 {
+    for shift in 1..=7 {
         coarse = coarsen(shapes, 1 << shift);
         if coarse.len() <= bound {
             return (1 << shift, coarse);

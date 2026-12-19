@@ -214,8 +214,9 @@ zooming, resizing or changing holdings rebuilds the layer.
 Owned General tokens use their dominant kind when the
 authorized stream contains their complete reported army, and other General
 tokens show the General's own portrait. Steward plaques fold above 12 towns,
-and the General panel can fold. Known fish nodes share fishing-ground markers with
-summed counts. The far view uses at most six fishing grounds per viewport.
+and the General panel can fold. Known fish nodes whose markers overlap
+share a fishing ground with a summed count. Separate grounds keep their own
+markers without a fixed limit per viewport.
 Explored woodland from the overview raster gets forest markers sized by the canopy sampled in each patch. The Resources layer
 controls both sets of markers.
 

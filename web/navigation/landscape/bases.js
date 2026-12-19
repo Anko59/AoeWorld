@@ -85,17 +85,16 @@ const GLOW = 'rgba(255,236,170,';
 const nativeOf = (base, tier) => (tier === 0 ? [CASTLE, TOWN_CENTER, HOUSE] : tier === 1 ? [TOWN_CENTER, HOUSE] : [HOUSE, TOWN_CENTER])
   .map(kind => ({ kind, native: base.natives.get(kind) })).find(({ native }) => native !== undefined);
 
-// Places of one realm whose drawn symbols overlap merge into one symbol of the
-// best tier that carries a count of the places it holds, repeated until none
-// overlap (see declutter). Nothing is dropped: a far-away town is a symbol too.
+// Merge overlapping places across realms. Reserve the largest tier while
+// grouping, then size the final symbol for the winning owner's best site.
 export function mergePlaces(bases, markers, project, width, height, scale) {
   const items = [];
   bases.forEach((base, id) => {
     const [x, y] = project([base.x, base.y]);
-    if (x < -120 || y < -120 || x > width + 120 || y > height + 120) return;
+    if (!(x >= 0 && y >= 0 && x < width && y < height)) return;
     const tier = markers ? base.markerTier : base.tier;
     items.push({ x: x * scale, y: y * scale, lane: 0, id, base, tier, landmark: tier !== base.tier,
-      shares: new Map([[base.owner, { owner: base.owner, colour: base.colour, weight: base.size }]]),
+      shares: new Map([[base.owner, { owner: base.owner, colour: base.colour, weight: base.size, base, tier, id }]]),
       places: 1, weight: base.size, owned: base.owned });
   });
   const radius = item => grow(WIDTH[item.tier] / 2, item.places);
@@ -106,17 +105,25 @@ export function mergePlaces(bases, markers, project, width, height, scale) {
     host.weight = weight; host.places += item.places; host.owned ||= item.owned;
     for (const [owner, share] of item.shares) {
       const held = host.shares.get(owner);
-      if (held) held.weight += share.weight; else host.shares.set(owner, { ...share });
+      // Keep each owner's best destination until the final weights are known.
+      if (!held) host.shares.set(owner, share);
+      else {
+        const best = share.tier < held.tier || (share.tier === held.tier && share.base.size > held.base.size) ? share : held;
+        host.shares.set(owner, { ...best, weight: held.weight + share.weight });
+      }
     }
-    if (item.tier < host.tier || (item.tier === host.tier && item.base.size > host.base.size)) {
-      host.tier = item.tier; host.base = item.base; host.id = item.id; host.landmark = item.landmark;
-    }
+    host.tier = Math.min(host.tier, item.tier);
   };
   const places = declutter(items, radius, merge, true);
   for (const place of places) {
-    // The heaviest owner names a mixed symbol; `owners` lists every share.
+    // A village dot cannot displace a town or fortified site. Among
+    // eligible owners the heaviest supplies the icon, name and destination.
     const owners = [...place.shares.values()].sort((a, b) => b.weight - a.weight || a.owner - b.owner);
-    place.lead = owners[0]; place.owners = owners.length > 1 ? owners : null;
+    const lead = owners.find(share => share.tier < 3) ?? owners[0];
+    const { base, tier, id } = lead;
+    Object.assign(place, { base, tier, id, landmark: tier !== base.tier });
+    place.r = radius(place);
+    place.lead = lead; place.owners = owners.length > 1 ? owners : null;
   }
   return places.sort((a, b) => b.tier - a.tier || a.id - b.id);
 }

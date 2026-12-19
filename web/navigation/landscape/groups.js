@@ -197,16 +197,22 @@ export function initUnitGroups() {
           scouts: scouts.filter(inRange), workers: workers.filter(inRange) };
         merged = undefined;
       }
-      if (!merged || merged.scale !== scale || merged.armies !== armies || merged.economy !== economy) {
-        const near = [];
-        if (armies) near.push(...nearby.groups, ...nearby.scouts);
-        if (economy) near.push(...nearby.workers);
-        merged = { scale, armies, economy, hosts: theatres(near, project, scale) };
+      // Padding is only for the pan cache. Reuse a merge while the actual
+      // visible membership stays identical, even across a small pan.
+      const visible = [];
+      const collect = list => {
+        for (const group of list) {
+          const [x, y] = project(group.world);
+          if (x >= 0 && x < width && y >= 0 && y < height) visible.push(group);
+        }
+      };
+      if (armies) { collect(nearby.groups); collect(nearby.scouts); }
+      if (economy) collect(nearby.workers);
+      if (!merged || merged.scale !== scale || merged.visible.length !== visible.length
+        || visible.some((group, i) => merged.visible[i] !== group)) {
+        merged = { scale, visible, hosts: theatres(visible, project, scale) };
       }
-      return merged.hosts.filter(group => {
-        const [x, y] = project(group.world);
-        return x >= 0 && x < width && y >= 0 && y < height;
-      });
+      return merged.hosts;
     },
     reset() { nearby = merged = revision = undefined; stamp = -Infinity; groups = []; contacts = []; scouts = []; workers = []; },
   };
