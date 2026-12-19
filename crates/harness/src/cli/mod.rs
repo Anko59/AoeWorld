@@ -1,8 +1,8 @@
 mod dispatch;
 
 use crate::{
-    agents, assets, e2e, game_map, game_score, gates, jobs, ledger, native, perf_scale, qa, review,
-    ship,
+    agents, ai_games, assets, e2e, game_map, game_score, gates, jobs, ledger, native, perf_scale,
+    qa, review, ship,
 };
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use std::path::PathBuf;
@@ -216,6 +216,8 @@ enum Command {
     MatchBench(perf_scale::match_bench::Options),
     /// A real game on a real map played by the Rust AI in process, measured and checked for determinism.
     GameScore(game_score::Options),
+    /// Small headless games played by the Rust AI, one JSON line per game with its result record.
+    AiGames(ai_games::Options),
     /// Track economy, contact and research in long natural Rust AI matches.
     BalanceMatch(game_score::balance::Options),
     /// The game score of a pull request against its merge base, from the results cache or a build of the merge base (`make game-score-pr`).
