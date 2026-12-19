@@ -34,8 +34,9 @@ async fn match_state(
     authorize(&state, &headers)?;
     let service = state.gameplay.read().await.clone();
     let seats = service.slot_infos().await;
+    let tick_hz = service.tick_hz().await;
     let world = service.world.read().await;
-    let mut report = summary::match_state(&world, &seats);
+    let mut report = summary::match_state(&world, &seats, tick_hz);
     drop(world);
     report["telemetry"] = state.latest_match_telemetry(&service).await;
     Ok(Json(report))

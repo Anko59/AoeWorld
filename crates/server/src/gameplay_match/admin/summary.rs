@@ -1,4 +1,5 @@
 use crate::SlotInfo;
+use crate::gameplay_match::result;
 use aoe_core::{FIXED_SUBUNITS_PER_TILE, PlayerId, WorldPosition};
 use aoe_simulation::{BuildingKind, GameUnit, GameWorld, UnitKind, UnitTask};
 use serde::Serialize;
@@ -41,6 +42,8 @@ struct Player {
     completed_castles: usize,
     idle_villagers: usize,
     army: Value,
+    /// Closeness to victory of a seat (`result`); none for a player without a seat.
+    closeness: Option<f64>,
     activity: &'static str,
     kills: u64,
     losses: u64,
@@ -81,7 +84,7 @@ fn unit_activity(unit: &GameUnit) -> usize {
     }
 }
 
-pub(super) fn match_state(world: &GameWorld, seats: &[SlotInfo]) -> Value {
+pub(super) fn match_state(world: &GameWorld, seats: &[SlotInfo], tick_hz: u32) -> Value {
     let mut players = BTreeMap::<PlayerId, Player>::new();
     for seat in seats {
         players.insert(
@@ -217,9 +220,22 @@ pub(super) fn match_state(world: &GameWorld, seats: &[SlotInfo]) -> Value {
         player.army = json!({"size":size,"centroid":centroid,"marching":player.marching_soldiers});
         (player.kills, player.losses) = world.player_combat_totals(*id);
     }
+    // The closeness score and the decision (`result`) of the live match, the same as the record's.
+    let ids: Vec<PlayerId> = seats.iter().map(|seat| seat.player).collect();
+    let evaluation = result::evaluate(world, &ids, tick_hz);
+    for (seat, closeness) in evaluation.seats.iter().zip(&evaluation.closeness) {
+        if let Some(player) = players.get_mut(&seat.player) {
+            player.closeness = Some(*closeness);
+        }
+    }
+    let decided = evaluation.decided.as_ref().map(|(condition, winners)| {
+        json!({"condition": condition,
+               "winners": winners.iter().map(|p| p.0).collect::<Vec<_>>()})
+    });
     let counts = world.combat_telemetry();
     json!({"tick":world.tick().0,"fog_disabled":world.fog_disabled(),
            "players":players.into_values().collect::<Vec<_>>(),
+           "result":decided,
            "combat_per_minute":{"melee_hits":counts.melee_hits,"ranged_hits":counts.ranged_hits,"deaths":counts.deaths}})
 }
 
