@@ -63,3 +63,20 @@ fn minimap_cells_cover_rectangular_world_without_camera_offsets() {
     assert_eq!(minimap_position(2570, size), [336.0, 42.0]);
     assert_eq!(minimap_position(65535, size), [8176.0, 1022.0]);
 }
+
+#[test]
+fn only_an_attack_on_another_realm_within_reach_trades_blows() {
+    use super::combat::{TRADING_BLOWS, trading_blows};
+    // The bit sits above every possible unit kind field (kind + 1) << 4.
+    assert!(f64::from(u32::from(u16::MAX) << 4) < TRADING_BLOWS);
+    let at = [100.0, 100.0];
+    // Hitting a foe next to it.
+    assert!(trading_blows(true, 1, at, Some((2, [103.0, 104.0]))));
+    // Marching on a foe far away is not a fight yet.
+    assert!(!trading_blows(true, 1, at, Some((2, [140.0, 100.0]))));
+    // Never a fight with one's own realm, whatever the order says.
+    assert!(!trading_blows(true, 1, at, Some((1, [101.0, 100.0]))));
+    // Not attacking, or no known target (an animal, a building out of view).
+    assert!(!trading_blows(false, 1, at, Some((2, [101.0, 100.0]))));
+    assert!(!trading_blows(true, 1, at, None));
+}

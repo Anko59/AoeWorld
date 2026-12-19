@@ -7,6 +7,8 @@ export const ARMY_MIN_CELL = 6;  // units that make a cell count
 export const ARMY_DOT = ARMY_MIN_CELL;
 const BLOCK = 4;                 // cells per block side: 96 tiles
 const STRIDE = 4096;
+// Actor tag bit (set by the client): the unit is trading blows with an enemy.
+export const BLOWS = 1 << 20;
 
 // A single-kind group already represents its complete histogram. Only
 // allocate a map if a different kind joins, at any grouping level.
@@ -30,12 +32,13 @@ export function tally(group, kind, count = 1) {
 }
 
 function combine(host, group) {
+  host.fighting += group.fighting;
   if (!group.kinds) tally(host, group.kind, group.count);
   else for (const [kind, n] of group.kinds) tally(host, kind, n);
 }
 
 export function emptyGroup() {
-  return { kinds: null, count: 0, dominantCount: 0, kind: -1 };
+  return { kinds: null, count: 0, dominantCount: 0, kind: -1, fighting: 0 };
 }
 
 // Connected world cells of one owner become one army. Villagers and trade
@@ -55,21 +58,22 @@ export function groupArmies(records, scouts = [], workers = []) {
     const id = type ? -1 - key * 8 - type : key;
     let cell = cells.get(id);
     if (!cell) {
-      cell = { type, cx, cy, owner, key, colour: records[at + 4], friendly: false, count: 0, sea: 0,
+      cell = { type, cx, cy, owner, key, colour: records[at + 4], friendly: false, count: 0, sea: 0, fighting: 0,
         x: 0, y: 0, kind: -1, dominantCount: 0, kinds: null, parent: null };
       cells.set(id, cell);
     }
-    const kind = (tag >> 4) - 1;
+    const kind = ((tag >> 4) & 0xffff) - 1;
     tally(cell, kind);
     cell.x += x; cell.y += y;
     if (tag & 4) cell.sea++;
     if (tag & 8) cell.friendly = true;
+    if (tag & BLOWS) cell.fighting++;
   }
   const live = [];
   for (const cell of cells.values()) {
     if (!cell.type && cell.count >= ARMY_MIN_CELL) { live.push(cell); continue; }
-    const { owner, colour, friendly, count, kind } = cell;
-    (cell.type ? workers : scouts).push({ owner, colour, friendly, count, kind, kinds: cell.kinds, sea: cell.sea, dot: true,
+    const { owner, colour, friendly, count, kind, fighting } = cell;
+    (cell.type ? workers : scouts).push({ owner, colour, friendly, count, kind, fighting, kinds: cell.kinds, sea: cell.sea, dot: true,
       type: cell.type || (cell.sea * 2 > count ? 4 : 0), world: [cell.x / count, cell.y / count] });
   }
   const find = cell => {
@@ -113,12 +117,15 @@ export function groupArmies(records, scouts = [], workers = []) {
     || a.world[0] - b.world[0] || a.world[1] - b.world[1] || a.owner - b.owner);
 }
 
-// Merge around the largest host of each theatre. Fixed anchors keep the
-// neighbourhood search bounded even on a long front of touching groups.
+// Leader clustering: the largest group of each place becomes an anchor, and a
+// group joins only an anchor within reach of its own position. Anchors never
+// move, so a chain of groups cannot fold a continent into one host.
 function theatres(groups, project, radius) {
   if (!radius) return groups;
   const bins = new Map(), result = [];
-  for (const group of groups) {
+  const ordered = [...groups].sort((a, b) => b.count - a.count
+    || a.world[0] - b.world[0] || a.world[1] - b.world[1] || a.owner - b.owner);
+  for (const group of ordered) {
     const [x, y] = project(group.world);
     const cx = Math.floor(x / radius), cy = Math.floor(y / radius);
     // Keep the search order and the full projected coordinates. Tiny
@@ -140,7 +147,7 @@ function theatres(groups, project, radius) {
     }
     if (!host) {
       host = { owner: group.owner, colour: group.colour, friendly: group.friendly,
-        type: group.type, dot: group.dot, kinds: null, count: 0, dominantCount: 0, kind: -1,
+        type: group.type, dot: group.dot, kinds: null, count: 0, dominantCount: 0, kind: -1, fighting: 0,
         sea: 0, world: [0, 0], anchor: [x, y] };
       result.push(host);
       let column = columns.get(cx);
@@ -199,8 +206,8 @@ export function initUnitGroups() {
       };
       if (armies) { collect(nearby.groups); collect(nearby.scouts); }
       if (economy) collect(nearby.workers);
-      // Allow one independent marker per 160 x 160 CSS pixels, then
-      // widen the search up to 112 px on the busiest boards.
+      // Allow one independent marker per 160 x 160 CSS pixels, then widen
+      // the merge reach with the crowd, up to the 112 px symbol size.
       const budget = Math.max(12, width * height * scale * scale / (160 * 160));
       const radius = Math.min(112, Math.max(0, visible.length / budget - 1) * 48) / scale;
       if (merged && merged.zoom === zoom && merged.radius === radius

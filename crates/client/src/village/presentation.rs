@@ -41,6 +41,26 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
                         | UnitKind::Pioneer
                         | UnitKind::FishingShip
                 );
+            // The far view calls two armies a fight only when blows are traded.
+            let target = u.attack_target.and_then(|id| {
+                client
+                    .units
+                    .get(&id)
+                    .map(|t| (t.player, t.position.as_tiles()))
+                    .or_else(|| {
+                        let at = client.village.buildings.binary_search_by_key(&id, |b| b.id);
+                        at.ok().map(|i| {
+                            let b = &client.village.buildings[i];
+                            (b.player, building_center(b))
+                        })
+                    })
+            });
+            let blows = crate::strategic::trading_blows(
+                u.task == aoe_protocol::UnitTask::Attacking,
+                u.player,
+                position,
+                target,
+            );
             actor_marker(
                 client,
                 &mut values,
@@ -49,7 +69,11 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
                         | (u16::from(u.player == owner) << 3)
                         | (u16::from(u.kind.is_naval()) << 2)
                         | (u16::from(economy) << 1),
-                ),
+                ) + if blows {
+                    crate::strategic::TRADING_BLOWS
+                } else {
+                    0.0
+                },
                 position,
                 u.player,
                 owner,

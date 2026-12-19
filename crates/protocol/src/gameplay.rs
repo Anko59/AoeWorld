@@ -19,8 +19,7 @@ mod heroes;
 #[cfg(feature = "server-repair")]
 mod sanitize;
 mod validation;
-pub use aoe_core::CombatStance;
-pub use aoe_core::Formation;
+pub use aoe_core::{CombatStance, Formation};
 pub use garrison::{
     GOVERNOR_TOWNS, GarrisonUnitState, GovernorIntent, GovernorReport, StewardReport, StewardWait,
     VassalEffects, VassalJob, VassalJobs, VassalReport,
@@ -342,13 +341,16 @@ pub enum ServerMessage {
         #[serde(deserialize_with = "bounded_vec")]
         queues: Vec<MoveQueue>,
     },
-    /// Independent low-rate, viewer-authorized ownership geometry.
+    /// Independent low-rate, viewer-authorized ownership geometry. `cell` is the
+    /// side in tiles of the grid the spans lie on: 1 is exact. Land too wide for
+    /// the span bound is sent on a coarser grid, each span `cell` rows tall from
+    /// its `y`, never with rows left out.
     Holdings {
         revision: u64,
         tick: Tick,
         #[serde(deserialize_with = "economy::bounded_holdings")]
         shapes: Vec<HoldingSpan>,
-        complete: bool,
+        cell: u8,
     },
     /// One part of an owner-only walking zone, ordered on the match socket.
     /// A start replaces any unfinished transfer. An empty start and end removes it.
@@ -375,8 +377,7 @@ pub enum ServerMessage {
         #[serde(deserialize_with = "alerts::bounded_alerts")]
         alerts: Vec<HierarchyAlert>,
     },
-    /// Full world replacement. Sorted (256-square raster cell, player, count).
-    /// Both layers use one entry per represented owner in a cell.
+    /// Full world replacement: sorted (256-square raster cell, player, count), one per owner.
     Minimap {
         #[serde(deserialize_with = "bounded_vec")]
         units: Vec<(u16, PlayerId, u32)>,
@@ -385,8 +386,7 @@ pub enum ServerMessage {
     },
 }
 impl ServerMessage {
-    /// Builds the next bounded piece of an office raster and returns the
-    /// offset to retain after the piece has been queued.
+    /// Builds the next bounded piece of an office raster; returns the offset to keep once queued.
     pub fn office_zone_batch(
         office: EntityId,
         vassal: bool,

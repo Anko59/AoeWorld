@@ -3,11 +3,7 @@ use aoe_map::{
     ENVIRONMENT_PAGE_SAMPLES, FieldPyramid, MapRequest, PotentialBiomePage, PyramidLevel,
     ordered_biome_page_root,
 };
-use gdal::{
-    Dataset, GeoTransformEx,
-    raster::ResampleAlg,
-    spatial_ref::{AxisMappingStrategy, CoordTransform, SpatialRef},
-};
+use gdal::{Dataset, GeoTransformEx, raster::ResampleAlg};
 use std::{fs, path::Path};
 
 mod correction;
@@ -79,15 +75,7 @@ pub fn prepare_potential_biomes_with_corrections(
         .estimate()
         .map_err(|_| GeodataError::Preparation("invalid request estimate"))?;
     let dataset = Dataset::open(path)?;
-    let definition = crate::request_projection(request)?;
-    let mut target =
-        SpatialRef::from_definition(&definition).map_err(|_| GeodataError::Projection)?;
-    let mut source = dataset
-        .spatial_ref()
-        .map_err(|_| GeodataError::Projection)?;
-    target.set_axis_mapping_strategy(AxisMappingStrategy::TraditionalGisOrder);
-    source.set_axis_mapping_strategy(AxisMappingStrategy::TraditionalGisOrder);
-    let transform = CoordTransform::new(&target, &source).map_err(|_| GeodataError::Projection)?;
+    let transform = crate::raster_transform(&dataset, request)?;
     let (width, height) = dataset.raster_size();
     let inverse = dataset.geo_transform()?.invert()?;
     let side = estimate.effective_side_meters as f64;
@@ -226,6 +214,43 @@ fn reduce_classes(axis: u16, values: &[u8]) -> Result<Vec<u8>, GeodataError> {
 mod tests {
     use super::*;
     use gdal::{DriverManager, raster::Buffer, spatial_ref::SpatialRef};
+
+    #[test]
+    fn whole_world_samples_follow_longitude_in_a_compound_biome_raster() {
+        let path = Path::new("/vsimem/compound-biomes.tif");
+        let driver = DriverManager::get_driver_by_name("GTiff").unwrap();
+        let mut dataset = driver
+            .create_with_band_type::<u8, _>(path, 16, 2, 1)
+            .unwrap();
+        dataset
+            .set_geo_transform(&[-180.0, 22.5, 0.0, 90.0, 0.0, -90.0])
+            .unwrap();
+        dataset
+            .set_spatial_ref(&SpatialRef::from_definition("EPSG:4326+3855").unwrap())
+            .unwrap();
+        // Each cell center should sample its own longitude band, west to east.
+        let classes: Vec<u8> = (1..=16).collect();
+        let mut values = Buffer::new((16, 2), classes.repeat(2));
+        dataset
+            .rasterband(1)
+            .unwrap()
+            .write((0, 0), (16, 2), &mut values)
+            .unwrap();
+        drop(dataset);
+        let crs = Dataset::open(path).unwrap().spatial_ref().unwrap();
+        assert!(crs.is_compound());
+
+        let request = MapRequest {
+            requested_side_meters: aoe_map::WHOLE_WORLD_SIDE_METERS,
+            compression: aoe_map::Ratio::new(1000, 1).unwrap(),
+            ..MapRequest::default()
+        };
+        let prepared = prepare_potential_biomes(path, request, 16).unwrap();
+        driver.delete(path).unwrap();
+        let row = 8 * 16;
+        let samples = &prepared.pages[0].potential_biome_class;
+        assert_eq!(&samples[row..row + 16], classes);
+    }
 
     #[test]
     fn categorical_reduction_uses_the_stable_lowest_tie_breaker() {

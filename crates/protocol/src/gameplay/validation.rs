@@ -157,9 +157,13 @@ fn walk<S: Sink>(message: &ServerMessage, sink: &mut S) {
             }
         }
         ServerMessage::Holdings {
-            revision, shapes, ..
+            revision,
+            shapes,
+            cell,
+            ..
         } => {
             if *revision == 0
+                || *cell == 0
                 || shapes.len() > MAX_HOLDING_SPANS
                 || shapes.iter().any(|s| s.x0 < 0 || s.y < 0 || s.x1 <= s.x0)
             {

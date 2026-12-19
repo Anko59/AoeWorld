@@ -193,7 +193,20 @@ test("only busy views combine nearby hosts of one realm and fights reserve a lar
     );
     const actors = initUnitGroups();
     const records = Array.from({ length: 800 }, () => [
-      40, 100, 100, 1, 0x4191f5, 40, 220, 100, 1, 0x4191f5, 48, 101, 100, 2,
+      40,
+      100,
+      100,
+      1,
+      0x4191f5,
+      40,
+      220,
+      100,
+      1,
+      0x4191f5,
+      48 + 2 ** 20,
+      101,
+      100,
+      2,
       0xe0302a,
     ]).flat();
     const visible = (offset: number) =>

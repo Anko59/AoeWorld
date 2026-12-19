@@ -107,7 +107,7 @@ fn subscription_response_classification_rejects_changed_revision_or_nonstationar
             revision: 2,
             tick: Tick(1),
             shapes: vec![],
-            complete: true,
+            cell: 1,
         },
         GameplayServerMessage::Tick {
             revision: 2,

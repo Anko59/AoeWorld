@@ -249,6 +249,26 @@ pub fn local_aeqd_definition(latitude_e7: i32, longitude_e7: i32) -> String {
     )
 }
 
+fn raster_transform(
+    dataset: &Dataset,
+    request: MapRequest,
+) -> Result<CoordTransform, GeodataError> {
+    let definition = request_projection(request)?;
+    let mut target =
+        SpatialRef::from_definition(&definition).map_err(|_| GeodataError::Projection)?;
+    let mut source = dataset
+        .spatial_ref()
+        .map_err(|_| GeodataError::Projection)?;
+    // A +over world projection can yield radians for a compound geographic
+    // CRS like ETOPO's WGS 84 + EGM2008. Pixel lookup needs only lon/lat.
+    if source.is_compound() {
+        source = source.geog_cs().map_err(|_| GeodataError::Projection)?;
+    }
+    target.set_axis_mapping_strategy(AxisMappingStrategy::TraditionalGisOrder);
+    source.set_axis_mapping_strategy(AxisMappingStrategy::TraditionalGisOrder);
+    CoordTransform::new(&target, &source).map_err(|_| GeodataError::Projection)
+}
+
 pub(crate) fn request_projection(request: MapRequest) -> Result<String, GeodataError> {
     if !request.is_whole_world() {
         return Ok(local_aeqd_definition(
