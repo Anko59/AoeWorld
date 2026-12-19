@@ -283,6 +283,7 @@ impl GameWorld {
         for player in &snapshot.players {
             self.register_load_owner(player.player);
             self.economy.players.insert(player.player, *player);
+            self.waste.register_seat(player.player);
         }
         self.diplomacy
             .restore(&snapshot.stances, take(&mut snapshot.flares));

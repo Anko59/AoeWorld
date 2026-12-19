@@ -210,8 +210,9 @@ fn waste_counts_a_march_blocked_by_a_sealed_ring() {
         .spawn_villager(PlayerId(2), tile_position(20, 20))
         .unwrap();
     send_into_ring(&mut world, id, 250, 250);
-    world.tick = aoe_core::Tick(599);
-    for _ in 0..=600 {
+    let minute = 60 * u64::from(world.config().tick_hz);
+    world.tick = aoe_core::Tick(minute - 1);
+    for _ in 0..=minute {
         world.planning_budget = Some(0);
         world.advance();
     }

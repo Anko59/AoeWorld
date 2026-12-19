@@ -18,10 +18,30 @@ fn prepare() -> Result<GameWorld, Box<dyn std::error::Error>> {
     for _ in 0..groups_workload::STEADY_WARMUP_TICKS {
         world.advance();
     }
-    for _ in world.tick().0..599 {
+    let boundary = 60 * u64::from(world.config().tick_hz);
+    for _ in world.tick().0..boundary - 1 {
         world.advance();
     }
-    assert_eq!(world.tick().0, 599);
+    assert_eq!(world.tick().0, boundary - 1);
+    // Exercise one idle-owner sight query per seat on the measured tick.
+    assert!(!world.fog_disabled());
+    for seat in 0..100 {
+        let owner = aoe_core::PlayerId(seat);
+        // A whole seat can die during warmup. Add one fresh observer per
+        // seat in the deployment area, outside the counted region.
+        let x = 265 + 24 * i32::from(seat % 20);
+        let y = 385 + 48 * i32::from(seat / 20);
+        let id = (0..64)
+            .find_map(|k| {
+                let tile = aoe_core::TileCoord::new(x + k % 8, y + k / 8);
+                let at = aoe_core::WorldPosition::from_tile_center(tile).ok()?;
+                world
+                    .spawn_kind(owner, aoe_simulation::UnitKind::Militia, at)
+                    .ok()
+            })
+            .ok_or("no passable tile for idle soldier")?;
+        world.issue_stance(owner, &[id], aoe_core::CombatStance::NoAttack)?;
+    }
     Ok(world)
 }
 

@@ -378,12 +378,9 @@ impl GameWorld {
         (speed, front_near_end)
     }
 
-    /// The carrier of `leader`'s group proved `target` unreachable. Rather
-    /// than leave every member steering at its slot across the water, the
-    /// group's next leg goes to `nearest` (the reachable tile nearest the
-    /// destination that the search proved; the anchor when it proved none),
-    /// where the group forms. False when a queued waypoint follows, or the
-    /// failed leg already aimed there (so it cannot repeat).
+    /// When the carrier cannot reach the target, form on the nearest
+    /// reachable tile or the anchor. Keep queued waypoints and avoid
+    /// retrying a leg that already failed at that tile.
     pub(crate) fn stop_group_short(
         &mut self,
         leader: EntityId,
@@ -473,6 +470,9 @@ impl GameWorld {
                 for (member, (cursor, carry)) in group.members.iter_mut().zip(cursors) {
                     self.group_work.members(1);
                     member.cursor = cursor;
+                    if Some(marker) != breached {
+                        self.record_march(member.id, destination, false);
+                    }
                     let position = self.units[self.lookup[&member.id]].state.position;
                     member.progress = group.path.relocate(position, &mut member.cursor);
                     member.detour_progress = member.progress;

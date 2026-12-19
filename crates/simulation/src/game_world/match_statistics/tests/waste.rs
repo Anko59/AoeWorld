@@ -54,12 +54,13 @@ fn idle_requires_enemy_knowledge_and_a_minute_boundary() {
     let (mut w, id) = army();
     w.issue_stance(OWNER, &[id], aoe_core::CombatStance::NoAttack)
         .unwrap();
-    w.tick = Tick(599);
+    let minute = 60 * u64::from(w.config().tick_hz);
+    w.tick = Tick(minute - 1);
     w.advance();
     check(&w, [0; 3]);
     let enemy = w.spawn_villager(OTHER, at(11)).unwrap();
     assert!(w.unit_visible_to(OWNER, enemy));
-    w.tick = Tick(1198);
+    w.tick = Tick(2 * minute - 2);
     w.advance();
     check(&w, [0; 3]);
     w.advance();
@@ -97,7 +98,7 @@ fn marching_snapshot_and_hash_ignore_waste_and_load_forgets_it() {
     );
     let mut loaded = GameWorld::new(Default::default()).unwrap();
     loaded.restore_snapshot(&save, [0; 32], &|| false).unwrap();
-    assert!(loaded.waste.marches.is_empty());
+    loaded.sample_waste();
     assert!(loaded.movement_order(id).is_some());
     check(&loaded, [0; 3]);
 }
@@ -129,4 +130,133 @@ fn formation_reversal_counts_each_marching_member() {
     }
     send(&mut w, 10);
     check(&w, [2, 0, 0]);
+}
+
+#[test]
+fn idle_samples_follow_the_world_tick_rate() {
+    for tick_hz in [10, 20] {
+        let minute = 60 * u64::from(tick_hz);
+        let mut w = GameWorld::new(aoe_core::WorldConfig {
+            tick_hz,
+            ..Default::default()
+        })
+        .unwrap();
+        let id = w.spawn_kind(OWNER, UnitKind::Militia, at(10)).unwrap();
+        w.issue_stance(OWNER, &[id], aoe_core::CombatStance::NoAttack)
+            .unwrap();
+        w.spawn_villager(OTHER, at(11)).unwrap();
+        for (tick, minutes) in [
+            (minute / 2 - 1, 0),
+            (minute - 1, 1),
+            (minute + minute / 2 - 1, 1),
+            (2 * minute - 1, 2),
+        ] {
+            w.tick = Tick(tick);
+            w.advance();
+            check(&w, [0, minutes, 0]);
+        }
+    }
+}
+
+#[test]
+fn queued_formation_leg_starts_at_the_waypoint() {
+    let (mut w, id) = army();
+    let ids = [id, w.spawn_kind(OWNER, UnitKind::Militia, at(11)).unwrap()];
+    for (goal, queued) in [(60, false), (120, true)] {
+        w.issue_formation_move(
+            OWNER,
+            &ids,
+            aoe_core::Formation::Line,
+            at(goal),
+            queued,
+            false,
+        )
+        .unwrap();
+    }
+    for _ in 0..2000 {
+        w.advance();
+        if ids
+            .iter()
+            .all(|&id| w.unit(id).unwrap().position.tile_floor().x >= 90)
+        {
+            break;
+        }
+    }
+    assert!(
+        ids.iter()
+            .all(|&id| w.unit(id).unwrap().position.tile_floor().x >= 90)
+    );
+    check(&w, [0; 3]);
+    w.issue_formation_move(OWNER, &ids, aoe_core::Formation::Line, at(60), false, false)
+        .unwrap();
+    check(&w, [2, 0, 0]);
+}
+
+#[test]
+fn snapshot_keeps_zero_keys_for_a_seat_without_units() {
+    let (mut w, _) = GameWorld::default_with_village(Seed(24));
+    for id in w.units().map(|u| u.id).collect::<Vec<_>>() {
+        w.remove_unit(id);
+    }
+    let save = w.snapshot([0; 32]).unwrap();
+    let mut loaded = GameWorld::new(w.config()).unwrap();
+    loaded.restore_snapshot(&save, [0; 32], &|| false).unwrap();
+    assert_eq!(loaded.units().count(), 0);
+    let counters = loaded.counters();
+    for name in [
+        "ai_march_reversals_0",
+        "ai_army_idle_minutes_0",
+        "ai_stuck_unit_minutes_0",
+    ] {
+        assert_eq!(counters[name], 0);
+    }
+}
+
+#[test]
+fn packed_roster_ignores_civilians_and_releases_capacity() {
+    let (mut w, id) = army();
+    assert_eq!(std::mem::size_of_val(&w.waste.marches[&id]), 8);
+    let mut soldier = w.unit(id).unwrap();
+    for i in 0..256 {
+        soldier.id = EntityId(1_000_000 + i);
+        w.waste.register(&soldier);
+    }
+    assert_eq!(w.waste.marches.len(), 257);
+    assert!(w.waste.marches.capacity() < 1024);
+    for i in 0..256 {
+        w.waste.remove(EntityId(1_000_000 + i));
+    }
+    assert!(w.waste.marches.capacity() < 16);
+    w.remove_unit(id);
+    assert!(w.waste.marches.is_empty());
+}
+
+#[test]
+fn global_visibility_counts_each_idle_owner_once() {
+    let (mut w, _) = army();
+    w.spawn_kind(OTHER, UnitKind::Militia, at(81)).unwrap();
+    w.spawn_kind(OWNER, UnitKind::Militia, at(12)).unwrap();
+    w.sample_waste();
+    check(&w, [0; 3]);
+    w.set_fog_disabled(true);
+    w.sample_waste();
+    let counters = w.counters();
+    assert_eq!(counters["ai_army_idle_minutes_1"], 1);
+    assert_eq!(counters["ai_army_idle_minutes_2"], 2);
+    assert_eq!(counters["ai_army_idle_minutes"], 3);
+}
+
+#[test]
+fn distant_samples_preserve_the_origin_and_subtile_motion() {
+    let (mut w, id) = army();
+    w.issue_move(id, at(400)).unwrap();
+    let index = w.lookup[&id];
+    w.units[index].state.position = at(200);
+    w.sample_waste();
+    w.units[index].state.position.x += 1;
+    w.sample_waste();
+    check(&w, [0; 3]);
+    w.sample_waste();
+    w.record_march(id, at(10), true);
+    check(&w, [1, 0, 1]);
 }

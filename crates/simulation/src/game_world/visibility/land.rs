@@ -58,16 +58,6 @@ impl GameWorld {
 
 impl GameWorld {
     pub(crate) fn knows_enemy(&self, player: PlayerId) -> bool {
-        if self.fog_disabled() {
-            return self
-                .buildings()
-                .any(|b| !b.is_unstarted() && self.is_enemy(player, b.player))
-                || self.units().any(|u| {
-                    u.hp > 0
-                        && self.is_enemy(player, u.player)
-                        && self.unit_visible_to(player, u.id)
-                });
-        }
         if self
             .remembered_land_buildings(player)
             .any(|b| self.is_enemy(player, b.player))
