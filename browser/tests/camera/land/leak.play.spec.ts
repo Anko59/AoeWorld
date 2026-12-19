@@ -23,8 +23,11 @@ for (const layout of layouts) {
   }) => {
     test.setTimeout(90_000);
     await landPage(page, layout);
-    const draw = async (kind: "truth" | "under" | "over") => {
-      await page.evaluate(async (kind) => {
+    const draw = async (
+      kind: "truth" | "under" | "over",
+      zoom: "whole" | "close",
+    ) => {
+      await page.evaluate(async ([kind, zoom]) => {
         const land = Reflect.get(window, "land") as Land;
         const noise = (x: number, y: number, salt: number) => {
           const low = Math.imul(x + salt * 1009, 374761393);
@@ -45,35 +48,37 @@ for (const layout of layouts) {
         await land.open({ fine: raster });
         land.fog(fog);
         land.present(165, 128);
+        // Opening a map puts the minimap back to its whole view, and a layer
+        // that is scaled down again is drawn afresh some frames later (#2309):
+        // every whole capture is taken before any zoom.
+        if (zoom === "close") land.wheel(5);
         await land.frames(3);
-      }, kind);
-      const whole = await shot(page);
-      await page.evaluate(async () => {
-        const land = Reflect.get(window, "land") as Land;
-        land.wheel(5);
-        await land.frames(3);
-      });
-      const close = await shot(page);
-      return { whole: whole.image, close: close.image };
+      }, [kind, zoom] as const);
+      return (await shot(page)).image;
     };
-    const thrice = async (kind: "truth" | "under" | "over") => {
-      const captures = [await draw(kind), await draw(kind), await draw(kind)];
-      return (zoom: "whole" | "close"): PNG[] =>
-        captures.map((capture) => capture[zoom]);
-    };
-    const truth = await thrice("truth");
-    const under = await thrice("under");
-    const over = await thrice("over");
+    const thrice = async (
+      kind: "truth" | "under" | "over",
+      zoom: "whole" | "close",
+    ): Promise<PNG[]> => [
+      await draw(kind, zoom),
+      await draw(kind, zoom),
+      await draw(kind, zoom),
+    ];
     for (const zoom of ["whole", "close"] as const) {
+      const scene = {
+        truth: await thrice("truth", zoom),
+        under: await thrice("under", zoom),
+        over: await thrice("over", zoom),
+      };
       // The same land twice: a stray pixel at most, or nothing can be compared.
-      for (const scene of [truth, under, over]) {
-        const [first, second] = scene(zoom);
+      for (const same of [scene.truth, scene.under, scene.over]) {
+        const [first, second] = same;
         if (!first || !second) throw new Error(`${zoom}: no capture`);
         expect(differing(first, second), zoom).toBeLessThanOrEqual(4);
       }
-      expect(contradicted(truth(zoom), over(zoom)), zoom).toBeGreaterThan(50);
+      expect(contradicted(scene.truth, scene.over), zoom).toBeGreaterThan(50);
       // Scaling blends neighbours: hidden land must not be among them.
-      expect(contradicted(truth(zoom), under(zoom)), zoom).toBe(0);
+      expect(contradicted(scene.truth, scene.under), zoom).toBe(0);
     }
   });
 }
