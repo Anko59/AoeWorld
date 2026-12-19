@@ -302,6 +302,25 @@ fn deliver_session(
     {
         applied = true;
     }
+    // Keep only the latest world report, independent of camera revisions.
+    if !session.ai
+        && session.viewer == build.viewer
+        && let Some(map) = built
+            .viewers
+            .get(&build.viewer)
+            .and_then(|v| v.minimap.as_ref())
+    {
+        session.pending_minimap = Some(map.clone());
+    }
+    if let Some(map) = session.pending_minimap.take() {
+        match session.sender.try_send(map) {
+            Ok(()) => {}
+            Err(TrySendError::Full(map)) => session.pending_minimap = Some(map),
+            Err(TrySendError::Closed(_)) => {
+                failed.insert(id);
+            }
+        }
+    }
     if failed.contains(&id) || !current {
         return (applied, failed);
     }

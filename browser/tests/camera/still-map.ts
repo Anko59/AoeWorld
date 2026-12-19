@@ -27,6 +27,7 @@ export type Still = {
   at(right: number, down: number): [number, number];
   present(x: number, y: number, zoom?: number, world?: number): void;
   actors(records: ArrayLike<number>): void;
+  overview(records: number[]): void;
   /** Actors on every half px of a rectangle centred there. */
   block(
     place: [number, number],
@@ -74,6 +75,7 @@ export async function stillMap(
       present(state: Float64Array): void;
       frame(state: Float64Array): Float64Array;
       actors(records: Float64Array): void;
+      minimap(records: Float64Array): void;
       fog(disabled: boolean, cells: number[]): void;
     };
     const svg = element("minimap-map");
@@ -122,6 +124,12 @@ export async function stillMap(
       },
       actors(records) {
         navigation.actors(Float64Array.from(records));
+      },
+      overview(records) {
+        const cells = [];
+        for (let at = 0; at < records.length; at += 5)
+          cells.push(...records.slice(at, at + 5), 1);
+        navigation.minimap(Float64Array.from(cells));
       },
       block([right, down], [wide, high], { kind, owner, colour }) {
         const records = [];

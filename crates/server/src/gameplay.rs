@@ -27,6 +27,8 @@ mod fanout;
 mod fog;
 #[path = "gameplay/frame.rs"]
 mod frame;
+#[path = "gameplay/economy/minimap.rs"]
+mod minimap;
 #[path = "gameplay/preparation.rs"]
 mod preparation;
 #[path = "gameplay/probe.rs"]
@@ -291,6 +293,9 @@ impl GameplayService {
             tick: world.tick(),
             animals: animals.clone(),
         };
+        let initial_map = !session.ai
+            && (session.subscription.is_none()
+                || self.paused.load(std::sync::atomic::Ordering::Acquire));
         session.subscription = Some(Subscription {
             revision,
             region,
@@ -336,6 +341,10 @@ impl GameplayService {
                 revision,
                 session.resident_diplomacy.as_ref(),
             ));
+        }
+        if initial_map {
+            session.pending_minimap = None;
+            initial.push(minimap::overview(&world, player));
         }
         if let Some(view) = session.resident_relics.clone() {
             initial.push(GameplayServerMessage::Relics(view));

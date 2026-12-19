@@ -49,6 +49,7 @@ pub(super) struct ViewerState {
     pub players: BTreeMap<PlayerId, GameplayPlayerState>,
     pub buildings: Buildings,
     pub vision: u64,
+    pub minimap: Option<aoe_protocol::GameplayServerMessage>,
     pub land: Option<Arc<aoe_simulation::LandControl>>,
 }
 
@@ -91,13 +92,14 @@ fn viewer_states(
     changes: &BTreeMap<PlayerId, BTreeSet<EntityId>>,
 ) -> BTreeMap<PlayerId, ViewerState> {
     let mut rebuild = BTreeMap::<PlayerId, bool>::new();
+    let mut seats = BTreeMap::<PlayerId, bool>::new();
+    let mut humans = BTreeSet::new();
     for view in views {
+        if !view.ai {
+            humans.insert(view.viewer);
+        }
         *rebuild.entry(view.viewer).or_default() |=
             view.rebuild || view.fog_disabled != Some(world.fog_disabled());
-    }
-    // A viewer only Rust seats look through is never sent a land report.
-    let mut seats = BTreeMap::<PlayerId, bool>::new();
-    for view in views {
         *seats.entry(view.viewer).or_insert(true) &= view.watch_towns;
     }
     let mut private: BTreeMap<PlayerId, BuildingMap> = BTreeMap::new();
@@ -113,11 +115,7 @@ fn viewer_states(
         }
         Arc::new(public)
     });
-    // Each viewer's land report is rastered once a second as before, but
-    // viewers take turns: a hundred rasters no longer land on one tick.
-    let tick = world.tick().0;
-    // On an even tick, so a viewer seen every `AI_VIEW_TICKS` gets it too.
-    let land_tick = |viewer: PlayerId| (tick + 2 * u64::from(viewer.0)).is_multiple_of(LAND_TICKS);
+    let land_tick = |viewer: PlayerId| super::minimap::due(world.tick(), viewer);
     let rebuild = rebuild.into_iter().collect::<Vec<_>>();
     // Each viewer's state reads only the world, so viewers are built in
     // parallel.
@@ -125,7 +123,7 @@ fn viewer_states(
         .par_iter()
         .with_min_len(VIEWERS_PER_TASK)
         .map(|&(viewer, rebuild)| {
-            let state = viewer_state(
+            let mut state = viewer_state(
                 world,
                 viewer,
                 rebuild,
@@ -134,6 +132,9 @@ fn viewer_states(
                 private.get(&viewer),
                 !seats.get(&viewer).copied().unwrap_or(false) && (land_tick(viewer) || rebuild),
             );
+            if land_tick(viewer) && humans.contains(&viewer) {
+                state.minimap = Some(super::minimap::overview(world, viewer));
+            }
             (viewer, state)
         })
         .collect::<Vec<_>>()
@@ -141,8 +142,6 @@ fn viewer_states(
         .collect()
 }
 
-/// Ticks between two land reports of one viewer.
-const LAND_TICKS: u64 = 20;
 /// Viewers one worker task builds at least; a tick usually has few rebuilds,
 /// so small tasks would cost more to schedule than to run.
 const VIEWERS_PER_TASK: usize = 4;
@@ -183,6 +182,7 @@ fn viewer_state(
         )
     };
     ViewerState {
+        minimap: None,
         players,
         land: land_due.then(|| world.land_control(viewer)),
         buildings,

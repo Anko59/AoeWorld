@@ -55,6 +55,7 @@ async fn assert_command_ack(socket: &mut Socket, sequence: u64, expected: Comman
                 | GameplayServerMessage::FogState(_)
                 | GameplayServerMessage::Projectiles { .. }
                 | GameplayServerMessage::Holdings { .. }
+                | GameplayServerMessage::Minimap { .. }
                 | GameplayServerMessage::OfficeZone { .. } => {}
                 GameplayServerMessage::Diplomacy(view) if view.revision == 1 => {}
                 other => {

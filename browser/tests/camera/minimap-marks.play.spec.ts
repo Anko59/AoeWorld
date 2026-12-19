@@ -15,7 +15,7 @@ test("rival forces show in a shared place, inside the outline of own ones", asyn
     const theirs = [0, x, y, rival.owner, rival.colour];
     still.present(...still.at(0, -80));
     // The rival arrives last and is one against four.
-    still.actors([
+    still.overview([
       ...[ours, ours, ours, ours].flat(),
       ...still.block([40, 10], [8, 8], own),
       ...still.block([48, 10], [8, 8], rival),
@@ -86,7 +86,7 @@ test("six joined buildings of one player are a town, fewer or scattered are not"
         0x0000ff,
       ]).flat();
     const towns = async (records: number[]) => {
-      still.actors(records);
+      still.overview(records);
       await still.frames(1);
       const marks = document.getElementById("minimap-marks");
       if (!marks) throw new Error("#minimap-marks is missing");

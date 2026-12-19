@@ -179,6 +179,9 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 capture::world_received(&mut client, map_changed);
                 subscribe(&mut client);
             }
+            Ok(GameplayServerMessage::Minimap { units, buildings }) => {
+                village::presentation::minimap(&client, units, buildings);
+            }
             Ok(GameplayServerMessage::Holdings {
                 revision,
                 tick,

@@ -100,10 +100,11 @@ export function minimapOrderPoint(rect, clientX, clientY, world, view, stretch) 
 // ownership of a unit or a building (8).
 // Work is proportional to the received actors and occupied screen pixels, never
 // world area. Ties choose the smaller owner id, independent of arrival order.
-export function aggregatePixels(actors, project, width, height, cell = 1) {
+export function aggregatePixels(actors, project, width, height, cell = 1, stride = 5) {
   const pixels = new Map(), contested = new Map();
   const columns = Math.ceil(width / cell);
-  for (let at = 0; at + 4 < actors.length; at += 5) {
+  for (let at = 0; at + 4 < actors.length; at += stride) {
+    const count = stride === 6 ? actors[at + 5] : 1;
     const kind = actors[at], wx = actors[at + 1], wy = actors[at + 2];
     const owner = actors[at + 3], colour = actors[at + 4];
     if (!Number.isFinite(kind) || !Number.isFinite(wx) || !Number.isFinite(wy)
@@ -127,14 +128,14 @@ export function aggregatePixels(actors, project, width, height, cell = 1) {
     }
     if (votes) {
       const vote = votes.get(owner);
-      if (vote) vote.count++;
-      else votes.set(owner, { count: 1, colour });
+      if (vote) vote.count += count;
+      else votes.set(owner, { count, colour });
     }
-    pixel.count++;
-    if (kind & 1) pixel.buildings++;
-    else pixel.units++;
-    if (kind & 2) pixel.workers++;
-    pixel.world[0] += wx; pixel.world[1] += wy;
+    pixel.count += count;
+    if (kind & 1) pixel.buildings += count;
+    else pixel.units += count;
+    if (kind & 2) pixel.workers += count;
+    pixel.world[0] += wx * count; pixel.world[1] += wy * count;
   }
   for (const [key, votes] of contested) {
     const pixel = pixels.get(key);
@@ -155,7 +156,7 @@ export function aggregatePixels(actors, project, width, height, cell = 1) {
   return result;
 }
 
-export function aggregateActors(actors, world, view, side) {
+export function aggregateActors(actors, world, view, side, stride = 5) {
   side = Math.max(1, Math.min(2048, Math.floor(side)));
   const project = point => {
     const p = minimapProject(point, world, view);
@@ -163,7 +164,7 @@ export function aggregateActors(actors, world, view, side) {
     p[1] *= side / 256;
     return p;
   };
-  const pixels = aggregatePixels(actors, project, side, side);
+  const pixels = aggregatePixels(actors, project, side, side, 1, stride);
   const size = factor => Math.max(.65, Math.min(5, factor * side * view.zoom / Math.max(...world)));
   const building = size(4), unit = size(2);
   for (const pixel of pixels) pixel.size = pixel.buildings ? building : unit;

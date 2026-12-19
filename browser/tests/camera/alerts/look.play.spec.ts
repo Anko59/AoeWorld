@@ -20,7 +20,7 @@ test("a star is drawn over the marks, the frame and an order's ping, and under t
     ] as const;
     // The star stands 12 px beside the camera: 70 tiles off its screen.
     const camera = still.at(40, 20);
-    still.actors(
+    still.overview(
       still.block([46, 20], [30, 20], {
         kind: 8,
         owner: 1,

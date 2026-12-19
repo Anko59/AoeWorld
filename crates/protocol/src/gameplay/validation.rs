@@ -133,9 +133,29 @@ fn whole<S: Sink>(sink: &mut S, message: &'static str, rule: &'static str, class
     sink.found(message, rule, class, None, None);
 }
 
+impl ServerMessage {
+    /// Shared by overview construction and validation of the bounded wire vectors.
+    pub fn minimap_layer_fits(entries: usize) -> bool {
+        entries <= MAX_SUBSCRIBED_UNITS
+    }
+}
+
 /// Walks every wire invariant a server message can break, reporting each to `sink`.
 fn walk<S: Sink>(message: &ServerMessage, sink: &mut S) {
     match message {
+        ServerMessage::Minimap { units, buildings } => {
+            for layer in [units, buildings] {
+                if !ServerMessage::minimap_layer_fits(layer.len())
+                    || layer.windows(2).any(|pair| {
+                        let key = |(cell, player, _)| (cell, player);
+                        key(pair[0]) >= key(pair[1])
+                    })
+                    || layer.iter().any(|entry| entry.2 == 0)
+                {
+                    whole(sink, "Minimap", "ordered_occupied_cells", Class::Economy);
+                }
+            }
+        }
         ServerMessage::Holdings {
             revision,
             shapes,

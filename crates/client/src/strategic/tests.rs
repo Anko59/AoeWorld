@@ -57,6 +57,14 @@ fn dominant_kind_is_exact_only_for_a_complete_army_report_and_ties_use_kind_orde
 }
 
 #[test]
+fn minimap_cells_cover_rectangular_world_without_camera_offsets() {
+    let size = [8192, 1024];
+    assert_eq!(minimap_position(0, size), [16.0, 2.0]);
+    assert_eq!(minimap_position(2570, size), [336.0, 42.0]);
+    assert_eq!(minimap_position(65535, size), [8176.0, 1022.0]);
+}
+
+#[test]
 fn only_an_attack_on_another_realm_within_reach_trades_blows() {
     use super::combat::{TRADING_BLOWS, trading_blows};
     // The bit sits above every possible unit kind field (kind + 1) << 4.
