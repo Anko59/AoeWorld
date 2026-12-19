@@ -152,12 +152,12 @@ function theatres(groups, project, scale) {
       host.count += group.count;
       host.world[0] += group.world[0] * group.count; host.world[1] += group.world[1] * group.count;
       host.sea += group.sea;
-      host.friendly ||= group.friendly;
     }
     const owners = [...shares.values()].sort((a, b) => b.count - a.count || a.owner - b.owner);
     const lead = owners[0];
     // The biggest owner names the symbol: its colour, owner and unit kinds.
     host.owner = lead.owner; host.colour = lead.colour; host.kinds = lead.kinds; host.kind = lead.kind;
+    host.friendly = lead.friendly;
     host.dominantCount = lead.dominantCount;
     if (owners.length > 1) host.owners = owners.map(({ owner, colour, count, friendly }) => ({ owner, colour, count, friendly }));
     host.world[0] /= host.count; host.world[1] /= host.count;
