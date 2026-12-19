@@ -33,7 +33,17 @@ impl HeadlessMatch {
     /// Plays the match until a seat decides it or the world reaches `cap_ticks`, sampling every
     /// `sample_ticks` ticks. Every seat is the Rust AI; nothing is timed, so the record depends
     /// on the seeds and the plan only.
-    pub async fn play_to_result(&self, cap_ticks: u64, sample_ticks: u64) -> GameResult {
+    pub async fn play_to_result(
+        &self,
+        cap_ticks: u64,
+        sample_ticks: u64,
+    ) -> Result<GameResult, HeadlessError> {
+        // A retry can already be at its tick cap and skip the decision loop.
+        self.seats
+            .lock()
+            .await
+            .check_failure()
+            .map_err(HeadlessError)?;
         let sample_ticks = sample_ticks.max(1);
         let tick_hz = self.gameplay().tick_hz().await;
         let players = self
@@ -50,14 +60,14 @@ impl HeadlessMatch {
             if now >= cap_ticks || log.decided() {
                 break;
             }
-            self.tick().await;
+            self.tick().await?;
             let (now, _) = self.gameplay().tick_and_units().await;
             if now % sample_ticks == 0 {
                 self.observe_result(&mut log).await;
             }
         }
         self.observe_result(&mut log).await;
-        log.finish()
+        Ok(log.finish())
     }
 
     async fn observe_result(&self, log: &mut ResultLog) {

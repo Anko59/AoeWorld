@@ -24,16 +24,20 @@ impl GameplayService {
             .clear();
     }
 
-    pub(crate) async fn mark_rust_ai(&self, id: u64, stepped: bool) {
-        let tick = if stepped {
-            Some(self.world.read().await.tick().0)
-        } else {
-            None
+    pub(crate) async fn mark_rust_ai(&self, id: u64, stepped: bool, decision_hz: f64) -> u64 {
+        let (tick, period) = {
+            let world = self.world.read().await;
+            (
+                stepped.then(|| world.tick().0),
+                crate::gameplay::observation_period(world.config().tick_hz, decision_hz),
+            )
         };
         if let Some(session) = self.sessions.lock().await.get_mut(&id) {
             session.rust_ai = true;
+            session.observation_period = period;
             session.command_tick = tick;
         }
+        period
     }
 
     pub async fn disconnect(&self, session_id: u64) {

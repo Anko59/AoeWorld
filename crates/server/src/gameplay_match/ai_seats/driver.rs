@@ -34,6 +34,9 @@ pub(super) type Messages = Vec<GameplayClientMessage>;
 
 pub(super) struct Seat {
     pub(super) session: u64,
+    #[cfg(test)]
+    pub(super) fail_decision: bool,
+    pub(super) period: u64,
     receiver: mpsc::Receiver<GameplayServerMessage>,
     mirror: Mirror,
     events: Vec<Event>,
@@ -74,6 +77,7 @@ impl Seat {
         game: &GameplayService,
         slot: SlotInfo,
         stepped: bool,
+        config: AiConfig,
     ) -> Option<Self> {
         let (sender, receiver) = mpsc::channel(SEAT_QUEUE);
         let (session, welcome) = game.join_slot(slot.token, sender).await.ok()?;
@@ -92,15 +96,20 @@ impl Seat {
         if let Some(rules) = rules {
             mirror.set_civilisation(Civilisation::from_rules(rules));
         }
-        game.mark_rust_ai(session, stepped).await;
+        let period = game
+            .mark_rust_ai(session, stepped, config.decision_hz)
+            .await;
         game.dispatch_client_message(session, mirror.first_subscribe())
             .await;
         Some(Self {
+            #[cfg(test)]
+            fail_decision: false,
             session,
             receiver,
             mirror,
             events: Vec::new(),
-            brain: Brain::new(AiConfig::default()),
+            period,
+            brain: Brain::new(config),
             next_sequence: 1,
             last_decision: None,
             chunks: Vec::new(),
@@ -201,6 +210,10 @@ impl Seat {
     }
 
     pub(super) fn decide(&mut self, stats: &Stats) -> Messages {
+        #[cfg(test)]
+        if self.fail_decision {
+            let _ = 1 / std::hint::black_box(0);
+        }
         let started = thread_cpu();
         let mut out = Orders {
             next: self.next_sequence,
@@ -237,10 +250,6 @@ impl Drop for Seat {
 pub(super) struct Round {
     pub(super) messages: Messages,
     pub(super) wanted: Vec<terrain_cache::Key>,
-}
-
-pub(super) fn decision_hz() -> f64 {
-    AiConfig::default().decision_hz.max(0.05)
 }
 
 /// A single pool for live brains and mirror work, separate from the simulation
@@ -291,7 +300,7 @@ async fn run(
     let Ok(pool) = pool() else {
         return;
     };
-    let period = Duration::from_secs_f64(1.0 / decision_hz());
+    let period = Duration::from_secs_f64(1.0 / seat.brain.config.decision_hz.max(0.05));
     // Spread start times, including for a fleet seated all at once.
     let phase = (seat.session % 64 * 23 % 64) as u32;
     let mut timer = tokio::time::interval_at(Instant::now() + period * phase / 64, period);
@@ -373,7 +382,7 @@ impl GameplayService {
             .filter(|slot| !slot.human)
         {
             if !players.contains(&info.player)
-                && let Some(seat) = Seat::connect(self, info, false).await
+                && let Some(seat) = Seat::connect(self, info, false, AiConfig::default()).await
             {
                 players.insert(info.player);
                 tokio::spawn(run(seat, live.clone(), decision(info.player)));

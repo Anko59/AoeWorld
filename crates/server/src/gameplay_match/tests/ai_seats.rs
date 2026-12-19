@@ -100,7 +100,7 @@ async fn the_rust_ai_gathers_and_trains_villagers_inside_the_server() {
     let ai = aoe_core::PlayerId(1);
     let mut trained = false;
     for _ in 0..400 {
-        seats.before_tick(&gameplay).await;
+        seats.before_tick(&gameplay).await.unwrap();
         gameplay.tick().await;
         let world = gameplay.world.read().await;
         trained |= world.buildings().any(|building| {
@@ -139,7 +139,7 @@ async fn the_headless_driver_provides_repeatable_orders_and_world_hashes() {
         let gameplay = state.gameplay.read().await.clone();
         let mut seats = SteppedSeats::new(&state, &gameplay).await;
         for _ in 0..300 {
-            seats.before_tick(&gameplay).await;
+            seats.before_tick(&gameplay).await.unwrap();
             gameplay.tick().await;
         }
         let hash = gameplay.world.read().await.canonical_hash();

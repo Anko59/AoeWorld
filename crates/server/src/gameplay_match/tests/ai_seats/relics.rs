@@ -122,7 +122,7 @@ async fn a_castle_age_rust_ai_builds_a_monastery_and_banks_a_relic_in_skirmish()
         // The AI built the Monastery and banked the relic. Stop new spending
         // orders so the next gold payment can be measured exactly.
         if payment_tick.is_none() {
-            seats.before_tick(&game).await;
+            seats.before_tick(&game).await.unwrap();
         }
         game.tick().await;
         let world = game.world.read().await;

@@ -1,11 +1,14 @@
 //! Generic strategy tunables from `ai/aoe_ai/config.py` and the Rust planner's
 //! civilisation preferences.
+mod validate;
+
 use aoe_sdk::{Formation, UnitKind};
 
 /// Preferred share of villagers per resource: food, wood, gold, stone.
 pub type Shares = [f64; 4];
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct Config {
     /// Which draft this is; shown in tournament reports.
     pub name: String,
@@ -456,3 +459,12 @@ impl Default for Config {
 /// faster while connecting fewer roads.
 pub(crate) const VASSAL_PEACE: [u8; 3] = [50, 50, 0];
 pub(crate) const VASSAL_THREAT: [u8; 3] = [65, 35, 65];
+
+impl Config {
+    /// Check resolved candidate numbers against default signs and required positive sizes.
+    pub fn validate_against_default(&self) -> Result<(), String> {
+        let value = serde_json::to_value(self).map_err(|error| error.to_string())?;
+        let default = serde_json::to_value(Self::default()).map_err(|error| error.to_string())?;
+        validate::numbers(&value, &default, "$")
+    }
+}

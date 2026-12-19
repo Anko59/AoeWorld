@@ -23,7 +23,9 @@ async fn each_joined_ai_mirror_receives_its_own_civilisation_rules() {
         .into_iter()
         .filter(|slot| !slot.human)
     {
-        let seat = Seat::connect(&game, slot, true).await.unwrap();
+        let seat = Seat::connect(&game, slot, true, AiConfig::default())
+            .await
+            .unwrap();
         let mirror = seat.mirror.world();
         assert_eq!(mirror.primary_unit_id(), slot.primary_unit_id);
         let civ = mirror.civilisation().unwrap();
@@ -267,11 +269,14 @@ async fn a_rust_seat_gets_an_observation_each_period_and_no_frames() {
         .into_iter()
         .find(|slot| !slot.human)
         .unwrap();
-    let mut seat = Seat::connect(&game, slot, true).await.unwrap();
+    let mut seat = Seat::connect(&game, slot, true, AiConfig::default())
+        .await
+        .unwrap();
     let (sender, _held) = mpsc::channel(8);
     let (other, welcome) = game.join_slot(slot.token, sender).await.unwrap();
     game.disconnect(other).await;
-    let period = crate::gameplay::observation_period(game.tick_hz().await);
+    let period =
+        crate::gameplay::observation_period(game.tick_hz().await, AiConfig::default().decision_hz);
     let mut seen = Vec::new();
     let mut built = false;
     for step in 0..90_u64 {
@@ -338,4 +343,61 @@ async fn a_rust_seat_gets_an_observation_each_period_and_no_frames() {
         "no snapshot or tick frame is queued for a Rust seat"
     );
     game.disconnect(seat.session).await;
+}
+
+#[tokio::test]
+async fn candidate_controls_the_brain_and_observation_schedule() {
+    let state = ai_test_state(7).await;
+    let game = state.gameplay.read().await.clone();
+    let slot = game
+        .slot_infos()
+        .await
+        .into_iter()
+        .find(|slot| !slot.human)
+        .unwrap();
+    let config = AiConfig {
+        decision_hz: 1.0,
+        base_villagers: 59,
+        ..AiConfig::default()
+    };
+    let seat = Seat::connect(&game, slot, true, config).await.unwrap();
+    assert_eq!(seat.brain.config.base_villagers, 59);
+    let ticks = u64::from(game.tick_hz().await);
+    assert_eq!(seat.period, ticks);
+    for _ in 0..2 * ticks {
+        game.tick().await;
+        let tick = game.tick_and_units().await.0;
+        assert_eq!(
+            game.ai_seats.take(seat.session).is_some(),
+            (tick + seat.session).is_multiple_of(ticks)
+        );
+    }
+}
+
+#[tokio::test]
+async fn stepped_seats_keep_distinct_cadences_after_reordering() {
+    use crate::gameplay_match::ai_seats::SteppedSeats;
+    let state = ai_test_state(7).await;
+    let game = state.gameplay.read().await.clone();
+    let configs = [
+        AiConfig::default(),
+        AiConfig {
+            decision_hz: 1.0,
+            ..AiConfig::default()
+        },
+    ];
+    let mut seats = SteppedSeats::with_candidates(&state, &game, Some(&configs)).await;
+    let ticks = game.tick_hz().await;
+    // Allow time for both mirrors to load their terrain.
+    for _ in 0..5 * ticks {
+        seats.before_tick(&game).await.unwrap();
+        game.tick().await;
+    }
+    let decisions = || game.rust_ai_perf()["decisions"].as_u64().unwrap();
+    let before = decisions();
+    for _ in 0..2 * ticks {
+        seats.before_tick(&game).await.unwrap();
+        game.tick().await;
+    }
+    assert_eq!(decisions() - before, 6);
 }

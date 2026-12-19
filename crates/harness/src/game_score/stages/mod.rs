@@ -222,7 +222,7 @@ pub(crate) fn run(options: Options) -> Result<()> {
         let last = stages.stages.last().map_or(0, |stage| stage.tick);
         let mut tick = start;
         while tick < last {
-            game.tick().await;
+            game.tick().await?;
             let _ = game.take_delivered().await;
             tick += 1;
             let stage = stages.stages.iter().find(|stage| stage.tick == tick);

@@ -5,7 +5,8 @@
 #[cfg(test)]
 mod tests;
 
-use aoe_server::{HeadlessMatch, HeadlessPlan};
+use aoe_ai::Config;
+use aoe_server::{HeadlessMatch, HeadlessPlan, MAX_MATCH_SLOTS};
 use clap::Args;
 use serde::Serialize;
 use std::{fs, io::Write, path::PathBuf};
@@ -17,10 +18,15 @@ const TICKS_PER_MINUTE: u64 = 60 * 10;
 
 #[derive(Args, Debug, Clone)]
 pub struct Options {
-    /// Games to play; game k uses seed `seed + k`. Every seat runs the same AI until candidates
-    /// can be placed per seat, so a repeated seed would only repeat the game.
+    /// Seeds to play, starting at --seed.
     #[arg(long, default_value_t = 2)]
     games: u32,
+    /// JSON array of config overrides in seat order, e.g. [{},{"decision_hz":1}].
+    #[arg(long)]
+    candidates: Option<PathBuf>,
+    /// Replay each seed with the candidate order reversed.
+    #[arg(long)]
+    rotate: bool,
     /// Seats per game, all the Rust AI.
     #[arg(long, default_value_t = 2)]
     seats: usize,
@@ -49,12 +55,37 @@ pub struct Options {
 
 #[derive(Serialize)]
 struct Line<'a> {
-    game: u32,
+    game: usize,
+    candidates: &'a [Candidate],
     seed: u64,
     map_hash: &'a str,
     seats: usize,
     cap_ticks: u64,
     result: &'a serde_json::Value,
+}
+
+#[derive(Serialize)]
+struct Candidate {
+    hash: String,
+    decision_hz: f64,
+}
+
+impl Candidate {
+    fn new(config: &Config) -> Result<Self, BoxError> {
+        config.validate_against_default()?;
+        if config.decision_hz < 0.05 || !config.decision_hz.is_finite() {
+            return Err("decision_hz must be finite and at least 0.05".into());
+        }
+        // Hash the full typed config in declaration order, independent of input key
+        // order, whitespace and whether defaults were spelled out.
+        let hash = blake3::hash(&serde_json::to_vec(config)?)
+            .to_hex()
+            .to_string();
+        Ok(Self {
+            hash,
+            decision_hz: config.decision_hz,
+        })
+    }
 }
 
 pub fn run(options: Options) -> Result<(), BoxError> {
@@ -85,6 +116,20 @@ pub fn run(options: Options) -> Result<(), BoxError> {
 }
 
 async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
+    if options.seats > MAX_MATCH_SLOTS {
+        return Err(format!("ai-games supports at most {MAX_MATCH_SLOTS} seats").into());
+    }
+    let mut configs: Vec<Config> = match &options.candidates {
+        Some(path) => serde_json::from_slice(&fs::read(path)?)?,
+        None => vec![Config::default(); options.seats],
+    };
+    if configs.len() != options.seats {
+        return Err("expected one candidate per seat".into());
+    }
+    let mut candidates = configs
+        .iter()
+        .map(Candidate::new)
+        .collect::<Result<Vec<_>, _>>()?;
     fs::create_dir_all(&options.packages)?;
     let mut lines = Vec::new();
     for game in 0..options.games {
@@ -100,20 +145,27 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
             record_orders: false,
             human: false,
         };
-        let headless = HeadlessMatch::start(&plan).await?;
-        let result = serde_json::to_value(
-            headless
-                .play_to_result(options.ticks, options.sample_ticks)
-                .await,
-        )?;
-        lines.push(serde_json::to_string(&Line {
-            game,
-            seed,
-            map_hash: &map_hash,
-            seats: options.seats,
-            cap_ticks: options.ticks,
-            result: &result,
-        })?);
+        for _ in 0..=u8::from(options.rotate) {
+            let headless = HeadlessMatch::start_with_candidates(&plan, Some(&configs)).await?;
+            let result = serde_json::to_value(
+                headless
+                    .play_to_result(options.ticks, options.sample_ticks)
+                    .await?,
+            )?;
+            lines.push(serde_json::to_string(&Line {
+                game: lines.len(),
+                candidates: &candidates,
+                seed,
+                map_hash: &map_hash,
+                seats: options.seats,
+                cap_ticks: options.ticks,
+                result: &result,
+            })?);
+            if options.rotate {
+                configs.reverse();
+                candidates.reverse();
+            }
+        }
     }
     Ok(lines)
 }

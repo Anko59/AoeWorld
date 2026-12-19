@@ -330,6 +330,7 @@ impl GameplayService {
                 vision_revision: None,
                 resource_vision_revision: None,
                 rust_ai: false,
+                observation_period: 1,
                 command_tick: None,
                 resident_resources: Vec::new(),
             },

@@ -223,10 +223,8 @@ pub(in crate::gameplay) type Marks = (
 );
 
 /// Ticks between two decisions of a Rust seat, and so between its observations.
-pub(crate) fn observation_period(tick_hz: u32) -> u64 {
-    static HZ: std::sync::LazyLock<f64> =
-        std::sync::LazyLock::new(|| aoe_ai::Config::default().decision_hz.max(0.05));
-    ((f64::from(tick_hz) / *HZ).round() as u64).max(1)
+pub(crate) fn observation_period(tick_hz: u32, decision_hz: f64) -> u64 {
+    ((f64::from(tick_hz) / decision_hz.max(0.05)).round() as u64).max(1)
 }
 
 /// Whether a Rust seat's session decides on world tick `tick`.

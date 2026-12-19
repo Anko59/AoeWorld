@@ -72,7 +72,7 @@ async fn rust_ai_scout_intercepts_a_visible_raider_across_its_town() {
     let mut seats = SteppedSeats::new(&state, &game).await;
     assert_eq!(seats.len(), 1);
     for _ in 0..3 * hz {
-        seats.before_tick(&game).await;
+        seats.before_tick(&game).await.unwrap();
         game.tick().await;
         if game
             .world
@@ -143,7 +143,7 @@ async fn rust_ai_shelters_workers_and_counter_attacks_through_ordinary_orders() 
     let mut clearance = None;
     let mut counter_hit = false;
     for _ in 0..60 * hz {
-        seats.before_tick(&game).await;
+        seats.before_tick(&game).await.unwrap();
         game.tick().await;
         let mut world = game.world.write().await;
         let hits = world.take_damage_observations();

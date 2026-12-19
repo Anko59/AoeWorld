@@ -12,7 +12,9 @@ async fn initial_view(
     let (sender, mut receiver) = tokio::sync::mpsc::channel(64);
     let (session, _) = service.register(None, sender).await;
     if rust_ai {
-        service.mark_rust_ai(session, true).await;
+        service
+            .mark_rust_ai(session, true, aoe_ai::Config::default().decision_hz)
+            .await;
     }
     service.subscribe(session, 1, region, false).await;
     let units = if rust_ai {
@@ -150,7 +152,9 @@ async fn a_rust_seat_holds_its_vision_revision_until_fog_is_sent() {
     let service = GameplayService::from_scale_world(world, witness);
     let (sender, _receiver) = tokio::sync::mpsc::channel(64);
     let (session, _) = service.register(None, sender).await;
-    service.mark_rust_ai(session, true).await;
+    service
+        .mark_rust_ai(session, true, aoe_ai::Config::default().decision_hz)
+        .await;
     service
         .subscribe(session, 1, TileRect::from_xywh(50, 50, 40, 40), false)
         .await;
