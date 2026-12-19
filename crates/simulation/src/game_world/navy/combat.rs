@@ -65,7 +65,10 @@ impl GameWorld {
             );
         }
         if let Some(&index) = self.lookup.get(&attacker) {
-            self.kill_unit(index);
+            self.kill_unit_with_cause(
+                index,
+                crate::game_world::match_statistics::Death::UncreditedCombat,
+            );
             changed.push(attacker);
         }
     }

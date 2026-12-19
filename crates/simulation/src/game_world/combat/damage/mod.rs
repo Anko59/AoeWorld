@@ -305,7 +305,7 @@ impl GameWorld {
             }
             if hp == 0 {
                 let cause = if allied {
-                    Death::FriendlyFire
+                    Death::UncreditedCombat
                 } else {
                     Death::Weapon(attacker_id, attacker_player)
                 };

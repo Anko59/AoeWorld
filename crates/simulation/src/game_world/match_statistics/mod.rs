@@ -56,7 +56,7 @@ pub(crate) struct Collector {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Death {
     Unattributed,
-    FriendlyFire,
+    UncreditedCombat,
     Voluntary,
     Weapon(EntityId, PlayerId),
     Cargo(Option<(EntityId, PlayerId)>),
@@ -231,7 +231,7 @@ impl GameWorld {
         kind: UnitKind,
         cause: Death,
     ) {
-        // Passenger and friendly-fire deaths have no hostile battle impact.
+        // Combat can cost the owner a unit even when no opponent earns credit.
         if !matches!(cause, Death::Voluntary | Death::Unattributed) {
             let value = battles::own_value(self, victim, kind);
             self.update_load(victim, |row| row.value_lost += value);
