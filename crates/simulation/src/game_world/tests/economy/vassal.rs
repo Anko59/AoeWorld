@@ -10,6 +10,8 @@ mod help;
 mod ownership;
 #[path = "vassal/roads.rs"]
 mod roads;
+#[path = "vassal/safety.rs"]
+mod safety;
 #[path = "vassal/planning/settings.rs"]
 mod settings;
 #[path = "vassal/staffing.rs"]

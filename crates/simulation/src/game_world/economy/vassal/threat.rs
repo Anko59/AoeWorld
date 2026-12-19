@@ -3,6 +3,17 @@
 use super::*;
 use crate::GameUnit;
 impl GameWorld {
+    /// The seats of the active Vassals, where their domains' villagers shelter.
+    pub(crate) fn vassal_seats(&self, seats: &mut Vec<super::super::garrison::office::Seat>) {
+        seats.extend(self.economy.vassals.domains.values().map(|d| {
+            super::super::garrison::office::Seat {
+                player: d.player,
+                at: d.center,
+                shelter: d.castle,
+            }
+        }));
+    }
+
     pub(super) fn vassal_recent_attacker(
         &self,
         id: EntityId,

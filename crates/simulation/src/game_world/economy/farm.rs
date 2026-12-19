@@ -170,6 +170,9 @@ impl GameWorld {
             building.footprint.min.x + building.footprint.width() / 2,
             building.footprint.min.y + building.footprint.height() / 2,
         );
+        if self.office_wary(player, center) {
+            return Err(EconomyError::FarmUnavailable);
+        }
         self.begin_gather(id, 0, center, ResourceKind::Food, Some(farm))?;
         self.economy.builders.remove(&id);
         Ok(())

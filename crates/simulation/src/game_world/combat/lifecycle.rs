@@ -212,6 +212,7 @@ impl GameWorld {
             self.credit_death_refund(unit);
             self.forget_foundation_worker(unit);
             if unit.kind == crate::UnitKind::Villager {
+                self.record_office_loss(unit.id);
                 self.economy.navy.crossings.take(unit.id);
             }
             self.change_unit_census(unit.player, Some(unit.kind), None, 1);

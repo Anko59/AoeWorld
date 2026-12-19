@@ -120,6 +120,10 @@ impl GameWorld {
         counters.insert("labour_neighbours".to_owned(), routes.labour_neighbours);
         counters.insert("labour_rounds".to_owned(), routes.labour_rounds);
         counters.insert("labour_wakes".to_owned(), routes.labour_wakes);
+        counters.insert(
+            "office_villagers_lost".to_owned(),
+            routes.office_villagers_lost,
+        );
         counters.insert("labour_waits".to_owned(), routes.labour_waits);
         counters.insert("paused_sites".to_owned(), routes.paused_sites);
         counters.insert("paused_plans".to_owned(), routes.paused_plans);
