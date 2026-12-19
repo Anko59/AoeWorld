@@ -132,7 +132,22 @@ impl GameWorld {
             }
         }
         for id in commanders {
-            match self.issue_owner_general_move(id, destination, queued, attack_move) {
+            // A General walking alone queues like any unit: the next leg
+            // follows his own walk and the army keeps its place.
+            let solo_queue = queued
+                && self
+                    .economy
+                    .generals
+                    .armies
+                    .get(&id)
+                    .is_some_and(|a| a.solo)
+                && self.unit(id).is_some_and(|u| self.general_unit_busy(&u));
+            let issued = if solo_queue {
+                self.issue_formation_move(player, &[id], form, destination, true, attack_move)
+            } else {
+                self.issue_owner_general_move(id, destination, queued, attack_move)
+            };
+            match issued {
                 Ok(()) => accepted = true,
                 Err(reason) => error = reason,
             }

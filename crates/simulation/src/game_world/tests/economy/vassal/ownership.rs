@@ -105,3 +105,21 @@ fn vassal_ownership_replay_agrees_with_one_and_four_workers() {
         "Vassal manual control, recall and return must agree with one and four workers"
     );
 }
+
+#[test]
+fn a_plain_owner_move_out_of_the_domain_is_not_recalled_by_the_vassal() {
+    for threat in [false, true] {
+        let (mut w, _, _, id) = soldier();
+        if threat {
+            w.spawn_kind(PlayerId(1), UnitKind::Knight, at(110, 92))
+                .unwrap();
+        }
+        w.issue_move(id, at(150, 100)).unwrap();
+        advance(&mut w, 600);
+        assert_eq!(w.vassal_controller(id), None, "threat {threat}");
+        assert!(
+            w.unit(id).unwrap().position.x > at(130, 100).x,
+            "threat {threat}: the soldier was walked back to the castle"
+        );
+    }
+}
