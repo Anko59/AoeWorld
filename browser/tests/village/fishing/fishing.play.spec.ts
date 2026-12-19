@@ -5,7 +5,7 @@ import { isolatedTest as test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
 import { activatePackage } from "../../start/package.js";
 import { actors } from "../fixtures/actors.js";
-import { foodBeforeScoutUpkeep } from "../fixtures/food.js";
+import { foodBeforeScoutUpkeep, scoutUpkeep } from "../fixtures/food.js";
 import {
   centerVillage,
   frameResource,
@@ -370,7 +370,7 @@ test("coastal village builds a Dock, trains a Fishing Ship, and deposits fish fo
   );
   await expect(page.locator("#selection-load")).toContainText("/15 food");
   await shot("deep-fishing");
-  await expect(page.locator("#food-upkeep")).toHaveText("−1/min");
+  await expect(page.locator("#food-upkeep")).toHaveText(`−${scoutUpkeep}/min`);
   const initial = await foodBeforeScoutUpkeep(page);
   await expect
     .poll(() => foodBeforeScoutUpkeep(page), { timeout: 100_000 })
