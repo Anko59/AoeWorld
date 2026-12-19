@@ -218,12 +218,13 @@ fn a_bulk_sale_that_hits_the_floor_recovers_toward_the_base_price() {
     let (mut world, _, _) = village();
     let id = market(&mut world, 100);
     let recovery = 60 * u64::from(world.config().tick_hz);
-    set_stock(&mut world, 100_000, 0, 0, 0);
     // Execute one tick before the old global recovery boundary. The next
     // published state must still show the floor reached by the sale.
     for _ in 1..recovery {
         world.advance();
     }
+    // Fund all lots after the wait so scout upkeep cannot consume sale stock.
+    set_stock(&mut world, 100_000, 0, 0, 0);
     let lots = world
         .issue_market_trade(PlayerId(0), id, ResourceKind::Food, false, 1000)
         .unwrap();

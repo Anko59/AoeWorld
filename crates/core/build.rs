@@ -33,6 +33,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut kinds = String::new();
     let mut bindings = String::new();
     let mut stats = String::new();
+    let mut upkeep = Vec::new();
     let mut combat = String::new();
     let mut poses = String::new();
     let mut queues = BTreeMap::<String, BTreeMap<usize, String>>::new();
@@ -79,6 +80,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         let cost =
             training.map(|[food, wood, gold, stone, seconds]| (food, wood, gold, stone, seconds));
+        // Food per minute is total base price / 30, nearest with ties down.
+        // Unpriced units cost one. UnitKind applies exemptions.
+        upkeep.push(cost.map_or(1, |(food, wood, gold, stone, _)| {
+            ((food + wood + gold + stone + 14) / 30).max(1)
+        }));
         combat.push_str(&format!(
             "record(UnitKind::{kind}, DamageKind::{damage}, ({hp},{attack},{melee},{pierce}),
             ({period},{speed:?}), ({range},{min},{los}), {cost:?}),"
@@ -107,6 +113,7 @@ macro_rules! unit_roster {{
     (stats $unit:ident $kind:ident $id:ident) => {{ match $kind {{ {stats} _ => $id }} }};
     (poses $kind:ident) => {{ match $kind {{ {poses} _ => None }} }};
     (queue $building:ident) => {{ match $building {{ {producers} _ => &[] }} }};
+    (upkeep) => {{ {upkeep:?} }};
     (combat) => {{ [{combat}] }};
     {menus}
 }}

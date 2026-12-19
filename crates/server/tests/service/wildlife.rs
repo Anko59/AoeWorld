@@ -29,6 +29,7 @@ async fn wildlife_hunting_scenario_over_the_wire() {
             _ => None,
         })
         .unwrap();
+    let rate = UnitKind::Scout.food_upkeep_weight();
     let initial_food = initial
         .iter()
         .find_map(|message| match message {
@@ -38,7 +39,7 @@ async fn wildlife_hunting_scenario_over_the_wire() {
             _ => None,
         })
         .map(|p| {
-            assert_eq!(p.food_upkeep_per_minute, 1, "only the scout is supplied");
+            assert_eq!(p.food_upkeep_per_minute, rate, "only the scout is supplied");
             p.stockpile.food
         })
         .unwrap();
@@ -142,7 +143,8 @@ async fn wildlife_hunting_scenario_over_the_wire() {
                 } => {
                     if let Some(p) = changed_players.iter().find(|p| p.player == PlayerId(0)) {
                         log.push(format!("tick {tick}: food {}", p.stockpile.food));
-                        let scout_upkeep = (world_tick.0 / (u64::from(tick_hz) * 60)) as u32;
+                        let scout_upkeep =
+                            (world_tick.0 * u64::from(rate) / (u64::from(tick_hz) * 60)) as u32;
                         delivered = p.stockpile.food + scout_upkeep == initial_food + 100;
                     }
                 }

@@ -373,6 +373,47 @@ macro_rules! define_unit_kinds {
             pub const COUNT: usize = Self::CODES.len();
             const IMPORTED_LAND: [Self; 320] = [$(Self::$land,)*];
 
+            /// Food per game minute, from the same base prices as the combat table.
+            pub const fn food_upkeep_weight(self) -> u32 {
+                const WEIGHTS: [u32; UnitKind::ALL.len()] = $crate::unit_roster!(upkeep);
+                if !self.needs_food_upkeep() {
+                    return 0;
+                }
+                WEIGHTS[self.combat_base() as usize]
+            }
+
+            /// Built-in combat row supplying base stats and training terms.
+            pub const fn combat_base(self) -> Self {
+                if self.is_imported_naval() {
+                    Self::Galley
+                } else if self.is_imported() {
+                    Self::Militia
+                } else {
+                    self
+                }
+            }
+
+            /// Units supplied at their food weight per game minute, including Scouts,
+            /// Monks and Generals. Garrisoning and embarking leave the bill unchanged.
+            pub const fn needs_food_upkeep(self) -> bool {
+                !matches!(
+                    self,
+                    Self::Villager
+                        | Self::FishingShip
+                        | Self::TransportShip
+                        | Self::Steward
+                        | Self::Governor
+                        | Self::Abbot
+                        | Self::Ranger
+                        | Self::Captain
+                        | Self::Merchant
+                        | Self::Pioneer
+                        | Self::Vassal
+                        | Self::TradeCart
+                        | Self::TradeCog
+                )
+            }
+
             pub fn from_imported_land(slot: usize) -> Option<Self> {
                 Self::IMPORTED_LAND.get(slot).copied()
             }

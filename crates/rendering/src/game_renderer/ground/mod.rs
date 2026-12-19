@@ -176,15 +176,16 @@ impl BuildingGround {
             viewport: camera.viewport,
             focus_elevation_meters: camera.focus_elevation_meters,
         };
+        let half = farm_half();
         let extent = [
-            1.5 * aoe_core::ISO_TILE_WIDTH * camera.zoom,
-            1.5 * aoe_core::ISO_TILE_HEIGHT * camera.zoom,
+            half * aoe_core::ISO_TILE_WIDTH * camera.zoom,
+            half * aoe_core::ISO_TILE_HEIGHT * camera.zoom,
         ];
         let farms = units
             .iter()
             .filter(|u| u.kind == SceneUnitKind::Farm && !u.visual.ghost())
             // Cull once per redraw, before every terrain triangle tests candidates.
-            // Include the full projected 3x3 footprint, even with its center offscreen.
+            // Include the full projected footprint, even with its center offscreen.
             .filter(|u| {
                 let p =
                     projection.world_to_screen_at_height(u.position, f64::from(u.elevation_meters));
@@ -203,11 +204,20 @@ impl BuildingGround {
             return Vec::new();
         }
         let mut tiles = Vec::new();
+        let side = farm_side() as i32;
+        let half = farm_half();
         for p in &self.farms {
-            for y in -1..=1 {
-                for x in -1..=1 {
+            for y in 0..side {
+                for x in 0..side {
+                    // Farm positions are footprint centres: the tile at
+                    // offset `x` starts at `x + 0.5 - half` from the centre.
+                    let position = [
+                        p[0] + f64::from(x) + 0.5 - half,
+                        p[1] + f64::from(y) + 0.5 - half,
+                    ]
+                    .map(f64::floor);
                     tiles.push(SceneTerrain {
-                        position: [p[0] + f64::from(x), p[1] + f64::from(y)],
+                        position,
                         material: 2,
                         elevation_meters: 0.0,
                         surface: SceneTerrainSurface::flat(0.0),
@@ -264,6 +274,16 @@ impl BuildingGround {
 #[cfg(test)]
 mod tests;
 
+/// A Farm's footprint side in tiles, from the scene's building table.
+fn farm_side() -> f64 {
+    SceneUnitKind::Farm.building_side().unwrap_or(1.0)
+}
+
+/// Half a Farm's footprint: the distance from its centre to its edge.
+fn farm_half() -> f64 {
+    farm_side() / 2.0
+}
+
 /// Replace the ground inside completed farms with the DE ploughed texture.
 fn farm(face: &mut ProjectedSurfaceTriangle, farms: &[[f64; 2]], art: &GameArt) {
     if matches!(art.foundation.1, Some(crate::TerrainTopology::Dds { .. })) {
@@ -276,9 +296,10 @@ fn farm(face: &mut ProjectedSurfaceTriangle, farms: &[[f64; 2]], art: &GameArt) 
         (face.points[0].world[0] + face.points[1].world[0] + face.points[2].world[0]) / 3.0,
         (face.points[0].world[1] + face.points[1].world[1] + face.points[2].world[1]) / 3.0,
     ];
+    let half = farm_half();
     let Some(farm) = farms
         .iter()
-        .find(|p| (center[0] - p[0]).abs() < 1.5 && (center[1] - p[1]).abs() < 1.5)
+        .find(|p| (center[0] - p[0]).abs() < half && (center[1] - p[1]).abs() < half)
     else {
         return;
     };
@@ -296,13 +317,16 @@ fn farm(face: &mut ProjectedSurfaceTriangle, farms: &[[f64; 2]], art: &GameArt) 
         return;
     };
     let mut atlas = frame.atlas;
-    // Each ground tile samples a stable ninth of the farm's texture.
-    let x = (center[0] - farm[0] + 1.5).floor().clamp(0.0, 2.0) as f32;
-    let y = (center[1] - farm[1] + 1.5).floor().clamp(0.0, 2.0) as f32;
-    atlas.uv[0] += atlas.uv[2] * x / 3.0;
-    atlas.uv[1] += atlas.uv[3] * y / 3.0;
-    atlas.uv[2] /= 3.0;
-    atlas.uv[3] /= 3.0;
+    // Each ground tile samples a stable cell of the farm's texture: a
+    // side x side grid over the footprint.
+    let side = farm_side();
+    let x = (center[0] - farm[0] + half).floor().clamp(0.0, side - 1.0) as f32;
+    let y = (center[1] - farm[1] + half).floor().clamp(0.0, side - 1.0) as f32;
+    let cells = side as f32;
+    atlas.uv[0] += atlas.uv[2] * x / cells;
+    atlas.uv[1] += atlas.uv[3] * y / cells;
+    atlas.uv[2] /= cells;
+    atlas.uv[3] /= cells;
     face.texture_mode = face.mode().min(3);
     face.texture_uv = Some(atlas);
     face.texture_blend = None;

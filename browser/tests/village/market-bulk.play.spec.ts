@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "../../server.js";
 import { gameAssets } from "../game-assets.js";
-import { foodBeforeScoutUpkeep } from "./fixtures/food.js";
+import { foodBeforeScoutUpkeep, scoutUpkeep } from "./fixtures/food.js";
 import { centerVillage } from "./fixtures/resources.js";
 import { forceWebGl } from "../rendering/backends.js";
 import { openTab } from "../rendering/fixtures/cockpit-tabs.js";
@@ -130,7 +130,7 @@ test("sell 100,000 food from the far Trade tab and watch the price recover", asy
     timeout: 60_000,
   });
 
-  await expect(page.locator("#food-upkeep")).toHaveText("−1/min");
+  await expect(page.locator("#food-upkeep")).toHaveText(`−${scoutUpkeep}/min`);
   const food = await foodBeforeScoutUpkeep(page);
   const gold = await count(page, "gold");
   expect(food).toBeGreaterThanOrEqual(100_000);

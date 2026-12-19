@@ -164,7 +164,7 @@ tests and wire follow. Values are Age of Empires II: Definitive Edition's.
 | Lumber Camp | 100 wood | 35 s | 600 | 2x2 | wood drop-off |
 | Mining Camp | 100 wood | 35 s | 600 | 2x2 | gold and stone drop-off |
 | Mill | 100 wood | 35 s | 600 | 2x2 | food drop-off |
-| Farm | 60 wood | 15 s | 480 | 3x3 | 175 food, needs a Mill, walked on |
+| Farm | 60 wood | 15 s | 480 | 4x4 | 140 food, needs a Mill, walked on |
 | Barracks | 175 wood | 50 s | 1200 | 3x3 | infantry training queue |
 | Palisade Wall | 2 wood a tile | 6 s a tile | 250 | 1x1 | blocks movement |
 | Outpost | 25 wood, 5 stone | 15 s | 500 | 1x1 | line of sight 20 |
@@ -213,11 +213,11 @@ whose table lists the unit (`trainable_units`); the Barracks trains Militia
 (50 food, 20 gold, 21 s, measured in the licensed DE dat; cancelling refunds both). A returning villager walks to the nearest completed
 owned building that accepts its load (`nearest_dropoff`).
 
-A farm holds 175 food from placement, but only a completed one can be worked,
+A farm holds 140 food from placement, but only a completed one can be worked,
 by one villager standing on it (`UnitTask::Farming`). Farmers work at 0.53 food/s
 against the farm's separate 0.40 food/s production; see the DAT audit in
 [Feudal economy](economy/feudal.md#technologies). It
-returns each 10-food load to the nearest food drop-off, and when the 175th
+returns each 10-food load to the nearest food drop-off, and when the 140th
 unit is delivered the farm building is removed unless a reseed is prepaid. A farm
 with no food left is also removed when its farmer is ordered away (Move, build,
 farm or gather) before delivering; a farm with food left stays workable.

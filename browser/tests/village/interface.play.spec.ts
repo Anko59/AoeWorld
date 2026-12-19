@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { isolatedTest as test } from "../../server.js";
 import { forceCanvas } from "../rendering/backends.js";
 import { gameAssets } from "../game-assets.js";
-import { foodBeforeScoutUpkeep } from "./fixtures/food.js";
+import { foodBeforeScoutUpkeep, scoutUpkeep } from "./fixtures/food.js";
 import { centerVillage } from "./fixtures/resources.js";
 
 test.use({ video: "on" });
@@ -47,7 +47,7 @@ test("server stockpile and population; Q queues and cancels a villager", async (
       String(amount),
     );
   }
-  await expect(page.locator("#food-upkeep")).toHaveText("−1/min");
+  await expect(page.locator("#food-upkeep")).toHaveText(`−${scoutUpkeep}/min`);
   await expect.poll(() => foodBeforeScoutUpkeep(page)).toBe(200);
   await expect(page.locator("#population")).toHaveText("4/5");
   await clickActor(page, "TownCenter");

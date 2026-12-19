@@ -200,3 +200,66 @@ fn roster_distinguishes_tree_ids_from_stats_and_project_portraits() {
         assert!(!bindings.contains_key(&kind));
     }
 }
+
+#[test]
+fn native_farm_uses_game_dimensions_and_starting_food() {
+    use aoe_core::{PlayerId, Seed, TileCoord, TileRect, WorldConfig, WorldPosition};
+    use aoe_simulation::{
+        Age, STAGE_VERSION, StageBuilding, StageList, StagePlayer, StageUnit, UnitKind,
+    };
+
+    let mut civ = invented(1, "Northlanders", true);
+    let mut row = imported::row(490);
+    row.cost = BuildingKind::Farm.rules().cost;
+    row.unit_class = 3;
+    row.footprint_hundredths = [300; 2];
+    civ.objects.insert(50, row);
+    let mut node = imported::unit(50, "Farm", 1, None, None);
+    node.kind = TreeKind::Building;
+    civ.tree.push(node);
+    let rules = civ.compile_rules();
+    let kind = BuildingKind::Farm;
+    let baseline = rules.building(kind).unwrap();
+    assert_eq!(baseline.footprint, [4, 4]);
+    assert_eq!(baseline.hp, 490);
+    let menu = BrowserContent::decode(&browser_content_for(Some(&rules))).unwrap();
+    let preview = menu.buildings[kind as usize];
+    assert_eq!((preview.side, preview.depth), (4, 4));
+
+    let player = PlayerId(0);
+    let config = WorldConfig::new(100, 100, Seed(11)).unwrap();
+    let mut world = aoe_simulation::GameWorld::new(config).unwrap();
+    world.set_fog_disabled(true);
+    world.set_civilisation_rules(player, rules).unwrap();
+    let stage = world.apply_stage_list(&StageList {
+        version: STAGE_VERSION,
+        tick: 0,
+        players: vec![StagePlayer {
+            player,
+            stockpile: kind.rules().cost,
+            age: Age::Dark,
+        }],
+        buildings: vec![StageBuilding {
+            player,
+            kind: BuildingKind::Mill,
+            footprint: TileRect::from_xywh(32, 32, 2, 2),
+        }],
+        units: vec![StageUnit {
+            player,
+            kind: UnitKind::Villager,
+            position: WorldPosition::from_tile_center(TileCoord::new(49, 50)).unwrap(),
+        }],
+    });
+    assert_eq!((stage.buildings_placed, stage.units_placed), (1, 1));
+    assert!(
+        world
+            .validate_building_placement(player, kind, TileCoord::new(97, 50))
+            .is_err()
+    );
+    let id = world
+        .issue_build(player, &[], kind, TileCoord::new(50, 50), false)
+        .unwrap();
+    let farm = world.building(id).unwrap();
+    assert_eq!(farm.footprint, TileRect::from_xywh(50, 50, 4, 4));
+    assert_eq!(farm.food_remaining, Some(140));
+}

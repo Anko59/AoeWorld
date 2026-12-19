@@ -326,9 +326,14 @@ fn the_upkeep_rate_and_shortage_have_a_pinned_wire_form() {
     let GameplayServerMessage::Snapshot { players, .. } = &mut message else {
         unreachable!()
     };
+    players[0].population_used = 100;
+    players[0].unit_counts[UnitKind::Scout as usize] = 100;
     players[0].food_upkeep_per_minute = 300;
     players[0].food_upkeep_shortage = true;
     let mut expected = browser_bytes();
+    expected[13] = 100;
+    // The census follows three market prices and four delivery counters.
+    expected[17 + 7 + UnitKind::Scout as usize] = 100;
     let economy_end = 17
         + hex(include_str!(
             "../../../browser/tests/wire/player-economy-tail.hex"

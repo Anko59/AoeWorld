@@ -20,6 +20,7 @@ fn farm_construction_seeds_until_complete_while_house_construction_builds() {
             )
             .unwrap();
         let builder = villager_at(&mut world, 99, 100);
+        fixture::survey(&mut world, PlayerId(0), at(102, 102), 4);
         let id = world
             .issue_build(PlayerId(0), &[builder], kind, at(100, 100), false)
             .unwrap();

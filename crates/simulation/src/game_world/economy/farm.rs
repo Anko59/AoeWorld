@@ -78,7 +78,10 @@ impl GameWorld {
         if old.kind != BuildingKind::Farm {
             return false;
         }
-        let center = TileCoord::new(old.footprint.min.x + 1, old.footprint.min.y + 1);
+        let center = TileCoord::new(
+            old.footprint.min.x + old.footprint.width() / 2,
+            old.footprint.min.y + old.footprint.height() / 2,
+        );
         let mill = self
             .player_buildings_of(old.player, BuildingKind::Mill)
             .filter(|b| b.is_complete() && b.farm_reseeds > 0)

@@ -301,3 +301,62 @@ mod stock_effects;
 mod team_stats;
 mod throughput;
 mod traits;
+
+#[test]
+fn snapshot_preserves_existing_farm_but_uses_current_rules_for_new_plots() {
+    use aoe_core::TileRect;
+
+    let config = WorldConfig::new(100, 100, Seed(11)).unwrap();
+    let mut world = GameWorld::new(config).unwrap();
+    let player = PlayerId(0);
+    let kind = BuildingKind::Farm;
+    world
+        .set_civilisation_rules(player, CivilisationRules::new(1))
+        .unwrap();
+    world
+        .initialize_village(player, TileCoord::new(32, 32))
+        .unwrap();
+    world
+        .insert_building(
+            player,
+            BuildingKind::Mill,
+            TileRect::from_xywh(42, 42, 2, 2),
+            true,
+        )
+        .unwrap();
+    let plot = TileRect::from_xywh(50, 50, 3, 3);
+    let old = world.insert_building(player, kind, plot, true).unwrap();
+    let mut snapshot = world.snapshot([0; 32]).unwrap();
+    snapshot
+        .buildings
+        .iter_mut()
+        .find(|b| b.id == old)
+        .unwrap()
+        .food_remaining = Some(321);
+    snapshot.civilisations[0].1.buildings[kind as usize] = Some(BuildingBaseline {
+        cost: kind.rules().cost,
+        seconds: 3,
+        hp: 480,
+        los: 4,
+        footprint: [3, 3],
+        melee_armour: 1,
+        pierce_armour: 2,
+        attack: None,
+    });
+    let encoded = postcard::to_allocvec(&snapshot).unwrap();
+    let decoded = postcard::from_bytes(&encoded).unwrap();
+    let mut restored = GameWorld::new(config).unwrap();
+    restored
+        .restore_snapshot(&decoded, [0; 32], &|| false)
+        .unwrap();
+    let farm = restored.building(old).unwrap();
+    assert_eq!(farm.footprint, plot);
+    assert_eq!(farm.food_remaining, Some(321));
+    restored.set_fog_disabled(true);
+    let id = restored
+        .issue_build(player, &[], kind, TileCoord::new(53, 50), false)
+        .unwrap();
+    let next = restored.building(id).unwrap();
+    assert_eq!(next.footprint, TileRect::from_xywh(53, 50, 4, 4));
+    assert_eq!(next.food_remaining, Some(140));
+}

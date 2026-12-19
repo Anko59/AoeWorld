@@ -132,6 +132,41 @@ fn oversized_players_buildings_and_production_queues_fail_encode_and_decode() {
 }
 
 #[test]
+fn food_upkeep_is_bounded_by_the_weighted_census() {
+    let mut state = player();
+    state.unit_counts[UnitKind::Scout as usize] = 2;
+    state.unit_counts[UnitKind::Militia as usize] = 1;
+    state.unit_counts[UnitKind::Villager as usize] = 1;
+    let snapshot = |state| GameplayServerMessage::Snapshot {
+        revision: 1,
+        tick: Tick(0),
+        units: vec![],
+        players: vec![state],
+        buildings: vec![],
+    };
+    // Two Scouts at three each, a Militia at two, and an exempt Villager.
+    state.food_upkeep_per_minute = 8;
+    let valid = snapshot(state.clone());
+    let bytes = encode_gameplay_server(&valid).unwrap();
+    assert_eq!(decode_gameplay_server(&bytes).unwrap(), valid);
+
+    state.food_upkeep_per_minute += 1;
+    let invalid = snapshot(state.clone());
+    assert!(matches!(
+        encode_gameplay_server(&invalid),
+        Err(GameplayError::InvalidEconomyState)
+    ));
+    assert!(matches!(
+        decode_gameplay_server(&postcard::to_allocvec(&invalid).unwrap()),
+        Err(GameplayError::InvalidEconomyState)
+    ));
+
+    state.population_used += 1;
+    state.food_upkeep_per_minute = 8 + UnitKind::ImportedNaval000.food_upkeep_weight();
+    encode_gameplay_server(&snapshot(state)).unwrap();
+}
+
+#[test]
 fn population_counts_above_u16_roundtrip_without_a_housing_limit() {
     let mut population = player();
     population.population_used = 65_537;

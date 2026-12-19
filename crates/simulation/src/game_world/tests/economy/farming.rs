@@ -1,4 +1,4 @@
-//! Farms: they need a mill, hold 175 food, take one farmer and then vanish.
+//! Farms: they need a mill, hold 140 food on 4x4 tiles, take one farmer and then vanish.
 use super::{buildings::*, *};
 mod contact;
 mod group_builders;
@@ -13,10 +13,20 @@ fn completed_farm(world: &mut GameWorld) -> EntityId {
         .insert_building(
             PlayerId(0),
             BuildingKind::Farm,
-            aoe_core::TileRect::from_xywh(100, 100, 3, 3),
+            aoe_core::TileRect::from_xywh(100, 100, 4, 4),
             true,
         )
         .unwrap()
+}
+
+#[test]
+fn a_farm_is_four_tiles_square_and_holds_140_food() {
+    let rules = BuildingKind::Farm.rules();
+    assert_eq!((rules.side, rules.depth, rules.food), (4, 4, 140));
+    let mut world = world();
+    let farm = completed_farm(&mut world);
+    assert_eq!(world.building(farm).unwrap().food_remaining, Some(140));
+    assert_eq!(world.building(farm).unwrap().footprint.width(), 4);
 }
 
 #[test]
@@ -37,7 +47,7 @@ fn farm_food_uses_the_building_rate_and_keeps_its_storage_limit() {
         assert_eq!(world.farm_food_ready(farm), Some(1), "factor {factor}");
         advance(&mut world, 1000);
         assert_eq!(world.farm_food_ready(farm), Some(15), "factor {factor}");
-        assert_eq!(world.building(farm).unwrap().food_remaining, Some(175));
+        assert_eq!(world.building(farm).unwrap().food_remaining, Some(140));
     }
 }
 
@@ -47,7 +57,7 @@ fn farm_food_progress_survives_saving_at_another_tick_rate() {
     saved.set_tick_hz(10);
     let farm = completed_farm(&mut saved);
     advance(&mut saved, 30);
-    assert_eq!(saved.deplete_farm(farm, 1), Some((1, 174)));
+    assert_eq!(saved.deplete_farm(farm, 1), Some((1, 139)));
     advance(&mut saved, 14);
     assert_eq!(saved.farm_food_ready(farm), Some(0));
 
@@ -103,7 +113,8 @@ pub(super) fn mill_and_farm() -> (GameWorld, EntityId, EntityId, EntityId) {
         Err(EconomyError::RequirementMissing)
     );
     finish(&mut world, mill, 800);
-    fixture::survey(&mut world, PlayerId(0), at(104, 101), 2);
+    // The 4x4 footprint's far corner lies 2.8 tiles from its centre.
+    fixture::survey(&mut world, PlayerId(0), at(105, 102), 3);
     let farm = world
         .issue_build(PlayerId(0), &[worker], BuildingKind::Farm, farm_site, false)
         .unwrap();
@@ -123,15 +134,15 @@ fn a_farm_takes_one_farmer_depletes_and_is_removed_when_exhausted() {
     advance(&mut world, 20 * 60);
     assert!(stock(&world).0 > 0, "the farmer delivers to the mill");
     let remaining = world.building(farm).unwrap().food_remaining.unwrap();
-    assert!(remaining < 175 && remaining > 0);
+    assert!(remaining < 140 && remaining > 0);
     let mut ticks = 0;
     while world.building(farm).is_some() {
         world.advance();
         ticks += 1;
         assert!(ticks < 20_000, "the farm must run dry");
     }
-    // Every one of the 175 units reached the stockpile, and the farmer rests.
-    assert_eq!(stock(&world).0, 175);
+    // Every one of the 140 units reached the stockpile, and the farmer rests.
+    assert_eq!(stock(&world).0, 140);
     assert_eq!(world.unit(worker).unwrap().task, UnitTask::Idle);
     assert!(world.unit(worker).unwrap().carried.is_none());
     assert!(world.building(mill).is_some());
@@ -214,7 +225,7 @@ fn queued_reseed_rebuilds_once_and_keeps_the_same_farmer() {
             assert_eq!(world.building(mill).unwrap().farm_reseeds, 0);
             assert_eq!(stock(&world).1, wood, "wood was paid when queued");
             assert_eq!(stock(&world).0, 1, "last load delivered before rebuilding");
-            assert!(b.food_remaining.unwrap() > 160);
+            assert!(b.food_remaining.unwrap() > 125);
             return;
         }
     }
@@ -249,7 +260,7 @@ fn prepaid_reseeding_keeps_the_farmer_across_three_full_cycles_near_other_work()
             cycles += 1;
             rebuilding = false;
             assert_eq!(world.building(mill).unwrap().farm_reseeds, 3 - cycles);
-            assert_eq!(stock(&world).0, 175 * u32::from(cycles));
+            assert_eq!(stock(&world).0, 140 * u32::from(cycles));
             assert_eq!(stock(&world).1, paid_wood);
             assert_eq!(world.building(house).unwrap().work_done, 0);
             if cycles == 3 {
@@ -322,7 +333,7 @@ fn farming_sleep_on_and_off_agree_through_a_reseed() {
                 world.canonical_hash_hex()
             })
             .collect::<Vec<_>>();
-        assert!(world.building(farm).is_some() || stock(&world).0 >= 175);
+        assert!(world.building(farm).is_some() || stock(&world).0 >= 140);
         (hashes, world.economy.tick_work.gather_slept - slept)
     };
     let (on, slept) = run(true);

@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import { isolatedTest as test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
+import { militiaUpkeep, scoutUpkeep } from "../fixtures/food.js";
 
 test("the food HUD shows the upkeep bill, deduction and shortage in a live match", async ({
   page,
@@ -19,12 +20,15 @@ test("the food HUD shows the upkeep bill, deduction and shortage in a live match
   const upkeep = page.locator("#food-upkeep");
   const food = page.locator("#stockpile-food");
   const shortage = page.locator("#food-upkeep-shortage");
-  await expect(upkeep).toHaveText("−31/min");
+  const rate = scoutUpkeep + 30 * militiaUpkeep;
+  const startingFood = 12;
+  const drainMs = Math.ceil((startingFood * 60_000) / rate);
+  await expect(upkeep).toHaveText(`−${rate}/min`);
   await expect(shortage).toBeHidden();
-  await expect(food).toHaveText("12");
+  await expect(food).toHaveText(String(startingFood));
   await page.getByRole("button", { name: "Resume game" }).click();
   await expect(food).toHaveText(/^(?:[1-9]|1[01])$/, { timeout: 8_000 });
-  await expect(food).toHaveText("0", { timeout: 26_000 });
+  await expect(food).toHaveText("0", { timeout: drainMs + 4_000 });
   await expect(shortage).toBeVisible({ timeout: 4_000 });
   await expect(shortage).toHaveText("Army food shortage");
 });

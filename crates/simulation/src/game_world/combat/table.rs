@@ -173,13 +173,7 @@ pub(crate) fn age_armour(kind: BuildingKind, age: crate::Age) -> BuildingCombat 
 }
 
 pub const fn unit_combat(kind: UnitKind) -> &'static UnitCombat {
-    if kind.is_imported_naval() {
-        &UNIT_COMBAT[UnitKind::Galley as usize]
-    } else if kind.is_imported() {
-        &UNIT_COMBAT[UnitKind::Militia as usize]
-    } else {
-        &UNIT_COMBAT[kind as usize]
-    }
+    &UNIT_COMBAT[kind.combat_base() as usize]
 }
 pub const fn building_combat(kind: BuildingKind) -> &'static BuildingCombat {
     if kind.is_imported() {

@@ -31,8 +31,25 @@ fn valid_research(player: &GameplayPlayerState) -> bool {
             .all(|tech| player.researched & tech.bit() == 0 || player.age >= tech.min_age())
 }
 
+fn upkeep_bound(player: &GameplayPlayerState) -> u32 {
+    let mut remaining = player.population_used;
+    let mut bill = 0_u32;
+    for (kind, count) in UnitKind::ALL.into_iter().zip(player.unit_counts) {
+        remaining = remaining.saturating_sub(count);
+        bill = bill.saturating_add(count.saturating_mul(kind.food_upkeep_weight()));
+    }
+    // Imported units count towards population but have no wire census slots.
+    let imported = UnitKind::ImportedLand000
+        .food_upkeep_weight()
+        .max(UnitKind::ImportedNaval000.food_upkeep_weight());
+    bill.saturating_add(remaining.saturating_mul(imported))
+}
+
 /// The first rule `player` breaks.
 pub(crate) fn player_rule(player: &GameplayPlayerState) -> Option<&'static str> {
+    if player.food_upkeep_per_minute > 0 && player.food_upkeep_per_minute > upkeep_bound(player) {
+        return Some("player.food_upkeep_per_minute");
+    }
     if player.held_share_ppm > 1_000_000 {
         return Some("player.holdings_in_range");
     }

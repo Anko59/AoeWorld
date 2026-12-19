@@ -103,6 +103,9 @@ pub(crate) struct Economy {
     pub(crate) market_lots_traded: u64,
     /// Gold earned by trade legs since this world was made or loaded (observation only).
     pub(crate) trade_gold: u64,
+    /// Food paid to standing armies for upkeep since this world was made or
+    /// loaded (observation only). Not hashed and not snapshotted.
+    pub(crate) upkeep_food_paid: u64,
     /// Researches started with a diffusion discount. Telemetry only: not
     /// hashed and not snapshotted.
     pub(crate) diffused_research_discounts: u64,
