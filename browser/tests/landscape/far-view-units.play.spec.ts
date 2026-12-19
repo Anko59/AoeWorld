@@ -343,7 +343,7 @@ test("army bubble area follows headcount: a lone man is a token, 800 are unmista
     const { armyDiameter } = await import("/navigation/landscape/units.js");
     return [1, 100, 800, 5000, 40000].map((n) => Math.round(armyDiameter(n)));
   });
-  expect(sizes).toEqual([26, 46, 86, 174, 294]);
+  expect(sizes).toEqual([26, 46, 88, 125, 167]);
 });
 
 test("equal armies show equal owner-coloured rings, each named", async ({
@@ -358,7 +358,7 @@ test("equal armies show equal owner-coloured rings, each named", async ({
   const mine = found.find((p) => !p.hostile);
   const other = found.find((p) => p.hostile);
   if (!mine || !other) throw new Error(JSON.stringify(found));
-  // A 500-man bubble is 73 px wide: sample the middle of its 5 px player ring.
+  // A 500-man bubble is 78 px wide: sample the middle of its 5 px player ring.
   const rim = (x: number, y: number) =>
     page
       .locator("#strategic-scene")
@@ -370,8 +370,8 @@ test("equal armies show equal owner-coloured rings, each named", async ({
           ),
         [Math.round(x), Math.round(y)],
       );
-  expect(await rim(mine.x - 34, mine.y)).toEqual([0x41, 0x91, 0xf5, 255]);
-  expect(await rim(other.x - 34, other.y)).toEqual([224, 48, 42, 255]);
+  expect(await rim(mine.x - 36, mine.y)).toEqual([0x41, 0x91, 0xf5, 255]);
+  expect(await rim(other.x - 36, other.y)).toEqual([224, 48, 42, 255]);
   await expect(page.locator("#strategic-scene")).toHaveAttribute(
     "data-army-labels",
     "2",
@@ -452,4 +452,48 @@ test("map zoom draws bases by tier: houses vanish, the capital shows its realm",
   const canvas = page.locator("#strategic-scene");
   // Two bases are drawn; the 120 buildings are not.
   await expect(canvas).toHaveAttribute("data-settlements", "2");
+});
+
+test("a realm with several unnamed towns is named once at its capital", async ({
+  page,
+}) => {
+  await page.route("**/town-names", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<canvas></canvas>" }),
+  );
+  await page.goto("/town-names");
+  const labels = await page.evaluate(
+    async (rows) => {
+      // @ts-expect-error Served browser module.
+      const bases = await import("/navigation/landscape/bases.js");
+      // @ts-expect-error Served browser module.
+      const { createSpace } = await import("/navigation/landscape/space.js");
+      const ctx = document.querySelector("canvas")?.getContext("2d");
+      if (!ctx) throw Error("Missing canvas context");
+      const names: string[] = [];
+      ctx.fillText = (text, x) => {
+        names.push(text);
+        if (x > 200) throw Error("Named a secondary town");
+      };
+      bases.drawBases(
+        ctx,
+        bases.groupBases(rows),
+        false,
+        (point: number[]) => point,
+        1280,
+        720,
+        1,
+        createSpace(),
+        new Map([[1, "Ürümqi"]]),
+        () => null,
+        false,
+      );
+      return names;
+    },
+    [
+      ...block(81, 100, 100, 1, 0),
+      ...block(300, 400, 100, 1, 1, 100),
+      ...block(250, 700, 100, 1, 1, 500),
+    ],
+  );
+  expect(labels).toEqual(["Ürümqi"]);
 });

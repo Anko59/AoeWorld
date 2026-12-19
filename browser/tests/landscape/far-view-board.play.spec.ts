@@ -65,38 +65,27 @@ for (const [tier, zoom, level] of [
         const ctx = canvas?.getContext("2d");
         if (!canvas || !ctx) throw new Error("Missing strategic canvas");
         return JSON.parse(canvas.dataset.picks ?? "[]").map(
-          ({
-            x,
-            y,
-            hostile,
-            count,
-          }: {
-            x: number;
-            y: number;
-            hostile: boolean;
-            count: number;
-          }) => [
-            count,
-            hostile,
-            // The ring is the owner colour: find it anywhere in the symbol.
-            (() => {
-              const [r, g, b] = hostile ? [224, 48, 42] : [65, 145, 245];
-              const block = ctx.getImageData(x - 17, y - 17, 35, 35).data;
+          ({ x, y, count }: { x: number; y: number; count: number }) => {
+            // The ring is split in owner colours: find each anywhere in the symbol.
+            const has = ([r, g, b]: number[]) => {
+              const block = ctx.getImageData(x - 21, y - 21, 43, 43).data;
               for (let i = 0; i < block.length; i += 4)
                 if (block[i] === r && block[i + 1] === g && block[i + 2] === b)
                   return 1;
               return 0;
-            })(),
-          ],
+            };
+            return [count, has([65, 145, 245]), has([224, 48, 42])];
+          },
         );
       },
       { zoom, level },
     );
-    expect(result).toHaveLength(5);
-    for (const count of [1, 10]) {
-      expect(result).toContainEqual([count, true, 1]);
-      expect(result).toContainEqual([count, false, 1]);
-    }
+    // Overlapping scouts of both owners are one mixed symbol, as are the two
+    // armies; the worker stays its own symbol and is never hidden.
+    expect(result).toHaveLength(3);
+    expect(result).toContainEqual([2, 1, 1]);
+    expect(result).toContainEqual([20, 1, 1]);
+    expect(result).toContainEqual([1, 1, 0]);
   });
 }
 
@@ -177,7 +166,7 @@ test("coloured land, inward glow at marker zoom and separate name plates for nei
   );
 });
 
-test("only busy views combine nearby hosts of one realm and fights reserve a large badge", async ({
+test("hosts combine, whatever their owner, only where their symbols overlap, and fights reserve a large badge", async ({
   page,
 }) => {
   await page.goto("/diagnostics.html");
@@ -277,9 +266,9 @@ test("only busy views combine nearby hosts of one realm and fights reserve a lar
       cool: ctx.getImageData(134, 75, 1, 1).data[3],
     };
   });
-  expect(read.quiet).toEqual([800, 800, 800]);
+  expect(read.quiet).toEqual([2400]);
   expect(read.warm).toBeGreaterThan(200);
-  expect(read.counts).toEqual([1600, 800]);
+  expect(read.counts).toEqual([2400]);
   expect(read.small).toBeLessThan(80);
   expect(read.labels).toEqual(["800 vs 800", "20 vs 20"]);
   expect(read.cleared).toBe(0);
@@ -404,7 +393,7 @@ test("an isolated Castle outranks a larger village at marker zoom", async ({
     return s.pick(640, 360);
   });
   expect(target).toEqual([106, 106]);
-  await expect(page.locator(".settlement-label")).toHaveAttribute(
+  await expect(page.locator(".settlement-label").last()).toHaveAttribute(
     "data-kind",
     "Castle",
   );
@@ -463,10 +452,10 @@ test("an army disc wins over the nearby scout's extended click target", async ({
   const board = await settlementBoard(page, rows);
   const targets = await board.evaluate((s) => {
     s.frame([8000, 8000, 4000, 4000, 1280, 720, 0.01, 2]);
-    // The scout is 122 CSS pixels to the right of a disc of radius 75.
+    // The scout is 122 CSS pixels to the right of a disc of radius 65.
     return [
       s.pick(684, 360),
-      s.pick(710, 360),
+      s.pick(700, 360),
       s.pick(740, 360),
       s.pick(750, 360),
     ];

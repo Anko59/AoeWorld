@@ -57,14 +57,19 @@ export function initIntelligence(changed) {
     }
   }
 
-  function draw(context, project, width, height, scale) {
+  function draw(context, project, width, height, scale, space) {
     const rows = [];
     context.save();
     const size = 10 / scale;
     context.lineWidth = 2 / scale;
     for (const { kind, at, size: count, seen } of contacts) {
-      const [x, y] = project([at.x + 0.5, at.y + 0.5]);
+      let [x, y] = project([at.x + 0.5, at.y + 0.5]);
       if (x < 0 || y < 0 || x >= width || y >= height) continue;
+      if (space) {
+        const point = space.place(x * scale, y * scale, 6, 6, 6, -7, 'sighting');
+        if (!point) continue;
+        x = point[0] / scale; y = point[1] / scale;
+      }
       context.fillStyle = '#281d15';
       context.strokeStyle = styles[kind];
       context.beginPath();

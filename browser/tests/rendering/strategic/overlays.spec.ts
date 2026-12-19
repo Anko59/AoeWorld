@@ -95,7 +95,17 @@ test("strategic tokens retain identity, layers and fog-safe reports", async ({
       document.querySelector<HTMLCanvasElement>("#strategic-scene");
     const context = canvas?.getContext("2d");
     if (!canvas || !context) throw new Error("Strategic canvas missing");
-    const gold = Array.from(context.getImageData(659, 370, 1, 1).data);
+    // The order arrow crosses the deposit. Filtering armies exposes the gold.
+    const pixel = () => Array.from(context.getImageData(659, 370, 1, 1).data);
+    const arrow = pixel();
+    const armyLayer = document.querySelector<HTMLButtonElement>(
+      '[data-layer="armies"]',
+    );
+    if (!armyLayer) throw new Error("Army layer missing");
+    armyLayer.click();
+    const gold = pixel();
+    armyLayer.click();
+    const restored = pixel();
     strategic.resources(new Float64Array([]));
     strategic.frame(state);
     const retainedResources = canvas.dataset.resources;
@@ -121,7 +131,9 @@ test("strategic tokens retain identity, layers and fog-safe reports", async ({
       rims,
       card,
       bounds,
+      arrow,
       gold,
+      restored,
       retainedResources,
       pendingResources,
       depletedResources,
@@ -156,6 +168,8 @@ test("strategic tokens retain identity, layers and fog-safe reports", async ({
       ).toBe(true);
     }
   }
+  expect(result.arrow).toEqual([255, 242, 176, 255]);
+  expect(result.restored).toEqual(result.arrow);
   expect(result.gold).toEqual([242, 207, 80, 255]);
   expect(result.retainedResources).toBe("1");
   expect(result.pendingResources).toBe("1");
