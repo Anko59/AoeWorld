@@ -100,7 +100,7 @@ pub enum Order {
         cap: u8,
         training: bool,
     },
-    /// Dismiss an owned Steward.
+    /// Dismiss idle, unmanaged villagers in an active Steward’s territory.
     StewardDismiss {
         unit: EntityId,
     },

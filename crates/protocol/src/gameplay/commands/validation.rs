@@ -39,18 +39,11 @@ pub(in crate::gameplay) fn validate(message: &ClientMessage) -> Result<(), Error
     {
         return Err(Error::InvalidEconomyState);
     }
-    if let ClientMessage::DeleteOrder { entity_ids, .. } = message
-        && (entity_ids.is_empty()
-            || entity_ids.len() > aoe_core::MAX_FORMATION_MEMBERS
-            || entity_ids
-                .iter()
-                .collect::<std::collections::BTreeSet<_>>()
-                .len()
-                != entity_ids.len())
-    {
-        return Err(Error::InvalidEconomyState);
+    if let ClientMessage::DeleteOrder {
+        entity_ids: unit_ids,
+        ..
     }
-    if let ClientMessage::StanceOrder { unit_ids, .. }
+    | ClientMessage::StanceOrder { unit_ids, .. }
     | ClientMessage::StopOrder { unit_ids, .. }
     | ClientMessage::AutoScoutOrder { unit_ids, .. }
     | ClientMessage::MoveSelectionOrder { unit_ids, .. }
@@ -74,13 +67,7 @@ pub(in crate::gameplay) fn validate(message: &ClientMessage) -> Result<(), Error
         entity_ids: unit_ids,
         ..
     } = message
-        && (unit_ids.is_empty()
-            || unit_ids.len() > aoe_core::MAX_FORMATION_MEMBERS
-            || unit_ids
-                .iter()
-                .collect::<std::collections::BTreeSet<_>>()
-                .len()
-                != unit_ids.len())
+        && !ClientMessage::valid_selection(unit_ids)
     {
         return Err(Error::InvalidEconomyState);
     }
@@ -150,4 +137,12 @@ pub(in crate::gameplay) fn validate(message: &ClientMessage) -> Result<(), Error
         }
     }
     Ok(())
+}
+
+impl ClientMessage {
+    /// Shared by wire decoding and SDK orders dispatched without serialization.
+    pub fn valid_selection(ids: &[EntityId]) -> bool {
+        (1..=aoe_core::MAX_FORMATION_MEMBERS).contains(&ids.len())
+            && ids.iter().collect::<std::collections::BTreeSet<_>>().len() == ids.len()
+    }
 }

@@ -99,3 +99,14 @@ fn every_hierarchy_command_has_a_matching_sdk_order() {
         },
     );
 }
+
+#[test]
+fn general_selection_is_bounded_and_unique_before_dispatch() {
+    let to = WorldPosition::from_tile_center(TileCoord::new(21, 33)).unwrap();
+    let message = |units| Order::GeneralMoveAloneSelection { units, to }.message(17);
+    assert!(message(vec![]).is_none());
+    assert!(message(vec![id(1), id(2), id(1)]).is_none());
+    let limit = u32::try_from(aoe_core::MAX_FORMATION_MEMBERS).unwrap();
+    assert!(message((1..=limit).map(id).collect()).is_some());
+    assert!(message((0..=limit).map(id).collect()).is_none());
+}
