@@ -236,6 +236,7 @@ impl GameWorld {
             tick: Tick(self.tick.0),
         };
         self.combat.stats.hits += 1;
+        self.load_mut(attacker_player).hits += 1;
         // A hit is contact: a dozing rider that is hit wakes next tick.
         self.wake_formation_of(target);
         if let Some(&victim_index) = self.lookup.get(&target) {
@@ -290,6 +291,7 @@ impl GameWorld {
                 });
             }
             self.combat.healing.notify(at);
+            self.load_mut(victim_player).hits_taken += 1;
             self.record_combat_hit(
                 (!allied).then_some(attacker_player),
                 victim_player,
@@ -374,6 +376,7 @@ impl GameWorld {
                     lost: None,
                 });
             }
+            self.load_mut(player).hits_taken += 1;
             self.record_combat_hit(
                 (!allied).then_some(attacker_player),
                 player,

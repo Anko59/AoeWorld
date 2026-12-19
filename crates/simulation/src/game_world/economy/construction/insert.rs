@@ -78,6 +78,7 @@ impl GameWorld {
                 .count()
                 .min(u32::MAX as usize) as u32
         };
+        self.register_load_owner(player);
         self.economy.players.entry(player).or_insert(PlayerEconomy {
             player,
             stockpile: Stockpile::default(),
