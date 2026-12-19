@@ -65,17 +65,7 @@ for (const [tier, zoom, level] of [
         const ctx = canvas?.getContext("2d");
         if (!canvas || !ctx) throw new Error("Missing strategic canvas");
         return JSON.parse(canvas.dataset.picks ?? "[]").map(
-          ({
-            x,
-            y,
-            hostile,
-            count,
-          }: {
-            x: number;
-            y: number;
-            hostile: boolean;
-            count: number;
-          }) => {
+          ({ x, y, count }: { x: number; y: number; count: number }) => {
             // The ring is split in owner colours: find each anywhere in the symbol.
             const has = ([r, g, b]: number[]) => {
               const block = ctx.getImageData(x - 21, y - 21, 43, 43).data;
