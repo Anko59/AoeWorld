@@ -126,11 +126,19 @@ test("dense forest resize and camera cycles keep backing and WASM memory bounded
     // Check the maximum-size backing once, then exercise allocation reuse at
     // ordinary window sizes so the software renderer stays within the suite budget.
     await resizeAndPresent(page, 800, 450);
+    // Collect discarded maximum-size surfaces before loading the forest.
+    // The maximum backing itself was already sampled above.
+    await page.requestGC();
     await activateSyntheticMap(page, true);
     await page.mouse.move(400, 225);
     await page.mouse.wheel(0, 5_000);
     await expect(scene).toHaveAttribute("data-lod", "map");
     await expect(scene).toHaveAttribute("data-view-painted", "true");
+    // Start cycle one at the same GC boundary as the other five. The dense
+    // fixture's 81 chunks cross Playwright as one large JSON string before
+    // WASM decodes them. Keep setup RSS under the same absolute ceiling.
+    const fixtureMemory = await processMemory(session);
+    await page.requestGC();
     const samples: number[] = [];
     const residentSamples: ProcessMemory[] = [];
     const beforeCollectionSamples: ProcessMemory[] = [];
@@ -178,6 +186,7 @@ test("dense forest resize and camera cycles keep backing and WASM memory bounded
         backing,
         isolation: "Fresh browser process with the project's launch options",
         maximumBackingMemory,
+        fixtureMemory,
         maximumBackingRenderer,
         rendererSamples,
         coverageProfile: await coverageProfile(page),
@@ -206,6 +215,7 @@ test("dense forest resize and camera cycles keep backing and WASM memory bounded
     expect(
       Math.max(
         maximumBackingMemory.residentBytes,
+        fixtureMemory.residentBytes,
         ...residentBytes,
         ...beforeCollectionSamples.map((sample) => sample.residentBytes),
       ),
