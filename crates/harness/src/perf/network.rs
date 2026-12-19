@@ -227,6 +227,7 @@ async fn gameplay_client(
         match message {
             GameplayServerMessage::Tick { revision: 1, .. } => result.deltas += 1,
             GameplayServerMessage::Holdings { revision: 1, .. } => {}
+            GameplayServerMessage::Minimap { .. } => {}
             GameplayServerMessage::Diplomacy(view) if view.revision == 1 => {}
             _ => return Err("gameplay tick missing".into()),
         }

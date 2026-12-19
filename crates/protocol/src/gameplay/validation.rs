@@ -136,6 +136,16 @@ fn whole<S: Sink>(sink: &mut S, message: &'static str, rule: &'static str, class
 /// Walks every wire invariant a server message can break, reporting each to `sink`.
 fn walk<S: Sink>(message: &ServerMessage, sink: &mut S) {
     match message {
+        ServerMessage::Minimap { units, buildings } => {
+            for layer in [units, buildings] {
+                if layer.len() > MAX_SUBSCRIBED_UNITS
+                    || layer.windows(2).any(|pair| pair[0].0 >= pair[1].0)
+                    || layer.iter().any(|entry| entry.2 == 0)
+                {
+                    whole(sink, "Minimap", "ordered_occupied_cells", Class::Economy);
+                }
+            }
+        }
         ServerMessage::Holdings {
             revision, shapes, ..
         } => {

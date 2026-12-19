@@ -87,6 +87,7 @@
     "tests/camera/land/look.play.spec.ts",
     "tests/camera/land/palette.play.spec.ts",
     "tests/camera/marks/raid.play.spec.ts",
+    "tests/camera/marks/world.play.spec.ts",
     "tests/camera/minimap-layout.play.spec.ts",
     "tests/camera/minimap-locator.play.spec.ts",
     "tests/camera/minimap-marker.play.spec.ts",

@@ -55,3 +55,11 @@ fn dominant_kind_is_exact_only_for_a_complete_army_report_and_ties_use_kind_orde
     assert_eq!(army.complete_dominant(6), Some(Knight));
     assert_eq!(ArmyKinds::default().complete_dominant(0), None);
 }
+
+#[test]
+fn minimap_cells_cover_rectangular_world_without_camera_offsets() {
+    let size = [8192, 1024];
+    assert_eq!(minimap_position(0, size), [16.0, 2.0]);
+    assert_eq!(minimap_position(2570, size), [336.0, 42.0]);
+    assert_eq!(minimap_position(65535, size), [8176.0, 1022.0]);
+}

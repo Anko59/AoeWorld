@@ -389,6 +389,14 @@ fn deliver_session(
     }
     office_zones::deliver(session, build, &mut failed);
     alerts::deliver(session, build, built.tick, &mut failed);
+    if !session.ai
+        && let Some(map) = built
+            .viewers
+            .get(&build.viewer)
+            .and_then(|v| v.minimap.as_ref())
+    {
+        send(session, map.clone(), &mut failed, id);
+    }
     (applied, failed)
 }
 

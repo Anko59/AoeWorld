@@ -22,6 +22,7 @@ export function initMinimapView(svg, panel, jump, order, { alerts, flares, pings
   const indicator = document.getElementById('minimap-zoom');
   const nodes = new Map();
   let world = [1, 1], camera = [0, 0], actors = [], revision = 0;
+  let overview = null, generation = 0;
   let zoom = 1, center = [.5, .5], follow = true, dragging = null;
   let signature = '', side = 1;
   const state = () => ({ zoom, center });
@@ -31,7 +32,7 @@ export function initMinimapView(svg, panel, jump, order, { alerts, flares, pings
   }
   function render() {
     locator.draw(ground, world, state());
-    const next = [world, center, zoom, side, revision, frame?.width, frame?.height, frame?.inset].flat().join(',');
+    const next = [world, center, zoom, side, generation, frame?.width, frame?.height, frame?.inset].flat().join(',');
     if (signature === next) return;
     signature = next;
     const p = minimapProject(center, world);
@@ -40,7 +41,8 @@ export function initMinimapView(svg, panel, jump, order, { alerts, flares, pings
     const label = `${Number(zoom.toFixed(1))}×`;
     if (indicator.textContent !== label) indicator.textContent = label;
     const live = new Set();
-    for (const pixel of aggregateActors(actors, world, state(), side)) {
+    const dots = overview ?? actors, stride = overview ? 6 : 5;
+    for (const pixel of aggregateActors(dots, world, state(), side, stride)) {
       live.add(pixel.key);
       let node = nodes.get(pixel.key);
       if (!node) {
@@ -57,7 +59,7 @@ export function initMinimapView(svg, panel, jump, order, { alerts, flares, pings
       for (const [key, value] of Object.entries(values)) attribute(node, key, value);
     }
     for (const [key, node] of nodes) if (!live.has(key)) { node.remove(); nodes.delete(key); }
-    drawMarks(actors, world, state(), frame);
+    drawMarks(dots, world, state(), frame, stride);
     pings?.draw(world, state(), frame);
     alerts?.draw(world, state(), frame);
     flares?.draw(world, state(), frame);
@@ -133,10 +135,17 @@ export function initMinimapView(svg, panel, jump, order, { alerts, flares, pings
   window.addEventListener('resize', resize);
   resize();
   return { update, reset, state, records: () => actors, revision: () => revision,
+    // A complete replacement, including an empty one, survives resubscription.
+    minimap(values) {
+      if (overview && values.length === overview.length && values.every((value, i) => value === overview[i])) return;
+      overview = new Float64Array(values);
+      generation++; render();
+    },
     actors(values) {
       if (values.length === actors.length && values.every((value, index) => value === actors[index])) return;
       // Own a bulk copy: the incoming typed view belongs to WASM and may be
       // overwritten or detached as soon as this callback returns.
-      actors = new Float64Array(values); revision++; render();
+      actors = new Float64Array(values); revision++;
+      if (!overview) { generation++; render(); }
     } };
 }

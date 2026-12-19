@@ -27,6 +27,8 @@ mod fanout;
 mod fog;
 #[path = "gameplay/frame.rs"]
 mod frame;
+#[path = "gameplay/economy/minimap.rs"]
+mod minimap;
 #[path = "gameplay/preparation.rs"]
 mod preparation;
 #[path = "gameplay/probe.rs"]
