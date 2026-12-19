@@ -400,6 +400,15 @@ pub(in super::super) fn minimap(
     }
     // HUD updates can lag the network. Capture membership at report receipt.
     let mut actors = Vec::new();
-    let ids = residents(client, &mut actors);
+    let ids = report_residents(client, &mut actors);
     minimap_update(&values, &actors, &ids, size[0], size[1]);
+}
+
+pub(in super::super) fn report_residents(client: &Client, actors: &mut Vec<f64>) -> Vec<f64> {
+    // While a snapshot is pending, old-revision ticks are ignored but their
+    // overviews still arrive. Let the new residents match by current cell.
+    if client.capture.snapshot_revision != Some(client.revision) {
+        return Vec::new();
+    }
+    residents(client, actors)
 }

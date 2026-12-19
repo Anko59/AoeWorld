@@ -417,3 +417,24 @@ async fn a_refused_point_names_only_an_obstacle_the_client_knows() {
 
 #[path = "minimap/presses.rs"]
 mod presses;
+
+#[wasm_bindgen_test]
+async fn minimap_report_skips_stale_membership_during_resubscription() {
+    use crate::playground::game::village::presentation::report_residents;
+
+    let mut client = fixture(1.0).await;
+    client.village.viewer.set(Some(PlayerId(1)));
+    let id = add(&mut client, 7, UnitKind::Villager, [8255, 8224]);
+    client.capture.snapshot_revision = Some(1);
+    client.revision = 2;
+    // The old revision's tick crossed into column 129 but was ignored.
+    let mut actors = Vec::new();
+    assert!(report_residents(&client, &mut actors).is_empty());
+    assert!(actors.is_empty());
+
+    client.units.get_mut(&id).unwrap().position = center(8256, 8224);
+    client.capture.snapshot_revision = Some(2);
+    let ids = report_residents(&client, &mut actors);
+    let index = ids.iter().position(|&value| value == 7.0).unwrap();
+    assert_eq!(actors[index * 5 + 1], 8256.5);
+}
