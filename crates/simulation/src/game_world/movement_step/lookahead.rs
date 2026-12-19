@@ -89,6 +89,7 @@ impl GameWorld {
             }
             let spent = planner.work().saturating_sub(work_before);
             self.route_metrics.lookahead_work += u64::from(spent);
+            self.load_mut(self.units[index].state.player).route_work += u64::from(spent);
             self.route_metrics.route_work_lookahead += u64::from(spent);
             self.units[index].lookahead_work = work;
             self.demand_route_work(Some(self.units[index].state.id), 2, spent);

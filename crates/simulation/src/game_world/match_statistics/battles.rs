@@ -142,7 +142,10 @@ impl GameWorld {
         let own_loss = viewer == impact.victim.1;
         let lost = impact.lost.map(|(kind, hp)| {
             let cost = if own_loss {
-                own_value(self, viewer, kind)
+                let value = own_value(self, viewer, kind);
+                self.load_mut(viewer).value_lost += value;
+                self.load_mut(impact.source.1).value_destroyed += value;
+                value
             } else {
                 enemy_value(kind)
             };
