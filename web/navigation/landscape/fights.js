@@ -1,9 +1,12 @@
 import { actorColour } from '/minimap.js';
 
-// A fight is armies, patrols or lone soldiers of different realms close enough
-// to be in contact: their centroids lie within NEAR tiles. The actor stream
-// carries no alliances or orders, so contact is the signal. Two men are enough:
-// a skirmish gets a small marker, a battle the full badge with both sides.
+// A fight is armies, patrols or lone soldiers of different alliance networks
+// close enough to be in contact (their centroids lie within NEAR tiles), with
+// at least one soldier trading blows with an enemy. Contact alone is no fight:
+// two allied armies, or two realms that merely stand close, show no badge.
+// The client marks each soldier that is hitting a foe in its actor record.
+// Two men are enough: a skirmish gets a small marker, a battle the full badge
+// with both sides.
 const NEAR = 24;
 const MIN_MEN = 2;
 export const BATTLE_MEN = 15;
@@ -17,7 +20,8 @@ for (const r of [16, 32, 48, 64]) {
 }
 
 // Groups are binned in NEAR-tile cells, so each one meets only its 3 x 3 neighbours.
-export function findFights(groups) {
+// `teamOf` names the alliance network of an owner; allies are one side.
+export function findFights(groups, teamOf = owner => owner) {
   const bins = new Map();
   const key = (cx, cy) => cx * 100003 + cy;
   groups.forEach((group, index) => {
@@ -31,7 +35,7 @@ export function findFights(groups) {
     for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
       for (const other of bins.get(key(cx + dx, cy + dy)) ?? []) {
         const rival = groups[other];
-        if (other <= index || rival.owner === group.owner) continue;
+        if (other <= index || teamOf(rival.owner) === teamOf(group.owner)) continue;
         if (Math.hypot(rival.world[0] - group.world[0], rival.world[1] - group.world[1]) > NEAR) continue;
         const a = find(index), b = find(other);
         if (a !== b) parent[Math.max(a, b)] = Math.min(a, b);
@@ -45,14 +49,19 @@ export function findFights(groups) {
   });
   const fights = [];
   for (const crowd of crowds.values()) {
+    // One side per alliance network; its colour is its biggest member's.
     const sides = new Map();
+    let blows = 0;
     for (const group of crowd) {
-      const side = sides.get(group.owner) ?? { owner: group.owner, colour: group.colour, count: 0, friendly: false };
+      const team = teamOf(group.owner);
+      const side = sides.get(team) ?? { owner: group.owner, colour: group.colour, count: 0, friendly: false, lead: 0 };
       side.count += group.count; side.friendly ||= group.friendly;
-      sides.set(group.owner, side);
+      if (group.count > side.lead) { side.lead = group.count; side.owner = group.owner; side.colour = group.colour; }
+      sides.set(team, side);
+      blows += group.fighting ?? 0;
     }
     const total = crowd.reduce((sum, group) => sum + group.count, 0);
-    if (sides.size < 2 || total < MIN_MEN) continue;
+    if (sides.size < 2 || total < MIN_MEN || blows === 0) continue;
     const ranked = [...sides.values()].sort((a, b) => b.count - a.count || a.owner - b.owner);
     fights.push({
       x: crowd.reduce((sum, group) => sum + group.world[0] * group.count, 0) / total,

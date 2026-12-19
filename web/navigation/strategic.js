@@ -10,6 +10,7 @@ import { initMapKey } from '/navigation/landscape/key.js';
 import { drawUnits } from '/navigation/landscape/units.js';
 import { findFights, paintFights, placeFights } from '/navigation/landscape/fights.js';
 import { initUnitGroups } from '/navigation/landscape/groups.js';
+import { initStanding } from '/navigation/landscape/standing.js';
 import { artReady, kindSprite } from '/interface/ui-art.js';
 import { buildingKind, onNativeCatalog, unitKind } from '/interface/menu/catalog.js';
 import { initResourceMarkers } from '/navigation/landscape/resources.js';
@@ -61,8 +62,13 @@ export function initStrategic(fog, actors) {
   const settlements = initSettlements(buildingArt), holdingsLayer = initHoldings();
   const mapKey = initMapKey(), space = createSpace(), unitGroups = initUnitGroups();
   let fightSource = null, fightList = [];
+  // Alliance networks and strength come from the diplomacy scoreboard.
+  const standing = initStanding(() => {
+    fightSource = null; modelRevision++; previous = '';
+    if (lastState && !canvas.hidden) frame(lastState);
+  });
   const fightsOf = groups => {
-    if (groups !== fightSource) { fightSource = groups; fightList = findFights(groups); }
+    if (groups !== fightSource) { fightSource = groups; fightList = findFights(groups, standing.teamOf); }
     return fightList;
   };
   const resourceMarkers = initResourceMarkers();
@@ -249,6 +255,16 @@ export function initStrategic(fog, actors) {
         canvas.dataset.rallyFlagY = String(Math.round(py));
       }
     }
+    if (level === 2) {
+      // Every realm in view carries its name on its land, the strongest largest
+      // and starred. They take their space before fights and army symbols.
+      canvas.dataset.realmNames = String(layers.enabled.ownership
+        ? holdingsLayer.labels(context, project, scale, zoom, space, colour => {
+          const owner = settlements.ownerOf(colour);
+          const name = realms.get(owner);
+          return name ? { name, ...standing.weigh(owner) } : null;
+        }) : 0);
+    }
     const groups = layers.enabled.armies ? unitGroups.contacts() : [];
     let labels = 0;
     // Fights take their space before the army symbols so none hides one.
@@ -260,11 +276,6 @@ export function initStrategic(fog, actors) {
       space, portrait, realms, settlements.homes()));
     paintFights(context, fightMarks, scale, picks);
     canvas.dataset.armyLabels = String(labels);
-    if (level === 2) {
-      // At continent zoom each large realm carries its name.
-      canvas.dataset.realmNames = String(layers.enabled.ownership && zoom < CONTINENT_ZOOM
-        ? holdingsLayer.labels(context, project, scale, zoom, space, colour => settlements.realmOf(colour, realms)) : 0);
-    }
     settlements.chips(context, scale);
     const fishingGrounds = layers.enabled.resources
       ? resourceMarkers.drawFishingGrounds(context, project, scale, width, height, space) : 0;
@@ -359,7 +370,7 @@ export function initStrategic(fog, actors) {
       tokens.zone(id, vassal, edges);
       modelRevision++;
     },
-    holdings(values) { if (holdingsLayer.update(values)) { modelRevision++; previous = ''; } },
+    holdings(values, cell) { if (holdingsLayer.update(values, cell)) { modelRevision++; previous = ''; } },
     settlements(values) { if (settlements.update(values)) { modelRevision++; previous = ''; } },
     provinceMap(hash) {
       provinces.reset(hash);
@@ -370,7 +381,7 @@ export function initStrategic(fog, actors) {
     reset() {
       controlsVisible = null;
       cockpit.reset(); reveal.reset();
-      settlements.reset(); holdingsLayer.reset(); unitGroups.reset();
+      settlements.reset(); holdingsLayer.reset(); unitGroups.reset(); standing.reset();
       tokens.resetZones(); tokens.update([], [], []); contacts.reset(); resources = [];
       intelligence.reset();
       knownResources.forEach(cache => cache.clear());

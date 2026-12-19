@@ -123,9 +123,11 @@ enemy construction, destruction and private administrators never update this
 remembered view. Enemy administrator domains are private and are not inferred.
 New exploration and lost claims appear by the next report second. At most 8,192
 coalesced runs travel in a separate Holdings frame, on change at the one-second
-cadence or at subscribe/resync. Stockpile deltas carry only area scalars. A
-capped report samples whole rows across the map and a cockpit note identifies
-incomplete detail; area totals remain exact. Fog-mode changes reclip
+cadence or at subscribe/resync. Stockpile deltas carry only area scalars. Land
+that exceeds the bound is sent on the finest power-of-two grid that fits (the
+frame's `cell`, tiles per side): each cell goes to the player holding most of
+it, and a cockpit note says the boundary is coarse; no rows are left out and
+area totals remain exact. Fog-mode changes reclip
 immediately.
 
 The cockpit is an icon rail (Build, Train, Research, Trade, Stats) that opens
@@ -184,17 +186,25 @@ stay out of armies. Workers and trade are small dashed medallions on the
 Economy layer; they never enter battle counts. A symbol that finds no free
 cell is drawn over its neighbours (never over the HUD) instead of vanishing.
 An army bubble grows with its men, 24 + 2.2 sqrt(men) pixels across (26 for
-one man, 86 for 800, 150 at most), with a player-colour ring and the unit
+one man, 86 for 800, 150 at 3,300, then 40 more per doubling), with a player-colour ring and the unit
 portraits of its up to three most represented kinds (kinds under 15% of the
 men are left out; ties go to the lowest kind ordinal). From 64 pixels each
 portrait carries its own count, and the total sits below the bubble. Native
 units use their roster portrait. Your hosts of 30 men and any host of 200 name
 themselves, five names at most. A hostile group inside the circle around one of
 your settlements gets a red glow and dashed ring. Contact between two realms
-is a fight at any size: crossed swords with both sides' counts, a small disc
+is a fight at any size when they are of different alliance networks (the
+scoreboard's team; allies never fight) and a soldier is hitting a foe within
+12 tiles (the actor tag's blows bit): crossed swords with both alliance
+sides' counts, a small disc
 under 15 men and the larger badge above; every fight in view is drawn. At
 continent scale, contacts below 40 soldiers disappear and hosts within 150
-tiles of a larger force of the same owner share its symbol. The HUD refreshes groups on actor changes at most four times per
+tiles of a larger force of the same owner share its symbol. On a crowded board
+the reach of that merge grows with the crowd, 112 pixels at most linearly and
+then with its square root, without a ceiling. At every map zoom each realm in
+view is named on its land, strongest first (scoreboard points), set larger the
+stronger it is, with a star on the top three, wherever its visible area can
+hold the name. The HUD refreshes groups on actor changes at most four times per
 second. Camera animation reprojects cached groups. The ownership layer retains
 a viewport with a 64-pixel margin and a quarter-resolution glow mask. Panning
 past the margin, zooming, resizing or changing holdings rebuilds the layer.

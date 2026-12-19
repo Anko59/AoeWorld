@@ -173,7 +173,11 @@ export function initDiplomacy() {
       }
       if (markets.getAttribute('d') !== path) markets.setAttribute('d', path);
     },
-    scoreboard(values) { scores.update(values); },
+    scoreboard(values) {
+      scores.update(values);
+      // The far view names the strongest realms and spares allies from fights.
+      window.dispatchEvent(new CustomEvent('aoe-scores', { detail: Array.from(values) }));
+    },
     log(entries) { messages.log(entries); },
     bindChat: matchChat.bind,
     chat: matchChat.update,

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use wasm_bindgen::prelude::wasm_bindgen;
 
 #[wasm_bindgen(
-    inline_js = "export function strategic_update(a, e, b, c, w, o, s, counts, sites, land, commerce) { const v = window.aoeNavigation?.strategic; v?.receive(a, e, b, c, w, o); v?.cockpit?.(s, counts); v?.settlements?.(sites); v?.holdings?.(land); v?.commerce?.(commerce); }"
+    inline_js = "export function strategic_update(a, e, b, c, w, o, s, counts, sites, land, commerce, cell) { const v = window.aoeNavigation?.strategic; v?.receive(a, e, b, c, w, o); v?.cockpit?.(s, counts); v?.settlements?.(sites); v?.holdings?.(land, cell); v?.commerce?.(commerce); }"
 )]
 extern "C" {
     fn strategic_update(
@@ -23,6 +23,7 @@ extern "C" {
         sites: &[f64],
         land: &[f64],
         commerce: &[f64],
+        cell: f64,
     );
 }
 
@@ -124,7 +125,7 @@ pub(in super::super) fn update(client: &Client) {
             p.recent_deliveries[3] as f64,
             p.held_tiles as f64,
             f64::from(p.held_share_ppm),
-            f64::from(u8::from(client.village.holdings_complete)),
+            f64::from(u8::from(client.village.holdings_cell <= 1)),
         ]);
     }
     for u in client.units.values() {
@@ -270,5 +271,6 @@ pub(in super::super) fn update(client: &Client) {
         &sites,
         &land,
         &village::commerce::commerce(client),
+        f64::from(client.village.holdings_cell.max(1)),
     );
 }

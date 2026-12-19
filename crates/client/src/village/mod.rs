@@ -37,7 +37,7 @@ pub(crate) struct Village {
     pub move_queues: Vec<aoe_protocol::MoveQueue>,
     pub players: Vec<GameplayPlayerState>,
     pub holdings: Vec<aoe_protocol::HoldingSpan>,
-    pub holdings_complete: bool,
+    pub holdings_cell: u8,
     pub buildings: Vec<GameplayBuildingState>,
     /// What the player lately ordered away, at which tick.
     pub deleted: std::collections::BTreeMap<aoe_core::EntityId, u64>,
