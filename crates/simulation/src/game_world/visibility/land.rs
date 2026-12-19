@@ -55,3 +55,43 @@ impl GameWorld {
         }
     }
 }
+
+impl GameWorld {
+    pub(crate) fn knows_enemy(&self, player: PlayerId) -> bool {
+        if self.fog_disabled() {
+            return self
+                .buildings()
+                .any(|b| !b.is_unstarted() && self.is_enemy(player, b.player))
+                || self.units().any(|u| {
+                    u.hp > 0
+                        && self.is_enemy(player, u.player)
+                        && self.unit_visible_to(player, u.id)
+                });
+        }
+        if self
+            .remembered_land_buildings(player)
+            .any(|b| self.is_enemy(player, b.player))
+        {
+            return true;
+        }
+        // Unit sightings have no memory. Read only the owner's current fog
+        // chunks, skipping those with no foreign presence.
+        self.vision.players.get(&player).is_some_and(|fog| {
+            fog.visible.iter().any(|(&(x, y), sight)| {
+                let chunk = aoe_core::ChunkCoord { x, y };
+                self.chunks.presence.others(chunk, player)
+                    && self.chunks.get(&chunk).is_some_and(|ids| {
+                        ids.iter().any(|&id| {
+                            self.is_enemy(player, self.lookup.bucket_owner(id))
+                                && sight.counts[super::state::counter_index(
+                                    self.units[self.lookup[&id]].state.position.tile_floor(),
+                                )
+                                .1] > 0
+                                && self.units[self.lookup[&id]].state.hp > 0
+                                && self.unit_visible_to(player, id)
+                        })
+                    })
+            })
+        })
+    }
+}

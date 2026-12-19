@@ -52,6 +52,9 @@ impl GameWorld {
         self.advance_relic_victory();
         self.publish_unit_changes(&changed);
         self.recover_market_prices();
+        if self.tick.0.is_multiple_of(600) {
+            self.sample_waste();
+        }
         self.economy.stewards.automatic = false;
         // Every test tick checks that the route scheduler's counters equal
         // a recount: a drifted counter can block a player's routes for good.

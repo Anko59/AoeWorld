@@ -47,6 +47,7 @@ impl GameWorld {
     fn new_map(config: WorldConfig, terrain: Terrain) -> Self {
         Self {
             statistics: None,
+            waste: Default::default(),
             clearance: Default::default(),
             terrain,
             config,
@@ -120,6 +121,7 @@ impl GameWorld {
         let config = cavalry_config(WorldConfig::new(width, width, Seed(package.request.seed))?);
         Ok(Self {
             statistics: None,
+            waste: Default::default(),
             clearance: Default::default(),
             terrain: Terrain::from_prepared_package(
                 &package,
@@ -188,6 +190,7 @@ impl GameWorld {
         let config = cavalry_config(WorldConfig::new(width, width, Seed(package.request.seed))?);
         Ok(Self {
             statistics: None,
+            waste: Default::default(),
             clearance: Default::default(),
             terrain: Terrain::from_page_provider(&package, provider)
                 .map_err(|_| GameWorldError::InvalidTerrain)?,

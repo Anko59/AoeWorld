@@ -2,6 +2,7 @@ use super::*;
 use aoe_core::{Seed, WorldPosition};
 
 mod enemy;
+mod waste;
 
 #[test]
 fn fresh_world_engine_counters_are_named_and_zeroed() {

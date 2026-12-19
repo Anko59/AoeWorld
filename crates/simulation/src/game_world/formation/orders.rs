@@ -27,8 +27,7 @@ impl GameWorld {
         )
     }
 
-    /// `issue_formation_move` with the read-only half already decided on a
-    /// worker.
+    /// `issue_formation_move` after a worker completed the read-only phase.
     #[track_caller]
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn issue_formation_move_prepared(
@@ -235,7 +234,7 @@ impl GameWorld {
         self.route_metrics.attribution.group_stopped_short +=
             u64::from(destination != requested_destination);
         for &id in &ids {
-            self.demand_accepted(id);
+            self.demand_accepted(id, destination);
         }
         let caller = self.units[index].route_caller;
         self.units[index].route_caller = previous_caller;

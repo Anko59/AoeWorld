@@ -30,3 +30,7 @@ gungraun = { version = "=0.19.4", features = ["client_requests"] }
 [[bench]]
 name = "group_instructions"
 harness = false
+
+[[bench]]
+name = "waste"
+harness = false

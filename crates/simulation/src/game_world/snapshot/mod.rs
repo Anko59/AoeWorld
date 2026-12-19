@@ -1,5 +1,4 @@
-//! Save and resume: the part of a running game that people care about, as a
-//! plain value, and the way back into a freshly built world of the same map.
+//! Save the resumable world and restore it on a fresh copy of the map.
 //!
 //! A snapshot keeps the tick, economies, buildings, living units with their
 //! jobs and committed routes, army groups and waypoints, queued moves, hunts,
@@ -19,7 +18,6 @@ mod stage;
 mod unit;
 use super::{BuildingKind, ConstructionState, GameUnit, GameWorld, GameWorldError};
 use aoe_core::{EntityId, REFERENCE_HZ};
-
 pub use phase::RestorePhase;
 pub use records::*;
 pub(crate) use routes::{RestoringRoute, RoutePoints, SavedFormationRoute, SavedRoute};
@@ -405,6 +403,7 @@ impl GameWorld {
         drop(snapshot);
         self.warm_walking_ground();
         probe(RestorePhase::Rest);
+        self.waste.reset_observations();
         Ok(self.refreshed_diffusion(report))
     }
 
