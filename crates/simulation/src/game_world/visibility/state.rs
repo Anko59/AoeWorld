@@ -32,6 +32,8 @@ pub(super) struct PlayerVision {
     pub(super) resources: BTreeMap<u64, u16>,
     /// Bumped whenever this player's own line of sight changes.
     pub(super) revision: u64,
+    /// Derived fog delivery stamp, never hashed.
+    pub(super) building_loss_revision: u64,
     /// Derived, never hashed: the `revision` at which each 32x32 chunk's
     /// explored or visible state last changed, at which the overview was last
     /// touched, and at which everything was reset. A fog view of a region

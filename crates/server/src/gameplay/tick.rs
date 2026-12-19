@@ -1,5 +1,5 @@
 use super::deliver::deliver_on;
-use super::fanout::{self, Built, View, build_passes};
+use super::fanout::{self, AI_FOG_TICKS, Built, View, build_passes};
 use super::{GameplayService, PendingCommand, Session};
 use aoe_core::PlayerId;
 use aoe_protocol::GameplayServerMessage;
@@ -182,8 +182,7 @@ impl GameplayService {
         if world.tick().0 != barrier && world.tick().0.is_multiple_of(ROUTE_LOG_TICKS) {
             log_route_scheduler(&world);
         }
-        // AI sessions receive views every `AI_VIEW_TICKS`. Their players keep
-        // their building changes until then.
+        // Socket AI players keep their building changes until a view is due.
         let ai_due = world.tick().0 != barrier
             && (world.relic_winner().is_some() || world.tick().0.is_multiple_of(AI_VIEW_TICKS));
         let due_seats: std::collections::BTreeSet<u64> = rust_seats
@@ -217,8 +216,7 @@ impl GameplayService {
         // commands and map work may queue for the write lock while the views
         // are built on worker threads.
         let world = world.downgrade();
-        // Views are read once the previous delivery has settled each
-        // session's baselines (it holds the lock until then).
+        // The sessions lock waits for the previous delivery to settle its baselines.
         let started = std::time::Instant::now();
         let mut held = BTreeMap::new();
         let views = {
@@ -247,9 +245,12 @@ impl GameplayService {
                             Vec::new()
                         };
                         held.insert(*id, (marks, resident));
-                        // Fog is told at most once in AI_FOG_TICKS, as for frames.
-                        let told = session.resident_fog.as_ref().map(|fog| fog.tick.0);
-                        if told.is_some_and(|at| world.tick().0 < at + fanout::AI_FOG_TICKS) {
+                        // A stale fog mask would mark a remembered building as live.
+                        let told = session.resident_fog.as_ref().map(|f| f.tick.0);
+                        let lost = seen
+                            .vision
+                            .is_some_and(|v| world.lost_building_since(seen.viewer, v));
+                        if !lost && told.is_some_and(|t| world.tick().0 < t + AI_FOG_TICKS) {
                             seen.vision = Some(world.player_vision_revision(seen.viewer));
                         }
                     }
