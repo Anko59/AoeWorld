@@ -146,6 +146,10 @@ export function initCockpit(changed = () => {}) {
         row.append(node); dock.append(row);
       }
       document.body.append(dock);
+      new ResizeObserver(([entry]) => {
+        const height = entry.contentRect.height;
+        if (height) document.documentElement.style.setProperty('--far-dock-height', `${height}px`);
+      }).observe(dock);
       this.dock = dock;
     },
     show(value) { if (value) void restore(); panel.hidden = !value; statistics.show(value && !collapsed && active === 'stats'); if (this.dock) this.dock.hidden = !value; production.show(value); building.show(value); },

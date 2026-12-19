@@ -16,6 +16,20 @@ pub(crate) fn far_crossing_visible(hp: u16, state: aoe_protocol::ConstructionSta
     far_building_visible(hp, state) && state == aoe_protocol::ConstructionState::Complete
 }
 
+/// Crossing kind occupies the low byte. Bit 8 marks the viewer's roads.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn road_tag(owned: bool) -> f64 {
+    let kind = aoe_protocol::BuildingKind::Road as u8;
+    f64::from(u16::from(kind) | (u16::from(owned) << 8))
+}
+
+/// The palette repeats after 104 players. Keep the seat above the RGB bits
+/// so neighbours never lose their shared border. All 40 bits are exact in JS.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn holding_key(seat: aoe_core::PlayerId, [r, g, b]: [u8; 3]) -> f64 {
+    f64::from(seat.0) * 16_777_216.0 + f64::from(u32::from_be_bytes([0, r, g, b]))
+}
+
 /// Publish straight runs of the same deck tiles used in the near view.
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) fn append_bridge_crossings(crossings: &mut Vec<f64>, span: aoe_core::BridgeSpan) {

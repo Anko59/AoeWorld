@@ -47,6 +47,8 @@ async function waitForCockpitIntro(page: Page) {
 }
 
 for (const [width, height] of [
+  [1280, 720],
+  [2560, 1440],
   [1920, 1080],
   [1366, 768],
 ] as const) {
@@ -75,10 +77,65 @@ for (const [width, height] of [
     );
     await waitForCockpitIntro(page);
     const scoreboard = page.locator("#scoreboard");
-    if (!(await scoreboard.evaluate((el) => (el as HTMLDetailsElement).open))) {
-      await page.getByText("Scoreboard", { exact: true }).click();
+    await page.evaluate(() => {
+      document.documentElement.dataset.themeArt = "original";
+      document.documentElement.dataset.farArt = "original";
+      // Keep a production button active across the paused fixture's HUD refreshes.
+      const activity = Reflect.get(window, "aoeActivity");
+      const update = activity.update;
+      activity.update = () => update([0, 0, 19, 500, 40]);
+      activity.update();
+    });
+    await expect(
+      page.locator("#kingdom-activity button").first(),
+    ).toBeVisible();
+    const legend = await page.locator("#strategic-map-key").boundingBox();
+    const minimap = await page.locator("#minimap").boundingBox();
+    if (!legend || !minimap) throw Error("Missing legend or minimap");
+    expect(legend.x + legend.width).toBeLessThanOrEqual(minimap.x);
+    for (const open of [false, true]) {
+      if (
+        (await scoreboard.evaluate((el) => (el as HTMLDetailsElement).open)) !==
+        open
+      )
+        await scoreboard.locator("summary").click();
+      await expect(scoreboard).toHaveJSProperty("open", open);
+      await page.screenshot({
+        path: `../reports/e2e/2320-after-${width}-${open ? "open" : "closed"}.png`,
+      });
+      const collisions = await scoreboard.evaluate((panel) => {
+        const box = panel.getBoundingClientRect();
+        return Array.from(
+          document.querySelectorAll("button, [role=button], summary"),
+        )
+          .filter((button) => {
+            if (
+              panel.contains(button) ||
+              !button.checkVisibility({
+                checkVisibilityCSS: true,
+                checkOpacity: true,
+              })
+            )
+              return false;
+            const r = button.getBoundingClientRect();
+            return (
+              r.width &&
+              r.height &&
+              r.right > box.left &&
+              r.left < box.right &&
+              r.bottom > box.top &&
+              r.top < box.bottom
+            );
+          })
+          .map(
+            (button) =>
+              button.id ||
+              button.getAttribute("aria-label") ||
+              button.textContent,
+          );
+      });
+      expect.soft(collisions).toEqual([]);
     }
-    await expect(scoreboard).toHaveJSProperty("open", true);
     await expect(page.locator("#scoreboard-players")).toContainText("Lyon");
     const overlaps = await page.evaluate(() => {
       const panel = document.getElementById("scoreboard");

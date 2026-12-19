@@ -43,10 +43,17 @@ html[data-far-art=original] .far-rail { padding:0; }
 .far-seg { display:inline-flex; gap:4px; }
 .far-seg button { --button-font-size:11px; }
 /* Right dock: layer toggles and view jumps as keycap icon buttons. */
-#far-dock { position:fixed; right:8px; top:62px; z-index:4; display:flex; flex-direction:column; gap:4px; align-items:flex-end; pointer-events:none; }
+:root { --far-dock-top:62px; }
+#far-dock { position:fixed; right:8px; top:var(--far-dock-top); z-index:4; display:flex; flex-direction:column; gap:4px; align-items:flex-end; pointer-events:none; }
 #far-dock > * { pointer-events:auto; }
 #far-dock .dock-row { display:flex; gap:3px; padding:2px; }
 .dock-btn { width:42px; height:44px; flex-direction:column; gap:0; }
+.layer-name { display:none; }
+@media (min-width:1280px) {
+  #strategic-layers .dock-btn { width:52px; height:48px; padding:1px; }
+  #strategic-layers .layer-name { display:block; font-size:10px; line-height:12px; }
+  #strategic-layers kbd { top:1px; bottom:auto; }
+}
 .dock-btn .icon { width:26px; height:26px; display:block; }
 .dock-btn .art-icon { display:block; line-height:0; }
 .dock-btn kbd { position:absolute; inset:auto 1px 1px auto; font-size:8px; line-height:8px; }
@@ -71,7 +78,7 @@ html:is([data-lod=map],[data-lod=markers]) #strategic-label { top:66px; left:50%
 .steward-card .sc-body { flex:none; } .steward-card .sc-body b { display:block; font:700 14px/14px var(--font-body); } .steward-card small { display:block; font-size:9px; line-height:10px; opacity:.85; }
 .steward-card .sc-jobs { flex:1; display:flex; height:5px; position:absolute; left:4px; right:4px; bottom:2px; background:#0008; }
 .steward-card .sc-jobs i { display:block; height:100%; }
-#strategic-tokens[data-density=high] .steward-card { width:40px; padding:2px; justify-content:center; }
+#strategic-tokens[data-density=high] .steward-card { width:52px; padding:2px; justify-content:center; }
 #strategic-tokens[data-density=high] .steward-card .sc-body { display:none; }
 /* Icon sizes: the shared .art-icon box is 28px; these panels size their own. */
 #strategic-cockpit .art-icon, #far-dock .art-icon, #strategic-tokens .art-icon { display:block; flex:none; }
@@ -114,3 +121,7 @@ html:is([data-lod=map],[data-lod=markers]) #strategic-label { top:66px; left:50%
 .far-history-plot .far-chart { height:120px; box-sizing:border-box; cursor:crosshair; touch-action:pan-y; }
 .far-history-plot > span { position:absolute; top:9px; bottom:16px; background:#795c302c; outline:1px solid #795c3099; pointer-events:none; }
 [data-history-opponents][hidden], .cockpit-army[hidden] { display:none; }
+#strategic-tokens .steward-card:not([data-reports="1"])::after {
+  content:"×" attr(data-reports); position:absolute; right:1px; bottom:2px;
+  background:#21190e; color:#fff6d8; font:bold 13px/15px Georgia,serif; padding:0 2px;
+}

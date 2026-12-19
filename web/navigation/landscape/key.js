@@ -2,12 +2,20 @@ export function initMapKey() {
   const key = document.createElement('div');
   key.id = 'strategic-map-key'; key.hidden = true;
   key.setAttribute('aria-label','Map legend and distance scale');
-  key.innerHTML = '<div><span class="forest">Forests</span><span class="fishing-ground">Fishing grounds</span><span class="fields">Fields</span><span class="water">Water</span><span class="holdings">Your holdings</span></div><div class="map-scale"><i></i><b></b></div>';
+  key.innerHTML = '<div><span class="forest">Forests</span><span class="fishing-ground">Fishing grounds</span><span class="fields">Fields</span><span class="water">Water</span><span class="holdings">Your holdings</span><span class="foreign">Other realms</span><span class="enemy">Enemy border</span></div><div class="map-scale"><i></i><b></b></div>';
   (document.getElementById('playground') ?? document.body).append(key);
+  const samples = [
+    ['resources', key.querySelectorAll('.forest,.fishing-ground')],
+    ['buildings', key.querySelectorAll('.fields')],
+    ['ownership', key.querySelectorAll('.holdings,.foreign,.enemy')],
+  ];
   let previous = '';
   return {
     show(value) { key.hidden = !value; },
-    update(zoom, scale) {
+    update(zoom, scale, enabled) {
+      for (const [layer, items] of samples) for (const item of items) {
+        if (item.hidden === enabled[layer]) item.hidden = !enabled[layer];
+      }
       const pixels = Math.hypot(64,32)*zoom*scale;
       if (!(pixels > 0) || !Number.isFinite(pixels)) return;
       const power = 10**Math.floor(Math.log10(90/pixels));

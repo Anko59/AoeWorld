@@ -87,3 +87,16 @@ fn a_lone_tile_does_not_paint_a_coarse_cell() {
 
 #[path = "office_zones.rs"]
 mod office_zones;
+
+#[test]
+fn separated_strips_coalesce_on_the_finest_two_tile_grid() {
+    let land = (0..130)
+        .flat_map(|y| (0..256).map(move |i| span(1, y, 4 * i + 1, 4 * i + 4)))
+        .collect();
+    let (cell, shapes) = sent(land);
+    assert_eq!(cell, 2);
+    assert_eq!(shapes.len(), 65);
+    for (row, s) in shapes.iter().enumerate() {
+        assert_eq!((s.y, s.x0, s.x1), (row as i32 * 2, 0, 1024));
+    }
+}

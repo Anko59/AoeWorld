@@ -201,18 +201,22 @@ under 15 men and the larger badge above; every fight in view is drawn. At
 continent scale, contacts below 40 soldiers disappear and hosts within 150
 tiles of a larger force of the same owner share its symbol. On a crowded board
 the reach of that merge grows with the crowd, 112 pixels at most linearly and
-then with its square root, without a ceiling. At every map zoom each realm in
-view is named on its land, strongest first (scoreboard points), set larger the
-stronger it is, with a star on the top three, wherever its visible area can
-hold the name. The HUD refreshes groups on actor changes at most four times per
-second. Camera animation reprojects cached groups. The ownership layer retains
-a viewport with a 64-pixel margin and a quarter-resolution glow mask. Panning
-past the margin, zooming, resizing or changing holdings rebuilds the layer.
+then with its square root, without a ceiling. A realm name appears once, at
+its visible capital or strongest visible city or town. Other settlements
+have no names in the site data. Provinces use their own names. At continent
+zoom or when no settlement label fits, the land layer names realms in order
+of scoreboard points wherever the visible area can hold the name. Stronger
+realms get larger type and the top three get a star. The HUD refreshes
+groups on actor changes at most four times per second. Camera animation
+reprojects cached groups. The ownership layer retains a viewport with a
+64-pixel margin and a quarter-resolution glow mask. Panning past the margin,
+zooming, resizing or changing holdings rebuilds the layer.
 Owned General tokens use their dominant kind when the
 authorized stream contains their complete reported army, and other General
 tokens show the General's own portrait. Steward plaques fold above 12 towns,
-and the General panel can fold. Known fish nodes share fishing-ground markers with
-summed counts. The far view uses at most six fishing grounds per viewport.
+and the General panel can fold. Known fish nodes whose markers overlap
+share a fishing ground with a summed count. Separate grounds keep their own
+markers without a fixed limit per viewport.
 Explored woodland from the overview raster gets forest markers sized by the canopy sampled in each patch. The Resources layer
 controls both sets of markers.
 

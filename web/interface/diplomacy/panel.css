@@ -87,11 +87,28 @@
   font: 700 var(--size-button) / 1.15 var(--font-body);
   cursor: pointer;
 }
-/* The far dock (layer and view toggles) owns the top-right corner at far zoom: sit below its two rows (bottom edge 178px). */
-html:is([data-lod=map],[data-lod=markers]) #scoreboard { top: 186px; }
-/* The minimap and bottom panel fill the bottom --bottom px of the screen, so the table scrolls in the column above them
-   (summary and footer take about 80px of the panel's height). */
-html:is([data-lod=map],[data-lod=markers]) #scoreboard .scoreboard-scroll { max-height: max(120px, calc(100vh - 186px - var(--bottom, 208px) - 108px)); }
+/* Both rows grow when the original stone frames load. Fit the open
+   table in the remaining gap above the minimap, including its own frame. */
+html:is([data-lod=map],[data-lod=markers]) {
+  --score-top: calc(var(--far-dock-top) + var(--far-dock-height, 156px) + 8px);
+  --score-width: min(760px, 58vw);
+}
+html:is([data-lod=map],[data-lod=markers]) #scoreboard {
+  top: var(--score-top);
+  box-sizing: border-box;
+  max-height: calc(100vh - var(--score-top) - max(208px, var(--bottom, 208px)) - 8px);
+}
+html:is([data-lod=map],[data-lod=markers]) #scoreboard[open] {
+  width: var(--score-width);
+  display: flex;
+  flex-direction: column;
+}
+html:is([data-lod=map],[data-lod=markers]) #scoreboard[open]::details-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+#scoreboard :is(summary, footer) { flex-shrink: 0; }
 .civilisation-identity {
   display: inline-flex;
   align-items: center;

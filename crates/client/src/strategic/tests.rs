@@ -80,3 +80,17 @@ fn only_an_attack_on_another_realm_within_reach_trades_blows() {
     assert!(!trading_blows(false, 1, at, Some((2, [101.0, 100.0]))));
     assert!(!trading_blows(true, 1, at, None));
 }
+
+#[test]
+fn far_view_tags_distinguish_owned_roads_and_seats_sharing_a_colour() {
+    use aoe_core::PlayerId;
+
+    assert_eq!(road_tag(false), 23.0);
+    assert_eq!(road_tag(true), 279.0);
+    let rgb = [0x41, 0x91, 0xf5];
+    assert_eq!(holding_key(PlayerId(0), rgb), 4_297_205.0);
+    assert_eq!(
+        holding_key(PlayerId(104), rgb),
+        104.0 * 16_777_216.0 + 4_297_205.0
+    );
+}

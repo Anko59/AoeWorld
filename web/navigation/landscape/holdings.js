@@ -1,5 +1,8 @@
 import { actorColour } from '/minimap.js';
 
+// The HUD packs a seat id above the low 24 colour bits of a land run.
+export const holdingOwner = key => Math.floor(key / 0x1000000);
+
 // Below this zoom use the continent ownership wash.
 export const CONTINENT_ZOOM = 0.003;
 // Keep a small margin around the viewport so a pan usually costs a blit.
@@ -25,10 +28,12 @@ function paint(context, matrix, paths, zoom, scale, continent, scratch) {
   const px = 1 / (57 * zoom * scale);
   context.setTransform(matrix);
   context.lineJoin = 'round';
-  for (const [colour, path] of paths) {
-    context.fillStyle = actorColour(colour);
+  for (const [colour, path, seat] of paths) {
+    context.globalAlpha = seat?.own ? .24 : 1;
+    context.fillStyle = seat?.tint ?? actorColour(colour);
     context.fill(path.fill);
   }
+  context.globalAlpha = 1;
   if (!('filter' in context)) {
     context.save(); context.resetTransform(); context.globalCompositeOperation = 'destination-in';
     context.fillStyle = 'rgba(0,0,0,.14)'; context.fillRect(0, 0, context.canvas.width, context.canvas.height); context.restore();
@@ -68,6 +73,35 @@ function paint(context, matrix, paths, zoom, scale, continent, scratch) {
   context.drawImage(context.canvas, 0, 0);
   context.filter = 'none';
   context.globalCompositeOperation = 'source-over';
+  // Once a tile projects to less than a pixel, an inward stroke can vanish
+  // entirely. Centre the rim on those edges, still underneath the fog mask.
+  const subpixel = 64 * zoom * scale < 1;
+  context.setTransform(matrix);
+  for (const [colour, path, seat] of paths) {
+    if (!seat || seat.own) continue;
+    context.save();
+    if (!subpixel) context.clip(path.fill);
+    context.lineCap = 'round';
+    context.fillStyle = seat.tint ?? actorColour(colour);
+    context.globalAlpha = subpixel ? (seat.hostile ? .85 : .65) : seat.hostile ? .44 : .28;
+    context.fill(path.fill);
+    context.globalAlpha = .95;
+    context.lineWidth = (subpixel ? (seat.hostile ? 13 : 6) : seat.hostile ? 7 : 3) * px;
+    context.strokeStyle = context.fillStyle;
+    context.stroke(path.border);
+    if (seat.hostile) {
+      if (subpixel) {
+        context.strokeStyle = '#ff4029';
+        context.lineWidth = 8 * px;
+        context.stroke(path.border);
+      }
+      context.strokeStyle = '#ffe1ae';
+      context.lineWidth = 2 * px;
+      context.stroke(path.border);
+    }
+    context.restore();
+  }
+  context.resetTransform();
 }
 
 // Build paths at HUD cadence from authorized row runs. Opposing edges of
@@ -102,12 +136,8 @@ export function initHoldings() {
         const [x0, y, x1, colour] = values.slice(i, i + 4);
         if (![x0,y,x1,colour].every(Number.isFinite) || x1 <= x0) continue;
         const path = paths.get(colour) ?? { parts: new Map(), len: 0, sx: 0, sy: 0 };
-        // Include the lower edge in the next strip's bounds when it lies
-        // exactly on a strip boundary. Shared edges cancel before partitioning.
         const piece = strip(path, y);
         extend(piece, x0, x1, y, rows);
-        const lower = strip(path, y + rows);
-        if (lower !== piece) extend(lower, x0, x1, y, rows);
         piece.fill.rect(x0, y, x1-x0, rows); paths.set(colour, path); count++;
         // The weighted centre of a realm's land places its name, per strip
         // as well, so a name can follow the part of the realm in view.
@@ -123,10 +153,14 @@ export function initHoldings() {
       }
       for (const { colour, row, events } of horizontal.values()) {
         events.sort((a,b) => a[0]-b[0]);
-        const border = strip(paths.get(colour), row).border;
         let balance = 0, previous = 0;
         for (const [x, delta] of events) {
-          if (balance !== 0 && x > previous) { border.moveTo(previous,row); border.lineTo(x,row); }
+          if (balance !== 0 && x > previous) {
+            // A negative balance exposes the bottom of the run above.
+            // Keep each rim with the fill that clips it, even across strips.
+            const border = strip(paths.get(colour), balance < 0 ? row - rows : row).border;
+            border.moveTo(previous,row); border.lineTo(x,row);
+          }
           balance += delta; previous = x;
         }
       }
@@ -136,18 +170,18 @@ export function initHoldings() {
       }
       return true;
     },
-    draw(context, plane, zoom, enabled, level = 1, scale = 1) {
+    draw(context, plane, zoom, enabled, level = 1, scale = 1, land) {
       if (!enabled || !count) return 0;
       plane();
       const matrix = context.getTransform(), continent = level === 2 && zoom < CONTINENT_ZOOM;
       const w = context.canvas.width + 2 * PAD, h = context.canvas.height + 2 * PAD;
       if (!cached || surface.width !== w || surface.height !== h
-        || cached.scale !== scale || cached.zoom !== zoom || cached.continent !== continent
+        || cached.land !== land || cached.scale !== scale || cached.zoom !== zoom || cached.continent !== continent
         || Math.abs(matrix.e - cached.x) > PAD || Math.abs(matrix.f - cached.y) > PAD) {
         if (surface.width !== w || surface.height !== h) { surface.width = w; surface.height = h; }
         const layer = surface.getContext('2d');
         layer.resetTransform(); layer.clearRect(0, 0, w, h);
-        cached = { x: matrix.e, y: matrix.f, scale, zoom, continent };
+        cached = { x: matrix.e, y: matrix.f, scale, zoom, continent, land };
         const shifted = DOMMatrix.fromMatrix(matrix);
         shifted.e += PAD; shifted.f += PAD;
         const margin = 32 / scale;
@@ -155,7 +189,7 @@ export function initHoldings() {
         for (const [colour, path] of paths) for (const p of path.parts.values()) {
           if (shifted.e + p.right * shifted.a >= -margin && shifted.e + p.left * shifted.a <= w + margin
             && shifted.f + p.bottom * shifted.b >= -margin && shifted.f + p.top * shifted.b <= h + margin) {
-            visible.push([colour, p]);
+            visible.push([colour, p, land?.get(holdingOwner(colour))]);
           }
         }
         paint(layer, shifted, visible, zoom, scale, continent, scratch);

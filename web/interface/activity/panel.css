@@ -15,10 +15,14 @@
   font: 12px var(--font-body);
 }
 html:is([data-lod=map],[data-lod=markers]) #kingdom-activity {
-  /* Leave the two rows of view and layer controls within reach. */
-  --activity-top: 236px;
+  --activity-top: calc(var(--score-top, 186px) + 56px);
   left: auto;
   right: 12px;
+}
+/* Keep production buttons beside the expanded scores, below the dock. */
+html:is([data-lod=map],[data-lod=markers]) #scoreboard[open] ~ #kingdom-activity {
+  --activity-top: var(--score-top);
+  right: calc(var(--score-width) + 20px);
 }
 #kingdom-activity h2 {
   margin: 0 0 5px;
