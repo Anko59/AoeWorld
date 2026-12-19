@@ -159,6 +159,7 @@ pub(super) fn run(
         Command::MatchBench(options) => perf_scale::match_bench::run(options)?,
         Command::GameScore(options) => game_score::run(options)?,
         Command::AiGames(options) => ai_games::run(options)?,
+        Command::AiGameChild { request } => ai_games::run_child(&request)?,
         Command::BalanceMatch(options) => game_score::balance::run(options)?,
         Command::GameScorePr(options) => game_score::pr::run(options)?,
         Command::GameScoreCi(options) => game_score::pr::ci::run(options)?,

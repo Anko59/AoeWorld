@@ -79,6 +79,10 @@ pub(crate) struct AiSeats {
 }
 
 impl AiSeats {
+    pub(super) fn decisions(&self) -> u64 {
+        self.stats.decisions.load(Ordering::Relaxed)
+    }
+
     /// Keeps the observations the tick built; a seat that has not yet taken
     /// its last one loses it to the newer.
     pub(crate) fn offer(&self, built: Vec<(u64, aoe_sdk::Observation)>) {

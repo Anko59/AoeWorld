@@ -2,13 +2,19 @@
 //! per game with its result record (`HeadlessMatch::play_to_result`). The
 //! record holds no timing or worker count, so the file is the same at any
 //! worker count for the same seeds (#2316 task 1).
+mod child;
+mod runner;
+pub(crate) use child::run as run_child;
 #[cfg(test)]
 mod tests;
 
 use aoe_ai::Config;
-use aoe_server::{HeadlessMatch, HeadlessPlan, MAX_MATCH_SLOTS};
+use aoe_server::MAX_MATCH_SLOTS;
 use clap::Args;
-use serde::Serialize;
+use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
+use serde_json::value::RawValue;
+use std::time::Duration;
 use std::{fs, io::Write, path::PathBuf};
 
 pub type BoxError = Box<dyn std::error::Error>;
@@ -42,7 +48,22 @@ pub struct Options {
     /// Seed of the first game.
     #[arg(long, default_value_t = 1)]
     seed: u64,
-    /// Rayon and runtime worker threads. Never changes the output.
+    /// Wall time per child, in seconds.
+    #[arg(long, default_value_t = 110)]
+    wall_seconds: u64,
+    /// Per-child virtual address space, in MiB.
+    #[arg(long, default_value_t = 2048)]
+    memory_mib: u32,
+    /// Fail after this many game minutes without an AI order.
+    #[arg(long, default_value_t = 2)]
+    idle_minutes: u32,
+    /// Total decisions across all seats per game.
+    #[arg(long, default_value_t = 1_000_000)]
+    max_decisions: u64,
+    #[cfg(test)]
+    #[arg(skip)]
+    faults: Vec<&'static str>,
+    /// Maximum concurrent game processes.
     #[arg(long, default_value_t = 1)]
     workers: usize,
     /// Output file: one JSON line per game, in game order.
@@ -53,18 +74,58 @@ pub struct Options {
     packages: PathBuf,
 }
 
-#[derive(Serialize)]
-struct Line<'a> {
+#[derive(Serialize, Deserialize)]
+struct Game {
     game: usize,
-    candidates: &'a [Candidate],
+    revision: String,
+    candidates: Vec<Candidate>,
+    // Freeze the input before spawning. Reparse the same bytes in each child
+    // so floating-point overrides never take an extra JSON round trip.
+    configs: Vec<Box<RawValue>>,
     seed: u64,
-    map_hash: &'a str,
-    seats: usize,
-    cap_ticks: u64,
-    result: &'a serde_json::Value,
+    packages: PathBuf,
+    side_tiles: u32,
+    ticks: u64,
+    sample_ticks: u64,
+    memory_mib: u32,
+    idle_ticks: u64,
+    max_decisions: u64,
+    #[cfg(test)]
+    fault: String,
 }
 
-#[derive(Serialize)]
+impl Game {
+    fn failed(&self, reason: String) -> String {
+        self.line(None, None, Some(reason))
+    }
+
+    fn line(
+        &self,
+        map_hash: Option<String>,
+        result: Option<serde_json::Value>,
+        reason: Option<String>,
+    ) -> String {
+        let outcome = result.as_ref().map_or("failed", |r| {
+            r["condition"].as_str().expect("game condition")
+        });
+        serde_json::json!({
+            "game": self.game,
+            "revision": self.revision,
+            "rules_version": 1,
+            "candidates": self.candidates,
+            "seed": self.seed,
+            "map_hash": map_hash,
+            "seats": self.configs.len(),
+            "cap_ticks": self.ticks,
+            "outcome": outcome,
+            "reason": reason,
+            "result": result,
+        })
+        .to_string()
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
 struct Candidate {
     hash: String,
     decision_hz: f64,
@@ -92,14 +153,7 @@ pub fn run(options: Options) -> Result<(), BoxError> {
     if options.games == 0 || options.seats < 2 {
         return Err("ai-games needs at least one game and two seats".into());
     }
-    rayon::ThreadPoolBuilder::new()
-        .num_threads(options.workers.max(1))
-        .build_global()?;
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(options.workers.max(2))
-        .enable_all()
-        .build()?;
-    let lines = runtime.block_on(play_all(&options))?;
+    let lines = play_all(&options)?;
     if let Some(parent) = options.out.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -115,57 +169,68 @@ pub fn run(options: Options) -> Result<(), BoxError> {
     Ok(())
 }
 
-async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
+fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
     if options.seats > MAX_MATCH_SLOTS {
         return Err(format!("ai-games supports at most {MAX_MATCH_SLOTS} seats").into());
     }
-    let mut configs: Vec<Config> = match &options.candidates {
+    let configs: Vec<Box<RawValue>> = match &options.candidates {
         Some(path) => serde_json::from_slice(&fs::read(path)?)?,
-        None => vec![Config::default(); options.seats],
+        None => vec![RawValue::from_string("{}".into())?; options.seats],
     };
     if configs.len() != options.seats {
         return Err("expected one candidate per seat".into());
     }
-    let mut candidates = configs
+    let candidates = configs
         .iter()
-        .map(Candidate::new)
+        .map(|raw| Candidate::new(&serde_json::from_str(raw.get())?))
         .collect::<Result<Vec<_>, _>>()?;
-    fs::create_dir_all(&options.packages)?;
-    let mut lines = Vec::new();
-    for game in 0..options.games {
-        let seed = options.seed + u64::from(game);
-        let map_hash =
-            HeadlessMatch::store_square_package(&options.packages, options.side_tiles, seed)?;
-        let plan = HeadlessPlan {
-            package_directory: options.packages.clone(),
-            map_hash: map_hash.clone(),
-            seats: options.seats,
-            seed,
-            late_game_percent: None,
-            record_orders: false,
-            human: false,
-        };
-        for _ in 0..=u8::from(options.rotate) {
-            let headless = HeadlessMatch::start_with_candidates(&plan, Some(&configs)).await?;
-            let result = serde_json::to_value(
-                headless
-                    .play_to_result(options.ticks, options.sample_ticks)
-                    .await?,
-            )?;
-            lines.push(serde_json::to_string(&Line {
-                game: lines.len(),
-                candidates: &candidates,
-                seed,
-                map_hash: &map_hash,
-                seats: options.seats,
-                cap_ticks: options.ticks,
-                result: &result,
-            })?);
-            if options.rotate {
-                configs.reverse();
-                candidates.reverse();
-            }
-        }
+    if options.workers == 0
+        || options.wall_seconds == 0
+        || options.memory_mib == 0
+        || options.idle_minutes == 0
+    {
+        return Err("workers, wall seconds, memory and idle minutes must be positive".into());
     }
-    Ok(lines)
+    options
+        .seed
+        .checked_add(u64::from(options.games - 1))
+        .ok_or("seed range overflow")?;
+    let revision = crate::ship::git::git(std::path::Path::new("."), &["rev-parse", "HEAD"])?;
+    fs::create_dir_all(&options.packages)?;
+    let copies = if options.rotate { 2 } else { 1 };
+    let count = options.games as usize * copies;
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(options.workers.min(count))
+        .build()?;
+    Ok(pool.install(|| {
+        (0..count)
+            .into_par_iter()
+            .map(|game| {
+                let mut request = Game {
+                    game,
+                    revision: revision.clone(),
+                    candidates: candidates.clone(),
+                    configs: configs.clone(),
+                    seed: options.seed + (game / copies) as u64,
+                    packages: options.packages.clone(),
+                    side_tiles: options.side_tiles,
+                    ticks: options.ticks,
+                    sample_ticks: options.sample_ticks,
+                    memory_mib: options.memory_mib,
+                    idle_ticks: u64::from(options.idle_minutes) * TICKS_PER_MINUTE,
+                    max_decisions: options.max_decisions,
+                    #[cfg(test)]
+                    fault: options.faults.get(game).copied().unwrap_or_default().into(),
+                };
+                if !game.is_multiple_of(copies) {
+                    request.configs.reverse();
+                    request.candidates.reverse();
+                }
+                let wall = Duration::from_secs(options.wall_seconds);
+                #[cfg(test)]
+                let wall = tests::configure(&mut request, wall);
+                request.supervise(wall)
+            })
+            .collect()
+    }))
 }
