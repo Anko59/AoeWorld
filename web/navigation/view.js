@@ -11,23 +11,40 @@ function drawnMap(bounds, stretch) {
   return { width, height, stretch, inset, origin: [bounds.left + inset[0], bounds.top + inset[1]] };
 }
 
-// At fine zoom a 1/256-world cell can span the whole panel. Replace its
-// coarse mark with resident positions, retaining distant cells and layers.
-function detailedActors(actors, overview, world) {
-  const axis = (value, size) => Math.min(255, Math.max(0, Math.floor(value * 256 / size)));
-  function key(values, at) {
-    const cell = axis(values[at + 1], world[0]) + 256 * axis(values[at + 2], world[1]);
-    // Units have one combined count, buildings one count per owner.
-    return cell + (values[at] & 1 ? 65536 * (1 + values[at + 3]) : 0);
+// The server bins units by tile centre and buildings by footprint centre.
+function cellKey(values, at, world, resident) {
+  const building = values[at] & 1;
+  function axis(value, size) {
+    if (resident && !building) value = Math.floor(value) + .5;
+    return Math.min(255, Math.max(0, Math.floor(value * 256 / size)));
   }
-  const resident = new Set(), dots = [];
+  const cell = axis(values[at + 1], world[0]) + 256 * axis(values[at + 2], world[1]);
+  return cell + 65536 * (2 * values[at + 3] + building);
+}
+
+// IDs are local to a layer. Index the report by identity so HUD reordering,
+// movement and eviction cannot transfer a deduction to another actor.
+function membership(actors, ids, world) {
+  const cells = [new Map(), new Map()];
+  for (let i = 0; i < ids.length; i++) {
+    const at = i * 5;
+    cells[actors[at] & 1].set(ids[i], cellKey(actors, at, world, true));
+  }
+  return cells;
+}
+
+function detailedActors(actors, ids, cells, overview, world) {
+  const resident = new Map(), dots = [];
   for (let at = 0; at < actors.length; at += 5) {
-    resident.add(key(actors, at));
+    // Newly subscribed actors have only their current cell to match against.
+    const key = cells[actors[at] & 1].get(ids[at / 5]) ?? cellKey(actors, at, world, true);
+    resident.set(key, (resident.get(key) ?? 0) + 1);
     dots.push(actors[at], actors[at + 1], actors[at + 2], actors[at + 3], actors[at + 4], 1);
   }
   for (let at = 0; at < overview.length; at += 6) {
-    if (!resident.has(key(overview, at))) {
-      dots.push(overview[at], overview[at + 1], overview[at + 2], overview[at + 3], overview[at + 4], overview[at + 5]);
+    const count = overview[at + 5] - (resident.get(cellKey(overview, at, world, false)) ?? 0);
+    if (count > 0) {
+      dots.push(overview[at], overview[at + 1], overview[at + 2], overview[at + 3], overview[at + 4], count);
     }
   }
   return dots;
@@ -44,7 +61,7 @@ export function initMinimapView(svg, panel, jump, order, { alerts, flares, pings
   const indicator = document.getElementById('minimap-zoom');
   const nodes = new Map();
   let world = [1, 1], camera = [0, 0], actors = [], revision = 0;
-  let overview = null, generation = 0;
+  let overview = null, generation = 0, ids = [], cells;
   let zoom = 1, center = [.5, .5], follow = true, dragging = null;
   let signature = '', side = 1;
   const state = () => ({ zoom, center });
@@ -65,7 +82,7 @@ export function initMinimapView(svg, panel, jump, order, { alerts, flares, pings
     if (indicator.textContent !== label) indicator.textContent = label;
     const live = new Set();
     const stride = overview ? 6 : 5;
-    const dots = overview && fine() ? detailedActors(actors, overview, world) : overview ?? actors;
+    const dots = overview && fine() ? detailedActors(actors, ids, cells, overview, world) : overview ?? actors;
     for (const pixel of aggregateActors(dots, world, state(), side, stride)) {
       live.add(pixel.key);
       let node = nodes.get(pixel.key);
@@ -160,16 +177,19 @@ export function initMinimapView(svg, panel, jump, order, { alerts, flares, pings
   resize();
   return { update, reset, state, records: () => actors, revision: () => revision,
     // A complete replacement, including an empty one, survives resubscription.
-    minimap(values) {
-      if (overview && values.length === overview.length && values.every((value, i) => value === overview[i])) return;
+    minimap(values, snapshot = actors, identities = ids, size = world) {
+      // Even byte-identical reports can have different resident membership.
+      cells = membership(snapshot, identities, size);
       overview = new Float64Array(values);
       generation++; render();
     },
-    actors(values) {
-      if (values.length === actors.length && values.every((value, index) => value === actors[index])) return;
-      // Own a bulk copy: the incoming typed view belongs to WASM and may be
-      // overwritten or detached as soon as this callback returns.
-      actors = new Float64Array(values); revision++;
+    actors(values, identities = []) {
+      if (values.length === actors.length && values.every((value, index) => value === actors[index])
+        && identities.length === ids.length && identities.every((id, index) => id === ids[index])) return;
+      // The WASM views may be overwritten or detached after this callback.
+      actors = new Float64Array(values);
+      ids = new Float64Array(identities);
+      revision++;
       if (!overview || fine()) { generation++; render(); }
     } };
 }

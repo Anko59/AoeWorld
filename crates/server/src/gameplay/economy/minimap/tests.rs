@@ -4,7 +4,11 @@ use aoe_core::{Seed, TileCoord, WorldConfig, WorldPosition};
 #[test]
 fn minimap_counts_every_actor_independent_of_order() {
     let actors = (0..70000).map(|i| (42, PlayerId((i % 3) as u16)));
-    let expected = vec![(42, PlayerId(2), 70000)];
+    let expected = vec![
+        (42, PlayerId(0), 23334),
+        (42, PlayerId(1), 23333),
+        (42, PlayerId(2), 23333),
+    ];
     assert_eq!(layer(PlayerId(2), actors.clone()), expected);
     assert_eq!(layer(PlayerId(2), actors.rev()), expected);
 }
@@ -51,9 +55,9 @@ fn minimap_does_not_make_one_town_from_two_players() {
 }
 
 #[test]
-fn minimap_building_overflow_preserves_coverage_without_pooling_owners() {
+fn minimap_layer_overflow_preserves_coverage_without_pooling_owners() {
     let all = (0..=u16::MAX).map(|cell| (cell, PlayerId(0)));
-    let entries = building_layer(PlayerId(1), all.chain([(0, PlayerId(1))]));
+    let entries = layer(PlayerId(1), all.chain([(0, PlayerId(1))]));
     assert_eq!(entries.len(), 65536);
     assert_eq!(entries[0], (0, PlayerId(1), 1));
     assert_eq!(entries[65535], (65535, PlayerId(0), 1));

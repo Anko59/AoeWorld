@@ -98,3 +98,57 @@ test("fine zoom follows resident units without duplicating their cell", async ({
   });
   expect(result).toEqual({ centred: 1, drawn: true, nearby: 1, fallback: 1 });
 });
+
+type ResidentMap = {
+  actors(records: Float64Array, ids: Float64Array): void;
+  minimap(records: Float64Array): void;
+};
+
+test("a partially resident town retains all six buildings and its keep", async ({
+  page,
+}) => {
+  await stillMap(page, "square");
+  const result = await page.evaluate(() => {
+    const still = Reflect.get(window, "still") as Still;
+    const nav = Reflect.get(window, "aoeNavigation") as ResidentMap;
+    still.present(8224, 8224, 1, 16384);
+    const ids = new Float64Array([7]);
+    nav.actors(new Float64Array([1, 8225, 8226, 2, 255]), ids);
+    nav.minimap(new Float64Array([1, 8224, 8224, 2, 255, 6]));
+    still.wheel(4.1);
+    const dots = document.querySelectorAll("#minimap-entities rect");
+    return {
+      buildings: [...dots].reduce(
+        (sum, node) => sum + Number(node.getAttribute("data-buildings")),
+        0,
+      ),
+      keep: !!document.querySelector("#minimap-marks [data-town]"),
+    };
+  });
+  expect(result).toEqual({ buildings: 6, keep: true });
+});
+
+test("a resident crossing a cell leaves no phantom until the next report", async ({
+  page,
+}) => {
+  await stillMap(page, "square");
+  const result = await page.evaluate(() => {
+    const still = Reflect.get(window, "still") as Still;
+    const nav = Reflect.get(window, "aoeNavigation") as ResidentMap;
+    still.present(8256.5, 8224.5, 1, 16384);
+    const ids = new Float64Array([7]);
+    const move = (x: number) =>
+      nav.actors(new Float64Array([8, x, 8224.5, 0, 255]), ids);
+    move(8255.5);
+    nav.minimap(new Float64Array([8, 8224, 8224, 0, 255, 1]));
+    still.wheel(64);
+    move(8256.5);
+    const dots = document.querySelectorAll("#minimap-entities .minimap-unit");
+    return [...dots].map((dot) => {
+      const box = (dot as SVGGraphicsElement).getBBox();
+      return Math.round(box.x + box.width / 2);
+    });
+  });
+  expect(result).toHaveLength(1);
+  expect(Math.abs(Number(result[0]) - 128)).toBeLessThanOrEqual(1);
+});

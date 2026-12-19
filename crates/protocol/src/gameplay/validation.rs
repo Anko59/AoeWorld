@@ -144,10 +144,10 @@ impl ServerMessage {
 fn walk<S: Sink>(message: &ServerMessage, sink: &mut S) {
     match message {
         ServerMessage::Minimap { units, buildings } => {
-            for (layer, by_owner) in [(units, false), (buildings, true)] {
+            for layer in [units, buildings] {
                 if !ServerMessage::minimap_layer_fits(layer.len())
                     || layer.windows(2).any(|pair| {
-                        let key = |(cell, player, _)| (cell, by_owner.then_some(player));
+                        let key = |(cell, player, _)| (cell, player);
                         key(pair[0]) >= key(pair[1])
                     })
                     || layer.iter().any(|entry| entry.2 == 0)

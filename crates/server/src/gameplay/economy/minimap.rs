@@ -1,5 +1,4 @@
-//! One vote per authorized actor. A crowded unit cell still counts every actor,
-//! preferring the viewer's colour, then the lowest player id.
+//! Count authorized actors separately for each owner in each occupied cell.
 use aoe_core::PlayerId;
 use aoe_protocol::GameplayServerMessage;
 use aoe_simulation::GameWorld;
@@ -29,16 +28,16 @@ pub(crate) fn overview(world: &GameWorld, viewer: PlayerId) -> GameplayServerMes
     });
     GameplayServerMessage::Minimap {
         units: layer(viewer, units),
-        buildings: building_layer(viewer, buildings),
+        buildings: layer(viewer, buildings),
     }
 }
 
-fn building_layer(
+fn layer(
     viewer: PlayerId,
-    buildings: impl Iterator<Item = (u16, PlayerId)>,
+    actors: impl Iterator<Item = (u16, PlayerId)>,
 ) -> Vec<(u16, PlayerId, u32)> {
     let mut counts = BTreeMap::new();
-    for key in buildings {
+    for key in actors {
         *counts.entry(key).or_insert(0) += 1;
     }
     let mut entries: Vec<_> = counts
@@ -47,7 +46,7 @@ fn building_layer(
         .collect();
     if !GameplayServerMessage::minimap_layer_fits(entries.len()) {
         // Preserve coverage of every occupied cell within the wire budget.
-        // Prefer our buildings, then the largest town. Never pool owners.
+        // Prefer our actors, then the largest group. Never pool owners.
         for cell in entries.chunk_by_mut(|a, b| a.0 == b.0) {
             if let Some(best) = cell.iter().copied().max_by_key(|&(_, player, count)| {
                 (player == viewer, count, std::cmp::Reverse(player))
@@ -58,24 +57,6 @@ fn building_layer(
         entries.dedup_by_key(|entry| entry.0);
     }
     entries
-}
-
-fn layer(
-    viewer: PlayerId,
-    actors: impl Iterator<Item = (u16, PlayerId)>,
-) -> Vec<(u16, PlayerId, u32)> {
-    let mut cells = BTreeMap::new();
-    for (cell, player) in actors {
-        let (owner, count) = cells.entry(cell).or_insert((player, 0));
-        *count += 1;
-        if player == viewer || (*owner != viewer && player < *owner) {
-            *owner = player;
-        }
-    }
-    cells
-        .into_iter()
-        .map(|(cell, (owner, count))| (cell, owner, count))
-        .collect()
 }
 
 #[path = "minimap/tests.rs"]

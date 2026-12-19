@@ -157,8 +157,9 @@ export function updateDetails(values) {
   const panel = byId('minimap');
   const world = [Number(panel.dataset.worldWidth), Number(panel.dataset.worldHeight)];
   if (!world.every(value => value > 0)) return;
-  window.aoeNavigation?.actors(values.subarray(9, 9 + values[6] * 5));
-  let at = 9 + values[6] * 5, resources = '';
+  const ids = 9 + values[6] * 5;
+  let at = ids + values[6], resources = '';
+  window.aoeNavigation?.actors(values.subarray(9, ids), values.subarray(ids, at));
   window.aoeNavigation?.resources(values.subarray(at, at + values[7] * 5));
   const point = () => [values[at+1]/world[0]*256, values[at+2]/world[1]*256];
   for (let index=0; index<values[7]; index++,at+=5) {

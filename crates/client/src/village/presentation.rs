@@ -19,56 +19,10 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
     // forage, chop, mine), highlight center,
     // actor count, resource count, highlight width. Actor records append owner and RGB to world triples.
     values[1] = -1.0;
-    for u in client.units.values() {
-        let position = u.position.as_tiles();
-        if u.hp > 0
-            && (u.player == owner || client.fog.state(position.map(|p| p.floor() as i32)) == 2)
-        {
-            values[6] += 1.0;
-            // Low bits mark buildings, economy, ships and local ownership.
-            // Above them the actor carries its actual unit kind.
-            let economy = u.kind.is_trader()
-                || matches!(
-                    u.kind,
-                    UnitKind::Villager
-                        | UnitKind::Vassal
-                        | UnitKind::Steward
-                        | UnitKind::Governor
-                        | UnitKind::Abbot
-                        | UnitKind::Ranger
-                        | UnitKind::Captain
-                        | UnitKind::Merchant
-                        | UnitKind::Pioneer
-                        | UnitKind::FishingShip
-                );
-            actor_marker(
-                client,
-                &mut values,
-                f64::from(
-                    ((u.kind as u16 + 1) << 4)
-                        | (u16::from(u.player == owner) << 3)
-                        | (u16::from(u.kind.is_naval()) << 2)
-                        | (u16::from(economy) << 1),
-                ),
-                position,
-                u.player,
-                owner,
-            );
-        }
-    }
-    for b in &client.village.buildings {
-        values[6] += 1.0;
-        // The building bit, with the same local ownership bit as a unit's.
-        let kind = if b.player == owner { 9.0 } else { 1.0 };
-        actor_marker(
-            client,
-            &mut values,
-            kind,
-            building_center(b),
-            b.player,
-            owner,
-        );
-    }
+    // Keep the five-field strategic records contiguous, followed by their IDs.
+    let ids = residents(client, &mut values);
+    values[6] = ids.len() as f64;
+    values.extend(ids);
 
     // Strategic actors update at HUD cadence. Never build a detailed picking
     // scene for a distant overview.
@@ -363,11 +317,60 @@ fn actor_marker(
     values.extend_from_slice(&[f64::from(player.0), f64::from(r << 16 | g << 8 | b)]);
 }
 
+fn residents(client: &Client, values: &mut Vec<f64>) -> Vec<f64> {
+    let owner = owner(client);
+    let mut ids = Vec::new();
+    for u in client.units.values() {
+        let position = u.position.as_tiles();
+        if u.hp > 0
+            && (u.player == owner || client.fog.state(position.map(|p| p.floor() as i32)) == 2)
+        {
+            ids.push(f64::from(u.id.0));
+            // Low bits mark buildings, economy, ships and local ownership.
+            // Above them the actor carries its actual unit kind.
+            let economy = u.kind.is_trader()
+                || matches!(
+                    u.kind,
+                    UnitKind::Villager
+                        | UnitKind::Vassal
+                        | UnitKind::Steward
+                        | UnitKind::Governor
+                        | UnitKind::Abbot
+                        | UnitKind::Ranger
+                        | UnitKind::Captain
+                        | UnitKind::Merchant
+                        | UnitKind::Pioneer
+                        | UnitKind::FishingShip
+                );
+            actor_marker(
+                client,
+                values,
+                f64::from(
+                    ((u.kind as u16 + 1) << 4)
+                        | (u16::from(u.player == owner) << 3)
+                        | (u16::from(u.kind.is_naval()) << 2)
+                        | (u16::from(economy) << 1),
+                ),
+                position,
+                u.player,
+                owner,
+            );
+        }
+    }
+    for b in &client.village.buildings {
+        ids.push(f64::from(b.id.0));
+        // The building bit, with the same local ownership bit as a unit's.
+        let kind = if b.player == owner { 9.0 } else { 1.0 };
+        actor_marker(client, values, kind, building_center(b), b.player, owner);
+    }
+    ids
+}
+
 #[wasm_bindgen::prelude::wasm_bindgen(
-    inline_js = "export function minimap_update(values) { window.aoeNavigation?.minimap?.(values); }"
+    inline_js = "export function minimap_update(values, actors, ids, width, height) { window.aoeNavigation?.minimap?.(values, actors, ids, [width, height]); }"
 )]
 extern "C" {
-    fn minimap_update(values: &[f64]);
+    fn minimap_update(values: &[f64], actors: &[f64], ids: &[f64], width: i32, height: i32);
 }
 
 /// Only the minimap uses coarse cells. Strategic groups still need the exact
@@ -395,5 +398,8 @@ pub(in super::super) fn minimap(
             values.push(f64::from(count));
         }
     }
-    minimap_update(&values);
+    // HUD updates can lag the network. Capture membership at report receipt.
+    let mut actors = Vec::new();
+    let ids = residents(client, &mut actors);
+    minimap_update(&values, &actors, &ids, size[0], size[1]);
 }

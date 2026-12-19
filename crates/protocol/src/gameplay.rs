@@ -376,7 +376,7 @@ pub enum ServerMessage {
         alerts: Vec<HierarchyAlert>,
     },
     /// Full world replacement. Sorted (256-square raster cell, player, count).
-    /// Units use one representative per cell, buildings one entry per owner in a cell.
+    /// Both layers use one entry per represented owner in a cell.
     Minimap {
         #[serde(deserialize_with = "bounded_vec")]
         units: Vec<(u16, PlayerId, u32)>,
