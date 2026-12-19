@@ -60,6 +60,7 @@ pub use snapshot::{RestoreReport, SnapshotError, WORLD_SNAPSHOT_VERSION, WorldSn
 mod route_scheduler;
 pub(crate) use route_scheduler::Pass;
 mod spacing;
+pub use spacing::SelectionSlots;
 mod spawning;
 mod unit_index;
 pub(crate) use unit_index::{ChunkBuckets, IdSet, UnitIndex};
