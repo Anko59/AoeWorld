@@ -6,7 +6,7 @@ use nix::sys::resource::{Resource, setrlimit};
 use std::path::Path;
 
 pub(crate) fn run(path: &Path) -> Result<(), BoxError> {
-    let game: Game = serde_json::from_reader(std::fs::File::open(path)?)?;
+    let (nonce, game): (String, Game) = serde_json::from_reader(std::fs::File::open(path)?)?;
     let bytes = u64::from(game.memory_mib) << 20;
     setrlimit(Resource::RLIMIT_AS, bytes, bytes)?;
     #[cfg(test)]
@@ -22,7 +22,13 @@ pub(crate) fn run(path: &Path) -> Result<(), BoxError> {
         Ok((hash, result)) => game.line(Some(hash), Some(result), None),
         Err(error) => game.failed(error.to_string()),
     };
-    println!("{line}");
+    #[cfg(test)]
+    let line = super::tests::alter(&game, line);
+    println!("{nonce}{line}");
+    #[cfg(test)]
+    if game.fault == "bad_exit" {
+        std::process::exit(1);
+    }
     Ok(())
 }
 
@@ -46,8 +52,9 @@ async fn play(game: &Game) -> Result<(String, serde_json::Value), BoxError> {
         .play_to_result(
             game.ticks,
             game.sample_ticks,
-            game.idle_ticks,
+            game.idle_minutes,
             game.max_decisions,
+            std::time::Duration::from_millis(game.decision_ms),
         )
         .await?;
     #[cfg(test)]

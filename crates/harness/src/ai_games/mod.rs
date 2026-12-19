@@ -50,7 +50,7 @@ pub struct Options {
     #[arg(long, default_value_t = 1)]
     seed: u64,
     /// Wall time per child, in seconds.
-    #[arg(long, default_value_t = 110)]
+    #[arg(long, default_value_t = 45)]
     wall_seconds: u64,
     /// Per-child virtual address space, in MiB.
     #[arg(long, default_value_t = 2048)]
@@ -58,6 +58,9 @@ pub struct Options {
     /// Fail after this many game minutes without an AI order.
     #[arg(long, default_value_t = 2)]
     idle_minutes: u32,
+    /// Wall time allowed for one decision, in milliseconds.
+    #[arg(long, default_value_t = 1000)]
+    decision_ms: u64,
     /// Total decisions across all seats per game.
     #[arg(long, default_value_t = 1_000_000)]
     max_decisions: u64,
@@ -89,7 +92,8 @@ struct Game {
     ticks: u64,
     sample_ticks: u64,
     memory_mib: u32,
-    idle_ticks: u64,
+    idle_minutes: u32,
+    decision_ms: u64,
     max_decisions: u64,
     #[cfg(test)]
     fault: String,
@@ -97,7 +101,11 @@ struct Game {
 
 impl Game {
     fn failed(&self, reason: String) -> String {
-        self.line(None, None, Some(reason))
+        self.line(
+            None,
+            None,
+            Some(reason[..reason.floor_char_boundary(1024)].to_owned()),
+        )
     }
 
     fn line(
@@ -112,7 +120,9 @@ impl Game {
         serde_json::json!({
             "game": self.game,
             "revision": self.revision,
-            "rules_version": 1,
+            "rules_version": 2,
+            "decision_wall_ms": self.decision_ms,
+            "decision_instruction_limit": null,
             "candidates": self.candidates,
             "seed": self.seed,
             "map_hash": map_hash,
@@ -163,23 +173,10 @@ pub fn run(options: Options) -> Result<(), BoxError> {
     if options.games == 0 || options.seats < 2 {
         return Err("ai-games needs at least one game and two seats".into());
     }
-    let lines = play_all(&options)?;
-    if let Some(parent) = options.out.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let mut file = fs::File::create(&options.out)?;
-    for line in &lines {
-        writeln!(file, "{line}")?;
-    }
-    eprintln!(
-        "ai-games: {} games written to {}",
-        lines.len(),
-        options.out.display()
-    );
-    Ok(())
+    play_all(&options)
 }
 
-fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
+fn play_all(options: &Options) -> Result<(), BoxError> {
     if options.seats > MAX_MATCH_SLOTS {
         return Err(format!("ai-games supports at most {MAX_MATCH_SLOTS} seats").into());
     }
@@ -196,10 +193,11 @@ fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
         .collect::<Result<Vec<_>, _>>()?;
     if options.workers == 0
         || options.wall_seconds == 0
+        || options.decision_ms == 0
         || options.memory_mib == 0
         || options.idle_minutes == 0
     {
-        return Err("workers, wall seconds, memory and idle minutes must be positive".into());
+        return Err("workers, wall seconds, decision milliseconds, memory and idle minutes must be positive".into());
     }
     options
         .seed
@@ -212,35 +210,62 @@ fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(options.workers.min(count))
         .build()?;
-    Ok(pool.install(|| {
-        (0..count)
-            .into_par_iter()
-            .map(|game| {
-                let mut request = Game {
-                    game,
-                    revision: revision.clone(),
-                    candidates: candidates.clone(),
-                    configs: configs.clone(),
-                    seed: options.seed + (game / copies) as u64,
-                    packages: options.packages.clone(),
-                    side_tiles: options.side_tiles,
-                    ticks: options.ticks,
-                    sample_ticks: options.sample_ticks,
-                    memory_mib: options.memory_mib,
-                    idle_ticks: u64::from(options.idle_minutes) * TICKS_PER_MINUTE,
-                    max_decisions: options.max_decisions,
+    if let Some(parent) = options.out.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut file = fs::File::create(&options.out)?;
+    // Every game contains this same candidate field, including rotations.
+    // Finish only the already admitted wave after a process failure.
+    let mut stopped = false;
+    let width = pool.current_num_threads();
+    for first in (0..count).step_by(width) {
+        let rows: Vec<_> = pool.install(|| {
+            (first..count.min(first + width))
+                .into_par_iter()
+                .map(|game| {
+                    let mut request = Game {
+                        game,
+                        revision: revision.clone(),
+                        candidates: candidates.clone(),
+                        configs: configs.clone(),
+                        seed: options.seed + (game / copies) as u64,
+                        packages: options.packages.clone(),
+                        side_tiles: options.side_tiles,
+                        ticks: options.ticks,
+                        sample_ticks: options.sample_ticks,
+                        memory_mib: options.memory_mib,
+                        idle_minutes: options.idle_minutes,
+                        decision_ms: options.decision_ms,
+                        max_decisions: options.max_decisions,
+                        #[cfg(test)]
+                        fault: options.faults.get(game).copied().unwrap_or_default().into(),
+                    };
+                    if !game.is_multiple_of(copies) {
+                        request.configs.reverse();
+                        request.candidates.reverse();
+                    }
+                    let wall = Duration::from_secs(options.wall_seconds);
                     #[cfg(test)]
-                    fault: options.faults.get(game).copied().unwrap_or_default().into(),
-                };
-                if !game.is_multiple_of(copies) {
-                    request.configs.reverse();
-                    request.candidates.reverse();
-                }
-                let wall = Duration::from_secs(options.wall_seconds);
-                #[cfg(test)]
-                let wall = tests::configure(&mut request, wall);
-                request.supervise(wall)
-            })
-            .collect()
-    }))
+                    let wall = tests::configure(&mut request, wall);
+                    if stopped {
+                        (
+                            request.failed("skipped after candidate process failure".into()),
+                            false,
+                        )
+                    } else {
+                        request.supervise(wall)
+                    }
+                })
+                .collect()
+        });
+        for (line, fatal) in rows {
+            stopped |= fatal;
+            writeln!(file, "{line}")?;
+        }
+    }
+    eprintln!(
+        "ai-games: {count} games written to {}",
+        options.out.display()
+    );
+    Ok(())
 }

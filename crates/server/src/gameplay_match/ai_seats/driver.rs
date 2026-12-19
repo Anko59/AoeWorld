@@ -36,6 +36,7 @@ pub(super) struct Seat {
     pub(super) session: u64,
     #[cfg(test)]
     pub(super) fail_decision: bool,
+    pub(super) last_command_tick: u64,
     pub(super) period: u64,
     receiver: mpsc::Receiver<GameplayServerMessage>,
     mirror: Mirror,
@@ -112,6 +113,7 @@ impl Seat {
             brain: Brain::new(config),
             next_sequence: 1,
             last_decision: None,
+            last_command_tick: 0,
             chunks: Vec::new(),
         })
     }

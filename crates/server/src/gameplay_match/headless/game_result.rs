@@ -31,15 +31,15 @@ impl HeadlessMatch {
     }
 
     /// Plays the match until a seat decides it or the world reaches `cap_ticks`, sampling every
-    /// `sample_ticks` ticks. Every seat is the Rust AI; nothing is timed, so the record depends
-    /// on the seeds and the plan only. Check both ceilings after each complete
-    /// tick so parallel decisions in the same round are charged together.
+    /// `sample_ticks` ticks. The wall limit applies to each AI call.
+    /// Completed decisions are also charged together after each tick.
     pub async fn play_to_result(
         &self,
         cap_ticks: u64,
         sample_ticks: u64,
-        idle_ticks: u64,
+        idle_minutes: u32,
         max_decisions: u64,
+        decision_wall: std::time::Duration,
     ) -> Result<GameResult, HeadlessError> {
         // A retry can already be at its tick cap and skip the decision loop.
         self.seats
@@ -49,6 +49,8 @@ impl HeadlessMatch {
             .map_err(HeadlessError)?;
         let sample_ticks = sample_ticks.max(1);
         let tick_hz = self.gameplay().tick_hz().await;
+        let idle_ticks = u64::from(idle_minutes) * 60 * u64::from(tick_hz);
+        self.seats.lock().await.decision_wall = Some(decision_wall);
         let players = self
             .gameplay()
             .slot_infos()
@@ -68,8 +70,10 @@ impl HeadlessMatch {
             if self.gameplay().ai_seats.decisions() > max_decisions {
                 return Err(HeadlessError("AI decision limit exceeded".into()));
             }
-            if now.saturating_sub(self.seats.lock().await.last_command_tick) >= idle_ticks {
-                return Err(HeadlessError(format!("idle for {idle_ticks} ticks")));
+            if let Some(session) = self.seats.lock().await.idle_session(now, idle_ticks) {
+                return Err(HeadlessError(format!(
+                    "seat {session} idle for {idle_ticks} ticks"
+                )));
             }
             if now % sample_ticks == 0 {
                 self.observe_result(&mut log).await;

@@ -21,7 +21,11 @@ async fn a_short_game_plays_to_a_record_that_repeats_for_the_same_seed() {
     let mut records = Vec::new();
     for _ in 0..2 {
         let game = HeadlessMatch::start(&plan).await.expect("match");
-        records.push(game.play_to_result(300, 100, 300, 300).await.unwrap());
+        records.push(
+            game.play_to_result(300, 100, 300, 300, std::time::Duration::from_secs(2))
+                .await
+                .unwrap(),
+        );
     }
     assert_eq!(
         records[0], records[1],

@@ -8,7 +8,7 @@ use rayon::prelude::*;
 pub(crate) struct SteppedSeats {
     seats: Vec<Seat>,
     failure: Option<String>,
-    pub(crate) last_command_tick: u64,
+    pub(crate) decision_wall: Option<std::time::Duration>,
     chunks: SeatTerrain,
     // A decision from view k provides input for tick k + 2.
     next: Vec<(u64, Messages)>,
@@ -43,11 +43,19 @@ impl SteppedSeats {
         Self {
             seats,
             failure: None,
-            last_command_tick: 0,
+            decision_wall: None,
             chunks: SeatTerrain::new(state, game).await,
             next: Vec::new(),
             following: Vec::new(),
         }
+    }
+
+    pub(crate) fn idle_session(&self, now: u64, limit: u64) -> Option<u64> {
+        self.seats
+            .iter()
+            .filter(|seat| now.saturating_sub(seat.last_command_tick) >= limit)
+            .map(|seat| seat.session)
+            .min()
     }
 
     pub(crate) fn len(&self) -> usize {
@@ -94,13 +102,20 @@ impl SteppedSeats {
         if due.is_empty() {
             return Ok(());
         }
+        let limit = self.decision_wall;
         let stats = game.ai_seats.stats.clone();
         // A failed batch owns the removed seats. Never resume this match without them.
         let decided = tokio::task::spawn_blocking(move || {
             due.into_par_iter()
                 .map(|(mut seat, loaded, observation)| {
+                    let mut exceeded = false;
                     let round = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        seat.think(loaded, observation, |seat| seat.decide(&stats))
+                        seat.think(loaded, observation, |seat| {
+                            let start = std::time::Instant::now();
+                            let messages = seat.decide(&stats);
+                            exceeded = limit.is_some_and(|wall| start.elapsed() > wall);
+                            messages
+                        })
                     }))
                     .map_err(|panic| {
                         let reason = panic
@@ -110,6 +125,12 @@ impl SteppedSeats {
                             .unwrap_or("unknown panic");
                         format!("AI seat {} decision panicked: {reason}", seat.session)
                     })?;
+                    if exceeded {
+                        return Err(format!(
+                            "AI seat {} decision wall limit exceeded",
+                            seat.session
+                        ));
+                    }
                     Ok((seat, round))
                 })
                 .collect::<Result<Vec<_>, String>>()
@@ -127,7 +148,7 @@ impl SteppedSeats {
                     aoe_protocol::GameplayClientMessage::Subscribe { .. }
                 )
             }) {
-                self.last_command_tick = tick + 1;
+                seat.last_command_tick = tick + 1;
             }
             seat.fetch(&self.chunks, game, round.wanted);
             self.following.push((seat.session, round.messages));

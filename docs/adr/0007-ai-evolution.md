@@ -18,15 +18,22 @@ contains crashes and hangs but leaves filesystem and network access intact.
 
 `make ai-games AI_GAMES_ARGS="--games 4 --workers 2 --rotate"` plays eight
 games, at most two at once. Each runs in a fresh harness child with one
-Rayon thread. Records stay in seed and rotation order in
+Rayon thread and a private temporary package directory. The parent writes
+each worker batch before admitting the next. Success requires a clean exit,
+a parent-generated random nonce, matching game metadata and a complete
+server result. The nonce separates records from incidental stdout. Code
+with access to the child process or request file can read it. Records stay in seed and rotation order in
 `.cache/ai-games/games.jsonl`. A failed game has `outcome: "failed"`, a
 reason and a null result. Success uses the result condition as the outcome.
 Both carry the checkout HEAD, seed, seat count and ordered config hashes.
-Bump `rules_version` (currently 1) when tournament rules change. It is
+Bump `rules_version` (currently 2) when tournament rules change. It is
 independent of the server result schema.
 
-- `--wall-seconds 110` covers child startup, map preparation and play.
-  The parent watchdog kills and reaps a timed-out child.
+- `--wall-seconds 45` covers child startup, map preparation and play.
+  The parent watchdog kills and reaps a timed-out child. A crash, timeout or
+  invalid response skips all remaining unscheduled games because every
+  rotation includes the same candidates. Already launched games finish
+  under their own deadlines. Reasons are bounded to 1,024 UTF-8 bytes.
 - `--memory-mib 2048` sets both Linux RLIMIT_AS limits before starting the
   game runtime. This limits virtual address space including mapped files,
   not resident memory. Allocation failure can appear as a crash. Docker's
@@ -34,8 +41,11 @@ independent of the server result schema.
   The parent stops a child that writes more than 64 MiB to stdout.
 - `--max-decisions 1000000` caps completed decisions across all seats.
   Check after each stepped tick, including all decisions due together.
-  There is no SDK instruction meter. A single stuck decision is bounded
-  by the wall watchdog.
+- `--decision-ms 1000` times each seat decision separately. A call over
+  budget fails on return. The child watchdog handles calls that never
+  return. The SDK exposes no per-decision work or instruction count, so
+  records carry `decision_wall_ms` and `decision_instruction_limit: null`.
+  The total decision cap cannot bound work within one call.
 - `--idle-minutes 2` fails a game after two consecutive game minutes
-  (1,200 ticks) without an AI order from any seat. View subscriptions
-  do not reset this timer.
+  without an order from any individual seat. Each seat has its own timer
+  at the match simulation rate. View subscriptions do not reset it.

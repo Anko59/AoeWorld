@@ -11,7 +11,8 @@ fn options(games: u32, seats: usize) -> Options {
         sample_ticks: 10,
         seed: 1,
         workers: 1,
-        wall_seconds: 110,
+        wall_seconds: 45,
+        decision_ms: 1000,
         memory_mib: 2048,
         max_decisions: 1_000_000,
         idle_minutes: 2,
@@ -37,10 +38,13 @@ fn paired_games_repeat_across_worker_counts() {
     )
     .unwrap();
     for workers in [1, 4] {
-        let mut batch = options(1, 2);
+        let mut batch = options(2, 2);
         batch.candidates = Some(dir.join("seats.json"));
         batch.rotate = true;
         batch.workers = workers;
+        if workers == 4 {
+            batch.faults = vec!["rendezvous"; 4];
+        }
         batch.out = dir.join(format!("{workers}.jsonl"));
         batch.packages = dir.join("maps");
         batch.side_tiles = 128;
@@ -54,7 +58,8 @@ fn paired_games_repeat_across_worker_counts() {
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    assert_eq!(games.len(), 2);
+    assert_eq!(games.len(), 4);
+    assert_eq!(games[3]["seed"], 4);
     for game in &games {
         assert_eq!(game["outcome"], "tick_cap", "{game}");
     }
@@ -128,30 +133,47 @@ fn code_candidates_share_a_game_and_preserve_reference_records() {
     batch.side_tiles = 128;
     batch.ticks = 100;
     batch.out = dir.path().join("games.jsonl");
-    let reference = super::play_all(&batch).unwrap();
+    let play = |options: &Options| {
+        super::play_all(options).unwrap();
+        std::fs::read_to_string(&options.out).unwrap()
+    };
+    let reference = play(&batch);
+    let mut original: serde_json::Value = serde_json::from_str(&reference).unwrap();
+    assert_eq!(original["outcome"], "tick_cap", "{reference}");
     assert_eq!(
-        blake3::hash({
-            let mut row: serde_json::Value = serde_json::from_str(&reference[0]).unwrap();
-            row["revision"] = serde_json::Value::Null;
-            row.to_string()
-        }.as_bytes()).to_hex().as_str(),
-        "dbb3bce0d49ab5d180944db0083a39ee058adfc1067e86dbf6b395052ed96920"
+        original["revision"],
+        crate::ship::git::git(std::path::Path::new("."), &["rev-parse", "HEAD"]).unwrap()
+    );
+    // Pin the current record independently of the checkout revision.
+    original["revision"] = serde_json::Value::Null;
+    assert_eq!(
+        blake3::hash(original.to_string().as_bytes())
+            .to_hex()
+            .as_str(),
+        "94a6b21b0911b73dee2c0e219d51e55e2176d1aeba46bbec8f71b23f30116f6a"
     );
 
     let path = dir.path().join("seats.json");
     batch.candidates = Some(path.clone());
     std::fs::write(&path, r#"[{"code":"default"},{}]"#).unwrap();
-    assert_eq!(super::play_all(&batch).unwrap(), reference);
+    assert_eq!(play(&batch), reference);
     std::fs::write(&path, r#"[{"code":"hold"},{}]"#).unwrap();
-    let mixed = super::play_all(&batch).unwrap();
-
-    let game: serde_json::Value = serde_json::from_str(&mixed[0]).unwrap();
-    assert_eq!(game["outcome"], "tick_cap", "{game}");
+    batch.rotate = true;
+    let mixed = play(&batch);
+    let games: Vec<serde_json::Value> = mixed
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(games.len(), 2);
+    for game in &games {
+        assert_eq!(game["outcome"], "tick_cap", "{game}");
+    }
+    let game = &games[0];
     let seats = &game["candidates"];
     assert_eq!(seats[0]["code"], "hold");
     assert_eq!(seats[0]["hash"].as_str().unwrap().len(), 64);
     assert_ne!(seats[0]["hash"], seats[1]["hash"]);
-    let original: serde_json::Value = serde_json::from_str(&reference[0]).unwrap();
+    assert_eq!(seats[0], games[1]["candidates"][1]);
     assert_eq!(seats[1], original["candidates"][1]);
     std::fs::write(&path, r#"[{"code":"missing"},{}]"#).unwrap();
     assert!(super::play_all(&batch).is_err());
@@ -159,8 +181,13 @@ fn code_candidates_share_a_game_and_preserve_reference_records() {
 
 // The strategy runs in the child, so inspect its process-local counter there.
 pub(super) fn check_strategy(game: &super::Game) {
-    if game.candidates[0].code.as_deref() == Some("hold") {
-        assert_eq!(HOLD_SEATS.load(std::sync::atomic::Ordering::Relaxed), 1);
+    for (seat, candidate) in game.candidates.iter().enumerate() {
+        if candidate.code.as_deref() == Some("hold") {
+            assert_eq!(
+                HOLD_SEATS.load(std::sync::atomic::Ordering::Relaxed),
+                1 << seat
+            );
+        }
     }
 }
 
@@ -211,7 +238,7 @@ fn failures_are_bounded_and_do_not_stop_the_batch() {
     batch.packages = dir.path().join("maps");
     batch.out = dir.path().join("results");
     batch.side_tiles = 128;
-    batch.workers = 2;
+    batch.workers = 4;
     batch.ticks = 600;
     batch.sample_ticks = 600;
     batch.idle_minutes = 1;
@@ -226,7 +253,7 @@ fn failures_are_bounded_and_do_not_stop_the_batch() {
         assert_eq!(row["game"], i);
         assert_eq!(row["seed"], i + 1);
         assert_eq!(row["revision"].as_str().unwrap().len(), 40);
-        assert_eq!(row["rules_version"], 1);
+        assert_eq!(row["rules_version"], 2);
         assert_eq!(row["seats"], 2);
         for seat in 0..2 {
             assert_eq!(row["candidates"][seat]["hash"].as_str().unwrap().len(), 64);
@@ -257,8 +284,8 @@ fn game_child() {
 pub(super) fn configure(game: &mut super::Game, wall: std::time::Duration) -> std::time::Duration {
     match game.fault.as_str() {
         "hang" => return std::time::Duration::from_secs(2),
-        "idle" => {
-            for (config, candidate) in game.configs.iter_mut().zip(&mut game.candidates) {
+        "idle" | "fast_rate" => {
+            for (config, candidate) in game.configs.iter_mut().zip(&mut game.candidates).take(1) {
                 *config = serde_json::from_str(r#"{"orders_per_decision":0}"#).unwrap();
                 *candidate =
                     super::Candidate::new(&serde_json::from_str(config.get()).unwrap()).unwrap();
@@ -274,8 +301,96 @@ pub(super) fn inject(game: &super::Game) {
     let bytes = u64::from(game.memory_mib) << 20;
     assert_eq!(getrlimit(Resource::RLIMIT_AS).unwrap(), (bytes, bytes));
     match game.fault.as_str() {
+        "rendezvous" => {
+            // All four child processes must overlap, even on a single CPU.
+            let root = game.packages.parent().unwrap();
+            let marker = |index: usize| root.join(format!("ready-{index}"));
+            std::fs::write(marker(game.game), []).unwrap();
+            let start = std::time::Instant::now();
+            while !(0..4).all(|index| marker(index).exists()) {
+                assert!(start.elapsed().as_secs() < 15);
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        }
+        "stream" => {
+            let root = game.packages.parent().unwrap();
+            assert!(root.ends_with("packages"));
+            assert!(root.parent().unwrap().join("out").metadata().unwrap().len() > 0);
+        }
+        "fake" => {
+            println!(r#"{{"game":0,"outcome":"tick_cap"}}"#);
+            std::process::exit(0);
+        }
         "crash" => std::process::abort(),
         "hang" => std::thread::sleep(std::time::Duration::from_secs(180)),
         _ => {}
     }
+}
+
+#[test]
+fn process_failure_skips_remaining_seeds_and_rotations() {
+    for fault in [
+        "fake",
+        "hang",
+        "crash",
+        "bad_seed",
+        "bad_hash",
+        "incomplete",
+        "bad_exit",
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut batch = options(2, 2);
+        batch.side_tiles = 128;
+        batch.rotate = true;
+        batch.out = dir.path().join("out");
+        batch.packages = dir.path().join("packages");
+        batch.faults = vec![fault];
+        run(batch.clone()).unwrap();
+        let rows = std::fs::read_to_string(batch.out).unwrap();
+        assert_eq!(rows.lines().count(), 4);
+        assert_eq!(rows.matches("skipped").count(), 3, "{fault} {rows}");
+        assert_eq!(rows.matches(r#""outcome":"failed""#).count(), 4);
+    }
+}
+
+#[test]
+fn isolated_packages_and_bounded_failures_stream_before_next_game() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut batch = options(3, 2);
+    batch.side_tiles = 128;
+    batch.out = dir.path().join("out");
+    batch.packages = dir.path().join("packages");
+    std::fs::create_dir(&batch.packages).unwrap();
+    std::fs::write(batch.packages.join("bad.json"), "invalid").unwrap();
+    batch.faults = vec!["long", "stream", "fast_rate"];
+    batch.ticks = 600;
+    batch.sample_ticks = 600;
+    batch.idle_minutes = 1;
+    run(batch.clone()).unwrap();
+    let lines = std::fs::read_to_string(batch.out).unwrap();
+    let rows: Vec<serde_json::Value> = lines
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(rows[0]["reason"].as_str().unwrap().len(), 1024);
+    assert_eq!(rows[1]["outcome"], "tick_cap", "{lines}");
+    assert_eq!(rows[2]["result"]["tick_hz"], 20, "{lines}");
+    assert_eq!(rows[2]["outcome"], "tick_cap");
+    assert_eq!(rows[2]["decision_wall_ms"], 1000);
+    assert_eq!(
+        rows[2].get("decision_instruction_limit"),
+        Some(&serde_json::Value::Null)
+    );
+}
+
+pub(super) fn alter(game: &super::Game, line: String) -> String {
+    let mut row: serde_json::Value = serde_json::from_str(&line).unwrap();
+    match game.fault.as_str() {
+        "long" => return game.failed("é".repeat(100_000)),
+        "bad_seed" => row["seed"] = 999.into(),
+        "bad_hash" => row["candidates"][0]["hash"] = "fake".into(),
+        "incomplete" => row["result"] = serde_json::json!({"condition":"tick_cap"}),
+        _ => return line,
+    }
+    row.to_string()
 }
