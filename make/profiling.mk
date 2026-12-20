@@ -1,6 +1,6 @@
 # Match telemetry stays outside Git. Mount just the chosen input as read-only: one match's
 # telemetry.jsonl, or a directory of matches (default: every game the owner's build recorded here).
-.PHONY: match-telemetry ai-games ai-games-admitted ai-evolve ai-evolve-admitted ai-runtime-bench ai-runtime-bench-admitted test-ai-games-world
+.PHONY: match-telemetry ai-games ai-games-admitted ai-evolve ai-evolve-admitted ai-runtime-bench ai-runtime-bench-admitted test-ai-games-world test-ai-games-saves
 MATCH_TELEMETRY ?= local-assets/map-packages/matches
 MATCH_TELEMETRY_INPUT = $(shell realpath -e -- $(call MOUNT_QUOTE,$(MATCH_TELEMETRY)))
 match-telemetry:
@@ -106,6 +106,10 @@ ai-cost-test-admitted: job-bootstrap
 
 test-ai-games-world: job-bootstrap
 	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-harness --build-jobs 1 --run-ignored only --success-output immediate --no-tests fail real_cuts_repeat_across_workers
+
+# A real save whole and cut to each challenge, twice each (AOE_AI_GAMES_SAVE names the save, #2379).
+test-ai-games-saves: job-bootstrap
+	@$(DOCKER_RUN) env $(call MOUNT_QUOTE,AOE_AI_GAMES_SAVE=$(AOE_AI_GAMES_SAVE)) cargo nextest run --locked -p aoe-harness --build-jobs 1 --run-ignored only --success-output immediate --no-tests fail real_saved_starts_repeat
 
 # Small headless games played by the Rust AI, one result line per game (#2316). AI_GAMES_ARGS passes flags.
 ai-games: resource-bootstrap

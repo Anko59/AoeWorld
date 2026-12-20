@@ -37,6 +37,7 @@
     { "paths": ["crates/client/src/playground_storage.rs"], "specs": ["tests/start/**", "tests/memory/reconnect.spec.ts"] },
     { "paths": ["crates/client/src/web.rs", "crates/client/src/web/**"], "specs": ["tests/lab.spec.ts", "tests/rendering/performance/**", "tests/village/hud/**"] },
     { "paths": ["web/asset-viewer.html"], "specs": ["tests/game-assets.spec.ts"] },
+    { "paths": ["web/admin.html", "web/admin.js", "crates/server/src/gameplay_match/admin/**"], "specs": ["tests/tooling/admin-summary.play.spec.ts"] },
     { "paths": ["browser/quarantine-reporter.ts"], "specs": ["tests/tooling/**"] },
     { "paths": ["crates/rendering/**"], "specs": ["tests/rendering/**", "tests/landscape/**", "tests/camera/land/**", "tests/proofs/**", "tests/memory/**"] }
   ],
@@ -78,6 +79,7 @@
   ],
   "post_merge": [
     "tests/landscape/medallions/far-view-medallions.play.spec.ts",
+    "tests/tooling/admin-summary.play.spec.ts",
     "tests/camera.play.spec.ts",
     "tests/camera/alerts/live.play.spec.ts",
     "tests/camera/alerts/look.play.spec.ts",

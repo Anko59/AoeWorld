@@ -67,8 +67,20 @@ pub(crate) fn plan(
         if ctx.busy.contains(&soldier.id) || soldier.attack_target.is_some() {
             continue;
         }
-        let replace = (recalling && last < ctx.board.raid_started)
-            || (purpose == Purpose::Counter && last < ctx.board.attack_launch_tick as i64);
+        // A soldier still walking an order to this very goal keeps it: the
+        // Recall or Counter of a new raid or launch replaces the order of
+        // soldiers sent elsewhere or idle, not of those already on their way
+        // (stage-late: most formation orders were replaced 10 to 100 ticks
+        // after they began, 32 to 128 tiles from where they were going, #2246).
+        let under_way = !soldier.idle
+            && ctx
+                .board
+                .march_sent
+                .get(&soldier.id)
+                .is_some_and(|sent| sent.2 == goal);
+        let replace = !under_way
+            && ((recalling && last < ctx.board.raid_started)
+                || (purpose == Purpose::Counter && last < ctx.board.attack_launch_tick as i64));
         // A soldier told to go to this goal and still standing where the order
         // found it keeps that order: the server accepted it and a route is
         // being found or the way is jammed. Asking again every pause only

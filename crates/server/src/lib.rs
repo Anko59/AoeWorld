@@ -20,11 +20,10 @@ pub use config::{AiRuntime, AppStateError, Config, SamplingProfile};
 pub use gameplay::{GameplayService, PersistedDepletion, ResourceLifecycleError, SlotInfo};
 pub use gameplay_match::admin::client_perf::Cadence as FrameCadence;
 pub use gameplay_match::routes::{queue_json, scheduler_json};
-pub use gameplay_match::save_upgrade;
 pub use gameplay_match::{
     Delivered, HeadlessError, HeadlessMatch, HeadlessPlan, MatchTelemetryRow, ViewerMicros,
 };
-pub use gameplay_match::{GameResult, MAX_MATCH_SLOTS, SAVE_VERSION};
+pub use gameplay_match::{GameResult, MAX_MATCH_SLOTS, SAVE_VERSION, save_upgrade, saved_start};
 pub use map_store::provinces::bake_package_provinces;
 pub use map_store::{MAX_PACKAGE_BYTES, MapStoreError, read_package, verify_package};
 pub(crate) use map_store::{PageResidency, load as load_map_packages};

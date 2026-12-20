@@ -5,6 +5,7 @@
 mod cost;
 mod cut;
 mod registry;
+mod start;
 #[cfg(test)]
 mod tests;
 
@@ -72,9 +73,18 @@ pub struct Options {
     /// Output file: one JSON line per game, in game order.
     #[arg(long, default_value = ".cache/ai-games/games.jsonl")]
     out: PathBuf,
-    /// Directory for the tiny map packages.
+    /// Directory for the tiny map packages (and the map of --save or --stage-list).
     #[arg(long, default_value = ".cache/ai-games/packages")]
     packages: PathBuf,
+    /// Start every game from this save (current format), on its map in --packages.
+    #[arg(long, conflicts_with_all = ["stage_list", "source_package"])]
+    save: Option<PathBuf>,
+    /// Start every game from this stored stage list (as game-score writes them).
+    #[arg(long, conflicts_with = "source_package")]
+    stage_list: Option<PathBuf>,
+    /// Cut the start to one challenge (battle, river, economy); omitted, the whole stage.
+    #[arg(long)]
+    challenge: Option<aoe_server::saved_start::Challenge>,
 }
 
 #[derive(Serialize)]
@@ -85,6 +95,8 @@ struct Line<'a> {
     map_hash: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     cut: Option<&'a cut::Cut>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    start: Option<&'a aoe_server::saved_start::StartRecord>,
     seats: usize,
     cap_ticks: u64,
     result: &'a serde_json::Value,
@@ -127,7 +139,8 @@ pub fn run(options: Options) -> Result<(), BoxError> {
     if let Some(name) = &options.cost {
         return cost::run(&options, name);
     }
-    if options.games == 0 || options.seats < 2 {
+    let saved = options.save.is_some() || options.stage_list.is_some();
+    if options.games == 0 || (options.seats < 2 && !saved) {
         return Err("ai-games needs at least one game and two seats".into());
     }
     rayon::ThreadPoolBuilder::new()
@@ -154,6 +167,9 @@ pub fn run(options: Options) -> Result<(), BoxError> {
 }
 
 async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
+    if options.save.is_some() || options.stage_list.is_some() {
+        return start::play(options).await;
+    }
     if options.seats > MAX_MATCH_SLOTS {
         return Err(format!("ai-games supports at most {MAX_MATCH_SLOTS} seats").into());
     }
@@ -227,6 +243,7 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
                 seed,
                 map_hash: &map_hash,
                 cut: cut.as_ref(),
+                start: None,
                 seats: options.seats,
                 cap_ticks: options.ticks,
                 result: &result,
