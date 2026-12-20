@@ -29,8 +29,23 @@ test("Castle Age unlocks native build commands, knights and tier two research", 
   const food = Number(await page.locator("#stockpile-food").textContent());
   const gold = Number(await page.locator("#stockpile-gold").textContent());
   await page.locator("#research-castle-age").click();
-  await expect(page.locator("#stockpile-food")).toHaveText(String(food - 800));
+  // The price leaves gold exactly. Food also pays the army's upkeep (one food
+  // at a time, scaled by each soldier's price), so it falls by 800 plus at
+  // most the HUD's per-minute bill: seconds pass here, not a game minute.
   await expect(page.locator("#stockpile-gold")).toHaveText(String(gold - 200));
+  const bill = Number(
+    /\d+/.exec((await page.locator("#food-upkeep").textContent()) ?? "")?.[0],
+  );
+  expect(bill).toBeGreaterThan(0);
+  await expect
+    .poll(
+      async () =>
+        food - Number(await page.locator("#stockpile-food").textContent()),
+    )
+    .toBeGreaterThanOrEqual(800);
+  expect(
+    food - Number(await page.locator("#stockpile-food").textContent()),
+  ).toBeLessThanOrEqual(800 + bill);
   await expect(page.locator("#age")).toContainText("Castle Age", {
     timeout: 50_000,
   });
