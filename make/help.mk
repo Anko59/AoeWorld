@@ -120,6 +120,7 @@ help:
 	@echo '  make game-score      Real games (natural, late) on a real map played by the Rust AI, measured per window, checked at 1 and N workers (docs/scale/game-score.md)'
 	@echo '  make ai-cost         Replay three AI decision probes under Callgrind (AI_CANDIDATE, AI_GAMES_ARGS); ai-cost-test checks counting'
 	@echo '  make ai-games        Small headless games played by the Rust AI, one result line per game with closeness (AI_GAMES_ARGS, #2316)'
+	@echo '  make ai-budgets      Cost of one game of each start: wall, peak memory, Callgrind multiplier, games in parallel (AI_BUDGETS_ARGS, #2408)'
 	@echo '  make ai-evolve       One step of the AI agent loop: idea record, timed build, paired games (AI_EVOLVE_ARGS, docs/ai-evolve.md)'
 	@echo '  make ai-runtime-bench Native Rust against WASM for AI candidates: compile latency, decision overhead, memory, isolation (#2384)'
 	@echo '  make balance-match  Long natural Rust AI games and per-seat economy timelines (BALANCE_MATCH_ARGS)'
