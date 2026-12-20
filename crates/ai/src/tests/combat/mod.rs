@@ -5,6 +5,7 @@
 //! the ones Python plays through `Brain.decide` go through `Brain::decide`.
 mod brain_level;
 mod commit;
+mod corpus;
 mod incursion;
 mod march_replace;
 mod march_route;

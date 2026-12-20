@@ -1,12 +1,20 @@
 import { names, trainingKinds } from '/interface/menu/catalog.js';
+import units from '/interface/menu/units.js';
 
 const lifetime = 120_000;
 const rows = 4;
 const markerStep = 32; // CSS pixels per map marker, independent of zoom and DPI.
 const number = new Intl.NumberFormat();
+const SETTLE_MS = 5000; // after a reset the stream fills in: what shows up then was there
+const CLUSTER = 40, CLUSTERS = 3; // tiles; sightings of one update that make one report each
+// Ships are trained at a Dock.
+// Bit 16 of a contact's kind: a fighting unit of a player at war with the viewer.
+const KIND = 0xffff, HOSTILE = 0x10000;
+const ship = kind => units[kind]?.[6]?.[0]?.[0] === 'Dock';
 
 // Only last authorized locations survive a contact leaving the visible stream.
-export function initContacts() {
+// `sighted(x, y, fleet, count)` hears of contacts that newly came into sight.
+export function initContacts(sighted = () => {}) {
   const panel = document.createElement('section');
   panel.id = 'last-seen-units';
   panel.className = 'far-stone';
@@ -19,7 +27,27 @@ export function initContacts() {
   // The HUD sends four numbers per contact in unit ID order (the client's
   // BTreeMap). Its WASM view expires on return. Keep a packed copy and only
   // allocate history entries for units that actually leave sight.
-  let current = new Float64Array(0), used = 0, observedAt = 0, revision = 0, rendered = '';
+  let current = new Float64Array(0), used = 0, observedAt = 0, revision = 0, rendered = '', quietUntil = -1;
+  // Contacts of `values` that `current` lacked, grouped into a few reports. The
+  // first seconds after a reset only tell what was in sight already.
+  function arrivals(values) {
+    const now = performance.now();
+    if (quietUntil < 0) quietUntil = now + SETTLE_MS;
+    if (now < quietUntil) return;
+    let clusters = null, known = 0;
+    for (let at = 0; at + 3 < values.length; at += 4) {
+      const id = values[at], x = values[at + 1], y = values[at + 2];
+      while (known < used && current[known] < id) known += 4;
+      // A contact that left sight lately and returned is fog flicker, not news.
+      if ((known < used && current[known] === id) || history.has(id)) continue;
+      if (!(values[at + 3] & HOSTILE) || !Number.isFinite(x) || !Number.isFinite(y)) continue;
+      clusters ??= [];
+      const near = clusters.find(c => Math.hypot(c.x - x, c.y - y) <= CLUSTER);
+      if (near) near.count++;
+      else if (clusters.length < CLUSTERS) clusters.push({ x, y, count: 1, fleet: ship(values[at + 3] & KIND) });
+    }
+    if (clusters) for (const { x, y, fleet, count } of clusters) sighted(x, y, fleet, count);
+  }
   let nextExpiry = Infinity;
   const history = new Map();
   const hide = () => { if (!panel.hidden) panel.hidden = true; };
@@ -41,7 +69,7 @@ export function initContacts() {
     reset() {
       history.clear();
       current = new Float64Array(0);
-      used = 0;
+      used = 0; quietUntil = -1;
       nextExpiry = Infinity;
       hide();
       revision++;
@@ -51,6 +79,7 @@ export function initContacts() {
       return revision;
     },
     update(values) {
+      arrivals(values);
       let changed = false;
       for (let at = 0; history.size && at < values.length; at += 4) {
         if (history.delete(values[at])) changed = true;
@@ -64,7 +93,7 @@ export function initContacts() {
         if (values[next] === id) continue;
         const x = current[at + 1], y = current[at + 2];
         if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-        history.set(id, { world: [x, y], kind: current[at + 3], time: observedAt });
+        history.set(id, { world: [x, y], kind: current[at + 3] & KIND, time: observedAt });
         nextExpiry = Math.min(nextExpiry, observedAt + lifetime);
         changed = true;
       }

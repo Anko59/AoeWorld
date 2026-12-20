@@ -11,6 +11,7 @@ pub mod brain;
 pub mod candidate;
 pub mod config;
 pub mod context;
+pub mod corpus;
 pub mod geometry;
 pub mod play;
 pub mod roster;

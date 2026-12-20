@@ -38,6 +38,11 @@ pub(super) struct Diplomacy {
     chat: Option<Vec<MatchChatEntry>>,
 }
 
+/// Only a player the viewer is at war with: neutral and allied seats are not.
+pub(crate) fn at_war(client: &Client, player: PlayerId) -> bool {
+    player != super::owner(client) && stance(client, player) == DiplomaticStance::Enemy
+}
+
 pub(super) fn attackable(client: &Client, player: PlayerId) -> bool {
     player != super::owner(client) && stance(client, player) != DiplomaticStance::Ally
 }
