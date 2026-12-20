@@ -20,7 +20,10 @@ pub struct Config {
     pub decision_hz: f64,
     /// Enable the bounded known-water crossing heuristic for army targets.
     pub bridge_retry_seconds: u64,
-    /// Bound host-issued work below the server's 100 orders/game-second budget.
+    /// A game rule, not a performance limit: the server refuses orders past
+    /// 100 per game second, and 40 per decision at `decision_hz` 2 stays below
+    /// it. Work the budget holds back stays in the plan and is issued by a
+    /// later decision; nothing is dropped.
     pub orders_per_decision: u32,
     pub diplomacy_detachment_size: usize,
     pub diplomacy_threat_radius: f64,
@@ -29,6 +32,9 @@ pub struct Config {
     pub diplomacy_hold_seconds: u64,
     pub diplomacy_tribute_amount: u32,
     pub diplomacy_tribute_interval_seconds: u64,
+    /// A performance limit kept on purpose (#1688): a site search walks every
+    /// candidate tile of a layer. Its state persists in `build_site_searches`,
+    /// so the next decision resumes where this one stopped.
     pub site_queries_per_decision: u32,
 
     // --- economy ---
@@ -177,12 +183,14 @@ pub struct Config {
     /// Seconds a site refused as unreachable stays refused (a blocked edge may clear).
     pub site_unreachable_seconds: u64,
 
-    /// Bound the public land queries across every manager in one decision.
+    /// A performance limit kept on purpose (#1688): each land query is a
+    /// pathfinding search through the SDK, and late seats spent a fifth of
+    /// their decisions on them. A callers' unanswered query returns
+    /// `None`/`Pending`, keeps its state and resumes next decision.
     pub land_queries_per_decision: u32,
     pub idle_land_query_reserve: u32,
     /// Exact endpoint screening and surveys start in large Castle economies.
     pub late_economy_min_villagers: usize,
-    pub idle_worker_land_queries: u32,
     pub worker_view_cell_tiles: i32,
     pub worker_view_idle_minimum: usize,
     pub worker_view_seconds: u64,
@@ -396,7 +404,6 @@ impl Default for Config {
             land_queries_per_decision: 16,
             idle_land_query_reserve: 8,
             late_economy_min_villagers: 128,
-            idle_worker_land_queries: 4,
             worker_view_cell_tiles: 64,
             worker_view_idle_minimum: 4,
             worker_view_seconds: 2,

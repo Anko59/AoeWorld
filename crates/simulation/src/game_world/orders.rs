@@ -66,6 +66,16 @@ impl GameWorld {
         id: EntityId,
         destination: WorldPosition,
     ) -> Result<bool, GameWorldError> {
+        self.issue_slotted_move(id, destination, None)
+    }
+
+    #[track_caller]
+    pub(super) fn issue_slotted_move(
+        &mut self,
+        id: EntityId,
+        destination: WorldPosition,
+        slots: Option<&mut SelectionSlots>,
+    ) -> Result<bool, GameWorldError> {
         let repeated = self.moving_towards(id, destination);
         let destination = if repeated
             || self
@@ -73,6 +83,8 @@ impl GameWorld {
                 .is_some_and(|route| route.destination == destination)
         {
             destination
+        } else if let Some(slots) = slots {
+            slots.next(self, id)?
         } else {
             self.spread_destination(id, destination)?
         };

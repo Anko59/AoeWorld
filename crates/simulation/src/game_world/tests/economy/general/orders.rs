@@ -211,3 +211,85 @@ fn army_2192_general_leads_roster_to_own_barracks_edge() {
         assert!(tile.x > 120 && !footprint.contains(tile), "{tile:?}");
     }
 }
+
+#[test]
+fn an_owner_march_is_not_turned_into_a_retreat_by_a_stronger_enemy() {
+    let (mut w, _) = setup();
+    w.set_fog_disabled(true);
+    let (_, g) = muster(&mut w);
+    for n in 0..30 {
+        w.spawn_kind(PlayerId(1), UnitKind::Knight, at(125 + n % 5, 100 + n / 5))
+            .unwrap();
+    }
+    w.issue_player_formation_move(
+        PlayerId(0),
+        &[g],
+        aoe_core::Formation::Line,
+        at(150, 104),
+        false,
+        false,
+    )
+    .unwrap();
+    for _ in 0..40 {
+        advance(&mut w, 10);
+        if let Some(status) = w.general_status(g) {
+            assert_ne!(
+                status.state,
+                GeneralState::Retreating,
+                "the General overrode the owner's march"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_shift_click_queues_behind_a_general_only_walk() {
+    let (mut w, _) = setup();
+    let (ids, g) = muster(&mut w);
+    let starts: Vec<_> = ids.iter().map(|&id| w.unit(id).unwrap().position).collect();
+    w.issue_general_move(PlayerId(0), g, at(120, 104)).unwrap();
+    advance(&mut w, 20);
+    w.issue_player_formation_move(
+        PlayerId(0),
+        &[g],
+        aoe_core::Formation::Line,
+        at(120, 130),
+        true,
+        false,
+    )
+    .unwrap();
+    advance(&mut w, 60);
+    let tile = w.unit(g).unwrap().position.tile_floor();
+    assert!(tile.y < 120, "the queued leg replaced the walk: {tile:?}");
+    advance(&mut w, 1_500);
+    let at_end = w.unit(g).unwrap().position.tile_floor();
+    assert!(at_end.y >= 125, "the queued leg never ran: {at_end:?}");
+    let moved = ids
+        .iter()
+        .zip(&starts)
+        .filter(|&(&id, &p)| walked(&w, id, p) > 6)
+        .count();
+    assert_eq!(moved, 0, "a General-only queue must not lead the army");
+}
+
+#[test]
+fn a_shift_click_queues_behind_an_army_march_and_the_army_follows_both_legs() {
+    let (mut w, _) = setup();
+    let (ids, g) = muster(&mut w);
+    for (goal, queued) in [(at(130, 104), false), (at(130, 130), true)] {
+        w.issue_player_formation_move(
+            PlayerId(0),
+            &[g],
+            aoe_core::Formation::Line,
+            goal,
+            queued,
+            false,
+        )
+        .unwrap();
+    }
+    advance(&mut w, 2_500);
+    for id in ids {
+        let tile = w.unit(id).unwrap().position.tile_floor();
+        assert!(tile.y >= 120, "a soldier never reached leg two: {tile:?}");
+    }
+}

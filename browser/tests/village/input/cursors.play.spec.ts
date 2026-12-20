@@ -33,10 +33,10 @@ test("a completed farm offers work feedback and receives a farm order", async ({
   const commands = await inputFixture(
     page,
     info.project.name === "webgpu" ? "webgpu" : "webgl2",
-    [building(30, 5, 8197, 8188, 3, 900, true, 0, 175)],
+    [building(30, 5, 8197, 8188, 4, 900, true, 0, 175)],
   );
   await selectWorker(page);
-  const farm = screen(8198.5, 8189.5);
+  const farm = screen(8199, 8190);
   await page.mouse.move(farm.x, farm.y);
   await expect(page.locator("#scene")).toHaveAttribute(
     "data-command-cursor",

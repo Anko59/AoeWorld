@@ -417,3 +417,35 @@ async fn a_refused_point_names_only_an_obstacle_the_client_knows() {
 
 #[path = "minimap/presses.rs"]
 mod presses;
+
+#[wasm_bindgen_test]
+async fn six_thousand_villagers_receive_one_move_each_in_id_order() {
+    let mut client = recorded().await;
+    let ids: Vec<_> = (0..6000)
+        .map(|index| add(&mut client, 10 + index, UnitKind::Villager, [9000, 9000]))
+        .collect();
+    client.selected.units(ids.iter().rev().copied().collect());
+    assert_eq!(client.selected.units.len(), ids.len());
+    orders::at_world(&mut client, [4000.5, 6000.5], false);
+    let orders = sent(&client);
+    assert_eq!(orders.len(), 2);
+    for (i, (message, expected)) in orders
+        .iter()
+        .zip(ids.chunks(MAX_FORMATION_MEMBERS))
+        .enumerate()
+    {
+        let Message::MoveSelectionOrder {
+            sequence,
+            unit_ids,
+            destination,
+            ..
+        } = message
+        else {
+            panic!("expected a scalar selection");
+        };
+        assert_eq!(*sequence, i as u64 + 1);
+        assert_eq!(*destination, center(4000, 6000));
+        assert_eq!(unit_ids.as_slice(), expected);
+    }
+    client.canvas.remove();
+}

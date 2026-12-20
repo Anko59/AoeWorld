@@ -1,4 +1,5 @@
 //! A bounded player-command FIFO, separate from a pathfinder's tile route.
+use super::SelectionSlots;
 use super::orders::diagnostics::near_goal;
 use crate::{EconomyError, GameWorld, GameWorldError};
 use aoe_core::{EntityId, MAX_MOVE_DESTINATIONS, WorldPosition};
@@ -81,9 +82,34 @@ impl GameWorld {
         destination: WorldPosition,
         attack_move: bool,
     ) -> Result<bool, EconomyError> {
+        self.queue_leg(id, destination, attack_move, None)
+    }
+
+    /// Only legs starting now consume slots. Pending legs keep the player's click.
+    pub fn issue_selection_leg(
+        &mut self,
+        id: EntityId,
+        slots: &mut SelectionSlots,
+        queued: bool,
+        attack_move: bool,
+    ) -> Result<bool, EconomyError> {
+        if queued {
+            self.queue_leg(id, slots.click, attack_move, Some(slots))
+        } else {
+            self.start_leg(id, slots.click, attack_move, Some(slots))
+        }
+    }
+
+    fn queue_leg(
+        &mut self,
+        id: EntityId,
+        destination: WorldPosition,
+        attack_move: bool,
+        slots: Option<&mut SelectionSlots>,
+    ) -> Result<bool, EconomyError> {
         let destination = self.validate_queued_leg(id, destination, attack_move)?;
         if !self.queued_move_active(id) {
-            let moving = self.start_leg(id, destination, attack_move)?;
+            let moving = self.start_leg(id, destination, attack_move, slots)?;
             if moving {
                 self.move_queues.entry(id).or_default();
             }
@@ -145,7 +171,7 @@ impl GameWorld {
         id: EntityId,
         destination: WorldPosition,
     ) -> Result<bool, EconomyError> {
-        self.start_leg(id, destination, true)
+        self.start_leg(id, destination, true, None)
     }
 
     pub(crate) fn scalar_march_destination(&self, id: EntityId) -> Option<WorldPosition> {
@@ -166,6 +192,7 @@ impl GameWorld {
         id: EntityId,
         destination: WorldPosition,
         attack_move: bool,
+        slots: Option<&mut SelectionSlots>,
     ) -> Result<bool, EconomyError> {
         if attack_move
             && let Some(unit) = self.unit(id)
@@ -188,7 +215,7 @@ impl GameWorld {
                 }
                 return Ok(true);
             }
-            let moving = self.issue_move(id, destination)?;
+            let moving = self.issue_slotted_move(id, destination, slots)?;
             if moving {
                 self.combat.scalar_marches.insert(id);
                 if unit.kind == crate::UnitKind::Villager {
@@ -218,7 +245,7 @@ impl GameWorld {
             self.cancel_transport_journey(id);
             return Ok(true);
         }
-        Ok(self.issue_move(id, destination)?)
+        Ok(self.issue_slotted_move(id, destination, slots)?)
     }
 
     /// Assign one display identity after a mixed selection's scalar orders
@@ -376,7 +403,7 @@ impl GameWorld {
                 // A building may have blocked a previously valid destination.
                 // Skip that failed leg; never discard the later commands.
                 if self
-                    .start_leg(id, next, attack_move)
+                    .start_leg(id, next, attack_move, None)
                     .is_ok_and(|moving| moving)
                 {
                     // Owner army waypoints advance only after the squads settle.
