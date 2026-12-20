@@ -5,7 +5,14 @@
 #selected-stacks { position:absolute; inset:0; overflow:auto; container-type:size; --tile:clamp(40px,calc(100cqh - 38px),92px); }
 #selected-stacks[hidden] { display:none; }
 #selection[data-view=details] #selected-stacks { --tile:clamp(40px,calc(100cqh - 62px),92px); }
-#selection-content:has(>#selected-stacks:not([hidden])) > :is(#selected-icons,#group-report) { display:none !important; }
+#selection-content:has(>#selected-stacks:not([hidden])) > #group-report { display:none !important; }
+/* Per-unit portraits stay reachable from Details as a slim strip under the
+   stacks (a keyboard user narrows a group to one unit with Enter); when they
+   do not fit in one row the stacks alone remain. */
+#selection-content:has(>#selected-stacks:not([hidden])) > #selected-icons { display:none !important; }
+#selection[data-view=details] #selection-content:has(>#selected-stacks:not([hidden])) > #selected-icons:not([data-layout=none]) {
+  display:flex !important; top:auto; bottom:0; height:32px; --selection-tile-min:28px; }
+#selected-stacks:has(~ #selected-icons:not([data-layout=none])) { bottom:35px; }
 #selection[data-view=overview]:has(#villager-jobs:not([hidden])) #selected-stacks { display:none; }
 
 .army-board { display:flex; align-items:flex-start; gap:7px; min-width:min-content; }

@@ -76,14 +76,16 @@ export function selectionCard() {
         icon: entityIcon, cost, tintOf: actor => playerTint(actor.player, actor.owned, actor.colour),
       });
     }
-    const groupKey = count > 1 && !stackable
-      ? selected.map(({ id, kind, colour }) => [id, kind, colour].join(':')).join(',') : '';
+    // Beside stacks the per-unit portraits are a slim Details strip (when they
+    // fit), so a keyboard user can still narrow the group to one unit.
+    const groupKey = count > 1
+      ? (stackable ? 'stacks|' : '') + selected.map(({ id, kind, colour }) => [id, kind, colour].join(':')).join(',') : '';
     if (groupKey === tokenKey) return;
     tokenKey = groupKey;
     renderSelectionIcons(tokens, groupKey ? selected.map(actor => ({
       id: actor.id, kind: actor.kind, name: actor.name,
       tint: playerTint(actor.player, actor.owned, actor.colour),
-    })) : [], entityIcon);
+    })) : [], entityIcon, stackable);
   };
 }
 
