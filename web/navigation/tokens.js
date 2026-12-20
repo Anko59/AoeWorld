@@ -22,7 +22,6 @@ export function initTokens() {
   initManagerHover(layer);
   const nodes = new Map();
   let armies = [], economy = [], bridges = [], roads = [], portraits = new Map(), hits = [];
-  const zones = new Map();
   let crossings = new Float64Array(0), roster = '';
   // Roads change independently of moving armies. Keep our own copy of
   // the borrowed WASM view and compare its numbers without serializing.
@@ -126,31 +125,6 @@ export function initTokens() {
       }
       context.strokeStyle = '#f8dfac'; context.lineWidth = 4;
       context.lineCap = 'round'; context.stroke(decks);
-      context.restore();
-    },
-    zone(id, vassal, edges) {
-      if (!edges.length) {
-        zones.delete(id);
-        return;
-      }
-      const path = new Path2D();
-      for (let at = 0; at < edges.length; at += 4) {
-        path.moveTo(edges[at], edges[at + 1]);
-        path.lineTo(edges[at + 2], edges[at + 3]);
-      }
-      zones.set(id, { vassal, path });
-    },
-    resetZones() { zones.clear(); },
-    drawZones(context, options, plane, zoom) {
-      if (!zones.size || !options.ownership) return;
-      context.save();
-      plane();
-      context.globalAlpha = .32;
-      context.lineWidth = 1 / (64 * zoom);
-      for (const { vassal, path } of zones.values()) {
-        context.strokeStyle = vassal ? '#df9dff' : '#eac24d';
-        context.stroke(path);
-      }
       context.restore();
     },
     plan(project, options, scale, width, height, space, entries) {
