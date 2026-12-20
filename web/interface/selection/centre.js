@@ -4,6 +4,7 @@ import { byId, selectionCard } from '../menu/render.js';
 import { productionRows } from '../menu/production.js';
 import { renderVillagerJobs, villagerSelection } from './jobs.js';
 import { paintStatSeal } from './stat-seal.js';
+import { armyRecord, bindArmy } from './army/view.js';
 import { onRecordTotals } from '/interface/combat-statistics.js';
 
 const STANCES = ['Aggressive', 'Defensive', 'Stand Ground', 'No Attack'];
@@ -151,13 +152,9 @@ export function selectionCentre(send) {
     const grouped = event.ctrlKey || unit.classList.contains('unit-group');
     send(16, Number(event.shiftKey) + 2 * Number(grouped), Number(unit.dataset.unitId));
   });
-  // A kind stack keeps only its kind (grouped portrait action 16); Shift
-  // removes the whole kind. Class stacks unfold in stacks.js itself.
-  byId('selected-stacks')?.addEventListener('click', event => {
-    const stack = event.target.closest('.army-stack[data-stack-kind]');
-    if (!stack) return;
-    send(16, Number(event.shiftKey) + 2, Number(stack.dataset.unitId));
-  });
+  // Stack clicks reuse portrait action 16 (army/view.js); class stacks unfold there.
+  const armyHost = byId('selected-stacks');
+  if (armyHost) bindArmy(armyHost, send);
   for (const button of document.querySelectorAll('#selection-tabs [role=tab]')) {
     button.addEventListener('click', () => setSelectionView(button.dataset.view));
   }
@@ -180,6 +177,7 @@ export function selectionCentre(send) {
   onRecordTotals(next => {
     totals = next;
     paintRecord();
+    if (armyHost) armyRecord(armyHost, next);
   });
 
   return (snapshot, resource, state, rules, scene) => {
@@ -190,7 +188,7 @@ export function selectionCentre(send) {
       card.load = describeBuilding(card, rules.buildings[state.kind], state.tower);
     }
     if (state.cargo !== null) card.load = state.cargo + '/5 passengers';
-    identity(card, selected);
+    identity(card, selected, kind => actorCost(kind, rules)?.reduce((sum, amount) => sum + amount, 0));
     const report = byId('group-report');
     const summary = groupReport(selected, card);
     if (report.textContent !== summary) report.textContent = summary;

@@ -302,6 +302,8 @@ export function initNavigation() {
     },
     groupMembers: () => groups.reduce((count, group) => count + group.size, 0),
     groupsUpdate,
+    // The first empty control group in key order 1..9, 0 (-1 when all ten hold units).
+    freeGroup: () => [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].find(index => groups[index].size === 0) ?? -1,
     group(action, selected, positions) {
       groupsUpdate(positions, selected);
       const index = action % 10;

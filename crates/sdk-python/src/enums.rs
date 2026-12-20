@@ -124,7 +124,8 @@ mirror!(
         RejectedStewardHome,
         RejectedPopulationCap,
         RejectedInvalidStewardSettings,
-        RejectedGovernorExists
+        RejectedGovernorExists,
+        RejectedCouncillorExists
     ]
 );
 

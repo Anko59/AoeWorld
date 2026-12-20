@@ -36,6 +36,42 @@ impl GameWorld {
         }
     }
 
+    /// Why the carrier `leader` of a group with an order would never be
+    /// stepped again, for the wake oracle: it is an active mover or a waiter,
+    /// or sleeps on a live `Phase::Mover` wake that is not in the past and,
+    /// when its group dozes as a rider, not later than the group's own.
+    #[cfg(test)]
+    pub(crate) fn carrier_wake_fault(&self, leader: EntityId) -> Option<&'static str> {
+        if self.active_movers.contains(leader) || self.formations.waiting.contains(leader) {
+            return None;
+        }
+        let Some(wake) = self.agenda.due(Phase::Mover, leader) else {
+            // A carrier asleep on its group's clock (`sleeping_carriers`: an
+            // anchor marched by the doze, or a column) has no alarm of its
+            // own; the group's wake, checked by `group_wake_fault`, is its.
+            let on_group_clock = self.formations.dozing(&leader).is_some_and(|doze| {
+                doze.anchor
+                    || self
+                        .formations
+                        .get(&leader)
+                        .is_some_and(|g| g.column_since.is_some())
+            });
+            return (!on_group_clock).then_some("its carrier has no wake");
+        };
+        if wake < self.tick.0 {
+            return Some("its carrier's wake is in the past");
+        }
+        let group = self.agenda.due(Phase::Group, leader);
+        (self.formations.dozing_ride(&leader) && group.is_some_and(|due| wake > due))
+            .then_some("its carrier sleeps past its group")
+    }
+
+    /// Whether `leader`'s group dozes as a rider (for the oracle's tests).
+    #[cfg(test)]
+    pub(crate) fn group_dozes_riding(&self, leader: EntityId) -> bool {
+        self.formations.dozing_ride(&leader)
+    }
+
     /// Groups whose doze ends this tick rejoin the active groups.
     pub(super) fn wake_due_groups(&mut self) {
         let mut due = Vec::new();

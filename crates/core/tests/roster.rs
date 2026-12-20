@@ -8,7 +8,7 @@ fn roster_preserves_wire_boundaries_and_named_round_trips() {
         assert_eq!(serde_json::from_str::<UnitKind>(&name).unwrap(), kind);
     }
     assert_eq!(UnitKind::Spy as u16, 66);
-    assert_eq!(UnitKind::from_code(67), UnitKind::from_imported_land(0));
-    assert_eq!(UnitKind::from_code(387), UnitKind::from_imported_naval(0));
-    assert_eq!(UnitKind::from_code(411), None);
+    assert_eq!(UnitKind::from_code(73), UnitKind::from_imported_land(0));
+    assert_eq!(UnitKind::from_code(393), UnitKind::from_imported_naval(0));
+    assert_eq!(UnitKind::from_code(417), None);
 }

@@ -126,8 +126,6 @@
   :is(#ranger-panel,#abbot-panel) { gap:4px; font-size:12px; }
   .job-tile { padding:2px; }
   .job-tile b { font-size:20px; }
-  .army-stack .stack-portrait { height:50px; }
-  .army-stack .stack-count { top:28px; }
   #selection-stats section>div { height:20px; }
   #stat-seal .seal-wrap { max-width:102px; }
   #production-overview { gap:3px; }

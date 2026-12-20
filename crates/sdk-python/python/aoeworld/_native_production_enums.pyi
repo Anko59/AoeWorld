@@ -68,6 +68,12 @@ class UnitKind:
     MERCHANT: UnitKind
     PIONEER: UnitKind
     SPY: UnitKind
+    CHANCELLOR: UnitKind
+    MARSHAL: UnitKind
+    ADMIRAL: UnitKind
+    SPYMASTER: UnitKind
+    HIGH_CHAPLAIN: UnitKind
+    MASTER_OF_COIN: UnitKind
     IMPORTED_LAND000: UnitKind
     IMPORTED_LAND001: UnitKind
     IMPORTED_LAND002: UnitKind

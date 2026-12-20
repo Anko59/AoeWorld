@@ -70,6 +70,7 @@ export const names = {
   ...Object.fromEntries([...buildingKinds, ...techKinds].map(kind => [kind, readable(kind)])),
   ...Object.fromEntries(units.map(([, kind, name]) => [kind, name])),
   Spies: 'Spies/Treason', DoubleBitAxe: 'Double-Bit Axe',
+  Wonder: 'Palace',
   Sheep: 'Sheep', Deer: 'Deer', Boar: 'Boar', Wolf: 'Wolf',
 };
 export const buildingNames = buildingKinds.map(kind => names[kind]);

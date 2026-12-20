@@ -417,3 +417,14 @@ fn a_diverted_company_takes_the_earned_detour_back_to_sleep() {
     assert_eq!(after.x, at.x);
     assert!(after.y > at.y && after.y <= mid.y);
 }
+
+#[test]
+fn the_wake_oracle_stays_empty_through_a_watched_march() {
+    let (mut w, _) = march(true);
+    for tick in 0..400 {
+        w.advance();
+        if tick % 8 == 0 {
+            assert_eq!(w.wake_oracle(), [], "at tick {}", w.tick.0);
+        }
+    }
+}

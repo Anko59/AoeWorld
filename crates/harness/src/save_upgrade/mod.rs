@@ -1,5 +1,8 @@
 //! Offline one-shot conversion using only the current checkout.
 mod import;
+// Also written into the exporter checkout, which uses all of it.
+#[allow(dead_code)]
+mod shift;
 use clap::Args;
 use std::{
     error::Error,
@@ -23,8 +26,9 @@ pub(crate) struct Options {
     #[arg(long)]
     output: PathBuf,
     /// The civilisation pack (civilisations.json) the save's game was built from.
+    /// Only a snapshot 78 save needs it, for its imported units' DAT classes.
     #[arg(long)]
-    pack: PathBuf,
+    pack: Option<PathBuf>,
 }
 
 pub(crate) fn run(options: Options) -> Result<()> {
@@ -37,8 +41,8 @@ pub(crate) fn run(options: Options) -> Result<()> {
         Err(error) => return Err(error.into()),
         Ok(_) => return Err(format!("output already exists: {}", options.output.display()).into()),
     }
-    let pack = fs::canonicalize(options.pack)?;
-    let save = import::upgrade(&source, &options.output, &pack)?;
+    let pack = options.pack.map(fs::canonicalize).transpose()?;
+    let save = import::upgrade(&source, &options.output, pack.as_deref())?;
     println!(
         "Upgraded to save {} / snapshot {} at {}",
         aoe_server::SAVE_VERSION,
@@ -48,14 +52,25 @@ pub(crate) fn run(options: Options) -> Result<()> {
     Ok(())
 }
 
-fn export(source: &Path, intermediate: &Path, pack: &Path) -> Result<()> {
+/// Builds the exporter from the current HEAD and runs it on `source`, a save of
+/// the given (already checked) snapshot version.
+fn export(source: &Path, intermediate: &Path, pack: Option<&Path>, snapshot: u16) -> Result<()> {
     let cache = std::path::absolute(".cache/save-upgrade")?;
     fs::create_dir_all(&cache)?;
     let staging = tempfile::Builder::new()
         .prefix("exporter-")
         .tempdir_in(&cache)?;
     unpack(staging.path())?;
-    patch(staging.path(), include_str!("layout.patch"))?;
+    patch(staging.path(), include_str!("codes.patch"))?;
+    if snapshot == 78 {
+        patch(staging.path(), include_str!("layout.patch"))?;
+    }
+    let core = staging.path().join("crates/core/src");
+    fs::write(core.join("upgrade_shift.rs"), include_str!("shift.rs"))?;
+    let mut lib = fs::OpenOptions::new()
+        .append(true)
+        .open(core.join("lib.rs"))?;
+    lib.write_all(b"\npub mod upgrade_shift;\n")?;
     let server = staging.path().join("crates/server/src");
     fs::create_dir_all(server.join("bin"))?;
     fs::write(
@@ -70,7 +85,8 @@ fn export(source: &Path, intermediate: &Path, pack: &Path) -> Result<()> {
         .append(true)
         .open(server.join("gameplay_match/saves.rs"))?;
     saves.write_all(b"\nmod upgrade_export;\n")?;
-    let status = Command::new("cargo")
+    let mut command = Command::new("cargo");
+    command
         .current_dir(staging.path())
         .env("CARGO_TARGET_DIR", cache.join("offline-target"))
         .args([
@@ -87,9 +103,9 @@ fn export(source: &Path, intermediate: &Path, pack: &Path) -> Result<()> {
             "--",
         ])
         .arg(source)
-        .arg(intermediate)
-        .arg(pack)
-        .status()?;
+        .arg(intermediate);
+    command.args(pack);
+    let status = command.status()?;
     require_success(status, "offline save exporter")
 }
 

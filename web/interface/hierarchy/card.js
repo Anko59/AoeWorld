@@ -9,6 +9,8 @@ import { ownTitle } from './civ-titles.js';
 // `go` is { building: id } (camera + select) or { unit: id } (select); sources.js builds them.
 // The heading uses the owner's civilisation title (civ-titles.js: an Earl, a Strategos, a
 // Daimyo); the role line below keeps the generic role so the function is always readable.
+// Council seat kinds are written without spaces on the wire; titles.js names them in words.
+const ROLE_KEYS = { HighChaplain: 'High Chaplain', MasterOfCoin: 'Master of Coin' };
 
 export const goOrder = go => go?.building != null ? [14, 0, go.building]
   : go?.unit != null ? [16, 0, go.unit] : null;
@@ -26,7 +28,7 @@ const element = (tag, className, text) => {
 };
 
 export const titleOf = manager => {
-  const role = ownTitle(manager.role);
+  const role = ownTitle(ROLE_KEYS[manager.role] ?? manager.role);
   return manager.place ? `${role} of ${manager.place}` : role;
 };
 

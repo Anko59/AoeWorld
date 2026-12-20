@@ -263,6 +263,12 @@ pub(super) fn train(client: &mut Client, kind: UnitKind, batch: bool) {
                 | UnitKind::Captain
                 | UnitKind::Merchant
                 | UnitKind::Pioneer
+                | UnitKind::Chancellor
+                | UnitKind::Marshal
+                | UnitKind::Admiral
+                | UnitKind::Spymaster
+                | UnitKind::HighChaplain
+                | UnitKind::MasterOfCoin
         );
     let Some(player) = client
         .village

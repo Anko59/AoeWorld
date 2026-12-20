@@ -367,8 +367,8 @@ macro_rules! define_unit_kinds {
         $crate::serialise_economy_kind!(UnitKind: u16; $($builtin,)* $($land,)* $($naval,)*);
 
         impl UnitKind {
-            pub const ALL: [Self; 67] = [$(Self::$builtin,)*];
-            const CODES: [Self; 411] = [$(Self::$builtin,)* $(Self::$land,)* $(Self::$naval,)*];
+            pub const ALL: [Self; 73] = [$(Self::$builtin,)*];
+            const CODES: [Self; 417] = [$(Self::$builtin,)* $(Self::$land,)* $(Self::$naval,)*];
             /// Every unit code, built in or imported; per-kind tables hold this many rows.
             pub const COUNT: usize = Self::CODES.len();
             const IMPORTED_LAND: [Self; 320] = [$(Self::$land,)*];
@@ -408,9 +408,28 @@ macro_rules! define_unit_kinds {
                         | Self::Captain
                         | Self::Merchant
                         | Self::Pioneer
+                        | Self::Chancellor
+                        | Self::Marshal
+                        | Self::Admiral
+                        | Self::Spymaster
+                        | Self::HighChaplain
+                        | Self::MasterOfCoin
                         | Self::Vassal
                         | Self::TradeCart
                         | Self::TradeCog
+                )
+            }
+
+            /// A council seat (#1973): trained at the Palace, sits inside it, never walks.
+            pub const fn is_councillor(self) -> bool {
+                matches!(
+                    self,
+                    Self::Chancellor
+                        | Self::Marshal
+                        | Self::Admiral
+                        | Self::Spymaster
+                        | Self::HighChaplain
+                        | Self::MasterOfCoin
                 )
             }
 
