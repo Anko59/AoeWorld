@@ -1,3 +1,4 @@
+mod fog_wire;
 mod http;
 mod mirror;
 mod orders;
