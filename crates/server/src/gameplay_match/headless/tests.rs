@@ -278,7 +278,12 @@ mod saved_starts {
                 )
                 .await
                 .unwrap();
-                let result = started.game.play_to_result(20, 10).await.unwrap();
+                let wall = std::time::Duration::from_secs(60);
+                let result = started
+                    .game
+                    .play_to_result(20, 10, 100, 1_000_000, wall)
+                    .await
+                    .unwrap();
                 runs.push((
                     serde_json::to_value(&started.record).unwrap(),
                     serde_json::to_value(&result).unwrap(),
