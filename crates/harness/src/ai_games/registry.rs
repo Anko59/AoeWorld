@@ -2,7 +2,7 @@
 //! names. No network request or live match can select a code candidate.
 //!
 //! On a candidate branch implement aoe_ai::Candidate, add a static reference
-//! to REGISTERED and put its unique name in a seat's "code" field. Omission
+//! to REGISTERED (or let `make ai-evolve` list it in ai_evolve::candidates) and put its unique name in a seat's "code" field. Omission
 //! selects "default". JSONL seats record Hz and BLAKE3 of the resolved config.
 //! Alternatives also record their name and prefix the hash input with the
 //! binary digest and zero-terminated name, so rebuilding can change identity.
@@ -35,6 +35,7 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Vec<Config>, BoxError> {
         .map(|mut entry| {
             entry.config.strategy = REGISTERED
                 .iter()
+                .chain(crate::ai_evolve::candidates::ALL)
                 .copied()
                 .find(|candidate| candidate.name() == entry.code)
                 .ok_or_else(|| format!("unknown code candidate {:?}", entry.code))?;

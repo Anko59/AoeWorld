@@ -1,6 +1,6 @@
 # Match telemetry stays outside Git. Mount just the chosen input as read-only: one match's
 # telemetry.jsonl, or a directory of matches (default: every game the owner's build recorded here).
-.PHONY: match-telemetry ai-games ai-games-admitted test-ai-games-world
+.PHONY: match-telemetry ai-games ai-games-admitted ai-evolve ai-evolve-admitted test-ai-games-world
 MATCH_TELEMETRY ?= local-assets/map-packages/matches
 MATCH_TELEMETRY_INPUT = $(shell realpath -e -- $(call MOUNT_QUOTE,$(MATCH_TELEMETRY)))
 match-telemetry:
@@ -96,6 +96,13 @@ ai-games: resource-bootstrap
 
 ai-games-admitted: job-bootstrap
 	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- ai-games $(AI_GAMES_ARGS)
+
+# One step of the AI agent loop (#2386): AI_EVOLVE_ARGS="--proposer '<command>'" (docs/ai-sdk.md).
+ai-evolve: resource-bootstrap
+	@$(RESOURCE_LONG) ai-evolve -- $(MAKE) --no-print-directory ai-evolve-admitted
+
+ai-evolve-admitted: job-bootstrap
+	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- ai-evolve $(AI_EVOLVE_ARGS)
 
 # The game score of this branch against its merge base, by hand (CI runs `game-score-ci`): the debug harness
 # decides, then release-builds this checkout (and, on a cache miss, the merge base in the shared home) and
