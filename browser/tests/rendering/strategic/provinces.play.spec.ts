@@ -7,6 +7,13 @@ test("the province layer shows package borders and names only at far zoom", asyn
 }) => {
   expect((await page.request.post("/maps/reset")).status()).toBe(204);
   await gameAssets(page);
+  // The first province request fails; the far view retries on its own.
+  let provinceRequests = 0;
+  await page.route(`**/maps/*/provinces`, (route) => {
+    provinceRequests++;
+    if (provinceRequests === 1) return route.fulfill({ status: 503 });
+    return route.continue();
+  });
   await page.goto("/?play=1");
   await expect(page.locator("#connection")).toHaveText("connected");
   const hash = process.env["AOE_E2E_LANDSCAPE_HASH"];
@@ -31,18 +38,11 @@ test("the province layer shows package borders and names only at far zoom", asyn
     location.hash = "x=256&y=256&zoom=.025";
   });
 
-  const layer = page.getByRole("button", { name: /Provinces F7/ });
-  await expect(layer).toHaveAttribute("aria-pressed", "false");
-  let provinceRequests = 0;
-  await page.route(`**/maps/${hash}/provinces`, (route) => {
-    provinceRequests++;
-    if (provinceRequests === 1) return route.fulfill({ status: 503 });
-    return route.continue();
-  });
-  await layer.click();
+  // Provinces are the far view itself: no layer button, no F7 toggle.
+  await expect(page.getByRole("button", { name: /Provinces/ })).toHaveCount(0);
   const scene = page.locator("#strategic-scene");
   await expect(scene).toHaveAttribute("data-province-borders", /^[1-9]/);
-  expect(provinceRequests).toBe(2);
+  expect(provinceRequests).toBeGreaterThanOrEqual(2);
   await expect(scene).toHaveAttribute("data-province-labels", /^[1-9]/);
   expect(
     await scene.evaluate((canvas: HTMLCanvasElement) => {
@@ -62,12 +62,6 @@ test("the province layer shows package borders and names only at far zoom", asyn
       return false;
     }),
   ).toBe(true);
-  await page.keyboard.press("F7");
-  await expect(layer).toHaveAttribute("aria-pressed", "false");
-  await expect(scene).toHaveAttribute("data-province-borders", "0");
-  await expect(scene).toHaveAttribute("data-province-labels", "0");
-  await page.evaluate(() => {
-    location.hash = "x=256&y=256&zoom=.5";
-  });
-  await expect(layer).toBeHidden();
+  // The player's start is held: its province is filled as owned or ungoverned.
+  await expect(scene).toHaveAttribute("data-province-fills", /^[1-9]/);
 });

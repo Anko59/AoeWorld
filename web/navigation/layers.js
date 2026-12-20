@@ -14,11 +14,10 @@ export function initLayers(changed) {
     ['threats', 'Threats', 'Threats', icon('commands', 'attack', 'soldier')],
     ['resources', 'Resources', 'Resources', icon('resources', 'gold', 'gold')],
     ['roads', 'Roads', 'Roads, walls & bridges', entityIcon('Bridge')],
-    ['provinces', 'Provinces', 'Provinces', icon('commands', 'explore', 'scout')],
     ['buildings', 'Buildings', 'Buildings', entityIcon('House')],
   ];
   const keys = filters.map(([key]) => key);
-  const enabled = Object.fromEntries(keys.map(key => [key, key !== 'provinces']));
+  const enabled = Object.fromEntries(keys.map(key => [key, true]));
   const storage = 'aoeworld.map-layers';
   try {
     const saved = JSON.parse(localStorage.getItem(storage));
@@ -39,7 +38,6 @@ export function initLayers(changed) {
       : key === 'threats' ? 'Last seen enemies, up to two minutes old; never live positions under fog'
       : `Toggle ${name.toLowerCase()}`);
     button.setAttribute('aria-pressed', String(enabled[key]));
-    button.hidden = key === 'provinces';
     button.addEventListener('click', () => toggle(i));
     control.append(button);
     return button;
@@ -60,5 +58,5 @@ export function initLayers(changed) {
     event.preventDefault();
     toggle(i);
   });
-  return { enabled, provinces(value) { buttons[keys.indexOf('provinces')].hidden = !value; }, show(value) { if (control.hidden !== !value) control.hidden = !value; } };
+  return { enabled, show(value) { if (control.hidden !== !value) control.hidden = !value; } };
 }

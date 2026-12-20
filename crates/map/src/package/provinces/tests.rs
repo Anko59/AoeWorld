@@ -108,6 +108,23 @@ fn province_files_are_bound_to_map_identity_and_round_trip() {
 }
 
 #[test]
+fn the_view_names_the_province_of_every_sample_cell() {
+    let terrain = MapChunkGenerator::new([17; 32], 1, 96);
+    let atlas = ProvinceAtlas::generate(&terrain, 1, &|| false).unwrap();
+    let view = atlas.view();
+    let total: u64 = view.cells.iter().map(|run| run[1]).sum();
+    assert_eq!(total, u64::from(view.samples).pow(2));
+    assert!(view.cells.windows(2).all(|pair| pair[0][0] != pair[1][0]));
+    let known: BTreeSet<_> = atlas.provinces.iter().map(|p| p.id).collect();
+    assert!(
+        view.cells
+            .iter()
+            .all(|run| run[0] == 0 || known.contains(&run[0]))
+    );
+    assert!(view.cells.iter().any(|run| run[0] != 0));
+}
+
+#[test]
 fn province_generation_cancels_without_returning_a_partial_atlas() {
     let terrain = MapChunkGenerator::new([17; 32], 1, 96);
     assert_eq!(
