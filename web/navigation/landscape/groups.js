@@ -1,7 +1,11 @@
 // The actor stream is sampled at HUD cadence. Camera animation reprojects the
 // previous army centroids between samples.
-import { armyDiameter, workerDiameter } from '/navigation/landscape/units.js';
+import { armyDiameter, heroSize, workerDiameter } from '/navigation/landscape/units.js';
 import { declutter } from '/navigation/landscape/layout/declutter.js';
+import { trainingKinds } from '/interface/menu/catalog.js';
+
+// The kind code a General's actor record carries.
+export const GENERAL_KIND = trainingKinds.indexOf('General');
 
 const CADENCE_MS = 250;
 const symbolDiameter = (eco, count) => eco ? workerDiameter(count) : armyDiameter(count);
@@ -37,12 +41,13 @@ export function tally(group, kind, count = 1) {
 
 function combine(host, group) {
   host.fighting += group.fighting;
+  host.generals += group.generals ?? 0;
   if (!group.kinds) tally(host, group.kind, group.count);
   else for (const [kind, n] of group.kinds) tally(host, kind, n);
 }
 
 export function emptyGroup() {
-  return { kinds: null, count: 0, dominantCount: 0, kind: -1, fighting: 0 };
+  return { kinds: null, count: 0, dominantCount: 0, kind: -1, fighting: 0, generals: 0 };
 }
 
 // Connected world cells of one owner become one army. Villagers and trade
@@ -62,7 +67,7 @@ export function groupArmies(records, scouts = [], workers = []) {
     const id = type ? -1 - key * 8 - type : key;
     let cell = cells.get(id);
     if (!cell) {
-      cell = { type, cx, cy, owner, key, colour: records[at + 4], friendly: false, count: 0, sea: 0, fighting: 0,
+      cell = { type, cx, cy, owner, key, colour: records[at + 4], friendly: false, count: 0, sea: 0, fighting: 0, generals: 0,
         x: 0, y: 0, kind: -1, dominantCount: 0, kinds: null, parent: null };
       cells.set(id, cell);
     }
@@ -72,12 +77,13 @@ export function groupArmies(records, scouts = [], workers = []) {
     if (tag & 4) cell.sea++;
     if (tag & 8) cell.friendly = true;
     if (tag & BLOWS) cell.fighting++;
+    if (kind === GENERAL_KIND) cell.generals++;
   }
   const live = [];
   for (const cell of cells.values()) {
     if (!cell.type && cell.count >= ARMY_MIN_CELL) { live.push(cell); continue; }
-    const { owner, colour, friendly, count, kind, fighting } = cell;
-    (cell.type ? workers : scouts).push({ owner, colour, friendly, count, kind, fighting, kinds: cell.kinds, sea: cell.sea, dot: true,
+    const { owner, colour, friendly, count, kind, fighting, generals } = cell;
+    (cell.type ? workers : scouts).push({ owner, colour, friendly, count, kind, fighting, generals, kinds: cell.kinds, sea: cell.sea, dot: true,
       type: cell.type || (cell.sea * 2 > count ? 4 : 0), world: [cell.x / count, cell.y / count] });
   }
   const find = cell => {
@@ -131,7 +137,8 @@ function theatres(groups, project, scale) {
     const [x, y] = project(group.world);
     return { x: x * scale, y: y * scale, count: group.count, members: [group], lane: 0, eco: !!(group.type & 2) };
   });
-  const radius = item => symbolDiameter(item.eco, item.count) / 2 + 2;
+  // A lone General's army is drawn as his medallion, whose size is its own.
+  const radius = item => ((item.members.length === 1 && heroSize(item.members[0])) || symbolDiameter(item.eco, item.count)) / 2 + 2;
   const merge = (host, item) => {
     const total = host.count + item.count;
     host.x = (host.x * host.count + item.x * item.count) / total;
@@ -159,7 +166,7 @@ function theatres(groups, project, scale) {
     host.members = members;
     host.owner = lead.owner; host.colour = lead.colour; host.kinds = lead.kinds; host.kind = lead.kind;
     host.friendly = lead.friendly;
-    host.dominantCount = lead.dominantCount;
+    host.dominantCount = lead.dominantCount; host.generals = lead.generals;
     if (owners.length > 1) host.owners = owners.map(({ owner, colour, count, friendly }) => ({ owner, colour, count, friendly }));
     host.world[0] /= host.count; host.world[1] /= host.count;
     host.type = eco ? members[0].type : host.sea * 2 > host.count ? 4 : 0;

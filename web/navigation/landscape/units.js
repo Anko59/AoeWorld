@@ -1,6 +1,7 @@
 import { actorColour } from '/minimap.js';
 import { countText, swords } from '/navigation/landscape/fights.js';
 import { grow } from '/navigation/landscape/layout/declutter.js';
+import { drawChip, drawMedallion, medallionReady, medallionSize } from '/navigation/landscape/heroes/medallion.js';
 
 // Command buttons retain the General portrait. Map hosts use the unit portraits.
 export function drawPortraitToken(context, x, y, size, type, colour, art) {
@@ -35,6 +36,12 @@ const KNEE_MEN = ((KNEE_BUBBLE - MIN_BUBBLE) / 2.2) ** 2;
 export const armyDiameter = count => {
   const size = MIN_BUBBLE + 2.2 * Math.sqrt(count);
   return size <= KNEE_BUBBLE ? size : KNEE_BUBBLE + 14 * Math.log2(count / KNEE_MEN);
+};
+// The medallion size of an army that has a General, or 0 for one that has none
+// (or while the medallion art is still decoding).
+export const heroSize = group => {
+  const size = group.generals > 0 && !(group.type & 2) ? medallionSize(group.count, group.friendly) : 0;
+  return size && medallionReady('general', group.friendly, size) ? size : 0;
 };
 const WORKER = 20;
 export const workerDiameter = count => grow(WORKER, count);
@@ -80,17 +87,31 @@ function tile(context, art, x, y, s, colour, text) {
   }
 }
 
+// The glow of a threatened host, or of one of your armies of 1,500+ men. The
+// context is centred on the symbol and scaled to CSS px.
+function halo(context, size, group, colour, threat) {
+  if (!threat && !(group.friendly && group.count >= HALO_MEN)) return;
+  const R = size / 2;
+  const glow = context.createRadialGradient(0, 0, R * .8, 0, 0, R + 9);
+  glow.addColorStop(0, threat ? 'rgba(255,50,30,.75)' : colour); glow.addColorStop(1, 'transparent');
+  context.globalAlpha = threat ? 1 : .5; context.fillStyle = glow;
+  context.beginPath(); context.arc(0, 0, R + 9, 0, Math.PI * 2); context.fill(); context.globalAlpha = 1;
+}
+
+// An army with a General is his role medallion, sized by the army's tier.
+function hero(context, x, y, size, group, colour, threat, u) {
+  context.save(); context.translate(x, y); context.scale(u, u);
+  halo(context, size, group, colour, threat);
+  context.restore();
+  drawMedallion(context, x, y, size, 'general', group.friendly, colour, u);
+}
+
 // The army bubble: a player-colour ring around the portraits of its most
 // represented unit kinds, with their counts once it is big enough to hold them.
 function bubble(context, x, y, size, group, colour, artFor, threat, u) {
   const R = size / 2, ring = Math.min(7, Math.max(2.5, size * .07));
   context.save(); context.translate(x, y); context.scale(u, u);
-  if (threat || (group.friendly && group.count >= HALO_MEN)) {
-    const glow = context.createRadialGradient(0, 0, R * .8, 0, 0, R + 9);
-    glow.addColorStop(0, threat ? 'rgba(255,50,30,.75)' : colour); glow.addColorStop(1, 'transparent');
-    context.globalAlpha = threat ? 1 : .5; context.fillStyle = glow;
-    context.beginPath(); context.arc(0, 0, R + 9, 0, Math.PI * 2); context.fill(); context.globalAlpha = 1;
-  }
+  halo(context, size, group, colour, threat);
   context.beginPath(); context.arc(0, 0, R, 0, Math.PI * 2);
   context.fillStyle = '#1d1812'; context.fill();
   context.save(); context.clip();
@@ -194,7 +215,8 @@ export function planUnits(context, groups, project, width, height, scale, space,
     if (!(x >= 0 && y >= 0 && x < width && y < height)) continue;
     const ax = x * scale, ay = y * scale, eco = !!(group.type & 2);
     if (space.at(ax, ay) === -1) continue;
-    const size = eco ? workerDiameter(group.count) : armyDiameter(group.count);
+    const medal = heroSize(group);
+    const size = medal || (eco ? workerDiameter(group.count) : armyDiameter(group.count));
     const threat = !group.friendly && !eco && inside(group.world);
     const margin = threat || (!eco && group.count >= HALO_MEN) ? 10 : group.fighting ? 6 : 3;
     const r = size / 2 + margin;
@@ -203,7 +225,7 @@ export function planUnits(context, groups, project, width, height, scale, space,
     context.font = `bold ${fs / scale}px Georgia,serif`;
     const half = text ? Math.max(r, context.measureText(text).width * scale / 2 + 6) : r;
     const below = text ? r + fs + 7 : r;
-    entries.push({ group, ax, ay, r, half, below, size, eco, threat, fs, text });
+    entries.push({ group, ax, ay, r, half, below, size, eco, medal, threat, fs, text });
   }
   const cards = prepareCards?.(entries);
   // A General and its host travel as a single piece. Reserve the shield on
@@ -239,13 +261,15 @@ export function drawUnits(context, groups, project, width, height, scale, space,
     context.moveTo(ax * u, ay * u); context.lineTo(px * u, py * u);
   }
   context.strokeStyle = '#fff1be80'; context.lineWidth = u; context.stroke();
-  for (const { group, px, py, r, size, eco, threat, fs, text } of entries) {
+  for (const { group, px, py, r, size, eco, medal, threat, fs, text } of entries) {
     representedUnits += group.count;
     const x = px * u, y = py * u, mine = group.friendly, colour = actorColour(group.colour);
     if (eco) worker(context, x, y, size, group, colour, artFor, u);
+    else if (medal) hero(context, x, y, size, group, colour, threat, u);
     else bubble(context, x, y, size, group, colour, artFor, threat, u);
+    if (medal && mine) drawChip(context, x, y - (size / 2 + 11) * u, 'General', colour, u);
     if (text) drawPlate(context, x, y + (r + (fs + 5) / 2) * u, text, fs, colour, mine, u);
-    if (!eco && group.count >= (mine ? 30 : 200)) {
+    if (!eco && !medal && group.count >= (mine ? 30 : 200)) {
       const label = `${mine ? 'Your host' : realms.get(group.owner) ?? 'Hostile host'} · ${countText(group.count)}`;
       context.font = `italic bold ${13 * u}px Georgia,serif`;
       const half = context.measureText(label).width * scale / 2 + 8;
@@ -260,7 +284,7 @@ export function drawUnits(context, groups, project, width, height, scale, space,
     }
     picks.push({ x, y, radius: size * .5 * u, lane: 0, count: group.count,
       kind: group.kind, class: group.type, art: group.kind >= 0 && !!artFor(group.kind), hostile: !mine, threat,
-      world: group.world, r: size / 2 });
+      world: group.world, r: size / 2, medal: medal ? size : 0, pewter: !!medal && !mine });
   }
   return { picks, representedUnits, labels };
 }
