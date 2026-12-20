@@ -64,7 +64,8 @@ impl SteppedSeats {
         self.seats.iter().find_map(|seat| seat.probe.as_deref())
     }
 
-    /// Seats without an order for `limit` ticks, as (session, player, candidate index).
+    /// Seats without an order and without a progress check for `limit` ticks, as (session,
+    /// player, candidate index). The caller reads each realm and passes it to `still_idle`.
     pub(crate) fn quiet_seats(
         &self,
         now: u64,
@@ -72,8 +73,35 @@ impl SteppedSeats {
     ) -> Vec<(u64, aoe_core::PlayerId, usize)> {
         self.seats
             .iter()
-            .filter(|seat| now.saturating_sub(seat.last_command_tick) >= limit)
+            .filter(|seat| {
+                now.saturating_sub(seat.last_command_tick.max(seat.progress_tick)) >= limit
+            })
             .map(|seat| (seat.session, seat.player, seat.index))
+            .collect()
+    }
+
+    /// Keeps the quiet seats whose realm `signals` (`result::progress`) did not change since the
+    /// last check. A changed realm is working through its Stewards: it restarts the window.
+    pub(crate) fn still_idle(
+        &mut self,
+        now: u64,
+        signals: &[(aoe_core::PlayerId, [u64; 8])],
+        quiet: Vec<(u64, aoe_core::PlayerId, usize)>,
+    ) -> Vec<(u64, aoe_core::PlayerId, usize)> {
+        quiet
+            .into_iter()
+            .filter(|(session, player, _)| {
+                let Some(seat) = self.seats.iter_mut().find(|seat| seat.session == *session) else {
+                    return true;
+                };
+                let seen = signals.iter().find(|(p, _)| p == player).map(|(_, s)| *s);
+                let moved = seen.is_some() && seat.progress != seen;
+                if moved {
+                    seat.progress = seen;
+                    seat.progress_tick = now;
+                }
+                !moved
+            })
             .collect()
     }
 

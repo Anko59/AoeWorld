@@ -108,6 +108,41 @@ pub(crate) fn living(world: &GameWorld, players: &[PlayerId], tick_hz: u32) -> V
         .collect()
 }
 
+/// What a realm has made of itself, cheap and deterministic: credited deliveries over the last
+/// minute (never the stock), living units, buildings, researched technologies and age. A realm
+/// whose Stewards keep gathering, building, training and researching changes it; a stalled one
+/// does not. Read only for seats that are already command-quiet.
+pub(crate) fn progress(world: &GameWorld, players: &[PlayerId]) -> Vec<(PlayerId, [u64; 8])> {
+    let mut counts: BTreeMap<PlayerId, [u64; 2]> = players.iter().map(|&p| (p, [0; 2])).collect();
+    for unit in world.units().filter(|u| u.hp > 0) {
+        if let Some(c) = counts.get_mut(&unit.player) {
+            c[0] += 1;
+        }
+    }
+    for building in world.buildings().filter(|b| b.hp > 0) {
+        if let Some(c) = counts.get_mut(&building.player) {
+            c[1] += 1;
+        }
+    }
+    players
+        .iter()
+        .map(|&player| {
+            let [food, wood, gold, stone] = world.recent_deliveries(player);
+            let [units, buildings] = counts[&player];
+            let (techs, age) = world
+                .players()
+                .find(|e| e.player == player)
+                .map_or((0, 0), |e| {
+                    (u64::from(e.researched.count_ones()), e.age as u64)
+                });
+            (
+                player,
+                [food, wood, gold, stone, units, buildings, techs, age],
+            )
+        })
+        .collect()
+}
+
 fn decision(world: &GameWorld, seats: &[Seat], total: usize) -> Option<(Condition, Vec<PlayerId>)> {
     if let Some(RelicVictory::Won(winner)) = world.relic_victory() {
         let mut winners = world.relic_victors().to_vec();
