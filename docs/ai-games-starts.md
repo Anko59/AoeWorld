@@ -2,9 +2,9 @@
 
 `make ai-games` can start from a real game instead of a fresh map ([plan #2316](ai-sdk.md), task 7).
 
-- `--save <id>.save --start-packages <packages>` reads a save as a stage list with the ordinary
+- `--save <id>.save --packages <packages>` reads a save as a stage list with the ordinary
   loader (current save format only). The save's BLAKE3 is the `source_hash` of the record.
-- `--stage-list <stage>.json --start-packages <packages>` reads a stage stored by
+- `--stage-list <stage>.json --packages <packages>` reads a stage stored by
   `make benchmark-stage-from-save` or the nightly game. The file's BLAKE3 is the `source_hash`.
 - Alone, either plays the whole stage (`HeadlessMatch::from_stage`): the nightly late stage has
   99 seats. With `--challenge battle|river|economy` it plays a rectangle cut from the list.
