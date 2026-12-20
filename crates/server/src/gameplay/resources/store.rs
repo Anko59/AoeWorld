@@ -191,3 +191,24 @@ pub(super) fn replace(
     }
     Ok(result?)
 }
+
+/// Deletes every saved resource and herd record of one map, so its next
+/// activation starts from the generated world instead of a depleted one.
+pub(super) fn forget(overlays: &Path, hash: [u8; 32]) -> Result<(), ResourceLifecycleError> {
+    let _guard = SAVE_LOCK.lock().map_err(|_| ResourceLifecycleError::Task)?;
+    for directory in [overlays.to_path_buf(), overlays.join("herds")] {
+        let checkpoint = path(&directory, hash);
+        for file in [
+            checkpoint.clone(),
+            checkpoint.with_extension("clock"),
+            checkpoint.with_extension("resource-tmp"),
+        ] {
+            match fs::remove_file(&file) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+    }
+    Ok(())
+}

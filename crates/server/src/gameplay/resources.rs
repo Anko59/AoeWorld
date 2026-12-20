@@ -210,6 +210,15 @@ impl GameplayService {
         Ok(Some(service))
     }
 
+    /// Forgets what earlier matches on this map depleted, so the next
+    /// activation of `package_directory`'s map starts from the generated world.
+    pub fn forget_saved_resources(
+        package_directory: &std::path::Path,
+        content_hash: [u8; 32],
+    ) -> Result<(), ResourceLifecycleError> {
+        store::forget(&package_directory.join("resource-overlays"), content_hash)
+    }
+
     pub async fn resource_snapshot(&self) -> Option<ResourceOverlaySnapshot> {
         let hash = self.map_content_hash?;
         self.world.read().await.resource_snapshot(hash)

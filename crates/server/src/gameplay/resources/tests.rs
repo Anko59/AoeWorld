@@ -161,6 +161,29 @@ async fn concurrent_changes_serialize_and_corrupt_restore_is_rejected() {
 }
 
 #[test]
+fn forgetting_saved_resources_leaves_nothing_to_restore() {
+    let directory = tempfile::tempdir().unwrap();
+    let package = package();
+    let overlays = directory.path().join("resource-overlays");
+    let snapshot = ResourceOverlay::default().snapshot(package.content_hash);
+    store::save(&overlays, &snapshot, 0, 0).unwrap();
+    store::save_clock(&overlays, package.content_hash, 0, 5).unwrap();
+    assert!(
+        store::load(&overlays, package.content_hash)
+            .unwrap()
+            .is_some()
+    );
+    GameplayService::forget_saved_resources(directory.path(), package.content_hash).unwrap();
+    assert!(
+        store::load(&overlays, package.content_hash)
+            .unwrap()
+            .is_none()
+    );
+    // Forgetting a map with nothing saved is not an error.
+    GameplayService::forget_saved_resources(directory.path(), package.content_hash).unwrap();
+}
+
+#[test]
 fn bounded_storage_rejects_oversized_json_and_wrong_map_on_restore() {
     let directory = tempfile::tempdir().unwrap();
     let package = package();
