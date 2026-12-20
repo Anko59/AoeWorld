@@ -123,22 +123,29 @@ test("far view: a Steward's gold domain, seat and n/100 chip; a Vassal's seat an
   await far(page);
   const canvas = page.locator("#strategic-scene");
   // Backing pixel (0.04 zoom, centre 500/500) of a world point.
-  const at = (x: number, y: number) => [
+  const at = (x: number, y: number): [number, number] => [
     640 + 2.56 * (x - 500 - (y - 500)),
     360 + 1.28 * (x - 500 + (y - 500)),
   ];
-  const pixel = (p: number[]) =>
+  const pixel = (p: [number, number]) =>
     page.evaluate(([x, y]) => {
-      const c = document.querySelector<HTMLCanvasElement>("#strategic-scene")!;
-      return Array.from(
-        c.getContext("2d")!.getImageData(Math.round(x), Math.round(y), 1, 1)
-          .data,
-      );
+      const c = document.querySelector<HTMLCanvasElement>("#strategic-scene");
+      const data = c
+        ?.getContext("2d")
+        ?.getImageData(Math.round(x), Math.round(y), 1, 1).data;
+      return Array.from(data ?? [0, 0, 0, 0]);
     }, p);
   await page.evaluate(
     ({ edges, seats }) => {
-      const s = (window as unknown as { strategic: Record<string, Function> })
-        .strategic;
+      const s = (
+        window as unknown as {
+          strategic: {
+            zone(o: number, e: boolean, edges: Int32Array): void;
+            seats(s: number[]): void;
+            frame(f: number[]): void;
+          };
+        }
+      ).strategic;
       s.zone(9, false, new Int32Array(edges));
       s.seats(seats);
     },
@@ -192,17 +199,32 @@ test("far view: a Steward's gold domain, seat and n/100 chip; a Vassal's seat an
   expect(site?.chip).toBe("road");
   // Medallions sit beside their building, not on it.
   const [tx, ty] = at(500, 500);
-  expect(Math.hypot(steward!.x - tx, steward!.y - ty)).toBeLessThan(120);
+  expect(
+    Math.hypot((steward?.x ?? 1e9) - tx, (steward?.y ?? 1e9) - ty),
+  ).toBeLessThan(120);
   // The domain fill is gold over the bare ground; outside it the ground is bare.
   const inside = await pixel(at(508, 492));
   const outside = await pixel(at(560, 440));
-  expect(inside[0] - inside[2], JSON.stringify(inside)).toBeGreaterThan(25);
-  expect(outside[0] - outside[2], JSON.stringify(outside)).toBeLessThan(10);
+  expect(
+    (inside[0] ?? 0) - (inside[2] ?? 0),
+    JSON.stringify(inside),
+  ).toBeGreaterThan(25);
+  expect(
+    (outside[0] ?? 0) - (outside[2] ?? 0),
+    JSON.stringify(outside),
+  ).toBeLessThan(10);
   // A second kind of work reads its own name.
   await page.evaluate(
     ({ seats, frame }) => {
-      const s = (window as unknown as { strategic: Record<string, Function> })
-        .strategic;
+      const s = (
+        window as unknown as {
+          strategic: {
+            zone(o: number, e: boolean, edges: Int32Array): void;
+            seats(s: number[]): void;
+            frame(f: number[]): void;
+          };
+        }
+      ).strategic;
       s.seats(seats);
       s.frame(frame);
     },
