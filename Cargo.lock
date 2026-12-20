@@ -313,6 +313,7 @@ dependencies = [
  "aoe-sdk",
  "aoe-simulation",
  "axum",
+ "flate2",
  "futures-util",
  "gungraun",
  "memmap2",
