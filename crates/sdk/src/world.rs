@@ -207,13 +207,19 @@ impl World {
             M::FogState(fog) if fog.revision == self.subscription => {
                 let size = (self.width, self.height);
                 let toggled = self.fog.disabled() != fog.disabled;
-                let changed = Arc::make_mut(&mut self.fog).apply(&fog, size);
+                let changed = Arc::make_mut(&mut self.fog).apply(fog, size);
                 if toggled {
                     self.reset_land_index();
                 } else {
                     self.invalidate_land(changed);
                 }
                 self.fog_dirty = true;
+            }
+            M::FogDelta(delta) if delta.revision == self.subscription => {
+                if let Some(changed) = Arc::make_mut(&mut self.fog).apply_delta(&delta) {
+                    self.invalidate_land(changed);
+                    self.fog_dirty = true;
+                }
             }
             M::ResourceState(state) if state.subscription_revision == self.subscription => {
                 if state.from_revision.is_none()

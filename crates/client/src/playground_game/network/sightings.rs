@@ -22,6 +22,47 @@ pub(super) fn sync_fog(
 ) -> bool {
     let revision = state.revision;
     let changed = fog.apply(state);
+    refute(village, fog, revision);
+    changed
+}
+
+/// The whole view of the current subscription replaces the one held.
+pub(super) fn receive_fog(client: &mut Client, state: aoe_protocol::FogState) {
+    if client.surface_fixture || state.revision != client.revision {
+        return;
+    }
+    super::super::map::fog::minimap(client, &state);
+    let was_disabled = client.fog.disabled();
+    let Client { village, fog, .. } = &mut *client;
+    if sync_fog(village, fog, state) {
+        client.rendered_frame.invalidate();
+        if was_disabled != client.fog.disabled() {
+            client.terrain_scene.borrow_mut().take();
+        }
+    }
+}
+
+/// Changes to the held view of the current subscription. False when the view
+/// they were made for is not held: server and client no longer agree.
+pub(super) fn receive_fog_delta(client: &mut Client, delta: &aoe_protocol::FogDelta) -> bool {
+    if client.surface_fixture || delta.revision != client.revision {
+        return true;
+    }
+    let Client { village, fog, .. } = &mut *client;
+    if !fog.apply_delta(delta) {
+        return false;
+    }
+    refute(village, fog, delta.revision);
+    if delta.changes_tiles() {
+        client.rendered_frame.invalidate();
+    }
+    if let Some(view) = client.fog.view() {
+        super::super::map::fog::minimap(client, view);
+    }
+    true
+}
+
+fn refute(village: &mut village::Village, fog: &crate::fog::Fog, revision: u64) {
     // A subscription can send its wildlife snapshot before a fog frame with
     // the same pixels as the last subscription. Its revision still matters.
     if village.animal_revision == revision {
@@ -35,7 +76,6 @@ pub(super) fn sync_fog(
         .filter(|view| view.revision == revision)
         .map_or(&[][..], |view| view.ground.as_slice());
     village.relic_sightings.refute(fog, revision, ground);
-    changed
 }
 
 pub(super) fn sync_animals(

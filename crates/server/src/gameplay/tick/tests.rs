@@ -4,26 +4,36 @@ use super::scenario::{SessionLog, run};
 use aoe_protocol::{FogState, GameplayServerMessage, encode_gameplay_server};
 /// FNV-1a over every encoded message, in order; `(messages, digest)` per session.
 /// A fog view with the same content the client already holds is not a
-/// different experience for it, so a repeat of one is left out.
+/// different experience for it, so a repeat of one is left out. What the
+/// client holds is the last whole view with every later `FogDelta` laid over
+/// it, as the client does; a delta that this view refuses fails the test.
 fn digests(logs: &[SessionLog]) -> Vec<(usize, u64)> {
     logs.iter()
         .map(|log| {
             let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-            let mut held: Option<&FogState> = None;
+            let mut held: Option<FogState> = None;
             let mut count = 0;
             for message in &log.messages {
-                if let GameplayServerMessage::FogState(fog) = message {
-                    let repeat = held.is_some_and(|held| {
-                        held.revision == fog.revision
-                            && held.region == fog.region
-                            && held.disabled == fog.disabled
-                            && held.tiles == fog.tiles
-                            && held.overview == fog.overview
-                    });
-                    held = Some(fog);
-                    if repeat {
-                        continue;
+                match message {
+                    GameplayServerMessage::FogState(fog) => {
+                        let repeat = held.as_ref().is_some_and(|held| {
+                            held.revision == fog.revision
+                                && held.region == fog.region
+                                && held.disabled == fog.disabled
+                                && held.tiles == fog.tiles
+                                && held.overview == fog.overview
+                        });
+                        held = Some(fog.clone());
+                        if repeat {
+                            continue;
+                        }
                     }
+                    GameplayServerMessage::FogDelta(delta) => held
+                        .as_mut()
+                        .expect("fog changes follow the whole view they change")
+                        .apply(delta)
+                        .expect("fog changes are for the view the client holds"),
+                    _ => {}
                 }
                 count += 1;
                 for byte in encode_gameplay_server(message).unwrap() {
@@ -65,9 +75,10 @@ async fn per_session_streams_cross_views_without_leaking_unseen_state() {
             .count()
     };
     println!(
-        "ticks {} fog {} wildlife {} projectiles {}",
+        "ticks {} fog views {} fog deltas {} wildlife {} projectiles {}",
         kinds(|m| matches!(m, GameplayServerMessage::Tick { .. })),
         kinds(|m| matches!(m, GameplayServerMessage::FogState(_))),
+        kinds(|m| matches!(m, GameplayServerMessage::FogDelta(_))),
         kinds(|m| matches!(m, GameplayServerMessage::WildlifeState { .. })),
         kinds(|m| matches!(m, GameplayServerMessage::Projectiles { .. })),
     );

@@ -2,7 +2,7 @@
 //! This is the only fan-out step that holds the session lock.
 use super::Session;
 use super::fanout::{AI_HEARTBEAT_TICKS, Buildings, Built, SessionBuild, ViewerState};
-use aoe_protocol::{FogState, GameplayServerMessage, GameplayUnitState};
+use aoe_protocol::{GameplayServerMessage, GameplayUnitState};
 use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use tokio::sync::mpsc::error::TrySendError;
@@ -13,10 +13,13 @@ pub(super) use alerts::{Alerts, view as alerts_view};
 #[path = "deliver/office_zones.rs"]
 mod office_zones;
 pub(super) use office_zones::{OfficeZones, view as office_zone_view};
+#[path = "deliver/fog.rs"]
+mod fog;
 #[path = "deliver/session.rs"]
 pub(crate) mod session;
 #[path = "deliver/units.rs"]
 mod units;
+use fog::deliver_fog;
 
 /// Sessions one worker task delivers at least.
 const SESSIONS_PER_TASK: usize = 2;
@@ -41,16 +44,6 @@ impl std::ops::Deref for Resident {
     fn deref(&self) -> &Self::Target {
         &self.units
     }
-}
-
-/// Same fog as the client already holds? The tick it was built at does not
-/// matter, so a rebuilt but unchanged view is not sent again.
-fn same_fog(held: &FogState, fresh: &FogState) -> bool {
-    held.revision == fresh.revision
-        && held.region == fresh.region
-        && held.disabled == fresh.disabled
-        && held.tiles == fresh.tiles
-        && held.overview == fresh.overview
 }
 
 /// Acks a session may have waiting for room before it counts as lost.
@@ -276,22 +269,9 @@ fn deliver_session(
             .is_some_and(|delivery| delivery.pending());
     if let Some((fog, vision)) = &build.fog
         && current
+        && deliver_fog(session, fog, &mut failed, id)
     {
-        let held = session
-            .resident_fog
-            .as_ref()
-            .is_some_and(|held| same_fog(held, fog));
-        if held {
-            session.vision_revision = Some(*vision);
-        } else if send(
-            session,
-            GameplayServerMessage::FogState(fog.clone()),
-            &mut failed,
-            id,
-        ) {
-            session.resident_fog = Some(fog.clone());
-            session.vision_revision = Some(*vision);
-        }
+        session.vision_revision = Some(*vision);
     }
     flush_acks(session, new_acks, &mut failed, id);
     if failed.contains(&id) {

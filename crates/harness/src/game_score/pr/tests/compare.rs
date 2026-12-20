@@ -1,5 +1,7 @@
 use super::*;
-use crate::game_score::pr::fixtures::{late, natural, numbers_in, report, set, standard};
+use crate::game_score::pr::fixtures::{
+    late, natural, numbers_in, report, set, standard, window_mut,
+};
 use serde_json::json;
 
 fn find<'a>(diffs: &'a [ScenarioDiff], scenario: &str, window: &str) -> &'a WindowDiff {
@@ -63,6 +65,21 @@ fn a_changed_service_number_is_listed_with_both_values_and_its_change() {
     for other in ["middle", "whole"] {
         assert!(find(&diffs, "natural", other).changed.is_empty(), "{other}");
     }
+}
+
+/// #2371: a counter the branch adds is new, not moved, so the game stays the same.
+#[test]
+fn a_number_the_merge_base_lacks_is_new_not_moved() {
+    let base = standard();
+    let mut branch = standard();
+    window_mut(&mut branch, "natural", "early")["service"]["new_counter"] = json!(3);
+    let diffs = compare(Some(&base), &branch);
+    let early = find(&diffs, "natural", "early");
+    assert!(early.changed.is_empty(), "{:?}", paths(early));
+    assert_eq!(early.added, 1);
+    assert_eq!(find(&diffs, "natural", "middle").added, 0);
+    assert_eq!(added_note(0), "");
+    assert!(added_note(3).contains("3 new on this branch"));
 }
 
 #[test]

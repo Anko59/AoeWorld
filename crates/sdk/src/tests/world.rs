@@ -426,9 +426,9 @@ fn overview_remembers_pixels_across_word_boundaries_and_subscription_updates() {
         tiles: vec![0],
         overview: vec![(0, 1), (63, 2), (64, 1), (u16::MAX, 2)],
     };
-    fog.apply(&state, (256, 256));
+    fog.apply(state.clone(), (256, 256));
     state.overview.clear();
-    fog.apply(&state, (256, 256));
+    fog.apply(state.clone(), (256, 256));
     for (x, y) in [(0, 0), (63, 0), (64, 0), (255, 255)] {
         assert_eq!(fog.visibility(TileCoord::new(x, y)), Visibility::Explored);
     }
@@ -441,7 +441,7 @@ fn overview_remembers_pixels_across_word_boundaries_and_subscription_updates() {
         [(0, 0), (1, 0), (2, 0), (7, 7)]
     );
     state.disabled = true;
-    fog.apply(&state, (256, 256));
+    fog.apply(state.clone(), (256, 256));
     assert_eq!(fog.known_chunks_for_test(), [(3, 3)]);
 }
 
