@@ -91,3 +91,60 @@ fn the_steward_returns_when_the_town_center_finishes_a_villager() {
         finish(&w)
     );
 }
+
+#[test]
+fn a_wall_builder_helps_the_house_placed_by_a_steward() {
+    let (mut w, _, steward) = active();
+    let player = PlayerId(0);
+    training_on(&mut w, steward);
+    // A starting village without a mill fills every work spot on its
+    // first house. Give the office a mill so the house still needs help.
+    w.insert_building(
+        player,
+        BuildingKind::Mill,
+        aoe_core::TileRect::from_xywh(105, 105, 2, 2),
+        true,
+    )
+    .unwrap();
+    for i in 0..25 {
+        let tile = TileCoord::new(120 + 2 * (i % 5), 120 + 2 * (i / 5));
+        w.spawn_villager(player, WorldPosition::from_tile_center(tile).unwrap())
+            .unwrap();
+    }
+    pass(&mut w);
+    let house = w
+        .player_buildings_of(player, BuildingKind::House)
+        .find(|b| !b.is_complete())
+        .unwrap()
+        .into_owned();
+    let origin = house.footprint.min;
+    let (at, worker) = [(-1, 0), (0, -1), (2, 0), (0, 2)]
+        .into_iter()
+        .find_map(|(dx, dy)| {
+            let at = TileCoord::new(origin.x + dx, origin.y + dy);
+            w.validate_building_placement(player, BuildingKind::PalisadeWall, at)
+                .ok()?;
+            let pos = WorldPosition::from_tile_center(TileCoord::new(
+                at.x + dx.signum(),
+                at.y + dy.signum(),
+            ))
+            .unwrap();
+            Some((at, w.spawn_villager(player, pos).ok()?))
+        })
+        .unwrap();
+    let wall = w
+        .issue_build_wall(player, &[worker], BuildingKind::PalisadeWall, at, at, false)
+        .unwrap()[0];
+    for _ in 0..400 {
+        w.advance();
+        if w.building(wall).unwrap().is_complete() {
+            assert!(!w.building(house.id).unwrap().is_complete());
+            assert_eq!(
+                w.economy.builders.get(&worker).map(|job| job.building),
+                Some(house.id)
+            );
+            return;
+        }
+    }
+    panic!("wall never completed");
+}
