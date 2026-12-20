@@ -339,6 +339,7 @@ export function initNavigation() {
     minimap: view.minimap,
     resources: strategic.resources,
     strategic,
+    fallen: strategic.fallen,
     production: strategic.production,
     views,
     overview: () => expanded,

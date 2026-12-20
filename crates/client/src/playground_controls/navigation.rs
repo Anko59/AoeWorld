@@ -16,6 +16,7 @@ export function flare_bind(callback) { window.aoeNavigation?.bindFlare?.(callbac
 export function navigation_hits(places) { window.aoeNavigation?.hits?.(places); }
 export function navigation_stars(places) { window.aoeNavigation?.stars?.(places); }
 export function navigation_report(kind, x, y, label, age) { window.aoeNavigation?.report?.(kind, x, y, label, age); }
+export function navigation_fallen(x, y) { window.aoeNavigation?.fallen?.(x, y); }
 export function navigation_interrupt(state) {
   const pose = window.aoeNavigation?.strategic?.interrupt();
   if (pose) state.set(pose);
@@ -76,6 +77,8 @@ extern "C" {
     pub(in super::super) fn navigation_stars(places: &[f64]);
     /// A report of the far view: its kind, world x and y and the words for it.
     pub(in super::super) fn navigation_report(kind: &str, x: f64, y: f64, label: &str, age_ms: f64);
+    /// One of the viewer's Generals died at this world tile.
+    pub(in super::super) fn navigation_fallen(x: f64, y: f64);
     pub(in super::super) fn overview_active() -> bool;
     pub(in super::super) fn camera_fragment(state: &mut [f64]);
     pub(in super::super) fn capture_update(

@@ -9,6 +9,8 @@ import { initSettlements } from '/navigation/landscape/settlements.js';
 import { CONTINENT_ZOOM, holdingOwner, initHoldings } from '/navigation/landscape/holdings.js';
 import { initMapKey } from '/navigation/landscape/key.js';
 import { drawUnits, planUnits } from '/navigation/landscape/units.js';
+import { actorColour } from '/minimap.js';
+import { FALLEN_MS, drawMedallion, medallionsReady } from '/navigation/landscape/heroes/medallion.js';
 import { findFights, paintFights, placeFights } from '/navigation/landscape/fights.js';
 import { initUnitGroups } from '/navigation/landscape/groups.js';
 import { initStanding } from '/navigation/landscape/standing.js';
@@ -89,6 +91,9 @@ export function initStrategic(fog, actors) {
   const portrait = kind => kindSprite(unitKind(kind));
   onNativeCatalog(() => { modelRevision++; if (lastState && !canvas.hidden) frame(lastState); });
   artReady.then(() => { modelRevision++; if (lastState && !canvas.hidden) frame(lastState); });
+  medallionsReady.then(() => { modelRevision++; if (lastState && !canvas.hidden) frame(lastState); });
+  // Your Generals that died: the place and the moment it stops showing.
+  let fallen = [];
   onSprites(() => { modelRevision++; previous = ''; if (lastState && !canvas.hidden) frame(lastState); });
   const layerChanged = () => {
     modelRevision++;
@@ -267,6 +272,12 @@ export function initStrategic(fog, actors) {
     ({ picks, representedUnits, labels } = drawUnits(context, hosts, project, width, height, scale,
       space, portrait, realms, [], entries));
     paintFights(context, fightMarks, scale);
+    fallen = fallen.filter(grave => grave.until > now);
+    for (const grave of fallen) {
+      const [gx, gy] = project(grave.world);
+      if (gx >= 0 && gy >= 0 && gx < width && gy < height) drawMedallion(context, gx, gy, 38, 'general', true, actorColour(tokens.mine()), 1 / scale, true);
+    }
+    canvas.dataset.fallen = String(fallen.length);
     canvas.dataset.armyLabels = String(labels);
     settlements.chips(context, scale);
     canvas.dataset.provinceLabels = String(showProvinces
@@ -301,7 +312,7 @@ export function initStrategic(fog, actors) {
     // Retained GPU canvases can composite independently. Cover their whole
     // surface until the detailed renderer presents a complete replacement.
     cover(scene);
-    canvas.dataset.picks = JSON.stringify(picks.map(p => ({ x: p.x * scale, y: p.y * scale, count: p.count, kind: p.kind, class: p.class, art: p.art, hostile: p.hostile })));
+    canvas.dataset.picks = JSON.stringify(picks.map(p => ({ x: p.x * scale, y: p.y * scale, count: p.count, kind: p.kind, class: p.class, art: p.art, hostile: p.hostile, medal: p.medal, pewter: p.pewter })));
     canvas.dataset.frameMs = (performance.now() - started).toFixed(3);
     return true;
   }
@@ -409,6 +420,14 @@ export function initStrategic(fog, actors) {
       canvas.dataset.terrainBytes = String(terrain ? terrain.width * terrain.height * 4 : 0);
       canvas.dataset.relief = terrain ? 'source-shaded' : 'schematic';
       terrainRevision++;
+    },
+    // One of your Generals died at tile (x, y): his medallion stays there for a minute.
+    fallen(x, y) {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      fallen.push({ world: [x, y], until: performance.now() + FALLEN_MS });
+      modelRevision++;
+      if (lastState && !canvas.hidden) frame(lastState);
+      setTimeout(() => { modelRevision++; if (lastState && !canvas.hidden) frame(lastState); }, FALLEN_MS + 50);
     },
     resources(values) {
       if (resourceSnapshot || typeof values?.length !== 'number') return;
