@@ -70,6 +70,8 @@ pub(super) struct WindowDiff {
     pub same: Vec<Row>,
     /// Wall time and memory: noisy, shown, never judged.
     pub noisy: Vec<Row>,
+    /// Judged numbers the merge base does not have (counters the branch adds): never "moved".
+    pub added: usize,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -156,12 +158,11 @@ fn diff_window(base: Option<&Value>, branch: &Value) -> WindowDiff {
     let counted = base.is_some()
         && basis(base) == Some("instructions")
         && basis(Some(branch)) == Some("instructions");
-    let mut service = rows(
-        &numbers_of(base_window, "service", ""),
-        &numbers_of(branch, "service", ""),
-    );
+    let base_service = numbers_of(base_window, "service", "");
+    let base_efficiency = numbers_of(base_window, "efficiency", "efficiency");
+    let mut service = rows(&base_service, &numbers_of(branch, "service", ""));
     let efficiency = rows(
-        &numbers_of(base_window, "efficiency", "efficiency"),
+        &base_efficiency,
         &numbers_of(branch, "efficiency", "efficiency"),
     );
     let cost = rows(
@@ -181,6 +182,13 @@ fn diff_window(base: Option<&Value>, branch: &Value) -> WindowDiff {
     if counted {
         service.extend(efficiency);
     }
+    // A row the merge base does not have is new, not moved: a PR that adds counters still plays
+    // the same game (#2371).
+    let (new, service): (Vec<Row>, Vec<Row>) = service.into_iter().partition(|row| {
+        base.is_some()
+            && !base_service.contains_key(&row.path)
+            && !base_efficiency.contains_key(&row.path)
+    });
     let (changed, same): (Vec<Row>, Vec<Row>) =
         service.into_iter().partition(|row| row.base != row.branch);
     WindowDiff {
@@ -191,6 +199,7 @@ fn diff_window(base: Option<&Value>, branch: &Value) -> WindowDiff {
         unchanged: same.iter().filter(|row| row.base.is_some()).count(),
         same: same.into_iter().filter(|row| row.base.is_some()).collect(),
         noisy,
+        added: new.len(),
     }
 }
 
@@ -241,6 +250,14 @@ fn repeats(all: &[Value], window: &Value) -> bool {
                 && other["from_tick"] == window["from_tick"]
                 && other["to_tick"] == window["to_tick"]
         })
+}
+
+/// The verdict's note on numbers new on the branch: empty when there are none.
+pub(super) fn added_note(added: usize) -> String {
+    match added {
+        0 => String::new(),
+        n => format!(" ({n} new on this branch, not counted as moved)"),
+    }
 }
 
 /// The numbers of the branch alone, for a scenario nothing can be compared with: the
