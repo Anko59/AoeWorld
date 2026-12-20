@@ -95,3 +95,19 @@ fn prepared_ground_and_nodes_equal_the_public_wire_including_partial_edges() {
     assert!(resources > 0);
     assert!(TerrainObservation::from_snapshot(&snapshot, (side, 0)).is_none());
 }
+
+#[test]
+fn probe_terrain_roundtrip() {
+    let terrain = TerrainObservation::from_landscape(&LandscapeChunk {
+        x: 2,
+        y: 1,
+        tiles: vec![],
+        resources: vec![],
+        decorations: vec![],
+    });
+    let bytes = serde_json::to_vec(&terrain).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<TerrainObservation>(&bytes).unwrap(),
+        terrain
+    );
+}

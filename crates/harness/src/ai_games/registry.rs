@@ -29,21 +29,25 @@ fn reference() -> String {
     Reference.name().to_owned()
 }
 
+pub(super) fn resolve(name: &str) -> Result<&'static dyn Candidate, BoxError> {
+    REGISTERED
+        .iter()
+        .copied()
+        .find(|candidate| candidate.name() == name)
+        .or_else(|| {
+            crate::ai_evolve::candidates::ALL
+                .iter()
+                .find(|(file, _)| *file == name)
+                .map(|(_, candidate)| *candidate)
+        })
+        .ok_or_else(|| format!("unknown code candidate {name:?}").into())
+}
+
 pub(super) fn parse(bytes: &[u8]) -> Result<Vec<Config>, BoxError> {
     serde_json::from_slice::<Vec<Entry>>(bytes)?
         .into_iter()
         .map(|mut entry| {
-            entry.config.strategy = REGISTERED
-                .iter()
-                .copied()
-                .find(|candidate| candidate.name() == entry.code)
-                .or_else(|| {
-                    crate::ai_evolve::candidates::ALL
-                        .iter()
-                        .find(|(name, _)| *name == entry.code)
-                        .map(|(_, candidate)| *candidate)
-                })
-                .ok_or_else(|| format!("unknown code candidate {:?}", entry.code))?;
+            entry.config.strategy = resolve(&entry.code)?;
             Ok(entry.config)
         })
         .collect()

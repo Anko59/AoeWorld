@@ -2,6 +2,7 @@
 use super::{buildings::*, *};
 
 mod approach;
+mod chunk_edge;
 mod continuation;
 mod crowd;
 mod eject;

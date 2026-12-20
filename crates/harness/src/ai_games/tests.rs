@@ -2,6 +2,10 @@ use super::{Options, run};
 
 fn options(games: u32, seats: usize) -> Options {
     Options {
+        cost: None,
+        save_probes: false,
+        probe_dir: std::path::PathBuf::new(),
+        replay_probe: None,
         games,
         source_package: None,
         cut: None,

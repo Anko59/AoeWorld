@@ -2,6 +2,7 @@
 //! per game with its result record (`HeadlessMatch::play_to_result`). The
 //! record holds no timing or worker count, so the file is the same at any
 //! worker count for the same seeds (#2316 task 1).
+mod cost;
 mod cut;
 mod registry;
 mod start;
@@ -21,6 +22,16 @@ const TICKS_PER_MINUTE: u64 = 60 * 10;
 
 #[derive(Args, Debug, Clone)]
 pub struct Options {
+    /// Measure this registry candidate on the three fixed probes.
+    #[arg(long)]
+    cost: Option<String>,
+    /// Replace the saved probe streams before measuring.
+    #[arg(long, requires = "cost")]
+    save_probes: bool,
+    #[arg(long, default_value = ".cache/ai-games/probes")]
+    probe_dir: PathBuf,
+    #[arg(long, hide = true, requires = "cost")]
+    replay_probe: Option<PathBuf>,
     /// Seeds to play, starting at --seed.
     #[arg(long, default_value_t = 2)]
     games: u32,
@@ -125,6 +136,9 @@ impl Candidate {
 }
 
 pub fn run(options: Options) -> Result<(), BoxError> {
+    if let Some(name) = &options.cost {
+        return cost::run(&options, name);
+    }
     let saved = options.save.is_some() || options.stage_list.is_some();
     if options.games == 0 || (options.seats < 2 && !saved) {
         return Err("ai-games needs at least one game and two seats".into());

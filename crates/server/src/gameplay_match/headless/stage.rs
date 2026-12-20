@@ -52,7 +52,7 @@ impl HeadlessMatch {
         let service =
             GameplayService::from_world_slots(world, setups, Some(package.content_hash), None);
         Ok((
-            Self::with_gameplay(&state, service, plan, candidates).await,
+            Self::with_gameplay(&state, service, plan, candidates, false).await,
             applied,
         ))
     }

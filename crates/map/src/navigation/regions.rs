@@ -18,6 +18,10 @@ use aoe_core::TileCoord;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::BuildHasherDefault;
 
+// SDK decision probes count collision handling too. Keep SipHash but fix
+// its seed for these derived integer-key caches.
+type RegionCache<K, V> = HashMap<K, V, BuildHasherDefault<std::hash::DefaultHasher>>;
+
 mod batch;
 mod bucket;
 mod flood;
@@ -169,13 +173,13 @@ pub struct Regions {
     closures: BTreeMap<u32, BTreeMap<u32, u32>>,
     /// Per chunk: its nodes' neighbours before the per-player gate filter,
     /// as `lazy::adjacent` found them. Dropped with the chunk or a neighbour.
-    adjacency: std::collections::HashMap<u32, Vec<CachedAdjacency>>,
+    adjacency: RegionCache<u32, Vec<CachedAdjacency>>,
     /// The chunks each gate's tiles were labelled in: a gate's change stamps
     /// only them (a stale entry stamps one chunk too many, never too few).
     gate_chunks: BTreeMap<u32, BTreeSet<u32>>,
     proofs: proofs::Proofs,
     walk_cleanup: u64,
-    walks: HashMap<proofs::Query, flood::Walk>,
+    walks: RegionCache<proofs::Query, flood::Walk>,
     stats: RegionStats,
 }
 
@@ -201,7 +205,7 @@ impl Regions {
             gate_chunks: BTreeMap::new(),
             proofs: proofs::Proofs::new(chunks_x, chunks_y),
             walk_cleanup: 0,
-            walks: HashMap::new(),
+            walks: RegionCache::default(),
             stats: RegionStats::default(),
         }
     }
