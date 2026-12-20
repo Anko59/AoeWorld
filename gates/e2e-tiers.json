@@ -21,7 +21,8 @@
     { "paths": ["crates/client/src/playground_controls.rs", "crates/client/src/playground_controls/**"], "specs": ["tests/camera/**", "tests/village/input/**"] },
     { "paths": ["crates/client/src/playground_game/network.rs", "crates/client/src/playground_game/network/**"], "specs": ["tests/start/**", "tests/memory/**", "tests/camera/**"] },
     { "paths": ["crates/client/src/game_assets/**", "crates/client/src/png_page/**"], "specs": ["tests/game-assets.spec.ts", "tests/memory/native-sprites.spec.ts", "tests/start/**", "tests/village/interface/**", "tests/proofs/**"] },
-    { "paths": ["web/navigation/landscape/groups.js"], "specs": ["tests/camera/**", "tests/capture2320/far-view-edges.play.spec.ts", "tests/landscape/group-counts.play.spec.ts", "tests/landscape/far-view-units.play.spec.ts"] },
+    { "paths": ["web/navigation/landscape/groups.js"], "specs": ["tests/camera/**", "tests/capture2320/far-view-edges.play.spec.ts", "tests/landscape/group-counts.play.spec.ts", "tests/landscape/far-view-units.play.spec.ts", "tests/landscape/medallions/far-view-medallions.play.spec.ts"] },
+    { "paths": ["web/navigation/landscape/heroes/**", "web/navigation/landscape/units.js"], "specs": ["tests/landscape/medallions/**", "tests/landscape/far-view-units.play.spec.ts"] },
     { "paths": ["web/minimap.js", "web/locator/**", "web/navigation.js", "web/navigation/**"], "specs": ["tests/camera/**", "tests/capture2320/far-view-edges.play.spec.ts"] },
     { "paths": ["web/map-jobs.js"], "specs": ["tests/map-jobs.play.spec.ts", "tests/camera/land/**"] },
     { "paths": ["web/start/**", "web/art/**"], "specs": ["tests/start/**", "tests/village/interface/**"] },
@@ -77,6 +78,7 @@
     "tests/village/hierarchy/manager-card.spec.ts"
   ],
   "post_merge": [
+    "tests/landscape/medallions/far-view-medallions.play.spec.ts",
     "tests/tooling/admin-summary.play.spec.ts",
     "tests/camera.play.spec.ts",
     "tests/camera/alerts/live.play.spec.ts",

@@ -108,6 +108,17 @@ pub(super) fn hierarchy(
         return hierarchy(client, revision, alerts);
     }
     let fresh: Vec<_> = alerts.iter().filter(|alert| alert.id > seen).collect();
+    // The far view keeps a dead General's medallion where he fell for a minute.
+    for alert in &fresh {
+        let age = client.village.tick.saturating_sub(alert.tick.0);
+        if alert.kind == aoe_protocol::AlertKind::ManagerKilled
+            && age <= 60 * u64::from(client.config.tick_hz)
+            && alert.role == Some(aoe_protocol::AlertRole::General)
+        {
+            let [x, y] = [alert.place.tile.x, alert.place.tile.y].map(|n| f64::from(n) + 0.5);
+            controls::navigation::navigation_fallen(x, y);
+        }
+    }
     let mut places: Vec<[f64; 2]> = fresh
         .iter()
         .filter(|alert| alert.urgency == aoe_protocol::AlertUrgency::Urgent)
