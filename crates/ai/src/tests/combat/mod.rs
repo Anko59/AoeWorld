@@ -6,6 +6,7 @@
 mod brain_level;
 mod commit;
 mod incursion;
+mod march_replace;
 mod march_route;
 mod navigation;
 mod orders;
