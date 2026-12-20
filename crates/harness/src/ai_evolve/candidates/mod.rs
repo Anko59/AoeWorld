@@ -2,4 +2,4 @@
 //! for the code-candidate registry (`ai_games::registry`). Empty on dev.
 use aoe_ai::Candidate;
 
-pub const ALL: &[&dyn Candidate] = &[];
+pub const ALL: &[(&str, &dyn Candidate)] = &[];

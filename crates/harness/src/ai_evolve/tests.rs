@@ -12,6 +12,6 @@ fn names_are_plain_identifiers() {
 fn the_registry_module_lists_every_candidate() {
     let text = registry_module(&["a".into(), "b".into()]);
     assert!(text.contains("mod a;") && text.contains("mod b;"));
-    assert!(text.contains("&[&a::CANDIDATE, &b::CANDIDATE, ]"));
+    assert!(text.contains(r#"&[("a", &a::CANDIDATE), ("b", &b::CANDIDATE), ]"#));
     assert!(registry_module(&[]).contains("&[];"));
 }

@@ -87,6 +87,8 @@ pub fn run(options: Options) -> Result<(), BoxError> {
         name: proposal.name.clone(),
         module: proposal.module,
         idea: proposal.idea,
+        predicted: proposal.predicted,
+        falsify: proposal.falsify,
         source_hash,
         proposer: options.proposer.clone(),
         build_ms: None,
@@ -95,7 +97,7 @@ pub fn run(options: Options) -> Result<(), BoxError> {
     };
     write_idea(&dir, &idea)?;
 
-    write_registry(&options.candidate_dir)?;
+    write_registry(&options.candidate_dir, &idea.name)?;
     idea.incremental = Some(options.harness_bin.exists());
     let started = Instant::now();
     shell(&options.build, "build")?;
@@ -168,21 +170,10 @@ fn propose(options: &Options, id: &str) -> Result<Proposal, BoxError> {
     Ok(proposal)
 }
 
-/// List every candidate module in the directory in the generated registry module.
-fn write_registry(dir: &Path) -> Result<(), BoxError> {
-    let mut names: Vec<String> = fs::read_dir(dir)?
-        .filter_map(Result::ok)
-        .filter_map(|e| {
-            let path = e.path();
-            if path.extension()? != "rs" {
-                return None;
-            }
-            path.file_stem()?.to_str().map(str::to_owned)
-        })
-        .filter(|n| valid_name(n))
-        .collect();
-    names.sort();
-    fs::write(dir.join("mod.rs"), registry_module(&names))?;
+/// List only this step's candidate in the generated registry module: earlier proposals left
+/// in the directory are not compiled, so one that does not build never blocks a later step.
+fn write_registry(dir: &Path, name: &str) -> Result<(), BoxError> {
+    fs::write(dir.join("mod.rs"), registry_module(&[name.to_owned()]))?;
     Ok(())
 }
 

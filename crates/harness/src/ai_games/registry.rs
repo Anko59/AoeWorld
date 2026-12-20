@@ -35,9 +35,14 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Vec<Config>, BoxError> {
         .map(|mut entry| {
             entry.config.strategy = REGISTERED
                 .iter()
-                .chain(crate::ai_evolve::candidates::ALL)
                 .copied()
                 .find(|candidate| candidate.name() == entry.code)
+                .or_else(|| {
+                    crate::ai_evolve::candidates::ALL
+                        .iter()
+                        .find(|(name, _)| *name == entry.code)
+                        .map(|(_, candidate)| *candidate)
+                })
                 .ok_or_else(|| format!("unknown code candidate {:?}", entry.code))?;
             Ok(entry.config)
         })

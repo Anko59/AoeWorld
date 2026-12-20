@@ -97,7 +97,7 @@ ai-games: resource-bootstrap
 ai-games-admitted: job-bootstrap
 	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- ai-games $(AI_GAMES_ARGS)
 
-# One step of the AI agent loop (#2386): AI_EVOLVE_ARGS="--proposer '<command>'" (docs/ai-sdk.md).
+# One step of the AI agent loop (#2386): AI_EVOLVE_ARGS="--proposer '<command>'" (docs/ai-evolve.md).
 ai-evolve: resource-bootstrap
 	@$(RESOURCE_LONG) ai-evolve -- $(MAKE) --no-print-directory ai-evolve-admitted
 
