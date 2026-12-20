@@ -59,6 +59,11 @@ impl GameWorld {
             .map(|seat| &seat.rules)
     }
 
+    /// The imported name of `player`'s civilisation, which titles its managers.
+    pub(in crate::game_world) fn civilisation_name(&self, player: PlayerId) -> Option<&str> {
+        self.civilisation_rules(player)?.name()
+    }
+
     pub(in crate::game_world) fn civilisation_castle_unique(
         &self,
         player: PlayerId,

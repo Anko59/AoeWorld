@@ -71,6 +71,37 @@ fn owner_review_untimed_native_arrows_use_level_pitch() {
 }
 
 #[wasm_bindgen_test]
+fn managers_use_the_art_of_their_civilisation_and_keep_stock_art_without_it() {
+    use aoe_assets::catalog::civilisations::UnitArt;
+    use aoe_protocol::UnitKind;
+    let row = |civ, id, idle| UnitArt {
+        civ,
+        id,
+        idle: Some(idle),
+        moving: None,
+        working: None,
+        attack: None,
+        death: None,
+        decay: None,
+    };
+    // Civilisation 6 has the Asian king and hero, civilisation 1 only a monk.
+    let rows = CivilisationArt {
+        units: vec![row(1, 125, 5), row(6, 434, 10), row(6, 1180, 11)],
+        ..Default::default()
+    };
+    let idle = |civ, kind| manager_art(&rows, civ, kind).map(|art| art.idle);
+    assert_eq!(idle(6, UnitKind::Governor), Some(Some(10)));
+    assert_eq!(idle(6, UnitKind::Steward), Some(Some(10)));
+    assert_eq!(idle(6, UnitKind::General), Some(Some(11)));
+    assert_eq!(idle(1, UnitKind::Abbot), Some(Some(5)));
+    // No art for the role, the civilisation or the kind: the stock pose stays.
+    assert_eq!(idle(1, UnitKind::Governor), None);
+    assert_eq!(idle(1, UnitKind::General), None);
+    assert_eq!(idle(6, UnitKind::Ranger), None);
+    assert_eq!(idle(6, UnitKind::Villager), None);
+}
+
+#[wasm_bindgen_test]
 fn owner_review_stock_buildings_use_the_owner_architecture_and_age() {
     use aoe_assets::catalog::civilisations::BuildingArt;
     let row = |civ, id, clip| BuildingArt {
