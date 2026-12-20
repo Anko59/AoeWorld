@@ -149,6 +149,25 @@ impl GameWorld {
         }
     }
 
+    /// A captured Palace loses every seat inside it: each walks out onto the footprint and
+    /// dies for its old owner, exactly as when the Palace is destroyed.
+    pub(crate) fn councillors_die_with_capture(&mut self, id: EntityId) {
+        let Some(building) = self.economy.buildings.get_mut(&id) else {
+            return;
+        };
+        let footprint = building.footprint;
+        let (seats, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut building.garrison)
+            .into_iter()
+            .partition(|occupant| occupant.unit.kind.is_councillor());
+        building.garrison = rest;
+        for seat in seats {
+            if self.eject_occupant(footprint, &seat, true) {
+                self.councillor_dies(&seat);
+            }
+        }
+        self.refresh_garrison_fire(id);
+    }
+
     pub(super) fn refresh_garrison_fire(&mut self, id: EntityId) {
         if self.building(id).is_some_and(|b| b.garrison.is_empty()) {
             self.economy.occupied_garrisons.remove(&id);

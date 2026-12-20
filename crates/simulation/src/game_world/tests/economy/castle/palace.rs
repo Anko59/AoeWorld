@@ -246,3 +246,52 @@ fn the_palace_falling_kills_every_seat_with_one_alert_each_and_nothing_else_chan
     w.issue_train(PlayerId(0), rebuilt, UnitKind::Chancellor)
         .unwrap();
 }
+
+#[test]
+fn conquering_the_owner_kills_every_seat_and_hands_over_an_empty_palace() {
+    let (mut w, _, palace) = castle_age_realm();
+    seat_all(&mut w, palace);
+    assert_eq!(seats(&w, palace).len(), 6);
+    w.transfer_conquered_buildings(PlayerId(0), PlayerId(1));
+    advance(&mut w, 4);
+    let killed = w
+        .hierarchy_alerts(PlayerId(0))
+        .map(|log| log.to_vec())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|a| a.kind == AlertKind::ManagerKilled)
+        .count();
+    assert_eq!(killed, 6, "one alert per seat to the old owner");
+    assert!(
+        w.hierarchy_alerts(PlayerId(1))
+            .is_none_or(|log| log.iter().all(|a| a.kind != AlertKind::ManagerKilled)),
+        "the conqueror hears nothing"
+    );
+    let captured = w.building(palace).unwrap();
+    assert_eq!(captured.player, PlayerId(1));
+    assert!(captured.garrison.is_empty(), "an empty Palace");
+    assert!(
+        w.units()
+            .filter(|u| SEATS.contains(&u.kind))
+            .all(|u| u.hp == 0),
+        "no seat survives"
+    );
+}
+
+#[test]
+fn a_seat_completes_into_a_palace_with_no_free_tile_around_it() {
+    let (mut w, _, palace) = castle_age_realm();
+    for y in 58..80 {
+        for x in 104..121 {
+            let tile = aoe_core::TileCoord::new(x, y);
+            if !TileRect::from_xywh(110, 64, 5, 5).contains(tile) {
+                w.economy.blocked_tiles.insert(tile);
+            }
+        }
+    }
+    w.issue_train(PlayerId(0), palace, UnitKind::Chancellor)
+        .unwrap();
+    let ticks = 2 * 60 * w.config().tick_hz;
+    advance(&mut w, ticks);
+    assert_eq!(seats(&w, palace), [UnitKind::Chancellor]);
+}
