@@ -49,9 +49,10 @@ pub(super) struct Verdicts {
     pub improved: usize,
     pub determinism_holds: bool,
     pub crashed: bool,
-    /// `service` numbers that differ from the merge base's, and numbers that do not.
+    /// `service` numbers that moved, that did not, and that are new on the branch (never moved).
     pub moved: usize,
     pub unchanged: usize,
+    pub added: usize,
     pub compared: bool,
     pub same_game: bool,
     /// A key row is worse beyond its spread (`key_line`).
@@ -382,6 +383,7 @@ pub(super) fn verdicts(facts: &Facts<'_>) -> Verdicts {
                 for window in &diff.windows {
                     v.moved += window.changed.iter().filter(|r| !is_efficiency(r)).count();
                     v.unchanged += window.unchanged;
+                    v.added += window.added;
                 }
             }
             Status::NoBase(why) | Status::NotComparable(why) => {
@@ -405,15 +407,16 @@ pub(super) fn verdicts(facts: &Facts<'_>) -> Verdicts {
     v.improved = tally.improved.len();
     v.beyond = tally.beyond;
     let worse_keys = worse_key_rows(facts, &mut v.regressions);
+    let added = super::compare::added_note(v.added);
     if v.same_game {
         v.lines.push(format!(
-            "**same game**: every number of every compared window is the merge base's ({} numbers)",
+            "**same game**: every number of every compared window is the merge base's ({} numbers){added}",
             v.unchanged
         ));
     } else if v.compared {
         let beyond = v.worse + v.improved;
         v.lines.push(format!(
-            "**different game**: {} numbers moved, {beyond} beyond their usual spread (one seed per scenario; the spread is measured across seeds on `dev`, docs/scale/game-score.md)",
+            "**different game**: {} numbers moved{added}, {beyond} beyond their usual spread (one seed per scenario; the spread is measured across seeds on `dev`, docs/scale/game-score.md)",
             v.moved
         ));
     }
