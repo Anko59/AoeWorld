@@ -413,15 +413,16 @@ impl GameWorld {
             .buildings
             .iter()
             .filter(|b| {
+                let crew = attended.get(&b.id).copied().unwrap_or(0);
                 !b.is_complete()
                     && !self.economy.dispatch.sites.contains_key(&b.id)
                     && only.map_or(b.kind != BuildingKind::Farm, |kind| b.kind == kind)
                     && s.avoid
                         .is_none_or(|stall| stall.avoid_tile != Some(b.footprint.min))
-                    && attended.get(&b.id).copied().unwrap_or(0)
-                        < builder_limit(b, starting_village)
+                    && crew < builder_limit(b, starting_village)
                     && s.home.connects(from, b.footprint)
-                    && !self.foundation_has_blocker(b.id)
+                    // The first worker clears bystanders before helpers arrive.
+                    && !self.foundation_blocker(b.id, crew == 0)
                     && matches!(
                         b.kind,
                         BuildingKind::House

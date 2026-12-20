@@ -167,14 +167,13 @@ impl GameWorld {
             let targets = open.iter().map(|&segment| ids[segment]).collect::<Vec<_>>();
             self.assign_build_orders(&builders, &targets, true)
         } else {
-            let targets: BTreeMap<_, _> = builders
-                .iter()
-                .map(|&id| {
-                    let tile = self.unit(id).map_or(from, |u| u.position.tile_floor());
-                    (id, ids[nearest_segment(line, tile, &open)])
-                })
-                .collect();
-            self.assign_builders(&builders, |builder| targets[&builder])
+            let mut any = false;
+            for &builder in &builders {
+                let tile = self.unit(builder).map_or(from, |u| u.position.tile_floor());
+                let first = nearest_segment(line, tile, &open);
+                any |= self.assign_line(builder, &ids, &open, first);
+            }
+            any
         };
         if !assigned {
             self.count_housing_once(|world| {

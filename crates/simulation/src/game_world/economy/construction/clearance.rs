@@ -46,25 +46,14 @@ impl GameWorld {
 
     /// A pending foundation is staffed only when its footprint is clear.
     pub(crate) fn foundation_has_blocker(&self, id: EntityId) -> bool {
-        self.foundation_blocker(id, false, None)
+        self.foundation_blocker(id, false)
     }
 
     pub(in super::super) fn foreign_foundation_blocker(&self, id: EntityId) -> bool {
-        self.foundation_blocker(id, true, None)
+        self.foundation_blocker(id, true)
     }
 
-    /// A continuing builder may already touch its next work site, and walks
-    /// own or allied bystanders off it on arrival: only others block it.
-    pub(super) fn foundation_has_other_blocker(&self, id: EntityId, builder: EntityId) -> bool {
-        self.foundation_blocker(id, true, Some(builder))
-    }
-
-    fn foundation_blocker(
-        &self,
-        id: EntityId,
-        foreign_only: bool,
-        continuing: Option<EntityId>,
-    ) -> bool {
+    pub(in super::super) fn foundation_blocker(&self, id: EntityId, foreign_only: bool) -> bool {
         let Some(b) = self.economy.buildings.get(&id).filter(|b| !b.is_complete()) else {
             return false;
         };
@@ -79,9 +68,6 @@ impl GameWorld {
         [false, true].into_iter().any(|naval| {
             self.collisions
                 .census_any(around.min, max, naval, |unit_id, _| {
-                    if Some(unit_id) == continuing {
-                        return false;
-                    }
                     self.unit(unit_id).is_some_and(|u| {
                         u.hp > 0
                             && (!foreign_only || !self.yields_foundation(b.player, u.player))
@@ -345,8 +331,7 @@ impl GameWorld {
         } else {
             crate::UnitTask::Moving
         };
-        let state = unit.state;
-        self.track_unit_step(id, previous, &state);
+        self.track_clearance(index, previous);
     }
 
     /// The living units of `query(rect)`, read from the 1-tile collision
@@ -406,7 +391,20 @@ impl GameWorld {
         self.stop_movement(index);
         self.units[index].state.position = to;
         self.units[index].state.previous_position = to;
+        self.track_clearance(index, from);
+    }
+
+    /// Clearance runs outside the movement pass. Keep the same spatial
+    /// mirrors current for the next site, even within this construction tick.
+    fn track_clearance(&mut self, index: usize, from: TileCoord) {
         let state = self.units[index].state;
-        self.track_unit_step(id, from, &state);
+        self.track_unit_step(state.id, from, &state);
+        let bucket = aoe_core::ChunkCoord::from_position(state.position);
+        if self.units[index].bucket != bucket {
+            self.move_bucket(index, bucket);
+        }
+        if from != state.position.tile_floor() {
+            self.update_unit_vision(state.id);
+        }
     }
 }

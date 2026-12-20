@@ -21,6 +21,7 @@ import { initProvinces } from '/navigation/landscape/provinces.js';
 import { initIntelligence } from '/navigation/landscape/intelligence.js';
 import { createSpace, observeHud } from '/navigation/landscape/space.js';
 import { installSprites, onSprites } from '/navigation/landscape/sprites.js';
+import { initSeats } from '/navigation/landscape/seats/index.js';
 
 // A backend-independent, cached strategic plane. The detailed renderer keeps
 // its GPU/context alive, but emits no terrain, resources or sprites at these LODs.
@@ -99,6 +100,8 @@ export function initStrategic(fog, actors) {
     modelRevision++;
     if (lastState) frame(lastState);
   };
+  const seatLayer = initSeats(() => { modelRevision++; previous = ''; if (lastState && !canvas.hidden) frame(lastState); });
+  const seatMarks = [];
   const provinces = initProvinces(layerChanged);
   const intelligence = initIntelligence(layerChanged);
   const layers = initLayers(() => {
@@ -216,6 +219,8 @@ export function initStrategic(fog, actors) {
     canvas.dataset.holdingRuns = String(holdingsLayer.draw(context, plane, zoom, layers.enabled.ownership, level, scale, land));
     context.setTransform(1, 0, 0, 1, 0, 0);
     if (layers.enabled.roads) tokens.drawRoads(context, project, plane);
+    canvas.dataset.domains = String(level && layers.enabled.ownership ? seatLayer.drawDomains(context, state, scale, project) : 0);
+    context.setTransform(1, 0, 0, 1, 0, 0);
     // One screen-space grid arbitrates every symbol: HUD, places, army symbols.
     space.clear(width * scale, height * scale); layout.reserve(space);
     const continent = level === 2 && zoom < CONTINENT_ZOOM;
@@ -228,6 +233,10 @@ export function initStrategic(fog, actors) {
       layers.enabled.armies, layers.enabled.economy);
     const { entries, cards } = planUnits(context, hosts, project, width, height, scale, space, settlements.homes(),
       items => tokens.plan(project, layers.enabled, scale, width, height, space, items));
+    canvas.dataset.seats = String(level && layers.enabled.ownership
+      ? seatLayer.draw(context, project, width, height, scale, space, '#' + tokens.mine().toString(16).padStart(6, '0'), seatMarks) : 0);
+    canvas.seatMarks = seatMarks;
+    context.setTransform(1, 0, 0, 1, 0, 0);
     if (remapResources) resourceMarkers.update(state, scale, project, fog, resources, resourceSource, camera, now);
     resourceMarkers.begin(space);
     const resourceOn = layers.enabled.resources;
@@ -251,7 +260,6 @@ export function initStrategic(fog, actors) {
     }
     reports.draw(project, width, height, scale);
     canvas.dataset.threats = String(showThreats ? contacts.draw(context, project, width, height, scale, space) : 0);
-    tokens.drawZones(context, layers.enabled, plane, zoom);
     tokens.draw(context, project, scale, cards.stewards(), portrait);
     if (level === 2) {
       // Every realm in view carries its name on its land, the strongest largest
@@ -385,9 +393,10 @@ export function initStrategic(fog, actors) {
       update(armies, economy, b, c, portraits);
     },
     zone(id, vassal, edges) {
-      tokens.zone(id, vassal, edges);
+      seatLayer.zone(id, vassal, edges);
       modelRevision++;
     },
+    seats(values) { seatLayer.update(values); modelRevision++; previous = ''; },
     holdings(values, cell) { if (holdingsLayer.update(values, cell)) { modelRevision++; previous = ''; } },
     settlements(values) { if (settlements.update(values)) { modelRevision++; previous = ''; } },
     provinceMap(hash) {
@@ -401,7 +410,7 @@ export function initStrategic(fog, actors) {
       realms.clear(); land.clear();
       cockpit.reset(); reveal.reset();
       settlements.reset(); holdingsLayer.reset(); unitGroups.reset(); standing.reset();
-      tokens.resetZones(); tokens.update([], [], []); contacts.reset(); reports.reset(); resources = [];
+      seatLayer.reset(); tokens.update([], [], []); contacts.reset(); reports.reset(); resources = [];
       intelligence.reset();
       knownResources.forEach(cache => cache.clear());
       retiredResources.clear(); resourceSnapshot = false; resourceRevision++;
