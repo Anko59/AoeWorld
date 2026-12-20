@@ -161,14 +161,21 @@ fn prepare_with_progress(
     let path = navigation_path(root, hash);
     fs::create_dir_all(path.parent().ok_or("navigation path has no parent")?)
         .map_err(|e| e.to_string())?;
-    let lock = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(path.with_extension("lock"))
-        .map_err(|e| e.to_string())?;
-    lock.lock().map_err(|e| e.to_string())?;
+    // The file is published by rename and validated by `read`, so a finished
+    // one needs no lock: a package on a read-only mount loads as is.
+    let _lock = if path.exists() {
+        None
+    } else {
+        let lock = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(path.with_extension("lock"))
+            .map_err(|e| e.to_string())?;
+        lock.lock().map_err(|e| e.to_string())?;
+        Some(lock)
+    };
     if cancelled() {
         return Err("navigation preparation cancelled".to_owned());
     }
