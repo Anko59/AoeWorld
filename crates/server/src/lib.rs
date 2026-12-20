@@ -14,7 +14,9 @@ mod page_residency;
 #[cfg(any(test, feature = "sampling-profiler"))]
 mod sampling;
 mod source_qualification;
+mod static_files;
 pub use gameplay::replay;
+pub use gameplay_transport::nodelay;
 mod terrain_cache;
 pub use config::{AiRuntime, AppStateError, Config, SamplingProfile};
 pub use gameplay::{GameplayService, PersistedDepletion, ResourceLifecycleError, SlotInfo};
@@ -98,6 +100,8 @@ pub struct AppState {
     skirmish: Arc<gameplay_match::Skirmish>,
     /// Where AI seats are played (`AOE_AI_RUNTIME`).
     ai_runtime: config::AiRuntime,
+    /// Gzip bodies of the static files, made on first use.
+    static_files: Arc<static_files::Cache>,
 }
 
 impl AppState {
@@ -135,6 +139,7 @@ impl AppState {
             client_stops: Arc::default(),
             skirmish: Arc::new(gameplay_match::Skirmish::from_env(config.bind.port())?),
             ai_runtime: Config::ai_runtime_from_env().unwrap_or_default(),
+            static_files: Arc::default(),
         })
     }
 
@@ -206,6 +211,11 @@ impl AppState {
 
     pub fn tick_deadline_misses(&self) -> u64 {
         self.tick_deadline_misses.load(Ordering::Relaxed)
+    }
+
+    /// Static responses gzip-encoded so far: one per cache miss, never per request.
+    pub fn static_compressions(&self) -> u64 {
+        self.static_files.compressions()
     }
 }
 
@@ -282,6 +292,9 @@ const SERIES_ART_DIR: &str = "local-assets/series-art";
 
 pub fn app(state: AppState) -> Router {
     let asset_pack = state.asset_pack.clone();
+    // Compressible files leave gzip-encoded, from one cache for all three roots.
+    let gzip = state.static_files.clone();
+    let web = ServeDir::new("web").append_index_html_on_directories(true);
     let router = Router::new()
         .route("/health", get(health))
         .route("/replay-hash", get(replay_hash))
@@ -292,17 +305,17 @@ pub fn app(state: AppState) -> Router {
         .merge(gameplay_match::routes())
         .merge(gameplay_transport::client_stop::routes())
         .merge(gameplay::arena::routes())
-        .fallback_service(ServeDir::new("web").append_index_html_on_directories(true))
+        .fallback_service(gzip.serve("", web))
         .with_state(state);
     let router = if let Some(pack) = asset_pack {
-        router.nest_service("/asset-pack", ServeDir::new(pack))
+        gzip.nest(router, "/asset-pack", ServeDir::new(pack))
     } else {
         router
     };
     // Optional local paintings (`make assets-series-art`) for the menu and
     // loading art. Absent directory: the page falls back to bundled art.
     let router = if std::path::Path::new(SERIES_ART_DIR).is_dir() {
-        router.nest_service("/series-art", ServeDir::new(SERIES_ART_DIR))
+        gzip.nest(router, "/series-art", ServeDir::new(SERIES_ART_DIR))
     } else {
         router
     };
@@ -312,20 +325,6 @@ pub fn app(state: AppState) -> Router {
         axum::http::header::CACHE_CONTROL,
         axum::http::HeaderValue::from_static("no-cache"),
     ))
-}
-
-/// The listener the server serves [`app`] from: every connection it accepts
-/// has TCP_NODELAY set. A tick's frames are small, and with Nagle's algorithm
-/// the kernel holds one back until the peer acknowledges the write before it,
-/// which can take most of a tick.
-pub fn nodelay(
-    listener: tokio::net::TcpListener,
-) -> impl axum::serve::Listener<Io = tokio::net::TcpStream, Addr = std::net::SocketAddr> {
-    use axum::serve::ListenerExt;
-    listener.tap_io(|stream| {
-        // A connection that refuses the option is served all the same.
-        let _ = stream.set_nodelay(true);
-    })
 }
 
 fn states(entities: Vec<Entity>) -> BTreeMap<EntityId, EntityState> {

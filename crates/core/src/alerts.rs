@@ -66,6 +66,11 @@ impl AlertRole {
         }
     }
 
+    /// What the civilisation named `civ` calls this role (the generic name when unknown).
+    pub fn title_in(self, civ: Option<&str>) -> &'static str {
+        crate::manager_title(civ, self.title()).unwrap_or(self.title())
+    }
+
     /// Where a dead manager of this role is trained again.
     pub const fn retrained_at(self) -> &'static str {
         match self {

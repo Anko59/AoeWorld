@@ -167,6 +167,7 @@ fn town_center_uses_construction_cost_and_operating_stats() {
 mod durability;
 mod homelands;
 mod imported;
+mod manager_titles;
 mod prices;
 mod production;
 mod research;

@@ -46,6 +46,8 @@ function announceViewer() {
 
 export function initPlayerCivilisations() {
   window.aoeCivilisations = {
+    nameOf: player => playerCivilisation(player)?.name,
+    viewerName: () => playerCivilisation(window.aoeDiplomacy?.viewer)?.name,
     async world(next) {
       if (next === world) return;
       request?.abort();

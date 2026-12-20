@@ -113,7 +113,10 @@ impl GameWorld {
                     && role == AlertRole::Governor
                     && let Some(province) = raised.province
                 {
-                    let text = format!("Province {province} is ungoverned: its Governor is gone.");
+                    let text = format!(
+                        "Province {province} is ungoverned: its {} is gone.",
+                        role.title_in(self.civilisation_name(raised.player))
+                    );
                     self.raise_alert(
                         raised.player,
                         AlertKind::ProvinceUngoverned,
@@ -129,7 +132,7 @@ impl GameWorld {
                 .unit(manager)
                 .map(|unit| unit.position.tile_floor())
                 .unwrap_or(raised.seat);
-            let title = role.title();
+            let title = role.title_in(self.civilisation_name(raised.player));
             let (kind, tile) = match raised.alert {
                 OfficeAlert::Attacked => (AlertKind::ManagerAttacked, raised.threat.unwrap_or(at)),
                 OfficeAlert::IntentImpossible if raised.ordered => (AlertKind::OrderRefused, at),
@@ -223,7 +226,7 @@ impl GameWorld {
         let province = self.economy.provinces.at(at);
         let text = format!(
             "Your {} was killed in {}. Train another at {}.",
-            role.title(),
+            role.title_in(self.civilisation_name(player)),
             where_is(province),
             role.retrained_at()
         );
@@ -271,14 +274,15 @@ impl GameWorld {
             return;
         };
         let place = where_is(province);
+        let title = AlertRole::Governor.title_in(self.civilisation_name(player));
         let (kind, text) = match refused {
             None => (
                 AlertKind::OrderDone,
-                format!("The Governor of {place} has carried out your order."),
+                format!("The {title} of {place} has carried out your order."),
             ),
             Some(error) => (
                 AlertKind::OrderRefused,
-                format!("The Governor of {place} cannot carry out your order: {error}."),
+                format!("The {title} of {place} cannot carry out your order: {error}."),
             ),
         };
         if refused.is_some() && !self.alert_due(holder, kind) {

@@ -393,6 +393,16 @@ fn nonnegative(value: i16) -> u16 {
     u16::try_from(value).unwrap_or(0)
 }
 
+/// The DE units whose record in this civilisation draws its managers (#1977): its king,
+/// monk, merchant and, for some groups, a hero. The art importer streams them with the roster.
+pub(super) fn manager_art_units(name: &str) -> std::collections::BTreeSet<u16> {
+    let group = aoe_core::civilisation_group(name).unwrap_or("");
+    aoe_core::TITLE_ROLES
+        .iter()
+        .filter_map(|role| aoe_core::manager_art_unit(group, role))
+        .collect()
+}
+
 fn primary_attack(native: &NativeCombat) -> (DamageKind, u16) {
     let melee = nonnegative(class_amount(&native.attacks, 4));
     let pierce = nonnegative(class_amount(&native.attacks, 3));
@@ -407,7 +417,7 @@ impl super::CivilisationPack {
     /// The art importer uses the same playable identities as the server.
     pub fn native_art_objects(&self) -> impl Iterator<Item = (u16, u16, bool)> + '_ {
         self.civilisations.iter().flat_map(|civilisation| {
-            civilisation.tree.iter().filter_map(|node| {
+            let tree = civilisation.tree.iter().filter_map(|node| {
                 let building = match node.kind {
                     TreeKind::Unit if imported_unit(civilisation, node) => false,
                     TreeKind::Building if imported_building(node) => true,
@@ -415,7 +425,12 @@ impl super::CivilisationPack {
                 };
                 node.available
                     .then_some((civilisation.id, node.id, building))
-            })
+            });
+            tree.chain(
+                manager_art_units(&civilisation.name)
+                    .into_iter()
+                    .map(|unit| (civilisation.id, unit, false)),
+            )
         })
     }
 

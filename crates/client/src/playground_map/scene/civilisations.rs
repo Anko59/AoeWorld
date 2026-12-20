@@ -32,23 +32,60 @@ fn sprite(
     Some(body.with_actor_frame(heading | (clip.phase(clock, looping) << 4)))
 }
 
+fn manager_role(kind: aoe_protocol::UnitKind) -> Option<&'static str> {
+    use aoe_protocol::UnitKind as K;
+    Some(match kind {
+        K::Steward => "Steward",
+        K::Governor => "Governor",
+        K::Vassal => "Vassal",
+        K::General => "General",
+        K::Captain => "Captain",
+        K::Abbot => "Abbot",
+        K::Merchant => "Merchant",
+        K::Pioneer => "Pioneer",
+        _ => return None,
+    })
+}
+
+/// The art of a manager in civilisation `civ` (#1977): the first DE unit its role may be drawn
+/// with that the owner's art category holds. `None` keeps the manager's stock pose, as when the
+/// category was imported without manager art.
+pub(super) fn manager_art(
+    rows: &CivilisationArt,
+    civ: u16,
+    kind: aoe_protocol::UnitKind,
+) -> Option<&aoe_assets::catalog::civilisations::UnitArt> {
+    aoe_core::manager_art_candidates(manager_role(kind)?)
+        .iter()
+        .find_map(|&unit| rows.unit(civ, unit))
+}
+
 pub(super) fn unit(
     client: &Client,
     state: &GameplayUnitState,
     travelled: f64,
     body: SceneUnit,
 ) -> Option<SceneUnit> {
-    if !state.kind.is_imported() {
-        return None;
-    }
     let roster = crate::building_ui::content::native_roster()?;
     let rows = civilisation_art()?;
-    let kind = aoe_simulation::UnitKind::from_code(state.kind as u16)?;
-    let unit = roster.unit(state.player, kind)?;
-    let art = roster
-        .player_civilisation(state.player)
-        .and_then(|civ| rows.unit(civ, unit.native_id))
-        .or_else(|| rows.units.iter().find(|art| art.id == unit.native_id))?;
+    let (art, speed) = if state.kind.is_imported() {
+        let kind = aoe_simulation::UnitKind::from_code(state.kind as u16)?;
+        let unit = roster.unit(state.player, kind)?;
+        let art = roster
+            .player_civilisation(state.player)
+            .and_then(|civ| rows.unit(civ, unit.native_id))
+            .or_else(|| rows.units.iter().find(|art| art.id == unit.native_id))?;
+        (
+            art,
+            f64::from(unit.combat.speed_hundredths.unwrap_or(0)) / 100.0,
+        )
+    } else {
+        let civ = roster.player_civilisation(state.player)?;
+        (
+            manager_art(&rows, civ, state.kind)?,
+            crate::unit_visuals::native_walk_speed(state.kind),
+        )
+    };
     let (tick, hz) = native_tick(client);
     let heading = client
         .presentation
@@ -69,7 +106,6 @@ pub(super) fn unit(
             (art.decay, seconds - duration, false)
         }
     } else if state.moving {
-        let speed = f64::from(unit.combat.speed_hundredths.unwrap_or(0)) / 100.0;
         (
             art.moving.or(art.idle),
             if speed > 0.0 { travelled / speed } else { 0.0 },
@@ -83,6 +119,9 @@ pub(super) fn unit(
             (tick - start.0 as f64).max(0.0) / hz,
             false,
         )
+    } else if state.task == UnitTask::Attacking && !state.kind.is_imported() {
+        // A hero's swing is not an imported unit's timed native action: loop it.
+        (art.attack.or(art.idle), clock, true)
     } else if matches!(
         state.task,
         UnitTask::Gathering | UnitTask::Building | UnitTask::Fishing
