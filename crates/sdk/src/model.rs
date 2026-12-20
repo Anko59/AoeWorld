@@ -69,6 +69,12 @@ impl Unit {
                 | UnitKind::Captain
                 | UnitKind::Merchant
                 | UnitKind::Pioneer
+                | UnitKind::Chancellor
+                | UnitKind::Marshal
+                | UnitKind::Admiral
+                | UnitKind::Spymaster
+                | UnitKind::HighChaplain
+                | UnitKind::MasterOfCoin
                 | UnitKind::Spy
                 | UnitKind::TradeCart
                 | UnitKind::TradeCog

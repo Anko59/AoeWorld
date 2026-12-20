@@ -24,3 +24,47 @@ test("villagers see additional Town Centers from Castle Age", async ({
     "build",
   );
 });
+
+// Building kind 24 is the Wonder, shown as the Palace (#1973). Castle Age is
+// age 2 with Feudal and Castle researched (techs 2 and 14).
+const palaceSeats = [
+  ["chancellor", "Chancellor"],
+  ["marshal", "Marshal"],
+  ["admiral", "Admiral"],
+  ["spymaster", "Spymaster"],
+  ["high-chaplain", "High Chaplain"],
+  ["master-of-coin", "Master of Coin"],
+];
+
+test("a Castle Age village with a Palace shows the six council seats at 1000 gold each", async ({
+  page,
+}) => {
+  const { update } = await productionFixture(
+    page,
+    [{ id: 40, kind: 24, x: 8185, y: 8190 }],
+    2,
+    2 ** 2 + 2 ** 14,
+  );
+  const actor = await page.locator("#scene").evaluate((canvas) =>
+    (
+      JSON.parse(canvas.getAttribute("data-actors") ?? "[]") as {
+        id: number;
+        x: number;
+        y: number;
+      }[]
+    ).find((actor) => actor.id === 40),
+  );
+  if (!actor) throw new Error("Palace missing");
+  await page.mouse.click(actor.x, actor.y);
+  await expect(page.locator("#selection-name")).toHaveText("Palace");
+  for (const [slug, name] of palaceSeats) {
+    const train = page.locator(`#train-${slug}`);
+    await expect(train, name).toBeVisible();
+    await expect(train, name).toBeEnabled();
+    await expect(train, name).toHaveAttribute("title", /1000 gold/);
+    await expect(train, name).not.toHaveAttribute("title", /food|wood|stone/);
+  }
+  // Dark Age cannot train them.
+  update(playerState(0));
+  await expect(page.locator("#train-chancellor")).toBeDisabled();
+});

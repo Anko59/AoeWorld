@@ -9,6 +9,8 @@ import { entityIcon } from '/interface/ui-art.js';
 const TITLES = {
   Governor: 'Governor', Steward: 'Steward', Vassal: 'Vassal', General: 'General',
   Abbot: 'Abbot', Ranger: 'Ranger', Captain: 'Captain', Merchant: 'Merchant', Pioneer: 'Pioneer',
+  Chancellor: 'Chancellor', Marshal: 'Marshal', Admiral: 'Admiral', Spymaster: 'Spymaster',
+  HighChaplain: 'High Chaplain', MasterOfCoin: 'Master of Coin',
 };
 
 export const goOrder = go => go?.building != null ? [14, 0, go.building]

@@ -40,7 +40,10 @@ impl GameWorld {
         let occupants = std::mem::take(&mut shelter.garrison);
         let mut retained = Vec::new();
         for occupant in occupants {
-            if !matches(&occupant) || !self.eject_occupant(footprint, &occupant, false) {
+            if occupant.unit.kind.is_councillor()
+                || !matches(&occupant)
+                || !self.eject_occupant(footprint, &occupant, false)
+            {
                 retained.push(occupant);
             } else if resume {
                 self.resume_sheltered_work(occupant.unit.player, occupant.unit.id, occupant.intent);
@@ -133,6 +136,9 @@ impl GameWorld {
                 self.set_steward_town_center(occupant.unit.id, None);
             }
             if self.eject_occupant(footprint, &occupant, true) {
+                if occupant.unit.kind.is_councillor() {
+                    self.councillor_dies(&occupant);
+                }
                 changed.push(occupant.unit.id);
             } else {
                 retained.push(occupant);

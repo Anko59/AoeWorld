@@ -218,6 +218,12 @@ impl GameWorld {
             UnitKind::Abbot => AlertRole::Abbot,
             UnitKind::Ranger => AlertRole::Ranger,
             UnitKind::Merchant => AlertRole::Merchant,
+            UnitKind::Chancellor => AlertRole::Chancellor,
+            UnitKind::Marshal => AlertRole::Marshal,
+            UnitKind::Admiral => AlertRole::Admiral,
+            UnitKind::Spymaster => AlertRole::Spymaster,
+            UnitKind::HighChaplain => AlertRole::HighChaplain,
+            UnitKind::MasterOfCoin => AlertRole::MasterOfCoin,
             _ => return,
         };
         let province = self.economy.provinces.at(at);

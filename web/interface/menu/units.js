@@ -72,5 +72,11 @@ export default [
   [63, "Captain", "Captain", 632, null, null, [], "Melee", [150, 0, 0, 0], [200, 100], [0, 0, 10], null, ["KingStand", "KingWalk", "KingStand", "KingDie"]],
   [64, "Merchant", "Merchant", 128, null, null, [], "Melee", [60, 0, 0, 0], [200, 100], [0, 0, 6], null, ["KingStand", "KingWalk", "KingStand", "KingDie"]],
   [65, "Pioneer", "Pioneer", 83, null, null, [], "Melee", [60, 0, 0, 0], [200, 100], [0, 0, 8], null, ["KingStand", "KingWalk", "KingStand", "KingDie"]],
-  [66, "Spy", "Spy", 448, null, null, [["Castle", 5]], "Melee", [15, 2, 0, 0], [200, 125], [1, 0, 4], [50, 0, 40, 0, 20], ["ScoutStand", "ScoutWalk", "ScoutAttack", "ScoutDie"]]
+  [66, "Spy", "Spy", 448, null, null, [["Castle", 5]], "Melee", [15, 2, 0, 0], [200, 125], [1, 0, 4], [50, 0, 40, 0, 20], ["ScoutStand", "ScoutWalk", "ScoutAttack", "ScoutDie"]],
+  [67, "Chancellor", "Chancellor", 632, null, null, [["Wonder", 0]], "Melee", [75, 0, 0, 0], [200, 100], [0, 0, 6], [0, 0, 1000, 0, 60], ["KingStand", "KingWalk", "KingStand", "KingDie"]],
+  [68, "Marshal", "Marshal", 632, null, null, [["Wonder", 1]], "Melee", [75, 0, 0, 0], [200, 100], [0, 0, 6], [0, 0, 1000, 0, 60], ["KingStand", "KingWalk", "KingStand", "KingDie"]],
+  [69, "Admiral", "Admiral", 632, null, null, [["Wonder", 2]], "Melee", [75, 0, 0, 0], [200, 100], [0, 0, 6], [0, 0, 1000, 0, 60], ["KingStand", "KingWalk", "KingStand", "KingDie"]],
+  [70, "Spymaster", "Spymaster", 632, null, null, [["Wonder", 3]], "Melee", [75, 0, 0, 0], [200, 100], [0, 0, 6], [0, 0, 1000, 0, 60], ["KingStand", "KingWalk", "KingStand", "KingDie"]],
+  [71, "HighChaplain", "High Chaplain", 632, null, null, [["Wonder", 4]], "Melee", [75, 0, 0, 0], [200, 100], [0, 0, 6], [0, 0, 1000, 0, 60], ["KingStand", "KingWalk", "KingStand", "KingDie"]],
+  [72, "MasterOfCoin", "Master of Coin", 632, null, null, [["Wonder", 5]], "Melee", [75, 0, 0, 0], [200, 100], [0, 0, 6], [0, 0, 1000, 0, 60], ["KingStand", "KingWalk", "KingStand", "KingDie"]]
 ];

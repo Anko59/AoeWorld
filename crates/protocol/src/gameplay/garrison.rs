@@ -132,11 +132,16 @@ impl BuildingKind {
             kind if kind.is_imported() => 20,
             Self::TownCenter => 15,
             Self::Castle => 20,
+            Self::Wonder => 6,
             Self::WatchTower | Self::GuardTower | Self::Keep => 5,
             _ => 0,
         }
     }
     pub const fn admits(self, kind: UnitKind) -> bool {
+        // Council seats sit in the Palace (the Wonder) and nowhere else; it holds nothing else.
+        if matches!(self, Self::Wonder) || kind.is_councillor() {
+            return matches!(self, Self::Wonder) && kind.is_councillor();
+        }
         (!matches!(kind, UnitKind::Steward) || matches!(self, Self::TownCenter))
             && (!matches!(kind, UnitKind::Governor)
                 || matches!(self, Self::TownCenter | Self::Castle))

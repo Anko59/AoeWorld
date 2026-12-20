@@ -29,7 +29,7 @@ const kinds = [
   "Stone Wall",
   "Stone Gate",
   "Road",
-  "Wonder",
+  "Palace",
   "Fish Trap",
   "Guard Tower",
   "Keep",

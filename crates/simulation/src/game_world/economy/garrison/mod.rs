@@ -4,6 +4,7 @@ use crate::{BuildingKind, EconomyError, GameBuilding, GameUnit, GameWorld, UnitK
 use aoe_core::{EntityId, PlayerId, TileRect};
 
 pub(crate) mod controls;
+mod council;
 mod hash;
 pub(crate) mod office;
 mod release;
@@ -29,11 +30,16 @@ impl BuildingKind {
         match self {
             Self::TownCenter => 15,
             Self::Castle => 20,
+            Self::Wonder => 6,
             Self::WatchTower | Self::GuardTower | Self::Keep => 5,
             _ => 0,
         }
     }
     pub const fn admits(self, unit: UnitKind) -> bool {
+        // Council seats sit in the Palace (the Wonder) and nowhere else; it holds nothing else.
+        if matches!(self, Self::Wonder) || unit.is_councillor() {
+            return matches!(self, Self::Wonder) && unit.is_councillor();
+        }
         (!matches!(unit, UnitKind::Steward) || matches!(self, Self::TownCenter))
             && (!matches!(unit, UnitKind::Governor)
                 || matches!(self, Self::TownCenter | Self::Castle))
@@ -114,6 +120,7 @@ impl GameWorld {
                 && !actor.kind.is_trader()
                 && actor.kind != UnitKind::Steward
                 && actor.kind != UnitKind::Governor
+                && !actor.kind.is_councillor()
         } else {
             shelter.kind.admits(actor.kind)
         };

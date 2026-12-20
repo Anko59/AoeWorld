@@ -2,8 +2,8 @@ import { expect } from "@playwright/test";
 import { test } from "../../../../server.js";
 import { playerState, productionFixture } from "../fixture.js";
 
-// The first imported land unit code: it follows the Spy (66).
-const inventedUnit = 67;
+// The first imported land unit code: it follows the Master of Coin (72).
+const inventedUnit = 73;
 
 function nativeCatalog() {
   const name = Buffer.from("Bog Hunter");

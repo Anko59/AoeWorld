@@ -55,6 +55,9 @@ impl GameWorld {
         if kind == UnitKind::Governor {
             self.governor_trainable(player, building)?;
         }
+        if kind.is_councillor() {
+            self.councillor_trainable(player, kind)?;
+        }
         self.require_age(
             player,
             imported.map_or_else(|| kind.required_age(), |unit| unit.age),
@@ -222,6 +225,9 @@ impl GameWorld {
                 self.start_production_head(id);
                 self.finish_general_recruit(id, unit);
                 self.governor_places_trained(player, unit, kind, id);
+                if kind.is_councillor() {
+                    self.seat_councillor(unit, id);
+                }
                 if kind.is_trader() {
                     self.begin_trade(unit, id);
                 } else if let Some(rally) = rally {

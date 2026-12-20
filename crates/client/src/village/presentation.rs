@@ -39,6 +39,12 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
                         | UnitKind::Captain
                         | UnitKind::Merchant
                         | UnitKind::Pioneer
+                        | UnitKind::Chancellor
+                        | UnitKind::Marshal
+                        | UnitKind::Admiral
+                        | UnitKind::Spymaster
+                        | UnitKind::HighChaplain
+                        | UnitKind::MasterOfCoin
                         | UnitKind::FishingShip
                 );
             // The far view calls two armies a fight only when blows are traded.

@@ -65,7 +65,7 @@ test("cockpit reports real deliveries and owned army types, and clears on reset"
     // area and map share, then the fixed authoritative census. No stock-delta estimate.
     // The authoritative census also includes soldiers not in the map stream,
     // such as transport passengers. Map actors must not reconstruct it.
-    const census = new Uint32Array(66);
+    const census = new Uint32Array(73);
     census[1] = 2;
     census[2] = 5;
     strategic.cockpit(
