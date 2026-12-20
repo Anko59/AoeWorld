@@ -8,6 +8,7 @@ mod crowd;
 mod eject;
 mod next_foundation;
 mod orders;
+mod placement_groups;
 mod timers;
 
 fn at(x: i32, y: i32) -> TileCoord {

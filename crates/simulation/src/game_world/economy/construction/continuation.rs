@@ -6,6 +6,10 @@ use std::collections::BTreeMap;
 /// dozens at once. Still bounded, so a client cannot grow a queue without limit.
 const MAX_BUILD_QUEUE: usize = 2_048;
 
+fn queue_space(used: usize) -> usize {
+    MAX_BUILD_QUEUE.saturating_sub(used)
+}
+
 #[cfg(test)]
 thread_local! {
     pub(super) static COMPLETION_VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -87,13 +91,20 @@ impl GameWorld {
         for &(_, building) in &finished {
             *remaining.entry(building).or_default() += 1;
         }
-        for &(builder, _) in &finished {
-            let targets = self.economy.builders[&builder]
-                .queue
-                .iter()
-                .collect::<std::collections::BTreeSet<_>>();
-            for target in targets {
-                *queued.entry(*target).or_default() += 1;
+        // Only a farm can retain a worker instead of following its queue.
+        // Avoid scanning every segment of every wall on each completion.
+        let staffing = completed
+            .values()
+            .any(|(_, kind, _)| *kind == BuildingKind::Farm);
+        if staffing {
+            for &(builder, _) in &finished {
+                let targets = self.economy.builders[&builder]
+                    .queue
+                    .iter()
+                    .collect::<std::collections::BTreeSet<_>>();
+                for target in targets {
+                    *queued.entry(*target).or_default() += 1;
+                }
             }
         }
         let mut staffed = std::collections::BTreeSet::new();
@@ -104,7 +115,7 @@ impl GameWorld {
             // Staff only when helpers retain every queued order. A builder
             // with a unique order must carry it out before becoming a farmer.
             if kind == BuildingKind::Farm
-                && *helpers > 0
+                && (*helpers > 0 || self.steward_controller(builder).is_some())
                 && self.economy.builders[&builder]
                     .queue
                     .iter()
@@ -143,11 +154,11 @@ impl GameWorld {
     ) -> Result<(), EconomyError> {
         if queued
             && builders.iter().any(|id| {
-                self.economy
-                    .builders
-                    .get(id)
-                    .map_or(targets.saturating_sub(1), |t| t.queue.len() + targets)
-                    > MAX_BUILD_QUEUE
+                let space = match self.economy.builders.get(id) {
+                    Some(task) => queue_space(task.queue.len()),
+                    None => queue_space(0) + 1, // The first target becomes active.
+                };
+                targets > space
             })
         {
             return Err(EconomyError::OrderTooLarge);
@@ -177,6 +188,35 @@ impl GameWorld {
         any
     }
 
+    /// A drag starts at the closest open segment. Finish the shorter
+    /// side first, then the other side, before later Shift placements.
+    pub(in super::super) fn assign_line(
+        &mut self,
+        builder: EntityId,
+        ids: &[EntityId],
+        open: &[usize],
+        first: usize,
+    ) -> bool {
+        if !self.assign_builders(&[builder], |_| ids[first]) {
+            return false;
+        }
+        let pivot = open.binary_search(&first).unwrap();
+        let left = open[..pivot].iter().rev();
+        let right = open[pivot + 1..].iter();
+        let task = self.economy.builders.get_mut(&builder).unwrap();
+        // Very long drags keep the normal queue bound. Beyond that the
+        // spatial continuation search takes over at the end of the queue.
+        let space = queue_space(task.queue.len());
+        if left.len() <= right.len() {
+            task.queue
+                .extend(left.chain(right).take(space).map(|&i| ids[i]));
+        } else {
+            task.queue
+                .extend(right.chain(left).take(space).map(|&i| ids[i]));
+        }
+        true
+    }
+
     /// Missing, cancelled or already completed queue entries are discarded.
     /// A target whose path budget is spent stays assigned for bounded retries.
     pub(super) fn next_queued_build(&mut self, builder: EntityId) -> bool {
@@ -197,34 +237,48 @@ impl GameWorld {
             else {
                 continue;
             };
-            if self.foundation_has_other_blocker(target, builder) {
+            if self.foreign_foundation_blocker(target) {
                 self.economy.dispatch.sites.entry(target).or_insert(None);
                 continue;
             }
-            let walking = match self.approach_building(builder, footprint, 0) {
-                Err(crate::GameWorldError::Unreachable) => continue,
-                result => result.is_ok(),
-            };
-            self.stop_stray_clock(builder);
-            self.economy.builders.insert(
-                builder,
-                BuildTask {
-                    building: target,
-                    works_repair: false,
-                    attempts: u8::from(!walking),
-                    queue: queue[index + 1..].to_vec(),
-                },
-            );
-            if let Some(&index) = self.lookup.get(&builder) {
-                self.units[index].state.task = UnitTask::Moving;
+            if self.follow_build_order(builder, target, footprint, &queue[index + 1..]) {
+                return true;
             }
-            return true;
         }
         false
     }
 
+    /// A continuing builder is already released from its old task. Do not
+    /// apply the Steward's guard against borrowing a loaded gatherer again.
+    fn follow_build_order(
+        &mut self,
+        builder: EntityId,
+        target: EntityId,
+        footprint: TileRect,
+        remaining: &[EntityId],
+    ) -> bool {
+        let walking = match self.approach_building(builder, footprint, 0) {
+            Err(crate::GameWorldError::Unreachable) => return false,
+            result => result.is_ok(),
+        };
+        self.stop_stray_clock(builder);
+        self.economy.builders.insert(
+            builder,
+            BuildTask {
+                building: target,
+                works_repair: false,
+                attempts: u8::from(!walking),
+                queue: remaining.to_vec(),
+            },
+        );
+        if let Some(&index) = self.lookup.get(&builder) {
+            self.units[index].state.task = UnitTask::Moving;
+        }
+        true
+    }
+
     /// Read only the owner's live foundations, nearest footprint first.
-    pub(super) fn continue_foundation(
+    fn continue_foundation(
         &mut self,
         builder: EntityId,
         player: PlayerId,
@@ -245,7 +299,6 @@ impl GameWorld {
         } else {
             self.steward_controller(builder)
         };
-        let active_vassals = self.vassal_domains_exist();
         let max_gap = if fishing {
             u64::MAX
         } else {
@@ -256,29 +309,46 @@ impl GameWorld {
             let Some(building) = self.building(target).filter(|b| !b.is_complete()) else {
                 continue;
             };
+            // Keep managed road crews available to extend the road network
+            // and respect the staffing budgets of Vassal projects and farms.
+            // Other crews can fill the perimeter even when changing kind.
+            let works = self.economy.dispatch.sites.get(&target).copied().flatten();
+            if works.is_some_and(|id| {
+                self.vassal_status(id)
+                    .is_some_and(|v| v.settings.speed < 50)
+            }) {
+                continue;
+            }
+            let road_crew =
+                finished == BuildingKind::Road && self.steward_controller(builder).is_some();
+            let limit = if (works.is_some() || road_crew || building.kind == BuildingKind::Farm)
+                && building.kind != finished
+            {
+                self.automatic_builder_limit(&building)
+            } else {
+                // Ordinary crews can work from corners too (see adjacent).
+                self.builder_slots(&building) + if works.is_some() { 0 } else { 4 }
+            };
             if (building.kind == BuildingKind::FishTrap) != fishing
-                // A slower domain takes fresh assignments through dispatch,
-                // so continuing crews cannot keep filling its old larger quota.
-                || (active_vassals && self.economy.dispatch.sites.get(&target).copied().flatten()
-                    .and_then(|vassal| self.vassal_status(vassal))
-                    .is_some_and(|status| status.settings.speed < 50))
-                // A crew that finished a building helps a neighbouring one of
-                // the same kind wherever hands fit around its footprint, as in
-                // DE; any other foundation takes only its dispatch quota.
-                || self.economy.builders.assigned_count(target)
-                    >= if building.kind == finished {
-                        self.builder_slots(&building)
-                    } else {
-                        self.automatic_builder_limit(&building)
-                    }
-                || self.foundation_has_other_blocker(target, builder)
+                || self.economy.builders.assigned_count(target) >= limit
+                || self.foreign_foundation_blocker(target)
+                // Ordinary sites only: a Vassal's works reserve their own spots.
+                || (works.is_none()
+                    && !fishing
+                    && !self.foundation_has_free_contact(builder, building.footprint))
                 || steward.is_some_and(|id| {
                     !self.economy.steward_homes[&id].connects(from, building.footprint)
                 })
             {
                 continue;
             }
-            if self.assign_builders(&[builder], |_| target) {
+            let footprint = building.footprint;
+            let assigned = if works.is_some() {
+                self.assign_builders(&[builder], |_| target)
+            } else {
+                self.follow_build_order(builder, target, footprint, &[])
+            };
+            if assigned {
                 return true;
             }
         }
