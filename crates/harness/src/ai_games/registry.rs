@@ -6,6 +6,7 @@
 //! selects "default". JSONL seats record Hz and BLAKE3 of the resolved config.
 //! Alternatives also record their name and prefix the hash input with the
 //! binary digest and zero-terminated name, so rebuilding can change identity.
+//! The corpus canaries (`aoe_ai::corpus`, `canary-` names) resolve here too.
 use super::BoxError;
 use aoe_ai::{Candidate, Config, Reference};
 use serde::Deserialize;
@@ -34,6 +35,7 @@ pub(super) fn resolve(name: &str) -> Result<&'static dyn Candidate, BoxError> {
         .iter()
         .copied()
         .find(|candidate| candidate.name() == name)
+        .or_else(|| aoe_ai::corpus::canary(name))
         .or_else(|| {
             crate::ai_evolve::candidates::ALL
                 .iter()
@@ -51,6 +53,26 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Vec<Config>, BoxError> {
             Ok(entry.config)
         })
         .collect()
+}
+
+/// The corpus entries named by `which` ("all" or one name), each as seat 0 of a game of
+/// `seats` seats whose other seats run today's AI.
+pub(super) fn corpus_seats(which: &str, seats: usize) -> Result<Vec<Vec<Config>>, BoxError> {
+    let entries: Vec<Config> = aoe_ai::corpus::configs()?
+        .into_iter()
+        .filter(|config| which == "all" || config.name == which)
+        .collect();
+    if entries.is_empty() {
+        return Err(format!("no corpus entry {which:?}").into());
+    }
+    Ok(entries
+        .into_iter()
+        .map(|entry| {
+            let mut game = vec![Config::default(); seats];
+            game[0] = entry;
+            game
+        })
+        .collect())
 }
 
 /// Stream the actual local build once, including uncommitted candidate edits.
