@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 pub const SCHEMA: u32 = 1;
 
 /// How the match ended, or `TickCap` when it was stopped with nobody decided.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Condition {
     /// The relic countdown ran out for its holder (or its allies).
@@ -33,22 +33,22 @@ pub enum Condition {
 }
 
 /// One seat at one sample.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, serde::Deserialize)]
 pub struct SeatSample {
     pub player: u16,
     pub alive: bool,
     pub closeness: f64,
-    pub features: BTreeMap<&'static str, f64>,
+    pub features: BTreeMap<String, f64>,
 }
 
 /// Every seat at one tick.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, serde::Deserialize)]
 pub struct Sample {
     pub tick: u64,
     pub seats: Vec<SeatSample>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, serde::Deserialize)]
 pub struct Elimination {
     pub player: u16,
     /// The first sample at which the seat had no unit or building left. Seats eliminated at the
@@ -58,7 +58,7 @@ pub struct Elimination {
 
 /// One game, as the ladder records it. It holds no wall-clock time or worker count: the same
 /// seeds give the same record at any worker count.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, serde::Deserialize)]
 pub struct GameResult {
     pub schema: u32,
     pub tick_hz: u32,
@@ -97,6 +97,15 @@ pub(crate) fn evaluate(world: &GameWorld, players: &[PlayerId], tick_hz: u32) ->
         seats,
         closeness,
     }
+}
+
+/// The seats of `players` that still have a unit or a building.
+pub(crate) fn living(world: &GameWorld, players: &[PlayerId], tick_hz: u32) -> Vec<PlayerId> {
+    features::read(world, players, tick_hz)
+        .into_iter()
+        .filter(|seat| seat.alive)
+        .map(|seat| seat.player)
+        .collect()
 }
 
 fn decision(world: &GameWorld, seats: &[Seat], total: usize) -> Option<(Condition, Vec<PlayerId>)> {
@@ -167,7 +176,12 @@ impl ResultLog {
                 player: seat.player.0,
                 alive: seat.alive,
                 closeness,
-                features: seat.features.named(),
+                features: seat
+                    .features
+                    .named()
+                    .into_iter()
+                    .map(|(key, value)| (key.to_owned(), value))
+                    .collect(),
             })
             .collect();
         self.samples.push(Sample { tick, seats });
