@@ -7,6 +7,8 @@ use wasm_bindgen::prelude::wasm_bindgen;
 
 #[path = "strategic/data.rs"]
 mod data;
+#[path = "strategic/seats.rs"]
+mod seats;
 pub(super) use data::update;
 #[cfg(test)]
 pub(super) use data::{army_record, site_buildings, site_record};
