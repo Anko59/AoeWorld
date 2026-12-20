@@ -300,6 +300,7 @@ impl GameWorld {
             },
             |saved| saved % total,
         );
+        let mut closed = true;
         for step in 0..total {
             budget.site(work);
             let candidate = (start + step) % total;
@@ -345,14 +346,18 @@ impl GameWorld {
             };
             // Continue from the next slot on the next job. Restarting after
             // every success makes newly idle villagers revisit occupied plots.
-            if self.steward_farm_site(worker, kind, tile, s, budget, work) {
-                return true;
+            match self.steward_farm_site(worker, kind, tile, s, budget, work) {
+                FarmSite::Placed => return true,
+                site => closed &= site.closes_search(),
             }
         }
-        // Every slot failed: the next search waits for the domain to change.
-        s.home.farms_full = s.offer;
-        if let Some(home) = self.economy.steward_homes.get_mut(&s.steward) {
-            home.farms_full = s.offer;
+        // Every slot failed for a lasting reason: the next search waits for the domain to
+        // change. A slot that only a passing unit or an empty budget refused is tried again.
+        if closed {
+            s.home.farms_full = s.offer;
+            if let Some(home) = self.economy.steward_homes.get_mut(&s.steward) {
+                home.farms_full = s.offer;
+            }
         }
         false
     }
@@ -365,13 +370,13 @@ impl GameWorld {
         s: &mut Snapshot,
         budget: &mut Budget,
         work: &mut StewardWork,
-    ) -> bool {
+    ) -> FarmSite {
         let rules = kind.rules();
         if self
             .player_economy(s.player)
             .is_none_or(|p| p.stockpile.wood < rules.cost.wood)
         {
-            return false;
+            return FarmSite::Never;
         }
         let rect = TileRect::from_xywh(tile.x, tile.y, rules.side, rules.depth);
         // A slot under a known Farm, Mill or drop-off is refused by placement
@@ -388,18 +393,37 @@ impl GameWorld {
             || self
                 .validate_building_placement(s.player, kind, tile)
                 .is_err()
-            || self.rect_has_unit(rect)
             || !self.steward_site_walkable(worker, rect, s)
-            || !budget.order(work)
         {
-            return false;
+            return FarmSite::Never;
+        }
+        // A legal slot a unit stands on, or one the order budget cannot reach this pass,
+        // is free again soon: it must not close the search until the domain changes.
+        if self.rect_has_unit(rect) || !budget.order(work) {
+            return FarmSite::Later;
         }
         if let Ok(id) = self.issue_build(s.player, &[worker], kind, tile, false) {
             if let Some(building) = self.building(id) {
                 s.buildings.push(building.into_owned());
             }
-            return true;
+            return FarmSite::Placed;
         }
-        false
+        FarmSite::Never
+    }
+}
+
+/// What one slot of the farm search came to.
+pub(in crate::game_world) enum FarmSite {
+    Placed,
+    /// Legal, but blocked for a moment: a unit stands on it or the order budget ran out.
+    Later,
+    /// Illegal until the domain changes.
+    Never,
+}
+
+impl FarmSite {
+    /// Whether this slot's failure may stand for the whole search (`farms_full`).
+    pub(in crate::game_world) fn closes_search(&self) -> bool {
+        matches!(self, Self::Never)
     }
 }

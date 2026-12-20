@@ -480,4 +480,5 @@ fn vassal_clearings_reject_a_component_that_another_office_owns() {
     assert_eq!(claimed, BTreeMap::from([(west, office)]));
 }
 
+mod plain_map;
 mod shape;

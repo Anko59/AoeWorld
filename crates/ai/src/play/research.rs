@@ -113,8 +113,10 @@ fn research(ctx: &mut Context<'_>, tech: Tech, building: &Building) -> Done<bool
         if building.kind == BuildingKind::TownCenter {
             ctx.hold_town_center = true;
         }
-    } else if tech == Tech::FeudalAge && ctx.food_within_reach(cost) {
-        // Only now is the town saving: stop the villagers and keep the food
+    } else if tech == Tech::FeudalAge {
+        // Everything stands but the food. The offices train a villager with every 50 food they
+        // see, so waiting until half the price was in hand never got there (#2413): stop the
+        // villagers now and keep the food
         // from other spending until the age is bought.
         ctx.hold_town_center = true;
         ctx.reserve(cost);

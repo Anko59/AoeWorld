@@ -226,12 +226,13 @@ fn test_villager_training_continues_past_the_complement_while_employed() {
     assert!(!training(60), "a third idle: no more villagers");
 }
 
-/// The town saves for the Feudal Age only once the food is within reach of its
-/// price: far from it, villagers keep training and nothing is set aside.
+/// #2413: the offices train a villager with every 50 food they see, so once everything for the
+/// Feudal Age stands the town stops them and saves, however far the food is from the price; with
+/// a building kind missing, villagers keep training.
 #[test]
-fn test_villagers_train_until_the_feudal_food_is_within_reach() {
-    let training = |food: u32| {
-        let mut world = governed(22, 22);
+fn test_the_town_saves_for_the_feudal_age_as_soon_as_everything_stands() {
+    let training = |food: u32, villagers: u32| {
+        let mut world = governed(villagers, villagers);
         world
             .buildings
             .push(building(700, BuildingKind::Mill, (54, 50)));
@@ -253,8 +254,15 @@ fn test_villagers_train_until_the_feudal_food_is_within_reach() {
             })
             .expect("the office gets its intents")
     };
-    assert!(training(100), "far from the price: keep training");
-    assert!(!training(400), "within reach of the price: save for it");
+    assert!(
+        training(100, 12),
+        "too few villagers for the age: keep training"
+    );
+    assert!(
+        !training(100, 22),
+        "everything stands: save, far from the price"
+    );
+    assert!(!training(400, 22), "and near it");
 }
 
 #[test]
