@@ -5,7 +5,7 @@ use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 use web_sys::{Event, PointerEvent, WheelEvent};
 
 #[path = "playground_controls/groups.rs"]
-pub(super) mod groups;
+pub(in crate::playground) mod groups;
 #[path = "playground_controls/navigation.rs"]
 pub(super) mod navigation;
 

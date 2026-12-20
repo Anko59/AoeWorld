@@ -36,6 +36,12 @@ function layout(container, state) {
   if (width <= 0 || height <= 0) return;
   const minimum = parseFloat(getComputedStyle(container).getPropertyValue('--selection-tile-min')) || SMALLEST;
   let size = tokenSize(width, height, state.units.length, BIGGEST, minimum), mode = 'units';
+  if (!size && state.unitsOnly) {
+    // Beside army stacks, a group token would only repeat a stack.
+    if (state.mode !== 'none') { container.replaceChildren(); state.mode = 'none'; }
+    container.dataset.layout = 'none';
+    return;
+  }
   if (!size) {
     mode = 'groups'; state.groups ??= groupUnits(state.units);
     size = tokenSize(width, height, state.groups.length, BIGGEST, TINIEST) || TINIEST;
@@ -51,14 +57,15 @@ function layout(container, state) {
   };
   container.innerHTML = (mode === 'groups' ? state.groups.map(unit => token(unit, icon(unit), unit.count)) : state.units.map(unit => token(unit, icon(unit)))).join('');
 }
-export function renderSelectionIcons(container, units, icon) {
+export function renderSelectionIcons(container, units, icon, unitsOnly = false) {
   let state = states.get(container);
   if (!state) {
     state = { units: [], groups: null, mode: '', icon };
     states.set(container, state);
     new ResizeObserver(() => layout(container, state)).observe(container);
   }
-  state.units = units; state.groups = null; state.mode = ''; state.icon = icon;
+  state.units = units; state.groups = null; state.mode = ''; state.icon = icon; state.unitsOnly = unitsOnly;
+  delete container.dataset.layout; // a hidden "none" strip must be measurable again
   layout(container, state);
 }
 // Keeps a run of same-size tokens (garrison, training queue) inside its

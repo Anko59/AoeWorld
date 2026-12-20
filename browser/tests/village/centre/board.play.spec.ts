@@ -143,7 +143,11 @@ for (const [width, height] of [
               await expect(panel.locator("#selection-stats")).toBeVisible();
             if (state === "training")
               await expect(panel.locator(".tl-run")).toBeVisible();
-            if (state === "mixed" || state === "villagers")
+            // Mixed armies show army stacks, whose strength block replaced
+            // the one-line group report; villagers-only keeps the report.
+            if (state === "mixed")
+              await expect(panel.locator(".army-strength")).toBeVisible();
+            if (state === "villagers")
               await expect(panel.locator("#group-report")).toBeVisible();
             if (state === "buildings")
               await expect(panel.locator("#training-multi")).toBeVisible();
