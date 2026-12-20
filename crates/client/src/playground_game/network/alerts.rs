@@ -108,11 +108,13 @@ pub(super) fn hierarchy(
         return hierarchy(client, revision, alerts);
     }
     let fresh: Vec<_> = alerts.iter().filter(|alert| alert.id > seen).collect();
+    let (tick, hz) = (client.village.tick, u64::from(client.config.tick_hz).max(1));
     // The far view keeps a dead General's medallion where he fell for a minute.
     for alert in &fresh {
-        let age = client.village.tick.saturating_sub(alert.tick.0);
+        report(alert, tick, hz);
+        let age = tick.saturating_sub(alert.tick.0);
         if alert.kind == aoe_protocol::AlertKind::ManagerKilled
-            && age <= 60 * u64::from(client.config.tick_hz)
+            && age <= 60 * hz
             && alert.role == Some(aoe_protocol::AlertRole::General)
         {
             let [x, y] = [alert.place.tile.x, alert.place.tile.y].map(|n| f64::from(n) + 0.5);
@@ -133,7 +135,41 @@ pub(super) fn hierarchy(
         places.retain(|place| !on_screen(client, *place));
     }
     if !places.is_empty() {
-        controls::navigation::navigation_hits(places.as_flattened());
+        controls::navigation::navigation_stars(places.as_flattened());
+    }
+}
+
+/// Seconds after which an alert is history, not a report.
+const REPORT_WINDOW_SECONDS: u64 = 10;
+
+/// What the far view reports of one alert: its kind, place, words and age in ms.
+/// An attack on a manager, his death or a town lost; orders and ungoverned
+/// provinces are none. A new subscription sends the old log again: only news is
+/// a report, and it is as old as the alert, not as old as the message.
+pub(super) fn report_of(
+    alert: &aoe_protocol::HierarchyAlert,
+    tick: u64,
+    hz: u64,
+) -> Option<(&'static str, [f64; 2], String, u64)> {
+    use aoe_protocol::AlertKind;
+    let age = tick.saturating_sub(alert.tick.0);
+    if age > REPORT_WINDOW_SECONDS * hz {
+        return None;
+    }
+    let who = alert.role.map_or("Army", |role| role.title());
+    let (kind, label) = match alert.kind {
+        AlertKind::ManagerAttacked => ("attacked", format!("{who} attacked")),
+        AlertKind::ManagerKilled => ("killed", format!("{who} killed")),
+        AlertKind::TownLost => ("lost", "Town Center lost".to_owned()),
+        _ => return None,
+    };
+    let place = [alert.place.tile.x, alert.place.tile.y].map(|n| f64::from(n) + 0.5);
+    Some((kind, place, label, age * 1000 / hz))
+}
+
+fn report(alert: &aoe_protocol::HierarchyAlert, tick: u64, hz: u64) {
+    if let Some((kind, [x, y], label, age)) = report_of(alert, tick, hz) {
+        controls::navigation::navigation_report(kind, x, y, &label, age as f64);
     }
 }
 

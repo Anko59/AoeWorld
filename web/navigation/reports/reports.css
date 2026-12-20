@@ -1,0 +1,29 @@
+/* The far view's reports: pins, edge markers and the feed (#2017). */
+#report-pins { position:fixed; inset:0; z-index:6; pointer-events:none; overflow:hidden; }
+#report-pins[hidden], .report-pin[hidden], .report-edge[hidden], #reports-feed[hidden] { display:none; }
+.report-pin, .report-edge { position:absolute; left:0; top:0; width:0; height:0; }
+.report-pin .pin-body { position:absolute; left:-14px; top:-36px; filter:drop-shadow(0 2px 2px #000a); }
+.report-pin .pin-number { position:absolute; left:4px; top:-40px; min-width:14px; height:14px; padding:0 2px; box-sizing:border-box; border-radius:8px; background:#1b1208; border:1px solid #f3e6bb; color:#fff; font:700 10px/12px var(--font-body); text-align:center; }
+.pin-ring { position:absolute; left:-20px; top:-20px; width:40px; height:40px; box-sizing:border-box; border:2px solid var(--c); border-radius:50%; opacity:0; }
+.report-pin.pulse .pin-ring { animation:report-pulse .9s ease-out 3; }
+.report-pin.pulse .pin-ring:nth-child(2) { animation-delay:.1s; }
+.report-pin.pulse .pin-ring:nth-child(3) { animation-delay:.2s; }
+@keyframes report-pulse { from { transform:scale(.3); opacity:.9; } to { transform:scale(1); opacity:0; } }
+@media (prefers-reduced-motion: reduce) { .report-pin.pulse .pin-ring { animation:none; } }
+
+.report-edge i { position:absolute; left:-9px; top:-9px; width:18px; height:18px; }
+.report-edge i:before { content:''; position:absolute; inset:0; background:var(--c); clip-path:polygon(100% 50%,10% 5%,30% 50%,10% 95%); filter:drop-shadow(0 0 1px #000); }
+.report-edge span { position:absolute; top:-9px; left:14px; white-space:nowrap; padding:2px 6px; border-radius:3px; background:#1b1208e6; border:1px solid var(--c); color:#fff2cc; font:700 11px/14px var(--font-body); }
+.report-edge.left span { left:auto; right:14px; }
+
+#reports-feed { position:fixed; z-index:5; top:var(--score-top, 200px); right:8px; width:292px; padding:8px 10px 10px; font-family:var(--font-body); }
+#reports-title { margin:0 0 4px; border-bottom:1px solid #9a875d; padding-bottom:3px; color:#f1c75b; font:small-caps bold 16px var(--font-body); }
+#reports-feed ol { margin:0; padding:0; list-style:none; overflow-y:auto; }
+#reports-feed li { display:flex; align-items:center; gap:8px; height:40px; box-sizing:border-box; padding:2px 0; cursor:pointer; border-bottom:1px solid #4a3f2a; }
+#reports-feed li:hover { background:#ffffff12; }
+.report-icon { flex:none; display:grid; place-items:center; width:24px; height:24px; border-radius:50%; background:var(--c); border:2px solid #f3e6bb; box-sizing:border-box; }
+.report-text { flex:1; min-width:0; display:flex; flex-direction:column; }
+.report-text b { font-size:12px; line-height:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#fff4d4; }
+.report-text small { font-size:11px; line-height:13px; color:#c9b88a; }
+.report-go { flex:none; font:700 11px var(--font-body); color:#f1c75b; background:#1b1208; border:1px solid #c9a23f; border-radius:9px; padding:2px 8px; cursor:pointer; }
+.report-go:hover, .report-go:focus-visible { background:#3b2a10; color:#fff2cc; }

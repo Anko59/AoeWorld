@@ -21,7 +21,7 @@ type Thing = { id: number; x: number; y: number; player?: number; hit?: Hit };
 /** A villager, or the scout with id 0, of the viewer unless it says so. The
  * server tells what animal a villager is at: one that hunts it has the task
  * Hunting, one that fights a wolf the task Attacking. */
-export type Unit = Thing & { hunts?: number; fights?: number };
+export type Unit = Thing & { hunts?: number; fights?: number; kind?: number };
 /** A Town Center of four tiles, or a palisade (7) or stone wall (21) of one.
  * `x` and `y` are its first tile. */
 export type Building = Thing & { kind?: 7 | 21; unfinished?: boolean };
@@ -39,14 +39,14 @@ const some = (state: number[], at: number, values: readonly number[] = []) =>
       ]
     : state;
 
-const unit = ({ id, x, y, player = 0, hit, hunts, fights }: Unit) => [
+const unit = ({ id, x, y, player = 0, hit, hunts, fights, kind }: Unit) => [
   ...uint(id),
   player,
   ...position(x, y),
   0,
   0,
   0,
-  id === 0 ? 1 : 0,
+  kind ?? (id === 0 ? 1 : 0),
   hunts ? 9 : fights ? 5 : 0,
   0,
   0,
