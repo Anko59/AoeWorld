@@ -1,0 +1,85 @@
+/* Army stacks (Task #1996): one portrait tile, count and health histogram per
+   unit kind inside #selection. Overview shows the stacks; Details adds a stat
+   line, the strength block, folded members and a table view. Theme tokens
+   only; health and job colours are data (--c) and stay. */
+#selected-stacks { position:absolute; inset:0; overflow:auto; container-type:size; --tile:clamp(40px,calc(100cqh - 38px),92px); }
+#selected-stacks[hidden] { display:none; }
+#selection[data-view=details] #selected-stacks { --tile:clamp(40px,calc(100cqh - 62px),92px); }
+#selection-content:has(>#selected-stacks:not([hidden])) > #group-report { display:none !important; }
+/* Per-unit portraits stay reachable from Details as a slim strip under the
+   stacks (a keyboard user narrows a group to one unit with Enter); when they
+   do not fit in one row the stacks alone remain. */
+#selection-content:has(>#selected-stacks:not([hidden])) > #selected-icons { display:none !important; }
+#selection[data-view=details] #selection-content:has(>#selected-stacks:not([hidden])) > #selected-icons:not([data-layout=none]) {
+  display:flex !important; top:auto; bottom:0; height:32px; --selection-tile-min:28px; }
+#selected-stacks:has(~ #selected-icons:not([data-layout=none])) { bottom:35px; }
+#selection[data-view=overview]:has(#villager-jobs:not([hidden])) #selected-stacks { display:none; }
+
+.army-board { display:flex; align-items:flex-start; gap:7px; min-width:min-content; }
+.army-members { display:flex; align-items:flex-start; gap:7px; padding-left:7px; border-left:var(--rule); }
+.army-stack { display:block; text-shadow:none; position:relative; flex:0 1 var(--tile); min-width:40px; box-sizing:border-box; padding:0; border:1px solid #8c7350; border-radius:4px; background:#fbf0d6; color:#2a1c0e; cursor:pointer; overflow:hidden; }
+.army-stack:hover { border-color:var(--accent,#2f62d8); }
+.army-stack:focus-visible { outline:2px solid var(--player-colour,#2f62d8); outline-offset:1px; }
+.army-stack .stack-portrait { display:block; position:relative; width:100%; aspect-ratio:1; }
+.army-stack .stack-portrait > .art-icon, .army-stack .stack-portrait > .icon { display:block; width:100%; height:100%; }
+.army-stack .stack-count { position:absolute; right:4px; bottom:2px; font:700 clamp(15px,calc(var(--tile) * .24),21px)/1 var(--font-body); color:#fff; text-shadow:0 0 2px #000,0 0 2px #000,1px 1px #000; pointer-events:none; }
+.army-stack .stack-histogram, .army-stack .stack-work { display:flex; align-items:flex-end; gap:1px; height:15px; padding:2px 3px 0; }
+.army-stack .stack-bar { flex:1; height:var(--h,0%); min-height:2px; background:var(--c,#888); }
+.army-stack .stack-bar[data-count="0"] { opacity:.25; }
+.army-stack .stack-work { align-items:stretch; gap:0; padding:2px 3px 1px; }
+.army-stack .stack-work i { min-width:3px; background:var(--c,#888); }
+.army-stack .stack-label { display:none; padding:1px 4px 3px; font:600 11px/1.2 var(--font-heading); letter-spacing:.06em; text-align:center; text-transform:uppercase; overflow-wrap:anywhere; }
+.army-stack.army-class .stack-label { display:block; }
+.army-stack.army-class { border-color:#2a1c0e; }
+.army-stack :is(.stack-stats,.stack-members,.stack-types,.army-strength) { display:none; }
+.army-strength, .army-table { display:none; }
+
+#selection[data-view=details] {
+  .army-stack .stack-stats { display:flex; align-items:center; justify-content:center; gap:2px; padding:2px 2px 3px; font:700 11px/1 var(--font-body); white-space:nowrap; }
+  .army-stack .stack-stats .stat-icon { width:12px; height:12px; flex:none; }
+  .army-stack { flex-basis:max(var(--tile),70px); min-width:70px; }
+  .army-stack .stack-portrait { width:100%; max-width:var(--tile); margin:0 auto; }
+  .army-stack .stat-gap { width:5px; }
+  .army-stack .stack-members { display:flex; gap:1px; padding:1px 2px; }
+  .army-stack .member-portrait { flex:1; max-width:20px; aspect-ratio:1; }
+  .army-stack .member-portrait .art-icon, .army-stack .member-portrait .icon { width:100%; height:100%; display:block; }
+  .army-stack .stack-types { display:block; padding:0 2px 3px; font:600 11px/1.2 var(--font-body); color:#5b4429; text-align:center; white-space:nowrap; }
+  .army-strength { display:block; flex:none; align-self:stretch; width:132px; margin-left:auto; padding:2px 4px 2px 12px; border-left:var(--rule); font:13px/1.25 var(--font-body); }
+  .army-strength h3 { margin:0 0 4px; font:600 12px/1.2 var(--font-heading); letter-spacing:.06em; text-transform:uppercase; color:#5b4429; }
+  .army-strength p { display:flex; align-items:center; gap:4px; margin:2px 0; }
+  .army-strength p span { flex:1; }
+  .army-strength .stat-icon { width:16px; height:16px; }
+  .army-strength .strength-bar { display:block; height:8px; border:1px solid #8c7350; background:#fbf0d666; }
+  .army-strength .strength-bar i { display:block; height:100%; background:var(--player-colour,#2f62d8); }
+  #selected-stacks[data-mode=table] .army-board { display:none; }
+  #selected-stacks[data-mode=table] .army-table { display:table; }
+}
+
+.army-table { width:100%; border-collapse:collapse; font:12px/1.2 var(--font-body); }
+.army-table thead th { position:sticky; top:0; z-index:1; padding:2px 6px; background:#e6d2a4; text-align:left; font:600 11px/1.2 var(--font-heading); letter-spacing:.06em; text-transform:uppercase; color:#5b4429; }
+.army-table :is(td,th).num { text-align:right; }
+.army-table td, .army-table tbody th { padding:1px 6px; border-bottom:1px solid #8c735033; font-weight:600; text-align:left; white-space:nowrap; }
+.army-table td.num { text-align:right; }
+.army-table .row-portrait { display:inline-block; width:22px; height:22px; margin-right:6px; vertical-align:middle; }
+.army-table .row-portrait .art-icon, .army-table .row-portrait .icon { width:100%; height:100%; display:block; }
+.army-table .stack-histogram { display:flex; align-items:flex-end; gap:1px; width:70px; height:16px; }
+.army-table .stack-bar { flex:1; height:var(--h,0%); min-height:2px; background:var(--c,#888); }
+.army-table .stack-bar[data-count="0"] { opacity:.25; }
+
+#army-mode { display:none; }
+#selection[data-view=details]:has(#selected-stacks:not([hidden])) #army-mode { display:flex; gap:2px; }
+#bottom-panel #selection-top #army-mode button { padding:2px 5px; font:16px/1 var(--font-body); }
+#bottom-panel #selection-top #army-mode button[aria-pressed=true] { box-shadow:inset 0 -2px var(--accent); }
+
+/* The hover slip: the DE parchment slip when the pack supplied it. */
+#stack-slip { position:fixed; inset:auto; margin:0; max-width:340px; padding:8px 12px; border:1px solid #8c7350; background:#f3dfb9; color:#2a1c0e; font:13px/1.35 var(--font-body); pointer-events:none; box-shadow:0 3px 12px #0009; }
+html[data-theme-art=original] #stack-slip { background:var(--ui-slip) center / 100% 100% no-repeat; border:0; box-shadow:none; padding:20px 26px; filter:drop-shadow(0 6px 10px #000b); }
+#stack-slip h3 { margin:0 0 4px; font:600 17px/1.2 var(--font-heading); letter-spacing:.04em; text-transform:uppercase; }
+#stack-slip .slip-body { display:flex; align-items:center; gap:14px; }
+#stack-slip .slip-seal { flex:none; width:118px; }
+#stack-slip .slip-seal .seal-wrap { width:100%; height:auto; }
+#stack-slip .seal-vertex { font-size:11px; }
+#stack-slip .seal-vertex .stat-icon { width:13px; height:13px; }
+#stack-slip .seal-basket, #stack-slip .seal-veteran { display:none; }
+#stack-slip ul { margin:0; padding:0; list-style:none; }
+#stack-slip .slip-rules { margin:6px 0 0; font-size:12px; color:#5b4429; }

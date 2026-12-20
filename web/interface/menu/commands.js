@@ -15,7 +15,8 @@ const command = (id, label, art, order, key, props) => action(id, label, ['comma
 const entity = (id, label, kind, order, key, props) => action(id, label, ['entity', kind], order, key, props);
 const withCode = code => ({ disabled: code !== 1, reason: disabledReasons[code] });
 // Managers are trained one at a time: Shift must never queue five Vassals.
-const singles = ['Vassal', 'General', 'Steward', 'Governor', 'Abbot', 'Ranger', 'Captain', 'Merchant', 'Pioneer'];
+const singles = ['Vassal', 'General', 'Steward', 'Governor', 'Abbot', 'Ranger', 'Captain', 'Merchant', 'Pioneer',
+  'Chancellor', 'Marshal', 'Admiral', 'Spymaster', 'HighChaplain', 'MasterOfCoin'];
 const formations = ['Line', 'Box', 'Staggered', 'Flank'];
 const stances = ['Aggressive', 'Defensive', 'Stand Ground', 'No Attack'];
 const ageNames = ['Dark Age', 'Feudal Age', 'Castle Age', 'Imperial Age'];

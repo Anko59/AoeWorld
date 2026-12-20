@@ -52,6 +52,12 @@ pub enum AlertRole {
     Abbot,
     Ranger,
     Merchant,
+    Chancellor,
+    Marshal,
+    Admiral,
+    Spymaster,
+    HighChaplain,
+    MasterOfCoin,
 }
 
 impl AlertRole {
@@ -63,6 +69,12 @@ impl AlertRole {
             Self::Abbot => "Abbot",
             Self::Ranger => "Ranger",
             Self::Merchant => "Merchant",
+            Self::Chancellor => "Chancellor",
+            Self::Marshal => "Marshal",
+            Self::Admiral => "Admiral",
+            Self::Spymaster => "Spymaster",
+            Self::HighChaplain => "High Chaplain",
+            Self::MasterOfCoin => "Master of Coin",
         }
     }
 
@@ -79,6 +91,12 @@ impl AlertRole {
             Self::Abbot => "a Monastery",
             Self::Ranger => "a Stable",
             Self::Merchant => "a Market",
+            Self::Chancellor
+            | Self::Marshal
+            | Self::Admiral
+            | Self::Spymaster
+            | Self::HighChaplain
+            | Self::MasterOfCoin => "the Palace",
         }
     }
 }

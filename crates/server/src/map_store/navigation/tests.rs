@@ -38,6 +38,27 @@ fn persisted_navigation_loads_without_terrain_composition_and_rejects_corruption
 }
 
 #[test]
+fn a_finished_navigation_file_loads_from_a_read_only_directory() {
+    use std::os::unix::fs::PermissionsExt;
+    let directory = tempfile::tempdir().unwrap();
+    let generator = MapChunkGenerator::new([7; 32], 7, 33);
+    prepare(&generator, [42; 32], Some(directory.path()), &|| false).unwrap();
+    let navigation = directory.path().join("navigation");
+    for entry in fs::read_dir(&navigation).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|ext| ext == "lock") {
+            fs::remove_file(path).unwrap();
+        }
+    }
+    fs::set_permissions(&navigation, fs::Permissions::from_mode(0o555)).unwrap();
+    let loaded = MapChunkGenerator::new([7; 32], 7, 33);
+    let result = prepare(&loaded, [42; 32], Some(directory.path()), &|| false);
+    fs::set_permissions(&navigation, fs::Permissions::from_mode(0o755)).unwrap();
+    result.unwrap();
+    assert!(loaded.has_static_navigation());
+}
+
+#[test]
 fn cancelled_preparation_never_publishes_a_partial_snapshot() {
     let directory = tempfile::tempdir().unwrap();
     let generator = MapChunkGenerator::new([7; 32], 7, 64);

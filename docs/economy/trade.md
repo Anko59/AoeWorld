@@ -29,9 +29,9 @@ Cog rate.
 - Caravan makes Trade Carts and Trade Cogs move 20% faster (DE help text: "Trade Units move +20% faster"),
   through the technology speed rows (`TechTarget::Trade` in `research/generic_effects.rs`).
 
-## Wonder
+## Wonder (the Palace)
 
-DAT 276: Imperial Age, 1000 wood, 1000 stone, 1000 gold, 3500 s for one builder,
-4800 hp, 5x5, armour 3 melee / 10 pierce, LOS 8. The match has no victory
-conditions yet, so a standing Wonder is only a building; a countdown hooks onto
-`BuildingKind::Wonder` when conditions exist.
+DAT 276, shown as the Palace: Castle Age, 1000 wood, 1000 stone, 1000 gold, 3500 s for one builder,
+4800 hp, 5x5, armour 3 melee / 10 pierce, LOS 8. It is not a victory monument: no Wonder
+victory exists. It trains the six council seats (1000 gold each, one of each role per player)
+and holds them inside; when it falls they die (`docs/hierarchy/spec.md`).

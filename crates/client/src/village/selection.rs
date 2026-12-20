@@ -389,3 +389,40 @@ pub(in super::super) fn portrait(
         client.selected.units(next);
     }
 }
+
+/// Keep only the hurt units (hp below max) of the clicked unit's kind, for a
+/// Ctrl-click on an army stack (#1996). Nothing changes when none is hurt.
+fn keep_hurt_of_kind(client: &mut super::Client, clicked: EntityId) {
+    let Some(kind) = client.units.get(&clicked).map(|unit| unit.kind) else {
+        return;
+    };
+    let next: Vec<EntityId> = client
+        .selected
+        .units
+        .iter()
+        .copied()
+        .filter(|id| {
+            client
+                .units
+                .get(id)
+                .is_some_and(|unit| unit.kind == kind && unit.hp > 0 && unit.hp < unit.max_hp)
+        })
+        .collect();
+    if !next.is_empty() {
+        client.selected.units(next);
+    }
+}
+
+/// A click on a unit portrait or army stack. Bit 0 Shift, bit 1 by kind
+/// (Ctrl on a token, the stack's own click), bit 2 only the hurt of that kind,
+/// and `code >> 3` is 1 + the control-group digit to store the result in (Alt).
+pub(in super::super) fn portrait_click(client: &mut super::Client, clicked: EntityId, code: u32) {
+    if code & 4 != 0 {
+        keep_hurt_of_kind(client, clicked);
+    } else {
+        portrait(client, clicked, code & 1 != 0, code & 2 != 0);
+    }
+    if code >> 3 > 0 {
+        crate::playground::game::controls::groups::key(client, 20 + (code >> 3) - 1);
+    }
+}

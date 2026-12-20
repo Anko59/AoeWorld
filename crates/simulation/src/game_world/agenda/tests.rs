@@ -88,3 +88,60 @@ fn the_oracle_names_a_mover_with_no_wake_and_a_wake_in_the_past() {
     let reasons: Vec<&str> = w.wake_oracle().into_iter().map(|(_, why)| why).collect();
     assert_ne!(reasons[0], reasons[1], "each fault is named for what it is");
 }
+
+#[test]
+fn the_oracle_names_a_carrier_with_no_wake_and_one_that_sleeps_past_its_group() {
+    use aoe_core::{Formation, PlayerId, Seed, WorldConfig, WorldPosition};
+    let mut w = crate::GameWorld::new(WorldConfig::new(256, 256, Seed(1)).unwrap()).unwrap();
+    w.set_human_seats(&[PlayerId(0)]);
+    let tile = |x: i32, y: i32| WorldPosition::new(x * 1024, y * 1024);
+    let army: Vec<_> = (0..3)
+        .map(|n| {
+            w.spawn_kind(PlayerId(1), crate::UnitKind::Militia, tile(60, 100 + n))
+                .unwrap()
+        })
+        .collect();
+    w.issue_formation_move(
+        PlayerId(1),
+        &army,
+        Formation::Line,
+        tile(200, 101),
+        false,
+        false,
+    )
+    .unwrap();
+    let leader = w.units[w.lookup[&army[1]]].formation.unwrap();
+    assert!(w.wake_oracle().is_empty(), "a fresh order is awake");
+    // Awake carrier, then one nothing will step again.
+    w.active_movers.remove(leader);
+    w.agenda.cancel(Phase::Mover, leader);
+    let why = |w: &crate::GameWorld| -> Vec<&str> {
+        w.wake_oracle()
+            .into_iter()
+            .filter(|f| f.0 == leader)
+            .map(|f| f.1)
+            .collect()
+    };
+    assert_eq!(why(&w), ["its carrier has no wake"]);
+    // A wake that fell due long ago.
+    w.tick = aoe_core::Tick(100);
+    w.agenda.schedule(Phase::Mover, leader, 5);
+    assert_eq!(why(&w), ["its carrier's wake is in the past"]);
+    // Woken on time, it is clean.
+    w.agenda.schedule(Phase::Mover, leader, 150);
+    assert_eq!(why(&w), Vec::<&str>::new());
+    // The group rides and dozes until its turn; the carrier sleeps past it.
+    for _ in 0..600 {
+        if w.group_dozes_riding(leader) {
+            break;
+        }
+        w.advance();
+    }
+    assert!(w.group_dozes_riding(leader), "the group never rode");
+    let group_wake = w.agenda.due(Phase::Group, leader).unwrap();
+    w.active_movers.remove(leader);
+    w.agenda.schedule(Phase::Mover, leader, group_wake + 5);
+    assert_eq!(why(&w), ["its carrier sleeps past its group"]);
+    w.agenda.schedule(Phase::Mover, leader, group_wake);
+    assert_eq!(why(&w), Vec::<&str>::new());
+}

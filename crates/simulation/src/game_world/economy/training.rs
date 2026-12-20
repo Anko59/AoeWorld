@@ -55,6 +55,9 @@ impl GameWorld {
         if kind == UnitKind::Governor {
             self.governor_trainable(player, building)?;
         }
+        if kind.is_councillor() {
+            self.councillor_trainable(player, kind)?;
+        }
         self.require_age(
             player,
             imported.map_or_else(|| kind.required_age(), |unit| unit.age),
@@ -169,31 +172,35 @@ impl GameWorld {
             #[cfg(test)]
             let mut inspected = 0;
             let mut environment_pending = false;
-            let spawn = exits.into_iter().find(|tile| {
-                self.unit_tile_passable(kind, *tile, &|| false)
-                    .unwrap_or_else(|_| {
-                        environment_pending = true;
-                        false
-                    })
-                    && !self.economy.blocked_tiles.contains(tile)
-                    && !self
-                        .chunks
-                        .get(&ChunkCoord {
-                            x: tile.x.div_euclid(SPATIAL_CHUNK_TILES),
-                            y: tile.y.div_euclid(SPATIAL_CHUNK_TILES),
+            // A seat never walks out: it is created inside the Palace, so no exit is needed.
+            let seat_tile = kind.is_councillor().then_some(footprint.min);
+            let spawn = seat_tile.or_else(|| {
+                exits.into_iter().find(|tile| {
+                    self.unit_tile_passable(kind, *tile, &|| false)
+                        .unwrap_or_else(|_| {
+                            environment_pending = true;
+                            false
                         })
-                        .into_iter()
-                        .flatten()
-                        .any(|id| {
-                            #[cfg(test)]
-                            {
-                                inspected += 1;
-                            }
-                            !self.embarked(*id)
-                                && self
-                                    .unit(*id)
-                                    .is_some_and(|u| u.position.tile_floor() == *tile)
-                        })
+                        && !self.economy.blocked_tiles.contains(tile)
+                        && !self
+                            .chunks
+                            .get(&ChunkCoord {
+                                x: tile.x.div_euclid(SPATIAL_CHUNK_TILES),
+                                y: tile.y.div_euclid(SPATIAL_CHUNK_TILES),
+                            })
+                            .into_iter()
+                            .flatten()
+                            .any(|id| {
+                                #[cfg(test)]
+                                {
+                                    inspected += 1;
+                                }
+                                !self.embarked(*id)
+                                    && self
+                                        .unit(*id)
+                                        .is_some_and(|u| u.position.tile_floor() == *tile)
+                            })
+                })
             });
             #[cfg(test)]
             {
@@ -210,7 +217,11 @@ impl GameWorld {
             };
             let researched = self.player_economy(player).map_or(0, |p| p.researched);
             let kind = self.upgrade_unit_kind(player, kind, researched);
-            let spawned = self.spawn_kind(player, kind, position);
+            let spawned = if seat_tile.is_some() {
+                self.spawn_placed(player, kind, position)
+            } else {
+                self.spawn_kind(player, kind, position)
+            };
             if let Ok(unit) = spawned {
                 if kind == UnitKind::General {
                     self.bind_general_castle(unit, id);
@@ -222,6 +233,9 @@ impl GameWorld {
                 self.start_production_head(id);
                 self.finish_general_recruit(id, unit);
                 self.governor_places_trained(player, unit, kind, id);
+                if kind.is_councillor() {
+                    self.seat_councillor(unit, id);
+                }
                 if kind.is_trader() {
                     self.begin_trade(unit, id);
                 } else if let Some(rally) = rally {

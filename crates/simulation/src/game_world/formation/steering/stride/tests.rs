@@ -447,3 +447,14 @@ fn sleeping_banks_the_skipped_ticks_in_one_call() {
         assert!(slept, "{id:?} never had a tick to sleep");
     }
 }
+
+#[test]
+fn the_wake_oracle_stays_empty_through_a_watched_march() {
+    let (mut w, _) = march(true);
+    for tick in 0..400 {
+        w.advance();
+        if tick % 8 == 0 {
+            assert_eq!(w.wake_oracle(), [], "at tick {}", w.tick.0);
+        }
+    }
+}

@@ -385,7 +385,7 @@ test("mixed units show one stack per kind and clicking selects that kind", async
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1920, height: 1080 });
   const woundedArcher = [...villagerCombat];
-  woundedArcher[0] = 10; // 10 of 25 hp: the middle histogram bucket
+  woundedArcher[0] = 10; // 10 of 25 hp: bucket 4 of the ten
   await inputFixture(page, "webgl2", [], false, 0, undefined, {
     ownedUnits: [
       { id: 100, x: 8180, y: 8200, kind: 2 },
@@ -443,10 +443,10 @@ test("mixed units show one stack per kind and clicking selects that kind", async
     .evaluateAll((nodes) =>
       nodes.map((node) => Number(node.getAttribute("data-count"))),
     );
-  expect(bars).toHaveLength(5);
+  expect(bars).toHaveLength(10);
   expect(bars.reduce((sum, n) => sum + n, 0)).toBe(2);
-  expect(bars[2]).toBe(1); // the wounded Archer
-  expect(bars[4]).toBe(1); // the healthy Archer
+  expect(bars[4]).toBe(1); // the wounded Archer
+  expect(bars[9]).toBe(1); // the healthy Archer
   // Bar heights follow the counts: a filled bucket stands taller than an
   // empty one, and both filled Archer buckets match.
   const heights = await page
@@ -455,8 +455,8 @@ test("mixed units show one stack per kind and clicking selects that kind", async
       nodes.map((node) => node.getBoundingClientRect().height),
     );
   if (heights[0] === undefined) throw new Error("Missing health histogram");
-  expect(heights[4]).toBeGreaterThan(heights[0] * 2);
-  expect(Math.abs((heights[2] ?? 0) - (heights[4] ?? 0))).toBeLessThan(1);
+  expect(heights[9]).toBeGreaterThan(heights[0] * 2);
+  expect(Math.abs((heights[9] ?? 0) - (heights[4] ?? 0))).toBeLessThan(1);
   // Every stack lies inside the selection panel, none clipped by the old
   // multi-selection column cap.
   await expect(page.locator("#selected-stacks")).toHaveCSS("max-width", "none");

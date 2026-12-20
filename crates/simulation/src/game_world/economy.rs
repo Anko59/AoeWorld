@@ -236,6 +236,8 @@ pub enum EconomyError {
     StewardExists,
     #[error("this province already has a Governor or one in training")]
     GovernorExists,
+    #[error("the Palace already holds or is training a seat of this role")]
+    CouncillorExists,
     #[error("Steward settings are outside their allowed ranges")]
     InvalidStewardSettings,
     #[error("Vassal slider values must be between 0 and 100")]

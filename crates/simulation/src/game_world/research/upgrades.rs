@@ -107,6 +107,12 @@ impl UnitKind {
                 | Self::Captain
                 | Self::Merchant
                 | Self::Pioneer
+                | Self::Chancellor
+                | Self::Marshal
+                | Self::Admiral
+                | Self::Spymaster
+                | Self::HighChaplain
+                | Self::MasterOfCoin
                 | Self::Spy
                 | Self::CavalryArcher
                 | Self::CamelRider

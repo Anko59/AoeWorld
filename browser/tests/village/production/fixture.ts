@@ -18,11 +18,14 @@ export type ProductionBuilding = {
   production?: ({ id: number; unit: number } | { id: number; tech: number })[];
 };
 export function productionBuilding(b: ProductionBuilding) {
-  const side = [0, 16, 18].includes(b.kind)
-    ? 4
-    : [2, 4].includes(b.kind)
-      ? 2
-      : 3;
+  const side =
+    b.kind === 24
+      ? 5
+      : [0, 16, 18].includes(b.kind)
+        ? 4
+        : [2, 4].includes(b.kind)
+          ? 2
+          : 3;
   const queue =
     b.production ??
     (b.queue ?? []).map((unit, index) => ({ id: index + 1, unit }));

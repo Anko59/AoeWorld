@@ -24,7 +24,7 @@ pub(in super::super) fn update(client: &Client) {
 }
 
 #[inline(never)]
-pub(super) fn key(client: &mut Client, action: u32) {
+pub(in crate::playground) fn key(client: &mut Client, action: u32) {
     let selected: Vec<_> = client.selected.units.iter().map(|id| id.0).collect();
     let result = navigation::control_group(action, &selected, &positions(client)).to_vec();
     if result.is_empty() {

@@ -9,7 +9,9 @@ impl GameWorld {
     /// Every unit with a movement order that nothing will visit again, with
     /// why, in id order. (a) A unit with an order is awake, asleep on a live
     /// wake, riding, or in a group that is active, parked on a watch, or
-    /// dozing on a live wake. (b) No live wake is in the past.
+    /// dozing on a live wake. (b) No live wake is in the past. (c) A carrier
+    /// is also a mover: active, waiting or on a live wake no later than its
+    /// riding group's (Task 11 of #1780).
     pub(crate) fn wake_oracle(&self) -> Vec<(EntityId, &'static str)> {
         let now = self.tick.0;
         let mut faults = Vec::new();
@@ -22,6 +24,10 @@ impl GameWorld {
                 if self.formations.get(&leader).is_none() {
                     faults.push((id, "its group is gone"));
                 } else if let Some(why) = self.group_wake_fault(leader) {
+                    faults.push((id, why));
+                } else if leader == id
+                    && let Some(why) = self.carrier_wake_fault(id)
+                {
                     faults.push((id, why));
                 }
                 continue;

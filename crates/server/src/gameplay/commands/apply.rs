@@ -428,6 +428,7 @@ fn apply_with_slots(
         }
         Err(E::StewardExists) => CommandResult::RejectedStewardExists,
         Err(E::GovernorExists) => CommandResult::RejectedGovernorExists,
+        Err(E::CouncillorExists) => CommandResult::RejectedCouncillorExists,
         Err(E::InvalidStewardSettings) => CommandResult::RejectedInvalidStewardSettings,
         Err(E::GarrisonFull) => CommandResult::RejectedGarrisonFull,
         Err(
