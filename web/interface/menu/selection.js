@@ -1,3 +1,4 @@
+import { titleOfPlayer } from '/interface/hierarchy/civ-titles.js';
 import { isBuilding, isUnit, names, unitCommandRules } from './catalog.js';
 
 const wildlife = new Set(['Sheep', 'Deer', 'Boar', 'Wolf']);
@@ -65,7 +66,8 @@ export function describeSelection(selected, resource, unitRules = {}) {
   if (fighters.length) commands.push('stance');
   if (selected.filter(a => available(a) && unitCommandRules(a.kind, unitRules)?.formation).length > 1) commands.push('formation');
   if (owned && count === 1 && first.kind === 'General') commands.push('general-only-move');
-  const firstName = names[first.kind] ?? (isBuilding(first.kind) ? 'Civilisation building' : 'Civilisation unit');
+  const baseName = names[first.kind] ?? (isBuilding(first.kind) ? 'Civilisation building' : 'Civilisation unit');
+  const firstName = isBuilding(first.kind) ? baseName : titleOfPlayer(baseName, first.player);
   const groupKind = buildings === count ? 'buildings' : buildings ? 'units and buildings' : 'units';
   const groupName = selected.every(a => a.kind === first.kind)
     ? firstName + ' x' + count : count + ' ' + groupKind + ' selected';

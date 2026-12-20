@@ -4,6 +4,11 @@ pub use alerts::{
     ALERT_DEBOUNCE_SECONDS, AlertKind, AlertPlace, AlertRole, AlertUrgency, HierarchyAlert,
     MAX_ALERT_TEXT_BYTES, MAX_HIERARCHY_ALERTS, unseen as unseen_alerts,
 };
+pub use manager_titles::art::{candidates as manager_art_candidates, unit_for as manager_art_unit};
+mod manager_titles;
+pub use manager_titles::{
+    CIV_TITLES, GENERIC_TITLES, TITLE_ROLES, civilisation_group, manager_title,
+};
 mod bridge;
 pub use bridge::{BridgeSpan, raster_bridge_line, snap_bridge_start};
 #[cfg(test)]
