@@ -36,6 +36,7 @@
     { "paths": ["crates/client/src/playground_storage.rs"], "specs": ["tests/start/**", "tests/memory/reconnect.spec.ts"] },
     { "paths": ["crates/client/src/web.rs", "crates/client/src/web/**"], "specs": ["tests/lab.spec.ts", "tests/rendering/performance/**", "tests/village/hud/**"] },
     { "paths": ["web/asset-viewer.html"], "specs": ["tests/game-assets.spec.ts"] },
+    { "paths": ["web/navigation/landscape/seats/**", "web/navigation/strategic.js", "web/navigation/tokens.js", "crates/client/src/playground_game/strategic/**"], "specs": ["tests/landscape/seats/far-view-seats.play.spec.ts", "tests/landscape/far-view-units.play.spec.ts"] },
     { "paths": ["browser/quarantine-reporter.ts"], "specs": ["tests/tooling/**"] },
     { "paths": ["crates/rendering/**"], "specs": ["tests/rendering/**", "tests/landscape/**", "tests/camera/land/**", "tests/proofs/**", "tests/memory/**"] }
   ],
@@ -76,6 +77,7 @@
     "tests/village/hierarchy/manager-card.spec.ts"
   ],
   "post_merge": [
+    "tests/landscape/seats/far-view-seats.play.spec.ts",
     "tests/camera.play.spec.ts",
     "tests/camera/alerts/live.play.spec.ts",
     "tests/camera/alerts/look.play.spec.ts",
