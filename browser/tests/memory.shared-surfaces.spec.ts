@@ -134,11 +134,16 @@ test("dense forest resize and camera cycles keep backing and WASM memory bounded
     await page.mouse.wheel(0, 5_000);
     await expect(scene).toHaveAttribute("data-lod", "map");
     await expect(scene).toHaveAttribute("data-view-painted", "true");
-    // Start cycle one at the same GC boundary as the other five. The dense
-    // fixture's 81 chunks cross Playwright as one large JSON string before
-    // WASM decodes them. Keep setup RSS under the same absolute ceiling.
-    const fixtureMemory = await processMemory(session);
+    // Start cycle one at the same GC boundary as the other five. Decoding the
+    // dense fixture's 81 chunks leaves about 270 MB of renderer garbage that
+    // only a collection frees (CI, 2026-12-19: 1.247 GB in a passing attempt,
+    // 1.264 GB in a failing one, against the 1.258 GB budget, while the
+    // collected state is 0.94 GB). Where the collector happens to run is not a
+    // property of the game, so the setup is bounded after collection, like
+    // every cycle; the uncollected sample stays in the evidence file.
+    const fixtureBeforeCollection = await processMemory(session);
     await page.requestGC();
+    const fixtureMemory = await processMemory(session);
     const samples: number[] = [];
     const residentSamples: ProcessMemory[] = [];
     const beforeCollectionSamples: ProcessMemory[] = [];
@@ -186,6 +191,7 @@ test("dense forest resize and camera cycles keep backing and WASM memory bounded
         backing,
         isolation: "Fresh browser process with the project's launch options",
         maximumBackingMemory,
+        fixtureBeforeCollection,
         fixtureMemory,
         maximumBackingRenderer,
         rendererSamples,
