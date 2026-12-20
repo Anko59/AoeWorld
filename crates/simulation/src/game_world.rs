@@ -1,5 +1,4 @@
-use crate::movement_speed::cavalry_config;
-use crate::{navigation_cache::NavigationCache, terrain::Terrain};
+use crate::{movement_speed::cavalry_config, navigation_cache::NavigationCache, terrain::Terrain};
 use aoe_core::{
     ChunkCoord, EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, SPATIAL_CHUNK_TILES,
     TILE_GROUND_RADIUS_SUBUNITS, Tick, TileCoord, TileRect, WorldConfig, WorldPosition,
@@ -182,6 +181,7 @@ pub(crate) struct StoredUnit {
 }
 #[derive(Debug)]
 pub struct GameWorld {
+    pub(crate) waste: match_statistics::Waste,
     pub(crate) statistics: Option<Box<match_statistics::Collector>>,
     pub(crate) config: WorldConfig,
     pub(crate) next_entity_id: u64,
@@ -255,6 +255,7 @@ impl GameWorld {
             clearance: Default::default(),
             config,
             statistics: None,
+            waste: Default::default(),
             tick: Tick(0),
             next_entity_id: 0,
             economy: economy::Economy::default(),

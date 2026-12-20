@@ -29,7 +29,7 @@ resource-browser-oom-child: .cache/browser-resource-tests
 	@$(BROWSER_RUN) $(ROOT)/.cache/browser-resource-tests --child
 
 # Probe before even building the launcher; the launcher still owns real admission.
-LONG_GOALS := map-test geodata-test test-navigation test-navigation-perf test-bridges test-formations test-formations-perf ai-benchmark client-frame-bench save-replay quality-metrics perf-census-instructions coverage preflight preflight-unit test-e2e test-e2e-repeat release-build scale-match scale-match-smoke perf-baseline-propose perf-scale perf-scale-smoke perf-groups perf-groups-instructions perf-groups-profile match-bench ai-games balance-match game-score game-score-pr movement-apply-census perf-smoke perf-late-game perf-full perf-pressure perf-stress perf-soak-10 perf-soak-30
+LONG_GOALS := waste-bench map-test geodata-test test-navigation test-navigation-perf test-bridges test-formations test-formations-perf ai-benchmark client-frame-bench save-replay quality-metrics perf-census-instructions coverage preflight preflight-unit test-e2e test-e2e-repeat release-build scale-match scale-match-smoke perf-baseline-propose perf-scale perf-scale-smoke perf-groups perf-groups-instructions perf-groups-profile match-bench ai-games balance-match game-score game-score-pr movement-apply-census perf-smoke perf-late-game perf-full perf-pressure perf-stress perf-soak-10 perf-soak-30
 ifneq ($(strip $(filter $(LONG_GOALS),$(MAKECMDGOALS))),)
 ifneq ($(strip $(filter-out test-e2e,$(filter $(LONG_GOALS),$(MAKECMDGOALS)))$(if $(strip $(AOE_E2E_SPECS)),, $(filter test-e2e,$(MAKECMDGOALS)))),)
 .PHONY: long-precheck

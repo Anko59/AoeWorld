@@ -200,3 +200,27 @@ fn cancelling_a_proven_sealed_entrance_allows_a_fresh_move() {
     assert_eq!(world.unit(id).expect("unit").position, destination);
     assert_eq!(world.route_accounting_error(), None);
 }
+
+#[test]
+fn waste_counts_a_march_blocked_by_a_sealed_ring() {
+    let mut world = sealed_ring_world(512, 250, 250);
+    let at = beside_ring(250, 250, 0);
+    let id = world.spawn_unit(PlayerId(1), at).unwrap();
+    world
+        .spawn_villager(PlayerId(2), tile_position(20, 20))
+        .unwrap();
+    send_into_ring(&mut world, id, 250, 250);
+    let minute = 60 * u64::from(world.config().tick_hz);
+    world.tick = aoe_core::Tick(minute - 1);
+    for _ in 0..=minute {
+        world.planning_budget = Some(0);
+        world.advance();
+    }
+    assert_eq!(world.unit(id).unwrap().position, at);
+    let counts = world.counters();
+    assert_eq!(counts["ai_stuck_unit_minutes"], 1);
+    assert_eq!(counts["ai_stuck_unit_minutes_1"], 1);
+    assert_eq!(counts["ai_stuck_unit_minutes_2"], 0);
+    assert_eq!(counts["ai_march_reversals"], 0);
+    assert_eq!(counts["ai_army_idle_minutes"], 0);
+}
