@@ -132,6 +132,19 @@ impl GameWorld {
         (actor.order.is_none() || free) && !self.work_spot_busy(unit.position.tile_floor(), unit.id)
     }
 
+    /// Is there a walkable contact beside `footprint` that no worker holds or
+    /// is walking to? A builder sent to a site without one would push at a
+    /// worker for as long as that worker builds.
+    pub(super) fn foundation_has_free_contact(
+        &self,
+        builder: EntityId,
+        footprint: TileRect,
+    ) -> bool {
+        perimeter(footprint)
+            .into_iter()
+            .any(|tile| self.tile_passable(tile) && !self.work_spot_busy(tile, builder))
+    }
+
     /// Walk to a reachable contact beside `footprint`. Rotate the choices
     /// when a previous attempt could not use its point.
     pub(super) fn approach_building(

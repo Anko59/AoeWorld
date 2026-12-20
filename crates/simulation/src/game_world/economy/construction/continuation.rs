@@ -332,6 +332,10 @@ impl GameWorld {
             if (building.kind == BuildingKind::FishTrap) != fishing
                 || self.economy.builders.assigned_count(target) >= limit
                 || self.foreign_foundation_blocker(target)
+                // Ordinary sites only: a Vassal's works reserve their own spots.
+                || (works.is_none()
+                    && !fishing
+                    && !self.foundation_has_free_contact(builder, building.footprint))
                 || steward.is_some_and(|id| {
                     !self.economy.steward_homes[&id].connects(from, building.footprint)
                 })

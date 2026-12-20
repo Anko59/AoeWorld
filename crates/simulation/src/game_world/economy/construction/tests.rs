@@ -238,6 +238,56 @@ fn finished_builders_join_a_nearby_foundation_that_already_has_a_crew() {
 }
 
 #[test]
+fn a_finishing_builder_skips_a_foundation_whose_contacts_are_all_held() {
+    let mut world = GameWorld::new(WorldConfig::new(96, 96, Seed(7)).unwrap()).unwrap();
+    let player = PlayerId(0);
+    let completed = TileRect::from_xywh(16, 16, 2, 2);
+    let previous = world
+        .insert_building(player, BuildingKind::House, completed, true)
+        .unwrap();
+    let full_rect = TileRect::from_xywh(22, 16, 2, 2);
+    let full = world
+        .insert_building(player, BuildingKind::House, full_rect, false)
+        .unwrap();
+    let open = world
+        .insert_building(
+            player,
+            BuildingKind::House,
+            TileRect::from_xywh(16, 25, 2, 2),
+            false,
+        )
+        .unwrap();
+    // A worker stands on every contact tile of the nearer foundation.
+    for tile in perimeter(full_rect) {
+        world
+            .spawn_villager(player, position(tile).unwrap())
+            .unwrap();
+    }
+    let worker = world
+        .spawn_villager(player, position(TileCoord::new(16, 18)).unwrap())
+        .unwrap();
+    world.economy.builders.insert(
+        worker,
+        BuildTask {
+            building: previous,
+            works_repair: false,
+            attempts: 0,
+            queue: Vec::new(),
+        },
+    );
+    world.finish_builders(
+        &BTreeMap::from([(previous, (player, BuildingKind::House, completed))]),
+        &mut Vec::new(),
+    );
+    assert_eq!(
+        world.economy.builders.get(&worker).map(|job| job.building),
+        Some(open),
+        "the nearer foundation has no free contact, so the builder takes the next"
+    );
+    assert_eq!(world.economy.builders.assigned_count(full), 0);
+}
+
+#[test]
 fn a_builder_who_finishes_an_unstaffed_farm_farms_it_instead_of_another_foundation() {
     let mut world = GameWorld::new(WorldConfig::new(96, 96, Seed(7)).unwrap()).unwrap();
     let player = PlayerId(0);
