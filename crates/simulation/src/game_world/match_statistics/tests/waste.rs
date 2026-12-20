@@ -260,3 +260,79 @@ fn distant_samples_preserve_the_origin_and_subtile_motion() {
     w.record_march(id, at(10), true);
     check(&w, [1, 0, 1]);
 }
+
+#[test]
+fn the_table_holds_soldiers_only_and_a_death_removes_the_entry() {
+    let (mut w, id) = army();
+    for i in 0..300 {
+        w.spawn_villager(OTHER, at(20 + i % 50)).unwrap();
+    }
+    // Hundreds of civilians and ids around the soldier add no entries.
+    assert_eq!(w.waste.marches.len(), 1);
+    assert!(w.waste.marches.capacity() < 16);
+    w.issue_move(id, at(40)).unwrap();
+    w.sample_waste();
+    assert_eq!(w.waste.marches.len(), 1);
+    w.kill_unit(w.lookup[&id]);
+    w.remove_unit(id);
+    assert!(w.waste.marches.is_empty());
+    assert!(w.waste.marches.capacity() < 16);
+}
+
+/// The enemy-known answer of the first version: scan every building and unit.
+fn scanned_enemy_exists(w: &GameWorld, player: PlayerId) -> bool {
+    w.buildings()
+        .filter(|b| !b.is_unstarted())
+        .map(|b| b.player)
+        .chain(w.units().filter(|u| u.hp > 0).map(|u| u.player))
+        .any(|owner| w.is_enemy(player, owner))
+}
+
+#[test]
+fn enemy_knowledge_reads_the_presence_totals_like_the_scan_did() {
+    let (mut w, _) = army();
+    w.set_fog_disabled(true);
+    let agree = |w: &GameWorld| {
+        for player in [OWNER, OTHER, PlayerId(3)] {
+            assert_eq!(
+                w.knows_enemy(player),
+                scanned_enemy_exists(w, player),
+                "{player:?}"
+            );
+        }
+    };
+    for seat in [OWNER, OTHER, PlayerId(3)] {
+        w.economy.players.insert(
+            seat,
+            crate::PlayerEconomy {
+                player: seat,
+                stockpile: crate::Stockpile::default(),
+                population_used: 0,
+                upkeep_remainder: 0,
+                upkeep_shortage: false,
+                upkeep_slow_ticks: 0,
+                population_cap: 5,
+                age: crate::Age::Dark,
+                researched: 0,
+                market_prices: crate::MarketPrices::default(),
+            },
+        );
+    }
+    agree(&w);
+    assert!(w.knows_enemy(OWNER));
+    let extra = w.spawn_villager(PlayerId(3), at(90)).unwrap();
+    agree(&w);
+    w.set_diplomatic_stance(OWNER, OTHER, aoe_core::DiplomaticStance::Ally)
+        .unwrap();
+    w.set_diplomatic_stance(OWNER, PlayerId(3), aoe_core::DiplomaticStance::Neutral)
+        .unwrap();
+    agree(&w);
+    assert!(!w.knows_enemy(OWNER));
+    w.kill_unit(w.lookup[&extra]);
+    agree(&w);
+    for id in w.units().map(|u| u.id).collect::<Vec<_>>() {
+        w.kill_unit(w.lookup[&id]);
+    }
+    agree(&w);
+    assert!(!w.knows_enemy(OWNER));
+}

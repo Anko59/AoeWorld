@@ -19,12 +19,30 @@ fn key(chunk: ChunkCoord) -> u64 {
     u64::from(chunk.x as u32) | (u64::from(chunk.y as u32) << 32)
 }
 
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default)]
 pub(crate) struct ChunkPresence {
     chunks: Counts,
+    /// Entries of each player over all chunks, by player number: one
+    /// integer per seat that was ever present, so "does anyone but me exist"
+    /// is a read of the seats, not of the world.
+    totals: Vec<u32>,
 }
 
-fn add(counts: &mut Counts, chunk: ChunkCoord, player: PlayerId) {
+/// Equal when the chunks hold the same counts; `totals` is derived from them.
+impl PartialEq for ChunkPresence {
+    fn eq(&self, other: &Self) -> bool {
+        self.chunks == other.chunks
+    }
+}
+
+impl Eq for ChunkPresence {}
+
+fn add(counts: &mut Counts, totals: &mut Vec<u32>, chunk: ChunkCoord, player: PlayerId) {
+    let seat = usize::from(player.0);
+    if totals.len() <= seat {
+        totals.resize(seat + 1, 0);
+    }
+    totals[seat] += 1;
     let players = counts.entry(key(chunk)).or_default();
     match players.iter_mut().find(|(p, _)| *p == player) {
         Some((_, count)) => *count += 1,
@@ -32,13 +50,14 @@ fn add(counts: &mut Counts, chunk: ChunkCoord, player: PlayerId) {
     }
 }
 
-fn remove(counts: &mut Counts, chunk: ChunkCoord, player: PlayerId) {
+fn remove(counts: &mut Counts, totals: &mut [u32], chunk: ChunkCoord, player: PlayerId) {
     let Some(players) = counts.get_mut(&key(chunk)) else {
         return;
     };
     let Some(at) = players.iter().position(|(p, _)| *p == player) else {
         return;
     };
+    totals[usize::from(player.0)] -= 1;
     players[at].1 -= 1;
     if players[at].1 == 0 {
         players.swap_remove(at);
@@ -50,28 +69,28 @@ fn remove(counts: &mut Counts, chunk: ChunkCoord, player: PlayerId) {
 
 impl ChunkPresence {
     pub(crate) fn add(&mut self, chunk: ChunkCoord, player: PlayerId) {
-        add(&mut self.chunks, chunk, player);
+        add(&mut self.chunks, &mut self.totals, chunk, player);
     }
 
     pub(crate) fn remove(&mut self, chunk: ChunkCoord, player: PlayerId) {
-        remove(&mut self.chunks, chunk, player);
+        remove(&mut self.chunks, &mut self.totals, chunk, player);
     }
 
     pub(crate) fn add_tile(&mut self, tile: TileCoord, player: PlayerId) {
-        add(&mut self.chunks, tile_chunk(tile), player);
+        add(&mut self.chunks, &mut self.totals, tile_chunk(tile), player);
     }
 
     pub(crate) fn remove_tile(&mut self, tile: TileCoord, player: PlayerId) {
-        remove(&mut self.chunks, tile_chunk(tile), player);
+        remove(&mut self.chunks, &mut self.totals, tile_chunk(tile), player);
     }
 
     /// `add_tile` for a summary kept per `PRESENCE_CELL_TILES` cell.
     pub(crate) fn add_cell_tile(&mut self, tile: TileCoord, player: PlayerId) {
-        add(&mut self.chunks, tile_cell(tile), player);
+        add(&mut self.chunks, &mut self.totals, tile_cell(tile), player);
     }
 
     pub(crate) fn remove_cell_tile(&mut self, tile: TileCoord, player: PlayerId) {
-        remove(&mut self.chunks, tile_cell(tile), player);
+        remove(&mut self.chunks, &mut self.totals, tile_cell(tile), player);
     }
 
     /// Players present in `chunk`.
@@ -137,8 +156,18 @@ impl ChunkPresence {
             .is_some_and(|players| players.iter().any(|&(p, _)| p != player))
     }
 
+    /// Players with at least one entry anywhere, in seat order.
+    pub(crate) fn present_players(&self) -> impl Iterator<Item = PlayerId> + '_ {
+        self.totals
+            .iter()
+            .enumerate()
+            .filter(|&(_, &count)| count > 0)
+            .map(|(seat, _)| PlayerId(seat as u16))
+    }
+
     pub(crate) fn clear(&mut self) {
         self.chunks.clear();
+        self.totals.clear();
     }
 
     /// The counts in a form that ignores the order of players in a chunk.
