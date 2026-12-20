@@ -81,6 +81,9 @@ function render(actor) {
     + lines + `<polygon class="seal-fill" points="${fill}"/></svg>${vertices}</div>${note(actor)}`;
 }
 
+// The hover slip of an army stack draws the same seal for one sample unit.
+export { render as renderSeal };
+
 const host = () => document.getElementById('stat-seal');
 let card = null, record, price, sheetActor, painted = '', sheet = '';
 

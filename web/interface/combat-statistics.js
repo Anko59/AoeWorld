@@ -44,8 +44,15 @@ function draw(data) {
   const rows = data?.records ?? [];
   const totals = { kills: 0, razes: 0, dealt: 0, taken: 0, alive: 0,
     victims: rows.length === 1 ? rows[0].kills_by : null,
-    lost: data?.selected_battle?.own.lost };
+    lost: data?.selected_battle?.own.lost, byKind: new Map() };
   for (const row of rows) {
+    // The army stacks read the same rows per unit kind.
+    let kind = totals.byKind.get(row.kind);
+    if (!kind) totals.byKind.set(row.kind, kind = { kills: 0, razes: 0, dealt: 0, taken: 0 });
+    kind.kills += row.kills || 0;
+    kind.razes += row.razes || 0;
+    kind.dealt += (row.dealt_quarters ?? 0) / 4;
+    kind.taken += (row.taken_quarters ?? 0) / 4;
     totals.kills += row.kills || 0;
     totals.razes += row.razes || 0;
     totals.dealt += (row.dealt_quarters ?? 0) / 4;
