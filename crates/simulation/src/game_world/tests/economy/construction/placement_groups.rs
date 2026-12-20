@@ -197,3 +197,36 @@ fn losing_one_route_to_a_crowded_segment_keeps_other_approaches() {
         finish(&mut w, site, 500);
     }
 }
+
+#[test]
+fn builders_ordered_together_to_one_foundation_all_end_up_building() {
+    for watched in [false, true] {
+        let mut w = town(watched);
+        // Neighbours on one side with a walker among them: their ordered
+        // contacts collide on arrival and each must still find a spot.
+        let crew = [
+            villager_at(&mut w, 98, 100),
+            villager_at(&mut w, 98, 101),
+            villager_at(&mut w, 98, 99),
+        ];
+        let point = w.unit(crew[0]).unwrap().position;
+        w.spawn_kind(OWNER, UnitKind::Governor, point).unwrap();
+        let site = w
+            .issue_build(OWNER, &crew, BuildingKind::House, at(101, 100), false)
+            .unwrap();
+        let mut waited = [0u32; 3];
+        for _ in 0..200 {
+            w.advance();
+            for (n, id) in crew.iter().enumerate() {
+                if w.unit(*id).unwrap().task != UnitTask::Building {
+                    waited[n] += 1;
+                }
+            }
+        }
+        for (n, id) in crew.iter().enumerate() {
+            assert_eq!(w.unit(*id).unwrap().task, UnitTask::Building, "builder {n}");
+            assert!(waited[n] < 120, "builder {n} waited {} ticks", waited[n]);
+        }
+        assert!(w.building(site).unwrap().work_done > 0);
+    }
+}

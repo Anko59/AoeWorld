@@ -427,6 +427,7 @@ impl GameWorld {
                 continue;
             }
             if self.units[index].order.is_some() || self.units[index].state.planning {
+                self.shuffle_to_free_contact(id, footprint, &held);
                 if !self.economy.no_sleep && !adjacent(footprint, tile) {
                     self.economy.builders.doze_walk(id);
                 }
