@@ -136,11 +136,16 @@ pub(in super::super) fn update(client: &Client) {
         }
         if !own {
             let sighting = if u.hp > 0 { p } else { [f64::NAN; 2] };
+            // Bit 16 of the kind marks a fighting unit of a player at war with
+            // the viewer: the only contacts that are reported as sighted.
+            let hostile = village::diplomacy::at_war(client, u.player)
+                && u.kind != UnitKind::Villager
+                && village::orders::can_attack_move(u.kind);
             contacts.extend([
                 f64::from(u.id.0),
                 sighting[0],
                 sighting[1],
-                u.kind as u16 as f64,
+                f64::from(u32::from(u.kind as u16) | if hostile { 1 << 16 } else { 0 }),
             ]);
         }
         if u.hp == 0 {

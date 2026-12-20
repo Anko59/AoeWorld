@@ -134,3 +134,33 @@ fn a_fog_revision_with_unchanged_pixels_refutes_animals_missing_from_the_new_vie
     assert!(!sightings::sync_fog(&mut village, &mut fog, state(2)));
     assert_eq!(village.animal_sightings.entries().count(), 0);
 }
+
+#[wasm_bindgen_test]
+fn only_a_recent_alert_is_a_report_and_it_keeps_its_age() {
+    use aoe_core::{AlertPlace, EntityId, Tick, TileCoord};
+    use aoe_protocol::{AlertKind, AlertRole, HierarchyAlert};
+
+    let alert = |kind: AlertKind, tick| HierarchyAlert {
+        id: 1,
+        kind,
+        urgency: kind.urgency(),
+        tick: Tick(tick),
+        subject: Some(EntityId(3)),
+        role: Some(AlertRole::General),
+        place: AlertPlace {
+            tile: TileCoord::new(10, 20),
+            province: None,
+        },
+        text: "x".to_owned(),
+    };
+    // The old log of a reloaded game is no news.
+    assert!(alerts::report_of(&alert(AlertKind::ManagerAttacked, 100), 5_000, 20).is_none());
+    // A fresh one keeps the age it had when the message came.
+    let (kind, place, label, age) =
+        alerts::report_of(&alert(AlertKind::ManagerAttacked, 4_990), 5_000, 20).unwrap();
+    assert_eq!(
+        (kind, place, label.as_str(), age),
+        ("attacked", [10.5, 20.5], "General attacked", 500)
+    );
+    assert!(alerts::report_of(&alert(AlertKind::OrderDone, 5_000), 5_000, 20).is_none());
+}

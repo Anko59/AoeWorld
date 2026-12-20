@@ -59,3 +59,30 @@ test("an attack is a numbered pin and a feed row, an off-screen one an edge mark
   await expect(minimap).toHaveAttribute("data-camera-x", String(east.x));
   await expect(minimap).toHaveAttribute("data-zoom", "0.04");
 });
+
+test("only an enemy fighting unit coming into sight is a sighting, not one already there nor a villager", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  // Already in sight when the game starts: the baseline, no news.
+  const old = { id: 5, x: 8400.5, y: 8300.5, player: 1, kind: 2 };
+  const game = await battle(page, far, [scout, old]);
+  await expect(page.locator("#strategic-scene")).toBeVisible();
+  const rows = page.locator("#reports-feed li");
+  await page.waitForTimeout(6500);
+  await expect(rows).toHaveCount(0);
+
+  // An enemy villager is no army.
+  game.send({
+    units: [{ id: 6, x: 8500.5, y: 8100.5, player: 1, kind: 0 }],
+  });
+  await page.waitForTimeout(1500);
+  await expect(rows).toHaveCount(0);
+
+  // An enemy Militia is.
+  game.send({
+    units: [{ id: 7, x: 8000.5, y: 8000.5, player: 1, kind: 2 }],
+  });
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("1. Enemy army sighted");
+});

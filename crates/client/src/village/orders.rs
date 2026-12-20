@@ -377,7 +377,7 @@ pub(super) fn can_choose_stance(kind: UnitKind) -> bool {
     !matches!(kind, UnitKind::Villager | UnitKind::General) && can_attack_move(kind)
 }
 
-pub(super) fn can_attack_move(kind: UnitKind) -> bool {
+pub(crate) fn can_attack_move(kind: UnitKind) -> bool {
     if kind.is_imported() {
         let Some(view) = crate::building_ui::content::native_roster() else {
             return false;

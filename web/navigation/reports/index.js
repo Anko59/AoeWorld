@@ -18,8 +18,9 @@ export function initReports(go) {
         add('attacked', places[at], places[at + 1], 'Your units attacked', now, { generic: true });
       }
     },
-    // `kind`: attacked, killed or lost, with the words the client has for it.
-    report: (kind, x, y, label) => add(kind, x, y, label, performance.now()),
+    // `kind`: attacked, killed or lost, with the words the client has for it and
+    // the age in ms of the alert.
+    report: (kind, x, y, label, age = 0) => add(kind, x, y, label, performance.now() - age),
     // Foreign units that came into sight: an army, or a fleet.
     sighted: (x, y, fleet, count) =>
       add('sighted', x, y, fleet ? 'Enemy fleet sighted' : 'Enemy army sighted', performance.now(), { count }),

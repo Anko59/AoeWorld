@@ -90,3 +90,67 @@ test("one fight is one report and a named one is never replaced by a plain one",
   expect(seen.merged[0]?.label).toBe("General attacked");
   expect(seen.total).toBe(3);
 });
+
+test("a contact is a sighting only when the client marks it a fighting unit at war with the viewer", async ({
+  page,
+}) => {
+  await bare(page);
+  const seen = await page.evaluate(async () => {
+    const { initContacts } = await import("/navigation/contacts.js" as string);
+    const sightings: number[][] = [];
+    const contacts = initContacts(
+      (x: number, y: number, fleet: boolean, n: number) =>
+        sightings.push([x, y, Number(fleet), n]),
+    );
+    const HOSTILE = 0x10000;
+    contacts.update(new Float64Array([9, 1, 1, 2 | HOSTILE]));
+    await new Promise((resolve) => setTimeout(resolve, 5200));
+    // An allied army and an enemy villager carry no mark; an enemy Galley does.
+    contacts.update(
+      new Float64Array([
+        1,
+        10,
+        10,
+        2,
+        2,
+        20,
+        20,
+        0,
+        3,
+        90,
+        90,
+        21 | HOSTILE,
+        9,
+        1,
+        1,
+        2 | HOSTILE,
+      ]),
+    );
+    // The same enemy flickering out of sight and back is no news.
+    contacts.update(
+      new Float64Array([1, 10, 10, 2, 2, 20, 20, 0, 3, 90, 90, 21 | HOSTILE]),
+    );
+    contacts.update(
+      new Float64Array([
+        1,
+        10,
+        10,
+        2,
+        2,
+        20,
+        20,
+        0,
+        3,
+        90,
+        90,
+        21 | HOSTILE,
+        9,
+        1,
+        1,
+        2 | HOSTILE,
+      ]),
+    );
+    return sightings;
+  });
+  expect(seen).toEqual([[90, 90, 1, 1]]);
+});

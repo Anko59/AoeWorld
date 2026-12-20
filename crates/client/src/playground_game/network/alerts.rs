@@ -108,8 +108,9 @@ pub(super) fn hierarchy(
         return hierarchy(client, revision, alerts);
     }
     let fresh: Vec<_> = alerts.iter().filter(|alert| alert.id > seen).collect();
+    let (tick, hz) = (client.village.tick, u64::from(client.config.tick_hz).max(1));
     for alert in &fresh {
-        report(alert);
+        report(alert, tick, hz);
     }
     let mut places: Vec<[f64; 2]> = fresh
         .iter()
@@ -129,19 +130,38 @@ pub(super) fn hierarchy(
     }
 }
 
-/// The far view's report of one alert, by the title the server names: an attack on
-/// a manager, his death or a town lost. Orders and ungoverned provinces are no report.
-fn report(alert: &aoe_protocol::HierarchyAlert) {
+/// Seconds after which an alert is history, not a report.
+const REPORT_WINDOW_SECONDS: u64 = 10;
+
+/// What the far view reports of one alert: its kind, place, words and age in ms.
+/// An attack on a manager, his death or a town lost; orders and ungoverned
+/// provinces are none. A new subscription sends the old log again: only news is
+/// a report, and it is as old as the alert, not as old as the message.
+pub(super) fn report_of(
+    alert: &aoe_protocol::HierarchyAlert,
+    tick: u64,
+    hz: u64,
+) -> Option<(&'static str, [f64; 2], String, u64)> {
     use aoe_protocol::AlertKind;
+    let age = tick.saturating_sub(alert.tick.0);
+    if age > REPORT_WINDOW_SECONDS * hz {
+        return None;
+    }
     let who = alert.role.map_or("Army", |role| role.title());
     let (kind, label) = match alert.kind {
         AlertKind::ManagerAttacked => ("attacked", format!("{who} attacked")),
         AlertKind::ManagerKilled => ("killed", format!("{who} killed")),
         AlertKind::TownLost => ("lost", "Town Center lost".to_owned()),
-        _ => return,
+        _ => return None,
     };
-    let [x, y] = [alert.place.tile.x, alert.place.tile.y].map(|n| f64::from(n) + 0.5);
-    controls::navigation::navigation_report(kind, x, y, &label);
+    let place = [alert.place.tile.x, alert.place.tile.y].map(|n| f64::from(n) + 0.5);
+    Some((kind, place, label, age * 1000 / hz))
+}
+
+fn report(alert: &aoe_protocol::HierarchyAlert, tick: u64, hz: u64) {
+    if let Some((kind, [x, y], label, age)) = report_of(alert, tick, hz) {
+        controls::navigation::navigation_report(kind, x, y, &label, age as f64);
+    }
 }
 
 fn on_screen(client: &Client, place: [f64; 2]) -> bool {
