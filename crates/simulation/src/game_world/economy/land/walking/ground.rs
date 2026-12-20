@@ -56,12 +56,14 @@ impl ZoneCache {
     }
 
     #[cfg(test)]
-    fn retained_ground_chunks(&self) -> usize {
+    fn retained_ground_keys(&self) -> BTreeSet<Key> {
         self.ground
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .chunks
-            .len()
+            .keys()
+            .copied()
+            .collect()
     }
 
     /// The chunks that are not yet retained, among `keys`.
@@ -116,9 +118,19 @@ impl Ground {
 }
 
 impl GameWorld {
+    /// How many retained chunks lie inside some office's box. The route
+    /// scheduler's guides sample their own chunks wherever a unit walks, so
+    /// only the chunks of the zones' boxes say whether a zone sampled again.
     #[cfg(test)]
-    pub(crate) fn retained_ground_chunks(&self) -> usize {
-        self.economy.walking.retained_ground_chunks()
+    pub(crate) fn retained_zone_ground_chunks(&self) -> usize {
+        let cache = &self.economy.walking;
+        let zones = cache
+            .stewards
+            .source_rects()
+            .chain(cache.vassals.source_rects())
+            .flat_map(|origin| pages(Field::bounds(self, origin), CHUNK_TILES))
+            .collect::<BTreeSet<Key>>();
+        cache.retained_ground_keys().intersection(&zones).count()
     }
 
     /// A load starts with no terrain steps retained, and the first look of

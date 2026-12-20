@@ -75,14 +75,15 @@ fn a_loaded_game_samples_each_steward_zone_once_before_its_first_tick() {
         saved.advance();
     }
     let (mut loaded, _) = roundtrip(&saved, map());
-    let at_load = loaded.retained_ground_chunks();
+    let at_load = loaded.retained_zone_ground_chunks();
     assert!(
         at_load > 0,
         "the zones' terrain steps are retained by the load"
     );
-    // Every Steward looks within the first 10 seconds: none samples more.
+    // Every Steward looks within the first 10 seconds: none samples more of its box (walking
+    // units' route guides sample elsewhere and are not counted).
     for _ in 0..(10 * u64::from(loaded.config.tick_hz)) {
         loaded.advance();
     }
-    assert_eq!(loaded.retained_ground_chunks(), at_load);
+    assert_eq!(loaded.retained_zone_ground_chunks(), at_load);
 }
