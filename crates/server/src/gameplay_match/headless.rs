@@ -7,8 +7,10 @@
 //! wants it. Every slot is an AI seat played by the Rust AI in process, except
 //! slot 0 when the plan asks for a person (`human`). This driver schedules
 //! those seats explicitly so game-score histories can be compared.
+mod challenge;
 mod game_result;
 mod human;
+mod saved;
 mod snapshot;
 pub(super) mod stage;
 #[cfg(test)]
@@ -18,7 +20,9 @@ use super::{MatchRules, StartUnits, ai_seats::SteppedSeats, launch};
 use crate::{AppState, Config, GameplayService};
 use aoe_map::{EnvironmentPageProvider, MapPackage};
 use aoe_simulation::GameWorld;
+pub use challenge::{Challenge, choose as choose_challenge, cut_list};
 pub use human::Delivered;
+pub use saved::{SavedStart, StartRecord, Started};
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, atomic::AtomicBool},
@@ -188,7 +192,7 @@ impl HeadlessMatch {
         plan: &HeadlessPlan,
         candidates: Option<&[aoe_ai::Config]>,
     ) -> Result<Self, HeadlessError> {
-        Self::start_inner(plan, candidates, None, false).await
+        Self::start_inner(plan, candidates, None, None, false).await
     }
 
     /// The cut is in source tiles. Its navigation is baked only after clipping.
@@ -197,7 +201,19 @@ impl HeadlessMatch {
         candidates: Option<&[aoe_ai::Config]>,
         cut: Option<aoe_core::TileRect>,
     ) -> Result<Self, HeadlessError> {
-        Self::start_inner(plan, candidates, cut, false).await
+        Self::start_on_stage(plan, candidates, cut, None).await
+    }
+
+    /// `start_on_region` that lays `stage` on the cut instead of settling villages (a saved
+    /// state's units and buildings in the cut's own tiles). `plan.seats` must equal
+    /// `seat_players(stage).len()`.
+    pub async fn start_on_stage(
+        plan: &HeadlessPlan,
+        candidates: Option<&[aoe_ai::Config]>,
+        cut: Option<aoe_core::TileRect>,
+        stage: Option<aoe_simulation::StageList>,
+    ) -> Result<Self, HeadlessError> {
+        Self::start_inner(plan, candidates, cut, stage, false).await
     }
 
     /// Save the first AI's inputs from join through the requested decision.
@@ -207,7 +223,7 @@ impl HeadlessMatch {
         decisions: usize,
         tick_limit: u64,
     ) -> Result<(Vec<u8>, usize), HeadlessError> {
-        let game = Self::start_inner(plan, None, None, true).await?;
+        let game = Self::start_inner(plan, None, None, None, true).await?;
         for _ in 0..tick_limit {
             game.tick().await?;
             let seats = game.seats.lock().await;
@@ -240,6 +256,7 @@ impl HeadlessMatch {
         plan: &HeadlessPlan,
         candidates: Option<&[aoe_ai::Config]>,
         cut: Option<aoe_core::TileRect>,
+        stage: Option<aoe_simulation::StageList>,
         record: bool,
     ) -> Result<Self, HeadlessError> {
         if let Some(configs) = candidates {
@@ -263,6 +280,7 @@ impl HeadlessMatch {
         }
         .with_seed(plan.seed);
         rules.cut = cut;
+        rules.stage = stage;
         let humans = (0..plan.seats)
             .map(|slot| plan.human && slot == 0)
             .collect();

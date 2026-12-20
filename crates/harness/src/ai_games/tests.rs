@@ -19,6 +19,9 @@ fn options(games: u32, seats: usize) -> Options {
         workers: 1,
         out: std::env::temp_dir().join("ai-games-unused.jsonl"),
         packages: std::env::temp_dir().join("ai-games-unused"),
+        save: None,
+        stage_list: None,
+        challenge: None,
     }
 }
 
@@ -349,5 +352,85 @@ fn compare_cuts(real: bool) {
             "{seats} seats, identical JSONL {}",
             blake3::hash(line.as_bytes())
         );
+    }
+}
+
+/// A stage list taken from a short game, stored as `game-score` writes it beside `maps`
+/// (the package directory holds packages only).
+async fn stored_stage(dir: &std::path::Path) -> std::path::PathBuf {
+    let maps = dir.join("maps");
+    std::fs::create_dir_all(&maps).unwrap();
+    let hash = aoe_server::HeadlessMatch::store_square_package(&maps, 128, 5).unwrap();
+    let plan = aoe_server::HeadlessPlan {
+        package_directory: maps,
+        map_hash: hash.clone(),
+        seats: 4,
+        seed: 5,
+        late_game_percent: None,
+        record_orders: false,
+        human: false,
+    };
+    let game = aoe_server::HeadlessMatch::start_on_region(&plan, None, None)
+        .await
+        .unwrap();
+    let list = game
+        .gameplay()
+        .inspect_scale_world(|world| world.stage_list())
+        .await;
+    let stored = crate::game_score::stages::Stored {
+        place: "square".to_owned(),
+        package_hash: hash,
+        commit: "test".to_owned(),
+        stage: "early".to_owned(),
+        tick: list.tick,
+        list,
+    };
+    let path = dir.join("early.json");
+    std::fs::write(&path, serde_json::to_vec(&stored).unwrap()).unwrap();
+    path
+}
+
+#[tokio::test]
+async fn stage_list_starts_repeat_and_name_their_candidate_seats() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("seats.json"), r#"[{"decision_hz":1}]"#).unwrap();
+    let mut batch = options(1, 2);
+    batch.stage_list = Some(stored_stage(dir.path()).await);
+    batch.packages = dir.path().join("maps");
+    batch.candidates = Some(dir.path().join("seats.json"));
+    batch.rotate = true;
+    let lines = super::play_all(&batch).await.unwrap();
+    assert_eq!(super::play_all(&batch).await.unwrap(), lines);
+    assert_eq!(lines.len(), 2);
+    let seats: Vec<serde_json::Value> = lines
+        .iter()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap()["start"].clone())
+        .collect();
+    assert_eq!(seats[0]["kind"], "stage");
+    assert_eq!(seats[0]["name"], "early");
+    assert_eq!(seats[0]["candidate_seats"], serde_json::json!([0, 2]));
+    assert_eq!(seats[1]["candidate_seats"], serde_json::json!([1, 3]));
+}
+
+/// A real save (`AOE_AI_GAMES_SAVE`) on the local packages, whole and cut to each challenge,
+/// twice each: `make test-ai-games-saves`.
+#[tokio::test]
+#[ignore = "requires a local save and its map package"]
+async fn real_saved_starts_repeat() {
+    let save = std::env::var("AOE_AI_GAMES_SAVE").expect("AOE_AI_GAMES_SAVE names a save");
+    let mut batch = options(1, 2);
+    batch.save = Some(save.into());
+    batch.packages = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../local-assets/map-packages");
+    batch.ticks = 20;
+    for challenge in [None, Some("battle"), Some("river"), Some("economy")] {
+        batch.challenge = challenge.map(|c| c.parse().unwrap());
+        let lines = super::play_all(&batch).await.unwrap();
+        assert_eq!(
+            super::play_all(&batch).await.unwrap(),
+            lines,
+            "{challenge:?}"
+        );
+        eprintln!("{challenge:?}: {}", &lines[0][..lines[0].len().min(400)]);
     }
 }
