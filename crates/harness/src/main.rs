@@ -1,4 +1,5 @@
 mod agents;
+mod ai_evolve;
 mod ai_games;
 mod architecture;
 mod assets;

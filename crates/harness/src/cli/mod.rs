@@ -218,6 +218,8 @@ enum Command {
     GameScore(game_score::Options),
     /// Small headless games played by the Rust AI, one JSON line per game with its result record.
     AiGames(ai_games::Options),
+    /// One step of the AI agent loop: a proposer's code candidate, its idea record, a timed build and paired games (#2386).
+    AiEvolve(crate::ai_evolve::Options),
     /// Track economy, contact and research in long natural Rust AI matches.
     BalanceMatch(game_score::balance::Options),
     /// The game score of a pull request against its merge base, from the results cache or a build of the merge base (`make game-score-pr`).
