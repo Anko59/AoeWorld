@@ -18,15 +18,16 @@ function cells(lines) {
 }
 
 export const trainingCells = cells({
-  Q: 'Villager Militia ManAtArms LongSwordsman TwoHandedSwordsman Champion Archer Crossbowman Arbalester Scout LightCavalry Hussar BatteringRam CappedRam SiegeRam Vassal Monk TradeCart FishingShip',
-  W: 'Steward Spearman Pikeman Halberdier Skirmisher EliteSkirmisher Knight Cavalier Paladin Mangonel Onager SiegeOnager Trebuchet TransportShip',
-  E: 'CavalryArcher HeavyCavalryArcher CamelRider HeavyCamelRider Scorpion HeavyScorpion Petard Spy TradeCog',
-  R: 'HandCannoneer BombardCannon General Galley WarGalley Galleon',
-  T: 'Hulk WarHulk Carrack Governor Abbot Ranger Captain Merchant Pioneer',
+  Q: 'Villager Militia ManAtArms LongSwordsman TwoHandedSwordsman Champion Archer Crossbowman Arbalester Scout LightCavalry Hussar BatteringRam CappedRam SiegeRam Vassal Monk TradeCart FishingShip Chancellor',
+  W: 'Steward Spearman Pikeman Halberdier Skirmisher EliteSkirmisher Knight Cavalier Paladin Mangonel Onager SiegeOnager Trebuchet TransportShip Marshal',
+  E: 'CavalryArcher HeavyCavalryArcher CamelRider HeavyCamelRider Scorpion HeavyScorpion Petard Spy TradeCog Admiral',
+  R: 'HandCannoneer BombardCannon General Galley WarGalley Galleon Spymaster',
+  T: 'Hulk WarHulk Carrack Governor Abbot Ranger Captain Merchant Pioneer HighChaplain',
   S: 'FireGalley FireShip FastFireShip',
   D: 'DemolitionRaft DemolitionShip HeavyDemolitionShip',
   G: 'CannonGalleon EliteCannonGalleon',
   X: 'CatapultGalleon',
+  A: 'MasterOfCoin',
 });
 
 export const researchCells = cells({

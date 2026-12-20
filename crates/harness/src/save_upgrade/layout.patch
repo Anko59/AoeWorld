@@ -10,20 +10,6 @@ index aba47825b..cea3d5186 100644
      pub unit_class: i16,
  }
  
-diff --git a/crates/simulation/src/game_world/civilisation/mod.rs b/crates/simulation/src/game_world/civilisation/mod.rs
-index e84721e84..8ec5fb102 100644
---- a/crates/simulation/src/game_world/civilisation/mod.rs
-+++ b/crates/simulation/src/game_world/civilisation/mod.rs
-@@ -468,3 +468,9 @@ pub(crate) struct SeatRules {
- 
- #[cfg(test)]
- mod tests;
-+
-+impl CivilisationRules {
-+    pub fn upgrade_units_mut(&mut self) -> impl Iterator<Item = &mut ImportedUnit> {
-+        self.imported_units.values_mut()
-+    }
-+}
 diff --git a/crates/simulation/src/game_world/snapshot/records.rs b/crates/simulation/src/game_world/snapshot/records.rs
 index 13148e297..b58985457 100644
 --- a/crates/simulation/src/game_world/snapshot/records.rs
@@ -48,20 +34,6 @@ index 13148e297..b58985457 100644
      pub(crate) speed_carry: u64,
  }
  
-@@ -322,3 +326,13 @@ pub enum SnapshotError {
-     #[error(transparent)]
-     World(#[from] GameWorldError),
- }
-+
-+impl WorldSnapshot {
-+    pub fn upgrade_imported_units(
-+        &mut self,
-+    ) -> impl Iterator<Item = &mut crate::civilisation::ImportedUnit> {
-+        self.civilisations
-+            .iter_mut()
-+            .flat_map(|(_, rules)| rules.upgrade_units_mut())
-+    }
-+}
 diff --git a/crates/simulation/src/game_world/economy/garrison/controls.rs b/crates/simulation/src/game_world/economy/garrison/controls.rs
 index b24e3fb7a..54fa88130 100644
 --- a/crates/simulation/src/game_world/economy/garrison/controls.rs

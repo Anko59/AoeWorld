@@ -14,7 +14,7 @@ fn an_occupied_output_is_rejected_before_exporting() {
     let error = run(Options {
         source,
         output: output.clone(),
-        pack: staging.path().join("civilisations.json"),
+        pack: None,
     })
     .unwrap_err();
 

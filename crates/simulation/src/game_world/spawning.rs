@@ -60,6 +60,17 @@ impl GameWorld {
         if !passable || self.economy.blocked_tiles.contains(&position.tile_floor()) {
             return Err(GameWorldError::InvalidPosition);
         }
+        self.spawn_placed(player, kind, position)
+    }
+
+    /// Create the unit at a position the caller vouches for: a council seat is born inside
+    /// its Palace, on a tile no unit could stand on.
+    pub(crate) fn spawn_placed(
+        &mut self,
+        player: PlayerId,
+        kind: UnitKind,
+        position: WorldPosition,
+    ) -> Result<EntityId, GameWorldError> {
         let id = self.allocate_entity_id()?;
         let hp = self.unit_max_hit_points(player, kind);
         let state = GameUnit {

@@ -58,6 +58,12 @@ fn category(kind: UnitKind) -> usize {
             | UnitKind::Captain
             | UnitKind::Merchant
             | UnitKind::Pioneer
+            | UnitKind::Chancellor
+            | UnitKind::Marshal
+            | UnitKind::Admiral
+            | UnitKind::Spymaster
+            | UnitKind::HighChaplain
+            | UnitKind::MasterOfCoin
     ) {
         0
     } else if kind.is_siege() {

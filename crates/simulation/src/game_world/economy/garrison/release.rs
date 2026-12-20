@@ -40,7 +40,10 @@ impl GameWorld {
         let occupants = std::mem::take(&mut shelter.garrison);
         let mut retained = Vec::new();
         for occupant in occupants {
-            if !matches(&occupant) || !self.eject_occupant(footprint, &occupant, false) {
+            if occupant.unit.kind.is_councillor()
+                || !matches(&occupant)
+                || !self.eject_occupant(footprint, &occupant, false)
+            {
                 retained.push(occupant);
             } else if resume {
                 self.resume_sheltered_work(occupant.unit.player, occupant.unit.id, occupant.intent);
@@ -133,6 +136,9 @@ impl GameWorld {
                 self.set_steward_town_center(occupant.unit.id, None);
             }
             if self.eject_occupant(footprint, &occupant, true) {
+                if occupant.unit.kind.is_councillor() {
+                    self.councillor_dies(&occupant);
+                }
                 changed.push(occupant.unit.id);
             } else {
                 retained.push(occupant);
@@ -141,6 +147,25 @@ impl GameWorld {
         if !retained.is_empty() {
             self.economy.ejections.insert(id, (footprint, retained));
         }
+    }
+
+    /// A captured Palace loses every seat inside it: each walks out onto the footprint and
+    /// dies for its old owner, exactly as when the Palace is destroyed.
+    pub(crate) fn councillors_die_with_capture(&mut self, id: EntityId) {
+        let Some(building) = self.economy.buildings.get_mut(&id) else {
+            return;
+        };
+        let footprint = building.footprint;
+        let (seats, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut building.garrison)
+            .into_iter()
+            .partition(|occupant| occupant.unit.kind.is_councillor());
+        building.garrison = rest;
+        for seat in seats {
+            if self.eject_occupant(footprint, &seat, true) {
+                self.councillor_dies(&seat);
+            }
+        }
+        self.refresh_garrison_fire(id);
     }
 
     pub(super) fn refresh_garrison_fire(&mut self, id: EntityId) {

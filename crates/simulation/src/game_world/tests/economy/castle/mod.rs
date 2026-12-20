@@ -1,6 +1,7 @@
 //! Castle progression is pinned to the licensed DAT; no source pixels live here.
 use super::*;
 use crate::{Age, Tech};
+mod palace;
 
 fn rich_feudal() -> (GameWorld, EntityId) {
     let (mut w, _, tc) = village();

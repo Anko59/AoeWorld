@@ -1,0 +1,63 @@
+--- a/crates/core/src/economy_kinds.rs
++++ b/crates/core/src/economy_kinds.rs
+@@ -20,7 +20,13 @@
+                     };
+                     serializer.serialize_str(name)
+                 } else {
+-                    <$repr as serde::Serialize>::serialize(&(*self as $repr), serializer)
++                    let code = *self as $repr;
++                    let code = if stringify!($kind) == "UnitKind" {
++                        $crate::upgrade_shift::unit_code(code as u16) as $repr
++                    } else {
++                        code
++                    };
++                    <$repr as serde::Serialize>::serialize(&code, serializer)
+                 }
+             }
+         }
+--- a/crates/simulation/src/game_world/civilisation/mod.rs
++++ b/crates/simulation/src/game_world/civilisation/mod.rs
+@@ -74,6 +74,7 @@
+ pub struct CivilisationRules {
+     id: u16,
+     bonuses: bonuses::Bonuses,
++    #[serde(serialize_with = "aoe_core::upgrade_shift::slots")]
+     units: Vec<Option<UnitCombat>>,
+     buildings: Vec<Option<BuildingBaseline>>,
+     techs: Vec<Option<ResearchBaseline>>,
+@@ -473,3 +474,9 @@
+ 
+ #[cfg(test)]
+ mod tests;
++
++impl CivilisationRules {
++    pub fn upgrade_units_mut(&mut self) -> impl Iterator<Item = &mut ImportedUnit> {
++        self.imported_units.values_mut()
++    }
++}
+--- a/crates/simulation/src/game_world/match_statistics/tally.rs
++++ b/crates/simulation/src/game_world/match_statistics/tally.rs
+@@ -14,6 +14,7 @@
+     pub(crate) dealt: u64,
+     pub(crate) taken: u64,
+     /// Units killed, by victim kind code (`UnitKind as u16`).
++    #[serde(serialize_with = "aoe_core::upgrade_shift::kills")]
+     pub(crate) kills: BTreeMap<u16, u32>,
+ }
+ 
+--- a/crates/simulation/src/game_world/snapshot/records.rs
++++ b/crates/simulation/src/game_world/snapshot/records.rs
+@@ -323,3 +323,13 @@
+     #[error(transparent)]
+     World(#[from] GameWorldError),
+ }
++
++impl WorldSnapshot {
++    pub fn upgrade_imported_units(
++        &mut self,
++    ) -> impl Iterator<Item = &mut crate::civilisation::ImportedUnit> {
++        self.civilisations
++            .iter_mut()
++            .flat_map(|(_, rules)| rules.upgrade_units_mut())
++    }
++}

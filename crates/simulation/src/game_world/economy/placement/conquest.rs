@@ -24,6 +24,9 @@ impl GameWorld {
             {
                 continue;
             }
+            if kind == BuildingKind::Wonder {
+                self.councillors_die_with_capture(id);
+            }
             self.combat
                 .records
                 .retire((id, from), false, self.statistics_tick());
