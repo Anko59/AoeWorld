@@ -41,7 +41,6 @@
     { "paths": ["crates/rendering/**"], "specs": ["tests/rendering/**", "tests/landscape/**", "tests/camera/land/**", "tests/proofs/**", "tests/memory/**"] }
   ],
   "pull_request": [
-    "tests/landscape/medallions/far-view-medallions.play.spec.ts",
     "tests/play.spec.ts",
     "tests/rendering/startup.play.spec.ts",
     "tests/rendering/recovery/client-stop.play.spec.ts",
@@ -78,6 +77,7 @@
     "tests/village/hierarchy/manager-card.spec.ts"
   ],
   "post_merge": [
+    "tests/landscape/medallions/far-view-medallions.play.spec.ts",
     "tests/camera.play.spec.ts",
     "tests/camera/alerts/live.play.spec.ts",
     "tests/camera/alerts/look.play.spec.ts",
