@@ -28,8 +28,10 @@
 .army-strength, .army-table { display:none; }
 
 #selection[data-view=details] {
-  .army-stack .stack-stats { display:flex; align-items:center; justify-content:center; gap:2px; padding:2px 2px 3px; font:700 12px/1 var(--font-body); white-space:nowrap; }
-  .army-stack .stack-stats .stat-icon { width:14px; height:14px; flex:none; }
+  .army-stack .stack-stats { display:flex; align-items:center; justify-content:center; gap:2px; padding:2px 2px 3px; font:700 11px/1 var(--font-body); white-space:nowrap; }
+  .army-stack .stack-stats .stat-icon { width:12px; height:12px; flex:none; }
+  .army-stack { flex-basis:max(var(--tile),70px); min-width:70px; }
+  .army-stack .stack-portrait { width:100%; max-width:var(--tile); margin:0 auto; }
   .army-stack .stat-gap { width:5px; }
   .army-stack .stack-members { display:flex; gap:1px; padding:1px 2px; }
   .army-stack .member-portrait { flex:1; max-width:20px; aspect-ratio:1; }
