@@ -382,6 +382,12 @@ pub(crate) use ai_seats::{AiSeats, AppliedOrder, play_ai_seats, record as record
 pub use headless::{Delivered, HeadlessError, HeadlessMatch, HeadlessPlan, ViewerMicros};
 pub(crate) mod result;
 pub use rules::{MatchError, MatchRules, StartUnits};
+/// The saved-state and stage starts of `ai-games` (`headless/saved.rs`).
+pub mod saved_start {
+    pub use super::headless::{
+        Challenge, SavedStart, StartRecord, Started, choose_challenge, cut_list,
+    };
+}
 use seats::place_villages;
 pub(crate) use seats::{fresh_seed, mean_nearest_ideal_distance};
 pub(crate) use skirmish::{Skirmish, max_opponents};
