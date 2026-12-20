@@ -129,6 +129,23 @@ Satrap, a Daimyō, a Noyan) and a hero sprite per civilisation group, taken from
 | Palace (the Wonder, per-civilisation art) | villagers | Castle | 1,000 wood, 1,000 stone, 1,000 gold |
 | Each council seat | Palace | Castle | 1,000 gold |
 
+### Names and art per civilisation (#1977)
+
+Each civilisation names every role (an Earl, a Comte, a Strategos, a Satrap, a Daimyo, a Noyan govern a
+province). The one table is `web/interface/hierarchy/titles.js`: 15 roles (the 9 managers and the 6 council
+seats), 14 cultural groups with a title for every role, and one entry per imported civilisation naming its
+group and the titles it overrides. The Rust build resolves it into `aoe_core::manager_title`; the browser
+reads the same file (`civ-titles.js`). A civilisation or role the table does not know uses the generic English
+name. The selection card, the selected unit's name and the alerts use the owner's title; the role line of the
+card keeps the generic role.
+
+Art is the DE DAT's own per-civilisation records, never new pictures (`aoe_core::manager_titles::art`): the King
+(unit 434) draws the Steward, Governor, Vassal, Captain and Pioneer in the civilisation's region, the Monk (125) the
+Abbot and the Merchant (1572) the Merchant; the generic Asian and African hero cavalry (1180, 1035) draw the General of
+East and Southeast Asian and African civilisations. The server's art import streams these units for each civilisation
+and the client draws them where the art category has them, else the stock pose. Gaps: Ranger (scout cavalry), the
+General of other groups (the Frankish Paladin stays), and the council seats (no units yet).
+
 ## 4. Intents and reports
 
 Intents name a goal, a place (province, town, landmark, officer or tile), a priority and an optional deadline. They

@@ -143,6 +143,50 @@ test("a seated Governor shows the whole card without order buttons", async ({
   await expect(page.locator("#manager-card")).toBeHidden();
 });
 
+// #1977: the card, the selection name and the managers below it use the owner's civilisation
+// titles; a civilisation that is unknown (or not loaded yet) keeps the generic role names.
+for (const [civ, governor, steward] of [
+  ["Britons", "Earl", "Reeve"],
+  ["Franks", "Comte", "Reeve"],
+  ["Byzantines", "Strategos", "Procurator"],
+  ["Persians", "Satrap", "Wakil"],
+  ["Japanese", "Daimyo", "Steward"],
+  ["Mongols", "Noyan", "Darugha"],
+  ["Atlanteans", "Governor", "Steward"],
+]) {
+  test(`the ${civ} card calls its Governor ${governor}`, async ({ page }) => {
+    await fixture(page);
+    await page.evaluate((name) => {
+      Reflect.set(window, "aoeCivilisations", {
+        viewerName: () => name,
+        nameOf: () => name,
+      });
+    }, civ);
+    await report(page, "reportGovernor", JSON.stringify(province), "Report");
+    await page.evaluate(() =>
+      document
+        .getElementById("selection")
+        ?.setAttribute("data-view", "details"),
+    );
+    const card = page.locator("#manager-card .manager-card");
+    await expect(card.locator(".mc-title")).toHaveText(
+      `${governor} of Province 2`,
+    );
+    // The role line keeps the generic role, so the function is always readable.
+    await expect(card.locator(".mc-role")).toContainText("Governor · seated");
+    await expect(card.locator(".mc-sub").first()).toHaveAttribute(
+      "aria-label",
+      new RegExp(`^${steward} · 40`),
+    );
+    const name = await page.evaluate(async (owner) => {
+      const source = "/interface/hierarchy/civ-titles.js";
+      const { titleOfPlayer } = await import(source);
+      return titleOfPlayer("Governor", owner);
+    }, 0);
+    expect(name).toBe(governor);
+  });
+}
+
 test("a General and a Steward fill the same card", async ({ page }) => {
   await fixture(page);
   const mix = [20, 20, 20, 20, 20];
