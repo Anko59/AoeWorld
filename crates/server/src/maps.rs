@@ -194,9 +194,16 @@ pub(super) async fn activate(
     activate_completed(state, package).await
 }
 
+#[derive(serde::Deserialize, Default)]
+pub(super) struct ActivateOptions {
+    /// Forget what earlier matches depleted: start from the generated world.
+    fresh: Option<bool>,
+}
+
 pub(super) async fn activate_package(
     Path(content_hash): Path<String>,
     State(state): State<AppState>,
+    Query(options): Query<ActivateOptions>,
     headers: HeaderMap,
 ) -> Result<Json<Activation>, (StatusCode, String)> {
     require_human_token(&state, &headers).await?;
@@ -207,6 +214,20 @@ pub(super) async fn activate_package(
         .get(&content_hash)
         .cloned()
         .ok_or((StatusCode::NOT_FOUND, "unknown map package".to_owned()))?;
+    if let (Some(true), Some(directory)) = (options.fresh, state.map_package_directory.clone()) {
+        let hash = package.content_hash;
+        tokio::task::spawn_blocking(move || {
+            GameplayService::forget_saved_resources(&directory, hash)
+        })
+        .await
+        .map_err(|_| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "resource reset task failed".to_owned(),
+            )
+        })?
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+    }
     activate_completed(state, package).await
 }
 
