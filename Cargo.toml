@@ -14,6 +14,8 @@ members = [
   "crates/harness",
   "crates/sdk",
   "crates/ai",
+  "crates/ai-decide",
+  "crates/ai-runtime-bench",
 ]
 
 exclude = ["crates/sdk-python"]

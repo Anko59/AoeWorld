@@ -1,0 +1,10 @@
+[package]
+name = "aoe-ai-decide"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "A small representative AI decision over a serialized observation, built native and as WASM for the runtime benchmark (#2384)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
