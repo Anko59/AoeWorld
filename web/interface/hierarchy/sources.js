@@ -1,6 +1,8 @@
 // Adapters from the manager state the client already receives (province JSON, Steward and
 // General values, hero labels, far-view token rows) to the plain object managerCard takes.
 // No new wire field is needed.
+import { ownTitle } from './civ-titles.js';
+
 const STEWARDS_MAX = 6, VASSALS_MAX = 1;
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const states = ['idle', 'marching', 'fighting', 'retreating'];
@@ -12,8 +14,8 @@ export function governorManager(data, label = '') {
   const villagers = seated.reduce((sum, town) => sum + (town.managed ?? 0), 0);
   const first = data.towns[0];
   const under = [
-    ...seated.map(town => ({ role: 'Steward', label: `Steward · ${town.managed} / ${town.cap} villagers`, go: { building: town.id } })),
-    ...(data.vassal?.seated ? [{ role: 'Vassal', label: 'Vassal · garrisoned in the Castle', go: { building: data.vassal.castle } }] : []),
+    ...seated.map(town => ({ role: 'Steward', label: `${ownTitle('Steward')} · ${town.managed} / ${town.cap} villagers`, go: { building: town.id } })),
+    ...(data.vassal?.seated ? [{ role: 'Vassal', label: `${ownTitle('Vassal')} · garrisoned in the Castle`, go: { building: data.vassal.castle } }] : []),
   ];
   return {
     role: 'Governor', place: `Province ${data.province}`, seat: 'seated in the province',

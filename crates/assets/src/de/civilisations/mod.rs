@@ -33,6 +33,9 @@ pub struct ArtReport {
     pub bytes: u64,
 }
 
+/// DAT units drawn for managers (`aoe_core::manager_art`, pinned by `real_all_unit_manager_art_*`).
+const MANAGER_ART_UNITS: [i16; 5] = [434, 125, 1572, 1180, 1035];
+
 pub fn import(
     install: &Path,
     output_root: &Path,
@@ -111,7 +114,9 @@ pub fn import(
             catalogue.buildings.push(entry);
         } else {
             let entry = unit_art(dat, object, &unit)?;
+            // A manager unit (king, monk, merchant, hero) has one icon per region: only its art is used.
             if unit.icon >= 0
+                && !MANAGER_ART_UNITS.contains(&unit.id)
                 && icon_units
                     .insert(unit.id, unit.icon)
                     .is_some_and(|old| old != unit.icon)

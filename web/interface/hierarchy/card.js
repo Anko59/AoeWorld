@@ -1,4 +1,5 @@
 import { entityIcon } from '/interface/ui-art.js';
+import { ownTitle } from './civ-titles.js';
 
 // One information card for a manager (#2023). It renders a plain `manager` object and has no
 // order buttons: role orders stay in the command grid. Fields (all optional but role):
@@ -6,10 +7,8 @@ import { entityIcon } from '/interface/ui-art.js';
 //   order { text, source, held, progress }, report { time, text },
 //   under [{ role, label, go }], go
 // `go` is { building: id } (camera + select) or { unit: id } (select); sources.js builds them.
-const TITLES = {
-  Governor: 'Governor', Steward: 'Steward', Vassal: 'Vassal', General: 'General',
-  Abbot: 'Abbot', Ranger: 'Ranger', Captain: 'Captain', Merchant: 'Merchant', Pioneer: 'Pioneer',
-};
+// The heading uses the owner's civilisation title (civ-titles.js: an Earl, a Strategos, a
+// Daimyo); the role line below keeps the generic role so the function is always readable.
 
 export const goOrder = go => go?.building != null ? [14, 0, go.building]
   : go?.unit != null ? [16, 0, go.unit] : null;
@@ -27,7 +26,7 @@ const element = (tag, className, text) => {
 };
 
 export const titleOf = manager => {
-  const role = TITLES[manager.role] ?? manager.role;
+  const role = ownTitle(manager.role);
   return manager.place ? `${role} of ${manager.place}` : role;
 };
 

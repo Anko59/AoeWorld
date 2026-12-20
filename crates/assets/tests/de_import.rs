@@ -10,6 +10,8 @@ mod environment;
 mod fixture;
 #[path = "de_import/garrison_flags.rs"]
 mod garrison_flags;
+#[path = "de_import/heroes.rs"]
+mod heroes;
 
 #[path = "de_import/unit_timelines.rs"]
 mod unit_timelines;

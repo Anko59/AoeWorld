@@ -121,5 +121,54 @@ macro_rules! unit_roster {{
     );
     let output = PathBuf::from(env::var_os("OUT_DIR").ok_or("missing output directory")?);
     fs::write(output.join("roster.rs"), generated)?;
+    titles(&output)?;
+    Ok(())
+}
+
+/// Manager titles per civilisation: the browser's data file, resolved to one row per civilisation.
+fn titles(output: &std::path::Path) -> Result<(), Box<dyn Error>> {
+    let path = "../../web/interface/hierarchy/titles.js";
+    println!("cargo:rerun-if-changed={path}");
+    let source = fs::read_to_string(path)?;
+    let (_, data) = source
+        .split_once("export default ")
+        .ok_or("missing titles")?;
+    let table: serde_json::Value = serde_json::from_str(
+        data.trim_end()
+            .strip_suffix(';')
+            .ok_or("missing terminator")?,
+    )?;
+    let words = |value: &serde_json::Value| -> Result<Vec<String>, Box<dyn Error>> {
+        value
+            .as_array()
+            .ok_or("titles are arrays")?
+            .iter()
+            .map(|word| Ok(word.as_str().ok_or("title is text")?.to_owned()))
+            .collect()
+    };
+    let roles = words(&table["roles"])?;
+    let generic = words(&table["generic"])?;
+    assert_eq!(roles.len(), generic.len(), "one generic title per role");
+    let civs = table["civs"].as_object().ok_or("civs")?;
+    let mut names: Vec<_> = civs.keys().collect();
+    names.sort();
+    let mut rows = String::new();
+    for name in names {
+        let entry = &civs[name];
+        let group = entry["group"].as_str().ok_or("civilisation group")?;
+        let mut row = words(&table["groups"][group])?;
+        assert_eq!(row.len(), roles.len(), "group {group} names every role");
+        for (index, role) in roles.iter().enumerate() {
+            if let Some(title) = entry[role.as_str()].as_str() {
+                row[index] = title.to_owned();
+            }
+        }
+        rows.push_str(&format!("({name:?}, {group:?}, {row:?}),\n"));
+    }
+    let generated = format!(
+        "pub const TITLE_ROLES: [&str; {n}] = {roles:?};\npub const GENERIC_TITLES: [&str; {n}] = {generic:?};\npub static CIV_TITLES: &[(&str, &str, [&str; {n}])] = &[\n{rows}];\n",
+        n = roles.len()
+    );
+    fs::write(output.join("titles.rs"), generated)?;
     Ok(())
 }
