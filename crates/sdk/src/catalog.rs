@@ -9,7 +9,7 @@ use aoe_protocol::ResourceKind;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Node {
     pub id: u64,
     pub tile: TileCoord,
@@ -55,7 +55,7 @@ fn map_kind(kind: MapKind) -> ResourceKind {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Ground {
     // Keep the full signed height without padding every cell to i16 alignment.
     height: [u8; 2],
@@ -133,7 +133,7 @@ fn chunks_in<T>(
 /// Only the resource feed describes village kits. Index the locations in the
 /// seat that learned them, separately from the shared terrain. Amount changes
 /// (including exhaustion and regrowth) need no index update.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct StartingNodes(BTreeMap<ChunkKey, Vec<Node>>);
 
 impl StartingNodes {
@@ -154,7 +154,7 @@ impl StartingNodes {
 }
 
 /// Keep each kind together so looking for fish skips an entire forest.
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 struct ChunkNodes([Box<[Node]>; 4]);
 
 impl FromIterator<Node> for ChunkNodes {
@@ -178,9 +178,10 @@ impl ChunkNodes {
 }
 
 /// The immutable ground and resources the SDK reads from a public map chunk.
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TerrainObservation {
     pub(crate) key: (i32, i32),
+    #[serde(with = "probe_ground")]
     ground: [Ground; 1024],
     nodes: ChunkNodes,
 }
@@ -332,3 +333,24 @@ thread_local! {
 
 #[cfg(test)]
 mod tests;
+
+// Serde's array implementations stop at 32 elements.
+mod probe_ground {
+    use super::Ground;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub(super) fn serialize<S: Serializer>(
+        ground: &[Ground; 1024],
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        ground.as_slice().serialize(serializer)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<[Ground; 1024], D::Error> {
+        Vec::<Ground>::deserialize(deserializer)?
+            .try_into()
+            .map_err(|_| serde::de::Error::custom("expected 1024 terrain cells"))
+    }
+}

@@ -20,13 +20,13 @@ use std::sync::Arc;
 
 /// Complete observations can be installed directly in every mirror with
 /// the same knowledge. A later private delta detaches only its recipient.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum ResourceObservation {
     Snapshot(ResourceSnapshot),
     Changes(Vec<ResourceAmount>),
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ResourceSnapshot {
     amounts: Arc<BTreeMap<u64, u16>>,
     starting: Arc<StartingNodes>,
@@ -66,7 +66,7 @@ impl ResourceObservation {
 
 /// What one realm sees at one tick. Buildings and amounts can carry changes. `None`
 /// means the held value is still current.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Observation {
     pub tick: Tick,
     /// Own units and the units the realm sees, by id.

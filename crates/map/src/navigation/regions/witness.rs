@@ -193,7 +193,7 @@ impl Stamps {
 pub(super) use super::flood::Node;
 use super::sparse::ReachableChunks;
 use aoe_core::TileCoord;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
@@ -263,7 +263,7 @@ pub(super) struct Proofs {
     pub(super) refusals: Box<[Option<RouteRefusal>]>,
     /// A start's whole reach per player, as a frontier walk learned it: the
     /// next walk from it reads its own chunks only (#1179).
-    reaches: HashMap<(u32, Node), KeptReach>,
+    reaches: super::RegionCache<(u32, Node), KeptReach>,
     pub(super) sparse: Vec<SparseProof>,
     pub(super) counts: ProofCounts,
 }
@@ -290,7 +290,7 @@ impl Proofs {
             stamps: Stamps::new(chunks_x, chunks_y),
             slots: Box::default(),
             refusals: Box::default(),
-            reaches: HashMap::new(),
+            reaches: Default::default(),
             sparse: Vec::new(),
             counts: ProofCounts::default(),
         }

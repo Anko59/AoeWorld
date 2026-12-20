@@ -19,6 +19,7 @@ use std::{
 };
 
 mod driver;
+pub(super) use driver::Probe;
 mod stepped;
 pub(super) use stepped::{SteppedSeats, seat_label};
 

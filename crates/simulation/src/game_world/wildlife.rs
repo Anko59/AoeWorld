@@ -326,6 +326,13 @@ impl GameWorld {
             self.collisions
                 .relocate(id, previous_tile, unit.position, unit.kind.is_naval());
         }
+        // The chunk bucket follows every position the cells follow (#2375).
+        if let Some(&index) = self.lookup.get(&id) {
+            let chunk = aoe_core::ChunkCoord::from_position(unit.position);
+            if self.units[index].bucket != chunk {
+                self.move_bucket(index, chunk);
+            }
+        }
         if previous_tile != tile && self.idle_spacing.contains(id) {
             self.idle_spacing.relocate(id, previous_tile, tile);
         } else if previous_tile != tile && unit.moving {

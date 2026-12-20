@@ -87,6 +87,23 @@ game-score-admitted: job-bootstrap
 game-score-steps:
 	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- game-score $(GAME_SCORE_ARGS)
 
+# Reuse the isolated analysis build with real Valgrind client requests.
+AI_COST_RUN = $(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e $(call MOUNT_QUOTE,CARGO_TARGET_DIR=$(ROOT)/.cache/match-bench/target) $(CALLGRIND_ENV) $(ROOT_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) $(JOB_CARGO_ENV)
+.PHONY: ai-cost ai-cost-test ai-cost-admitted ai-cost-test-admitted
+ai-cost: resource-bootstrap
+	@$(RESOURCE_LONG) ai-cost -- $(MAKE) --no-print-directory ai-cost-admitted
+
+ai-cost-test: resource-bootstrap
+	@$(RESOURCE_LONG) ai-cost-test -- $(MAKE) --no-print-directory ai-cost-test-admitted
+
+ai-cost-admitted: job-bootstrap
+	@$(MAKE) --no-print-directory analysis-tools
+	@$(AI_COST_RUN) cargo run --release --locked -p aoe-harness -- ai-games --cost $(or $(AI_CANDIDATE),default) $(AI_GAMES_ARGS)
+
+ai-cost-test-admitted: job-bootstrap
+	@$(MAKE) --no-print-directory analysis-tools
+	@$(AI_COST_RUN) cargo test --config profile.release.package.aoe-harness.opt-level=0 --release --locked -p aoe-harness --bin aoe-harness ai_games::cost::tests::private_work -- --ignored --nocapture
+
 test-ai-games-world: job-bootstrap
 	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-harness --build-jobs 1 --run-ignored only --success-output immediate --no-tests fail real_cuts_repeat_across_workers
 
