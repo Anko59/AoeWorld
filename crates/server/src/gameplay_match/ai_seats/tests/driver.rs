@@ -23,7 +23,7 @@ async fn each_joined_ai_mirror_receives_its_own_civilisation_rules() {
         .into_iter()
         .filter(|slot| !slot.human)
     {
-        let seat = Seat::connect(&game, slot, true, AiConfig::default())
+        let seat = Seat::connect(&game, slot, true, AiConfig::default(), false)
             .await
             .unwrap();
         let mirror = seat.mirror.world();
@@ -269,7 +269,7 @@ async fn a_rust_seat_gets_an_observation_each_period_and_no_frames() {
         .into_iter()
         .find(|slot| !slot.human)
         .unwrap();
-    let mut seat = Seat::connect(&game, slot, true, AiConfig::default())
+    let mut seat = Seat::connect(&game, slot, true, AiConfig::default(), false)
         .await
         .unwrap();
     let (sender, _held) = mpsc::channel(8);
@@ -360,7 +360,9 @@ async fn candidate_controls_the_brain_and_observation_schedule() {
         base_villagers: 59,
         ..AiConfig::default()
     };
-    let seat = Seat::connect(&game, slot, true, config).await.unwrap();
+    let seat = Seat::connect(&game, slot, true, config, false)
+        .await
+        .unwrap();
     assert_eq!(seat.brain.config.base_villagers, 59);
     let ticks = u64::from(game.tick_hz().await);
     assert_eq!(seat.period, ticks);
@@ -386,7 +388,7 @@ async fn stepped_seats_keep_distinct_cadences_after_reordering() {
             ..AiConfig::default()
         },
     ];
-    let mut seats = SteppedSeats::with_candidates(&state, &game, Some(&configs)).await;
+    let mut seats = SteppedSeats::with_candidates(&state, &game, Some(&configs), false).await;
     let ticks = game.tick_hz().await;
     // Allow time for both mirrors to load their terrain.
     for _ in 0..5 * ticks {

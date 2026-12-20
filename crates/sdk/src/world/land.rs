@@ -37,7 +37,8 @@ const MAX_LAND_NODES: usize = 8_192;
 /// The search's records, read and written by tile, never iterated: its
 /// hasher decides nothing but speed (std's SipHash was a third of a search).
 type Records = HashMap<TileCoord, (u32, Option<TileCoord>), BuildHasherDefault<TileHasher>>;
-type Routes = HashMap<(TileCoord, TileCoord), Vec<TileCoord>>;
+// Fixed buckets keep route-cache collision costs repeatable in decision probes.
+type Routes = HashMap<(TileCoord, TileCoord), Vec<TileCoord>, BuildHasherDefault<TileHasher>>;
 
 #[derive(Debug)]
 pub(super) struct LandIndex {
@@ -139,7 +140,7 @@ impl World {
         });
         query(cache.get_or_insert_with(|| LandIndex {
             regions: Regions::new(self.width, self.height, LandBucket::Large),
-            routes: Routes::new(),
+            routes: Routes::default(),
         }))
     }
 

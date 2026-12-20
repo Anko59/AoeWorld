@@ -23,13 +23,14 @@ pub(crate) struct SteppedSeats {
 
 impl SteppedSeats {
     pub(crate) async fn new(state: &AppState, game: &GameplayService) -> Self {
-        Self::with_candidates(state, game, None).await
+        Self::with_candidates(state, game, None, false).await
     }
 
     pub(crate) async fn with_candidates(
         state: &AppState,
         game: &GameplayService,
         candidates: Option<&[aoe_ai::Config]>,
+        record: bool,
     ) -> Self {
         let mut seats = Vec::new();
         for (index, info) in game
@@ -42,7 +43,9 @@ impl SteppedSeats {
             let config = candidates
                 .map(|configs| configs[index].clone())
                 .unwrap_or_default();
-            if let Some(mut seat) = Seat::connect(game, info, true, config).await {
+            if let Some(mut seat) =
+                Seat::connect(game, info, true, config, record && index == 0).await
+            {
                 seat.index = index;
                 seats.push(seat);
             }
@@ -55,6 +58,10 @@ impl SteppedSeats {
             next: Vec::new(),
             following: Vec::new(),
         }
+    }
+
+    pub(in crate::gameplay_match) fn probe(&self) -> Option<&super::Probe> {
+        self.seats.iter().find_map(|seat| seat.probe.as_deref())
     }
 
     /// Seats without an order for `limit` ticks, as (session, player, candidate index).
@@ -124,13 +131,16 @@ impl SteppedSeats {
                     let round = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         seat.think(loaded, observation, |seat| {
                             let start = std::time::Instant::now();
-                            let messages = seat.decide(&stats);
+                            let messages = seat.timed_decision(&stats);
                             let took = start.elapsed();
                             exceeded = limit.filter(|wall| took > *wall).map(|_| took);
                             messages
                         })
                     }))
                     .map_err(|panic| {
+                        if panic.is::<aoe_ai::sdk_view::QueryLimitExceeded>() {
+                            return format!("AI seat {} SDK query ceiling exceeded", seat.session);
+                        }
                         let reason = panic
                             .downcast_ref::<String>()
                             .map(String::as_str)
