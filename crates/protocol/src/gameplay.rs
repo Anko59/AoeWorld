@@ -45,12 +45,12 @@ mod resources;
 pub use rally::{RallyPoint, RallyTarget};
 mod wildlife;
 pub use economy::*;
-pub use fog::FogState;
+pub use fog::{FogDelta, FogError, FogState};
 pub use projectiles::{ProjectileKind, ProjectileState};
 pub use resources::{MAX_RESOURCE_CACHE, MAX_RESOURCE_CHANGES, ResourceAmount, ResourceState};
 pub use wildlife::*;
 
-pub const VERSION: u16 = 58;
+pub const VERSION: u16 = 59;
 pub const MAX_OFFICE_ZONE_CHUNKS: usize = 64;
 /// Coordinates in 32-tile chunks, then one row of x bits per local y.
 pub type OfficeZoneChunk = (TileCoord, [u32; 32]);
@@ -326,7 +326,9 @@ pub enum ServerMessage {
         #[serde(deserialize_with = "wildlife::bounded_animals")]
         animals: Vec<AnimalState>,
     },
-    /// Appended variant: complete player view for one bounded subscription.
+    /// Appended variant: complete player view for one bounded subscription,
+    /// sent when the client holds none for it: on subscribe and resync, and
+    /// when fog is switched on or off.
     FogState(FogState),
     Projectiles {
         revision: u64,
@@ -384,28 +386,9 @@ pub enum ServerMessage {
         #[serde(deserialize_with = "bounded_vec")]
         buildings: Vec<(u16, PlayerId, u32)>,
     },
-}
-impl ServerMessage {
-    /// Builds the next bounded piece of an office raster; returns the offset to keep once queued.
-    pub fn office_zone_batch(
-        office: EntityId,
-        vassal: bool,
-        shape: &[OfficeZoneChunk],
-        offset: usize,
-    ) -> Option<(Self, usize)> {
-        let chunks = shape.get(offset..)?.chunks(MAX_OFFICE_ZONE_CHUNKS).next()?;
-        let next = offset + chunks.len();
-        Some((
-            Self::OfficeZone {
-                office,
-                vassal,
-                start: offset == 0,
-                complete: next == shape.len(),
-                chunks: chunks.to_vec(),
-            },
-            next,
-        ))
-    }
+    /// Appended variant: what changed in the fog view the client holds for its
+    /// subscription since the last fog message it was sent.
+    FogDelta(FogDelta),
 }
 
 #[derive(Debug, thiserror::Error)]

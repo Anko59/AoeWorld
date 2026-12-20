@@ -362,17 +362,11 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 }
             }
             Ok(GameplayServerMessage::FogState(state)) => {
-                if client.surface_fixture || state.revision != client.revision {
-                    return;
-                }
-                super::map::fog::minimap(&client, &state);
-                let was_disabled = client.fog.disabled();
-                let Client { village, fog, .. } = &mut *client;
-                if sightings::sync_fog(village, fog, state) {
-                    client.rendered_frame.invalidate();
-                    if was_disabled != client.fog.disabled() {
-                        client.terrain_scene.borrow_mut().take();
-                    }
+                sightings::receive_fog(&mut client, state)
+            }
+            Ok(GameplayServerMessage::FogDelta(delta)) => {
+                if !sightings::receive_fog_delta(&mut client, &delta) {
+                    reconnect(&mut client, "fog out of sync; reconnect required");
                 }
             }
             Ok(GameplayServerMessage::Projectiles {

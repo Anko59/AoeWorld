@@ -287,3 +287,29 @@ pub struct HoldingSpan {
     pub x1: i32,
 }
 pub const MAX_HOLDING_SPANS: usize = 8192;
+
+impl super::ServerMessage {
+    /// Builds the next bounded piece of an office raster; returns the offset to keep once queued.
+    pub fn office_zone_batch(
+        office: EntityId,
+        vassal: bool,
+        shape: &[super::OfficeZoneChunk],
+        offset: usize,
+    ) -> Option<(Self, usize)> {
+        let chunks = shape
+            .get(offset..)?
+            .chunks(super::MAX_OFFICE_ZONE_CHUNKS)
+            .next()?;
+        let next = offset + chunks.len();
+        Some((
+            Self::OfficeZone {
+                office,
+                vassal,
+                start: offset == 0,
+                complete: next == shape.len(),
+                chunks: chunks.to_vec(),
+            },
+            next,
+        ))
+    }
+}
