@@ -163,6 +163,16 @@ impl Waste {
 }
 
 impl GameWorld {
+    /// A seat's march reversals, idle army minutes and stuck unit minutes.
+    pub fn march_waste(&self, player: PlayerId) -> [u64; 3] {
+        self.waste
+            .seats
+            .get(usize::from(player.0))
+            .copied()
+            .flatten()
+            .map_or([0; 3], |s| [s.reversals, s.idle, s.stuck])
+    }
+
     pub(crate) fn record_march(&mut self, id: EntityId, goal: WorldPosition, unfinished: bool) {
         #[cfg(test)]
         if self.waste.off {

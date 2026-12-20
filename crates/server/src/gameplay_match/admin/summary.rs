@@ -47,6 +47,8 @@ struct Player {
     activity: &'static str,
     kills: u64,
     losses: u64,
+    /// What the seat wasted and spent, with the same figures per game minute.
+    waste: Value,
     #[serde(skip)]
     activities: [usize; 5],
     #[serde(skip)]
@@ -84,7 +86,40 @@ fn unit_activity(unit: &GameUnit) -> usize {
     }
 }
 
+/// A seat's waste counters, the route work it asked for and the value its
+/// fights cost it, each also per game minute of the match so far.
+fn waste(world: &GameWorld, player: PlayerId, minutes: f64) -> Value {
+    let [reversals, idle, stuck] = world.march_waste(player);
+    let load = world.owner_load(player);
+    let rate = |count: u64| {
+        if minutes > 0.0 {
+            count as f64 / minutes
+        } else {
+            0.0
+        }
+    };
+    json!({
+        "minutes": minutes,
+        "march_reversals": reversals,
+        "army_idle_minutes": idle,
+        "stuck_unit_minutes": stuck,
+        "route_searches": load.route_searches,
+        "route_work": load.route_work,
+        "armies_spent": load.value_lost,
+        "value_destroyed": load.value_destroyed,
+        "per_minute": {
+            "march_reversals": rate(reversals),
+            "army_idle_minutes": rate(idle),
+            "stuck_unit_minutes": rate(stuck),
+            "route_searches": rate(load.route_searches),
+            "route_work": rate(load.route_work),
+            "armies_spent": rate(load.value_lost),
+        },
+    })
+}
+
 pub(super) fn match_state(world: &GameWorld, seats: &[SlotInfo], tick_hz: u32) -> Value {
+    let minutes = world.tick().0 as f64 / (60.0 * f64::from(tick_hz.max(1)));
     let mut players = BTreeMap::<PlayerId, Player>::new();
     for seat in seats {
         players.insert(
@@ -219,6 +254,7 @@ pub(super) fn match_state(world: &GameWorld, seats: &[SlotInfo], tick_hz: u32) -
         });
         player.army = json!({"size":size,"centroid":centroid,"marching":player.marching_soldiers});
         (player.kills, player.losses) = world.player_combat_totals(*id);
+        player.waste = waste(world, *id, minutes);
     }
     // The closeness score and the decision (`result`) of the live match, the same as the record's.
     let ids: Vec<PlayerId> = seats.iter().map(|seat| seat.player).collect();
