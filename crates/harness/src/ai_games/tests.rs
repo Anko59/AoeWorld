@@ -22,6 +22,7 @@ fn options(games: u32, seats: usize) -> Options {
         save: None,
         stage_list: None,
         challenge: None,
+        budgets: Default::default(),
     }
 }
 

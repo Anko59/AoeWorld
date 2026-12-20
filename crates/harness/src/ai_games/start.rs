@@ -51,19 +51,20 @@ pub(super) async fn play(options: &Options) -> Result<Vec<String>, BoxError> {
                 .iter()
                 .map(Candidate::new)
                 .collect::<Result<Vec<_>, _>>()?;
-            let result = serde_json::to_value(
-                started
-                    .game
-                    .play_to_result(
-                        options.ticks,
-                        options.sample_ticks,
-                        // The runner's defaults, as in the fresh-map path of mod.rs.
-                        2,
-                        1_000_000,
-                        std::time::Duration::from_secs(1),
-                    )
-                    .await?,
-            )?;
+            super::budgets::probe::begin(options.budgets.probing());
+            let played = started
+                .game
+                .play_to_result(
+                    options.ticks,
+                    options.sample_ticks,
+                    // The runner's defaults, as in the fresh-map path of mod.rs.
+                    2,
+                    1_000_000,
+                    std::time::Duration::from_secs(1),
+                )
+                .await?;
+            super::budgets::probe::end(options.budgets.probing(), options.ticks);
+            let result = serde_json::to_value(played)?;
             lines.push(serde_json::to_string(&Line {
                 game: lines.len(),
                 candidates: &seats,
