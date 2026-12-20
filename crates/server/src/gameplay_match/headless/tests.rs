@@ -179,3 +179,185 @@ async fn check_province_management(game: &HeadlessMatch) {
         assert_eq!(prefect.territory.province, steward.territory.province);
     }
 }
+
+mod saved_starts {
+    use super::super::*;
+    use aoe_core::{PlayerId, TileCoord, TileRect, WorldPosition};
+    use aoe_simulation::{
+        Age, BuildingKind, StageBuilding, StageList, StagePlayer, StageUnit, Stockpile, UnitKind,
+    };
+
+    fn at(player: u16, kind: UnitKind, x: i32, y: i32) -> StageUnit {
+        StageUnit {
+            player: PlayerId(player),
+            kind,
+            position: WorldPosition::new(x * 1024 + 512, y * 1024 + 512),
+        }
+    }
+
+    fn town(player: u16, x: i32, y: i32) -> StageBuilding {
+        StageBuilding {
+            player: PlayerId(player),
+            kind: BuildingKind::TownCenter,
+            footprint: TileRect::from_xywh(x, y, 4, 4),
+        }
+    }
+
+    /// Players 0 and 1 have villages at (200,200) and (330,300) and armies that meet near
+    /// (245,242); players 2 and 3 meet at `ford`.
+    fn list(ford: TileCoord) -> StageList {
+        let mut units = Vec::new();
+        for i in 0..10 {
+            units.push(at(0, UnitKind::Villager, 196 + i, 207));
+            units.push(at(1, UnitKind::Villager, 326 + i % 5, 307));
+        }
+        for i in 0..6 {
+            units.push(at(0, UnitKind::Champion, 240 + i, 240));
+            units.push(at(1, UnitKind::Champion, 250 + i, 244));
+            if i < 4 {
+                units.push(at(2, UnitKind::Champion, ford.x - 4, ford.y + i));
+                units.push(at(3, UnitKind::Champion, ford.x + 4, ford.y + i));
+            }
+        }
+        StageList {
+            version: aoe_simulation::STAGE_VERSION,
+            tick: 1234,
+            players: (0..4)
+                .map(|player| StagePlayer {
+                    player: PlayerId(player),
+                    age: Age::Feudal,
+                    stockpile: Stockpile::default(),
+                })
+                .collect(),
+            buildings: vec![town(0, 200, 200), town(1, 330, 300)],
+            units,
+        }
+    }
+
+    #[test]
+    fn rules_pick_the_contested_window_the_village_and_a_wet_one() {
+        let ford = TileCoord::new(400, 100);
+        let list = list(ford);
+        let none = |_: TileCoord| false;
+        let battle = choose_challenge(&list, Challenge::Battle, 640, &none).unwrap();
+        assert!(battle.contains(TileCoord::new(245, 242)) && battle.width() == 96);
+        let economy = choose_challenge(&list, Challenge::Economy, 640, &none).unwrap();
+        assert_eq!(economy, TileRect::from_xywh(168, 168, 64, 64));
+        // Dry ground has no river window; a river column through the ford does.
+        assert!(choose_challenge(&list, Challenge::River, 640, &none).is_none());
+        let column = |tile: TileCoord| (tile.x - ford.x).abs() <= 2;
+        let river = choose_challenge(&list, Challenge::River, 640, &column).unwrap();
+        assert!(river.contains(ford));
+        // The cut keeps what stands inside, in the cut's own tiles, and the players there.
+        let cut = cut_list(&list, battle);
+        assert_eq!(cut.tick, 1234);
+        assert_eq!(
+            HeadlessMatch::seat_players(&cut),
+            [PlayerId(0), PlayerId(1)]
+        );
+        let corner = cut.units.iter().map(|u| u.position.x).min().unwrap();
+        assert!((0..96 * 1024).contains(&corner));
+        let cut = cut_list(&list, economy);
+        assert_eq!(
+            cut.buildings[0].footprint,
+            TileRect::from_xywh(32, 32, 4, 4)
+        );
+    }
+
+    /// A river tile of the fixture map, scanned coarsely.
+    async fn a_river_tile(directory: &std::path::Path, hash: &str) -> TileCoord {
+        let world = HeadlessMatch::bare_world(directory, hash).await.unwrap();
+        let aoe_simulation::Terrain::Map { generator, .. } = world.terrain() else {
+            panic!("a map terrain");
+        };
+        let side = world.config().width_tiles;
+        let wet: Vec<TileCoord> = (60..side - 60)
+            .step_by(4)
+            .flat_map(|y| {
+                (60..side - 60)
+                    .step_by(4)
+                    .map(move |x| TileCoord::new(x, y))
+            })
+            .filter(|tile| {
+                matches!(
+                    generator.water_at_with_cancel(*tile, &|| false),
+                    Ok(Some(aoe_map::WaterKind::River))
+                )
+            })
+            .collect();
+        *wet.iter()
+            .max_by_key(|a| {
+                wet.iter()
+                    .filter(|b| (a.x - b.x).abs() <= 40 && (a.y - b.y).abs() <= 40)
+                    .count()
+            })
+            .expect("the 640 tile map has a river")
+    }
+
+    #[tokio::test]
+    async fn the_four_starts_replay_identically_and_name_themselves() {
+        let directory = tempfile::tempdir().unwrap();
+        let hash = HeadlessMatch::store_square_package(directory.path(), 640, 3).unwrap();
+        let ford = a_river_tile(directory.path(), &hash).await;
+        let start = SavedStart {
+            name: "fixture".into(),
+            source_hash: "ab".repeat(32),
+            map_hash: hash.clone(),
+            list: list(ford),
+        };
+        let candidates: Vec<aoe_ai::Config> =
+            vec![serde_json::from_str(r#"{"decision_hz":1}"#).unwrap()];
+        for challenge in [
+            None,
+            Some(Challenge::Battle),
+            Some(Challenge::River),
+            Some(Challenge::Economy),
+        ] {
+            let mut runs = Vec::new();
+            for _ in 0..2 {
+                let started = HeadlessMatch::start_saved(
+                    &start,
+                    challenge,
+                    directory.path(),
+                    5,
+                    &candidates,
+                    false,
+                )
+                .await
+                .unwrap();
+                let wall = std::time::Duration::from_secs(60);
+                let result = started
+                    .game
+                    .play_to_result(20, 10, 100, 1_000_000, wall)
+                    .await
+                    .unwrap();
+                runs.push((
+                    serde_json::to_value(&started.record).unwrap(),
+                    serde_json::to_value(&result).unwrap(),
+                    started.configs.len(),
+                ));
+            }
+            assert_eq!(runs[0], runs[1], "{challenge:?} did not replay");
+            let record = &runs[0].0;
+            assert_eq!(record["name"], "fixture");
+            assert_eq!(record["source_hash"], "ab".repeat(32));
+            assert_eq!(record["map_hash"], hash);
+            assert_eq!(record["tick"], 1234);
+            let kind = if challenge.is_some() {
+                "saved_cut"
+            } else {
+                "stage"
+            };
+            assert_eq!(record["kind"], kind);
+            assert_eq!(record["rectangle"].is_object(), challenge.is_some());
+            assert_eq!(record["challenge"].as_str(), challenge.map(Challenge::name));
+            let seats = record["seat_players"].as_array().unwrap().len();
+            assert_eq!(runs[0].2, seats);
+            let want: Vec<usize> = (0..seats).step_by(2).collect();
+            assert_eq!(
+                serde_json::from_value::<Vec<usize>>(record["candidate_seats"].clone()).unwrap(),
+                want
+            );
+        }
+    }
+}

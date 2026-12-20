@@ -10,7 +10,8 @@
 use super::{HeadlessError, HeadlessMatch, HeadlessPlan, open};
 use crate::GameplayService;
 use crate::gameplay::SlotSetup;
-use aoe_simulation::{StageApplied, StageList};
+use crate::gameplay_match::MatchError;
+use aoe_simulation::{GameWorld, StageApplied, StageList};
 
 impl HeadlessMatch {
     /// The match of `list` on the plan's map, and what of the list found room. The plan's seats
@@ -20,40 +21,99 @@ impl HeadlessMatch {
         plan: &HeadlessPlan,
         list: &StageList,
     ) -> Result<(Self, StageApplied), HeadlessError> {
+        Self::from_stage_with_candidates(plan, list, None).await
+    }
+
+    /// `from_stage` with one config per AI seat in slot order (`seat_players` names them): how
+    /// `ai-games` plays candidates on half the seats of a stage.
+    pub async fn from_stage_with_candidates(
+        plan: &HeadlessPlan,
+        list: &StageList,
+        candidates: Option<&[aoe_ai::Config]>,
+    ) -> Result<(Self, StageApplied), HeadlessError> {
         let (state, package) = open(&plan.package_directory, &plan.map_hash).await?;
         let mut world = Self::bare_world(&plan.package_directory, &plan.map_hash).await?;
         let list = &in_seed_order(list, plan.seed);
         let applied = world.apply_stage_list(list);
-        let setups: Vec<SlotSetup> = list
-            .players
-            .iter()
-            .filter_map(|player| {
-                world
-                    .units()
-                    .filter(|unit| unit.player == player.player)
-                    .map(|unit| unit.id)
-                    .min()
-                    .map(|primary_unit_id| (player.player, primary_unit_id))
-            })
-            .enumerate()
-            .map(|(slot, (player, primary_unit_id))| SlotSetup {
-                player,
-                primary_unit_id,
-                human: plan.human && slot == 0,
-            })
-            .collect();
+        let setups = player_setups(&world, list, plan.human);
         if setups.is_empty() {
             return Err(HeadlessError(
                 "the stage list leaves no player a unit".to_owned(),
             ));
         }
+        if let Some(configs) = candidates {
+            if configs.len() != setups.len() - usize::from(plan.human) {
+                return Err(HeadlessError("expected one candidate per AI seat".into()));
+            }
+            for config in configs {
+                config.validate_against_default().map_err(HeadlessError)?;
+            }
+        }
         let service =
             GameplayService::from_world_slots(world, setups, Some(package.content_hash), None);
         Ok((
-            Self::with_gameplay(&state, service, plan, None, false).await,
+            Self::with_gameplay(&state, service, plan, candidates, false).await,
             applied,
         ))
     }
+
+    /// The players of `list` that own a unit, in the slot order the match seats them: the
+    /// length and order of the candidates the stage starts expect.
+    pub fn seat_players(list: &StageList) -> Vec<aoe_core::PlayerId> {
+        list.players
+            .iter()
+            .map(|player| player.player)
+            .filter(|player| list.units.iter().any(|unit| unit.player == *player))
+            .collect()
+    }
+}
+
+/// One seat per player of `list` that owns a unit in `world`, the first a person when `human`.
+fn player_setups(world: &GameWorld, list: &StageList, human: bool) -> Vec<SlotSetup> {
+    list.players
+        .iter()
+        .filter_map(|player| {
+            world
+                .units()
+                .filter(|unit| unit.player == player.player)
+                .map(|unit| unit.id)
+                .min()
+                .map(|primary_unit_id| (player.player, primary_unit_id))
+        })
+        .enumerate()
+        .map(|(slot, (player, primary_unit_id))| SlotSetup {
+            player,
+            primary_unit_id,
+            human: human && slot == 0,
+        })
+        .collect()
+}
+
+/// A stage laid on the world of a cut match (`rules.stage` of `from_match_rules_stored`). The
+/// seats are the players of the list that own a unit, in list order; `humans` says which are
+/// persons. Returns the service and the units placed.
+pub(in crate::gameplay_match) fn lay_on_world(
+    mut world: GameWorld,
+    list: &StageList,
+    seed: u64,
+    humans: &[bool],
+    hash: [u8; 32],
+) -> Result<(GameplayService, u64), MatchError> {
+    let list = in_seed_order(list, seed);
+    let applied = world.apply_stage_list(&list);
+    let mut setups = player_setups(&world, &list, false);
+    if setups.len() != humans.len() {
+        return Err(MatchError::Stage(format!(
+            "{} players own a unit after laying the stage, {} seats asked",
+            setups.len(),
+            humans.len()
+        )));
+    }
+    for (setup, human) in setups.iter_mut().zip(humans) {
+        setup.human = *human;
+    }
+    let service = GameplayService::from_world_slots(world, setups, Some(hash), None);
+    Ok((service, applied.units_placed as u64))
 }
 
 /// `list` with its units in the order `seed` gives: SplitMix64 drives a Fisher-Yates shuffle, so

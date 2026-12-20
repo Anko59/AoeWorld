@@ -13,6 +13,8 @@ pub enum MatchError {
     SlotCount,
     #[error("map has no land start for slot {0}; use a larger or less watery map")]
     NoStart(usize),
+    #[error("stage list: {0}")]
+    Stage(String),
     #[error("start_units exceeds the bounded startup memory budget")]
     StartUnits,
     #[error(transparent)]
@@ -121,6 +123,9 @@ pub struct MatchRules {
     pub seed: Option<u64>,
     /// Headless playfield in source tiles.
     pub(super) cut: Option<aoe_core::TileRect>,
+    /// Lay this stage on the (cut) map instead of settling villages: the players that own
+    /// a unit are the seats (`headless::stage::lay_on_world`).
+    pub(super) stage: Option<aoe_simulation::StageList>,
     /// Optional local start anchors for reproducible scenario benchmarks.
     pub start_tiles: Option<Vec<TileCoord>>,
     pub(super) civilisations: crate::civilisations::SeatCivilisations,
@@ -160,6 +165,7 @@ impl MatchRules {
             seed: None,
             start_tiles: None,
             cut: None,
+            stage: None,
             civilisations: Default::default(),
         })
     }

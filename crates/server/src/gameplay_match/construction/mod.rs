@@ -149,6 +149,15 @@ impl GameplayService {
             "map navigation prepared"
         );
         world.set_limits(rules.limits(humans.len()));
+        if let Some(list) = &rules.stage {
+            return super::headless::stage::lay_on_world(
+                world,
+                list,
+                rules.seed.unwrap_or(0),
+                humans,
+                content_hash,
+            );
+        }
         // A seat's civilisation is its choice, or its homeland's: installed
         // at its selected Town Center, before it owns any unit.
         let map = seats::cities::MapCoordinates::new(request, estimate);
