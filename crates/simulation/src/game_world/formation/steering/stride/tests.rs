@@ -419,6 +419,36 @@ fn a_diverted_company_takes_the_earned_detour_back_to_sleep() {
 }
 
 #[test]
+fn sleeping_banks_the_skipped_ticks_in_one_call() {
+    let (mut w, [walker, member]) = march(true);
+    let leader = w.units[w.lookup[&member]].formation.unwrap();
+    for id in [walker, leader] {
+        let mut slept = false;
+        for _ in 0..20 {
+            let (tick, index) = (w.tick.0, w.lookup[&id]);
+            let carry = |w: &GameWorld| w.units[index].order.as_ref().unwrap().speed_carry;
+            let before = carry(&w);
+            let credit = match w.formations.get(&id) {
+                Some(group) => group.pace.0,
+                None => {
+                    let unit = w.units[index].state;
+                    let own = w.movement_speed(unit.kind, unit.player);
+                    w.road_speed(unit.kind, unit.position, own).0
+                }
+            };
+            let skipped = w.sit_out_until_turn(id) - tick - 1;
+            assert_eq!(carry(&w), before + credit * skipped, "{id:?}");
+            slept |= skipped > 0;
+            if slept {
+                break;
+            }
+            w.advance();
+        }
+        assert!(slept, "{id:?} never had a tick to sleep");
+    }
+}
+
+#[test]
 fn the_wake_oracle_stays_empty_through_a_watched_march() {
     let (mut w, _) = march(true);
     for tick in 0..400 {
