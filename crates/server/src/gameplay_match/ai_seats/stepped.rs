@@ -5,9 +5,16 @@ use super::driver::{Messages, Seat, dispatch};
 use crate::{AppState, GameplayService, maps::SeatTerrain};
 use rayon::prelude::*;
 
+/// How a failure names its seat. `make ai-games` reads "(candidate N)" back to
+/// blame only that candidate (`ai_games/runner.rs`).
+pub(crate) fn seat_label(session: u64, index: usize) -> String {
+    format!("seat {session} (candidate {index})")
+}
+
 pub(crate) struct SteppedSeats {
     seats: Vec<Seat>,
     failure: Option<String>,
+    pub(crate) decision_wall: Option<std::time::Duration>,
     chunks: SeatTerrain,
     // A decision from view k provides input for tick k + 2.
     next: Vec<(u64, Messages)>,
@@ -36,14 +43,17 @@ impl SteppedSeats {
             let config = candidates
                 .map(|configs| configs[index].clone())
                 .unwrap_or_default();
-            if let Some(seat) = Seat::connect(game, info, true, config, record && index == 0).await
+            if let Some(mut seat) =
+                Seat::connect(game, info, true, config, record && index == 0).await
             {
+                seat.index = index;
                 seats.push(seat);
             }
         }
         Self {
             seats,
             failure: None,
+            decision_wall: None,
             chunks: SeatTerrain::new(state, game).await,
             next: Vec::new(),
             following: Vec::new(),
@@ -52,6 +62,19 @@ impl SteppedSeats {
 
     pub(in crate::gameplay_match) fn probe(&self) -> Option<&super::Probe> {
         self.seats.iter().find_map(|seat| seat.probe.as_deref())
+    }
+
+    /// Seats without an order for `limit` ticks, as (session, player, candidate index).
+    pub(crate) fn quiet_seats(
+        &self,
+        now: u64,
+        limit: u64,
+    ) -> Vec<(u64, aoe_core::PlayerId, usize)> {
+        self.seats
+            .iter()
+            .filter(|seat| now.saturating_sub(seat.last_command_tick) >= limit)
+            .map(|seat| (seat.session, seat.player, seat.index))
+            .collect()
     }
 
     pub(crate) fn len(&self) -> usize {
@@ -98,13 +121,21 @@ impl SteppedSeats {
         if due.is_empty() {
             return Ok(());
         }
+        let limit = self.decision_wall;
         let stats = game.ai_seats.stats.clone();
         // A failed batch owns the removed seats. Never resume this match without them.
         let decided = tokio::task::spawn_blocking(move || {
             due.into_par_iter()
                 .map(|(mut seat, loaded, observation)| {
+                    let mut exceeded = None;
                     let round = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        seat.think(loaded, observation, |seat| seat.timed_decision(&stats))
+                        seat.think(loaded, observation, |seat| {
+                            let start = std::time::Instant::now();
+                            let messages = seat.timed_decision(&stats);
+                            let took = start.elapsed();
+                            exceeded = limit.filter(|wall| took > *wall).map(|_| took);
+                            messages
+                        })
                     }))
                     .map_err(|panic| {
                         if panic.is::<aoe_ai::sdk_view::QueryLimitExceeded>() {
@@ -115,8 +146,18 @@ impl SteppedSeats {
                             .map(String::as_str)
                             .or_else(|| panic.downcast_ref::<&str>().copied())
                             .unwrap_or("unknown panic");
-                        format!("AI seat {} decision panicked: {reason}", seat.session)
+                        format!(
+                            "AI {} decision panicked: {reason}",
+                            seat_label(seat.session, seat.index)
+                        )
                     })?;
+                    if let Some(took) = exceeded {
+                        return Err(format!(
+                            "AI {} decision wall limit exceeded ({} ms)",
+                            seat_label(seat.session, seat.index),
+                            took.as_millis()
+                        ));
+                    }
                     Ok((seat, round))
                 })
                 .collect::<Result<Vec<_>, String>>()
@@ -126,6 +167,16 @@ impl SteppedSeats {
         .flatten()
         .inspect_err(|error| self.failure = Some(error.clone()))?;
         for (mut seat, round) in decided {
+            // A terrain subscription is not an order. Decisions here use the
+            // pre-tick view and count towards the tick about to complete.
+            if round.messages.iter().any(|message| {
+                !matches!(
+                    message,
+                    aoe_protocol::GameplayClientMessage::Subscribe { .. }
+                )
+            }) {
+                seat.last_command_tick = tick + 1;
+            }
             seat.fetch(&self.chunks, game, round.wanted);
             self.following.push((seat.session, round.messages));
             self.seats.push(seat);

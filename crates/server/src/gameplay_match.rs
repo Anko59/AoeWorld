@@ -381,6 +381,7 @@ pub(crate) mod stats;
 pub(crate) use ai_seats::{AiSeats, AppliedOrder, play_ai_seats, record as record_applied};
 pub use headless::{Delivered, HeadlessError, HeadlessMatch, HeadlessPlan, ViewerMicros};
 pub(crate) mod result;
+pub use result::GameResult;
 pub use rules::{MatchError, MatchRules, StartUnits};
 use seats::place_villages;
 pub(crate) use seats::{fresh_seed, mean_nearest_ideal_distance};

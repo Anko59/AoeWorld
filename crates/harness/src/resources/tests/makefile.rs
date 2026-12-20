@@ -102,6 +102,7 @@ fn long_make_targets_acquire_before_workload_prerequisites_and_recipes() {
         "test-bridges",
         "test-formations",
         "test-formations-perf",
+        "waste-bench",
     ] {
         assert!(long.contains(&target), "{target} must use the long runner");
     }
@@ -196,4 +197,15 @@ fn save_replay_isolates_cargo_artifacts_from_shared_worktree_targets() {
         recipe.contains("CARGO_TARGET_DIR=$(ROOT)/.cache/save-replay/target"),
         "{recipe}"
     );
+}
+
+#[test]
+fn waste_callgrind_has_no_short_launch_path() {
+    let profiling = fs::read_to_string(root().join("make/profiling.mk")).unwrap();
+    let launch = profiling
+        .lines()
+        .find(|l| l.contains("--bench waste"))
+        .unwrap();
+    assert!(launch.starts_with("\t@$(RESOURCE_LONG) waste-bench -- $(RESOURCE_RUN)"));
+    assert!(!profiling.contains("waste-count:"));
 }

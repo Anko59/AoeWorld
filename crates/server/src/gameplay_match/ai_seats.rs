@@ -21,7 +21,7 @@ use std::{
 mod driver;
 pub(super) use driver::Probe;
 mod stepped;
-pub(super) use stepped::SteppedSeats;
+pub(super) use stepped::{SteppedSeats, seat_label};
 
 /// One order an in-process seat had applied.
 #[derive(Clone, Debug, PartialEq)]
@@ -80,6 +80,10 @@ pub(crate) struct AiSeats {
 }
 
 impl AiSeats {
+    pub(super) fn decisions(&self) -> u64 {
+        self.stats.decisions.load(Ordering::Relaxed)
+    }
+
     /// Keeps the observations the tick built; a seat that has not yet taken
     /// its last one loses it to the newer.
     pub(crate) fn offer(&self, built: Vec<(u64, aoe_sdk::Observation)>) {

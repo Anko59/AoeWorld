@@ -73,10 +73,18 @@ fn exposed() -> Vec<String> {
             .orders_by_issuer
             .insert((*issuer).to_owned(), IssuerTotals::default());
     }
-    let world = aoe_simulation::GameWorld::new(
+    let mut world = aoe_simulation::GameWorld::new(
         aoe_core::WorldConfig::new(256, 256, aoe_core::Seed(1)).unwrap(),
     )
     .unwrap();
+    // One soldier gives the per-seat waste counters a seat to report.
+    world
+        .spawn_kind(
+            aoe_core::PlayerId(1),
+            aoe_simulation::UnitKind::Militia,
+            aoe_core::WorldPosition::new(64 * 1024 + 512, 64 * 1024 + 512),
+        )
+        .unwrap();
     service.counters = world.counters();
     service.ai_commands = crate::game_score::windows::commands::KINDS
         .iter()

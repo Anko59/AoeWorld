@@ -36,8 +36,12 @@ pub(super) type Messages = Vec<GameplayClientMessage>;
 
 pub(super) struct Seat {
     pub(super) session: u64,
+    pub(super) player: PlayerId,
+    /// Position among the match's AI seats: the candidate that plays it.
+    pub(super) index: usize,
     #[cfg(test)]
     pub(super) fail_decision: bool,
+    pub(super) last_command_tick: u64,
     pub(super) period: u64,
     pub(super) probe: Option<Box<Probe>>,
     receiver: mpsc::Receiver<GameplayServerMessage>,
@@ -107,6 +111,7 @@ impl Seat {
         game.dispatch_client_message(session, mirror.first_subscribe())
             .await;
         let mut seat = Self::new(session, receiver, mirror, period, config);
+        seat.player = slot.player;
         seat.probe = probe;
         Some(seat)
     }
@@ -123,6 +128,8 @@ impl Seat {
             #[cfg(test)]
             fail_decision: false,
             session,
+            player: aoe_core::PlayerId(0),
+            index: 0,
             receiver,
             mirror,
             events: Vec::new(),
@@ -130,6 +137,7 @@ impl Seat {
             brain: Brain::new(config),
             next_sequence: 1,
             last_decision: None,
+            last_command_tick: 0,
             chunks: Vec::new(),
         }
     }

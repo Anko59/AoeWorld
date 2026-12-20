@@ -382,6 +382,7 @@ impl GameWorld {
         self.collision_subscribers.memos.remove(&id);
         self.lookup.remove(&id);
         self.update_observer(id, None);
+        self.waste.remove(id);
         self.units.swap_remove(index);
         if let Some(moved) = self.units.get(index) {
             self.lookup

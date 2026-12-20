@@ -11,10 +11,12 @@ mod recent;
 mod records;
 mod score;
 mod tally;
+mod waste;
 pub(crate) use battles::{BattleImpact, Battles};
 pub use battles::{BattleSide, BattleStatistics};
 pub(crate) use records::{CombatCheckpoint, CombatRecords, Credit};
 pub use records::{CombatRecord, SelectedCombatRecord};
+pub(crate) use waste::Waste;
 #[cfg(test)]
 mod tests;
 

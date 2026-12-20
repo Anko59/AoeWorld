@@ -87,6 +87,9 @@
   {"path": "counters.governor_vassals_garrisoned", "label": "Vassals a Governor sent into a Castle of its province", "kind": "effect", "better": "neither"},
   {"path": "counters.governor_training_enabled", "label": "Stewards whose villager training a Governor switched on", "kind": "effect", "better": "neither"},
   {"path": "counters.general_retreats", "label": "armies a General sent home (a led army fights as one and leaves only when beaten; #1934)", "kind": "effect", "better": "neither"},
+  {"path": "counters.ai_march_reversals", "label": "moves reversing more than half a march", "kind": "effect", "better": "neither"},
+  {"path": "counters.ai_army_idle_minutes", "label": "idle military unit minutes with a known enemy", "kind": "effect", "better": "neither"},
+  {"path": "counters.ai_stuck_unit_minutes", "label": "military move minutes without progress", "kind": "effect", "better": "neither"},
   {"path": "counters.clash_searches", "label": "clash searches of refused army groups", "kind": "effect", "better": "neither"},
   {"path": "counters.clash_looks_skipped", "label": "clash searches skipped: building contact covers the clash box", "kind": "effect", "better": "neither"},
   {"path": "terrain_compositions", "label": "terrain answers composed from the map generator (land points and base tiles the snapshot does not hold)", "kind": "effect", "better": "neither"},
@@ -263,6 +266,9 @@
   {"path": "cost.viewer_ms.delivery", "label": "viewers: handing views to sockets (ms)", "kind": "timing", "better": "lower"}
  ],
  "hidden": [
+  {"path": "counters.ai_march_reversals_*", "why": "per-seat breakdown of the displayed march reversals, available in the window JSON"},
+  {"path": "counters.ai_army_idle_minutes_*", "why": "per-seat breakdown of the displayed idle minutes, available in the window JSON"},
+  {"path": "counters.ai_stuck_unit_minutes_*", "why": "per-seat breakdown of the displayed stuck minutes, available in the window JSON"},
   {"path": "cost.instructions", "why": "the old whole-window count, never filled: the counted slice (cost.counted) replaced it"},
   {"path": "cost.counted.instructions", "why": "the slice's total; shown per tick"},
     {"path": "counters.start_landmasses", "why": "set once when villages are placed, before any window starts, so a window's difference is always zero; the absolute value is in the counters and the seats tests pin it"},

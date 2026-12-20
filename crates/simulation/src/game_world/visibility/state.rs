@@ -135,7 +135,7 @@ pub(super) fn address(tile: TileCoord) -> ((i32, i32), usize, u64) {
     )
 }
 
-fn counter_index(tile: TileCoord) -> ((i32, i32), usize) {
+pub(super) fn counter_index(tile: TileCoord) -> ((i32, i32), usize) {
     let index = (tile.y.rem_euclid(32) * 32 + tile.x.rem_euclid(32)) as usize;
     ((tile.x.div_euclid(32), tile.y.div_euclid(32)), index)
 }
