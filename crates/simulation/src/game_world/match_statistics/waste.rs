@@ -2,7 +2,7 @@
 use super::{GameWorld, army};
 use crate::{GameUnit, UnitTask};
 use aoe_core::{EntityId, PlayerId, TileCoord, WorldPosition};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 
 const NAMES: [&str; 3] = [
     "ai_march_reversals",
@@ -230,36 +230,10 @@ impl GameWorld {
                 }
             }
         }
-        // With global sight build the set of exposed owners just once.
-        let mut exposed = None;
         for (i, seat) in waste.seats.iter_mut().enumerate() {
             if let Some(s) = seat {
                 let idle = std::mem::take(&mut s.waiting);
-                if idle == 0 {
-                    continue;
-                }
-                let player = PlayerId(i as u16);
-                let known = if self.fog_disabled() {
-                    let owners = exposed.get_or_insert_with(|| {
-                        let buildings = self
-                            .buildings()
-                            .filter(|b| !b.is_unstarted())
-                            .map(|b| b.player);
-                        let units = self
-                            .units()
-                            .filter(|u| {
-                                u.hp > 0
-                                    && !self.embarked(u.id)
-                                    && (u.kind != crate::UnitKind::Spy || !self.spy_hidden(u.id))
-                            })
-                            .map(|u| u.player);
-                        buildings.chain(units).collect::<BTreeSet<_>>()
-                    });
-                    owners.iter().any(|&owner| self.is_enemy(player, owner))
-                } else {
-                    self.knows_enemy(player)
-                };
-                if known {
+                if idle != 0 && self.knows_enemy(PlayerId(i as u16)) {
                     s.idle += idle;
                 }
             }
