@@ -213,7 +213,14 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
             }
             let result = serde_json::to_value(
                 headless
-                    .play_to_result(options.ticks, options.sample_ticks)
+                    .play_to_result(
+                        options.ticks,
+                        options.sample_ticks,
+                        // The runner's defaults; the per-process runner (#2351) makes them options.
+                        2,
+                        1_000_000,
+                        std::time::Duration::from_secs(1),
+                    )
                     .await?,
             )?;
             lines.push(serde_json::to_string(&Line {

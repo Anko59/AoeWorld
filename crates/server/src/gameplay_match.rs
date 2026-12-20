@@ -381,6 +381,7 @@ pub(crate) mod stats;
 pub(crate) use ai_seats::{AiSeats, AppliedOrder, play_ai_seats, record as record_applied};
 pub use headless::{Delivered, HeadlessError, HeadlessMatch, HeadlessPlan, ViewerMicros};
 pub(crate) mod result;
+pub use result::GameResult;
 pub use rules::{MatchError, MatchRules, StartUnits};
 /// The saved-state and stage starts of `ai-games` (`headless/saved.rs`).
 pub mod saved_start {

@@ -36,6 +36,7 @@ impl GameWorld {
     /// Cumulative engine counters since this world was made or loaded.
     pub fn counters(&self) -> BTreeMap<String, u64> {
         let mut counters = BTreeMap::new();
+        self.waste.report(&mut counters);
         counters.insert(
             "regrowth_deferred".to_owned(),
             self.route_metrics.regrowth_deferred,

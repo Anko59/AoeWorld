@@ -241,9 +241,10 @@ impl GameWorld {
     }
 
     #[track_caller]
-    pub(crate) fn demand_accepted(&mut self, id: EntityId) {
+    pub(crate) fn demand_accepted(&mut self, id: EntityId, destination: WorldPosition) {
         self.order_diagnostics.demand[self.order_diagnostics.issuer as usize].accepted += 1;
         let unfinished = self.movement_goal(id).is_some();
+        self.record_march(id, destination, unfinished);
         let issuer = self.order_diagnostics.issuer;
         let caller = std::panic::Location::caller();
         if let Some((tick, previous, site)) = self

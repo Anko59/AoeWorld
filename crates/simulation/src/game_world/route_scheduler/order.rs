@@ -225,7 +225,7 @@ impl GameWorld {
             self.route_metrics.commute_starts += 1;
         }
         self.pack_for_move(index);
-        self.demand_accepted(id);
+        self.demand_accepted(id, destination);
         let speed_carry = self.units[index].order.map_or(0, |order| order.speed_carry);
         self.combat.quiet.wake(id);
         self.combat.healing.wake(id);

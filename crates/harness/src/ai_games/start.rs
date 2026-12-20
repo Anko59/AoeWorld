@@ -54,7 +54,14 @@ pub(super) async fn play(options: &Options) -> Result<Vec<String>, BoxError> {
             let result = serde_json::to_value(
                 started
                     .game
-                    .play_to_result(options.ticks, options.sample_ticks)
+                    .play_to_result(
+                        options.ticks,
+                        options.sample_ticks,
+                        // The runner's defaults, as in the fresh-map path of mod.rs.
+                        2,
+                        1_000_000,
+                        std::time::Duration::from_secs(1),
+                    )
                     .await?,
             )?;
             lines.push(serde_json::to_string(&Line {

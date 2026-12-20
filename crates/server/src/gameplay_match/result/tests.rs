@@ -21,7 +21,11 @@ async fn a_short_game_plays_to_a_record_that_repeats_for_the_same_seed() {
     let mut records = Vec::new();
     for _ in 0..2 {
         let game = HeadlessMatch::start(&plan).await.expect("match");
-        records.push(game.play_to_result(300, 100).await.unwrap());
+        records.push(
+            game.play_to_result(300, 100, 300, 300, std::time::Duration::from_secs(2))
+                .await
+                .unwrap(),
+        );
     }
     assert_eq!(
         records[0], records[1],
@@ -199,6 +203,17 @@ fn features_read_a_staged_world() {
     assert_eq!(mine.features.countdown, 0.0, "nobody holds the relics");
     assert_eq!(mine.features.territory, 0.0, "no Town Center is standing");
     assert_eq!(seats[1].features, Features::default());
+}
+
+#[test]
+fn only_seats_with_a_unit_or_building_are_living() {
+    // The idle check of `play_to_result` asks only these seats (F15).
+    let mut world =
+        GameWorld::new(WorldConfig::new(128, 128, Seed(13)).expect("config")).expect("world");
+    let at = WorldPosition::from_tile_center(TileCoord::new(64, 64)).expect("tile");
+    world.spawn_villager(PlayerId(1), at).expect("villager");
+    let players = [PlayerId(0), PlayerId(1), PlayerId(2)];
+    assert_eq!(super::living(&world, &players, 10), vec![PlayerId(1)]);
 }
 
 #[test]

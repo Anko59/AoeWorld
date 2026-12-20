@@ -117,6 +117,7 @@ impl GameWorld {
     }
 
     pub(crate) fn insert_map_unit(&mut self, state: GameUnit, next_hit_tick: u64) {
+        self.waste.register(&state);
         let (id, position) = (state.id, state.position);
         if state.kind == UnitKind::Villager && state.hp > 0 {
             self.economy

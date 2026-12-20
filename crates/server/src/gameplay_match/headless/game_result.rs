@@ -1,6 +1,7 @@
 //! Playing a headless match to its result (`game_result.rs` in `gameplay_match`), and the tiny
 //! packages such matches are played on.
 use super::{HeadlessError, HeadlessMatch};
+use crate::gameplay_match::ai_seats::seat_label;
 use crate::gameplay_match::result::{GameResult, ResultLog};
 use crate::map_store;
 use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest, Ratio};
@@ -31,12 +32,15 @@ impl HeadlessMatch {
     }
 
     /// Plays the match until a seat decides it or the world reaches `cap_ticks`, sampling every
-    /// `sample_ticks` ticks. Every seat is the Rust AI; nothing is timed, so the record depends
-    /// on the seeds and the plan only.
+    /// `sample_ticks` ticks. The wall limit applies to each AI call.
+    /// Completed decisions are also charged together after each tick.
     pub async fn play_to_result(
         &self,
         cap_ticks: u64,
         sample_ticks: u64,
+        idle_minutes: u32,
+        max_decisions: u64,
+        decision_wall: std::time::Duration,
     ) -> Result<GameResult, HeadlessError> {
         // A retry can already be at its tick cap and skip the decision loop.
         self.seats
@@ -46,14 +50,16 @@ impl HeadlessMatch {
             .map_err(HeadlessError)?;
         let sample_ticks = sample_ticks.max(1);
         let tick_hz = self.gameplay().tick_hz().await;
-        let players = self
+        let idle_ticks = u64::from(idle_minutes) * 60 * u64::from(tick_hz);
+        self.seats.lock().await.decision_wall = Some(decision_wall);
+        let players: Vec<_> = self
             .gameplay()
             .slot_infos()
             .await
             .into_iter()
             .map(|slot| slot.player)
             .collect();
-        let mut log = ResultLog::new(tick_hz, players);
+        let mut log = ResultLog::new(tick_hz, players.clone());
         self.observe_result(&mut log).await;
         loop {
             let (now, _) = self.gameplay().tick_and_units().await;
@@ -62,6 +68,32 @@ impl HeadlessMatch {
             }
             self.tick().await?;
             let (now, _) = self.gameplay().tick_and_units().await;
+            if self.gameplay().ai_seats.decisions() > max_decisions {
+                return Err(HeadlessError("AI decision limit exceeded".into()));
+            }
+            let quiet = self.seats.lock().await.quiet_seats(now, idle_ticks);
+            // An eliminated seat has nothing to order: only living seats can be idle.
+            let session = if quiet.is_empty() {
+                None
+            } else {
+                let living = self
+                    .gameplay()
+                    .inspect_scale_world(|world| {
+                        crate::gameplay_match::result::living(world, &players, tick_hz)
+                    })
+                    .await;
+                quiet
+                    .into_iter()
+                    .filter(|(_, player, _)| living.contains(player))
+                    .map(|(session, _, index)| (session, index))
+                    .min()
+            };
+            if let Some((session, index)) = session {
+                return Err(HeadlessError(format!(
+                    "{} idle for {idle_ticks} ticks",
+                    seat_label(session, index)
+                )));
+            }
             if now % sample_ticks == 0 {
                 self.observe_result(&mut log).await;
             }
