@@ -119,6 +119,7 @@ help:
 	@echo '  make match-bench     In-process closed-loop late-game match with Rust bots (docs/scale/match-bench.md)'
 	@echo '  make game-score      Real games (natural, late) on a real map played by the Rust AI, measured per window, checked at 1 and N workers (docs/scale/game-score.md)'
 	@echo '  make ai-games        Small headless games played by the Rust AI, one result line per game with closeness (AI_GAMES_ARGS, #2316)'
+	@echo '  make ai-evolve       One step of the AI agent loop: idea record, timed build, paired games (AI_EVOLVE_ARGS, docs/ai-evolve.md)'
 	@echo '  make balance-match  Long natural Rust AI games and per-seat economy timelines (BALANCE_MATCH_ARGS)'
 	@echo '  make game-score-pr   The game score of this branch against its merge base, by hand (CI runs it as the game-score job, docs/scale/game-score.md)'
 	@echo '  make game-score-ci   The game-score job of CI: this commit against its merge base, written into the performance comment (docs/scale/game-score.md)'
