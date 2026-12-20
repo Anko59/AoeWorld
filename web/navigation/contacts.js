@@ -1,12 +1,17 @@
 import { names, trainingKinds } from '/interface/menu/catalog.js';
+import units from '/interface/menu/units.js';
 
 const lifetime = 120_000;
 const rows = 4;
 const markerStep = 32; // CSS pixels per map marker, independent of zoom and DPI.
 const number = new Intl.NumberFormat();
+const CLUSTER = 40, CLUSTERS = 3; // tiles; sightings of one update that make one report each
+// Ships are trained at a Dock.
+const ship = kind => units[kind]?.[6]?.[0]?.[0] === 'Dock';
 
 // Only last authorized locations survive a contact leaving the visible stream.
-export function initContacts() {
+// `sighted(x, y, fleet, count)` hears of contacts that newly came into sight.
+export function initContacts(sighted = () => {}) {
   const panel = document.createElement('section');
   panel.id = 'last-seen-units';
   panel.className = 'far-stone';
@@ -19,7 +24,24 @@ export function initContacts() {
   // The HUD sends four numbers per contact in unit ID order (the client's
   // BTreeMap). Its WASM view expires on return. Keep a packed copy and only
   // allocate history entries for units that actually leave sight.
-  let current = new Float64Array(0), used = 0, observedAt = 0, revision = 0, rendered = '';
+  let current = new Float64Array(0), used = 0, observedAt = 0, revision = 0, rendered = '', baselined = false;
+  // Contacts of `values` that `current` lacked, grouped into a few reports. The
+  // first update after a reset only tells what was in sight already.
+  function arrivals(values) {
+    if (!baselined) { baselined = true; return; }
+    let clusters = null, known = 0;
+    for (let at = 0; at + 3 < values.length; at += 4) {
+      const id = values[at], x = values[at + 1], y = values[at + 2];
+      while (known < used && current[known] < id) known += 4;
+      if (known < used && current[known] === id) continue;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      clusters ??= [];
+      const near = clusters.find(c => Math.hypot(c.x - x, c.y - y) <= CLUSTER);
+      if (near) near.count++;
+      else if (clusters.length < CLUSTERS) clusters.push({ x, y, count: 1, fleet: ship(values[at + 3]) });
+    }
+    if (clusters) for (const { x, y, fleet, count } of clusters) sighted(x, y, fleet, count);
+  }
   let nextExpiry = Infinity;
   const history = new Map();
   const hide = () => { if (!panel.hidden) panel.hidden = true; };
@@ -41,7 +63,7 @@ export function initContacts() {
     reset() {
       history.clear();
       current = new Float64Array(0);
-      used = 0;
+      used = 0; baselined = false;
       nextExpiry = Infinity;
       hide();
       revision++;
@@ -68,6 +90,7 @@ export function initContacts() {
         nextExpiry = Math.min(nextExpiry, observedAt + lifetime);
         changed = true;
       }
+      arrivals(values);
       used = values.length;
       // Leave room for arrivals while a camera moves, and give the space
       // back when a crowd leaves. Never retain a view into WASM memory.

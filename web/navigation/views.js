@@ -57,6 +57,8 @@ export function initViews(jump) {
     }
   });
   return {
+    // The camera goes to a world place and keeps its zoom.
+    go: (x, y) => focus([x, y]),
     show(value) { nav.hidden = !value; },
     present(state) {
       const next = [state[2], state[3], state[8]];

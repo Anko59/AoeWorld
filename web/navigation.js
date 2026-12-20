@@ -330,7 +330,11 @@ export function initNavigation() {
     bindOrders: orders.bind,
     bindFlare: flares.bind,
     flares: flares.update,
-    hits: alerts.hits,
+    // The minimap stars, and the far view's reports of the same blows.
+    hits(places) { alerts.hits(places); strategic.reports.hits(places); },
+    // Alerts the hierarchy names: a star only, their reports come by name.
+    stars: alerts.hits,
+    report: (...report) => strategic.reports.report(...report),
     actors: view.actors,
     minimap: view.minimap,
     resources: strategic.resources,

@@ -108,6 +108,9 @@ pub(super) fn hierarchy(
         return hierarchy(client, revision, alerts);
     }
     let fresh: Vec<_> = alerts.iter().filter(|alert| alert.id > seen).collect();
+    for alert in &fresh {
+        report(alert);
+    }
     let mut places: Vec<[f64; 2]> = fresh
         .iter()
         .filter(|alert| alert.urgency == aoe_protocol::AlertUrgency::Urgent)
@@ -122,8 +125,23 @@ pub(super) fn hierarchy(
         places.retain(|place| !on_screen(client, *place));
     }
     if !places.is_empty() {
-        controls::navigation::navigation_hits(places.as_flattened());
+        controls::navigation::navigation_stars(places.as_flattened());
     }
+}
+
+/// The far view's report of one alert, by the title the server names: an attack on
+/// a manager, his death or a town lost. Orders and ungoverned provinces are no report.
+fn report(alert: &aoe_protocol::HierarchyAlert) {
+    use aoe_protocol::AlertKind;
+    let who = alert.role.map_or("Army", |role| role.title());
+    let (kind, label) = match alert.kind {
+        AlertKind::ManagerAttacked => ("attacked", format!("{who} attacked")),
+        AlertKind::ManagerKilled => ("killed", format!("{who} killed")),
+        AlertKind::TownLost => ("lost", "Town Center lost".to_owned()),
+        _ => return,
+    };
+    let [x, y] = [alert.place.tile.x, alert.place.tile.y].map(|n| f64::from(n) + 0.5);
+    controls::navigation::navigation_report(kind, x, y, &label);
 }
 
 fn on_screen(client: &Client, place: [f64; 2]) -> bool {

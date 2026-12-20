@@ -1,6 +1,7 @@
 import { initLayers } from '/navigation/layers.js';
 import { ARMY_FIELDS, ARMY_LAYOUT_FIELDS, initTokens } from '/navigation/tokens.js';
 import { initContacts } from '/navigation/contacts.js';
+import { initReports } from '/navigation/reports/index.js';
 import { initReveal } from '/navigation/reveal.js';
 import { initCockpit } from '/navigation/cockpit.js';
 import { paintTerrain } from '/navigation/landscape/terrain.js';
@@ -67,7 +68,9 @@ export function initStrategic(fog, actors) {
     if (lastState && !canvas.hidden) frame(lastState);
   });
   let controlsVisible = null;
-  const tokens = initTokens(), contacts = initContacts();
+  // Reports of the realm; Go moves the camera at the zoom it has.
+  const reports = initReports((x, y) => window.aoeNavigation?.views?.go(x, y));
+  const tokens = initTokens(), contacts = initContacts(reports.sighted);
   const cockpit = initCockpit(() => { layout.invalidate(); modelRevision++; previous = ''; if (lastState) frame(lastState); }), reveal = initReveal();
   const buildingArt = kind => kindSprite(buildingKind(kind), 96);
   const settlements = initSettlements(buildingArt), holdingsLayer = initHoldings();
@@ -102,7 +105,7 @@ export function initStrategic(fog, actors) {
     if (controlsVisible === value) return;
     controlsVisible = value;
     if (value) layout.invalidate();
-    tokens.show(value); layers.show(value); cockpit.show(value);
+    tokens.show(value); layers.show(value); cockpit.show(value); reports.show(value);
     settlements.show(value); mapKey.show(value);
     window.aoeNavigation?.views?.show(value);
   }
@@ -241,6 +244,7 @@ export function initStrategic(fog, actors) {
     } else {
       intelligence.draw(context, project, width, height, scale, space);
     }
+    reports.draw(project, width, height, scale);
     canvas.dataset.threats = String(showThreats ? contacts.draw(context, project, width, height, scale, space) : 0);
     tokens.drawZones(context, layers.enabled, plane, zoom);
     tokens.draw(context, project, scale, cards.stewards(), portrait);
@@ -335,7 +339,7 @@ export function initStrategic(fog, actors) {
       contacts.update(c);
       if (tokens.update(a, e, b, portraits)) modelRevision++;
   }
-  return { frame, pick, present, preview, installSprites,
+  return { frame, pick, present, preview, installSprites, reports,
     visibleUnits: () => canvas.hidden || canvas.dataset.detailPreview ? null : representedUnits,
     navigation: reveal.navigation, cameraLink: reveal.link, interrupt: reveal.interrupt, cinematic: reveal.active, skipReveal: reveal.skip, entity: tokens.entity, update, cockpit: cockpit.update, production: cockpit.production, building: cockpit.building, commerce: cockpit.commerce,
     // All arrays are the bounded, authorized HUD stream. Aggregate jobs once
@@ -386,7 +390,7 @@ export function initStrategic(fog, actors) {
       realms.clear(); land.clear();
       cockpit.reset(); reveal.reset();
       settlements.reset(); holdingsLayer.reset(); unitGroups.reset(); standing.reset();
-      tokens.resetZones(); tokens.update([], [], []); contacts.reset(); resources = [];
+      tokens.resetZones(); tokens.update([], [], []); contacts.reset(); reports.reset(); resources = [];
       intelligence.reset();
       knownResources.forEach(cache => cache.clear());
       retiredResources.clear(); resourceSnapshot = false; resourceRevision++;
