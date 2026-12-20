@@ -376,7 +376,7 @@ impl GameWorld {
             .player_economy(s.player)
             .is_none_or(|p| p.stockpile.wood < rules.cost.wood)
         {
-            return FarmSite::Never;
+            return FarmSite::Later;
         }
         let rect = TileRect::from_xywh(tile.x, tile.y, rules.side, rules.depth);
         // A slot under a known Farm, Mill or drop-off is refused by placement
@@ -415,7 +415,8 @@ impl GameWorld {
 /// What one slot of the farm search came to.
 pub(in crate::game_world) enum FarmSite {
     Placed,
-    /// Legal, but blocked for a moment: a unit stands on it or the order budget ran out.
+    /// Legal, but blocked for a moment: a unit stands on it, the order budget ran out or the
+    /// stockpile lacks the wood.
     Later,
     /// Illegal until the domain changes.
     Never,
