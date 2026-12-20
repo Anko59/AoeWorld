@@ -1,6 +1,8 @@
+mod corpus;
+
 use super::{Options, run};
 
-fn options(games: u32, seats: usize) -> Options {
+pub(super) fn options(games: u32, seats: usize) -> Options {
     Options {
         cost: None,
         save_probes: false,
@@ -10,6 +12,7 @@ fn options(games: u32, seats: usize) -> Options {
         source_package: None,
         cut: None,
         candidates: None,
+        corpus: None,
         rotate: false,
         seats,
         side_tiles: 64,

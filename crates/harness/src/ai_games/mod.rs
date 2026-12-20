@@ -39,6 +39,10 @@ pub struct Options {
     /// JSON array of seat overrides, e.g. [{},{"code":"default","decision_hz":1}].
     #[arg(long)]
     candidates: Option<PathBuf>,
+    /// Play the labelled corpus (`all`, or one entry by name): each entry in seat 0, today's AI
+    /// in every other seat (#2409, `aoe_ai::corpus`).
+    #[arg(long, conflicts_with_all = ["candidates", "save", "stage_list"])]
+    corpus: Option<String>,
     /// Replay each seed with the candidate order reversed.
     #[arg(long)]
     rotate: bool,
@@ -108,6 +112,9 @@ struct Line<'a> {
 
 #[derive(Serialize)]
 struct Candidate {
+    /// The config's name; absent for an unnamed (baseline) seat.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     code: Option<&'static str>,
     hash: String,
@@ -132,6 +139,7 @@ impl Candidate {
         }
         hash.update(&serde_json::to_vec(config)?);
         Ok(Self {
+            name: (config.name != Config::default().name).then(|| config.name.clone()),
             code,
             hash: hash.finalize().to_hex().to_string(),
             decision_hz: config.decision_hz,
@@ -183,17 +191,14 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
     if options.seats > MAX_MATCH_SLOTS {
         return Err(format!("ai-games supports at most {MAX_MATCH_SLOTS} seats").into());
     }
-    let mut configs: Vec<Config> = match &options.candidates {
-        Some(path) => registry::parse(&fs::read(path)?)?,
-        None => vec![Config::default(); options.seats],
+    let batches: Vec<Vec<Config>> = match (&options.corpus, &options.candidates) {
+        (Some(which), _) => registry::corpus_seats(which, options.seats)?,
+        (None, Some(path)) => vec![registry::parse(&fs::read(path)?)?],
+        (None, None) => vec![vec![Config::default(); options.seats]],
     };
-    if configs.len() != options.seats {
+    if batches.iter().any(|configs| configs.len() != options.seats) {
         return Err("expected one candidate per seat".into());
     }
-    let mut candidates = configs
-        .iter()
-        .map(Candidate::new)
-        .collect::<Result<Vec<_>, _>>()?;
     let mut cut = cut::Cut::resolve(options)?;
     let directory = if let Some(path) = &options.source_package {
         path.parent()
@@ -205,63 +210,70 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
         options.packages.clone()
     };
     let mut lines = Vec::new();
-    for game in 0..options.games {
-        let seed = options.seed + u64::from(game);
-        let map_hash = match &cut {
-            Some(cut) => cut.source_map_hash.clone(),
-            None => HeadlessMatch::store_square_package(&directory, options.side_tiles, seed)?,
-        };
-        let plan = HeadlessPlan {
-            package_directory: directory.clone(),
-            map_hash: map_hash.clone(),
-            seats: options.seats,
-            seed,
-            late_game_percent: None,
-            record_orders: false,
-            human: false,
-        };
-        for _ in 0..=u8::from(options.rotate) {
-            let headless = HeadlessMatch::start_on_region(
-                &plan,
-                Some(&configs),
-                cut.as_ref().map(|c| c.rectangle),
-            )
-            .await?;
-            if lines.is_empty()
-                && let Some(cut) = &mut cut
-            {
-                cut.river_tiles = headless.gameplay().inspect_scale_world(cut::rivers).await?;
-                if matches!(options.cut, Some(cut::Selection::River20)) && cut.river_tiles == 0 {
-                    return Err("river20 contains no river on this source".into());
-                }
-            }
-            budgets::probe::begin(options.budgets.probing());
-            let played = headless
-                .play_to_result(
-                    options.ticks,
-                    options.sample_ticks,
-                    // The runner's defaults; the per-process runner (#2351) makes them options.
-                    2,
-                    1_000_000,
-                    std::time::Duration::from_secs(1),
+    for mut configs in batches {
+        let mut candidates = configs
+            .iter()
+            .map(Candidate::new)
+            .collect::<Result<Vec<_>, _>>()?;
+        for game in 0..options.games {
+            let seed = options.seed + u64::from(game);
+            let map_hash = match &cut {
+                Some(cut) => cut.source_map_hash.clone(),
+                None => HeadlessMatch::store_square_package(&directory, options.side_tiles, seed)?,
+            };
+            let plan = HeadlessPlan {
+                package_directory: directory.clone(),
+                map_hash: map_hash.clone(),
+                seats: options.seats,
+                seed,
+                late_game_percent: None,
+                record_orders: false,
+                human: false,
+            };
+            for _ in 0..=u8::from(options.rotate) {
+                let headless = HeadlessMatch::start_on_region(
+                    &plan,
+                    Some(&configs),
+                    cut.as_ref().map(|c| c.rectangle),
                 )
                 .await?;
-            budgets::probe::end(options.budgets.probing(), options.ticks);
-            let result = serde_json::to_value(played)?;
-            lines.push(serde_json::to_string(&Line {
-                game: lines.len(),
-                candidates: &candidates,
-                seed,
-                map_hash: &map_hash,
-                cut: cut.as_ref(),
-                start: None,
-                seats: options.seats,
-                cap_ticks: options.ticks,
-                result: &result,
-            })?);
-            if options.rotate {
-                configs.reverse();
-                candidates.reverse();
+                if lines.is_empty()
+                    && let Some(cut) = &mut cut
+                {
+                    cut.river_tiles = headless.gameplay().inspect_scale_world(cut::rivers).await?;
+                    if matches!(options.cut, Some(cut::Selection::River20)) && cut.river_tiles == 0
+                    {
+                        return Err("river20 contains no river on this source".into());
+                    }
+                }
+                budgets::probe::begin(options.budgets.probing());
+                let played = headless
+                    .play_to_result(
+                        options.ticks,
+                        options.sample_ticks,
+                        // The runner's defaults; the per-process runner (#2351) makes them options.
+                        2,
+                        1_000_000,
+                        std::time::Duration::from_secs(1),
+                    )
+                    .await?;
+                budgets::probe::end(options.budgets.probing(), options.ticks);
+                let result = serde_json::to_value(played)?;
+                lines.push(serde_json::to_string(&Line {
+                    game: lines.len(),
+                    candidates: &candidates,
+                    seed,
+                    map_hash: &map_hash,
+                    cut: cut.as_ref(),
+                    start: None,
+                    seats: options.seats,
+                    cap_ticks: options.ticks,
+                    result: &result,
+                })?);
+                if options.rotate {
+                    configs.reverse();
+                    candidates.reverse();
+                }
             }
         }
     }
