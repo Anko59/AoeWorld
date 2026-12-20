@@ -119,7 +119,6 @@ fn waste(world: &GameWorld, player: PlayerId, minutes: f64) -> Value {
 }
 
 pub(super) fn match_state(world: &GameWorld, seats: &[SlotInfo], tick_hz: u32) -> Value {
-    let minutes = world.tick().0 as f64 / (60.0 * f64::from(tick_hz.max(1)));
     // The waste, route and fight figures restart on load; rate them over the
     // minutes since they began, not the whole restored game clock.
     let observed = world
