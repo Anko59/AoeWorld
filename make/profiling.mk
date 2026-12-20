@@ -104,6 +104,18 @@ ai-cost-test-admitted: job-bootstrap
 	@$(MAKE) --no-print-directory analysis-tools
 	@$(AI_COST_RUN) cargo test --config profile.release.package.aoe-harness.opt-level=0 --release --locked -p aoe-harness --bin aoe-harness ai_games::cost::tests::private_work -- --ignored --nocapture
 
+# What one game of each start costs (#2408): wall, peak memory, Callgrind multiplier, games in parallel.
+# One 11g container (the long-job cap is 4g): the late stage alone needs more. Inputs: AI_BUDGETS_ARGS,
+# e.g. "--budget-world <hash>.json --budget-stage late.json --packages <late map directory>" (docs/ai-sdk.md).
+AI_BUDGETS_RUN = $(subst $(RESOURCE_CAP),--memory=11g --memory-swap=11g --cpu-shares=1024,$(AI_COST_RUN))
+.PHONY: ai-budgets ai-budgets-admitted
+ai-budgets: resource-bootstrap
+	@$(RESOURCE_LONG) ai-budgets -- $(MAKE) --no-print-directory ai-budgets-admitted
+
+ai-budgets-admitted: job-bootstrap
+	@$(MAKE) --no-print-directory analysis-tools
+	@$(AI_BUDGETS_RUN) cargo run --release --locked -p aoe-harness -- ai-games --budgets $(AI_BUDGETS_ARGS)
+
 test-ai-games-world: job-bootstrap
 	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-harness --build-jobs 1 --run-ignored only --success-output immediate --no-tests fail real_cuts_repeat_across_workers
 

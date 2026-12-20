@@ -2,6 +2,7 @@
 //! per game with its result record (`HeadlessMatch::play_to_result`). The
 //! record holds no timing or worker count, so the file is the same at any
 //! worker count for the same seeds (#2316 task 1).
+mod budgets;
 mod cost;
 mod cut;
 mod registry;
@@ -89,6 +90,9 @@ pub struct Options {
     /// Cut the start to one challenge (battle, river, economy); omitted, the whole stage.
     #[arg(long)]
     challenge: Option<aoe_server::saved_start::Challenge>,
+    /// `--budgets`: what one game of each start costs the machine (#2408).
+    #[command(flatten)]
+    budgets: budgets::Budgets,
 }
 
 #[derive(Serialize)]
@@ -144,6 +148,9 @@ impl Candidate {
 }
 
 pub fn run(options: Options) -> Result<(), BoxError> {
+    if options.budgets.enabled() {
+        return budgets::run(&options);
+    }
     if let Some(name) = &options.cost {
         return cost::run(&options, name);
     }
@@ -165,6 +172,9 @@ pub fn run(options: Options) -> Result<(), BoxError> {
     let mut file = fs::File::create(&options.out)?;
     for line in &lines {
         writeln!(file, "{line}")?;
+    }
+    if let Some(path) = options.budgets.probe_path() {
+        budgets::probe::write(path)?;
     }
     eprintln!(
         "ai-games: {} games written to {}",
@@ -236,18 +246,19 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
                         return Err("river20 contains no river on this source".into());
                     }
                 }
-                let result = serde_json::to_value(
-                    headless
-                        .play_to_result(
-                            options.ticks,
-                            options.sample_ticks,
-                            // The runner's defaults; the per-process runner (#2351) makes them options.
-                            2,
-                            1_000_000,
-                            std::time::Duration::from_secs(1),
-                        )
-                        .await?,
-                )?;
+                budgets::probe::begin(options.budgets.probing());
+                let played = headless
+                    .play_to_result(
+                        options.ticks,
+                        options.sample_ticks,
+                        // The runner's defaults; the per-process runner (#2351) makes them options.
+                        2,
+                        1_000_000,
+                        std::time::Duration::from_secs(1),
+                    )
+                    .await?;
+                budgets::probe::end(options.budgets.probing(), options.ticks);
+                let result = serde_json::to_value(played)?;
                 lines.push(serde_json::to_string(&Line {
                     game: lines.len(),
                     candidates: &candidates,
