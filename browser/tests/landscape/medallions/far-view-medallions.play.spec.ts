@@ -62,9 +62,8 @@ async function far(
       // @ts-expect-error Served browser module.
       const { initStrategic } = await import("/navigation/strategic.js");
       // @ts-expect-error Served browser module.
-      const { medallionsReady } =
-        await import("/navigation/landscape/heroes/medallion.js");
-      await medallionsReady;
+      const hero = await import("/navigation/landscape/heroes/medallion.js");
+      await hero.medallionsReady;
       const s = initStrategic(
         {
           disabled: true,
