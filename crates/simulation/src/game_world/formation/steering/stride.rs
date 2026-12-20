@@ -109,11 +109,8 @@ impl GameWorld {
             return false;
         }
         let left = stride - phase;
-        if !self.bank_rest(index, id, false) {
+        if !self.bank_rest(index, id, false, left) {
             return false;
-        }
-        for _ in 1..left {
-            self.bank_rest(index, id, false);
         }
         self.agenda.schedule(Phase::Mover, id, now + left);
         self.route_metrics.field_steps += left;
@@ -185,8 +182,8 @@ impl GameWorld {
         let phase = self.units[index].formation.unwrap_or(id);
         let stride = self.config.ticks(self.stride_of(phase)).max(1);
         let left = stride - (tick + u64::from(phase.0)) % stride;
-        for _ in 1..left {
-            self.bank_rest(index, id, false);
+        if left > 1 {
+            self.bank_rest(index, id, false, left - 1);
         }
         tick + left
     }
@@ -301,7 +298,7 @@ impl GameWorld {
         let Some(&index) = self.lookup.get(&id) else {
             return false;
         };
-        self.sits_out(index) && self.bank_rest(index, id, as_member)
+        self.sits_out(index) && self.bank_rest(index, id, as_member, 1)
     }
 
     /// Splits the unsettled active groups into those whose every steered
@@ -367,12 +364,12 @@ impl GameWorld {
         });
         let mut sits = sits.into_iter();
         movers.retain(|&id| {
-            !(sits.next() == Some(true) && self.bank_rest(self.lookup[&id], id, true))
+            !(sits.next() == Some(true) && self.bank_rest(self.lookup[&id], id, true, 1))
         });
     }
 
     /// Banks the slot walk the member `id` of `leader`'s group skips.
-    fn bank_slot_walk(&mut self, index: usize, id: EntityId, leader: EntityId) -> bool {
+    fn bank_slot_walk(&mut self, index: usize, id: EntityId, leader: EntityId, ticks: u64) -> bool {
         let unit = self.units[index].state;
         let own = self.movement_speed(unit.kind, unit.player);
         let road = self.road_speed(unit.kind, unit.position, own);
@@ -383,11 +380,14 @@ impl GameWorld {
             return false;
         };
         let credit = super::super::matched_speed(group.pace, road);
-        group.members[member].carry = group.members[member].carry.saturating_add(credit);
+        group.members[member].carry = group.members[member]
+            .carry
+            .saturating_add(credit.saturating_mul(ticks));
         true
     }
 
-    /// Banks the movement the unit at `index` skips this tick.
+    /// Banks the movement the unit at `index` skips in `ticks` ticks: one
+    /// call gives the credit of `ticks` calls of one.
     ///
     /// A leader carrying its group on its order sits in two lists: the
     /// movers' loop, where its order moves the anchor, and its group's
@@ -396,7 +396,13 @@ impl GameWorld {
     /// moved a strided group 1.5 times as fast as its pace (parity test 3:
     /// first contact 12 s sooner, knights ahead of their archers); banking
     /// no slot walk left the leader trailing at a quarter pace (test 4).
-    pub(crate) fn bank_rest(&mut self, index: usize, id: EntityId, as_member: bool) -> bool {
+    pub(crate) fn bank_rest(
+        &mut self,
+        index: usize,
+        id: EntityId,
+        as_member: bool,
+        ticks: u64,
+    ) -> bool {
         let unit = self.units[index].state;
         // A formation member has no order of its own: it banks the credit
         // `formation_motion` would give it this tick. So does a leader that
@@ -404,7 +410,7 @@ impl GameWorld {
         if let Some(leader) = self.units[index].formation
             && (leader != id || self.units[index].order.is_none() || as_member)
         {
-            return self.bank_slot_walk(index, id, leader);
+            return self.bank_slot_walk(index, id, leader, ticks);
         }
         if self.units[index].order.is_none() {
             return false;
@@ -420,7 +426,8 @@ impl GameWorld {
                 .0
             }
         };
-        self.units.bank_speed_carry(index, banked)
+        self.units
+            .bank_speed_carry(index, banked.saturating_mul(ticks))
     }
 }
 
