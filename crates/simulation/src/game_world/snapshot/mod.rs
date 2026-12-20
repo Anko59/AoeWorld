@@ -404,7 +404,7 @@ impl GameWorld {
         drop(snapshot);
         self.warm_walking_ground();
         probe(RestorePhase::Rest);
-        self.waste.reset_observations();
+        self.waste.reset_observations(self.tick().0);
         Ok(self.refreshed_diffusion(report))
     }
 

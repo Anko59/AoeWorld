@@ -120,6 +120,13 @@ fn waste(world: &GameWorld, player: PlayerId, minutes: f64) -> Value {
 
 pub(super) fn match_state(world: &GameWorld, seats: &[SlotInfo], tick_hz: u32) -> Value {
     let minutes = world.tick().0 as f64 / (60.0 * f64::from(tick_hz.max(1)));
+    // The waste, route and fight figures restart on load; rate them over the
+    // minutes since they began, not the whole restored game clock.
+    let observed = world
+        .tick()
+        .0
+        .saturating_sub(world.waste_observed_since().0);
+    let observed_minutes = observed as f64 / (60.0 * f64::from(tick_hz.max(1)));
     let mut players = BTreeMap::<PlayerId, Player>::new();
     for seat in seats {
         players.insert(
@@ -254,7 +261,7 @@ pub(super) fn match_state(world: &GameWorld, seats: &[SlotInfo], tick_hz: u32) -
         });
         player.army = json!({"size":size,"centroid":centroid,"marching":player.marching_soldiers});
         (player.kills, player.losses) = world.player_combat_totals(*id);
-        player.waste = waste(world, *id, minutes);
+        player.waste = waste(world, *id, observed_minutes);
     }
     // The closeness score and the decision (`result`) of the live match, the same as the record's.
     let ids: Vec<PlayerId> = seats.iter().map(|seat| seat.player).collect();

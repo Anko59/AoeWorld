@@ -92,3 +92,33 @@ fn a_reversing_march_shows_in_its_seat_only_and_per_game_minute() {
         assert!(waste(2)[key].is_u64(), "{key}");
     }
 }
+
+#[test]
+fn a_loaded_game_rates_its_figures_over_the_minutes_since_the_load() {
+    let at = |x: i32| WorldPosition::from_tile_center(TileCoord::new(x, 10)).unwrap();
+    let mut world = GameWorld::new(WorldConfig::default()).unwrap();
+    let villager = world.spawn_villager(PlayerId(1), at(10)).unwrap();
+    let hz = world.config().tick_hz;
+    for _ in 0..u64::from(hz) * 120 {
+        world.advance();
+    }
+    let save = world.snapshot([0; 32]).unwrap();
+    let mut loaded = GameWorld::new(WorldConfig::default()).unwrap();
+    loaded.restore_snapshot(&save, [0; 32], &|| false).unwrap();
+    assert_eq!(loaded.waste_observed_since(), loaded.tick());
+    for _ in 0..u64::from(hz) * 60 {
+        loaded.advance();
+    }
+    let seats = [SlotInfo {
+        player: PlayerId(1),
+        primary_unit_id: villager,
+        human: false,
+        token: aoe_protocol::ResumeToken([0; 24]),
+    }];
+    let state = match_state(&loaded, &seats, hz);
+    let players = state["players"].as_array().unwrap();
+    let seat = players.iter().find(|p| p["id"] == 1).unwrap();
+    // Three minutes of game clock, one of them since the counters restarted.
+    let minutes = seat["waste"]["minutes"].as_f64().unwrap();
+    assert!((minutes - 1.0).abs() < 1e-9, "{minutes}");
+}

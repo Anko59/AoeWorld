@@ -15,6 +15,9 @@ pub(crate) struct Waste {
     pub(super) marches: HashMap<EntityId, Packed>,
     wide: HashMap<EntityId, March>,
     seats: Vec<Option<Seat>>,
+    /// The tick these observations started from: 0 for a new world, the
+    /// restored tick after a load (observations are not saved).
+    since: u64,
     /// Tests switch tracking off to prove it only observes.
     #[cfg(test)]
     pub(super) off: bool,
@@ -140,7 +143,8 @@ impl Waste {
         release(&mut self.wide, id);
     }
 
-    pub(crate) fn reset_observations(&mut self) {
+    pub(crate) fn reset_observations(&mut self, tick: u64) {
+        self.since = tick;
         self.marches.values_mut().for_each(|m| *m = Packed::EMPTY);
         self.wide = HashMap::new();
         for seat in self.seats.iter_mut().flatten() {
@@ -171,6 +175,12 @@ impl GameWorld {
             .copied()
             .flatten()
             .map_or([0; 3], |s| [s.reversals, s.idle, s.stuck])
+    }
+
+    /// The tick the waste and per-owner route/fight figures began counting
+    /// from: they restart on load, the game clock does not.
+    pub fn waste_observed_since(&self) -> aoe_core::Tick {
+        aoe_core::Tick(self.waste.since)
     }
 
     pub(crate) fn record_march(&mut self, id: EntityId, goal: WorldPosition, unfinished: bool) {
