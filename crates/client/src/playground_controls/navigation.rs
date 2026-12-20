@@ -14,6 +14,7 @@ export function navigation_present(state) { window.aoeNavigation?.present(state)
 export function navigation_bind(callback) { window.aoeNavigation?.bindOrders?.(callback); }
 export function flare_bind(callback) { window.aoeNavigation?.bindFlare?.(callback); }
 export function navigation_hits(places) { window.aoeNavigation?.hits?.(places); }
+export function navigation_fallen(x, y) { window.aoeNavigation?.fallen?.(x, y); }
 export function navigation_interrupt(state) {
   const pose = window.aoeNavigation?.strategic?.interrupt();
   if (pose) state.set(pose);
@@ -70,6 +71,8 @@ extern "C" {
     fn navigation_interrupt(state: &mut [f64]);
     /// World x and y of each new foreign hit of one tick that no screen shows.
     pub(in super::super) fn navigation_hits(places: &[f64]);
+    /// One of the viewer's Generals died at this world tile.
+    pub(in super::super) fn navigation_fallen(x: f64, y: f64);
     pub(in super::super) fn overview_active() -> bool;
     pub(in super::super) fn camera_fragment(state: &mut [f64]);
     pub(in super::super) fn capture_update(
