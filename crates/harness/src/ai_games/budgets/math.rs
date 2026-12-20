@@ -7,7 +7,7 @@ pub(super) const GAME_TICKS: u64 = 30 * 60 * 10;
 
 /// The machine the budget is for (#2316: 12 cores, 14 GB, 3 GB kept free).
 #[derive(Clone, Copy, Debug, Serialize)]
-pub(super) struct Machine {
+pub(in crate::ai_games) struct Machine {
     pub cores: usize,
     pub memory_mib: f64,
     pub reserve_mib: f64,
@@ -15,7 +15,7 @@ pub(super) struct Machine {
 
 /// What one child run of a start reports about itself.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
-pub(super) struct Probe {
+pub(in crate::ai_games) struct Probe {
     pub ticks: u64,
     pub play_ms: f64,
     pub rss_at_play_start_kib: u64,
@@ -23,7 +23,7 @@ pub(super) struct Probe {
 }
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq)]
-pub(super) struct Parallel {
+pub(in crate::ai_games) struct Parallel {
     pub by_memory: usize,
     pub by_cpu: usize,
     pub games: usize,
