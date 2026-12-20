@@ -42,8 +42,9 @@ fn far_corner_presence_memory_is_bounded_on_a_16384_tile_map() {
             .sum::<usize>();
     eprintln!("far-corner presence allocation: {bytes} bytes");
     // The presence summary is a hash map for constant-time reads per look
-    // (#1026), 8 bytes more than the tree it replaced.
-    assert_eq!(bytes, 312, "presence allocation regression (64-bit target)");
+    // (#1026), 8 bytes more than the tree it replaced. Its per-player totals
+    // (#2365) add one empty Vec header, fixed and independent of map size.
+    assert_eq!(bytes, 336, "presence allocation regression (64-bit target)");
     assert_eq!(chunks.get(&far).unwrap().len(), 32);
     // Grow in every direction and retain slot order and empty reads.
     for (id, (x, y)) in [(510, 511), (511, 510), (512, 511), (511, 512)]
