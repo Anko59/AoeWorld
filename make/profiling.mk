@@ -1,6 +1,6 @@
 # Match telemetry stays outside Git. Mount just the chosen input as read-only: one match's
 # telemetry.jsonl, or a directory of matches (default: every game the owner's build recorded here).
-.PHONY: match-telemetry ai-games ai-games-admitted ai-evolve ai-evolve-admitted test-ai-games-world
+.PHONY: match-telemetry ai-games ai-games-admitted ai-evolve ai-evolve-admitted ai-runtime-bench ai-runtime-bench-admitted test-ai-games-world
 MATCH_TELEMETRY ?= local-assets/map-packages/matches
 MATCH_TELEMETRY_INPUT = $(shell realpath -e -- $(call MOUNT_QUOTE,$(MATCH_TELEMETRY)))
 match-telemetry:
@@ -120,6 +120,14 @@ ai-evolve: resource-bootstrap
 
 ai-evolve-admitted: job-bootstrap
 	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- ai-evolve $(AI_EVOLVE_ARGS)
+
+# Native Rust against WASM for AI candidates (#2384): reports/perf/ai-runtime-bench.json.
+ai-runtime-bench: resource-bootstrap
+	@$(RESOURCE_LONG) ai-runtime-bench -- $(MAKE) --no-print-directory ai-runtime-bench-admitted
+
+ai-runtime-bench-admitted: job-bootstrap
+	@mkdir -p reports/perf
+	@$(DOCKER_RUN) cargo run --release --locked -p aoe-ai-runtime-bench -- --out reports/perf/ai-runtime-bench.json $(RUNTIME_BENCH_ARGS)
 
 # The game score of this branch against its merge base, by hand (CI runs `game-score-ci`): the debug harness
 # decides, then release-builds this checkout (and, on a cache miss, the merge base in the shared home) and
