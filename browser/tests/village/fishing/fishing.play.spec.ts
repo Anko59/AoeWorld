@@ -143,7 +143,11 @@ test("coastal village builds a Dock, trains a Fishing Ship, and deposits fish fo
   await expect(page.locator("#connection")).toHaveText("connected", {
     timeout: 60_000,
   });
-  expect((await activatePackage(page, scene.hash)).start_available).toBe(true);
+  // The server keeps each map's depleted trees and fish between matches; a
+  // repeated run on the same server must start from the generated world.
+  expect(
+    (await activatePackage(page, scene.hash, { fresh: true })).start_available,
+  ).toBe(true);
   await page.reload();
   await expect(page.locator("#connection")).toHaveText("connected", {
     timeout: 60_000,
