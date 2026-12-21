@@ -69,6 +69,8 @@ mod steward;
 pub use abbot::{AbbotGoal, AbbotOrder, AbbotStatus};
 pub use general::{GeneralState, GeneralStatus, GeneralWork, SquadKind, SquadStatus};
 pub use ranger::{RangerGoal, RangerOrder, RangerStatus};
+#[cfg(test)]
+pub(in crate::game_world) use steward::farming::FarmSite;
 pub use steward::{
     STEWARD_RULES, STEWARD_SPANS, STEWARD_STALL_SECONDS, StewardRules, StewardSettings,
     StewardStatus, StewardWait, StewardWork,

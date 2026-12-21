@@ -72,6 +72,19 @@ impl HeadlessMatch {
                 return Err(HeadlessError("AI decision limit exceeded".into()));
             }
             let quiet = self.seats.lock().await.quiet_seats(now, idle_ticks);
+            // A quiet seat is idle only if its realm made no progress either: Stewards run the
+            // economy without orders for minutes (#2413). Read the world only then.
+            let quiet = if quiet.is_empty() {
+                quiet
+            } else {
+                let signals = self
+                    .gameplay()
+                    .inspect_scale_world(|world| {
+                        crate::gameplay_match::result::progress(world, &players)
+                    })
+                    .await;
+                self.seats.lock().await.still_idle(now, &signals, quiet)
+            };
             // An eliminated seat has nothing to order: only living seats can be idle.
             let session = if quiet.is_empty() {
                 None

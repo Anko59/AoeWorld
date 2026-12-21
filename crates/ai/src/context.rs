@@ -411,14 +411,6 @@ impl<'a> Context<'a> {
         (0..4).all(|i| have[i] >= self.spent[i] && have[i] - self.spent[i] >= cost[i])
     }
 
-    /// Whether the stockpile already holds at least half of the food `cost`
-    /// asks for, after what this turn has set aside.
-    pub fn food_within_reach(&self, cost: Cost) -> bool {
-        self.economy
-            .as_ref()
-            .is_some_and(|e| 2 * e.food.saturating_sub(self.spent[0]) >= cost[0])
-    }
-
     pub fn spend(&mut self, cost: Cost) -> Result<(), OrderBudgetExhausted> {
         self.require_order_budget()?;
         for (spent, price) in self.spent.iter_mut().zip(cost) {

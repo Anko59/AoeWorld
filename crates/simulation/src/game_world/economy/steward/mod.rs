@@ -5,7 +5,7 @@ use aoe_map::ResourceKind;
 use std::collections::{BTreeMap, BTreeSet};
 mod adopt;
 mod construction;
-mod farming;
+pub(in crate::game_world) mod farming;
 mod hash;
 mod jobs;
 mod manager;

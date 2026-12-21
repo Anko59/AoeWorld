@@ -1,5 +1,6 @@
 use super::*;
 use std::collections::BTreeSet;
+mod latch;
 mod repair;
 
 fn at(x: i32, y: i32) -> WorldPosition {

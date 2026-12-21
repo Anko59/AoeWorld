@@ -42,6 +42,9 @@ pub(super) struct Seat {
     #[cfg(test)]
     pub(super) fail_decision: bool,
     pub(super) last_command_tick: u64,
+    /// The last tick the realm was seen making progress, and what it looked like then.
+    pub(super) progress_tick: u64,
+    pub(super) progress: Option<[u64; 8]>,
     pub(super) period: u64,
     pub(super) probe: Option<Box<Probe>>,
     receiver: mpsc::Receiver<GameplayServerMessage>,
@@ -138,6 +141,8 @@ impl Seat {
             next_sequence: 1,
             last_decision: None,
             last_command_tick: 0,
+            progress_tick: 0,
+            progress: None,
             chunks: Vec::new(),
         }
     }
