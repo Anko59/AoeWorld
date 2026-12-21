@@ -151,7 +151,7 @@ async fn code_candidates_share_a_game_and_preserve_reference_records() {
     let reference = super::play_all(&batch).await.unwrap();
     assert_eq!(
         blake3::hash(reference[0].as_bytes()).to_hex().as_str(),
-        "2bcf0de8d9b626d067af1c319369d8f6f4abe1dd6fbb8eab6405761daa1d5037"
+        "b50ddf0d66dec44f99fd9d64e21fdf0d8b319d66785c9be8738250647b66f95d"
     );
 
     let path = dir.path().join("seats.json");

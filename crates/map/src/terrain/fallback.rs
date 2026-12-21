@@ -7,7 +7,6 @@ use super::{
     Biome, GroundMaterial, MapChunkGenerator, Provenance, Tile, WaterKind, compression_fallback,
     quantize_game_height, signed_noise, surface, unsigned_noise,
 };
-use crate::ELEVATION_LEVEL_CENTIMETERS;
 use crate::biome_rules::material_for;
 use aoe_core::TileCoord;
 use std::convert::Infallible;
@@ -193,21 +192,14 @@ pub(super) fn open_coverage(ocean: u8, inland: u8) -> bool {
 }
 
 pub(super) fn fallback_height(generator: &MapChunkGenerator, tile: TileCoord) -> i32 {
-    // Gently rolling ground: 8-tile blocks one level (one metre) apart, so no
-    // two neighbouring tiles differ by more than the one level a walker climbs.
-    // Rougher relief made every start a pocket of a few dozen walkable tiles
-    // (#2413); real terrain comes from elevation pages, never from here.
-    let block = signed_noise(
+    signed_noise(
         generator.geography_key,
         b"relief",
         tile.x.div_euclid(8),
         tile.y.div_euclid(8),
-    );
-    if block > 0 {
-        ELEVATION_LEVEL_CENTIMETERS
-    } else {
-        0
-    }
+    )
+    .saturating_mul(25)
+    .saturating_add(signed_noise(generator.geography_key, b"relief-detail", tile.x, tile.y) / 8)
 }
 
 fn seeded_lake(generator: &MapChunkGenerator, x: i64, y: i64) -> bool {

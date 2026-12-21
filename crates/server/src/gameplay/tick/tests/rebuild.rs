@@ -264,38 +264,7 @@ async fn a_guarded_subscription_can_exceed_the_limit_while_the_visible_region_fi
     let service = &fixture.service;
     let viewer = fixture.viewers[0];
     let home = fixture.placed[0];
-    // The camera looks 34 tiles from the home; the map's biome blocks (ice is not walkable) decide
-    // whether that ground can hold the enemy units the test needs, so the first side of the home
-    // with open ground in both the visible rectangle and the guarded band is used.
-    let camera = {
-        let world = service.world.read().await;
-        let open = |rect: TileRect| {
-            rect.min.x >= 0
-                && rect.min.y >= 0
-                && rect.max.x <= world.config().width_tiles
-                && rect.max.y <= world.config().height_tiles
-                && (rect.min.y..rect.max.y).any(|y| {
-                    (rect.min.x..rect.max.x).any(|x| world.tile_passable(TileCoord::new(x, y)))
-                })
-        };
-        [
-            (34, 0),
-            (-34, 0),
-            (0, 34),
-            (0, -34),
-            (34, 34),
-            (-34, -34),
-            (34, -34),
-            (-34, 34),
-        ]
-        .into_iter()
-        .map(|(dx, dy)| TileCoord::new(home.x + dx, home.y + dy))
-        .find(|c| {
-            open(TileRect::from_xywh(c.x - 5, c.y - 5, 10, 10))
-                && open(TileRect::from_xywh(c.x - 69, c.y - 69, 138, 138))
-        })
-        .expect("a camera over open ground")
-    };
+    let camera = TileCoord::new(home.x + 34, home.y);
     let visible = TileRect::from_xywh(camera.x - 5, camera.y - 5, 10, 10);
     let guarded = TileRect::from_xywh(camera.x - 69, camera.y - 69, 138, 138);
     let session = fixture.ids[0];
