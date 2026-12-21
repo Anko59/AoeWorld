@@ -30,7 +30,7 @@ fn rows_aggregate_per_implementer_model() {
         (1, 0, 0, 1),
         "a closing review after a failure is not a first pass"
     );
-    assert_eq!(rows["Claude Opus 5.5"].prs, 1);
+    assert_eq!(rows["Claude Opus 5.6"].prs, 1);
     let gpt = &rows["GPT-6.1 Sol"];
     assert_eq!(
         (
@@ -42,7 +42,7 @@ fn rows_aggregate_per_implementer_model() {
         ),
         (1, 9, 1, 1, 1)
     );
-    let sonnet = &rows["Claude Sonnet 5.5"];
+    let sonnet = &rows["Claude Sonnet 5.6"];
     assert_eq!(
         (
             sonnet.grade_sum,
@@ -60,9 +60,9 @@ fn rows_aggregate_per_reviewer_model() {
     let prs = fixture();
     let refs: Vec<_> = prs.iter().collect();
     let rows = by_reviewer(&refs, &BTreeSet::new());
-    assert_eq!(rows["Claude Sonnet 5.5"].prs, 1);
+    assert_eq!(rows["Claude Sonnet 5.6"].prs, 1);
     assert_eq!(
-        rows["Claude Opus 5.5"].prs, 2,
+        rows["Claude Opus 5.6"].prs, 2,
         "the full review and the closing review after a failure"
     );
     assert_eq!(rows["GPT-6.1 Sol"].prs, 1);

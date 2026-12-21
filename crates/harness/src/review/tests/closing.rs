@@ -238,7 +238,7 @@ fn a_closing_review_verifies_carried_findings_against_the_fixes() {
     assert_eq!(report.findings[0].status, Status::Refuted);
     assert!(report.passes(), "{}", report.markdown());
     assert_eq!(
-        report.model, "claude-opus-5-5",
+        report.model, "claude-opus-5-6",
         "closing reviews use the strong models"
     );
     let mut script = fixed;

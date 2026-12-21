@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 /// One rendered review badge, for example
-/// `🟡 **Review: 8/10** (high tier · 5 reviewers · 2 rounds · claude-sonnet-5-5 high): 4 confirmed · 0 disputed · 0 refuted`.
+/// `🟡 **Review: 8/10** (high tier · 5 reviewers · 2 rounds · claude-sonnet-5-6 high): 4 confirmed · 0 disputed · 0 refuted`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Badge {
     pub(super) closing: bool,
@@ -113,7 +113,7 @@ fn push_all(into: &mut Vec<String>, names: Vec<String>) {
     }
 }
 
-/// Model names in prose: `Claude Opus 5.5`, `GPT-6.1 Sol (Codex)`, `GLM 5.3 flash`,
+/// Model names in prose: `Claude Opus 5.6`, `GPT-6.1 Sol (Codex)`, `GLM 5.3 flash`,
 /// `DeepSeek V4`, in the canonical spelling.
 pub(super) fn model_names(text: &str) -> Vec<String> {
     let words: Vec<&str> = text
@@ -178,7 +178,7 @@ fn is_version(word: &str) -> bool {
 }
 
 /// A review model id in the same spelling as a person writes it:
-/// `claude-sonnet-5-5` is `Claude Sonnet 5.5`, `gpt-6.1-sol` is `GPT-6.1 Sol`.
+/// `claude-sonnet-5-6` is `Claude Sonnet 5.6`, `gpt-6.1-sol` is `GPT-6.1 Sol`.
 pub(super) fn canonical(id: &str) -> String {
     let title = |s: &str| {
         let mut chars = s.chars();

@@ -14,17 +14,17 @@ fn lines(text: &str) -> impl Iterator<Item = String> + '_ {
 
 #[test]
 fn claude_tokens_are_summed_per_model_once_per_message_in_the_window() {
-    let log = r#"{"timestamp":"2026-10-17T10:00:00Z","message":{"id":"a","model":"claude-opus-5-5","usage":{"input_tokens":10,"output_tokens":5,"cache_creation_input_tokens":100,"cache_read_input_tokens":1000}}}
-{"timestamp":"2026-10-17T10:00:01Z","message":{"id":"a","model":"claude-opus-5-5","usage":{"input_tokens":10,"output_tokens":5,"cache_creation_input_tokens":100,"cache_read_input_tokens":1000}}}
-{"timestamp":"2026-10-17T11:00:00Z","message":{"id":"b","model":"claude-opus-5-5","usage":{"input_tokens":1,"output_tokens":2}}}
-{"timestamp":"2026-10-01T11:00:00Z","message":{"id":"old","model":"claude-opus-5-5","usage":{"input_tokens":999}}}
+    let log = r#"{"timestamp":"2026-10-17T10:00:00Z","message":{"id":"a","model":"claude-opus-5-6","usage":{"input_tokens":10,"output_tokens":5,"cache_creation_input_tokens":100,"cache_read_input_tokens":1000}}}
+{"timestamp":"2026-10-17T10:00:01Z","message":{"id":"a","model":"claude-opus-5-6","usage":{"input_tokens":10,"output_tokens":5,"cache_creation_input_tokens":100,"cache_read_input_tokens":1000}}}
+{"timestamp":"2026-10-17T11:00:00Z","message":{"id":"b","model":"claude-opus-5-6","usage":{"input_tokens":1,"output_tokens":2}}}
+{"timestamp":"2026-10-01T11:00:00Z","message":{"id":"old","model":"claude-opus-5-6","usage":{"input_tokens":999}}}
 {"timestamp":"2026-10-17T12:00:00Z","message":{"id":"s","model":"<synthetic>","usage":{"input_tokens":7}}}
 {"timestamp":"2026-10-17T12:00:00Z","message":{"id":"h","model":"claude-haiku-5-5","usage":{"input_tokens":3}}}
 not json "usage"
 "#;
     let (mut totals, mut seen) = (BTreeMap::new(), HashSet::new());
     claude::tally(lines(log), "2026-10-11T00:00:00Z", &mut totals, &mut seen);
-    let opus = &totals["claude-opus-5-5"];
+    let opus = &totals["claude-opus-5-6"];
     assert_eq!(
         (
             opus.messages,

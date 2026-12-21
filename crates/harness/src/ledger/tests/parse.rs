@@ -13,7 +13,7 @@ fn a_full_review_badge_is_read_once_though_the_body_repeats_it() {
     );
     assert_eq!(
         (b.model.as_str(), b.effort.as_str()),
-        ("Claude Sonnet 5.5", "high")
+        ("Claude Sonnet 5.6", "high")
     );
 }
 
@@ -44,15 +44,15 @@ fn text_that_is_not_a_badge_is_ignored() {
 
 #[test]
 fn written_by_lists_every_model_in_order() {
-    assert_eq!(written_by(FULL), ["Claude Haiku 5.5", "Claude Opus 5.5"]);
+    assert_eq!(written_by(FULL), ["Claude Haiku 5.5", "Claude Opus 5.6"]);
     assert_eq!(written_by(ONCE), ["GPT-6.1 Sol"]);
     assert_eq!(
         written_by("- Written by GLM 5.3 flash (pi) from a brief."),
         ["GLM 5.3 flash"]
     );
     assert_eq!(
-        written_by("- Written by Claude Opus 5.5."),
-        ["Claude Opus 5.5"]
+        written_by("- Written by Claude Opus 5.6."),
+        ["Claude Opus 5.6"]
     );
     assert!(written_by("nobody wrote this").is_empty());
 }
@@ -61,17 +61,17 @@ fn written_by_lists_every_model_in_order() {
 fn trailers_credit_models_and_skip_bots() {
     let message = "Body.\n\nCo-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>\n\
 Co-authored-by: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>\n\
-Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>\nSigned-off-by: Someone <a@b.c>\n";
+Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>\nSigned-off-by: Someone <a@b.c>\n";
     assert_eq!(
         trailer_models(message),
-        ["Claude Haiku 5.5", "Claude Opus 5.5"]
+        ["Claude Haiku 5.5", "Claude Opus 5.6"]
     );
     assert!(trailer_models("no trailers").is_empty());
 }
 
 #[test]
 fn review_ids_become_the_names_people_write() {
-    assert_eq!(canonical("claude-opus-5-5"), "Claude Opus 5.5");
+    assert_eq!(canonical("claude-opus-5-6"), "Claude Opus 5.6");
     assert_eq!(canonical("gpt-6.1-sol"), "GPT-6.1 Sol");
     assert_eq!(canonical("mystery-model"), "mystery-model");
 }
@@ -104,7 +104,7 @@ fn a_pull_request_record_combines_body_and_trailers() {
     );
     assert_eq!(
         p.models,
-        ["Claude Haiku 5.5", "Claude Opus 5.5", "GPT-6.1 Sol"]
+        ["Claude Haiku 5.5", "Claude Opus 5.6", "GPT-6.1 Sol"]
     );
     let r = p.review.unwrap();
     // Two cross-examination rounds inside the one full review that passed: it was the first.
@@ -142,7 +142,7 @@ fn codex_trailers_credit_the_codex_model() {
         "No written-by line.",
         &[
             "Co-Authored-By: GPT 6.1 sol <noreply@openai.com>",
-            "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
+            "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
         ],
     );
     assert!(
@@ -154,7 +154,7 @@ fn codex_trailers_credit_the_codex_model() {
 
 #[test]
 fn a_closing_review_after_a_failed_one_has_no_first_grade() {
-    let after_failure = "### How\n\n🟢 **Closing review: 9/10** (high tier · 5 reviewers · 1 round · claude-opus-5-5 high): 0 confirmed · 0 disputed · 0 refuted · closing review of the fixes since `6c09a777adcf` against 5 carried finding(s)\n\n- Written by Claude Haiku 5.5 from a brief.\n";
+    let after_failure = "### How\n\n🟢 **Closing review: 9/10** (high tier · 5 reviewers · 1 round · claude-opus-5-6 high): 0 confirmed · 0 disputed · 0 refuted · closing review of the fixes since `6c09a777adcf` against 5 carried finding(s)\n\n- Written by Claude Haiku 5.5 from a brief.\n";
     let r = pr(10, after_failure, &[]).review.unwrap();
     assert!(r.closing);
     assert_eq!(

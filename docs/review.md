@@ -30,9 +30,9 @@ Harness and pi.
 | Tier | Reviewers (personas) | Rounds | Models |
 |---|---|---|---|
 | low | 1 (quick) | ≤ 2 | light where the family has one (Claude Haiku 5.5 medium), else average |
-| medium | 2 (correctness, spec) | ≤ 2 | average (Sonnet 5.5 medium, GPT‑6.3 Astra low) |
+| medium | 2 (correctness, spec) | ≤ 2 | average (Sonnet 5.6 medium, GPT‑6.3 Astra low) |
 | high | 3 (correctness, spec, hostile input) | ≤ 2 | average, reasoning one step higher |
-| xhigh | 3 | ≤ 2 | strong (Opus 5.5 medium, GPT‑6.3 Astra low) |
+| xhigh | 3 | ≤ 2 | strong (Opus 5.6 medium, GPT‑6.3 Astra low) |
 | max | 3 | ≤ 2 | strong |
 
 The models in the table run the blind round. Verification uses the strong
