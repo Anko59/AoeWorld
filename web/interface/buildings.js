@@ -100,7 +100,10 @@ export function initBuildings() {
     render();
   };
   const grid = commandGrid(dispatch);
-  onRoleChange(() => { rendered = ''; render(); });
+  // A panel may report its role after the card was drawn: only the grid is redrawn, the
+  // selection centre belongs to whoever filled it.
+  let drawn = null;
+  onRoleChange(() => { rendered = ''; if (drawn) updateGrid(); });
   // Holding Shift trains a batch: the hint is an overlay on the same cells, so
   // no button moves while the key is down.
   const batch = held => { document.documentElement.toggleAttribute('data-batch', held); };
@@ -128,9 +131,8 @@ export function initBuildings() {
     rendered = signature;
     combatStatistics.select(selected);
     const card = drawSelection(selection, resource, state, rules, scene);
-    const commands = roleCommands(card, describeCommands(card, state, garrison, rules,
-      { page, formation, stance }), page, { card: view, show: next => { content.dataset.card = next; render(); } });
-    commandPage = grid.update(commands, commandPage);
+    drawn = { card, garrison, stance };
+    updateGrid();
     const open = page !== 'closed' && page !== 'focus';
     text('command-context', open ? (page === 'military' ? 'Military buildings' : 'Economic buildings')
       : card.name || 'Select a unit');
@@ -138,6 +140,12 @@ export function initBuildings() {
       ? scene.title || 'Left-click a green footprint · drag walls or bridges bank to bank · Esc cancels'
       : scene.dataset.orderMode === 'role' ? 'Click the place on the map · right-click or Esc cancels'
       : open ? 'Choose a building · Esc closes the menu' : card.hint || '');
+  }
+  function updateGrid() {
+    const content = byId('selection-content'), { card, garrison, stance } = drawn;
+    const view = { card: content?.dataset.card, show: next => { content.dataset.card = next; render(); } };
+    commandPage = grid.update(roleCommands(card, describeCommands(card, state, garrison, rules,
+      { page, formation, stance }), page, view), commandPage);
   }
   window.aoeBuildings = {
     techs: [],

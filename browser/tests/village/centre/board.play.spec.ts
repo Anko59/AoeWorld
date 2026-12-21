@@ -8,7 +8,7 @@ const states = {
   training: "#production-label",
   building: "#building-hp",
   buildings: ".bov-row",
-  ranger: "#ranger-status",
+  ranger: "#ranger-status:visible, #manager-card:visible",
   villagers: ".job-tile",
 };
 
