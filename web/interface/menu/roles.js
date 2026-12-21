@@ -78,10 +78,10 @@ function hero(card, commands) {
 function governor(building, page, state, send) {
   if (page === 'focus') return focusPage(state.focus);
   return [
-    focusOrder('Q', 'Q'),
-    order('governor-found-town', 'Found a town · click where', ['entity', 'TownCenter'], [31, 4], 'W', 'W'),
-    order('governor-train-steward', 'Train a Steward · click a Town Center', ['entity', 'Steward'], [31, 5], 'E', 'E'),
-    order('governor-release', 'Release · the Governor decides again', art('cancel', 'delete'), [18, 6], 'R', 'R'),
+    focusOrder('Q', 'R'),
+    order('governor-found-town', 'Found a town · click where', ['entity', 'TownCenter'], [31, 4], 'W', 'F'),
+    order('governor-train-steward', 'Train a Steward · click a Town Center', ['entity', 'Steward'], [31, 5], 'E', 'T'),
+    order('governor-release', 'Release · the Governor decides again', art('cancel', 'delete'), [18, 6], 'R', 'E'),
     order('governor-building', 'Building commands', ['entity', building.kind], () => send('building'), 'V', 'V'),
   ];
 }

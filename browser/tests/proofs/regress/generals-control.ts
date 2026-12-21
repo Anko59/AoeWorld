@@ -77,7 +77,7 @@ export async function generalsControlProof(
   await expect.poll(roster).toBe(original - 1);
   await caption("The soldier stays idle for more than 300 ticks");
   await page.waitForTimeout(16_000);
-  await page.locator("#stop-units").click();
+  await page.locator("#general-hold").click();
   await page.waitForTimeout(1500);
   const afterOrder = await roster();
   await caption(
@@ -99,7 +99,7 @@ export async function generalsControlProof(
     path: `../.cache/showcase/generals-${side}-queue.png`,
   });
   await page.waitForTimeout(2500);
-  await page.locator("#stop-units").click();
+  await page.locator("#general-hold").click();
 
   await select("Militia", true);
   const button = side === "before" ? "left" : "right";

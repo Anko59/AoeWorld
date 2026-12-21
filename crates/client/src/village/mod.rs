@@ -59,7 +59,7 @@ pub(crate) struct Village {
     /// The next order walks the selected General alone (his army holds).
     pub general_only: bool,
     /// A manager's order waiting for its place to be clicked (`steward/targeting.rs`).
-    pub role_order: Option<u32>,
+    pub role_order: Option<(u32, (Vec<aoe_core::EntityId>, Option<aoe_core::EntityId>))>,
     pub hovered_resource: std::cell::Cell<Option<u64>>,
     pub focused: bool,
     pub placement: Option<aoe_protocol::BuildingKind>,
