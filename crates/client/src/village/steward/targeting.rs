@@ -23,7 +23,7 @@ pub(in super::super) fn arm(client: &mut Client, code: u32) {
 }
 
 /// Sends the armed order to the clicked place; true when one was armed, so the click is spent.
-pub(in super::super) fn confirm(client: &mut Client, world: [f64; 2]) -> bool {
+pub(in super::super::super) fn confirm(client: &mut Client, world: [f64; 2]) -> bool {
     let Some(code) = client.village.role_order else {
         return false;
     };
