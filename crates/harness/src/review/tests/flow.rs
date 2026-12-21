@@ -124,7 +124,7 @@ fn only_serious_findings_are_verified_and_cap_the_grade() {
         report.rounds, 2,
         "round 2 settled every finding, so round 3 would only repeat it"
     );
-    assert_eq!(report.model, "claude-sonnet-5-5");
+    assert_eq!(report.model, "claude-sonnet-5-6");
     assert_eq!(
         std::fs::read_dir(report::directory(temp.path()).unwrap())
             .unwrap()

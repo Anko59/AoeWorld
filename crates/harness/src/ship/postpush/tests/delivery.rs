@@ -25,7 +25,7 @@ fn agent() -> Contributor {
     Contributor::from_env(env(&[
         ("CLAUDECODE", "1"),
         ("CLAUDE_CODE_SESSION_ID", "f119943d"),
-        ("SHIP_MODEL", "claude-opus-5-5"),
+        ("SHIP_MODEL", "claude-opus-5-6"),
         ("SHIP_ISSUE", "#1544"),
     ]))
     .unwrap()
@@ -36,7 +36,7 @@ fn claude_code_names_its_session_and_runtime_and_ship_model_names_the_model() {
     let agent = agent();
     assert_eq!(agent.session, "f119943d");
     assert_eq!(agent.runtime, "claude");
-    assert_eq!(agent.model, "claude-opus-5-5");
+    assert_eq!(agent.model, "claude-opus-5-6");
     assert_eq!(agent.issue, Some(1544));
     assert_eq!(agent.lane, "standard");
 }
@@ -96,7 +96,7 @@ fn one_commit_keeps_its_body_and_joins_its_trailer_block() {
     assert_eq!(
         body,
         "Why it changed.\n\nCo-authored-by: Claude <noreply@anthropic.com>\n\
-         Agent-Session: f119943d\nAgent-Runtime: claude\nAgent-Model: claude-opus-5-5\n\
+         Agent-Session: f119943d\nAgent-Runtime: claude\nAgent-Model: claude-opus-5-6\n\
          Lane: standard\nIssue: #1544"
     );
 }
@@ -259,7 +259,7 @@ fn a_claude_session_without_ship_model_names_the_model_of_its_newest_transcript(
     transcript(
         projects.path(),
         "old-folder",
-        &[r#"{"message":{"model":"claude-sonnet-5-5"}}"#],
+        &[r#"{"message":{"model":"claude-sonnet-5-6"}}"#],
     );
     std::thread::sleep(std::time::Duration::from_millis(20));
     transcript(
@@ -268,11 +268,11 @@ fn a_claude_session_without_ship_model_names_the_model_of_its_newest_transcript(
         &[
             r#"{"message":{"model":"claude-haiku-5-5"}}"#,
             r#"{"type":"user"}"#,
-            r#"{"message":{"model":"claude-opus-5-5"}}"#,
+            r#"{"message":{"model":"claude-opus-5-6"}}"#,
         ],
     );
     let found = crate::ship::postpush::delivery::model_from_transcript(projects.path(), SESSION);
-    assert_eq!(found.as_deref(), Some("claude-opus-5-5"));
+    assert_eq!(found.as_deref(), Some("claude-opus-5-6"));
     let dir = projects.path().to_str().unwrap();
     let agent = Contributor::from_env(env(&[
         ("CLAUDECODE", "1"),
@@ -280,7 +280,7 @@ fn a_claude_session_without_ship_model_names_the_model_of_its_newest_transcript(
         ("AOE_CLAUDE_PROJECTS", dir),
     ]))
     .unwrap();
-    assert_eq!(agent.model, "claude-opus-5-5");
+    assert_eq!(agent.model, "claude-opus-5-6");
     // SHIP_MODEL still wins, and another runtime never reads Claude's records.
     let named = Contributor::from_env(env(&[
         ("CLAUDECODE", "1"),

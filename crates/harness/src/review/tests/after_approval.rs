@@ -127,8 +127,8 @@ fn a_closing_style_increment_reviews_on_the_strong_model_without_a_blind_round()
     assert!(prompts[0].contains("sole verifier"));
     let (full, _) = run(false, vec![]);
     assert!(closing.closing && !full.closing);
-    assert_eq!(closing.model, "claude-opus-5-5");
-    assert_eq!(full.model, "claude-sonnet-5-5");
+    assert_eq!(closing.model, "claude-opus-5-6");
+    assert_eq!(full.model, "claude-sonnet-5-6");
 }
 
 #[test]
