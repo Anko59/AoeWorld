@@ -94,7 +94,7 @@ pub(super) fn order(
     town: u32,
     place: Option<aoe_core::WorldPosition>,
 ) {
-    let Some((building, governor)) = seated(client) else {
+    let Some((_, governor)) = seated(client) else {
         return;
     };
     let id = governor.id;
