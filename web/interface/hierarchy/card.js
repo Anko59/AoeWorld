@@ -1,11 +1,14 @@
-import { entityIcon } from '/interface/ui-art.js';
+import { entityIcon, squadIcon } from '/interface/ui-art.js';
 import { ownTitle } from './civ-titles.js';
 
 // One information card for a manager (#2023). It renders a plain `manager` object and has no
 // order buttons: role orders stay in the command grid. Fields (all optional but role):
 //   role, place, seat, name, area, headcount, limit,
 //   order { text, source, held, progress }, report { time, text },
-//   under [{ role, label, go }], go
+//   under [{ role, label, go, squad { kind, size, capacity, state } }], go,
+//   chain [{ role, name, sub, current, go }], chips [text]
+// With a chain the full card is a board filling the sheet: command line, order, report and
+// the force as tiles (#2009).
 // `go` is { building: id } (camera + select) or { unit: id } (select); sources.js builds them.
 // The heading uses the owner's civilisation title (civ-titles.js: an Earl, a Strategos, a
 // Daimyo); the role line below keeps the generic role so the function is always readable.
@@ -32,10 +35,47 @@ export const titleOf = manager => {
   return manager.place ? `${role} of ${manager.place}` : role;
 };
 
+// The command line: King › seat › this manager › its force.
+function commandLine(chain, onGo) {
+  const line = element('ol', 'mc-chain');
+  line.setAttribute('aria-label', 'Command line');
+  for (const link of chain) {
+    const node = element(link.go ? 'button' : 'span', 'mc-link');
+    if (link.go) {
+      node.type = 'button';
+      node.addEventListener('click', () => onGo(link.go));
+    }
+    if (link.current) node.dataset.current = 'true';
+    if (link.role) node.insertAdjacentHTML('afterbegin', entityIcon(link.role));
+    const words = element('span', 'mc-words');
+    words.append(element('b', '', link.role && !link.current ? link.name : ownTitle(link.name)));
+    words.append(element('small', '', link.sub));
+    node.append(words);
+    const item = element('li');
+    item.append(node);
+    line.append(item);
+  }
+  return line;
+}
+
+// A squad tile: its unit, how many, ten pips of strength and what it is doing.
+function squadTile(button, squad) {
+  button.classList.add('mc-tile');
+  button.dataset.state = squad.state;
+  button.innerHTML = squadIcon(squad.kind);
+  button.append(element('b', '', String(squad.size)));
+  const pips = element('span', 'mc-pips');
+  const full = Math.ceil(squad.size * 10 / squad.capacity);
+  for (let i = 0; i < 10; i++) pips.append(element('i', i < full ? 'on' : ''));
+  button.append(pips, element('small', '', squad.state));
+}
+
 export function managerCard(manager, { size = 'full', onGo = send } = {}) {
   const card = element('section', 'manager-card');
   card.dataset.size = size;
   card.dataset.role = manager.role;
+  const board = size === 'full' && Boolean(manager.chain);
+  if (board) card.dataset.layout = 'board';
   card.setAttribute('aria-label', `${manager.role} card`);
   const portrait = element('span', 'mc-portrait');
   portrait.innerHTML = entityIcon(manager.role);
@@ -63,7 +103,9 @@ export function managerCard(manager, { size = 'full', onGo = send } = {}) {
     chip.dataset.held = String(Boolean(order.held));
     line.append(chip);
   }
+  for (const text of manager.chips ?? []) line.append(element('span', 'mc-chip', text));
   card.append(line);
+  if (board) card.append(commandLine(manager.chain, onGo));
 
   const report = element('p', 'mc-report');
   report.append(element('span', 'mc-label', 'Last report'));
@@ -81,7 +123,8 @@ export function managerCard(manager, { size = 'full', onGo = send } = {}) {
       button.setAttribute('role', 'listitem');
       button.title = sub.label;
       button.setAttribute('aria-label', sub.label);
-      button.innerHTML = entityIcon(sub.role);
+      if (board && sub.squad) squadTile(button, sub.squad);
+      else button.innerHTML = entityIcon(sub.role);
       button.addEventListener('click', () => onGo(sub.go));
       row.append(button);
     }

@@ -6,6 +6,7 @@ import { ownTitle } from './civ-titles.js';
 const STEWARDS_MAX = 6, VASSALS_MAX = 1;
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const states = ['idle', 'marching', 'fighting', 'retreating'];
+const SQUAD_CAPACITY = [20, 15, 10, 5];
 const ROLES = ['Infantry', 'Archers', 'Cavalry', 'Siege', 'Scouts'];
 const waits = ['Training villagers', 'Census busy', 'At capacity', 'No Town Center', 'Food shortage', 'Housing shortage'];
 
@@ -33,15 +34,24 @@ export function generalManager(values) {
   const [id, army, state, training] = values;
   const squads = values[15] ?? 0;
   const under = [];
+  let retreating = 0;
   for (let n = 0; n < Math.min(10, squads); n++) {
     const [leader, kind, size, status] = values.slice(16 + n * 4, 20 + n * 4);
-    under.push({ role: 'Captain', label: `${ROLES[kind]} squad · ${size} · ${states[status]}`, go: { unit: leader } });
+    if (status === 3) retreating++;
+    under.push({ role: 'Captain', label: `${ROLES[kind]} squad · ${size} · ${states[status]}`, go: { unit: leader },
+      squad: { kind, size, capacity: SQUAD_CAPACITY[kind], state: states[status] } });
   }
   return {
     role: 'General', seat: 'in the field',
     area: plural(squads, 'squad'), headcount: plural(army, 'soldier'),
     order: { text: states[state] ?? 'idle', source: 'from the King' },
     report: { text: training === 1 ? 'training squad vacancies' : 'no training queued' },
+    chips: retreating ? [`${plural(retreating, 'squad')} retreating`] : [],
+    chain: [
+      { role: 'King', name: 'King', sub: 'you' },
+      { role: 'General', name: 'General', sub: 'in the field', current: true, go: { unit: id } },
+      { name: plural(squads, 'squad'), sub: plural(army, 'soldier') },
+    ],
     under, go: { unit: id },
   };
 }

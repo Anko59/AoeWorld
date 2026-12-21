@@ -63,16 +63,43 @@
 /* The native menu's General, Abbot and Ranger panels leave no room for a card below 1600px: there the
    old lines stay and the card hides. Wider, a General's panel takes the second column and the card the first. */
 @media (max-width: 1599px) {
-  #bottom-panel[data-frame=native] #selection-content:has(> :is(#general-panel, #abbot-panel, #ranger-panel):not([hidden])) #manager-card { display: none; }
+  #bottom-panel[data-frame=native] #selection-content:has(> :is(#abbot-panel, #ranger-panel):not([hidden])) #manager-card { display: none; }
   #selection:not([data-view=details]) #selection-content:not(:has(> #building-panel:not([hidden])), #bottom-panel[data-frame=native] #selection-content:has(> :is(#general-panel, #abbot-panel, #ranger-panel):not([hidden]))) [data-carded=true] { display: none; }
 }
 @media (min-width: 1600px) {
   #selection:not([data-view=details], [data-minimized]) #selection-content:not(:has(> #building-panel:not([hidden]))) [data-carded=true] { display: none; }
-  #bottom-panel[data-frame=native][data-frame=native] #selection-content:has(#general-panel:not([hidden])) { grid-template-columns: minmax(150px, 1fr) minmax(250px, 560px); }
-  #bottom-panel[data-frame=native][data-frame=native] #selection-content > #general-panel:not([hidden]) { grid-column: 2; }
-  #bottom-panel[data-frame=native] #selection-content:has(> #general-panel:not([hidden])) #manager-card[data-role=General] { position: static; width: auto; grid-column: 1; grid-row: 1 / span 12; align-self: stretch; }
 }
 /* A Governor's Overview stays the province board (#2015); its card sits under the town table in Details. */
 #selection[data-view=overview] #manager-card[data-role=Governor] { display: none; }
 #manager-card[data-role=Governor] { grid-row: auto; }
 #manager-hover { position: fixed; z-index: 30; pointer-events: none; }
+
+/* The board (#2009): a General's Overview is the whole sheet, its panel is Details. */
+#selection:not([data-view=details]) #manager-card[data-layout=board] { position: static; width: auto; grid-column: 1 / -1; align-self: stretch; }
+#bottom-panel #selection:not([data-view=details]) #selection-content:has(> #manager-card[data-layout=board]:not([hidden])) > #general-panel { display: none; }
+#manager-card .manager-card[data-layout=board] { display: flex; flex-direction: column; gap: 3px; border: 0; padding: 0 4px; font-size: 12px; }
+#manager-card .manager-card[data-layout=board] > :is(.mc-header, .mc-area, .mc-rule, .mc-go) { display: none; }
+#manager-card .manager-card[data-layout=board] > * { flex: none; }
+#manager-card [data-layout=board] .mc-order .mc-text { flex: 0 1 auto; text-transform: capitalize; font-weight: 700; }
+#manager-card [data-layout=board] .mc-order .mc-label { display: none; }
+#manager-card [data-layout=board] .mc-order { gap: 6px; padding: 1px 8px; }
+#manager-card [data-layout=board] .mc-report .mc-text { font-style: italic; }
+.mc-chain { display: flex; align-items: center; margin: 0; padding: 2px 4px; list-style: none; background: #fbf0d655; }
+.mc-chain li { display: flex; align-items: center; min-width: 0; }
+.mc-chain li + li::before { content: '›'; margin: 0 6px; color: var(--ink-soft); }
+.mc-link { display: flex; align-items: center; gap: 5px; min-width: 0; padding: 0 6px; border: 1px solid transparent; background: transparent; color: var(--ink); font: inherit; text-align: left; white-space: nowrap; }
+button.mc-link { cursor: pointer; }
+.mc-link[data-current] { border-color: var(--ink); box-shadow: inset 0 -2px var(--player-colour, #3465d9); }
+.mc-link .art-icon { width: 22px; height: 22px; overflow: hidden; border-radius: 50%; }
+.mc-words { display: grid; line-height: 1.1; }
+.mc-words b { font: var(--heading-weight) 12px/1.15 var(--font-heading); }
+.mc-words small { font-size: 10px; color: var(--ink-soft); }
+#manager-card [data-layout=board] .mc-under { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; width: auto; margin: 0; }
+#manager-card [data-layout=board] .mc-tile { display: grid; justify-items: center; gap: 1px; width: auto; height: auto; padding: 2px; background: #fbf0d655; color: var(--ink); font: 12px/1.1 var(--font-body); }
+#manager-card [data-layout=board] .mc-tile:nth-child(n + 5) { display: grid; }
+#manager-card [data-layout=board] .mc-tile .art-icon { width: 30px; height: 30px; }
+#manager-card [data-layout=board] .mc-tile small { font-size: 10px; color: var(--ink-soft); }
+.mc-pips { display: grid; grid-template-columns: repeat(10, 1fr); gap: 1px; width: 100%; height: 4px; }
+.mc-pips i { background: #8c735055; }
+.mc-pips i.on { background: var(--player-colour, #3465d9); }
+.mc-tile[data-state=retreating] .mc-pips i.on { background: var(--ink-soft); }
