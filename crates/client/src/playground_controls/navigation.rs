@@ -127,6 +127,14 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) {
 /// and 4 ping a move, an attack-move and a patrol. NaN is outside the world.
 fn press(client: &mut Client, world: [f64; 2], left: bool, queued: bool, alt: bool) -> u32 {
     let placing = client.village.placement.is_some();
+    if client.village.role_order.is_some() {
+        if left {
+            super::super::village::steward::targeting::confirm(client, world);
+        } else {
+            orders::cancel_move_mode(client);
+        }
+        return 1;
+    }
     if left {
         if placing || !client.village.move_cursor {
             return 0;

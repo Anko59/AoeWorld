@@ -2,6 +2,7 @@ import { attribute, set } from '/interface/dom/update.js';
 import { byId, mountPanel, renderFields } from '/interface/menu/render.js';
 import { sliders } from '/interface/menu/slider.js';
 import { updateButtonTooltip } from '/interface/controls/tooltip.js';
+import { reportRole } from '/interface/menu/roles.js';
 import { reportManager } from '/interface/hierarchy/mount.js';
 import { stewardManager } from '/interface/hierarchy/sources.js';
 import { entityIcon } from '/interface/ui-art.js';
@@ -46,11 +47,24 @@ export function initSteward() {
     }
   });
   byId('steward-dismiss').addEventListener('click', () => send(1));
+  // The command grid's Focus and Training orders set the sliders and send them.
+  const roleState = training => ({
+    training,
+    focus: chosen => {
+      chosen.forEach((value, i) => weights[i].sync(value, true));
+      controls.dispatchEvent(new Event('change'));
+    },
+    toggle: () => {
+      toggle.checked = !toggle.checked;
+      controls.dispatchEvent(new Event('change'));
+    },
+  });
   window.aoeSteward = {
     settings() { return Uint8Array.from([...weights.map(control => control.input.value), Number(toggle.checked)]); },
     update(values, label, settings) {
       const carded = label.startsWith('Steward domain active');
       reportManager('Steward', carded ? stewardManager(label) : null);
+      reportRole('Steward', settings.length ? roleState(settings[6] === 1) : null);
       renderFields({
         // The manager card shows an active Steward in Overview; card.css hides this line there only.
         'steward-status': { hidden: !label, 'data-carded': carded, textContent: label, title: label },

@@ -37,6 +37,6 @@ pub(super) fn hide() {
 }
 
 /// Codes 11 to 13 are the Ranger's orders.
-pub(super) fn order(client: &mut Client, code: u32) {
-    ranger::order(client, code);
+pub(super) fn order(client: &mut Client, code: u32, place: Option<aoe_core::WorldPosition>) {
+    ranger::order(client, code, place);
 }

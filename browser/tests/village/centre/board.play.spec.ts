@@ -8,7 +8,7 @@ const states = {
   training: "#production-label",
   building: "#building-hp",
   buildings: ".bov-row",
-  ranger: "#ranger-orders",
+  ranger: "#ranger-status",
   villagers: ".job-tile",
 };
 
@@ -188,17 +188,7 @@ for (const state of [
     if (state === "governor" || state === "garrison") {
       await page.locator("#selection-size").click();
       if (state === "governor") {
-        expect(
-          await panel.locator("#selection-content").evaluate((sheet) => {
-            const bounds = sheet.getBoundingClientRect();
-            const orders = sheet.querySelector("#governor-orders");
-            if (!orders) throw new Error("Missing Governor orders");
-            return orders.getBoundingClientRect().bottom <= bounds.bottom;
-          }),
-        ).toBe(true);
         await expect(panel.locator("#governor-status")).toBeInViewport();
-        await panel.locator("#governor-focus-select").click({ trial: true });
-        await panel.locator("#governor-release").click({ trial: true });
       } else {
         await expect(panel.locator("#garrison-count")).toHaveText("0 / 15");
       }

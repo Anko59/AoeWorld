@@ -169,6 +169,16 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
         if event.button() != 1 && super::strategic::preview_blocks_pointer(&client) {
             return;
         }
+        // A manager's order waits for its place: left picks it, any other button drops it.
+        if client.village.role_order.is_some() {
+            match super::map::world_at_screen(&client, target) {
+                Some(world) if event.button() == 0 => {
+                    super::village::steward::targeting::confirm(&mut client, world);
+                }
+                _ => super::village::orders::cancel_move_mode(&mut client),
+            }
+            return;
+        }
         if event.button() == 2 {
             // Ctrl also queues: Firefox opens its menu on Shift+right-click.
             general_alone(&mut client, event.alt_key());
@@ -185,7 +195,8 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             return;
         }
         if event.button() == 0 && client.village.move_cursor {
-            if client.village.attack_move {
+            // A General's Attack order is confirmed with the left button (#2012).
+            if client.village.attack_move && !super::village::selection::lone_general(&client) {
                 super::village::orders::cancel_move_mode(&mut client);
             } else {
                 send_order(&mut client, target, event.shift_key() || event.ctrl_key());
@@ -362,9 +373,13 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
         let mut client = keyed.borrow_mut();
         match action {
             1 => {
+                // Esc while an order waits for its place only drops the order.
+                let targeting = client.village.role_order.is_some()
+                    || (client.village.move_cursor
+                        && super::village::selection::lone_general(&client));
                 if client.village.placement.is_some() || client.village.garrison_cursor {
                     super::village::construction::cancel(&mut client);
-                } else if !client.village.attack_move {
+                } else if !client.village.attack_move && !targeting {
                     client.selected = Default::default();
                 }
                 client.village.unload_cursor = false;

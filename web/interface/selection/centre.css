@@ -74,8 +74,6 @@
 #bottom-panel #selection:has(#general-panel:not([hidden])) #general-squads { grid-template-rows:repeat(5,minmax(0,1fr)); }
 #bottom-panel #selection:has(#general-panel:not([hidden])) #general-squads li { height:auto; }
 
-#selection #ranger-orders button { background:#fbf0d688; border:1px solid #8c7350; color:var(--ink); text-shadow:none; }
-
 /* Rosters and office controls need the full vertical extent of the sheet.
    Dock the tabs under the identity when they occupy the parchment. */
 #bottom-panel #selection:has(:is(#general-panel,#steward-controls,#vassal-panel,#governor-panel):not([hidden])) {

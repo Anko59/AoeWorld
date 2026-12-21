@@ -267,3 +267,58 @@ test("a crew hero shows its chain, order and report once, in the card", async ({
   await expect(page.locator("#ranger-order")).toBeVisible();
   await expect(page.locator("#ranger-report")).toBeVisible();
 });
+
+type Order = { id: string; key: string; order: unknown; disabled?: boolean };
+type Roles = {
+  reportRole(role: string, value: unknown): void;
+  roleCommands(
+    card: unknown,
+    commands: unknown[],
+    page: string,
+    view: unknown,
+  ): Order[];
+};
+
+test("a selected manager's orders take the command grid", async ({ page }) => {
+  await fixture(page);
+  const grids = await page.evaluate(async () => {
+    const source = "/interface/menu/roles.js";
+    const roles = (await import(source)) as unknown as Roles;
+    const unit = (kind: string) => ({ kind, count: 1, owned: true });
+    const unitCommands = [
+      "move-units",
+      "stop-units",
+      "attack-move-units",
+      "delete-units",
+    ].map((id) => ({ id, key: "Q", cell: "Q", page: 0, order: [3, 0] }));
+    const grid = (kind: string) =>
+      roles
+        .roleCommands(unit(kind), unitCommands, "closed", {})
+        .map(({ id, key, order }) => [id, key, order]);
+    const before = grid("General");
+    roles.reportRole("General", { training: false });
+    roles.reportRole("Abbot", {});
+    return { before, general: grid("General"), abbot: grid("Abbot") };
+  });
+  // Until the General reports, the grid keeps the ordinary unit commands.
+  expect(grids.before.map(([id]) => id)).toContain("attack-move-units");
+  expect(grids.general).toEqual([
+    ["general-march", "M", [3, 2]],
+    ["general-attack", "A", [6, 0]],
+    ["general-retreat", "R", [30, 0]],
+    ["general-hold", "G", [3, 1]],
+    ["general-recruit", "C", [9, 1]],
+    ["general-only-move", "E", [8, 0]],
+    ["delete-units", "Q", [3, 0]],
+  ]);
+  // A place order arms the map click (31), the others act at once (18).
+  expect(grids.abbot.map(([id, , order]) => [id, order])).toEqual([
+    ["abbot-attach-general", [31, 7]],
+    ["abbot-attach-town", [31, 8]],
+    ["abbot-collect-relics", [18, 9]],
+    ["abbot-release", [18, 10]],
+    ["move-units", [3, 0]],
+    ["stop-units", [3, 0]],
+    ["delete-units", [3, 0]],
+  ]);
+});

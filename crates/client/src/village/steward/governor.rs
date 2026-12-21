@@ -85,13 +85,20 @@ pub(super) fn hide() {
     governor_update("", &[], false, "");
 }
 
-/// Codes 3 to 6 and 14: set the focus mix, found a town, train a Steward, release, and train a
-/// Steward at the named town of the province (the province view's vacant seat).
-pub(super) fn order(client: &mut Client, code: u32, town: u32) {
+/// Codes 3 to 6 and 14: set the focus mix, found a town at the clicked place, train a Steward
+/// at the Town Center nearest it, release, and train a Steward at the named town of the
+/// province (the province view's vacant seat).
+pub(super) fn order(
+    client: &mut Client,
+    code: u32,
+    town: u32,
+    place: Option<aoe_core::WorldPosition>,
+) {
     let Some((building, governor)) = seated(client) else {
         return;
     };
-    let (id, place) = (governor.id, building.footprint.min);
+    let id = governor.id;
+    let clicked = place.map(aoe_core::WorldPosition::tile_floor);
     let command = match code {
         3 => {
             let Ok(weights) = governor_settings().try_into() else {
@@ -99,8 +106,31 @@ pub(super) fn order(client: &mut Client, code: u32, town: u32) {
             };
             GovernorCommand::Focus { weights }
         }
-        4 => GovernorCommand::FoundTown { near: place },
-        5 => GovernorCommand::TrainSteward { at: place },
+        4 => {
+            let Some(near) = clicked else {
+                return;
+            };
+            GovernorCommand::FoundTown { near }
+        }
+        5 => {
+            let Some(clicked) = clicked else {
+                return;
+            };
+            let Some(at) = client
+                .village
+                .buildings
+                .iter()
+                .filter(|b| b.player == owner(client) && b.kind == BuildingKind::TownCenter)
+                .map(|b| b.footprint.min)
+                .min_by_key(|at| {
+                    let (dx, dy) = (i64::from(at.x - clicked.x), i64::from(at.y - clicked.y));
+                    dx * dx + dy * dy
+                })
+            else {
+                return;
+            };
+            GovernorCommand::TrainSteward { at }
+        }
         14 => {
             let named = governor
                 .governor

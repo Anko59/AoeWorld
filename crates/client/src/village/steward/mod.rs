@@ -12,6 +12,7 @@ mod abbot;
 mod governor;
 mod heroes;
 mod province;
+pub(in super::super) mod targeting;
 mod vassal;
 
 #[wasm_bindgen(
@@ -214,17 +215,27 @@ pub(super) fn present(client: &Client, scale: f64) {
     general_update(&general_panel(client, player));
 }
 
-pub(super) fn menu_order(client: &mut Client, code: u32, target: u32) {
+/// The role orders of the command grid; `place` is the clicked ground of an order that asks
+/// for one (see `targeting`), which without it does nothing.
+pub(super) fn menu_order(
+    client: &mut Client,
+    code: u32,
+    target: u32,
+    place: Option<aoe_core::WorldPosition>,
+) {
+    if targeting::needs_place(code) && place.is_none() {
+        return;
+    }
     if (7..=10).contains(&code) {
-        abbot::order(client, code);
+        abbot::order(client, code, place);
         return;
     }
     if (11..=13).contains(&code) {
-        heroes::order(client, code);
+        heroes::order(client, code, place);
         return;
     }
     if (3..=6).contains(&code) || code == 14 {
-        governor::order(client, code, target);
+        governor::order(client, code, target, place);
         return;
     }
     if code == 2 {
