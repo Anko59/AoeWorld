@@ -37,9 +37,6 @@ export function initGovernor() {
       showProvince(province ? JSON.parse(province) : null);
       reportGovernor(province, label);
       reportRole('Governor', label ? roleState : null);
-      // A Vassal switch left from another Castle must not outlive its Vassal.
-      const centre = byId('selection-content');
-      if (centre.dataset.card === 'vassal' && byId('vassal-panel')?.hidden !== false) delete centre.dataset.card;
       if (!province && byId('selection-content').dataset.card === 'building') {
         delete byId('selection-content').dataset.card;
         cardButton.textContent = 'Building';

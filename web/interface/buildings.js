@@ -124,7 +124,7 @@ export function initBuildings() {
       commandPage = 0;
     }
     const garrison = shelter(), stance = scene.dataset.selectedStance;
-    const content = byId('selection-content'), view = content?.dataset.card;
+    const view = shownCard();
     const signature = JSON.stringify([selected, queue, trainingRows, resource, state,
       garrison, stance, page, commandPage, formation, scene.dataset.orderMode, view, roleSignature()]);
     if (signature === rendered) return;
@@ -141,9 +141,14 @@ export function initBuildings() {
       : scene.dataset.orderMode === 'role' ? 'Click the place on the map · right-click or Esc cancels'
       : open ? 'Choose a building · Esc closes the menu' : card.hint || '');
   }
+  // The Vassal switch is remembered between Castles, but it only counts where a Vassal is.
+  function shownCard() {
+    const card = byId('selection-content')?.dataset.card;
+    return card === 'vassal' && byId('vassal-panel')?.hidden !== false ? undefined : card;
+  }
   function updateGrid() {
     const content = byId('selection-content'), { card, garrison, stance } = drawn;
-    const view = { card: content?.dataset.card, show: next => { content.dataset.card = next; render(); } };
+    const view = { card: shownCard(), show: next => { content.dataset.card = next; render(); } };
     commandPage = grid.update(roleCommands(card, describeCommands(card, state, garrison, rules,
       { page, formation, stance }), page, view), commandPage);
   }
