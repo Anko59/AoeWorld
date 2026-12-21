@@ -179,9 +179,9 @@ fn each_runtime_launches_its_reviewer_read_only_with_the_tier_model() {
             .map(|a| a.to_string_lossy().into_owned())
             .collect()
     };
-    let claude = args(Runtime::Claude, &model("claude-sonnet-5-5", "high")).join(" ");
+    let claude = args(Runtime::Claude, &model("claude-sonnet-5-6", "high")).join(" ");
     assert!(
-        claude.contains("--model claude-sonnet-5-5 --effort high"),
+        claude.contains("--model claude-sonnet-5-6 --effort high"),
         "{claude}"
     );
     assert!(

@@ -202,11 +202,11 @@ fn the_committed_config_is_strict_and_sets_floors_and_models() {
     );
     assert_eq!(
         config.model_for(Tier::Medium, Runtime::Claude, false).model,
-        "claude-sonnet-5-5"
+        "claude-sonnet-5-6"
     );
     assert_eq!(
         config.model_for(Tier::Xhigh, Runtime::Claude, false).model,
-        "claude-opus-5-5"
+        "claude-opus-5-6"
     );
     // High uses the average models one reasoning step higher.
     assert_eq!(
@@ -276,22 +276,22 @@ fn only_the_low_tiers_reviewers_run_on_the_light_model() {
         config
             .fallback_model_for(Tier::Low, Runtime::Claude, false)
             .model,
-        "claude-sonnet-5-5"
+        "claude-sonnet-5-6"
     );
     assert_eq!(
         config
             .fallback_model_for(Tier::Low, Runtime::Claude, true)
             .model,
-        "claude-opus-5-5"
+        "claude-opus-5-6"
     );
     // Closing reviews (strong, whatever the tier) and the arbiter keep Opus.
     assert_eq!(
         config.model_for(Tier::Low, Runtime::Claude, true).model,
-        "claude-opus-5-5"
+        "claude-opus-5-6"
     );
     assert_eq!(
         config.arbiter_model(Runtime::Claude).model,
-        "claude-opus-5-5"
+        "claude-opus-5-6"
     );
     for tier in [Tier::Medium, Tier::High, Tier::Xhigh, Tier::Max] {
         assert_ne!(
@@ -316,7 +316,7 @@ fn only_the_low_tiers_reviewers_run_on_the_light_model() {
     let today = without.model_for(Tier::Low, Runtime::Claude, false);
     assert_eq!(
         (today.model.as_str(), today.effort.as_str()),
-        ("claude-sonnet-5-5", "medium")
+        ("claude-sonnet-5-6", "medium")
     );
     // A light model is checked like the others: its effort, its name and no
     // unknown field.
@@ -351,7 +351,7 @@ pub(super) fn sample_report() -> Report {
         floor: "medium".into(),
         runtime: "claude".into(),
         runtime_fallback: false,
-        model: "claude-sonnet-5-5".into(),
+        model: "claude-sonnet-5-6".into(),
         effort: "medium".into(),
         personas: vec!["correctness".into(), "spec".into(), "test-integrity".into()],
         rounds: 2,

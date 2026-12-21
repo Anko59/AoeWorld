@@ -313,11 +313,11 @@ printf 'AOE-REVIEW-BEGIN\n%s\nAOE-REVIEW-END\n' "$answer"
     let models = fs::read_to_string(log).unwrap();
     assert!(models.contains("-m gpt-6.3-astra"), "codex model: {models}");
     assert!(
-        models.contains("--model claude-sonnet-5-5"),
+        models.contains("--model claude-sonnet-5-6"),
         "average fallback: {models}"
     );
     assert!(
-        models.contains("--model claude-opus-5-5"),
+        models.contains("--model claude-opus-5-6"),
         "arbiter fallback: {models}"
     );
     println!("{}", String::from_utf8_lossy(&output.stdout));
