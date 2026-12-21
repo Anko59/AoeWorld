@@ -104,7 +104,7 @@ export function roleCommands(card, commands, page, view) {
   return appendNativeCommands(commands, [
     focusOrder('', ''),
     order('steward-train-toggle', steward.training ? 'Steward: stop training' : 'Steward: train villagers',
-      ['entity', 'Villager'], steward.toggle, '', '', { pressed: String(steward.training) }),
+      steward.training ? art('stop', 'stop') : ['entity', 'TownCenter'], steward.toggle, '', '', { pressed: String(steward.training) }),
     order('steward-dismiss-idle', 'Dismiss idle villagers outside the crews', art('cancel', 'delete'), [18, 1], '', ''),
   ]);
 }
