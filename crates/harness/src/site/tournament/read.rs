@@ -1,0 +1,288 @@
+//! Reads the tournament's own files (docs/site.md, "The AI tournament") and
+//! keeps only what may be public. The tournament appends while this reads, so
+//! a line cut short is skipped and counted, never an error.
+use serde::{Deserialize, de::DeserializeOwned};
+use std::{collections::BTreeMap, fs, path::Path};
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct Author {
+    pub(crate) cli: String,
+    pub(crate) model: String,
+    pub(crate) effort: String,
+    pub(crate) input_tokens: Option<u64>,
+    pub(crate) output_tokens: Option<u64>,
+    /// The part of `input_tokens` that was read from a cache.
+    pub(crate) cached_tokens: Option<u64>,
+    pub(crate) seconds: Option<f64>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct Cost {
+    pub(crate) cpu_us_per_decision: Option<f64>,
+    /// Server work its play causes; 1 is the average AI.
+    pub(crate) server_load: Option<f64>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct Candidate {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) family: String,
+    pub(crate) idea: String,
+    pub(crate) kind: String,
+    pub(crate) parents: Vec<String>,
+    pub(crate) author: Option<Author>,
+    pub(crate) created: String,
+    pub(crate) state: String,
+    pub(crate) why: Option<String>,
+    pub(crate) cost: Option<Cost>,
+    /// 0 plays like another AI, about 1 has nothing in common with any.
+    pub(crate) originality: Option<f64>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct Map {
+    pub(crate) name: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct Failed {
+    pub(crate) seat: usize,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct Game {
+    pub(crate) id: String,
+    pub(crate) round: Option<u64>,
+    pub(crate) finished: String,
+    pub(crate) stage: String,
+    pub(crate) map: Map,
+    pub(crate) seats: Vec<String>,
+    pub(crate) places: Vec<u32>,
+    pub(crate) end: String,
+    pub(crate) game_minutes: Option<f64>,
+    pub(crate) failed: Vec<Failed>,
+    /// Why this game is worth watching, when the tournament says so.
+    pub(crate) notable: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct Rating {
+    pub(crate) id: String,
+    pub(crate) rating: f64,
+    /// One standard deviation.
+    pub(crate) error: f64,
+    pub(crate) games: u64,
+    pub(crate) wins: f64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct Ratings {
+    pub(crate) updated: String,
+    pub(crate) round: Option<u64>,
+    pub(crate) rows: Vec<Rating>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct Past {
+    pub(crate) time: String,
+    pub(crate) id: String,
+    pub(crate) rating: f64,
+    pub(crate) error: f64,
+    pub(crate) games: u64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct Status {
+    pub(crate) state: String,
+    pub(crate) since: String,
+    pub(crate) round: Option<u64>,
+    pub(crate) now: String,
+    pub(crate) games_per_hour: Option<f64>,
+    pub(crate) authors_running: Option<u64>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct Video {
+    pub(crate) game: String,
+    pub(crate) url: String,
+    pub(crate) title: String,
+    pub(crate) ais: Vec<String>,
+    pub(crate) added: String,
+}
+
+/// Everything read from the tournament's directory.
+#[derive(Debug, Default)]
+pub(crate) struct Records {
+    pub(crate) candidates: BTreeMap<String, Candidate>,
+    pub(crate) games: Vec<Game>,
+    pub(crate) ratings: Ratings,
+    pub(crate) history: Vec<Past>,
+    pub(crate) status: Status,
+    pub(crate) videos: Vec<Video>,
+    /// Files and lines that did not parse.
+    pub(crate) skipped: usize,
+}
+
+const VIDEO_HOST: &str = "https://github.com/user-attachments/assets/";
+const LONGEST: usize = 700;
+
+/// Free text as it may be published: one line, bounded, with every word that
+/// looks like a path, an address, a token or this machine's user replaced.
+pub(crate) fn clean(text: &str, user: &str) -> String {
+    let private = |word: &str| {
+        let bare = word.trim_matches(|c: char| !c.is_alphanumeric() && !"/~@".contains(c));
+        let lower = bare.to_lowercase();
+        let path = bare.starts_with("~/")
+            || (bare.starts_with('/') && bare.len() > 1)
+            || ["/home/", "/tmp/", "/users/", ".cache/", ".claude"]
+                .iter()
+                .any(|part| lower.contains(part));
+        let address = bare
+            .split_once('@')
+            .is_some_and(|(_, host)| host.contains('.'));
+        let token = ["ghp_", "gho_", "github_pat_", "sk-", "akia", "bearer"]
+            .iter()
+            .any(|part| lower.starts_with(part));
+        path || address || token || (user.len() > 2 && lower.contains(&user.to_lowercase()))
+    };
+    let mut out = String::new();
+    for word in text.split_whitespace() {
+        if out.chars().count() + word.chars().count() > LONGEST {
+            out.push('…');
+            break;
+        }
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(if private(word) { "[…]" } else { word });
+    }
+    out
+}
+
+/// A UTC time in the one form the site reads: `…Z`.
+fn utc(time: &str) -> String {
+    let time = time.trim();
+    time.strip_suffix("+00:00")
+        .map_or_else(|| time.to_owned(), |start| format!("{start}Z"))
+}
+
+/// An id as it may stand in a link: letters, digits, `-`, `_` and `.`.
+fn valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 80
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+}
+
+fn whole<T: DeserializeOwned + Default>(path: &Path, skipped: &mut usize) -> T {
+    let Ok(text) = fs::read_to_string(path) else {
+        return T::default();
+    };
+    serde_json::from_str(&text).unwrap_or_else(|_| {
+        *skipped += 1;
+        T::default()
+    })
+}
+
+fn lines<T: DeserializeOwned>(path: &Path, skipped: &mut usize) -> Vec<T> {
+    let text = fs::read_to_string(path).unwrap_or_default();
+    text.lines()
+        .filter(|line| !line.trim().is_empty())
+        .filter_map(|line| serde_json::from_str(line).map_err(|_| *skipped += 1).ok())
+        .collect()
+}
+
+/// Reads `from`. A missing file is an empty one: the page then says so.
+pub(crate) fn read(from: &Path, user: &str) -> std::io::Result<Records> {
+    let mut skipped = 0;
+    let mut candidates = BTreeMap::new();
+    let directory = from.join("candidates");
+    if directory.is_dir() {
+        for entry in fs::read_dir(directory)? {
+            let path = entry?.path().join("candidate.json");
+            if !path.is_file() {
+                continue;
+            }
+            let mut one: Candidate = whole(&path, &mut skipped);
+            if !valid_id(&one.id) {
+                skipped += 1;
+                continue;
+            }
+            one.parents.retain(|id| valid_id(id));
+            for text in [
+                &mut one.name,
+                &mut one.family,
+                &mut one.idea,
+                &mut one.kind,
+                &mut one.state,
+            ] {
+                *text = clean(text, user);
+            }
+            one.created = utc(&clean(&one.created, user));
+            one.why = one.why.map(|why| clean(&why, user));
+            if let Some(author) = &mut one.author {
+                for text in [&mut author.cli, &mut author.model, &mut author.effort] {
+                    *text = clean(text, user);
+                }
+            }
+            candidates.insert(one.id.clone(), one);
+        }
+    }
+    let mut games: Vec<Game> = lines(&from.join("games.jsonl"), &mut skipped);
+    games.retain(|game| {
+        valid_id(&game.id)
+            && game.seats.len() == game.places.len()
+            && game.seats.iter().all(|id| valid_id(id))
+    });
+    for game in &mut games {
+        for text in [&mut game.map.name, &mut game.stage, &mut game.end] {
+            *text = clean(text, user);
+        }
+        game.finished = utc(&clean(&game.finished, user));
+        game.notable = game.notable.take().map(|text| clean(&text, user));
+    }
+    let mut videos: Vec<Video> = lines(&from.join("videos.jsonl"), &mut skipped);
+    videos.retain(|video| {
+        video.url.strip_prefix(VIDEO_HOST).is_some_and(valid_id)
+            && (video.game.is_empty() || valid_id(&video.game))
+    });
+    for video in &mut videos {
+        video.ais.retain(|id| valid_id(id));
+        video.title = clean(&video.title, user);
+        video.added = utc(&clean(&video.added, user));
+    }
+    let mut ratings: Ratings = whole(&from.join("ratings.json"), &mut skipped);
+    ratings.rows.retain(|row| valid_id(&row.id));
+    ratings.updated = utc(&clean(&ratings.updated, user));
+    let mut history: Vec<Past> = lines(&from.join("history.jsonl"), &mut skipped);
+    history.retain(|row| valid_id(&row.id));
+    for row in &mut history {
+        row.time = utc(&row.time);
+    }
+    let mut status: Status = whole(&from.join("status.json"), &mut skipped);
+    for text in [&mut status.state, &mut status.since, &mut status.now] {
+        *text = clean(text, user);
+    }
+    Ok(Records {
+        candidates,
+        games,
+        ratings,
+        history,
+        status,
+        videos,
+        skipped,
+    })
+}

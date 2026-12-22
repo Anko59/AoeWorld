@@ -7,7 +7,7 @@ use crate::ci_report::{
 use std::fmt::Write;
 
 /// Page file, navigation label.
-pub(crate) const NAV: [(&str, &str); 9] = [
+pub(crate) const NAV: [(&str, &str); 10] = [
     ("index.html", "Today"),
     ("stage-early.html", "Early stage"),
     ("stage-middle.html", "Middle stage"),
@@ -17,6 +17,7 @@ pub(crate) const NAV: [(&str, &str); 9] = [
     ("ci.html", "CI health"),
     ("delivery.html", "Delivery"),
     ("contributors.html", "Contributors"),
+    (super::super::tournament::NAME, "AI tournament"),
 ];
 
 const SHELL: &str = include_str!("../../ci_report/shell.html");
@@ -31,8 +32,8 @@ nav.site a[aria-current] { background: var(--panel); font-weight: 600; }
 </style>
 </head>"#;
 
-/// A whole page: `body` under the title and the navigation.
-pub(crate) fn page(file: &str, title: &str, generated: &str, body: &str) -> String {
+/// The links between the pages, `file` being the current one.
+pub(crate) fn nav(file: &str) -> String {
     let mut nav = String::from(r#"<nav class="site" aria-label="Pages">"#);
     for (href, label) in NAV {
         let current = if href == file {
@@ -43,6 +44,12 @@ pub(crate) fn page(file: &str, title: &str, generated: &str, body: &str) -> Stri
         let _ = write!(nav, r#"<a href="{href}"{current}>{label}</a>"#);
     }
     nav.push_str("</nav>");
+    nav
+}
+
+/// A whole page: `body` under the title and the navigation.
+pub(crate) fn page(file: &str, title: &str, generated: &str, body: &str) -> String {
+    let nav = nav(file);
     let head = format!(
         r#"<header><h1>{}</h1>{nav}<p class="note">AoeWorld, built by coding agents. Data collected from CI on <code>dev</code>; built {}.</p></header>"#,
         escape(title),

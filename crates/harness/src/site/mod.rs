@@ -13,6 +13,7 @@ mod pages;
 pub(crate) mod store;
 #[cfg(test)]
 mod tests;
+mod tournament;
 
 use std::{
     fs,
@@ -56,6 +57,8 @@ pub(crate) enum Command {
         #[arg(long)]
         data: Option<PathBuf>,
     },
+    /// Publish the AI tournament's results for `ai.html` (the `ai-results` branch).
+    Tournament(tournament::Options),
     /// Add the rows of the first metrics page's files in FROM to the history in DATA.
     Backfill {
         #[arg(long)]
@@ -95,6 +98,7 @@ pub(crate) fn run(root: &Path, command: Command) -> Result<()> {
         Command::Collect { data } => {
             collect_command(root, &root.join(pick(data, "SITE_DATA", Some(DATA))?))
         }
+        Command::Tournament(options) => tournament::run(options),
         Command::Backfill { from, data } => Ok(backfill::run(
             &root.join(pick(from, "SITE_FROM", None)?),
             &root.join(pick(data, "SITE_DATA", Some(DATA))?),
@@ -168,6 +172,14 @@ pub(crate) fn write(site: &Site, data: &Path, out: &Path) -> Result<()> {
     fs::write(out.join(guard::MARK), "")?;
     for (file, html) in pages::render(site) {
         fs::write(out.join(file), html)?;
+    }
+    fs::create_dir_all(out.join("ai"))?;
+    fs::write(
+        out.join(tournament::NAME),
+        tournament::page(&pages::layout::nav(tournament::NAME)),
+    )?;
+    for (file, text) in tournament::FILES {
+        fs::write(out.join(file), text)?;
     }
     for source in store::SOURCES {
         let from = store::path(data, source);

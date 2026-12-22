@@ -238,6 +238,13 @@ site-collect: job-bootstrap
 site-backfill: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' site backfill
 
+# The AI tournament's results for ai.html, from the tournament's directory AI_RESULTS to the
+# ai-results branch. AI_DASHBOARD_EVERY=<seconds> keeps publishing (docs/site.md).
+export AI_RESULTS
+.PHONY: ai-dashboard
+ai-dashboard: job-bootstrap
+	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' site tournament $(if $(AI_DASHBOARD_EVERY),--every '$(AI_DASHBOARD_EVERY)')
+
 # The Pages job of site.yml: the pages of site-data as it is on origin, into SITE_OUT.
 site-pages: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' site build --checkout

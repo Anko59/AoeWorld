@@ -1,0 +1,111 @@
+// The page of the AI tournament (docs/site.md). It reads one file,
+// `results.json`, which the machine that plays the games keeps fresh on the
+// `ai-results` branch, and draws the view the address names.
+import { ago, empty, h, plural, seconds } from './dom.js';
+import { gamesView } from './games.js';
+import { agentsView, familiesView } from './groups.js';
+import { profileView } from './profile.js';
+import { rankingView } from './ranking.js';
+import { setFamilies } from './shields.js';
+
+const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+const SOURCE = LOCAL
+  ? 'results.json'
+  : 'https://raw.githubusercontent.com/Anko59/AoeWorld/ai-results/results.json';
+const REFRESH_MS = 2 * 60 * 1000;
+/** The publisher writes at least every 20 minutes: past this it has stopped. */
+const SILENT_S = 45 * 60;
+
+const TABS = [
+  ['', 'Ranking'],
+  ['families', 'Families'],
+  ['agents', 'Coding agents'],
+  ['games', 'Games'],
+];
+const VIEWS = { '': rankingView, families: familiesView, agents: agentsView, games: gamesView, ai: profileView };
+
+const view = document.getElementById('view');
+let data = null;
+let text = '';
+let failed = false;
+
+function route() {
+  const [name = '', id = ''] = location.hash.replace(/^#\/?/, '').split('/');
+  return { name: name in VIEWS ? name : '', id: decodeURIComponent(id) };
+}
+
+const STATES = { running: 'Running', paused: 'Paused', stopped: 'Stopped' };
+
+function live() {
+  if (!data) return [];
+  const { status } = data;
+  const silent = Date.now() / 1000 - (seconds(data.published) ?? 0) > SILENT_S;
+  const state = silent ? 'silent' : (status.state ?? '');
+  return [
+    h('span', { class: `state ${state}` }, silent ? 'No news' : (STATES[state] ?? 'Not started')),
+    data.round ? h('span', {}, `Round ${data.round}`) : null,
+    status.now && !silent ? h('span', {}, status.now) : null,
+    !silent && status.games_per_hour ? h('span', {}, `${plural(Math.round(status.games_per_hour), 'game')} an hour`) : null,
+    !silent && status.authors_running
+      ? h('span', {}, `${plural(status.authors_running, 'coding agent')} writing now`)
+      : null,
+    h('span', { class: 'quiet' }, `Updated ${ago(data.published)}`),
+    silent && h('span', { class: 'quiet' }, 'The machine that plays the games has stopped sending results.'),
+    failed && h('span', { class: 'quiet' }, 'The latest check failed; trying again soon.'),
+  ].filter(Boolean);
+}
+
+function tabs(current) {
+  return TABS.map(([name, title]) =>
+    h('a', { href: `#/${name}`, 'aria-current': name === current && 'page' }, title),
+  );
+}
+
+function draw() {
+  document.getElementById('live').replaceChildren(...live());
+  const { name, id } = route();
+  document.getElementById('tabs').replaceChildren(...tabs(name));
+  if (!data) {
+    if (failed)
+      view.replaceChildren(empty('The results could not be loaded. This page tries again every two minutes.'));
+    return;
+  }
+  setFamilies(data.families);
+  const byId = new Map(data.ais.map((ai) => [ai.id, ai]));
+  const { title, nodes } = VIEWS[name]({ ...data, byId, id, redraw: draw });
+  document.title = `${title} · AoeWorld`;
+  view.replaceChildren(...nodes);
+}
+
+async function load() {
+  try {
+    const answer = await fetch(SOURCE, { cache: 'no-store' });
+    if (!answer.ok) throw new Error(`${answer.status}`);
+    const next = await answer.text();
+    failed = false;
+    if (next !== text) {
+      data = JSON.parse(next);
+      text = next;
+      // A film being watched is not torn down by news: the next change of view shows it.
+      const watching = [...document.querySelectorAll('video')].some((video) => !video.paused);
+      if (!watching) return draw();
+    }
+  } catch {
+    failed = true;
+    if (!data) return draw();
+  }
+  document.getElementById('live').replaceChildren(...live());
+}
+
+addEventListener('hashchange', () => {
+  draw();
+  scrollTo(0, 0);
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) load();
+});
+setInterval(() => {
+  if (!document.hidden) load();
+}, REFRESH_MS);
+draw();
+load();
