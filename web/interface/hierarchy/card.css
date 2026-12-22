@@ -84,7 +84,7 @@
 #manager-card [data-layout=board] .mc-order .mc-label { display: none; }
 #manager-card [data-layout=board] .mc-order { gap: 6px; padding: 1px 8px; }
 #manager-card [data-layout=board] .mc-report .mc-text { font-style: italic; }
-.mc-chain { display: flex; align-items: center; margin: 0; padding: 2px 4px; list-style: none; background: #fbf0d655; }
+.mc-chain { display: flex; align-items: center; margin: 0; padding: 2px 4px; list-style: none; border-block: 1px solid #8c735055; }
 .mc-chain li { display: flex; align-items: center; min-width: 0; }
 .mc-chain li + li::before { content: '›'; margin: 0 6px; color: var(--ink-soft); }
 .mc-link { display: flex; align-items: center; gap: 5px; min-width: 0; padding: 0 6px; border: 1px solid transparent; background: transparent; color: var(--ink); font: inherit; text-align: left; white-space: nowrap; }
@@ -95,7 +95,7 @@ button.mc-link { cursor: pointer; }
 .mc-words b { font: var(--heading-weight) 12px/1.15 var(--font-heading); }
 .mc-words small { font-size: 10px; color: var(--ink-soft); }
 #manager-card [data-layout=board] .mc-under { display: grid; grid-template-columns: repeat(10, minmax(0, 76px)); gap: 4px; width: auto; margin: 0; }
-#manager-card [data-layout=board] .mc-tile { display: grid; justify-items: center; gap: 1px; width: auto; height: auto; padding: 2px; background: #fbf0d655; color: var(--ink); font: 12px/1.1 var(--font-body); }
+#manager-card [data-layout=board] .mc-tile { display: grid; justify-items: center; gap: 1px; width: auto; height: auto; padding: 2px; border: 1px solid #8c735055; background: transparent; color: var(--ink); font: 12px/1.1 var(--font-body); }
 #manager-card [data-layout=board] .mc-tile:nth-child(n + 5) { display: grid; }
 #manager-card [data-layout=board] .mc-tile .art-icon { width: 30px; height: 30px; }
 #manager-card [data-layout=board] .mc-tile small { font-size: 10px; color: var(--ink-soft); }
@@ -106,3 +106,19 @@ button.mc-link { cursor: pointer; }
 /* The board already says the command line and the General's state. */
 #bottom-panel #selection:not([data-view=details]):has(#manager-card[data-layout=board]:not([hidden])) :is(#general-chain, #steward-status) { display: none; }
 #bottom-panel #selection:not([data-view=details]) #selection-content:has(> #manager-card[data-layout=board]:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+/* A short sheet (below 1600px wide): the report moves to Details and a tile is one row. */
+@media (max-width: 1599px) {
+  #manager-card .manager-card[data-layout=board] { gap: 1px; font-size: 11px; line-height: 1.15; }
+  #manager-card .manager-card[data-layout=board] > .mc-report { display: none; }
+  .mc-chain { padding: 0 2px; border: 0; }
+  .mc-chain li + li::before { margin: 0 3px; }
+  .mc-link { gap: 3px; padding: 0 3px; }
+  .mc-link .art-icon { width: 16px; height: 16px; }
+  .mc-words { display: flex; align-items: baseline; gap: 3px; }
+  #manager-card [data-layout=board] .mc-under { grid-template-columns: repeat(5, minmax(0, 76px)); gap: 2px; }
+  #manager-card [data-layout=board] .mc-tile { grid-template-columns: 18px minmax(0, 1fr); align-items: center; column-gap: 3px; padding: 1px 2px; }
+  #manager-card [data-layout=board] .mc-tile .art-icon { grid-row: 1 / span 2; width: 18px; height: 18px; }
+  #manager-card [data-layout=board] .mc-tile b { line-height: 1; }
+  #manager-card [data-layout=board] .mc-tile small { display: none; }
+  .mc-pips { height: 3px; }
+}
