@@ -379,6 +379,7 @@ pub(crate) use seats::cities::{MapCoordinates, name_provinces, unique_names};
 mod skirmish;
 pub(crate) mod stats;
 pub(crate) use ai_seats::{AiSeats, AppliedOrder, play_ai_seats, record as record_applied};
+pub use ai_seats::{SeatProgram, SeatReport};
 pub use headless::{Delivered, HeadlessError, HeadlessMatch, HeadlessPlan, ViewerMicros};
 pub(crate) mod result;
 pub use result::GameResult;

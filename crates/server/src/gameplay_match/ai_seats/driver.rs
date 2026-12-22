@@ -4,6 +4,7 @@
 //! submits through the socket dispatch. The game takes the ready orders at
 //! ordinary intake, and warm-ups delay their orders the same way as for sockets.
 mod probe;
+mod program;
 use super::Stats;
 use crate::{AppState, GameplayService, SlotInfo, maps::SeatTerrain, terrain_cache};
 use aoe_ai::{Brain, Config as AiConfig, Seat as OrderSeat};
@@ -12,6 +13,7 @@ use aoe_protocol::{GameplayClientMessage, GameplayServerMessage};
 use aoe_sdk::rules::Civilisation;
 use aoe_sdk::{Event, Mirror, Observation, Order, TerrainObservation, ViewPolicy};
 pub(in crate::gameplay_match) use probe::Probe;
+pub use program::{SeatProgram, SeatReport};
 use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 use tokio::{
@@ -47,6 +49,10 @@ pub(super) struct Seat {
     pub(super) progress: Option<[u64; 8]>,
     pub(super) period: u64,
     pub(super) probe: Option<Box<Probe>>,
+    /// The seat's own program, which then plays instead of `brain`.
+    pub(super) program: Option<Box<program::Running>>,
+    /// The join message, for a program that takes the seat over.
+    welcome: Option<GameplayServerMessage>,
     receiver: mpsc::Receiver<GameplayServerMessage>,
     mirror: Mirror,
     events: Vec<Event>,
@@ -104,7 +110,7 @@ impl Seat {
             .await
             .civilisation_rules(slot.player)
             .cloned();
-        let probe = record.then(|| Box::new(Probe::new(welcome, rules.clone())));
+        let probe = record.then(|| Box::new(Probe::new(welcome.clone(), rules.clone())));
         if let Some(rules) = rules {
             mirror.set_civilisation(Civilisation::from_rules(rules));
         }
@@ -116,6 +122,7 @@ impl Seat {
         let mut seat = Self::new(session, receiver, mirror, period, config);
         seat.player = slot.player;
         seat.probe = probe;
+        seat.welcome = stepped.then_some(welcome);
         Some(seat)
     }
 
@@ -128,6 +135,8 @@ impl Seat {
     ) -> Self {
         Self {
             probe: None,
+            program: None,
+            welcome: None,
             #[cfg(test)]
             fail_decision: false,
             session,
@@ -197,11 +206,7 @@ impl Seat {
         self.mirror
             .wanted_chunks(available)
             .into_iter()
-            .map(|(hash, (x, y))| terrain_cache::Key {
-                content_hash: hash.iter().map(|byte| format!("{byte:02x}")).collect(),
-                x,
-                y,
-            })
+            .map(chunk_key)
             .collect()
     }
 
@@ -241,6 +246,9 @@ impl Seat {
         observation: Option<Observation>,
         think: impl FnOnce(&mut Self) -> Messages,
     ) -> Round {
+        if self.program.is_some() {
+            return self.think_outside(loaded, observation);
+        }
         self.feed(loaded, observation);
         let messages = if self.due() {
             if let Some(probe) = &mut self.probe {
@@ -291,6 +299,14 @@ impl Seat {
         let mut messages: Vec<_> = self.mirror.take_subscribe().into_iter().collect();
         messages.extend(out.messages);
         messages
+    }
+}
+
+fn chunk_key((hash, (x, y)): ([u8; 32], Chunk)) -> terrain_cache::Key {
+    terrain_cache::Key {
+        content_hash: hash.iter().map(|byte| format!("{byte:02x}")).collect(),
+        x,
+        y,
     }
 }
 

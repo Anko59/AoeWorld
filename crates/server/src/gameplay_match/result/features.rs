@@ -89,7 +89,9 @@ impl Features {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Seat {
     pub player: PlayerId,
-    /// Living units or buildings: a seat with neither is eliminated.
+    /// Whether the realm can still act: a Villager, a fighting unit other than a Scout, or a
+    /// building that trains units. One with none of them can never come back: it is eliminated,
+    /// whatever farms, houses or walls still stand.
     pub alive: bool,
     pub features: Features,
 }
@@ -169,10 +171,18 @@ fn add_unit(features: &mut Features, unit: &GameUnit) {
     }
 }
 
+/// Whether a realm holding this unit is still in the game.
+fn keeps_alive(kind: UnitKind) -> bool {
+    kind == UnitKind::Villager || !(civilian(kind) || kind == UnitKind::Scout)
+}
+
+fn trains(kind: BuildingKind) -> bool {
+    !aoe_simulation::trainable_units(kind).is_empty()
+}
+
 #[derive(Default)]
 struct Tally {
-    population: usize,
-    buildings: usize,
+    able: bool,
     features: Features,
 }
 
@@ -183,13 +193,13 @@ pub(crate) fn read(world: &GameWorld, players: &[PlayerId], tick_hz: u32) -> Vec
         players.iter().map(|&p| (p, Tally::default())).collect();
     for unit in world.units().filter(|u| u.hp > 0) {
         if let Some(t) = tallies.get_mut(&unit.player) {
-            t.population += 1;
+            t.able |= keeps_alive(unit.kind);
             add_unit(&mut t.features, &unit);
         }
     }
     for building in world.buildings().filter(|b| b.hp > 0) {
         if let Some(t) = tallies.get_mut(&building.player) {
-            t.buildings += 1;
+            t.able |= trains(building.kind);
             if building.is_complete()
                 && matches!(
                     building.kind,
@@ -202,7 +212,7 @@ pub(crate) fn read(world: &GameWorld, players: &[PlayerId], tick_hz: u32) -> Vec
         // Shelter occupants keep their population and identity outside map storage.
         for garrisoned in building.garrison.iter().filter(|g| g.unit.hp > 0) {
             if let Some(t) = tallies.get_mut(&garrisoned.unit.player) {
-                t.population += 1;
+                t.able |= keeps_alive(garrisoned.unit.kind);
                 add_unit(&mut t.features, &garrisoned.unit);
             }
         }
@@ -231,9 +241,39 @@ pub(crate) fn read(world: &GameWorld, players: &[PlayerId], tick_hz: u32) -> Vec
             tally.features.countdown = countdown(world, player, tick_hz);
             Seat {
                 player,
-                alive: tally.population > 0 || tally.buildings > 0,
+                alive: tally.able,
                 features: tally.features,
             }
         })
+        .collect()
+}
+
+/// Living units and standing buildings of each seat by kind, in the order of `players`: what a
+/// realm is made of, for telling styles of play apart. It enters no score.
+pub(crate) fn census(world: &GameWorld, players: &[PlayerId]) -> Vec<BTreeMap<String, u32>> {
+    let mut seats: BTreeMap<PlayerId, BTreeMap<String, u32>> =
+        players.iter().map(|&p| (p, BTreeMap::new())).collect();
+    let mut count = |player: PlayerId, kind: String| {
+        if let Some(seat) = seats.get_mut(&player) {
+            *seat.entry(kind).or_default() += 1;
+        }
+    };
+    for unit in world.units().filter(|u| u.hp > 0) {
+        count(unit.player, format!("{:?}", unit.kind));
+    }
+    for building in world.buildings().filter(|b| b.hp > 0) {
+        if building.is_complete() {
+            count(building.player, format!("{:?}", building.kind));
+        }
+        for garrisoned in building.garrison.iter().filter(|g| g.unit.hp > 0) {
+            count(
+                garrisoned.unit.player,
+                format!("{:?}", garrisoned.unit.kind),
+            );
+        }
+    }
+    players
+        .iter()
+        .map(|player| seats.remove(player).unwrap_or_default())
         .collect()
 }

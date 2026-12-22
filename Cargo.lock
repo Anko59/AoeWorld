@@ -293,6 +293,7 @@ dependencies = [
  "aoe-simulation",
  "axum",
  "futures-util",
+ "postcard",
  "serde",
  "serde_json",
  "tempfile",
