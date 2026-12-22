@@ -75,7 +75,7 @@ fn destroyed_claims_expire_at_the_next_second_without_scanning_units() {
         .place_town_center(PlayerId(0), TileCoord::new(30, 30))
         .unwrap();
     let old = world.land_control(PlayerId(0));
-    world.economy.buildings.remove(&tc);
+    world.remove_building(tc);
     world.tick = aoe_core::Tick(19);
     assert_eq!(world.land_control(PlayerId(0)), old);
     world.tick = aoe_core::Tick(20);

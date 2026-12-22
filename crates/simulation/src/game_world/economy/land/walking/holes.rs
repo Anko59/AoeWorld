@@ -1,6 +1,6 @@
 //! Close small enclosed gaps in the published territory raster.
 use super::{CHUNK_TILES, page};
-use aoe_core::{EntityId, TileCoord};
+use aoe_core::{EntityId, TileCoord, TileRect};
 use std::collections::BTreeMap;
 
 pub(super) type Chunks = BTreeMap<TileCoord, [u32; 32]>;
@@ -27,6 +27,28 @@ fn contains(chunks: &Chunks, tile: TileCoord) -> bool {
 
 pub(super) fn insert(chunks: &mut Chunks, tile: TileCoord) {
     chunks.entry(chunk(tile)).or_default()[row(tile)] |= bit(tile);
+}
+
+/// The tiles of `bounds` marked in `owned`, its raster row by row.
+pub(super) fn insert_raster(chunks: &mut Chunks, bounds: TileRect, owned: &[bool]) {
+    let width = bounds.width().max(1);
+    for (y, cells) in (bounds.min.y..).zip(owned.chunks(width as usize)) {
+        let mut x = 0;
+        while x < width {
+            let first = bounds.min.x + x;
+            let end = width.min((first.div_euclid(CHUNK_TILES) + 1) * CHUNK_TILES - bounds.min.x);
+            let bits = cells[x as usize..end as usize]
+                .iter()
+                .enumerate()
+                .fold(0, |bits, (i, &on)| bits | (u32::from(on) << i))
+                << first.rem_euclid(CHUNK_TILES);
+            if bits != 0 {
+                let tile = TileCoord::new(first, y);
+                chunks.entry(chunk(tile)).or_default()[row(tile)] |= bits;
+            }
+            x = end;
+        }
+    }
 }
 
 /// A clearing is up to sixteen edge-connected, unclaimed tiles whose whole

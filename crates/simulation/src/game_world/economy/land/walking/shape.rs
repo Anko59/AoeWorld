@@ -1,5 +1,5 @@
 //! Materialize the current ownership raster only when a browser needs it.
-use super::{Walking, field, holes};
+use super::{Walking, holes};
 use crate::{GameWorld, OfficeZone, OfficeZoneChunk};
 use aoe_core::PlayerId;
 use std::collections::BTreeMap;
@@ -10,9 +10,6 @@ impl Walking {
         let (office, _) = self.sources[index];
         let active = &self.fields[index].active;
         let bounds = active.field.terrain.bounds;
-        let walking = field::tiles(bounds)
-            .zip(self.owned(index))
-            .filter_map(|(tile, owned)| owned.then_some(tile));
         // A whole patch can belong to the office even beyond the walk budget.
         let outlying = self
             .patch_owners
@@ -24,7 +21,8 @@ impl Walking {
             .flat_map(|rows| rows.iter())
             .filter_map(|(&tile, &owner)| (owner == office).then_some(tile));
         let mut chunks = BTreeMap::new();
-        for tile in walking.chain(outlying).chain(clearings) {
+        holes::insert_raster(&mut chunks, bounds, &self.owned(index));
+        for tile in outlying.chain(clearings) {
             holes::insert(&mut chunks, tile);
         }
         if fill_clearings {

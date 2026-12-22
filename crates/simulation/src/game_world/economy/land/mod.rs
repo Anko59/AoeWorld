@@ -5,9 +5,10 @@ use crate::{BuildingKind, ConstructionState, GameWorld};
 use aoe_core::{PlayerId, TileCoord};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+mod index;
 mod raster;
 pub(crate) mod walking;
-use raster::{coalesce, raster, raster_changed};
+use raster::{coalesce, raster};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct HoldingSpan {
@@ -29,7 +30,7 @@ pub(crate) struct Cache {
     totals: BTreeMap<PlayerId, u64>,
     viewers: BTreeMap<(PlayerId, bool), Arc<LandControl>>,
     rebuilds: u64,
-    sources: Vec<(PlayerId, TileCoord, i32)>,
+    index: index::Index,
     own_sources: BTreeMap<PlayerId, Vec<(PlayerId, TileCoord, i32)>>,
     /// Each viewer's drawn influence and the sources it was drawn from, kept
     /// across seconds: drawing was 94% of a report, and 83% of reports on the
@@ -39,7 +40,12 @@ pub(crate) struct Cache {
 }
 
 type Sources = Vec<(PlayerId, TileCoord, i32)>;
-type Known = (Sources, Arc<BTreeMap<i32, Vec<HoldingSpan>>>);
+#[derive(Clone, Debug)]
+struct Known {
+    sources: Sources,
+    rows: Arc<BTreeMap<i32, Vec<HoldingSpan>>>,
+    totals: BTreeMap<PlayerId, u64>,
+}
 
 fn radius(kind: BuildingKind) -> i32 {
     match kind {
@@ -57,53 +63,13 @@ fn radius(kind: BuildingKind) -> i32 {
     }
 }
 impl GameWorld {
-    /// At most one shared rebuild and one clipped report per viewer per second.
+    /// At most one shared repainting and one clipped report per viewer per second.
     /// New exploration is included next second. Fog mode changes clip immediately.
     /// Derived caches are deliberately excluded from the canonical replay hash.
     fn refresh_land(&self, cache: &mut Cache) {
         let epoch = self.tick.0 / 20;
         if cache.epoch != Some(epoch) {
-            let mut sources = Vec::new();
-            for b in self
-                .buildings()
-                .filter(|b| b.hp > 0 && b.state == ConstructionState::Complete)
-            {
-                let r = radius(b.kind);
-                if r > 0 {
-                    sources.push((
-                        b.player,
-                        TileCoord::new(
-                            (b.footprint.min.x + b.footprint.max.x) / 2,
-                            (b.footprint.min.y + b.footprint.max.y) / 2,
-                        ),
-                        r,
-                    ));
-                }
-            }
-            sources.extend(self.steward_land_sources());
-            sources.extend(self.vassal_land_sources());
-            // Kept sorted, so the next diff sorts only the new list.
-            sources.sort_unstable();
-            if cache.epoch.is_none() || cache.sources != sources {
-                let (width, height) = (self.config.width_tiles, self.config.height_tiles);
-                if cache.epoch.is_none() {
-                    cache.rows = raster(&sources, width, height);
-                } else {
-                    raster_changed(&mut cache.rows, &cache.sources, &sources, width, height);
-                }
-                cache.totals.clear();
-                let mut totals = BTreeMap::new();
-                for s in cache.rows.values().flatten() {
-                    *totals.entry(s.player).or_default() += (s.x1 - s.x0) as u64;
-                }
-                cache.totals = totals;
-                cache.own_sources.clear();
-                for source in &sources {
-                    cache.own_sources.entry(source.0).or_default().push(*source);
-                }
-                cache.sources = sources;
-                cache.rebuilds += 1;
-            }
+            cache.revise(self);
             cache.viewers.clear();
             cache.epoch = Some(epoch);
         }
@@ -162,10 +128,18 @@ impl GameWorld {
             // domains from live state. Building influence uses last sightings.
             sources.extend(own);
             let known = self.known_land(viewer, sources);
-            for span in known.values().flatten() {
-                self.clip_land_span(viewer, *span, &mut shapes);
-            }
-            coalesce(&mut shapes);
+            // Rows are in order and apart from each other: clipped and joined
+            // side by side.
+            let rows: Vec<&Vec<HoldingSpan>> = known.values().collect();
+            let clipped = crate::game_world::parallel::par_map_each(&rows, |row| {
+                let mut shapes = Vec::new();
+                for span in *row {
+                    self.clip_land_span(viewer, *span, &mut shapes);
+                }
+                coalesce(&mut shapes);
+                shapes
+            });
+            shapes = clipped.concat();
         }
         let report = Arc::new(LandControl {
             tiles,
@@ -186,22 +160,51 @@ impl GameWorld {
     fn known_land(
         &self,
         viewer: PlayerId,
-        sources: Sources,
+        mut sources: Sources,
     ) -> Arc<BTreeMap<i32, Vec<HoldingSpan>>> {
         let lock = || self.economy.land.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((drawn, rows)) = lock().known.get(&viewer)
-            && *drawn == sources
-        {
-            return rows.clone();
-        }
-        let rows = Arc::new(raster(
-            &sources,
-            self.config.width_tiles,
-            self.config.height_tiles,
-        ));
+        let width = self.config.width_tiles;
+        let height = self.config.height_tiles;
+        // From the viewer's own last sightings, never from the painting of the
+        // whole map: an enemy building lost out of sight changes nothing.
+        sources.sort_unstable();
+        sources.dedup();
+        let previous = lock().known.remove(&viewer);
+        let mut known = if let Some(mut old) = previous {
+            if old.sources == sources {
+                let rows = old.rows.clone();
+                lock().known.insert(viewer, old);
+                return rows;
+            }
+            let mut lost = Vec::new();
+            let mut gained = Vec::new();
+            index::diff(&old.sources, &sources, |s| s, &mut lost, &mut gained);
+            raster::raster_changed(
+                Arc::make_mut(&mut old.rows),
+                &mut old.totals,
+                lost.iter().chain(&gained),
+                &sources,
+                width,
+                height,
+            );
+            old
+        } else {
+            let rows = raster(&sources, width, height);
+            let mut totals = BTreeMap::new();
+            for span in rows.values().flatten() {
+                *totals.entry(span.player).or_default() += (span.x1 - span.x0) as u64;
+            }
+            Known {
+                sources: Vec::new(),
+                rows: Arc::new(rows),
+                totals,
+            }
+        };
+        known.sources = sources;
+        let rows = known.rows.clone();
         let mut cache = lock();
         cache.known_rasters += 1;
-        cache.known.insert(viewer, (sources, rows.clone()));
+        cache.known.insert(viewer, known);
         rows
     }
 
