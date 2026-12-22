@@ -1,4 +1,5 @@
 //! Reuse every paid-for plot, then tile farms around nearby food drop-offs.
+mod plots;
 use super::{
     StewardWork,
     construction::{FARM_DROPOFF_DISTANCE_SQUARED, FarmRepairSite},
@@ -201,9 +202,9 @@ impl GameWorld {
     ) -> bool {
         // A shortage rebalance already tried this before looking for forage.
         !s.farm_first
-            && self
-                .player_economy(s.player)
-                .is_some_and(|p| p.stockpile.wood >= BuildingKind::Farm.rules().cost.wood)
+            && self.player_economy(s.player).is_some_and(|p| {
+                p.stockpile.wood >= self.building_cost(s.player, BuildingKind::Farm).wood
+            })
             && s.buildings.iter().any(|b| b.kind == BuildingKind::Mill)
             && self.steward_food(worker, s, budget, work)
     }
@@ -261,11 +262,25 @@ impl GameWorld {
         }
         // A pending Mill must not idle everyone else: completed Town Centers
         // and Mills can already serve new Farms. Only another Mill must wait.
+        // An unsuccessful survey has a retry time because a new heading,
+        // moving traffic or a cleared site can change the answer without
+        // changing the list of offers. Give one worker another attempt.
+        if s.offer.is_some_and(|o| s.home.farms_full == Some(o)) {
+            if s.home.gaps_after == 0 || self.tick.0 < s.home.gaps_after {
+                return false;
+            }
+            s.home.gaps_after = 0;
+            s.home.farms_full = None;
+            if let Some(home) = self.economy.steward_homes.get_mut(&s.steward) {
+                home.gaps_after = 0;
+                home.farms_full = None;
+            }
+        }
         let pending_mill = s
             .buildings
             .iter()
             .any(|b| b.kind == BuildingKind::Mill && !b.is_complete());
-        let farm = BuildingKind::Farm.rules();
+        let [fw, fd] = self.building_footprint(s.player, BuildingKind::Farm);
         let anchors: Vec<_> = s
             .buildings
             .iter()
@@ -274,7 +289,7 @@ impl GameWorld {
             })
             .map(|b| (b.id, b.footprint))
             .collect();
-        if anchors.is_empty() || s.offer.is_some_and(|o| s.home.farms_full == Some(o)) {
+        if anchors.is_empty() {
             return false;
         }
         // Search farm cells first. Expansion sites are eligible only once
@@ -283,6 +298,19 @@ impl GameWorld {
         let farm_slots = anchors.len() * 16;
         let mill_slots = if pending_mill { 0 } else { anchors.len() * 8 };
         let total = farm_slots + mill_slots;
+        // The build order checks these same requirements. If the
+        // civilisation, age, resources or prerequisites rule out the
+        // building, checking another hundred plots cannot help.
+        let can_farm = self
+            .check_buildable(s.player, BuildingKind::Farm, 1)
+            .is_ok();
+        let can_mill = !pending_mill
+            && self
+                .check_buildable(s.player, BuildingKind::Mill, 1)
+                .is_ok();
+        if !can_farm && !can_mill {
+            return false;
+        }
         // Fresh searches begin at the nearest drop-off. Saved indices always
         // refer to the stable entity-ordered list, including a saved zero.
         let start = s.home.farm_after.map_or_else(
@@ -300,18 +328,25 @@ impl GameWorld {
             },
             |saved| saved % total,
         );
-        let mut closed = true;
+        // A whole failed round returns to the starting cursor, so it is
+        // published once, on the way out. What only wood keeps from being
+        // built does not close the search.
+        let mut closed = can_farm;
+        let mut next = start;
+        let mut placed = false;
         for step in 0..total {
             budget.site(work);
             let candidate = (start + step) % total;
-            s.home.farm_after = Some((candidate + 1) % total);
-            if let Some(home) = self.economy.steward_homes.get_mut(&s.steward) {
-                home.farm_after = s.home.farm_after;
+            if !(if candidate < farm_slots {
+                can_farm
+            } else {
+                can_mill
+            }) {
+                continue;
             }
             let (kind, tile) = if candidate < farm_slots {
                 let rect = anchors[candidate / 16].1;
                 // Farm cells tile the anchor's ring at the farm's own pitch.
-                let (fw, fd) = (farm.side, farm.depth);
                 let columns = ring_cells(rect.width(), fw) + 2;
                 let rows = ring_cells(rect.height(), fd) + 2;
                 let slot = (candidate % 16) as i32;
@@ -327,8 +362,8 @@ impl GameWorld {
                 let offset = candidate - farm_slots;
                 let rect = anchors[offset / 8].1;
                 // One farm-sized gap beyond the farm ring on each axis.
-                let dx = ring_cells(rect.width(), farm.side) * farm.side + 2 * farm.side;
-                let dy = ring_cells(rect.height(), farm.depth) * farm.depth + 2 * farm.depth;
+                let dx = ring_cells(rect.width(), fw) * fw + 2 * fw;
+                let dy = ring_cells(rect.height(), fd) * fd + 2 * fd;
                 let (x, y) = [
                     (dx, 0),
                     (0, dy),
@@ -347,8 +382,45 @@ impl GameWorld {
             // Continue from the next slot on the next job. Restarting after
             // every success makes newly idle villagers revisit occupied plots.
             match self.steward_farm_site(worker, kind, tile, s, budget, work) {
-                FarmSite::Placed => return true,
+                FarmSite::Placed => {
+                    next = (candidate + 1) % total;
+                    placed = true;
+                    break;
+                }
                 site => closed &= site.closes_search(),
+            }
+        }
+        s.home.farm_after = Some(next);
+        if let Some(home) = self.economy.steward_homes.get_mut(&s.steward) {
+            home.farm_after = Some(next);
+        }
+        if placed {
+            return true;
+        }
+        // A forest edge, road or old mill can cut across all the regular
+        // slots with room for a field just one tile away. Fill those gaps
+        // before closing the town to further farm orders.
+        if self.tick.0 >= s.home.gaps_after && can_farm {
+            let from = unit.position.tile_floor();
+            let mut nearby = anchors;
+            nearby.sort_unstable_by_key(|&(id, rect)| {
+                (super::super::dropoff::ring_distance(rect, from), id)
+            });
+            for (_, rect) in nearby {
+                if self.fit_farm(worker, rect, s, budget, work) {
+                    return true;
+                }
+            }
+            // The broad search just checked every depot. A delivery
+            // changes the offer, but does not open a field. Give workers
+            // time to move away and trees to fall before surveying again.
+            // Successful orders and the ordinary rings above do not wait.
+            let hz = u64::from(self.config.tick_hz).max(1);
+            let delay = 15 * hz + u64::from(s.steward.0) % (5 * hz);
+            let retry = self.tick.0.saturating_add(delay);
+            s.home.gaps_after = retry;
+            if let Some(home) = self.economy.steward_homes.get_mut(&s.steward) {
+                home.gaps_after = retry;
             }
         }
         // Every slot failed for a lasting reason: the next search waits for the domain to
@@ -360,55 +432,6 @@ impl GameWorld {
             }
         }
         false
-    }
-
-    fn steward_farm_site(
-        &mut self,
-        worker: EntityId,
-        kind: BuildingKind,
-        tile: TileCoord,
-        s: &mut Snapshot,
-        budget: &mut Budget,
-        work: &mut StewardWork,
-    ) -> FarmSite {
-        let rules = kind.rules();
-        if self
-            .player_economy(s.player)
-            .is_none_or(|p| p.stockpile.wood < rules.cost.wood)
-        {
-            return FarmSite::Later;
-        }
-        let rect = TileRect::from_xywh(tile.x, tile.y, rules.side, rules.depth);
-        // A slot under a known Farm, Mill or drop-off is refused by placement
-        // anyway: skip it before the terrain and occupancy checks.
-        let overlaps = |o: TileRect| {
-            o.min.x < rect.max.x
-                && rect.min.x < o.max.x
-                && o.min.y < rect.max.y
-                && rect.min.y < o.max.y
-        };
-        if s.buildings.iter().any(|b| overlaps(b.footprint))
-            || !s.home.covers(rect, 0)
-            || self.validate_explored_footprint(s.player, rect).is_err()
-            || self
-                .validate_building_placement(s.player, kind, tile)
-                .is_err()
-            || !self.steward_site_walkable(worker, rect, s)
-        {
-            return FarmSite::Never;
-        }
-        // A legal slot a unit stands on, or one the order budget cannot reach this pass,
-        // is free again soon: it must not close the search until the domain changes.
-        if self.rect_has_unit(rect) || !budget.order(work) {
-            return FarmSite::Later;
-        }
-        if let Ok(id) = self.issue_build(s.player, &[worker], kind, tile, false) {
-            if let Some(building) = self.building(id) {
-                s.buildings.push(building.into_owned());
-            }
-            return FarmSite::Placed;
-        }
-        FarmSite::Never
     }
 }
 

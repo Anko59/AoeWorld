@@ -36,6 +36,7 @@ impl Home {
             site_after: self.site_after,
             farm_after: self.farm_after,
             farms_full: self.farms_full,
+            gaps_after: self.gaps_after,
             repair_after: self.repair_after,
             rebalance_after: self.rebalance_after,
             visit_by: self.visit_by,
