@@ -349,32 +349,3 @@ fn a_common_retry_ends_when_the_town_can_pay_for_a_field() {
     advance(&mut w, window);
     assert!(w.route_metrics.labour_rounds > 0);
 }
-
-/// An army on an AI town's land must not keep the town counting its people:
-/// away from every person the whole land is counted at one visit (#2434).
-#[test]
-fn an_unwatched_town_is_counted_at_one_visit_under_a_crowd() {
-    let (mut w, tc) = setup();
-    let owner = PlayerId(0);
-    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
-    let mut crowd = 0;
-    for y in 100..140 {
-        for x in 100..140 {
-            crowd += usize::from(w.spawn_kind(owner, UnitKind::Militia, at(x, y)).is_ok());
-        }
-    }
-    assert!(crowd > crate::STEWARD_RULES.unit_visits_per_domain);
-    w.set_human_seats(&[PlayerId(1)]);
-    w.set_diplomacy_ai_seats(&[owner]);
-    let id = w.spawn_kind(owner, UnitKind::Steward, at(89, 91)).unwrap();
-    w.issue_garrison(owner, id, tc).unwrap();
-    w.advance_garrisons(&mut Vec::new());
-    for _ in 0..8 * w.config.tick_hz {
-        w.advance();
-        if w.route_metrics.radial_visits > 0 {
-            break;
-        }
-    }
-    assert_eq!(w.route_metrics.radial_visits, 1);
-    assert!(w.economy.steward_homes[&id].census_done);
-}

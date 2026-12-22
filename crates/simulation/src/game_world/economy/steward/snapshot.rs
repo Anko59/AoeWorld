@@ -171,21 +171,13 @@ impl GameWorld {
         }
         let mut visits = 0;
         let mut found = Vec::new();
-        // Where a realm is not watched the census is taken in one go: in
-        // slices, soldiers crowding the land kept a town counting for minutes.
-        let seats = &self.vision.human_seats;
-        let slice = if seats.is_empty() || seats.contains(&player) {
-            STEWARD_RULES.unit_visits_per_domain
-        } else {
-            usize::MAX
-        };
-        while chunk < count && visits < slice {
+        while chunk < count && visits < STEWARD_RULES.unit_visits_per_domain {
             let key = ChunkCoord {
                 x: first.x + (chunk % width) as i32,
                 y: first.y + (chunk / width) as i32,
             };
             let bucket = self.chunks.get(&key).map_or(&[][..], Vec::as_slice);
-            while offset < bucket.len() && visits < slice {
+            while offset < bucket.len() && visits < STEWARD_RULES.unit_visits_per_domain {
                 visits += 1;
                 if let Some(u) = self.unit(bucket[offset])
                     && u.player == player
