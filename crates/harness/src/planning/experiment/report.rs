@@ -102,9 +102,17 @@ pub(crate) fn document(input: &Input<'_>) -> Result<Option<String>> {
     Ok(Some(doc))
 }
 
-/// The hidden line that says a commit's report is posted, so a second run does not post it again.
-fn marker(tag: &str) -> String {
-    format!("<!-- aoe-experiment-report {tag} -->")
+/// The hidden line that says this very report is posted, so a second run does not post it again;
+/// another report or decision at the same commit is another report.
+fn marker(input: &Input<'_>) -> String {
+    let said = format!(
+        "{}\n{}\n{}",
+        input.tag,
+        input.decision.word(),
+        input.report.trim()
+    );
+    let hash = blake3::hash(said.as_bytes()).to_hex();
+    format!("<!-- aoe-experiment-report {} -->", &hash[..16])
 }
 
 /// The report comment: the decision first.
@@ -113,7 +121,7 @@ pub(crate) fn comment(input: &Input<'_>, filed: Option<u64>) -> String {
     format!(
         "**Decision: {}**{landed}\n\n{}\n{}\n\nTag: `{}` at `{}` ({})\n",
         input.decision.word(),
-        marker(input.tag),
+        marker(input),
         input.report.trim(),
         input.tag,
         input.head,
@@ -138,7 +146,7 @@ pub(crate) fn publish(
         &["issue", "view", &n.to_string(), "--json", "comments"],
         None,
     )?;
-    if seen.contains(&marker(input.tag)) {
+    if seen.contains(&marker(input)) {
         said.push(format!("#{n} already has this report"));
     } else {
         gh::comment(gh, n, &comment(input, filed))?;
@@ -165,7 +173,7 @@ pub(crate) fn command(root: &Path) -> Result<()> {
     let report = std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
     let git = |args: &[&str]| crate::ship::git::git(root, args);
     let branch = crate::ship::git::branch(root)?;
-    if !branch.starts_with(&format!("exp/{number}-")) {
+    if branch != format!("exp/{number}") && !branch.starts_with(&format!("exp/{number}-")) {
         return Err(format!(
             "make report: switch to the experiment's branch exp/{number}-<slug> (on {branch})"
         ));

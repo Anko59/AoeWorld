@@ -257,7 +257,7 @@ fn an_experiments_tag_needs_no_preflight_but_carries_no_recording() {
     );
     git(root.path(), &["checkout", "-q", "-b", "exp/7-x"]);
     let commit = |name: &str| {
-        std::fs::write(root.path().join(name), "b\n").unwrap();
+        std::fs::write(root.path().join(name), name).unwrap();
         git(root.path(), &["add", name]);
         git(root.path(), &["commit", "-q", "-m", name]);
         git(root.path(), &["rev-parse", "HEAD"])

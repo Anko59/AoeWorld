@@ -63,14 +63,14 @@ fn the_branch_diff_lists_added_files_with_their_sizes() {
     std::fs::write(dir.path().join("run.mp4"), "frames").unwrap();
     git(&["add", "-A"]);
     git(&["commit", "-qm", "work"]);
-    std::fs::write(dir.path().join("late.mp4"), "frames").unwrap();
-    git(&["add", "late.mp4"]);
+    std::fs::write(dir.path().join("démo.mp4"), "frames").unwrap();
+    git(&["add", "démo.mp4"]);
     let staged = guard::check_index(dir.path()).unwrap_err();
     assert!(
-        staged.contains("late.mp4") && !staged.contains("run.mp4"),
+        staged.contains("démo.mp4") && !staged.contains("run.mp4"),
         "{staged}"
     );
-    git(&["rm", "-qf", "late.mp4"]);
+    git(&["rm", "-qf", "démo.mp4"]);
     std::fs::write(dir.path().join("long.rs"), "\n".repeat(900)).unwrap();
     git(&["add", "long.rs"]);
     guard::check_index(dir.path()).expect("no size rule for an experiment's code");

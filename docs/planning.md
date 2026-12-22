@@ -108,7 +108,8 @@ the bodies and the branch and pull request activity of each issue, and edits
 one issue titled `Roadmap health` in place (created once, type Task, no
 parent; found by its exact title). It lists:
 
-- Stories In progress with no open child and no change for 7 days;
+- Stories In progress, or whose sub-issues are all closed, with no open child and no change for 7
+  days (an unticked box may hold one open);
 - Stories whose body says `merged in #N: check` (check the ask, then close);
 - Tasks and Bugs with no parent;
 - Goals without a Metric;

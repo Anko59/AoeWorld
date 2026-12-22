@@ -131,23 +131,23 @@ fn has_nul(root: &Path, sha: &str) -> Result<bool> {
 
 /// The commit hook of an experiment: the staged files are only held to what never goes to Git.
 pub(crate) fn check_index(root: &Path) -> Result<()> {
+    // `-z` leaves names as they are: a quoted one would hide its extension.
     let raw = crate::ship::git::git(
         root,
         &[
             "diff",
             "--cached",
             "--raw",
+            "-z",
             "--no-abbrev",
             "--no-renames",
             "--diff-filter=d",
         ],
     )?;
-    let named: String = raw
-        .lines()
-        .filter_map(|line| {
-            let (meta, path) = line.split_once('\t')?;
-            Some(format!("{} {path}\n", meta.split(' ').nth(3)?))
-        })
+    let fields: Vec<&str> = raw.split('\0').collect();
+    let named: String = fields
+        .chunks_exact(2)
+        .filter_map(|pair| Some(format!("{} {}\n", pair[0].split(' ').nth(3)?, pair[1])))
         .collect();
     verdict(&sized(root, &named)?)
 }

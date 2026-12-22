@@ -59,6 +59,12 @@ fn an_experiment_gets_one_worktree_per_idea_with_its_rules_off_and_running_again
     git(&["worktree", "remove", one.to_str().unwrap()]);
     let again = experiment::worktree(&root, "exp/7-cells").unwrap();
     assert!(experiment::here(&again), "the branch outlives its worktree");
+    std::fs::remove_dir_all(&again).unwrap();
+    let back = experiment::worktree(&root, "exp/7-cells").unwrap();
+    assert!(
+        experiment::here(&back),
+        "a folder removed by hand comes back"
+    );
 }
 
 #[test]
@@ -264,5 +270,11 @@ fn the_other_decisions_file_nothing_and_a_second_run_does_not_comment_again() {
         let (said, again, _) = run(decision, &body, None).unwrap();
         assert!(said[0].contains("already has this report"));
         assert_eq!(again.len(), 1, "read only");
+        let (_, other, _) = run(report::Decision::Adopt, &body, goal()).unwrap();
+        assert_eq!(
+            other.len(),
+            2,
+            "a new decision at the same commit is posted"
+        );
     }
 }

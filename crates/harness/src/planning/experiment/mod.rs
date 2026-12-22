@@ -50,6 +50,8 @@ pub(crate) fn find(issues: &[Issue], number: u64) -> Result<&Issue> {
 pub(crate) fn worktree(root: &Path, branch: &str) -> Result<PathBuf> {
     let git = |args: &[&str]| crate::ship::git::git(root, args);
     let wanted = format!("branch refs/heads/{branch}");
+    // A folder removed by hand leaves an entry that leads nowhere.
+    git(&["worktree", "prune"])?;
     let mut at = None;
     for line in git(&["worktree", "list", "--porcelain"])?.lines() {
         if let Some(path) = line.strip_prefix("worktree ") {

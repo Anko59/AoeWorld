@@ -90,7 +90,8 @@ pub(crate) fn render(issues: &[Issue], now: i64) -> String {
     let ours = |i: &&Issue| i.title != TITLE;
     let stalled = issues
         .iter()
-        .filter(|i| i.kind == "Story" && i.status == "In progress" && i.children.0 == i.children.1)
+        .filter(|i| i.kind == "Story" && i.children.0 == i.children.1)
+        .filter(|i| i.status == "In progress" || i.children.0 > 0)
         .filter_map(|i| {
             Some(line(
                 i,
@@ -167,7 +168,7 @@ pub(crate) fn render(issues: &[Issue], now: i64) -> String {
             "The gardener of the planning tree ([docs/planning.md](https://github.com/Anko59/AoeWorld/blob/dev/docs/planning.md#health)) rewrites this issue every night, from one read of the open issues (last at {date}). Do not comment here.\n"
         ),
         list(
-            &format!("Stories In progress with no open child, quiet {QUIET_DAYS}+ days"),
+            &format!("Stories In progress or with every sub-issue closed, no open child, quiet {QUIET_DAYS}+ days"),
             stalled,
         ),
         list("Stories whose branch merged: check the ask, then close", to_check),
