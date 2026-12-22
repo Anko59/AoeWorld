@@ -101,6 +101,33 @@ pub(crate) struct Member {
     remaining: i64,
 }
 
+impl Member {
+    /// A member aiming at `goal`, before its slot is laid out.
+    fn new(id: EntityId, origin: WorldPosition, goal: WorldPosition) -> Self {
+        Self {
+            id,
+            offset: WorldPosition::new(0, 0),
+            start_offset: WorldPosition::new(0, 0),
+            goal,
+            target: origin,
+            center: origin,
+            ideal: origin,
+            target_progress: 0,
+            carry: 0,
+            rank: 0,
+            cursor: 0,
+            progress: 0,
+            blocked: 0,
+            detour_progress: 0,
+            arrived: false,
+            detached: false,
+            following_corridor: false,
+            stalled: 0,
+            remaining: i64::MAX,
+        }
+    }
+}
+
 /// What a room sample depends on: sample cell, rear cells, route end, route
 /// points, half width.
 type RoomKey = (i64, i64, i64, usize, i32);

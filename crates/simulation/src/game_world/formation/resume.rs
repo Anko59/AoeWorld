@@ -13,6 +13,8 @@ pub(crate) struct Resume {
     pub(crate) marker: MovementWaypoint,
     pub(crate) empty: u8,
     pub(crate) after_building: bool,
+    /// The shape its army marched in.
+    pub(crate) form: Formation,
 }
 
 impl Resume {
@@ -22,6 +24,7 @@ impl Resume {
             marker,
             empty: 0,
             after_building: false,
+            form: Formation::Line,
         }
     }
 }
