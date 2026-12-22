@@ -232,7 +232,12 @@ async fn a_chunk_keeps_its_dressing_and_tree_heights_until_a_building_lands_on_i
         .patches
         .insert((0, 0), Patch::build(&client, (0, 0), 1, true));
     let mesh = cache.patches.get(&(0, 0)).unwrap().mesh.clone();
-    assert_eq!(mesh.decorations.len(), 3);
+    let dressing = |cache: &PatchCache, client: &Client| -> Vec<[f64; 2]> {
+        let chunk = client.terrain_chunks.get(&(0, 0)).unwrap();
+        let kept = cache.dressing(client, chunk).unwrap();
+        kept.iter().map(|d| d.position).collect()
+    };
+    assert_eq!(dressing(&cache, &client).len(), 3);
     let chunk = client.terrain_chunks.get(&(0, 0)).unwrap();
     assert!(chunk.resources().count() > 0);
     assert_eq!(mesh.resources.len(), chunk.resources().count());
@@ -247,14 +252,42 @@ async fn a_chunk_keeps_its_dressing_and_tree_heights_until_a_building_lands_on_i
     assert!(Rc::ptr_eq(moved.mesh((0, 0)).unwrap(), &mesh));
     assert_eq!(moved.height([16.0; 2]), mesh.height([16.0; 2]));
 
-    // A building on one plant repaints this chunk without it.
+    // A building hides the plants under it at once, before its ground is
+    // repainted, so also while the camera keeps moving; they return with it.
     building.footprint = TileRect::from_xywh(11, 11, 3, 3);
     building.bridge_span = None;
-    foundations::invalidate_changed_patches(&mut cache, &[], std::slice::from_ref(&building));
+    let one = std::slice::from_ref(&building);
+    foundations::invalidate_changed_patches(&mut cache, &[], one);
+    client.village.buildings.push(building.clone());
     assert!(cache.patches.get(&(0, 0)).unwrap().dirty);
-    client.village.buildings.push(building);
-    let rebuilt = Patch::build(&client, (0, 0), 1, true);
-    let kept: Vec<_> = rebuilt.decorations.iter().map(|d| d.position).collect();
-    assert_eq!(kept, [[4.5, 4.5], [20.5, 20.5]]);
+    let clear = [[4.5, 4.5], [20.5, 20.5]];
+    assert_eq!(dressing(&cache, &client), clear);
+    foundations::invalidate_changed_patches(&mut cache, one, &[]);
+    client.village.buildings.clear();
+    assert_eq!(dressing(&cache, &client).len(), 3);
+    client.canvas.remove();
+}
+
+#[wasm_bindgen_test]
+async fn dressing_just_outside_the_view_is_still_drawn() {
+    let mut client = super::super::review_tests::picking::fixture(1.0).await;
+    client.village.buildings.clear();
+    client.terrain_chunks = Default::default();
+    client.map_content_hash = Some([1; 32]);
+    let source = aoe_map::MapChunkGenerator::new([1; 32], 1, 32);
+    let mut chunk = source.landscape_chunk_with_cancel(0, 0, &|| false).unwrap();
+    chunk.decorations = vec![aoe_map::LandscapeDecoration {
+        tile: TileCoord::new(0, 0),
+        family: aoe_map::DecorationFamily::Shrub,
+        variant: 0,
+        orientation: 0,
+    }];
+    client.terrain_chunks.insert((0, 0), chunk.into());
+    // The chunk's northern corner lies two tiles below the bottom edge.
+    client.camera = Camera::new([0.0; 2], [640.0, 320.0]);
+    let edge = 320.0 / 2.0 / (aoe_core::ISO_TILE_HEIGHT * client.camera.zoom);
+    client.camera.center = [-edge - 2.0; 2];
+    let scene = PreparedScene::new(client.camera, Vec::new());
+    assert_eq!(decorations::for_scene(&client, &scene).len(), 1);
     client.canvas.remove();
 }

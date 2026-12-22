@@ -17,22 +17,35 @@ pub(super) fn sample(
     }
 }
 
-/// The visible dressing of a scene without chunk meshes.
+/// The visible dressing. Chunks count from beyond the view's edge, because a
+/// tall sprite based just outside it reaches in.
 pub(super) fn for_scene(client: &Client, scene: &scene::PreparedScene) -> Vec<SceneDecoration> {
     let visible = resident_visible_tiles(client);
-    client
-        .terrain_chunks
-        .values()
-        .filter(|chunk| heights::resident_may_be_visible(client, chunk.coordinate()))
-        .flat_map(|chunk| for_chunk(client, chunk, visible, |world| scene.height(world)))
-        .collect()
+    let mut shown = Vec::new();
+    for chunk in client.terrain_chunks.values() {
+        if !heights::resident_may_be_visible(client, chunk.coordinate()) {
+            continue;
+        }
+        let live;
+        let dressing = match client.terrain_patches.dressing(client, chunk) {
+            Some(kept) => kept,
+            None => {
+                live = for_chunk(client, chunk, |world| scene.height(world));
+                &live
+            }
+        };
+        shown.extend(dressing.iter().copied().filter(|decoration| {
+            let [x, y] = decoration.position.map(|value| value.floor() as i32);
+            visible.contains(aoe_core::TileCoord::new(x, y))
+        }));
+    }
+    shown
 }
 
-/// One chunk's dressing inside `region`, standing on the ground drawn there.
+/// One chunk's dressing, standing on the ground drawn there.
 pub(super) fn for_chunk(
     client: &Client,
     chunk: &CachedChunk,
-    region: TileRect,
     height: impl Fn([f64; 2]) -> Option<f64>,
 ) -> Vec<SceneDecoration> {
     let (x, y) = chunk.coordinate();
@@ -56,10 +69,9 @@ pub(super) fn for_chunk(
         .decorations()
         .iter()
         .filter(|decoration| {
-            region.contains(decoration.tile)
-                && !near
-                    .iter()
-                    .any(|building| clears(building, decoration.tile))
+            !near
+                .iter()
+                .any(|building| clears(building, decoration.tile))
         })
         .map(|decoration| {
             let position = [

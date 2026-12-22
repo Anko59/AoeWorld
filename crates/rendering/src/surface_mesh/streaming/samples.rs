@@ -134,6 +134,12 @@ impl<'a> From<&'a [SceneTerrain]> for SceneGround<'a> {
     }
 }
 
+impl<'a, const N: usize> From<&'a [SceneTerrain; N]> for SceneGround<'a> {
+    fn from(tiles: &'a [SceneTerrain; N]) -> Self {
+        Self::Tiles(tiles)
+    }
+}
+
 impl<'a> From<&'a Vec<SceneTerrain>> for SceneGround<'a> {
     fn from(tiles: &'a Vec<SceneTerrain>) -> Self {
         Self::Tiles(tiles)

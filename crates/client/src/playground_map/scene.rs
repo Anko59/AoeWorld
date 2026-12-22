@@ -155,20 +155,7 @@ fn finish_scene(client: &Client, scene: &mut PreparedScene) {
     );
     #[cfg(feature = "frame-bench")]
     let _dressing = super::super::perf::Scope::new(33);
-    if scene.meshes.is_empty() {
-        scene.decorations = decorations::for_scene(client, scene);
-    } else {
-        let visible = resident_visible_tiles(client);
-        let shown = |d: &&SceneDecoration| {
-            let [x, y] = d.position.map(|v| v.floor() as i32);
-            visible.contains(aoe_core::TileCoord::new(x, y))
-        };
-        scene.decorations = scene
-            .meshes
-            .iter()
-            .flat_map(|(_, mesh)| mesh.decorations.iter().filter(shown).copied())
-            .collect();
-    }
+    scene.decorations = decorations::for_scene(client, scene);
 }
 
 fn paint_foundations(client: &Client, terrain: &mut [SceneTerrain], view: Option<[[f64; 2]; 2]>) {

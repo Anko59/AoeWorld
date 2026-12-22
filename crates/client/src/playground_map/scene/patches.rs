@@ -25,6 +25,9 @@ struct Patch {
     mesh: Rc<GroundMesh>,
     foundations: Option<[[f64; 2]; 2]>,
     dirty: bool,
+    /// Plants and rocks clear of the buildings known now. A building change
+    /// empties it at once, although the ground itself waits for the camera.
+    dressing: std::cell::OnceCell<Vec<SceneDecoration>>,
 }
 
 impl std::ops::Deref for Patch {
@@ -42,7 +45,6 @@ pub(crate) struct GroundMesh {
     tiles: Rc<GroundPatch>,
     faces: Vec<ProjectedSurfaceTriangle>,
     contacts: Contacts,
-    pub(super) decorations: Vec<SceneDecoration>,
     /// Ground height under each of the chunk's resources, in the chunk's order.
     pub(in super::super) resources: Vec<Option<f64>>,
 }
@@ -106,12 +108,9 @@ impl Patch {
             tiles: Rc::new(GroundPatch::new(tiles)),
             faces,
             contacts,
-            decorations: Vec::new(),
             resources: Vec::new(),
         };
         if let Some(chunk) = client.terrain_chunks.get(&key) {
-            mesh.decorations =
-                decorations::for_chunk(client, chunk, region, |world| mesh.height(world));
             mesh.resources = chunk
                 .resources()
                 .map(|(node, _)| {
@@ -123,6 +122,7 @@ impl Patch {
             mesh: Rc::new(mesh),
             foundations: foundation_view,
             dirty: !refined,
+            dressing: Default::default(),
         }
     }
 
@@ -130,7 +130,7 @@ impl Patch {
         self.tiles.resident_bytes()
             + self.faces.capacity() * size_of::<ProjectedSurfaceTriangle>()
             + self.contacts.resident_bytes()
-            + self.decorations.capacity() * size_of::<SceneDecoration>()
+            + self.dressing.get().map_or(0, Vec::capacity) * size_of::<SceneDecoration>()
             + self.resources.capacity() * size_of::<Option<f64>>()
     }
 }
@@ -236,8 +236,26 @@ impl PatchCache {
 
     pub(super) fn foundations_changed(&mut self, key: FoundationKey) {
         for patch in self.patches.values_mut() {
-            patch.dirty |= foundations::in_view(&key, patch.foundations);
+            if foundations::in_view(&key, patch.foundations) {
+                patch.dirty = true;
+                patch.dressing.take();
+            }
         }
+    }
+
+    /// The dressing of a chunk that has a mesh, worked out once per building
+    /// change near it.
+    pub(in super::super) fn dressing(
+        &self,
+        client: &Client,
+        chunk: &CachedChunk,
+    ) -> Option<&[SceneDecoration]> {
+        let patch = self.patches.get(&chunk.coordinate())?;
+        Some(
+            patch
+                .dressing
+                .get_or_init(|| decorations::for_chunk(client, chunk, |world| patch.height(world))),
+        )
     }
 
     pub(in super::super::super) fn resident_bytes(&self) -> usize {
