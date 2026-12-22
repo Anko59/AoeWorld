@@ -104,10 +104,7 @@ export function initStrategic(fog, actors) {
   const seatMarks = [];
   const provinces = initProvinces(layerChanged);
   const intelligence = initIntelligence(layerChanged);
-  const layers = initLayers(() => {
-    if (layers.enabled.provinces) void provinces.retry();
-    layerChanged();
-  });
+  const layers = initLayers(layerChanged);
   cockpit.mount();
   function showControls(value) {
     if (controlsVisible === value) return;
@@ -173,7 +170,7 @@ export function initStrategic(fog, actors) {
     const drawing = !!level || !!state[8];
     const lod = ['sprites', 'markers', 'map'][level];
     showControls(!!level);
-    if (level && layers.enabled.provinces) void provinces.load();
+    if (level) void provinces.load();
     if (level && layers.enabled.threats) void intelligence.poll(state);
     reveal.show(drawing, state);
     if (scene.dataset.lod !== lod) {
@@ -218,6 +215,7 @@ export function initStrategic(fog, actors) {
     mapKey.update(zoom, scale, layers.enabled);
     canvas.dataset.holdingRuns = String(holdingsLayer.draw(context, plane, zoom, layers.enabled.ownership, level, scale, land));
     context.setTransform(1, 0, 0, 1, 0, 0);
+    canvas.dataset.provinceFills = String(level ? provinces.fills(context, state, scale) : 0);
     if (layers.enabled.roads) tokens.drawRoads(context, project, plane);
     canvas.dataset.domains = String(level && layers.enabled.ownership ? seatLayer.drawDomains(context, state, scale, project) : 0);
     context.setTransform(1, 0, 0, 1, 0, 0);
@@ -249,7 +247,7 @@ export function initStrategic(fog, actors) {
     context.setTransform(1, 0, 0, 1, 0, 0);
     window.aoeTelemetry?.mark(20);
     window.aoeTelemetry?.mark(11);
-    const showProvinces = !!level && layers.enabled.provinces;
+    const showProvinces = !!level;
     canvas.dataset.provinceBorders = String(showProvinces ? provinces.borders(context, state, scale) : 0);
     const showThreats = level && layers.enabled.threats;
     if (!showThreats) {
@@ -398,10 +396,12 @@ export function initStrategic(fog, actors) {
     },
     seats(values) { seatLayer.update(values); modelRevision++; previous = ''; },
     holdings(values, cell) { if (holdingsLayer.update(values, cell)) { modelRevision++; previous = ''; } },
-    settlements(values) { if (settlements.update(values)) { modelRevision++; previous = ''; } },
+    settlements(values, governed) {
+      const changedRows = provinces.buildings(values, governed);
+      if (settlements.update(values) || changedRows) { modelRevision++; previous = ''; }
+    },
     provinceMap(hash) {
       provinces.reset(hash);
-      layers.provinces(Boolean(hash));
       modelRevision++;
       previous = '';
     },

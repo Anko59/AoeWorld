@@ -10,6 +10,9 @@ pub struct ProvinceView {
     pub samples: u16,
     /// Collinear segments in sample-grid coordinates.
     pub borders: Vec<[u16; 4]>,
+    /// Run-length province ids of the sample grid in row-major order, as
+    /// `[id, length]`; id 0 is water or no province. The runs sum to `samples`².
+    pub cells: Vec<[u64; 2]>,
     pub labels: Vec<ProvinceLabel>,
 }
 
@@ -49,6 +52,18 @@ impl ProvinceAtlas {
             }
         }
         let borders = make_borders(&cells, samples);
+        let mut runs: Vec<[u64; 2]> = Vec::new();
+        for &cell in &cells {
+            let id = if cell == 0 {
+                0
+            } else {
+                self.provinces[cell as usize - 1].id
+            };
+            match runs.last_mut() {
+                Some(last) if last[0] == id => last[1] += 1,
+                _ => runs.push([id, 1]),
+            }
+        }
         // Keep the most substantial regions in each display cell. This
         // controls label density even when the map has millions of regions.
         let stride = 8;
@@ -68,6 +83,7 @@ impl ProvinceAtlas {
         ProvinceView {
             samples: samples as u16,
             borders,
+            cells: runs,
             labels: labels
                 .into_iter()
                 .map(|province| ProvinceLabel {

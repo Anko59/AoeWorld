@@ -4,7 +4,12 @@ import { test } from "../../server.js";
 async function board(page: Page, extras = false) {
   await page.route("**/maps/test/provinces", (route) =>
     route.fulfill({
-      json: { samples: 8, borders: [[0, 0, 1, 1]], labels: [] },
+      json: {
+        samples: 8,
+        borders: [[0, 0, 1, 1]],
+        cells: [[0, 64]],
+        labels: [],
+      },
     }),
   );
   await page.route("**/territory-test", (route) =>
@@ -184,10 +189,7 @@ test("filters immediately redraw independent layers and survive a reload", async
   await expect(canvas).toHaveAttribute("data-threats", "1");
   await toggle("threats");
   await expect(canvas).toHaveAttribute("data-threats", "0");
-  await toggle("provinces");
   await expect(canvas).toHaveAttribute("data-province-borders", "1");
-  await toggle("provinces");
-  await expect(canvas).toHaveAttribute("data-province-borders", "0");
   await toggle("armies");
   expect(await read(page)).toMatchObject({ armies: 0, workers: 1 });
   await toggle("economy");

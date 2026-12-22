@@ -155,6 +155,7 @@ fn view() -> ProvinceView {
     ProvinceView {
         samples: 4,
         borders: Vec::new(),
+        cells: Vec::new(),
         labels: vec![label(500, 500), label(500, 1)],
     }
 }
