@@ -35,11 +35,14 @@ export const CHARGES = {
 };
 export const ROLES = Object.keys(CHARGES).filter(role => role !== 'works');
 
+// Each gradient needs its own id: a reference into a hidden SVG paints nothing.
+let drawn = 0;
+
 // The medallion as SVG text, `px` square. A `ring` colour replaces the metal rim.
 export function medallionSvg(role, px, { metal = tierOfRole(role), small = isSmall(px), ring = null } = {}) {
   const [hi, lo] = METAL[metal];
   const [light, dark] = small ? ['#7a5e3e', '#3a2814'] : ['#3a2a1a', '#140d07'];
-  const id = `medal-${small ? 'small' : 'full'}`;
+  const id = `medal-${++drawn}`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 60 60">`
     + `<defs><radialGradient id="${id}" cx="40%" cy="35%"><stop offset="0" stop-color="${light}"/><stop offset="1" stop-color="${dark}"/></radialGradient></defs>`
     + `<circle cx="30" cy="30" r="28" fill="url(#${id})" stroke="${ring ?? hi}" stroke-width="${ring ? 4 : 3}"/>`

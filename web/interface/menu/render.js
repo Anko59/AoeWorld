@@ -1,11 +1,13 @@
 import { updateButtonTooltip } from '/interface/controls/tooltip.js';
 import { set, attribute } from '/interface/dom/update.js';
-import { artReady, entityIcon, icon, playerTint } from '/interface/ui-art.js';
+import { artReady, entityIcon, icon, playerTint, portraitArt } from '/interface/ui-art.js';
 import { renderSelectionIcons } from '/interface/selection-grid.js';
 import { playerLabel } from '/interface/diplomacy/civilisations.js';
 import { renderArmy } from '/interface/selection/army/view.js';
 import { isUnit } from './catalog.js';
 import { gridKeys } from './layout.js';
+import { ROLES, roleKey } from '/interface/hierarchy/medallion.js';
+import { portrait as framed } from '/interface/hierarchy/portrait.js';
 
 export { escapeMarkup } from '/interface/selection-grid.js';
 
@@ -60,10 +62,13 @@ export function selectionCard() {
     });
     const art = card.portrait ? ['units', ...card.portrait]
       : first && ['entity', first.kind, playerTint(first.player, first.owned, first.colour)];
-    const key = art?.join('|') ?? '';
+    // A manager shows the same framed portrait as on its card (#2022).
+    const manager = count === 1 && !card.building && ROLES.includes(roleKey(first?.kind)) ? first.kind : '';
+    const key = manager || (art?.join('|') ?? '');
     if (key !== portraitKey) {
       portraitKey = key;
-      portrait.innerHTML = art ? drawIcon(art) : '';
+      if (manager) portrait.replaceChildren(framed({ role: manager, image: portraitArt(manager) }));
+      else portrait.innerHTML = art ? drawIcon(art) : '';
     }
     // Army stacks (#1996): a multi-unit selection that is not villagers-only
     // (job tiles) and holds no buildings shows one stack per kind, not a token

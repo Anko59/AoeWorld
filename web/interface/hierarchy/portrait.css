@@ -28,3 +28,5 @@ html[data-theme-art=original] .portrait[data-tier=bronze] .portrait-frame { back
 .portrait[data-state=absent] .portrait-note { left: 50%; top: 50%; translate: -50% -50%; rotate: -8deg; padding: 1px 6px; border: 2px solid var(--urgent); color: var(--urgent); background: #f2e3c4cc; }
 .portrait[data-state=vacant] .portrait-note { inset: 10%; display: grid; place-items: center; color: var(--rule); }
 .portrait-band { inset: 7%; opacity: .85; background: linear-gradient(135deg, transparent 44%, #111 44%, #111 56%, transparent 56%); }
+/* The identity column of a selected manager. */
+#selection-portrait .portrait { --portrait-size: 100%; }
