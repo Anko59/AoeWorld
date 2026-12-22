@@ -40,7 +40,7 @@ UNIT = """[Unit]
 Description=AoeWorld AI league
 
 [Service]
-ExecStart=/usr/bin/python3 -m league run
+ExecStart=/usr/bin/python3 -u -m league run
 WorkingDirectory={code}
 Environment=PATH={path} AOE_LEAGUE_ROOT={root}
 Restart=always

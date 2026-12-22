@@ -77,6 +77,21 @@ class Author:
         self.process.stdin.write(self.prompt.encode())
         self.process.stdin.close()
 
+    @classmethod
+    def cut_off(cls, info):
+        """An author that a crash or a shutdown ended: what it wrote is still in its directory."""
+        self = cls.__new__(cls)
+        self.job, self.dir = info, store.WORK / info["id"]
+        self.waited, self.plays, self.checks = 0.0, info.get("played", 0), info.get("checked", 0)
+        self.started = time.time() - info.get("seconds", 0)
+        return self
+
+    def remember(self):
+        """What `cut_off` needs, written after every answer."""
+        info = store.read(self.dir / "job.json")
+        seconds = round(time.time() - self.started - self.waited)
+        store.write(self.dir / "job.json", {**info, "played": self.plays, "checked": self.checks, "seconds": seconds})
+
     def request(self):
         """What the author asked its `tool` for, once."""
         words = store.read(self.dir / "request.json")
@@ -86,6 +101,7 @@ class Author:
         fresh = self.dir / "answer.new"
         fresh.write_text(text)
         fresh.replace(self.dir / "answer.txt")
+        self.remember()
         (self.dir / "request.json").unlink(missing_ok=True)
 
     def done(self):

@@ -13,10 +13,10 @@ from . import store, style
 TICK_HZ = 10
 # Memory limit in MB, seats, longest game in minutes of game time and wall limit in seconds.
 STAGES = {
-    "duel": {"memory": 500, "seats": 2, "minutes": 90, "wall": 900},
-    "ffa4": {"memory": 600, "seats": 4, "minutes": 90, "wall": 1800},
-    "ffa8": {"memory": 900, "seats": 8, "minutes": 120, "wall": 3600},
-    "ffa20": {"memory": 1500, "seats": 20, "minutes": 120, "wall": 7200},
+    "duel": {"memory": 500, "seats": 2, "minutes": 120, "wall": 1200},
+    "ffa4": {"memory": 600, "seats": 4, "minutes": 120, "wall": 1800},
+    "ffa8": {"memory": 900, "seats": 8, "minutes": 150, "wall": 3600},
+    "ffa20": {"memory": 1500, "seats": 20, "minutes": 150, "wall": 7200},
 }
 SEAT_MEMORY = 1 << 30
 

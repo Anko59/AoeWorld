@@ -45,7 +45,7 @@ GUIDE = """# Write an AI for AoeWorld
 AoeWorld is a large real-time strategy game in the style of Age of Empires II. You write the AI of one
 realm. It is judged by one thing: does it win games against other AIs, first in duels, then in games of
 4, 8 and 20 realms on real landscapes with hills, rivers and forests. A realm is out when it has no
-Villager, no soldier and no building that trains units. Games stop after 90 to 120 minutes of game time;
+Villager, no soldier and no building that trains units. Games stop after 120 to 150 minutes of game time;
 realms still standing then share the place, so an AI that never finishes anybody never wins.
 
 ## Your brief: {title}

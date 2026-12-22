@@ -70,13 +70,17 @@ class Service:
         self.adopt()
 
     def adopt(self):
-        """After a restart: authors that were cut off hand in what they have, if it is theirs."""
-        for job in store.WORK.glob("*/job.json"):
-            info = store.read(job)
-            if info.get("ended") or info["id"] in self.league.cards:
+        """After a crash or a shutdown: an AI that already played a game is handed in as it is."""
+        for path in sorted(store.WORK.glob("*/job.json")):
+            info = store.read(path)
+            if not info or info.get("ended") or info["id"] in self.league.cards:
                 continue
             info["ended"] = "cut off by a restart"
-            store.write(job, info)
+            store.write(path, info)
+            if info.get("played"):
+                card = authors.Author.cut_off(info).deliver()
+                self.league.cards[card["id"]] = card
+            self.note(f"{info['id']}: {info['ended']}, {'handed in as it was' if info.get('played') else 'nothing to keep'}")
 
     # ----- the loop ------------------------------------------------------------------------
 
