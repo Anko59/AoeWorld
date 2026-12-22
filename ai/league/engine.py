@@ -10,6 +10,7 @@ from pathlib import Path
 from . import games, store
 
 REPOSITORY = Path(__file__).resolve().parents[2]
+READ_BY_BUILDS = ["web/interface/menu/units.js"]
 
 
 def git(*words):
@@ -22,7 +23,7 @@ def install(binary):
     engine.mkdir(parents=True, exist_ok=True)
     fresh = engine / "src.new"
     shutil.rmtree(fresh, ignore_errors=True)
-    files = git("ls-files", "--cached", "--others", "--exclude-standard", "crates", "Cargo.toml", "Cargo.lock")
+    files = git("ls-files", "--cached", "--others", "--exclude-standard", "crates", "Cargo.toml", "Cargo.lock", *READ_BY_BUILDS)
     for name in files.splitlines():
         if (REPOSITORY / name).is_file():
             (fresh / name).parent.mkdir(parents=True, exist_ok=True)

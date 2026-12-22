@@ -115,5 +115,6 @@ class Build:
             shutil.rmtree(self.home, ignore_errors=True)
             return None
         text = (self.home / "log").read_text(errors="replace")
-        errors = text[text.find("error") :] if "error" in text else text
+        first = re.search(r"^error(\[|:)", text, re.M)
+        errors = text[first.start() :] if first else text[-6000:]
         return errors[:6000] or "the build stopped without a message"
