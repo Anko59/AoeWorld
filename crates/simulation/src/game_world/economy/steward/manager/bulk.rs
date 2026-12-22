@@ -39,7 +39,7 @@ struct Offer {
 impl GameWorld {
     fn offers_for(&self, kind: ResourceKind, s: &Snapshot) -> OfferRow {
         let accepts = |b: &crate::GameBuilding| b.is_complete() && b.kind.accepts(kind);
-        if !s.buildings.iter().any(|b| accepts(b)) {
+        if !s.buildings.iter().any(accepts) {
             return OfferRow {
                 depot: false,
                 nodes: Vec::new(),
