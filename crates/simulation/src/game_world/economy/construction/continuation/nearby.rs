@@ -108,11 +108,8 @@ impl GameWorld {
     /// Give up `left`, the site this builder cannot work on any more: follow
     /// its queue, or take the nearest foundation instead of standing idle.
     pub(in super::super) fn leave_site(&mut self, builder: EntityId, left: EntityId) {
-        if self.next_queued_build(builder) {
-            return;
-        }
-        if let Some(player) = self.unit(builder).map(|u| u.player) {
-            self.continue_foundation(builder, player, None, Some(left));
+        if !self.next_queued_build(builder) {
+            self.continue_foundation(builder, None, Some(left));
         }
     }
 
@@ -121,7 +118,6 @@ impl GameWorld {
     pub(super) fn continue_foundation(
         &mut self,
         builder: EntityId,
-        player: PlayerId,
         finished: Option<BuildingKind>,
         left: Option<EntityId>,
     ) -> bool {

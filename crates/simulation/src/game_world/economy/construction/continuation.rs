@@ -142,7 +142,7 @@ impl GameWorld {
                 // before the farm this villager just laid. A Steward staffs
                 // its own farms.
                 && ((kind == BuildingKind::Farm && self.steward_controller(builder).is_some())
-                    || !self.continue_foundation(builder, player, Some(kind), None))
+                    || !self.continue_foundation(builder, Some(kind), None))
             {
                 self.after_building(builder, player, building, kind, footprint);
             }
