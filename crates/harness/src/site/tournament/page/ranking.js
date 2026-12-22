@@ -1,7 +1,7 @@
 // The ranking: who leads and how sure that is, ratings over time, every AI,
 // and strength against decision cost.
 import { costChart, strip, timeChart } from './charts.js';
-import { empty, h, known, load, margin, micros, number, plural, section, share, table } from './dom.js';
+import { empty, h, isGameAi, known, load, margin, micros, number, plural, section, share, table } from './dom.js';
 import { videoCards } from './games.js';
 import { aiLink, colour, legend } from './shields.js';
 
@@ -24,7 +24,7 @@ export const STATE_NAMES = {
   champion: 'champion',
 };
 
-const byline = (ai) => [ai.family, ai.agent ?? (ai.kind === 'reference' ? 'the game’s own AI' : null)].filter(Boolean).join(' · ');
+const byline = (ai) => [ai.family, ai.agent ?? (isGameAi(ai) ? 'the game’s own AI' : null)].filter(Boolean).join(' · ');
 
 function headline(data, rated) {
   const [first, second] = rated;
@@ -80,7 +80,7 @@ function overTime(data, rated) {
 }
 
 function ranking(data, rated) {
-  const reference = data.ais.find((ai) => ai.kind === 'reference' && known(ai.rating));
+  const reference = data.ais.find((ai) => isGameAi(ai) && known(ai.rating));
   const shown = data.ais.filter((ai) => everyone || !GONE.has(ai.state));
   const hidden = data.ais.filter((ai) => GONE.has(ai.state)).length;
   const places = new Map(rated.map((ai, i) => [ai.id, i + 1]));

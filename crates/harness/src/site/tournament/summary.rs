@@ -103,16 +103,31 @@ pub(crate) struct Video {
     added: String,
 }
 
+/// The mean place of each AI in `game`: it may hold several seats.
+fn standing(game: &Game) -> BTreeMap<&str, f64> {
+    let mut sums: BTreeMap<&str, (f64, f64)> = BTreeMap::new();
+    for (id, place) in game.seats.iter().zip(&game.places) {
+        let sum = sums.entry(id).or_default();
+        sum.0 += f64::from(*place);
+        sum.1 += 1.0;
+    }
+    sums.into_iter()
+        .map(|(id, (total, seats))| (id, total / seats))
+        .collect()
+}
+
+/// For each AI and opponent: shared games, how many it placed ahead, how many level. A game
+/// counts once, however many seats either holds.
 fn against(games: &[Game]) -> HashMap<&str, BTreeMap<&str, (u32, u32, u32)>> {
     let mut all: HashMap<&str, BTreeMap<&str, (u32, u32, u32)>> = HashMap::new();
     for game in games {
-        let seats = || game.seats.iter().zip(&game.places);
-        for (i, (me, mine)) in seats().enumerate() {
-            for (j, (other, theirs)) in seats().enumerate() {
-                if i == j || me == other {
+        let standing = standing(game);
+        for (me, mine) in &standing {
+            for (other, theirs) in &standing {
+                if me == other {
                     continue;
                 }
-                let entry = all.entry(me).or_default().entry(other).or_default();
+                let entry = all.entry(*me).or_default().entry(*other).or_default();
                 entry.0 += 1;
                 entry.1 += u32::from(mine < theirs);
                 entry.2 += u32::from(mine == theirs);

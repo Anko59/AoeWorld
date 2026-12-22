@@ -44,6 +44,9 @@ export const micros = (value) => {
 export const load = (value) => (known(value) ? `${value.toFixed(2)}×` : NONE);
 export const plural = (count, one, many = `${one}s`) => `${number(count)} ${count === 1 ? one : many}`;
 
+/** The AI the game ships with. The tournament has other built-in ones, such as its example. */
+export const isGameAi = (ai) => ai.id === 'reference';
+
 /** Nineteen times in twenty the true rating is within this much. */
 export const margin = (ai) => 1.96 * (ai.error ?? 0);
 

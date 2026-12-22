@@ -88,7 +88,7 @@ export function agentsView(data) {
       cell: (agent) => (agent.gain_of ? signed(agent.gain) : '–'),
     },
     { title: 'Written', n: true, as: 'fact', cell: (agent) => number(agent.written) },
-    { title: 'Did not work', n: true, as: 'fact', note: 'Failed to build, crashed, or copied another AI', cell: (agent) => number(agent.unplayable) },
+    { title: 'Did not work', n: true, as: 'fact', note: 'Never played a rated game: it failed to build, crashed, or copied another AI', cell: (agent) => number(agent.unplayable) },
     { title: 'Still playing', n: true, as: 'fact', cell: (agent) => `${number(agent.alive)} (${share(agent.alive, agent.written)})` },
     {
       title: 'Tokens per AI',

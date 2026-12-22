@@ -49,6 +49,8 @@ const PERSON_TARGETS: &[&str] = &[
     "nightly-triage",
     // It rewrites the tracking issue of CI on dev, the same way: CI and the main session.
     "dev-ci-status",
+    // It replaces the public results of the AI tournament: the main session only.
+    "ai-dashboard",
     // It rewrites the "Roadmap health" issue, the same way: CI and the main session.
     "roadmap-health",
     // It posts a status and comments on pull requests: CI and the main session.

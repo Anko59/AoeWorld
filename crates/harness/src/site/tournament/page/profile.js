@@ -1,6 +1,6 @@
 // One AI: its idea, where it comes from, how it does and whom it beats.
 import { timeChart } from './charts.js';
-import { compact, empty, h, known, load, margin, micros, number, plural, seconds, section, share, table, when } from './dom.js';
+import { compact, empty, h, isGameAi, known, load, margin, micros, number, plural, seconds, section, share, table, when } from './dom.js';
 import { gameTable, videoCards } from './games.js';
 import { STATE_NAMES } from './ranking.js';
 import { aiLink, colour, shield } from './shields.js';
@@ -9,7 +9,7 @@ const KINDS = {
   scratch: 'written from nothing',
   rewrite: 'rewritten from its parent',
   numbers: 'its parent with other numbers',
-  reference: 'the game’s own AI, the yardstick',
+  reference: 'built in',
 };
 
 const kin = (title, ids, data) =>
@@ -57,7 +57,7 @@ export function profileView(data) {
   const children = data.ais.filter((one) => one.parents.includes(ai.id)).map((one) => one.id);
   const games = data.games.filter((game) => game.places.some(([id]) => id === ai.id));
   const videos = data.videos.filter((video) => video.ais.includes(ai.id) || games.some((game) => game.id === video.game));
-  const made = [ai.family, KINDS[ai.kind], ai.agent && `by ${ai.agent}`, ai.created && when(seconds(ai.created))];
+  const made = [ai.family, isGameAi(ai) ? 'the game’s own AI, the yardstick' : KINDS[ai.kind], ai.agent && `by ${ai.agent}`, ai.created && when(seconds(ai.created))];
   return {
     title: ai.name,
     nodes: [

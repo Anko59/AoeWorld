@@ -152,12 +152,17 @@ pub(crate) fn clean(text: &str, user: &str) -> String {
         let address = bare
             .split_once('@')
             .is_some_and(|(_, host)| host.contains('.'));
-        let token = ["ghp_", "gho_", "github_pat_", "sk-", "akia", "bearer"]
-            .iter()
-            .any(|part| lower.starts_with(part));
+        let mut parts = lower.split(|c: char| "=:,;\"'()[]{}<>".contains(c));
+        let token = parts.any(|part| {
+            ["ghp_", "gho_", "github_pat_", "sk-", "akia", "eyj"]
+                .iter()
+                .any(|start| part.starts_with(start))
+                || part.starts_with('/') && part.len() > 1
+        });
         path || address || token || (user.len() > 2 && lower.contains(&user.to_lowercase()))
     };
     let mut out = String::new();
+    let mut secret_next = false;
     for word in text.split_whitespace() {
         if out.chars().count() + word.chars().count() > LONGEST {
             out.push('…');
@@ -166,7 +171,12 @@ pub(crate) fn clean(text: &str, user: &str) -> String {
         if !out.is_empty() {
             out.push(' ');
         }
-        out.push_str(if private(word) { "[…]" } else { word });
+        out.push_str(if secret_next || private(word) {
+            "[…]"
+        } else {
+            word
+        });
+        secret_next = word.to_lowercase().ends_with("bearer");
     }
     out
 }
@@ -198,8 +208,10 @@ fn whole<T: DeserializeOwned + Default>(path: &Path, skipped: &mut usize) -> T {
 }
 
 fn lines<T: DeserializeOwned>(path: &Path, skipped: &mut usize) -> Vec<T> {
-    let text = fs::read_to_string(path).unwrap_or_default();
-    text.lines()
+    // A line cut inside a character spoils that line, not the file.
+    let bytes = fs::read(path).unwrap_or_default();
+    String::from_utf8_lossy(&bytes)
+        .lines()
         .filter(|line| !line.trim().is_empty())
         .filter_map(|line| serde_json::from_str(line).map_err(|_| *skipped += 1).ok())
         .collect()
@@ -266,6 +278,8 @@ pub(crate) fn read(from: &Path, user: &str) -> std::io::Result<Records> {
     }
     let mut ratings: Ratings = whole(&from.join("ratings.json"), &mut skipped);
     ratings.rows.retain(|row| valid_id(&row.id));
+    // The file is in no promised order; everything after this reads it best first.
+    ratings.rows.sort_by(|a, b| b.rating.total_cmp(&a.rating));
     ratings.updated = utc(&clean(&ratings.updated, user));
     let mut history: Vec<Past> = lines(&from.join("history.jsonl"), &mut skipped);
     history.retain(|row| valid_id(&row.id));

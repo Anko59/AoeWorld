@@ -31,7 +31,8 @@ let failed = false;
 
 function route() {
   const [name = '', id = ''] = location.hash.replace(/^#\/?/, '').split('/');
-  return { name: name in VIEWS ? name : '', id: decodeURIComponent(id) };
+  // Ids need no escapes; a broken link is an unknown AI, never an error.
+  return { name: Object.hasOwn(VIEWS, name) ? name : '', id };
 }
 
 const STATES = { running: 'Running', paused: 'Paused', stopped: 'Stopped' };

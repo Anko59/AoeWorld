@@ -50,7 +50,7 @@ export function videoCards(videos, data) {
     { class: 'videos' },
     videos.map((video) => {
       const game = data.games.find((one) => one.id === video.game);
-      const players = video.ais.length ? video.ais : (game?.places.slice(0, 3).map(([id]) => id) ?? []);
+      const players = video.ais.length ? video.ais : [...new Set(game?.places.map(([id]) => id))].slice(0, 3);
       return h(
         'article',
         {},

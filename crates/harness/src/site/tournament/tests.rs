@@ -43,7 +43,8 @@ fn tournament(root: &Path) {
         "broken",
         json!({"state": "failed", "why": "Did not build, see /home/someone/build.log or a@b.org"}),
     );
-    let rows: Vec<Value> = [("strong", 1300.0), ("child", 1000.0), ("old", 900.0)]
+    // Not in order of rating, as the tournament writes them.
+    let rows: Vec<Value> = [("child", 1000.0), ("old", 900.0), ("strong", 1300.0)]
         .iter()
         .map(|(id, rating)| json!({"id": id, "rating": rating, "error": 40.0, "games": 9, "wins": 3}))
         .collect();
@@ -126,6 +127,79 @@ fn places_against_each_opponent_are_counted_from_the_games() {
 }
 
 #[test]
+fn a_game_counts_once_against_an_opponent_however_many_seats_each_holds() {
+    let dir = tempfile::tempdir().unwrap();
+    tournament(dir.path());
+    // Mean places: old 2, child 3.
+    let seats = ["old", "child", "old", "child"];
+    lines(
+        dir.path(),
+        "games.jsonl",
+        &[game("g1", &seats, &[1, 2, 3, 4])],
+    );
+    let all = results(dir.path());
+    let old = all.ais.iter().find(|ai| ai.id == "old").unwrap();
+    assert_eq!(old.against.len(), 1);
+    let row = &old.against[0];
+    assert_eq!((row.games, row.ahead, row.level), (1, 1, 0));
+}
+
+#[test]
+fn only_the_two_highest_ratings_make_a_meeting_of_the_best() {
+    let dir = tempfile::tempdir().unwrap();
+    tournament(dir.path());
+    let duels = [
+        game("low", &["child", "old"], &[1, 2]),
+        game("top", &["strong", "child"], &[1, 2]),
+    ];
+    lines(dir.path(), "games.jsonl", &duels);
+    let all = results(dir.path());
+    let note = |id: &str| {
+        all.games
+            .iter()
+            .find(|g| g.id == id)
+            .unwrap()
+            .notable
+            .clone()
+    };
+    assert_eq!(note("low"), None);
+    assert_eq!(note("top").as_deref(), Some("The two best AIs met."));
+}
+
+#[test]
+fn an_ai_retired_as_a_near_copy_after_playing_did_work() {
+    let dir = tempfile::tempdir().unwrap();
+    tournament(dir.path());
+    candidate(
+        dir.path(),
+        "child",
+        json!({"parents": ["old"], "state": "duplicate"}),
+    );
+    candidate(dir.path(), "copy", json!({"state": "duplicate"}));
+    let agents = results(dir.path()).agents;
+    let a = agents.iter().find(|a| a.name == "model-a").unwrap();
+    // `broken` and `copy` never played; `child` did.
+    assert_eq!((a.written, a.alive, a.unplayable, a.rated), (3, 0, 2, 1));
+}
+
+#[test]
+fn secrets_are_removed_wherever_they_stand_in_a_word() {
+    let clean = |text: &str| read::clean(text, "someone");
+    assert_eq!(
+        clean("Authorization: Bearer abc.def now"),
+        "Authorization: Bearer […] now"
+    );
+    assert_eq!(
+        clean("KEY=sk-proj-1 token=ghp_a --out=/var/x"),
+        "[…] […] […]"
+    );
+    assert_eq!(
+        clean("Attacks at 5:30, then booms and/or walls."),
+        "Attacks at 5:30, then booms and/or walls."
+    );
+}
+
+#[test]
 fn a_family_curve_starts_when_a_rating_has_settled() {
     let dir = tempfile::tempdir().unwrap();
     tournament(dir.path());
@@ -169,8 +243,9 @@ fn a_line_being_written_is_skipped_and_an_empty_directory_gives_empty_results() 
     assert!(results(dir.path()).ais.is_empty());
     tournament(dir.path());
     let path = dir.path().join("games.jsonl");
-    let mut text = fs::read_to_string(&path).unwrap();
-    text.push_str("{\"id\": \"g4\", \"sea");
+    let mut text = fs::read(&path).unwrap();
+    // Cut inside the two bytes of an accented letter.
+    text.extend_from_slice(b"{\"id\": \"g4\", \"map\": {\"name\": \"Orl\xc3");
     fs::write(&path, text).unwrap();
     let records = read::read(dir.path(), "someone").unwrap();
     assert_eq!((records.games.len(), records.skipped), (3, 1));

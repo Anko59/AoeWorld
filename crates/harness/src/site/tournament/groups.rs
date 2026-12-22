@@ -28,7 +28,7 @@ pub(crate) struct Agent {
     pub(crate) name: String,
     pub(crate) written: usize,
     pub(crate) alive: usize,
-    /// Written but never playable: it did not build, crashed or repeated an existing AI.
+    /// Written but never rated in a game: it did not build, crashed or copied an existing AI.
     pub(crate) unplayable: usize,
     pub(crate) rated: usize,
     pub(crate) best: Option<f64>,
@@ -158,6 +158,14 @@ pub(crate) fn tokens(one: &Candidate) -> Option<u64> {
 }
 
 pub(crate) fn agents(records: &Records, settled: &Settled) -> Vec<Agent> {
+    // The tournament also retires AIs that worked, as near copies of a better one.
+    let played: BTreeSet<&str> = records
+        .ratings
+        .rows
+        .iter()
+        .filter(|row| row.games > 0)
+        .map(|row| row.id.as_str())
+        .collect();
     let mut groups: BTreeMap<String, Vec<&Candidate>> = BTreeMap::new();
     for one in records.candidates.values() {
         // An AI still being written is nobody's result yet.
@@ -190,6 +198,7 @@ pub(crate) fn agents(records: &Records, settled: &Settled) -> Vec<Agent> {
                 unplayable: written
                     .iter()
                     .filter(|c| matches!(c.state.as_str(), "failed" | "duplicate"))
+                    .filter(|c| !played.contains(c.id.as_str()))
                     .count(),
                 rated: rows.len(),
                 best: rows.first().map(|row| row.1),
