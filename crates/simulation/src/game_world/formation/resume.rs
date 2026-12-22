@@ -2,6 +2,7 @@
 //! is gone and nothing else is in reach, it marches on to its slot again.
 use super::*;
 mod regroup;
+mod rejoin;
 use crate::game_world::snapshot::{FormationRecord, RoutePoints, SavedFormationRoute, SavedRoute};
 
 /// How many empty looks, four ticks apart, end a fight for good.
@@ -13,8 +14,9 @@ pub(crate) struct Resume {
     pub(crate) marker: MovementWaypoint,
     pub(crate) empty: u8,
     pub(crate) after_building: bool,
-    /// The shape its army marched in.
+    /// The shape its army marched in and its own place in it, if it left one.
     pub(crate) form: Formation,
+    pub(crate) offset: Option<WorldPosition>,
 }
 
 impl Resume {
@@ -25,6 +27,7 @@ impl Resume {
             empty: 0,
             after_building: false,
             form: Formation::Line,
+            offset: None,
         }
     }
 }
@@ -255,7 +258,7 @@ impl GameWorld {
             return None;
         }
         let at = group.members.binary_search_by_key(&id, |m| m.id).ok()?;
-        Some(group.resume_at(group.members[at].goal))
+        Some(group.resume_at(&group.members[at]))
     }
 
     /// A bounded look-ahead point on an admitted movement route. Controllers

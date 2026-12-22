@@ -213,14 +213,19 @@ impl Formations {
         group
     }
 
-    /// Those of the sorted `asked` order ids some group still marches under.
-    pub(in crate::game_world::formation) fn marching_orders(&self, asked: &[u32]) -> BTreeSet<u32> {
-        let named = |group: &Group| {
+    /// The armies that still march under one of the sorted `asked` order ids,
+    /// by order and leader, and whether a soldier back from a fight may join.
+    pub(in crate::game_world::formation) fn marching_orders(
+        &self,
+        asked: &[u32],
+    ) -> BTreeMap<(u32, EntityId), bool> {
+        let named = |leader: EntityId, group: &Group| {
             let order = group.marker.order_id;
-            asked.binary_search(&order).is_ok().then_some(order)
+            (asked.binary_search(&order).is_ok() && group.marches_together())
+                .then(|| ((order, leader), group.takes_back_soldiers()))
         };
-        let mut found = self.inactive.par_filter_map(|_, g| named(&g.group));
-        found.extend(self.active.par_filter_map(|_, g| named(g)));
+        let mut found = self.inactive.par_filter_map(|id, g| named(id, &g.group));
+        found.extend(self.active.par_filter_map(|id, g| named(id, g)));
         found.into_iter().collect()
     }
 

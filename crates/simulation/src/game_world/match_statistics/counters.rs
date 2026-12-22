@@ -195,6 +195,7 @@ impl GameWorld {
         counters.insert("resuming_units".to_owned(), routes.resuming_units);
         counters.insert("reformed_units".to_owned(), routes.reformed_units);
         counters.insert("reformed_groups".to_owned(), routes.reformed_groups);
+        counters.insert("rejoined_units".to_owned(), routes.rejoined_units);
         counters.insert("route_work_restored".to_owned(), routes.route_work_restored);
         counters.insert("route_work_trip".to_owned(), routes.route_work_trip);
         counters.insert("rank_turns".to_owned(), routes.rank_turns);

@@ -107,6 +107,7 @@ pub struct RouteMetrics {
     pub(crate) resuming_units: u64,
     pub(crate) reformed_units: u64,
     pub(crate) reformed_groups: u64,
+    pub(crate) rejoined_units: u64,
     /// Orders that reached route planning.
     pub orders: u64,
     /// Fresh route planners that performed work; excludes continuations and cache hits.
