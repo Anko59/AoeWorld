@@ -20,6 +20,28 @@ fn adjacent(a: TileCoord, b: TileCoord) -> bool {
 }
 
 #[test]
+fn a_clear_first_shot_does_not_inspect_the_rest_of_the_window() {
+    let choices = window();
+    let first = choices[0].3;
+    let probes = Cell::new(0);
+    let found = pick_firing_tile(
+        choices,
+        (true, FiringArea::Acquisition),
+        |tile| {
+            assert_eq!(tile, first.tile_floor());
+            probes.set(probes.get() + 1);
+            Ok(true)
+        },
+        |_, _| panic!("the first reachable tile needs no flood"),
+        |_| true,
+        |_| true,
+    )
+    .unwrap();
+    assert_eq!(found, Some(first));
+    assert_eq!(probes.get(), 1);
+}
+
+#[test]
 fn a_pocket_whose_tiles_are_all_unreachable_is_still_rejected_cheaply() {
     let proofs = Cell::new(0);
     let found = pick_firing_tile(

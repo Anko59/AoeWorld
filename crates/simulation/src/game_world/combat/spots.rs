@@ -24,8 +24,8 @@ impl GameWorld {
         if d <= (range + 3 * i64::from(FIXED_SUBUNITS_PER_TILE)).pow(2)
             || unit.kind.is_naval()
             || self.vision.human_seats.is_empty()
-            || !self.holdable(unit.id)
-            || self.watched_tile(at.tile_floor())
+            || (d <= (range + 8 * i64::from(FIXED_SUBUNITS_PER_TILE)).pow(2)
+                && (!self.holdable(unit.id) || self.watched_tile(at.tile_floor())))
             || !super::office::plain_weapon(unit.kind)
         {
             return None;
@@ -51,6 +51,60 @@ impl GameWorld {
         let mut rim = circle_positions(at, range as i32 - 1);
         rim.sort_unstable_by_key(|&p| (squared(p, unit.position), p.y, p.x));
         rim.into_iter().find(valid)
+    }
+
+    /// The archer closest to a contact should be able to shoot without a
+    /// flood-fill. Look first at the ray towards the target, then at the
+    /// nearby centres on that edge. Accept only a straight, legal free shot.
+    pub(super) fn direct_firing_place(
+        &self,
+        unit: &crate::GameUnit,
+        goal: &Goal,
+        min: i64,
+        range: i64,
+    ) -> Option<WorldPosition> {
+        let Goal::Unit(at, _) = *goal else {
+            return None;
+        };
+        let d = goal.distance_squared(unit.position);
+        if d <= range * range {
+            return None;
+        }
+        let distance = d.isqrt();
+        let valid = |&p: &WorldPosition| {
+            (min * min..=range * range).contains(&goal.distance_squared(p))
+                && self.interaction_point_free(unit.id, p)
+                && self.interaction_line_clear(unit.kind, unit.position, p)
+        };
+        // On a straight shore the centre exactly at weapon range can be
+        // legal. Try it before rounding inwards by half a tile.
+        let edge = tile_along_ray(unit.position, at, distance, distance - range)?;
+        if valid(&edge) {
+            return Some(edge);
+        }
+        let direct = direct_firing_tile(unit.position, at, distance, range)?;
+        if direct != edge && valid(&direct) {
+            return Some(direct);
+        }
+        let tile = direct.tile_floor();
+        let mut offsets = [
+            (0, -1),
+            (-1, 0),
+            (1, 0),
+            (0, 1),
+            (-1, -1),
+            (1, -1),
+            (-1, 1),
+            (1, 1),
+        ];
+        offsets.rotate_left(unit.id.0 as usize & 7);
+        offsets
+            .into_iter()
+            .filter_map(|(dx, dy)| {
+                WorldPosition::from_tile_center(aoe_core::TileCoord::new(tile.x + dx, tile.y + dy))
+                    .ok()
+            })
+            .find(valid)
     }
 
     pub(super) fn retains_attack_destination(
@@ -125,6 +179,17 @@ impl GameWorld {
                 || !self.arrival_position_free(index))
     }
 
+    /// Only call on points just returned by melee_positions. They passed
+    /// the static and region checks already. Reservations and standing
+    /// bodies are the two tests left before choosing a point.
+    pub(super) fn contact_unclaimed(&self, id: EntityId, at: WorldPosition) -> bool {
+        !self.destination_point_reserved(at, id)
+            && self
+                .lookup
+                .get(&id)
+                .is_some_and(|&index| !self.position_occupied(index, at, true))
+    }
+
     /// The legal melee spots round `goal`, nearest first. Each spot's checks
     /// run only when the caller reaches it: most searches stop at the first
     /// free one (#978). When no contact spot is legal (a target standing in
@@ -162,12 +227,7 @@ impl GameWorld {
         let valid = move |at: &WorldPosition| {
             let at = *at;
             goal.distance_squared(at) <= range * range
-                && self.config.valid_ground_position(at)
-                && !self.economy.blocked_tiles.contains(&at.tile_floor())
-                && self
-                    .unit_tile_passable(unit.kind, at.tile_floor(), &|| false)
-                    .unwrap_or(false)
-                && self.body_position_clear(unit.kind, at)
+                && self.interaction_static_clear(unit.kind, at)
                 && self.ring_point_reachable(unit, at, &vouched)
         };
         // Nearest first, so a perimeter's certificate is the nearest point's.
@@ -346,6 +406,24 @@ impl GameWorld {
         reachable
     }
 
+    /// Whether the way to `at` is short, proved to exist, and bent by ground
+    /// alone: no building stands on the straight line.
+    pub(super) fn bends_around_ground(&self, unit: &crate::GameUnit, at: WorldPosition) -> bool {
+        let (from, to) = (unit.position.tile_floor(), at.tile_floor());
+        let (dx, dy) = (to.x - from.x, to.y - from.y);
+        let count = dx.abs().max(dy.abs());
+        i64::from(count) <= super::approach::FAR_REUSE_TILES
+            && !(1..=count).any(|n| {
+                let tile =
+                    aoe_core::TileCoord::new(from.x + dx * n / count, from.y + dy * n / count);
+                self.economy.blocked_tiles.contains(&tile)
+            })
+            && aoe_map::LandBucket::for_radius(unit.kind.collision_radius()).is_some_and(|b| {
+                self.land_reachable_bounded(unit.player, b, from, to)
+                    .is_ok_and(|answer| answer.is_reachable())
+            })
+    }
+
     /// A bounded shared region certificate rejects sealed melee endpoints
     /// before they consume an attack-search slot. Unknown keeps ordinary
     /// planning, including escape from a body newly overlapped by a wall.
@@ -377,41 +455,5 @@ impl GameWorld {
     }
 }
 
-/// Aim half a tile inside range to account for snapping to the tile centre.
-fn direct_firing_tile(
-    from: WorldPosition,
-    target: WorldPosition,
-    distance: i64,
-    range: i64,
-) -> Option<WorldPosition> {
-    let advance = (distance - range + i64::from(FIXED_SUBUNITS_PER_TILE / 2)).min(distance);
-    let along = |from: i32, to: i32| {
-        let offset = (i64::from(to) - i64::from(from)) * advance / distance;
-        (i64::from(from) + offset) as i32
-    };
-    let at = WorldPosition::new(along(from.x, target.x), along(from.y, target.y));
-    WorldPosition::from_tile_center(at.tile_floor()).ok()
-}
-
-fn circle_positions(center: WorldPosition, radius: i32) -> Vec<WorldPosition> {
-    const DIRECTIONS: [(i32, i32); 12] = [
-        (1024, 0),
-        (886, 512),
-        (512, 886),
-        (0, 1024),
-        (-512, 886),
-        (-886, 512),
-        (-1024, 0),
-        (-886, -512),
-        (-512, -886),
-        (0, -1024),
-        (512, -886),
-        (886, -512),
-    ];
-    DIRECTIONS
-        .into_iter()
-        .map(|(x, y)| {
-            WorldPosition::new(center.x + x * radius / 1024, center.y + y * radius / 1024)
-        })
-        .collect()
-}
+mod geometry;
+use geometry::{circle_positions, direct_firing_tile, tile_along_ray};

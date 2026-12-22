@@ -42,6 +42,12 @@ pub(super) enum FiringArea {
     Acquisition,
 }
 
+impl FiringArea {
+    fn needs_proof(self, previous: u32) -> bool {
+        self == Self::Acquisition || previous < MAX_HIERARCHY_PROOFS
+    }
+}
+
 /// Why a search found no firing tile yet: every free spot is taken.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum SearchWait {
@@ -189,6 +195,12 @@ impl GameWorld {
         }
         let mut spots = (!shared && self.melee_attack_positions(&unit))
             .then(|| self.melee_positions(&unit, range, goal));
+        if spots.is_none()
+            && !shared
+            && let Some(at) = self.direct_firing_place(&unit, goal, min, range)
+        {
+            return Ok(AttackSearch::to(Some(at), true));
+        }
         // Spots are nearest first. Only the first four free ones get the
         // cheap straight-line proof, so test them lazily: the rest are needed
         // only by the bounded search below.
@@ -198,7 +210,7 @@ impl GameWorld {
             let mut nearest = None;
             for at in points.by_ref() {
                 nearest.get_or_insert(at);
-                if !self.interaction_point_free(id, at) {
+                if !self.contact_unclaimed(id, at) {
                     continue;
                 }
                 free.push(at);
@@ -229,8 +241,18 @@ impl GameWorld {
                 });
             }
         }
+        // The nearest free positions on a melee ring have already passed
+        // static checks. Only shortcut the second search when no
+        // building needs breaching and the land is proved connected.
+        if !unit.kind.is_naval()
+            && self.has_route_navigation()
+            && let Some(&first) = free.first()
+            && self.bends_around_ground(&unit, first)
+        {
+            return Ok(AttackSearch::to(Some(first), true));
+        }
         if let Some(points) = spots {
-            free.extend(points.filter(|&at| self.interaction_point_free(id, at)));
+            free.extend(points.filter(|&at| self.contact_unclaimed(id, at)));
             melee = Some(free);
         }
         let _span = self
@@ -433,56 +455,8 @@ impl GameWorld {
     }
 }
 
-/// The first candidate (in canonical order) that is open and, when `prove`,
-/// reachable. A tile proven unreachable condemns every candidate joined to it
-/// by clear steps through the candidate window without another proof, so an
-/// islet with dozens of firing tiles costs one proof, not dozens. Occupied
-/// tiles can connect a region even when they are unavailable as endpoints.
-/// Far approaches may start on incomplete proof and replan as they walk.
-fn pick_firing_tile(
-    candidates: Vec<(i64, i32, i32, WorldPosition)>,
-    (prove, mode): (bool, FiringArea),
-    open: impl Fn(TileCoord) -> Result<bool, GameWorldError>,
-    linked: impl Fn(TileCoord, TileCoord) -> Result<bool, GameWorldError>,
-    can_stop: impl Fn(WorldPosition) -> bool,
-    reachable: impl Fn(TileCoord) -> bool,
-) -> Result<Option<WorldPosition>, GameWorldError> {
-    let mut usable = BTreeSet::new();
-    for &(_, y, x, _) in &candidates {
-        let tile = TileCoord::new(x, y);
-        if open(tile)? {
-            usable.insert(tile);
-        }
-    }
-    let mut condemned = BTreeSet::new();
-    let mut proofs = 0;
-    for (_, y, x, at) in candidates {
-        let tile = TileCoord::new(x, y);
-        if !usable.contains(&tile) || condemned.contains(&tile) || !can_stop(at) {
-            continue;
-        }
-        if prove && (mode == FiringArea::Acquisition || proofs < MAX_HIERARCHY_PROOFS) {
-            proofs += 1;
-            if !reachable(tile) {
-                let mut pending = vec![tile];
-                condemned.insert(tile);
-                while let Some(from) = pending.pop() {
-                    for (dx, dy) in NEIGHBOURS {
-                        let to = TileCoord::new(from.x + dx, from.y + dy);
-                        if usable.contains(&to) && !condemned.contains(&to) && linked(from, to)? {
-                            condemned.insert(to);
-                            pending.push(to);
-                        }
-                    }
-                }
-                continue;
-            }
-        }
-        return Ok(Some(at));
-    }
-    Ok(None)
-}
-
+mod firing;
+use firing::pick_firing_tile;
 mod breach;
 pub(super) mod building;
 mod prefetch;
