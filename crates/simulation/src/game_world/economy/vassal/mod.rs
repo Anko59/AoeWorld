@@ -246,6 +246,7 @@ impl GameWorld {
     }
     pub(crate) fn vassal_player_override(&mut self, id: EntityId) {
         if self.economy.stewards.automatic {
+            self.recall_villager(id);
             return;
         }
         // Whoever its owner sends is no longer on loan to a Vassal's works.
@@ -259,6 +260,7 @@ impl GameWorld {
         self.release_vassal_unit(id);
     }
     pub(crate) fn forget_vassal_unit(&mut self, id: EntityId) {
+        self.recall_villager(id);
         self.release_vassal_unit(id);
         self.economy.vassals.manual.remove(&id);
     }

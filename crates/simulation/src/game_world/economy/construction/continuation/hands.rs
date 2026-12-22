@@ -15,6 +15,9 @@ pub(crate) struct IdleHands {
     /// Villagers their owner stopped or sent somewhere: they stay there until
     /// their next job.
     posted: BTreeSet<EntityId>,
+    /// Villagers that last followed an order of their owner, not an office's.
+    /// A Steward may take one on while it builds; the order stays the owner's.
+    sent: BTreeSet<EntityId>,
     /// Farms whose farmer finished sowing them again this tick: it stays.
     pub(in super::super) resown: BTreeSet<EntityId>,
     opened: bool,
@@ -25,7 +28,18 @@ impl GameWorld {
     pub(in crate::game_world) fn post_villager(&mut self, id: EntityId) {
         if self.unit(id).is_some_and(|u| u.kind == UnitKind::Villager) {
             self.economy.dispatch.hands.posted.insert(id);
+            self.economy.dispatch.hands.sent.insert(id);
         }
+    }
+
+    /// An office gave this villager work, or it is gone.
+    pub(in crate::game_world) fn recall_villager(&mut self, id: EntityId) {
+        self.economy.dispatch.hands.sent.remove(&id);
+    }
+
+    /// Whether what this villager builds goes back to its owner's own order.
+    pub(super) fn sent_by_owner(&self, id: EntityId) -> bool {
+        self.economy.dispatch.hands.sent.contains(&id)
     }
 
     pub(in crate::game_world) fn villager_took_job(&mut self, id: EntityId) {

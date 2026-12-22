@@ -134,7 +134,10 @@ impl GameWorld {
         let steward = self.steward_controller(builder);
         // An office's builder goes back to it for work: its crews keep their
         // limits and stay near. Only once it stands idle does it look further.
-        let hired = lent || steward.is_some() || self.economy.dispatch.hired.contains(&builder);
+        // One its owner sent works for the owner, whoever took it on since.
+        let hired = lent
+            || (!self.sent_by_owner(builder)
+                && (steward.is_some() || self.economy.dispatch.hired.contains(&builder)));
         let idle = finished.is_none() && left.is_none();
         let from = unit.position.tile_floor();
         let reach = if lent || (hired && !idle) {
