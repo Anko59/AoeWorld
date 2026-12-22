@@ -432,7 +432,9 @@ fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u3
         (16, _) => super::selection::portrait_click(client, aoe_core::EntityId(target), code),
         (17, _) => super::selection::idle_button(client, code == 1, target != 0),
         (29, _) => super::selection::by_job(client, code), // villager job tile (#2000)
-        (18, 0..=14) => super::steward::menu_order(client, code, target),
+        (18, 0..=14) => super::steward::menu_order(client, code, target, None),
+        (30, _) => super::steward::targeting::retreat(client),
+        (31, _) => super::steward::targeting::arm(client, code),
         _ => (),
     }
 }

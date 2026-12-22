@@ -5,6 +5,7 @@ import { artReady } from '/interface/ui-art.js';
 import { combatStatistics } from '/interface/combat-statistics.js';
 import { buildableKinds, buildingKinds, installNative, names, price, techIds, techKinds, techName, trainingKinds, updateNativePrices } from './menu/catalog.js';
 import { describeCommands } from './menu/commands.js';
+import { onRoleChange, roleCommands, roleSignature } from './menu/roles.js';
 import { selectionCentre } from './selection/centre.js';
 import { byId, commandGrid, renderFields, show, text } from './menu/render.js';
 import { shelterRows } from './menu/production.js';
@@ -85,6 +86,10 @@ export function initBuildings() {
       const [action, code] = order;
       if (action === 5) formation = code;
       callback?.(action, code, 0, shift ? 5 : 1);
+    } else if (typeof order === 'function') {
+      order();
+      page = 'closed';
+      commandPage = 0;
     } else if (order === 'next' || order === 'previous') {
       commandPage += order === 'next' ? 1 : -1;
     } else {
@@ -95,6 +100,10 @@ export function initBuildings() {
     render();
   };
   const grid = commandGrid(dispatch);
+  // A panel may report its role after the card was drawn: only the grid is redrawn, the
+  // selection centre belongs to whoever filled it.
+  let drawn = null;
+  onRoleChange(() => { rendered = ''; if (drawn) updateGrid(); });
   // Holding Shift trains a batch: the hint is an overlay on the same cells, so
   // no button moves while the key is down.
   const batch = held => { document.documentElement.toggleAttribute('data-batch', held); };
@@ -115,21 +124,33 @@ export function initBuildings() {
       commandPage = 0;
     }
     const garrison = shelter(), stance = scene.dataset.selectedStance;
+    const view = shownCard();
     const signature = JSON.stringify([selected, queue, trainingRows, resource, state,
-      garrison, stance, page, commandPage, formation, scene.dataset.orderMode]);
+      garrison, stance, page, commandPage, formation, scene.dataset.orderMode, view, roleSignature()]);
     if (signature === rendered) return;
     rendered = signature;
     combatStatistics.select(selected);
     const card = drawSelection(selection, resource, state, rules, scene);
-    const commands = describeCommands(card, state, garrison, rules,
-      { page, formation, stance });
-    commandPage = grid.update(commands, commandPage);
-    const open = page !== 'closed';
+    drawn = { card, garrison, stance };
+    updateGrid();
+    const open = page !== 'closed' && page !== 'focus';
     text('command-context', open ? (page === 'military' ? 'Military buildings' : 'Economic buildings')
       : card.name || 'Select a unit');
     text('command-hint', open && scene.dataset.orderMode === 'build'
       ? scene.title || 'Left-click a green footprint · drag walls or bridges bank to bank · Esc cancels'
+      : scene.dataset.orderMode === 'role' ? 'Click the place on the map · right-click or Esc cancels'
       : open ? 'Choose a building · Esc closes the menu' : card.hint || '');
+  }
+  // The Vassal switch is remembered between Castles, but it only counts where a Vassal is.
+  function shownCard() {
+    const card = byId('selection-content')?.dataset.card;
+    return card === 'vassal' && byId('vassal-panel')?.hidden !== false ? undefined : card;
+  }
+  function updateGrid() {
+    const content = byId('selection-content'), { card, garrison, stance } = drawn;
+    const view = { card: shownCard(), show: next => { content.dataset.card = next; render(); } };
+    commandPage = grid.update(roleCommands(card, describeCommands(card, state, garrison, rules,
+      { page, formation, stance }), page, view), commandPage);
   }
   window.aoeBuildings = {
     techs: [],

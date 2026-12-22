@@ -58,6 +58,8 @@ pub(crate) struct Village {
     pub patrol_move: bool,
     /// The next order walks the selected General alone (his army holds).
     pub general_only: bool,
+    /// A manager's order waiting for its place to be clicked (`steward/targeting.rs`).
+    pub role_order: Option<(u32, (Vec<aoe_core::EntityId>, Option<aoe_core::EntityId>))>,
     pub hovered_resource: std::cell::Cell<Option<u64>>,
     pub focused: bool,
     pub placement: Option<aoe_protocol::BuildingKind>,
@@ -104,6 +106,7 @@ impl Village {
         self.attack_move = false;
         self.patrol_move = false;
         self.general_only = false;
+        self.role_order = None;
     }
 
     pub fn remember_animals(&mut self, animals: Vec<aoe_protocol::AnimalState>) {

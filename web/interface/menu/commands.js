@@ -149,7 +149,7 @@ function nativeCommands(state, category, page) {
   return actions;
 }
 
-function appendNativeCommands(commands, native) {
+export function appendNativeCommands(commands, native) {
   if (!native.length) return commands;
   const cells = Array.from(gridKeys);
   const page = commands.reduce((last, entry) => entry.hidden ? last : Math.max(last, entry.page), 0);

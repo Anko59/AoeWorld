@@ -67,7 +67,7 @@
   #selection:not([data-view=details]) #selection-content:not(:has(> #building-panel:not([hidden])), #bottom-panel[data-frame=native] #selection-content:has(> :is(#general-panel, #abbot-panel, #ranger-panel):not([hidden]))) [data-carded=true] { display: none; }
 }
 @media (min-width: 1600px) {
-  #selection:not([data-view=details]) #selection-content:not(:has(> #building-panel:not([hidden]))) [data-carded=true] { display: none; }
+  #selection:not([data-view=details], [data-minimized]) #selection-content:not(:has(> #building-panel:not([hidden]))) [data-carded=true] { display: none; }
   #bottom-panel[data-frame=native][data-frame=native] #selection-content:has(#general-panel:not([hidden])) { grid-template-columns: minmax(150px, 1fr) minmax(250px, 560px); }
   #bottom-panel[data-frame=native][data-frame=native] #selection-content > #general-panel:not([hidden]) { grid-column: 2; }
   #bottom-panel[data-frame=native] #selection-content:has(> #general-panel:not([hidden])) #manager-card[data-role=General] { position: static; width: auto; grid-column: 1; grid-row: 1 / span 12; align-self: stretch; }

@@ -84,13 +84,8 @@ for (const [width, height] of [
         await expect(page.locator("#governor-status")).toContainText(
           "Stewards 9/6",
         );
-        for (const label of [
-          "Set focus",
-          "Found town here",
-          "Train Steward here",
-          "Release",
-        ])
-          await expect(page.getByRole("button", { name: label })).toBeVisible();
+        // The role orders are in the command grid (#2012), not in this panel.
+        await expect(page.locator("#governor-orders")).toHaveCount(0);
         if (width === 1920)
           await page.screenshot({
             path: "../reports/e2e/governor-card.png",
@@ -100,20 +95,15 @@ for (const [width, height] of [
         await expect(page.locator("#abbot-status")).toContainText(
           "Monks 10/10",
         );
-        for (const label of [
-          "Attach to General",
-          "Attach to town",
-          "Collect relics",
-          "Release",
-        ])
-          await expect(page.getByRole("button", { name: label })).toBeVisible();
+        // The role orders are in the command grid (#2012), not in this panel.
+        await expect(page.locator("#abbot-orders")).toHaveCount(0);
       }
       if (name === "Ranger with a card") {
         await expect(page.locator("#ranger-status")).toContainText(
           "Scouts 8/8",
         );
-        for (const label of ["Sweep here", "Watch here", "Release"])
-          await expect(page.getByRole("button", { name: label })).toBeVisible();
+        // The role orders are in the command grid (#2012), not in this panel.
+        await expect(page.locator("#ranger-orders")).toHaveCount(0);
       }
       if (name === "Castle with a Vassal and a Governor") {
         // One card at a time, at normal size; the switch flips between them.

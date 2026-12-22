@@ -2,6 +2,7 @@
 // window.aoeGeneral.update(values); orders leave through the shared callback
 // (action 9: Train on/off; action 10: mix slider, role*128+percent).
 import { chainMarkup } from './menu/manager.js';
+import { reportRole } from '/interface/menu/roles.js';
 import { reportGeneral } from '/interface/hierarchy/mount.js';
 import { squadIcon } from '/interface/ui-art.js';
 import { byId, mountPanel, renderFields, show } from '/interface/menu/render.js';
@@ -52,6 +53,7 @@ export function initGeneralPanel() {
   window.aoeGeneral = {
     update(values) {
       reportGeneral(values);
+      reportRole('General', values?.length ? { training: values[3] === 1 } : null);
       if (!values?.length) {
         current = null;
         show('general-panel', false);

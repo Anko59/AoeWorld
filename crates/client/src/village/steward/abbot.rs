@@ -83,19 +83,18 @@ fn nearest(
         .map(|(_, id)| id)
 }
 
-/// Codes 7 to 10: attach to the nearest General, attach to the nearest town, collect relics,
+/// Codes 7 to 10: attach to the General or the town nearest the clicked place, collect relics,
 /// release.
-pub(super) fn order(client: &mut Client, code: u32) {
+pub(super) fn order(client: &mut Client, code: u32, place: Option<aoe_core::WorldPosition>) {
     let Some((id, _)) = selected(client) else {
         return;
     };
-    let (Some(abbot), player) = (client.units.get(&id).copied(), owner(client)) else {
-        return;
-    };
+    let player = owner(client);
+    let from = place.unwrap_or_default();
     let command = match code {
         7 => {
             let general = nearest(
-                abbot.position,
+                from,
                 client
                     .units
                     .values()
@@ -128,10 +127,7 @@ pub(super) fn order(client: &mut Client, code: u32) {
                         .map(|at| (at, b.footprint.min))
                 })
                 .min_by_key(|&(at, tile)| {
-                    let (dx, dy) = (
-                        i64::from(at.x - abbot.position.x),
-                        i64::from(at.y - abbot.position.y),
-                    );
+                    let (dx, dy) = (i64::from(at.x - from.x), i64::from(at.y - from.y));
                     (dx * dx + dy * dy, tile)
                 });
             let Some((_, at)) = town else {

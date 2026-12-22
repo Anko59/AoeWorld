@@ -56,18 +56,15 @@ pub(super) fn hide() {
     ranger_update("", false);
 }
 
-/// Codes 11 to 13: sweep around where the Ranger stands, watch where it stands, release.
-pub(super) fn order(client: &mut Client, code: u32) {
+/// Codes 11 to 13: sweep around the clicked place, watch it, release.
+pub(super) fn order(client: &mut Client, code: u32, place: Option<aoe_core::WorldPosition>) {
     let Some((id, _)) = selected(client) else {
         return;
     };
-    let Some(ranger) = client.units.get(&id).copied() else {
-        return;
-    };
-    let at = ranger.position.tile_floor();
-    let command = match code {
-        11 => RangerCommand::Sweep { at },
-        12 => RangerCommand::Watch { at },
+    let at = place.map(aoe_core::WorldPosition::tile_floor);
+    let command = match (code, at) {
+        (11, Some(at)) => RangerCommand::Sweep { at },
+        (12, Some(at)) => RangerCommand::Watch { at },
         _ => RangerCommand::Release,
     };
     let message = aoe_protocol::GameplayClientMessage::RangerOrder {
