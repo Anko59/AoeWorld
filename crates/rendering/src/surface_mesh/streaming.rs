@@ -37,6 +37,14 @@ fn identity(groups: &Groups<'_>) -> u64 {
     hash.finish()
 }
 
+/// Padded RGBA bytes of the colour plane. Keep this in step with
+/// aoe_assets::catalog::packing::residency::tile_size. The matching
+/// mask plane has a separate, equally sized share of the atlas.
+pub(super) fn colour_bytes([width, height]: [f32; 2]) -> usize {
+    let aligned = |side: f32, step| ((side as usize + 4).div_ceil(step) * step).max(32);
+    aligned(width, 16) * aligned(height, 8) * 4
+}
+
 /// Streamed frames the samples read, each with its padded atlas bytes. A frame
 /// can be reported more than once.
 fn scan<'t>(
@@ -78,13 +86,7 @@ fn scan<'t>(
                         + x.rem_euclid(i32::from(grid[0])) as usize;
                     let frame = frames[index];
                     if frame.stream != 0 {
-                        let bytes = frame.size[..]
-                            .iter()
-                            .map(|n| *n as usize + 4)
-                            .map(|n| n.div_ceil(64) * 64)
-                            .product::<usize>()
-                            * 4;
-                        add(frame.stream, bytes);
+                        add(frame.stream, colour_bytes(frame.size));
                     }
                 }
             }
