@@ -12,15 +12,16 @@ fn change(revision: u64) -> aoe_map::Depletion {
 #[test]
 fn retained_journal_deduplicates_and_lag_requires_snapshot() {
     let mut journal = Journal::default();
-    for revision in 1..=1025 {
+    let last = MAX_JOURNAL_CHANGES as u64 + 1;
+    for revision in 1..=last {
         journal.record(change(revision));
     }
     assert_eq!(journal.changes.len(), MAX_JOURNAL_CHANGES);
-    assert!(journal.since(0, 1025).is_none());
-    assert_eq!(journal.since(1, 1025).unwrap().len(), 1);
-    assert!(journal.since(1025, 1025).is_none());
-    journal.record(change(1027));
-    assert!(journal.since(1025, 1027).is_none());
+    assert!(journal.since(0, last).is_none());
+    assert_eq!(journal.since(1, last).unwrap().len(), 1);
+    assert!(journal.since(last, last).is_none());
+    journal.record(change(last + 2));
+    assert!(journal.since(last, last + 2).is_none());
 }
 
 #[test]

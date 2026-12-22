@@ -141,8 +141,19 @@ async fn unchanged_resource_memory_sends_nothing_when_observers_change() {
             .iter()
             .any(|c| c.id == hidden.id && c.remaining == hidden.initial_amount - 1)
     );
-    // A new subscription still resets the complete remembered state.
+    // Amounts belong to the world, not to a camera: a new view repeats none of
+    // them, and the next change follows on what the client holds.
     service.subscribe(id, 2, region, true).await;
     service.publish_resources().await;
-    assert_eq!(resource_message(&mut rx).from_revision, None);
+    while let Ok(message) = rx.try_recv() {
+        assert!(!matches!(message, GameplayServerMessage::ResourceState(_)));
+    }
+    service
+        .deplete_resource_persisted(starting.id, 1)
+        .await
+        .unwrap();
+    service.publish_resources().await;
+    let next = resource_message(&mut rx);
+    assert_eq!(next.from_revision, Some(revealed.revision));
+    assert!(next.changes.iter().any(|c| c.id == starting.id));
 }

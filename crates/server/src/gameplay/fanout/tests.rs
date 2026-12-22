@@ -289,6 +289,7 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
         rebuild: true,
     }];
     let world = service.world.read().await;
+    let unfogged = views[0].sight(&world);
     let mut built = build(
         &world,
         &service.slots,
@@ -310,7 +311,7 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
         kind: ProjectileKind::Arrow,
     }];
     assert!(
-        !built.viewers[&sight(0)]
+        !built.viewers[&unfogged]
             .land
             .as_ref()
             .unwrap()
@@ -327,7 +328,7 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
     assert!(deliver(&mut sessions, &built, BTreeMap::new()).is_empty());
     assert_eq!(
         receiver.try_recv().unwrap(),
-        built.viewers[&sight(0)].minimap.clone().unwrap()
+        built.viewers[&unfogged].minimap.clone().unwrap()
     );
     assert!(
         receiver.is_empty(),

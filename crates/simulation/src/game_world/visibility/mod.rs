@@ -183,6 +183,10 @@ impl GameWorld {
         let was_disabled = self.vision.disabled;
         self.vision.disabled = disabled;
         self.vision.revision += 1;
+        if disabled {
+            // Every viewer now sees every building, from this moment on.
+            self.track_all_buildings(true);
+        }
         // Domains follow explored ground, which fog just redefined.
         self.management_fog_changed();
         if was_disabled && !disabled {
