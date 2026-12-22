@@ -180,8 +180,14 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 capture::world_received(&mut client, map_changed);
                 subscribe(&mut client);
             }
-            Ok(GameplayServerMessage::Minimap { units, buildings }) => {
+            Ok(GameplayServerMessage::Minimap {
+                units,
+                buildings,
+                forces,
+            }) => {
+                client.village.forces = forces;
                 village::presentation::minimap(&client, units, buildings);
+                village::presentation::forces(&client);
             }
             Ok(GameplayServerMessage::Holdings {
                 revision,
@@ -342,10 +348,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             Ok(GameplayServerMessage::Tick { .. }) => {}
             Ok(GameplayServerMessage::ResourceState(state)) => {
                 if state.subscription_revision == client.revision {
-                    let begin = state.snapshot_page.is_none_or(|(offset, _)| offset == 0);
-                    let complete = state.snapshot_page.is_none_or(|(offset, total)| {
-                        offset as usize + state.changes.len() == total as usize
-                    });
+                    let [begin, complete] = state.snapshot_ends();
                     let retired: Vec<_> = state
                         .changes
                         .iter()

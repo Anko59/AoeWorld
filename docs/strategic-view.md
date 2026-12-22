@@ -53,6 +53,12 @@ counts describe the current authorized unit stream; they are not an invented
 global census. A question mark means the report is unavailable. An ungarrisoned
 Steward's domain is inactive. Selecting its Town Center opens its resource weights, cap and training controls.
 
+Armies stand at their own ground anywhere on the map, whoever they belong to. The
+detailed unit stream covers at most 512 tiles around the camera, so the server's
+minimap report also counts every foreign man you can see now, in 256ths of the
+map with the commonest unit of each cell. The far view uses it outside the
+detailed stream.
+
 ## Work bounds
 
 The existing server stream bounds unit and building residency and includes own

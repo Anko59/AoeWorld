@@ -13,9 +13,9 @@ import { unitKind } from '/interface/menu/catalog.js';
 
 const portrait = kind => kindSprite(unitKind(kind));
 
-export function initSymbols({ fog, actors, settlements, tokens, contacts, standing, land, realms }) {
+export function initSymbols({ fog, actors, settlements, tokens, contacts, standing, land, realms, changed }) {
   const units = initUnits(owner => land().get(owner)?.hostile === false ? 1 : 0);
-  const resources = initResources(fog), board = initBoard();
+  const resources = initResources(fog, changed), board = initBoard();
   const lanes = {
     bases: createLane(REACH.base, baseRule), fights: createLane(REACH.fight, fightRule),
     armies: createLane(REACH.army, { ...unitRule, size: group => armyBox(group).half * 2 }),
@@ -48,7 +48,7 @@ export function initSymbols({ fog, actors, settlements, tokens, contacts, standi
       if (moved) units.update(actors.records(), revision, now);
       return counted || moved;
     },
-    restage: units.restage,
+    restage: units.restage, forces: units.forces,
     // `context` is in CSS px. `blocks` are buildings that are already drawn.
     draw(context, state, scale, view, blocks, space, canvas) {
       const seen = board.layout(layers(state), view, blocks);

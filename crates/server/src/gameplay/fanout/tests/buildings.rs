@@ -264,7 +264,7 @@ async fn minimap_populates_on_paused_join_and_reconnect() {
             Some(M::Diplomacy(_))
         ));
         assert!(initial.any(|message| {
-            matches!(message, M::Minimap { units, buildings } if !units.is_empty() && !buildings.is_empty())
+            matches!(message, M::Minimap { units, buildings, .. } if !units.is_empty() && !buildings.is_empty())
         }));
         service.disconnect(id).await;
     }

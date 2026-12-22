@@ -75,22 +75,36 @@ export function countUnits(records, sideOf = (owner, own) => own ? OWN : FOE) {
   return [...cells.values()];
 }
 
+// The coarse world report of foreign men the detailed stream does not reach:
+// [x, y, owner, colour, unit kind, men, civilian] per map cell.
+export function readForces(values, sideOf) {
+  const cells = [];
+  for (let at = 0; at + 6 < values.length; at += 7) {
+    const [x, y, owner, colour, kind, count, civilian] = values.slice(at, at + 7);
+    cells.push({ worker: !!civilian, side: sideOf(owner, false), owner, x, y, count, fighting: 0, weight: count,
+      shares: [{ ...newShare(owner, colour), kind, count, dominantCount: count }] });
+  }
+  return cells;
+}
+
 export function initUnits(stanceOf = () => 0) {
   const sideOf = (owner, own) => own ? OWN : stanceOf(owner) === 0 ? FOE : OTHER;
-  let revision, stamp = -Infinity, version = 0, soldiers = [], workers = [];
+  let revision, stamp = -Infinity, version = 0, soldiers = [], workers = [], far = [];
   return {
     get version() { return version; },
     ready: (next, now) => next !== revision && now - stamp >= CADENCE_MS,
     // The next update counts again, for instance when a stance changed.
     restage() { revision = undefined; },
     update(records, next, now) {
-      const cells = countUnits(records, sideOf);
+      const cells = countUnits(records, sideOf).concat(readForces(far, sideOf));
       soldiers = cells.filter(cell => !cell.worker); workers = cells.filter(cell => cell.worker);
       revision = next; stamp = now; version++;
     },
+    // Men beyond the detailed stream; the next update counts them in.
+    forces(values) { far = values; revision = undefined; },
     soldiers: () => soldiers,
     workers: () => workers,
-    reset() { revision = undefined; stamp = -Infinity; soldiers = []; workers = []; version++; },
+    reset() { revision = undefined; stamp = -Infinity; soldiers = []; workers = []; far = []; version++; },
   };
 }
 

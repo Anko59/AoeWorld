@@ -27,26 +27,6 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
             values[6] += 1.0;
             // Low bits mark buildings, economy, ships and local ownership.
             // Above them the actor carries its actual unit kind.
-            let economy = u.kind.is_trader()
-                || matches!(
-                    u.kind,
-                    UnitKind::Villager
-                        | UnitKind::Vassal
-                        | UnitKind::Steward
-                        | UnitKind::Governor
-                        | UnitKind::Abbot
-                        | UnitKind::Ranger
-                        | UnitKind::Captain
-                        | UnitKind::Merchant
-                        | UnitKind::Pioneer
-                        | UnitKind::Chancellor
-                        | UnitKind::Marshal
-                        | UnitKind::Admiral
-                        | UnitKind::Spymaster
-                        | UnitKind::HighChaplain
-                        | UnitKind::MasterOfCoin
-                        | UnitKind::FishingShip
-                );
             // The far view calls two armies a fight only when blows are traded.
             let target = u.attack_target.and_then(|id| {
                 client
@@ -74,7 +54,7 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
                     ((u.kind as u16 + 1) << 4)
                         | (u16::from(u.player == owner) << 3)
                         | (u16::from(u.kind.is_naval()) << 2)
-                        | (u16::from(economy) << 1),
+                        | (u16::from(u.kind.is_civilian()) << 1),
                 ) + if blows {
                     crate::strategic::TRADING_BLOWS
                 } else {
@@ -400,8 +380,41 @@ extern "C" {
     fn minimap_update(values: &[f64]);
 }
 
-/// Only the minimap uses coarse cells. Strategic groups still need the exact
-/// actor kinds and locations from the HUD stream.
+#[wasm_bindgen::prelude::wasm_bindgen(
+    inline_js = "export function forces_update(values) { window.aoeNavigation?.strategic?.forces?.(values); }"
+)]
+extern "C" {
+    fn forces_update(values: &[f64]);
+}
+
+/// Foreign men the detailed stream around the camera does not reach, for the far
+/// view: `[x, y, owner, colour, unit kind, men, civilian]` per map cell. Sent when
+/// the server reports them and whenever the streamed region moves.
+pub(in super::super) fn forces(client: &Client) {
+    let viewer = owner(client);
+    let size = [client.config.width_tiles, client.config.height_tiles];
+    let mut values = Vec::with_capacity(client.village.forces.len() * 7);
+    for &(cell, player, kind, count) in &client.village.forces {
+        let [x, y] = crate::strategic::minimap_position(cell, size);
+        let at = TileCoord::new(x as i32, y as i32);
+        if client.sent_region.is_some_and(|region| region.contains(at)) {
+            continue;
+        }
+        let [r, g, b] = super::diplomacy::map_colour(client, player, viewer).map(u32::from);
+        values.extend([
+            x,
+            y,
+            f64::from(player.0),
+            f64::from(r << 16 | g << 8 | b),
+            f64::from(kind as u16),
+            f64::from(count),
+            f64::from(u8::from(kind.is_civilian())),
+        ]);
+    }
+    forces_update(&values);
+}
+
+/// Only the minimap uses these coarse cells.
 pub(in super::super) fn minimap(
     client: &Client,
     units: Vec<(u16, aoe_core::PlayerId, u32)>,

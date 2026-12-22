@@ -124,6 +124,7 @@ pub(super) fn subscribe(client: &mut Client) {
         && network::send(client, &bytes)
     {
         client.sent_region = Some(region);
+        village::presentation::forces(client);
         client.sent_unit_zoom = unit_zoom;
         // Leave headroom below the server's rolling ten-per-second window.
         client.subscribe_after = now() + SUBSCRIBE_INTERVAL_MS;

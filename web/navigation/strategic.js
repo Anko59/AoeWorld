@@ -75,7 +75,7 @@ export function initStrategic(fog, actors) {
   const mapKey = initMapKey(), space = createSpace();
   // Alliance networks and strength come from the diplomacy scoreboard.
   const standing = initStanding(changed), fallen = initFallen(changed);
-  const symbols = initSymbols({ fog, actors, settlements, tokens, contacts, standing, land: () => land, realms: () => realms });
+  const symbols = initSymbols({ fog, actors, settlements, tokens, contacts, standing, land: () => land, realms: () => realms, changed });
   onNativeCatalog(changed);
   artReady.then(changed);
   onSprites(changed);
@@ -340,7 +340,7 @@ export function initStrategic(fog, actors) {
       if (settlements.update(values) || changedRows) { modelRevision++; previous = ''; }
     },
     provinceMap(hash) {
-      provinces.reset(hash);
+      provinces.reset(hash); symbols.resources.map(hash);
       modelRevision++;
       previous = '';
     },
@@ -370,6 +370,8 @@ export function initStrategic(fog, actors) {
     fallen: fallen.add,
     resources: symbols.resources.add,
     depleted: symbols.resources.remove,
+    // Foreign men seen anywhere on the map, beyond the detailed stream.
+    forces(values) { symbols.forces(values); modelRevision++; },
   };
 }
 
