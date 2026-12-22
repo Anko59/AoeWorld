@@ -278,14 +278,16 @@ impl GameWorld {
             self.economy.resource_recovery.cancel(id);
         }
         let mut worked_forests = BTreeMap::new();
-        for node in ready.into_iter().filter_map(|(_, node)| node) {
-            if node.object == ObjectKind::Tree
-                && self.defer_worked_forest(node, &mut worked_forests)
-            {
-                continue;
+        self.closing_together(|world| {
+            for node in ready.into_iter().filter_map(|(_, node)| node) {
+                if node.object == ObjectKind::Tree
+                    && world.defer_worked_forest(node, &mut worked_forests)
+                {
+                    continue;
+                }
+                world.recover_resource(node, sink);
             }
-            self.recover_resource(node, sink);
-        }
+        });
     }
 
     fn defer_worked_forest(

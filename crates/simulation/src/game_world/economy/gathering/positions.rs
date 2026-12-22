@@ -73,20 +73,25 @@ impl WorkPositions {
         *self.entries.get_mut().unwrap_or_else(|e| e.into_inner()) = Generations::default();
     }
 
-    pub(crate) fn invalidate(&mut self, area: aoe_core::TileRect) {
-        self.steps
-            .get_mut()
-            .unwrap_or_else(|e| e.into_inner())
-            .invalidate(area);
+    /// Drops what depends on ground inside `areas`, in one scan.
+    pub(crate) fn invalidate_all(&mut self, areas: &[aoe_core::TileRect]) {
+        for &area in areas {
+            self.steps
+                .get_mut()
+                .unwrap_or_else(|e| e.into_inner())
+                .invalidate(area);
+        }
         // Perimeter bodies can touch the resource's neighbouring ground.
         self.entries
             .get_mut()
             .unwrap_or_else(|e| e.into_inner())
             .retain(|&(_, tile)| {
-                tile.x + 2 < area.min.x
-                    || tile.y + 2 < area.min.y
-                    || tile.x - 2 >= area.max.x
-                    || tile.y - 2 >= area.max.y
+                areas.iter().all(|area| {
+                    tile.x + 2 < area.min.x
+                        || tile.y + 2 < area.min.y
+                        || tile.x - 2 >= area.max.x
+                        || tile.y - 2 >= area.max.y
+                })
             });
     }
 }

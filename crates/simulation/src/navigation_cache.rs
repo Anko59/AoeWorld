@@ -184,13 +184,15 @@ impl NavigationCache {
         );
     }
 
-    /// Drops the outcomes that depend on ground inside `changed`.
-    pub(crate) fn invalidate(&mut self, changed: TileRect) {
+    /// Drops the outcomes that depend on ground inside `changes`, in one scan.
+    pub(crate) fn invalidate_all(&mut self, changes: &[TileRect]) {
         let overlaps = |area: &TileRect| {
-            area.min.x < changed.max.x
-                && changed.min.x < area.max.x
-                && area.min.y < changed.max.y
-                && changed.min.y < area.max.y
+            changes.iter().any(|changed| {
+                area.min.x < changed.max.x
+                    && changed.min.x < area.max.x
+                    && area.min.y < changed.max.y
+                    && changed.min.y < area.max.y
+            })
         };
         let mut freed = 0;
         self.entries.retain(|key, entry| {

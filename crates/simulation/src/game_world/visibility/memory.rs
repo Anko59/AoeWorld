@@ -18,24 +18,34 @@ impl GameWorld {
                 .map(|b| b.into_owned())
                 .collect();
         }
-        let vision = self.vision.players.get(&player);
-        let mut known = vision.map(|v| v.remembered.clone()).unwrap_or_default();
-        // Others' buildings with a seen footprint tile, found from the seen
-        // tiles rather than by testing every building's footprint.
-        let seen: BTreeSet<EntityId> = vision
+        // The owner of a building and whoever sees it watch it, and a watched
+        // building's memory is current after every tick. Only the buildings
+        // changed since then are read again.
+        let mut known: Vec<GameBuilding> = self
+            .vision
+            .players
+            .get(&player)
             .into_iter()
-            .flat_map(|v| v.visible_tiles())
-            .filter_map(|tile| self.vision.building_at_tile.get(&tile).copied())
+            .flat_map(|vision| vision.remembered.values().cloned())
             .collect();
-        let others = seen.into_iter().filter_map(|id| self.building(id));
-        for building in self
-            .buildings()
-            .filter(|b| b.player == player)
-            .chain(others.filter(|b| b.player != player && !b.is_unstarted()))
-        {
-            known.insert(building.id, building.into_owned());
+        for &id in &self.vision.dirty_buildings {
+            let watched = self
+                .vision
+                .building_watchers
+                .get(&id)
+                .is_some_and(|w| w.watchers.contains(&player));
+            let Some(building) = self
+                .building(id)
+                .filter(|b| watched && (b.player == player || !b.is_unstarted()))
+            else {
+                continue;
+            };
+            match known.binary_search_by_key(&id, |b| b.id) {
+                Ok(at) => known[at] = building.into_owned(),
+                Err(at) => known.insert(at, building.into_owned()),
+            }
         }
-        known.into_values().collect()
+        known
     }
 
     /// What `player` remembers of a building: its last observation.

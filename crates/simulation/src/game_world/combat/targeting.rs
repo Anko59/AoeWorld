@@ -185,25 +185,29 @@ impl GameWorld {
                     continue;
                 }
                 sampled_hostile = true;
-                self.each_enemy_contact(look, chunk, area.player, bounds, |world, c| {
-                    let goal = Goal::Unit(c.position, c.radius);
-                    if !bounds.contains(c.position.tile_floor())
-                        || !area.accepts(goal)
-                        || !world
-                            .lookup
-                            .get(&c.id)
-                            .map(|&at| &world.units[at].state)
-                            .is_some_and(|u| u.hp > 0 && world.is_enemy(area.player, u.player))
-                        || !world.unit_visible_to(area.player, c.id)
-                        || (c.spy && world.spy_hidden(c.id))
-                    {
-                        return;
-                    }
-                    visit((u8::from(c.civilian), area.distance(goal), c.id));
-                });
             }
         }
-        sampled_hostile
+        if !sampled_hostile {
+            return false;
+        }
+        self.each_enemy_body(area.player, bounds, |c| {
+            look.read_one();
+            let goal = Goal::Unit(c.position, c.kind.collision_radius());
+            if area.accepts(goal)
+                && self
+                    .lookup
+                    .get(&c.id)
+                    .map(|&at| &self.units[at].state)
+                    .is_some_and(|u| u.hp > 0 && self.is_enemy(area.player, u.player))
+                && !self.embarked(c.id)
+                && self.unit_visible_to(area.player, c.id)
+                && !(c.kind == crate::UnitKind::Spy && self.spy_hidden(c.id))
+            {
+                let civilian = contacts::civilian(c.kind);
+                visit((u8::from(civilian), area.distance(goal), c.id));
+            }
+        });
+        true
     }
 
     pub(super) fn target_fits_actor(&self, area: &TargetArea, target: EntityId) -> bool {

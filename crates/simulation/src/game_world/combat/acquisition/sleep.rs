@@ -10,7 +10,7 @@
 use super::super::targeting::TargetArea;
 use crate::{GameUnit, GameWorld};
 use aoe_core::{ChunkCoord, EntityId, PlayerId, TileRect};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 #[derive(Debug)]
 struct Sleep {
@@ -32,6 +32,9 @@ pub(crate) struct Quiet {
     pub(super) roaming: super::roam::Roaming,
     /// Seekers neither asleep nor parked: the acquisition rotation.
     pub(super) awake: super::awake::Awake,
+    /// Whose arrivals have woken the sleepers of which chunk since the last
+    /// acquisition pass.
+    pub(super) alarmed: HashSet<(ChunkCoord, PlayerId)>,
 }
 
 fn chunks(bounds: TileRect) -> impl Iterator<Item = ChunkCoord> {
