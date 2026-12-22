@@ -13,7 +13,6 @@
     { "paths": ["crates/client/src/village/selection/**", "crates/client/src/village/selection.rs", "crates/client/src/village/picking.rs", "crates/client/src/village/orders.rs", "crates/client/src/village/garrison.rs", "crates/client/src/village/waypoints.rs", "crates/client/src/village/navy.rs", "web/interface/navy/**", "web/interface/selection-grid.js", "web/interface/cursor*.svg", "web/interface/cursors.svg"], "specs": ["tests/village/input/**", "tests/village/formations/**", "tests/village/selection-density.play.spec.ts"] },
     { "paths": ["crates/client/src/village/**", "crates/client/src/unit_visuals/**"], "specs": ["tests/village/**"] },
     { "paths": ["web/interface/menu/**", "web/interface/bottom-menu.css"], "specs": ["tests/village/interface/**"] },
-    { "paths": ["web/interface/alerts/**"], "specs": ["tests/village/hierarchy/alerts.spec.ts", "tests/village/interface/**"] },
     { "paths": ["web/interface/**"], "specs": ["tests/village/**", "tests/start/saves*"] },
     { "paths": ["crates/client/src/strategic/**"], "specs": ["tests/rendering/strategic*", "tests/rendering/strategic/**"] },
     { "paths": ["crates/client/src/fog/**"], "specs": ["tests/camera/land/fog.play.spec.ts", "tests/village/fog.play.spec.ts", "tests/memory/fog.spec.ts"] },
@@ -81,7 +80,6 @@
     "tests/village/hierarchy/manager-card.spec.ts"
   ],
   "post_merge": [
-    "tests/village/hierarchy/alerts.spec.ts",
     "tests/camera/alerts/reports-model.spec.ts",
     "tests/camera/alerts/reports.play.spec.ts",
     "tests/village/interface/army/stacks.play.spec.ts",
