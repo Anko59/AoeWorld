@@ -65,3 +65,39 @@ test("the province layer shows package borders and names only at far zoom", asyn
   // The player's start is held without a Governor: its province is ungoverned.
   await expect(scene).toHaveAttribute("data-province-fills", /^[1-9]/);
 });
+
+test("a province is owned by your Governor, else held by most buildings", async ({
+  page,
+}) => {
+  await page.goto("/?play=1");
+  const states = await page.evaluate(async () => {
+    const { holders } = await import(
+      "/navigation/landscape/provinces/fills.js" as string
+    );
+    // Four provinces in a row of a 4x1 strip; rows of ten values per building.
+    const grid = new Uint32Array(16);
+    grid.set([1, 2, 3, 4]);
+    const row = (x: number, mine: number) => [
+      0,
+      x,
+      0,
+      x,
+      0,
+      0,
+      mine ? 1 : 2,
+      mine,
+      0,
+      mine ? 1 : 2,
+    ];
+    const buildings = [
+      ...row(0, 1), // yours with a Governor, outnumbered by a rival
+      ...row(0, 0),
+      ...row(0, 0),
+      ...row(1, 1), // yours without a Governor
+      ...row(2, 0), // a rival's
+    ];
+    const held = holders(buildings, grid, 4, 4, new Set([1]));
+    return [1, 2, 3, 4].map((id) => held.get(id)?.state ?? "none");
+  });
+  expect(states).toEqual(["owned", "ungoverned", "enemy", "none"]);
+});

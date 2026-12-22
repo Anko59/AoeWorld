@@ -1,7 +1,6 @@
-// The far view's province map (#1970, design pick P2): each province is owned
-// (yours, with your Governor seated in it), ungoverned (yours, without one)
-// or an enemy's. The holder of a
-// province is the realm with the most buildings in it.
+// The far view's province map (#1970, design pick P2): a province with your
+// Governor seated in it is owned. Otherwise the realm with the most buildings
+// holds it: ungoverned if that is you, else an enemy's.
 const ROW = 10;
 
 // Decode the run-length `[id, length]` cells into a row-major id grid.
@@ -42,8 +41,10 @@ export function holders(values, grid, samples, side, governed) {
     for (const entry of province.values()) {
       if (!top || entry.count > top.count || (entry.count === top.count && entry.owner < top.owner)) top = entry;
     }
-    const state = !top.owned ? 'enemy' : governed.has(id) ? 'owned' : 'ungoverned';
-    result.set(id, { state, colour: top.colour });
+    // A Governor makes the province yours however many buildings a rival has.
+    const mine = governed.has(id) && [...province.values()].find(entry => entry.owned);
+    const state = mine ? 'owned' : top.owned ? 'ungoverned' : 'enemy';
+    result.set(id, { state, colour: (mine || top).colour });
   }
   return result;
 }
