@@ -82,6 +82,7 @@ fn a_builder_whose_queued_site_others_finished_still_answers_a_lone_foundation()
         .issue_construct(PlayerId(0), &[builder], first)
         .unwrap();
     set_stock(&mut world, 0, 1000, 0, 0);
+    fixture::survey(&mut world, PlayerId(0), at(104, 100), 4);
     let queued = world
         .issue_build(
             PlayerId(0),
