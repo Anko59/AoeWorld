@@ -4,6 +4,7 @@
 #alert-bell b { position: absolute; right: -7px; top: -7px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--urgent); color: #fff; font: 700 11px/14px var(--font-body); border: 2px solid #f2e3c4; }
 #alert-bell b[hidden] { display: none; }
 html[data-theme-art=original] #top-bar #alert-bell { position: absolute; top: 50%; transform: translateY(-50%); left: calc(var(--tb-unit) * 613); width: calc(var(--tb-unit) * 31); height: calc(var(--tb-unit) * 31); }
+html[data-theme-art=original] #top-bar #alert-bell svg { width: calc(var(--tb-unit) * 20); height: calc(var(--tb-unit) * 20); min-width: 0; }
 
 #alert-slips { position: fixed; z-index: 20; left: 14px; top: 110px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 #alert-slips > div, #chronicle li[data-alert] {
