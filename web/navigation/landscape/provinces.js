@@ -1,4 +1,6 @@
 import { actorColour } from '/minimap.js';
+import { createPicture } from '/navigation/landscape/layout/picture.js';
+import { borderBlocks, paintBorders } from '/navigation/landscape/provinces/borders.js';
 import { classPaths, decodeCells, holders } from '/navigation/landscape/provinces/fills.js';
 
 const MAX_BYTES = 24 * 1024 * 1024;
@@ -13,21 +15,24 @@ function prepare({ samples, borders, labels, cells }) {
       || !Array.isArray(labels) || labels.length > Math.ceil(samples / 8) ** 2) {
     throw new Error('Invalid province map');
   }
-  const lines = new Path2D();
-  for (const [x, y, nx, ny] of borders) {
-    lines.moveTo(x, y);
-    lines.lineTo(nx, ny);
-  }
-  return { samples, lines, count: borders.length, labels, grid: decodeCells(cells, samples) };
+  return { samples, lines: borderBlocks(borders), count: borders.length, labels, grid: decodeCells(cells, samples) };
 }
+
+// The sample grid on the screen.
+function gridMatrix([side, , cx, cy, width, height, zoom], samples) {
+  const tile = side / samples;
+  return new DOMMatrix([64 * zoom * tile, 32 * zoom * tile, -64 * zoom * tile, 32 * zoom * tile,
+    width / 2 - (cx - cy) * 64 * zoom, height / 2 - (cx + cy) * 32 * zoom]);
+}
+const place = (path, matrix) => { const out = new Path2D(); out.addPath(path, matrix); return out; };
 
 export function initProvinces(changed) {
   let hash = '', data = null, pending = null;
   let retryAt = 0, retryDelay = FIRST_RETRY_MS;
-  let renderKey = '', screenLines = null;
+  const fillPicture = createPicture(), borderPicture = createPicture();
   let governed = new Set(), governedKey = '';
   let rows = new Float64Array(0), rowsRevision = 0, classKey = '', classes = null;
-  let fillKey = '', screenFills = null, hatch = null;
+  let hatch = null;
   function resetRetry() {
     retryAt = 0;
     retryDelay = FIRST_RETRY_MS;
@@ -38,12 +43,10 @@ export function initProvinces(changed) {
     resetRetry();
     hash = next;
     data = null;
-    renderKey = '';
-    screenLines = null;
+    fillPicture.clear();
+    borderPicture.clear();
     classKey = '';
     classes = null;
-    fillKey = '';
-    screenFills = null;
   }
 
   function scheduleRetry() {
@@ -113,32 +116,20 @@ export function initProvinces(changed) {
   // Owned, ungoverned and enemy provinces under everything else; water stays bare.
   function fills(context, state, scale) {
     if (!data) return 0;
-    const [side, , cx, cy, width, height, zoom] = state;
-    const held = `${rowsRevision},${side}`;
+    const held = `${rowsRevision},${state[0]}`;
     if (classKey !== held) {
-      classes = classPaths(data.grid, data.samples, holders(rows, data.grid, data.samples, side, governed));
+      classes = classPaths(data.grid, data.samples, holders(rows, data.grid, data.samples, state[0], governed));
       classKey = held;
-      fillKey = '';
     }
-    const key = [held, cx, cy, width, height, zoom].join(',');
-    if (fillKey !== key) {
-      const tile = side / data.samples;
-      const matrix = new DOMMatrix([
-        64 * zoom * tile, 32 * zoom * tile, -64 * zoom * tile, 32 * zoom * tile,
-        width / 2 - (cx - cy) * 64 * zoom, height / 2 - (cx + cy) * 32 * zoom,
-      ]);
-      const place = path => { const out = new Path2D(); out.addPath(path, matrix); return out; };
-      screenFills = {
-        fills: classes.fills.map(fill => ({ ...fill, path: place(fill.path) })),
-        outline: place(classes.outline),
-      };
-      fillKey = key;
-    }
+    if (classes.fills.length) fillPicture.draw(context, gridMatrix(state, data.samples), `${held},${scale}`, (to, matrix) => paintFills(to, matrix, scale));
+    return classes.fills.length;
+  }
+
+  function paintFills(context, matrix, scale) {
     context.save();
     context.setTransform(1, 0, 0, 1, 0, 0);
     const order = { enemy: 0, owned: 1, ungoverned: 2 };
-    let count = 0;
-    for (const fill of [...screenFills.fills].sort((a, b) => order[a.state] - order[b.state])) {
+    for (const fill of [...classes.fills].sort((a, b) => order[a.state] - order[b.state])) {
       if (fill.state === 'ungoverned') {
         context.fillStyle = hatchPattern(context);
         context.globalAlpha = 1;
@@ -146,41 +137,19 @@ export function initProvinces(changed) {
         context.fillStyle = actorColour(fill.colour);
         context.globalAlpha = fill.state === 'owned' ? 0.16 : 0.06;
       }
-      context.fill(fill.path);
-      count++;
+      context.fill(place(fill.path, matrix));
     }
     context.globalAlpha = 1;
     context.strokeStyle = '#b3261e';
     context.lineWidth = 1.5 / scale;
     context.setLineDash([5 / scale, 4 / scale]);
-    context.stroke(screenFills.outline);
+    context.stroke(place(classes.outline, matrix));
     context.restore();
-    return count;
   }
 
   function borders(context, state, scale) {
     if (!data) return 0;
-    const [side, , cx, cy, width, height, zoom] = state;
-    const key = [side, cx, cy, width, height, zoom].join(',');
-    if (renderKey !== key) {
-      const tile = side / data.samples;
-      screenLines = new Path2D();
-      screenLines.addPath(data.lines, new DOMMatrix([
-        64 * zoom * tile, 32 * zoom * tile, -64 * zoom * tile, 32 * zoom * tile,
-        width / 2 - (cx - cy) * 64 * zoom, height / 2 - (cx + cy) * 32 * zoom,
-      ]));
-      renderKey = key;
-    }
-    context.save();
-    context.lineJoin = 'round';
-    context.lineCap = 'round';
-    context.strokeStyle = '#21160ee6';
-    context.lineWidth = 2.8 / scale;
-    context.stroke(screenLines);
-    context.strokeStyle = '#d9ac67e6';
-    context.lineWidth = 1.15 / scale;
-    context.stroke(screenLines);
-    context.restore();
+    borderPicture.draw(context, gridMatrix(state, data.samples), scale, (to, matrix) => paintBorders(to, matrix, data.lines, scale));
     return data.count;
   }
 

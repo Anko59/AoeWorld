@@ -1,7 +1,8 @@
 // The roads of the far view. A late map holds tens of thousands of road tiles
-// that hardly ever change, so they are painted once, somewhat wider than the
-// screen, and the picture moves with the camera.
-const MARGIN = 256, COLOUR = '#d6b57b';
+// that hardly ever change.
+import { createPicture, touches } from '/navigation/landscape/layout/picture.js';
+
+const COLOUR = '#d6b57b';
 // Tiles per side of the blocks that are left out when they are off the screen.
 const BLOCK = 256;
 
@@ -33,22 +34,15 @@ function blocks(rects) {
   });
 }
 
-function inside({ a, b, c, d, e, f }, [x0, y0, x1, y1], width, height) {
-  const xs = [x0 * a + y0 * c, x1 * a + y0 * c, x0 * a + y1 * c, x1 * a + y1 * c].map(x => x + e);
-  const ys = [x0 * b + y0 * d, x1 * b + y0 * d, x0 * b + y1 * d, x1 * b + y1 * d].map(y => y + f);
-  return Math.max(...xs) >= 0 && Math.min(...xs) <= width && Math.max(...ys) >= 0 && Math.min(...ys) <= height;
-}
-
 export function createRoads() {
-  let owners = [], picture = null, style = '', painted = null;
+  const picture = createPicture();
+  let owners = [], revision = 0;
   function paint(context, matrix) {
-    const { width, height } = context.canvas;
     owners.forEach((parts, own) => {
       // One fill for all: blocks filled apart would show a seam between them.
-      const path = new Path2D();
-      let shown = 0;
-      for (const part of parts) if (inside(matrix, part.box, width, height)) { path.addPath(part.path); shown++; }
-      if (!shown) return;
+      const path = new Path2D(), shown = parts.filter(({ box }) => touches(matrix, box, context.canvas));
+      if (!shown.length) return;
+      for (const part of shown) path.addPath(part.path);
       context.save();
       context.setTransform(matrix);
       context.globalAlpha = own ? .25 : 1;
@@ -59,25 +53,7 @@ export function createRoads() {
   }
   return {
     // Rectangles [x0, y0, x1, y1] in tiles: another realm's, then your own.
-    set(rects) { owners = rects.map(blocks); painted = null; if (picture && !rects.some(list => list.length)) picture.width = picture.height = 0; },
-    draw(context, matrix) {
-      if (!owners.some(parts => parts.length)) return;
-      const { width, height } = context.canvas, { a, b, c, d, e, f } = matrix;
-      const next = [a, b, c, d, width, height].join();
-      // The zoom still moves: a picture would not outlive this frame.
-      if (next !== style) { style = next; painted = null; paint(context, matrix); return; }
-      if (!painted || Math.abs(e - painted.e) > MARGIN || Math.abs(f - painted.f) > MARGIN) {
-        picture ??= document.createElement('canvas');
-        // Setting the size also clears it.
-        picture.width = width + 2 * MARGIN; picture.height = height + 2 * MARGIN;
-        paint(picture.getContext('2d'), new DOMMatrix([a, b, c, d, e + MARGIN, f + MARGIN]));
-        painted = { e, f };
-      }
-      const x = MARGIN - Math.round(e - painted.e), y = MARGIN - Math.round(f - painted.f);
-      context.save();
-      context.resetTransform();
-      context.drawImage(picture, x, y, width, height, 0, 0, width, height);
-      context.restore();
-    },
+    set(rects) { owners = rects.map(blocks); revision++; if (!rects.some(list => list.length)) picture.clear(); },
+    draw(context, matrix) { if (owners.some(parts => parts.length)) picture.draw(context, matrix, revision, paint); },
   };
 }
