@@ -115,15 +115,18 @@ impl GameplayService {
             })
             .collect();
         let guard = self.world.clone().read_owned().await;
-        let checkpoint = self.history.checkpoint(&guard);
         let started = std::time::Instant::now();
+        let checkpoint = self.history.checkpoint(&guard);
+        // The match waits for as long as the guard is held.
         let world = tokio::task::spawn_blocking(move || {
             guard
-                .snapshot(hash)
+                .capture(hash)
                 .ok_or("this game's terrain cannot be saved")
         })
         .await
         .map_err(|_| "the snapshot task failed")??;
+        let ms = started.elapsed().as_millis() as u64;
+        tracing::info!(ms, "the match waited while its save was read");
         let save_directory = directory.clone();
         let (disk, name) = tokio::task::spawn_blocking(move || {
             storage::Prepared::new(&save_directory, &name).map(|disk| (disk, name))
@@ -137,6 +140,7 @@ impl GameplayService {
             .await
             .map_err(|error| error.to_string())?;
         tokio::task::spawn_blocking(move || {
+            let world = world.finish();
             let tick = world.tick;
             let (units, buildings) = (world.units.len(), world.buildings.len());
             let opponents = seats.iter().filter(|seat| !seat.human).count();

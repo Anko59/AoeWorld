@@ -11,7 +11,7 @@ pub use game_world::apply_research_stats;
 pub use game_world::civilisation;
 #[cfg(not(target_arch = "wasm32"))]
 pub use game_world::parallel::meter as parallel_meter;
-pub use game_world::snapshot::RestorePhase;
+pub use game_world::snapshot::{Captured, RestorePhase};
 pub use game_world::snapshot::{
     STAGE_VERSION, StageApplied, StageBuilding, StageList, StagePlayer, StageUnit,
 };
