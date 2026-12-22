@@ -125,7 +125,7 @@ pub(super) use presented::world_sprite_frames;
 #[inline(never)]
 pub(super) fn emit_world_sprite_frames(
     art: &GameArt,
-    terrain: &[SceneTerrain],
+    terrain: SceneGround<'_>,
     resources: &[SceneResource],
     units: &[SceneUnit],
     camera: SceneCamera,

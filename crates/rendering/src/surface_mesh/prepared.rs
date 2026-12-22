@@ -11,9 +11,9 @@ pub struct PreparedTerrain {
 }
 
 impl PreparedTerrain {
-    pub fn new(
+    pub fn new<'a>(
         art: &mut GameArt,
-        terrain: &[SceneTerrain],
+        terrain: impl Into<SceneGround<'a>>,
         surfaces: &[ProjectedSurfaceTriangle],
         camera: SceneCamera,
     ) -> Self {

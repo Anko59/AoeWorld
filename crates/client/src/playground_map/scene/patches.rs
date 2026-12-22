@@ -2,7 +2,7 @@
 use super::super::eviction::sort_chunks;
 use super::*;
 use aoe_core::TileCoord;
-use aoe_rendering::{chunk_surface_halo, chunk_surface_triangles};
+use aoe_rendering::{GroundPatch, chunk_surface_halo, chunk_surface_triangles};
 
 type Coordinate = (i32, i32);
 
@@ -22,11 +22,35 @@ pub(in super::super::super) struct PatchCache {
 }
 
 struct Patch {
-    size: i32,
-    tiles: Vec<SceneTerrain>,
-    faces: Vec<ProjectedSurfaceTriangle>,
+    mesh: Rc<GroundMesh>,
     foundations: Option<[[f64; 2]; 2]>,
     dirty: bool,
+}
+
+impl std::ops::Deref for Patch {
+    type Target = GroundMesh;
+
+    fn deref(&self) -> &GroundMesh {
+        &self.mesh
+    }
+}
+
+/// One chunk of ground in world coordinates, with everything that stands on it
+/// and never moves. Built once; every camera position shares it.
+pub(crate) struct GroundMesh {
+    size: i32,
+    tiles: Rc<GroundPatch>,
+    faces: Vec<ProjectedSurfaceTriangle>,
+    contacts: Contacts,
+    pub(super) decorations: Vec<SceneDecoration>,
+    /// Ground height under each of the chunk's resources, in the chunk's order.
+    pub(in super::super) resources: Vec<Option<f64>>,
+}
+
+impl GroundMesh {
+    pub(super) fn height(&self, world: [f64; 2]) -> Option<f64> {
+        self.contacts.height(&self.faces, world)
+    }
 }
 
 impl Patch {
@@ -76,18 +100,38 @@ impl Patch {
             ))
         });
         tiles.shrink_to_fit();
-        Self {
+        let contacts = Contacts::new(&faces);
+        let mut mesh = GroundMesh {
             size,
-            tiles,
+            tiles: Rc::new(GroundPatch::new(tiles)),
             faces,
+            contacts,
+            decorations: Vec::new(),
+            resources: Vec::new(),
+        };
+        if let Some(chunk) = client.terrain_chunks.get(&key) {
+            mesh.decorations =
+                decorations::for_chunk(client, chunk, region, |world| mesh.height(world));
+            mesh.resources = chunk
+                .resources()
+                .map(|(node, _)| {
+                    mesh.height([f64::from(node.tile.x) + 0.5, f64::from(node.tile.y) + 0.5])
+                })
+                .collect();
+        }
+        Self {
+            mesh: Rc::new(mesh),
             foundations: foundation_view,
             dirty: !refined,
         }
     }
 
     fn bytes(&self) -> usize {
-        self.tiles.capacity() * size_of::<SceneTerrain>()
+        self.tiles.resident_bytes()
             + self.faces.capacity() * size_of::<ProjectedSurfaceTriangle>()
+            + self.contacts.resident_bytes()
+            + self.decorations.capacity() * size_of::<SceneDecoration>()
+            + self.resources.capacity() * size_of::<Option<f64>>()
     }
 }
 
@@ -205,20 +249,22 @@ impl PatchCache {
             .terrain_chunks
             .keys()
             .filter(|&&key| heights::patch_may_intersect(client, client.camera, key))
-            .map(|key| self.patches.get(key))
+            .map(|key| Some((*key, self.patches.get(key)?.mesh.clone())))
             .collect::<Option<Vec<_>>>()?;
-        let mut terrain = Vec::new();
         let mut faces = Vec::new();
-        for patch in patches {
-            terrain.extend_from_slice(&patch.tiles);
-            faces.extend(patch.faces.iter().filter_map(|face| {
+        for (_, mesh) in &patches {
+            faces.extend(mesh.faces.iter().filter_map(|face| {
                 let mut face = *face;
                 face.project_to(client.camera);
                 face.intersects_viewport(client.camera.viewport)
                     .then_some(face)
             }));
         }
-        Some(PreparedScene::from_triangles(client.camera, terrain, faces))
+        let mut scene =
+            PreparedScene::from_triangles(client.camera, Vec::new(), faces, Contacts::default());
+        scene.ground = patches.iter().map(|(_, m)| m.tiles.clone()).collect();
+        scene.meshes = patches;
+        Some(scene)
     }
 }
 

@@ -17,24 +17,47 @@ pub(super) fn sample(
     }
 }
 
+/// The visible dressing of a scene without chunk meshes.
 pub(super) fn for_scene(client: &Client, scene: &scene::PreparedScene) -> Vec<SceneDecoration> {
     let visible = resident_visible_tiles(client);
     client
         .terrain_chunks
         .values()
         .filter(|chunk| heights::resident_may_be_visible(client, chunk.coordinate()))
-        .flat_map(CachedChunk::decorations)
+        .flat_map(|chunk| for_chunk(client, chunk, visible, |world| scene.height(world)))
+        .collect()
+}
+
+/// One chunk's dressing inside `region`, standing on the ground drawn there.
+pub(super) fn for_chunk(
+    client: &Client,
+    chunk: &CachedChunk,
+    region: TileRect,
+    height: impl Fn([f64; 2]) -> Option<f64>,
+) -> Vec<SceneDecoration> {
+    let (x, y) = chunk.coordinate();
+    let [left, top] = [x * CHUNK_TILES, y * CHUNK_TILES];
+    // Dressing is generated without building knowledge; keep it off foundations
+    // and finished buildings alike (client-side), with a one-tile margin because
+    // plant sprites overhang their tile. Only the buildings at this chunk matter.
+    let near: Vec<_> = client
+        .village
+        .buildings
+        .iter()
+        .filter(|b| {
+            b.bridge_span.is_some()
+                || (b.footprint.min.x <= left + CHUNK_TILES
+                    && b.footprint.min.y <= top + CHUNK_TILES
+                    && b.footprint.max.x >= left
+                    && b.footprint.max.y >= top)
+        })
+        .collect();
+    chunk
+        .decorations()
+        .iter()
         .filter(|decoration| {
-            decoration.tile.x >= visible.min.x
-                && decoration.tile.x < visible.max.x
-                && decoration.tile.y >= visible.min.y
-                && decoration.tile.y < visible.max.y
-                // Dressing is generated without building knowledge; keep it
-                // off foundations and finished buildings alike (client-side),
-                // with a one-tile margin because plant sprites overhang their tile.
-                && !client
-                    .village
-                    .buildings
+            region.contains(decoration.tile)
+                && !near
                     .iter()
                     .any(|building| clears(building, decoration.tile))
         })
@@ -45,7 +68,7 @@ pub(super) fn for_scene(client: &Client, scene: &scene::PreparedScene) -> Vec<Sc
             ];
             sample(
                 decoration,
-                scene.height(position).unwrap_or_else(|| {
+                height(position).unwrap_or_else(|| {
                     elevation_at_tile(client, decoration.tile.x, decoration.tile.y)
                 }),
             )

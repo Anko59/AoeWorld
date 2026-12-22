@@ -106,7 +106,7 @@ pub(crate) fn drawn(
     let mut picks = PresentedPicks::default();
     emit_world_sprite_frames(
         art,
-        &[],
+        SceneGround::Tiles(&[]),
         &[],
         &[unit],
         camera,
@@ -129,7 +129,7 @@ pub(in crate::game_renderer) fn world_sprite_frames(
     let mut result = Vec::new();
     emit_world_sprite_frames(
         art,
-        terrain,
+        terrain.into(),
         resources,
         units,
         camera,

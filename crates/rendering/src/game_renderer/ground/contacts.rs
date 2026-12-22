@@ -1,6 +1,6 @@
 //! Construction sprites retain their native hotspot but clear the terrain
 //! inside their own footprint, including the uphill side.
-use super::{SceneTerrain, SceneUnit, foundation_bucket};
+use super::{SceneGround, SceneTerrain, SceneUnit, foundation_bucket};
 use crate::WorldKeyIndex;
 use crate::game_renderer::world_sprites::bounds::building_half_extent;
 use aoe_core::EntityId;
@@ -15,7 +15,7 @@ struct Footprint {
 
 pub(in crate::game_renderer) fn depths(
     units: &[SceneUnit],
-    terrain: &[SceneTerrain],
+    terrain: SceneGround<'_>,
 ) -> BTreeMap<EntityId, f64> {
     if terrain.is_empty() {
         return BTreeMap::new();
@@ -56,6 +56,29 @@ pub(in crate::game_renderer) fn depths(
     if sites.is_empty() {
         return BTreeMap::new();
     }
+    match terrain {
+        SceneGround::Tiles(tiles) => raise(&mut sites, &keys, &buckets, tiles),
+        // Only the chunks under a site can raise it.
+        SceneGround::Patches(patches) => {
+            for patch in patches {
+                if sites.iter().any(|site| patch.overlaps(site.min, site.max)) {
+                    raise(&mut sites, &keys, &buckets, patch.tiles());
+                }
+            }
+        }
+    }
+    sites
+        .into_iter()
+        .map(|site| (site.id, site.depth))
+        .collect()
+}
+
+fn raise(
+    sites: &mut [Footprint],
+    keys: &WorldKeyIndex,
+    buckets: &[Vec<usize>],
+    terrain: &[SceneTerrain],
+) {
     for tile in terrain
         .iter()
         .filter(|tile| tile.surface.water == 0 && !tile.surface.is_cliff())
@@ -79,8 +102,4 @@ pub(in crate::game_renderer) fn depths(
             }
         }
     }
-    sites
-        .into_iter()
-        .map(|site| (site.id, site.depth))
-        .collect()
 }

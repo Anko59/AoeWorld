@@ -254,3 +254,62 @@ fn streamed_cliffs_split_an_opaque_de_interior_across_adjacent_wall_segments() {
         assert_eq!(faces[0].texture_uv, faces[1].texture_uv);
     }
 }
+
+#[wasm_bindgen_test]
+fn chunk_patches_demand_the_same_frames_as_one_flat_list() {
+    let mut art = fixture::art();
+    let dds = TerrainTopology::Dds {
+        size: [1024; 2],
+        period: [10; 2],
+        level: 0,
+    };
+    let template = art.terrain[0][0];
+    for (group, first) in [(0, 1), (2, 1000)] {
+        art.terrain_topology[group] = Some(dds);
+        art.terrain[group] = (0..dds.dds_frames().expect("valid density levels"))
+            .map(|index| GameFrame {
+                stream: first + index as u32,
+                ..template
+            })
+            .collect();
+    }
+    let mut tiles = terrain();
+    for (index, tile) in tiles.iter_mut().enumerate() {
+        tile.elevation_meters = (index % 7) as f64;
+    }
+    let patches: Vec<_> = tiles
+        .chunks(32)
+        .map(|rows| std::rc::Rc::new(crate::GroundPatch::new(rows.to_vec())))
+        .collect();
+    let mut sizes = std::collections::BTreeSet::new();
+    // Return to earlier views too: the second visit reads the kept lists.
+    for _ in 0..2 {
+        for zoom in [0.16, 0.4, 1.0, 3.0, 8.0] {
+            for center in [[0.0; 2], [5.0, -6.0], [-9.0, 2.0], [40.0, 40.0]] {
+                let view = crate::SceneCamera {
+                    zoom,
+                    center,
+                    ..camera()
+                };
+                let flat = scene_terrain_frames(&mut art, &tiles, view);
+                let shared =
+                    scene_terrain_frames(&mut art, crate::SceneGround::Patches(&patches), view);
+                assert_eq!(flat, shared, "zoom {zoom}, centre {center:?}");
+                sizes.insert(flat.len());
+            }
+        }
+    }
+    assert!(
+        sizes.len() > 2,
+        "the views must ask for different art: {sizes:?}"
+    );
+    // Other art at the same density must not reuse the old list.
+    for frame in &mut art.terrain[0] {
+        frame.stream += 5000;
+    }
+    let view = camera();
+    assert_eq!(
+        scene_terrain_frames(&mut art, &tiles, view),
+        scene_terrain_frames(&mut art, crate::SceneGround::Patches(&patches), view)
+    );
+}

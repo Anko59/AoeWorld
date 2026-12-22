@@ -203,3 +203,58 @@ async fn sea_level_keeps_coast_closed_and_mixed_cells_at_source_height() {
     }
     client.canvas.remove();
 }
+
+#[wasm_bindgen_test]
+async fn a_chunk_keeps_its_dressing_and_tree_heights_until_a_building_lands_on_it() {
+    let mut client = super::super::review_tests::picking::fixture(1.0).await;
+    let mut building = client.village.buildings[0].clone();
+    client.village.buildings.clear();
+    client.terrain_chunks = Default::default();
+    client.camera = Camera::new([16.0; 2], [1280.0; 2]);
+    client.map_content_hash = Some([1; 32]);
+    let source = aoe_map::MapChunkGenerator::new([1; 32], 1, 32);
+    let mut chunk = source.landscape_chunk_with_cancel(0, 0, &|| false).unwrap();
+    chunk.decorations = [[4, 4], [12, 12], [20, 20]]
+        .map(|[x, y]| aoe_map::LandscapeDecoration {
+            tile: TileCoord::new(x, y),
+            family: aoe_map::DecorationFamily::Shrub,
+            variant: 0,
+            orientation: 0,
+        })
+        .to_vec();
+    client.terrain_chunks.insert((0, 0), chunk.into());
+    let mut cache = PatchCache {
+        size: 1,
+        radius: radius(1),
+        ..Default::default()
+    };
+    cache
+        .patches
+        .insert((0, 0), Patch::build(&client, (0, 0), 1, true));
+    let mesh = cache.patches.get(&(0, 0)).unwrap().mesh.clone();
+    assert_eq!(mesh.decorations.len(), 3);
+    let chunk = client.terrain_chunks.get(&(0, 0)).unwrap();
+    assert!(chunk.resources().count() > 0);
+    assert_eq!(mesh.resources.len(), chunk.resources().count());
+    for ((node, _), height) in chunk.resources().zip(&mesh.resources) {
+        let at = [f64::from(node.tile.x) + 0.5, f64::from(node.tile.y) + 0.5];
+        assert_eq!(*height, mesh.height(at));
+    }
+
+    // Another camera draws the very same mesh.
+    client.camera.center = [18.0, 15.0];
+    let moved = cache.scene(&client).unwrap();
+    assert!(Rc::ptr_eq(moved.mesh((0, 0)).unwrap(), &mesh));
+    assert_eq!(moved.height([16.0; 2]), mesh.height([16.0; 2]));
+
+    // A building on one plant repaints this chunk without it.
+    building.footprint = TileRect::from_xywh(11, 11, 3, 3);
+    building.bridge_span = None;
+    foundations::invalidate_changed_patches(&mut cache, &[], std::slice::from_ref(&building));
+    assert!(cache.patches.get(&(0, 0)).unwrap().dirty);
+    client.village.buildings.push(building);
+    let rebuilt = Patch::build(&client, (0, 0), 1, true);
+    let kept: Vec<_> = rebuilt.decorations.iter().map(|d| d.position).collect();
+    assert_eq!(kept, [[4.5, 4.5], [20.5, 20.5]]);
+    client.canvas.remove();
+}

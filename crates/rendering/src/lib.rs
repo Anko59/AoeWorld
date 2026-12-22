@@ -52,10 +52,10 @@ pub use game_renderer::{
 };
 #[cfg(target_arch = "wasm32")]
 pub use surface_mesh::{
-    PreparedTerrain, ProjectedSurfaceTriangle, chunk_surface_halo, chunk_surface_triangles,
-    cliff_face_in_front, pick_surface_point, projected_surface_triangles, sample_surface_height,
-    scene_cliff_native_frames, scene_terrain_frames, surface_depth_at, surface_hit_at,
-    terrain_directory_rows, write_terrain_directory, write_terrain_directory_page,
+    GroundPatch, PreparedTerrain, ProjectedSurfaceTriangle, SceneGround, chunk_surface_halo,
+    chunk_surface_triangles, cliff_face_in_front, pick_surface_point, projected_surface_triangles,
+    sample_surface_height, scene_cliff_native_frames, scene_terrain_frames, surface_depth_at,
+    surface_hit_at, terrain_directory_rows, write_terrain_directory, write_terrain_directory_page,
 };
 #[cfg(target_arch = "wasm32")]
 pub use world_key_index::WorldKeyIndex;
