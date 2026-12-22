@@ -13,16 +13,6 @@ const PUSH_TILES: i32 = 7;
 /// Static clearance (half tiles) that a shaped corridor seeks and keeps.
 const ROOMY: u8 = 11;
 
-/// A straightened route, and the route it was made from.
-#[derive(Clone, Debug)]
-pub(crate) struct Shape {
-    end: WorldPosition,
-    waypoint: WorldPosition,
-    length: usize,
-    /// `None` when the route stays as it is.
-    points: Option<Vec<(usize, WorldPosition)>>,
-}
-
 impl GameWorld {
     /// Shape the known route once per change of its end: move each vertex
     /// sideways to the nearest roomy tile within seven tiles, then keep the
@@ -30,19 +20,16 @@ impl GameWorld {
     /// obstacles as the vertices it replaces. The last point stays exact,
     /// because the planner continues from it. At most 4,096 + 128 per member
     /// static lookups per change; None keeps the route.
-    ///
-    /// Reads only the ground and the group's own route, so workers do it
-    /// before the movers' loop; the anchor takes it in its turn.
-    pub(super) fn taut_route(&self, leader: EntityId, group: &Group) -> Option<Shape> {
-        let index = *self.lookup.get(&leader)?;
-        let order = self.units[index].order?;
+    pub(super) fn taut_route(
+        &mut self,
+        index: usize,
+        group: &mut Group,
+        order: MovementOrder,
+    ) -> Option<Vec<(usize, WorldPosition)>> {
         let route = &self.units[index].route;
         let end = route.back().copied().unwrap_or(order.waypoint);
-        if group.taut_end == Some(end)
-            || route.is_empty()
-            || group.direct
-            || group.column_since.is_some()
-        {
+        let shaped = group.taut_end.replace(end);
+        if shaped == Some(end) || route.is_empty() || group.direct {
             return None;
         }
         // The largest body must fit every straightened edge: a ram cannot
@@ -58,47 +45,18 @@ impl GameWorld {
             .collect::<Vec<_>>();
         let mut budget = 4096 + 128 * group.members.len() as i64;
         let (pushed, roomy) = self.roomy_vertices(kind, group.anchor, &original, &mut budget);
-        let points = self
-            .pull_taut(kind, group.anchor, &original, &pushed, &roomy, &mut budget)
-            .filter(|points| {
-                !points
-                    .iter()
-                    .map(|&(_, point)| point)
-                    .eq(original.iter().copied())
-            });
-        Some(Shape {
-            end,
-            waypoint: order.waypoint,
-            length: route.len(),
-            points,
-        })
-    }
-
-    /// The route `shape` proposes, when it was made from the route the anchor
-    /// still follows; a route changed since is shaped next tick.
-    pub(super) fn take_shape(
-        &mut self,
-        index: usize,
-        group: &mut Group,
-        order: MovementOrder,
-        shape: &Shape,
-    ) -> Option<VecDeque<WorldPosition>> {
-        let route = &self.units[index].route;
-        if route.back() != Some(&shape.end)
-            || route.len() != shape.length
-            || order.waypoint != shape.waypoint
+        let points = self.pull_taut(kind, group.anchor, &original, &pushed, &roomy, &mut budget)?;
+        if points
+            .iter()
+            .map(|&(_, point)| point)
+            .eq(original.iter().copied())
         {
             return None;
         }
-        group.taut_end = Some(shape.end);
-        let points = shape.points.as_ref()?;
-        let original = std::iter::once(order.waypoint)
-            .chain(route.iter().copied())
-            .collect::<Vec<_>>();
         if let Some(ahead) = &mut self.units.unreported(index).lookahead_work {
-            ahead.reshape(&original, points);
+            ahead.reshape(&original, &points);
         }
-        Some(points.iter().map(|&(_, point)| point).collect())
+        Some(points)
     }
 
     fn clearance_lookup(&self, kind: UnitKind, at: WorldPosition, budget: &mut i64) -> u8 {

@@ -8,16 +8,12 @@ mod taut;
 /// across leg boundaries before the block reaches them.
 const PREFETCH_DISTANCE: i64 = 64 * 1024;
 
-/// A group's speed and whether its front is near the path's end
-/// (`group_speed`), and its brake (`formation_brake`).
-type Pace = (((u64, u64), bool), u64);
-
-/// A group's `Pace`, decided before the movers' loop. With it the shape of a route whose end changed (`taut_route`).
-#[derive(Clone, Debug)]
+/// A group's speed, whether its front is near the path's end, and its brake
+/// (`group_speed`, `formation_brake`), decided before the movers' loop.
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct AnchorPace {
-    /// `None` for a group with a detached member: decided in turn.
-    pace: Option<Pace>,
-    shape: Option<taut::Shape>,
+    speed: ((u64, u64), bool),
+    brake: u64,
 }
 
 impl GameWorld {
@@ -27,8 +23,6 @@ impl GameWorld {
     /// in the group phase, after the movers' loop, so what these read cannot
     /// change before its anchor advances; a detached member steps in that
     /// loop. A group left out is decided in turn (`advance_formation_anchor`).
-    /// A route that grew since the last tick is straightened here too: only
-    /// the group's own anchor changes it.
     pub(crate) fn prepare_anchor_paces(
         &self,
         movers: &[EntityId],
@@ -37,12 +31,12 @@ impl GameWorld {
         let groups = movers
             .iter()
             .filter_map(|leader| Some((leader, self.formations.get(leader)?)))
+            .filter(|(_, group)| group.members.iter().all(|m| !m.detached))
             .collect::<Vec<_>>();
         let decided = crate::game_world::parallel::par_map_each(&groups, |&(&leader, group)| {
-            let whole = group.members.iter().all(|m| !m.detached);
             let pace = AnchorPace {
-                pace: whole.then(|| (self.group_speed(group), self.formation_brake(group))),
-                shape: self.taut_route(leader, group),
+                speed: self.group_speed(group),
+                brake: self.formation_brake(group),
             };
             (leader, pace)
         });
@@ -74,10 +68,9 @@ impl GameWorld {
         let decided = paces
             .binary_search_by_key(&leader, |&(id, _)| id)
             .ok()
-            .map(|at| &paces[at].1);
-        let (decided, shape) = decided.map_or((None, None), |p| (p.pace, p.shape.as_ref()));
+            .map(|at| paces[at].1);
         let previous_denominator = group.speed.1;
-        let (speed, front_near_end) = decided.map_or_else(|| self.group_speed(&group), |p| p.0);
+        let (speed, front_near_end) = decided.map_or_else(|| self.group_speed(&group), |p| p.speed);
         group.speed = speed;
         if let Some(mut order) = self.units[index].order {
             let (speed, denominator) = group.speed;
@@ -91,12 +84,16 @@ impl GameWorld {
             // Reserve at most 1/8 pace for cohesion, in proportion to how far
             // members trail. A prolonged 3/4-pace squeeze alone exceeds the
             // 1.3x arrival budget; persistent outliers recover independently.
-            let brake = decided.map_or_else(|| self.formation_brake(&group), |p| p.1);
+            let brake = decided.map_or_else(|| self.formation_brake(&group), |p| p.brake);
             let pace = speed * (64 - brake);
             group.pace = (pace, denom);
-            if let Some(shape) = shape
-                && let Some(mut points) = self.take_shape(index, &mut group, order, shape)
-                && let Some(waypoint) = points.pop_front()
+            self.prefetch_group_route(index, order, front_near_end, group.anchor);
+            if let Some(mut points) = self.taut_route(index, &mut group, order).map(|points| {
+                points
+                    .into_iter()
+                    .map(|(_, point)| point)
+                    .collect::<VecDeque<_>>()
+            }) && let Some(waypoint) = points.pop_front()
             {
                 let heading =
                     WorldPosition::new(waypoint.x - group.anchor.x, waypoint.y - group.anchor.y);
@@ -109,7 +106,6 @@ impl GameWorld {
                 order.segment_length = segment_length(i64::from(heading.x), i64::from(heading.y));
                 self.units[index].route = points;
             }
-            self.prefetch_group_route(index, order, front_near_end, group.anchor);
             self.refresh_group_path(index, &mut group, order);
             let mut credit = u128::from(order.speed_carry) + u128::from(pace);
             order.speed_carry = 0;
