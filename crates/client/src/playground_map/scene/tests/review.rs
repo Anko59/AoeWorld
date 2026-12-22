@@ -233,6 +233,7 @@ pub(super) async fn client_with_backend(scene: &PreparedScene, backend: Option<&
         terrain_requests: Default::default(),
         token: None,
         revision: 0,
+        asked: 0,
         sent_region: None,
         subscription_guard: true,
         sent_unit_zoom: false,
