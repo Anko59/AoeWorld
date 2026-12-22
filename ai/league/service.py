@@ -4,8 +4,11 @@ its state is on disk, so it can be killed at any moment and started again."""
 import hashlib
 import json
 import shutil
+import signal
 import subprocess
+import sys
 import time
+from pathlib import Path
 
 from . import authors, build, dashboard, games, store
 from .league import League
@@ -19,6 +22,18 @@ def free_memory():
         if line.startswith("MemAvailable"):
             return int(line.split()[1]) // 1024
     return 0
+
+
+def guest():
+    """Whether somebody runs a game server on this machine, the owner above all: any process of
+    that name counts, so nobody has to tell the league that he plays."""
+    for name in Path("/proc").glob("[0-9]*/comm"):
+        try:
+            if name.read_text().strip() == "aoe-server":
+                return True
+        except OSError:
+            continue
+    return False
 
 
 def probe(card):
@@ -40,6 +55,7 @@ class Service:
     def __init__(self):
         for directory in (store.CANDIDATES, store.WORK, store.GAMES, store.RESULTS):
             directory.mkdir(parents=True, exist_ok=True)
+        games.end_all()  # left over from a league that was killed
         shutil.rmtree(store.RUN, ignore_errors=True)
         store.RUN.mkdir()
         self.league = League()
@@ -49,7 +65,8 @@ class Service:
         for game in self.league.games:
             if game["purpose"] == "league":
                 self.spent[game["stage"]] = self.spent.get(game["stage"], 0) + game["wall_seconds"]
-        self.refreshed = self.reported = 0.0
+        self.refreshed = self.reported = self.looked = 0.0
+        self.guest, self.workers = False, 0
         self.adopt()
 
     def adopt(self):
@@ -68,6 +85,7 @@ class Service:
         if settings["state"] != "run":
             self.halt()
         else:
+            self.width(settings)
             self.collect()
             self.serve()
             self.launch(settings)
@@ -78,16 +96,38 @@ class Service:
             dashboard.report(self, settings)
         return settings["state"] != "stop"
 
+    def width(self, settings):
+        """How much runs at once. Beside a game server only `beside` games; the rest stop now."""
+        if time.time() - self.looked > 5:
+            self.looked, before = time.time(), self.guest
+            self.guest = guest()
+            if self.guest != before:
+                self.note("a game server runs: making room" if self.guest else "no game server: full width")
+        self.workers = min(settings["beside"], settings["workers"]) if self.guest else settings["workers"]
+        while len(self.games) > self.workers:
+            self.drop(self.games.pop()[0])
+
+    def drop(self, work):
+        """Ends a game or a build now. What asked for it asks again: a league game is picked anew,
+        a candidate waits for its build, and an author's request is still in its directory."""
+        work.kill()
+        name = work.spec["id"] if isinstance(work, games.Game) else work.name.removeprefix("aoe-league-")
+        shutil.rmtree(store.RUN / name, ignore_errors=True)
+        for author in self.authors:
+            if name == author.job["id"] or name.startswith(author.job["id"] + "-"):
+                author.serving = None
+                author.plays -= name != author.job["id"]
+        card = self.league.cards.get(name)
+        if card and card["state"] == "building":
+            self.league.set(card, "new", "waiting for its first test")
+
     def halt(self):
         """Give the machine back at once. Games are played again later; authors keep thinking but
         get no games, and their clock stops."""
-        for game, _ in self.games:
-            game.kill()
-        for work, _ in self.builds:
-            work.kill()
+        for work, _ in self.games + self.builds:
+            self.drop(work)
         self.games, self.builds = [], []
         for author in self.authors:
-            author.serving = None
             author.waited += 1
 
     def close(self):
@@ -149,7 +189,7 @@ class Service:
     def answer(self, author, words):
         source, numbers = author.dir / "src", author.job["kind"] == "numbers"
         author.checks += 1
-        if words[0] == "play" and author.plays >= authors.PLAYS:
+        if words[0] == "play" and author.plays >= author.job["plays"]:
             author.answer("You have used all your games. Finish card.json and NOTES.md.")
             return
         if numbers:
@@ -213,7 +253,7 @@ class Service:
             f"({'somebody won' if row['ended'] == 'won' else 'time limit'}) on {row['arena']} "
             f"against {', '.join(n for n in row['seats'] if n != me)}.",
             f"Computing: {row['cpu_us'][seat]} microseconds per decision.",
-            f"Games left: {authors.PLAYS - author.plays}.",
+            f"Games left: {author.job["plays"] - author.plays}.",
         ]
         if failed:
             lines.append(f"YOUR PROGRAM FAILED and lost at once: {failed[0]}")
@@ -223,11 +263,10 @@ class Service:
     # ----- starting work --------------------------------------------------------------------
 
     def room(self, kind):
-        settings = store.control()
-        used = len(self.games) + 2 * len(self.builds)
-        if kind == "build" and len(self.builds) >= 2:
+        if kind == "build" and len(self.builds) >= (1 if self.guest else 2):
             return False
-        return used < settings["workers"] and free_memory() > MIN_FREE_MB[kind]
+        used = len(self.games) + 2 * len(self.builds)
+        return used < self.workers and free_memory() > MIN_FREE_MB[kind]
 
     def start(self, spec, after=None, extra=None):
         self.games.append((games.Game(spec, {**self.league.cards, **(extra or {})}), after))
@@ -301,6 +340,8 @@ class Service:
 
 
 def main():
+    # `systemctl stop` and a shutdown end the games and the authors too.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     service = Service()
     try:
         while service.step():

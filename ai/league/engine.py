@@ -43,7 +43,7 @@ def install(binary):
     print(json.dumps(about, indent=1))
 
 
-def record(arena, minutes=12):
+def record(arena, minutes=10):
     """Records what a seat of today's AI receives in one short duel, as a fixed test of orders."""
     probes = store.ENGINE / "probes"
     probes.mkdir(parents=True, exist_ok=True)

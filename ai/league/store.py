@@ -8,8 +8,8 @@ from pathlib import Path
 ROOT = Path(os.environ.get("AOE_LEAGUE_ROOT", "/home/anko/Work/evidence/ai-tournament"))
 CANDIDATES = ROOT / "candidates"
 WORK = ROOT / "work"
-ENGINE = ROOT / "engine"
-MAPS = ROOT / "maps"
+ENGINE = (ROOT / "engine").resolve()
+MAPS = (ROOT / "maps").resolve()
 GAMES = ROOT / "games"
 RESULTS = ROOT / "results"
 RUN = ROOT / "run"
@@ -69,8 +69,9 @@ def save(card):
 
 
 def control():
-    """What the owner asked for with `pause`, `resume`, `stop` and `set`."""
-    settings = {"state": "run", "workers": 4, "authors": 2, "round": 1}
+    """What was asked for with `pause`, `resume`, `stop` and `set`: `workers` games at once, `beside`
+    a running game server, `authors` at once with `minutes` and `plays` practice games each."""
+    settings = {"state": "run", "workers": 8, "beside": 2, "authors": 3, "minutes": 60, "plays": 12, "round": 1}
     settings.update(read(ROOT / "control.json", {}))
     return settings
 

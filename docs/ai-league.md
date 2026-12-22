@@ -18,9 +18,11 @@ background service uses:
 | `status`, `table` | what it does now; all rated AIs, best first |
 | `pause`, `resume` | ends all games at once and starts nothing; goes on |
 | `stop` | ends it for good |
-| `set workers=9 authors=3` | games at once, author agents at once |
+| `set workers=8 beside=2 authors=3 minutes=60 plays=12` | games at once, games at once while a game server runs on the machine, author agents at once, their time and practice games |
 
-It keeps 3 GB of memory and 12 GB of disk free for others and runs below everything else in priority.
+It keeps 3 GB of memory and 12 GB of disk free for others, gives each game one processor and a memory
+limit, and runs below everything else in priority. When it sees an `aoe-server` process, such as the
+owner's game, it ends all but `beside` games within seconds and goes back to full width afterwards.
 
 Before `install` and `probe` the directory needs `maps/` (prepared packages) and `arenas.json` (the cuts
 to play, by kind of game).
@@ -51,7 +53,8 @@ standing at the time limit share the place.
 
 Style (`style.py`) is a few numbers from the minute-by-minute census: army mix, build order, aggression,
 expansion, managers. The distance between two styles is 0 for the same play and about 1 for nothing in
-common. The best AI of each style lives on; a near-copy must be better by more than both uncertainties.
+common. How much one AI's numbers change from map to map is measured and taken off, and only AIs with
+eight games are compared. The best AI of each style lives on; a near-copy must be better by more than both uncertainties.
 Computing per decision sorts AIs into light, middle and heavy; waste counters are recorded for reading only.
 
 ## Files

@@ -16,7 +16,6 @@ MODELS = [
     {"cli": "codex", "model": "gpt-6.3-astra", "effort": "medium"},
     {"cli": "claude", "model": "claude-sonnet-5-6", "effort": "high"},
 ]
-PLAYS, MINUTES, HARD_MINUTES = 12, 60, 100
 NUMBERS_MODEL = {"cli": "claude", "model": "claude-sonnet-5-6", "effort": "low"}
 LIMIT_WORDS = re.compile(r"usage limit|rate.?limit|quota|limit reached|out of (extra )?usage|overloaded|log ?in", re.I)
 
@@ -63,7 +62,7 @@ class Author:
         if job["kind"] == "numbers":
             extra += "\nFor this brief `config.json` replaces `src/ai.rs`; the tools work the same.\n"
         self.prompt = briefs.GUIDE.format(
-            title=job["title"], brief=job["brief"], plays=PLAYS, minutes=MINUTES, extra=extra,
+            title=job["title"], brief=job["brief"], plays=job["plays"], minutes=job["minutes"], extra=extra,
             engine=store.ENGINE / "src",
         )
         (self.dir / "BRIEF.md").write_text(self.prompt)
@@ -93,7 +92,7 @@ class Author:
         if self.process.poll() is not None:
             return True
         # Time spent waiting for the machine is not the author's.
-        if time.time() - self.started - self.waited > HARD_MINUTES * 60:
+        if time.time() - self.started - self.waited > self.job["minutes"] * 100:
             self.kill()
             return True
         return False

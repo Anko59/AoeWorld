@@ -36,7 +36,7 @@ def minute(number, **census):
 def card(name, created="1", **more):
     return {
         "id": name, "name": name, "idea": "", "family": name, "kind": "scratch", "parents": [],
-        "author": {"cli": "claude", "model": "m", "effort": "low"}, "round": 1, "created": created, "state": "active",
+        "author": {"cli": "claude", "model": "m", "effort": "low"}, "round": 1, "created": created, "state": "active", "style_games": 9,
         "why": "", **more,
     }
 
@@ -139,3 +139,20 @@ def test_the_source_check_names_what_an_ai_may_not_use(tmp_path):
     assert build.digest(tmp_path) == before
     source.write_text("use std::fs;")
     assert "files" in build.problems(tmp_path)
+
+
+def test_the_noise_between_maps_is_no_style():
+    # One AI whose army depends on the map, another that always rides.
+    foot = [style.measure([minute(m, Militia=9) for m in range(3, 30)], 0, 10)]
+    bows = [style.measure([minute(m, Archer=9) for m in range(3, 30)], 0, 10)]
+    ride = [style.measure([minute(m, Knight=9) for m in range(3, 30)], 0, 10)]
+    spread = style.spread({"mixed": (foot + bows) * 4, "rider": ride * 8})
+    first, second = style.mean(foot * 5 + bows * 3), style.mean(foot * 3 + bows * 5)
+    assert style.distance(first, second, spread, (8, 8)) < 0.75 * style.distance(first, second)
+    assert style.distance(first, second, spread, (8, 8)) < style.NEAR
+    assert style.distance(first, style.mean(ride), spread, (8, 8)) > style.NEAR
+
+
+def test_buildings_are_no_soldiers():
+    assert style.branch("ArcheryRange") is None and style.branch("WatchTower") is None
+    assert style.branch("CavalryArcher") == "archers" and style.branch("CannonGalleon") == "navy"

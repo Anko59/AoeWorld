@@ -35,7 +35,7 @@ class League:
                 store.save(self.cards[name])
         self.games = [g for g in store.lines(store.ROOT / "games.jsonl") if g["purpose"] != "author"]
         self.arenas = store.read(store.ROOT / "arenas.json", {})
-        self.ratings, self.counts = {}, {}
+        self.ratings, self.counts, self.spread = {}, {}, None
         self.dirty = True
         self.refresh()
 
@@ -75,7 +75,7 @@ class League:
             return False
         self.dirty = False
         self.ratings = rating.rate(self.games)
-        seen, counts = {}, {}
+        seen, counts, styles = {}, {}, {}
         for game in self.games:
             for index, name in enumerate(game["seats"]):
                 seen.setdefault(name, []).append((game, index))
@@ -85,10 +85,11 @@ class League:
                 continue
             wins = sum(g["places"][i] == 1 and g["ended"] == "won" for g, i in rows)
             counts[name] = {"games": len({g["id"] for g, _ in rows}), "wins": wins}
-            card["style"] = style.mean([g["styles"][i] for g, i in rows][-12:])
+            styles[name] = [g["styles"][i] for g, i in rows]
+            card["style"], card["style_games"] = style.mean(styles[name]), len(rows)
             costs = sorted(g["cpu_us"][i] for g, i in rows)
             card["cost"] = {"cpu_us_per_decision": costs[len(costs) // 2]}
-        self.counts = counts
+        self.counts, self.spread = counts, style.spread(styles)
         self.select()
         return True
 
@@ -110,9 +111,11 @@ class League:
             self.judge_trial(card)
         pool = [c for c in self.cards.values() if c["state"] == "active" and c["kind"] != "reference" and c.get("style")]
         for card in pool:
-            others = [style.distance(card["style"], c["style"]) for c in self.cards.values() if c.get("style") and c["id"] != card["id"]]
+            others = [style.between(card, c, self.spread) for c in self.cards.values() if c.get("style") and c["id"] != card["id"]]
             card["originality"] = round(min(others), 3) if others else None
-        kept, copies = style.keep(pool, {c["id"]: self.rated(c["id"]) for c in pool}, ACTIVE)
+        # Today's AI holds its own style: what plays like it must clearly beat it.
+        field = pool + [c for c in self.cards.values() if c["id"] == "reference" and c.get("style")]
+        kept, copies = style.keep(field, {c["id"]: self.rated(c["id"]) for c in field}, ACTIVE + 1, self.spread)
         for card in pool:
             if card["id"] in kept:
                 store.save(card)
@@ -217,7 +220,8 @@ class League:
     def next_job(self, models, numbers_model, open_models):
         """The next brief and its author. Of ten: seven from scratch, two rewrites, one of numbers."""
         made = store.read(store.ROOT / "jobs.json", {"count": 0, "scratch": 0, "rewrite": 0})
-        number, round_ = made["count"], store.control()["round"]
+        settings = store.control()
+        number, round_ = made["count"], settings["round"]
         slot = number % 10
         living = [c for c in self.cards.values() if c["state"] == "active" and c["kind"] in ("scratch", "rewrite")]
         kind, parent = "scratch", None
@@ -252,7 +256,7 @@ class League:
             "id": f"r{round_}_{number:03}_{slug}", "kind": kind, "title": title, "brief": text,
             "family": parent["family"] if parent else title, "model": model,
             "parents": [parent["id"]] if parent else (["reference"] if kind == "numbers" else []),
-            "round": round_,
+            "round": round_, "plays": settings["plays"], "minutes": settings["minutes"],
         }
         return job, parent
 

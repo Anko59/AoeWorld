@@ -7,19 +7,21 @@ ARMY = {
     "archers": "Archer Crossbow Arbalest Skirmisher CavalryArcher HandCannoneer Slinger",
     "cavalry": "ScoutCavalry LightCavalry Hussar Knight Cavalier Paladin Camel BattleElephant Lancer",
     "siege": "Ram Mangonel Onager Scorpion Trebuchet Bombard SiegeTower Petard",
-    "navy": "Galley War Fire Demolition Galleon Longboat Turtle Caravel",
+    "navy": "Galley War Fire Demolition Galleon Longboat Turtle Caravel Carrack",
     "faith": "Monk Missionary",
     "unique": "Imported",  # a civilisation's own units
 }
-MANAGERS = "Steward Vassal Governor General Captain Abbot Ranger Marshal Chancellor Merchant".split()
+MANAGERS = "Admiral Steward Vassal Governor General Captain Abbot Ranger Marshal Chancellor Merchant".split()
 TRAINERS = "Barracks ArcheryRange Stable SiegeWorkshop Dock Monastery Castle".split()
 WALLS = ("Wall", "Tower", "Gate", "Outpost")
 CIVILIAN = {"Villager", "Scout", "FishingShip", "TransportShip", "TradeCart", "TradeCog", "Pioneer"}
+WINDOW = 45.0  # minutes that count: later ones say who won, not how an AI plays
 SMALL_GAME = 40.0  # minutes after which a late event counts as "not in this game"
 
 
 def branch(kind):
-    if kind in CIVILIAN or kind in MANAGERS:
+    building = kind in TRAINERS or (kind.endswith("Tower") and kind != "SiegeTower")
+    if building or kind in CIVILIAN or kind in MANAGERS:
         return None
     if "Archer" in kind and "Cavalry" in kind:
         return "archers"
@@ -32,6 +34,7 @@ def branch(kind):
 def measure(series, seat, tick_hz):
     """The style of one seat in one game: every number in 0..1."""
     minutes = [(row["tick"] / tick_hz / 60, row["seats"][seat]) for row in series]
+    minutes = [entry for entry in minutes if entry[0] <= WINDOW]
     first, army = {}, dict.fromkeys(ARMY, 0)
     soldiers = villagers = walls = homes = 0
     managers = dict.fromkeys(MANAGERS, 0)
@@ -86,22 +89,44 @@ def mean(styles):
     return {k: sum(s[k] for s in styles) / len(styles) for k in styles[0]} if styles else None
 
 
-def distance(a, b):
-    """0 for the same play, about 1 for nothing in common."""
-    total = 0.0
+def spread(games):
+    """How much each number changes from game to game with the same AI. `games`: styles by AI."""
+    rows = [styles for styles in games.values() if len(styles) >= 3]
+    if not rows:
+        return None
+    count = sum(len(styles) - 1 for styles in rows)
+    middles = [mean(styles) for styles in rows]
+    return {
+        k: sum((s[k] - m[k]) ** 2 for styles, m in zip(rows, middles) for s in styles) / count
+        for k in rows[0][0]
+    }
+
+
+def distance(a, b, spread=None, games=(1, 1)):
+    """0 for the same play, about 1 for nothing in common. The same AI plays differently on another
+    map: with `spread` and the number of `games` behind each side, that much difference is no style."""
+    total, share = 0.0, sum(1 / n for n in games)
     for name, prefixes in GROUPS.items():
         keys = [k for k in a if k.startswith(prefixes)]
         if name == "build order":
             keys = [k for k in keys if k != "first_blood"]
-        apart = sum(abs(a[k] - b[k]) for k in keys)
+        apart = sum(max(0.0, (a[k] - b[k]) ** 2 - (spread[k] * share if spread else 0)) ** 0.5 for k in keys)
         total += min(1.0, apart / 2 if name == "army mix" else 3 * apart / len(keys))
     return total / len(GROUPS)
 
 
-NEAR = 0.10  # closer than this is the same style: only one of them is kept
+def between(one, other, spread):
+    """The distance between two candidates."""
+    return distance(one["style"], other["style"], spread, (one["style_games"], other["style_games"]))
 
 
-def keep(cards, ratings, size):
+# Closer than this is the same style: only one of them is kept. Measured on 2026-12-22 with today's
+# AI on ten maps: against itself 0.05 to 0.07 in the middle, 0.15 in one of ten draws.
+NEAR = 0.10
+SURE = 8  # games before an AI can be called a copy
+
+
+def keep(cards, ratings, size, spread=None):
     """Which AIs live on: the best of each style, the strongest styles first.
 
     Returns ({id}, {dropped id: the kept id of its style}). A near-copy of an older AI replaces it
@@ -110,7 +135,10 @@ def keep(cards, ratings, size):
     kept, dropped = [], {}
     order = sorted(cards, key=lambda c: (c["created"], c["id"]))
     for card in order:
-        near = [k for k in kept if distance(k["style"], card["style"]) < NEAR]
+        near = [
+            k for k in kept
+            if min(k["style_games"], card["style_games"]) >= SURE and between(k, card, spread) < NEAR
+        ]
         if not near:
             kept.append(card)
             continue

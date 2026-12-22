@@ -13,10 +13,10 @@ from . import store, style
 TICK_HZ = 10
 # Memory limit in MB, seats, longest game in minutes of game time and wall limit in seconds.
 STAGES = {
-    "duel": {"memory": 1500, "seats": 2, "minutes": 60, "wall": 900},
-    "ffa4": {"memory": 1500, "seats": 4, "minutes": 75, "wall": 1800},
-    "ffa8": {"memory": 2000, "seats": 8, "minutes": 90, "wall": 3600},
-    "ffa20": {"memory": 3000, "seats": 20, "minutes": 90, "wall": 7200},
+    "duel": {"memory": 500, "seats": 2, "minutes": 90, "wall": 900},
+    "ffa4": {"memory": 600, "seats": 4, "minutes": 90, "wall": 1800},
+    "ffa8": {"memory": 900, "seats": 8, "minutes": 120, "wall": 3600},
+    "ffa20": {"memory": 1500, "seats": 20, "minutes": 120, "wall": 7200},
 }
 SEAT_MEMORY = 1 << 30
 
@@ -60,6 +60,10 @@ def used(scope):
         return int(Path(f"/sys/fs/cgroup/user.slice/{user}/league.slice/{scope}/memory.peak").read_text()) >> 20
     except (FileNotFoundError, OSError, ValueError):
         return 0
+
+
+def end_all():
+    subprocess.run(["systemctl", "--user", "stop", "league.slice"], capture_output=True)
 
 
 class Game:
