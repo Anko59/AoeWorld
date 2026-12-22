@@ -23,7 +23,7 @@ def install(binary):
     engine.mkdir(parents=True, exist_ok=True)
     fresh = engine / "src.new"
     shutil.rmtree(fresh, ignore_errors=True)
-    files = git("ls-files", "--cached", "--others", "--exclude-standard", "crates", "Cargo.toml", "Cargo.lock", *READ_BY_BUILDS)
+    files = git("ls-files", "--cached", "--others", "--exclude-standard", "crates", "docs", "Cargo.toml", "Cargo.lock", *READ_BY_BUILDS)
     for name in files.splitlines():
         if (REPOSITORY / name).is_file():
             (fresh / name).parent.mkdir(parents=True, exist_ok=True)
