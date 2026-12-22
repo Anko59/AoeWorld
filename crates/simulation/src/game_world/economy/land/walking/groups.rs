@@ -84,24 +84,35 @@ impl Groups {
         viewer: PlayerId,
         fill_clearings: bool,
     ) -> impl Iterator<Item = OfficeZone> + '_ {
-        self.0
-            .get(&Self::key(viewer))
-            .and_then(|group| Some((group, group.walking.as_deref()?)))
-            .into_iter()
-            .flat_map(move |(group, walking)| {
-                group.sources.keys().filter_map(move |&id| {
-                    let index = walking.index(id)?;
-                    let mut shapes = group
-                        .shapes
-                        .get_or_init(Default::default)
-                        .lock()
-                        .unwrap_or_else(|error| error.into_inner());
-                    let shape = shapes
-                        .entry(id)
-                        .or_insert_with(|| walking.build_shape(index, fill_clearings));
-                    Some((id, shape.clone()))
-                })
-            })
+        let mut zones = Vec::new();
+        if let Some(group) = self.0.get(&Self::key(viewer))
+            && let Some(walking) = group.walking.as_deref()
+        {
+            let held = group.shapes.get_or_init(Default::default);
+            let lock = || held.lock().unwrap_or_else(|error| error.into_inner());
+            let missing: Vec<(EntityId, usize)> = {
+                let shapes = lock();
+                let new = group.sources.keys().filter(|id| !shapes.contains_key(id));
+                new.filter_map(|&id| Some((id, walking.index(id)?)))
+                    .collect()
+            };
+            // Without the lock: a worker that waits here may pick up another
+            // session of the same player.
+            let built = crate::game_world::office::worker::map_due(&missing, |&(_, index)| {
+                walking.build_shape(index, fill_clearings)
+            });
+            let mut shapes = lock();
+            for ((id, _), shape) in missing.into_iter().zip(built) {
+                shapes.insert(id, shape);
+            }
+            zones.extend(
+                group
+                    .sources
+                    .keys()
+                    .filter_map(|&id| Some((id, shapes.get(&id)?.clone()))),
+            );
+        }
+        zones.into_iter()
     }
 
     pub(in super::super::super) fn owner(
