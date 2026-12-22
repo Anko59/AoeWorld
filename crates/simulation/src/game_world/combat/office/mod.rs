@@ -15,12 +15,14 @@
 //! A battle ends when one side is dead or has left (a member with a new move
 //! order leaves), and dissolves at once when any part of it becomes watched.
 //! Survivors resume detail combat where they stand with their orders and
-//! their weapon cooldowns. Everything runs on the main thread in id order.
+//! their weapon cooldowns. Workers read the round together. The main thread
+//! applies target changes and strikes in member ID order.
 use crate::GameWorld;
 use aoe_core::{EntityId, TileCoord, TileRect};
 use std::collections::BTreeMap;
 
 mod clash;
+mod field;
 mod members;
 mod round;
 use members::held_weapon;

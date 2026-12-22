@@ -44,9 +44,38 @@ impl GameWorld {
         self.combat.stats.round_members += kept.len() as u32;
         // Weapon time of every fighter alive at the start of the round: a
         // fighter killed during it still lands the blows it had banked.
-        let mut strikes = Vec::new();
-        for (id, mut member) in kept {
-            let Some(target) = self.held_target(id, battle) else {
+        let mut strikes = Vec::with_capacity(kept.len());
+        // Whom each strikes is read on the workers: in a battle of thousands
+        // many look for their next enemy in the same round.
+        let world = &*self;
+        let own = crate::game_world::parallel::par_map_each(&kept, |&(id, _)| {
+            world.own_held_target(id, battle)
+        });
+        let mut field = own
+            .iter()
+            .any(|own| *own == Own::Lost)
+            .then(|| world.battle_field(battle));
+        let turns: Vec<_> = own.into_iter().zip(&kept).collect();
+        let picks = crate::game_world::parallel::par_map_each(&turns, |&(own, &(id, _))| {
+            match (own, &field) {
+                (Own::Target(target), _) => Some((target, None)),
+                (Own::Lost, Some(field)) => {
+                    let (target, goal) = world.next_held_target(id, field)?;
+                    Some((target, Some(goal)))
+                }
+                _ => None,
+            }
+        });
+        for ((id, mut member), pick) in kept.into_iter().zip(picks) {
+            if let Some((target, Some(goal))) = pick {
+                self.set_held_target(id, target, goal);
+            }
+            let Some((target, _)) = pick else {
+                // It won its corner of the field: back to its own orders.
+                if self.combat.attackers.contains_key(&id) {
+                    self.forget_member(battle, id);
+                    self.release_member(id, member, now, changed);
+                }
                 continue;
             };
             if now < member.from {
@@ -75,18 +104,26 @@ impl GameWorld {
         for (id, mut target, mut blows) in strikes {
             while blows > 0 {
                 if self.spot(target).is_none() {
-                    match self.held_target(id, battle) {
-                        Some(next) => target = next,
-                        None => break,
-                    }
+                    let field = field.get_or_insert_with(|| self.battle_field(battle));
+                    let Some((next, goal)) = self.next_held_target(id, field) else {
+                        break;
+                    };
+                    self.set_held_target(id, next, goal);
+                    target = next;
                 }
-                let Some(quarters) = self.held_blow(id, target).filter(|&q| q > 0) else {
-                    break;
+                // A single volley cannot switch targets mid-flight. Only
+                // estimate the overkill boundary for multiple banked rounds.
+                let dealt = if blows == 1 {
+                    1
+                } else {
+                    let Some(quarters) = self.held_blow(id, target).filter(|&q| q > 0) else {
+                        break;
+                    };
+                    let left = self.quarters_left(target);
+                    blows
+                        .min(left.div_ceil(quarters))
+                        .clamp(1, u64::from(u16::MAX))
                 };
-                let left = self.quarters_left(target);
-                let dealt = blows
-                    .min(left.div_ceil(quarters))
-                    .clamp(1, u64::from(u16::MAX));
                 self.held_strike(id, target, dealt as u16, changed);
                 self.combat.held.blows += dealt;
                 blows -= dealt;
@@ -132,38 +169,46 @@ impl GameWorld {
         }
     }
 
-    /// The fighter's target in this battle, retargeted to the nearest living
-    /// enemy member when its own is dead. `None` when it has no attack order
-    /// or no enemy is left.
-    fn held_target(&mut self, id: EntityId, battle: u64) -> Option<EntityId> {
-        let attacker = self.combat.attackers.get(&id).copied();
+    /// The fighter's own target, when it lives and is held by this battle.
+    fn own_held_target(&self, id: EntityId, battle: u64) -> Own {
+        let attacker = self.combat.attackers.get(&id);
         if let Some(a) = attacker
             && self.spot(a.target).is_some()
             && self.combat.held.members.get(&a.target) == Some(&battle)
         {
-            return Some(a.target);
+            return Own::Target(a.target);
         }
+        match self.unit(id) {
+            Some(unit) if attacker.is_some() || unit.hp == 0 => Own::Lost,
+            _ => Own::None,
+        }
+    }
+
+    /// The nearest living enemy member for a fighter whose own target is
+    /// gone, and the tile it stands on. `None` when no enemy is left.
+    fn next_held_target(
+        &self,
+        id: EntityId,
+        field: &super::field::Field,
+    ) -> Option<(EntityId, Option<aoe_core::TileCoord>)> {
         let unit = self.unit(id)?;
-        if attacker.is_none() && unit.hp > 0 {
-            return None;
-        }
-        let members: Vec<EntityId> = self
-            .combat
-            .held
-            .battles
-            .get(&battle)?
-            .members
-            .keys()
-            .copied()
-            .collect();
-        let ram = unit.kind.is_ram();
-        let next = self.nearest_enemy(unit.player, unit.position, &members, ram)?;
-        let goal_tile = self
+        let next = self.field_enemy(field, unit.player, unit.position, unit.kind.is_ram())?;
+        let goal = self
             .attack_goal(next, unit.player)
             .map(|goal| goal.centre().tile_floor());
-        if unit.hp > 0
-            && let Some(a) = self.combat.attackers.get_mut(&id)
-        {
+        Some((next, goal))
+    }
+
+    fn set_held_target(
+        &mut self,
+        id: EntityId,
+        next: EntityId,
+        goal_tile: Option<aoe_core::TileCoord>,
+    ) {
+        if self.unit(id).is_none_or(|unit| unit.hp == 0) {
+            return;
+        }
+        if let Some(a) = self.combat.attackers.get_mut(&id) {
             a.target = next;
             a.goal_tile = goal_tile;
             a.far = None;
@@ -172,6 +217,14 @@ impl GameWorld {
                 self.units[index].state.attack_target = Some(next);
             }
         }
-        Some(next)
     }
+}
+
+/// Whether a fighter still has the enemy it fought last round.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Own {
+    Target(EntityId),
+    Lost,
+    /// It has no attack order: a held target only.
+    None,
 }
