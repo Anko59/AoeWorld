@@ -43,7 +43,7 @@ async fn office_shapes_are_private_and_camera_changes_do_not_resend_them() {
     let view = TileRect::from_xywh(0, 0, 64, 64);
     service.subscribe(id, 1, view, true).await;
     service.subscribe(foreign_id, 1, view, true).await;
-    for phase in 0..3 {
+    for phase in 0..4 {
         if phase == 1 {
             service
                 .subscribe(id, 2, TileRect::from_xywh(64, 64, 64, 64), false)
@@ -56,6 +56,13 @@ async fn office_shapes_are_private_and_camera_changes_do_not_resend_them() {
                 .await
                 .issue_ungarrison(player, town.id, Some(steward))
                 .unwrap();
+        }
+        if phase == 3 {
+            // A spectator turns to another player.
+            let mut sessions = service.sessions.lock().await;
+            sessions.get_mut(&id).unwrap().watch(other, foreign);
+            drop(sessions);
+            service.subscribe(id, 3, view, true).await;
         }
         let mut batches = Vec::new();
         for _ in 0..25 {
@@ -84,7 +91,8 @@ async fn office_shapes_are_private_and_camera_changes_do_not_resend_them() {
         match phase {
             0 => assert_eq!(batches, [(vassal, true, false), (steward, false, false)]),
             1 => assert!(batches.is_empty()),
-            _ => assert_eq!(batches, [(steward, false, true)]),
+            2 => assert_eq!(batches, [(steward, false, true)]),
+            _ => assert_eq!(batches, [(vassal, false, true)]),
         }
     }
 }

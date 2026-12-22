@@ -42,6 +42,12 @@ pub(crate) struct Village {
     pub forces: Vec<(u16, aoe_core::PlayerId, UnitKind, u32)>,
     /// The far view has yet to hear of those, or of another streamed region.
     pub forces_due: std::cell::Cell<bool>,
+    /// The far view's area of each realm, redrawn when land or a zone changed.
+    pub areas: crate::strategic::areas::Areas,
+    pub areas_due: bool,
+    pub land: Vec<aoe_protocol::HoldingSpan>,
+    /// The viewer and team colouring the far view last got its land with.
+    pub land_sent: Option<(aoe_core::PlayerId, [u8; 3])>,
     pub buildings: Vec<GameplayBuildingState>,
     /// What the player lately ordered away, at which tick.
     pub deleted: std::collections::BTreeMap<aoe_core::EntityId, u64>,

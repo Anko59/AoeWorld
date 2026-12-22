@@ -55,16 +55,18 @@ fn a_town_center_reports_its_steward_and_its_governor() {
         age: Age::Castle,
     };
     let [x, y] = village::building_center(&town);
-    let rows = records(std::slice::from_ref(&town), &[], PlayerId(0));
+    let rows = records(std::slice::from_ref(&town), &[], PlayerId(0), Some(town.id));
     assert_eq!(
         rows,
         [
-            [0.0, 5.0, 8.0, x, y, -1.0, 100.0, 0.0, 0.0, 0.0],
+            // The selected building marks its manager; a Governor's last
+            // number stays the stone.
+            [0.0, 5.0, 8.0, x, y, -1.0, 100.0, 0.0, 0.0, 1.0],
             [2.0, 5.0, 9.0, x, y, 4.0, 90.0, 80.0, 70.0, 60.0],
         ]
         .concat()
     );
-    assert!(records(&[town], &[], PlayerId(1)).is_empty());
+    assert!(records(&[town], &[], PlayerId(1), None).is_empty());
 }
 
 #[wasm_bindgen_test]

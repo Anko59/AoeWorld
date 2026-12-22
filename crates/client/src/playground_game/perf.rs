@@ -87,3 +87,10 @@ impl Drop for Scope {
         perf_mark(self.0 + if self.0 >= 7 { 7 } else { 3 });
     }
 }
+
+/// The page's clock in milliseconds.
+pub(super) fn now() -> f64 {
+    web_sys::window()
+        .and_then(|window| window.performance())
+        .map_or(0.0, |performance| performance.now())
+}

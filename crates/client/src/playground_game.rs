@@ -37,6 +37,7 @@ mod memory;
 mod network;
 #[path = "playground_game/perf.rs"]
 mod perf;
+use perf::now;
 #[path = "playground_game/subscription.rs"]
 mod subscription;
 use subscription::{retry_refused_view, subscribe, subscribed_to_view, subscription_due};
@@ -110,12 +111,6 @@ pub(super) struct Client {
     pub status: String,
     /// Kept across reconnect attempts until a new Welcome or user order.
     pub last_error: Option<String>,
-}
-
-pub(super) fn now() -> f64 {
-    web_sys::window()
-        .and_then(|window| window.performance())
-        .map_or(0.0, |performance| performance.now())
 }
 
 /// Share this layout snapshot through the frame, including after HUD writes.
@@ -430,6 +425,7 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             controls::groups::update(&client);
             client.village.last_hud = time;
             status::update(&client);
+            strategic::refresh_ground(&mut client);
             village::hud::update(&client, css);
         }
         crate::web::numeric::set_coordinates(

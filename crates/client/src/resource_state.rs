@@ -2,6 +2,11 @@
 use aoe_protocol::MAX_RESOURCE_CHANGES;
 use aoe_protocol::{MAX_RESOURCE_CACHE, ResourceAmount, ResourceState};
 
+mod felled;
+
+#[cfg(test)]
+#[path = "resource_state/tests/felled.rs"]
+mod felled_tests;
 #[cfg(test)]
 #[path = "resource_state/tests/paging.rs"]
 mod paging_tests;
@@ -26,6 +31,10 @@ pub struct ResourceStateCache {
     amounts: Vec<ResourceAmount>,
     exhausted_at: std::collections::BTreeMap<u64, f64>,
     effect_order: std::collections::VecDeque<u64>,
+    felled: felled::Felled,
+    /// Counts what was applied or cleared: a new view resends the list under the
+    /// revision it already had.
+    applied: u64,
 }
 
 impl ResourceStateCache {
@@ -49,6 +58,7 @@ impl ResourceStateCache {
             .filter_map(|amount| aoe_map::ResourceNode::starting_from_id(amount.id))
     }
     pub fn clear(&mut self) {
+        self.applied += 1;
         self.revision = None;
         self.pending = None;
         self.amounts.clear();
@@ -187,6 +197,7 @@ impl ResourceStateCache {
             return false;
         }
         self.amounts = state.changes;
+        self.applied += 1;
         self.revision = Some(state.revision);
         self.exhausted_at.clear();
         true
@@ -242,6 +253,7 @@ impl ResourceStateCache {
                 self.amounts = merged;
             }
         }
+        self.applied += 1;
         self.revision = Some(state.revision);
         true
     }

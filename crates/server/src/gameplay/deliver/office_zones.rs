@@ -39,7 +39,24 @@ pub(super) fn deliver(session: &mut Session, build: &SessionBuild, failed: &mut 
     session.office_zones = state;
 }
 
+/// Takes back the zone of an office the client may no longer see.
+fn withdrawn(office: EntityId) -> GameplayServerMessage {
+    GameplayServerMessage::OfficeZone {
+        office,
+        vassal: false,
+        start: true,
+        complete: true,
+        chunks: Vec::new(),
+    }
+}
+
 impl Delivery {
+    /// The next view is another player's: `initial` takes back what this one
+    /// was sent, or two players' zones would join on the client.
+    pub(super) fn start_anew(&mut self) {
+        self.primed = false;
+    }
+
     /// A new socket receives its zones with the first snapshot, also while
     /// paused. The subscription queue always drains this initial view in full.
     pub(in crate::gameplay) fn initial(
@@ -48,10 +65,13 @@ impl Delivery {
         viewer: PlayerId,
         ai: bool,
     ) -> impl Iterator<Item = GameplayServerMessage> + use<> {
-        let shapes = if std::mem::replace(&mut self.primed, true) {
-            BTreeMap::new()
+        let (gone, shapes) = if std::mem::replace(&mut self.primed, true) {
+            Default::default()
         } else {
-            view(world, viewer, ai)
+            let shapes = view(world, viewer, ai);
+            let mut gone = std::mem::take(&mut self.offices);
+            gone.retain(|office, _| !shapes.contains_key(office));
+            (gone, shapes)
         };
         self.offices
             .extend(shapes.iter().map(|(&office, (_, shape))| {
@@ -63,7 +83,7 @@ impl Delivery {
                     },
                 )
             }));
-        shapes.into_iter().flat_map(|(office, (vassal, shape))| {
+        let zones = shapes.into_iter().flat_map(|(office, (vassal, shape))| {
             let mut offset = 0;
             std::iter::from_fn(move || {
                 let (message, next) =
@@ -71,7 +91,8 @@ impl Delivery {
                 offset = next;
                 Some(message)
             })
-        })
+        });
+        gone.into_keys().map(withdrawn).chain(zones)
     }
 
     fn send(&mut self, session: &mut Session, build: &SessionBuild, failed: &mut BTreeSet<u64>) {
@@ -82,18 +103,7 @@ impl Delivery {
             .copied()
             .collect::<Vec<_>>();
         for office in removed {
-            if !send(
-                session,
-                GameplayServerMessage::OfficeZone {
-                    office,
-                    vassal: false,
-                    start: true,
-                    complete: true,
-                    chunks: Vec::new(),
-                },
-                failed,
-                build.session_id,
-            ) {
+            if !send(session, withdrawn(office), failed, build.session_id) {
                 return;
             }
             self.offices.remove(&office);

@@ -5,109 +5,83 @@ export const holdingOwner = key => Math.floor(key / 0x1000000);
 
 // Below this zoom use the continent ownership wash.
 export const CONTINENT_ZOOM = 0.003;
-// Keep a small margin around the viewport so a pan usually costs a blit.
-// The blurred border is clipped by the authorised fill. Using the borders
-// (not the union's silhouette) also lights the seam between two owners.
-const PAD = 64, DOWN = 4;
+// Keep a margin around the viewport so a pan usually costs a blit.
+const PAD = 64;
 const STRIP = 96;
-function strip(path, y) {
-  const index = Math.floor(y / STRIP);
-  let part = path.parts.get(index);
-  if (!part) {
-    part = { fill: new Path2D(), border: new Path2D(), len: 0, sx: 0, sy: 0, left: Infinity, right: -Infinity,
-      top: Infinity, bottom: -Infinity };
-    path.parts.set(index, part);
-  }
-  return part;
-}
-function extend(piece, x0, x1, y, rows) {
-  piece.left = Math.min(piece.left, x0 - y - rows); piece.right = Math.max(piece.right, x1 - y);
-  piece.top = Math.min(piece.top, x0 + y); piece.bottom = Math.max(piece.bottom, x1 + y + rows);
-}
-function paint(context, matrix, paths, zoom, scale, continent, scratch) {
-  const px = 1 / (57 * zoom * scale);
-  context.setTransform(matrix);
-  context.lineJoin = 'round';
-  for (const [colour, path, seat] of paths) {
-    context.globalAlpha = seat?.own ? .24 : 1;
-    context.fillStyle = seat?.tint ?? actorColour(colour);
-    context.fill(path.fill);
-  }
-  context.globalAlpha = 1;
-  if (!('filter' in context)) {
-    context.save(); context.resetTransform(); context.globalCompositeOperation = 'destination-in';
-    context.fillStyle = 'rgba(0,0,0,.14)'; context.fillRect(0, 0, context.canvas.width, context.canvas.height); context.restore();
-  } else {
-    const w = Math.ceil(context.canvas.width / DOWN), h = Math.ceil(context.canvas.height / DOWN);
-    if (scratch.width !== w || scratch.height !== h) { scratch.width = w; scratch.height = h; }
-    const mask = scratch.getContext('2d');
-    mask.resetTransform(); mask.clearRect(0, 0, w, h);
-    mask.setTransform(matrix.a / DOWN, matrix.b / DOWN, matrix.c / DOWN, matrix.d / DOWN,
-      matrix.e / DOWN, matrix.f / DOWN);
-    mask.lineWidth = (continent ? 24 : 15) * px;
-    mask.lineCap = 'round';
-    for (const [colour, path] of paths) {
-      mask.strokeStyle = actorColour(colour);
-      mask.stroke(path.border);
+// Rings of the glow inside a border, [width in px, opacity], widest first.
+const GLOW = [[22, .05], [18, .05], [14, .06], [11, .07], [8, .08], [5, .09]];
+
+const key = (x, y) => x * 262144 + y;
+// Chain axis-aligned segments [x0, y0, x1, y1] into closed corner loops.
+export function chainLoops(edges) {
+  const ends = new Map(), used = new Uint8Array(edges.length), loops = [];
+  const add = (k, i) => { const list = ends.get(k); if (list) list.push(i); else ends.set(k, [i]); };
+  edges.forEach(([x0, y0, x1, y1], i) => { add(key(x0, y0), i); add(key(x1, y1), i); });
+  edges.forEach((edge, first) => {
+    if (used[first]) return;
+    used[first] = 1;
+    const start = key(edge[0], edge[1]), points = [[edge[0], edge[1]], [edge[2], edge[3]]];
+    for (let at = key(edge[2], edge[3]); at !== start;) {
+      const next = ends.get(at).find(i => !used[i]);
+      if (next === undefined) break;
+      used[next] = 1;
+      const [x0, y0, x1, y1] = edges[next], [px, py] = points.at(-1), prior = points.at(-2);
+      const to = key(x0, y0) === at ? [x1, y1] : [x0, y0];
+      // Straight on: move the last corner instead of adding one.
+      if ((prior[0] === px && px === to[0]) || (prior[1] === py && py === to[1])) points.pop();
+      points.push(to);
+      at = key(to[0], to[1]);
     }
-    context.save();
-    context.resetTransform();
-    // Keep the fill colour, modulate its alpha with the softened border.
-    mask.resetTransform();
-    mask.filter = `blur(${7 / scale / DOWN}px)`;
-    mask.globalCompositeOperation = 'copy';
-    mask.drawImage(scratch, 0, 0);
-    mask.filter = 'none';
-    mask.globalCompositeOperation = 'source-over';
-    mask.fillStyle = continent ? 'rgba(0,0,0,.38)' : 'rgba(0,0,0,.09)';
-    mask.fillRect(0, 0, w, h);
-    context.globalCompositeOperation = 'destination-in';
-    context.globalAlpha = .76;
-    context.drawImage(scratch, 0, 0, w * DOWN, h * DOWN);
-    context.restore();
-  }
-  // Feather the outside of the clipped colour without a hard tile stroke.
-  context.resetTransform();
-  context.filter = `blur(${5 / scale}px)`;
-  context.globalCompositeOperation = 'copy';
-  context.drawImage(context.canvas, 0, 0);
-  context.filter = 'none';
-  context.globalCompositeOperation = 'source-over';
-  // Once a tile projects to less than a pixel, an inward stroke can vanish
-  // entirely. Centre the rim on those edges, still underneath the fog mask.
-  const subpixel = 64 * zoom * scale < 1;
-  context.setTransform(matrix);
-  for (const [colour, path, seat] of paths) {
-    if (!seat || seat.own) continue;
-    context.save();
-    if (!subpixel) context.clip(path.fill);
-    context.lineCap = 'round';
-    context.fillStyle = seat.tint ?? actorColour(colour);
-    context.globalAlpha = subpixel ? (seat.hostile ? .85 : .65) : seat.hostile ? .44 : .28;
-    context.fill(path.fill);
-    context.globalAlpha = .95;
-    context.lineWidth = (subpixel ? (seat.hostile ? 13 : 6) : seat.hostile ? 7 : 3) * px;
-    context.strokeStyle = context.fillStyle;
-    context.stroke(path.border);
-    if (seat.hostile) {
-      if (subpixel) {
-        context.strokeStyle = '#ff4029';
-        context.lineWidth = 8 * px;
-        context.stroke(path.border);
-      }
-      context.strokeStyle = '#ffe1ae';
-      context.lineWidth = 2 * px;
-      context.stroke(path.border);
-    }
-    context.restore();
-  }
-  context.resetTransform();
+    loops.push(points);
+  });
+  return loops;
 }
 
-// Build paths at HUD cadence from authorized row runs. Opposing edges of
-// adjacent runs cancel, so the stroke follows holdings rather than tile rows.
+// Trace a loop with its corners cut `cut` tiles from the tip, or halfway along
+// a shorter side: a staircase of grid steps becomes one slanted line.
+export function traceLoop(path, points, cut) {
+  let started = false;
+  for (let i = 0; i + 1 < points.length; i++) {
+    const [x0, y0] = points[i], [x1, y1] = points[i + 1];
+    const length = Math.abs(x1 - x0) + Math.abs(y1 - y0), t = Math.min(.5, cut / length);
+    for (const at of t < .5 ? [t, 1 - t] : [.5]) {
+      const x = x0 + (x1 - x0) * at, y = y0 + (y1 - y0) * at;
+      if (started) path.lineTo(x, y); else path.moveTo(x, y);
+      started = true;
+    }
+  }
+  path.closePath();
+}
+
+// Every realm is painted in its player colour, the one its units wear.
+function paint(context, matrix, realms, zoom, scale, continent) {
+  const px = 1 / (57 * zoom * scale);
+  context.lineJoin = 'round'; context.lineCap = 'round';
+  for (const [colour, realm, seat] of realms) {
+    context.save();
+    context.setTransform(matrix);
+    context.fillStyle = context.strokeStyle = actorColour(colour);
+    context.globalAlpha = continent ? .46 : seat?.own ? .09 : seat?.hostile ? .4 : .2;
+    context.fill(realm.path, 'evenodd');
+    context.save();
+    context.clip(realm.path, 'evenodd');
+    for (const [width, alpha] of GLOW) {
+      context.globalAlpha = alpha; context.lineWidth = 2 * width * px;
+      context.stroke(realm.path);
+    }
+    context.restore();
+    context.globalAlpha = .55; context.strokeStyle = '#17110a'; context.lineWidth = 3.4 * px;
+    context.stroke(realm.path);
+    context.globalAlpha = 1; context.strokeStyle = actorColour(colour); context.lineWidth = 1.8 * px;
+    context.stroke(realm.path);
+    context.restore();
+  }
+}
+
+// Build one outline per realm at HUD cadence from authorized row runs. Opposing
+// edges of adjacent runs cancel, so it follows the land rather than tile rows.
 export function initHoldings() {
-  const surface = document.createElement('canvas'), scratch = document.createElement('canvas');
+  const surface = document.createElement('canvas');
   let cached = null;
   let previous = new Float64Array(), paths = new Map(), count = 0, grid = 1;
   return {
@@ -135,19 +109,20 @@ export function initHoldings() {
       for (let i = 0; i + 3 < values.length; i += 4) {
         const [x0, y, x1, colour] = values.slice(i, i + 4);
         if (![x0,y,x1,colour].every(Number.isFinite) || x1 <= x0) continue;
-        const path = paths.get(colour) ?? { parts: new Map(), len: 0, sx: 0, sy: 0 };
-        const piece = strip(path, y);
-        extend(piece, x0, x1, y, rows);
-        piece.fill.rect(x0, y, x1-x0, rows); paths.set(colour, path); count++;
-        // The weighted centre of a realm's land places its name, per strip
-        // as well, so a name can follow the part of the realm in view.
-        const area = (x1 - x0) * rows, cx = (x0 + x1) / 2, cy = y + rows / 2;
-        path.len += area; path.sx += area * cx; path.sy += area * cy;
-        piece.len += area; piece.sx += area * cx; piece.sy += area * cy;
+        const path = paths.get(colour) ?? { parts: new Map(), edges: [], path: null, box: [Infinity, Infinity, -Infinity, -Infinity] };
+        paths.set(colour, path); count++;
+        // The weighted centre of a realm's land places its name, per strip, so
+        // a name can follow the part of the realm in view.
+        const area = (x1 - x0) * rows, index = Math.floor(y / STRIP);
+        let part = path.parts.get(index);
+        if (!part) path.parts.set(index, part = { len: 0, sx: 0, sy: 0 });
+        part.len += area; part.sx += area * (x0 + x1) / 2; part.sy += area * (y + rows / 2);
+        // Isometric bounds: x - y and x + y.
+        path.box[0] = Math.min(path.box[0], x0 - y - rows); path.box[2] = Math.max(path.box[2], x1 - y);
+        path.box[1] = Math.min(path.box[1], x0 + y); path.box[3] = Math.max(path.box[3], x1 + y + rows);
         for (const [row, sign] of [[y,1],[y+rows,-1]]) {
-          const key = `${colour}:${row}`;
-          const line = horizontal.get(key) ?? { colour, row, events: [] };
-          line.events.push([x0,sign],[x1,-sign]); horizontal.set(key,line);
+          const line = horizontal.get(`${colour}:${row}`) ?? { colour, row, events: [] };
+          line.events.push([x0,sign],[x1,-sign]); horizontal.set(`${colour}:${row}`,line);
         }
         edge(colour,x0,y,x0,y+rows); edge(colour,x1,y,x1,y+rows);
       }
@@ -155,18 +130,15 @@ export function initHoldings() {
         events.sort((a,b) => a[0]-b[0]);
         let balance = 0, previous = 0;
         for (const [x, delta] of events) {
-          if (balance !== 0 && x > previous) {
-            // A negative balance exposes the bottom of the run above.
-            // Keep each rim with the fill that clips it, even across strips.
-            const border = strip(paths.get(colour), balance < 0 ? row - rows : row).border;
-            border.moveTo(previous,row); border.lineTo(x,row);
-          }
+          if (balance !== 0 && x > previous) paths.get(colour).edges.push([previous,row,x,row]);
           balance += delta; previous = x;
         }
       }
-      for (const [colour,x0,y0,x1,y1] of edges.values()) {
-        const border = strip(paths.get(colour), y0).border;
-        border.moveTo(x0,y0); border.lineTo(x1,y1);
+      for (const [colour, ...line] of edges.values()) paths.get(colour).edges.push(line);
+      for (const realm of paths.values()) {
+        realm.path = new Path2D();
+        for (const loop of chainLoops(realm.edges)) traceLoop(realm.path, loop, 2 * rows);
+        realm.edges = null;
       }
       return true;
     },
@@ -186,13 +158,14 @@ export function initHoldings() {
         shifted.e += PAD; shifted.f += PAD;
         const margin = 32 / scale;
         const visible = [];
-        for (const [colour, path] of paths) for (const p of path.parts.values()) {
-          if (shifted.e + p.right * shifted.a >= -margin && shifted.e + p.left * shifted.a <= w + margin
-            && shifted.f + p.bottom * shifted.b >= -margin && shifted.f + p.top * shifted.b <= h + margin) {
-            visible.push([colour, p, land?.get(holdingOwner(colour))]);
+        for (const [colour, realm] of paths) {
+          const [left, top, right, bottom] = realm.box;
+          if (shifted.e + right * shifted.a >= -margin && shifted.e + left * shifted.a <= w + margin
+            && shifted.f + bottom * shifted.b >= -margin && shifted.f + top * shifted.b <= h + margin) {
+            visible.push([colour, realm, land?.get(holdingOwner(colour))]);
           }
         }
-        paint(layer, shifted, visible, zoom, scale, continent, scratch);
+        paint(layer, shifted, visible, zoom, scale, continent);
       }
       context.resetTransform();
       context.drawImage(surface, matrix.e - cached.x - PAD, matrix.f - cached.y - PAD);
@@ -247,6 +220,6 @@ export function initHoldings() {
       }
       return drawn;
     },
-    reset() { cached = null; surface.width = scratch.width = 0; previous = new Float64Array(); paths.clear(); count = 0; grid = 1; },
+    reset() { cached = null; surface.width = 0; previous = new Float64Array(); paths.clear(); count = 0; grid = 1; },
   };
 }

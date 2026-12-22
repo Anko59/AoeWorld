@@ -5,6 +5,7 @@ import { initReports } from '/navigation/reports/index.js';
 import { initReveal } from '/navigation/reveal.js';
 import { initCockpit } from '/navigation/cockpit.js';
 import { paintTerrain } from '/navigation/landscape/terrain.js';
+import { initGround } from '/navigation/landscape/ground/index.js';
 import { initSettlements } from '/navigation/landscape/settlements.js';
 import { CONTINENT_ZOOM, holdingOwner, initHoldings } from '/navigation/landscape/holdings.js';
 import { initMapKey } from '/navigation/landscape/key.js';
@@ -53,15 +54,10 @@ export function initStrategic(fog, actors) {
   window.addEventListener('aoe-seats', event => {
     const { viewer, seats } = event.detail;
     realms = new Map(); land = new Map();
-    const used = new Set([seats.get(viewer)?.colour]);
     for (const [id, seat] of seats) {
       realms.set(id, seat.realm);
-      // Large matches cycle through the palette. Give repeated colours
-      // distinct hues without ever reassigning the viewer’s own colour.
       const own = id === viewer;
-      const tint = !own && used.has(seat.colour) ? `hsl(${id * 137.508} 80% 58%)` : null;
-      used.add(seat.colour);
-      land.set(id, { own, hostile: !own && seat.stance === 0, tint });
+      land.set(id, { own, hostile: !own && seat.stance === 0 });
     }
     symbols.restage(); changed();
   });
@@ -74,7 +70,7 @@ export function initStrategic(fog, actors) {
   const settlements = initSettlements(buildingArt), holdingsLayer = initHoldings();
   const mapKey = initMapKey(), space = createSpace();
   // Alliance networks and strength come from the diplomacy scoreboard.
-  const standing = initStanding(changed), fallen = initFallen(changed);
+  const standing = initStanding(changed), fallen = initFallen(changed), groundLayer = initGround();
   const symbols = initSymbols({ fog, actors, settlements, tokens, contacts, standing, land: () => land, realms: () => realms, changed });
   onNativeCatalog(changed);
   artReady.then(changed);
@@ -105,11 +101,11 @@ export function initStrategic(fog, actors) {
       width / 2 - (cx - cy) * 64 * zoom, height / 2 - (cx + cy) * 32 * zoom);
     plane();
     context.imageSmoothingEnabled = true;
-    if (terrain) context.drawImage(terrain, 0, 0, worldWidth, worldHeight);
-    else {
+    canvas.dataset.groundSquares = String(groundLayer.draw(context, state, () => {
+      if (terrain) { context.drawImage(terrain, 0, 0, worldWidth, worldHeight); return; }
       context.fillStyle = '#383e3c';
       context.fillRect(0, 0, worldWidth, worldHeight);
-    }
+    }));
     return plane;
   }
   function paintFog(state, plane) {
@@ -166,10 +162,11 @@ export function initStrategic(fog, actors) {
       return false;
     }
     const revision = actors.revision(), now = performance.now();
+    groundLayer.prepare(state, now);
     layout.sample(scene, now);
     const scale = layout.scale(width);
     const moved = symbols.refresh(revision, now, layers.enabled, worldWidth, worldHeight);
-    const key = [...state, terrainRevision, revision, fog.revision, modelRevision,
+    const key = [...state, terrainRevision, groundLayer.revision, revision, fog.revision, modelRevision,
       layers.enabled.threats ? contacts.revision() : 0, scene.dataset.rallyPoint ?? ''].join(',');
     if (key === previous && !moved) return false;
     const started = performance.now();
@@ -189,7 +186,7 @@ export function initStrategic(fog, actors) {
     context.setTransform(1, 0, 0, 1, 0, 0);
     canvas.dataset.provinceFills = String(showProvinces ? provinces.fills(context, state) : 0);
     if (layers.enabled.roads) tokens.drawRoads(context, project, plane);
-    canvas.dataset.domains = String(level && layers.enabled.ownership ? domains.draw(context, state.slice(2, 7), 1 / scale, project) : 0);
+    canvas.dataset.domains = String(level && layers.enabled.ownership ? domains.draw(context, plane, zoom, 1 / scale) : 0);
     context.setTransform(1, 0, 0, 1, 0, 0);
     space.clear(width * scale, height * scale);
     // Once a town spans only a few symbols, reserve the settlement as a whole.
@@ -333,8 +330,8 @@ export function initStrategic(fog, actors) {
       }
       update(armies, economy, b, c, portraits, watched);
     },
-    zone(id, vassal, edges) {
-      domains.zone(id, vassal, edges);
+    zone(id, edges) {
+      domains.zone(id, edges);
       modelRevision++;
     },
     // Sent at every HUD update; only a change is worth drawing the view again.
@@ -343,9 +340,10 @@ export function initStrategic(fog, actors) {
       if (said === seatsSaid) return;
       seatsSaid = said;
       const rows = parseSeats(values);
-      domains.seats(rows); tokens.seated(rows);
+      domains.select(rows); tokens.seated(rows);
       modelRevision++; previous = '';
     },
+    felled: groundLayer.felled,
     holdings(values, cell) { if (holdingsLayer.update(values, cell)) { modelRevision++; previous = ''; } },
     settlements(values, governed) {
       const changedRows = provinces.buildings(values, governed);
@@ -353,6 +351,7 @@ export function initStrategic(fog, actors) {
     },
     provinceMap(hash) {
       layers.provinces(Boolean(hash)); provinces.reset(hash); symbols.resources.map(hash);
+      groundLayer.reset(hash);
       modelRevision++;
       previous = '';
     },
@@ -370,6 +369,7 @@ export function initStrategic(fog, actors) {
       window.aoeTelemetry?.mark(10);
       try {
         terrain = raster ? paintTerrain(raster) : null;
+        groundLayer.raster(terrain ? raster : null);
       } finally {
         window.aoeTelemetry?.mark(17);
       }

@@ -75,7 +75,7 @@ impl Session {
         if self.viewer != player {
             (self.viewer, self.primary_unit_id) = (player, primary);
             self.resident_diplomacy = None;
-            self.office_zones = Default::default();
+            self.office_zones.start_anew();
             self.start_anew();
         }
     }

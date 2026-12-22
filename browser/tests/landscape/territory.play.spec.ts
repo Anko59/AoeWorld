@@ -100,7 +100,7 @@ async function board(page: Page, extras = false) {
       1,
     ]);
     view.resources([1, 500, 500, 1, 0]);
-    view.zone(1, true, [390, 510, 490, 510]);
+    view.zone(1, [390, 510, 490, 510]);
     view.frame([1000, 1000, 500, 500, innerWidth, innerHeight, 0.03125, 1]);
     return view;
   }, extras);
@@ -117,7 +117,8 @@ for (const width of [1920, 2560]) {
     expect(pixels.enemy.r - pixels.ground.r).toBeGreaterThan(32);
     expect(pixels.rim - pixels.enemy.r).toBeGreaterThan(20);
     expect(Math.abs(pixels.own.b - pixels.ground.b)).toBeLessThan(12);
-    // A treaty changes the rim even if the camera and held runs stay fixed.
+    // A treaty softens the fill even if the camera and held runs stay fixed;
+    // the rim keeps the colour the realm's units wear.
     await page.evaluate(() =>
       window.dispatchEvent(
         new CustomEvent("aoe-seats", {
@@ -134,7 +135,7 @@ for (const width of [1920, 2560]) {
     const ally = await read(page);
     expect(ally.enemy.r).toBeGreaterThan(ally.ground.r);
     expect(ally.enemy.r).toBeLessThan(pixels.enemy.r);
-    expect(ally.rim).toBeLessThan(pixels.rim);
+    expect(Math.abs(ally.rim - pixels.rim)).toBeLessThan(6);
   });
 }
 

@@ -41,6 +41,7 @@
     { "paths": ["web/asset-viewer.html"], "specs": ["tests/game-assets.spec.ts"] },
     { "paths": ["web/interface/selection/army/**", "web/interface/menu/render.js", "web/interface/selection/centre.js"], "specs": ["tests/village/interface/army/**"] },
     { "paths": ["web/navigation/landscape/seats/**", "web/navigation/strategic.js", "web/navigation/tokens.js", "crates/client/src/playground_game/strategic/**"], "specs": ["tests/landscape/seats/far-view-seats.play.spec.ts", "tests/landscape/far-view-units.play.spec.ts"] },
+    { "paths": ["web/navigation/landscape/ground/**", "web/navigation/landscape/terrain.js"], "specs": ["tests/landscape/ground/far-view-ground.play.spec.ts"] },
     { "paths": ["web/admin.html", "web/admin.js", "crates/server/src/gameplay_match/admin/**"], "specs": ["tests/tooling/admin-summary.play.spec.ts"] },
     { "paths": ["browser/quarantine-reporter.ts"], "specs": ["tests/tooling/**"] },
     { "paths": ["crates/rendering/**"], "specs": ["tests/rendering/**", "tests/landscape/**", "tests/camera/land/**", "tests/proofs/**", "tests/memory/**"] }
@@ -87,6 +88,7 @@
     "tests/village/interface/army/stacks.play.spec.ts",
     "tests/village/interface/army/model.spec.ts",
     "tests/landscape/seats/far-view-seats.play.spec.ts",
+    "tests/landscape/ground/far-view-ground.play.spec.ts",
     "tests/landscape/medallions/far-view-medallions.play.spec.ts",
     "tests/tooling/admin-summary.play.spec.ts",
     "tests/camera.play.spec.ts",
