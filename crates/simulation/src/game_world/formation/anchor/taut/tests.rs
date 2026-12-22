@@ -1,6 +1,6 @@
 use super::*;
-use crate::{BuildingKind, WorldConfig};
-use aoe_core::{PlayerId, TileRect};
+use crate::BuildingKind;
+use aoe_core::{PlayerId, TileRect, WorldConfig};
 
 fn beside_a_house() -> GameWorld {
     let mut w = GameWorld::new(WorldConfig::new(256, 256, aoe_core::Seed(1)).unwrap()).unwrap();

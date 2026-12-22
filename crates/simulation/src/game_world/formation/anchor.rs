@@ -8,13 +8,15 @@ mod taut;
 /// across leg boundaries before the block reaches them.
 const PREFETCH_DISTANCE: i64 = 64 * 1024;
 
-/// A group's speed, whether its front is near the path's end, and its brake
-/// (`group_speed`, `formation_brake`), decided before the movers' loop.
-/// With it the shape of a route whose end changed (`taut_route`).
+/// A group's speed and whether its front is near the path's end
+/// (`group_speed`), and its brake (`formation_brake`).
+type Pace = (((u64, u64), bool), u64);
+
+/// A group's `Pace`, decided before the movers' loop. With it the shape of a route whose end changed (`taut_route`).
 #[derive(Clone, Debug)]
 pub(crate) struct AnchorPace {
     /// `None` for a group with a detached member: decided in turn.
-    pace: Option<(((u64, u64), bool), u64)>,
+    pace: Option<Pace>,
     shape: Option<taut::Shape>,
 }
 
