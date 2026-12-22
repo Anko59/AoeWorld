@@ -183,6 +183,21 @@ fn an_ai_retired_as_a_near_copy_after_playing_did_work() {
 }
 
 #[test]
+fn an_ai_that_crashed_in_its_trial_games_did_not_work() {
+    let dir = tempfile::tempdir().unwrap();
+    tournament(dir.path());
+    candidate(
+        dir.path(),
+        "child",
+        json!({"parents": ["old"], "state": "failed"}),
+    );
+    let agents = results(dir.path()).agents;
+    let a = agents.iter().find(|a| a.name == "model-a").unwrap();
+    // `broken` never played; `child` played nine games before it was given up.
+    assert_eq!((a.written, a.unplayable), (2, 2));
+}
+
+#[test]
 fn secrets_are_removed_wherever_they_stand_in_a_word() {
     let clean = |text: &str| read::clean(text, "someone");
     assert_eq!(

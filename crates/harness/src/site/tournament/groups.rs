@@ -197,8 +197,12 @@ pub(crate) fn agents(records: &Records, settled: &Settled) -> Vec<Agent> {
                 alive: written.iter().filter(|c| alive(&c.state)).count(),
                 unplayable: written
                     .iter()
-                    .filter(|c| matches!(c.state.as_str(), "failed" | "duplicate"))
-                    .filter(|c| !played.contains(c.id.as_str()))
+                    .filter(|c| match c.state.as_str() {
+                        // Its program may only have crashed once it played its trial games.
+                        "failed" => true,
+                        "duplicate" => !played.contains(c.id.as_str()),
+                        _ => false,
+                    })
                     .count(),
                 rated: rows.len(),
                 best: rows.first().map(|row| row.1),
