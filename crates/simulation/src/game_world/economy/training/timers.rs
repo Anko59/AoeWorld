@@ -1,5 +1,6 @@
 //! Queue clocks use the last completed phase, preserving reads before training.
 use crate::game_world::visibility::TileHasher;
+use crate::game_world::{IdList, IdMap, IdTree};
 use crate::{GameBuilding, GameWorld};
 use aoe_core::{EntityId, PlayerId, TileCoord};
 use std::borrow::Cow;
@@ -22,8 +23,8 @@ pub(super) struct Clock {
 
 #[derive(Debug, Default)]
 pub(crate) struct WorkClock {
-    pub(crate) awake: BTreeSet<EntityId>,
-    clocks: BTreeMap<EntityId, Clock>,
+    pub(crate) awake: IdTree,
+    clocks: IdMap<Clock>,
     due: BTreeSet<(u64, EntityId)>,
     pub(crate) tick: u64,
 }
@@ -70,9 +71,9 @@ pub(crate) struct QueueTimers {
     pub(crate) research: WorkClock,
     /// During training, lower ids have already received this tick's credit.
     pub(crate) cursor: Option<EntityId>,
-    players: BTreeMap<PlayerId, BTreeSet<EntityId>>,
-    exits: HashMap<TileCoord, BTreeSet<EntityId>, BuildHasherDefault<TileHasher>>,
-    subscribed: BTreeMap<EntityId, Vec<TileCoord>>,
+    players: BTreeMap<PlayerId, IdList>,
+    exits: HashMap<TileCoord, IdList, BuildHasherDefault<TileHasher>>,
+    subscribed: IdMap<Vec<TileCoord>>,
 }
 
 impl QueueTimers {

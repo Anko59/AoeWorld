@@ -2,6 +2,7 @@
 //! for surplus labour only when it has visible spare work of its own.
 //! The existing transfer registry counts workers already on the way.
 use super::*;
+use crate::game_world::IdMap;
 use crate::game_world::economy::gathering::WorkTarget;
 use crate::{Terrain, TileVisibility};
 use aoe_map::ObjectKind;
@@ -13,7 +14,7 @@ impl GameWorld {
         &self,
         source: EntityId,
         worker: EntityId,
-    ) -> Option<BTreeMap<EntityId, usize>> {
+    ) -> Option<IdMap<usize>> {
         let local = self.economy.steward_homes.get(&source)?;
         let player = local.player;
         // Only a realm office has an unlimited labour pool. A regular
@@ -26,7 +27,7 @@ impl GameWorld {
         {
             return None;
         }
-        let mut openings = BTreeMap::new();
+        let mut openings = IdMap::new();
         let Some(towns) = self.economy.stewards.by_player.get(&player) else {
             return Some(openings);
         };

@@ -1,7 +1,7 @@
 use super::{AnimalKind, AnimalTask, HuntJob, HuntStage, distance, radius};
+use crate::game_world::IdList;
 use crate::{EconomyError, GameWorld, GameWorldError, UnitKind, UnitTask, unit_combat};
 use aoe_core::{EntityId, PlayerId};
-use std::collections::BTreeSet;
 
 #[cfg(test)]
 mod tests;
@@ -101,8 +101,8 @@ impl GameWorld {
 
     /// Animals under an active hunt can still flee or charge, but do not
     /// start another grazing walk while their shepherd or hunter approaches.
-    pub(super) fn advance_hunters(&mut self, changed: &mut Vec<EntityId>) -> BTreeSet<EntityId> {
-        let mut hunted = BTreeSet::new();
+    pub(super) fn advance_hunters(&mut self, changed: &mut Vec<EntityId>) -> IdList {
+        let mut hunted = IdList::new();
         let ids = self.wildlife.hunts.keys().copied().collect::<Vec<_>>();
         for id in ids {
             let Some(mut job) = self.wildlife.hunts.remove(&id) else {

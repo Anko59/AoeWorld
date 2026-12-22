@@ -2,6 +2,7 @@
 //! parked formation retains its order and slots, but only its subscriptions
 //! are reachable from the events that can make it active again.
 use super::*;
+use crate::game_world::IdMap;
 use crate::game_world::visibility::TileHasher;
 use std::collections::{BTreeSet, HashMap};
 use std::hash::BuildHasherDefault;
@@ -19,8 +20,8 @@ pub(crate) struct Formations {
     pub(crate) approach_tiles: Option<u32>,
     pub(crate) columns: [u64; 14],
     pub(crate) assembling: bool,
-    pub(in crate::game_world::formation) active: BTreeMap<EntityId, Group>,
-    inactive: BTreeMap<EntityId, Inactive>,
+    pub(in crate::game_world::formation) active: IdMap<Group>,
+    inactive: IdMap<Inactive>,
     by_chunk: Subscriptions,
     pub(crate) waiting: IdSet,
     pub(super) woken_waiters: Vec<EntityId>,
@@ -309,10 +310,7 @@ impl Formations {
     /// One lookup retrieves the wake, its mover status and the original
     /// subscriptions. Settled groups have no wake and stay inactive.
     pub(super) fn wake(&mut self, id: EntityId) -> Option<(bool, Option<Doze>)> {
-        let std::collections::btree_map::Entry::Occupied(entry) = self.inactive.entry(id) else {
-            return None;
-        };
-        let inactive = entry.get();
+        let inactive = self.inactive.get(&id)?;
         let doze = inactive.doze;
         if doze.is_none() && inactive.watch.is_none() {
             return None;
@@ -320,7 +318,7 @@ impl Formations {
         let waiting = self.waiting.contains(id)
             || doze.is_some_and(|d| d.anchor)
             || inactive.group.column_since.is_some();
-        let inactive = entry.remove();
+        let inactive = self.inactive.remove(&id)?;
         let group = self.unsubscribe(&id, inactive);
         if waiting {
             self.woken_waiters.push(id);

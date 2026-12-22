@@ -16,20 +16,20 @@ mod records;
 mod routes;
 mod stage;
 mod unit;
-use super::{BuildingKind, ConstructionState, GameUnit, GameWorld, GameWorldError};
+use super::{BuildingKind, ConstructionState, GameUnit, GameWorld, GameWorldError, IdMap};
 use aoe_core::{EntityId, REFERENCE_HZ};
 pub use phase::RestorePhase;
 pub use records::*;
 pub(crate) use routes::{RestoringRoute, RoutePoints, SavedFormationRoute, SavedRoute};
 pub use stage::{STAGE_VERSION, StageApplied, StageBuilding, StageList, StagePlayer, StageUnit};
-use std::{borrow::Cow, collections::BTreeMap, mem::take};
+use std::{borrow::Cow, mem::take};
 
 impl GameWorld {
     /// The resumable state of this game; `content_hash` binds the resource
     /// changes to the map package.
     pub fn snapshot(&self, content_hash: [u8; 32]) -> Option<WorldSnapshot> {
         let resources = self.resource_snapshot(content_hash);
-        let assignments: BTreeMap<EntityId, (u64, Option<EntityId>)> = self
+        let assignments: IdMap<(u64, Option<EntityId>)> = self
             .economy
             .gatherers
             .assignments()

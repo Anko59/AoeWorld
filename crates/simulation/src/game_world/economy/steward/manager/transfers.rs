@@ -1,13 +1,13 @@
 //! The villagers walking to another domain, by worker and by destination:
 //! a destination's visit reads only its own arrivals, not every transfer of
 //! the realm.
+use crate::game_world::{IdList, IdMap};
 use aoe_core::EntityId;
-use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Default)]
 pub(crate) struct Transfers {
-    destination: BTreeMap<EntityId, EntityId>,
-    arriving: BTreeMap<EntityId, BTreeSet<EntityId>>,
+    destination: IdMap<EntityId>,
+    arriving: IdMap<IdList>,
 }
 
 impl Transfers {
@@ -57,7 +57,7 @@ impl Transfers {
     }
 
     /// Transfers per destination.
-    pub(crate) fn incoming(&self) -> BTreeMap<EntityId, usize> {
+    pub(crate) fn incoming(&self) -> IdMap<usize> {
         self.arriving
             .iter()
             .map(|(&dest, workers)| (dest, workers.len()))

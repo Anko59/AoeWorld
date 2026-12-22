@@ -1,5 +1,6 @@
 //! Radius reservations for move endpoints and persistent work positions.
 use super::*;
+use crate::game_world::IdList;
 use crate::game_world::movement_step::{CellHasher, tile_key};
 use std::collections::{BTreeSet, HashMap};
 use std::hash::BuildHasherDefault;
@@ -8,7 +9,7 @@ use std::hash::BuildHasherDefault;
 pub(crate) struct Destinations {
     /// Probed for every nearby tile of every reservation query. Only
     /// membership questions are asked of it, so hash order decides nothing.
-    by_tile: HashMap<u64, BTreeSet<EntityId>, BuildHasherDefault<CellHasher>>,
+    by_tile: HashMap<u64, IdList, BuildHasherDefault<CellHasher>>,
     by_unit: HashMap<u64, [Option<TileCoord>; 2], BuildHasherDefault<CellHasher>>,
 }
 impl Destinations {

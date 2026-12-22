@@ -1,4 +1,5 @@
 //! Castle-bound defensive domains. No active domains means no census or allocation.
+use crate::game_world::{IdList, IdMap, IdTree};
 use crate::{BuildingKind, EconomyError, GameWorld, UnitKind, UnitTask};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect, WorldPosition};
 use std::collections::{BTreeMap, BTreeSet};
@@ -70,14 +71,14 @@ pub(crate) struct Domain {
     walking: Option<std::sync::Arc<super::land::walking::Walking>>,
     /// Every unit (own or foreign) on the domain's ground, kept by movement's
     /// tile changes; one box sweep after activation or a zone change.
-    members: BTreeSet<EntityId>,
+    members: IdList,
     census: bool,
-    soldiers: BTreeSet<EntityId>,
+    soldiers: IdList,
     cursor: usize,
     refused: BTreeMap<TileCoord, u64>,
     /// Last foundation probed and the exclusive building-ID limit of this sweep.
     reach_scan: Option<(EntityId, u64)>,
-    progress: BTreeMap<EntityId, FoundationProgress>,
+    progress: IdMap<FoundationProgress>,
     status: VassalStatus,
     /// Cached plan (see `plan::REPLAN_TICKS`), its age and the tick it was made.
     plan: Vec<plan::Site>,
@@ -124,13 +125,13 @@ struct Zone {
 
 #[derive(Debug, Default)]
 pub(crate) struct Manager {
-    domains: BTreeMap<EntityId, Domain>,
-    controlled: BTreeMap<EntityId, EntityId>,
+    domains: IdMap<Domain>,
+    controlled: IdMap<EntityId>,
     /// An owner-commanded soldier is not recruited again when its order ends.
-    pub(super) manual: BTreeSet<EntityId>,
-    recalls: BTreeMap<EntityId, Recall>,
-    returns: BTreeMap<EntityId, WorldPosition>,
-    planning: BTreeSet<EntityId>,
+    pub(super) manual: IdTree,
+    recalls: IdMap<Recall>,
+    returns: IdMap<WorldPosition>,
+    planning: IdTree,
     /// The domains each tracked unit stands in.
     member_of: road_cache::Lookup<EntityId, Vec<EntityId>>,
     /// The census domains by grid cell (`office/members.rs`), rebuilt after a
@@ -163,13 +164,13 @@ impl GameWorld {
                 player,
                 center,
                 walking: None,
-                members: BTreeSet::new(),
+                members: IdList::new(),
                 census: false,
-                soldiers: BTreeSet::new(),
+                soldiers: IdList::new(),
                 cursor: 0,
                 refused: BTreeMap::new(),
                 reach_scan: None,
-                progress: BTreeMap::new(),
+                progress: IdMap::new(),
                 plan: Vec::new(),
                 paid: Vec::new(),
                 plan_age: crate::Age::Dark,

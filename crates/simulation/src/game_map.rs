@@ -1,3 +1,4 @@
+use crate::game_world::IdMap;
 use crate::{
     GameWorld, GameWorldError, Terrain, movement_speed::cavalry_config,
     navigation_cache::NavigationCache,
@@ -76,7 +77,7 @@ impl GameWorld {
             work_approach_clearance: None,
             melee_traffic_clearance: None,
             collisions: Default::default(),
-            move_queues: BTreeMap::new(),
+            move_queues: IdMap::new(),
             waypoint_order: 0,
             formations: crate::game_world::formation::Formations::new(),
             destinations: Default::default(),
@@ -157,7 +158,7 @@ impl GameWorld {
             work_approach_clearance: None,
             melee_traffic_clearance: None,
             collisions: Default::default(),
-            move_queues: BTreeMap::new(),
+            move_queues: IdMap::new(),
             waypoint_order: 0,
             formations: crate::game_world::formation::Formations::new(),
             destinations: Default::default(),
@@ -220,7 +221,7 @@ impl GameWorld {
             work_approach_clearance: None,
             melee_traffic_clearance: None,
             collisions: Default::default(),
-            move_queues: BTreeMap::new(),
+            move_queues: IdMap::new(),
             waypoint_order: 0,
             formations: crate::game_world::formation::Formations::new(),
             destinations: Default::default(),

@@ -1,12 +1,13 @@
 //! Source membership and refresh phases for one branch of management.
 use super::Walking;
+use crate::game_world::IdMap;
 use crate::{GameWorld, OfficeZone, OfficeZoneChunk};
 use aoe_core::{EntityId, PlayerId, REFERENCE_HZ, TileCoord, TileRect};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 type Key = (u32, PlayerId);
-type Shapes = BTreeMap<EntityId, Arc<[OfficeZoneChunk]>>;
+type Shapes = IdMap<Arc<[OfficeZoneChunk]>>;
 
 /// Game seconds between two looks at one player's zones. Any felled tree on
 /// the map makes every zone stale, so on the owner's Anatolia 4 (99 AIs) each
@@ -29,7 +30,7 @@ pub(crate) struct Groups(BTreeMap<Key, Group>);
 
 #[derive(Debug, Default)]
 struct Group {
-    sources: BTreeMap<EntityId, TileRect>,
+    sources: IdMap<TileRect>,
     walking: Option<Arc<Walking>>,
     /// Only groups rendered by a browser allocate a shape cache.
     shapes: OnceLock<Box<Mutex<Shapes>>>,

@@ -7,6 +7,7 @@ mod game_query;
 mod game_waypoints;
 mod game_world;
 pub use aoe_core::DiplomaticStance;
+pub use game_world::IdList;
 pub use game_world::apply_research_stats;
 pub use game_world::civilisation;
 #[cfg(not(target_arch = "wasm32"))]

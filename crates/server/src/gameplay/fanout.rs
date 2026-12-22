@@ -89,7 +89,7 @@ pub(super) struct Built {
 fn viewer_states(
     world: &GameWorld,
     views: &[View],
-    changes: &BTreeMap<PlayerId, BTreeSet<EntityId>>,
+    changes: &BTreeMap<PlayerId, aoe_simulation::IdList>,
 ) -> BTreeMap<PlayerId, ViewerState> {
     let mut rebuild = BTreeMap::<PlayerId, bool>::new();
     let mut seats = BTreeMap::<PlayerId, bool>::new();
@@ -152,7 +152,7 @@ fn viewer_state(
     world: &GameWorld,
     viewer: PlayerId,
     rebuild: bool,
-    changes: &BTreeMap<PlayerId, BTreeSet<EntityId>>,
+    changes: &BTreeMap<PlayerId, aoe_simulation::IdList>,
     public: Option<&Arc<BuildingMap>>,
     private: Option<&BuildingMap>,
     land_due: bool,
@@ -325,7 +325,7 @@ pub(super) fn build(
     world: &GameWorld,
     slots: &[super::Slot],
     views: &[View],
-    changes: &BTreeMap<PlayerId, BTreeSet<EntityId>>,
+    changes: &BTreeMap<PlayerId, aoe_simulation::IdList>,
     (previous, generation): (Option<Arc<UnitFrame>>, u64),
 ) -> Option<Built> {
     let last = (previous, generation);
@@ -339,7 +339,7 @@ pub(super) fn build_passes(
     world: &GameWorld,
     slots: &[super::Slot],
     views: &[View],
-    changes: &BTreeMap<PlayerId, BTreeSet<EntityId>>,
+    changes: &BTreeMap<PlayerId, aoe_simulation::IdList>,
     (previous, generation): (Option<Arc<UnitFrame>>, u64),
     seats: &BTreeMap<u64, observation::Seat>,
     split: bool,

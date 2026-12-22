@@ -5,6 +5,7 @@ use super::{
     ADOPT_TILES, KEEP_TILES, LEASH_TILES, PERIOD_SECONDS, RANGER_CREW, RangerGoal, SIGHT_TILES,
     SWEEP_TILES, WATCH_TILES, distance,
 };
+use crate::game_world::IdList;
 use crate::{GameUnit, GameWorld, TileVisibility, UnitKind, UnitTask};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect, WorldPosition};
 use std::collections::BTreeSet;
@@ -130,9 +131,9 @@ impl GameWorld {
         ranger: EntityId,
         player: PlayerId,
         here: TileCoord,
-        crew: BTreeSet<EntityId>,
-    ) -> BTreeSet<EntityId> {
-        let mut kept = BTreeSet::new();
+        crew: IdList,
+    ) -> IdList {
+        let mut kept = IdList::new();
         for scout in crew {
             let stays = self.unit(scout).is_some_and(|u| {
                 u.hp > 0
@@ -181,7 +182,7 @@ impl GameWorld {
         &self,
         player: PlayerId,
         here: TileCoord,
-        crew: &BTreeSet<EntityId>,
+        crew: &IdList,
         ranger: EntityId,
     ) -> (u8, Option<TileCoord>) {
         let mut seen = BTreeSet::new();

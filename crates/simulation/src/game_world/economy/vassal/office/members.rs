@@ -2,8 +2,8 @@
 //! tile changes.
 use super::super::{Cells, Domain, VASSAL_RADIUS, Zone, within};
 use crate::GameWorld;
+use crate::game_world::IdMap;
 use aoe_core::{EntityId, TileCoord, WorldPosition};
-use std::collections::BTreeMap;
 
 impl Cells {
     /// Keep a memo for no longer than the walking field it reads. A field
@@ -14,12 +14,7 @@ impl Cells {
         }
     }
 
-    fn at(
-        &mut self,
-        domains: &BTreeMap<EntityId, Domain>,
-        position: WorldPosition,
-        inside: &mut Vec<EntityId>,
-    ) {
+    fn at(&mut self, domains: &IdMap<Domain>, position: WorldPosition, inside: &mut Vec<EntityId>) {
         inside.clear();
         let tile = position.tile_floor();
         if let Some(indices) = self.by_cell.get(&cell(tile.x, tile.y)) {
@@ -36,7 +31,7 @@ impl Cells {
 impl Zone {
     fn contains(
         &mut self,
-        domains: &BTreeMap<EntityId, Domain>,
+        domains: &IdMap<Domain>,
         tile: TileCoord,
         position: WorldPosition,
     ) -> bool {

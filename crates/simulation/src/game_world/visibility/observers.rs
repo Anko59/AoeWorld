@@ -2,14 +2,14 @@
 //! Ids are allocated sequentially, so a flat vector replaces the ordered map
 //! on the per-mover path. Herd recruits use sparse identities and slots.
 use super::Observer;
+use crate::game_world::IdMap;
 use crate::game_world::wildlife::HERD_RECRUIT_ID_START;
 use aoe_core::EntityId;
-use std::collections::BTreeMap;
 
 #[derive(Debug, Default)]
 pub(super) struct Observers {
     slots: Vec<Option<Observer>>,
-    herd_recruits: BTreeMap<EntityId, Observer>,
+    herd_recruits: IdMap<Observer>,
 }
 
 impl Observers {

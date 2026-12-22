@@ -1,6 +1,7 @@
 //! Shared automatic construction for placed foundations.
 use super::super::gathering::WorkTarget;
 use super::{super::buildings::BUILD_WORK_PER_BASE_TICK, *};
+use crate::game_world::{IdMap, IdTree};
 use std::{
     collections::BTreeMap,
     ops::Bound::{Excluded, Unbounded},
@@ -18,16 +19,16 @@ const MANUAL_REACH: i32 = 64;
 
 #[derive(Debug, Default)]
 pub(crate) struct ConstructionDispatch {
-    pub(crate) sites: BTreeMap<EntityId, Option<EntityId>>,
+    pub(crate) sites: IdMap<Option<EntityId>>,
     pub(crate) cursor: Option<EntityId>,
     repairs: works::Repairs,
     /// Manual gatherers lent to construction and the job each one returns to.
     /// Like Steward held jobs this is transient: a restore drops it.
-    pub(crate) lent: BTreeMap<EntityId, (aoe_map::ResourceKind, WorkTarget)>,
+    pub(crate) lent: IdMap<(aoe_map::ResourceKind, WorkTarget)>,
     /// Villagers a Vassal's works hired and that no Steward owns. When their
     /// job ends they return to an office instead of idling where they stand.
     /// Transient like `lent`: a restore drops it.
-    pub(crate) hired: std::collections::BTreeSet<EntityId>,
+    pub(crate) hired: IdTree,
 }
 
 impl GameWorld {

@@ -1,6 +1,8 @@
 //! Two bits per entity, one per cadence. Select a whole word of seekers
 //! at once, even at a non-reference rate such as 10 Hz. A seeker moves
 //! between active and idle in constant time. No per-tick sort.
+#[cfg(test)]
+use crate::game_world::IdList;
 use crate::game_world::IdSet;
 use aoe_core::EntityId;
 #[cfg(test)]
@@ -86,12 +88,12 @@ impl Awake {
     }
 
     #[cfg(test)]
-    pub(crate) fn idle_set(&self) -> BTreeSet<EntityId> {
+    pub(crate) fn idle_set(&self) -> IdList {
         self.idle.iter().collect()
     }
 
     #[cfg(test)]
-    pub(crate) fn set(&self) -> BTreeSet<EntityId> {
+    pub(crate) fn set(&self) -> IdList {
         self.active.union(&self.idle).collect()
     }
 

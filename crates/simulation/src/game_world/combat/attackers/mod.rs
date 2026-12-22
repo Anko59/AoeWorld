@@ -2,13 +2,13 @@
 //! changes that answer. Keep one bit per allocated identity for those
 //! probes. The tree still supplies canonical iteration and hashing.
 use super::{Attacker, acquisition::marks::Marks};
+use crate::game_world::IdMap;
 use aoe_core::EntityId;
-use std::collections::{BTreeMap, btree_map};
 
 #[derive(Debug, Default)]
 pub(crate) struct Attackers {
     active: Marks,
-    orders: BTreeMap<EntityId, Attacker>,
+    orders: IdMap<Attacker>,
 }
 
 impl Attackers {
@@ -47,7 +47,7 @@ impl Attackers {
 // Read-only access for iterators and indexing. Only insert and remove
 // above may change the set of keys.
 impl std::ops::Deref for Attackers {
-    type Target = BTreeMap<EntityId, Attacker>;
+    type Target = IdMap<Attacker>;
 
     fn deref(&self) -> &Self::Target {
         &self.orders
@@ -56,7 +56,7 @@ impl std::ops::Deref for Attackers {
 
 impl<'a> IntoIterator for &'a Attackers {
     type Item = (&'a EntityId, &'a Attacker);
-    type IntoIter = btree_map::Iter<'a, EntityId, Attacker>;
+    type IntoIter = crate::game_world::IdIter<'a, Attacker>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.orders.iter()

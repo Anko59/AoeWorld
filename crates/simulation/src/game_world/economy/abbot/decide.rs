@@ -4,6 +4,7 @@ use super::{
     ABBOT_CREW, ADOPT_TILES, AbbotGoal, KEEP_TILES, LEASH_TILES, PERIOD_SECONDS, RELIC_TILES,
     distance,
 };
+use crate::game_world::IdList;
 use crate::{BuildingKind, GameUnit, GameWorld, TileVisibility, UnitKind, UnitTask};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect, WorldPosition};
 use std::collections::BTreeSet;
@@ -185,9 +186,9 @@ impl GameWorld {
         abbot: EntityId,
         player: PlayerId,
         here: TileCoord,
-        crew: BTreeSet<EntityId>,
-    ) -> BTreeSet<EntityId> {
-        let mut kept = BTreeSet::new();
+        crew: IdList,
+    ) -> IdList {
+        let mut kept = IdList::new();
         for monk in crew {
             let stays = self.unit(monk).is_some_and(|u| {
                 u.hp > 0

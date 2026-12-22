@@ -2,6 +2,7 @@
 //! availability for gathering and routing, but cannot split its ownership.
 mod flood;
 use super::{BLOCK_TILES, Field, page, pages};
+use crate::game_world::IdTree;
 use crate::{GameWorld, Terrain};
 use aoe_core::{EntityId, TileCoord, TileRect};
 use aoe_map::{CHUNK_TILES, MapChunkGenerator, ObjectKind, ResourceKind, ResourceOverlay};
@@ -287,7 +288,7 @@ impl PatchOwners {
         claims: &[(EntityId, &[Claim])],
         previous: &Self,
         dirty: &BTreeSet<TileCoord>,
-        affected: &mut BTreeSet<EntityId>,
+        affected: &mut IdTree,
     ) -> Self {
         let mut winners = previous.winners.clone();
         for &key in dirty {
@@ -320,7 +321,7 @@ impl PatchOwners {
         claims: impl Iterator<Item = (EntityId, &'a [Claim])>,
         previous: Option<&Self>,
         same_geography: bool,
-        affected: &mut BTreeSet<EntityId>,
+        affected: &mut IdTree,
     ) -> Self {
         let mut winners = BTreeMap::<TileCoord, Winner>::new();
         for (owner, claims) in claims {
@@ -351,7 +352,7 @@ impl PatchOwners {
         previous: Option<&Self>,
         same_geography: bool,
         keys: &BTreeSet<TileCoord>,
-        affected: &mut BTreeSet<EntityId>,
+        affected: &mut IdTree,
     ) -> Self {
         let mut tiles = previous.map_or_else(BTreeMap::new, |old| old.tiles.clone());
         let same = |prior: &Winner, next: &Winner| {

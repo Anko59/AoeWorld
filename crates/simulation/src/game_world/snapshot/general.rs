@@ -1,7 +1,7 @@
 //! Restore explicit ownership after all identities exist, never by proximity.
 use super::{BuildingRecord, GameUnit, GameWorld, Management, UnitRecord};
+use crate::game_world::IdMap;
 use aoe_core::{EntityId, PlayerId};
-use std::collections::BTreeMap;
 
 impl GameWorld {
     /// What a management unit was set to, if it is one.
@@ -67,7 +67,7 @@ impl GameWorld {
             .filter(|u| u.hp > 0)
     }
 
-    fn restored_general_owners(&self, records: &[UnitRecord]) -> BTreeMap<EntityId, PlayerId> {
+    fn restored_general_owners(&self, records: &[UnitRecord]) -> IdMap<PlayerId> {
         records
             .iter()
             .filter(|r| r.unit.kind == crate::UnitKind::General)

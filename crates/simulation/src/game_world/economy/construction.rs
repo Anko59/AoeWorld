@@ -4,7 +4,7 @@ use super::{
     UnitTask,
     placement::{adjacent, distance_squared, perimeter, position},
 };
-use crate::GameWorld;
+use crate::{GameWorld, game_world::IdMap};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use aoe_map::ResourceKind;
 
@@ -459,7 +459,7 @@ impl GameWorld {
             }
         }
         self.economy.construction.tick = self.tick.0;
-        let mut completed = std::collections::BTreeMap::new();
+        let mut completed = IdMap::new();
         for (building, count) in working {
             if self.building(building).is_some_and(|b| b.is_complete()) {
                 self.repair_building(building, count);

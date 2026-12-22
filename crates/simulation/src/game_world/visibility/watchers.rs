@@ -4,8 +4,9 @@
 //! a ghost until a tile of its site is seen again.
 use super::{PlayerVision, TileVisibility, Vision};
 use crate::GameWorld;
+use crate::game_world::IdMap;
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 /// The players currently seeing a live building. The owner is always one of
 /// them, so owned destruction is known immediately.
@@ -30,7 +31,7 @@ pub(super) enum Watch {
 /// Read-only building lookups used while the players are processed.
 pub(super) struct WatchIndex<'a> {
     pub(super) building_at_tile: &'a super::TileBuildings,
-    pub(super) watched: &'a BTreeMap<EntityId, Watched>,
+    pub(super) watched: &'a IdMap<Watched>,
 }
 
 impl PlayerVision {
