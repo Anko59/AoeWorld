@@ -142,16 +142,17 @@ impl Regions {
         while ground.available() && !queues[0].is_empty() && !queues[1].is_empty() {
             if let Some(left) = &mut remaining {
                 if *left == 0 {
+                    let mut read = ends;
+                    read.extend(self.proofs.stamps.dilated(expanded));
                     if let Some(walk) = walk {
-                        let mut read = ends;
-                        read.extend(self.proofs.stamps.dilated(expanded));
-                        walk.read.push(self.proofs.stamps.witness(read));
+                        walk.read
+                            .push(self.proofs.stamps.witness(std::mem::take(&mut read)));
                         walk.search = Some(Search { seen, queues, turn });
                     }
                     return Flood {
                         answer: None,
                         steps: turn,
-                        read: Vec::new(),
+                        read,
                     };
                 }
                 *left -= 1;
@@ -164,6 +165,8 @@ impl Regions {
             if walk.is_some() {
                 // A dense census may have moved pending labels between visits.
                 self.load(ground, node.0);
+            }
+            if remaining.is_some() {
                 expanded.push(node.0);
             }
             self.stats.searched += 1;

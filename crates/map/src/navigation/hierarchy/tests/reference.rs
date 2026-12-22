@@ -82,7 +82,7 @@ fn provisional_ray_cannot_trap_an_order_on_a_one_way_plateau() {
     use crate::{RoutePlanner, RoutePlannerPoll};
     let generator = cliff_fixture(|x, y| x == 1 && y == 1);
     let answers = crate::PortalAnswers::default();
-    let terrain = Army(&generator, &answers);
+    let terrain = Army(&generator, &answers, 100);
     let mut overlay = ResourceOverlay::default();
     overlay
         .add_footprint(aoe_core::TileRect::from_xywh(48, 52, 1, 1))
@@ -139,11 +139,11 @@ fn endpoint_proof_follows_incoming_cliff_crossings_only() {
     }
 }
 
-struct Army<'a>(&'a MapChunkGenerator, &'a crate::PortalAnswers);
+struct Army<'a>(&'a MapChunkGenerator, &'a crate::PortalAnswers, u64);
 
 impl RouteTerrain for Army<'_> {
     fn march_graph(&self) -> Option<(&crate::PortalAnswers, u64, &MapChunkGenerator)> {
-        Some((self.1, 100, self.0))
+        Some((self.1, self.2, self.0))
     }
 
     fn route_walkable(
@@ -180,7 +180,7 @@ fn march_reports_an_exhausted_leg_limit_on_the_next_poll() {
     use crate::{RoutePlanner, RoutePlannerPoll};
     let generator = flat_terrain_with_water_wall(64, 32, 46);
     let answers = crate::PortalAnswers::default();
-    let terrain = Army(&generator, &answers);
+    let terrain = Army(&generator, &answers, 100);
     let mut planner = RoutePlanner::new(TileCoord::new(1, 1), TileCoord::new(20, 1), 1);
     let overlay = ResourceOverlay::default();
     for wanted in [RoutePlannerPoll::Pending, RoutePlannerPoll::SearchLimit] {
@@ -194,7 +194,7 @@ fn unpaid_march_depends_on_diagonal_side_tiles() {
     use crate::{RoutePlanner, RoutePlannerPoll};
     let generator = flat_terrain_with_water_wall(64, 32, 46);
     let answers = crate::PortalAnswers::default();
-    let terrain = Army(&generator, &answers);
+    let terrain = Army(&generator, &answers, 100);
     let mut planner = RoutePlanner::new(
         TileCoord::new(0, 0),
         TileCoord::new(3, 3),
@@ -214,7 +214,7 @@ fn march_retains_a_detour_even_at_one_step_per_poll() {
     use crate::{RoutePlanner, RoutePlannerPoll};
     let generator = flat_terrain_with_water_wall(64, 32, 46);
     let answers = crate::PortalAnswers::default();
-    let terrain = Army(&generator, &answers);
+    let terrain = Army(&generator, &answers, 100);
     let mut overlay = ResourceOverlay::default();
     for (x, y) in [(2, 0), (1, 1)] {
         overlay
@@ -255,7 +255,7 @@ fn shared_corridor_reaches_the_gap_from_either_start_and_follows_closures() {
     use crate::{RoutePlanner, RoutePlannerPoll};
     let generator = flat_terrain_with_water_wall(64, 32, 46);
     let answers = crate::PortalAnswers::default();
-    let terrain = Army(&generator, &answers);
+    let terrain = Army(&generator, &answers, 100);
     let goal = TileCoord::new(54, 4);
     let walk = |overlay: &ResourceOverlay, start: TileCoord, expected: TileCoord| {
         let mut planner = RoutePlanner::new(start, goal, crate::MAX_ROUTE_PLANNER_WORK);
@@ -341,7 +341,7 @@ fn short_bend_across_a_chunk_seam_pays_for_the_local_detour() {
     // chunk boundary is a single building with two ways around it.
     let generator = flat_terrain_with_water_wall(64, 48, 46);
     let answers = crate::PortalAnswers::default();
-    let terrain = Army(&generator, &answers);
+    let terrain = Army(&generator, &answers, 100);
     let mut overlay = ResourceOverlay::default();
     overlay
         .add_footprint(aoe_core::TileRect::from_xywh(32, 4, 1, 1))
@@ -370,7 +370,7 @@ fn a_long_march_can_stage_without_certifying_the_waypoint_as_its_goal() {
     use aoe_core::TileRect;
     let generator = flat_terrain_with_water_wall(1024, -1, 0);
     let answers = crate::PortalAnswers::default();
-    let terrain = Army(&generator, &answers);
+    let mut terrain = Army(&generator, &answers, 100);
     let mut overlay = ResourceOverlay::default();
     // Interrupt the initial ray, then force a detour around a long wall.
     overlay
@@ -381,12 +381,15 @@ fn a_long_march_can_stage_without_certifying_the_waypoint_as_its_goal() {
         .expect("wall");
     let start = TileCoord::new(4, 60);
     let goal = TileCoord::new(920, 60);
-    let walk = |overlay: &ResourceOverlay, budget: u32| {
+    let mut walk = |overlay: &ResourceOverlay, budget: u32| {
         let mut planner = RoutePlanner::new(start, goal, crate::MAX_ROUTE_PLANNER_WORK);
         let mut at = start;
         let mut staged = false;
         let mut crossed = false;
         for _ in 0..8000 {
+            // A shared frontier advances once per game tick. More polls
+            // from other marchers that tick see the same pending result.
+            terrain.2 += 1;
             let before = planner.work();
             let result = planner.poll(&terrain, overlay, budget, &|| false);
             assert!(planner.work() - before <= budget);

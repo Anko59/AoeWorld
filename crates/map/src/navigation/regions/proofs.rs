@@ -107,8 +107,21 @@ impl Regions {
         if let Some(answer) = kept {
             return answer;
         }
+        if let Reuse::Within(limit) = reuse
+            && self.proofs.exhausted(query, limit)
+        {
+            return None;
+        }
         self.proofs.counts.floods += 1;
         let flood = flood(self);
+        if let Reuse::Within(limit) = reuse
+            && flood.answer.is_none()
+            && flood.steps == limit
+            && ground.available()
+        {
+            self.proofs.exhaust(query, limit, flood.read);
+            return None;
+        }
         if let Some(reachable) = flood.answer
             && ground.available()
         {
