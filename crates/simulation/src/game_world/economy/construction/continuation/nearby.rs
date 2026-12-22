@@ -164,7 +164,12 @@ impl GameWorld {
                 // Ordinary crews can work from corners too (see adjacent).
                 self.builder_slots(&building) + if works.is_some() { 0 } else { 4 }
             };
+            // Whoever sows a farm works it: one builder comes to each on its
+            // own, so nobody gathers round the farms being sown again.
+            let sown = building.kind == BuildingKind::Farm
+                && self.economy.builders.assigned_count(target) > 0;
             if (hired && slow)
+                || sown
                 || self.economy.builders.assigned_count(target) >= limit
                 || self.foreign_foundation_blocker(target)
                 || !self.foundation_has_free_contact(builder, footprint)
