@@ -15,7 +15,10 @@ pub(super) struct IntakeOrder {
     pub(super) command: PendingCommand,
 }
 
-type Intake = Vec<IntakeOrder>;
+/// The orders, and the Rust seats whose buildings the tick keeps changes for:
+/// session, viewer and observation period. One look at the sessions gives
+/// both; a second would wait for a delivery that still holds them.
+type Intake = (Vec<IntakeOrder>, Vec<(u64, PlayerId, u64)>);
 type Acks = BTreeMap<u64, Vec<GameplayServerMessage>>;
 type Resources = (Vec<super::resources::ResourceUpdate>, Vec<u64>);
 
@@ -26,21 +29,26 @@ pub(super) struct Overlap(std::sync::Mutex<Option<oneshot::Receiver<Intake>>>);
 
 impl GameplayService {
     pub async fn tick(&self) {
-        self.step(false).await;
+        self.step(false, None).await;
     }
 
     /// One scheduled tick. With `overlap` (the server is behind its clock)
     /// this tick's views are delivered while the next tick applies its
-    /// orders and advances: delivery needs the sessions, not the world.
-    pub async fn tick_overlapped(&self, overlap: bool) {
-        self.step(overlap).await;
+    /// orders and advances: delivery needs the sessions, not the world. So is
+    /// a tick whose delivery would run past `next`, when the next one is due.
+    pub async fn tick_overlapped(&self, overlap: bool, next: Option<std::time::Instant>) {
+        self.step(overlap, next).await;
     }
 
     fn intake(&self, sessions: &mut BTreeMap<u64, Session>) -> Intake {
         let mut commands = Vec::new();
+        let mut seats = Vec::new();
         // Session IDs and accepted sequence numbers are already ordered.
         // Drain each ready prefix so a command cannot overtake its own terrain work.
         for (&id, session) in sessions.iter_mut() {
+            if session.rust_ai && session.subscription.is_some() {
+                seats.push((id, session.viewer, session.observation_period));
+            }
             while session
                 .pending
                 .front()
@@ -64,10 +72,10 @@ impl GameplayService {
                 });
             }
         }
-        commands
+        (commands, seats)
     }
 
-    async fn step(&self, overlap: bool) {
+    async fn step(&self, overlap: bool, next: Option<std::time::Instant>) {
         let started = std::time::Instant::now();
         let stashed = self
             .overlap
@@ -75,24 +83,15 @@ impl GameplayService {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
-        let pending = match stashed {
+        let (pending, rust_seats) = match stashed {
             Some(taken) => taken.await.unwrap_or_else(|_| {
                 tracing::error!("overlapped delivery lost the next tick's commands");
-                Vec::new()
+                Intake::default()
             }),
             None => self.intake(&mut *self.sessions.lock().await),
         };
         self.probe.phase("sessions", started.elapsed());
         let started = std::time::Instant::now();
-        // The Rust seats whose buildings the tick keeps changes for.
-        let rust_seats: Vec<_> = self
-            .sessions
-            .lock()
-            .await
-            .iter()
-            .filter(|(_, session)| session.rust_ai && session.subscription.is_some())
-            .map(|(id, session)| (*id, session.viewer, session.observation_period))
-            .collect();
         let mut world = self.world.clone().write_owned().await;
         self.probe.phase("world_lock", started.elapsed());
         let started = std::time::Instant::now();
@@ -364,7 +363,8 @@ impl GameplayService {
                     session.rebuild_buildings
                 };
         }
-        if overlap {
+        let late = next.is_some_and(|next| std::time::Instant::now() + DELIVERY_ROOM >= next);
+        if overlap || late {
             // Resources read the world this tick stepped to, so they are
             // built before the next tick may take the world, and sent after
             // the views as on an ordinary tick.
@@ -432,6 +432,9 @@ impl GameplayService {
         }
     }
 }
+
+/// The time kept for delivering a tick before the next one is due.
+const DELIVERY_ROOM: std::time::Duration = std::time::Duration::from_millis(12);
 
 pub(super) fn view(session_id: u64, session: &Session) -> Option<View> {
     // A Rust seat holds no baseline: its view is built whole each time.

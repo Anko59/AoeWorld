@@ -346,3 +346,28 @@ async fn a_guarded_subscription_can_exceed_the_limit_while_the_visible_region_fi
         65_000
     );
 }
+
+/// With time left a tick delivers before it ends; when the next tick is due it
+/// leaves the delivery to run beside that one, and nothing is lost.
+#[tokio::test]
+async fn a_delivery_that_would_hold_up_the_next_tick_runs_beside_it() {
+    let mut fixture = super::scenario::start().await;
+    let service = &fixture.service;
+    let waiting = || service.overlap.0.lock().unwrap().is_some();
+    let now = std::time::Instant::now();
+    let later = now + std::time::Duration::from_secs(600);
+    service.tick_overlapped(false, Some(later)).await;
+    assert!(!waiting());
+    service.tick_overlapped(false, Some(now)).await;
+    assert!(waiting());
+    service.tick().await;
+    assert!(!waiting());
+    let mut ticks = Vec::new();
+    while let Ok(message) = fixture.receivers[0].try_recv() {
+        if let aoe_protocol::GameplayServerMessage::Tick { tick, .. } = message {
+            ticks.push(tick.0);
+        }
+    }
+    let last = service.world.read().await.tick().0;
+    assert_eq!(ticks, [last - 2, last - 1, last]);
+}

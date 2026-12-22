@@ -178,9 +178,7 @@ impl AppState {
     }
 
     pub async fn run_ticks(self) {
-        let mut period = self.tick_period;
-        let mut interval = tokio::time::interval(period);
-        interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        let mut clock = gameplay_match::stats::clock::GameClock::new(self.tick_period);
         // Behind the clock, a tick's delivery overlaps the next tick.
         let mut behind = false;
         loop {
@@ -188,24 +186,23 @@ impl AppState {
             // match, resumed save or demo may change it.
             let current = self.gameplay.read().await.clone();
             let hz = Config::pace_hz(current.tick_hz().await);
-            let paced = Duration::from_secs_f64(1.0 / f64::from(hz));
-            if paced != period {
-                period = paced;
-                interval = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
-                interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
-            }
-            let scheduled = interval.tick().await;
+            let period = Duration::from_secs_f64(1.0 / f64::from(hz));
+            let scheduled = clock.next(current.world_id(), period).await;
             let started = tokio::time::Instant::now();
             if let Some(world) = self.world.write().await.as_mut() {
                 world.advance();
             }
             let gameplay = self.gameplay.read().await.clone();
             if gameplay.paused() {
+                clock.settle(scheduled, true);
+                behind = false;
                 continue;
             }
-            gameplay.tick_overlapped(behind).await;
-            behind = started.elapsed() >= period;
+            let next = (scheduled + period).into_std();
+            gameplay.tick_overlapped(behind, Some(next)).await;
+            behind = scheduled.elapsed() >= period;
             self.observe_tick(&gameplay, scheduled, started).await;
+            clock.settle(scheduled, false);
         }
     }
 
