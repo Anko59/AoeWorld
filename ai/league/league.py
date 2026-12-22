@@ -41,7 +41,28 @@ class League:
 
     # ----- results -------------------------------------------------------------------------
 
+    def notable(self, game):
+        """Why a game is worth watching, or `None`: a first win over today's AI, or a big upset."""
+        if game["ended"] != "won":
+            return None
+        winner = game["seats"][game["places"].index(1)]
+        losers = [n for n, place in zip(game["seats"], game["places"]) if place > 1 and n != winner]
+        if winner in BUILT_IN or not losers:
+            return None
+        name = self.cards[winner]["name"]
+        if "reference" in losers and not any(
+            winner in g["seats"] and "reference" in g["seats"] and g["ended"] == "won"
+            and g["places"][g["seats"].index(winner)] == 1 for g in self.games
+        ):
+            return f"{name} beats today's AI for the first time"
+        best = max(losers, key=lambda n: self.rated(n)[0])
+        if self.played(winner) >= 5 and self.rated(best)[0] - self.rated(winner)[0] > 200:
+            return f"{name} beats the much stronger {self.cards[best]['name']}"
+        return None
+
     def add(self, row):
+        if row["purpose"] != "author" and (why := self.notable(row)):
+            row["notable"] = why
         with open(store.ROOT / "games.jsonl", "a") as out:
             out.write(json.dumps(row) + "\n")
         if row["purpose"] != "author":

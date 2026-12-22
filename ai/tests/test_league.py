@@ -114,10 +114,16 @@ def test_league_games_fill_their_seats_and_the_page_gets_each_line_once(root):
     assert set("abcde") <= set(spec["seats"])
     judge.add(game(["a", "b"], [1, 2]))
     judge.refresh()
+    first = game(["a", "reference"], [1, 2])
+    judge.add(first)
+    assert first["notable"] == "a beats today's AI for the first time"
+    judge.add({**game(["a", "reference"], [1, 2]), "id": "again"})
+    assert "notable" not in judge.games[-1]
+    judge.refresh()
     page = dashboard.Report()
     page.update(judge)
     page.update(judge)
-    assert len(store.lines(root / "results" / "games.jsonl")) == 1
+    assert len(store.lines(root / "results" / "games.jsonl")) == len({g["id"] for g in judge.games})
     assert dashboard.Report().games == page.games
     rows = store.read(root / "results" / "ratings.json")["rows"]
     assert {row["id"] for row in rows} >= {"a", "b"}
