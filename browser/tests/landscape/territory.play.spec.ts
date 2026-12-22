@@ -139,6 +139,13 @@ for (const width of [1920, 2560]) {
 }
 
 async function read(page: Page) {
+  // A change is drawn in the next frame, not inside the event that brought it.
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
   return page
     .locator("#strategic-scene")
     .evaluate((canvas: HTMLCanvasElement) => {
