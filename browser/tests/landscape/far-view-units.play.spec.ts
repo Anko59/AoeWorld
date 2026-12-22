@@ -360,7 +360,7 @@ test("map zoom draws bases by tier: houses vanish, the capital shows its realm",
   const rows = [
     ...block(1, 498, 498, 1, 0),
     ...block(90, 499, 499, 1, 1, 1), // capital
-    ...block(30, 540, 480, 1, 1, 200), // village: a dot
+    ...block(30, 590, 430, 1, 1, 200), // village: a dot
   ];
   await far(page, 1280, [], rows, frame);
   const canvas = page.locator("#strategic-scene");

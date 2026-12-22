@@ -106,11 +106,24 @@ test("coloured land, inward glow at marker zoom and separate name plates for nei
     // @ts-expect-error Served browser module.
     const { initStrategic } = await import("/navigation/strategic.js");
     const rows = Array.from({ length: 400 }, () => [
-      40, 2540, 2460, 1, 0x4191f5, 40, 2560, 2440, 2, 0xe0302a,
+      32, 2540, 2460, 1, 0x4191f5, 32, 2568, 2432, 2, 0xe0302a,
     ]).flat();
     const s = initStrategic(
       { disabled: true, canvas: document.createElement("canvas"), revision: 0 },
       { records: () => rows, revision: () => 1 },
+    );
+    // Names wider than the 143 px between the hosts, so the plates compete.
+    const realm = "The Principality of Avalon ";
+    window.dispatchEvent(
+      new CustomEvent("aoe-seats", {
+        detail: {
+          viewer: 3,
+          seats: new Map([
+            [1, { realm: `${realm}I`, colour: 0x4191f5, stance: 0 }],
+            [2, { realm: `${realm}II`, colour: 0xe0302a, stance: 0 }],
+          ]),
+        },
+      }),
     );
     s.terrain({ samples: 64, cells: new Uint8Array(4096).fill(0x80) });
     s.holdings(
@@ -128,7 +141,7 @@ test("coloured land, inward glow at marker zoom and separate name plates for nei
     const plates: number[][] = [];
     const fill = ctx.fillText.bind(ctx);
     ctx.fillText = (text, x, y) => {
-      if (text.includes(" · 400")) {
+      if (text.startsWith(realm)) {
         const half = ctx.measureText(text).width / 2 + 6;
         plates.push([x - half, y - 9, x + half, y + 9]);
       }
@@ -303,22 +316,22 @@ test("an army disc wins over the nearby scout's extended click target", async ({
   const rows = Array.from({ length: 6400 }, () => [
     40, 4000, 4000, 1, 0x4191f5,
   ]).flat();
-  rows.push(40, 4095, 3905, 1, 0x4191f5);
+  rows.push(40, 4110, 3890, 1, 0x4191f5);
   const board = await settlementBoard(page, rows);
   const targets = await board.evaluate((s) => {
     s.frame([8000, 8000, 4000, 4000, 1280, 720, 0.01, 2]);
-    // The scout is 122 CSS pixels to the right of a disc of radius 65.
+    // The scout is 141 CSS pixels to the right: too far to join the army.
     return [
       s.pick(684, 360),
       s.pick(700, 360),
-      s.pick(740, 360),
-      s.pick(750, 360),
+      s.pick(765, 360),
+      s.pick(781, 360),
     ];
   });
   expect(targets).toEqual([
     [4000, 4000],
     [4000, 4000],
-    [4095, 3905],
-    [4095, 3905],
+    [4110, 3890],
+    [4110, 3890],
   ]);
 });

@@ -3,6 +3,7 @@ import { countText, swords } from '/navigation/landscape/fights.js';
 import { grow } from '/navigation/landscape/layout/declutter.js';
 import { FOE, OWN, SEEN } from '/navigation/landscape/layout/group.js';
 import { leadShare } from '/navigation/landscape/groups.js';
+import { CLEAR } from '/navigation/landscape/space.js';
 
 // Command buttons retain the General portrait. Map hosts use the unit portraits.
 export function drawPortraitToken(context, x, y, size, type, colour, art) {
@@ -135,7 +136,7 @@ export function nameArmies(context, symbols, space, realms) {
     if (!text) continue;
     context.font = 'italic bold 13px Georgia,serif';
     const half = context.measureText(text).width / 2 + 6;
-    for (const at of [y - box.above - 11, y + box.below + 11]) {
+    for (const at of [y - box.above - CLEAR - 9, y + box.below + CLEAR + 9]) {
       const rect = [x - half, at - 9, x + half, at + 9];
       if (!space.free(...rect)) continue;
       space.take(...rect, -4, 'name');

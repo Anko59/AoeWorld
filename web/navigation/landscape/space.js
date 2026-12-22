@@ -3,6 +3,8 @@
 // -1 is reserved HUD. Cost is proportional to the rectangle area, never to the
 // number of units or buildings behind a symbol.
 const CW = 10, CH = 8;
+// Occupancy is kept in whole cells: this far apart, two pieces never share one.
+export const CLEAR = CH;
 export function createSpace() {
   // Dense viewport cells avoid allocating a Map entry for every covered
   // 10x8 rectangle. Keep signed HUD ids and zero (the first settlement).

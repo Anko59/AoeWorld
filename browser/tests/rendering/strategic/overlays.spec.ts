@@ -66,7 +66,7 @@ test("strategic tokens retain identity, layers and fog-safe reports", async ({
         23,
         0xf54141,
       ],
-      [30, 480, 500, 0, 31, 25, 27, 4],
+      [30, 380, 500, 0, 31, 25, 27, 4],
       [],
       [8, 530, 500, 23],
       jobs,
@@ -444,20 +444,9 @@ test("last sightings survive a reused HUD buffer and retire on return or death",
     // @ts-expect-error Served browser module.
     const { initContacts } = await import("/navigation/contacts.js");
     const contacts = initContacts();
-    const context = document.querySelector("canvas")?.getContext("2d");
-    if (!context) throw new Error("Missing contact canvas");
     const read = () => {
       const points: number[][] = [];
-      contacts.draw(
-        context,
-        (point: number[]) => {
-          points.push([...point]);
-          return point;
-        },
-        300,
-        150,
-        1,
-      );
+      for (const { world } of contacts.seen()) points.push([...world]);
       return points;
     };
     const buffer = new Float64Array([

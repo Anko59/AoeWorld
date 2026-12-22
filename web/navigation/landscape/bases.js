@@ -4,6 +4,7 @@ import { buildingSprite } from '/navigation/landscape/sprites.js';
 import { plate } from '/navigation/landscape/units.js';
 import { grow } from '/navigation/landscape/layout/declutter.js';
 import { FOE, OWN } from '/navigation/landscape/layout/group.js';
+import { CLEAR } from '/navigation/landscape/space.js';
 
 // Map zoom draws one symbol per settlement, by tier: capital, city, town and a
 // village dot. A settlement is a set of connected 20-tile cells of one owner.
@@ -185,10 +186,11 @@ export function nameBases(context, symbols, space, realms) {
     if (!name) continue;
     const size = lead.tier === 0 ? 15 : 12;
     context.font = `${lead.tier === 0 ? 'bold ' : ''}${size}px Georgia,serif`;
-    const half = context.measureText(name).width / 2 + 3, at = y + box.below + size / 2 + 4;
-    const rect = [x - half, at - size / 2 - 3, x + half, at + size / 2 + 3];
-    if (!space.free(...rect)) continue;
-    space.take(...rect, -4, 'town-name');
+    const half = context.measureText(name).width / 2 + 3, deep = size / 2 + 3;
+    const rectAt = at => [x - half, at - deep, x + half, at + deep];
+    const at = [y + box.below + CLEAR + deep, y - box.above - CLEAR - deep].find(at => space.free(...rectAt(at)));
+    if (at === undefined) continue;
+    space.take(...rectAt(at), -4, 'town-name');
     space.namedRealms.add(owner);
     context.textAlign = 'center'; context.textBaseline = 'middle'; context.lineJoin = 'round';
     context.lineWidth = 3.5; context.strokeStyle = 'rgba(20,12,6,.85)'; context.strokeText(name, x, at);

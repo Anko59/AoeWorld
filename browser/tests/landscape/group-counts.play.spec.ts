@@ -159,7 +159,7 @@ test("zooming out merges, zooming in splits, and every layer keeps its whole cou
   const layers = ["armies", "workers", "resources", "managers"];
   const totals = [600, 300, 60, 20];
   let before = [0, 0, 0, 0];
-  for (const zoom of [0.0025, 0.01, 0.03]) {
+  for (const zoom of [0.0025, 0.01, 0.045]) {
     const symbols = await look({ zoom });
     expect(
       layers.map((name) => sum(of(symbols, name))),
@@ -380,7 +380,7 @@ test("managers wear their card alone and one card with a count per role when the
     seats,
     castles: [
       ...steward(1, 4000, 4000),
-      ...steward(2, 4030, 4040),
+      ...steward(2, 4040, 4060),
       ...steward(3, 3970, 4010),
     ],
     armies: army(7, 4000, 3960),
