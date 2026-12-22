@@ -48,6 +48,7 @@ pub(super) mod review_tests;
 mod worker_tests;
 
 pub(crate) struct PreparedScene {
+    ground_range: [f64; 2],
     camera: Camera,
     actor_extents: Option<[[f64; 2]; 2]>,
     foundations: Vec<FoundationKey>,
@@ -151,6 +152,8 @@ fn finish_scene(client: &Client, scene: &mut PreparedScene) {
     scene.actor_extents = Some(
         client
             .scene_actor_extents
+            .as_ref()
+            .map(|bounds| bounds.0)
             .unwrap_or_else(|| client.art.scene_actor_extents()),
     );
     #[cfg(feature = "frame-bench")]
@@ -197,6 +200,19 @@ pub(in super::super) fn replace_buildings(
     client: &mut Client,
     buildings: Vec<aoe_protocol::GameplayBuildingState>,
 ) {
+    // Site indices depend only on the sequence of footprints and kinds.
+    // Damage, production and a gate opening don't move a site.
+    if client.presentation.sites.get().is_some()
+        && (client.village.buildings.len() != buildings.len()
+            || client
+                .village
+                .buildings
+                .iter()
+                .zip(&buildings)
+                .any(|(old, new)| old.kind != new.kind || old.footprint != new.footprint))
+    {
+        client.presentation.sites.take();
+    }
     if streamed_patches(client) {
         foundations::invalidate_changed_patches(
             &mut client.terrain_patches,
@@ -300,6 +316,7 @@ impl PreparedScene {
         }
         Self {
             camera,
+            ground_range: contacts.range,
             actor_extents: None,
             foundations: Vec::new(),
             foundation_view: None,
@@ -340,101 +357,8 @@ impl PreparedScene {
 #[path = "scene/tests/contacts.rs"]
 mod tests;
 
-/// Subunits from an attacker to its target's centre, or to the edge of a
-/// building's footprint; `None` while the client does not know the target.
-fn target_distance(client: &Client, unit: &aoe_protocol::GameplayUnitState) -> Option<i64> {
-    let target = unit.attack_target?;
-    let (x, y) = (i64::from(unit.position.x), i64::from(unit.position.y));
-    let (tx, ty) = if let Some(other) = client.units.get(&target) {
-        (i64::from(other.position.x), i64::from(other.position.y))
-    } else {
-        // Snapshots arrive in ID order and merge_buildings preserves it.
-        let buildings = &client.village.buildings;
-        let index = buildings.binary_search_by_key(&target, |b| b.id).ok()?;
-        let footprint = buildings[index].footprint;
-        let tile = i64::from(aoe_core::FIXED_SUBUNITS_PER_TILE);
-        (
-            x.clamp(
-                i64::from(footprint.min.x) * tile,
-                i64::from(footprint.max.x) * tile,
-            ),
-            y.clamp(
-                i64::from(footprint.min.y) * tile,
-                i64::from(footprint.max.y) * tile,
-            ),
-        )
-    };
-    Some(((x - tx).pow(2) + (y - ty).pow(2)).isqrt())
-}
-
-pub(crate) fn building_kind(
-    building: &aoe_protocol::GameplayBuildingState,
-) -> aoe_rendering::SceneUnitKind {
-    #[cfg(test)]
-    cache_tests::KEY_ENTRIES.with(|count| count.set(count.get() + 1));
-    use aoe_rendering::SceneUnitKind as Art;
-    let kind = standing_building_kind(building);
-    if building.construction == aoe_protocol::ConstructionState::Complete {
-        kind
-    } else if let Some(art) =
-        crate::building_ui::stone_foundation(building.kind, building.progress_permille)
-    {
-        art
-    } else {
-        kind.building_id()
-            .map_or(kind, |id| Art::foundation(id as i16))
-    }
-}
-
-fn standing_building_kind(
-    building: &aoe_protocol::GameplayBuildingState,
-) -> aoe_rendering::SceneUnitKind {
-    use aoe_protocol::{Age, BuildingKind as Kind};
-    use aoe_rendering::SceneUnitKind as Art;
-    if building.kind == Kind::TownCenter && building.age == Age::Dark {
-        Art::TownCenter
-    } else if building.age == Age::Feudal && building.kind == Kind::LumberCamp {
-        Art::FeudalLumberCamp
-    } else if building.age == Age::Feudal && building.kind == Kind::MiningCamp {
-        Art::FeudalMiningCamp
-    } else {
-        Art::building(
-            crate::building_ui::age_sprite_slot(building.kind, 1000, false, building.age) as u8,
-        )
-    }
-}
-
-/// Full native destruction followed by three seconds of its DAT corpse art.
-pub(in super::super) fn rubble_ticks(
-    client: &Client,
-    building: &aoe_protocol::GameplayBuildingState,
-) -> u64 {
-    if let Some(millis) = civilisations::rubble_millis(building) {
-        return (millis + 3000)
-            .saturating_mul(u64::from(client.config.tick_hz))
-            .div_ceil(1000);
-    }
-    let kind = aoe_rendering::SceneUnitKind::building(crate::building_ui::age_sprite_slot(
-        building.kind,
-        1000,
-        false,
-        building.age,
-    ) as u8);
-    let millis = client
-        .art
-        .compositions
-        .iter()
-        .find(|b| {
-            Some(b.unit_id)
-                == kind.oriented_building_id(crate::building_ui::building_facing(
-                    building.kind,
-                    1000,
-                    building.footprint,
-                    |_| false,
-                ))
-        })
-        .map_or(0, |b| b.destruction_millis());
-    (u64::from(millis) + 3000)
-        .saturating_mul(u64::from(client.config.tick_hz))
-        .div_ceil(1000)
-}
+#[path = "scene/appearance.rs"]
+mod appearance;
+pub(crate) use appearance::building_kind;
+pub(in super::super) use appearance::rubble_ticks;
+use appearance::{standing_building_kind, target_distance};

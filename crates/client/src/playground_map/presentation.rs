@@ -2,7 +2,7 @@
 use super::state::Sample;
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE};
 use aoe_protocol::{GameplayUnitState, UnitKind};
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 
 /// Minimum distance, in subunits, between the ends of a heading segment.
 const HEADING_BASELINE: i64 = FIXED_SUBUNITS_PER_TILE as i64 / 10;
@@ -15,9 +15,27 @@ fn push_sample(history: &mut VecDeque<Sample>, sample: Sample) {
     history.push_back(sample);
 }
 
+/// Direction uses only the last received movement segment, so each
+/// actor needs at most one angular calculation per network update.
+#[derive(Default)]
+struct Track {
+    span: Option<super::bands::Region>,
+    samples: VecDeque<Sample>,
+    heading: std::cell::OnceCell<Option<u8>>,
+}
+
+impl std::ops::Deref for Track {
+    type Target = VecDeque<Sample>;
+    fn deref(&self) -> &Self::Target {
+        &self.samples
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Presentation {
-    history: HashMap<EntityId, VecDeque<Sample>>,
+    history: std::collections::HashMap<EntityId, Track>,
+    pub(super) sites: std::cell::OnceCell<super::bands::Sites>,
+    bands: super::bands::Motion,
     anchor: Option<(u64, f64)>,
     tick_hz: f64,
     tick: f64,
@@ -31,7 +49,11 @@ impl Presentation {
         if !unit.moving || unit.hp == 0 {
             return None;
         }
-        let history = self.history.get(&unit.id)?;
+        let track = self.history.get(&unit.id)?;
+        *track.heading.get_or_init(|| Self::heading(&track.samples))
+    }
+
+    fn heading(history: &VecDeque<Sample>) -> Option<u8> {
         let end = history.back()?;
         // A baseline of a tenth of a tile steadies the heading against the
         // one-tick jitter of collision sidesteps; a shorter history falls
@@ -64,6 +86,11 @@ impl Presentation {
                     + h.capacity() * std::mem::size_of::<Sample>()
             })
             .sum::<usize>()
+            + self.bands.resident_bytes()
+            + self
+                .sites
+                .get()
+                .map_or(0, super::bands::Sites::resident_bytes)
     }
 
     pub(crate) fn reset(&mut self, tick_hz: u32) {
@@ -134,7 +161,10 @@ impl Presentation {
         let idle_jump = idle.is_some_and(|old| {
             distance(old.position, state.position) > i64::from(FIXED_SUBUNITS_PER_TILE)
         });
-        let history = self.history.entry(state.id).or_default();
+        let track = self.history.entry(state.id).or_default();
+        track.heading.take();
+        let history = &mut track.samples;
+        let old_span = track.span;
         // The odometer survives a cleared history, but a jump adds nothing.
         let mut travel = history.back().map_or(0.0, |last| last.travel);
         let mut step = true;
@@ -189,10 +219,22 @@ impl Presentation {
                 travel,
             },
         );
+        track.span = super::bands::span(history);
+        self.bands.replace(state.id, old_span, track.span);
+    }
+
+    pub(super) fn candidates(
+        &self,
+        n: usize,
+        window: super::bands::Region,
+    ) -> Option<Vec<EntityId>> {
+        (self.history.len() == n).then(|| self.bands.candidates(window))
     }
 
     pub(crate) fn remove(&mut self, id: EntityId) {
-        self.history.remove(&id);
+        if let Some(history) = self.history.remove(&id) {
+            self.bands.replace(id, history.span, None);
+        }
     }
 
     pub(crate) fn trebuchet_frame(&self, state: &GameplayUnitState, time: f64) -> Option<u16> {
@@ -235,23 +277,35 @@ impl Presentation {
         }
         let [x0, y0] = position_at(history, self.tick - ticks);
         let [x1, y1] = position_at(history, self.tick);
-        Some((x1 - x0).hypot(y1 - y0))
+        // The samples are within the map in tiles, so dx² + dy²
+        // is safely in range even across an entire map.
+        let (dx, dy) = (x1 - x0, y1 - y0);
+        Some((dx * dx + dy * dy).sqrt())
     }
 
     /// The drawn position and the tiles the unit has actually moved by then.
     #[inline(never)]
     pub(crate) fn pose(&self, state: GameplayUnitState) -> ([f64; 2], f64) {
+        self.sample_pose(&state)
+    }
+
+    pub(super) fn sample_pose(&self, state: &GameplayUnitState) -> ([f64; 2], f64) {
         let Some(history) = self.history.get(&state.id) else {
             return (state.position.as_tiles(), 0.0);
         };
-        let mut previous = None::<Sample>;
-        for next in history {
-            if next.tick as f64 >= self.tick {
-                let Some(previous) = previous else {
-                    return (next.position.as_tiles(), f64::from(next.travel));
-                };
+        let Some(last) = history.back() else {
+            return (state.position.as_tiles(), 0.0);
+        };
+        if (last.tick as f64) < self.tick {
+            return (state.position.as_tiles(), f64::from(last.travel));
+        }
+        // The interpolation clock is two pulses behind the newest one.
+        // Walk from that end and stop at the enclosing samples.
+        let mut next = last;
+        for previous in history.iter().rev().skip(1) {
+            if (previous.tick as f64) < self.tick {
                 if next.tick as f64 == self.tick {
-                    return (next.position.as_tiles(), f64::from(next.travel));
+                    break;
                 }
                 let amount =
                     (self.tick - previous.tick as f64) / (next.tick - previous.tick) as f64;
@@ -267,10 +321,9 @@ impl Presentation {
                     travel,
                 );
             }
-            previous = Some(*next);
+            next = previous;
         }
-        let travel = history.back().map_or(0.0, |last| f64::from(last.travel));
-        (state.position.as_tiles(), travel)
+        (next.position.as_tiles(), f64::from(next.travel))
     }
 }
 
@@ -332,7 +385,7 @@ fn position_at(history: &VecDeque<Sample>, tick: f64) -> [f64; 2] {
 fn tiles_between(left: aoe_core::WorldPosition, right: aoe_core::WorldPosition) -> f32 {
     let dx = f64::from(right.x) - f64::from(left.x);
     let dy = f64::from(right.y) - f64::from(left.y);
-    (dx.hypot(dy) / f64::from(FIXED_SUBUNITS_PER_TILE)) as f32
+    ((dx * dx + dy * dy).sqrt() / f64::from(FIXED_SUBUNITS_PER_TILE)) as f32
 }
 
 fn distance(left: aoe_core::WorldPosition, right: aoe_core::WorldPosition) -> i64 {

@@ -53,12 +53,14 @@ pub(super) mod strategic;
 mod village;
 use network::connect;
 
+type ActorExtents = ([[f64; 2]; 2], Vec<[f64; 2]>);
+
 pub(super) struct Client {
     pub document: Document,
     pub canvas: HtmlCanvasElement,
     pub renderer: GameRenderer,
     pub art: GameArt,
-    pub scene_actor_extents: Option<[[f64; 2]; 2]>,
+    pub scene_actor_extents: Option<ActorExtents>,
     pub native: Option<crate::game_assets::NativeFrames>,
     pub team_colour: [u8; 3],
     pub socket: Option<WebSocket>,

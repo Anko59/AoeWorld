@@ -38,7 +38,8 @@ impl SceneUnitKind {
                 .actor_slot()
                 .is_some_and(|slot| !matches!(slot, 72 | 73 | 120 | 223))
     }
-    pub(in crate::game_renderer) fn actor_slot(self) -> Option<usize> {
+    /// Which immutable animation row this pose uses, including native art.
+    pub fn actor_slot(self) -> Option<usize> {
         if self.is_imported() {
             return Some(usize::from(self.0 & INDEX));
         }
