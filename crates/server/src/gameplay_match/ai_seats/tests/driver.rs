@@ -130,6 +130,39 @@ async fn a_blocked_brain_does_not_hold_the_tick_and_its_late_order_is_applied() 
     );
 }
 
+#[tokio::test]
+async fn a_live_realm_goes_on_after_a_decision_over_the_query_limit() {
+    let state = ai_test_state(7).await;
+    let game = state.gameplay.read().await.clone();
+    let ai = PlayerId(1);
+    let (decided, next_decision) = tokio::sync::oneshot::channel();
+    let mut decided = Some(decided);
+    game.seat_ai_with(&state, |player| {
+        let mut decided = (player == ai).then(|| decided.take()).flatten();
+        let mut first = true;
+        move |_: &mut Seat, _: &Stats| {
+            if decided.is_some() && std::mem::take(&mut first) {
+                std::panic::resume_unwind(Box::new(aoe_ai::sdk_view::QueryLimitExceeded));
+            }
+            if let Some(decided) = decided.take() {
+                let _ = decided.send(());
+            }
+            Vec::new()
+        }
+    })
+    .await;
+
+    let mut next_decision = next_decision;
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while next_decision.try_recv().is_err() {
+            game.tick().await;
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the realm decides again after the dropped decision");
+}
+
 /// Every answer the AI can ask of the world, as text, so two models compare.
 fn answers(world: &aoe_sdk::World) -> Vec<String> {
     use aoe_ai::View;
