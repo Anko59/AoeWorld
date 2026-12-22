@@ -1,0 +1,92 @@
+// One AI: its idea, where it comes from, how it does and whom it beats.
+import { timeChart } from './charts.js';
+import { compact, empty, h, isGameAi, known, load, margin, micros, number, plural, seconds, section, share, table, when } from './dom.js';
+import { gameTable, videoCards } from './games.js';
+import { STATE_NAMES } from './ranking.js';
+import { aiLink, colour, shield } from './shields.js';
+
+const KINDS = {
+  scratch: 'written from nothing',
+  rewrite: 'rewritten from its parent',
+  numbers: 'its parent with other numbers',
+  reference: 'built in',
+};
+
+const kin = (title, ids, data) =>
+  ids.length > 0 &&
+  h('p', { class: 'cast' }, h('span', { class: 'quiet' }, title), ids.map((id) => aiLink(data.byId.get(id), id)));
+
+function facts(ai, place) {
+  const rows = [
+    ['Rating', known(ai.rating) ? `${number(ai.rating)} ± ${number(margin(ai))}` : 'none yet'],
+    ['Place', place ? `${place}` : '–'],
+    ['Games', number(ai.games)],
+    ['Won', share(ai.wins, ai.games)],
+    ['Per decision', micros(ai.cost_us)],
+    ['Server load', load(ai.server_load)],
+    ['Originality', known(ai.originality) ? `${number(100 * ai.originality)}%` : '–'],
+    ['Tokens to write', compact(ai.tokens)],
+  ];
+  return h('dl', { class: 'tiles' }, rows.map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', {}, value))));
+}
+
+function results(ai, data) {
+  const columns = [
+    { title: 'Opponent', as: 'who', cell: (row) => aiLink(data.byId.get(row.id), row.id) },
+    {
+      title: 'Placed ahead',
+      as: 'range',
+      cell: (row) =>
+        h(
+          'span',
+          { class: 'meter', role: 'img', 'aria-label': `ahead in ${share(row.ahead, row.games)} of games` },
+          h('i', { style: `width:${(100 * row.ahead) / row.games}%;background:${colour(ai.family)}` }),
+        ),
+    },
+    { title: 'Ahead', n: true, as: 'fact', cell: (row) => number(row.ahead) },
+    { title: 'Level', n: true, as: 'fact', cell: (row) => number(row.level) },
+    { title: 'Behind', n: true, as: 'fact', cell: (row) => number(row.games - row.ahead - row.level) },
+  ];
+  return table(columns, ai.against);
+}
+
+export function profileView(data) {
+  const ai = data.byId.get(data.id);
+  if (!ai) return { title: 'Unknown AI', nodes: [empty('No AI has this address. It may have been renamed.')] };
+  const place = data.ais.filter((one) => known(one.rating) && ['active', 'champion'].includes(one.state)).indexOf(ai) + 1;
+  const children = data.ais.filter((one) => one.parents.includes(ai.id)).map((one) => one.id);
+  const games = data.games.filter((game) => game.places.some(([id]) => id === ai.id));
+  const videos = data.videos.filter((video) => video.ais.includes(ai.id) || games.some((game) => game.id === video.game));
+  const made = [ai.family, isGameAi(ai) ? 'the game’s own AI, the yardstick' : KINDS[ai.kind], ai.agent && `by ${ai.agent}`, ai.created && when(seconds(ai.created))];
+  return {
+    title: ai.name,
+    nodes: [
+      h(
+        'section',
+        { class: 'profile' },
+        h('h2', {}, shield(ai.family, 34), ai.name, STATE_NAMES[ai.state] && h('em', {}, STATE_NAMES[ai.state])),
+        h('p', { class: 'quiet' }, made.filter(Boolean).join(' · ')),
+        ai.idea && h('p', { class: 'idea' }, ai.idea),
+        ai.why && h('p', { class: 'why' }, ai.why),
+        kin('Rewritten from', ai.parents, data),
+        kin('Its descendants', children, data),
+        facts(ai, place),
+        h('p', { class: 'note' }, 'Originality: 0% plays like another AI, 100% has nothing in common with any. Tokens leave out the cached ones.'),
+      ),
+      ai.curve.length > 1
+        ? section(
+            'Its rating over time',
+            'The shaded band is where the true rating lies nineteen times in twenty.',
+            timeChart(`Rating of ${ai.name} over time`, [{ name: ai.name, colour: colour(ai.family), points: ai.curve }], { band: true }),
+          )
+        : null,
+      videos.length ? section('Videos', null, videoCards(videos, data)) : null,
+      section(
+        'Against the others',
+        'How often it placed ahead in the games they shared.',
+        ai.against.length ? results(ai, data) : empty('It has not finished a game yet.'),
+      ),
+      games.length ? section('Its latest games', plural(Math.min(games.length, 15), 'game'), gameTable(games.slice(0, 15), data, ai.id)) : null,
+    ].filter(Boolean),
+  };
+}

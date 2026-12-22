@@ -1,0 +1,116 @@
+// Videos, the games worth a look, and the latest games.
+import { ago, empty, h, number, plural, section, table } from './dom.js';
+import { aiLink } from './shields.js';
+
+const PAGE = 40;
+const STAGES = { duel: 'Duel', ffa4: '4 players', ffa8: '8 players', ffa20: '20 players' };
+const ENDS = { last_standing: 'last one standing', relic: 'relic victory', cap: 'time ran out' };
+let stage = '';
+let shown = PAGE;
+
+const stageName = (name) => STAGES[name] ?? name.replace(/^ffa(\d+)$/, '$1 players');
+
+function field(game, data, focus) {
+  const seats = game.places.map(([id, place]) =>
+    h('li', { class: id === focus && 'focus' }, h('span', { class: 'medal' }, place), aiLink(data.byId.get(id), id)),
+  );
+  if (seats.length <= 4) return h('ol', { class: 'seats' }, seats);
+  return [
+    h('ol', { class: 'seats' }, seats.slice(0, 3)),
+    h('details', {}, h('summary', {}, `and ${seats.length - 3} more`), h('ol', { class: 'seats' }, seats.slice(3))),
+  ];
+}
+
+export function gameTable(games, data, focus) {
+  const columns = [
+    {
+      title: 'Game',
+      as: 'who',
+      cell: (game) => [
+        h('b', {}, game.map || 'Unnamed map'),
+        h('small', {}, `${stageName(game.stage)} · ${ago(game.finished)}`),
+        game.notable && h('p', { class: 'why' }, game.notable),
+        game.broke.length > 0 &&
+          h('small', {}, h('em', {}, `Stopped working: ${game.broke.map((id) => data.byId.get(id)?.name ?? id).join(', ')}`)),
+      ],
+    },
+    { title: 'Result', as: 'wide', cell: (game) => field(game, data, focus) },
+    {
+      title: 'Ended',
+      as: 'fact',
+      cell: (game) => [ENDS[game.end] ?? game.end, game.minutes ? ` after ${number(game.minutes)} min` : ''].join(''),
+    },
+  ];
+  return table(columns, games, 'games');
+}
+
+export function videoCards(videos, data) {
+  return h(
+    'div',
+    { class: 'videos' },
+    videos.map((video) => {
+      const game = data.games.find((one) => one.id === video.game);
+      const players = video.ais.length ? video.ais : [...new Set(game?.places.map(([id]) => id))].slice(0, 3);
+      return h(
+        'article',
+        {},
+        h('video', { src: video.url, controls: true, preload: 'metadata', playsinline: true, 'aria-label': video.title }),
+        h('b', {}, video.title || game?.map),
+        h('small', {}, [game?.map, game && stageName(game.stage), video.added && ago(video.added)].filter(Boolean).join(' · ')),
+        h('div', { class: 'cast' }, players.map((id) => aiLink(data.byId.get(id), id))),
+      );
+    }),
+  );
+}
+
+export function gamesView(data) {
+  const stages = [...new Set(data.games.map((game) => game.stage))];
+  const notable = data.games.filter((game) => game.notable).slice(0, 12);
+  const recent = data.games.filter((game) => !stage || game.stage === stage);
+  const pick = h(
+    'label',
+    {},
+    'Show ',
+    h(
+      'select',
+      {
+        onchange: (event) => {
+          stage = event.target.value;
+          shown = PAGE;
+          data.redraw();
+        },
+      },
+      h('option', { value: '' }, 'every game'),
+      stages.map((name) => h('option', { value: name, selected: name === stage }, stageName(name))),
+    ),
+  );
+  return {
+    title: 'Games and videos',
+    nodes: [
+      section('Videos', null, data.videos.length ? videoCards(data.videos, data) : empty('No video yet. Important games are filmed in the real game and appear here.')),
+      notable.length ? section('Games worth a look', null, gameTable(notable, data)) : null,
+      section(
+        'Latest games',
+        data.games.length > 0 && `${plural(data.games_played, 'game')} played in all; the latest ${number(data.games.length)} are kept here.`,
+        data.games.length
+          ? [
+              h('div', { class: 'controls' }, pick),
+              gameTable(recent.slice(0, shown), data),
+              recent.length > shown &&
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    onclick: () => {
+                      shown += PAGE;
+                      data.redraw();
+                    },
+                  },
+                  'Show more games',
+                ),
+            ]
+          : empty('No game has finished yet.'),
+      ),
+    ].filter(Boolean),
+  };
+}

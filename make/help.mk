@@ -4,6 +4,7 @@ help:
 	@echo '  make timeline        Report PR delivery stages (last 7 days)'
 	@echo '  make ci-report       Build reports/ci/index.html: CI counts, times and reliability over time'
 	@echo '  make site            Build reports/site: the public pages of the site-data history (docs/site.md)'
+	@echo '  make ai-dashboard    Publish the AI tournament results in AI_RESULTS to its page (AI_DASHBOARD_EVERY=300 repeats)'
 	@echo '  make site-backfill   Add the first metrics page files in SITE_FROM to the site history'
 	@echo '  make take ISSUE=<n>  Start task n of the planning tree: assigned, In progress, branch name printed'
 	@echo '  make experiment ISSUE=<n>  Start Experiment n on exp/<n>-<slug> (never shipped; docs/planning.md#experiments)'

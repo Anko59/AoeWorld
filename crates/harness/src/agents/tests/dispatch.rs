@@ -45,6 +45,7 @@ fn only_the_main_session_runs_nightly_triage() {
     let fixture = Fixture::new();
     for role in [Role::Tester, Role::Implementer, Role::Reviewer, Role::Other] {
         denied(&fixture, role, "make nightly-triage");
+        denied(&fixture, role, "AI_RESULTS=sample make ai-dashboard");
     }
     allowed(&fixture, Role::Main, "make nightly-triage");
 }

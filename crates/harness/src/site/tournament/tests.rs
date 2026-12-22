@@ -1,0 +1,267 @@
+use super::{publish, read, summary};
+use serde_json::{Value, json};
+use std::{fs, path::Path};
+
+fn candidate(root: &Path, id: &str, extra: Value) {
+    let mut one = json!({"id": id, "name": id.to_uppercase(), "family": "raiders", "idea": "Raid early.",
+        "kind": "rewrite", "parents": [], "created": "2026-12-22T20:00:00Z", "state": "active",
+        "author": {"cli": "claude", "model": "model-a", "effort": "high", "input_tokens": 5900, "cached_tokens": 5000, "output_tokens": 100}});
+    for (key, value) in extra.as_object().unwrap() {
+        one[key] = value.clone();
+    }
+    let dir = root.join("candidates").join(id);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("candidate.json"), one.to_string()).unwrap();
+}
+
+fn lines(root: &Path, name: &str, rows: &[Value]) {
+    let text: String = rows.iter().map(|row| format!("{row}\n")).collect();
+    fs::write(root.join(name), text).unwrap();
+}
+
+fn game(id: &str, seats: &[&str], places: &[u32]) -> Value {
+    json!({"id": id, "round": 1, "finished": "2026-12-22T21:00:00+00:00", "stage": "ffa4",
+        "map": {"name": "Rhine valley"}, "seed": 1, "seats": seats, "places": places,
+        "end": "cap", "game_minutes": 40.0, "failed": [], "replay": "/home/someone/game.rec"})
+}
+
+/// Old (900), its child (1000), a second child of another agent (1300) and one that never built.
+fn tournament(root: &Path) {
+    candidate(
+        root,
+        "old",
+        json!({"kind": "reference", "family": "reference", "author": null}),
+    );
+    candidate(root, "child", json!({"parents": ["old"]}));
+    candidate(
+        root,
+        "strong",
+        json!({"parents": ["old", "child"], "author": {"cli": "codex", "model": "model-b"}}),
+    );
+    candidate(
+        root,
+        "broken",
+        json!({"state": "failed", "why": "Did not build, see /home/someone/build.log or a@b.org"}),
+    );
+    // Not in order of rating, as the tournament writes them.
+    let rows: Vec<Value> = [("child", 1000.0), ("old", 900.0), ("strong", 1300.0)]
+        .iter()
+        .map(|(id, rating)| json!({"id": id, "rating": rating, "error": 40.0, "games": 9, "wins": 3}))
+        .collect();
+    fs::write(
+        root.join("ratings.json"),
+        json!({"updated": "2026-12-22T21:00:00Z", "round": 1, "rows": rows}).to_string(),
+    )
+    .unwrap();
+    lines(
+        root,
+        "games.jsonl",
+        &[
+            game("g1", &["old", "child"], &[2, 1]),
+            game("g2", &["old", "child", "strong"], &[1, 1, 3]),
+            game("g3", &["old", "strong"], &[1, 2]),
+        ],
+    );
+    lines(
+        root,
+        "history.jsonl",
+        &[
+            json!({"time": "2026-12-22T20:10:00Z", "id": "child", "rating": 1500.0, "error": 300.0, "games": 1}),
+            json!({"time": "2026-12-22T20:30:00Z", "id": "child", "rating": 1050.0, "error": 60.0, "games": 6}),
+            json!({"time": "2026-12-22T20:30:00Z", "id": "strong", "rating": 1200.0, "error": 60.0, "games": 6}),
+        ],
+    );
+}
+
+fn results(root: &Path) -> summary::Results {
+    summary::summarise(
+        &read::read(root, "someone").unwrap(),
+        "2026-12-22T21:05:00Z",
+    )
+}
+
+#[test]
+fn an_agent_is_judged_by_its_typical_ai_and_by_the_gain_on_the_parent() {
+    let dir = tempfile::tempdir().unwrap();
+    tournament(dir.path());
+    let agents = results(dir.path()).agents;
+    let names: Vec<&str> = agents.iter().map(|a| a.name.as_str()).collect();
+    // The game's own AI is nobody's work.
+    assert_eq!(names, ["model-b", "model-a"]);
+    let (b, a) = (&agents[0], &agents[1]);
+    assert_eq!((a.written, a.alive, a.unplayable, a.rated), (2, 1, 1, 1));
+    assert_eq!(
+        (a.typical, a.gain, a.gain_of),
+        (Some(1000.0), Some(100.0), 1)
+    );
+    assert_eq!(a.tokens, Some(2000));
+    // Two rated parents: the gain is over the better one.
+    assert_eq!(
+        (b.best, b.gain, b.tokens),
+        (Some(1300.0), Some(300.0), None)
+    );
+}
+
+#[test]
+fn places_against_each_opponent_are_counted_from_the_games() {
+    let dir = tempfile::tempdir().unwrap();
+    tournament(dir.path());
+    let all = results(dir.path());
+    let child = all.ais.iter().find(|ai| ai.id == "child").unwrap();
+    let row = |id: &str, games, ahead, level| summary::Against {
+        id: id.into(),
+        games,
+        ahead,
+        level,
+    };
+    assert_eq!(child.against, [row("old", 2, 1, 1), row("strong", 1, 1, 0)]);
+    let g3 = all.games.iter().find(|g| g.id == "g3").unwrap();
+    assert_eq!(g3.places, [("old".to_owned(), 1), ("strong".to_owned(), 2)]);
+    assert!(
+        g3.notable.as_ref().unwrap().contains("400 points"),
+        "{:?}",
+        g3.notable
+    );
+    let g2 = all.games.iter().find(|g| g.id == "g2").unwrap();
+    assert_eq!(g2.notable.as_deref(), Some("The two best AIs met."));
+}
+
+#[test]
+fn a_game_counts_once_against_an_opponent_however_many_seats_each_holds() {
+    let dir = tempfile::tempdir().unwrap();
+    tournament(dir.path());
+    // Mean places: old 2, child 3.
+    let seats = ["old", "child", "old", "child"];
+    lines(
+        dir.path(),
+        "games.jsonl",
+        &[game("g1", &seats, &[1, 2, 3, 4])],
+    );
+    let all = results(dir.path());
+    let old = all.ais.iter().find(|ai| ai.id == "old").unwrap();
+    assert_eq!(old.against.len(), 1);
+    let row = &old.against[0];
+    assert_eq!((row.games, row.ahead, row.level), (1, 1, 0));
+}
+
+#[test]
+fn only_the_two_highest_ratings_make_a_meeting_of_the_best() {
+    let dir = tempfile::tempdir().unwrap();
+    tournament(dir.path());
+    let duels = [
+        game("low", &["child", "old"], &[1, 2]),
+        game("top", &["strong", "child"], &[1, 2]),
+    ];
+    lines(dir.path(), "games.jsonl", &duels);
+    let all = results(dir.path());
+    let note = |id: &str| {
+        all.games
+            .iter()
+            .find(|g| g.id == id)
+            .unwrap()
+            .notable
+            .clone()
+    };
+    assert_eq!(note("low"), None);
+    assert_eq!(note("top").as_deref(), Some("The two best AIs met."));
+}
+
+#[test]
+fn an_ai_retired_as_a_near_copy_after_playing_did_work() {
+    let dir = tempfile::tempdir().unwrap();
+    tournament(dir.path());
+    candidate(
+        dir.path(),
+        "child",
+        json!({"parents": ["old"], "state": "duplicate"}),
+    );
+    candidate(dir.path(), "copy", json!({"state": "duplicate"}));
+    let agents = results(dir.path()).agents;
+    let a = agents.iter().find(|a| a.name == "model-a").unwrap();
+    // `broken` and `copy` never played; `child` did.
+    assert_eq!((a.written, a.alive, a.unplayable, a.rated), (3, 0, 2, 1));
+}
+
+#[test]
+fn an_ai_that_crashed_in_its_trial_games_did_not_work() {
+    let dir = tempfile::tempdir().unwrap();
+    tournament(dir.path());
+    candidate(
+        dir.path(),
+        "child",
+        json!({"parents": ["old"], "state": "failed"}),
+    );
+    let agents = results(dir.path()).agents;
+    let a = agents.iter().find(|a| a.name == "model-a").unwrap();
+    // `broken` never played; `child` played nine games before it was given up.
+    assert_eq!((a.written, a.unplayable), (2, 2));
+}
+
+#[test]
+fn secrets_are_removed_wherever_they_stand_in_a_word() {
+    let clean = |text: &str| read::clean(text, "someone");
+    assert_eq!(
+        clean("Authorization: Bearer abc.def now"),
+        "Authorization: Bearer […] now"
+    );
+    assert_eq!(
+        clean("KEY=sk-proj-1 token=ghp_a --out=/var/x"),
+        "[…] […] […]"
+    );
+    assert_eq!(
+        clean("Attacks at 5:30, then booms and/or walls."),
+        "Attacks at 5:30, then booms and/or walls."
+    );
+}
+
+#[test]
+fn a_family_curve_starts_when_a_rating_has_settled() {
+    let dir = tempfile::tempdir().unwrap();
+    tournament(dir.path());
+    let all = results(dir.path());
+    let raiders = all.families.iter().find(|f| f.name == "raiders").unwrap();
+    // Not the untested 1500 of the first game; both rows of one moment make one point.
+    assert_eq!(raiders.curve.len(), 1);
+    assert_eq!((raiders.curve[0].1, raiders.best), (1200.0, Some(1300.0)));
+}
+
+#[test]
+fn nothing_private_and_no_foreign_link_is_published() {
+    let dir = tempfile::tempdir().unwrap();
+    tournament(dir.path());
+    let video = |url: &str| json!({"game": "g1", "url": url, "title": "The raid", "ais": ["child"], "added": "2026-12-22T22:00:00Z"});
+    lines(
+        dir.path(),
+        "videos.jsonl",
+        &[
+            video("https://github.com/user-attachments/assets/55baf38b-ef82"),
+            video("https://example.org/film.webm"),
+            video("https://github.com/user-attachments/assets/a/../../x"),
+        ],
+    );
+    let all = results(dir.path());
+    assert_eq!(all.videos.len(), 1);
+    let text = serde_json::to_string(&all).unwrap();
+    for private in ["someone", "/home", "b.org", "example.org", "game.rec"] {
+        assert!(!text.contains(private), "{private} in {text}");
+    }
+    assert!(text.contains("Did not build, see […] or […]"), "{text}");
+    let commit = publish::commit_body("tree", "2026-12-22T21:05:00Z");
+    assert_eq!(commit["parents"], json!([]));
+    assert_eq!(commit["author"]["name"], "aoe-ai-tournament");
+    assert_eq!(commit["author"], commit["committer"]);
+}
+
+#[test]
+fn a_line_being_written_is_skipped_and_an_empty_directory_gives_empty_results() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(results(dir.path()).ais.is_empty());
+    tournament(dir.path());
+    let path = dir.path().join("games.jsonl");
+    let mut text = fs::read(&path).unwrap();
+    // Cut inside the two bytes of an accented letter.
+    text.extend_from_slice(b"{\"id\": \"g4\", \"map\": {\"name\": \"Orl\xc3");
+    fs::write(&path, text).unwrap();
+    let records = read::read(dir.path(), "someone").unwrap();
+    assert_eq!((records.games.len(), records.skipped), (3, 1));
+}

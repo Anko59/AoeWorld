@@ -13,7 +13,7 @@ make site-backfill SITE_FROM=<dir>                # add the first metrics page's
 
 The logic is the `site` module of `aoe-harness`; the charts, styles and
 pointer script are those of [`make ci-report`](ci-report.md). The pages load
-nothing from the network, follow the light or dark theme and read at 400 px.
+nothing from the network (but the AI tournament's, which reads its results), follow the light or dark theme and read at 400 px.
 
 ## Pages
 
@@ -25,6 +25,7 @@ nothing from the network, follow the light or dark theme and read at 400 px.
 | Browser | the client bundle and the browser counters on `dev` |
 | CI health | how pushes to `dev` ended, minutes per run and per job |
 | Delivery | pull requests merged per day, hours from opening to merge, by lane, review grades, rounds and reships |
+| AI tournament | the AIs that coding agents write and how they fare ([below](#the-ai-tournament)) |
 | Contributors | per agent runtime and model, and per human: merged pull requests, sessions, lines, grades, reverts; the share of merges whose trailer says `Agent-Model: unknown` |
 
 "Like for like" is the change inside each stretch of one place, multiplied
@@ -72,6 +73,36 @@ keeps. A failed read fails its source, which stores nothing, so the next
 collection reads it again; new runs are stored only once their artifacts were
 read. The other sources are still written, and the job then fails.
 
+## The AI tournament
+
+`ai.html` ([#2435](https://github.com/Anko59/AoeWorld/issues/2435)) shows the ranking, ratings over
+time, families and their descent, the coding agents compared, games, videos and one view per AI. The
+page and its modules (`crates/harness/src/site/tournament/page/`) are static and deployed with the
+others. The results are data: the page reads `results.json` from the `ai-results` branch when it opens
+and every two minutes, so new results need no deployment and never touch `dev`.
+
+```sh
+make ai-dashboard AI_RESULTS=<dir>                          # publish once
+make ai-dashboard AI_RESULTS=<dir> AI_DASHBOARD_EVERY=300   # keep publishing
+```
+
+It runs on the machine that plays the games and reads the tournament's `results` directory:
+`candidates/<id>/candidate.json`, `games.jsonl`, `ratings.json`, `history.jsonl`, `status.json` and
+`videos.jsonl` (the fields are those of `tournament/read.rs`; a missing one shows as a dash). The
+branch holds one commit without a parent, replaced each time through the GitHub API with the user's
+`gh` login, so no history piles up. With nothing new it is still replaced every 20 minutes: after 45
+minutes of silence the page says that results stopped coming. GitHub may serve a file up to five
+minutes old.
+
+- Ratings are the tournament's own; nothing is rated twice. The range shown is 1.96 standard deviations.
+- An AI counts for its family and its author from its fifth game: before that its rating is the default.
+- Tokens leave out cached ones, which only repeat what the agent had already read.
+- Coding agents are ordered by the median rating of their AIs; the gain is the median difference to the
+  best rated parent, so being given a strong AI to start from is no merit.
+- Only listed fields are published. A word of free text that looks like a path, an address, a token or
+  this machine's user is replaced by `[…]`. Candidate sources are never published.
+- A video is a link to a GitHub attachment (`gh issue comment <issue> --attach <file>`); others are left out.
+
 ## Deployment
 
 The `pages` job of `site.yml` runs after every `collect` job, even one where a
@@ -84,7 +115,7 @@ source; that is a repository setting only the owner changes.
 
 ## What may be published
 
-The build writes only the pages and the history files above, then reads every
+The build writes only the pages, the files of the tournament page and the history files above, then reads every
 file it wrote and fails, with nothing to deploy, on any other file, a link, or
 content shaped like a stage list (the fields of `StageList`) or a map package
 (`package_hash`, `pages/`). Map hashes appear only as their first 8 digits,

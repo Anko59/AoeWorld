@@ -1,0 +1,184 @@
+// The ranking: who leads and how sure that is, ratings over time, every AI,
+// and strength against decision cost.
+import { costChart, strip, timeChart } from './charts.js';
+import { empty, h, isGameAi, known, load, margin, micros, number, plural, section, share, table } from './dom.js';
+import { videoCards } from './games.js';
+import { aiLink, colour, legend } from './shields.js';
+
+const NAMED = 5;
+const SORTS = {
+  strength: ['Strongest first', (a, b) => (b.rating ?? -Infinity) - (a.rating ?? -Infinity)],
+  cost: ['Cheapest decisions first', (a, b) => (a.cost_us ?? Infinity) - (b.cost_us ?? Infinity)],
+  load: ['Lightest on the server first', (a, b) => (a.server_load ?? Infinity) - (b.server_load ?? Infinity)],
+  newest: ['Newest first', (a, b) => b.created.localeCompare(a.created)],
+};
+const GONE = new Set(['dropped', 'failed', 'duplicate']);
+let sort = 'strength';
+let everyone = false;
+
+export const STATE_NAMES = {
+  building: 'being written',
+  failed: 'did not work',
+  duplicate: 'copy of another AI',
+  dropped: 'dropped',
+  champion: 'champion',
+};
+
+const byline = (ai) => [ai.family, ai.agent ?? (isGameAi(ai) ? 'the game’s own AI' : null)].filter(Boolean).join(' · ');
+
+function headline(data, rated) {
+  const [first, second] = rated;
+  if (!first) return empty('No AI has a rating yet. The ranking appears after the first games.');
+  const close = rated.filter((ai) => ai !== first && ai.rating + margin(ai) >= first.rating - margin(first));
+  const alive = data.ais.filter((ai) => ai.state === 'active' || ai.state === 'champion').length;
+  let sure = 'It is alone in the ranking.';
+  if (close.length) sure = `Too early to be sure: ${plural(close.length, 'other AI')} could still be the strongest.`;
+  else if (second) sure = `It is clearly ahead of ${second.name}, by ${number(first.rating - second.rating)} points.`;
+  return h(
+    'div',
+    { class: 'headline' },
+    h(
+      'div',
+      { class: 'leader-card' },
+      h('span', { class: 'label' }, 'Leading now'),
+      h('strong', {}, aiLink(first)),
+      h('p', {}, `${number(first.rating)} ± ${number(margin(first))}. ${sure}`),
+      first.idea && h('p', { class: 'quiet clamp' }, first.idea),
+    ),
+    h(
+      'dl',
+      { class: 'tiles' },
+      [
+        ['Games played', number(data.games_played)],
+        ['AIs written', number(data.ais.filter((ai) => ai.kind !== 'reference').length)],
+        ['Still playing', number(alive)],
+        ['Families', number(data.families.length)],
+      ].map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', {}, value))),
+    ),
+  );
+}
+
+function overTime(data, rated) {
+  const top = new Set(rated.slice(0, NAMED).map((ai) => ai.id));
+  const lines = data.ais
+    .filter((ai) => ai.curve.length > 1)
+    .map((ai) => ({
+      name: ai.name,
+      colour: colour(ai.family),
+      points: ai.curve,
+      quiet: !top.has(ai.id),
+      label: top.has(ai.id) ? ai.name : null,
+    }));
+  if (!lines.length) return null;
+  const families = [...new Set(rated.slice(0, NAMED).map((ai) => ai.family))];
+  return section(
+    'Ratings over time',
+    `The ${plural(Math.min(NAMED, rated.length), 'strongest AI')} in the colour of ${rated.length === 1 ? 'its' : 'their'} family, all others in grey.`,
+    legend(families),
+    timeChart('Rating of every AI over time', lines),
+  );
+}
+
+function ranking(data, rated) {
+  const reference = data.ais.find((ai) => isGameAi(ai) && known(ai.rating));
+  const shown = data.ais.filter((ai) => everyone || !GONE.has(ai.state));
+  const hidden = data.ais.filter((ai) => GONE.has(ai.state)).length;
+  const places = new Map(rated.map((ai, i) => [ai.id, i + 1]));
+  const range = strip(
+    shown.filter((ai) => known(ai.rating)),
+    reference,
+  );
+  const rows = [...shown].sort(SORTS[sort][1]);
+  const any = (key) => data.ais.some((ai) => known(ai[key]));
+  const columns = [
+    { title: '#', as: 'place', cell: (ai) => places.get(ai.id) ?? '–' },
+    {
+      title: 'AI',
+      as: 'who',
+      cell: (ai) => [
+        aiLink(ai),
+        h('small', {}, byline(ai), STATE_NAMES[ai.state] && h('em', {}, ` ${STATE_NAMES[ai.state]}`)),
+      ],
+    },
+    {
+      title: 'Rating',
+      n: true,
+      as: 'rating',
+      cell: (ai) => (known(ai.rating) ? [h('b', {}, number(ai.rating)), h('small', {}, ` ± ${number(margin(ai))}`)] : 'none yet'),
+    },
+    { title: 'Likely range', as: 'range', cell: (ai) => (known(ai.rating) ? range(ai, colour(ai.family)) : null) },
+    { title: 'Games', n: true, as: 'fact', cell: (ai) => number(ai.games) },
+    { title: 'Won', n: true, as: 'fact', cell: (ai) => share(ai.wins, ai.games) },
+    any('cost_us') && { title: 'Per decision', n: true, as: 'fact', note: 'Processor time of one decision', cell: (ai) => micros(ai.cost_us) },
+    any('server_load') && { title: 'Server load', n: true, as: 'fact', note: 'Work its play causes on the server; 1 is the average AI', cell: (ai) => load(ai.server_load) },
+  ].filter(Boolean);
+  const controls = h(
+    'div',
+    { class: 'controls' },
+    h(
+      'label',
+      {},
+      'Order ',
+      h(
+        'select',
+        {
+          onchange: (event) => {
+            sort = event.target.value;
+            data.redraw();
+          },
+        },
+        Object.entries(SORTS).map(([key, [title]]) => h('option', { value: key, selected: key === sort }, title)),
+      ),
+    ),
+    hidden > 0 &&
+      h(
+        'label',
+        {},
+        h('input', {
+          type: 'checkbox',
+          checked: everyone,
+          onchange: (event) => {
+            everyone = event.target.checked;
+            data.redraw();
+          },
+        }),
+        ` Show the ${number(hidden)} that dropped out`,
+      ),
+  );
+  return section(
+    'Every AI',
+    `The bar is where the true rating lies nineteen times in twenty; more games make it shorter.${reference ? ' The upright line is the game’s own AI.' : ''}`,
+    controls,
+    table(columns, rows, 'ranking'),
+  );
+}
+
+function cost(data) {
+  const dots = data.ais
+    .filter((ai) => known(ai.rating) && ai.cost_us > 0 && ai.games >= data.settled_games && !GONE.has(ai.state))
+    .map((ai) => ({ x: ai.cost_us, y: ai.rating, name: ai.name, href: `#/ai/${encodeURIComponent(ai.id)}` }));
+  if (dots.length < 3) return null;
+  for (const dot of dots) dot.best = !dots.some((d) => d !== dot && d.x <= dot.x && d.y >= dot.y && (d.x < dot.x || d.y > dot.y));
+  return section(
+    'Strong or cheap',
+    'Rating against processor time per decision, cheaper to the left. The blue AIs are the ones to choose from: nothing is both stronger and cheaper than they are.',
+    costChart('Rating against decision cost', dots, micros),
+  );
+}
+
+export function rankingView(data) {
+  if (!data.ais.length)
+    return { title: 'AI tournament', nodes: [empty('No AI has been written yet. The first ones appear here as soon as the first round starts.')] };
+  const rated = data.ais.filter((ai) => known(ai.rating) && !GONE.has(ai.state));
+  const newest = data.videos.slice(0, 2);
+  return {
+    title: 'AI tournament',
+    nodes: [
+      headline(data, rated),
+      overTime(data, rated),
+      ranking(data, rated),
+      cost(data),
+      newest.length ? section('Newest videos', null, videoCards(newest, data)) : null,
+    ].filter(Boolean),
+  };
+}
