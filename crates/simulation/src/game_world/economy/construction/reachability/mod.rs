@@ -73,15 +73,10 @@ impl GameWorld {
                 return Ok(false);
             }
             let from = self.route_origin(unit.kind, unit.position).tile_floor();
-            if !tested.insert(from) {
+            if (others || preferred.len() > 1) && !tested.insert(from) {
                 return Ok(false);
             }
-            for &goal in &goals {
-                if self.land_reachable(player, bucket, from, goal)? {
-                    return Ok(true);
-                }
-            }
-            Ok(false)
+            self.land_reachable_any(player, bucket, from, &goals)
         };
         for unit in preferred.iter().filter_map(|&id| self.unit(id)) {
             if check(unit)? {
