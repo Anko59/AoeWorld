@@ -69,8 +69,8 @@ pub(super) fn receive_fog_delta(client: &mut Client, delta: &aoe_protocol::FogDe
 }
 
 fn refute(village: &mut village::Village, fog: &crate::fog::Fog, revision: u64) {
-    // A subscription can send its wildlife snapshot before a fog frame with
-    // the same pixels as the last subscription. Its revision still matters.
+    // A subscription sends its fog before its animals and relics: those still
+    // held are of the last one.
     if village.animal_revision == revision {
         village
             .animal_sightings

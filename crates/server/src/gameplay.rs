@@ -319,7 +319,9 @@ impl GameplayService {
         let land = world.land_control_seen(player, sight.all);
         let holding_message = economy::holdings::message(&land, revision, world.tick());
         session.resident_land = Some(land);
-        let mut initial = vec![snapshot, wildlife, fog, projectile_message, holding_message];
+        // The fog goes before the animals and relics: it tells the client
+        // whose view it remembers them for.
+        let mut initial = vec![snapshot, fog, wildlife, projectile_message, holding_message];
         let had_diplomacy = session.resident_diplomacy.is_some();
         let scores = (!session.ai).then(|| diplomacy::scores::Scores::new(&world, &self.slots));
         session.resident_diplomacy = diplomacy::view(

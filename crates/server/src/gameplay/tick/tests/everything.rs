@@ -44,7 +44,13 @@ async fn no_other_seat_and_no_simulation_state_notices_a_person_who_sees_everyth
         .service
         .subscribe(watched.ids[0], 2, region, true)
         .await;
-    for message in arrived(&mut watched, 0) {
+    let view = arrived(&mut watched, 0);
+    let place = |kind: fn(&M) -> bool| view.iter().position(kind).unwrap();
+    assert!(
+        place(|m| matches!(m, M::FogState(_))) < place(|m| matches!(m, M::WildlifeState { .. })),
+        "the client knows whose view it is before it remembers an animal"
+    );
+    for message in view {
         match message {
             M::Snapshot {
                 units, buildings, ..
