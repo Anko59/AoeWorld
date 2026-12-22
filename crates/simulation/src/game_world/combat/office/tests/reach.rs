@@ -199,3 +199,46 @@ fn a_clear_shot_cannot_pull_the_other_fighter_back_through_a_wall() {
     assert!(!w.hold_group_clash(&[bow]));
     assert_eq!(w.unit(sword).unwrap().attack_target, Some(bow));
 }
+
+#[test]
+fn the_distant_shots_and_building_strike_from_world_eleven_cannot_land() {
+    use crate::UnitKind;
+    // Keep the relative tiles of the two archers in the first save
+    // and the hussar in the second. Even full vision is not enough.
+    for (kind, start, x, y) in [
+        (UnitKind::Arbalester, 384, 31, 24),
+        (UnitKind::Crossbowman, 40, 146, 168),
+        (UnitKind::Hussar, 40, 88, 59),
+    ] {
+        let mut w = GameWorld::new(WorldConfig::new(512, 512, Seed(7)).unwrap()).unwrap();
+        w.set_fog_disabled(true);
+        look(&mut w, false);
+        let (us, them) = (PlayerId(0), PlayerId(1));
+        let fighter = w.spawn_kind(us, kind, at(start, 80)).unwrap();
+        let fallen = w.spawn_villager(them, at(start + 1, 80)).unwrap();
+        let other = if kind == UnitKind::Hussar {
+            w.insert_building(
+                them,
+                BuildingKind::House,
+                TileRect::from_xywh(x, y, 2, 2),
+                true,
+            )
+            .unwrap()
+        } else {
+            w.spawn_militia(them, at(x, y)).unwrap()
+        };
+        let worker = w.spawn_villager(us, at(x - 1, y)).unwrap();
+        let hp = w.quarters_left(other);
+        w.issue_attack_in_combat_phase(us, fighter, other).unwrap();
+        assert!(!w.hold_clash(&[fighter, worker], &[fallen, other]));
+        // A legal clash cannot reach the same target by switching
+        // after the death of a nearby opponent either.
+        w.issue_attack_in_combat_phase(us, fighter, fallen).unwrap();
+        assert!(w.hold_clash(&[fighter, worker], &[fallen, other]));
+        let i = w.lookup[&fallen];
+        w.units[i].state.hp = 0;
+        resolve(&mut w);
+        assert!(!w.combat.held.holds(fighter));
+        assert_eq!(w.quarters_left(other), hp);
+    }
+}
