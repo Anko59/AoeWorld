@@ -1,8 +1,9 @@
-import { planCards } from '/navigation/landscape/layout/cards.js';
 import { entityIcon } from '/interface/ui-art.js';
 import { actorColour } from '/minimap.js';
 import { drawPortraitToken } from '/navigation/landscape/units.js';
 import { initManagerHover } from '/interface/hierarchy/mount.js';
+import { OWN } from '/navigation/landscape/layout/group.js';
+import { workLabel } from '/navigation/landscape/seats/rules.js';
 import { armyTokenManager, stewardTokenManager } from '/interface/hierarchy/sources.js';
 
 export const ARMY_LAYOUT_FIELDS = 15;
@@ -13,6 +14,20 @@ const roles = ['Infantry', 'Archers', 'Cavalry', 'Siege', 'Scouts'];
 const waits = ['Training villagers', 'Census busy', 'At capacity', 'No Town Center', 'Food shortage', 'Housing shortage'];
 const teamColours = { blue:'#4191f5', red:'#f54141', green:'#32be41', yellow:'#f5dc28', cyan:'#28dcdc', purple:'#af41dc', grey:'#a0a0a0', orange:'#f59128' };
 
+// Managers are one lane of the shared grouping rule: a card when alone, one
+// card with one portrait and a written count per role when several stand close.
+export const managerRule = {
+  open: item => ({ members: [item] }),
+  join(group, other) { group.members.push(...other.members ?? [other]); },
+};
+const CARDS = { Steward: [118, 34], General: [84, 38], Vassal: [92, 34] };
+const rolesOf = group => Object.keys(CARDS).map(role => [role, group.members.filter(m => m.role === role).length]).filter(([, n]) => n);
+const cardSize = group => group.members.length === 1 ? CARDS[group.members[0].role] : [122, 12 + 15 * Math.max(2, rolesOf(group).length)];
+export function managerBox(group) {
+  const [width, height] = cardSize(group);
+  return { half: width / 2 + 3, above: height / 2 + 3, below: height / 2 + 3 };
+}
+
 // Retained nodes for authorized reports. Coordinates and hit
 // boxes share the exact plane used for ordinary ground orders.
 export function initTokens() {
@@ -21,7 +36,7 @@ export function initTokens() {
   (document.getElementById('playground') ?? document.body).append(layer);
   initManagerHover(layer);
   const nodes = new Map();
-  let armies = [], economy = [], bridges = [], roads = [], portraits = new Map(), hits = [];
+  let armies = [], economy = [], vassals = [], version = 0, bridges = [], roads = [], portraits = new Map(), hits = [];
   let crossings = new Float64Array(0), roster = '';
   // Roads change independently of moving armies. Keep our own copy of
   // the borrowed WASM view and compare its numbers without serializing.
@@ -76,12 +91,96 @@ export function initTokens() {
     }
     return result;
   }
-  function place(node, x, y, visible, width, height, id, scale) {
-    const sx = x * scale, sy = y * scale;
-    node.hidden = !visible;
-    if (!visible) return;
-    if (node.dataset.at !== `${sx},${sy}`) { node.dataset.at = `${sx},${sy}`; node.style.left = `${sx}px`; node.style.top = `${sy}px`; }
-    hits.push({ id, x, y, width: width / scale, height: height / scale });
+  function place(node, { x, y, group }, id, scale) {
+    const [width, height] = cardSize(group);
+    node.hidden = false;
+    if (node.dataset.at !== `${x},${y}`) { node.dataset.at = `${x},${y}`; node.style.left = `${x}px`; node.style.top = `${y}px`; }
+    if (id !== null) hits.push({ id, x: x / scale, y: y / scale, width: width / scale, height: height / scale });
+  }
+  // Several managers: who they are and how many. A click goes there, where they split.
+  function drawGroup(key, symbol, scale) {
+    const node = button(key, 'manager-group'), roles = rolesOf(symbol.group);
+    const signature = roles.join(';');
+    if (node.dataset.signature !== signature) {
+      node.dataset.signature = signature; node.dataset.reports = String(symbol.group.members.length);
+      const most = roles.reduce((a, b) => b[1] > a[1] ? b : a)[0], lines = roles.map(([role, n]) => `${n} ${role}${n > 1 ? 's' : ''}`);
+      node.innerHTML = `<span class="sc-art">${entityIcon(most)}</span><span>${lines.map(line => `<b>${line}</b>`).join('')}</span>`;
+      node.ariaLabel = `${lines.join(', ')}\nClick to go there`;
+    }
+    node.setAttribute('aria-pressed', String(symbol.group.members.some(m => m.selected)));
+    [node.style.width, node.style.height] = cardSize(symbol.group).map(size => `${size}px`);
+    place(node, symbol, null, scale);
+  }
+  function drawSteward(key, symbol, r, scale) {
+    const [id, steward, , , selected, managed, residents, wait, f, w, g, s, idle] = r;
+    const node = button(key, 'steward-card');
+    const label = waits[wait] ?? (wait === -1 ? 'Inactive · garrison in Town Center' : 'Evaluating');
+    const signature = [managed, residents, f, w, g, s, idle, wait].join(',');
+    if (node.dataset.signature !== signature) {
+      node.dataset.signature = signature; node.dataset.reports = '1';
+      const part = (n, colour) => `<i style="flex:${n};background:${colour}"></i>`;
+      node.innerHTML = `<span class="sc-art">${entityIcon('Steward')}</span><span class="sc-body"><b>Steward</b>${managed < 0 ? '' : `<small>${managed} workers, ${idle} idle</small>`}</span>`
+        + `<span class="sc-jobs">${part(f, '#d65c6a')}${part(w, '#c28a4b')}${part(g, '#f0c63e')}${part(s, '#aeb4c0')}${part(idle, '#555')}</span>`;
+      node.managerData = stewardTokenManager(r); node.dataset.manager = 'Steward';
+      node.dataset.state = wait === -1 ? 'inactive' : wait >= 0 && wait !== 0 ? 'waiting' : 'working';
+      node.ariaLabel = `Steward #${steward} · ${managed < 0 ? '?' : managed} managed / ${residents < 0 ? '?' : residents} residents\nObserved jobs: food ${f} · wood ${w} · gold ${g} · stone ${s} · ${idle} idle\n${label}\nClick to select the Town Center and open Steward controls`;
+    }
+    node.dataset.castle = String(id); node.dataset.steward = String(steward);
+    node.setAttribute('aria-pressed', String(!!selected));
+    place(node, symbol, -id - 1, scale);
+  }
+  function drawVassal(key, symbol, { building, work }, scale) {
+    const node = button(key, 'steward-card'), label = work ? workLabel(work.kind) : 'no work';
+    if (node.dataset.signature !== label) {
+      node.dataset.signature = label; node.dataset.reports = '1';
+      node.innerHTML = `<span class="sc-art">${entityIcon('Vassal')}</span><span class="sc-body"><b>Vassal</b><small>${label}</small></span>`;
+      node.ariaLabel = `Vassal · ${work ? `building: ${label}` : label}\nClick to select the Castle`;
+    }
+    node.style.width = `${CARDS.Vassal[0]}px`;
+    place(node, symbol, -building - 1, scale);
+  }
+  function drawGeneral(context, key, symbol, r, scale, artFor) {
+    const [id, wx, wy, , selected, size, state, stance, tx, ty, ...counts] = r;
+    const [kind, rgb] = portraits.get(id) ?? [-1, null];
+    const colour = rgb === null ? teamColours[document.getElementById('playground')?.dataset.playerColour] ?? teamColours.blue : actorColour(rgb);
+    const node = button(key, 'army-token'), order = states[state] ?? 'idle', art = artFor(kind);
+    const signature = [size, order, stance, kind, rgb, !!art, ...counts].join(',');
+    if (node.dataset.signature !== signature) {
+      const total = counts.reduce((a, b) => a + b, 0);
+      node.replaceChildren();
+      const glyph = { marching: '➜', fighting: '⚔', retreating: '↩' }[order] ?? '';
+      const title = document.createElement('b'); title.textContent = `${size < 0 ? '?' : size}${glyph ? ' ' + glyph : ''}`;
+      const portrait = document.createElement('canvas'); portrait.width = portrait.height = 64;
+      portrait.className = 'army-portrait';
+      drawPortraitToken(portrait.getContext('2d'), 32, 31, 56, 0, colour, art);
+      node.style.setProperty('--army-colour', colour);
+      const bar = document.createElement('span'); bar.className = 'army-mix';
+      counts.forEach((count, i) => {
+        const part = document.createElement('i');
+        part.style.width = `${total ? count / total * 100 : 0}%`;
+        part.style.background = ['#d7c19c', '#7ed19a', '#85bdf0', '#e6a177', '#dedc7a'][i];
+        bar.append(part);
+      });
+      node.append(portrait, title, bar); node.dataset.signature = signature; node.dataset.reports = '1';
+      node.managerData = armyTokenManager(r); node.dataset.manager = 'General';
+      node.ariaLabel = `General #${id} · ${order} · ${stances[stance] ?? 'unknown stance'}\n${roles.map((name, i) => `${name}: ${counts[i]}`).join(' · ')}\nClick to select · right-click ground to march · Alt: General alone`;
+    }
+    node.dataset.entity = String(id); node.dataset.owned = 'true'; node.dataset.order = order;
+    node.setAttribute('aria-pressed', String(!!selected));
+    if (Number.isFinite(tx) && Number.isFinite(ty)) {
+      // The board's unit is the screen distance of one tile along each axis.
+      const { gx, gy, unit } = symbol, ex = (tx - wx - ty + wy) * unit, ey = (tx - wx + ty - wy) * unit / 2;
+      const distance = Math.hypot(ex, ey);
+      if (distance > 1) {
+        const length = Math.min(distance, 140), ux = ex / distance, uy = ey / distance;
+        const ax = gx + ux * length, ay = gy + uy * length;
+        context.strokeStyle = '#fff2b0'; context.lineWidth = selected ? 3 : 2;
+        context.beginPath(); context.moveTo(gx, gy); context.lineTo(ax, ay);
+        context.moveTo(ax - ux * 9 - uy * 5, ay - uy * 9 + ux * 5);
+        context.lineTo(ax, ay); context.lineTo(ax - ux * 9 + uy * 5, ay - uy * 9 - ux * 5); context.stroke();
+      }
+    }
+    place(node, symbol, id, scale);
   }
   return {
     show(value) {
@@ -95,9 +194,20 @@ export function initTokens() {
       roster = next;
       portraits = new Map(rows(art, 3).map(([id, kind, rgb]) => [id, [kind, rgb]]));
       armies = rows(a, ARMY_LAYOUT_FIELDS); economy = rows(e, 13);
-      const live = new Set([...armies.map(r => `a${r[0]}`), ...economy.map(r => `e${r[0]}`)]);
-      for (const [key, node] of nodes) if (!live.has(key)) { node.remove(); nodes.delete(key); }
+      version++;
       return true;
+    },
+    // Your seated Vassals: { building, unit, x, y, work }.
+    seated(rows) { vassals = rows; version++; },
+    get version() { return version; },
+    // Your managers as items of the grouping rule.
+    managers(options) {
+      const item = (role, id, x, y, selected, row) => ({ role, id, x, y, selected: !!selected, row, side: OWN, weight: 1 });
+      return [
+        ...options.economy ? economy.map(r => item('Steward', r[0], r[2], r[3], r[4], r)) : [],
+        ...options.economy ? vassals.map(v => item('Vassal', v.building, v.x, v.y, false, v)) : [],
+        ...options.armies ? armies.filter(r => r[3]).map(r => item('General', r[0], r[1], r[2], r[4], r)) : [],
+      ];
     },
     entity(x, y) {
       if (layer.hidden) return NaN;
@@ -127,88 +237,20 @@ export function initTokens() {
       context.lineCap = 'round'; context.stroke(decks);
       context.restore();
     },
-    plan(project, options, scale, width, height, space, entries) {
-      return planCards(armies, economy, options, project, scale, width, height, space, entries);
-    },
-    draw(context, project, scale, cards, artFor) {
+    // Draws the manager symbols of the board as cards.
+    draw(context, symbols, scale, artFor) {
       hits = [];
-      const holdingColour = teamColours[document.getElementById('playground')?.dataset.playerColour] ?? teamColours.blue;
-      const { positions, dense, grouped } = cards;
-      layer.dataset.density = dense ? 'high' : 'normal';
-      layer.dataset.grouped = String(grouped);
-      for (const r of economy) {
-        const [id, steward, wx, wy, selected, managed, residents, wait, f, w, g, s, idle] = r;
-        const node = button(`e${id}`, 'steward-card');
-        const [x, y] = project([wx, wy]);
-        const visible = positions.has(`e${id}`);
-        const label = waits[wait] ?? (wait === -1 ? 'Inactive · garrison in Town Center' : 'Evaluating');
-        const reports = positions.get(`e${id}`)?.reports ?? 1;
-        node.dataset.reports = String(reports);
-        const signature = [managed, residents, f, w, g, s, idle, wait, reports].join(',');
-        if (node.dataset.signature !== signature) {
-          node.dataset.signature = signature;
-          const part = (n, colour) => `<i style="flex:${n};background:${colour}"></i>`;
-          node.innerHTML = `<span class="sc-art">${entityIcon('Steward')}</span><span class="sc-body"><b>${managed < 0 ? '?' : managed}</b><small>${idle} idle</small></span>`
-            + `<span class="sc-jobs">${part(f, '#d65c6a')}${part(w, '#c28a4b')}${part(g, '#f0c63e')}${part(s, '#aeb4c0')}${part(idle, '#555')}</span>`;
-          node.managerData = stewardTokenManager(r); node.dataset.manager = 'Steward';
-          node.dataset.state = wait === -1 ? 'inactive' : wait >= 0 && wait !== 0 ? 'waiting' : 'working';
-          node.removeAttribute('title'); node.ariaLabel = (reports > 1 ? `${reports} Stewards · Select lead · ` : '') + `Steward #${steward} · ${managed < 0 ? '?' : managed} managed / ${residents < 0 ? '?' : residents} residents\nObserved jobs: food ${f} · wood ${w} · gold ${g} · stone ${s} · ${idle} idle\n${label}\nClick to select the Town Center and open Steward controls`;
-        }
-        node.dataset.castle = String(id); node.dataset.steward = String(steward);
-        node.setAttribute('aria-pressed', String(!!selected));
-        const position = positions.get(`e${id}`)?.point ?? [x, y];
-        place(node, ...position, visible, dense ? 52 : 118, dense ? 38 : 34, -id - 1, scale);
+      const drawn = new Set();
+      for (const symbol of symbols) {
+        const { members } = symbol.group, [first] = members;
+        const key = members.length > 1 ? `g${first.role}${first.id}` : `${first.role}${first.id}`;
+        drawn.add(key);
+        if (members.length > 1) drawGroup(key, symbol, scale);
+        else if (first.role === 'Steward') drawSteward(key, symbol, first.row, scale);
+        else if (first.role === 'Vassal') drawVassal(key, symbol, first.row, scale);
+        else drawGeneral(context, key, symbol, first.row, scale, artFor);
       }
-      for (const r of armies) {
-        const [id, wx, wy, owned, selected, size, state, stance, tx, ty, infantry, archers, cavalry, siege, scouts] = r;
-        const [kind, rgb] = portraits.get(id) ?? [-1, null];
-        const colour = rgb === null ? holdingColour : actorColour(rgb);
-        const counts = [infantry, archers, cavalry, siege, scouts];
-        const node = button(`a${id}`, 'army-token');
-        const [x, y] = project([wx, wy]);
-        const order = owned ? states[state] ?? 'idle' : 'visible enemy';
-        const visible = positions.has(`a${id}`);
-        const art = visible ? artFor(kind) : null;
-        const reports = positions.get(`a${id}`)?.reports ?? 1;
-        const signature = [reports, size, order, stance, kind, rgb, !!art, owned, ...counts].join(',');
-        if (node.dataset.signature !== signature) {
-          const total = counts.reduce((a, b) => a + b, 0);
-          node.replaceChildren();
-          const glyph = { marching: '➜', fighting: '⚔', retreating: '↩' }[order] ?? '';
-          const title = document.createElement('b'); title.textContent = reports > 1 ? `×${reports}` : `${size < 0 ? '?' : size}${glyph ? ' ' + glyph : ''}`;
-          const mode = document.createElement('small'); mode.textContent = owned ? (stances[stance] ?? '') : 'enemy';
-          const portrait = document.createElement('canvas'); portrait.width = portrait.height = 64;
-          portrait.className = 'army-portrait';
-          drawPortraitToken(portrait.getContext('2d'), 32, 31, 56, 0, colour, art);
-          node.style.setProperty('--army-colour', colour);
-          const bar = document.createElement('span'); bar.className = 'army-mix';
-          counts.forEach((count, i) => {
-            const part = document.createElement('i');
-            part.style.width = `${total ? count / total * 100 : 0}%`;
-            part.style.background = ['#d7c19c', '#7ed19a', '#85bdf0', '#e6a177', '#dedc7a'][i];
-            bar.append(part);
-          });
-          node.append(portrait, title, mode, bar); node.dataset.signature = signature;
-          node.managerData = armyTokenManager(r); node.dataset.manager = node.managerData ? 'General' : '';
-          node[node.managerData ? 'ariaLabel' : 'title'] = (reports > 1 ? `${reports} Generals · Select lead · ` : '') + `General #${id} · ${order} · ${stances[stance] ?? 'unknown stance'}\n${size < 0 ? 'Enemy army details unknown' : roles.map((name, i) => `${name}: ${counts[i]}`).join(' · ')}\nClick to select · right-click ground to march · Alt: General alone`;
-        }
-        node.dataset.entity = String(id); node.dataset.owned = String(!!owned); node.dataset.order = order;
-        node.setAttribute('aria-pressed', String(!!selected));
-        if (visible && owned && Number.isFinite(tx) && Number.isFinite(ty)) {
-          const [ex, ey] = project([tx, ty]);
-          const dx = ex - x, dy = ey - y, distance = Math.hypot(dx, dy);
-          if (distance > 1) {
-            const length = Math.min(distance, 140 / scale), ux = dx / distance, uy = dy / distance;
-            const ax = x + ux * length, ay = y + uy * length;
-            context.strokeStyle = '#fff2b0'; context.lineWidth = selected ? 3 : 2;
-            context.beginPath(); context.moveTo(x, y); context.lineTo(ax, ay);
-            context.moveTo(ax - ux * 9 - uy * 5, ay - uy * 9 + ux * 5);
-            context.lineTo(ax, ay); context.lineTo(ax - ux * 9 + uy * 5, ay - uy * 9 - ux * 5); context.stroke();
-          }
-        }
-        const position = positions.get(`a${id}`)?.point ?? [x, y];
-        place(node, ...position, visible, 84, 38, id, scale);
-      }
+      for (const [key, node] of nodes) if (!drawn.has(key)) { node.remove(); nodes.delete(key); }
     },
   };
 }

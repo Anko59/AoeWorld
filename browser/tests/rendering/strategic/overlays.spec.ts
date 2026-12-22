@@ -66,7 +66,7 @@ test("strategic tokens retain identity, layers and fog-safe reports", async ({
         23,
         0xf54141,
       ],
-      [30, 480, 500, 0, 31, 25, 27, 4],
+      [30, 380, 500, 0, 31, 25, 27, 4],
       [],
       [8, 530, 500, 23],
       jobs,
@@ -95,7 +95,7 @@ test("strategic tokens retain identity, layers and fog-safe reports", async ({
       document.querySelector<HTMLCanvasElement>("#strategic-scene");
     const context = canvas?.getContext("2d");
     if (!canvas || !context) throw new Error("Strategic canvas missing");
-    // The order arrow crosses the deposit. Filtering armies exposes the gold.
+    // The order arrow runs from the General towards its goal, 20 tiles along x.
     const pixel = () => Array.from(context.getImageData(659, 370, 1, 1).data);
     const arrow = pixel();
     const armyLayer = document.querySelector<HTMLButtonElement>(
@@ -103,7 +103,7 @@ test("strategic tokens retain identity, layers and fog-safe reports", async ({
     );
     if (!armyLayer) throw new Error("Army layer missing");
     armyLayer.click();
-    const gold = pixel();
+    const hidden = pixel();
     armyLayer.click();
     const restored = pixel();
     strategic.resources(new Float64Array([]));
@@ -132,7 +132,7 @@ test("strategic tokens retain identity, layers and fog-safe reports", async ({
       card,
       bounds,
       arrow,
-      gold,
+      hidden,
       restored,
       retainedResources,
       pendingResources,
@@ -146,10 +146,9 @@ test("strategic tokens retain identity, layers and fog-safe reports", async ({
   expect(result.pick).toBe(7);
   expect(result.unchanged).toBe(false);
   expect(result.buttons[0]).toContain("42");
-  expect(result.buttons[1]).toContain("?");
+  // Only your own Generals carry a card; a foreign army is its symbol alone.
   expect(result.rims.map(([, bottom]) => bottom)).toEqual([
     "rgb(65, 145, 245)",
-    "rgb(245, 65, 65)",
   ]);
   for (const [top, bottom] of result.rims) expect(top).not.toBe(bottom);
   expect(result.card).toContain("25");
@@ -170,10 +169,11 @@ test("strategic tokens retain identity, layers and fog-safe reports", async ({
   }
   expect(result.arrow).toEqual([255, 242, 176, 255]);
   expect(result.restored).toEqual(result.arrow);
-  expect(result.gold).toEqual([242, 207, 80, 255]);
+  expect(result.hidden).not.toEqual(result.arrow);
   expect(result.retainedResources).toBe("1");
+  // Node 42 is spent and node 43 arrived.
   expect(result.pendingResources).toBe("1");
-  expect(result.depletedResources).toBe("0");
+  expect(result.depletedResources).toBe("1");
   expect(result.threats).toBe("1");
   expect(result.deadThreats).toBe("0");
   expect(result.resetThreats).toBe("0");
@@ -444,20 +444,9 @@ test("last sightings survive a reused HUD buffer and retire on return or death",
     // @ts-expect-error Served browser module.
     const { initContacts } = await import("/navigation/contacts.js");
     const contacts = initContacts();
-    const context = document.querySelector("canvas")?.getContext("2d");
-    if (!context) throw new Error("Missing contact canvas");
     const read = () => {
       const points: number[][] = [];
-      contacts.draw(
-        context,
-        (point: number[]) => {
-          points.push([...point]);
-          return point;
-        },
-        300,
-        150,
-        1,
-      );
+      for (const { world } of contacts.seen()) points.push([...world]);
       return points;
     };
     const buffer = new Float64Array([

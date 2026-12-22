@@ -136,7 +136,7 @@ test("the far view paints terrain and real building sprites, not a black plane w
   ).toBeGreaterThan(60);
 });
 
-test("fish cluster separately from forage and known wood markers respect fog", async ({
+test("fish, forage and wood keep their own counts, and only of ground that is explored", async ({
   page,
 }) => {
   await page.route("**/landscape-test", (route) =>
@@ -152,7 +152,12 @@ test("fish cluster separately from forage and known wood markers respect fog", a
     // @ts-expect-error Served browser module.
     const { initFogMap } = await import("/navigation/fog.js");
     const fog = initFogMap(document.getElementById("fog-test"));
-    fog(false, [102 * 256 + 102 + (1 << 16), 102 * 256 + 106 + (2 << 16)]);
+    const at = (x: number, y: number, seen: number) =>
+      y * 256 + x + seen * 65536;
+    fog(false, [
+      ...[at(102, 102, 1), at(106, 102, 2)],
+      ...[at(119, 130, 2), at(123, 133, 2), at(121, 130, 1)],
+    ]);
     const strategic = initStrategic(fog, {
       records: () => [],
       revision: () => 0,
@@ -168,19 +173,28 @@ test("fish cluster separately from forage and known wood markers respect fog", a
     const canvas =
       document.querySelector<HTMLCanvasElement>("#strategic-scene");
     if (!canvas) throw Error("Strategic canvas missing");
-    const counts = () => [
-      canvas.dataset.resources,
-      canvas.dataset.fishingGrounds,
-      canvas.dataset.forests,
-    ];
+    // What the symbols of food, wood and fish stand for together.
+    const counts = () => {
+      const symbols: { layer: string; lane: number; count: number }[] =
+        JSON.parse(canvas.dataset.symbols ?? "[]");
+      return [0, 1, 4].map((kind) =>
+        symbols
+          .filter((s) => s.layer === "resources" && s.lane === kind)
+          .reduce((sum, s) => sum + s.count, 0),
+      );
+    };
+    // The counts follow the ground once a second.
+    const later = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+      strategic.frame(state);
+      return counts();
+    };
     strategic.frame(state);
     const initial = counts();
     strategic.depleted([10, 0, 11, 0], true, true);
-    strategic.frame(state);
-    const depleted = counts();
+    const depleted = await later();
     fog(true, []);
-    strategic.frame(state);
-    const revealed = counts();
+    const revealed = await later();
     const button = document.querySelector<HTMLButtonElement>(
       '[data-layer="resources"]',
     );
@@ -189,10 +203,10 @@ test("fish cluster separately from forage and known wood markers respect fog", a
     return [initial, depleted, revealed, counts()];
   });
   expect(result).toEqual([
-    ["7", "2", "1"],
-    ["5", "1", "1"],
-    ["5", "1", "2"],
-    ["5", "0", "0"],
+    [1, 2, 2],
+    [1, 2, 0],
+    [1, 3, 1],
+    [0, 0, 0],
   ]);
 });
 
@@ -418,10 +432,11 @@ test("a fight is one marker with both sides' men whenever two realms meet, howev
   );
   await page.goto("/landscape-test");
   const read = await page.evaluate(async () => {
+    const { fightBadge, findFights } = await import(
+      "/navigation/landscape/fights.js" as string
+    );
     // @ts-expect-error Served browser module.
-    const { findFights } = await import("/navigation/landscape/fights.js");
-    // @ts-expect-error Served browser module.
-    const { groupArmies } = await import("/navigation/landscape/groups.js");
+    const { countUnits } = await import("/navigation/landscape/groups.js");
     const squad = (owner: number, x: number, men: number, mine = 0) =>
       Array.from({ length: men }, () => [
         16 | mine | (owner === 1 ? 0 : 2 ** 20),
@@ -430,18 +445,11 @@ test("a fight is one marker with both sides' men whenever two realms meet, howev
         owner,
         0xf54141,
       ]).flat();
-    const contacts = (records: number[]) => {
-      const scouts: object[] = [];
-      return [...groupArmies(records, scouts), ...scouts];
-    };
     const summary = (records: number[]) =>
-      findFights(contacts(records)).map(
-        (f: { sides: { count: number }[]; more: number; yours: boolean }) => [
-          f.sides.map((s) => s.count),
-          f.more,
-          f.yours,
-        ],
-      );
+      findFights(countUnits(records)).map((fight: object) => {
+        const { text, yours } = fightBadge(fight);
+        return [text, yours];
+      });
     return {
       two: summary([...squad(1, 2500, 30, 8), ...squad(2, 2510, 20)]),
       three: summary([
@@ -455,10 +463,10 @@ test("a fight is one marker with both sides' men whenever two realms meet, howev
       far: summary([...squad(1, 2500, 30), ...squad(2, 2900, 30)]),
     };
   });
-  expect(read.two).toEqual([[[30, 20], 0, true]]);
-  expect(read.three).toEqual([[[20, 12], 1, false]]);
-  expect(read.few).toEqual([[[8, 6], 0, false]]);
-  expect(read.lone).toEqual([[[1, 1], 0, true]]);
+  expect(read.two).toEqual([["30 vs 20", true]]);
+  expect(read.three).toEqual([["20 vs 12 +1", false]]);
+  expect(read.few).toEqual([["8 vs 6", false]]);
+  expect(read.lone).toEqual([["1 vs 1", true]]);
   expect(read.same).toEqual([]);
   expect(read.far).toEqual([]);
 });

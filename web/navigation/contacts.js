@@ -3,7 +3,6 @@ import units from '/interface/menu/units.js';
 
 const lifetime = 120_000;
 const rows = 4;
-const markerStep = 32; // CSS pixels per map marker, independent of zoom and DPI.
 const number = new Intl.NumberFormat();
 const SETTLE_MS = 5000; // after a reset the stream fills in: what shows up then was there
 const CLUSTER = 40, CLUSTERS = 3; // tiles; sightings of one update that make one report each
@@ -108,42 +107,19 @@ export function initContacts(sighted = () => {}) {
       expire(observedAt);
       if (changed) revision++;
     },
-    draw(context, project, width, height, scale, space) {
-      if (!history.size || !(scale > 0)) { hide(); return 0; }
-      const counts = new Map(), markers = new Map();
-      const step = markerStep / scale, columns = Math.ceil(width / step);
+    // Where units were last seen; the board draws them as faded armies.
+    seen: () => [...history.values()],
+    // Lists the last seen units of the view beside it.
+    list(project, width, height) {
+      const counts = new Map();
       let total = 0;
       for (const { world, kind } of history.values()) {
         const [x, y] = project(world);
         if (x < 0 || x >= width || y < 0 || y >= height) continue;
         total++;
         counts.set(kind, (counts.get(kind) ?? 0) + 1);
-        const cell = Math.floor(y / step) * columns + Math.floor(x / step);
-        const mark = markers.get(cell);
-        if (mark) {
-          mark.x += x;
-          mark.y += y;
-          mark.units++;
-        } else {
-          markers.set(cell, { x, y, units: 1 });
-        }
       }
       if (!total) { hide(); return 0; }
-      context.save();
-      context.strokeStyle = '#f09880';
-      context.fillStyle = '#351a18d9';
-      context.lineWidth = 1 / scale;
-      context.setLineDash([3 / scale, 2 / scale]);
-      const size = 10 / scale;
-      for (const { x, y, units } of markers.values()) {
-        const point = space ? space.place(x * scale / units, y * scale / units, 6, 6, 6, -7, 'contact') : [x * scale / units, y * scale / units];
-        if (!point) continue;
-        const left = point[0] / scale - size / 2, top = point[1] / scale - size / 2;
-        context.fillRect(left, top, size, size);
-        context.strokeRect(left, top, size, size);
-      }
-      context.restore();
-
       if (panel.hidden) panel.hidden = false;
       const shown = [...counts].sort(([a, n], [b, m]) => m - n || a - b).slice(0, rows);
       const remaining = total - shown.reduce((sum, [, count]) => sum + count, 0);

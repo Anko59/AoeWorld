@@ -153,12 +153,14 @@ async function read(page: Page) {
         ).data;
         return { r, g, b };
       };
-      const picks: { class: number }[] = JSON.parse(
+      const picks: { layer: string; side: number }[] = JSON.parse(
         canvas.dataset.picks ?? "[]",
       );
       return {
-        armies: picks.filter((p) => !p.class).length,
-        workers: picks.filter((p) => p.class).length,
+        // Side 3 is a last sighting; it follows the threats layer.
+        armies: picks.filter((p) => p.layer === "armies" && p.side !== 3)
+          .length,
+        workers: picks.filter((p) => p.layer === "workers").length,
         buildings: Number(canvas.dataset.settlements),
         resources: Number(canvas.dataset.forests),
         land: Number(canvas.dataset.holdingRuns),

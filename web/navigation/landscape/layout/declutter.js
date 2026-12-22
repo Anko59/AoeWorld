@@ -11,7 +11,7 @@ export function declutter(items, radius, merge, boxes = false) {
   let live = items;
   for (;;) {
     for (const item of live) item.r = radius(item);
-    live = live.slice().sort((a, b) => b.r - a.r || a.x - b.x || a.y - b.y || a.lane - b.lane);
+    live = live.slice().sort((a, b) => b.r - a.r || (b.weight ?? 0) - (a.weight ?? 0) || a.x - b.x || a.y - b.y || a.lane - b.lane);
     let widest = 1;
     for (const item of live) widest = Math.max(widest, item.r);
     const cell = widest * 2;

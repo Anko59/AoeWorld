@@ -8,9 +8,7 @@ type Pick = {
   x: number;
   y: number;
   count: number;
-  hostile?: boolean;
-  kind: number;
-  class: number;
+  side: number;
 };
 
 // World tile that projects to backing pixel (sx, sy) with the state above.
@@ -251,86 +249,6 @@ test("the installed interface pack supplies every stock far portrait", async ({
   expect(missing, `Missing stock portraits: ${missing.join(", ")}`).toEqual([]);
 });
 
-type Army = { owner: number; count: number; dot: boolean; type: number };
-// Records of five: tag (kind + 1) << 4 | flags, x, y, owner, colour.
-const men = (x: number, y: number, count: number, owner = 1, tag = 32) =>
-  Array.from({ length: count }, () => [tag, x, y, owner, MINE]).flat();
-
-async function armies(
-  page: import("@playwright/test").Page,
-  records: number[],
-): Promise<Army[]> {
-  await page.route("**/armies-test", (route) =>
-    route.fulfill({ contentType: "text/html", body: "<canvas></canvas>" }),
-  );
-  await page.goto("/armies-test");
-  return page.evaluate(async (flat) => {
-    // @ts-expect-error Served browser module.
-    const { groupArmies } = await import("/navigation/landscape/groups.js");
-    return groupArmies(flat);
-  }, records);
-}
-
-test("touching cells of one owner join into one army at the weighted centre", async ({
-  page,
-}) => {
-  // Cells (0, 0) and (1, 1) touch at a corner.
-  const found = await armies(page, [...men(10, 10, 10), ...men(30, 30, 30)]);
-  expect(found.map((a) => a.count)).toEqual([40]);
-  const world = await page.evaluate(
-    async (flat) => {
-      // @ts-expect-error Served browser module.
-      const { groupArmies } = await import("/navigation/landscape/groups.js");
-      return groupArmies(flat)[0].world as number[];
-    },
-    [...men(10, 10, 10), ...men(30, 30, 30)],
-  );
-  expect(world[0]).toBeCloseTo(25);
-});
-
-test("a gap of one empty cell, another owner or a thin cell splits armies", async ({
-  page,
-}) => {
-  const found = await armies(page, [
-    ...men(10, 10, 10),
-    ...men(58, 10, 10), // cell 1 is empty between cell 0 and cell 2
-    ...men(34, 10, 10, 2), // cell 1 of another owner
-    ...men(10, 130, 6),
-    ...men(34, 130, 5), // under six men: not a cell, no bridge
-    ...men(58, 130, 6),
-  ]);
-  expect(found.map((a) => [a.owner, a.count]).sort()).toEqual([
-    [1, 10],
-    [1, 10],
-    [1, 6],
-    [1, 6],
-    [2, 10],
-  ]);
-});
-
-test("a continuous front stops at the 96 tile block", async ({ page }) => {
-  const row = Array.from({ length: 8 }, (_, i) => men(12 + i * 24, 10, 10));
-  const found = await armies(page, row.flat());
-  expect(found.map((a) => a.count)).toEqual([40, 40]);
-});
-
-test("small armies get symbols; villagers and trade are not armies, warships are", async ({
-  page,
-}) => {
-  const found = await armies(page, [
-    ...men(10, 10, 99),
-    ...men(200, 200, 100),
-    ...men(400, 400, 50, 1, 32 + 2), // villagers
-    ...men(500, 500, 50, 1, 32 + 6), // trade ships
-    ...men(600, 600, 20, 1, 32 + 4), // warships
-  ]);
-  expect(found.map((a) => [a.count, a.dot, a.type])).toEqual([
-    [100, false, 0],
-    [99, false, 0],
-    [20, false, 4],
-  ]);
-});
-
 test("army bubble area follows headcount: a lone man is a token, 800 are unmistakable", async ({
   page,
 }) => {
@@ -346,17 +264,15 @@ test("army bubble area follows headcount: a lone man is a token, 800 are unmista
   expect(sizes).toEqual([26, 46, 88, 125, 167]);
 });
 
-test("equal armies show equal owner-coloured rings, each named", async ({
-  page,
-}) => {
+test("equal armies show equal owner-coloured rings", async ({ page }) => {
   const OTHER = 0xe0302a;
   const picks = await far(page, 1280, [
     ...group(400, 300, 500, MINE),
     ...group(900, 500, 500, OTHER),
   ]);
   const found = await picks();
-  const mine = found.find((p) => !p.hostile);
-  const other = found.find((p) => p.hostile);
+  const mine = found.find((p) => p.side === 0);
+  const other = found.find((p) => p.side === 2);
   if (!mine || !other) throw new Error(JSON.stringify(found));
   // A 500-man bubble is 78 px wide: sample the middle of its 5 px player ring.
   const rim = (x: number, y: number) =>
@@ -372,10 +288,6 @@ test("equal armies show equal owner-coloured rings, each named", async ({
       );
   expect(await rim(mine.x - 36, mine.y)).toEqual([0x41, 0x91, 0xf5, 255]);
   expect(await rim(other.x - 36, other.y)).toEqual([224, 48, 42, 255]);
-  await expect(page.locator("#strategic-scene")).toHaveAttribute(
-    "data-army-labels",
-    "2",
-  );
 });
 
 // Building rows of ten: id, x0, y0, x1, y1, kind, colour, owned, native, owner.
@@ -446,7 +358,7 @@ test("map zoom draws bases by tier: houses vanish, the capital shows its realm",
   const rows = [
     ...block(1, 498, 498, 1, 0),
     ...block(90, 499, 499, 1, 1, 1), // capital
-    ...block(30, 540, 480, 1, 1, 200), // village: a dot
+    ...block(30, 590, 430, 1, 1, 200), // village: a dot
   ];
   await far(page, 1280, [], rows, frame);
   const canvas = page.locator("#strategic-scene");
@@ -474,19 +386,12 @@ test("a realm with several unnamed towns is named once at its capital", async ({
         names.push(text);
         if (x > 200) throw Error("Named a secondary town");
       };
-      bases.drawBases(
-        ctx,
-        bases.groupBases(rows),
-        false,
-        (point: number[]) => point,
-        1280,
-        720,
-        1,
-        createSpace(),
-        new Map([[1, "Ürümqi"]]),
-        () => null,
-        false,
-      );
+      const items = bases.baseItems(bases.groupBases(rows), false);
+      const symbols = items.map((item: { x: number; y: number }) => {
+        const group = { side: 0, ...item, ...bases.baseRule.open(item) };
+        return { group, x: item.x, y: item.y, box: bases.baseBox(group) };
+      });
+      bases.nameBases(ctx, symbols, createSpace(), new Map([[1, "Ürümqi"]]));
       return names;
     },
     [

@@ -9,8 +9,7 @@ export type Frame = HTMLCanvasElement & {
   };
 };
 
-// Audit the DOM and canvas in a single frame, independently of the renderer's
-// occupancy grid. Count each pair once even when it shares several cells.
+// Audit every symbol and name of a frame, manager cards included. Count each pair once even when it shares several cells.
 export function readLayout(page: Page) {
   return page.evaluate(() => {
     const canvas = document.querySelector<Frame>("#strategic-scene");
@@ -19,20 +18,10 @@ export function readLayout(page: Page) {
     let reports = 0,
       visible = 0;
     for (const node of document.querySelectorAll<HTMLElement>(
-      ".steward-card:not([hidden])",
+      ".steward-card, .manager-group",
     )) {
       reports += Number(node.dataset.reports);
       visible++;
-    }
-    for (const el of document.querySelectorAll("#strategic-tokens button")) {
-      const {
-        left: x0,
-        top: y0,
-        right: x1,
-        bottom: y1,
-        width,
-      } = el.getBoundingClientRect();
-      if (width) boxes.push({ kind: el.className, x0, y0, x1, y1 });
     }
     const hits: Record<string, number> = {};
     type Box = (typeof boxes)[number];

@@ -29,6 +29,16 @@ export function kindSprite(kind, size = 64) {
   return sprites.get(key) ?? null;
 }
 
+// The resource icons of the top bar, for the far view.
+export function resourceSprite(name) {
+  const key = `resource:${name}`;
+  if (!sprites.has(key)) {
+    const sprite = cropCanvas(catalog?.resources?.[name], undefined, [48, 48]);
+    if (sprite) sprites.set(key, sprite);
+  }
+  return sprites.get(key) ?? null;
+}
+
 // Prepare the small map portraits while each sheet is decoded. Firefox can
 // discard idle image pixels, so drawing that sheet on a later zoom would put a
 // full atlas decode inside the animation callback.
