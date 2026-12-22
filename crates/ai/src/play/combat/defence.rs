@@ -1,6 +1,6 @@
 //! The defensive half of the combat manager: predators, engagements, the
 //! defence of home and the retreat of endangered villagers.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use aoe_sdk::{AnimalKind, AnimalTask, EntityId, Order, TileCoord};
 
@@ -190,6 +190,9 @@ impl CombatManager {
     ) -> Result<(), OrderBudgetExhausted> {
         let side = ctx.config.combat_engage_tiles;
         let mut origins = BTreeMap::new();
+        // A cell that cannot reach a target is asked once, not once a soldier:
+        // with raiders behind a river that ran into the query limit.
+        let mut refused = BTreeSet::new();
         let mut sent = 0;
         for unit in army {
             if sent == limit || ctx.orders >= ctx.order_limit {
@@ -200,17 +203,27 @@ impl CombatManager {
             }
             let cell = (unit.x.div_euclid(side), unit.y.div_euclid(side));
             let origin = *origins.entry(cell).or_insert(unit.tile());
+            if let [only] = enemies
+                && refused.contains(&(origin, only.tile()))
+            {
+                continue;
+            }
             let target = enemies
                 .iter()
                 .filter(|e| self.available_target(ctx, unit.id, e.id))
                 .min_by_key(|e| (dist2(unit.tile(), e.tile()), e.id));
             let Some(target) = target else { continue };
+            if refused.contains(&(origin, target.tile())) {
+                continue;
+            }
             if ctx.land_reachable(origin, target.tile())
                 || !ctx.world.land_known(origin)
                 || !ctx.world.land_known(target.tile())
             {
                 ctx.order_or_stop("intercept", attack_order(unit.id, target.id))?;
                 sent += 1;
+            } else {
+                refused.insert((origin, target.tile()));
             }
         }
         ctx.board.bump_by("interceptors_ordered", sent as u64);

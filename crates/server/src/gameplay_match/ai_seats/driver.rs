@@ -385,7 +385,19 @@ async fn run(
             if seat.receiver.is_closed() {
                 return;
             }
-            let round = seat.think(loaded, observation, |seat| think(seat, &stats));
+            let round = seat.think(loaded, observation, |seat| {
+                let session = seat.session;
+                let decision = std::panic::AssertUnwindSafe(|| think(seat, &stats));
+                // Only this decision is dropped; the realm goes on with the
+                // next one. Ending the session left it idle for the match.
+                std::panic::catch_unwind(decision).unwrap_or_else(|panic| {
+                    if !panic.is::<aoe_ai::sdk_view::QueryLimitExceeded>() {
+                        std::panic::resume_unwind(panic);
+                    }
+                    tracing::error!(session, "AI decision dropped: SDK query limit");
+                    Messages::new()
+                })
+            });
             let _ = send.send((seat, think, round));
         });
         let Ok((returned, callback, round)) = ready.await else {
