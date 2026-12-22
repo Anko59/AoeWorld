@@ -1,6 +1,9 @@
 use super::*;
 
 pub(super) fn welcome(client: &mut Client, owner: (u64, EntityId)) {
+    if client.fog.disabled() {
+        client.village.swap_sightings();
+    }
     let saved = (client.village.sightings_owner == Some(owner)).then(|| {
         (
             std::mem::take(&mut client.village.animal_sightings),
@@ -33,6 +36,9 @@ pub(super) fn receive_fog(client: &mut Client, state: aoe_protocol::FogState) {
     }
     super::super::map::fog::minimap(client, &state);
     let was_disabled = client.fog.disabled();
+    if was_disabled != state.disabled {
+        client.village.swap_sightings();
+    }
     let Client { village, fog, .. } = &mut *client;
     if sync_fog(village, fog, state) {
         client.rendered_frame.invalidate();

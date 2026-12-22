@@ -8,6 +8,9 @@ use fanout::observation::{Marks, observation_due};
 use std::collections::BTreeMap;
 use tokio::sync::{OwnedMutexGuard, oneshot};
 
+#[path = "tick/owed.rs"]
+mod owed;
+
 pub(super) struct IntakeOrder {
     session_id: u64,
     pub(super) player: PlayerId,
@@ -99,7 +102,6 @@ impl GameplayService {
         self.probe.phase("world_lock", started.elapsed());
         let started = std::time::Instant::now();
         let orders = pending.len();
-        // The tick at intake, before orders and advancement.
         let barrier = world.tick().0;
         let seat_log = self.ai_seats.log_handle();
         let human_players: Vec<_> = self
@@ -223,11 +225,11 @@ impl GameplayService {
         // commands and map work may queue for the write lock while the views
         // are built on worker threads.
         let world = world.downgrade();
-        // The sessions lock waits for the previous delivery to settle its baselines.
         let started = std::time::Instant::now();
         let mut held = BTreeMap::new();
         let views = {
-            let sessions = self.sessions.lock().await;
+            let mut sessions = self.sessions.lock().await;
+            owed::owe_buildings(&mut sessions, &world, ai_due, &changes.all);
             sessions
                 .iter()
                 .filter(|(id, session)| {

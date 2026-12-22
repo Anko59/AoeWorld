@@ -84,8 +84,13 @@ pub(super) fn diff(
         Buildings::Changes(changes) => {
             for (id, known) in changes {
                 match known {
-                    Some(state) if in_view(state) && !same(state) => changed.push(state.clone()),
-                    None if held.contains_key(id) => removals.push(*id),
+                    Some(state) if in_view(state) => {
+                        if !same(state) {
+                            changed.push(state.clone());
+                        }
+                    }
+                    // Gone, or no longer his and out of the camera.
+                    _ if held.contains_key(id) => removals.push(*id),
                     _ => {}
                 }
             }

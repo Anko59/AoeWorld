@@ -451,7 +451,8 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             Ok(GameplayServerMessage::Error { code: 429, .. }) => {
                 retry_refused_view(&mut client, now());
             }
-            Ok(GameplayServerMessage::Error { message, .. }) => {
+            Ok(GameplayServerMessage::Error { code, message }) => {
+                super::everything::answered(&mut client, code);
                 client.status = format!("server error: {message}");
                 client.last_error = Some(client.status.clone());
             }

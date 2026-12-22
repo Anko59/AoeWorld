@@ -23,6 +23,20 @@ fn ask(client: &mut Client) {
     if let Ok(bytes) = encode_gameplay_client(&GameplayClientMessage::SeeEverything { on }) {
         let _ = network::send(client, &bytes);
     }
+    label(client);
+}
+
+/// The server refused (another person plays too): the button tells the truth
+/// again and the wish is not repeated on the next connection.
+pub(super) fn answered(client: &mut Client, code: u16) {
+    if code == 403 && client.see_everything {
+        client.see_everything = false;
+        label(client);
+    }
+}
+
+fn label(client: &Client) {
+    let on = client.see_everything;
     if let Some(button) = client.document.get_element_by_id("see-everything") {
         let _ = button.set_attribute("aria-pressed", if on { "true" } else { "false" });
         button.set_text_content(Some(if on {
