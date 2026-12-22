@@ -239,6 +239,90 @@ test("armies are drawn at the bottom of the screen, whether or not the menu cove
   expect(await look({ zoom })).toEqual(symbols);
 });
 
+test("fish and food on one coast keep their own symbols and counts", async ({
+  page,
+}) => {
+  // Tiles along a line, so every pair of neighbouring bins holds both kinds.
+  const nodes = Array.from({ length: 120 }, (_, i) => i).flatMap((i) => [
+    ...[4, CENTRE, CENTRE - 300 + 5 * i, i, 0],
+    ...[0, CENTRE, CENTRE - 298 + 5 * i, i + 500, 0],
+  ]);
+  const look = await board(page, { nodes });
+  for (const zoom of [0.0025, 0.005, 0.01]) {
+    const shown = of(await look({ zoom }), "resources");
+    for (const kind of [0, 4])
+      expect(sum(shown.filter((s) => s.lane === kind))).toBe(120);
+  }
+});
+
+test("in a dense town every symbol whose ground is in view is drawn whole", async ({
+  page,
+}) => {
+  const zoom = 0.06;
+  // Buildings over the whole screen and past its edges; one Steward every
+  // 160 x 120 px of it, up to the borders.
+  const grid = (n: number) =>
+    Array.from({ length: n * n }, (_, i) => [i % n, Math.floor(i / n)]);
+  const sites = grid(50).flatMap(([i = 0, j = 0], id) => {
+    const [x, y] = [CENTRE - 250 + i * 10, CENTRE - 250 + j * 10];
+    return [id, x, y, x + 4, y + 4, 1, MINE, 1, -1, 1];
+  });
+  const castles = grid(6).flatMap(([i = 0, j = 0], id) => {
+    const u = (30 + i * 244 - 640) / (64 * zoom);
+    const v = (30 + j * 132 - 360) / (32 * zoom);
+    return steward(id + 1, CENTRE + (u + v) / 2, CENTRE + (v - u) / 2);
+  });
+  const look = await board(page, { sites, castles });
+  const managers = of(await look({ zoom }), "managers");
+  expect(sum(managers)).toBe(36);
+  for (const { x, y, half, above, below } of managers) {
+    expect(x - half).toBeGreaterThanOrEqual(0);
+    expect(y - above).toBeGreaterThanOrEqual(0);
+    expect(x + half).toBeLessThanOrEqual(1280);
+    expect(y + below).toBeLessThanOrEqual(720);
+  }
+  expect(overlaps(managers)).toEqual([]);
+});
+
+test("a town carries its realm's name, except on the whole world where the land does", async ({
+  page,
+}) => {
+  const sites = Array.from({ length: 100 }, (_, i) => i).flatMap((i) => {
+    const [x, y] = [CENTRE + (i % 10) * 6, CENTRE + Math.floor(i / 10) * 6];
+    return [i, x, y, x + 4, y + 4, 1, MINE, 1, -1, 1];
+  });
+  const look = await board(page, { sites });
+  await page.evaluate((colour) => {
+    window.dispatchEvent(
+      new CustomEvent("aoe-seats", {
+        detail: {
+          viewer: 1,
+          seats: new Map([[1, { colour, realm: "Avalon", stance: 2 }]]),
+        },
+      }),
+    );
+    const said: string[] = [];
+    (window as unknown as { said: string[] }).said = said;
+    const context = document
+      .querySelector<HTMLCanvasElement>("#strategic-scene")
+      ?.getContext("2d");
+    if (!context) throw new Error("no far view");
+    const fill = context.fillText.bind(context);
+    context.fillText = (text, x, y) => {
+      said.push(text);
+      fill(text, x, y);
+    };
+  }, MINE);
+  const named = async (zoom: number) => {
+    await look({ zoom });
+    return page.evaluate(() =>
+      (window as unknown as { said: string[] }).said.splice(0),
+    );
+  };
+  expect(await named(0.002)).not.toContain("Avalon");
+  expect(await named(0.02)).toContain("Avalon");
+});
+
 test("own men, allies and enemies never share a symbol, and one group wears one unit icon", async ({
   page,
 }) => {

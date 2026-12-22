@@ -10,7 +10,7 @@ export const OWN = 0, OTHER = 1, FOE = 2, SEEN = 3;
 
 // Groups change at fixed zoom steps and are sized for the outer edge of a step,
 // so they hold still while the camera pans or zooms inside it.
-const STEP = Math.log(1.25), BINS = 4, SPAN = 1 << 16, STRIDE = 400;
+const STEP = Math.log(1.25), BINS = 4, SIDES = 8, SPAN = 1 << 16, STRIDE = 400;
 const bandOf = unit => Math.floor(Math.log(unit) / STEP + 1e-6);
 const unitOf = band => Math.exp(band * STEP);
 
@@ -21,7 +21,7 @@ export function groupItems(items, reach, unit, { open, join, size = () => 0 }) {
   // World-anchored bins first: a crowd costs one lookup per item.
   const cell = reach / BINS / unit, bins = new Map();
   for (const item of items) {
-    const key = (Math.floor(item.x / cell) * SPAN + Math.floor(item.y / cell)) * 4 + item.side;
+    const key = (Math.floor(item.x / cell) * SPAN + Math.floor(item.y / cell)) * SIDES + item.side;
     const bin = bins.get(key);
     if (!bin) {
       const group = open(item);

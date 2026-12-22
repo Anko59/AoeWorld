@@ -23,7 +23,8 @@ export function initBoard() {
         held = blocks.length ? '' : key;
         symbols = layers.flatMap(({ name, box }, at) => [...groups[at]].sort((a, b) => b.weight - a.weight || a.x - b.x || a.y - b.y)
           .map(group => ({ layer: name, group, x: group.x, y: group.y, box: box(group) })));
-        arrange(symbols, unit, blocks.map(([x0, y0, x1, y1]) => [x0 + ox, y0 + oy, x1 + ox, y1 + oy]));
+        arrange(symbols, unit, blocks.map(([x0, y0, x1, y1]) => [x0 + ox, y0 + oy, x1 + ox, y1 + oy]),
+          blocks.length ? [ox, oy, ox + width, oy + height] : null);
       }
       const seen = [];
       for (const { layer, group, box, px, py, ax, ay } of symbols) {

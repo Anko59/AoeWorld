@@ -45,3 +45,56 @@ test("seat records and work names are read, and domain outlines close", async ({
   expect(rule.ringed).toBe(300);
   expect(rule.reach).toBe(1.5);
 });
+
+test("a domain is painted on the far view, and the ground outside it stays bare", async ({
+  page,
+}) => {
+  await page.route("**/seats-test", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<link rel="stylesheet" href="/interface/game.css"><canvas id="scene" style="width:1280px;height:720px"></canvas>',
+    }),
+  );
+  await page.goto("/seats-test");
+  const [inside, outside] = await page.evaluate(async () => {
+    const { initStrategic } = await import(
+      "/navigation/strategic.js" as string
+    );
+    const strategic = initStrategic(
+      { disabled: true, canvas: document.createElement("canvas"), revision: 0 },
+      { records: () => [], revision: () => 1 },
+    );
+    // The domain of unit 9, a square of 20 tiles, as unordered boundary runs.
+    const edges = [490, 490, 510, 490, 490, 510, 510, 510];
+    for (let y = 509; y >= 490; y--)
+      edges.push(510, y, 510, y + 1, 490, y, 490, y + 1);
+    strategic.zone(9, false, new Int32Array(edges));
+    strategic.seats([0, 5, 9, 500, 500, 68, 100, 0, 0, 0]);
+    strategic.frame([8000, 8000, 500, 500, 1280, 720, 0.04, 1]);
+    const context = document
+      .querySelector<HTMLCanvasElement>("#strategic-scene")
+      ?.getContext("2d");
+    // The pixel of a tile: 2.56 px across and 1.28 px down for each one.
+    return [
+      [508, 492],
+      [560, 440],
+    ].map(([x = 0, y = 0]) =>
+      Array.from(
+        context?.getImageData(
+          Math.round(640 + 2.56 * (x - y)),
+          Math.round(360 + 1.28 * (x + y - 1000)),
+          1,
+          1,
+        ).data ?? [],
+      ),
+    );
+  });
+  await expect(page.locator("#strategic-scene")).toHaveAttribute(
+    "data-domains",
+    "1",
+  );
+  // The fill is gold, red well above blue; bare ground is neither.
+  const gold = (pixel: number[] = []) => (pixel[0] ?? 0) - (pixel[2] ?? 0);
+  expect(gold(inside)).toBeGreaterThan(25);
+  expect(gold(outside)).toBeLessThan(10);
+});

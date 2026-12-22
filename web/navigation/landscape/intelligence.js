@@ -66,8 +66,7 @@ export function initIntelligence(changed) {
       let [x, y] = project([at.x + 0.5, at.y + 0.5]);
       if (x < 0 || y < 0 || x >= width || y >= height) continue;
       if (space) {
-        const point = space.place(x * scale, y * scale, 6, 6, 6, -7, 'sighting');
-        if (!point) continue;
+        const point = space.place(x * scale, y * scale, 6, 6, 6, -7, 'sighting') ?? [x * scale, y * scale];
         x = point[0] / scale; y = point[1] / scale;
       }
       context.fillStyle = '#281d15';

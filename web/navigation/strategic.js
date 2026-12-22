@@ -201,8 +201,6 @@ export function initStrategic(fog, actors) {
     if (!showThreats) {
       contacts.hide();
       intelligence.hide();
-    } else {
-      intelligence.draw(context, project, width, height, scale, space);
     }
     reports.draw(project, width, height, scale);
     // Symbols and names are drawn in CSS px. No menu moves a symbol: the menus
@@ -212,8 +210,13 @@ export function initStrategic(fog, actors) {
     const drawn = symbols.draw(context, { level, unit: view.unit, tiered, options: layers.enabled, seenRevision: contacts.revision() },
       scale, view, holdings.blocks, space, canvas);
     canvas.dataset.fallen = String(fallen.draw(context, ({ x, y }) => project([x, y]).map(at => at * scale), tokens.mine()));
+    if (showThreats) {
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      intelligence.draw(context, project, width, height, scale, space);
+      context.setTransform(css, 0, 0, css, 0, 0);
+    }
     layout.reserve(space);
-    canvas.dataset.armyLabels = String(symbols.names(context, drawn.of, space));
+    canvas.dataset.armyLabels = String(symbols.names(context, drawn.of, space, level === 2 && zoom < CONTINENT_ZOOM));
     context.setTransform(1, 0, 0, 1, 0, 0);
     canvas.dataset.threats = String(showThreats ? contacts.list(project, width, height) : 0);
     if (level === 2) {

@@ -31,8 +31,8 @@ export function initSymbols({ fog, actors, settlements, tokens, contacts, standi
         source: () => baseItems(settlements.places(), markers), box: baseBox },
       options.armies && { name: 'fights', version: `${units.version},${standing.revision}`,
         source: () => findFights(units.soldiers(), standing.teamOf), box: group => fightBadge(group).box },
-      options.armies && { name: 'armies', version: `${units.version},${options.threats ? seenRevision : -1}`,
-        source: () => [...units.soldiers(), ...options.threats ? lastSeen(contacts.seen()) : []], box: armyBox },
+      (options.armies || options.threats) && { name: 'armies', version: `${units.version},${options.armies},${options.threats ? seenRevision : -1}`,
+        source: () => [...options.armies ? units.soldiers() : [], ...options.threats ? lastSeen(contacts.seen()) : []], box: armyBox },
       { name: 'managers', version: `${tokens.version},${options.armies},${options.economy}`,
         source: () => tokens.managers(options), box: managerBox },
       options.economy && { name: 'workers', version: units.version, source: units.workers, box: workerBox },
@@ -83,8 +83,9 @@ export function initSymbols({ fog, actors, settlements, tokens, contacts, standi
       return { ...places, of };
     },
     // Names go last, where symbols and menus leave room.
-    names(context, { bases, armies }, space) {
-      nameBases(context, bases, space, realms());
+    // On the whole world the land carries the realm names instead of the towns.
+    names(context, { bases, armies }, space, continent) {
+      if (!continent) nameBases(context, bases, space, realms());
       return nameArmies(context, armies, space, realms());
     },
     // The ground a click at (x, y), CSS px, points at: a direct hit, or the

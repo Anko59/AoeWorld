@@ -206,8 +206,8 @@ battle counts. A foreign army of 200 men names its realm where there is room. A
 hostile group inside the circle around one of your settlements gets a red glow
 and dashed ring. Contact between two realms is a fight at any size when they are
 of different alliance networks (the scoreboard's team; allies never fight) and a
-soldier is hitting a foe within 24 tiles (the actor tag's blows bit): crossed
-swords with both alliance sides' counts, a small disc under 15 men and the
+soldier is hitting a foe within 12 tiles (the actor tag's blows bit); the fight
+gathers the men within 24 tiles: crossed swords with both alliance sides' counts, a small disc under 15 men and the
 larger badge above.
 
 Stewards, Vassals and your Generals are one layer. A manager alone wears a card:
