@@ -205,7 +205,9 @@ test("a General and a Steward fill the same card", async ({ page }) => {
   await expect(card.locator(".mc-chain li")).toHaveCount(3);
   await expect(card.locator(".mc-chain")).toContainText("180 soldiers");
   await expect(card.locator(".mc-tile")).toHaveCount(2);
-  await expect(card.locator(".mc-tile").first().locator(".mc-pips .on")).toHaveCount(10);
+  await expect(
+    card.locator(".mc-tile").first().locator(".mc-pips .on"),
+  ).toHaveCount(10);
   await report(page, "reportGeneral", []);
   const label =
     "Steward domain active · 38/60 villagers managed · 41 in territory · waiting: not enough food";
