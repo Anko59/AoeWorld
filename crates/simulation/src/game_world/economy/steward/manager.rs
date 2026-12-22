@@ -59,6 +59,7 @@ impl GameWorld {
         self.advance_office_transfers(changed);
         drop(span);
         let mut work = StewardWork::default();
+        self.steward_take_in_strays(&mut work, changed);
         let due = self
             .economy
             .offices
@@ -214,7 +215,6 @@ impl GameWorld {
             drop(span);
             let span = self.steward_span("steward_adopt");
             self.steward_adopt(&snapshot);
-            self.steward_take_in_strays(id, snapshot.player, &mut budget, &mut work, changed);
             drop(span);
             let span = self.steward_span("steward_watchdog");
             self.steward_watchdog(&snapshot, changed);

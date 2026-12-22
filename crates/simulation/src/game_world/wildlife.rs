@@ -8,6 +8,7 @@ use std::hash::BuildHasherDefault;
 mod ai;
 mod behaviour;
 mod carcass;
+mod cells;
 mod continuation;
 mod hash;
 mod hunting;
@@ -18,6 +19,8 @@ mod occupancy;
 mod recovery;
 mod spawning;
 mod table;
+pub(crate) use cells::CellUnit;
+use cells::CellUnits;
 pub use map_herds::MapHerdSnapshot;
 pub use table::{AnimalKind, WILDLIFE_RULES, WildlifeRules};
 
@@ -86,23 +89,6 @@ enum HuntStage {
     Approach,
     Lead(WorldPosition),
     Kill,
-}
-
-/// A live unit mirrored into the wildlife cell grid, so animals can find
-/// nearby units through point lookups instead of scanning the population.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct CellUnit {
-    pub(super) id: EntityId,
-    pub(super) position: WorldPosition,
-    player: PlayerId,
-    pub(super) kind: UnitKind,
-    alive: bool,
-}
-
-#[derive(Debug, Default)]
-struct CellUnits {
-    units: Vec<CellUnit>,
-    dead: usize,
 }
 
 /// Actual visits by the last tick, including broad-phase pairs and due bodies.
@@ -279,7 +265,7 @@ impl GameWorld {
             .entry(unit_key(cell(unit.position)))
             .or_default();
         self.units[self.lookup[&unit.id]].wildlife_slot = cell.units.len();
-        cell.units.push(CellUnit {
+        cell.push(CellUnit {
             id: unit.id,
             position: unit.position,
             player: unit.player,
@@ -364,7 +350,7 @@ impl GameWorld {
         if cell.units.get(slot).is_none_or(|u| u.id != id) {
             return;
         }
-        let removed = cell.units.swap_remove(slot);
+        let removed = cell.swap_remove(slot);
         cell.dead -= usize::from(!removed.alive);
         self.units[index].wildlife_slot = usize::MAX;
         if let Some(displaced) = cell.units.get(slot) {

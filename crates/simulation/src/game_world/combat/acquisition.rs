@@ -141,6 +141,7 @@ impl GameWorld {
 
     pub(super) fn advance_acquisition(&mut self, changed: &mut Vec<EntityId>) {
         self.verify_roaming();
+        self.combat.quiet.alarmed.clear();
         #[cfg(test)]
         self.assert_quiet_acquisition();
         self.combat.stats.acquisition_slept = self.resting_seekers();

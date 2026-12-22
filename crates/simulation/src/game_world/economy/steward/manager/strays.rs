@@ -4,9 +4,20 @@
 //! domain is never taken in: only a domain containing it may adopt it. Idle clocks are stamped
 //! where a changed unit is already reported, so no pass scans every unit.
 use super::*;
+use crate::STEWARD_RULES;
+use aoe_core::TileCoord;
+use std::collections::HashMap;
 
 /// Game seconds a villager must stay idle outside every domain before it is taken in.
 const STRAY_IDLE_SECONDS: u64 = 60;
+
+/// The domains that may reach each 64-tile cell of the map.
+type DomainCells = HashMap<(i32, i32), Vec<EntityId>>;
+
+/// The 64-tile cell of the map a tile lies in.
+fn cell(tile: TileCoord) -> (i32, i32) {
+    (tile.x.div_euclid(64), tile.y.div_euclid(64))
+}
 
 impl GameWorld {
     /// Really idle: a villager with no order, no job and no garrison task.
@@ -125,55 +136,67 @@ impl GameWorld {
         true
     }
 
-    /// On a Steward's visit: takes in the owner's strays for which this Steward is the nearest
-    /// active one by Town Center distance, while its domain has room.
+    /// Sends every due stray to its nearest Steward with room. Each realm
+    /// looks once in `full_visit_ticks`, in its own turn: one look at its idle
+    /// villagers, not one by each of its Stewards at the same ones.
     pub(super) fn steward_take_in_strays(
         &mut self,
-        id: EntityId,
-        player: PlayerId,
-        budget: &mut Budget,
         work: &mut StewardWork,
         changed: &mut Vec<EntityId>,
     ) {
+        let period = self.config.ticks(STEWARD_RULES.full_visit_ticks).max(1);
         // A person's villager is only taken in by a Steward whose domain
         // already contains it (the ordinary job pass); a stray outside
         // every domain stays the person's own, never ordered across the
         // map by a Steward it does not belong to.
-        if self.vision.human_seats.contains(&player) {
-            return;
+        let looking: Vec<PlayerId> = self
+            .economy
+            .stewards
+            .by_player
+            .keys()
+            .filter(|player| (self.tick.0 + u64::from(player.0)).is_multiple_of(period))
+            .filter(|player| !self.vision.human_seats.contains(player))
+            .copied()
+            .collect();
+        let mut domains = None;
+        for player in looking {
+            self.realm_takes_in_strays(player, &mut domains, work, changed);
         }
-        // A full domain takes no stray; room is re-checked after every adoption.
-        if !self.steward_has_room(id) {
-            return;
-        }
+    }
+
+    fn realm_takes_in_strays(
+        &mut self,
+        player: PlayerId,
+        domains: &mut Option<DomainCells>,
+        work: &mut StewardWork,
+        changed: &mut Vec<EntityId>,
+    ) {
         let due = STRAY_IDLE_SECONDS * u64::from(self.config.tick_hz);
         let now = self.tick.0;
-        let clocks: Vec<EntityId> = self
+        let waiting: Vec<_> = self
             .economy
             .steward_idle_since
             .range((player, EntityId(0))..=(player, EntityId(u32::MAX)))
-            .map(|(&(_, worker), _)| worker)
+            .filter(|&(_, &(since, _))| now >= since + due)
+            .map(|(&(_, worker), &(_, at))| (worker, at))
             .collect();
-        for worker in clocks {
-            let Some(unit) = self.unit(worker) else {
+        for (worker, at) in waiting {
+            let stray = self.unit(worker).filter(|unit| self.is_stray_idle(unit));
+            let Some(unit) = stray else {
                 self.economy.steward_idle_since.remove(&(player, worker));
                 continue;
             };
-            if !self.is_stray_idle(&unit) {
-                self.economy.steward_idle_since.remove(&(player, worker));
-                continue;
-            }
             if unit.player != player
                 || self.economy.stewards.controlled.contains_key(&worker)
                 || self.economy.stewards.manual.contains(&worker)
                 || self.economy.stewards.transfers.contains_key(&worker)
-                || self.inside_any_domain(unit.position)
+                || domains
+                    .get_or_insert_with(|| self.domains_by_cell())
+                    .get(&cell(unit.position.tile_floor()))
+                    .is_some_and(|near| near.iter().any(|h| self.domain_holds(*h, unit.position)))
             {
                 continue;
             }
-            let Some(&(since, at)) = self.economy.steward_idle_since.get(&(player, worker)) else {
-                continue;
-            };
             if at != unit.position {
                 // It moved since the clock started, so it was not idle all along.
                 self.economy
@@ -181,28 +204,45 @@ impl GameWorld {
                     .insert((player, worker), (now, unit.position));
                 continue;
             }
-            if now < since + due {
-                continue;
-            }
-            let Some((dest, to)) = self.nearest_steward_with_room(player, unit.position) else {
+            let Some((steward, to)) = self.nearest_steward_with_room(player, unit.position) else {
                 continue;
             };
-            if dest != id {
-                continue;
-            }
-            budget.order(work);
+            work.orders += 1;
             if !self.walk_to_steward_domain(worker, to) {
                 continue;
             }
             self.economy.stewards.manual.insert(worker);
-            self.economy.stewards.transfers.insert(worker, id);
+            self.economy.stewards.transfers.insert(worker, steward);
             self.economy.steward_idle_since.remove(&(player, worker));
             self.route_metrics.steward_strays_adopted += 1;
             changed.push(worker);
-            if !self.steward_has_room(id) {
-                break;
+        }
+    }
+
+    /// Every domain, of any player, by the cells of the map it may reach.
+    fn domains_by_cell(&self) -> DomainCells {
+        let reach = STEWARD_RULES.radius_tiles + 1;
+        let mut domains = DomainCells::new();
+        for (&id, home) in &self.economy.steward_homes {
+            let c = home.center.tile_floor();
+            let (first, last) = (
+                cell(TileCoord::new(c.x - reach, c.y - reach)),
+                cell(TileCoord::new(c.x + reach, c.y + reach)),
+            );
+            for y in first.1..=last.1 {
+                for x in first.0..=last.0 {
+                    domains.entry((x, y)).or_default().push(id);
+                }
             }
         }
+        domains
+    }
+
+    fn domain_holds(&self, id: EntityId, at: WorldPosition) -> bool {
+        self.economy
+            .steward_homes
+            .get(&id)
+            .is_some_and(|home| home.contains(at))
     }
 
     /// Whether the Steward's domain can take one more villager, counting walkers on their way.

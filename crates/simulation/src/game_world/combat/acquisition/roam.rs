@@ -142,8 +142,13 @@ impl GameWorld {
 
     /// Wakes the sleepers near `chunk` that an arrival of `arrival` is a
     /// threat to: their proofs read enemies only, so an ally or a neutral
-    /// passing by ends none.
+    /// passing by ends none. The first arrival of a player there wakes all it
+    /// can: nobody falls asleep before the next acquisition pass, so the rest
+    /// of its army finds nobody left to wake.
     pub(crate) fn wake_chunk_for(&mut self, chunk: ChunkCoord, arrival: PlayerId) {
+        if !self.combat.quiet.alarmed.insert((chunk, arrival)) {
+            return;
+        }
         let near = self.combat.quiet.sleepers_near(chunk, arrival);
         let mut last = None;
         for (player, id) in near {

@@ -231,12 +231,38 @@ impl GameWorld {
             .as_ref()
             .and_then(|probe| probe.cache_span());
         self.invalidate_collision_caches(area);
-        let visited = self.clear_planners_where(|planner| planner.touches(area))
-            + self.clear_movement_errors();
+        if let Some(areas) = &mut self.collision_subscribers.closing {
+            areas.push(area);
+            return;
+        }
+        self.finish_closed(&[area]);
+    }
+
+    /// Ground that closes while `close` runs is looked up in every cache and
+    /// planner once, at its end: a forest that regrows closes thousands of
+    /// tiles in one tick. `close` itself may ask for no route or work place.
+    pub(crate) fn closing_together(&mut self, close: impl FnOnce(&mut Self)) {
+        self.collision_subscribers.closing = Some(Vec::new());
+        close(self);
+        let areas = self.collision_subscribers.closing.take();
+        let areas = areas.unwrap_or_default();
+        if areas.is_empty() {
+            return;
+        }
+        self.navigation_cache.invalidate_all(&areas);
+        self.economy.work_positions.invalidate_all(&areas);
+        self.finish_closed(&areas);
+    }
+
+    fn finish_closed(&mut self, areas: &[aoe_core::TileRect]) {
+        let touched = |planner: &aoe_map::RoutePlanner| areas.iter().any(|&a| planner.touches(a));
+        let visited = self.clear_planners_where(touched) + self.clear_movement_errors();
         self.passes
             .record(crate::game_world::Pass::CollisionClosed, visited);
         #[cfg(test)]
-        self.assert_collision_subscribers_complete(area, false);
+        for &area in areas {
+            self.assert_collision_subscribers_complete(area, false);
+        }
     }
 
     fn invalidate_collision_caches(&mut self, area: aoe_core::TileRect) {
@@ -249,9 +275,11 @@ impl GameWorld {
         self.economy.step_masks.invalidate(area);
         self.economy.gatherers.notify_walker_ground(area);
         self.wake_queue_ground(area);
-        self.navigation_cache.invalidate(area);
+        if self.collision_subscribers.closing.is_none() {
+            self.navigation_cache.invalidate_all(&[area]);
+            self.economy.work_positions.invalidate_all(&[area]);
+        }
         self.regions_changed(area);
-        self.economy.work_positions.invalidate(area);
         self.combat.ground.changed(area);
         self.clearance.invalidate(area);
     }
@@ -343,6 +371,8 @@ impl GameWorld {
 /// or their unit, so storage is bounded by the live unit slots.
 #[derive(Debug, Default)]
 pub(crate) struct CollisionSubscribers {
+    /// Ground closed so far, while `closing_together` runs.
+    closing: Option<Vec<aoe_core::TileRect>>,
     pub(crate) planners: std::collections::BTreeSet<aoe_core::EntityId>,
     pub(crate) errors: std::collections::BTreeSet<aoe_core::EntityId>,
     pub(crate) memos: std::collections::BTreeSet<aoe_core::EntityId>,
