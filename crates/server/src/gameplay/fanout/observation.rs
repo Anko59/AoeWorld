@@ -4,6 +4,7 @@
 //! view a session's frame is diffed from, so both see the same world.
 use super::nearby::PublicBuildings;
 use super::{Buildings, Built, SessionBuild};
+use crate::gameplay::sight::Sight;
 use crate::gameplay::{GameplayService, Slot};
 use aoe_core::TileRect;
 use aoe_protocol::ResourceAmount;
@@ -22,7 +23,7 @@ fn from_build<'a>(
     build: SessionBuild,
     region: TileRect,
 ) -> Option<Observation> {
-    let viewer = built.viewers.get(&build.viewer)?;
+    let viewer = built.viewers.get(&build.sight)?;
     let units = build
         .units
         .as_ref()?
@@ -31,7 +32,7 @@ fn from_build<'a>(
         .collect();
     // An AI sees the buildings it remembers; with fog off, those in its view.
     let in_view = |state: &aoe_protocol::GameplayBuildingState| {
-        !built.fog_disabled
+        !build.sight.all
             || crate::gameplay::economy::building_in_camera(state, build.viewer, region)
     };
     let (mut buildings, building_removals, buildings_full) = match &viewer.buildings {
@@ -135,17 +136,20 @@ pub(in crate::gameplay) fn take_observations(
     // Only fog-off viewers share the same public building map. Keep
     // private foundations separate and skip indexing a single camera.
     let index = OnceLock::new();
-    let shared = (built.fog_disabled && own.len() > 1).then_some(&index);
+    let shared = (own.len() > 1 && own.iter().all(|build| build.sight.all)).then_some(&index);
     let taken: Vec<Taken> = own
         .into_par_iter()
         .filter_map(|build| {
             let session = build.session_id;
             let seat = seats.get(&session)?;
-            let vision = built.viewers.get(&build.viewer)?.vision;
-            let viewer = build.viewer;
+            let vision = built.viewers.get(&build.sight)?.vision;
+            let Sight {
+                player: viewer,
+                all,
+            } = build.sight;
             let mut observation = from_build(world, slots, built, shared, build, seat.region)?;
             let marks = resource_marks(world, vision);
-            let (resources, known) = if built.fog_disabled {
+            let (resources, known) = if all {
                 let shared = public.get_or_init(|| snapshot(world, viewer));
                 (shared.clone(), Some(Vec::new()))
             } else if marks == seat.resources {
@@ -171,7 +175,7 @@ pub(in crate::gameplay) fn take_observations(
                 session,
                 observation,
                 vision,
-                resources: if built.fog_disabled { None } else { marks },
+                resources: if all { None } else { marks },
                 known,
             })
         })
@@ -200,7 +204,13 @@ impl GameplayService {
         let world = self.world.clone().read_owned().await;
         let slots = self.slots.clone();
         tokio::task::spawn_blocking(move || {
-            let mut built = super::build(&world, &slots, &[view], &BTreeMap::new(), (None, 0))?;
+            let mut built = super::build(
+                &world,
+                &slots,
+                &[view],
+                &super::Changed::default(),
+                (None, 0),
+            )?;
             let build = built.sessions.pop()?;
             let viewer = build.viewer;
             let mut observation = from_build(&world, &slots, &built, None, build, region)?;

@@ -13,9 +13,9 @@ fn drain_wire(rx: &mut Rx) -> Vec<GameplayServerMessage> {
 #[tokio::test]
 async fn wildlife_hunting_scenario_over_the_wire() {
     let service = GameplayService::new(Seed(1));
-    service.set_fog_disabled(true).await;
     let (tx, mut rx) = mpsc::channel(256);
     let (id, welcome) = service.register(None, tx).await;
+    service.see_everything(id, true).await;
     let GameplayServerMessage::Welcome { tick_hz, .. } = welcome else {
         panic!("welcome");
     };
@@ -188,9 +188,9 @@ async fn wildlife_hunting_scenario_over_the_wire() {
 #[tokio::test]
 async fn wildlife_subscription_replaces_the_region_and_a_full_queue_keeps_the_controller() {
     let service = GameplayService::new(Seed(1));
-    service.set_fog_disabled(true).await;
     let (tx, mut rx) = mpsc::channel(16);
     let (id, _) = service.register(None, tx).await;
+    service.see_everything(id, true).await;
     service.subscribe(id, 1, village_view(), true).await;
     assert!(drain_wire(&mut rx).iter().any(|m| matches!(m, GameplayServerMessage::WildlifeState { revision: 1, animals, .. } if animals.len() == 18)));
     service

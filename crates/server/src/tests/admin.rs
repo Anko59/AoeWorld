@@ -120,7 +120,6 @@ async fn every_admin_endpoint_requires_the_configured_secret() {
                 ("GET", "/admin/match", ""),
                 ("GET", "/admin/match/players/0", ""),
                 ("GET", "/admin/perf", ""),
-                ("POST", "/admin/fog", r#"{"disabled":true}"#),
             ] {
                 let (status, body) = request(&server, method, path, secret, body).await;
                 assert_eq!(status, 403, "{method} {path}: {body}");
@@ -194,110 +193,4 @@ async fn player_details_page_entities_and_reject_unbounded_limits() {
     )
     .await;
     assert!(empty["entities"].as_array().unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn fog_toggle_updates_all_hundred_sessions_with_camera_bounded_entities() {
-    let mut world = GameWorld::new(WorldConfig::new(16_384, 16_384, Seed(7)).unwrap()).unwrap();
-    let mut seats = Vec::new();
-    for player in 0..100 {
-        let x = 100 + i32::from(player % 10) * 1000;
-        let y = 100 + i32::from(player / 10) * 1000;
-        world
-            .place_town_center(PlayerId(player), TileCoord::new(x, y))
-            .unwrap();
-        let primary = world.spawn_unit(PlayerId(player), at(x - 8, y)).unwrap();
-        seats.push((PlayerId(player), primary, player == 0));
-    }
-    // An initially hidden enemy inside one camera, and many outside it.
-    let nearby = world.spawn_unit(PlayerId(1), at(120, 100)).unwrap();
-    let nearby_building = world
-        .place_town_center(PlayerId(1), TileCoord::new(120, 108))
-        .unwrap();
-    let gameplay = GameplayService::from_scale_world_slots(world, seats);
-    let server = server(gameplay.clone(), true).await;
-    let mut receivers = Vec::new();
-    for info in gameplay.slot_infos().await {
-        let (sender, mut receiver) = tokio::sync::mpsc::channel(64);
-        let (id, _) = gameplay.join_slot(info.token, sender).await.unwrap();
-        let region = TileRect::from_xywh(80, 80, 64, 64);
-        gameplay.subscribe(id, 1, region, true).await;
-        while receiver.try_recv().is_ok() {}
-        receivers.push((info.player, receiver));
-    }
-    let denied = request(&server, "POST", "/admin/fog", None, r#"{"disabled":true}"#).await;
-    assert_eq!(denied.0, 403);
-    for disabled in [true, false] {
-        let (status, body) = request(
-            &server,
-            "POST",
-            "/admin/fog",
-            Some(SECRET),
-            &json!({"disabled":disabled}).to_string(),
-        )
-        .await;
-        assert_eq!(status, 200, "{body}");
-        assert_eq!(body["disabled"], disabled);
-        gameplay.tick().await;
-        for (player, receiver) in &mut receivers {
-            let mut fog_changed = false;
-            let mut local_enemy = false;
-            let mut local_building = false;
-            while let Ok(message) = receiver.try_recv() {
-                encode_gameplay_server(&message)
-                    .expect("fog changes stay within protocol message bounds");
-                match message {
-                    M::FogState(fog) => {
-                        assert_eq!(fog.disabled, disabled);
-                        assert!(fog.tiles.len() <= 64 * 64);
-                        assert!(fog.overview.len() <= 65_536);
-                        fog_changed = true;
-                    }
-                    M::Tick {
-                        changed_units: units,
-                        changed_buildings,
-                        ..
-                    } => {
-                        local_enemy |= units.iter().any(|unit| unit.id == nearby);
-                        local_building |= changed_buildings
-                            .iter()
-                            .any(|building| building.id == nearby_building);
-                        if disabled {
-                            // Each camera retains its owner's world-wide units,
-                            // plus entities in the subscribed 64x64 region.
-                            assert!(units.len() <= 4, "player {player:?}: {} units", units.len());
-                            assert!(
-                                changed_buildings.len() <= 3,
-                                "player {player:?}: {} buildings",
-                                changed_buildings.len()
-                            );
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            assert!(
-                fog_changed,
-                "player {player:?} must receive the toggle on the next tick"
-            );
-            if *player == PlayerId(0) && disabled {
-                assert!(
-                    local_enemy && local_building,
-                    "fog off reveals camera entities"
-                );
-            }
-        }
-    }
-    for body in [
-        r#"{}"#,
-        r#"{"disabled":"yes"}"#,
-        r#"{"disabled":true,"extra":1}"#,
-    ] {
-        assert!(matches!(
-            request(&server, "POST", "/admin/fog", Some(SECRET), body)
-                .await
-                .0,
-            400 | 422
-        ));
-    }
 }

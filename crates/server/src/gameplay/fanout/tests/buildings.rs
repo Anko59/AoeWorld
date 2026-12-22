@@ -2,7 +2,10 @@ use super::*;
 
 pub(super) async fn capture_buildings(service: &crate::GameplayService, id: u64) -> Built {
     let mut world = service.world.write().await;
-    let changes = world.take_remembered_building_changes();
+    let changes = Changed {
+        known: world.take_remembered_building_changes(),
+        all: world.take_all_building_changes(),
+    };
     let sessions = service.sessions.lock().await;
     let session = &sessions[&id];
     let views = [View {
@@ -10,6 +13,7 @@ pub(super) async fn capture_buildings(service: &crate::GameplayService, id: u64)
         subscription: session.subscription.unwrap(),
         vision: session.vision_revision,
         fog_disabled: session.resident_fog.as_ref().map(|fog| fog.disabled),
+        everything: session.everything,
         viewer: session.viewer,
         primary: session.primary_unit_id,
         ai: session.ai,
@@ -198,7 +202,7 @@ fn public_buildings_match_camera_scans_across_bucket_edges_and_keep_plans_privat
             },
         );
     }
-    let mut built = build(&world, &[], &views, &BTreeMap::new(), (None, 1)).unwrap();
+    let mut built = build(&world, &[], &views, &Changed::default(), (None, 1)).unwrap();
     let template = wire_building_state(&world.buildings().next().unwrap(), None);
     let building = |id, owner, x, y| {
         let mut b = template.clone();
@@ -217,8 +221,8 @@ fn public_buildings_match_camera_scans_across_bucket_edges_and_keep_plans_privat
         building(8, 2, 100, 100),
     ]));
     let private = BuildingMap::from([building(2, 0, 33, 33)]);
-    for (&player, viewer) in &mut built.viewers {
-        let plans = if player == PlayerId(0) {
+    for (sight, viewer) in &mut built.viewers {
+        let plans = if sight.player == PlayerId(0) {
             private.clone()
         } else {
             BuildingMap::new()
@@ -282,7 +286,7 @@ async fn minimap_survives_a_superseded_camera_revision() {
         service.world.write().await.advance();
     }
     let built = capture_buildings(&service, id).await;
-    let expected = built.viewers[&PlayerId(0)].minimap.clone().unwrap();
+    let expected = built.viewers[&sight(&world, 0)].minimap.clone().unwrap();
     service
         .subscribe(id, 2, TileRect::from_xywh(8, 8, 96, 96), true)
         .await;
@@ -315,7 +319,7 @@ async fn minimap_survives_pending_snapshot_with_queue_space() {
     crate::gameplay::deliver::deliver(&mut sessions, &built, BTreeMap::new());
     assert_eq!(
         rx.try_recv().unwrap(),
-        built.viewers[&PlayerId(0)].minimap.clone().unwrap()
+        built.viewers[&sight(&world, 0)].minimap.clone().unwrap()
     );
 }
 
@@ -332,7 +336,10 @@ async fn minimap_retries_after_full_queue_on_next_tick() {
     let mut reserved = Some(sender.try_reserve_many(64).unwrap());
     for tick in 0..3 {
         let built = capture_buildings(&service, id).await;
-        assert_eq!(built.viewers[&PlayerId(0)].minimap.is_some(), tick == 0);
+        assert_eq!(
+            built.viewers[&sight(&world, 0)].minimap.is_some(),
+            tick == 0
+        );
         {
             let mut sessions = service.sessions.lock().await;
             crate::gameplay::deliver::deliver(&mut sessions, &built, BTreeMap::new());

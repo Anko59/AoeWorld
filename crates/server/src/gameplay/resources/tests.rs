@@ -306,7 +306,7 @@ async fn subscribers_receive_snapshot_delta_and_reconnect_snapshot() {
     )
     .unwrap()
     .unwrap();
-    service.set_fog_disabled(true).await;
+    service.world.write().await.set_fog_disabled(true);
     let (sender, mut receiver) = tokio::sync::mpsc::channel(8);
     let (id, welcome) = service.register(None, sender).await;
     let GameplayServerMessage::Welcome { resume_token, .. } = welcome else {
@@ -434,28 +434,28 @@ fn amounts_skip_held_values_and_report_new_depleted_and_regrowing_nodes_in_id_or
 }
 
 #[tokio::test]
-async fn rust_seat_drops_public_amounts_and_restarts_its_private_baseline() {
+async fn rust_seat_without_fog_reads_public_amounts_and_keeps_none() {
     use aoe_sdk::ResourceObservation;
-    let directory = tempfile::tempdir().unwrap();
-    let service = GameplayService::from_stored_map(
-        package(),
-        Some(Arc::new(Flat)),
-        Some(directory.path().to_owned()),
-        &|| false,
-    )
-    .unwrap()
-    .unwrap();
-    let (sender, _receiver) = tokio::sync::mpsc::channel(64);
-    let (id, _) = service.register(None, sender).await;
-    let period = service
-        .mark_rust_ai(id, true, aoe_ai::Config::default().decision_hz)
-        .await;
-    service
-        .subscribe(id, 1, aoe_core::TileRect::from_xywh(0, 0, 64, 64), false)
-        .await;
-    assert!(!service.world.read().await.starting_resources().is_empty());
-    for disabled in [false, true, false] {
-        service.set_fog_disabled(disabled).await;
+    for disabled in [false, true] {
+        let directory = tempfile::tempdir().unwrap();
+        let service = GameplayService::from_stored_map(
+            package(),
+            Some(Arc::new(Flat)),
+            Some(directory.path().to_owned()),
+            &|| false,
+        )
+        .unwrap()
+        .unwrap();
+        service.world.write().await.set_fog_disabled(disabled);
+        let (sender, _receiver) = tokio::sync::mpsc::channel(64);
+        let (id, _) = service.register(None, sender).await;
+        let period = service
+            .mark_rust_ai(id, true, aoe_ai::Config::default().decision_hz)
+            .await;
+        service
+            .subscribe(id, 1, aoe_core::TileRect::from_xywh(0, 0, 64, 64), false)
+            .await;
+        assert!(!service.world.read().await.starting_resources().is_empty());
         for _ in 0..period {
             service.tick().await;
         }
@@ -477,3 +477,6 @@ async fn rust_seat_drops_public_amounts_and_restarts_its_private_baseline() {
         }
     }
 }
+
+#[path = "tests/paused.rs"]
+mod paused;

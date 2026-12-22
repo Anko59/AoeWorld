@@ -124,7 +124,11 @@ impl GameWorld {
     /// parallel. Two racing builds of one report are equal; the first stored
     /// is the one every caller shares.
     pub fn land_control(&self, viewer: PlayerId) -> Arc<LandControl> {
-        let key = (viewer, self.fog_disabled());
+        self.land_control_seen(viewer, self.fog_disabled())
+    }
+    /// `land_control`, with the held land of every player when `everything`.
+    pub fn land_control_seen(&self, viewer: PlayerId, everything: bool) -> Arc<LandControl> {
+        let key = (viewer, everything);
         let (tiles, epoch, mut shapes, own) = {
             let mut cache = self.economy.land.lock().unwrap_or_else(|e| e.into_inner());
             self.refresh_land(&mut cache);
@@ -132,7 +136,7 @@ impl GameWorld {
                 return report.clone();
             }
             let tiles = cache.totals.get(&viewer).copied().unwrap_or(0);
-            let (shapes, own) = if self.fog_disabled() {
+            let (shapes, own) = if everything {
                 (cache.rows.values().flatten().copied().collect(), Vec::new())
             } else {
                 let own = cache.own_sources.get(&viewer).cloned().unwrap_or_default();
@@ -140,7 +144,7 @@ impl GameWorld {
             };
             (tiles, cache.epoch, shapes, own)
         };
-        if !self.fog_disabled() {
+        if !everything {
             // Intersect sparse explored runs with held rows, never extrapolating
             // an entire influence disc from a single explored building.
             let mut sources = self

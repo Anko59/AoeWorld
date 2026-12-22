@@ -1,8 +1,9 @@
 //! Fog-filtered relic markers for a subscription. Fan-out indexes this
 //! sparse, authoritative set once per frame.
+use super::sight::Sight;
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use aoe_protocol::{GroundRelic, MonasteryRelics, RelicVictory, RelicView};
-use aoe_simulation::{GameWorld, TileVisibility};
+use aoe_simulation::GameWorld;
 
 #[derive(Clone, Copy)]
 pub(super) enum Marker {
@@ -55,11 +56,13 @@ pub(super) fn markers(world: &GameWorld) -> impl Iterator<Item = Marker> + '_ {
 
 pub(super) fn view(
     world: &GameWorld,
-    player: PlayerId,
+    sight: impl Into<Sight>,
     revision: u64,
     region: TileRect,
     markers: impl Iterator<Item = Marker>,
 ) -> Option<RelicView> {
+    let sight = sight.into();
+    let player = sight.player;
     let mut view = RelicView {
         revision,
         ..RelicView::default()
@@ -69,18 +72,12 @@ pub(super) fn view(
             continue;
         }
         match marker {
-            Marker::Ground(relic)
-                if world.visibility(player, marker.tile()) == TileVisibility::Visible =>
-            {
-                view.ground.push(relic)
-            }
-            Marker::Carrier(id, owner, tile)
-                if owner == player || world.visibility(player, tile) == TileVisibility::Visible =>
-            {
+            Marker::Ground(relic) if sight.tile(world, marker.tile()) => view.ground.push(relic),
+            Marker::Carrier(id, owner, tile) if owner == player || sight.tile(world, tile) => {
                 view.carriers.push(id)
             }
             Marker::Monastery(relics, owner, rect)
-                if owner == player || world.building_visible_to(player, rect) =>
+                if owner == player || sight.footprint(world, rect) =>
             {
                 view.monasteries.push(relics)
             }

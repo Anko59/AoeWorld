@@ -169,7 +169,7 @@ impl<'a> PublicBuildings<'a> {
         candidates
             .into_iter()
             .map(|at| self.buckets.items[at as usize])
-            .filter(|b| super::economy::building_in_camera(b, player, region))
+            .filter(|b| super::super::economy::building_in_camera(b, player, region))
             .cloned()
             .collect()
     }

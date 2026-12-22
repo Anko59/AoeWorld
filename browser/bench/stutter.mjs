@@ -120,11 +120,6 @@ try {
     await page.waitForTimeout(500);
   }
   process.stdout.write("Saved match restored\n");
-  await request("/admin/fog", {
-    headers,
-    method: "POST",
-    data: { disabled: true },
-  });
   const match = await request("/admin/match", { headers });
   const entities = [];
   for (const { id, status } of match.players) {
@@ -143,7 +138,7 @@ try {
   }
   report.restored_tick = match.tick;
   report.restored_entities = entities.length;
-  report.fog_disabled = match.fog_disabled;
+  report.sees_everything = true;
   const backing = await page
     .locator("#scene")
     .evaluate((canvas) => [canvas.width, canvas.height]);
@@ -174,6 +169,11 @@ try {
       window.aoeNavigation.strategic.skipReveal();
       window.__stutterClient = await import("/pkg/aoe_client.js");
     });
+    // This viewer alone sees everything, so the crowd's enemies are drawn too.
+    await page.waitForSelector('#scene[data-connected="true"]', {
+      timeout: 120000,
+    });
+    await page.evaluate(() => document.querySelector("#see-everything").click());
     await page.mouse.move(viewport.width / 2, viewport.height / 2);
     await page.waitForFunction(
       () => {

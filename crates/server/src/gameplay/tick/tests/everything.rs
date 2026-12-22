@@ -1,0 +1,122 @@
+//! One person sees the whole live world; the game and every other seat go on
+//! exactly as if nobody had looked (#2433).
+use super::scenario::{Fixture, start_with};
+use aoe_core::{EntityId, PlayerId, Seed, TileCoord, TileRect, WorldConfig, WorldPosition};
+use aoe_protocol::{GameplayServerMessage as M, MAX_ECONOMY_BUILDINGS};
+use aoe_simulation::{BuildingKind, GameWorld, LateGameSeat, WorldLimits};
+use std::collections::BTreeSet;
+
+fn arrived(fixture: &mut Fixture, index: usize) -> Vec<M> {
+    std::iter::from_fn(|| fixture.receivers[index].try_recv().ok()).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn no_other_seat_and_no_simulation_state_notices_a_person_who_sees_everything() {
+    // Slot 0 is the one person, the others are AI seats; the last session is
+    // a second page of the person that keeps its own view.
+    let mut plain = start_with(false).await;
+    let mut watched = start_with(false).await;
+    watched.service.see_everything(watched.ids[0], true).await;
+    let mut enemies = false;
+    for tick in 0..60 {
+        plain.service.tick().await;
+        watched.service.tick().await;
+        let (a, b) = (
+            plain.service.world.read().await.canonical_hash(),
+            watched.service.world.read().await.canonical_hash(),
+        );
+        assert_eq!(a, b, "the world of tick {tick} differs");
+        for index in 1..plain.ids.len() {
+            assert_eq!(
+                arrived(&mut plain, index),
+                arrived(&mut watched, index),
+                "session {index} was told something else at tick {tick}"
+            );
+        }
+        for message in arrived(&mut watched, 0) {
+            if let M::Tick { changed_units, .. } = message {
+                enemies |= changed_units.iter().any(|unit| unit.player != PlayerId(0));
+            }
+        }
+    }
+    let region = TileRect::from_xywh(watched.placed[1].x - 20, watched.placed[1].y - 20, 40, 40);
+    watched
+        .service
+        .subscribe(watched.ids[0], 2, region, true)
+        .await;
+    for message in arrived(&mut watched, 0) {
+        match message {
+            M::Snapshot {
+                units, buildings, ..
+            } => {
+                enemies |= units.iter().any(|unit| unit.player == PlayerId(1));
+                assert!(buildings.iter().any(|b| b.player == PlayerId(1)));
+            }
+            M::FogState(fog) => assert!(fog.disabled && fog.tiles.is_empty()),
+            _ => {}
+        }
+    }
+    assert!(enemies, "the person sees another realm");
+}
+
+#[tokio::test]
+async fn only_the_one_person_of_a_match_may_see_everything() {
+    let shared = start_with(true).await;
+    shared.service.see_everything(shared.ids[0], true).await;
+    assert!(!shared.service.sessions.lock().await[&shared.ids[0]].everything);
+    let alone = start_with(false).await;
+    alone.service.see_everything(alone.ids[1], true).await;
+    assert!(!alone.service.sessions.lock().await[&alone.ids[1]].everything);
+}
+
+#[tokio::test]
+async fn a_paused_match_still_sends_every_building_of_the_whole_map() {
+    let mut world = GameWorld::new(WorldConfig::new(1024, 1024, Seed(7)).unwrap()).unwrap();
+    world.set_limits(WorldLimits::for_match(100));
+    let count = MAX_ECONOMY_BUILDINGS + 100;
+    let farms = LateGameSeat {
+        buildings: vec![(BuildingKind::Farm, count as u32)],
+        radius: 480,
+        ..LateGameSeat::default()
+    };
+    let enemy = world
+        .seed_late_game(PlayerId(1), TileCoord::new(512, 512), &farms)
+        .unwrap();
+    assert!(enemy.buildings > MAX_ECONOMY_BUILDINGS as u64);
+    let at = WorldPosition::from_tile_center(TileCoord::new(2, 2)).unwrap();
+    let primary = world.spawn_unit(PlayerId(0), at).unwrap();
+    let service = crate::GameplayService::from_scale_world(world, primary);
+    let (sender, mut receiver) = tokio::sync::mpsc::channel(64);
+    let (id, _) = service.register(None, sender).await;
+    let region = TileRect::from_xywh(256, 256, 512, 512);
+    service.tick().await;
+    service.set_paused(true);
+    service.see_everything(id, true).await;
+    service.subscribe(id, 1, region, false).await;
+    let tick = service.world.read().await.tick();
+    let mut held = BTreeSet::<EntityId>::new();
+    for _ in 0..4 {
+        service.settle_paused().await;
+        tokio::task::yield_now().await;
+        while let Ok(message) = receiver.try_recv() {
+            match message {
+                M::Snapshot { buildings, .. } => held.extend(buildings.iter().map(|b| b.id)),
+                M::Tick {
+                    changed_buildings, ..
+                } => {
+                    held.extend(changed_buildings.iter().map(|b| b.id));
+                }
+                _ => {}
+            }
+        }
+    }
+    assert_eq!(held.len() as u64, enemy.buildings, "a farm is missing");
+    assert_eq!(
+        service.world.read().await.tick(),
+        tick,
+        "the match stayed paused"
+    );
+    // Nothing is left to send, so a paused match is quiet.
+    service.settle_paused().await;
+    assert!(receiver.try_recv().is_err());
+}

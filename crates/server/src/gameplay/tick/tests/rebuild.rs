@@ -9,6 +9,7 @@ async fn start_people() -> Fixture {
     start_with(true).await
 }
 use crate::gameplay::economy;
+use crate::gameplay::sight::Sight;
 use aoe_core::{EntityId, PlayerId, TileCoord};
 use aoe_protocol::{GameplayBuildingState, GameplayServerMessage};
 use std::collections::BTreeMap;
@@ -77,11 +78,19 @@ async fn assert_converged(fixture: &Fixture, clients: &[Buildings]) {
     for (index, client) in clients.iter().enumerate() {
         let viewer = fixture.viewers[index];
         let mut truth = known(fixture, viewer).await;
-        if fixture.service.world.read().await.fog_disabled() {
+        let (everything, region) = {
             let sessions = fixture.service.sessions.lock().await;
-            let region = sessions[&fixture.ids[index]].subscription.unwrap().region;
-            // Fog-off delivery retains owned buildings and camera-local enemies.
-            truth.retain(|_, state| economy::building_in_camera(state, viewer, region));
+            let session = &sessions[&fixture.ids[index]];
+            (session.everything, session.subscription.unwrap().region)
+        };
+        if everything {
+            // Its own buildings, and the live ones in the camera.
+            let sight = Sight {
+                player: viewer,
+                all: true,
+            };
+            let world = fixture.service.world.read().await;
+            truth = economy::subscription_buildings(&world, sight, Some(region));
         }
         for id in client.keys().chain(truth.keys()) {
             assert_eq!(
@@ -240,17 +249,34 @@ async fn a_tick_skipped_for_an_over_limit_region_does_not_lose_buildings() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn toggling_fog_rebuilds_every_buildings_baseline() {
+async fn seeing_everything_rebuilds_the_buildings_baseline_of_that_session_alone() {
     let mut fixture = start_people().await;
     let mut clients = vec![Buildings::new(); fixture.ids.len()];
     settle(&mut fixture, &mut clients, 3).await;
     let fogged = clients[0].len();
-    fixture.service.set_fog_disabled(true).await;
+    let others: Vec<_> = clients[1..].iter().map(Buildings::len).collect();
+    let see = |on| {
+        let (sessions, id) = (fixture.service.sessions.clone(), fixture.ids[0]);
+        async move {
+            sessions
+                .lock()
+                .await
+                .get_mut(&id)
+                .unwrap()
+                .see_everything(on)
+        }
+    };
+    let (on, off) = (see(true), see(false));
+    on.await;
     settle(&mut fixture, &mut clients, 2).await;
-    assert!(clients[0].len() > fogged, "everyone sees every building");
+    assert!(clients[0].len() > fogged, "it sees every building in view");
+    let now: Vec<_> = clients[1..].iter().map(Buildings::len).collect();
+    assert_eq!(now, others, "nobody else sees more");
     assert_converged(&fixture, &clients).await;
     place_house(&fixture, PlayerId(1)).await;
-    fixture.service.set_fog_disabled(false).await;
+    settle(&mut fixture, &mut clients, 2).await;
+    assert_converged(&fixture, &clients).await;
+    off.await;
     settle(&mut fixture, &mut clients, 3).await;
     assert_eq!(clients[0].len(), fogged, "enemy buildings left again");
     assert_converged(&fixture, &clients).await;
@@ -272,7 +298,7 @@ async fn a_guarded_subscription_can_exceed_the_limit_while_the_visible_region_fi
     while receiver.try_recv().is_ok() {}
 
     let primary = service.sessions.lock().await[&session].primary_unit_id;
-    service.set_fog_disabled(true).await;
+    service.world.write().await.set_fog_disabled(true);
     {
         let mut world = service.world.write().await;
         let own = world.units().filter(|unit| unit.player == viewer).count();

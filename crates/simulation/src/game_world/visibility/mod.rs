@@ -66,6 +66,10 @@ pub(crate) struct Vision {
     /// Buildings changed or newly watched since the last memory refresh
     /// (`memory.rs`). Derived, never hashed.
     pub(crate) dirty_buildings: BTreeSet<EntityId>,
+    /// Every building that changed, appeared or fell since the host last
+    /// asked, for a viewer that sees everything; `None` while there is none.
+    /// Never hashed, saved or read by the simulation.
+    all_changed: Option<BTreeSet<EntityId>>,
     disabled: bool,
     revision: u64,
     /// While a movement tick runs or fog returns, observer changes queue here

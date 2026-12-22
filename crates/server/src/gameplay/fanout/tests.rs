@@ -2,6 +2,10 @@ use super::*;
 use aoe_core::{Seed, TileCoord, TileRect, WorldConfig, WorldPosition};
 use aoe_simulation::{GameWorld, RallyTarget};
 
+fn sight(world: &GameWorld, player: u16) -> Sight {
+    Sight::of(world, PlayerId(player), false)
+}
+
 #[path = "tests/buildings.rs"]
 mod buildings;
 
@@ -55,6 +59,7 @@ fn rally_is_private_in_fog_and_a_hundred_no_fog_viewers_share_one_building_map()
             },
             vision: None,
             fog_disabled: None,
+            everything: false,
             viewer: PlayerId(player),
             primary: EntityId(0),
             ai: true,
@@ -62,7 +67,7 @@ fn rally_is_private_in_fog_and_a_hundred_no_fog_viewers_share_one_building_map()
             rebuild: true,
         })
         .collect::<Vec<_>>();
-    let ordinary = viewer_states(&world, &views[..1], &BTreeMap::new());
+    let ordinary = viewer_states(&world, &views[..1], &Changed::default());
     let Buildings::Full(own_view, _) = &ordinary[&PlayerId(0)].buildings else {
         panic!("full view");
     };
@@ -71,7 +76,7 @@ fn rally_is_private_in_fog_and_a_hundred_no_fog_viewers_share_one_building_map()
         "visible enemy buildings do not disclose rally targets through fog"
     );
     world.set_fog_disabled(true);
-    let complete = viewer_states(&world, &views, &BTreeMap::new());
+    let complete = viewer_states(&world, &views, &Changed::default());
     let Buildings::Full(shared, _) = &complete[&PlayerId(0)].buildings else {
         panic!("full view");
     };
@@ -135,7 +140,14 @@ async fn fog_disabled_enemy_buildings_follow_camera_and_reenable_removes_hidden_
             }
             assert!(snapshot);
         }
-        service.set_fog_disabled(false).await;
+        service.world.write().await.set_fog_disabled(false);
+        service
+            .sessions
+            .lock()
+            .await
+            .get_mut(&id)
+            .unwrap()
+            .rebuild_buildings = true;
         service.tick().await;
         let mut removed_unit = false;
         let mut removed_building = false;
@@ -157,7 +169,7 @@ async fn fog_disabled_enemy_buildings_follow_camera_and_reenable_removes_hidden_
             "fog reenable removes entities never explored by the viewer"
         );
         service.disconnect(id).await;
-        service.set_fog_disabled(true).await;
+        service.world.write().await.set_fog_disabled(true);
     }
 }
 
@@ -228,7 +240,7 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
         assert!(deliver(&mut sessions, &covered, BTreeMap::new()).is_empty());
         assert_eq!(
             receiver.try_recv().unwrap(),
-            covered.viewers[&PlayerId(0)].minimap.clone().unwrap()
+            covered.viewers[&sight(&world, 0)].minimap.clone().unwrap()
         );
         assert!(
             !sessions[&id].rebuild_buildings,
@@ -264,6 +276,7 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
         subscription: session.subscription.unwrap(),
         vision: None,
         fog_disabled: None,
+        everything: false,
         viewer: session.viewer,
         primary,
         ai: false,
@@ -271,7 +284,14 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
         rebuild: true,
     }];
     let world = service.world.read().await;
-    let mut built = build(&world, &service.slots, &views, &BTreeMap::new(), (None, 1)).unwrap();
+    let mut built = build(
+        &world,
+        &service.slots,
+        &views,
+        &Changed::default(),
+        (None, 1),
+    )
+    .unwrap();
     drop(world);
     // A projectile starting on this tick exercises its independent baseline
     // without depending on combat wind-up or attack-range timing.
@@ -285,7 +305,7 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
         kind: ProjectileKind::Arrow,
     }];
     assert!(
-        !built.viewers[&PlayerId(0)]
+        !built.viewers[&sight(&world, 0)]
             .land
             .as_ref()
             .unwrap()
@@ -302,7 +322,7 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
     assert!(deliver(&mut sessions, &built, BTreeMap::new()).is_empty());
     assert_eq!(
         receiver.try_recv().unwrap(),
-        built.viewers[&PlayerId(0)].minimap.clone().unwrap()
+        built.viewers[&sight(&world, 0)].minimap.clone().unwrap()
     );
     assert!(
         receiver.is_empty(),
@@ -399,81 +419,8 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
     );
 }
 
-#[test]
-fn session_views_reuse_the_same_bounded_worker_pool_across_ticks() {
-    let world = GameWorld::with_population(
-        WorldConfig::new(1024, 1024, Seed(7)).unwrap(),
-        13_400,
-        0,
-        100,
-    )
-    .unwrap();
-    let views = (0..100_u16)
-        .map(|player| View {
-            session_id: u64::from(player),
-            subscription: Subscription {
-                revision: 1,
-                region: TileRect::from_xywh(0, 0, 96, 96),
-                unit_zoom: true,
-            },
-            vision: Some(world.player_vision_revision(PlayerId(player))),
-            viewer: PlayerId(player),
-            primary: EntityId(u32::from(player)),
-            ai: true,
-            watch_towns: false,
-            fog_disabled: Some(world.fog_disabled()),
-            rebuild: false,
-        })
-        .collect::<Vec<_>>();
-    // Every pool size builds the same views: work stealing only moves them.
-    let mut baseline = None;
-    let changes = BTreeMap::new();
-    for threads in [2, 2, 1, 4, 12] {
-        let pool = rayon::ThreadPoolBuilder::new()
-            .num_threads(threads)
-            .build()
-            .unwrap();
-        let built = pool.install(|| build(&world, &[], &views, &changes, (None, 1)).unwrap());
-        assert_eq!(built.sessions.len(), 100);
-        let workers: std::collections::HashSet<_> = built.workers.iter().collect();
-        assert!(
-            workers.len() <= threads,
-            "per-tick OS threads escaped the shared pool: {} workers",
-            workers.len()
-        );
-        assert_eq!(
-            built.frame.part_count(),
-            4,
-            "13k frames must share conversion work"
-        );
-        for (slot, unit) in world.units().enumerate() {
-            assert_eq!(
-                *built.frame.state(slot as u32),
-                super::super::economy::unit_state(&world, &unit)
-            );
-        }
-        let states = built
-            .sessions
-            .iter()
-            .map(|session| {
-                (
-                    session.session_id,
-                    session.units.as_ref().map(|slots| {
-                        slots
-                            .iter()
-                            .map(|slot| *built.frame.state(*slot))
-                            .collect::<Vec<_>>()
-                    }),
-                )
-            })
-            .collect::<Vec<_>>();
-        if let Some(expected) = &baseline {
-            assert_eq!(&states, expected);
-        } else {
-            baseline = Some(states);
-        }
-    }
-}
+#[path = "tests/worker_pool.rs"]
+mod worker_pool;
 
 #[path = "tests/stages.rs"]
 mod stages;
