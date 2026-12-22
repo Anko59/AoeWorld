@@ -57,7 +57,7 @@ span up to 1,024 tiles in either direction. The map-wide pass aims for 160,000 t
 below 80,000 tiles where the combined area fits within 300,000 tiles. Isolated islands, narrow strips
 and map-edge fragments can remain smaller. Stable IDs use the first member tile in row-major order.
 
-The atlas lives in `pages/<content-hash>/provinces-v2.bin` and is published before its package manifest. Its chunk
+The atlas lives in `pages/<content-hash>/provinces-v3.bin` and is published before its package manifest. Its chunk
 runs are exact. Terrain and resources are counted from the same composed land used by the game. A passable
 settlement site is ranked by historical population evidence, slope and proximity to the centre. The crossing
 times are nominal walking times on immutable terrain paths between seats. Far-view borders come from a bounded
