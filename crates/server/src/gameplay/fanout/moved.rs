@@ -2,31 +2,24 @@
 //! came into view and what left it. A snapshot of a late game carries tens of
 //! thousands of buildings, over several ticks, for every step of a pan.
 use super::super::{GameplayService, Session, Subscription, fog, frame, relics, wildlife};
-use aoe_core::Tick;
+use super::subscription::{Delivery, View};
 use aoe_protocol::{GameplayServerMessage, GameplayUnitState};
 use aoe_simulation::GameWorld;
 
 impl GameplayService {
     /// The messages that bring a client holding all of the last tick to the
     /// new region. `None` when it needs a whole snapshot: before its first
-    /// tick, when the fog was switched, when the buildings it must hold
-    /// depend on the camera (a close view with the fog off), or while the
-    /// match is paused.
+    /// tick, where it cannot follow, or while the match is paused.
     pub(in crate::gameplay) fn move_view(
         &self,
         world: &GameWorld,
         session: &mut Session,
         subscription: Subscription,
-    ) -> Option<Vec<GameplayServerMessage>> {
-        let previous = session.subscription?;
-        let open = world.fog_disabled();
-        // A far view with the fog off holds every building of the world,
-        // wherever it looks. A list only partly sent goes on being sent.
+    ) -> Option<View> {
         if session.ai
             || session.behind()
-            || session.resident_fog.as_ref()?.disabled != open
-            || (open && (previous.unit_zoom || subscription.unit_zoom))
             || self.paused()
+            || !session.can_follow(subscription, world.fog_disabled())
         {
             return None;
         }
@@ -76,7 +69,45 @@ impl GameplayService {
             },
         ];
         messages.extend(relics.map(GameplayServerMessage::Relics));
-        Some(messages)
+        Some(Box::new(messages.into_iter()))
+    }
+
+    /// Whether the client can take the coming tick. One that is behind gets
+    /// nothing built for it: what it missed is one rebuild once it has room.
+    /// Then the camera it asked for meanwhile becomes its view, and where it
+    /// can follow there the tick itself says what comes into it and what
+    /// leaves it.
+    pub(in crate::gameplay) fn catch_up(
+        &self,
+        world: &GameWorld,
+        id: u64,
+        session: &mut Session,
+    ) -> bool {
+        if session.behind() || session.sender.capacity() == 0 {
+            return false;
+        }
+        let Some(asked) = session.asked.take() else {
+            return true;
+        };
+        let view = if session.can_follow(asked, world.fog_disabled()) {
+            session.follow(world, asked)
+        } else {
+            self.whole_view(world, session, asked)
+        };
+        let view = view.unwrap_or_else(|| {
+            // Too many units there: the client keeps the view it has.
+            if let Some(held) = session.subscription {
+                self.watch(id, session.viewer, held);
+            }
+            let rejection = GameplayServerMessage::SubscriptionRejected {
+                revision: asked.revision,
+                code: 413,
+            };
+            Box::new(std::iter::once(rejection))
+        });
+        // The tick's own delivery finds a closed queue.
+        Delivery::offer(&mut session.subscription_delivery, &session.sender, view);
+        !session.behind()
     }
 
     /// The units in the region as the last tick's broadcast converted them,
@@ -109,34 +140,53 @@ impl GameplayService {
 }
 
 impl Session {
-    /// Whether the client can take the coming tick. One that is behind gets
-    /// nothing built for it: what it missed is one rebuild once it has room.
-    /// Then the camera it asked for meanwhile becomes its view, and the
-    /// tick itself says what comes into it and what leaves it.
-    pub(in crate::gameplay) fn catch_up(&mut self, tick: Tick) -> bool {
-        if self.behind() || self.sender.capacity() == 0 {
-            return false;
+    /// Whether what the client holds still counts in the view `next`. A far
+    /// view with the fog off holds every building of the world, wherever it
+    /// looks, and a list only partly sent goes on being sent; up close it
+    /// holds those in view, and one that only left it must not look destroyed.
+    fn can_follow(&self, next: Subscription, open: bool) -> bool {
+        let far = |view: Subscription| !view.unit_zoom;
+        self.subscription
+            .is_some_and(|held| !open || far(held) && far(next))
+            && self
+                .resident_fog
+                .as_ref()
+                .is_some_and(|fog| fog.disabled == open)
+    }
+
+    /// Takes up the view `asked` after missed ticks: the client keeps its
+    /// units until the coming tick corrects them. `None` when more units are
+    /// in view than a client may get.
+    fn follow(&mut self, world: &GameWorld, asked: Subscription) -> Option<View> {
+        let Subscription {
+            revision, region, ..
+        } = asked;
+        self.admitted(world, region)?;
+        self.subscription = Some(asked);
+        // Fog and, with the fog off, buildings depend on the camera.
+        self.vision_revision = None;
+        self.rebuild_buildings = true;
+        if let Some(view) = &mut self.resident_diplomacy {
+            view.revision = revision;
         }
-        let Some(asked) = self.asked else {
-            return true;
-        };
-        let moved = GameplayServerMessage::ViewMoved {
-            revision: asked.revision,
-            tick,
-            entered: Vec::new(),
-            left: Vec::new(),
-        };
-        if self.sender.try_send(moved).is_ok() {
-            self.asked = None;
-            self.subscription = Some(asked);
-            // Fog and, with the fog off, buildings depend on the camera.
-            self.vision_revision = None;
-            self.rebuild_buildings = true;
-            if let Some(view) = &mut self.resident_diplomacy {
-                view.revision = asked.revision;
-            }
-        }
-        true
+        // The client forgets the animals it remembers in a new view only
+        // when it hears which are there, also when that is none.
+        self.resident_animals = wildlife::animals(world, region, self.viewer);
+        let tick = world.tick();
+        let messages = [
+            GameplayServerMessage::ViewMoved {
+                revision,
+                tick,
+                entered: Vec::new(),
+                left: Vec::new(),
+            },
+            GameplayServerMessage::WildlifeState {
+                revision,
+                tick,
+                animals: self.resident_animals.clone(),
+            },
+        ];
+        Some(Box::new(messages.into_iter()))
     }
 }
 

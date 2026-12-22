@@ -24,6 +24,10 @@ struct Client {
     snapshots: usize,
     came: usize,
     went: usize,
+    /// Buildings a tick took away: the browser draws their rubble.
+    razed: usize,
+    /// The view whose animals it was last told.
+    animals: u64,
 }
 
 impl Client {
@@ -83,6 +87,7 @@ impl Client {
                 for id in removals {
                     self.units.remove(&id);
                 }
+                self.razed += building_removals.len();
                 for id in building_removals {
                     self.buildings.remove(&id);
                 }
@@ -101,6 +106,7 @@ impl Client {
                 assert_eq!(delta.revision, self.revision);
                 self.fog = None;
             }
+            GameplayServerMessage::WildlifeState { revision, .. } => self.animals = revision,
             _ => {}
         }
     }
@@ -211,6 +217,26 @@ fn drain(fixture: &mut Fixture, client: &mut Client) {
     }
 }
 
+/// Fills the first session's queue, as a browser that stops reading does.
+async fn stall(fixture: &Fixture) {
+    let sessions = fixture.service.sessions.lock().await;
+    let noise = || GameplayServerMessage::Error {
+        code: 429,
+        message: "the browser is busy".to_owned(),
+    };
+    while sessions[&fixture.ids[0]].sender.try_send(noise()).is_ok() {}
+}
+
+/// Reads again until everything that waited has come.
+async fn read_on(fixture: &mut Fixture, client: &mut Client) {
+    let id = fixture.ids[0];
+    while fixture.service.sessions.lock().await[&id].behind() {
+        drain(fixture, client);
+        tokio::task::yield_now().await;
+    }
+    drain(fixture, client);
+}
+
 #[tokio::test]
 async fn a_client_that_stops_reading_gets_only_the_last_view_it_asked_for() {
     let mut fixture = start_with(true).await;
@@ -222,12 +248,7 @@ async fn a_client_that_stops_reading_gets_only_the_last_view_it_asked_for() {
     }
     drain(&mut fixture, &mut client);
     let snapshots = client.snapshots;
-    let sender = fixture.service.sessions.lock().await[&id].sender.clone();
-    let noise = || GameplayServerMessage::Error {
-        code: 429,
-        message: "the browser is busy".to_owned(),
-    };
-    while sender.try_send(noise()).is_ok() {}
+    stall(&fixture).await;
     // The first move waits for room; those after it only replace each other.
     let looks = |step: i32| view_region(TileCoord::new(home.x + 6 * step, home.y));
     let mut revision = client.revision;
@@ -247,11 +268,7 @@ async fn a_client_that_stops_reading_gets_only_the_last_view_it_asked_for() {
         assert!(session.rebuild_buildings, "what it missed is owed");
     }
     // It reads again: first what waited, then one tick with the last view.
-    while fixture.service.sessions.lock().await[&id].behind() {
-        drain(&mut fixture, &mut client);
-        tokio::task::yield_now().await;
-    }
-    drain(&mut fixture, &mut client);
+    read_on(&mut fixture, &mut client).await;
     assert!(client.revision < revision);
     fixture.service.tick().await;
     drain(&mut fixture, &mut client);
@@ -259,6 +276,7 @@ async fn a_client_that_stops_reading_gets_only_the_last_view_it_asked_for() {
     assert_eq!(client.moves, 2, "one move that waited and the last one");
     assert_eq!(client.snapshots, snapshots, "no snapshot was built for it");
     assert_eq!(client.fog.as_ref().unwrap().region, looks(20));
+    assert_eq!(client.animals, revision, "it heard which animals are there");
     assert_current(&fixture, &client, 0).await;
 }
 
@@ -315,6 +333,39 @@ async fn a_far_pan_with_the_fog_off_keeps_the_buildings_of_the_world() {
     assert!(!theirs(&client));
     look(&mut fixture, &mut client, town, true, 1).await;
     assert!(theirs(&client));
+}
+
+#[tokio::test]
+async fn a_slow_client_up_close_without_fog_is_not_told_that_what_it_left_was_razed() {
+    let mut fixture = start_with(false).await;
+    let (id, viewer) = (fixture.ids[0], fixture.viewers[0]);
+    fixture.service.start_command_clock(id).await;
+    fixture.service.set_fog_disabled(true).await;
+    let town = view_region(fixture.placed[1]);
+    let away = TileRect::from_xywh(0, 0, 32, 32);
+    let mut client = Client::default();
+    drain(&mut fixture, &mut client);
+    look(&mut fixture, &mut client, town, true, 1).await;
+    let theirs = |client: &Client| client.buildings.values().any(|b| b.player != viewer);
+    assert!(theirs(&client));
+    let (snapshots, razed) = (client.snapshots, client.razed);
+    stall(&fixture).await;
+    let mut revision = client.revision;
+    // The first view waits for room, the second for the first.
+    for region in [town, away] {
+        revision += 1;
+        fixture.service.subscribe(id, revision, region, true).await;
+        fixture.service.tick().await;
+    }
+    read_on(&mut fixture, &mut client).await;
+    assert!(theirs(&client));
+    fixture.service.tick().await;
+    drain(&mut fixture, &mut client);
+
+    assert_eq!(client.revision, revision);
+    assert!(!theirs(&client));
+    assert_eq!(client.snapshots, snapshots + 2, "each view came whole");
+    assert_eq!(client.razed, razed, "nothing was destroyed");
 }
 
 #[tokio::test]

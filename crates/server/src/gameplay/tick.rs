@@ -226,7 +226,8 @@ impl GameplayService {
                     let now = world.tick();
                     // The minimap waits for room by itself.
                     let map = super::minimap::due(now, session.viewer);
-                    (session.ai || session.catch_up(now) || map).then_some((id, &*session))
+                    (session.ai || self.catch_up(&world, *id, session) || map)
+                        .then_some((id, &*session))
                 })
                 // A fog toggle still reaches every session on the next tick.
                 .filter(|(id, session)| {
