@@ -22,12 +22,20 @@ export function title(alert, roleName = alert.role ?? 'Army') {
 }
 
 export function createAlerts() {
-  let list = []; // newest first
+  let list = [], world = null; // newest first
   return {
-    // `alert` as the server sends it, `age` in ms. Ids restart with a new world.
+    // Reports belong to one world: another one, or a reset, starts with none. A reconnect to the
+    // same world keeps them, with what has been seen.
+    world(id) {
+      if (id && id === world) return false;
+      world = id || null;
+      list = [];
+      return true;
+    },
+    // `alert` as the server sends it, `age` in ms. A reconnect sends the log again: those are held.
     add(alert, age, now) {
       if (!alert || !(alert.id > 0) || !alert.place?.tile) return null;
-      if (list.length && alert.id <= list[0].id) list = [];
+      if (list.length && alert.id <= list[0].id) return null;
       const entry = { ...alert, at: now - age, seen: false, slip: age <= NEWS_MS };
       list.unshift(entry);
       if (list.length > KEEP) list.length = KEEP;

@@ -374,7 +374,8 @@ async function feedFixture(page: Page) {
 }
 
 async function alert(page: Page, id: number, ageMs = 0) {
-  const [kind, urgency, role, text] = kinds[(id - 1) % kinds.length]!;
+  const [kind, urgency, role, text] =
+    kinds[(id - 1) % kinds.length] ?? kinds[0];
   const value = {
     id,
     kind,
@@ -387,10 +388,9 @@ async function alert(page: Page, id: number, ageMs = 0) {
   };
   await page.evaluate(
     ([news, age]) =>
-      (window as unknown as { aoeAlerts(a: unknown, b: number): void }).aoeAlerts(
-        news,
-        age as number,
-      ),
+      (
+        window as unknown as { aoeAlerts(a: unknown, b: number): void }
+      ).aoeAlerts(news, age as number),
     [value, ageMs] as const,
   );
 }
@@ -426,7 +426,7 @@ test("news shows as slips, the chronicle keeps everything and Go jumps", async (
   await expect(page.locator("#chronicle")).toBeHidden();
 });
 
-test("an urgent slip stays, a report slip fades, a new world starts over", async ({
+test("an urgent slip stays, a report slip fades, a new world starts over, the menu shows none", async ({
   page,
 }) => {
   await page.clock.install();
@@ -440,6 +440,20 @@ test("an urgent slip stays, a report slip fades, a new world starts over", async
     "data-urgency",
     "Urgent",
   );
+  // The same log sent again changes nothing; another world starts with nothing.
+  await alert(page, 1);
+  await expect(page.locator("#alert-slips > div")).toHaveCount(1);
+  await page.evaluate(() =>
+    (window as unknown as { aoeAlertsWorld(id: string): void }).aoeAlertsWorld(
+      "another",
+    ),
+  );
+  await expect(page.locator("#alert-slips > div")).toHaveCount(0);
+  await expect(page.locator("#alert-bell b")).toBeHidden();
   await alert(page, 1);
   await expect(page.locator("#alert-bell b")).toHaveText("1");
+  await page.evaluate(() =>
+    document.body.setAttribute("data-start-state", "menu"),
+  );
+  await expect(page.locator("#alert-slips")).toBeHidden();
 });

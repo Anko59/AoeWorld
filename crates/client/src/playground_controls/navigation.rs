@@ -17,6 +17,7 @@ export function navigation_hits(places) { window.aoeNavigation?.hits?.(places); 
 export function navigation_stars(places) { window.aoeNavigation?.stars?.(places); }
 export function navigation_report(kind, x, y, label, age) { window.aoeNavigation?.report?.(kind, x, y, label, age); }
 export function navigation_fallen(x, y) { window.aoeNavigation?.fallen?.(x, y); }
+export function navigation_alerts_world(world) { window.aoeAlertsWorld?.(world); }
 export function navigation_alert(id, kind, urgency, role, text, x, y, age) {
   window.aoeAlerts?.({ id, kind, urgency, role: role || null, text, place: { tile: { x, y } } }, age);
 }
@@ -82,6 +83,8 @@ extern "C" {
     pub(in super::super) fn navigation_report(kind: &str, x: f64, y: f64, label: &str, age_ms: f64);
     /// One of the viewer's Generals died at this world tile.
     pub(in super::super) fn navigation_fallen(x: f64, y: f64);
+    /// The world whose alerts follow; empty when it was reset.
+    pub(in super::super) fn navigation_alerts_world(world: &str);
     /// One new hierarchy alert, for the slips and the chronicle: the variant names of its
     /// kind, urgency and role (empty for none), its words, tile and age.
     pub(in super::super) fn navigation_alert(

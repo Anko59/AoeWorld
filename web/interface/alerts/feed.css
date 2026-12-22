@@ -36,3 +36,5 @@ html:not([data-theme-art=original]) #chronicle { border: 2px solid #8c7350; bord
 .chronicle-empty { font-style: italic; opacity: .7; }
 /* The far view has its own report panel (#2017): no second list of slips over it. */
 body:has(#scene[data-strategic-covered=true]) #alert-slips { display: none; }
+/* A report belongs to the match: nothing of it over the start screens or the menu. */
+body[data-start-state]:not([data-start-state=game]) :is(#alert-slips, #chronicle) { display: none; }

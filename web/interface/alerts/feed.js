@@ -16,7 +16,10 @@ const portrait = alert => element('span', {
   className: 'alert-portrait',
   innerHTML: entityIcon(alert.kind === 'TownLost' ? 'TownCenter' : alert.role ?? 'TownCenter'),
 });
-const heading = alert => title(alert, alert.role ? ownTitle(alert.role) : undefined);
+// Roles arrive as variant names: HighChaplain is the High Chaplain.
+const heading = alert => title(alert, alert.role ? ownTitle(alert.role.replace(/(?<=[a-z])(?=[A-Z])/g, ' ')) : undefined);
+// The start screens set a state; only a running match has reports on screen.
+const playing = () => (document.body.dataset.startState ?? 'game') === 'game';
 
 export function initAlerts(go) {
   const model = createAlerts();
@@ -101,11 +104,18 @@ export function initAlerts(go) {
   }
   bell.addEventListener('click', () => open(chronicle.hidden));
   document.addEventListener('keydown', event => {
-    if (event.key !== 'F10' || event.repeat || event.shiftKey || event.ctrlKey || event.altKey
+    if (event.key !== 'F10' || !playing() || event.repeat || event.shiftKey || event.ctrlKey || event.altKey
       || document.querySelector('dialog[open]')) return;
     event.preventDefault();
     open(chronicle.hidden);
   });
+  window.aoeAlertsWorld = id => {
+    if (!model.world(id)) return;
+    chronicle.hidden = true;
+    bell.setAttribute('aria-expanded', 'false');
+    shown = '';
+    paint();
+  };
   window.aoeAlerts = (alert, ageMs) => {
     if (model.add(alert, ageMs, performance.now())) { shown = ''; paint(); }
   };
