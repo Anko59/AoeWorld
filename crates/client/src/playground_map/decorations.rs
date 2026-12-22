@@ -17,26 +17,61 @@ pub(super) fn sample(
     }
 }
 
+/// The visible dressing. Chunks count from beyond the view's edge, because a
+/// tall sprite based just outside it reaches in.
 pub(super) fn for_scene(client: &Client, scene: &scene::PreparedScene) -> Vec<SceneDecoration> {
     let visible = resident_visible_tiles(client);
-    client
-        .terrain_chunks
-        .values()
-        .filter(|chunk| heights::resident_may_be_visible(client, chunk.coordinate()))
-        .flat_map(CachedChunk::decorations)
+    let mut shown = Vec::new();
+    for chunk in client.terrain_chunks.values() {
+        if !heights::resident_may_be_visible(client, chunk.coordinate()) {
+            continue;
+        }
+        let live;
+        let dressing = match client.terrain_patches.dressing(client, chunk) {
+            Some(kept) => kept,
+            None => {
+                live = for_chunk(client, chunk, |world| scene.height(world));
+                &live
+            }
+        };
+        shown.extend(dressing.iter().copied().filter(|decoration| {
+            let [x, y] = decoration.position.map(|value| value.floor() as i32);
+            visible.contains(aoe_core::TileCoord::new(x, y))
+        }));
+    }
+    shown
+}
+
+/// One chunk's dressing, standing on the ground drawn there.
+pub(super) fn for_chunk(
+    client: &Client,
+    chunk: &CachedChunk,
+    height: impl Fn([f64; 2]) -> Option<f64>,
+) -> Vec<SceneDecoration> {
+    let (x, y) = chunk.coordinate();
+    let [left, top] = [x * CHUNK_TILES, y * CHUNK_TILES];
+    // Dressing is generated without building knowledge; keep it off foundations
+    // and finished buildings alike (client-side), with a one-tile margin because
+    // plant sprites overhang their tile. Only the buildings at this chunk matter.
+    let near: Vec<_> = client
+        .village
+        .buildings
+        .iter()
+        .filter(|b| {
+            b.bridge_span.is_some()
+                || (b.footprint.min.x <= left + CHUNK_TILES
+                    && b.footprint.min.y <= top + CHUNK_TILES
+                    && b.footprint.max.x >= left
+                    && b.footprint.max.y >= top)
+        })
+        .collect();
+    chunk
+        .decorations()
+        .iter()
         .filter(|decoration| {
-            decoration.tile.x >= visible.min.x
-                && decoration.tile.x < visible.max.x
-                && decoration.tile.y >= visible.min.y
-                && decoration.tile.y < visible.max.y
-                // Dressing is generated without building knowledge; keep it
-                // off foundations and finished buildings alike (client-side),
-                // with a one-tile margin because plant sprites overhang their tile.
-                && !client
-                    .village
-                    .buildings
-                    .iter()
-                    .any(|building| clears(building, decoration.tile))
+            !near
+                .iter()
+                .any(|building| clears(building, decoration.tile))
         })
         .map(|decoration| {
             let position = [
@@ -45,7 +80,7 @@ pub(super) fn for_scene(client: &Client, scene: &scene::PreparedScene) -> Vec<Sc
             ];
             sample(
                 decoration,
-                scene.height(position).unwrap_or_else(|| {
+                height(position).unwrap_or_else(|| {
                     elevation_at_tile(client, decoration.tile.x, decoration.tile.y)
                 }),
             )

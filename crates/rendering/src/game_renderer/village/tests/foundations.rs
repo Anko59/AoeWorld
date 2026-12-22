@@ -68,6 +68,16 @@ fn native_construction_clears_the_uphill_ground_without_moving_its_art_anchor() 
     let (slope, _, slope_depth, _) = draw(&[uphill]);
     assert_eq!(flat.position, slope.position);
     assert!(flat_depth < 8.0 && slope_depth > 8.0);
+    // Shared chunk patches lift the site like one flat list, wherever it stands.
+    let far = SceneTerrain {
+        position: [90.5, 90.5],
+        ..uphill
+    };
+    let patches = [far, uphill].map(|tile| std::rc::Rc::new(crate::GroundPatch::new(vec![tile])));
+    let depths = crate::game_renderer::ground::contacts::depths;
+    let shared = depths(&[building], crate::SceneGround::Patches(&patches));
+    assert_eq!(shared, depths(&[building], (&[far, uphill][..]).into()));
+    assert!(shared[&building.id] > 0.0);
 }
 
 #[wasm_bindgen_test]

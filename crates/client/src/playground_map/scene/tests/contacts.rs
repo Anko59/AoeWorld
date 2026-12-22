@@ -1,3 +1,4 @@
+use super::contacts::{bounds, bucket, triangle_height};
 use super::*;
 use wasm_bindgen_test::wasm_bindgen_test;
 
@@ -62,18 +63,20 @@ fn unique_contact_keys_preserve_reference_bucket_triangle_order() {
     let mut expected = std::collections::BTreeMap::<_, Vec<_>>::new();
     for (index, triangle) in scene.triangles.iter().enumerate().filter(|(_, t)| !t.skirt) {
         let (min, max) = bounds(triangle);
-        for y in bucket(min[1], scene.bucket_width)..=bucket(max[1], scene.bucket_width) {
-            for x in bucket(min[0], scene.bucket_width)..=bucket(max[0], scene.bucket_width) {
+        for y in bucket(min[1], scene.contacts.width)..=bucket(max[1], scene.contacts.width) {
+            for x in bucket(min[0], scene.contacts.width)..=bucket(max[0], scene.contacts.width) {
                 expected.entry([x, y]).or_default().push(index);
             }
         }
     }
-    assert_eq!(scene.buckets.len(), expected.len());
-    assert!(scene.buckets.len() <= scene.triangles.len() * 4);
-    assert!(scene.buckets.iter().map(Vec::len).sum::<usize>() <= scene.triangles.len() * 4);
+    assert_eq!(scene.contacts.buckets.len(), expected.len());
+    assert!(scene.contacts.buckets.len() <= scene.triangles.len() * 4);
+    assert!(
+        scene.contacts.buckets.iter().map(Vec::len).sum::<usize>() <= scene.triangles.len() * 4
+    );
     for (key, indexes) in expected {
-        let slot = scene.bucket_keys.get(key).unwrap();
-        assert_eq!(scene.buckets[slot], indexes);
+        let slot = scene.contacts.keys.get(key).unwrap();
+        assert_eq!(scene.contacts.buckets[slot], indexes);
     }
 }
 
@@ -100,7 +103,13 @@ fn contacts_in_a_fine_mesh_only_visit_nearby_faces_and_preserve_edge_ties() {
         terrain,
     );
     // Two tiles on each axis plus the shared border, two faces per tile.
-    assert!(scene.buckets.iter().all(|indices| indices.len() <= 18));
+    assert!(
+        scene
+            .contacts
+            .buckets
+            .iter()
+            .all(|indices| indices.len() <= 18)
+    );
     for y in -6..=6 {
         for x in -6..=6 {
             let point = [f64::from(x) * 0.5, f64::from(y) * 0.5];

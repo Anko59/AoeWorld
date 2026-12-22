@@ -50,42 +50,55 @@ pub(in super::super) fn scene_resources_for(
         .terrain_chunks
         .values()
         .filter(|chunk| heights::resident_may_be_visible(client, chunk.coordinate()))
-        .flat_map(CachedChunk::resources)
+        .flat_map(|chunk| {
+            let mesh = scene.mesh(chunk.coordinate());
+            chunk
+                .resources()
+                .enumerate()
+                .map(move |(index, (node, family))| {
+                    let height = mesh.and_then(|mesh| *mesh.resources.get(index)?);
+                    (node, family, height)
+                })
+        })
         .chain(
             starting
                 .iter()
-                .map(|node| (node, node.starting_visual_family() as u8)),
+                .map(|node| (node, node.starting_visual_family() as u8, None)),
         )
-        .filter(|(resource, _)| {
+        .filter(|(resource, _, _)| {
             visible.contains(resource.tile)
                 && client.fog.state([resource.tile.x, resource.tile.y]) > 0
         })
-        .filter_map(|(resource, family)| {
+        .filter_map(|(resource, family, height)| {
             Some((
                 resource,
                 family,
+                height,
                 scene_kind(resource, &client.resources, now)?,
             ))
         })
         .enumerate()
-        .map(|(slot, (resource, visual_family, kind))| SceneResource {
-            highlight: if hovered == Some(resource.id) && client.resources.visible(resource.id) {
-                client.hover_mode
-            } else {
-                0
+        .map(
+            |(slot, (resource, visual_family, height, kind))| SceneResource {
+                highlight: if hovered == Some(resource.id) && client.resources.visible(resource.id)
+                {
+                    client.hover_mode
+                } else {
+                    0
+                },
+                id: resource.id,
+                position: [
+                    f64::from(resource.tile.x) + 0.5,
+                    f64::from(resource.tile.y) + 0.5,
+                ],
+                kind,
+                visual_variant: resource.visual_variant,
+                visual_family,
+                elevation_meters: height
+                    .or_else(|| heights.contact(slot, resource.tile, scene))
+                    .unwrap_or_else(|| elevation_at_tile(client, resource.tile.x, resource.tile.y)),
             },
-            id: resource.id,
-            position: [
-                f64::from(resource.tile.x) + 0.5,
-                f64::from(resource.tile.y) + 0.5,
-            ],
-            kind,
-            visual_variant: resource.visual_variant,
-            visual_family,
-            elevation_meters: heights
-                .contact(slot, resource.tile, scene)
-                .unwrap_or_else(|| elevation_at_tile(client, resource.tile.x, resource.tile.y)),
-        });
+        );
     let camera = SceneCamera {
         center: client.camera.center,
         zoom: client.camera.zoom,

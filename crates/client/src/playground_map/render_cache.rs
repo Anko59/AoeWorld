@@ -427,7 +427,7 @@ pub(in super::super) fn render_if_changed(
         } = client;
         renderer.render_prepared_world_with_fog(
             art,
-            &scene.terrain,
+            scene.ground(),
             &terrain_plan,
             resources,
             units,

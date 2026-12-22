@@ -13,7 +13,7 @@ impl GameRenderer {
         &mut self,
         surfaces: impl IntoIterator<Item = ProjectedSurfaceTriangle>,
         art: &GameArt,
-        terrain: &[SceneTerrain],
+        terrain: SceneGround<'_>,
         resources: &[SceneResource],
         units: &[SceneUnit],
         camera: SceneCamera,
@@ -44,7 +44,7 @@ pub(super) fn direct_world_layers(
     build_layers(
         surfaces,
         art,
-        terrain,
+        terrain.into(),
         resources,
         units,
         camera,
@@ -58,7 +58,7 @@ pub(super) fn direct_world_layers(
 fn build_layers(
     surfaces: impl IntoIterator<Item = ProjectedSurfaceTriangle>,
     art: &GameArt,
-    terrain: &[SceneTerrain],
+    terrain: SceneGround<'_>,
     resources: &[SceneResource],
     units: &[SceneUnit],
     camera: SceneCamera,

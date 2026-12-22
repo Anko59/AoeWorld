@@ -5,8 +5,8 @@ use crate::{
     GAME_ATLAS_SIDE, GameArt, GameFrame, Renderer, game_grid,
     playground::game_sprites,
     surface_mesh::{
-        PreparedTerrain, ProjectedSurfaceTriangle, projected_surface_triangles, surface_depth,
-        surface_render_depth,
+        PreparedTerrain, ProjectedSurfaceTriangle, SceneGround, projected_surface_triangles,
+        surface_depth, surface_render_depth,
     },
     web::Sprite,
 };
@@ -351,10 +351,10 @@ impl GameRenderer {
         )
     }
 
-    pub fn render_prepared_world_with_fog(
+    pub fn render_prepared_world_with_fog<'a>(
         &mut self,
         art: &GameArt,
-        terrain: &[SceneTerrain],
+        terrain: impl Into<SceneGround<'a>>,
         surfaces: &PreparedTerrain,
         resources: &[SceneResource],
         units: &[SceneUnit],
@@ -365,6 +365,7 @@ impl GameRenderer {
         light: &dyn Fn([f64; 2]) -> f32,
         picks: &mut PresentedPicks,
     ) -> Result<bool, String> {
+        let terrain = terrain.into();
         // The regular GPU terrain pass precedes every shadow and object.
         // Grid lines and Canvas consume the faces, and diagnostic quads can
         // interleave with them, so keep those in the shared layer builder.

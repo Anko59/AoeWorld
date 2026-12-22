@@ -2,6 +2,9 @@
 use super::{appearance::terrain_group, *};
 use crate::TerrainTopology;
 use std::collections::BTreeSet;
+mod samples;
+use samples::Coverage;
+pub use samples::{GroundPatch, SceneGround};
 const TERRAIN_BYTES: usize = 16 * 1024 * 1024;
 fn level(art: &mut GameArt, value: u8) {
     for topology in art
@@ -16,11 +19,84 @@ fn level(art: &mut GameArt, value: u8) {
         }
     }
 }
+type Groups<'a> =
+    [Option<(usize, &'a [crate::GameFrame], Option<TerrainTopology>)>; directory::MATERIALS];
+
+/// Identity of the sheets one density level reads.
+fn identity(groups: &Groups<'_>) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hash = std::collections::hash_map::DefaultHasher::new();
+    for group in groups {
+        group
+            .map(|(id, frames, _)| {
+                let ends = [frames.first(), frames.last()].map(|f| f.map(|f| f.stream));
+                (id, frames.as_ptr() as usize, frames.len(), ends)
+            })
+            .hash(&mut hash);
+    }
+    hash.finish()
+}
+
+/// Streamed frames the samples read, each with its padded atlas bytes. A frame
+/// can be reported more than once.
+fn scan<'t>(
+    groups: &Groups<'_>,
+    terrain: impl Iterator<Item = &'t SceneTerrain>,
+    mut add: impl FnMut(u32, usize),
+) {
+    let mut complete = [false; directory::MATERIALS];
+    for tile in terrain {
+        #[cfg(feature = "frame-bench")]
+        crate::frame_cost::add(crate::frame_cost::Counter::TerrainDemandTiles, 1);
+        // Neighbouring materials participate in blends, including forest beds.
+        for material in [tile.material, 0, 2, 6] {
+            let Some((_, frames, Some(t @ TerrainTopology::Dds { .. }))) =
+                groups.get(usize::from(material)).copied().flatten()
+            else {
+                continue;
+            };
+            // A coarse mip often fits a single cell. The first visible
+            // tile that references the sheet already demands all of it.
+            if complete[usize::from(material)] {
+                continue;
+            }
+            complete[usize::from(material)] = frames.len() == 1;
+            let Some((grid, period)) = t.grid() else {
+                continue;
+            };
+            let lo = [0, 1].map(|i| {
+                ((tile.position[i] - 1.0) * f64::from(grid[i]) / f64::from(period[i])).floor()
+                    as i32
+            });
+            let hi = [0, 1].map(|i| {
+                ((tile.position[i] + 2.0) * f64::from(grid[i]) / f64::from(period[i])).floor()
+                    as i32
+            });
+            for y in lo[1]..=hi[1] {
+                for x in lo[0]..=hi[0] {
+                    let index = y.rem_euclid(i32::from(grid[1])) as usize * usize::from(grid[0])
+                        + x.rem_euclid(i32::from(grid[0])) as usize;
+                    let frame = frames[index];
+                    if frame.stream != 0 {
+                        let bytes = frame.size[..]
+                            .iter()
+                            .map(|n| *n as usize + 4)
+                            .map(|n| n.div_ceil(64) * 64)
+                            .product::<usize>()
+                            * 4;
+                        add(frame.stream, bytes);
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Retain every native level in metadata, request only cells visible at the
 /// current projected texel density. Coarsen if the working set exceeds 16 MiB.
-pub fn scene_terrain_frames(
+pub fn scene_terrain_frames<'a>(
     art: &mut GameArt,
-    terrain: &[SceneTerrain],
+    terrain: impl Into<SceneGround<'a>>,
     camera: SceneCamera,
 ) -> Vec<u32> {
     if !art
@@ -30,11 +106,20 @@ pub fn scene_terrain_frames(
     {
         return Vec::new();
     }
+    let terrain = terrain.into();
     let projection = Camera {
         center: camera.center,
         zoom: camera.zoom,
         viewport: camera.viewport,
         focus_elevation_meters: camera.focus_elevation_meters,
+    };
+    let margin = 128.0 * camera.zoom;
+    let shown = |tile: &&SceneTerrain| {
+        let screen = projection.world_to_screen_at_height(tile.position, tile.elevation_meters);
+        !(screen.x < -margin
+            || screen.y < -margin
+            || screen.x > camera.viewport[0] + margin
+            || screen.y > camera.viewport[1] + margin)
     };
     // DE's native 2x ground has about 205 texels per DAT tile; our tile is 32 px.
     let mut density = 6.4 / camera.zoom.max(0.01);
@@ -45,8 +130,7 @@ pub fn scene_terrain_frames(
     }
     for candidate in initial.min(8)..=8 {
         level(art, candidate);
-        let groups: [_; directory::MATERIALS] =
-            std::array::from_fn(|m| terrain_group(art, m as u8));
+        let groups: Groups<'_> = std::array::from_fn(|m| terrain_group(art, m as u8));
         let mut seen = [false; directory::MATERIALS];
         let mut directory_cells = 0;
         for (group, frames, _) in groups.iter().flatten() {
@@ -57,56 +141,32 @@ pub fn scene_terrain_frames(
         }
         let mut required = BTreeSet::new();
         let mut bytes = 0;
-        let mut complete = [false; directory::MATERIALS];
-        for tile in terrain {
-            #[cfg(feature = "frame-bench")]
-            crate::frame_cost::add(crate::frame_cost::Counter::TerrainDemandTiles, 1);
-            let screen = projection.world_to_screen_at_height(tile.position, tile.elevation_meters);
-            let margin = 128.0 * camera.zoom;
-            if screen.x < -margin
-                || screen.y < -margin
-                || screen.x > camera.viewport[0] + margin
-                || screen.y > camera.viewport[1] + margin
-            {
-                continue;
+        let mut add = |stream, size| {
+            if required.insert(stream) {
+                bytes += size;
             }
-            // Neighbouring materials participate in blends, including forest beds.
-            for material in [tile.material, 0, 2, 6] {
-                let Some((_, frames, Some(t @ TerrainTopology::Dds { .. }))) =
-                    groups.get(usize::from(material)).copied().flatten()
-                else {
-                    continue;
-                };
-                // A coarse mip often fits a single cell. The first visible
-                // tile that references the sheet already demands all of it.
-                if complete[usize::from(material)] {
-                    continue;
-                }
-                complete[usize::from(material)] = frames.len() == 1;
-                let Some((grid, period)) = t.grid() else {
-                    continue;
-                };
-                let lo = [0, 1].map(|i| {
-                    ((tile.position[i] - 1.0) * f64::from(grid[i]) / f64::from(period[i])).floor()
-                        as i32
-                });
-                let hi = [0, 1].map(|i| {
-                    ((tile.position[i] + 2.0) * f64::from(grid[i]) / f64::from(period[i])).floor()
-                        as i32
-                });
-                for y in lo[1]..=hi[1] {
-                    for x in lo[0]..=hi[0] {
-                        let index = y.rem_euclid(i32::from(grid[1])) as usize
-                            * usize::from(grid[0])
-                            + x.rem_euclid(i32::from(grid[0])) as usize;
-                        let frame = frames[index];
-                        if frame.stream != 0 && required.insert(frame.stream) {
-                            bytes += frame.size[..]
-                                .iter()
-                                .map(|n| *n as usize + 4)
-                                .map(|n| n.div_ceil(64) * 64)
-                                .product::<usize>()
-                                * 4;
+        };
+        match terrain {
+            SceneGround::Tiles(tiles) => scan(&groups, tiles.iter().filter(shown), &mut add),
+            SceneGround::Patches(patches) => {
+                let sheets = identity(&groups);
+                for patch in patches {
+                    match patch.coverage(projection, margin) {
+                        Coverage::Outside => {}
+                        Coverage::Partial => {
+                            scan(&groups, patch.tiles().iter().filter(shown), &mut add);
+                        }
+                        Coverage::Inside => {
+                            let frames = patch.demand(candidate, sheets, |tiles| {
+                                let mut found = std::collections::BTreeMap::new();
+                                scan(&groups, tiles.iter(), |stream, size| {
+                                    found.insert(stream, size);
+                                });
+                                found.into_iter().collect()
+                            });
+                            for &(stream, size) in &*frames {
+                                add(stream, size);
+                            }
                         }
                     }
                 }
