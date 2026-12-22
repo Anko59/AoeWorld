@@ -128,7 +128,7 @@ impl GameWorld {
             return self.continue_trap(&unit, left);
         }
         // A worker borrowed from its job goes back to it, so it helps only
-        // beside its site. One a Steward manages stays inside that realm.
+        // beside its site and inside its Steward's realm.
         let lent =
             self.steward_has_held_job(builder) || self.economy.dispatch.lent.contains_key(&builder);
         let steward = self.steward_controller(builder);
@@ -168,8 +168,10 @@ impl GameWorld {
                 || self.economy.builders.assigned_count(target) >= limit
                 || self.foreign_foundation_blocker(target)
                 || !self.foundation_has_free_contact(builder, footprint)
-                || steward
-                    .is_some_and(|id| !self.economy.steward_homes[&id].connects(from, footprint))
+                || steward.is_some_and(|id| {
+                    let home = &self.economy.steward_homes[&id];
+                    home.cuts_off(from, footprint) || (lent && !home.connects(from, footprint))
+                })
             {
                 continue;
             }

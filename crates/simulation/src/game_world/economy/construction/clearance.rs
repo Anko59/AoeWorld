@@ -94,6 +94,7 @@ impl GameWorld {
                     self.stop_movement(index);
                 }
                 if !self.next_queued_build(builder)
+                    && !self.continue_foundation(builder, None, Some(id))
                     && self.economy.dispatch.lent.contains_key(&builder)
                     && let Some(site) = self.building(id)
                 {

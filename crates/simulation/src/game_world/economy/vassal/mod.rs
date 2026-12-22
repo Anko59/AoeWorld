@@ -245,7 +245,13 @@ impl GameWorld {
         }
     }
     pub(crate) fn vassal_player_override(&mut self, id: EntityId) {
-        if self.economy.stewards.automatic || self.vassal_controller(id).is_none() {
+        if self.economy.stewards.automatic {
+            return;
+        }
+        // Whoever its owner sends is no longer on loan to a Vassal's works.
+        self.economy.dispatch.lent.remove(&id);
+        self.economy.dispatch.hired.remove(&id);
+        if self.vassal_controller(id).is_none() {
             return;
         }
         self.economy.vassals.manual.insert(id);

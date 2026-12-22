@@ -167,6 +167,41 @@ fn the_next_foundation_is_the_nearest_on_foot_not_across_a_wall() {
     assert_eq!(world.building(behind).unwrap().work_done, 0);
 }
 
+/// The owner's word ends a loan: a villager borrowed by a Vassal's works and
+/// then sent by its owner walks as far as any other.
+#[test]
+fn a_borrowed_villager_its_owner_sends_walks_twenty_five_tiles() {
+    let (mut world, _, _) = village();
+    let builder = villager_at(&mut world, 99, 100);
+    lend(&mut world, builder);
+    world.economy.dispatch.hired.insert(builder);
+    let first = first_house(&mut world, builder);
+    let next = house_at(&mut world, PlayerId(0), 125, 100);
+    finish(&mut world, first, 600);
+    assert_eq!(job(&world, builder), Some(next));
+}
+
+/// An enemy standing on a foundation suspends it: its crew goes on.
+#[test]
+fn a_builder_whose_site_an_enemy_occupies_takes_the_next_foundation() {
+    let (mut world, _, _) = village();
+    let builder = villager_at(&mut world, 95, 100);
+    let first = house_at(&mut world, PlayerId(0), 100, 100);
+    let next = house_at(&mut world, PlayerId(0), 80, 100);
+    world
+        .issue_construct(PlayerId(0), &[builder], first)
+        .unwrap();
+    world
+        .spawn_villager(
+            PlayerId(1),
+            WorldPosition::from_tile_center(at(100, 100)).unwrap(),
+        )
+        .unwrap();
+    advance(&mut world, 200);
+    assert_eq!(job(&world, builder), Some(next));
+    assert_eq!(world.building(first).unwrap().work_done, 0);
+}
+
 /// Cancelling the site a villager builds leaves it as free as finishing it.
 #[test]
 fn a_builder_whose_site_is_cancelled_takes_the_next_foundation() {
