@@ -282,3 +282,74 @@ fn reusing_a_cold_rectangle_rechecks_its_age_and_newly_protected_pixels() {
     assert_eq!(cache.lookup(2), Some(pinned));
     assert_eq!(cache.lookup(5), Some(new));
 }
+
+#[test]
+fn a_large_frame_takes_only_the_first_fitting_prefix_of_older_cells() {
+    let mut cache = FrameCache::new(8, 1, 10).unwrap();
+    // Four rows of four. Keep 1 visible and make 2 the most recently
+    // touched. The first 2x2 opening is in the top right, after 3..=8.
+    for key in 1..=16 {
+        cache.reserve(key, [508; 2], false, false).unwrap();
+    }
+    let old = cache.lookup(9).unwrap();
+    cache.begin_frame(&[1]);
+    cache.reserve(2, [508; 2], false, false).unwrap();
+    let large = cache.reserve(17, [1020; 2], true, false).unwrap();
+    assert_eq!(large.evicted, [3, 4, 5, 6, 7, 8]);
+    let at = large.placement.unwrap();
+    assert_eq!((at.x, at.y), (1024 + GUTTER, GUTTER));
+    assert_eq!(cache.lookup(9), Some(old));
+    let strip = cache.reserve(18, [1020, 508], false, false).unwrap();
+    assert!(strip.evicted.is_empty());
+    let strip = strip.placement.unwrap();
+    assert_eq!((strip.x, strip.y), (GUTTER, 512 + GUTTER));
+
+    // No prefix can fit a full page while 1 and 17 are still visible.
+    let full = cache.reserve(19, [2044; 2], true, false).unwrap();
+    assert_eq!(full.placement, None);
+    assert_eq!(full.evicted, [9, 10, 11, 12, 13, 14, 15, 16, 2, 18]);
+    assert_eq!(cache.len(), 2);
+    assert!(cache.lookup(1).is_some());
+    assert_eq!(cache.lookup(17), Some(at));
+}
+
+#[test]
+fn a_full_set_of_pins_lasts_only_until_prefetch_or_expiry() {
+    let mut cache = FrameCache::new(8, 1, 10).unwrap();
+    let half = [1020, 2044];
+    cache.reserve(1, half, true, false).unwrap();
+    for key in [2, 3] {
+        let attempt = cache.reserve(key, [2044; 2], true, false).unwrap();
+        assert_eq!(attempt.placement, None);
+        assert!(attempt.evicted.is_empty());
+        assert!(cache.all_pinned);
+    }
+    // A smaller prefetch fits in the unused half and is immediately
+    // available for eviction. A required frame remains pinned.
+    assert!(
+        cache
+            .reserve(4, half, false, false)
+            .unwrap()
+            .placement
+            .is_some()
+    );
+    let visible = cache.reserve(5, half, true, false).unwrap();
+    assert_eq!(visible.evicted, [4]);
+    assert!(visible.placement.is_some());
+    for _ in 0..2 {
+        cache.begin_frame(&[]);
+        assert!(
+            cache
+                .reserve(6, half, true, false)
+                .unwrap()
+                .placement
+                .is_none()
+        );
+        assert!(cache.all_pinned);
+    }
+    cache.begin_frame(&[5]);
+    let replacement = cache.reserve(6, half, true, false).unwrap();
+    assert_eq!(replacement.evicted, [1]);
+    assert!(replacement.placement.is_some());
+    assert_eq!(cache.lookup(5), visible.placement);
+}

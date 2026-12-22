@@ -39,6 +39,11 @@ struct Entry {
     touched: u64,
     protected: u64,
 }
+impl Entry {
+    fn pinned(&self, frame: u64) -> bool {
+        self.protected != 0 && frame.saturating_sub(self.protected) < 3
+    }
+}
 pub struct FrameCache {
     base: u16,
     layers: u16,
@@ -46,6 +51,9 @@ pub struct FrameCache {
     occupied: Vec<[u128; ROWS]>,
     entries: Vec<(u64, Entry)>,
     frame: u64,
+    // A failed search for any eviction candidate holds for every shape
+    // until the next frame or the admission of an unprotected cell.
+    all_pinned: bool,
     // At a given width, starts at or above this height cannot fit
     // until a rectangle is released or we add another page.
     no_space: [usize; COLS + 1],
@@ -90,6 +98,7 @@ impl FrameCache {
             occupied: vec![[0; ROWS]; usize::from(pairs)],
             entries: Vec::new(),
             frame: 1,
+            all_pinned: false,
             no_space: [ROWS + 1; COLS + 1],
             cold: Default::default(),
         })
@@ -146,6 +155,7 @@ impl FrameCache {
     /// three frames, including the last frame in which it was required.
     pub fn begin_frame(&mut self, required: &[u64]) {
         self.frame = self.frame.wrapping_add(1);
+        self.all_pinned = false;
         if self.frame.is_multiple_of(256) {
             // Bound stale shape lists across repeated camera changes.
             self.cold.clear();
@@ -229,6 +239,52 @@ impl FrameCache {
             }
         }
     }
+    // One eviction did not open a rectangle. Removing a longer prefix
+    // of the same (last use, key) order can only increase the free area.
+    // Probe progressively longer prefixes, then find the first fit. Only
+    // change occupancy during probes. Compact the inventory once, keeping
+    // every entry after that prefix at its exact old address.
+    fn reclaim_more(&mut self, size: [u16; 2], evicted: &mut Vec<u64>) -> bool {
+        let mut order: Vec<_> = self
+            .entries
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, e))| !e.pinned(self.frame))
+            .map(|(i, (key, e))| (e.touched, *key, i))
+            .collect();
+        if order.is_empty() {
+            return false;
+        }
+        order.sort_unstable();
+        let mut freed: usize = 0;
+        let mut failed = 0;
+        let mut fits = None;
+        let mut probe = 1;
+        loop {
+            let release = probe > freed;
+            for &(_, _, index) in &order[freed.min(probe)..freed.max(probe)] {
+                self.mark(self.entries[index].1.placement, !release);
+            }
+            freed = probe;
+            if self.space(size).is_some() {
+                fits = Some(freed);
+            } else {
+                failed = freed;
+            }
+            probe = match fits {
+                None if freed == order.len() => break,
+                None => (freed * 2).min(order.len()),
+                Some(end) if failed + 1 == end && freed == end => break,
+                Some(end) => failed + (end - failed).div_ceil(2),
+            };
+        }
+        evicted.extend(order[..freed].iter().map(|&(_, key, _)| key));
+        let (stamp, last, _) = order[freed - 1];
+        let now = self.frame;
+        self.entries
+            .retain(|(key, entry)| entry.pinned(now) || (entry.touched, *key) > (stamp, last));
+        true
+    }
     pub fn reserve(
         &mut self,
         key: u64,
@@ -255,6 +311,9 @@ impl FrameCache {
         loop {
             if let Some(placement) = self.space(size) {
                 self.mark(placement, true);
+                if !required {
+                    self.all_pinned = false;
+                }
                 let Err(index) = self.index(key) else {
                     return Err("native frame already resident");
                 };
@@ -274,11 +333,16 @@ impl FrameCache {
                     evicted,
                 });
             }
+            // No untouched rectangle of this shape qualified before the
+            // first eviction. Further removals cannot make one eligible.
+            if !evicted.is_empty() && self.reclaim_more(size, &mut evicted) {
+                continue;
+            }
             // On a full atlas, a run of differently sized victims can
             // empty several pages without opening the required rectangle.
             // Reuse a cold allocation of precisely this padded shape when
             // one exists. Fresh animations and all pinned frames stay put.
-            let exact = self.layers == self.limit && required;
+            let exact = !self.all_pinned && self.layers == self.limit && required;
             let mut first = None;
             let mut same = None;
             if exact {
@@ -289,17 +353,17 @@ impl FrameCache {
                     let entry = &self.entries[index].1;
                     if entry.touched == stamp
                         && padded_size([entry.placement.width, entry.placement.height]) == padded
-                        && (entry.protected == 0 || self.frame.saturating_sub(entry.protected) >= 3)
+                        && !entry.pinned(self.frame)
                     {
                         same = Some((id, index));
                         break;
                     }
                 }
             }
-            if same.is_none() {
+            if !self.all_pinned && same.is_none() {
                 let mut candidates = Vec::new();
                 for (index, (id, entry)) in self.entries.iter().enumerate() {
-                    if entry.protected != 0 && self.frame.saturating_sub(entry.protected) < 3 {
+                    if entry.pinned(self.frame) {
                         continue;
                     }
                     let candidate = (entry.touched, *id, index);
@@ -337,6 +401,7 @@ impl FrameCache {
             }
             let victim = first.map(|(_, _, i)| i);
             let Some(victim) = victim else {
+                self.all_pinned = true;
                 if required && allow_growth && self.grow() {
                     continue;
                 }
