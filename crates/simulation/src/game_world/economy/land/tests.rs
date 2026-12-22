@@ -61,7 +61,7 @@ fn nearest_source_keeps_a_high_id_town_center_inside_a_low_id_domain() {
 /// compares what was repainted with a painting from nothing.
 #[test]
 fn repainting_the_changes_equals_a_fresh_painting() {
-    let config = crate::WorldConfig::new(192, 192, aoe_core::Seed(7)).unwrap();
+    let config = aoe_core::WorldConfig::new(192, 192, aoe_core::Seed(7)).unwrap();
     let mut world = GameWorld::new(config).unwrap();
     for (player, at) in [(0, 30), (1, 60), (2, 90)] {
         world
