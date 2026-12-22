@@ -284,7 +284,7 @@ test("strategic portraits use the prepared crop on their first draw", async ({
   expect(result.atlasDraws).toBe(0);
 });
 
-test("panning draws all road tiles together and keeps bridge strokes in screen pixels", async ({
+test("panning moves the painted roads instead of filling them again and keeps bridge strokes in screen pixels", async ({
   page,
 }) => {
   await page.route("**/roads-test", (route) =>
@@ -305,14 +305,15 @@ test("panning draws all road tiles together and keeps bridge strokes in screen p
     const input = new Float64Array([...roads, 0, 30, 128, 30, 7]);
     tokens.update([], [], input);
     let fills = 0;
-    const paths: Path2D[] = [];
-    context.fill = new Proxy(context.fill, {
-      apply(target, self, args) {
-        fills++;
-        if (args[0] instanceof Path2D) paths.push(args[0]);
-        return Reflect.apply(target, self, args);
-      },
-    });
+    // Counts the fills of the screen and of any picture kept beside it.
+    const fill = CanvasRenderingContext2D.prototype.fill;
+    CanvasRenderingContext2D.prototype.fill = function (
+      this: CanvasRenderingContext2D,
+      ...args: []
+    ) {
+      fills++;
+      return fill.apply(this, args);
+    };
     function sample(ctx: CanvasRenderingContext2D, offset: number) {
       ctx.clearRect(0, 0, 400, 150);
       fills = 0;
@@ -336,6 +337,11 @@ test("panning draws all road tiles together and keeps bridge strokes in screen p
     const army = [7, 500, 500, 1, 0, 42, 1, 0, NaN, NaN, 20, 10, 10, 1, 1];
     tokens.update(army, [], input);
     const b = sample(context, 80);
+    const c = sample(context, 40);
+    // Farther than the picture reaches: painted again, once.
+    const far = [sample(context, -200), sample(context, -200)].map(
+      (row) => row[5],
+    );
     // WASM can reuse the same view. Remove two road tiles and move the
     // bridge without changing the array length or the army.
     input[2] = 0;
@@ -350,21 +356,22 @@ test("panning draws all road tiles together and keeps bridge strokes in screen p
     return [
       a,
       b,
+      c,
+      far,
       changed,
       borrowed,
       sample(context, 80),
-      paths[0] === paths[1],
-      paths[1] !== paths[2],
     ];
   });
   expect(frames).toEqual([
+    // The first frame at a zoom, then the picture for that zoom.
     [255, 255, 255, 0, true, 1],
     [255, 255, 255, 0, true, 1],
+    [255, 255, 255, 0, true, 0],
+    [1, 0],
     [0, 255, 0, 0, true, 1],
-    [0, 255, 0, 0, true, 1],
+    [0, 255, 0, 0, true, 0],
     [0, 0, 0, 0, true, 0],
-    true,
-    true,
   ]);
 });
 

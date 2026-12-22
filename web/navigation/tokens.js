@@ -1,6 +1,7 @@
 import { entityIcon } from '/interface/ui-art.js';
 import { actorColour } from '/minimap.js';
 import { drawPortraitToken } from '/navigation/landscape/units.js';
+import { createRoads } from '/navigation/roads.js';
 import { initManagerHover } from '/interface/hierarchy/mount.js';
 import { OWN } from '/navigation/landscape/layout/group.js';
 import { workLabel } from '/navigation/landscape/seats/rules.js';
@@ -36,25 +37,24 @@ export function initTokens() {
   (document.getElementById('playground') ?? document.body).append(layer);
   initManagerHover(layer);
   const nodes = new Map();
-  let armies = [], economy = [], vassals = [], version = 0, bridges = [], roads = [], portraits = new Map(), hits = [];
+  let armies = [], economy = [], vassals = [], version = 0, bridges = [], portraits = new Map(), hits = [];
   let crossings = new Float64Array(0), roster = '';
+  const roads = createRoads();
   // Roads change independently of moving armies. Keep our own copy of
   // the borrowed WASM view and compare its numbers without serializing.
   function updateCrossings(values) {
     if (values.length === crossings.length && crossings.every((n, i) => Object.is(n, values[i]))) return false;
     crossings = new Float64Array(values);
     bridges = [];
-    roads = [];
+    const tiles = [[], []];
     for (let at = 0; at + 5 <= crossings.length; at += 5) {
       const x0 = crossings[at], y0 = crossings[at + 1], x1 = crossings[at + 2], y1 = crossings[at + 3];
       if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) continue;
       const kind = crossings[at + 4];
-      if ((kind & 255) === 23) {
-        const own = (kind >> 8) & 1;
-        roads[own] ??= new Path2D();
-        roads[own].rect(x0, y0, x1 - x0, y1 - y0);
-      } else bridges.push([x0, y0, x1, y1]);
+      if ((kind & 255) === 23) tiles[(kind >> 8) & 1].push([x0, y0, x1, y1]);
+      else bridges.push([x0, y0, x1, y1]);
     }
+    roads.set(tiles);
     return true;
   }
   function button(key, className) {
@@ -217,15 +217,11 @@ export function initTokens() {
     },
     mine() { const c = teamColours[document.getElementById('playground')?.dataset.playerColour] ?? teamColours.blue; return parseInt(c.slice(1), 16); },
     drawRoads(context, project, plane) {
-      for (const [own, path] of roads.entries()) {
-        if (!path) continue;
-        context.save();
-        plane();
-        context.globalAlpha = own ? .25 : 1;
-        context.fillStyle = '#d6b57b';
-        context.fill(path);
-        context.restore();
-      }
+      context.save();
+      plane();
+      const matrix = context.getTransform();
+      context.restore();
+      roads.draw(context, matrix);
       if (!bridges.length) return;
       context.save();
       const decks = new Path2D();

@@ -2,10 +2,11 @@
 // they are drawn and what a click on them hits.
 import { drawTethers, initBoard } from '/navigation/landscape/layout/board.js';
 import { createLane, FOE, REACH, SEEN } from '/navigation/landscape/layout/group.js';
+import { createStamps } from '/navigation/landscape/layout/stamps.js';
 import { baseBox, baseItems, baseRule, nameBases } from '/navigation/landscape/bases.js';
 import { drawFight, fightBadge, fightRule, findFights } from '/navigation/landscape/fights.js';
 import { initUnits, lastSeen, leadShare, unitRule } from '/navigation/landscape/groups.js';
-import { drawResource, initResources, resourceBox, resourceRule } from '/navigation/landscape/resources.js';
+import { drawResource, initResources, resourceArt, resourceBox, resourceRule } from '/navigation/landscape/resources.js';
 import { armyBox, drawArmy, drawWorkers, homeIndex, nameArmies, workerBox } from '/navigation/landscape/units.js';
 import { managerBox, managerRule } from '/navigation/tokens.js';
 import { kindSprite } from '/interface/ui-art.js';
@@ -15,7 +16,7 @@ const portrait = kind => kindSprite(unitKind(kind));
 
 export function initSymbols({ fog, actors, settlements, tokens, contacts, standing, land, realms }) {
   const units = initUnits(owner => land().get(owner)?.hostile === false ? 1 : 0);
-  const resources = initResources(fog), board = initBoard();
+  const resources = initResources(fog), board = initBoard(), stamps = createStamps();
   const lanes = {
     bases: createLane(REACH.base, baseRule), fights: createLane(REACH.fight, fightRule),
     armies: createLane(REACH.army, { ...unitRule, size: group => armyBox(group).half * 2 }),
@@ -23,6 +24,12 @@ export function initSymbols({ fog, actors, settlements, tokens, contacts, standi
     workers: createLane(REACH.worker, unitRule), resources: createLane(REACH.resource, resourceRule),
   };
   let picks = [], represented = 0;
+  // All that a bubble shows: the men of each owner and the unit on its face.
+  function bubble(group) {
+    const lead = leadShare(group);
+    return [group.side, group.count, group.fighting > 0, lead.owner, stamps.art(lead.kind >= 0 ? portrait(lead.kind) : null),
+      ...group.shares.map(share => `${share.owner}:${share.count}:${share.colour}`)].join();
+  }
   // Most important first: who is placed first keeps its place on the ground.
   function layers({ level, unit, tiered, options, seenRevision }) {
     const markers = level === 1;
@@ -54,13 +61,19 @@ export function initSymbols({ fog, actors, settlements, tokens, contacts, standi
       const seen = board.layout(layers(state), view, blocks);
       const of = Object.fromEntries(Object.keys(lanes).map(name => [name, seen.filter(symbol => symbol.layer === name)]));
       drawTethers(context, seen);
-      for (const symbol of of.resources) drawResource(context, symbol);
-      for (const symbol of of.workers) drawWorkers(context, symbol, portrait);
+      stamps.begin(context);
+      for (const symbol of of.resources) {
+        const { side, count } = symbol.group;
+        stamps.draw(context, `resource ${side},${count},${stamps.art(resourceArt(symbol.group))}`, symbol, drawResource);
+      }
+      for (const symbol of of.workers) {
+        stamps.draw(context, `workers ${bubble(symbol.group)}`, symbol, (to, at) => drawWorkers(to, at, portrait));
+      }
       const places = settlements.bases(context, of.bases, scale);
       const raided = homeIndex(settlements.homes());
       for (const symbol of [...of.armies].reverse()) {
         symbol.threat = symbol.group.side === FOE && raided(symbol.group);
-        drawArmy(context, symbol, portrait, symbol.threat);
+        stamps.draw(context, `army ${symbol.threat},${bubble(symbol.group)}`, symbol, (to, at) => drawArmy(to, at, portrait, symbol.threat));
       }
       for (const symbol of of.fights) drawFight(context, symbol);
       tokens.draw(context, of.managers, scale, portrait);
@@ -101,6 +114,6 @@ export function initSymbols({ fog, actors, settlements, tokens, contacts, standi
     },
     clear() { picks = []; },
     get represented() { return represented; },
-    resources, reset() { units.reset(); resources.reset(); board.reset(); picks = []; },
+    resources, reset() { units.reset(); resources.reset(); board.reset(); stamps.clear(); picks = []; },
   };
 }
