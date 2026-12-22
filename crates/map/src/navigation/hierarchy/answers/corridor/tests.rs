@@ -169,7 +169,17 @@ fn a_crossing_closed_during_a_search_is_rechecked_before_anyone_uses_it() {
         ask(2).is_none(),
         "a second asker cannot advance another slice"
     );
-    let (route, partial) = ask(3).unwrap();
+    // Another edit before the retry must not restart the wait, nor
+    // return yesterday's nearest tile when the crossing is open again.
+    let mut reopened = overlay.clone();
+    reopened.remove_footprint(TileRect::from_xywh(32, 24, 1, 1));
+    let (route, partial) = answers
+        .corridor(&terrain, &reopened, from, goal, (3, false), &|| false)
+        .unwrap()
+        .expect("settles on the current terrain despite edits on consecutive ticks");
+    assert!(!partial);
+    assert_eq!(route.last(), Some(&goal));
+    let (route, partial) = ask(4).unwrap();
     assert!(!partial);
     assert_eq!(route.last(), Some(&TileCoord::new(31, 18)));
 }

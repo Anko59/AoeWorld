@@ -1,6 +1,6 @@
-//! A shared proof for each pair of strongly connected components. Resolve
-//! from deterministic representatives so worker order and cache lifetime do
-//! not decide which road is taken. Actual entry and exit tiles stay local.
+//! A shared proof for each pair of strongly connected components. Use a
+//! verified tail from an earlier tick while it lasts. Otherwise resolve from
+//! deterministic representatives. Actual entry and exit tiles stay local.
 use super::*;
 use std::collections::BTreeMap;
 
@@ -22,6 +22,8 @@ struct Guide {
 enum Held {
     Guide(Guide),
     Work(Box<Work>),
+    /// On the next request after this tick, solve on that tick's ground.
+    Retry(u64),
 }
 
 impl Guide {
@@ -196,6 +198,10 @@ impl PortalAnswers {
             let mut cached = slot.lock().map_err(|_| EnvironmentPageError::Unavailable)?;
             let known = matches!(&*cached, Some(Held::Guide(g)) if g.valid(overlay));
             if !known {
+                let retry = matches!(&*cached, Some(Held::Retry(_)));
+                if matches!(&*cached, Some(Held::Retry(last)) if *last == tick) {
+                    return Ok(None);
+                }
                 let mut work = match cached.take() {
                     Some(Held::Work(work)) => work,
                     _ => {
@@ -215,11 +221,18 @@ impl PortalAnswers {
                     // Carried on already this tick, and still not settled.
                     let waits = work.tick == tick && tick > 0;
                     work.tick = tick;
-                    let slice = if tick == 0 { u32::MAX } else { SLICE };
                     let found = if waits {
                         None
+                    } else if retry || tick == 0 {
+                        // Do not let repeated edits starve a long detour or a
+                        // negative proof. This overlay stands until we finish.
+                        loop {
+                            if let Some(guide) = work.advance(generator, u32::MAX, cancelled)? {
+                                break Some(guide);
+                            }
+                        }
                     } else {
-                        work.advance(generator, slice, cancelled)?
+                        work.advance(generator, SLICE, cancelled)?
                     };
                     if found.is_none() {
                         *cached = Some(Held::Work(work));
@@ -233,10 +246,7 @@ impl PortalAnswers {
                 // depends on changed ground. Defer the retry so every
                 // worker using this overlay sees the same pending result.
                 if !guide.valid(overlay) {
-                    let origin = representative(&chunk, key, label)?;
-                    let mut fresh = Work::new(generator, overlay, origin, destination, cancelled)?;
-                    fresh.tick = tick;
-                    *cached = Some(Held::Work(Box::new(fresh)));
+                    *cached = Some(Held::Retry(tick));
                     return Ok(None);
                 }
                 self.corridors.hand_on(
