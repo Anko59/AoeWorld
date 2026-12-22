@@ -66,7 +66,12 @@ pub(in super::super) fn retreat(client: &mut Client) {
         .buildings
         .iter()
         .find(|b| b.id == home && b.player == player)
-        .and_then(|b| beside(b.footprint, |tile| open(client, tile)))
+        .and_then(|b| {
+            // Ground seen to be open first. A distant Castle's terrain is often not loaded,
+            // and unknown ground is still worth marching to: the server decides.
+            beside(b.footprint, |tile| open(client, tile, false))
+                .or_else(|| beside(b.footprint, |tile| open(client, tile, true)))
+        })
         .and_then(|tile| WorldPosition::from_tile_center(tile).ok())
     else {
         return;
@@ -80,15 +85,16 @@ pub(in super::super) fn retreat(client: &mut Client) {
     super::super::orders::send(client, message);
 }
 
-/// Ground a unit can stand on, as far as this client knows.
-fn open(client: &Client, tile: TileCoord) -> bool {
+/// Ground a unit can stand on, as far as this client knows; `unknown` answers for terrain
+/// that is not loaded.
+fn open(client: &Client, tile: TileCoord, unknown: bool) -> bool {
     !client
         .village
         .buildings
         .iter()
         .any(|b| b.contains_tile(tile))
         && map::terrain_tile(client, tile.x, tile.y)
-            .map_or(client.map_content_hash.is_none(), |t| t.passable)
+            .map_or(unknown || client.map_content_hash.is_none(), |t| t.passable)
         && map::feedback::blocker_at(client, tile).is_none()
 }
 
