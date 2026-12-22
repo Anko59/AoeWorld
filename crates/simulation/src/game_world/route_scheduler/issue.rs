@@ -6,7 +6,7 @@
 use crate::game_movement::FAST_ROUTE_WORK;
 use crate::game_world::orders::GoalPrecision;
 use crate::{GameWorld, MAX_ROUTE_WORK_PER_ORDER, UnitKind};
-use aoe_core::{PlayerId, TileCoord};
+use aoe_core::{EntityId, PlayerId, TileCoord, WorldPosition};
 use aoe_map::{MovementOutcome, RoutePlanner, RoutePlannerPoll};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -20,7 +20,73 @@ pub(crate) enum MapRoutePlan {
     Environment(aoe_map::EnvironmentPageError),
 }
 
+/// A worker and the serial fallback start with the same route budget.
+fn issue_planner(from: TileCoord, to: TileCoord) -> RoutePlanner {
+    RoutePlanner::new(from, to, MAX_ROUTE_WORK_PER_ORDER)
+}
+
+/// The fast attempt of an order, made on a worker before the order is given.
+#[derive(Debug)]
+pub(crate) struct PlannedIssue {
+    player: PlayerId,
+    kind: UnitKind,
+    origin: TileCoord,
+    destination: TileCoord,
+    planner: RoutePlanner,
+    /// `None` when the region layer refused the order without a search.
+    result: Option<RoutePlannerPoll>,
+}
+
 impl GameWorld {
+    /// What `next_map_route` would find for a contact order of `id` to
+    /// `destination`, or `None` when it would not search.
+    pub(crate) fn plan_issue(
+        &self,
+        id: EntityId,
+        destination: WorldPosition,
+    ) -> Option<PlannedIssue> {
+        let &index = self.lookup.get(&id)?;
+        if !self.has_route_navigation() || self.fast_route_budget.is_some() {
+            return None;
+        }
+        let destination = self.config.clamp_ground_position(destination);
+        let unit = &self.units[index].state;
+        let (kind, player) = (unit.kind, unit.player);
+        let (from, to) = (unit.position.tile_floor(), destination.tile_floor());
+        if self.moving_to_goal(id, destination, GoalPrecision::Contact)
+            || self.recently_unreachable(index, from, to)
+            || self
+                .navigation_cache
+                .peek((kind.is_naval(), player), from, to, FAST_ROUTE_WORK)
+                .is_some()
+        {
+            return None;
+        }
+        let mut planner = issue_planner(from, to);
+        let result = if self.contact_route_disconnected(&mut planner, kind, player) {
+            None
+        } else {
+            self.reuse_region_endpoint_proof(&mut planner, kind, player);
+            let result = self.poll_world_route_planner(
+                &mut planner,
+                FAST_ROUTE_WORK,
+                &|| false,
+                kind,
+                player,
+            );
+            self.reuse_region_endpoint_proof(&mut planner, kind, player);
+            Some(result)
+        };
+        Some(PlannedIssue {
+            player,
+            kind,
+            origin: from,
+            destination: to,
+            planner,
+            result,
+        })
+    }
+
     /// Refilled at the end of every tick, scaled with the tick rate. Route
     /// work has no budget (#978); a test's hold lasts one tick.
     pub(crate) fn refill_route_budgets(&mut self) {
@@ -41,18 +107,21 @@ impl GameWorld {
         planner: &mut RoutePlanner,
         kind: UnitKind,
         player: PlayerId,
+        planned: Option<RoutePlannerPoll>,
     ) -> (RoutePlannerPoll, bool) {
         let allowance = self.fast_route_allowance();
         if allowance == 0 {
             return (RoutePlannerPoll::Pending, false);
         }
-        let before = planner.work();
-        let probe = self.planning_probe.clone();
-        let span = probe.as_ref().and_then(|p| p.movement_span("plan_fast"));
-        self.reuse_region_endpoint_proof(planner, kind, player);
-        let result = self.poll_world_route_planner(planner, allowance, &|| false, kind, player);
-        self.reuse_region_endpoint_proof(planner, kind, player);
-        drop(span);
+        let before = if planned.is_some() { 0 } else { planner.work() };
+        let result = planned.unwrap_or_else(|| {
+            let probe = self.planning_probe.clone();
+            let _span = probe.as_ref().and_then(|p| p.movement_span("plan_fast"));
+            self.reuse_region_endpoint_proof(planner, kind, player);
+            let result = self.poll_world_route_planner(planner, allowance, &|| false, kind, player);
+            self.reuse_region_endpoint_proof(planner, kind, player);
+            result
+        });
         let spent = planner.work().saturating_sub(before);
         if before == 0 && spent > 0 {
             self.route_metrics.searches_started += 1;
@@ -155,11 +224,23 @@ impl GameWorld {
         self.route_metrics
             .attribution
             .order(kind, origin, destination, caller);
-        let mut planner = RoutePlanner::new(origin, destination, MAX_ROUTE_WORK_PER_ORDER);
+        let planned = self.combat.planned_issue.take().filter(|plan| {
+            plan.player == player
+                && plan.kind == kind
+                && plan.origin == origin
+                && plan.destination == destination
+                && matches!(precision, Some(GoalPrecision::Contact))
+        });
+        let ahead = planned.is_some();
+        let (mut planner, planned) = planned.map_or_else(
+            || (issue_planner(origin, destination), None),
+            |plan| (plan.planner, plan.result),
+        );
         // Formations still plan toward the best reachable frontier. An
         // individual area order can do so on its first attempt, or when
         // the cached disconnection still allows a nearby substitute contact.
         let refused = match precision {
+            Some(GoalPrecision::Contact) if ahead => planned.is_none(),
             Some(GoalPrecision::Contact) => {
                 self.contact_route_disconnected(&mut planner, kind, player)
             }
@@ -191,7 +272,7 @@ impl GameWorld {
             return Some(MapRoutePlan::Outcome(outcome));
         }
         self.order_diagnostics.demand[self.order_diagnostics.issuer as usize].route_searches += 1;
-        let (result, full) = self.poll_fast_route(&mut planner, kind, player);
+        let (result, full) = self.poll_fast_route(&mut planner, kind, player, planned);
         let work = planner.work();
         let reason = super::attribution::failure_reason(&result);
         let fail = |world: &mut Self| {

@@ -64,3 +64,31 @@ fn a_distant_duel_charges_the_walk_before_the_first_blow() {
     }
     panic!("a clear approach should eventually reach combat");
 }
+
+#[test]
+fn a_new_outpost_report_is_due_four_seconds_after_the_previous_one() {
+    let (mut w, [a, b, _]) = outpost();
+    let mut ids = vec![a];
+    assert!(w.post_sentries(&mut ids, 1).is_empty());
+    assert_eq!(ids, [a]);
+    w.tick.0 += 3;
+    ids = vec![b];
+    assert_eq!(w.post_sentries(&mut ids, 1), [(b, a)]);
+    assert!(ids.is_empty());
+    w.tick.0 += 1;
+    ids = vec![b];
+    assert!(w.post_sentries(&mut ids, 1).is_empty());
+    assert_eq!(ids, [b]);
+}
+
+#[test]
+fn an_outpost_replaces_a_fallen_lookout_on_the_next_turn() {
+    let (mut w, [a, b, _]) = outpost();
+    w.post_sentries(&mut vec![a], 1);
+    let at = w.lookup[&a];
+    w.units[at].state.hp = 0;
+    w.tick.0 += 1;
+    let mut ids = vec![b];
+    assert!(w.post_sentries(&mut ids, 1).is_empty());
+    assert_eq!(ids, [b]);
+}

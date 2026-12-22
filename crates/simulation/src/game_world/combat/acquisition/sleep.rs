@@ -33,6 +33,8 @@ pub(crate) struct Quiet {
     pub(super) roaming: super::roam::Roaming,
     /// Seekers neither asleep nor parked: the acquisition rotation.
     pub(super) awake: super::awake::Awake,
+    /// Last report and volunteer for each player's unwatched outpost.
+    pub(super) lookouts: std::collections::HashMap<(PlayerId, i32, i32), (u64, EntityId)>,
     /// Whose arrivals have woken the sleepers of which chunk since the last
     /// acquisition pass.
     pub(super) alarmed: HashSet<(ChunkCoord, PlayerId)>,

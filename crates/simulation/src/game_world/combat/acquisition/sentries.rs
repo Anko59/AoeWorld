@@ -2,7 +2,10 @@
 //! nearby idle soldiers of the same player. The rest can rally to its
 //! contact, provided they are still free and the enemy is in local sight.
 use super::*;
-use std::collections::BTreeMap;
+
+fn tick_prunes(tick: u64, period: u64) -> bool {
+    tick.is_multiple_of(period.max(1))
+}
 
 impl GameWorld {
     /// Formation alarms serve a sleeping escort. The remaining soldiers
@@ -19,8 +22,11 @@ impl GameWorld {
         self.route_metrics.escort_turns += escorts;
         if !self.vision.human_seats.is_empty() {
             let before = ids.len();
+            let looks =
+                crate::game_world::parallel::par_map_each(&ids, |&id| self.has_collective_look(id));
+            let mut looks = looks.into_iter();
             ids.retain(|&id| {
-                if self.has_collective_look(id) {
+                if looks.next().unwrap_or(false) {
                     self.combat.quiet.awake.delegated.insert(id);
                     return false;
                 }
@@ -40,49 +46,87 @@ impl GameWorld {
         if self.vision.human_seats.is_empty() {
             return Vec::new();
         }
-        let mut sentries = BTreeMap::new();
+        if tick_prunes(self.tick.0, 8 * second) {
+            let old = self.tick.0.saturating_sub(8 * second);
+            self.combat.quiet.lookouts.retain(|_, (at, _)| *at > old);
+        }
         let mut reserves = Vec::new();
+        let hold = 4 * second;
         let before = ids.len();
         let tick = self.tick.0;
-        ids.retain(|&id| {
+        // What each soldier's turn is, read side by side; the shared lookouts
+        // are then agreed in id order.
+        enum Turn {
+            Gone,
+            Look,
+            Rest,
+            Watch((aoe_core::PlayerId, i32, i32)),
+        }
+        let turns = crate::game_world::parallel::par_map_each(ids, |&id| {
             let Some(&index) = self.lookup.get(&id) else {
-                return false;
+                return Turn::Gone;
             };
             let stored = &self.units[index];
             let u = &stored.state;
-            if stored.formation.is_some()
-                || u.hp == 0
-                || u.auto_scout
-                || u.holds_relic
+            if u.hp == 0
                 || u.kind == UnitKind::Villager
                 || u.kind.is_naval()
-                || u.stance != CombatStance::Aggressive
-                || !super::super::office::plain_weapon(u.kind)
                 || self.vision.human_seats.contains(&u.player)
                 || self.watched_tile(u.position.tile_floor())
             {
-                return true;
+                return Turn::Look;
             }
-
-            // Soldiers already in pursuit still fight on the ordinary
-            // attacker clock. They consider a different diversion only on
-            // the strategic turn, like a lone marcher. A hit can wake them.
+            // Where nobody watches, a marching army looks for itself at each
+            // of its turns and a clash holds both sides: a soldier's own look
+            // is a second a turn on the move or in a fight, and one in four
+            // while it stands. A hit or an ally's call wakes it at once.
+            let idle = self.stands_idle(u);
             let now = tick + u64::from(id.0);
             if !now.is_multiple_of(second) {
-                self.combat.quiet.awake.idle(id);
-                return false;
+                return Turn::Rest;
             }
-            if !self.stands_idle(u) || self.embarked(id) {
-                return true;
+            if u.auto_scout
+                || u.holds_relic
+                || u.stance != CombatStance::Aggressive
+                || !super::super::office::plain_weapon(u.kind)
+                || !idle
+                || self.embarked(id)
+            {
+                return Turn::Look;
             }
             let tile = u.position.tile_floor();
-            let cell = (u.player, tile.x.div_euclid(6), tile.y.div_euclid(6));
-            let lookout = sentries.entry(cell).or_insert(id);
-            if *lookout != id {
+            Turn::Watch((u.player, tile.x.div_euclid(6), tile.y.div_euclid(6)))
+        });
+        let mut turns = turns.into_iter();
+        ids.retain(|&id| {
+            let cell = match turns.next() {
+                Some(Turn::Watch(cell)) => cell,
+                Some(Turn::Look) => return true,
+                Some(Turn::Rest) => {
+                    self.combat.quiet.awake.idle(id);
+                    return false;
+                }
+                Some(Turn::Gone) | None => return false,
+            };
+            // One look a cell every few seconds, whoever's turn it is.
+            let (at, lookout) = self.combat.quiet.lookouts.entry(cell).or_insert((tick, id));
+            // A casualty or a change of allegiance leaves the post vacant.
+            if *lookout != id
+                && tick.saturating_sub(*at) < hold
+                && self.lookup.get(lookout).is_some_and(|&index| {
+                    let unit = &self.units[index].state;
+                    unit.hp > 0 && unit.player == cell.0
+                })
+            {
                 self.combat.quiet.awake.idle(id);
                 reserves.push((id, *lookout));
                 return false;
             }
+            if *lookout == id && *at < tick && tick - *at < hold {
+                self.combat.quiet.awake.idle(id);
+                return false;
+            }
+            (*at, *lookout) = (tick, id);
             true
         });
         self.route_metrics.outpost_turns += (before - ids.len()) as u64;

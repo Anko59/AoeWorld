@@ -284,7 +284,12 @@ impl GameWorld {
     /// A chase or a re-sent order to the same unreachable spot (a soldier
     /// facing an enemy across a river re-plans every second) is refused at
     /// once instead of costing a whole fast attempt each time.
-    fn recently_unreachable(&self, index: usize, from: TileCoord, target: TileCoord) -> bool {
+    pub(super) fn recently_unreachable(
+        &self,
+        index: usize,
+        from: TileCoord,
+        target: TileCoord,
+    ) -> bool {
         self.units[index]
             .unreachable_memo
             .is_some_and(|(at, to, tick)| {
