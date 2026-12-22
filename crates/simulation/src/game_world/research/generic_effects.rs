@@ -260,6 +260,7 @@ impl crate::GameWorld {
                 refresh_hit_points(building, hp[building.age as usize]);
                 self.vision.dirty_buildings.insert(id);
                 let footprint = building.footprint;
+                self.land_building_changed(id);
                 self.steward_building_removed(id, player, footprint);
                 self.steward_site_added(id, player, to, footprint);
             }

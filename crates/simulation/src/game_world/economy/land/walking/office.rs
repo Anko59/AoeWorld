@@ -19,14 +19,51 @@ pub(super) struct Variant {
     patch_revision: u64,
 }
 
+/// The walking ground of an office, before the patches it can claim: only
+/// reads the world, so every office's is computed side by side.
+pub(super) struct Reach {
+    revision: u64,
+    explored: u64,
+    field: Arc<Field>,
+    /// Of the same ground and the same patches as before.
+    claims: Option<Arc<[Claim]>>,
+}
+
+impl Reach {
+    pub(super) fn claimed(&self) -> bool {
+        self.claims.is_some()
+    }
+
+    pub(super) fn claim(
+        self,
+        blocks: &mut Option<PatchBlocks<'_>>,
+        patch_revision: u64,
+    ) -> OfficeField {
+        let field = self.field;
+        let claims = self.claims.unwrap_or_else(|| {
+            blocks
+                .as_mut()
+                .map_or_else(Arc::default, |store| store.claims(&field))
+        });
+        OfficeField {
+            revision: self.revision,
+            explored: self.explored,
+            active: Variant {
+                field,
+                claims,
+                patch_revision,
+            },
+        }
+    }
+}
+
 impl OfficeField {
     pub(super) fn refresh(
         world: &GameWorld,
         player: PlayerId,
         origin: TileRect,
         previous: Option<&Self>,
-        blocks: &mut Option<PatchBlocks<'_>>,
-    ) -> Option<Self> {
+    ) -> Option<Reach> {
         let cache = &world.economy.walking;
         let bounds = Field::bounds(world, origin);
         let revision = cache.latest(bounds);
@@ -67,22 +104,12 @@ impl OfficeField {
         };
         let claims = reused
             .filter(|v| v.patch_revision == cache.patch_revision)
-            .map_or_else(
-                || {
-                    blocks
-                        .as_mut()
-                        .map_or_else(Arc::default, |store| store.claims(&field))
-                },
-                |v| v.claims.clone(),
-            );
-        Some(Self {
+            .map(|v| v.claims.clone());
+        Some(Reach {
             revision,
             explored,
-            active: Variant {
-                field,
-                claims,
-                patch_revision: cache.patch_revision,
-            },
+            field,
+            claims,
         })
     }
 

@@ -106,6 +106,7 @@ impl GameWorld {
         building.work_done = 0;
         building.hp = 1;
         building.food_remaining = Some(food);
+        self.land_building_changed(farm);
         if self.issue_construct(old.player, &[worker], farm).is_err() {
             self.economy.buildings.insert(farm, old);
             self.mark_building_changed(farm);
