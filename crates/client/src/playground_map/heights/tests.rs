@@ -45,3 +45,36 @@ fn compact_bounds_decoder_keeps_identity_integer_range_and_order_checks() {
     assert!(parse_bounds(r#"{"content_hash":"map"}"#, "map").is_err());
     assert!(parse_bounds(r#"["map",0,1]"#, "map").is_err());
 }
+
+#[wasm_bindgen_test]
+fn a_distant_peak_does_not_expand_a_flat_view_but_unprobed_land_stays_covered() {
+    use super::{
+        CHUNK_TILES, Camera, TileRect, projection::projected_subscription,
+        visible_tiles_for_height_bounds,
+    };
+    let camera = Camera {
+        center: [128., 128.],
+        viewport: [800., 600.],
+        zoom: 2.,
+        focus_elevation_meters: 0.,
+    };
+    let config = aoe_core::WorldConfig::new(256, 256, aoe_core::Seed(7)).unwrap();
+    let whole = TileRect::from_xywh(64, 64, 128, 128);
+    let mut probes = std::collections::BTreeMap::new();
+    let region = |probes: &_| projected_subscription(camera, config, whole, probes);
+    assert_eq!(region(&probes), whole);
+    let first = 64 / CHUNK_TILES;
+    let last = 191 / CHUNK_TILES;
+    for x in first..=last {
+        for y in first..=last {
+            probes.insert((x, y), (0, 0));
+        }
+    }
+    let flat = visible_tiles_for_height_bounds(camera, config, 0., Some((0, 0)));
+    assert_eq!(region(&probes), flat);
+    assert!(flat.width() < whole.width());
+    probes.remove(&(first, first));
+    let partial = region(&probes);
+    assert_eq!(partial.min, whole.min);
+    assert_eq!(partial.max, flat.max);
+}

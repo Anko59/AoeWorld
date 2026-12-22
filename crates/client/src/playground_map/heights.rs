@@ -31,6 +31,19 @@ pub(super) fn visible_tiles_for_height_bounds(
     .clamp(config.width_tiles, config.height_tiles)
 }
 
+/// A mountain seen elsewhere can keep an entire unseen city in tactical
+/// movement. Cover each chunk at all its possible elevations, using the
+/// world range wherever no probe has returned. Keep the eight-tile art
+/// fringe and avoid changing terrain and asset prefetch.
+pub(crate) fn subscription_tiles(client: &Client, whole: TileRect) -> TileRect {
+    projection::projected_subscription(
+        client.camera,
+        client.config,
+        whole,
+        &client.terrain_bounds.probes,
+    )
+}
+
 pub(super) fn include_chunk_height_bounds(client: &mut Client, chunk: &CachedChunk) {
     if let Some(bounds) = merge_chunk_height_bounds(&mut client.terrain_height_bounds, chunk) {
         remember_probe(
@@ -428,41 +441,9 @@ pub(super) fn patch_may_intersect(client: &Client, camera: Camera, key: (i32, i3
     chunk_overlaps_vertical(camera, min, max, bounds, margin)
 }
 
-fn projected_chunk_intersects(
-    camera: Camera,
-    min: [i32; 2],
-    max: [i32; 2],
-    bounds: (i16, i16),
-    margin_tiles: f64,
-) -> bool {
-    let margin = margin_tiles * aoe_core::ISO_TILE_WIDTH * camera.zoom;
-    chunk_overlaps_horizontal(camera, min, max, margin)
-        && chunk_overlaps_vertical(camera, min, max, bounds, margin)
-}
-
-fn chunk_overlaps_horizontal(camera: Camera, min: [i32; 2], max: [i32; 2], margin: f64) -> bool {
-    let [x0, y0] = min.map(f64::from);
-    let [x1, y1] = max.map(f64::from);
-    camera.world_to_screen([x1, y0]).x >= -margin
-        && camera.world_to_screen([x0, y1]).x <= camera.viewport[0] + margin
-}
-
-fn chunk_overlaps_vertical(
-    camera: Camera,
-    min: [i32; 2],
-    max: [i32; 2],
-    (low, high): (i16, i16),
-    margin: f64,
-) -> bool {
-    camera
-        .world_to_screen_at_height(max.map(f64::from), f64::from(low))
-        .y
-        >= -margin
-        && camera
-            .world_to_screen_at_height(min.map(f64::from), f64::from(high))
-            .y
-            <= camera.viewport[1] + margin
-}
+#[path = "heights/projection.rs"]
+mod projection;
+use projection::{chunk_overlaps_horizontal, chunk_overlaps_vertical, projected_chunk_intersects};
 
 pub(super) fn remember_probe(
     probes: &mut std::collections::BTreeMap<(i32, i32), (i16, i16)>,
