@@ -1,0 +1,32 @@
+/* Manager portraits (#2022). The theme supplies the slip and tier frames; without
+   imported art the frame is a plain rim in the tier's metal. */
+.portrait {
+  --portrait-size: 104px; --portrait-metal: #e6a066;
+  position: relative; display: inline-block; flex: none; container-type: size;
+  width: var(--portrait-size); height: var(--portrait-size);
+}
+.portrait[data-tier=gold] { --portrait-metal: #f1cf73; }
+.portrait[data-tier=silver] { --portrait-metal: #e4e6ea; }
+.portrait > span { position: absolute; }
+.portrait-ground { inset: 4%; background: #efdfbc var(--ui-slip, none) center / 300%; }
+.portrait-image { inset: 7%; mix-blend-mode: multiply; }
+.portrait-image .art-icon { display: block; width: 100%; height: 100%; }
+.portrait-stand { inset: 20%; }
+.portrait-image:has(.art-icon:not(:empty)) + .portrait-stand { display: none; }
+.portrait svg { display: block; width: 100%; height: 100%; }
+.portrait-frame { inset: 0; border: 2px solid var(--portrait-metal); background: center / 100% 100% no-repeat; }
+html[data-theme-art=original] .portrait-frame { border: 0; }
+html[data-theme-art=original] .portrait[data-tier=gold] .portrait-frame { background-image: var(--ui-tier-gold); }
+html[data-theme-art=original] .portrait[data-tier=silver] .portrait-frame { background-image: var(--ui-tier-silver); }
+html[data-theme-art=original] .portrait[data-tier=bronze] .portrait-frame { background-image: var(--ui-tier-bronze); }
+.portrait-badge { right: -8%; bottom: -8%; width: 36%; height: 36%; filter: drop-shadow(0 2px 2px #000a); }
+.portrait-note { font: var(--heading-weight) max(9px, 10cqw) / 1.2 var(--font-heading); color: var(--ink-soft); white-space: nowrap; }
+.portrait[data-state=speaking] { outline: 3px solid var(--accent); box-shadow: 0 0 14px var(--accent); }
+.portrait[data-state=listening] .portrait-image { filter: sepia(.2) opacity(.8); }
+.portrait[data-state=listening] .portrait-note { left: 8%; top: 8%; padding: 0 4px; border: 1px solid var(--rule); background: #f2e3c4; }
+.portrait[data-state=absent] :is(.portrait-image, .portrait-stand) { filter: grayscale(1) opacity(.45); }
+.portrait[data-state=absent] .portrait-note { left: 50%; top: 50%; translate: -50% -50%; rotate: -8deg; padding: 1px 6px; border: 2px solid var(--urgent); color: var(--urgent); background: #f2e3c4cc; }
+.portrait[data-state=vacant] .portrait-note { inset: 10%; display: grid; place-items: center; color: var(--rule); }
+.portrait-band { inset: 7%; opacity: .85; background: linear-gradient(135deg, transparent 44%, #111 44%, #111 56%, transparent 56%); }
+/* The identity column of a selected manager. */
+#selection-portrait .portrait { --portrait-size: 100%; }

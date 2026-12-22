@@ -1,5 +1,6 @@
-import { entityIcon, squadIcon } from '/interface/ui-art.js';
+import { entityIcon, portraitArt, squadIcon } from '/interface/ui-art.js';
 import { ownTitle } from './civ-titles.js';
+import { portrait } from './portrait.js';
 
 // One information card for a manager (#2023). It renders a plain `manager` object and has no
 // order buttons: role orders stay in the command grid. Fields (all optional but role):
@@ -77,14 +78,14 @@ export function managerCard(manager, { size = 'full', onGo = send } = {}) {
   const board = size === 'full' && Boolean(manager.chain);
   if (board) card.dataset.layout = 'board';
   card.setAttribute('aria-label', `${manager.role} card`);
-  const portrait = element('span', 'mc-portrait');
-  portrait.innerHTML = entityIcon(manager.role);
+  const face = portrait({ role: manager.role, image: portraitArt(manager.role), state: manager.state });
+  face.classList.add('mc-portrait');
   const heading = element('div', 'mc-heading');
   heading.append(element('h3', 'mc-title', titleOf(manager)));
   heading.append(element('p', 'mc-role', [manager.role, manager.seat].filter(Boolean).join(' · ')));
   if (manager.name) heading.append(element('p', 'mc-name', manager.name));
   const header = element('div', 'mc-header');
-  header.append(portrait, heading);
+  header.append(face, heading);
   card.append(header);
 
   const counts = [manager.area, manager.headcount, manager.limit].filter(Boolean);
