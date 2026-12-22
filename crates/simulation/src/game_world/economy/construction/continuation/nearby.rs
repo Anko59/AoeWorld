@@ -115,7 +115,7 @@ impl GameWorld {
 
     /// Send a free builder to the nearest foundation of its owner it can walk
     /// to. `finished` is the kind it just completed and `left` a site it gave up.
-    pub(super) fn continue_foundation(
+    pub(in super::super) fn continue_foundation(
         &mut self,
         builder: EntityId,
         finished: Option<BuildingKind>,
