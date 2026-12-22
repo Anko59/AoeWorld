@@ -56,28 +56,55 @@ impl GameWorld {
             .any(|own| *own == Own::Lost)
             .then(|| world.battle_field(battle));
         let turns: Vec<_> = own.into_iter().zip(&kept).collect();
-        let picks = crate::game_world::parallel::par_map_each(&turns, |&(own, &(id, _))| {
-            match (own, &field) {
-                (Own::Target(target), _) => Some((target, None)),
-                (Own::Lost, Some(field)) => {
-                    let (target, goal) = world.next_held_target(id, field)?;
-                    Some((target, Some(goal)))
+        let mut picks =
+            crate::game_world::parallel::par_map_each(&turns, |&(own, &(id, _))| {
+                match (own, &field) {
+                    (Own::Target(target), _) => Some((target, None)),
+                    (Own::Lost, Some(field)) => {
+                        let (target, goal) = world.next_held_target(id, field)?;
+                        Some((target, Some(goal)))
+                    }
+                    _ => None,
                 }
-                _ => None,
+            });
+        // A ram can leave after the last building falls. Soldiers may have
+        // picked it on the workers, or still have it as their own target.
+        // Settle departures before banking any blows, in either ID order.
+        let mut leaving: Vec<_> = kept
+            .iter()
+            .zip(&picks)
+            .filter_map(|(&pair, pick)| {
+                (pick.is_none() && self.combat.attackers.contains_key(&pair.0)).then_some(pair)
+            })
+            .collect();
+        while !leaving.is_empty() {
+            for (id, member) in leaving.drain(..) {
+                self.forget_member(battle, id);
+                self.release_member(id, member, now, changed);
             }
-        });
+            // Only retry invalidated choices. Each further pass has at
+            // least one fewer member, and the index checks membership.
+            for (&(id, member), pick) in kept.iter().zip(&mut picks) {
+                if pick.is_some_and(|(target, _)| {
+                    self.combat.held.members.get(&target) != Some(&battle)
+                }) {
+                    let field = field.get_or_insert_with(|| self.battle_field(battle));
+                    *pick = self
+                        .next_held_target(id, field)
+                        .map(|(target, goal)| (target, Some(goal)));
+                    if pick.is_none() {
+                        leaving.push((id, member));
+                    }
+                }
+            }
+        }
         for ((id, mut member), pick) in kept.into_iter().zip(picks) {
-            if let Some((target, Some(goal))) = pick {
-                self.set_held_target(id, target, goal);
-            }
-            let Some((target, _)) = pick else {
-                // It won its corner of the field: back to its own orders.
-                if self.combat.attackers.contains_key(&id) {
-                    self.forget_member(battle, id);
-                    self.release_member(id, member, now, changed);
-                }
+            let Some((target, goal)) = pick else {
                 continue;
             };
+            if let Some(goal) = goal {
+                self.set_held_target(id, target, goal);
+            }
             if now < member.from {
                 // Still walking into reach: its banked time waits.
                 strikes.push((id, target, 0));
