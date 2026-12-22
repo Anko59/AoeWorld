@@ -32,9 +32,10 @@ pub(super) fn visible_tiles_for_height_bounds(
 }
 
 /// A mountain seen elsewhere can keep an entire unseen city in tactical
-/// movement. Cover each chunk at all its possible elevations, using the
-/// world range wherever no probe has returned. Keep the eight-tile art
-/// fringe and avoid changing terrain and asset prefetch.
+/// movement. Use each probe's range within the terrain request. Where a
+/// probe is missing, keep the whole requested height interval, including
+/// the initial estimate before terrain arrives. Keep the eight-tile art
+/// fringe and leave terrain and asset prefetch unchanged.
 pub(crate) fn subscription_tiles(client: &Client, whole: TileRect) -> TileRect {
     projection::projected_subscription(
         client.camera,

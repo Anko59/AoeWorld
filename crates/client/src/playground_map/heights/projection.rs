@@ -50,10 +50,19 @@ pub(super) fn projected_subscription(
     if whole.width().max(whole.height()) > 160 || probes.is_empty() {
         return whole;
     }
+    // Height only shifts the vertical projection. The opposite corners
+    // of the enclosing square can never be on screen at any height, so
+    // the terrain loader need not fetch a probe for them.
+    let margin = 8.0 * aoe_core::ISO_TILE_WIDTH * camera.zoom;
     let mut lo = whole.max;
     let mut hi = whole.min;
     for y in whole.min.y.div_euclid(CHUNK_TILES)..=(whole.max.y - 1).div_euclid(CHUNK_TILES) {
         for x in whole.min.x.div_euclid(CHUNK_TILES)..=(whole.max.x - 1).div_euclid(CHUNK_TILES) {
+            let min = [x * CHUNK_TILES, y * CHUNK_TILES];
+            let max = min.map(|v| v + CHUNK_TILES);
+            if !chunk_overlaps_horizontal(camera, min, max, margin) {
+                continue;
+            }
             let at = probes.get(&(x, y)).map_or(whole, |&bounds| {
                 visible_tiles_for_height_bounds(
                     camera,

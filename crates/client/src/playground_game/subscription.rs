@@ -118,21 +118,25 @@ pub(super) fn subscription_due(client: &Client) -> bool {
         && needs_subscription(client, now())
 }
 
-pub(super) fn subscribe(client: &mut Client) {
-    #[cfg(feature = "frame-bench")]
-    let _subscription = perf::Scope::new(42);
-    if !subscription_due(client) {
-        return;
-    }
+pub(super) fn request_bounds(client: &Client) -> TileRect {
     let visible = requested_region(client);
-    let region = if client.subscription_guard {
+    if client.subscription_guard {
         camera_demand::guarded_subscription(
             visible,
             [client.config.width_tiles, client.config.height_tiles],
         )
     } else {
         visible
-    };
+    }
+}
+
+pub(super) fn subscribe(client: &mut Client) {
+    #[cfg(feature = "frame-bench")]
+    let _subscription = perf::Scope::new(42);
+    if !subscription_due(client) {
+        return;
+    }
+    let region = request_bounds(client);
     let unit_zoom = unit_zoom(client);
     client.revision = client.revision.saturating_add(1);
     let message = GameplayClientMessage::Subscribe {

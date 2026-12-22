@@ -78,3 +78,28 @@ fn a_distant_peak_does_not_expand_a_flat_view_but_unprobed_land_stays_covered() 
     assert_eq!(partial.min, whole.min);
     assert_eq!(partial.max, flat.max);
 }
+
+#[wasm_bindgen_test]
+fn a_flat_view_can_shrink_with_only_the_probes_the_loader_requests() {
+    use super::{
+        Camera, candidate_chunks, projection::projected_subscription,
+        visible_tiles_for_height_bounds,
+    };
+    let camera = Camera {
+        center: [128., 128.],
+        viewport: [1920., 1080.],
+        zoom: 1.,
+        focus_elevation_meters: 0.,
+    };
+    let config = aoe_core::WorldConfig::new(256, 256, aoe_core::Seed(7)).unwrap();
+    let bounds = (0, 100);
+    let whole = visible_tiles_for_height_bounds(camera, config, 0., Some(bounds));
+    let flat = visible_tiles_for_height_bounds(camera, config, 0., Some((0, 0)));
+    let probes = candidate_chunks(camera, config, bounds, super::MAX_HEIGHT_PROBES)
+        .into_iter()
+        .map(|key| (key, (0, 0)))
+        .collect();
+    assert!(flat.width() < whole.width());
+    let visible = projected_subscription(camera, config, whole, &probes);
+    assert_eq!(visible, flat);
+}

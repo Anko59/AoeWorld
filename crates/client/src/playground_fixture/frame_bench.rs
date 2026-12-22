@@ -96,12 +96,19 @@ pub fn frame_bench_upload_probe() -> Result<(), JsValue> {
 }
 
 #[wasm_bindgen]
-pub fn frame_bench_take() -> Vec<u64> {
-    aoe_rendering::frame_cost::take()
+pub fn frame_bench_take() -> Result<Vec<u64>, JsValue> {
+    with_client(|client| {
+        // The script disconnects the socket. Sample the same request a
+        // live camera would send, including its guard, outside draw work.
+        let bounds = super::super::subscription::request_bounds(client);
+        let mut counts = aoe_rendering::frame_cost::take();
+        counts.push(bounds.width() as u64 * bounds.height() as u64);
+        Ok(counts)
+    })
 }
 #[wasm_bindgen]
 pub fn frame_bench_names() -> String {
-    aoe_rendering::frame_cost::NAMES.to_owned()
+    format!("{},camera.request_tiles", aoe_rendering::frame_cost::NAMES)
 }
 
 /// Sample the painted view once, outside the timed scene.

@@ -14,6 +14,7 @@
   {"counter": "terrain.cliff_faces", "label": "cliff faces over the script"},
   {"counter": "terrain.scene_builds", "label": "terrain scene builds over the script"},
   {"counter": "sprites.inputs", "label": "sprites submitted over the script"},
+  {"counter": "camera.request_tiles", "label": "tiles in the guarded camera request summed over the script"},
   {"counter": "upload_probe.calls", "label": "atlas upload probe calls (16 one-texel updates a frame)"},
   {"counter": "upload_probe.bytes", "label": "atlas upload probe: bytes"},
   {"counter": "upload_probe.error_checks", "label": "atlas upload probe: WebGL error checks"}
