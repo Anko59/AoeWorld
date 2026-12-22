@@ -56,7 +56,7 @@ pub(super) fn forces<'a>(
 
 impl<'a> Context<'a> {
     pub fn civilisation(&self) -> Option<&Civilisation> {
-        self.world.civilisation()
+        self.civ
     }
 
     pub fn unit_profile(&self, kind: UnitKind) -> UnitProfile {
@@ -131,7 +131,7 @@ impl<'a> Context<'a> {
     }
 
     pub fn technologies(&self) -> &'a [Technology] {
-        match self.world.civilisation() {
+        match self.civ {
             Some(civ) => civ.technologies(),
             None => roster::technology_rows(),
         }

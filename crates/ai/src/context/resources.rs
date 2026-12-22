@@ -68,7 +68,7 @@ impl Context<'_> {
                 continue;
             }
             for at in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] {
-                if self.world.land_known(at) && self.land_access(origin, at)? {
+                if self.knows_land(at) && self.land_access(origin, at)? {
                     return Some((x, y));
                 }
             }

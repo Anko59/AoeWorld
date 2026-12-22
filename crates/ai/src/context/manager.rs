@@ -9,7 +9,7 @@ use crate::view::Tile;
 impl Context<'_> {
     /// Game ticks per second.
     pub fn hz(&self) -> u64 {
-        u64::from(self.world.tick_hz())
+        u64::from(self.tick_hz)
     }
 
     /// Land queries spent so far this decision.

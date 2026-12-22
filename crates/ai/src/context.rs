@@ -91,6 +91,9 @@ fn worked_units(order: &Order) -> Vec<u32> {
 /// Everything a manager needs for one decision, computed once.
 pub struct Context<'a> {
     pub world: &'a dyn View,
+    civ: Option<&'a aoe_sdk::rules::Civilisation>,
+    tick_hz: u32,
+    known_land: std::cell::RefCell<BTreeMap<Tile, bool>>,
     pub events: &'a [Event],
     pub board: &'a mut Blackboard,
     pub config: &'a Config,
@@ -221,6 +224,9 @@ impl<'a> Context<'a> {
         land::refresh_memory(board, world, tick);
         Self {
             world,
+            civ: world.civilisation(),
+            tick_hz: world.tick_hz(),
+            known_land: Default::default(),
             events,
             board,
             config,

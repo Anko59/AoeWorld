@@ -275,7 +275,7 @@ fn reachable(ctx: &mut Context<'_>, visible: &[Unit], site: Tile) -> Vec<Unit> {
             })
             .unwrap_or(site);
         if ctx.land_reachable(anchor, enemy.tile())
-            || (!ctx.world.land_known(anchor) || !ctx.world.land_known(enemy.tile()))
+            || (!ctx.knows_land(anchor) || !ctx.knows_land(enemy.tile()))
                 && ctx.world.passable(enemy.tile()) != Some(false)
                 && dist(anchor, enemy.tile()) <= f64::from(ctx.config.defend_radius)
         {
