@@ -91,7 +91,10 @@ fn a_stewards_crews_count_only_its_own_villagers_by_resource() {
     let mut dead = wood.clone();
     dead.hp = 0;
     let stranger = villager(UnitTask::Gathering);
-    let units = [wood, idle, dead, stranger];
+    // Managed fishing ships are not villagers: the server's total leaves them out.
+    let mut ship = wood.clone();
+    ship.kind = UnitKind::FishingShip;
+    let units = [wood, idle, dead, stranger, ship];
     assert_eq!(
         crate::playground::game::village::steward::crew_count(units.iter(), steward),
         [0, 1, 0, 0, 1]

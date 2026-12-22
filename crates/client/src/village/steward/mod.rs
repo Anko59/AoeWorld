@@ -289,7 +289,9 @@ pub(crate) fn crew_count<'a>(
     steward: EntityId,
 ) -> [u32; 5] {
     let mut crews = [0; 5];
-    for u in units.filter(|u| u.hp > 0 && u.managed_by == Some(steward)) {
+    for u in
+        units.filter(|u| u.hp > 0 && u.kind == UnitKind::Villager && u.managed_by == Some(steward))
+    {
         crews[worker_resource(u).map_or(4, |kind| kind as usize)] += 1;
     }
     crews

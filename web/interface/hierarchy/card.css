@@ -114,7 +114,7 @@ button.mc-link { cursor: pointer; }
 /* A short sheet (below 1600px wide): the report moves to Details and a tile is one row. */
 @media (max-width: 1599px) {
   #manager-card .manager-card[data-layout=board] { gap: 1px; font-size: 11px; line-height: 1.15; }
-  #manager-card .manager-card[data-layout=board] > .mc-report { display: none; }
+  #manager-card .manager-card[data-layout=board]:not([data-role=Steward]) > .mc-report { display: none; }
   .mc-chain { padding: 0 2px; border: 0; }
   .mc-chain li + li::before { margin: 0 3px; }
   .mc-link { gap: 3px; padding: 0 3px; }
