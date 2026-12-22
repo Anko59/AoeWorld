@@ -201,6 +201,16 @@ impl GameWorld {
         let Some(goal) = self.attack_order_goal(target, unit.player, true) else {
             return false;
         };
+        self.spot_for_attack(unit, goal, |_, _| true)
+    }
+
+    pub(super) fn spot_for_attack(
+        &self,
+        unit: crate::GameUnit,
+        goal: Goal,
+        approach: impl FnOnce(i64, bool) -> bool,
+    ) -> bool {
+        let id = unit.id;
         let (min, range) = self.native_attack_ranges(unit.player, &self.unit_state_stats(&unit));
         let distance = goal.distance_squared(unit.position);
         if distance < min * min
@@ -214,7 +224,7 @@ impl GameWorld {
             return true;
         }
         if self.melee_attack_positions(&unit) {
-            return self.melee_position_free(&unit, range, &goal);
+            return approach(range, true) && self.melee_position_free(&unit, range, &goal);
         }
         // Prove the position on the direct approach fits before using the
         // broader firing-area check.
@@ -238,8 +248,10 @@ impl GameWorld {
                         || search.wait.is_some()
                 });
         }
-        self.firing_area_destination(&unit, &goal, min, range, FiringArea::Acquisition)
-            .is_ok_and(|destination| destination.is_some())
+        approach(range, false)
+            && self
+                .firing_area_destination(&unit, &goal, min, range, FiringArea::Acquisition)
+                .is_ok_and(|destination| destination.is_some())
     }
 
     /// `melee_positions(unit, range, goal).any(interaction_point_free)` without
