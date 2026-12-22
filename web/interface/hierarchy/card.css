@@ -122,3 +122,11 @@ button.mc-link { cursor: pointer; }
   #manager-card [data-layout=board] .mc-tile small { display: none; }
   .mc-pips { height: 3px; }
 }
+/* The narrowest sheet keeps the names of the command line only. */
+@media (max-width: 1300px) {
+  #manager-card .mc-words small { display: none; }
+  .mc-chain li + li::before { margin: 0 2px; }
+  .mc-link { gap: 2px; padding: 0 2px; }
+  .mc-link .art-icon { display: none; }
+  #manager-card [data-layout=board] .mc-order .mc-text { flex: none; }
+}
