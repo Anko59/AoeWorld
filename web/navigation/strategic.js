@@ -282,7 +282,7 @@ export function initStrategic(fog, actors) {
     canvas.dataset.workingBytes = '4';
   }
   function update(a, e, b, c = [], portraits = []) {
-      contacts.update(c);
+      contacts.update(c, fog.disabled);
       if (tokens.update(a, e, b, portraits)) modelRevision++;
   }
   return { frame, pick, present, preview, installSprites, reports,
