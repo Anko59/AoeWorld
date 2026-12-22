@@ -3,7 +3,8 @@
 //! is rated a second time.
 use super::{
     groups::{Agent, Family, Settled, agent, agents, families, thin, tokens},
-    read::{Game, Records},
+    live::Live,
+    read::{Game, Records, Starts},
 };
 use crate::perf_comment::epoch_seconds;
 use serde::Serialize;
@@ -27,6 +28,8 @@ pub(crate) struct Results {
     pub(crate) status: Status,
     pub(crate) settled_games: u64,
     pub(crate) games_played: usize,
+    /// Those that count in the ranking.
+    pub(crate) ranked_games: usize,
     pub(crate) ais: Vec<Ai>,
     pub(crate) families: Vec<Family>,
     pub(crate) agents: Vec<Agent>,
@@ -36,6 +39,8 @@ pub(crate) struct Results {
 
 #[derive(Debug, Serialize)]
 pub(crate) struct Status {
+    #[serde(flatten)]
+    pub(crate) live: Live,
     state: String,
     since: String,
     now: String,
@@ -55,6 +60,7 @@ pub(crate) struct Ai {
     effort: String,
     tokens: Option<u64>,
     seconds: Option<f64>,
+    usd: Option<f64>,
     created: String,
     state: String,
     why: Option<String>,
@@ -65,6 +71,7 @@ pub(crate) struct Ai {
     error: Option<f64>,
     games: u64,
     wins: f64,
+    starts: Option<Starts>,
     /// `[Unix seconds, rating, error]`, oldest first.
     curve: Vec<(i64, f64, f64)>,
     pub(crate) against: Vec<Against>,
@@ -85,6 +92,7 @@ pub(crate) struct PlayedGame {
     round: Option<u64>,
     finished: String,
     stage: String,
+    ranked: bool,
     map: String,
     end: String,
     minutes: Option<f64>,
@@ -116,11 +124,11 @@ fn standing(game: &Game) -> BTreeMap<&str, f64> {
         .collect()
 }
 
-/// For each AI and opponent: shared games, how many it placed ahead, how many level. A game
+/// For each AI and opponent: shared ranked games, how many it placed ahead, how many level. A game
 /// counts once, however many seats either holds.
 fn against(games: &[Game]) -> HashMap<&str, BTreeMap<&str, (u32, u32, u32)>> {
     let mut all: HashMap<&str, BTreeMap<&str, (u32, u32, u32)>> = HashMap::new();
-    for game in games {
+    for game in games.iter().filter(|game| game.ranked()) {
         let standing = standing(game);
         for (me, mine) in &standing {
             for (other, theirs) in &standing {
@@ -142,6 +150,9 @@ fn against(games: &[Game]) -> HashMap<&str, BTreeMap<&str, (u32, u32, u32)>> {
 fn notable(game: &Game, order: &[&str], settled: &Settled) -> Option<String> {
     if game.notable.is_some() {
         return game.notable.clone();
+    }
+    if !game.ranked() {
+        return None;
     }
     if game.seats.len() <= SMALL
         && order.len() >= 2
@@ -204,6 +215,7 @@ fn games(records: &Records, settled: &Settled) -> Vec<PlayedGame> {
                 round: game.round,
                 finished: game.finished.clone(),
                 stage: game.stage.clone(),
+                ranked: game.ranked(),
                 map: game.map.name.clone(),
                 end: game.end.clone(),
                 minutes: game.game_minutes,
@@ -269,6 +281,7 @@ fn ais(records: &Records) -> Vec<Ai> {
                     .unwrap_or_default(),
                 tokens: tokens(one),
                 seconds: one.author.as_ref().and_then(|a| a.seconds),
+                usd: one.author.as_ref().and_then(|a| a.usd),
                 created: one.created.clone(),
                 state: one.state.clone(),
                 why: one.why.clone(),
@@ -279,6 +292,7 @@ fn ais(records: &Records) -> Vec<Ai> {
                 error: rated.map(|row| row.error),
                 games: row.map_or(0, |row| row.games),
                 wins: row.map_or(0.0, |row| row.wins),
+                starts: rated.and_then(|row| row.starts.clone()),
                 curve: thin(&curve),
                 against,
             }
@@ -319,6 +333,7 @@ pub(crate) fn summarise(records: &Records, now: &str) -> Results {
         updated: records.ratings.updated.clone(),
         round: status.round.or(records.ratings.round),
         status: Status {
+            live: status.live.clone(),
             state: status.state.clone(),
             since: status.since.clone(),
             now: status.now.clone(),
@@ -327,6 +342,7 @@ pub(crate) fn summarise(records: &Records, now: &str) -> Results {
         },
         settled_games: SETTLED,
         games_played: records.games.len(),
+        ranked_games: records.games.iter().filter(|game| game.ranked()).count(),
         ais: ais(records),
         families: families(records, &settled),
         agents: agents(records, &settled),

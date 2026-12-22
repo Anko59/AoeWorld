@@ -17,7 +17,7 @@ let sort = 'strength';
 let everyone = false;
 
 export const STATE_NAMES = {
-  building: 'being written',
+  building: 'waiting for its tests',
   failed: 'did not work',
   duplicate: 'copy of another AI',
   dropped: 'dropped',
@@ -28,7 +28,7 @@ const byline = (ai) => [ai.family, ai.agent ?? (isGameAi(ai) ? 'the game’s own
 
 function headline(data, rated) {
   const [first, second] = rated;
-  if (!first) return empty('No AI has a rating yet. The ranking appears after the first games.');
+  if (!first) return empty('No AI has a rating yet. The ranking appears after the first ranked game.');
   const close = rated.filter((ai) => ai !== first && ai.rating + margin(ai) >= first.rating - margin(first));
   const alive = data.ais.filter((ai) => ai.state === 'active' || ai.state === 'champion').length;
   let sure = 'It is alone in the ranking.';
@@ -49,7 +49,7 @@ function headline(data, rated) {
       'dl',
       { class: 'tiles' },
       [
-        ['Games played', number(data.games_played)],
+        ['Ranked games', number(data.ranked_games)],
         ['AIs written', number(data.ais.filter((ai) => ai.kind !== 'reference').length)],
         ['Still playing', number(alive)],
         ['Families', number(data.families.length)],
@@ -153,6 +153,15 @@ function ranking(data, rated) {
   );
 }
 
+function rules(data) {
+  const { limits } = data.status;
+  return section(
+    'What the ranking counts',
+    'Only the large games count, where every realm plays against all others. Whoever lasts longer places higher, and the AIs swap starting places. The game’s own AI stays at 1500. Short duels only sort out new AIs that do not work.',
+    limits.length > 0 && [h('p', { class: 'note' }, 'What it does not show yet:'), h('ul', { class: 'limits' }, limits.map((text) => h('li', {}, text)))],
+  );
+}
+
 function cost(data) {
   const dots = data.ais
     .filter((ai) => known(ai.rating) && ai.cost_us > 0 && ai.games >= data.settled_games && !GONE.has(ai.state))
@@ -168,7 +177,7 @@ function cost(data) {
 
 export function rankingView(data) {
   if (!data.ais.length)
-    return { title: 'AI tournament', nodes: [empty('No AI has been written yet. The first ones appear here as soon as the first round starts.')] };
+    return { title: 'AI tournament', nodes: [empty('No AI has been written yet. The first ones appear here as soon as the first round starts.'), rules(data)] };
   const rated = data.ais.filter((ai) => known(ai.rating) && !GONE.has(ai.state));
   const newest = data.videos.slice(0, 2);
   return {
@@ -178,6 +187,7 @@ export function rankingView(data) {
       overTime(data, rated),
       ranking(data, rated),
       cost(data),
+      rules(data),
       newest.length ? section('Newest videos', null, videoCards(newest, data)) : null,
     ].filter(Boolean),
   };

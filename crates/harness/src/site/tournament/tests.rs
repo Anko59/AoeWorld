@@ -265,3 +265,48 @@ fn a_line_being_written_is_skipped_and_an_empty_directory_gives_empty_results() 
     let records = read::read(dir.path(), "someone").unwrap();
     assert_eq!((records.games.len(), records.skipped), (3, 1));
 }
+
+#[test]
+fn the_live_state_is_published_clean_and_one_odd_entry_costs_only_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    tournament(dir.path());
+    let status = json!({"state": "running", "round": 1, "now": "2 games running",
+        "mutators": [
+            {"id": "r1_004", "name": "DeepSeek", "job": "improve", "brief": "see /home/someone/x", "from": ["old", "../old"], "usd": 0.4},
+            {"id": "r1_005", "minutes": "many"}],
+        "waiting": [{"id": "child", "state": "new", "why": "waiting for its first test"}],
+        "costs": [{"name": "DeepSeek", "on": true, "usd": 0.4, "cap_usd": 4}, {"name": "Codex", "on": true, "usd": 0, "cap_usd": null}],
+        "postponed": "none", "limits": ["Every realm plays the same civilization."]});
+    fs::write(dir.path().join("status.json"), status.to_string()).unwrap();
+    let published = serde_json::to_value(results(dir.path())).unwrap();
+    let live = &published["status"];
+    assert_eq!(live["state"], "running");
+    assert_eq!(live["mutators"].as_array().unwrap().len(), 1);
+    assert_eq!(live["mutators"][0]["brief"], "see […]");
+    assert_eq!(live["mutators"][0]["from"], json!(["old"]));
+    assert_eq!(live["waiting"][0]["why"], "waiting for its first test");
+    assert_eq!(live["costs"][0]["cap_usd"], 4.0);
+    assert!(live["costs"][1]["cap_usd"].is_null());
+    assert_eq!(live["postponed"], json!([]));
+    assert_eq!(
+        live["limits"][0],
+        "Every realm plays the same civilization."
+    );
+}
+
+#[test]
+fn a_trial_duel_is_listed_but_counts_for_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    tournament(dir.path());
+    let mut trial = game("g1", &["strong", "child"], &[1, 2]);
+    trial["purpose"] = json!("trial");
+    let mut ranked = game("g2", &["strong", "child"], &[2, 1]);
+    ranked["purpose"] = json!("league");
+    lines(dir.path(), "games.jsonl", &[trial, ranked]);
+    let all = results(dir.path());
+    assert_eq!((all.games_played, all.ranked_games), (2, 1));
+    let strong = all.ais.iter().find(|ai| ai.id == "strong").unwrap();
+    assert_eq!((strong.against[0].games, strong.against[0].ahead), (1, 0));
+    let shown = all.games.iter().find(|g| g.id == "g1").unwrap();
+    assert_eq!(shown.notable, None);
+}
