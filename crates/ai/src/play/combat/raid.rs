@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 
 use aoe_sdk::{DiplomaticStance, Event, PlayerId, UnitKind, Visibility};
 
+use super::garrison::Garrison;
 use super::march::{Purpose, march};
 use super::{CombatManager, shelter};
 use crate::context::{Context, OrderBudgetExhausted};
@@ -148,16 +149,11 @@ pub(super) fn watch_sites(
         return Ok(());
     };
     if reachable.len() == 1 && first.kind == UnitKind::Scout && first.attack_target.is_none() {
-        let scout_interception = if candidates.len() == 1 {
-            ScoutInterception::AcrossTown
-        } else {
-            ScoutInterception::Nearby
-        };
         let troops = town_defenders(
             ctx,
             first.tile(),
             threatened_town(ctx, first.tile()),
-            scout_interception,
+            candidates.len() == 1,
         );
         if !troops.is_empty() {
             ctx.scout_intercept_target = Some(first.id);
@@ -180,18 +176,12 @@ fn threatened_town(ctx: &Context<'_>, contact: Tile) -> Option<Tile> {
         .filter(|&center| dist(center, contact) <= f64::from(ctx.config.defend_radius))
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ScoutInterception {
-    None,
-    Nearby,
-    AcrossTown,
-}
-
+/// Who can meet a lone scout; `scouts_cross` also asks our scouts on the far side of the town.
 fn town_defenders(
     ctx: &Context<'_>,
     contact: Tile,
     town: Option<Tile>,
-    scout_interception: ScoutInterception,
+    scouts_cross: bool,
 ) -> Vec<Unit> {
     let radius = f64::from(ctx.config.defend_radius);
     let close = |u: &Unit| dist(u.tile(), contact) <= radius;
@@ -201,17 +191,10 @@ fn town_defenders(
         .iter()
         .filter(|u| u.alive && (close(u) || same_town(u)))
         .map(|u| (false, u))
-        .chain(
-            ctx.scouts
-                .iter()
-                .filter(|u| scout_interception != ScoutInterception::None && u.alive)
-                .filter_map(|u| {
-                    let across_town = !close(u);
-                    (!across_town
-                        || scout_interception == ScoutInterception::AcrossTown && same_town(u))
-                    .then_some((across_town, u))
-                }),
-        )
+        .chain(ctx.scouts.iter().filter(|u| u.alive).filter_map(|u| {
+            let across_town = !close(u);
+            (!across_town || scouts_cross && same_town(u)).then_some((across_town, u))
+        }))
         .collect();
     // Keep the existing interceptors ahead of the scouts exploring across town.
     troops.sort_by_key(|(across_town, u)| (*across_town, dist2(u.tile(), contact), u.id));
@@ -234,21 +217,17 @@ fn guard_other_towns(
             Some((u.clone(), town))
         })
         .collect();
+    if contacts.is_empty() {
+        return Ok(());
+    }
     contacts.sort_by_key(|(u, town)| (dist2(u.tile(), *town), u.id));
+    let mut garrison = Garrison::read(ctx);
     for (raider, town) in contacts {
         if ctx.orders >= ctx.order_limit {
             break;
         }
-        let scout_interception = if raider.kind == UnitKind::Scout && raider.attack_target.is_none()
-        {
-            ScoutInterception::Nearby
-        } else {
-            ScoutInterception::None
-        };
-        let troops = town_defenders(ctx, raider.tile(), Some(town), scout_interception);
-        if troops.iter().all(|u| u.attack_target != Some(raider.id)) {
-            manager.intercept(ctx, &troops, std::slice::from_ref(&raider), 1)?;
-        }
+        let lone_scout = raider.kind == UnitKind::Scout && raider.attack_target.is_none();
+        garrison.send_one(ctx, manager, &raider, town, lone_scout)?;
     }
     Ok(())
 }
