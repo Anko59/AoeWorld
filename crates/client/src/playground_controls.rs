@@ -414,6 +414,7 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
     }
     onkey.forget();
 
+    super::everything::listen(&shared)?;
     for (id, action) in [
         ("grid", 0_u8),
         ("recenter", 1),

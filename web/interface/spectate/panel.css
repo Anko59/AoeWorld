@@ -1,0 +1,32 @@
+/* The spectator's panel; it replaces a player's command panels. */
+#spectator {
+  position: absolute;
+  top: 64px;
+  left: 12px;
+  z-index: 6;
+  width: min(620px, calc(100vw - 24px));
+  max-height: 46vh;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  color: #f7e8c3;
+  background: linear-gradient(180deg, #231a10e8, #19130df0);
+  border: 1px solid #a48149;
+}
+#spectator[hidden], #spectator [hidden] { display: none; }
+#spectator .spectator-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#spectator .spectator-table { overflow: auto; }
+#spectator table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#spectator :is(th, td) { padding: 3px 6px; text-align: right; white-space: nowrap; }
+#spectator thead th { position: sticky; top: 0; color: #e5c888; background: #21190f; }
+#spectator th:first-child { text-align: left; }
+#spectator tbody tr { border-top: 1px solid #c39d5933; }
+#spectator tr[data-shown="true"] { background: #a4814940; }
+#spectator tr[data-status="eliminated"] { opacity: .5; }
+#spectator .spectator-name { max-width: 170px; overflow: hidden; text-overflow: ellipsis; border-left: 6px solid var(--seat); }
+#spectator button[aria-pressed="true"] { outline: 2px solid #e5c888; }
+#spectator [data-part="minutes"] { width: 5em; }
+#spectator [data-part="note"]:empty { display: none; }
+body[data-spectating="true"] #bottom-panel { display: none; }

@@ -69,3 +69,37 @@ async fn a_remembered_animal_on_explored_fog_is_pickable_and_huntable() {
     );
     client.canvas.remove();
 }
+
+#[wasm_bindgen_test]
+async fn a_spectator_who_chooses_a_player_is_shown_that_player_at_once() {
+    use crate::playground::game::everything;
+    use aoe_protocol::GameplayClientMessage as Message;
+
+    let mut client = minimap_orders::recorded().await;
+    client.watching.spectator = true;
+    assert_ne!(owner(&client), PlayerId(7));
+    let document = client.document.clone();
+    let panel = document.create_element("div").unwrap();
+    panel.set_id("spectator");
+    document.body().unwrap().append_child(&panel).unwrap();
+    let shared = std::rc::Rc::new(std::cell::RefCell::new(client));
+    everything::listen(&shared).unwrap();
+    panel.set_attribute("data-player", "7").unwrap();
+    panel
+        .dispatch_event(&web_sys::Event::new("watch").unwrap())
+        .unwrap();
+    panel.remove();
+    let client = shared.borrow();
+    assert_eq!(owner(&client), PlayerId(7));
+    let sent = minimap_orders::sent(&client);
+    assert!(matches!(
+        sent[..],
+        [
+            Message::Watch {
+                player: PlayerId(7)
+            },
+            Message::Subscribe { .. }
+        ]
+    ));
+    client.canvas.remove();
+}

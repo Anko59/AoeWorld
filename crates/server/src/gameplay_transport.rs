@@ -32,6 +32,9 @@ pub(super) async fn handle_socket(service: GameplayService, socket: WebSocket) {
             version: GAMEPLAY_VERSION,
             token,
         }) => Access::Join(token),
+        Ok(GameplayClientMessage::Spectate {
+            version: GAMEPLAY_VERSION,
+        }) if service.may_spectate() => Access::Spectate,
         _ => {
             let _ = send_socket(
                 &mut sink,
