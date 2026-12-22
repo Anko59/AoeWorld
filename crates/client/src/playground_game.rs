@@ -422,6 +422,7 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             controls::groups::update(&client);
             client.village.last_hud = time;
             status::update(&client);
+            strategic::refresh_ground(&mut client);
             village::hud::update(&client, css);
         }
         crate::web::numeric::set_coordinates(

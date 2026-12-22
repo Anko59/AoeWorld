@@ -469,15 +469,6 @@ impl GameWorld {
             self.economy.walking.vassals.publish(key, walking, false);
         }
     }
-
-    pub(super) fn vassal_land_sources(&self) -> Vec<(PlayerId, TileCoord, i32)> {
-        self.economy
-            .vassals
-            .domains
-            .values()
-            .map(|d| (d.player, d.center, VASSAL_RADIUS))
-            .collect()
-    }
 }
 
 impl GameWorld {

@@ -38,6 +38,12 @@ pub(crate) struct Village {
     pub players: Vec<GameplayPlayerState>,
     pub holdings: Vec<aoe_protocol::HoldingSpan>,
     pub holdings_cell: u8,
+    /// The far view's area of each realm, redrawn when land or a zone changed.
+    pub areas: crate::strategic::areas::Areas,
+    pub areas_due: bool,
+    pub land: Vec<aoe_protocol::HoldingSpan>,
+    /// The viewer and team colouring the far view last got its land with.
+    pub land_sent: Option<(aoe_core::PlayerId, [u8; 3])>,
     pub buildings: Vec<GameplayBuildingState>,
     /// What the player lately ordered away, at which tick.
     pub deleted: std::collections::BTreeMap<aoe_core::EntityId, u64>,

@@ -1,0 +1,144 @@
+import { expect } from "@playwright/test";
+import { test } from "../../../server.js";
+
+const TILES = 512;
+const STRIDE = 130;
+
+// A map of open grass: a wood west of tile 300, a lake south of tile 300, and
+// the same counted per sample as the server does.
+function counted(level: number, x: number, y: number): Buffer {
+  const bytes = Buffer.alloc(STRIDE * STRIDE * 3);
+  const size = 2 ** level;
+  for (let at = 0; at < STRIDE * STRIDE; at++) {
+    const tx = (x * 128 - 1 + (at % STRIDE)) * size;
+    const ty = (y * 128 - 1 + Math.floor(at / STRIDE)) * size;
+    if (tx < 0 || ty < 0 || tx >= TILES || ty >= TILES) bytes[at] = 255;
+    else if (ty >= 300) bytes[STRIDE * STRIDE + at] = (1 << 6) | 63;
+    else if (tx < 300) bytes[at] = 254;
+  }
+  return bytes;
+}
+
+test("the far view's ground gains detail step by step, and a felled wood shows as a clearing", async ({
+  page,
+}, testInfo) => {
+  const asked: string[] = [];
+  await page.route("**/ground-test", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<canvas id="scene" style="width:1280px;height:720px"></canvas>`,
+    }),
+  );
+  await page.route("**/maps/test/ground/**", (route) => {
+    const parts = new URL(route.request().url()).pathname.split("/");
+    const [level = 0, x = 0, y = 0] = parts.slice(-3).map(Number);
+    asked.push(parts.slice(-3).join("/"));
+    return route.fulfill({
+      contentType: "application/octet-stream",
+      body: counted(level, x, y),
+    });
+  });
+  await page.goto("/ground-test");
+  const seen = await page.evaluate(
+    async ({ tiles }) => {
+      // @ts-expect-error Served browser module.
+      const g = await import("/navigation/landscape/ground/index.js");
+      const steps: { step: number; share: number }[] = [];
+      for (let zoom = 0.001; zoom < 0.2; zoom *= 1.01)
+        steps.push(g.detail(zoom));
+      const ground = g.initGround();
+      ground.reset("test");
+      ground.raster({ samples: 4, cells: new Uint8Array(16).fill(0x80) });
+      const canvas = document.createElement("canvas");
+      canvas.width = 1280;
+      canvas.height = 720;
+      document.body.replaceChildren(canvas);
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (!context) throw new Error("no context");
+      let based = 0;
+      // Draws until the squares of this view are painted, then reads tiles.
+      const look = async (zoom: number, at: [number, number], ms: number) => {
+        const state = [tiles, tiles, at[0], at[1], 1280, 720, zoom, 1];
+        const start = performance.now();
+        let drawn = 0;
+        // At least `ms`, and on a slow machine until every square is painted.
+        for (;;) {
+          const spent = performance.now() - start;
+          if (spent > 20000 || (spent > ms && drawn > 0 && based === 0)) break;
+          ground.prepare(state, performance.now());
+          context.setTransform(
+            64 * zoom,
+            32 * zoom,
+            -64 * zoom,
+            32 * zoom,
+            640 - (at[0] - at[1]) * 64 * zoom,
+            360 - (at[0] + at[1]) * 32 * zoom,
+          );
+          based = 0;
+          drawn = ground.draw(context, state, () => based++);
+          await new Promise((r) => requestAnimationFrame(r));
+        }
+        return {
+          drawn,
+          based,
+          colour: (x: number, y: number) => {
+            const px = 640 + (x - at[0] - y + at[1]) * 64 * zoom;
+            const py = 360 + (x - at[0] + y - at[1]) * 32 * zoom;
+            const data = context.getImageData(px - 6, py - 6, 12, 12).data;
+            const mean = (channel: number) =>
+              data
+                .filter((_, i) => i % 4 === channel)
+                .reduce((sum, value) => sum + value / 144, 0);
+            return { r: mean(0), g: mean(1), b: mean(2) };
+          },
+        };
+      };
+      const near = await look(0.12, [300, 290], 1500);
+      const colours = {
+        wood: near.colour(292, 285),
+        grass: near.colour(308, 285),
+        lake: near.colour(300, 306),
+      };
+      const felled: number[] = [];
+      for (let y = 270; y < 300; y++)
+        for (let x = 280; x < 300; x++) felled.push(x, y);
+      ground.felled(new Int32Array(felled), new Int32Array());
+      const cleared = (await look(0.12, [300, 290], 2600)).colour(292, 285);
+      const far = await look(0.02, [256, 256], 1200);
+      return {
+        steps,
+        colours,
+        cleared,
+        far: { wood: far.colour(200, 200), cleared: far.colour(290, 284) },
+        drawn: near.drawn,
+        based: near.based,
+      };
+    },
+    { tiles: TILES },
+  );
+  // Zooming in only ever adds detail, and no step replaces another at once.
+  for (let i = 1; i < seen.steps.length; i++) {
+    const [a, b] = seen.steps.slice(i - 1, i + 1);
+    if (!a || !b) throw new Error("no step");
+    const rise = b.step + b.share - (a.step + a.share);
+    expect(rise).toBeGreaterThanOrEqual(0);
+    expect(rise).toBeLessThan(0.05);
+  }
+  expect(seen.steps[0]?.step).toBe(0);
+  expect(seen.steps.at(-1)).toEqual({ step: 5, share: 1 });
+  expect(seen.drawn).toBeGreaterThan(0);
+  expect(seen.based, "painted squares replace the coarse raster").toBe(0);
+  const { wood, grass, lake } = seen.colours;
+  expect(wood.g, "a wood is darker than grass").toBeLessThan(grass.g - 30);
+  expect(lake.b, "a lake is blue").toBeGreaterThan(lake.r + 40);
+  // Felled: brighter and redder than the wood, redder than grass.
+  expect(seen.cleared.r).toBeGreaterThan(wood.r + 50);
+  expect(seen.cleared.r).toBeGreaterThan(grass.r + 10);
+  expect(seen.far.cleared.r).toBeGreaterThan(seen.far.wood.r + 50);
+  expect(new Set(asked).size, "each square is asked for once").toBe(
+    asked.length,
+  );
+  await page
+    .locator("canvas")
+    .screenshot({ path: testInfo.outputPath("far-view-ground.png") });
+});

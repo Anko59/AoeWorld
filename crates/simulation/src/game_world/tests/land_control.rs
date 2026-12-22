@@ -118,3 +118,24 @@ fn hidden_enemy_construction_destruction_and_domains_do_not_change_remembered_la
     }
     assert_ne!(w.land_control(PlayerId(0)).shapes, before);
 }
+
+#[test]
+fn a_seated_steward_adds_no_land_beyond_what_buildings_hold() {
+    let mut w = world();
+    // The Steward explores on his way in, which alone shows more of the land.
+    w.set_fog_disabled(true);
+    let tc = w
+        .place_town_center(PlayerId(0), TileCoord::new(64, 64))
+        .unwrap();
+    w.advance();
+    let before = w.land_control(PlayerId(0));
+    let gate = WorldPosition::from_tile_center(TileCoord::new(62, 64)).unwrap();
+    let steward = w.spawn_kind(PlayerId(0), UnitKind::Steward, gate).unwrap();
+    w.issue_garrison(PlayerId(0), steward, tc).unwrap();
+    for _ in 0..40 {
+        w.advance();
+    }
+    let seats = &w.building(tc).unwrap().garrison;
+    assert!(seats.iter().any(|seat| seat.unit.id == steward));
+    assert_eq!(w.land_control(PlayerId(0)), before);
+}

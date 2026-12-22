@@ -1,6 +1,6 @@
 //! Seated Stewards and Vassals for the far view's seat medallions.
 use super::super::village;
-use aoe_core::PlayerId;
+use aoe_core::{EntityId, PlayerId};
 use aoe_protocol::{BuildingKind, ConstructionState, GameplayBuildingState, UnitKind};
 
 /// Numbers per seat record.
@@ -8,10 +8,15 @@ pub(super) const SEAT_FIELDS: usize = 10;
 
 /// One record per own, complete Town Center with a seated Steward and Castle
 /// with a seated Vassal. A Steward row is
-/// `[0, building, unit, x, y, residents (-1 unknown), headcount cap, 0, 0, 0]`;
+/// `[0, building, unit, x, y, residents (-1 unknown), headcount cap, 0, 0,
+/// selected]`;
 /// a Vassal row is `[1, building, unit, x, y, current work kind (-1 none),
-/// work tile x, work tile y, jobs in progress, 0]`.
-pub(super) fn records(buildings: &[GameplayBuildingState], owner: PlayerId) -> Vec<f64> {
+/// work tile x, work tile y, jobs in progress, selected]`.
+pub(super) fn records(
+    buildings: &[GameplayBuildingState],
+    owner: PlayerId,
+    selected: Option<EntityId>,
+) -> Vec<f64> {
     let mut values = Vec::new();
     for b in buildings {
         if b.player != owner || b.hp == 0 || b.construction != ConstructionState::Complete {
@@ -34,6 +39,7 @@ pub(super) fn records(buildings: &[GameplayBuildingState], owner: PlayerId) -> V
             x,
             y,
         ]);
+        row[9] = f64::from(u8::from(selected == Some(b.id)));
         if vassal {
             let report = seated.vassal;
             let job = report.and_then(|r| r.current.recent.iter().flatten().next().copied());

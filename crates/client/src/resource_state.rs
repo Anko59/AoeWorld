@@ -2,6 +2,11 @@
 use aoe_protocol::MAX_RESOURCE_CHANGES;
 use aoe_protocol::{MAX_RESOURCE_CACHE, ResourceAmount, ResourceState};
 
+mod felled;
+
+#[cfg(test)]
+#[path = "resource_state/tests/felled.rs"]
+mod felled_tests;
 #[cfg(test)]
 #[path = "resource_state/tests/paging.rs"]
 mod paging_tests;
@@ -26,6 +31,7 @@ pub struct ResourceStateCache {
     amounts: Vec<ResourceAmount>,
     exhausted_at: std::collections::BTreeMap<u64, f64>,
     effect_order: std::collections::VecDeque<u64>,
+    felled: felled::Felled,
 }
 
 impl ResourceStateCache {

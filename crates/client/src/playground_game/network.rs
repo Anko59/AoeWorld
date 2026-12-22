@@ -190,25 +190,19 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 cell,
             }) => {
                 if revision == client.revision && tick.0 >= client.village.tick {
+                    client.village.areas_due |= client.village.holdings != shapes;
                     client.village.holdings = shapes;
                     client.village.holdings_cell = cell;
                 }
             }
             Ok(GameplayServerMessage::OfficeZone {
                 office,
-                vassal,
                 start,
                 complete,
                 chunks,
+                ..
             }) => {
-                village::steward::receive_zone(
-                    &mut client,
-                    office,
-                    vassal,
-                    start,
-                    complete,
-                    chunks,
-                );
+                village::steward::receive_zone(&mut client, office, start, complete, chunks);
             }
             Ok(GameplayServerMessage::MoveQueues {
                 revision,
