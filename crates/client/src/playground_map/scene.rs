@@ -200,19 +200,9 @@ pub(in super::super) fn replace_buildings(
     client: &mut Client,
     buildings: Vec<aoe_protocol::GameplayBuildingState>,
 ) {
-    // Site indices depend only on the sequence of footprints and kinds.
-    // Damage, production and a gate opening don't move a site.
-    if client.presentation.sites.get().is_some()
-        && (client.village.buildings.len() != buildings.len()
-            || client
-                .village
-                .buildings
-                .iter()
-                .zip(&buildings)
-                .any(|(old, new)| old.kind != new.kind || old.footprint != new.footprint))
-    {
-        client.presentation.sites.take();
-    }
+    client
+        .presentation
+        .invalidate_sites(&client.village.buildings, &buildings);
     if streamed_patches(client) {
         foundations::invalidate_changed_patches(
             &mut client.terrain_patches,

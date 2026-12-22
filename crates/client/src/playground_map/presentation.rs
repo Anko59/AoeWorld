@@ -43,6 +43,20 @@ pub(crate) struct Presentation {
 }
 
 impl Presentation {
+    /// These rows point into the list sorted by building ID. A change to
+    /// identity can move the other rows even if the new building occupies
+    /// exactly the same site. Health and production do not move a row.
+    pub(super) fn invalidate_sites(
+        &mut self,
+        before: &[aoe_protocol::GameplayBuildingState],
+        after: &[aoe_protocol::GameplayBuildingState],
+    ) {
+        let key = |b: &aoe_protocol::GameplayBuildingState| (b.id, b.kind, b.footprint);
+        if self.sites.get().is_some() && !before.iter().map(key).eq(after.iter().map(key)) {
+            self.sites.take();
+        }
+    }
+
     /// DE's sixteen clockwise headings from east, using the latest actual
     /// movement segment rather than reducing it to eight mirrored directions.
     pub(crate) fn native_heading(&self, unit: GameplayUnitState) -> Option<u8> {
