@@ -264,9 +264,7 @@ test("army bubble area follows headcount: a lone man is a token, 800 are unmista
   expect(sizes).toEqual([26, 46, 88, 125, 167]);
 });
 
-test("equal armies show equal owner-coloured rings", async ({
-  page,
-}) => {
+test("equal armies show equal owner-coloured rings", async ({ page }) => {
   const OTHER = 0xe0302a;
   const picks = await far(page, 1280, [
     ...group(400, 300, 500, MINE),

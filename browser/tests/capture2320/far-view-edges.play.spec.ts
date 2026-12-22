@@ -125,4 +125,3 @@ test("a hostile lower rim matches the same edge inside a strip", async ({
   expect(rims[0]).toBeGreaterThan(60);
   expect(rims[1]).toEqual(rims[0]);
 });
-
