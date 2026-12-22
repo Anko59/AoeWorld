@@ -233,6 +233,7 @@ fn sparse_out_of_order_native_keys_keep_lru_ties_and_existing_placements() {
 fn padded_cells_fit_the_page_and_never_overlap_across_rows() {
     assert_eq!(tile_size([1, 1]), Ok([32, 32]));
     assert_eq!(tile_size([61, 61]), Ok([80, 72]));
+    assert_eq!(tile_size([256; 2]), Ok([272, 264]));
     assert_eq!(tile_size([2044, 2044]), Ok([2048, 2048]));
     assert!(tile_size([1, u16::MAX]).is_err());
     let mut cache = FrameCache::new(8, 1, 10).unwrap();
