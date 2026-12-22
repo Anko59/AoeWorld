@@ -66,6 +66,8 @@ test("a General is selected and marched without leaving far zoom", async ({
     "data-kind",
     "General",
   );
+  // Overview is the General's card; his panel is Details (#2009).
+  await page.getByRole("tab", { name: "Details" }).click();
   await expect(page.locator("#general-panel")).toBeVisible();
   await page.locator("#general-only-move").hover();
   await page.mouse.click(810, 380, { button: "right" });

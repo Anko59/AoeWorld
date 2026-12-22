@@ -76,7 +76,7 @@
 
 /* The board (#2009): a General's Overview is the whole sheet, its panel is Details. */
 #selection:not([data-view=details]) #manager-card[data-layout=board] { position: static; width: auto; grid-column: 1 / -1; align-self: stretch; }
-#bottom-panel #selection:not([data-view=details]) #selection-content:has(> #manager-card[data-layout=board]:not([hidden])) > #general-panel { display: none; }
+#bottom-panel #selection:not([data-view=details], [data-minimized]) #selection-content:has(> #manager-card[data-layout=board]:not([hidden])) > #general-panel { display: none; }
 #manager-card .manager-card[data-layout=board] { display: flex; flex-direction: column; gap: 3px; border: 0; padding: 0 4px; font-size: 12px; }
 #manager-card .manager-card[data-layout=board] > :is(.mc-header, .mc-area, .mc-rule, .mc-go) { display: none; }
 #manager-card .manager-card[data-layout=board] > * { flex: none; }
@@ -104,8 +104,8 @@ button.mc-link { cursor: pointer; }
 .mc-pips i.on { background: var(--player-colour, #3465d9); }
 .mc-tile[data-state=retreating] .mc-pips i.on { background: var(--ink-soft); }
 /* The board already says the command line and the General's state. */
-#bottom-panel #selection:not([data-view=details]):has(#manager-card[data-layout=board]:not([hidden])) :is(#general-chain, #steward-status) { display: none; }
-#bottom-panel #selection:not([data-view=details]) #selection-content:has(> #manager-card[data-layout=board]:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+#bottom-panel #selection:not([data-view=details], [data-minimized]):has(#manager-card[data-layout=board]:not([hidden])) :is(#general-chain, #steward-status) { display: none; }
+#bottom-panel #selection:not([data-view=details], [data-minimized]) #selection-content:has(> #manager-card[data-layout=board]:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
 /* A short sheet (below 1600px wide): the report moves to Details and a tile is one row. */
 @media (max-width: 1599px) {
   #manager-card .manager-card[data-layout=board] { gap: 1px; font-size: 11px; line-height: 1.15; }
