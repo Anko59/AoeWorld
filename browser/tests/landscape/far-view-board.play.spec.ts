@@ -6,7 +6,7 @@ for (const [tier, zoom, level] of [
   ["map", 0.012, 2],
   ["continent", 0.002, 2],
 ] as const) {
-  test(`${tier} shows both scouts and workers even beside a fight`, async ({
+  test(`${tier} shows scouts and workers even beside a fight`, async ({
     page,
   }) => {
     await page.route("**/board-test", (route) =>
@@ -80,11 +80,14 @@ for (const [tier, zoom, level] of [
       },
       { zoom, level },
     );
-    // Overlapping scouts of both owners are one mixed symbol, as are the two
-    // armies; the worker stays its own symbol and is never hidden.
-    expect(result).toHaveLength(3);
-    expect(result).toContainEqual([2, 1, 1]);
-    expect(result).toContainEqual([20, 1, 1]);
+    // Both armies and both scouts show, each in its owner's colour, and the
+    // worker stays its own symbol.
+    const men = (own: number) =>
+      result
+        .filter((row: number[]) => row[1 + own] === 1)
+        .reduce((sum: number, [count = 0]: number[]) => sum + count, 0);
+    expect(men(0)).toBe(12);
+    expect(men(1)).toBe(11);
     expect(result).toContainEqual([1, 1, 0]);
   });
 }
@@ -166,117 +169,6 @@ test("coloured land, inward glow at marker zoom and separate name plates for nei
   );
 });
 
-test("hosts combine, whatever their owner, only where their symbols overlap, and fights reserve a large badge", async ({
-  page,
-}) => {
-  await page.goto("/diagnostics.html");
-  const read = await page.evaluate(async () => {
-    const { initUnitGroups } = await import(
-      "/navigation/landscape/groups.js" as string
-    );
-    const { drawFights, findFights } = await import(
-      "/navigation/landscape/fights.js" as string
-    );
-    const { createSpace } = await import(
-      "/navigation/landscape/space.js" as string
-    );
-    const actors = initUnitGroups();
-    const records = Array.from({ length: 800 }, () => [
-      40,
-      100,
-      100,
-      1,
-      0x4191f5,
-      40,
-      220,
-      100,
-      1,
-      0x4191f5,
-      48 + 2 ** 20,
-      101,
-      100,
-      2,
-      0xe0302a,
-    ]).flat();
-    const visible = (offset: number) =>
-      actors
-        .visible(
-          ([x, y]: [number, number]) => [x * 0.5 - offset, y * 0.5],
-          1920,
-          1080,
-          0.006,
-          offset * 3,
-          0,
-          1,
-          true,
-          false,
-        )
-        .map((host: { count: number }) => host.count);
-    for (let i = 0; i < 250; i++) {
-      records.push(32, 3842 + (i % 5) * 20, 300 + Math.floor(i / 5) * 28, 3, 0);
-    }
-    actors.update(records, 2, 500);
-    const quiet = visible(0);
-    const counts = visible(45).filter((n: number) => n >= 800);
-    const canvas = document.createElement("canvas");
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Missing context");
-    const space = createSpace();
-    const fights = findFights(actors.contacts());
-    const labels: string[] = [];
-    const fill = ctx.fillText.bind(ctx);
-    ctx.fillText = (text, x, y) => {
-      labels.push(text);
-      fill(text, x, y);
-    };
-    drawFights(ctx, fights, () => [100, 75], 300, 150, 1, space, true);
-    const warm = ctx.getImageData(126, 75, 1, 1).data[3];
-    ctx.clearRect(0, 0, 300, 150);
-    space.clear();
-    drawFights(
-      ctx,
-      [
-        {
-          ...fights[0],
-          total: 40,
-          sides: fights[0].sides.map((side: object) => ({
-            ...side,
-            count: 20,
-          })),
-        },
-      ],
-      () => [100, 75],
-      300,
-      150,
-      1,
-      space,
-      true,
-    );
-    const small = ctx.getImageData(126, 75, 1, 1).data[3];
-    actors.update(records.slice(0, 5), 3, 1000);
-    return {
-      counts,
-      labels,
-      quiet,
-      cleared: actors.groups().length,
-      free: space.free(90, 65, 110, 85),
-      hot: ctx.getImageData(100, 75, 1, 1).data[3],
-      warm,
-      small,
-      cool: ctx.getImageData(134, 75, 1, 1).data[3],
-    };
-  });
-  expect(read.quiet).toEqual([2400]);
-  expect(read.warm).toBeGreaterThan(200);
-  expect(read.counts).toEqual([2400]);
-  expect(read.small).toBeLessThan(80);
-  expect(read.labels).toEqual(["800 vs 800", "20 vs 20"]);
-  expect(read.cleared).toBe(0);
-  expect(read.free).toBe(false);
-  expect(read.hot).toBeGreaterThan(200);
-  expect(read.cool).toBeLessThan(80);
-});
-
 test("relief and water blend across sample boundaries without transparent banks", async ({
   page,
 }) => {
@@ -297,43 +189,6 @@ test("relief and water blend across sample boundaries without transparent banks"
   expect(red).toEqual([...red].sort((a, b) => b - a));
   expect(new Set(red).size).toBeGreaterThanOrEqual(6);
   expect(ramp.map((p) => p[3])).toEqual(Array(8).fill(255));
-});
-
-test("a host hidden by the bottom panel leaves its cell to a visible group", async ({
-  page,
-}) => {
-  await page.goto("/diagnostics.html");
-  const counts = await page.evaluate(async () => {
-    const { drawUnits } = await import(
-      "/navigation/landscape/units.js" as string
-    );
-    const { createSpace } = await import(
-      "/navigation/landscape/space.js" as string
-    );
-    const space = createSpace();
-    space.clear(1366, 768);
-    space.take(0, 768 - 202 - 4, 1366, 768, -1);
-    const group = (count: number, y: number) => ({
-      count,
-      friendly: true,
-      dot: true,
-      type: 0,
-      colour: 0x4191f5,
-      world: [683, y],
-    });
-    const { picks } = drawUnits(
-      new OffscreenCanvas(1366, 768).getContext("2d"),
-      [group(80, 630), group(20, 545)],
-      (point: number[]) => point,
-      1366,
-      768,
-      1,
-      space,
-      () => null,
-    );
-    return picks.map((p: { count: number }) => p.count);
-  });
-  expect(counts).toEqual([20]);
 });
 
 async function settlementBoard(

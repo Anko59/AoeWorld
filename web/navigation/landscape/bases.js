@@ -1,7 +1,9 @@
 import { buildingKinds, nativeEntry } from '/interface/menu/catalog.js';
 import { actorColour } from '/minimap.js';
 import { buildingSprite } from '/navigation/landscape/sprites.js';
-import { declutter, grow } from '/navigation/landscape/layout/declutter.js';
+import { plate } from '/navigation/landscape/units.js';
+import { grow } from '/navigation/landscape/layout/declutter.js';
+import { FOE, OWN } from '/navigation/landscape/layout/group.js';
 
 // Map zoom draws one symbol per settlement, by tier: capital, city, town and a
 // village dot. A settlement is a set of connected 20-tile cells of one owner.
@@ -85,97 +87,78 @@ const GLOW = 'rgba(255,236,170,';
 const nativeOf = (base, tier) => (tier === 0 ? [CASTLE, TOWN_CENTER, HOUSE] : tier === 1 ? [TOWN_CENTER, HOUSE] : [HOUSE, TOWN_CENTER])
   .map(kind => ({ kind, native: base.natives.get(kind) })).find(({ native }) => native !== undefined);
 
-// Merge overlapping places across realms. Reserve the largest tier while
-// grouping, then size the final symbol for the winning owner's best site.
-export function mergePlaces(bases, markers, project, width, height, scale) {
-  const items = [];
-  bases.forEach((base, id) => {
-    const [x, y] = project([base.x, base.y]);
-    if (!(x >= 0 && y >= 0 && x < width && y < height)) return;
-    const tier = markers ? base.markerTier : base.tier;
-    items.push({ x: x * scale, y: y * scale, lane: 0, id, base, tier, landmark: tier !== base.tier,
-      shares: new Map([[base.owner, { owner: base.owner, colour: base.colour, weight: base.size, base, tier, id }]]),
-      places: 1, weight: base.size, owned: base.owned });
-  });
-  const radius = item => grow(WIDTH[item.tier] / 2, item.places);
-  const merge = (host, item) => {
-    const weight = host.weight + item.weight;
-    host.x = (host.x * host.weight + item.x * item.weight) / weight;
-    host.y = (host.y * host.weight + item.y * item.weight) / weight;
-    host.weight = weight; host.places += item.places; host.owned ||= item.owned;
-    for (const [owner, share] of item.shares) {
-      const held = host.shares.get(owner);
-      // Keep each owner's best destination until the final weights are known.
-      if (!held) host.shares.set(owner, share);
-      else {
-        const best = share.tier < held.tier || (share.tier === held.tier && share.base.size > held.base.size) ? share : held;
-        host.shares.set(owner, { ...best, weight: held.weight + share.weight });
-      }
+// Settlements as items of the shared grouping rule. In the closer marker range
+// a village with a castle or a Town Center shows it.
+export const baseItems = (bases, markers) => bases.map((base, id) => {
+  const tier = markers ? base.markerTier : base.tier;
+  return { x: base.x, y: base.y, weight: base.size, side: base.owned ? OWN : FOE, places: 1, tier,
+    shares: [{ owner: base.owner, colour: base.colour, weight: base.size, base, tier, id }] };
+});
+
+const better = (a, b) => a.tier < b.tier || (a.tier === b.tier && a.base.size > b.base.size);
+export const baseRule = {
+  open: item => ({ places: item.places, tier: item.tier, shares: item.shares.map(share => ({ ...share })) }),
+  size: group => 2 * radius(group),
+  join(group, other) {
+    group.places += other.places; group.tier = Math.min(group.tier, other.tier);
+    for (const share of other.shares) {
+      // Each owner keeps its best site: the winner's is drawn and gone to.
+      const held = group.shares.find(({ owner }) => owner === share.owner);
+      if (!held) { group.shares.push({ ...share }); continue; }
+      const weight = held.weight + share.weight;
+      Object.assign(held, better(share, held) ? share : {}, { weight });
     }
-    host.tier = Math.min(host.tier, item.tier);
+  },
+};
+const radius = group => grow(WIDTH[group.tier] / 2, group.places);
+
+// What a group of places shows: a village dot cannot displace a town or a
+// fortified site; among the others the heaviest owner supplies the art.
+function look(group) {
+  if (group.look) return group.look;
+  const owners = [...group.shares].sort((a, b) => b.weight - a.weight || a.owner - b.owner);
+  const lead = owners.find(share => share.tier < 3) ?? owners[0];
+  const landmark = lead.tier !== lead.base.tier;
+  const { kind, native } = nativeOf(lead.base, landmark ? 0 : lead.tier) ?? { kind: HOUSE, native: -1 };
+  return group.look = { lead, owners, kind, native, r: grow(WIDTH[lead.tier] / 2, group.places) };
+}
+const spriteOf = ({ lead, native }) => lead.tier === 3 ? null : buildingSprite(native, lead.base.colour);
+
+export function baseBox(group) {
+  const at = look(group), { lead, r } = at, sprite = spriteOf(at), ratio = sprite ? r * 2 / sprite.width : 0;
+  const counted = group.places > 1;
+  return {
+    half: Math.max(r + 2, counted ? 6 + String(group.places).length * 4 : 0, sprite ? Math.max(sprite.ox, sprite.width - sprite.ox) * ratio : 0),
+    above: lead.tier === 3 ? r : Math.max(r * 1.26, sprite ? sprite.oy * ratio : 0),
+    below: Math.max((lead.tier === 3 ? r : r / 2) + (counted ? 13 : 2), sprite ? (sprite.height - sprite.oy) * ratio : 0),
   };
-  const places = declutter(items, radius, merge, true);
-  for (const place of places) {
-    // A village dot cannot displace a town or fortified site. Among
-    // eligible owners the heaviest supplies the icon, name and destination.
-    const owners = [...place.shares.values()].sort((a, b) => b.weight - a.weight || a.owner - b.owner);
-    const lead = owners.find(share => share.tier < 3) ?? owners[0];
-    const { base, tier, id } = lead;
-    Object.assign(place, { base, tier, id, landmark: tier !== base.tier });
-    place.r = radius(place);
-    place.lead = lead; place.owners = owners.length > 1 ? owners : null;
-  }
-  return places.sort((a, b) => b.tier - a.tier || a.id - b.id);
 }
 
-// Draws the merged places and reserves their screen rectangles for the layers
-// above. Returns what it drew.
-export function drawBases(context, bases, continent, project, width, height, scale, space, realms, portraitFor, markers) {
-  const u = 1 / scale, drawn = [];
-  const visible = mergePlaces(bases, markers, project, width, height, scale);
-  // Sites carry no town names. Choose one anchor per realm before painting
-  // smaller symbols first, so a city cannot take its capital's name.
-  const anchors = new Map();
-  for (const place of visible) {
-    if (continent || place.landmark || place.tier > 2) continue;
-    const owner = place.lead.owner, held = anchors.get(owner);
-    if (!held || place.tier < held.tier || (place.tier === held.tier && place.lead.weight > held.lead.weight)) {
-      anchors.set(owner, place);
-    }
-  }
-  for (const place of visible) {
-    const { id, base, tier, landmark, places } = place;
-    const r = place.r, sw = r * 2, colour = actorColour(place.lead.colour);
-    const { kind, native } = nativeOf(base, landmark ? 0 : tier) ?? { kind: HOUSE, native: -1 };
-    const sprite = tier === 3 ? null : buildingSprite(native, base.colour);
-    const ratio = sprite ? sw / sprite.width : 0;
-    const half = Math.max(r + 2, places > 1 ? 6 + String(places).length * 4 : 0,
-      sprite ? Math.max(sprite.ox, sprite.width - sprite.ox) * ratio : 0);
-    const above = tier === 3 ? r : Math.max(sw * .63, sprite ? sprite.oy * ratio : 0);
-    const below = Math.max((tier === 3 ? r : r / 2) + (places > 1 ? 13 : 2),
-      sprite ? (sprite.height - sprite.oy) * ratio : 0);
-    const point = space.place(place.x, place.y, half, above, below, id, 'building');
-    if (!point) continue;
-    const [px, py] = point, x = px * u, y = py * u;
+// Draws the places in view, smallest first, and returns what a click can hit.
+export function drawBases(context, symbols, portraitFor) {
+  const drawn = [];
+  for (const { group, x, y, box } of [...symbols].sort((a, b) => b.group.tier - a.group.tier)) {
+    const at = look(group), { lead, owners, kind, native, r } = at, { base, tier } = lead, sprite = spriteOf(at);
+    const colour = actorColour(lead.colour), w = r * 2, mixed = owners.length > 1;
+    drawn.push({ id: lead.id, base, kind, native, sprite: !!sprite, x, y: y + (box.below - box.above) / 2, w: box.half * 2, h: box.above + box.below });
     if (tier === 3) {
-      context.beginPath(); context.arc(x, y, r * .64 * u, 0, Math.PI * 2);
+      context.beginPath(); context.arc(x, y, r * .64, 0, Math.PI * 2);
       context.fillStyle = colour; context.fill();
-      context.lineWidth = 1.2 * u; context.strokeStyle = '#1b130a'; context.stroke();
-      if (place.owners) shareRing(context, place.owners, 2.6 * u, (a, b) => context.arc(x, y, r * .64 * u, a, b));
-      if (places > 1) badge(context, x, y + r * u, String(places), u);
-      drawn.push({ id, base, x, y, w: sw * u, h: sw * u, kind: HOUSE, native: -1, sprite: false, sx: px, sy: py, r: place.r, places });
+      context.lineWidth = 1.2; context.strokeStyle = '#1b130a'; context.stroke();
+      if (mixed) shareRing(context, owners, 2.6, (a, b) => context.arc(x, y, r * .64, a, b));
+      if (group.places > 1) badge(context, x, y + r + 4, String(group.places));
       continue;
     }
-    const mine = !!place.owned, w = sw * u, rx = w / 2, ry = w / 4;
     if (tier === 0) {
-      const glow = context.createRadialGradient(x, y, 4 * u, x, y, w * .75);
+      const glow = context.createRadialGradient(x, y, 4, x, y, w * .75);
       glow.addColorStop(0, `${GLOW}.7)`); glow.addColorStop(1, `${GLOW}0)`);
       context.fillStyle = glow; context.beginPath(); context.ellipse(x, y, w * .75, w * .42, 0, 0, Math.PI * 2); context.fill();
     }
+    const mine = group.side === OWN;
     context.globalAlpha = .58; context.fillStyle = colour;
-    context.beginPath(); context.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); context.fill(); context.globalAlpha = 1;
-    context.lineWidth = (mine ? 2.5 : 1.5) * u; context.strokeStyle = mine ? '#fff2a8' : '#1b130a'; context.stroke();
-    if (place.owners) shareRing(context, place.owners, 3.2 * u, (a, b) => context.ellipse(x, y, rx, ry, 0, a, b));
+    context.beginPath(); context.ellipse(x, y, r, r / 2, 0, 0, Math.PI * 2); context.fill(); context.globalAlpha = 1;
+    context.lineWidth = mine ? 2.5 : 1.5; context.strokeStyle = mine ? '#fff2a8' : '#1b130a'; context.stroke();
+    if (mixed) shareRing(context, owners, 3.2, (a, b) => context.ellipse(x, y, r, r / 2, 0, a, b));
     if (sprite) {
       const s = w / sprite.width;
       context.drawImage(sprite.canvas, x - sprite.ox * s, y - sprite.oy * s, w, sprite.height * s);
@@ -183,27 +166,34 @@ export function drawBases(context, bases, continent, project, width, height, sca
       const icon = portraitFor(kind);
       if (icon) context.drawImage(icon, x - w * .35, y - w * .62, w * .7, w * .7);
     }
-    if (places > 1) badge(context, x, y + ry + 4 * u, String(places), u);
-    // Continent labels are placed once per realm on the holdings layer.
-    const name = anchors.get(place.lead.owner) === place ? realms.get(place.lead.owner) ?? (base.owned ? 'Your realm' : '') : '';
-    const label = tier === 0 ? { size: 15, bold: 'bold ', colour: '#fff6dc' } : { size: 12, bold: '', colour: '#f2ead6' };
-    if (name) {
-      context.font = `${label.bold}${label.size * u}px Georgia,serif`;
-      const half = context.measureText(name).width / 2 / u, ly = py + below + label.size / 2 + 11;
-      const text = [px - half - 3, ly - label.size / 2 - 3, px + half + 3, ly + label.size / 2 + 3];
-      if (text[0] >= 0 && text[2] <= width * scale && text[3] <= height * scale && space.free(...text)) {
-        space.take(...text, id, 'town-name');
-        space.namedRealms.add(place.lead.owner);
-        context.textAlign = 'center'; context.textBaseline = 'middle'; context.lineJoin = 'round';
-        context.lineWidth = 3.5 * u; context.strokeStyle = 'rgba(20,12,6,.85)'; context.strokeText(name, x, ly * u);
-        context.fillStyle = label.colour; context.fillText(name, x, ly * u);
-      }
-    }
-    // The reserved symbol extends farther above its anchor than below it.
-    const hitY = (py + (below - above) / 2) * u, h = (above + below) * u;
-    drawn.push({ id, base, x, y: hitY, w, h, kind, native, sprite: !!sprite, sx: px, sy: py, r: place.r, places });
+    if (group.places > 1) badge(context, x, y + box.below - 7, String(group.places));
   }
   return drawn;
+}
+
+// One name per realm, at its strongest place in view. On the whole world the
+// holdings layer names the realms instead.
+export function nameBases(context, symbols, space, realms) {
+  const anchors = new Map();
+  for (const symbol of symbols) {
+    const { lead } = look(symbol.group), held = anchors.get(lead.owner);
+    if (lead.tier > 2 || lead.tier !== lead.base.tier) continue;
+    if (!held || better(lead, look(held.group).lead)) anchors.set(lead.owner, symbol);
+  }
+  for (const [owner, { group, x, y, box }] of anchors) {
+    const { lead } = look(group), name = realms.get(owner) ?? (group.side === OWN ? 'Your realm' : '');
+    if (!name) continue;
+    const size = lead.tier === 0 ? 15 : 12;
+    context.font = `${lead.tier === 0 ? 'bold ' : ''}${size}px Georgia,serif`;
+    const half = context.measureText(name).width / 2 + 3, at = y + box.below + size / 2 + 4;
+    const rect = [x - half, at - size / 2 - 3, x + half, at + size / 2 + 3];
+    if (!space.free(...rect)) continue;
+    space.take(...rect, -4, 'town-name');
+    space.namedRealms.add(owner);
+    context.textAlign = 'center'; context.textBaseline = 'middle'; context.lineJoin = 'round';
+    context.lineWidth = 3.5; context.strokeStyle = 'rgba(20,12,6,.85)'; context.strokeText(name, x, at);
+    context.fillStyle = lead.tier === 0 ? '#fff6dc' : '#f2ead6'; context.fillText(name, x, at);
+  }
 }
 
 // The outline of a mixed symbol, split among its owners by the weight they hold.
@@ -220,15 +210,7 @@ function shareRing(context, owners, width, trace) {
 }
 
 // A count plate for a merged symbol: how many places it holds.
-function badge(context, x, y, text, u) {
-  context.font = `bold ${11 * u}px Georgia,serif`;
-  context.textAlign = 'center'; context.textBaseline = 'middle';
-  const w = context.measureText(text).width + 8 * u, h = 14 * u;
-  context.beginPath(); context.roundRect(x - w / 2, y - h / 2, w, h, 3 * u);
-  context.fillStyle = 'rgba(22,16,9,.92)'; context.fill();
-  context.lineWidth = u; context.strokeStyle = '#d8c594'; context.stroke();
-  context.fillStyle = '#fff6d8'; context.fillText(text, x, y + .5 * u);
-}
+const badge = (context, x, y, text) => plate(context, x, y, text, 10, '#d8c594', true);
 
 // Small plaques count the buildings folded into each place. Armies are never
 // folded in: each one is its own symbol.

@@ -4,8 +4,8 @@ Below sprite zoom, a General has a selectable army token with its authoritative
 soldier count, actual unit mix, stance and current state. An arrow follows its
 first reported movement destination. Click selects without changing zoom and
 opens the ordinary Captain/Trainer panel. Right-click ground uses the ordinary
-orders, including Ctrl for waypoints and Alt to move the General alone. Visible
-enemy Generals show an unknown count and no private composition or stance.
+orders, including Ctrl for waypoints and Alt to move the General alone. Enemy
+armies show as army symbols and never reveal who leads them.
 Other actor clusters still zoom into their location. Returning to sprite zoom
 hides tokens and restores ordinary selection and rendering.
 
@@ -22,10 +22,29 @@ The developer timing overlay uses F8 here and retains F3 at sprite zoom.
 | F5 | Resources | Discovered deposits, retained across camera subscriptions and terrain eviction |
 | F6 | Roads & bridges | Known bridges; road-network data is unavailable |
 
-The Threats layer marks last known locations with dashed squares. Nearby
-positions share a square at the current zoom. Units last seen in the viewport
-are counted by type. The four largest groups are shown with a remaining unit
+The Threats layer keeps enemies that left sight on the map for two minutes, as
+faded armies with a dashed ring where they were last seen. Units last seen in
+the viewport are listed by type: the four largest groups and a remaining unit
 count. A contact leaves the report when it reappears, is seen dead, or expires.
+
+## One grouping rule
+
+Everything drawn on the land follows one rule (`landscape/layout/group.js`):
+symbols of one layer and one side that would stand closer on screen than the
+layer's reach are one symbol, and it carries the sum of what it stands for.
+Reach is a distance in CSS pixels, so zooming out merges and zooming in splits.
+Nothing is dropped, capped or hidden to make room. The layers are settlements,
+fights, armies, managers, workers and resources; `REACH` holds their distances.
+Your own men, allied men, enemies and last seen men never share a symbol.
+
+Groups change at fixed zoom steps (25% apart) and when the data or the 400 px
+block under the camera changes, at most four times per second for units. The
+crowd is first counted in map cells, so the cost follows the area in view and
+not the number of units. All groups are then placed together on the plane of
+the map, the most important first (`layout/arrange.js`): a symbol that would
+cover another moves beside it, and a line ties it to its ground when it moved
+far. Panning only moves the camera over that plane. Menus never move or hide a
+symbol; only names are kept out from under the panels that are really there.
 
 Steward cards select the same Town Center as near zoom. They show the server's
 managed/resident counts and growth wait reason, plus observed food, wood, gold,
@@ -43,12 +62,9 @@ by scanning all players on every animation frame. The client forwards numeric
 records; JavaScript aggregates worker jobs and order destinations to conserve
 WASM space. Territory geometry and unchanged DOM content are cached.
 
-Presentation is capped at 256 General records, 64 Town Center records, 256 bridge
-records and the existing 2,048 deposit markers. Nearby labels use a bounded
-screen-grid placement search and retain lines to their true locations. Unit
-sightings use the authorized stream with a two-minute retention window. Their
-map marks share 32-pixel cells and the text report has at most five rows.
-The strategic scene retains one terrain raster and fog plane. The cartographic
+Presentation reads at most 256 General records, 64 Town Center records and 256
+bridge records. Unit sightings use the authorized stream with a two-minute
+retention window. The strategic scene retains one terrain raster and fog plane. The cartographic
 surface is baked once per map, capped at 1,024² RGBA pixels (4 MiB), from the
 server's measured terrain classes (64² first, then up to 512²) and DEM-derived relief shades. The bake interpolates colour and shade together, with replicated
 edge samples for the blur. Water and
@@ -82,11 +98,11 @@ Within the detailed view, ready ground remains playable while neighboring
 chunks stream. A jump with no drawable ground uses the landscape until a
 detailed frame can replace it.
 
-Resource discovery retains exact resource IDs in a 2,048-entry browser cache.
-Accepted authoritative resource updates retire depleted IDs incrementally;
-paged snapshots commit their removals only when complete. New discoveries pause
-during a partial snapshot. A camera move neither clears known deposits nor
-reveals unscouted ones. World replacement clears the cache.
+Resource discovery retains exact resource IDs in the browser. Known living nodes
+under explored ground are counted by kind in map cells of 8 and 32 tiles, so a
+forest stands for the same amount at every zoom. Depleted IDs leave the count. A
+camera move neither clears known deposits nor reveals unscouted ones. World
+replacement clears the cache.
 
 The camera focus can move outside the world, keeping map edges inspectable.
 Zoom preserves the ground under the pointer even when that requires an outside
@@ -178,30 +194,31 @@ base, at least a fixed on-screen width and true size once zoomed in. One strong 
 a neighbourhood. Above 5% zoom, a Town Center outranks a Castle and
 overlapping buildings fold into a count. At 5% and below, connected settlements
 take one symbol each, with 92, 58 and 30 pixel widths for capitals, cities and
-towns. Villages become dots, except isolated fortified sites at marker zoom. A single CSS pixel grid reserves
-room for the HUD, places, command tokens, battles, army tokens and their name
-plates. Armies join touching 24-tile cells of at least six soldiers inside
-96-tile blocks. Smaller patrols are tokens of their own, never dots, and
-stay out of armies. Workers and trade are small dashed medallions on the
-Economy layer; they never enter battle counts. A symbol that finds no free
-cell is drawn over its neighbours (never over the HUD) instead of vanishing.
-An army bubble grows with its men, 24 + 2.2 sqrt(men) pixels across (26 for
-one man, 86 for 800, 150 at 3,300, then 40 more per doubling), with a player-colour ring and the unit
-portraits of its up to three most represented kinds (kinds under 15% of the
-men are left out; ties go to the lowest kind ordinal). From 64 pixels each
-portrait carries its own count, and the total sits below the bubble. Native
-units use their roster portrait. Your hosts of 30 men and any host of 200 name
-themselves, five names at most. A hostile group inside the circle around one of
-your settlements gets a red glow and dashed ring. Contact between two realms
-is a fight at any size when they are of different alliance networks (the
-scoreboard's team; allies never fight) and a soldier is hitting a foe within
-12 tiles (the actor tag's blows bit): crossed swords with both alliance
-sides' counts, a small disc
-under 15 men and the larger badge above; every fight in view is drawn. At
-continent scale, contacts below 40 soldiers disappear and hosts within 150
-tiles of a larger force of the same owner share its symbol. On a crowded board
-the reach of that merge grows with the crowd, 112 pixels at most linearly and
-then with its square root, without a ceiling. A realm name appears once, at
+towns. Villages become dots, except isolated fortified sites at marker zoom.
+Settlements that meet share a symbol with the number of places; its ring is
+split among the owners.
+
+An army bubble grows with its men, 24 + 2.2 sqrt(men) pixels across up to 100
+men (46), then 14 more per doubling. It wears a ring in its owners' colours, one
+portrait, the unit its largest owner has most of, and the total below. Workers
+and trade are small dashed medallions on the Economy layer; they never enter
+battle counts. A foreign army of 200 men names its realm where there is room. A
+hostile group inside the circle around one of your settlements gets a red glow
+and dashed ring. Contact between two realms is a fight at any size when they are
+of different alliance networks (the scoreboard's team; allies never fight) and a
+soldier is hitting a foe within 24 tiles (the actor tag's blows bit): crossed
+swords with both alliance sides' counts, a small disc under 15 men and the
+larger badge above.
+
+Stewards, Vassals and your Generals are one layer. A manager alone wears a card:
+the Steward's workers and jobs, the Vassal's current work, the General's men and
+order. Managers that stand close share one card with a portrait and a count per
+role; clicking it goes there, where they split.
+
+Wood, gold, stone, food and fish each group on their own, with the resource
+icon of the top bar and the number of nodes.
+
+A realm name appears once, at
 its visible capital or strongest visible city or town. Other settlements
 have no names in the site data. Provinces use their own names. At continent
 zoom or when no settlement label fits, the land layer names realms in order
@@ -213,12 +230,7 @@ reprojects cached groups. The ownership layer retains a viewport with a
 zooming, resizing or changing holdings rebuilds the layer.
 Owned General tokens use their dominant kind when the
 authorized stream contains their complete reported army, and other General
-tokens show the General's own portrait. Steward plaques fold above 12 towns,
-and the General panel can fold. Known fish nodes whose markers overlap
-share a fishing ground with a summed count. Separate grounds keep their own
-markers without a fixed limit per viewport.
-Explored woodland from the overview raster gets forest markers sized by the canopy sampled in each patch. The Resources layer
-controls both sets of markers.
+tokens show the General's own portrait.
 
 ## Market from the far view
 

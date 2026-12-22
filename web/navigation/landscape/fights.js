@@ -1,70 +1,78 @@
 import { actorColour } from '/minimap.js';
 
-// A fight is armies, patrols or lone soldiers of different alliance networks
-// close enough to be in contact (their centroids lie within NEAR tiles), with
-// at least one soldier trading blows with an enemy. Contact alone is no fight:
-// two allied armies, or two realms that merely stand close, show no badge.
-// The client marks each soldier that is hitting a foe in its actor record.
-// Two men are enough: a skirmish gets a small marker, a battle the full badge
-// with both sides.
+// A fight is where soldiers trade blows with an enemy, with everybody standing
+// within NEAR tiles of them. Contact alone is no fight: two allied armies, or
+// two realms that merely stand close, show no badge. The client marks each
+// soldier that is hitting a foe. A skirmish of two men gets a small marker, a
+// battle the full badge with both sides.
 const NEAR = 24;
 const MIN_MEN = 2;
 export const BATTLE_MEN = 15;
 
 export const countText = count => count >= 1000 ? `${(Math.floor(count / 100) / 10).toFixed(1)}k` : String(count);
 
-// Groups are binned in NEAR-tile cells, so each one meets only its 3 x 3 neighbours.
-// `teamOf` names the alliance network of an owner; allies are one side.
-export function findFights(groups, teamOf = owner => owner) {
+// `cells` are the soldier cells of groups.js; `teamOf` names the alliance
+// network of an owner, and allies are one side. Returns items of the grouping rule.
+export function findFights(cells, teamOf = owner => owner) {
+  const seeds = cells.filter(cell => cell.fighting > 0);
+  if (!seeds.length) return [];
+  const key = (x, y) => Math.floor(x / NEAR) * 100003 + Math.floor(y / NEAR);
   const bins = new Map();
-  const key = (cx, cy) => cx * 100003 + cy;
-  groups.forEach((group, index) => {
-    const k = key(Math.floor(group.world[0] / NEAR), Math.floor(group.world[1] / NEAR));
-    (bins.get(k) ?? bins.set(k, []).get(k)).push(index);
-  });
-  const parent = groups.map((_, index) => index);
-  const find = i => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
-  groups.forEach((group, index) => {
-    const cx = Math.floor(group.world[0] / NEAR), cy = Math.floor(group.world[1] / NEAR);
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-      for (const other of bins.get(key(cx + dx, cy + dy)) ?? []) {
-        const rival = groups[other];
-        if (other <= index || teamOf(rival.owner) === teamOf(group.owner)) continue;
-        if (Math.hypot(rival.world[0] - group.world[0], rival.world[1] - group.world[1]) > NEAR) continue;
-        const a = find(index), b = find(other);
-        if (a !== b) parent[Math.max(a, b)] = Math.min(a, b);
-      }
-    }
-  });
-  const crowds = new Map();
-  groups.forEach((group, index) => {
-    const root = find(index);
-    (crowds.get(root) ?? crowds.set(root, []).get(root)).push(group);
-  });
-  const fights = [];
-  for (const crowd of crowds.values()) {
-    // One side per alliance network; its colour is its biggest member's.
-    const sides = new Map();
-    let blows = 0;
-    for (const group of crowd) {
-      const team = teamOf(group.owner);
-      const side = sides.get(team) ?? { owner: group.owner, colour: group.colour, count: 0, friendly: false, lead: 0 };
-      side.count += group.count; side.friendly ||= group.friendly;
-      if (group.count > side.lead) { side.lead = group.count; side.owner = group.owner; side.colour = group.colour; }
-      sides.set(team, side);
-      blows += group.fighting ?? 0;
-    }
-    const total = crowd.reduce((sum, group) => sum + group.count, 0);
-    if (sides.size < 2 || total < MIN_MEN || blows === 0) continue;
-    const ranked = [...sides.values()].sort((a, b) => b.count - a.count || a.owner - b.owner);
-    fights.push({
-      x: crowd.reduce((sum, group) => sum + group.world[0] * group.count, 0) / total,
-      y: crowd.reduce((sum, group) => sum + group.world[1] * group.count, 0) / total,
-      sides: ranked.slice(0, 2), more: ranked.length - 2, total,
-      yours: ranked.some(side => side.friendly),
-    });
+  for (const seed of seeds) {
+    const at = key(seed.x, seed.y);
+    (bins.get(at) ?? bins.set(at, []).get(at)).push(seed);
   }
-  return fights.sort((a, b) => b.total - a.total || a.x - b.x || a.y - b.y);
+  const near = ({ x, y }) => {
+    const found = [];
+    for (let dx = -NEAR; dx <= NEAR; dx += NEAR) for (let dy = -NEAR; dy <= NEAR; dy += NEAR) {
+      for (const seed of bins.get(key(x + dx, y + dy)) ?? []) if (Math.hypot(seed.x - x, seed.y - y) <= NEAR) found.push(seed);
+    }
+    return found;
+  };
+  // Blows struck side by side are one fight.
+  const fightOf = new Map(), fights = [];
+  for (const seed of seeds) {
+    if (fightOf.has(seed)) continue;
+    const fight = { sides: [], count: 0, x: 0, y: 0 }, open = [seed];
+    fights.push(fight); fightOf.set(seed, fight);
+    while (open.length) for (const next of near(open.pop())) {
+      if (!fightOf.has(next)) { fightOf.set(next, fight); open.push(next); }
+    }
+  }
+  for (const cell of cells) {
+    const fight = fightOf.get(cell) ?? fightOf.get(near(cell)[0]);
+    if (!fight) continue;
+    const { owner, colour } = cell.shares[0];
+    addSide(fight, { team: teamOf(owner), owner, colour, count: cell.count, lead: cell.count, own: cell.side === 0 });
+    fight.count += cell.count; fight.x += cell.x * cell.count; fight.y += cell.y * cell.count;
+  }
+  return fights.filter(fight => fight.sides.length > 1 && fight.count >= MIN_MEN).map(fight =>
+    ({ ...fight, x: fight.x / fight.count, y: fight.y / fight.count, weight: fight.count, side: 0 }));
+}
+
+// A side takes the colour of the biggest part of it.
+function addSide(fight, side) {
+  const held = fight.sides.find(({ team }) => team === side.team);
+  if (!held) { fight.sides.push({ ...side }); return; }
+  held.count += side.count; held.own ||= side.own;
+  if (side.lead > held.lead) { held.lead = side.lead; held.owner = side.owner; held.colour = side.colour; }
+}
+
+export const fightRule = {
+  open: fight => ({ count: fight.count, sides: fight.sides.map(side => ({ ...side })) }),
+  join(group, other) { group.count += other.count; for (const side of other.sides) addSide(group, side); },
+};
+
+// The text, size and room of a badge: a red disc with crossed swords and a
+// plate with both sides' men. It grows with the men and is larger when yours.
+export function fightBadge(fight) {
+  const sides = [...fight.sides].sort((a, b) => b.count - a.count || a.owner - b.owner);
+  const yours = sides.some(side => side.own), more = sides.length - 2;
+  const r = fight.count < BATTLE_MEN ? (yours ? 9 : 8)
+    : (yours ? 11 : 9) * (2 + Math.min(1, Math.sqrt(fight.count / 2500)));
+  const text = `${countText(sides[0].count)} vs ${countText(sides[1].count)}${more > 0 ? ` +${more}` : ''}`;
+  const half = Math.max(r + 3, text.length * 3.4 + 8);
+  return { r, text, a: sides[0], b: sides[1], yours, box: { half, above: r + 3, below: r + 20 } };
 }
 
 export function swords(context, x, y, s) {
@@ -80,54 +88,18 @@ export function swords(context, x, y, s) {
   context.restore();
 }
 
-// Red disc with crossed swords at the centre of each fight, a plate with both
-// sides' men under it. A skirmish (under BATTLE_MEN men) is a small disc, a
-// battle grows with its men and is larger when you are in it.
-export function placeFights(context, fights, project, width, height, scale, space, continent) {
-  const u = 1 / scale;
-  const placed = [];
-  for (const fight of fights) {
-    let [x, y] = project([fight.x, fight.y]);
-    if (!(x >= 0 && y >= 0 && x < width && y < height)) continue;
-    const skirmish = fight.total < BATTLE_MEN;
-    const radius = skirmish ? (fight.yours ? 9 : 8)
-      : (fight.yours ? 11 : 9) * (2 + Math.min(1, Math.sqrt(fight.total / 2500)));
-    if (continent && fight.total < 40) continue;
-    const [a, b] = fight.sides;
-    const text = `${countText(a.count)} vs ${countText(b.count)}${fight.more > 0 ? ` +${fight.more}` : ''}`;
-    context.font = `bold ${11 * u}px Georgia,serif`;
-    const half = Math.max(radius + 3, context.measureText(text).width * scale / 2 + 5);
-    const px = x * scale, py = y * scale, reach = radius + 3;
-    const point = space.place(px, py, half, reach, radius + 22, -3, 'fight');
-    if (!point) continue;
-    x = point[0] * u; y = point[1] * u;
-    placed.push({ x, y, r: radius * u, half, text, a, b, yours: fight.yours });
-  }
-  return placed;
-}
-
-// Painted after the army symbols so a battle is never hidden under one.
-export function paintFights(context, placed, scale) {
-  const u = 1 / scale;
-  for (const mark of placed) {
-    const { r, half, text, a, b, yours } = mark;
-    const { x, y } = mark;
-    context.beginPath(); context.arc(x, y, r, 0, Math.PI * 2);
-    context.fillStyle = yours ? '#c81e12' : '#a12719'; context.fill();
-    context.lineWidth = 2.2 * u; context.strokeStyle = '#fff1c8'; context.stroke();
-    swords(context, x, y, r * 1.55);
-    context.font = `bold ${11 * u}px Georgia,serif`;
-    context.textAlign = 'center'; context.textBaseline = 'middle';
-    const w = half * 2 * u, h = 15 * u, top = y + r + 3 * u;
-    context.fillStyle = 'rgba(20,10,6,.9)'; context.fillRect(x - w / 2, top, w, h);
-    context.fillStyle = actorColour(a.colour); context.fillRect(x - w / 2, top, 3 * u, h);
-    context.fillStyle = actorColour(b.colour); context.fillRect(x + w / 2 - 3 * u, top, 3 * u, h);
-    context.fillStyle = '#fff'; context.fillText(text, x, top + h / 2 + .5 * u);
-  }
-}
-
-export function drawFights(context, fights, project, width, height, scale, space, continent) {
-  const placed = placeFights(context, fights, project, width, height, scale, space, continent);
-  paintFights(context, placed, scale);
-  return placed.length;
+// The context is in CSS px here and in every drawing function of the board.
+export function drawFight(context, { group, x, y }) {
+  const { r, text, a, b, yours, box: { half } } = fightBadge(group);
+  context.beginPath(); context.arc(x, y, r, 0, Math.PI * 2);
+  context.fillStyle = yours ? '#c81e12' : '#a12719'; context.fill();
+  context.lineWidth = 2.2; context.strokeStyle = '#fff1c8'; context.stroke();
+  swords(context, x, y, r * 1.55);
+  context.font = 'bold 11px Georgia,serif';
+  context.textAlign = 'center'; context.textBaseline = 'middle';
+  const top = y + r + 3;
+  context.fillStyle = 'rgba(20,10,6,.9)'; context.fillRect(x - half, top, half * 2, 15);
+  context.fillStyle = actorColour(a.colour); context.fillRect(x - half, top, 3, 15);
+  context.fillStyle = actorColour(b.colour); context.fillRect(x + half - 3, top, 3, 15);
+  context.fillStyle = '#fff'; context.fillText(text, x, top + 8);
 }

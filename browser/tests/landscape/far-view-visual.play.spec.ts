@@ -418,10 +418,11 @@ test("a fight is one marker with both sides' men whenever two realms meet, howev
   );
   await page.goto("/landscape-test");
   const read = await page.evaluate(async () => {
+    const { fightBadge, findFights } = await import(
+      "/navigation/landscape/fights.js" as string
+    );
     // @ts-expect-error Served browser module.
-    const { findFights } = await import("/navigation/landscape/fights.js");
-    // @ts-expect-error Served browser module.
-    const { groupArmies } = await import("/navigation/landscape/groups.js");
+    const { countUnits } = await import("/navigation/landscape/groups.js");
     const squad = (owner: number, x: number, men: number, mine = 0) =>
       Array.from({ length: men }, () => [
         16 | mine | (owner === 1 ? 0 : 2 ** 20),
@@ -430,18 +431,11 @@ test("a fight is one marker with both sides' men whenever two realms meet, howev
         owner,
         0xf54141,
       ]).flat();
-    const contacts = (records: number[]) => {
-      const scouts: object[] = [];
-      return [...groupArmies(records, scouts), ...scouts];
-    };
     const summary = (records: number[]) =>
-      findFights(contacts(records)).map(
-        (f: { sides: { count: number }[]; more: number; yours: boolean }) => [
-          f.sides.map((s) => s.count),
-          f.more,
-          f.yours,
-        ],
-      );
+      findFights(countUnits(records)).map((fight: object) => {
+        const { text, yours } = fightBadge(fight);
+        return [text, yours];
+      });
     return {
       two: summary([...squad(1, 2500, 30, 8), ...squad(2, 2510, 20)]),
       three: summary([
@@ -455,10 +449,10 @@ test("a fight is one marker with both sides' men whenever two realms meet, howev
       far: summary([...squad(1, 2500, 30), ...squad(2, 2900, 30)]),
     };
   });
-  expect(read.two).toEqual([[[30, 20], 0, true]]);
-  expect(read.three).toEqual([[[20, 12], 1, false]]);
-  expect(read.few).toEqual([[[8, 6], 0, false]]);
-  expect(read.lone).toEqual([[[1, 1], 0, true]]);
+  expect(read.two).toEqual([["30 vs 20", true]]);
+  expect(read.three).toEqual([["20 vs 12 +1", false]]);
+  expect(read.few).toEqual([["8 vs 6", false]]);
+  expect(read.lone).toEqual([["1 vs 1", true]]);
   expect(read.same).toEqual([]);
   expect(read.far).toEqual([]);
 });

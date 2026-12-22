@@ -1,5 +1,5 @@
 // One screen-space occupancy grid (CSS pixels) shared by every far-view layer
-// so symbols never overlap. Each cell holds the id of the piece that owns it;
+// so labels never cover a symbol or each other. Each cell holds the id of the piece that owns it;
 // -1 is reserved HUD. Cost is proportional to the rectangle area, never to the
 // number of units or buildings behind a symbol.
 const CW = 10, CH = 8;
@@ -71,10 +71,11 @@ export function createSpace() {
 }
 
 // IntersectionObserver delivers viewport rectangles after layout, including the
-// hidden controls that a zoom just revealed. Re-observe at HUD cadence because
+// hidden controls that a zoom just revealed. The bottom menu is measured panel by
+// panel: its frame is a clear full-width strip that hides nothing. Re-observe at HUD cadence because
 // a fully visible panel can move without crossing an intersection threshold.
 export function observeHud(initialScene, changed) {
-  const selector = '#strategic-cockpit,#cockpit-details,#far-dock,#general-panel,#bottom-panel,#strategic-map-key,#strategic-label,#performance-overlay,#scoreboard,#kingdom-activity,#governor-panel,#manager-card,#minimap';
+  const selector = '#strategic-cockpit,#cockpit-details,#far-dock,#general-panel,#bottom-panel > section,#strategic-map-key,#strategic-label,#performance-overlay,#scoreboard,#kingdom-activity,#governor-panel,#manager-card,#minimap';
   let scene = initialScene, cssWidth = scene.clientWidth, rects = [];
   let measuredAt = -Infinity, pending = false;
   const observer = new IntersectionObserver(entries => {

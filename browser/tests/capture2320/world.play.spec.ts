@@ -122,8 +122,8 @@ test("world10 captures", async ({ page }) => {
         expect.soft(result.failed).toBe(0);
         console.log("MEASURE", JSON.stringify({ zoom, ...result }));
         expect.soft(result.total, JSON.stringify(result)).toBe(0);
-        expect(result.kinds.army).toBeGreaterThan(0);
-        expect(result.kinds.building).toBeGreaterThan(0);
+        expect(result.kinds.armies).toBeGreaterThan(0);
+        expect(result.kinds.bases).toBeGreaterThan(0);
         expect(result.visible).toBeGreaterThan(0);
         if (zoom === 0.006)
           expect(result.reports).toBeGreaterThan(result.visible);

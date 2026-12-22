@@ -58,7 +58,7 @@ button:focus-visible {
 .button-large { --button-height:42px; --button-padding:8px 16px; --button-font-size:16px; }
 .button-compact { --button-height:24px; --button-padding:2px 6px; --button-font-size:11px; }
 :is(.button-icon, #command-grid button, .unit-token, #garrison-units button,
-    .dock-btn, .far-tab, .far-cell, .army-token, .steward-card) {
+    .dock-btn, .far-tab, .far-cell, .army-token, .steward-card, .manager-group) {
   --button-art:var(--ui-button-image, var(--button-grain));
   --button-padding:2px;
 }

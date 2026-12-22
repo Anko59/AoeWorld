@@ -14,13 +14,14 @@ export function readStanding(values) {
 export const STARRED = 3;
 
 export function initStanding(changed) {
-  let seats = new Map(), last = '';
+  let seats = new Map(), last = '', revision = 0;
   window.addEventListener('aoe-scores', event => {
     const key = event.detail.join();
     if (key === last) return;
-    last = key; seats = readStanding(event.detail); changed();
+    last = key; seats = readStanding(event.detail); revision++; changed();
   });
   return {
+    get revision() { return revision; },
     // Members of one alliance network never fight each other.
     teamOf: owner => seats.get(owner)?.team ?? owner,
     strength: owner => seats.get(owner)?.strength ?? 0,
@@ -35,6 +36,6 @@ export function initStanding(changed) {
       }
       return { share: most ? own / most : 0, star: !!most && above < STARRED };
     },
-    reset() { seats = new Map(); last = ''; },
+    reset() { seats = new Map(); last = ''; revision++; },
   };
 }

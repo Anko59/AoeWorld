@@ -89,7 +89,7 @@ export function initSettlements(portraitFor) {
   layer.id = 'strategic-settlements'; layer.hidden = true;
   document.body.append(layer);
   const nodes = new Map();
-  let placed = [], hits = [], snapshot = new Float64Array(), groups = [], bases = null;
+  let placed = [], hits = [], snapshot = new Float64Array(), groups = [], bases = null, version = 0;
   let live = new Set();
   // Accessible label of every drawn place.
   function touch(id, kind, native, owned) {
@@ -103,9 +103,8 @@ export function initSettlements(portraitFor) {
     if (node.dataset.native !== String(native)) node.dataset.native = String(native);
     live.add(id);
   }
-  let markerBases = null, homeCircles = null;
-  const rank = tier => (a, b) => a[tier] - b[tier] || b.owned - a.owned || b.size - a.size;
-  const rankedBases = () => bases ??= groupBases(snapshot).sort(rank('tier'));
+  let homeCircles = null;
+  const places = () => bases ??= groupBases(snapshot);
   const prune = () => { for (const [id,node] of nodes) if (!live.has(id)) { node.remove(); nodes.delete(id); } };
   return {
     update(values) {
@@ -117,9 +116,11 @@ export function initSettlements(portraitFor) {
       // The input can alias WASM memory. Own the latest sites immediately,
       // but build paths and symbol rows only when the map draws them.
       snapshot = new Float64Array(values);
-      groups = null; bases = null; markerBases = null; homeCircles = null;
+      groups = null; bases = null; homeCircles = null; version++;
       return true;
     },
+    get version() { return version; },
+    places,
     show(value) { layer.hidden = !value; },
     // The outer marker range and map zoom draw bases by tier instead of building symbols; see bases().
     draw(context, project, ownership, width, height, scale, plane, zoom, space, tiered = false, { buildings = true, roads = true } = {}) {
@@ -162,8 +163,8 @@ export function initSettlements(portraitFor) {
       // its screen rectangle, and anything that would overlap folds into it as a count.
       placed = []; hits = []; live = new Set();
       let sprites = 0;
-      if (!buildings) { prune(); return { fields, borders, icons: 0, sprites }; }
-      if (tiered) return { fields, borders, icons: 0, sprites };
+      if (!buildings) prune();
+      if (!buildings || tiered) return { fields, borders, icons: 0, sprites };
       for (const row of visibleSymbols(visible)) {
         // Avoid allocating a typed-array iterator for every house in a city.
         const x0 = row[1], y0 = row[2], x1 = row[3], y1 = row[4];
@@ -181,14 +182,11 @@ export function initSettlements(portraitFor) {
         const r = [Math.min(left * scale, x * scale - 36), top * scale,
           Math.max((left + w) * scale, x * scale + 36), (top + h) * scale + 17];
         const at = space.owner(...r);
-        if (at !== undefined) {
-          if (at >= 0) placed[at]?.fold(kind);
-          continue;
-        }
+        if (at !== undefined) { placed[at]?.fold(kind); continue; }
         const id = row[0], owned = row[7], owner = row[9];
         const index = placed.length;
         space.take(...r, index);
-        placed.push({ id, x, y, w, h, left, top, kind, colour, owned, owner, buildings: 1, world: [(x0+x1)/2,(y0+y1)/2],
+        placed.push({ id, block: r, x, y, w, h, left, top, kind, colour, owned, owner, buildings: 1, world: [(x0+x1)/2,(y0+y1)/2],
           fold() { this.buildings++; } });
         const tint = actorColour(colour), base = w * .42;
         context.fillStyle = '#0006'; context.beginPath(); context.ellipse(x, y + w * .04, base * 1.05, base * .52, 0, 0, Math.PI * 2); context.fill();
@@ -201,32 +199,27 @@ export function initSettlements(portraitFor) {
         hits.push({ x: left + w / 2, y: top + h / 2, w, h, world: placed[index].world });
       }
       prune();
-      return { fields, borders, icons: placed.length, sprites };
+      return { fields, borders, icons: placed.length, sprites, blocks: placed.map(({ block }) => block) };
     },
-    // Place large settlements first so a village never displaces a capital.
-    bases(context, project, width, height, scale, space, realms, continent, markers) {
-      rankedBases();
-      if (markers) markerBases ??= bases.slice().sort(rank('markerTier'));
-      const drawn = drawBases(context, markers ? markerBases : bases, continent, project, width, height,
-        scale, space, realms, portraitFor, markers);
+    // Draws the settlement symbols of the board; the context is in CSS px.
+    bases(context, symbols, scale) {
+      const drawn = drawBases(context, symbols, portraitFor);
       let sprites = 0;
       for (const { id, base, x, y, w, h, kind, native, sprite } of drawn) {
         if (sprite) sprites++;
         touch(`base${id}`, kind, native, base.owned);
-        hits.push({ x, y, w, h, world: [base.x, base.y] });
+        hits.push({ x: x / scale, y: y / scale, w: w / scale, h: h / scale, world: [base.x, base.y] });
       }
       prune();
-      return { icons: drawn.length, sprites,
-        symbols: drawn.map(d => ({ layer: 'buildings', lane: 0, x: d.sx, y: d.sy, r: d.r, count: d.places })) };
+      return { icons: drawn.length, sprites };
     },
     // World circles around your own settlements: hostile groups inside them are raiders.
     homes() {
-      rankedBases();
-      return homeCircles ??= bases.filter(base => base.owned).map(base => ({ x: base.x, y: base.y, r: Math.max(24, Math.sqrt(base.size) * 3.5) }));
+      return homeCircles ??= places().filter(base => base.owned).map(base => ({ x: base.x, y: base.y, r: Math.max(24, Math.sqrt(base.size) * 3.5) }));
     },
     // Building counts of each place; armies are never folded into them.
     chips(context, scale) { drawChips(context, placed, scale); },
     pick(x,y) { return hits.find(p => Math.abs(x-p.x)<=p.w/2 && Math.abs(y-p.y)<=p.h/2)?.world ?? null; },
-    reset() { groups = []; hits = []; placed = []; snapshot = new Float64Array(); layer.replaceChildren(); nodes.clear(); },
+    reset() { groups = []; hits = []; placed = []; bases = null; homeCircles = null; version++; snapshot = new Float64Array(); layer.replaceChildren(); nodes.clear(); },
   };
 }
