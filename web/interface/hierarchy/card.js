@@ -71,6 +71,15 @@ function squadTile(button, squad) {
   button.append(pips, element('small', '', squad.state));
 }
 
+// A crew tile: the resource, its villagers when all are known, and the share wanted.
+function crewTile(button, crew) {
+  button.classList.add('mc-tile', 'mc-crew');
+  button.dataset.crew = crew.name.toLowerCase();
+  button.append(element('span', 'mc-label', crew.name));
+  if (crew.count !== null) button.append(element('b', '', String(crew.count)));
+  button.append(element('small', '', crew.note));
+}
+
 export function managerCard(manager, { size = 'full', onGo = send } = {}) {
   const card = element('section', 'manager-card');
   card.dataset.size = size;
@@ -125,6 +134,7 @@ export function managerCard(manager, { size = 'full', onGo = send } = {}) {
       button.title = sub.label;
       button.setAttribute('aria-label', sub.label);
       if (board && sub.squad) squadTile(button, sub.squad);
+      else if (board && sub.crew) crewTile(button, sub.crew);
       else button.innerHTML = entityIcon(sub.role);
       button.addEventListener('click', () => onGo(sub.go));
       row.append(button);

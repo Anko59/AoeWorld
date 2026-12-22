@@ -78,3 +78,22 @@ fn every_stage_of_every_food_job_counts_as_a_food_villager() {
     dead.hp = 0;
     assert_eq!(worker_resource(&dead), None);
 }
+
+/// A Steward's board counts its own living villagers by the resource they work.
+#[wasm_bindgen_test]
+fn a_stewards_crews_count_only_its_own_villagers_by_resource() {
+    let steward = EntityId(9);
+    let mut wood = villager(UnitTask::Gathering);
+    wood.managed_by = Some(steward);
+    wood.gathering = Some(ResourceKind::Wood);
+    let mut idle = villager(UnitTask::Idle);
+    idle.managed_by = Some(steward);
+    let mut dead = wood.clone();
+    dead.hp = 0;
+    let stranger = villager(UnitTask::Gathering);
+    let units = [wood, idle, dead, stranger];
+    assert_eq!(
+        crate::playground::game::village::steward::crew_count(units.iter(), steward),
+        [0, 1, 0, 0, 1]
+    );
+}

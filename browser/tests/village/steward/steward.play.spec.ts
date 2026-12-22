@@ -45,6 +45,11 @@ async function select(page: Page, kind: string, excludedId?: number) {
   }).toPass({ timeout: 20_000, intervals: [500] });
 }
 
+// A seated Steward's Overview is his board (#2009); the Town Center's own panel
+// and the sliders are under Details.
+const tab = (page: Page, name: "Overview" | "Details") =>
+  page.getByRole("tab", { name, exact: true }).click();
+
 async function centerTownCenter(page: Page) {
   await page.evaluate(() => {
     history.replaceState(null, "", location.pathname + location.search);
@@ -160,6 +165,11 @@ test("train one Steward per Town Center and activate its visible economic domain
     })
     .toBe(false);
   await select(page, "Town Center");
+  const card = page.locator("#manager-card .manager-card");
+  await expect(card.locator(".mc-chain")).toContainText("Steward");
+  for (const crew of ["food", "wood", "gold", "stone"])
+    await expect(card.locator(`[data-crew="${crew}"]`)).toBeVisible();
+  await tab(page, "Details");
   await expect(page.locator("#garrison-count")).toHaveText("1 / 15");
   await expect(train).toBeDisabled();
   await expect(page.locator("#steward-domain")).toHaveAttribute(
@@ -316,6 +326,8 @@ test("train one Steward per Town Center and activate its visible economic domain
       (await actors(page)).some((a) => a.kind === "Steward" && a.hp > 0),
     )
     .toBe(true);
+  // Without a seated Steward the Overview is the building's panel again.
+  await tab(page, "Overview");
   await train.click();
   await expect(
     page.getByRole("button", { name: "Cancel Steward" }),

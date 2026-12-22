@@ -58,7 +58,11 @@
 #selection[data-view=details] #manager-card:not([data-role=Governor]) { display: none; }
 /* Where the card shows (Overview), the older manager lines it replaces are hidden; Details keeps them. */
 /* A selected building keeps its own panel (queue, garrison) in the centre: no card there, so its lines stay. */
-#selection-content:has(> #building-panel:not([hidden])) #manager-card:not([data-role=Governor]) { display: none; }
+#selection-content:has(> #building-panel:not([hidden])) #manager-card:not([data-role=Governor], [data-layout=board]) { display: none; }
+/* A seated Steward's board is its Town Center's Overview; Details keeps the building's panel and the sliders.
+   A province's seat keeps the Governor's board. */
+#selection-content:has(> #governor-panel:not([hidden])) #manager-card[data-role=Steward] { display: none; }
+#bottom-panel #selection:not([data-view=details], [data-minimized]) #selection-content:not(:has(> #governor-panel:not([hidden]))):has(> #manager-card[data-role=Steward][data-layout=board]:not([hidden])) > :is(#building-panel, #steward-controls) { display: none; }
 /* The native menu's General, Abbot and Ranger panels leave no room for a card below 1600px: there the
    old lines stay and the card hides. Wider, a General's panel takes the second column and the card the first. */
 @media (max-width: 1599px) {
@@ -98,6 +102,8 @@ button.mc-link { cursor: pointer; }
 #manager-card [data-layout=board] .mc-tile:nth-child(n + 5) { display: grid; }
 #manager-card [data-layout=board] .mc-tile .art-icon { width: 30px; height: 30px; }
 #manager-card [data-layout=board] .mc-tile small { font-size: 10px; color: var(--ink-soft); }
+#manager-card [data-layout=board] .mc-tile.mc-crew .mc-label { margin: 0; }
+#manager-card [data-layout=board] .mc-tile.mc-crew b { font-size: 16px; line-height: 1; }
 .mc-pips { display: grid; grid-template-columns: repeat(10, 1fr); gap: 1px; width: 100%; height: 4px; }
 .mc-pips i { background: #8c735055; }
 .mc-pips i.on { background: var(--player-colour, #3465d9); }
@@ -119,6 +125,9 @@ button.mc-link { cursor: pointer; }
   #manager-card [data-layout=board] .mc-tile .art-icon { grid-row: 1 / span 2; width: 18px; height: 18px; }
   #manager-card [data-layout=board] .mc-tile b { line-height: 1; }
   #manager-card [data-layout=board] .mc-tile small { display: none; }
+  #manager-card [data-layout=board] .mc-tile.mc-crew { display: flex; justify-content: center; align-items: baseline; }
+  #manager-card [data-layout=board] .mc-tile.mc-crew b { font-size: 12px; }
+  #manager-card [data-layout=board] .mc-tile.mc-crew:not(:has(b)) small { display: inline; }
   .mc-pips { height: 3px; }
 }
 /* The narrowest sheet keeps the names of the command line only. */
