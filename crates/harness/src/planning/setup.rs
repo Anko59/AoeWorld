@@ -27,7 +27,7 @@ pub(crate) const TYPES: [(&str, &str, &str); 5] = [
     (
         "Experiment",
         "BLUE",
-        "A timeboxed question answered by code that may never merge; ends in a report and a decision",
+        "Research: an objective, a metric, ideas and past failures; its code never merges as is",
     ),
 ];
 

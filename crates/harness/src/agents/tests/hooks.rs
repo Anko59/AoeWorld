@@ -165,6 +165,25 @@ fn edited_files_are_checked_against_the_structure_rules() {
     let reason = answer["reason"].as_str().unwrap_or_default();
     assert!(reason.contains("501 lines"), "{reason}");
     assert!(reason.contains("code/config files (max 14)"), "{reason}");
+    // An experiment is free of the size and end-of-turn rules, and told so; pushing stays refused.
+    let switch = |branch: &str| {
+        let head = format!("refs/heads/{branch}");
+        crate::ship::git::git(root, &["symbolic-ref", "HEAD", &head]).expect("branch");
+    };
+    switch("exp/7-cells");
+    let edit = json!({"session_id": "s1", "hook_event_name": "PostToolUse", "cwd": root,
+        "tool_name": "Edit", "tool_input": {"file_path": "crates/map/src/lib.rs"}});
+    assert_eq!(call(&fixture, Event::PostToolUse, edit), None);
+    let stop = json!({"session_id": "s1", "hook_event_name": "Stop", "cwd": root});
+    assert_eq!(call(&fixture, Event::Stop, stop), None);
+    let start = json!({"session_id": "s1", "hook_event_name": "SessionStart", "cwd": root});
+    let told = call(&fixture, Event::SessionStart, start)
+        .expect("context")
+        .to_string();
+    assert!(told.contains("You are in charge") && !told.contains("Stopping runs check-fast"));
+    let push = json!({"command": "git push origin exp/7-cells"});
+    assert_eq!(decision(&tool(&fixture, None, "Bash", push)), Some("deny"));
+    switch("task/8-x");
     fs::write(root.join("docs/index.md"), "short\n").expect("doc");
     let fine = json!({
         "session_id": "s1",

@@ -27,11 +27,7 @@ pub(crate) fn prepare(story: &story::Story) -> Result<String> {
     }
     let text = body::extract(&story.body)
         .ok_or(format!("#{number} has no plan: make plan STORY={number}"))?;
-    let problems = if story.issue.kind == "Experiment" {
-        check::check_experiment(&text)
-    } else {
-        check::check(&text)
-    };
+    let problems = check::check(&text);
     if !problems.is_empty() {
         return Err(format!(
             "the plan of #{number} is not ready for review:\n- {}",
@@ -53,11 +49,9 @@ pub(crate) fn publish(
     let mut body = verdict.markdown(&format!("the plan of #{number}"));
     body.push_str(&format!("\n{}\n", hold::marker(&body::hash(text), pass)));
     if pass {
-        body.push_str(if verdict.experiment {
-            "\nThe Experiment is ready for `make experiment`. The owner can veto with the label `plan-vetoed`.\n"
-        } else {
-            "\nThe Tasks of this Story are ready for `make next`. The owner can veto with the label `plan-vetoed`.\n"
-        });
+        body.push_str(
+            "\nThe Tasks of this Story are ready for `make next`. The owner can veto with the label `plan-vetoed`.\n",
+        );
     }
     gh::comment(gh, number, &body)?;
     if pass {
@@ -114,7 +108,6 @@ pub(crate) fn command(root: &Path) -> Result<()> {
             story.issue.title,
             body::without(&story.body)
         ),
-        experiment: story.issue.kind == "Experiment",
     };
     let verdict =
         crate::review::plans::review(root, runtime, &subject).map_err(|e| e.to_string())?;

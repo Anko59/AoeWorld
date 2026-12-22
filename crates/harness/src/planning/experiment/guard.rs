@@ -6,6 +6,8 @@ use std::path::Path;
 
 pub(crate) type Result<T> = std::result::Result<T, String>;
 
+/// The branches of experiments.
+pub(crate) const PREFIX: &str = "exp/";
 /// The largest binary file a report's branch may add (bytes).
 pub(crate) const MAX_BINARY: u64 = 64 << 10;
 /// The largest file of any kind a report's branch may add (bytes).
@@ -18,7 +20,7 @@ const FORBIDDEN: [&str; 14] = [
 
 /// `make ship` on an `exp/` branch.
 pub(crate) fn refuse_ship(branch: &str) -> Result<()> {
-    if branch.starts_with("exp/") {
+    if branch.starts_with(PREFIX) {
         return Err(format!(
             "ship: {branch} is an experiment branch: experiments report, they do not ship; adopt via make report ISSUE=<n> REPORT=<file> DECISION=adopt"
         ));
@@ -64,7 +66,12 @@ pub(crate) fn entries(root: &Path, base: &str) -> Result<Vec<Entry>> {
         .filter(|line| line.contains(' '))
         .map(|line| format!("{line}\n"))
         .collect();
-    let sizes = batch_check(root, &named)?;
+    sized(root, &named)
+}
+
+/// The blobs of `named`, lines of `<sha> <path>`, with their sizes.
+fn sized(root: &Path, named: &str) -> Result<Vec<Entry>> {
+    let sizes = batch_check(root, named)?;
     let mut out = Vec::new();
     for line in sizes.lines() {
         let mut parts = line.splitn(4, ' ');
@@ -122,9 +129,36 @@ fn has_nul(root: &Path, sha: &str) -> Result<bool> {
     Ok(output.stdout.iter().take(8000).any(|b| *b == 0))
 }
 
+/// The commit hook of an experiment: the staged files are only held to what never goes to Git.
+pub(crate) fn check_index(root: &Path) -> Result<()> {
+    let raw = crate::ship::git::git(
+        root,
+        &[
+            "diff",
+            "--cached",
+            "--raw",
+            "--no-abbrev",
+            "--no-renames",
+            "--diff-filter=d",
+        ],
+    )?;
+    let named: String = raw
+        .lines()
+        .filter_map(|line| {
+            let (meta, path) = line.split_once('\t')?;
+            Some(format!("{} {path}\n", meta.split(' ').nth(3)?))
+        })
+        .collect();
+    verdict(&sized(root, &named)?)
+}
+
 /// Refuses a branch whose history carries files that never go to Git.
 pub(crate) fn check_history(root: &Path, base: &str) -> Result<()> {
-    let files = refused(&entries(root, base)?);
+    verdict(&entries(root, base)?)
+}
+
+fn verdict(entries: &[Entry]) -> Result<()> {
+    let files = refused(entries);
     if files.is_empty() {
         return Ok(());
     }

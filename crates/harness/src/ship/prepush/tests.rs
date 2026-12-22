@@ -247,3 +247,30 @@ fn a_rebased_head_with_another_own_patch_is_refused() {
     evidence::write(root.path(), &changed).unwrap();
     assert!(!reusable(root.path(), Some(&head)).unwrap());
 }
+
+#[test]
+fn an_experiments_tag_needs_no_preflight_but_carries_no_recording() {
+    let root = repository();
+    git(
+        root.path(),
+        &["update-ref", "refs/remotes/origin/dev", "HEAD"],
+    );
+    git(root.path(), &["checkout", "-q", "-b", "exp/7-x"]);
+    let commit = |name: &str| {
+        std::fs::write(root.path().join(name), "b\n").unwrap();
+        git(root.path(), &["add", name]);
+        git(root.path(), &["commit", "-q", "-m", name]);
+        git(root.path(), &["rev-parse", "HEAD"])
+    };
+    let head = commit("b.rs");
+    assert!(super::check_claim(root.path(), Some(&head)).is_ok());
+    assert!(super::check_claim(root.path(), None).is_err(), "a raw push");
+    let recorded = commit("run.mp4");
+    let refused = super::check_claim(root.path(), Some(&recorded)).unwrap_err();
+    assert!(refused.to_string().contains("run.mp4"), "{refused}");
+    git(root.path(), &["checkout", "-q", "-b", "task/7-x", &head]);
+    assert!(
+        super::check_claim(root.path(), Some(&head)).is_err(),
+        "the same commit on an ordinary branch needs its preflight"
+    );
+}

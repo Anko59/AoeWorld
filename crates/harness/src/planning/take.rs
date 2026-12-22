@@ -15,6 +15,12 @@ pub(crate) fn refusal(issue: &Issue) -> Option<String> {
             issue.number, issue.kind
         ));
     }
+    if issue.kind == "Experiment" {
+        return Some(format!(
+            "#{0} is an Experiment: make experiment ISSUE={0}",
+            issue.number
+        ));
+    }
     if !issue.blocked_by.is_empty() {
         let by: Vec<String> = issue.blocked_by.iter().map(|n| format!("#{n}")).collect();
         return Some(format!("#{} is blocked by {}", issue.number, by.join(", ")));
@@ -30,21 +36,6 @@ pub(crate) fn refusal(issue: &Issue) -> Option<String> {
         return Some(format!("#{} is {}", issue.number, issue.status));
     }
     None
-}
-
-/// Why `make take` (or, with `experiment`, `make experiment`) is the wrong command for `issue`.
-pub(crate) fn kind_refusal(issue: &Issue, experiment: bool) -> Option<String> {
-    match (issue.kind == "Experiment", experiment) {
-        (true, false) => Some(format!(
-            "#{} is an Experiment: make experiment ISSUE={}",
-            issue.number, issue.number
-        )),
-        (false, true) => Some(format!(
-            "#{} is not an Experiment: make take ISSUE={}",
-            issue.number, issue.number
-        )),
-        _ => None,
-    }
 }
 
 /// The branch for issue `number`: `task/<number>-<a few words of the title>`.
@@ -110,30 +101,15 @@ pub(crate) fn mutations(ids: &Value) -> Result<Vec<(String, Value)>> {
 pub(crate) fn take(
     graphql: &dyn Fn(&str, &Value) -> Result<Value>,
     issues: &[Issue],
-    repository: (&str, &str),
-    number: u64,
-) -> Result<String> {
-    take_as(graphql, issues, repository, number, false)
-}
-
-/// [`take`] for a Task or Bug, or with `experiment` for an Experiment (`make experiment`).
-pub(crate) fn take_as(
-    graphql: &dyn Fn(&str, &Value) -> Result<Value>,
-    issues: &[Issue],
     (owner, name): (&str, &str),
     number: u64,
-    experiment: bool,
 ) -> Result<String> {
-    let command = if experiment { "experiment" } else { "take" };
     let issue = issues
         .iter()
         .find(|i| i.number == number)
         .ok_or(format!("#{number} is not an open issue"))?;
-    if let Some(why) = kind_refusal(issue, experiment)
-        .or_else(|| refusal(issue))
-        .or_else(|| super::plan::hold::hold(issue, issues))
-    {
-        return Err(format!("make {command}: {why}; nothing was changed"));
+    if let Some(why) = refusal(issue).or_else(|| super::plan::hold::hold(issue, issues)) {
+        return Err(format!("make take: {why}; nothing was changed"));
     }
     let ids = graphql(
         IDS,
@@ -163,16 +139,12 @@ pub(crate) fn take_as(
     if !others.is_empty() {
         graphql(UNASSIGN, &assign.1)?;
         return Err(format!(
-            "make {command}: #{number} was taken at the same moment by {}; your assignment was undone",
+            "make take: #{number} was taken at the same moment by {}; your assignment was undone",
             others.join(", ")
         ));
     }
     graphql(&status.0, &status.1)?;
-    Ok(branch_in(
-        if experiment { "exp" } else { "task" },
-        number,
-        &issue.title,
-    ))
+    Ok(branch(number, &issue.title))
 }
 
 /// Who holds issue `number` right after the assignment.

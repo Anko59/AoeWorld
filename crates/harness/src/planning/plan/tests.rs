@@ -57,6 +57,11 @@ fn a_plan_hash_follows_its_text_only() {
     assert_eq!(body::hash("a\n"), body::hash("a"));
     assert_eq!(body::hash("a\r\nb"), body::hash("a\nb"));
     assert_ne!(body::hash("a"), body::hash("b"));
+    assert_eq!(
+        body::hash("- [x] One"),
+        body::hash("- [ ] One"),
+        "a ticked Task"
+    );
     assert_eq!(body::extract("no plan here"), None);
 }
 

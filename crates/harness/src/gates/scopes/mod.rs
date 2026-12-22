@@ -203,8 +203,13 @@ pub fn static_checks(root: &Path) -> Result<()> {
     checks::run(root, Kind::Working, true)
 }
 
-/// The commit hook: the checks that compile nothing, on the exact staged index.
+/// The commit hook: the checks that compile nothing, on the exact staged index. An experiment
+/// (docs/planning.md#experiments) is only held to what never goes to Git.
 pub fn pre_commit(root: &Path) -> Result<()> {
+    use crate::planning::experiment::{guard, here};
+    if here(root) {
+        return Ok(guard::check_index(root)?);
+    }
     checks::run(root, Kind::Index, false)
 }
 

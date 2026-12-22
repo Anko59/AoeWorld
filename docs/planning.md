@@ -9,11 +9,11 @@ commands (`crates/harness/src/planning/`).
 
 | Type | What it is | Who opens or closes it |
 |---|---|---|
-| Goal | a direction the owner sets, with its success measure (a CI row, a playtest check, a stage of #978) | the owner, or the orchestrator on his word |
+| Goal | a direction the owner sets, with its success measure (a CI row, a playtest check) | the owner, or the orchestrator on his word |
 | Story | something the owner will notice when it is done, or a problem he raised, with his words | the session that files it, with a parent goal |
 | Task | one pull request | from a plan, or directly under a small story |
 | Bug | a defect with a way to reproduce it, under the story or goal it hurts | anyone |
-| Experiment | a timeboxed question answered by code that may never merge ([Experiments](#experiments)) | anyone, under a Goal or Story |
+| Experiment | research: an objective, a metric, ideas and past failures ([Experiments](#experiments)) | anyone, under a Goal or Story; the main session closes it when its objective is met or dropped |
 
 Sub-issues make the tree; "blocked by" links order the work. Fields (on the
 owner's account, visible to all): **Priority** (P0 to P3, the owner's
@@ -112,14 +112,17 @@ parent; found by its exact title). It lists:
 - Stories whose body says `merged in #N: check` (check the ask, then close);
 - Tasks and Bugs with no parent;
 - Goals without a Metric;
-- assigned or In progress Tasks and Bugs with no change, linked branch commit
+- assigned or In progress Tasks, Bugs and Experiments with no change, linked branch commit
   or closing pull request activity for 7 days;
+- adopted experiments whose Task is still Todo or Backlog after 7 days;
 - per Goal, the open Stories, Tasks and Bugs under it by status.
 
-Its one write besides its own issue: a Story with at least one sub-issue, all of them
-closed, is moved to Done and closed as completed, with a comment listing the children
-(the merge that closed the last child cannot, GitHub closes no parent). It re-reads the Story
-first and writes nothing for one already closed, so a rerun repeats nothing.
+Its one write besides its own issue: a Story with at least one sub-issue, all of them closed, and no
+unticked box (`- [ ]`) in its body is moved to Done and closed as completed, with a comment listing
+the children (the merge that closed the last child cannot, GitHub closes no parent). A plan whose
+Tasks were never filed therefore stays open: tick a Task's box when it merges or is dropped (ticking
+does not change the plan's hash). It re-reads the Story first and writes nothing for one already
+closed, so a rerun repeats nothing.
 
 ## Take
 
@@ -152,8 +155,8 @@ with Tasks.
 
 `make ship SHIP_ISSUE=N` puts `Issue: #N` in the merge commit's trailers and ends the
 description with `Closes #N`, so GitHub closes the issue when the pull request merges and
-moves its status, for a Task, a Bug or a Story with no open sub-issue (one read of N). For a
-Goal, an untyped issue or a Story with open children it writes `Refs #N`, so the
+moves its status, for a Task, a Bug or a Story with no open sub-issue and no unticked box (one read of N). For a
+Goal, an untyped issue or a Story with work left it writes `Refs #N`, so the
 merge never closes a tree it only advances (give an untyped issue a type for the merge to close it). A change that edits game code, whatever its lane,
 is refused without `SHIP_ISSUE=N`; `SHIP_ISSUE=none:<reason>` is accepted only for a change
 without game code (harness, docs, a bump), and its reason goes in the For AI section.
@@ -226,27 +229,37 @@ before closing it. Decisions that outlive one Story still go to [adr](adr/index.
 
 ## Experiments
 
-Owner, 2026-12-09: "trying code that won't necessarily merge, whose outputs can be decisions or reports".
-An Experiment sits under a Goal or Story (`make story` takes `type: Experiment`; body from
-[EXPERIMENT.md](plans/EXPERIMENT.md): Question, Hypothesis and expected size, Method, Timebox in hours,
-Stop rule, Decisions possible). An M or L one needs a plan: `make plan` and `make plan-review` take it, with
-one lens (performance and method) and the same `plan-passed` hash rule.
+Experiments are the normal lane for research: anything whose answer is not known yet, performance
+first of all. Plans and Tasks are for work whose way is known. An Experiment sits under a Goal or
+Story (`make story` takes `type: Experiment`) and its body has four parts:
 
-`make experiment ISSUE=N` takes it as `make take` does (staleness check included, no duel) and switches to
-`exp/N-<slug>`; `make ship` refuses an `exp/` branch (`make review` does not). It measures locally
-(`make save-replay-counter-check`: instructions per tick on the recorded save, before and after); the
-branch is not pushed while it runs.
+- **Objective**: what must become true in the game;
+- **Metric**: the game's own number that says so (`make quality-metrics` for outcomes,
+  `make save-replay-counter-check` for instructions per tick on a recorded save, ticks per second
+  on a named save);
+- **Ideas**: untested ones, as many as there are;
+- **Past failures**: what was tried, what it gave, why it stopped.
 
-`make report ISSUE=N REPORT=<file> DECISION=adopt|reject|inconclusive [DECISION_TYPE=Story|Task]` checks the
-sections Question, Result (numbers), Commit (the branch head), Evidence (path or URL) and Decision (begins
-with the decision); refuses a dirty tree or a branch holding recordings, saves, files over 1 MiB or binaries
-over 64 KiB anywhere in its history (the tag publishes every commit); pushes the tag `exp/N` through the
-harness (the pre-push hook still runs); comments the report, decision first; closes the issue. Adopt files a
-Task (default) under the same parent, or a Story under the Goal, with `Source: experiment #N`; it ships
-like any game code, and may start from the tagged code. Inconclusive files a linked
-follow-up Experiment. A decision that changes direction also gets an [ADR](adr/index.md). `make roadmap`
-marks Experiments, `make next` ranks them like Tasks, `make roadmap-health` lists those past their Timebox
-and adopted ones still Todo or Backlog after 7 days.
+There is no hypothesis, stop rule, timebox or plan review. The agent is in charge of the ideas,
+their order and the method, and nobody steers it.
+
+`make experiment ISSUE=N [IDEA='a few words']` (main session) sets the issue In progress and opens a
+worktree beside the main checkout, `<checkout>-exp-N-<idea>`, on the branch `exp/N-<idea>` from
+`origin/dev`. Several ideas may run at once; the same command leads back to the same worktree. On an
+`exp/` branch the required tests, the review, the size and format rules and the checks at commit
+and at the end of a turn are off. What stays: no push, no recordings or saves in Git (the commit
+hook refuses them), no run that can exhaust the machine's memory, no hook bypass, and `make ship`
+refuses the branch.
+
+`make report ISSUE=N REPORT=<file> DECISION=adopt|reject|inconclusive` publishes what an idea gave.
+The report has three sections: Idea, Result (numbers before and after) and Evidence (paths or URLs).
+It refuses a dirty tree or a branch holding recordings, saves, files over 1 MiB or binaries over
+64 KiB anywhere in its history, because it pushes the commit as the tag `exp/N-<commit>`. It comments
+the report on the Experiment, decision first. `adopt` also files one ordinary Task beside the
+Experiment, with `Source: experiment #N`, to land the proven result with the normal rigour: clean
+code, focused tests, the numbers measured again, `make ship`. The Experiment stays open for its next
+idea; add a failed idea to its Past failures. A decision that changes direction also gets an
+[ADR](adr/index.md).
 
 ## Limits
 

@@ -30,6 +30,11 @@ fn only_finished_issues_are_closed_by_the_merge() {
     assert!(ship_issue::finishes(&facts("Story", (3, 3))));
     assert!(!ship_issue::finishes(&facts("Story", (3, 2))));
     assert!(!ship_issue::finishes(&facts("Goal", (0, 0))));
+    let planned = Facts {
+        open_boxes: true,
+        ..facts("Story", (3, 3))
+    };
+    assert!(!ship_issue::finishes(&planned), "a Task never filed");
     assert!(!ship_issue::finishes(&facts("", (5, 0))), "untyped epic");
 }
 
@@ -89,7 +94,7 @@ fn a_story_with_every_child_closed_is_finished_once() {
         }
         Ok(json!({"data": {"repository": {
             "planningStatuses": {"nodes": [{"id": "S_DONE", "name": "Done"}]},
-            "issue": {"id": "I_1", "state": *state.borrow(), "subIssues": {"nodes": [
+            "issue": {"id": "I_1", "state": *state.borrow(), "body": "- [x] One", "subIssues": {"nodes": [
                 {"number": 5, "title": "One @x", "state": "CLOSED"},
                 {"number": 6, "title": "Two", "state": "CLOSED"}]}}
         }}}))
@@ -104,12 +109,32 @@ fn a_story_with_every_child_closed_is_finished_once() {
 }
 
 #[test]
+fn a_story_whose_plan_has_an_unticked_task_is_never_closed() {
+    // #2316: the only filed Task merged, half of the plan had never been filed.
+    let body = "The ask.\n\n## Tasks\n\n- [x] One (#5)\n- [ ] Two · Test: t\n";
+    let node = json!({"number": 1, "body": body, "issueType": {"name": "Story"},
+        "subIssuesSummary": {"total": 1, "completed": 1}});
+    let read = crate::planning::tree::issue(&node);
+    assert!(read.open_boxes && health::finished(&[read]).is_empty());
+    // A box added after the tree was read counts too.
+    let graphql = |query: &str, _: &Value| -> health::Result<Value> {
+        assert!(query.contains("subIssues"), "no write: {query}");
+        Ok(json!({"data": {"repository": {
+            "planningStatuses": {"nodes": [{"id": "S_DONE", "name": "Done"}]},
+            "issue": {"id": "I_1", "state": "OPEN", "body": body, "subIssues": {"nodes": [
+                {"number": 5, "title": "One", "state": "CLOSED"}]}}
+        }}}))
+    };
+    assert!(!health::finish(&graphql, ("o", "r"), &story(1, (1, 1))).unwrap());
+}
+
+#[test]
 fn a_story_with_an_open_child_is_left_alone() {
     let graphql = |query: &str, _: &Value| -> health::Result<Value> {
         assert!(query.contains("subIssues"), "no write: {query}");
         Ok(json!({"data": {"repository": {
             "planningStatuses": {"nodes": []},
-            "issue": {"id": "I_1", "state": "OPEN", "subIssues": {"nodes": [
+            "issue": {"id": "I_1", "state": "OPEN", "body": "", "subIssues": {"nodes": [
                 {"number": 5, "title": "x", "state": "OPEN"}]}}
         }}}))
     };

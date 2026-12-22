@@ -20,7 +20,6 @@ fn subject() -> Subject {
         path: "docs/plans/7-x.md".into(),
         plan: "# Plan: x\n".into(),
         story: "x: the owner's words".into(),
-        experiment: false,
     }
 }
 

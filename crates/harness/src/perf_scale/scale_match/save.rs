@@ -60,8 +60,8 @@ pub(super) fn prepare(options: &mut Options) -> Result<Option<Value>, BoxError> 
     }
     let opponents = card["opponents"]
         .as_u64()
-        .filter(|n| *n <= 99)
-        .ok_or("save card needs 0..99 opponents")? as usize;
+        .filter(|n| *n <= 500)
+        .ok_or("save card needs 0..500 opponents")? as usize;
     let directory = options.package_directory.join("saves");
     fs::create_dir_all(&directory)?;
     import_pair(path, &card_path, &directory, id)?;

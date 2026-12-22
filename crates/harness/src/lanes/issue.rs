@@ -15,6 +15,8 @@ pub(crate) struct Facts {
     pub(crate) source: String,
     /// Sub-issues: all, and the closed ones.
     pub(crate) children: (u64, u64),
+    /// The body holds an unticked box: planned work that is not done.
+    pub(crate) open_boxes: bool,
     /// Whether the issue is open.
     pub(crate) open: bool,
 }
@@ -22,7 +24,7 @@ pub(crate) struct Facts {
 const QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     issue(number: $number) {
-      state
+      state body
       issueType { name }
       subIssuesSummary { total completed }
       issueFieldValues(first: 10) { nodes {
@@ -44,6 +46,7 @@ pub(crate) fn parse(answer: &Value) -> Option<Facts> {
         kind: read.kind,
         source: read.fields.get("Source").cloned().unwrap_or_default(),
         children: read.children,
+        open_boxes: read.open_boxes,
         open: issue.get("state").and_then(Value::as_str) != Some("CLOSED"),
     })
 }
