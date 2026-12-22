@@ -2,7 +2,7 @@
 use crate::{GameWorld, UnitKind};
 use aoe_core::{DiplomaticStance, EntityId, PlayerId, REFERENCE_HZ};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 
 mod army;
 mod battles;
@@ -51,7 +51,7 @@ pub struct StatisticsCheckpoint {
 #[derive(Debug, Default)]
 pub(crate) struct Collector {
     counters: StatisticsCheckpoint,
-    pair_indexes: HashMap<(PlayerId, PlayerId, u8, bool, bool), usize>,
+    pair_indexes: aoe_map::FastMap<(PlayerId, PlayerId, u8, bool, bool), usize>,
     seats: BTreeSet<PlayerId>,
 }
 

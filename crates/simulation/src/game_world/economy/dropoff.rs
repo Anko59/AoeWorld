@@ -3,7 +3,6 @@ use super::{BUILDING_RULES, placement::distance_squared};
 use crate::{BuildingKind, GameWorld};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use aoe_map::ResourceKind;
-use std::collections::HashMap;
 use std::sync::OnceLock;
 
 #[cfg(test)]
@@ -19,12 +18,12 @@ mod tests;
 #[derive(Debug, Default)]
 pub(crate) struct TripDropoffs {
     /// Villagers': (site, resource, works fish) to the drop-off, by player.
-    land: HashMap<PlayerId, HashMap<SiteKey, Option<EntityId>>>,
+    land: aoe_map::FastMap<PlayerId, aoe_map::FastMap<SiteKey, Option<EntityId>>>,
     /// Fishing ships': (site, resource) to the Dock, by player.
-    water: HashMap<PlayerId, HashMap<SiteKey, Option<EntityId>>>,
+    water: aoe_map::FastMap<PlayerId, aoe_map::FastMap<SiteKey, Option<EntityId>>>,
     /// Built on the first query of each resource after a drop-off change.
     /// Readers may run on different workers. No map iteration sets the order.
-    sites: HashMap<PlayerId, [OnceLock<DropoffSites>; 4]>,
+    sites: aoe_map::FastMap<PlayerId, [OnceLock<DropoffSites>; 4]>,
 }
 
 impl TripDropoffs {

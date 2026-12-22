@@ -4,7 +4,6 @@ use super::{army, recent::Recent};
 use crate::{GameUnit, GameWorld, UnitKind};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use serde::Serialize;
-use std::collections::{HashMap, HashSet};
 
 const RADIUS: i32 = 24;
 // A bucket's diagonal is shorter than the radius. At most one active centre
@@ -43,7 +42,7 @@ struct Region {
     centre: TileCoord,
     own: BattleSide,
     enemy: BattleSide,
-    civilians: HashSet<EntityId>,
+    civilians: aoe_map::FastSet<EntityId>,
 }
 
 #[derive(Debug, Default)]
@@ -81,14 +80,14 @@ impl Regions {
             centre: at,
             own: BattleSide::default(),
             enemy: BattleSide::default(),
-            civilians: HashSet::new(),
+            civilians: aoe_map::FastSet::default(),
         })
     }
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct Battles {
-    viewers: HashMap<PlayerId, Regions>,
+    viewers: aoe_map::FastMap<PlayerId, Regions>,
 }
 
 /// A resolved hit on a realm's unit or structure. The maximum HP belongs to

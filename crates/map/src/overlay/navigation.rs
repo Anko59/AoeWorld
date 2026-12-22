@@ -18,9 +18,9 @@ use occupied::Occupied;
 
 type Key = (i32, i32);
 const SHARDS: usize = 64;
-type ChunkTable = BTreeMap<Key, Arc<CollisionChunk>>;
+type ChunkTable = crate::FastMap<Key, Arc<CollisionChunk>>;
 type Shard = Arc<ChunkTable>;
-type PortalShard = Arc<BTreeMap<Key, [u8; 32]>>;
+type PortalShard = Arc<crate::FastMap<Key, [u8; 32]>>;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 struct CollisionChunk {

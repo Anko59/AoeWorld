@@ -3,7 +3,7 @@
 //! only updates its timestamp, and maintenance is amortized over entries.
 use aoe_core::REFERENCE_HZ;
 use std::{
-    collections::{HashMap, VecDeque, hash_map::Entry},
+    collections::{VecDeque, hash_map::Entry},
     hash::Hash,
 };
 
@@ -11,14 +11,14 @@ pub(super) const QUIET: u64 = 30 * REFERENCE_HZ as u64;
 
 #[derive(Debug)]
 pub(super) struct Recent<K, V> {
-    rows: HashMap<K, (u64, V)>,
+    rows: aoe_map::FastMap<K, (u64, V)>,
     expiry: VecDeque<(u64, K)>,
 }
 
 impl<K, V> Default for Recent<K, V> {
     fn default() -> Self {
         Self {
-            rows: HashMap::new(),
+            rows: aoe_map::FastMap::default(),
             expiry: VecDeque::new(),
         }
     }

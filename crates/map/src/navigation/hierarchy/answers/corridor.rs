@@ -2,7 +2,6 @@
 //! from deterministic representatives so worker order and cache lifetime do
 //! not decide which road is taken. Actual entry and exit tiles stay local.
 use super::*;
-use std::collections::HashMap;
 
 #[path = "corridor/tests.rs"]
 #[cfg(test)]
@@ -31,7 +30,7 @@ type Slot = Arc<Mutex<Option<Guide>>>;
 type Query = (Component, TileCoord, bool);
 
 #[derive(Debug, Default)]
-pub(super) struct Corridors(Mutex<HashMap<Query, (u64, Slot)>>);
+pub(super) struct Corridors(Mutex<crate::FastMap<Query, (u64, Slot)>>);
 
 impl Corridors {
     pub(super) fn expire(&self, oldest: u64) {

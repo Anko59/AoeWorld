@@ -4,10 +4,7 @@ use super::tally::unit_kind_name;
 use crate::{GameWorld, Projectile, building_combat};
 use aoe_core::{EntityId, PlayerId};
 use serde::{Deserialize, Serialize};
-use std::{
-    borrow::Cow,
-    collections::{BTreeMap, HashMap, HashSet},
-};
+use std::{borrow::Cow, collections::BTreeMap};
 
 type Source = (EntityId, PlayerId);
 
@@ -98,9 +95,9 @@ impl CombatCheckpoint {
 
 #[derive(Debug, Default)]
 pub(crate) struct CombatRecords {
-    live: HashMap<Source, RecordedCredit>,
-    pending: HashMap<Source, Pending>,
-    summaries: HashMap<PlayerId, Recent<EntityId, CombatRecord>>,
+    live: aoe_map::FastMap<Source, RecordedCredit>,
+    pending: aoe_map::FastMap<Source, Pending>,
+    summaries: aoe_map::FastMap<PlayerId, Recent<EntityId, CombatRecord>>,
     /// Per-unit tallies (see `tally.rs`); only units that fought are present.
     pub(super) tallies: BTreeMap<EntityId, super::tally::UnitTally>,
     /// Tick each identity was made or loaded at, indexed by entity id.
@@ -153,7 +150,8 @@ impl CombatRecords {
             .collect();
         retired.sort_unstable();
         retired.dedup();
-        let active: HashSet<_> = retired.iter().map(|&(id, owner, _)| (id, owner)).collect();
+        let active: aoe_map::FastSet<_> =
+            retired.iter().map(|&(id, owner, _)| (id, owner)).collect();
         let mut records: Vec<_> = self
             .live
             .iter()

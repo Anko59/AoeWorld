@@ -8,7 +8,7 @@ use super::*;
 /// charged for its full `portals x portals` matrix up front.
 #[derive(Debug)]
 pub(crate) struct PortalCache {
-    pub(super) chunks: HashMap<(Key, [u8; 32]), (Arc<ChunkPortals>, u64)>,
+    pub(super) chunks: crate::FastMap<(Key, [u8; 32]), (Arc<ChunkPortals>, u64)>,
     pub(super) prepared: Option<Arc<prepared::Atlas>>,
     /// The transient grid of the latest portal build, so the cost matrix
     /// that usually follows reuses it. Keyed like an entry; at most one.
@@ -27,7 +27,7 @@ impl Default for PortalCache {
 impl PortalCache {
     pub(crate) fn with_limit(limit: usize) -> Self {
         Self {
-            chunks: HashMap::new(),
+            chunks: crate::FastMap::default(),
             prepared: None,
             grid: None,
             bytes: 0,

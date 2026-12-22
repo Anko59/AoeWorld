@@ -56,8 +56,8 @@ impl GameWorld {
                 (
                     *player,
                     vision
-                        .explored
-                        .iter()
+                        .explored_chunks()
+                        .into_iter()
                         .map(|(at, bits)| (*at, *bits))
                         .collect(),
                 )

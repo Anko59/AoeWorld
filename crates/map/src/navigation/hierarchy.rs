@@ -14,7 +14,7 @@ use crate::{CHUNK_TILES, EnvironmentPageError, MapChunkGenerator, ResourceOverla
 use aoe_core::TileCoord;
 use std::cell::RefCell;
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BinaryHeap, HashMap};
+use std::collections::{BTreeMap, BinaryHeap};
 use std::sync::{Arc, OnceLock};
 mod border;
 mod decoded;
@@ -154,7 +154,7 @@ struct Ground<'a> {
     overlay: &'a ResourceOverlay,
     /// The chunks this view has looked up: a search reads a chunk at every
     /// expansion, and its collision fingerprint is a hash.
-    portals: RefCell<HashMap<Key, Arc<ChunkPortals>>>,
+    portals: RefCell<crate::FastMap<Key, Arc<ChunkPortals>>>,
 }
 
 impl<'a> Ground<'a> {

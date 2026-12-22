@@ -2,7 +2,7 @@
 use super::{GameWorld, army};
 use crate::{GameUnit, UnitTask};
 use aoe_core::{EntityId, PlayerId, TileCoord, WorldPosition};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 const NAMES: [&str; 3] = [
     "ai_march_reversals",
@@ -12,8 +12,8 @@ const NAMES: [&str; 3] = [
 
 #[derive(Debug, Default)]
 pub(crate) struct Waste {
-    pub(super) marches: HashMap<EntityId, Packed>,
-    wide: HashMap<EntityId, March>,
+    pub(super) marches: aoe_map::FastMap<EntityId, Packed>,
+    wide: aoe_map::FastMap<EntityId, March>,
     seats: Vec<Option<Seat>>,
     /// The tick these observations started from: 0 for a new world, the
     /// restored tick after a load (observations are not saved).
@@ -70,7 +70,7 @@ impl Packed {
         (value != Self::EMPTY && value != Self::WIDE).then_some(value)
     }
 
-    fn unpack(self, id: EntityId, wide: &HashMap<EntityId, March>) -> March {
+    fn unpack(self, id: EntityId, wide: &aoe_map::FastMap<EntityId, March>) -> March {
         fn axis(bits: u32) -> (i32, i32) {
             let delta = (bits as i32) >> 24;
             let position = (bits & 0xffffff) as i32;
@@ -99,7 +99,7 @@ impl Packed {
         }
     }
 
-    fn store(&mut self, id: EntityId, m: March, wide: &mut HashMap<EntityId, March>) {
+    fn store(&mut self, id: EntityId, m: March, wide: &mut aoe_map::FastMap<EntityId, March>) {
         if let Some(value) = Self::pack(m) {
             if *self == Self::WIDE {
                 release(wide, id);
@@ -112,7 +112,7 @@ impl Packed {
     }
 }
 
-fn release<T>(map: &mut HashMap<EntityId, T>, id: EntityId) {
+fn release<T>(map: &mut aoe_map::FastMap<EntityId, T>, id: EntityId) {
     if map.remove(&id).is_some() && map.len() < map.capacity() / 3 {
         map.shrink_to_fit();
     }
@@ -146,7 +146,7 @@ impl Waste {
     pub(crate) fn reset_observations(&mut self, tick: u64) {
         self.since = tick;
         self.marches.values_mut().for_each(|m| *m = Packed::EMPTY);
-        self.wide = HashMap::new();
+        self.wide = aoe_map::FastMap::default();
         for seat in self.seats.iter_mut().flatten() {
             *seat = Seat::default();
         }

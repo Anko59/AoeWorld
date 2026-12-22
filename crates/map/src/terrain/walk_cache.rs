@@ -8,7 +8,6 @@ use super::{EdgePassability, GroundMaterial, MapChunkGenerator, ResourceNode};
 use crate::CHUNK_TILES;
 use crate::EnvironmentPageError;
 use aoe_core::TileCoord;
-use std::collections::HashMap;
 use std::sync::Arc;
 
 mod edge;
@@ -139,7 +138,7 @@ thread_local! {
 
 #[derive(Debug, Default)]
 pub(super) struct WalkCache {
-    chunks: HashMap<(i32, i32), (Arc<WalkChunk>, u64)>,
+    chunks: crate::FastMap<(i32, i32), (Arc<WalkChunk>, u64)>,
     bytes: usize,
     clock: u64,
 }
