@@ -161,6 +161,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 }
                 let focused = client.village.focused && !map_changed;
                 sightings::welcome(&mut client, (world_id, primary_unit_id));
+                controls::navigation::navigation_alerts_world(&format!("{world_id:?}"));
                 crate::building_ui::content::load_seat(
                     world_id,
                     primary_unit_id.0,
@@ -404,6 +405,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 sightings::sync_animals(&mut client, revision, tick, animals);
             }
             Ok(GameplayServerMessage::WorldReset { .. }) => {
+                controls::navigation::navigation_alerts_world("");
                 client.order_feedback.clear();
                 client.village.pending_training.clear();
                 client.village.here_orders = Default::default();

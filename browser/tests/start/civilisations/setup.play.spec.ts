@@ -369,7 +369,6 @@ test("without a pack nothing is set and nothing is logged", async ({
   ).not.toContain("--ui-topbar");
   expect(errors).toEqual([]);
 });
-
 // Painted recesses measured in half-size panel pixels at 1920.
 type Box = { name: string; x: number; y: number; w: number; h: number };
 
@@ -451,7 +450,7 @@ for (const [width, height] of [
           .map((el) => rect(el)),
       };
     });
-    expect(report.items).toHaveLength(14);
+    expect(report.items).toHaveLength(15);
     expect(report.panelItems).toHaveLength(6);
     let rightEdge = 0;
     for (const item of report.panelItems) {
@@ -479,6 +478,7 @@ for (const [width, height] of [
       }
       const menu = report.panelItems.some((p) => p.name === item.name);
       if (menu) within(item, width - 265.5 * scale, width - 10.5 * scale);
+      if (item.name === "alert-bell") within(item, 590 * scale, 645 * scale);
       if (item.name === "idle-villagers")
         within(item, 645 * scale, 730 * scale);
       if (item.name === "idle-military") within(item, 730 * scale, 815 * scale);

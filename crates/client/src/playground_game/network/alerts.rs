@@ -113,6 +113,7 @@ pub(super) fn hierarchy(
     for alert in &fresh {
         report(alert, tick, hz);
         let age = tick.saturating_sub(alert.tick.0);
+        tell_feed(alert, age * 1000 / hz);
         if alert.kind == aoe_protocol::AlertKind::ManagerKilled
             && age <= 60 * hz
             && alert.role == Some(aoe_protocol::AlertRole::General)
@@ -137,6 +138,20 @@ pub(super) fn hierarchy(
     if !places.is_empty() {
         controls::navigation::navigation_stars(places.as_flattened());
     }
+}
+
+fn tell_feed(alert: &aoe_protocol::HierarchyAlert, age_ms: u64) {
+    let role = alert.role.map(|role| format!("{role:?}"));
+    controls::navigation::navigation_alert(
+        alert.id as f64,
+        &format!("{:?}", alert.kind),
+        &format!("{:?}", alert.urgency),
+        role.as_deref().unwrap_or(""),
+        &alert.text,
+        f64::from(alert.place.tile.x),
+        f64::from(alert.place.tile.y),
+        age_ms as f64,
+    );
 }
 
 /// Seconds after which an alert is history, not a report.
