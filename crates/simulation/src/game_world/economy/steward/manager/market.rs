@@ -168,7 +168,7 @@ impl GameWorld {
                     && (self.realm_knows_map(player)
                         || self.visibility(player, n.tile) != TileVisibility::Unexplored)
                     && WorldPosition::from_tile_center(n.tile).is_ok_and(|at| home.owns(at))
-                    && self.node_has_work_slot(n.id, worker)
+                    && self.known_work_slot(n.id, n.kind, worker)
             })
             .collect::<Vec<_>>();
         jobs.sort_unstable();

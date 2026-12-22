@@ -136,7 +136,7 @@ impl GameWorld {
             nodes.retain(|n| {
                 n.kind == ResourceKind::Wood
                     && overlay.resource_available(*n)
-                    && self.node_has_work_slot(n.id, worker)
+                    && self.known_work_slot(n.id, n.kind, worker)
             });
             resume_stand(&mut nodes, center, next);
             match probe_stand(&nodes, &mut probes, |node| {

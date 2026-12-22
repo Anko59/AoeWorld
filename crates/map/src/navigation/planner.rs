@@ -86,6 +86,8 @@ pub struct RoutePlanner {
     scout: bool,
     truncated: bool,
     corridor_used: bool,
+    /// Its road is being proved over several ticks.
+    road_pending: bool,
     guidance: std::collections::VecDeque<TileCoord>,
     hierarchy: Option<super::hierarchy::Search>,
     resolution: Option<super::hierarchy::Resolution>,
@@ -164,6 +166,7 @@ impl RoutePlanner {
             scout: false,
             truncated: false,
             corridor_used: false,
+            road_pending: false,
             guidance: Default::default(),
             hierarchy: None,
             resolution: None,

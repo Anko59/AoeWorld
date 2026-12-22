@@ -1,4 +1,4 @@
-import { entityIcon } from '../ui-art.js';
+import { entityIcon, icon } from '../ui-art.js';
 import { names } from '../menu/catalog.js';
 import { escapeMarkup } from '../selection-grid.js';
 import { clock } from './queue.js';
@@ -57,7 +57,8 @@ const format = axis => {
 function note(actor) {
   if (actor.kind === 'Villager' && actor.amount > 0) {
     const percent = Math.min(100, Math.round(100 * actor.amount / Math.max(1, actor.capacity)));
-    return `<p class="seal-basket"><span class="seal-basket-text">${actor.amount} / ${actor.capacity} ${actor.resource} in the basket</span><span class="seal-bar"><i style="width:${percent}%"></i></span></p>`;
+    const words = `${actor.amount} of ${actor.capacity} ${actor.resource} in the basket`;
+    return `<p class="seal-basket" title="${words}" aria-label="${words}">${icon('resources', actor.resource, actor.resource)}<b>${actor.amount}/${actor.capacity}</b><span class="seal-bar" aria-hidden="true"><i style="width:${percent}%"></i></span></p>`;
   }
   return record?.kills >= VETERAN_KILLS ? '<p class="seal-veteran"><span aria-hidden="true">★</span> Veteran</p>' : '';
 }

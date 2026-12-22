@@ -16,7 +16,63 @@ use crate::game_world::economy::dropoff::ring_distance;
 use crate::game_world::economy::gathering::WorkTarget;
 use aoe_map::{ResourceKind, ResourceNode};
 
+/// Only valid between full searches within one visit. A full search may
+/// discover a site, reorder the home queue or build a new depot. A hire
+/// changes occupancy, so crowd ordering and slot checks remain live.
+#[derive(Default)]
+pub(in crate::game_world::economy::steward) struct Offers {
+    rows: [Option<OfferRow>; 4],
+}
+
+struct OfferRow {
+    depot: bool,
+    nodes: Vec<Offer>,
+}
+
+struct Offer {
+    node: ResourceNode,
+    order: usize,
+    remote: bool,
+    known: Option<bool>,
+}
+
 impl GameWorld {
+    fn offers_for(&self, kind: ResourceKind, s: &Snapshot) -> OfferRow {
+        let accepts = |b: &crate::GameBuilding| b.is_complete() && b.kind.accepts(kind);
+        if !s.buildings.iter().any(accepts) {
+            return OfferRow {
+                depot: false,
+                nodes: Vec::new(),
+            };
+        }
+        let mut sites = s.offers[kind as usize].clone();
+        for node in &s.home.resources.candidates[kind as usize] {
+            if !sites.iter().any(|o| o.id == node.id) {
+                sites.push(*node);
+            }
+        }
+        let surveyed = self.realm_knows_map(s.player);
+        let nodes = sites
+            .into_iter()
+            .enumerate()
+            .map(|(order, node)| {
+                let remote = kind == ResourceKind::Wood
+                    && !s.buildings.iter().any(|b| {
+                        accepts(b)
+                            && b.kind != BuildingKind::Dock
+                            && ring_distance(b.footprint, node.tile) <= CAMP_DISTANCE_SQUARED
+                    });
+                Offer {
+                    node,
+                    order,
+                    remote,
+                    known: surveyed.then(|| self.steward_node_known(node, s)),
+                }
+            })
+            .collect();
+        OfferRow { depot: true, nodes }
+    }
+
     /// No person watches any tile of this domain, and office mode plays.
     pub(in crate::game_world::economy::steward) fn steward_domain_unwatched(
         &self,
@@ -44,6 +100,7 @@ impl GameWorld {
         budget: &mut Budget,
         work: &mut StewardWork,
         refreshed: &mut bool,
+        rows: &mut Offers,
     ) -> Option<Option<ResourceKind>> {
         let unit = self.unit(worker)?;
         if unit.carried.is_some()
@@ -58,47 +115,36 @@ impl GameWorld {
             if kind == ResourceKind::Food {
                 return Some(None);
             }
-            if s.avoid.is_some_and(|a| a.avoid_kind == Some(kind))
-                || !s
-                    .buildings
-                    .iter()
-                    .any(|b| b.is_complete() && b.kind.accepts(kind))
-            {
+            if s.avoid.is_some_and(|a| a.avoid_kind == Some(kind)) {
                 continue;
             }
-            let mut offers: Vec<ResourceNode> = s.offers[kind as usize].clone();
-            for node in &s.home.resources.candidates[kind as usize] {
-                if !offers.iter().any(|o| o.id == node.id) {
-                    offers.push(*node);
-                }
+            let row = rows.rows[kind as usize].get_or_insert_with(|| self.offers_for(kind, s));
+            if !row.depot {
+                continue;
             }
-            // Prefer a short haul to a finished drop-off, then spread
-            // cutters. A crew sharing one tree can lose several unfinished
-            // trips when it runs out. Busy trees remain a fallback.
             if kind == ResourceKind::Wood {
-                if !budget.inspect(work, offers.len()) {
+                if !budget.inspect(work, row.nodes.len()) {
                     return None;
                 }
-                offers.sort_by_cached_key(|node| {
-                    let close = s.buildings.iter().any(|b| {
-                        b.is_complete()
-                            && b.kind != BuildingKind::Dock
-                            && b.kind.accepts(kind)
-                            && ring_distance(b.footprint, node.tile) <= CAMP_DISTANCE_SQUARED
-                    });
+                // Restore original insertion order on every tie, even after
+                // previous hires changed the number of cutters.
+                row.nodes.sort_unstable_by_key(|offer| {
                     let cutters = self
                         .economy
                         .gatherers
-                        .count_target(WorkTarget::Node(node.id));
-                    (!close, cutters)
+                        .count_target(WorkTarget::Node(offer.node.id));
+                    (offer.remote, cutters, offer.order)
                 });
             }
-            for node in offers {
+            for offer in &row.nodes {
+                let node = offer.node;
                 if !budget.inspect(work, 1) {
                     return None;
                 }
-                if !self.node_has_work_slot(node.id, worker)
-                    || !self.steward_node_known(node, s)
+                if !self.known_work_slot(node.id, node.kind, worker)
+                    || !offer
+                        .known
+                        .unwrap_or_else(|| self.steward_node_known(node, s))
                     || s.avoid.is_some_and(|a| a.avoid_tile == Some(node.tile))
                 {
                     continue;

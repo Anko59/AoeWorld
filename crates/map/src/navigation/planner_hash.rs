@@ -150,6 +150,9 @@ impl RoutePlanner {
             u8::from(self.corridor_used),
             u8::from(self.scout),
         ]);
+        if self.road_pending {
+            hash.update(b"corridor-pending");
+        }
         hash_usize(hash, self.guidance.len());
         for tile in &self.guidance {
             hash.update(&tile.x.to_le_bytes());

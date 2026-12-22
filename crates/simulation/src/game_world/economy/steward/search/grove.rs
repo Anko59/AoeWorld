@@ -61,14 +61,16 @@ impl GameWorld {
         };
         self.route_metrics.wood_surveys += 1;
         let mut trees = std::mem::take(&mut s.home.resources.local_trees);
-        trees.retain(|n| self.steward_node_known(*n, s) && self.node_has_work_slot(n.id, first));
+        trees.retain(|n| {
+            self.steward_node_known(*n, s) && self.known_work_slot(n.id, n.kind, first)
+        });
         // Empty ground is cheap on the prepared sparse atlas. Stop at
         // a stand with room, or resume in a new band next meeting.
         let limit = (crew.len() + 4).min(24);
         if trees.is_empty() {
             for _ in 0..128 {
                 if !self.steward_discovery_block(s, budget, work, false, |world, node| {
-                    if node.kind == kind && world.node_has_work_slot(node.id, first) {
+                    if node.kind == kind && world.known_work_slot(node.id, node.kind, first) {
                         trees.push(node);
                     }
                 }) || trees.len() >= limit
@@ -123,6 +125,7 @@ impl GameWorld {
             bids.push((ring, node));
         }
         let mut taken = std::collections::BTreeSet::new();
+        let mut ranked = Vec::with_capacity(bids.len());
         for worker in crew {
             if !shortage && !self.steward_worker_idle(worker, s.steward) {
                 continue;
@@ -131,21 +134,30 @@ impl GameWorld {
                 continue;
             };
             let from = unit.position.tile_floor();
-            let walk = |(ring, node): &(u64, ResourceNode)| {
+            let walk = self.office_clock(&unit);
+            ranked.clear();
+            for (index, (ring, node)) in bids.iter().enumerate() {
                 let tiles = from
                     .x
                     .abs_diff(node.tile.x)
                     .max(from.y.abs_diff(node.tile.y));
-                self.office_walk_ticks(&unit, u64::from(tiles))
-                    + 2 * self.office_walk_ticks(&unit, *ring)
-            };
+                let total = walk(u64::from(tiles)) + 2 * walk(*ring);
+                ranked.push((total, node.id, index));
+            }
             let limit = 120 * u64::from(self.config.tick_hz);
-            bids.sort_unstable_by_key(|bid| (walk(bid), bid.1.id));
-            let reachable = bids.partition_point(|bid| walk(bid) <= limit);
+            ranked.sort_unstable();
+            let reachable = ranked.partition_point(|bid| bid.0 <= limit);
             self.route_metrics.distant_timber += (bids.len() - reachable) as u64;
-            for _ in 0..if shortage { bids.len() } else { reachable } {
-                let (ring, node) = bids.remove(0);
-                if !budget.inspect(work, 1) || !self.node_has_work_slot(node.id, worker) {
+            // Try this worker's bids in order; the accepted tree stays for the
+            // next worker, the refused ones do not.
+            let mut failed = 0;
+            for &(_, _, index) in ranked
+                .iter()
+                .take(if shortage { bids.len() } else { reachable })
+            {
+                let (_, node) = bids[index];
+                failed += 1;
+                if !budget.inspect(work, 1) || !self.known_work_slot(node.id, node.kind, worker) {
                     continue;
                 }
                 if !budget.order(work) {
@@ -170,8 +182,13 @@ impl GameWorld {
                 changed.push(worker);
                 taken.insert(worker);
                 // Recheck remaining slots for the next villager.
-                bids.push((ring, node));
+                failed -= 1;
                 break;
+            }
+            // From the back, so the other indices stay right.
+            ranked[..failed].sort_unstable_by_key(|bid| std::cmp::Reverse(bid.2));
+            for &(_, _, index) in &ranked[..failed] {
+                bids.swap_remove(index);
             }
             if bids.is_empty() {
                 break;

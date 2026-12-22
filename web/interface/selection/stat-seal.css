@@ -11,9 +11,9 @@
 .seal-fill { fill:var(--player-colour,#2f62d8); fill-opacity:.25; stroke:var(--player-colour,#2f62d8); stroke-width:2; stroke-linejoin:round; }
 .seal-vertex { position:absolute; display:flex; align-items:center; gap:3px; transform:translate(-50%,-50%); white-space:nowrap; font:700 12px/1 var(--font-body); }
 .seal-vertex .stat-icon { width:20px; height:20px; }
-.seal-basket { margin:0; }
-.seal-basket-text { display:block; font:600 16px/1.3 var(--font-body); }
-.seal-bar { display:block; width:min(240px,100%); height:10px; margin-top:6px; border:1px solid #8c7350; background:#fbf0d666; }
+.seal-basket { display:flex; align-items:center; gap:6px; margin:0; padding:4px 10px 4px 6px; border:1px solid #8c7350; border-radius:4px; background:#fbf0d666; font:700 15px/1 var(--font-body); white-space:nowrap; }
+.seal-basket :is(.icon,.art-icon) { flex:none; width:24px; height:24px; }
+.seal-bar { display:block; width:48px; height:8px; border:1px solid #8c7350; background:#fbf0d666; }
 .seal-bar i { display:block; height:100%; background:var(--player-colour,#2f62d8); }
 .seal-veteran { margin:0; font:600 19px/1.2 var(--font-heading); letter-spacing:.02em; }
 .seal-veteran span { color:var(--player-colour,#2f62d8); }

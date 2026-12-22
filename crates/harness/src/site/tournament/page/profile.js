@@ -1,6 +1,6 @@
 // One AI: its idea, where it comes from, how it does and whom it beats.
 import { timeChart } from './charts.js';
-import { compact, empty, h, isGameAi, known, load, margin, micros, number, plural, seconds, section, share, table, when } from './dom.js';
+import { compact, dollars, empty, h, isGameAi, known, load, margin, micros, number, plural, seconds, section, share, signed, table, when } from './dom.js';
 import { gameTable, videoCards } from './games.js';
 import { STATE_NAMES } from './ranking.js';
 import { aiLink, colour, shield } from './shields.js';
@@ -8,6 +8,8 @@ import { aiLink, colour, shield } from './shields.js';
 const KINDS = {
   scratch: 'written from nothing',
   rewrite: 'rewritten from its parent',
+  improve: 'made from its parent',
+  combine: 'made from two parents',
   numbers: 'its parent with other numbers',
   reference: 'built in',
 };
@@ -26,8 +28,26 @@ function facts(ai, place) {
     ['Server load', load(ai.server_load)],
     ['Originality', known(ai.originality) ? `${number(100 * ai.originality)}%` : '–'],
     ['Tokens to write', compact(ai.tokens)],
-  ];
+    ai.usd > 0 && ['Cost to write', dollars(ai.usd)],
+  ].filter(Boolean);
   return h('dl', { class: 'tiles' }, rows.map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', {}, value))));
+}
+
+/** Good and bad starting places, next to the AIs that had the very same ones. */
+function places({ starts }) {
+  if (!starts?.starts) return null;
+  const outlasted = (score) => share(score, 1);
+  const rows = [
+    ['Best start', outlasted(starts.best.score), starts.best.map],
+    ['Typical start', outlasted(starts.typical)],
+    ['Worst start', outlasted(starts.worst.score), starts.worst.map],
+    ['Against others there', `${signed(100 * starts.lead)} points`],
+  ];
+  return section(
+    'From good and bad starts',
+    `The share of the other realms it outlasted, over ${plural(starts.starts, 'starting place')}. The last figure compares it with the other AIs that had the same places.`,
+    h('dl', { class: 'tiles' }, rows.map(([label, value, map]) => h('div', {}, h('dt', {}, label), h('dd', {}, value), map && h('small', {}, map)))),
+  );
 }
 
 function results(ai, data) {
@@ -57,7 +77,7 @@ export function profileView(data) {
   const children = data.ais.filter((one) => one.parents.includes(ai.id)).map((one) => one.id);
   const games = data.games.filter((game) => game.places.some(([id]) => id === ai.id));
   const videos = data.videos.filter((video) => video.ais.includes(ai.id) || games.some((game) => game.id === video.game));
-  const made = [ai.family, isGameAi(ai) ? 'the game’s own AI, the yardstick' : KINDS[ai.kind], ai.agent && `by ${ai.agent}`, ai.created && when(seconds(ai.created))];
+  const made = [ai.family, isGameAi(ai) ? 'the game’s own AI, the yardstick' : KINDS[ai.kind], ai.agent && `by ${ai.agent}${ai.effort ? `, ${ai.effort} effort` : ''}`, ai.created && when(seconds(ai.created))];
   return {
     title: ai.name,
     nodes: [
@@ -80,11 +100,12 @@ export function profileView(data) {
             timeChart(`Rating of ${ai.name} over time`, [{ name: ai.name, colour: colour(ai.family), points: ai.curve }], { band: true }),
           )
         : null,
+      places(ai),
       videos.length ? section('Videos', null, videoCards(videos, data)) : null,
       section(
         'Against the others',
-        'How often it placed ahead in the games they shared.',
-        ai.against.length ? results(ai, data) : empty('It has not finished a game yet.'),
+        'How often it placed ahead in the ranked games they shared.',
+        ai.against.length ? results(ai, data) : empty('It has not finished a ranked game yet.'),
       ),
       games.length ? section('Its latest games', plural(Math.min(games.length, 15), 'game'), gameTable(games.slice(0, 15), data, ai.id)) : null,
     ].filter(Boolean),

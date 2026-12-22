@@ -119,7 +119,7 @@ impl GameWorld {
                 avoid != Some(node.tile)
                     && !self.fish_out_of_reach(s.player, node.id, boat.position.tile_floor())
                     && self.steward_fish_known(*node, s)
-                    && self.node_has_work_slot(node.id, boat.id)
+                    && self.known_work_slot(node.id, node.kind, boat.id)
             },
             &mut counted,
         );
@@ -142,7 +142,7 @@ impl GameWorld {
             }
             if avoid == Some(node.tile)
                 || self.fish_out_of_reach(s.player, node.id, boat.position.tile_floor())
-                || !self.node_has_work_slot(node.id, boat.id)
+                || !self.known_work_slot(node.id, node.kind, boat.id)
             {
                 continue;
             }

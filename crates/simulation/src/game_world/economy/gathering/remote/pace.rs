@@ -61,8 +61,18 @@ impl GameWorld {
 
     /// Ticks to walk `tiles` at `unit`'s speed, at its seat's pace.
     pub(crate) fn office_walk_ticks(&self, unit: &crate::GameUnit, tiles: u64) -> u64 {
-        self.straight_walk_ticks(unit, tiles * self.walk_permille(unit.player))
-            .div_ceil(1_000)
+        self.office_clock(unit)(tiles)
+    }
+
+    /// The same speed applies to the whole list of sites offered to a worker.
+    pub(crate) fn office_clock(&self, unit: &crate::GameUnit) -> impl Fn(u64) -> u64 + use<> {
+        let pace = self.walk_permille(unit.player);
+        let (subunits, ticks) = self.movement_speed(unit.kind, unit.player);
+        move |tiles| {
+            (tiles * pace * FIXED_SUBUNITS_PER_TILE as u64 * ticks)
+                .div_ceil(subunits.max(1))
+                .div_ceil(1_000)
+        }
     }
 
     /// Ticks to walk `tiles` in a straight line at `unit`'s speed.

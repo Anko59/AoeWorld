@@ -85,7 +85,7 @@ impl GameWorld {
                                         != TileVisibility::Unexplored)
                                 && WorldPosition::from_tile_center(n.tile)
                                     .is_ok_and(|at| home.owns(at))
-                                && self.node_has_work_slot(n.id, worker)
+                                && self.known_work_slot(n.id, n.kind, worker)
                         })
                         .count();
                 }
