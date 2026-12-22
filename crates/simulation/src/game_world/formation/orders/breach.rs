@@ -12,6 +12,7 @@ impl Group {
         };
         Resume {
             after_building: self.continuing_after_building,
+            form: self.form,
             ..Resume::new(destination, self.marker)
         }
     }

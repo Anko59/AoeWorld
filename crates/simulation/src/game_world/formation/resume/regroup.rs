@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct March {
     player: PlayerId,
+    form: u8,
     general: Option<EntityId>,
     marker: WorldPosition,
     order_id: u32,
@@ -30,26 +31,7 @@ impl GameWorld {
             return None;
         }
         let unit = self.unit(id)?;
-        if unit.kind.is_naval()
-            || matches!(
-                unit.kind,
-                UnitKind::Villager
-                    | UnitKind::Steward
-                    | UnitKind::Vassal
-                    | UnitKind::Governor
-                    | UnitKind::Abbot
-                    | UnitKind::Ranger
-                    | UnitKind::Captain
-                    | UnitKind::Merchant
-                    | UnitKind::Pioneer
-                    | UnitKind::Chancellor
-                    | UnitKind::Marshal
-                    | UnitKind::Admiral
-                    | UnitKind::Spymaster
-                    | UnitKind::HighChaplain
-                    | UnitKind::MasterOfCoin
-            )
-        {
+        if !selection::takes_a_slot(unit.kind) {
             return None;
         }
         // Keep close final approaches and far-flung outliers on their own
@@ -71,6 +53,7 @@ impl GameWorld {
         }
         Some(March {
             player: unit.player,
+            form: resume.form as u8,
             general: self.general_controller(id),
             marker: marker.position,
             order_id: if distant { 0 } else { marker.order_id },
@@ -135,7 +118,7 @@ impl GameWorld {
             .issue_formation_move(
                 player,
                 &ids,
-                Formation::Box,
+                resume.form,
                 resume.marker.position,
                 false,
                 true,

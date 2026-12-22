@@ -44,25 +44,7 @@ impl GameWorld {
             if self.embarked(id) {
                 return Err(EconomyError::InvalidTarget);
             }
-            if matches!(
-                unit.kind,
-                UnitKind::Villager
-                    | UnitKind::Vassal
-                    | UnitKind::Steward
-                    | UnitKind::Governor
-                    | UnitKind::Abbot
-                    | UnitKind::Ranger
-                    | UnitKind::Captain
-                    | UnitKind::Merchant
-                    | UnitKind::Pioneer
-                    | UnitKind::Chancellor
-                    | UnitKind::Marshal
-                    | UnitKind::Admiral
-                    | UnitKind::Spymaster
-                    | UnitKind::HighChaplain
-                    | UnitKind::MasterOfCoin
-            ) || unit.kind.is_naval()
-            {
+            if !takes_a_slot(unit.kind) {
                 return Err(EconomyError::WrongUnitKind);
             }
             x += i64::from(unit.position.x);
@@ -357,6 +339,30 @@ impl GameWorld {
         });
         (diameter * 2 + step + 16, diameter + step + 16)
     }
+}
+
+/// Whether units of this kind march in army formations. Workers, managers
+/// and ships walk alone.
+pub(super) fn takes_a_slot(kind: UnitKind) -> bool {
+    !kind.is_naval()
+        && !matches!(
+            kind,
+            UnitKind::Villager
+                | UnitKind::Vassal
+                | UnitKind::Steward
+                | UnitKind::Governor
+                | UnitKind::Abbot
+                | UnitKind::Ranger
+                | UnitKind::Captain
+                | UnitKind::Merchant
+                | UnitKind::Pioneer
+                | UnitKind::Chancellor
+                | UnitKind::Marshal
+                | UnitKind::Admiral
+                | UnitKind::Spymaster
+                | UnitKind::HighChaplain
+                | UnitKind::MasterOfCoin
+        )
 }
 
 /// The group holding most members (ties: the earliest group), or `None` when
