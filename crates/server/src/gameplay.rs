@@ -173,9 +173,7 @@ impl GameplayService {
     /// saying what changed would do.
     async fn show(&self, session_id: u64, subscription: Subscription, whole: bool) {
         let Subscription {
-            revision,
-            region,
-            unit_zoom,
+            revision, region, ..
         } = subscription;
         let world = self.world.read().await;
         // A moving camera reads the last tick's frame, which a broadcast has
