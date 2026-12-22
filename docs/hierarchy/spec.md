@@ -62,7 +62,7 @@ runs are exact. Terrain and resources are counted from the same composed land us
 settlement site is ranked by historical population evidence, slope and proximity to the centre. The crossing
 times are nominal walking times on immutable terrain paths between seats. Far-view borders come from a bounded
 projection of the runs. Place names are generated because the package's historical field supplies population
-estimates and no named settlements. Today players toggle the layer with **Provinces** or **F7** at strategic zoom; it becomes the far view itself (#1970).
+estimates and no named settlements. They are the far view itself (#1970): a province is owned when your Governor is seated in it, ungoverned (red hatch) when you hold the most buildings there without one, or an enemy's.
 
 - A province is owned by the realm whose Governor sits in it. A province with no Governor is *ungoverned*: its
   Stewards and Vassal keep working, and the far view shows it as such. Two realms' Governors in one province make

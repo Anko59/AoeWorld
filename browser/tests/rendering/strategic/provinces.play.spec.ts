@@ -62,6 +62,6 @@ test("the province layer shows package borders and names only at far zoom", asyn
       return false;
     }),
   ).toBe(true);
-  // The player's start is held: its province is filled as owned or ungoverned.
+  // The player's start is held without a Governor: its province is ungoverned.
   await expect(scene).toHaveAttribute("data-province-fills", /^[1-9]/);
 });

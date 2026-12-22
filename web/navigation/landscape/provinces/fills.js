@@ -1,11 +1,8 @@
 // The far view's province map (#1970, design pick P2): each province is owned
-// (yours, with a Town Center or Castle for a Governor to sit in), ungoverned
-// (yours only through outlying buildings) or an enemy's. The holder of a
+// (yours, with your Governor seated in it), ungoverned (yours, without one)
+// or an enemy's. The holder of a
 // province is the realm with the most buildings in it.
-import { buildingKinds } from '/interface/menu/catalog.js';
-
 const ROW = 10;
-const SEATS = new Set(['TownCenter', 'Castle'].map(name => buildingKinds.indexOf(name)));
 
 // Decode the run-length `[id, length]` cells into a row-major id grid.
 export function decodeCells(cells, samples) {
@@ -23,7 +20,7 @@ export function decodeCells(cells, samples) {
 
 // Rows of ten: id, footprint x0 y0 x1 y1, kind, colour, owned, native id, owner.
 // Returns province id -> { state: 'owned' | 'ungoverned' | 'enemy', colour }.
-export function holders(values, grid, samples, side) {
+export function holders(values, grid, samples, side, governed) {
   const counts = new Map();
   for (let at = 0; at + ROW <= values.length; at += ROW) {
     const x = (values[at + 1] + values[at + 3]) / 2, y = (values[at + 2] + values[at + 4]) / 2;
@@ -35,9 +32,8 @@ export function holders(values, grid, samples, side) {
     let province = counts.get(id);
     if (!province) counts.set(id, province = new Map());
     let seat = province.get(owner);
-    if (!seat) province.set(owner, seat = { owner, count: 0, seat: false, owned: false, colour: values[at + 6] });
+    if (!seat) province.set(owner, seat = { owner, count: 0, owned: false, colour: values[at + 6] });
     seat.count++;
-    seat.seat ||= SEATS.has(values[at + 5]);
     seat.owned ||= values[at + 7] === 1;
   }
   const result = new Map();
@@ -46,7 +42,7 @@ export function holders(values, grid, samples, side) {
     for (const entry of province.values()) {
       if (!top || entry.count > top.count || (entry.count === top.count && entry.owner < top.owner)) top = entry;
     }
-    const state = !top.owned ? 'enemy' : top.seat ? 'owned' : 'ungoverned';
+    const state = !top.owned ? 'enemy' : governed.has(id) ? 'owned' : 'ungoverned';
     result.set(id, { state, colour: top.colour });
   }
   return result;

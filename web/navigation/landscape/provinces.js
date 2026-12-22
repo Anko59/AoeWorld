@@ -25,6 +25,7 @@ export function initProvinces(changed) {
   let hash = '', data = null, pending = null;
   let retryAt = 0, retryDelay = FIRST_RETRY_MS;
   let renderKey = '', screenLines = null;
+  let governed = new Set(), governedKey = '';
   let rows = new Float64Array(0), rowsRevision = 0, classKey = '', classes = null;
   let fillKey = '', screenFills = null, hatch = null;
   function resetRetry() {
@@ -79,9 +80,14 @@ export function initProvinces(changed) {
     }
   }
 
-  // Buildings in rows of ten; true when they changed.
-  function buildings(values) {
-    if (values.length === rows.length && values.every((value, i) => value === rows[i])) return false;
+  // Buildings in rows of ten and the ids of the provinces with your Governor;
+  // true when either changed.
+  function buildings(values, seated = []) {
+    const key = seated.join();
+    if (key === governedKey && values.length === rows.length
+        && values.every((value, i) => value === rows[i])) return false;
+    governedKey = key;
+    governed = new Set(seated);
     rows = new Float64Array(values);
     rowsRevision++;
     return true;
@@ -110,7 +116,7 @@ export function initProvinces(changed) {
     const [side, , cx, cy, width, height, zoom] = state;
     const held = `${rowsRevision},${side}`;
     if (classKey !== held) {
-      classes = classPaths(data.grid, data.samples, holders(rows, data.grid, data.samples, side));
+      classes = classPaths(data.grid, data.samples, holders(rows, data.grid, data.samples, side, governed));
       classKey = held;
       fillKey = '';
     }

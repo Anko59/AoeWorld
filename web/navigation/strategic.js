@@ -396,8 +396,8 @@ export function initStrategic(fog, actors) {
     },
     seats(values) { seatLayer.update(values); modelRevision++; previous = ''; },
     holdings(values, cell) { if (holdingsLayer.update(values, cell)) { modelRevision++; previous = ''; } },
-    settlements(values) {
-      const changedRows = provinces.buildings(values);
+    settlements(values, governed) {
+      const changedRows = provinces.buildings(values, governed);
       if (settlements.update(values) || changedRows) { modelRevision++; previous = ''; }
     },
     provinceMap(hash) {

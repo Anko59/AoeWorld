@@ -50,3 +50,14 @@ pub(super) fn records(buildings: &[GameplayBuildingState], owner: PlayerId) -> V
     }
     values
 }
+
+/// Province ids in which one of the own Governors is seated.
+pub(super) fn governed(buildings: &[GameplayBuildingState], owner: PlayerId) -> Vec<f64> {
+    buildings
+        .iter()
+        .filter(|b| b.player == owner && b.hp > 0)
+        .flat_map(|b| &b.garrison)
+        .filter(|g| g.kind == UnitKind::Governor && g.hp > 0)
+        .filter_map(|g| g.governor.map(|report| report.province as f64))
+        .collect()
+}
