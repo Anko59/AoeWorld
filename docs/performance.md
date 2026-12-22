@@ -386,6 +386,15 @@ Package loading and warmup are excluded; this does not qualify server paging
 or dedicated hardware. Without `AOE_MAP_SAMPLES`, the existing five-chunk
 fallback sampling remains available.
 
+## Large memory pages
+
+A big match waits for memory more than for arithmetic, so `aoe-server` on Linux
+starts itself again with `GLIBC_TUNABLES` asking glibc for 2 MiB pages
+(`crates/server/src/main.rs`). The kernel must offer them:
+`cat /sys/kernel/mm/transparent_hugepage/enabled` shows `madvise` or `always`.
+A value set by the operator is kept; to compare without large pages, start the
+server with `GLIBC_TUNABLES=glibc.malloc.hugetlb=0`.
+
 ## Live game measurements
 
 The [owner-save client investigation](performance/owner-save-client.md) records

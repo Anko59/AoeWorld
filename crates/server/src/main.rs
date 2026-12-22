@@ -1,7 +1,13 @@
 use aoe_server::{AppState, Config, app, nodelay};
 
+fn main() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    large_pages::ask();
+    serve();
+}
+
 #[tokio::main]
-async fn main() {
+async fn serve() {
     if let Err(error) = run().await {
         eprintln!("{}", error.to_string().replace(['\r', '\n'], " "));
         std::process::exit(1);
@@ -65,5 +71,41 @@ async fn shutdown_signal() {
     #[cfg(not(unix))]
     if let Err(error) = tokio::signal::ctrl_c().await {
         tracing::error!(%error, "cannot listen for interrupt signal");
+    }
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+mod large_pages {
+    //! Large memory pages for the server's heap. A big match is bound by memory:
+    //! most steps of the tick read a record no cache holds, and with 4 KiB pages
+    //! more than half of those reads walk the page table first. glibc asks the
+    //! kernel for 2 MiB pages only when told to before it starts, so the process
+    //! starts itself again with the setting.
+    use std::os::unix::process::CommandExt;
+
+    const VARIABLE: &str = "GLIBC_TUNABLES";
+    const SETTING: &str = "glibc.malloc.hugetlb=1";
+
+    /// Call first in `main`, before any thread: it may replace the process by
+    /// itself. A `GLIBC_TUNABLES` set by the operator is left alone.
+    pub(crate) fn ask() {
+        if std::env::var_os(VARIABLE).is_none() {
+            let error = start_again();
+            eprintln!("large memory pages are off: {error}");
+        }
+    }
+
+    /// Returns only when the process could not be replaced.
+    fn start_again() -> std::io::Error {
+        let program = match std::env::current_exe() {
+            Ok(program) => program,
+            Err(error) => return error,
+        };
+        let mut arguments = std::env::args_os();
+        let mut again = std::process::Command::new(program);
+        if let Some(name) = arguments.next() {
+            again.arg0(name);
+        }
+        again.args(arguments).env(VARIABLE, SETTING).exec()
     }
 }
