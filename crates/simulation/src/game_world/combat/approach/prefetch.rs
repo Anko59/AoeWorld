@@ -128,12 +128,18 @@ impl GameWorld {
         let Some(unit) = self.unit(id) else {
             return spares;
         };
+        // The melee ring is a poor fallback for a shot and can be
+        // inside minimum range. Recompute the normal firing search only
+        // if this shooter's chosen destination is actually taken.
+        if !self.melee_attack_positions(&unit) {
+            return spares;
+        }
         let range = self
             .native_attack_ranges(unit.player, &self.unit_state_stats(&unit))
             .1;
         let mut found = self
             .melee_positions(&unit, range, goal)
-            .filter(|&at| at != taken && self.interaction_point_free(id, at))
+            .filter(|&at| at != taken && self.contact_unclaimed(id, at))
             .filter(|&at| self.interaction_line_clear(unit.kind, unit.position, at));
         for slot in &mut spares {
             *slot = found.next();
@@ -144,3 +150,6 @@ impl GameWorld {
         spares
     }
 }
+
+#[cfg(test)]
+mod tests;
