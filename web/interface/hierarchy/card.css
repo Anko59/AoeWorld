@@ -94,7 +94,7 @@ button.mc-link { cursor: pointer; }
 .mc-words { display: grid; line-height: 1.1; }
 .mc-words b { font: var(--heading-weight) 12px/1.15 var(--font-heading); }
 .mc-words small { font-size: 10px; color: var(--ink-soft); }
-#manager-card [data-layout=board] .mc-under { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; width: auto; margin: 0; }
+#manager-card [data-layout=board] .mc-under { display: grid; grid-template-columns: repeat(10, minmax(0, 76px)); gap: 4px; width: auto; margin: 0; }
 #manager-card [data-layout=board] .mc-tile { display: grid; justify-items: center; gap: 1px; width: auto; height: auto; padding: 2px; background: #fbf0d655; color: var(--ink); font: 12px/1.1 var(--font-body); }
 #manager-card [data-layout=board] .mc-tile:nth-child(n + 5) { display: grid; }
 #manager-card [data-layout=board] .mc-tile .art-icon { width: 30px; height: 30px; }
@@ -103,3 +103,6 @@ button.mc-link { cursor: pointer; }
 .mc-pips i { background: #8c735055; }
 .mc-pips i.on { background: var(--player-colour, #3465d9); }
 .mc-tile[data-state=retreating] .mc-pips i.on { background: var(--ink-soft); }
+/* The board already says the command line and the General's state. */
+#bottom-panel #selection:not([data-view=details]):has(#manager-card[data-layout=board]:not([hidden])) :is(#general-chain, #steward-status) { display: none; }
+#bottom-panel #selection:not([data-view=details]) #selection-content:has(> #manager-card[data-layout=board]:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
