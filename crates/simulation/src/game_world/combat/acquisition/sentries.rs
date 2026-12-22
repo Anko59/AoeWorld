@@ -3,10 +3,6 @@
 //! contact, provided they are still free and the enemy is in local sight.
 use super::*;
 
-fn tick_prunes(tick: u64, period: u64) -> bool {
-    tick.is_multiple_of(period.max(1))
-}
-
 impl GameWorld {
     /// Formation alarms serve a sleeping escort. The remaining soldiers
     /// take their ordinary turns, including rechecks after detachment.
@@ -46,12 +42,11 @@ impl GameWorld {
         if self.vision.human_seats.is_empty() {
             return Vec::new();
         }
-        if tick_prunes(self.tick.0, 8 * second) {
-            let old = self.tick.0.saturating_sub(8 * second);
-            self.combat.quiet.lookouts.retain(|_, (at, _)| *at > old);
-        }
+        // Reports are shared only within this pass. A dead, busy or
+        // departing volunteer cannot keep the post on the next turn,
+        // and there is no hidden state to reconstruct on load.
+        let mut sentries = std::collections::BTreeMap::new();
         let mut reserves = Vec::new();
-        let hold = 4 * second;
         let before = ids.len();
         let tick = self.tick.0;
         // What each soldier's turn is, read side by side; the shared lookouts
@@ -68,7 +63,12 @@ impl GameWorld {
             };
             let stored = &self.units[index];
             let u = &stored.state;
-            if u.hp == 0
+            if stored.formation.is_some()
+                || u.hp == 0
+                || u.auto_scout
+                || u.holds_relic
+                || u.stance != CombatStance::Aggressive
+                || !super::super::office::plain_weapon(u.kind)
                 || u.kind == UnitKind::Villager
                 || u.kind.is_naval()
                 || self.vision.human_seats.contains(&u.player)
@@ -76,22 +76,12 @@ impl GameWorld {
             {
                 return Turn::Look;
             }
-            // Where nobody watches, a marching army looks for itself at each
-            // of its turns and a clash holds both sides: a soldier's own look
-            // is a second a turn on the move or in a fight, and one in four
-            // while it stands. A hit or an ally's call wakes it at once.
-            let idle = self.stands_idle(u);
-            let now = tick + u64::from(id.0);
-            if !now.is_multiple_of(second) {
+            // As for a lone marcher, only reconsider a diversion once
+            // a second. Neither the attack clock nor a direct hit waits.
+            if !(tick + u64::from(id.0)).is_multiple_of(second) {
                 return Turn::Rest;
             }
-            if u.auto_scout
-                || u.holds_relic
-                || u.stance != CombatStance::Aggressive
-                || !super::super::office::plain_weapon(u.kind)
-                || !idle
-                || self.embarked(id)
-            {
+            if !self.stands_idle(u) || self.embarked(id) {
                 return Turn::Look;
             }
             let tile = u.position.tile_floor();
@@ -108,26 +98,17 @@ impl GameWorld {
                 }
                 Some(Turn::Gone) | None => return false,
             };
-            // One look a cell every few seconds, whoever's turn it is.
-            let (at, lookout) = self.combat.quiet.lookouts.entry(cell).or_insert((tick, id));
-            // A casualty or a change of allegiance leaves the post vacant.
-            if *lookout != id
-                && tick.saturating_sub(*at) < hold
-                && self.lookup.get(lookout).is_some_and(|&index| {
-                    let unit = &self.units[index].state;
-                    unit.hp > 0 && unit.player == cell.0
-                })
-            {
-                self.combat.quiet.awake.idle(id);
-                reserves.push((id, *lookout));
-                return false;
+            let lookout = *sentries.entry(cell).or_insert(id);
+            // Everyone sees their own sector at least once every four
+            // idle turns, even behind a lower id with the same phase.
+            // Dividing the id by the phase count spreads a single cohort.
+            let own_turn = (tick / second) % 4 == (u64::from(id.0) / second) % 4;
+            if lookout == id || own_turn {
+                return true;
             }
-            if *lookout == id && *at < tick && tick - *at < hold {
-                self.combat.quiet.awake.idle(id);
-                return false;
-            }
-            (*at, *lookout) = (tick, id);
-            true
+            self.combat.quiet.awake.idle(id);
+            reserves.push((id, lookout));
+            false
         });
         self.route_metrics.outpost_turns += (before - ids.len()) as u64;
         self.route_metrics.outpost_relays += reserves.len() as u64;

@@ -45,6 +45,33 @@ fn pursuit_keeps_a_valid_firing_contact_when_the_target_changes_tile() {
     );
 }
 
+#[test]
+fn an_unwatched_chase_rechecks_the_route_on_the_normal_clock() {
+    let mut w = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    w.set_fog_disabled(true);
+    w.set_human_seats(&[PlayerId(5)]);
+    let at = |x| WorldPosition::from_tile_center(TileCoord::new(x, 100)).unwrap();
+    let actor = w.spawn_militia(PlayerId(0), at(100)).unwrap();
+    let target = w.spawn_militia(PlayerId(1), at(106)).unwrap();
+    w.issue_move(target, at(115)).unwrap();
+    w.issue_attack(PlayerId(0), actor, target).unwrap();
+    let index = w.lookup[&actor];
+    let goal = w.attack_goal(target, PlayerId(0)).unwrap();
+    assert!(!w.waiting_for_route(index));
+    let step = w.repath_ticks();
+    let fixed = Goal::Building(TileRect::from_xywh(106, 100, 2, 2));
+    assert_eq!(w.approach_period(PlayerId(0), at(100), fixed), 3 * step);
+    assert_eq!(w.approach_period(PlayerId(5), at(100), fixed), step);
+    // A unit can also start moving just after this search.
+    assert_eq!(w.approach_period(PlayerId(0), at(100), goal), step);
+    w.combat.attackers.get_mut(&actor).unwrap().repath_tick = 0;
+    let attacker = w.combat.attackers[&actor];
+    w.approach(actor, index, attacker, goal, w.tick.0, &mut Vec::new());
+    let next = w.combat.attackers[&actor].repath_tick;
+    let first = w.tick.0 + step - step / 2;
+    assert!((first..first + step).contains(&next));
+}
+
 /// Two militia of opposing players `gap` tiles apart, each ordered onto the
 /// other, with a human seat that looks at them or far away.
 fn duel(gap: i32, watched: bool) -> GameWorld {

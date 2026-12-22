@@ -1,8 +1,28 @@
 //! Keep a committed leg while it still takes a fighter into reach.
 use super::{Attacker, GameWorld, Goal, stale_approach};
-use aoe_core::{EntityId, WorldPosition};
+use aoe_core::{EntityId, PlayerId, WorldPosition};
 
 impl GameWorld {
+    /// A unit or animal can start moving at any moment. Only a fixed
+    /// building can safely wait longer between route checks.
+    pub(in crate::game_world) fn approach_period(
+        &self,
+        player: PlayerId,
+        from: WorldPosition,
+        goal: Goal,
+    ) -> u64 {
+        let step = self.repath_ticks().max(1);
+        if matches!(goal, Goal::Building(_))
+            && !self.vision.human_seats.is_empty()
+            && !self.vision.human_seats.contains(&player)
+            && !self.watched_tile(from.tile_floor())
+        {
+            3 * step
+        } else {
+            step
+        }
+    }
+
     pub(super) fn approach(
         &mut self,
         id: EntityId,
@@ -30,22 +50,14 @@ impl GameWorld {
         // order would restart that search, and a chase whose search needs
         // longer than the repath interval would never move at all.
         if now >= attacker.repath_tick && !self.waiting_for_route(index) {
-            // Where nobody watches, the way to a standing target is looked
-            // for again only every few seconds.
-            let patience = if self.vision.human_seats.is_empty()
-                || self.watched_tile(before.position.tile_floor())
-            {
-                1
-            } else {
-                3
-            };
+            let interval = self.approach_period(before.player, before.position, goal);
             // Many fighters can acquire a target or deploy together. They
             // all respond at once, then each takes its own phase in the
             // next search cycle. The first interval is within half a second
             // of normal and subsequent intervals are unchanged.
             let step = self.repath_ticks().max(1);
             let phase = (u64::from(id.0.wrapping_mul(2654435761)) * step) >> 32;
-            let earliest = now.saturating_add(patience * step - step / 2);
+            let earliest = now.saturating_add(interval - step / 2);
             let next_repath = earliest.saturating_add((phase + step - earliest % step) % step);
             if let Some(entry) = self.combat.attackers.get_mut(&id) {
                 entry.repath_tick = next_repath;
