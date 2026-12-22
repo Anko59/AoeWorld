@@ -113,3 +113,40 @@ fn attack_move_walks_round_a_lone_enemy_house_to_a_defender_in_sight() {
     assert_eq!(world.building(house).unwrap().hp, hp, "the house was razed");
     assert!(world.unit(defender).is_none_or(|u| u.hp < u.max_hp));
 }
+
+#[test]
+fn a_distant_player_attack_breaks_the_wall_even_if_the_far_side_is_reachable() {
+    for kind in [crate::UnitKind::Militia, crate::UnitKind::Arbalester] {
+        let (mut world, _, _) = village();
+        world.set_fog_disabled(true);
+        world.set_human_seats(&[PlayerId(1)]);
+        // Both flanks are open. Going round either would cost more than a breach.
+        let mut walls = Vec::new();
+        for x in 80..=130 {
+            walls.push(
+                world
+                    .insert_building(
+                        PlayerId(0),
+                        BuildingKind::StoneWall,
+                        aoe_core::TileRect::from_xywh(x, 115, 1, 1),
+                        true,
+                    )
+                    .unwrap(),
+            );
+        }
+        let defender = militia(&mut world, 0, &[(105, 100)])[0];
+        let soldier = world
+            .spawn_kind(
+                PlayerId(1),
+                kind,
+                WorldPosition::from_tile_center(TileCoord::new(105, 130)).unwrap(),
+            )
+            .unwrap();
+        world.issue_attack(PlayerId(1), soldier, defender).unwrap();
+        assert_eq!(
+            world.unit(soldier).unwrap().attack_target,
+            Some(walls[25]),
+            "{kind:?}"
+        );
+    }
+}

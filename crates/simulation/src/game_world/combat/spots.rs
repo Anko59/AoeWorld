@@ -24,8 +24,10 @@ impl GameWorld {
         if d <= (range + 3 * i64::from(FIXED_SUBUNITS_PER_TILE)).pow(2)
             || unit.kind.is_naval()
             || self.vision.human_seats.is_empty()
-            || (d <= (range + 8 * i64::from(FIXED_SUBUNITS_PER_TILE)).pow(2)
-                && (!self.holdable(unit.id) || self.watched_tile(at.tile_floor())))
+            // A legal endpoint can be retained for the whole march. Player
+            // and watched orders must consider a breach on the first search.
+            || !self.holdable(unit.id)
+            || self.watched_tile(at.tile_floor())
             || !super::office::plain_weapon(unit.kind)
         {
             return None;
