@@ -41,6 +41,10 @@ export const micros = (value) => {
   if (!known(value)) return NONE;
   return value >= 1000 ? `${(value / 1000).toFixed(1)} ms` : `${whole.format(value)} µs`;
 };
+export const dollars = (value) => {
+  if (!known(value)) return NONE;
+  return value > 0 && value < 0.01 ? 'under $0.01' : `$${value.toFixed(2)}`;
+};
 export const load = (value) => (known(value) ? `${value.toFixed(2)}×` : NONE);
 export const plural = (count, one, many = `${one}s`) => `${number(count)} ${count === 1 ? one : many}`;
 

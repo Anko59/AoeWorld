@@ -1,7 +1,8 @@
 //! Reads the tournament's own files (docs/site.md, "The AI tournament") and
 //! keeps only what may be public. The tournament appends while this reads, so
 //! a line cut short is skipped and counted, never an error.
-use serde::{Deserialize, de::DeserializeOwned};
+use super::live::Live;
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{collections::BTreeMap, fs, path::Path};
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -15,6 +16,8 @@ pub(crate) struct Author {
     /// The part of `input_tokens` that was read from a cache.
     pub(crate) cached_tokens: Option<u64>,
     pub(crate) seconds: Option<f64>,
+    /// Paid for by use; nothing for an agent on a subscription.
+    pub(crate) usd: Option<f64>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -62,6 +65,8 @@ pub(crate) struct Game {
     pub(crate) round: Option<u64>,
     pub(crate) finished: String,
     pub(crate) stage: String,
+    /// `league` counts in the ranking; `trial` only sorts out what does not work.
+    pub(crate) purpose: String,
     pub(crate) map: Map,
     pub(crate) seats: Vec<String>,
     pub(crate) places: Vec<u32>,
@@ -70,6 +75,32 @@ pub(crate) struct Game {
     pub(crate) failed: Vec<Failed>,
     /// Why this game is worth watching, when the tournament says so.
     pub(crate) notable: Option<String>,
+}
+
+impl Game {
+    pub(crate) fn ranked(&self) -> bool {
+        !matches!(self.purpose.as_str(), "trial" | "practice")
+    }
+}
+
+/// The share of the other realms an AI outlasted from one starting place.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct Start {
+    score: f64,
+    pub(crate) map: String,
+}
+
+/// How an AI does from good and bad starting places, each shared with other AIs.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct Starts {
+    starts: u64,
+    pub(crate) best: Start,
+    typical: f64,
+    pub(crate) worst: Start,
+    /// Its share less the mean of the other AIs from the same places.
+    lead: f64,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -81,6 +112,7 @@ pub(crate) struct Rating {
     pub(crate) error: f64,
     pub(crate) games: u64,
     pub(crate) wins: f64,
+    pub(crate) starts: Option<Starts>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -110,6 +142,8 @@ pub(crate) struct Status {
     pub(crate) now: String,
     pub(crate) games_per_hour: Option<f64>,
     pub(crate) authors_running: Option<u64>,
+    #[serde(flatten)]
+    pub(crate) live: Live,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -189,7 +223,7 @@ fn utc(time: &str) -> String {
 }
 
 /// An id as it may stand in a link: letters, digits, `-`, `_` and `.`.
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 80
         && id
@@ -260,7 +294,12 @@ pub(crate) fn read(from: &Path, user: &str) -> std::io::Result<Records> {
             && game.seats.iter().all(|id| valid_id(id))
     });
     for game in &mut games {
-        for text in [&mut game.map.name, &mut game.stage, &mut game.end] {
+        for text in [
+            &mut game.map.name,
+            &mut game.stage,
+            &mut game.purpose,
+            &mut game.end,
+        ] {
             *text = clean(text, user);
         }
         game.finished = utc(&clean(&game.finished, user));
@@ -280,6 +319,11 @@ pub(crate) fn read(from: &Path, user: &str) -> std::io::Result<Records> {
     ratings.rows.retain(|row| valid_id(&row.id));
     // The file is in no promised order; everything after this reads it best first.
     ratings.rows.sort_by(|a, b| b.rating.total_cmp(&a.rating));
+    for starts in ratings.rows.iter_mut().filter_map(|r| r.starts.as_mut()) {
+        for start in [&mut starts.best, &mut starts.worst] {
+            start.map = clean(&start.map, user);
+        }
+    }
     ratings.updated = utc(&clean(&ratings.updated, user));
     let mut history: Vec<Past> = lines(&from.join("history.jsonl"), &mut skipped);
     history.retain(|row| valid_id(&row.id));
@@ -290,6 +334,7 @@ pub(crate) fn read(from: &Path, user: &str) -> std::io::Result<Records> {
     for text in [&mut status.state, &mut status.since, &mut status.now] {
         *text = clean(text, user);
     }
+    status.live.clean(user);
     Ok(Records {
         candidates,
         games,

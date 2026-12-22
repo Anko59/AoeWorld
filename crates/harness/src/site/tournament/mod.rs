@@ -3,6 +3,7 @@
 //! branch, which `make ai-dashboard` refreshes from the machine that plays
 //! the games (docs/site.md).
 mod groups;
+pub(crate) mod live;
 pub(crate) mod publish;
 pub(crate) mod read;
 pub(crate) mod summary;
@@ -17,7 +18,7 @@ use std::{
 };
 
 /// The files of the page beside `ai.html`, under `ai/`.
-pub(crate) const FILES: [(&str, &str); 9] = [
+pub(crate) const FILES: [(&str, &str); 10] = [
     ("ai/style.css", include_str!("page/style.css")),
     ("ai/app.js", include_str!("page/app.js")),
     ("ai/dom.js", include_str!("page/dom.js")),
@@ -27,6 +28,7 @@ pub(crate) const FILES: [(&str, &str); 9] = [
     ("ai/groups.js", include_str!("page/groups.js")),
     ("ai/games.js", include_str!("page/games.js")),
     ("ai/profile.js", include_str!("page/profile.js")),
+    ("ai/workshop.js", include_str!("page/workshop.js")),
 ];
 const PAGE: &str = include_str!("page/ai.html");
 pub(crate) const NAME: &str = "ai.html";

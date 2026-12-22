@@ -76,7 +76,7 @@ read. The other sources are still written, and the job then fails.
 ## The AI tournament
 
 `ai.html` ([#2435](https://github.com/Anko59/AoeWorld/issues/2435)) shows the ranking, ratings over
-time, families and their descent, the coding agents compared, games, videos and one view per AI. The
+time, the workshop (who works on what, tests, failures and dollars against each limit), families and their descent, the coding agents compared, games, videos and one view per AI. The
 page and its modules (`crates/harness/src/site/tournament/page/`) are static and deployed with the
 others. The results are data: the page reads `results.json` from the `ai-results` branch when it opens
 and every two minutes, so new results need no deployment and never touch `dev`.
@@ -96,6 +96,9 @@ minutes old.
 
 - Ratings are the tournament's own; nothing is rated twice. The range shown is 1.96 standard deviations.
 - An AI counts for its family and its author from its fifth game: before that its rating is the default.
+- A game with `purpose` `trial` is listed but counts nowhere; the ranking and the results against others use ranked games.
+- `status.json` also carries who is at work, games under way, waiting and postponed jobs, spending and `limits`
+  (`tournament/live.rs`); an entry of an unexpected shape is left out alone.
 - Tokens leave out cached ones, which only repeat what the agent had already read.
 - Coding agents are ordered by the median rating of their AIs; the gain is the median difference to the
   best rated parent, so being given a strong AI to start from is no merit.

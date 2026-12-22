@@ -7,6 +7,7 @@ import { agentsView, familiesView } from './groups.js';
 import { profileView } from './profile.js';
 import { rankingView } from './ranking.js';
 import { setFamilies } from './shields.js';
+import { workshopView } from './workshop.js';
 
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
 const SOURCE = LOCAL
@@ -18,11 +19,13 @@ const SILENT_S = 45 * 60;
 
 const TABS = [
   ['', 'Ranking'],
+  ['workshop', 'Workshop'],
   ['families', 'Families'],
   ['agents', 'Coding agents'],
   ['games', 'Games'],
 ];
-const VIEWS = { '': rankingView, families: familiesView, agents: agentsView, games: gamesView, ai: profileView };
+const LISTS = { mutators: [], running: [], waiting: [], postponed: [], costs: [], limits: [] };
+const VIEWS = { '': rankingView, workshop: workshopView, families: familiesView, agents: agentsView, games: gamesView, ai: profileView };
 
 const view = document.getElementById('view');
 let data = null;
@@ -86,6 +89,8 @@ async function load() {
     failed = false;
     if (next !== text) {
       data = JSON.parse(next);
+      // The page and the publisher are updated apart: a list the file lacks is an empty one.
+      data.status = { ...LISTS, ...data.status };
       text = next;
       // A film being watched is not torn down by news: the next change of view shows it.
       const watching = [...document.querySelectorAll('video')].some((video) => !video.paused);

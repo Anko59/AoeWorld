@@ -8,7 +8,7 @@ const ENDS = { last_standing: 'last one standing', relic: 'relic victory', cap: 
 let stage = '';
 let shown = PAGE;
 
-const stageName = (name) => STAGES[name] ?? name.replace(/^ffa(\d+)$/, '$1 players');
+export const stageName = (name) => STAGES[name] ?? name.replace(/^ffa(\d+)$/, '$1 players');
 
 function field(game, data, focus) {
   const seats = game.places.map(([id, place]) =>
@@ -28,7 +28,7 @@ export function gameTable(games, data, focus) {
       as: 'who',
       cell: (game) => [
         h('b', {}, game.map || 'Unnamed map'),
-        h('small', {}, `${stageName(game.stage)} · ${ago(game.finished)}`),
+        h('small', {}, `${stageName(game.stage)}${game.ranked ? '' : ' · a test, not ranked'} · ${ago(game.finished)}`),
         game.notable && h('p', { class: 'why' }, game.notable),
         game.broke.length > 0 &&
           h('small', {}, h('em', {}, `Stopped working: ${game.broke.map((id) => data.byId.get(id)?.name ?? id).join(', ')}`)),
