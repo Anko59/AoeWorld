@@ -79,3 +79,76 @@ fn a_band_too_strong_for_the_town_keeps_its_villagers_inside() {
     assert!(sheltered(&w, town_center) >= inside, "none came out");
     assert!(band.iter().all(|&id| w.unit(id).is_some_and(|u| u.hp > 0)));
 }
+
+/// Runs until the first sortie is out, or fails.
+fn sortie(w: &mut GameWorld, town_center: EntityId, band: &[EntityId]) {
+    for _ in 0..seconds(w, 120) {
+        w.advance();
+        if w.counters()["office_sorties"] > 0 {
+            return;
+        }
+    }
+    panic!("no sortie: {}", scene(w, town_center, band));
+}
+
+#[test]
+fn a_sortie_that_meets_reinforcements_goes_back_inside_and_keeps_its_work() {
+    let (mut w, town_center, _, mut band) = besieged(1);
+    sortie(&mut w, town_center, &band);
+    let out: Vec<_> = w.economy.safety.sorties.keys().copied().collect();
+    assert!(out.len() >= 4);
+    // One of them was a builder a Vassal's works had hired.
+    w.economy.safety.sorties.get_mut(&out[0]).unwrap().hired = true;
+    band.extend((0..6).map(|i| raider(&mut w, 107, 91 + i)));
+    w.issue_stance(PlayerId(1), &band, CombatStance::StandGround)
+        .unwrap();
+    let snapshot = w.snapshot([0; 32]).unwrap();
+    let mut restored = GameWorld::new(w.config()).unwrap();
+    restored
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    for world in [&mut w, &mut restored] {
+        let ticks = seconds(world, 60);
+        advance(world, ticks);
+        for id in &out {
+            assert!(
+                world.unit(*id).is_none_or(|u| u.hp == 0),
+                "left outside: {}",
+                scene(world, town_center, &band)
+            );
+        }
+        let inside = world.building(town_center).unwrap().garrison.clone();
+        let back: Vec<_> = inside.iter().filter(|g| out.contains(&g.unit.id)).collect();
+        assert!(back.len() >= 3, "{} came back", back.len());
+        assert!(back.iter().all(|g| g.intent.office));
+        assert!(back.iter().any(|g| g.intent.work.is_some()));
+        assert!(back.iter().all(|g| g.intent.hired == (g.unit.id == out[0])));
+        assert!(world.economy.safety.sorties.is_empty());
+    }
+    assert_eq!(
+        sheltered(&w, town_center),
+        sheltered(&restored, town_center)
+    );
+}
+
+#[test]
+fn nobody_comes_out_for_a_raider_that_cannot_be_reached() {
+    let (mut w, town_center, _, band) = besieged(1);
+    let at = w.unit(band[0]).unwrap().position.tile_floor();
+    for (dx, dy) in (-2i32..=2).flat_map(|dx| (-2i32..=2).map(move |dy| (dx, dy))) {
+        if i32::max(dx.abs(), dy.abs()) == 2 {
+            let wall = TileRect::from_xywh(at.x + dx, at.y + dy, 1, 1);
+            w.insert_building(PlayerId(1), BuildingKind::StoneWall, wall, true)
+                .unwrap();
+        }
+    }
+    let ticks = seconds(&w, 120);
+    advance(&mut w, ticks);
+    assert_eq!(
+        w.counters()["office_sorties"],
+        0,
+        "{}",
+        scene(&w, town_center, &band)
+    );
+    assert!(sheltered(&w, town_center) >= 4);
+}

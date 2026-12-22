@@ -36,6 +36,8 @@ pub(crate) struct Safety {
     calm_since: IdMap<u64>,
     /// The tile a villager stood on when its route to a shelter was refused.
     pub(crate) refused: BTreeMap<(EntityId, EntityId), (i32, i32)>,
+    /// The villagers out on a sortie, and the work each left for its shelter.
+    pub(crate) sorties: BTreeMap<EntityId, controls::ShelterIntent>,
 }
 
 /// The shelter state a save keeps: the rung town bells, where offices see
@@ -48,6 +50,8 @@ pub(crate) struct ShelterRecords {
     calm: Vec<(EntityId, u64)>,
     #[serde(default)]
     refused: Vec<(EntityId, EntityId, i32, i32)>,
+    #[serde(default)]
+    sorties: Vec<(EntityId, controls::ShelterIntent)>,
 }
 
 impl GameWorld {
@@ -63,12 +67,14 @@ impl GameWorld {
                 .iter()
                 .map(|(&(id, shelter), &(x, y))| (id, shelter, x, y))
                 .collect(),
+            sorties: self.economy.safety.sorties.clone().into_iter().collect(),
         }
     }
 
     pub(crate) fn restore_shelters(&mut self, saved: &ShelterRecords) {
         self.restore_town_bells(&saved.bells);
         self.economy.safety.restore(&saved.danger, &saved.calm);
+        self.economy.safety.sorties = saved.sorties.iter().copied().collect();
         self.economy.safety.refused = saved
             .refused
             .iter()
@@ -147,6 +153,7 @@ impl GameWorld {
     fn office_villager(&self, id: EntityId) -> bool {
         self.steward_controller(id).is_some()
             || self.economy.dispatch.hired.contains(&id)
+            || self.economy.safety.sorties.contains_key(&id)
             // On its way to a shelter, a pulled-back builder has left both.
             || self.economy.shelter_intents.get(&id).is_some_and(|i| i.hired)
     }
@@ -200,6 +207,7 @@ impl GameWorld {
         danger.retain(|_, cells| !cells.is_empty());
         self.economy.safety.danger = danger;
         self.prune_refused();
+        self.end_sorties();
         if !self.economy.safety.danger.is_empty() {
             self.pull_threatened(&seats);
         }
@@ -343,6 +351,11 @@ impl GameWorld {
                     let intent = self.economy.shelter_intents.entry(id).or_default();
                     intent.office = true;
                     intent.hired = hired;
+                    // Back from a sortie, it still has the work it left before.
+                    if let Some(left) = self.economy.safety.sorties.remove(&id) {
+                        intent.work = left.work;
+                        intent.hired |= left.hired;
+                    }
                     return;
                 }
                 Err(EconomyError::Movement(crate::GameWorldError::Unreachable)) => {

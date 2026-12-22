@@ -2,9 +2,11 @@
 //! its arrows, keep its villagers inside for as long as they like. When the
 //! villagers inside outnumber them well, they come out and attack; they go on
 //! while the odds hold, and are pulled back like any other once they do not.
+//! They stay the office's all the while, and keep the work they left.
 use super::office::Seat;
 use super::*;
 use aoe_core::TileCoord;
+use std::collections::BTreeMap;
 
 /// How far from its shelter a town fights, in tiles.
 const SORTIE_TILES: i32 = 20;
@@ -49,11 +51,11 @@ impl GameWorld {
             else {
                 continue;
             };
-            let inside: Vec<_> = town
+            let inside: BTreeMap<_, _> = town
                 .garrison
                 .iter()
                 .filter(|g| g.intent.office && g.unit.kind == UnitKind::Villager)
-                .map(|g| g.unit.id)
+                .map(|g| (g.unit.id, g.intent))
                 .collect();
             if inside.is_empty() {
                 continue;
@@ -62,15 +64,71 @@ impl GameWorld {
             if raiders.is_empty() || !standing || inside.len() < ODDS_TO_START * raiders.len() {
                 continue;
             }
+            // One behind a river or a wall cannot be driven off, and shoots at who tries.
+            let footprint = town.footprint;
+            if !raiders
+                .iter()
+                .all(|&r| self.can_walk_to(seat.player, footprint, r))
+            {
+                continue;
+            }
             self.route_metrics.office_sorties += 1;
-            self.release_matching(seat.shelter, |g| inside.contains(&g.unit.id), false);
-            for (index, &id) in inside.iter().enumerate() {
-                // A villager without a free exit is still inside: its order is refused.
+            self.release_matching(seat.shelter, |g| inside.contains_key(&g.unit.id), false);
+            for (index, (&id, &intent)) in inside.iter().enumerate() {
+                if self.unit(id).is_none() {
+                    continue; // no free exit: still inside
+                }
+                self.economy.safety.sorties.insert(id, intent);
                 let _ = self.issue_attack_in_combat_phase(
                     seat.player,
                     id,
                     raiders[index % raiders.len()],
                 );
+            }
+        }
+    }
+
+    /// Whether a villager can walk from a door of `town` to where `raider` stands, as far as the
+    /// region layer can tell; what it cannot decide counts as yes.
+    fn can_walk_to(&self, player: PlayerId, town: TileRect, raider: EntityId) -> bool {
+        let radius = UnitKind::Villager.collision_radius();
+        let (Some(raider), Some(bucket)) =
+            (self.unit(raider), aoe_map::LandBucket::for_radius(radius))
+        else {
+            return false;
+        };
+        let to = raider.position.tile_floor();
+        perimeter(town)
+            .into_iter()
+            .filter(|&door| self.tile_passable(door))
+            .any(|door| {
+                !matches!(
+                    self.land_reachable_bounded(player, bucket, door, to),
+                    Ok(aoe_map::RegionReachability::Unreachable)
+                )
+            })
+    }
+
+    /// Sends the villagers whose sortie is over back to the work they left. One that stands in
+    /// danger is left to be pulled back, one with another order has its own way.
+    pub(super) fn end_sorties(&mut self) {
+        let out: Vec<_> = self.economy.safety.sorties.keys().copied().collect();
+        for id in out {
+            let fights = self.combat.attackers.contains_key(&id);
+            let unit = self.unit(id).filter(|u| u.hp > 0);
+            if unit.is_some() && fights {
+                continue;
+            }
+            let idle = unit.filter(|u| u.task == UnitTask::Idle);
+            if idle.is_some_and(|u| self.office_danger_at(u.player, u.position.tile_floor())) {
+                continue;
+            }
+            let intent = self.economy.safety.sorties.remove(&id);
+            if let (Some(unit), Some(intent)) = (idle, intent) {
+                self.resume_sheltered_work(unit.player, id, intent);
+                if intent.hired && self.economy.builders.contains_key(&id) {
+                    self.economy.dispatch.hired.insert(id);
+                }
             }
         }
     }
