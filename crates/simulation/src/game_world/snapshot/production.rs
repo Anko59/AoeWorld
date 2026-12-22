@@ -1,24 +1,21 @@
 use super::{BuildingRecord, GameWorld, WorldSnapshot};
+use crate::game_world::parallel::par_map_each;
 use crate::{BuildingKind, ConstructionState, ProductionKind, VILLAGE_RULES, trainable_units};
 use aoe_core::REFERENCE_HZ;
 use std::collections::BTreeSet;
 
 impl GameWorld {
     pub(super) fn snapshot_buildings(&self) -> Vec<BuildingRecord> {
-        self.economy
-            .buildings
-            .values()
-            .map(|building| {
-                self.economy
-                    .queues
-                    .project(self.economy.construction.project(building))
-            })
-            .map(|building| {
-                let mut record = BuildingRecord::from(building.as_ref());
-                record.general_recruit = self.economy.generals.recruits.get(&building.id).copied();
-                record
-            })
-            .collect()
+        let buildings: Vec<_> = self.economy.buildings.values().collect();
+        par_map_each(&buildings, |&building| {
+            let economy = &self.economy;
+            let building = economy
+                .queues
+                .project(economy.construction.project(building));
+            let mut record = BuildingRecord::from(building.as_ref());
+            record.general_recruit = economy.generals.recruits.get(&building.id).copied();
+            record
+        })
     }
 }
 

@@ -104,17 +104,27 @@ impl Walking {
     ) -> Option<Self> {
         let cache = &world.economy.walking;
         let same_geography = previous.is_some_and(|old| old.patch_revision == cache.patch_revision);
-        let mut blocks = PatchBlocks::new(world);
-        let fields = sources
-            .iter()
-            .map(|&(id, origin)| {
-                let old = previous.and_then(|old| Some(&old.fields[old.index(id)?]));
-                OfficeField::refresh(world, player, origin, old, &mut blocks)
-            })
-            .collect::<Option<Vec<_>>>()?;
+        let reaches = crate::game_world::office::worker::map_due(&sources, |&(id, origin)| {
+            let old = previous.and_then(|old| Some(&old.fields[old.index(id)?]));
+            OfficeField::refresh(world, player, origin, old)
+        })
+        .into_iter()
+        .collect::<Option<Vec<_>>>()?;
+        // The catalog of patches is one for all realms, behind a lock: held
+        // only while claims are made, and never while waiting for a worker.
+        let mut blocks = if reaches.iter().all(office::Reach::claimed) {
+            None
+        } else {
+            PatchBlocks::new(world)
+        };
+        let fields: Vec<_> = reaches
+            .into_iter()
+            .map(|reach| reach.claim(&mut blocks, cache.patch_revision))
+            .collect();
         if blocks.as_ref().is_some_and(|store| !store.available()) {
             return None;
         }
+        drop(blocks);
         let mut nearby = BTreeMap::<_, Vec<_>>::new();
         for (i, field) in fields.iter().enumerate() {
             let r = field.active.field.terrain.bounds;

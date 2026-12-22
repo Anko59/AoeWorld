@@ -1,6 +1,6 @@
 //! Restore explicit ownership after all identities exist, never by proximity.
-use super::{BuildingRecord, GameUnit, GameWorld, Management, UnitRecord};
-use crate::game_world::IdMap;
+use super::{BuildingRecord, GameWorld, Management, UnitRecord};
+use crate::game_world::{GameUnit, IdMap};
 use aoe_core::{EntityId, PlayerId};
 
 impl GameWorld {

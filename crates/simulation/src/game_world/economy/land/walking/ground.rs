@@ -38,7 +38,7 @@ impl ZoneCache {
         let (x, y) = (key.0 * CHUNK_TILES, key.1 * CHUNK_TILES);
         let halo = TileRect::from_xywh(x - 1, y - 1, CHUNK_TILES + 2, CHUNK_TILES + 2);
         let revision = self.bridge_revision(halo);
-        let mut ground = self
+        let ground = self
             .ground
             .lock()
             .unwrap_or_else(|error| error.into_inner());
@@ -47,11 +47,17 @@ impl ZoneCache {
         {
             return steps.clone();
         }
+        // Other zones read the cache meanwhile. Two that miss the same chunk
+        // compute the same steps.
+        drop(ground);
         let steps = Arc::new(region.territory_chunk(key, size));
         if region.error().is_some() {
             return steps;
         }
-        ground.store(key, revision, steps.clone());
+        self.ground
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .store(key, revision, steps.clone());
         steps
     }
 

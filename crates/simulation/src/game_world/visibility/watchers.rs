@@ -194,6 +194,7 @@ impl GameWorld {
             return;
         };
         let (private, span) = (building.is_unstarted(), building.bridge_span);
+        self.land_building_changed(id);
         if private {
             for tile in footprint_tiles(footprint, span) {
                 self.vision.private_foundations.insert((tile, player), id);
@@ -265,6 +266,7 @@ impl GameWorld {
 
     /// Queues a removed building for the next flush.
     pub(crate) fn forget_building(&mut self, id: EntityId, player: PlayerId, footprint: TileRect) {
+        self.land_building_changed(id);
         self.combat.quiet.wake_area(footprint);
         self.vision.dirty_buildings.remove(&id);
         for y in footprint.min.y..footprint.max.y {
