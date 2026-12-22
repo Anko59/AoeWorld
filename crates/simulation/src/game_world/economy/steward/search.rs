@@ -232,7 +232,7 @@ impl GameWorld {
     ) -> bool {
         self.steward_node_in_domain(node, s)
             && s.avoid.is_none_or(|a| a.avoid_tile != Some(node.tile))
-            && self.node_has_work_slot(node.id, worker)
+            && self.known_work_slot(node.id, node.kind, worker)
             && self.steward_can_walk_to(worker, node.tile, s)
     }
 

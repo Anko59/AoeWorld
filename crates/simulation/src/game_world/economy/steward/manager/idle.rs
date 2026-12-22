@@ -278,6 +278,7 @@ impl GameWorld {
         let bulk = self.steward_domain_unwatched(s);
         let mut searched = false;
         let mut refreshed = false;
+        let mut offers = super::bulk::Offers::default();
         // A stale vacancy list is retired together. Only the neighbours
         // of a worker who actually tried every kind of work can share a
         // refusal. First attempts have a smaller radius. Cargo, interruptions and people in a
@@ -307,9 +308,6 @@ impl GameWorld {
             .map_or(now + seconds * u64::from(self.config.tick_hz), |(at, _)| at);
         let mut empty = BTreeSet::new();
         for worker in ids {
-            if !self.steward_worker_idle(worker, id) {
-                continue;
-            }
             // Retry even if the recorded offer is unchanged: a route or
             // work spot can clear without a change to the domain's offers.
             // A changed offer is tried at most once per full visit: in a
@@ -326,6 +324,9 @@ impl GameWorld {
                     }
                 })
             {
+                continue;
+            }
+            if !self.steward_worker_idle(worker, id) {
                 continue;
             }
             if let Some(home) = self.economy.steward_homes.get_mut(&id) {
@@ -360,7 +361,7 @@ impl GameWorld {
                     }
                 });
             let quick = if bulk && searched {
-                self.steward_bulk_job(worker, s, budget, work, &mut refreshed)
+                self.steward_bulk_job(worker, s, budget, work, &mut refreshed, &mut offers)
             } else {
                 searched = true;
                 Some(None)
@@ -378,6 +379,7 @@ impl GameWorld {
                     None
                 }
                 Some(None) => {
+                    offers = super::bulk::Offers::default();
                     let result = self.steward_job(worker, s, budget, work);
                     if result.is_none()
                         && let Some(key) = block
