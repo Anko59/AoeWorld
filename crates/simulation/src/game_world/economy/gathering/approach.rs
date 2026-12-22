@@ -112,7 +112,7 @@ impl GameWorld {
     }
 
     pub(super) fn admit_resource_approach(&mut self, id: EntityId, task: &mut GatherTask) -> bool {
-        (self.node_has_work_slot(task.node, id)
+        (self.known_work_slot(task.node, task.kind, id)
             && (self.approach_resource(id, task.tile).is_ok()
                 || self.queue_resource_approach(id, task.tile)))
             || self.replacement_initial_resource(id, task)

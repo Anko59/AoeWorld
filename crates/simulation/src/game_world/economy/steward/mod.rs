@@ -39,7 +39,7 @@ pub(crate) struct Home {
     /// kept by events (placed on the map, stopped on a new tile, zone change).
     pub(super) members: BTreeSet<EntityId>,
     /// The one census sweep after activation or a zone change has finished.
-    pub(super) census_done: bool,
+    pub(crate) census_done: bool,
     pub(super) scan_chunk: usize,
     pub(super) scan_offset: usize,
     building_scan: snapshot::BuildingScan,

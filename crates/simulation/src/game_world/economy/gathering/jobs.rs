@@ -260,6 +260,15 @@ impl GameWorld {
         Ok(())
     }
 
+    /// Discovery and existing jobs already resolved the immutable kind.
+    /// Slot checks still apply to this worker and current reservations.
+    pub(crate) fn known_work_slot(&self, node: u64, kind: ResourceKind, id: EntityId) -> bool {
+        self.unit(id).is_some_and(|unit| {
+            self.economy.gatherers.occupied(WorkTarget::Node(node), id)
+                < slot_limit(kind, unit.kind)
+        })
+    }
+
     pub(crate) fn node_has_work_slot(&self, node: u64, id: EntityId) -> bool {
         let Some(unit) = self.unit(id) else {
             return false;

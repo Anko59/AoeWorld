@@ -295,13 +295,13 @@ impl GameWorld {
             && ((task.farm.is_none()
                 && task.animal.is_none()
                 && task.fish.is_none()
-                && !self.node_has_work_slot(task.node, id))
+                && !self.known_work_slot(task.node, task.kind, id))
                 || self.approach_resource(id, task.tile).is_err())
         {
             if !(task.farm.is_none() && task.animal.is_none() && task.fish.is_none()) {
                 return false;
             }
-            let queued = self.node_has_work_slot(task.node, id)
+            let queued = self.known_work_slot(task.node, task.kind, id)
                 && (self.units[self.lookup[&id]].last_movement_error.is_none()
                     || self.gather_traffic_blocked(id))
                 && self.queue_resource_approach(id, task.tile);

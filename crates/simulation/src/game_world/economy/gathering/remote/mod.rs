@@ -375,7 +375,7 @@ impl GameWorld {
         if !reachable
             || (task.farm.is_none()
                 && task.fish.is_none()
-                && !self.node_has_work_slot(task.node, id))
+                && !self.known_work_slot(task.node, task.kind, id))
             || !self.task_remaining(task).is_some_and(|left| left > 0)
             || self.gather_tick_rate(index, task) == 0
             || self.gather_task_capacity(&unit, task) == 0
