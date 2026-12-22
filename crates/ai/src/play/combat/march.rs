@@ -127,17 +127,16 @@ pub(crate) fn plan(
         let mut soldiers = cells.remove(cell).unwrap_or_default();
         let tiles: Vec<Tile> = soldiers.iter().map(Unit::tile).collect();
         let mut origin = centroid(&tiles).unwrap_or(middle);
-        if !ctx.world.land_known(origin) {
+        if !ctx.knows_land(origin) {
             origin = soldiers
                 .iter()
                 .map(Unit::tile)
-                .find(|t| ctx.world.land_known(*t))
+                .find(|t| ctx.knows_land(*t))
                 .unwrap_or(origin);
         }
         let mut target = ctx.land_hop(origin, goal);
-        let exploring = target == origin
-            && attacking
-            && (!ctx.world.land_known(origin) || !ctx.world.land_known(goal));
+        let exploring =
+            target == origin && attacking && (!ctx.knows_land(origin) || !ctx.knows_land(goal));
         // The edge of known land the army can reach comes before a point in
         // the unknown: the server found 26k of S2's attack-moves unreachable
         // (#1202), each costing a frontier walk on its side.
@@ -152,10 +151,7 @@ pub(crate) fn plan(
         if target == origin && exploring {
             target = mission_destination(ctx, goal).unwrap_or(origin);
         }
-        if target == origin
-            && recalling
-            && (!ctx.world.land_known(origin) || !ctx.world.land_known(goal))
-        {
+        if target == origin && recalling && (!ctx.knows_land(origin) || !ctx.knows_land(goal)) {
             // A player can order a short move toward their own raided base
             // when their terrain view is elsewhere. The server checks the hop.
             let reach = (f64::from(config.march_hop_tiles) / dist(origin, goal).max(1.0)).min(1.0);
@@ -164,7 +160,7 @@ pub(crate) fn plan(
             target = ctx.unrefused((step(origin.0, goal.0), step(origin.1, goal.1)));
         }
         if target == origin {
-            if purpose != Purpose::Rally && !ctx.world.land_known(origin) {
+            if purpose != Purpose::Rally && !ctx.knows_land(origin) {
                 focus_army(ctx, origin);
             }
             continue;

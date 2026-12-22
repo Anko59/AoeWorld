@@ -55,7 +55,7 @@ impl CombatManager {
         reachable.or_else(|| {
             known
                 .into_iter()
-                .find(|b| !ctx.world.land_known(origin) || !ctx.world.land_known(b.center()))
+                .find(|b| !ctx.knows_land(origin) || !ctx.knows_land(b.center()))
         })
     }
 

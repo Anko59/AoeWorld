@@ -217,8 +217,8 @@ impl CombatManager {
                 continue;
             }
             if ctx.land_reachable(origin, target.tile())
-                || !ctx.world.land_known(origin)
-                || !ctx.world.land_known(target.tile())
+                || !ctx.knows_land(origin)
+                || !ctx.knows_land(target.tile())
             {
                 ctx.order_or_stop("intercept", attack_order(unit.id, target.id))?;
                 sent += 1;

@@ -459,3 +459,27 @@ fn construction_search_advances_when_the_builder_moves_between_probes() {
 
     assert!(built, "a moving builder should still consider later sites");
 }
+
+#[test]
+fn whether_a_tile_is_known_is_asked_once_per_decision() {
+    let asked = std::rc::Rc::new(std::cell::Cell::new(0));
+    let count = asked.clone();
+    let mut world = world();
+    world.known_fn = Some(Box::new(move |tile| {
+        count.set(count.get() + 1);
+        tile.0 < 20
+    }));
+    let mut board = Blackboard::default();
+    for decisions in 1..=2 {
+        let before = asked.get();
+        with_context(&world, &[], &mut board, &Config::default(), |ctx| {
+            let start = asked.get();
+            for _ in 0..500 {
+                assert!(ctx.knows_land((10, 10)));
+                assert!(!ctx.knows_land((30, 10)));
+            }
+            assert_eq!(asked.get() - start, 2);
+        });
+        assert!(asked.get() > before, "decision {decisions} asks again");
+    }
+}

@@ -20,6 +20,16 @@ pub(super) fn refresh_memory(board: &mut Blackboard, world: &dyn View, tick: u64
 }
 
 impl Context<'_> {
+    /// The view cannot change during one decision. Hundreds of defenders may
+    /// ask about the same two tiles after the route budget runs out.
+    pub fn knows_land(&self, at: Tile) -> bool {
+        *self
+            .known_land
+            .borrow_mut()
+            .entry(at)
+            .or_insert_with(|| self.world.land_known(at))
+    }
+
     pub fn land_budget_exhausted(&self) -> bool {
         self.land_queries >= self.land_query_limit
     }
@@ -36,7 +46,7 @@ impl Context<'_> {
         {
             return None;
         }
-        if self.late_economy && !(self.world.land_known(origin) && self.world.land_known(target)) {
+        if self.late_economy && !(self.knows_land(origin) && self.knows_land(target)) {
             self.land_routes.insert(key, None);
             return None;
         }
@@ -70,7 +80,7 @@ impl Context<'_> {
         if self.land_budget_exhausted() {
             return None;
         }
-        if self.late_economy && !(self.world.land_known(origin) && self.world.land_known(target)) {
+        if self.late_economy && !(self.knows_land(origin) && self.knows_land(target)) {
             self.land_checks.insert(key, false);
             return Some(false);
         }
@@ -181,7 +191,7 @@ impl Context<'_> {
     }
 
     pub fn land_frontier(&mut self, origin: Tile, target: Tile) -> Option<Tile> {
-        if self.land_budget_exhausted() || (self.late_economy && !self.world.land_known(origin)) {
+        if self.land_budget_exhausted() || (self.late_economy && !self.knows_land(origin)) {
             return None;
         }
         self.land_queries += 1;
