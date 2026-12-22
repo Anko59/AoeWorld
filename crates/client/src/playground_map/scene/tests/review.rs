@@ -234,6 +234,8 @@ pub(super) async fn client_with_backend(scene: &PreparedScene, backend: Option<&
         token: None,
         revision: 0,
         sent_region: None,
+        asked_region: None,
+        streamed_region: None,
         subscription_guard: true,
         sent_unit_zoom: false,
         subscribe_after: 0.0,

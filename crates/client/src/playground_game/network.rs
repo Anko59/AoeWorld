@@ -186,8 +186,8 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 forces,
             }) => {
                 client.village.forces = forces;
+                client.village.forces_due.set(true);
                 village::presentation::minimap(&client, units, buildings);
-                village::presentation::forces(&client);
             }
             Ok(GameplayServerMessage::Holdings {
                 revision,
@@ -257,6 +257,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                     presentation.remember(units.get(&unit.id), unit, tick.0);
                 }
                 client.units = resident;
+                subscription::received(&mut client);
                 client.village.move_queues.clear();
                 client.village.players = players;
                 client.village.idle_villagers.clear();

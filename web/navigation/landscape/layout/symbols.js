@@ -22,17 +22,18 @@ export function initSymbols({ fog, actors, settlements, tokens, contacts, standi
     managers: createLane(REACH.manager, managerRule),
     workers: createLane(REACH.worker, unitRule), resources: createLane(REACH.resource, resourceRule),
   };
-  let picks = [], represented = 0;
+  // The men lost in the fog, as of the same moment as the men in sight.
+  let lost = [], picks = [], represented = 0;
   // Most important first: who is placed first keeps its place on the ground.
-  function layers({ level, unit, tiered, options, seenRevision }) {
+  function layers({ level, unit, tiered, options }) {
     const markers = level === 1;
     return [
       tiered && options.buildings && { name: 'bases', version: `${settlements.version},${markers}`,
         source: () => baseItems(settlements.places(), markers), box: baseBox },
       options.armies && { name: 'fights', version: `${units.version},${standing.revision}`,
         source: () => findFights(units.soldiers(), standing.teamOf), box: group => fightBadge(group).box },
-      (options.armies || options.threats) && { name: 'armies', version: `${units.version},${options.armies},${options.threats ? seenRevision : -1}`,
-        source: () => [...options.armies ? units.soldiers() : [], ...options.threats ? lastSeen(contacts.seen()) : []], box: armyBox },
+      (options.armies || options.threats) && { name: 'armies', version: `${units.version},${options.armies},${options.threats}`,
+        source: () => [...options.armies ? units.soldiers() : [], ...options.threats ? lost : []], box: armyBox },
       { name: 'managers', version: `${tokens.version},${options.armies},${options.economy}`,
         source: () => tokens.managers(options), box: managerBox },
       options.economy && { name: 'workers', version: units.version, source: units.workers, box: workerBox },
@@ -44,8 +45,12 @@ export function initSymbols({ fog, actors, settlements, tokens, contacts, standi
     refresh(revision, now, options, worldWidth, worldHeight) {
       resources.world(worldWidth, worldHeight);
       const counted = options.resources && resources.refresh(now);
-      const moved = (options.armies || options.economy) && units.ready(revision, now);
-      if (moved) units.update(actors.records(), revision, now);
+      const next = `${revision},${contacts.revision()}`;
+      const moved = (options.armies || options.economy || options.threats) && units.ready(next, now);
+      if (moved) {
+        units.update(actors.records(), next, now);
+        lost = lastSeen(contacts.seen());
+      }
       return counted || moved;
     },
     restage: units.restage, forces: units.forces,
@@ -101,6 +106,6 @@ export function initSymbols({ fog, actors, settlements, tokens, contacts, standi
     },
     clear() { picks = []; },
     get represented() { return represented; },
-    resources, reset() { units.reset(); resources.reset(); board.reset(); picks = []; },
+    resources, reset() { units.reset(); resources.reset(); board.reset(); lost = []; picks = []; },
   };
 }

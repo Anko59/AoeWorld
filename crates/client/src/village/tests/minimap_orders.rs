@@ -449,3 +449,25 @@ async fn six_thousand_villagers_receive_one_move_each_in_id_order() {
     }
     client.canvas.remove();
 }
+
+#[wasm_bindgen_test]
+async fn an_army_stays_counted_until_its_men_arrive() {
+    use crate::playground::game::{subscription, village::presentation::far_forces};
+
+    let mut client = fixture(1.0).await;
+    let size = [client.config.width_tiles, client.config.height_tiles];
+    let cell = 256 * 128 + 128;
+    let [x, y] = crate::strategic::minimap_position(cell, size);
+    let here = TileRect::from_xywh(x as i32 - 2, y as i32 - 2, 4, 4);
+    client.village.forces = vec![(cell, PlayerId(2), UnitKind::Knight, 500)];
+    client.streamed_region = None;
+    assert_eq!(far_forces(&client)[5], 500.0);
+
+    // Asked for, but the men have not come yet, even if the camera moves on.
+    client.sent_region = Some(here);
+    client.asked_region = Some(here);
+    assert_eq!(far_forces(&client)[5], 500.0);
+    client.sent_region = None;
+    subscription::received(&mut client);
+    assert!(far_forces(&client).is_empty());
+}

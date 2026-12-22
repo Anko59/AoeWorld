@@ -387,17 +387,27 @@ extern "C" {
     fn forces_update(values: &[f64]);
 }
 
-/// Foreign men the detailed stream around the camera does not reach, for the far
-/// view: `[x, y, owner, colour, unit kind, men, civilian]` per map cell. Sent when
-/// the server reports them and whenever the streamed region moves.
+/// Tells the far view of foreign men in the same update as the streamed men, so
+/// that an army which changes from one to the other never shows twice or not at all.
 pub(in super::super) fn forces(client: &Client) {
+    if client.village.forces_due.replace(false) {
+        forces_update(&far_forces(client));
+    }
+}
+
+/// Foreign men the detailed stream around the camera does not reach:
+/// `[x, y, owner, colour, unit kind, men, civilian]` per map cell.
+pub(in super::super) fn far_forces(client: &Client) -> Vec<f64> {
     let viewer = owner(client);
     let size = [client.config.width_tiles, client.config.height_tiles];
     let mut values = Vec::with_capacity(client.village.forces.len() * 7);
     for &(cell, player, kind, count) in &client.village.forces {
         let [x, y] = crate::strategic::minimap_position(cell, size);
         let at = TileCoord::new(x as i32, y as i32);
-        if client.sent_region.is_some_and(|region| region.contains(at)) {
+        if client
+            .streamed_region
+            .is_some_and(|region| region.contains(at))
+        {
             continue;
         }
         let [r, g, b] = super::diplomacy::map_colour(client, player, viewer).map(u32::from);
@@ -411,7 +421,7 @@ pub(in super::super) fn forces(client: &Client) {
             f64::from(u8::from(kind.is_civilian())),
         ]);
     }
-    forces_update(&values);
+    values
 }
 
 /// Only the minimap uses these coarse cells.

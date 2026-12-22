@@ -59,6 +59,7 @@ pub(super) fn clear_world(client: &mut Client) {
         map::clear_terrain_cache(client);
     }
     client.units.clear();
+    client.streamed_region = None;
     client.village = Default::default();
     village::diplomacy::clear();
     client.selected = Default::default();

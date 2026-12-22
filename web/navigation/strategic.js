@@ -213,7 +213,7 @@ export function initStrategic(fog, actors) {
     // only keep names out from under them.
     const css = 1 / scale, view = { cx, cy, unit: 64 * zoom * scale, width: width * scale, height: height * scale };
     context.setTransform(css, 0, 0, css, 0, 0);
-    const drawn = symbols.draw(context, { level, unit: view.unit, tiered, options: layers.enabled, seenRevision: contacts.revision() },
+    const drawn = symbols.draw(context, { level, unit: view.unit, tiered, options: layers.enabled },
       scale, view, holdings.blocks, space, canvas);
     canvas.dataset.fallen = String(fallen.draw(context, ({ x, y }) => project([x, y]).map(at => at * scale), tokens.mine()));
     // Nothing is only a sighting while the whole map is in sight.

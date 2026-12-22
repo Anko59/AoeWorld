@@ -17,7 +17,7 @@
     { "paths": ["crates/client/src/strategic/**"], "specs": ["tests/rendering/strategic*", "tests/rendering/strategic/**"] },
     { "paths": ["crates/client/src/fog/**"], "specs": ["tests/camera/land/fog.play.spec.ts", "tests/village/fog.play.spec.ts", "tests/memory/fog.spec.ts"] },
     { "paths": ["crates/client/src/alerts.rs"], "specs": ["tests/camera/alerts/**"] },
-    { "paths": ["crates/client/src/playground_game/strategic.rs", "crates/client/src/playground_game/strategic/**"], "specs": ["tests/rendering/strategic*", "tests/rendering/strategic/**"] },
+    { "paths": ["crates/client/src/playground_game/strategic.rs", "crates/client/src/playground_game/strategic/**", "web/navigation/contacts.js", "web/navigation/strategic.js"], "specs": ["tests/rendering/strategic*", "tests/rendering/strategic/**", "tests/camera/**", "tests/capture2320/far-view-edges.play.spec.ts", "tests/landscape/group-counts.play.spec.ts"] },
     { "paths": ["crates/client/src/playground_controls.rs", "crates/client/src/playground_controls/**"], "specs": ["tests/camera/**", "tests/village/input/**"] },
     { "paths": ["crates/client/src/playground_game/network.rs", "crates/client/src/playground_game/network/**"], "specs": ["tests/start/**", "tests/memory/**", "tests/camera/**"] },
     { "paths": ["crates/client/src/game_assets/**", "crates/client/src/png_page/**"], "specs": ["tests/game-assets.spec.ts", "tests/memory/native-sprites.spec.ts", "tests/start/**", "tests/village/interface/**", "tests/proofs/**"] },

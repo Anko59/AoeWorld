@@ -288,8 +288,9 @@ pub(in super::super) fn update(client: &Client) {
         &super::seats::records(&client.village.buildings, &walking, owner),
         &super::seats::governed(&client.village.buildings, owner),
         &super::seats::watched(
-            client.sent_region,
+            client.streamed_region,
             [client.config.width_tiles, client.config.height_tiles],
         ),
     );
+    village::presentation::forces(client);
 }

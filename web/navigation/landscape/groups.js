@@ -100,8 +100,9 @@ export function initUnits(stanceOf = () => 0) {
       soldiers = cells.filter(cell => !cell.worker); workers = cells.filter(cell => cell.worker);
       revision = next; stamp = now; version++;
     },
-    // Men beyond the detailed stream; the next update counts them in.
-    forces(values) { far = values; revision = undefined; },
+    // Men beyond the detailed stream; the next update counts them in. The rows
+    // are a view of WASM memory that expires on return, so keep a copy.
+    forces(values) { far = Array.from(values); revision = undefined; },
     soldiers: () => soldiers,
     workers: () => workers,
     reset() { revision = undefined; stamp = -Infinity; soldiers = []; workers = []; far = []; version++; },

@@ -58,6 +58,13 @@ pub(super) fn refuse_over_limit(client: &mut Client, revision: u64) {
     }
 }
 
+/// The men of the region last asked for have arrived. Until then `units` holds
+/// those of the region before it, and the far view counts the rest by map cell.
+pub(in super::super) fn received(client: &mut Client) {
+    client.streamed_region = client.asked_region;
+    client.village.forces_due.set(true);
+}
+
 // A kingdom view can show several times the wire limit. Replacing the
 // entire snapshot on every small pan stalls drawing and discards deltas.
 // Keep receiving the live stream around the centre until the pan stops,
@@ -124,7 +131,7 @@ pub(super) fn subscribe(client: &mut Client) {
         && network::send(client, &bytes)
     {
         client.sent_region = Some(region);
-        village::presentation::forces(client);
+        client.asked_region = Some(region);
         client.sent_unit_zoom = unit_zoom;
         // Leave headroom below the server's rolling ten-per-second window.
         client.subscribe_after = now() + SUBSCRIBE_INTERVAL_MS;

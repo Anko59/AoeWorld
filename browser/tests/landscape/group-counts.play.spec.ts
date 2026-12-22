@@ -1,5 +1,12 @@
-import { expect } from "@playwright/test";
+import { type Page, expect } from "@playwright/test";
 import { test } from "../../server.js";
+import { gameAssets } from "../game-assets.js";
+import {
+  type Army,
+  WORLD,
+  armiesServer,
+  watchMen,
+} from "../rendering/fixtures/armies.js";
 import {
   type Board,
   CENTRE,
@@ -313,4 +320,99 @@ test("own men, allies and enemies never share a symbol, and one group wears one 
     [1, 3, [4], 4, 1],
     [2, 11, [2, 3], 3, 4],
   ]);
+});
+
+// Two armies near the middle and two further out, more than the 512 tiles the
+// client may ask for away from each other: men who come one by one near the
+// camera, and only as counts elsewhere.
+const host = (): Army[] => [
+  { x: WORLD / 2 - 60, y: WORLD / 2 + 4, men: 40 },
+  { x: WORLD / 2 + 60, y: WORLD / 2 + 4, men: 30 },
+  { x: WORLD / 2 - 396, y: WORLD / 2 + 4, men: 50 },
+  { x: WORLD / 2 + 404, y: WORLD / 2 + 4, men: 60 },
+];
+const ALL = 180;
+const camera = (page: Page, x: number) =>
+  page.evaluate(
+    (hash) => {
+      location.hash = hash;
+    },
+    `x=${x}&y=${WORLD / 2}&zoom=.012`,
+  );
+
+test("with the fog off a camera on the move shows every enemy exactly once, also while the server is slow to answer", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await gameAssets(page);
+  const server = await armiesServer(page, host());
+  const middle = WORLD / 2;
+  await page.goto(`/?play=1#x=${middle}&y=${middle}&zoom=.012`);
+  await expect(page.locator("#scene")).toHaveAttribute("data-lod", "map");
+  const shown = await watchMen(page);
+  // The server repeats its counts of the whole map, as the game does.
+  await expect
+    .poll(() => {
+      server.report();
+      return shown();
+    })
+    .toContain(JSON.stringify([1, ALL, 0]));
+  const steady = await watchMen(page);
+  for (const x of [middle - 300, middle, middle + 300, middle - 300]) {
+    server.hold(true);
+    await camera(page, x);
+    await expect.poll(server.waiting).toBeGreaterThan(0);
+    // The counts of the whole map keep coming while the answer is late.
+    server.report();
+    await page.waitForTimeout(400);
+    expect(await steady(), `before the answer at ${x}`).toEqual([
+      JSON.stringify([1, ALL, 0]),
+    ]);
+    server.hold(false);
+    server.answer();
+    await page.waitForTimeout(400);
+    expect(await steady(), `after the answer at ${x}`).toEqual([
+      JSON.stringify([1, ALL, 0]),
+    ]);
+  }
+  // The run means nothing unless the armies really changed hands.
+  const watched = (x: number) =>
+    server.asked.map(([x0, , x1]) => x0 <= x && x < x1);
+  for (const { x } of host()) {
+    expect(watched(x)).toContain(true);
+    expect(watched(x)).toContain(false);
+  }
+});
+
+test("an enemy remembered in the fog shows once when the fog is lifted", async ({
+  page,
+}) => {
+  await gameAssets(page);
+  const armies = host();
+  const [near] = armies as [Army];
+  const server = await armiesServer(page, armies, false);
+  await page.goto(`/?play=1#x=${WORLD / 2}&y=${WORLD / 2}&zoom=.012`);
+  await expect(page.locator("#scene")).toHaveAttribute("data-lod", "map");
+  const shown = await watchMen(page);
+  // The server repeats its counts of the whole map, as the game does.
+  await expect
+    .poll(() => {
+      server.report();
+      return shown();
+    })
+    .toContain(JSON.stringify([1, ALL, 0]));
+  // The nearest army walks into the fog: remembered, no longer in sight.
+  near.men = 0;
+  server.snapshot();
+  await expect.poll(shown).toContain(JSON.stringify([1, ALL - 40, 40]));
+  // The fog is lifted and the server tells of it again.
+  near.men = 40;
+  server.fog(true);
+  server.snapshot();
+  await page.waitForTimeout(500);
+  const steady = await watchMen(page);
+  await camera(page, WORLD / 2 + 300);
+  await expect.poll(() => server.asked.length).toBeGreaterThan(1);
+  await page.waitForTimeout(500);
+  expect(await steady()).toEqual([JSON.stringify([1, ALL, 0])]);
 });
