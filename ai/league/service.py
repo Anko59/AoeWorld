@@ -1,4 +1,4 @@
-"""The league at work: one loop that starts, watches and ends games, builds and authors. All of
+"""The league at work: one loop that starts, watches and ends games, builds and mutators. All of
 its state is on disk, so it can be killed at any moment and started again."""
 
 import hashlib
@@ -11,11 +11,13 @@ import time
 import traceback
 from pathlib import Path
 
-from . import authors, build, dashboard, engine, games, store
-from .league import BUILT_IN, League
+from . import build, dashboard, engine, games, mutators, store
+from .league import BUILT_IN, HEAVY, League
 
-MIN_FREE_MB = {"game": 3000, "build": 4500, "author": 2500}
+MIN_FREE_MB = {"frozen": 2300, "game": 3000, "build": 4500, "mutator": 2500}
 MIN_DISK_MB = 12000
+LEAST_USD = 0.25  # with less left, one dear answer could go over the limit
+CHECK_MINUTES = 10  # of game time, the real game in a mutator's own check
 QUIET_SECONDS = 300  # without a game server before the league takes the whole machine
 
 
@@ -36,6 +38,11 @@ def guest():
         except OSError:
             continue
     return False
+
+
+def login(entry):
+    """What runs out together: one subscription, or one provider of pi."""
+    return entry.get("provider") or entry["cli"]
 
 
 def probe(card):
@@ -62,14 +69,10 @@ class Service:
         shutil.rmtree(store.RUN, ignore_errors=True)
         store.RUN.mkdir()
         self.league = League()
-        self.games, self.builds, self.authors = [], [], []
+        self.games, self.builds, self.mutators = [], [], []
         self.closed = {}  # command line tool -> time until which its subscription is out
-        self.spent = {}
-        for game in self.league.games:
-            if game["purpose"] == "league":
-                self.spent[game["stage"]] = self.spent.get(game["stage"], 0) + game["wall_seconds"]
         self.refreshed = self.reported = self.looked = 0.0
-        self.guest, self.workers, self.seen = True, 0, time.time()
+        self.guest, self.workers, self.seen = True, 0, time.time() - QUIET_SECONDS + 30
         self.adopt()
 
     def adopt(self):
@@ -79,16 +82,17 @@ class Service:
             if not info or info.get("ended") or info["id"] in self.league.cards:
                 continue
             info["ended"] = "cut off by a restart"
+            self.league.charge(info["model"]["name"], mutators.Mutator.cut_off(info).usd())
             store.write(path, info)
             if info.get("played"):
-                card = authors.Author.cut_off(info).deliver()
+                card = mutators.Mutator.cut_off(info).deliver()
                 self.league.cards[card["id"]] = card
             self.note(f"{info['id']}: {info['ended']}, {'handed in as it was' if info.get('played') else 'nothing to keep'}")
 
     # ----- the loop ------------------------------------------------------------------------
 
     def go(self):
-        """One step. An error in it must not end the games and the authors that are at work."""
+        """One step. An error in it must not end the games and the mutators that are at work."""
         try:
             return self.step()
         except Exception:
@@ -113,7 +117,8 @@ class Service:
         return settings["state"] != "stop"
 
     def width(self, settings):
-        """How much runs at once. Beside a game server only `beside` games; the rest stop now."""
+        """How much runs at once. Beside a game server only `beside` games. League games freeze where
+        they are and go on later, unless memory gets short; the others start again later."""
         if time.time() - self.looked > 5:
             self.looked, before = time.time(), self.guest
             if guest():
@@ -123,157 +128,225 @@ class Service:
             if self.guest != before:
                 self.note("a game server runs: making room" if self.guest else "no game server: full width")
         self.workers = min(settings["beside"], settings["workers"]) if self.guest else settings["workers"]
-        while len(self.games) > self.workers:
-            self.drop(self.games.pop()[0])
+        awake = [entry for entry in self.games if not entry[0].frozen]
+        frozen = [entry for entry in self.games if entry[0].frozen]
+        while len(awake) > self.workers:
+            entry = awake.pop()
+            if entry[0].spec["purpose"] == "league":
+                entry[0].freeze()
+            else:
+                self.games.remove(entry)
+                self.drop(entry[0])
+        for entry in frozen[: self.workers - len(awake)]:
+            entry[0].thaw()
+        if len(frozen) > max(0, self.workers - len(awake)) and free_memory() < MIN_FREE_MB["frozen"]:
+            self.note(f"memory is short: {frozen[-1][0].spec['id']} is given up, it is played again later")
+            self.games.remove(frozen[-1])
+            self.drop(frozen[-1][0])
 
     def drop(self, work):
         """Ends a game or a build now. What asked for it asks again: a league game is picked anew,
-        a candidate waits for its build, and an author's request is still in its directory."""
+        a candidate waits for its build, and a mutator's request is still in its directory."""
         work.kill()
         name = work.spec["id"] if isinstance(work, games.Game) else work.name.removeprefix("aoe-league-")
         shutil.rmtree(store.RUN / name, ignore_errors=True)
-        for author in self.authors:
-            if name == author.job["id"] or name.startswith(author.job["id"] + "-"):
-                author.serving = None
-                author.plays -= name != author.job["id"]
+        for mutator in self.mutators:
+            if name == mutator.job["id"] or name.startswith(mutator.job["id"] + "-"):
+                mutator.serving = None
+                mutator.plays -= name != mutator.job["id"] and not name.endswith("-check")
         card = self.league.cards.get(name)
         if card and card["state"] == "building":
             self.league.set(card, "new", "waiting for its first test")
 
     def halt(self):
-        """Give the machine back at once. Games are played again later; authors keep thinking but
+        """Give the machine back at once. Games are played again later; mutators keep thinking but
         get no games, and their clock stops."""
         for work, _ in self.games + self.builds:
             self.drop(work)
         self.games, self.builds = [], []
-        for author in self.authors:
-            author.waited += 1
+        for mutator in self.mutators:
+            mutator.waited += 1
 
     def close(self):
         self.halt()
-        for author in self.authors:
-            author.kill()
+        for mutator in self.mutators:
+            mutator.kill()
 
     def collect(self):
         for entry in [e for e in self.games if e[0].done()]:
             self.games.remove(entry)
             game, after = entry
             row = game.record()
-            if row and game.spec["purpose"] == "league":
-                stage = game.spec["stage"]
-                self.spent[stage] = self.spent.get(stage, 0) + row["wall_seconds"]
             if row:
                 self.league.add(row)
+            elif game.interrupted():
+                self.note(f"game {game.spec['id']} was stopped from outside, it is played again")
+                self.drop(game)
+                continue
             else:
                 late = time.time() - game.started > game.limit
                 self.note(f"game {game.spec['id']} broke, {'too slow' if late else 'ended early'}: {game.errors(600)}")
-                if game.spec["purpose"] != "author":
-                    stage = game.spec["stage"]
-                    self.spent[stage] = self.spent.get(stage, 0) + time.time() - game.started
+                if game.spec["purpose"] != "practice":
                     self.league.broke(game.spec, "it took too long" if late else "it stopped, perhaps out of memory")
             if after:
                 after(game, row)
             shutil.rmtree(game.dir, ignore_errors=True)
         for entry in [e for e in self.builds if e[0].done()]:
             self.builds.remove(entry)
-            entry[1](entry[0].finish())
-        for author in [a for a in self.authors if a.done()]:
-            self.authors.remove(author)
-            self.hand_in(author)
+            error = entry[0].finish()
+            if error == build.STOPPED:
+                self.note(f"{entry[0].name} was stopped from outside, it runs again")
+                self.drop(entry[0])
+            else:
+                entry[1](error)
+        for mutator in [a for a in self.mutators if a.done()]:
+            self.mutators.remove(mutator)
+            self.hand_in(mutator)
 
     def note(self, text):
         with open(store.ROOT / "log.txt", "a") as out:
             out.write(f"{store.now()} {text}\n")
 
-    # ----- authors -------------------------------------------------------------------------
+    # ----- mutators -------------------------------------------------------------------------
 
-    def hand_in(self, author):
-        info = store.read(author.dir / "job.json")
-        if author.refused():
-            self.closed[author.job["model"]["cli"]] = time.time() + 1200
+    def hand_in(self, mutator):
+        info = store.read(mutator.dir / "job.json")
+        self.league.charge(mutator.job["model"]["name"], mutator.usd())
+        if mutator.job.get("trial") and not info.get("played") and (mutator.process.returncode != 0 or not mutator.checks) and not mutator.used_up():
+            # Not the subscription: this model cannot do it, or is not there at all.
+            again = self.league.trial_failed(mutator.job["model"]["name"])
+            info["ended"] = "gave nothing in its trial, " + ("one more try" if again else "its jobs go to its family")
+            store.write(mutator.dir / "job.json", info)
+            self.note(f"{mutator.job['id']}: {info['ended']}. Its last words: {mutator.last_words()}")
+            return
+        if mutator.refused():
+            self.closed[login(mutator.job["model"])] = time.time() + 1200
             if info.get("played"):  # it ran out on the way: what it has is an AI already
                 info["ended"] = "the subscription ran out, handed in as it was"
-                card = author.deliver()
+                card = mutator.deliver()
                 self.league.cards[card["id"]] = card
             else:
                 info["ended"] = "the subscription was out, the brief comes again"
-                self.league.postpone(author.job)
-            self.note(f"{author.job['id']}: {author.job['model']['cli']} refused, next try in 20 minutes")
-            store.write(author.dir / "job.json", info)
+                self.league.postpone(mutator.job)
+            self.note(f"{mutator.job['id']}: {mutator.job['model']['cli']} refused, next try in 20 minutes")
+            store.write(mutator.dir / "job.json", info)
             return
         info["ended"] = "handed in"
-        store.write(author.dir / "job.json", info)
-        card = author.deliver()
+        store.write(mutator.dir / "job.json", info)
+        card = mutator.deliver()
         self.league.cards[card["id"]] = card
         self.note(f"{card['id']}: handed in after {card['author']['seconds'] // 60} minutes, {card['author']['plays']} games")
 
     def serve(self):
-        """The requests of the authors' `tool`."""
-        for author in self.authors:
-            author.waited += 1 if getattr(author, "serving", None) == "waiting" else 0
-            words = author.request()
-            if not words or getattr(author, "serving", None) in ("building", "playing"):
+        """The requests of the mutators' `tool`."""
+        for mutator in self.mutators:
+            mutator.waited += 1 if getattr(mutator, "serving", None) == "waiting" else 0
+            words = mutator.request()
+            if not words or getattr(mutator, "serving", None) in ("building", "playing"):
                 continue
-            self.answer(author, words)
+            self.answer(mutator, words)
 
-    def answer(self, author, words):
-        source, numbers = author.dir / "src", author.job["kind"] == "numbers"
-        if words[0] == "play" and author.plays >= author.job["plays"]:
-            author.answer("You have used all your games. Finish card.json and NOTES.md.")
+    def answer(self, mutator, words):
+        source, me = mutator.dir / "src", mutator.job["id"]
+        said = str(words[1]) if len(words) > 1 else ""
+        if words[0] == "notes":
+            mutator.answer(self.league.notebook())
             return
-        if numbers:
-            settings = store.read(author.dir / "config.json")
-            self.ready(author, words, None if isinstance(settings, dict) else "config.json is not a JSON object")
+        if words[0] == "note":
+            if said.strip():
+                self.league.write_down(me, said)
+            mutator.answer("Written down for everybody." if said.strip() else "Say what: tool note \"...\"")
+            return
+        if words[0] == "losses":
+            name = said or (mutator.job["parents"] or ["reference"])[0]
+            mutator.answer(self.losses(name) or "No lost game of that AI yet.")
+            return
+        if words[0] == "play" and mutator.plays >= mutator.job["plays"]:
+            mutator.answer("You have used all your games. Finish card.json and NOTES.md.")
             return
         wrong = build.problems(source)
         if wrong:
-            author.answer(wrong)
+            mutator.answer(wrong)
             return
         digest = build.digest(source)
-        if getattr(author, "built", None) == digest:
-            self.ready(author, words, None)
+        if getattr(mutator, "built", None) == digest:
+            self.ready(mutator, words, None)
             return
-        author.serving = "waiting"
+        mutator.serving = "waiting"
         if not self.room("build"):
             return
-        author.serving = "building"
+        mutator.serving = "building"
 
         def after(error):
-            author.serving = None
-            author.built = None if error else digest
-            self.ready(author, words, error)
+            mutator.serving = None
+            mutator.built = None if error else digest
+            self.ready(mutator, words, error)
 
-        self.builds.append((build.Build(author.job["id"], source, author.dir / "bot"), after))
+        self.builds.append((build.Build(mutator.job["id"], source, mutator.dir / "bot"), after))
 
-    def ready(self, author, words, error):
-        if error or words[0] == "check":
-            author.answer(error or "It compiles.")
+    def losses(self, name, most=4):
+        """The stories of the last games an AI lost."""
+        mine = [g for g in self.league.games if name in g["seats"]]
+        lost = [g for g in mine if g["places"][g["seats"].index(name)] > 1][-most:]
+        return "\n\n".join(
+            f"{g['stage']} on {g['arena']}, place {g['places'][g['seats'].index(name)]} of {len(g['seats'])}, "
+            f"against {', '.join(sorted({n for n in g['seats'] if n != name}))}\n"
+            + games.story(g["id"], g["seats"].index(name)) for g in lost)
+
+    def ready(self, mutator, words, error):
+        if error:
+            mutator.answer(error)
             return
+        checking = words[0] == "check"
         rival = words[1] if len(words) > 1 else "reference"
         stage = words[2] if len(words) > 2 else "duel"
         if rival in games.STAGES:
             rival, stage = "reference", rival
         if rival not in self.league.cards or stage not in ("duel", "ffa4"):
-            author.answer("No such opponent or game. Opponents are the ids in LESSONS.md, games are duel and ffa4.")
+            mutator.answer("No such opponent or game. Opponents are the ids in LESSONS.md, games are duel and ffa4.")
             return
         if not self.room("game"):
-            author.serving = "waiting"
+            mutator.serving = "waiting"
             return
-        me = author.job["id"]
-        card = {"id": me, "home": str(author.dir), "decision_hz": author.card()["decision_hz"]}
+        me = mutator.job["id"]
+        if not (mutator.dir / "bot").exists():
+            mutator.answer("There is no compiled AI yet.")
+            return
+        card = {"id": me, "home": str(mutator.dir), "decision_hz": mutator.card()["decision_hz"]}
+        began = time.time()
+        if checking:
+            try:
+                _, trouble = probe(card)
+            except subprocess.TimeoutExpired:
+                trouble = "too slow: over two minutes for the recorded games"
+            if trouble:
+                mutator.answer(f"It compiles, but fails on the recorded games: {trouble}")
+                return
         others = [rival, "reference", "example"][: games.STAGES[stage]["seats"] - 1]
-        spec = self.league.spec(stage, [me, *others], author.plays, "author")
-        spec["id"] = f"{me}-{author.plays}"
-        author.serving = "playing"
-        author.plays += 1
+        spec = self.league.spec(stage, [me, *others], mutator.plays, "practice", minutes=CHECK_MINUTES if checking else None)
+        spec["id"] = f"{me}-{'check' if checking else mutator.plays}"
+        mutator.serving = "playing"
+        mutator.plays += not checking
 
         def after(game, row):
-            author.serving = None
-            author.answer(self.tell(game, row, me, author))
+            mutator.serving = None
+            story = self.tell(game, row, me, mutator)
+            mutator.answer(self.verdict(row, me, time.time() - began) + story if checking else story)
 
         self.start(spec, after, {me: card})
 
-    def tell(self, game, row, me, author):
+    def verdict(self, row, me, seconds):
+        """The first lines of a check: what would end this AI before it is judged."""
+        seat = row["seats"].index(me) if row else 0
+        wrong = []
+        if not row or any(f["seat"] == seat for f in row["failed"]):
+            wrong.append("it fails in a real game")
+        elif row["cpu_us"][seat] > HEAVY:
+            wrong.append(f"it computes {row['cpu_us'][seat] / 1000:.0f} ms per decision, over {HEAVY / 1000:.0f} is out")
+        said = f"NOT READY: {'; '.join(wrong)}." if wrong else "READY: it compiles, answers in time and survives a real game."
+        return f"{said} (checked in {seconds:.0f} seconds after compiling)\n\n"
+
+    def tell(self, game, row, me, mutator):
         said = "\n".join(game.errors(20000).splitlines()[-60:])
         if not row:
             return f"The game broke:\n{said}"
@@ -284,7 +357,7 @@ class Service:
             f"({'somebody won' if row['ended'] == 'won' else 'time limit'}) on {row['arena']} "
             f"against {', '.join(n for n in row['seats'] if n != me)}.",
             f"Computing: {row['cpu_us'][seat]} microseconds per decision.",
-            f"Games left: {author.job['plays'] - author.plays}.",
+            f"Games left: {mutator.job['plays'] - mutator.plays}.",
         ]
         if failed:
             lines.append(f"YOUR PROGRAM FAILED and lost at once: {failed[0]}")
@@ -310,24 +383,37 @@ class Service:
         for card in [c for c in self.league.cards.values() if c["state"] == "new"]:
             self.admit(card)
         while self.room("game"):
-            running = [g.spec for g, _ in self.games if g.spec["purpose"] != "author"]
-            spec = self.league.next_trial(running) or self.league.next_game(running, self.spent)
+            running = [g.spec for g, _ in self.games if g.spec["purpose"] != "practice"]
+            spec = self.league.next_trial(running) or self.league.next_game(running)
             if not spec:
                 break
             self.start(spec)
-        open_models = [m for m in ("claude", "codex") if settings[m] and time.time() > self.closed.get(m, 0)]
-        if len(self.authors) < settings["authors"] and free_memory() > MIN_FREE_MB["author"] and open_models:
-            job, parent = self.league.next_job(authors.MODELS, authors.NUMBERS_MODEL, open_models)
+        if len(self.mutators) < settings["mutators"] and free_memory() > MIN_FREE_MB["mutator"]:
+            spent = self.league.spent()
+            roster = mutators.roster()
+            job, parents = self.league.next_job(roster, [m for m in roster if self.may_start(m, spent)])
             if job:
-                if parent:
-                    mine = [g for g in self.league.games if parent["id"] in g["seats"]]
-                    lost = [g for g in mine if g["places"][g["seats"].index(parent["id"])] > 1][-4:]
-                    parent = {**parent, "games": "\n\n".join(
-                        f"{g['stage']} on {g['arena']}, place {g['places'][g['seats'].index(parent['id'])]} of {len(g['seats'])}, "
-                        f"against {', '.join(n for n in g['seats'] if n != parent['id'])}\n"
-                        + games.story(g["id"], g["seats"].index(parent["id"])) for g in lost)}
-                self.authors.append(authors.Author(job, self.league.lessons(), parent))
-                self.note(f"{job['id']}: {job['model']['model']} {job['model']['effort']} starts on '{job['title']}'")
+                parents = [{**p, "games": self.losses(p["id"])} for p in parents]
+                model = job["model"]
+                try:
+                    self.mutators.append(mutators.Mutator(
+                        job, self.league.lessons(), self.league.notebook(), parents, mutators.left(model, spent)))
+                except RuntimeError as error:  # no key: the others go on
+                    self.closed[login(model)] = time.time() + 1200
+                    self.league.postpone(job)
+                    self.note(f"{model['name']} cannot start: {error}")
+                    return
+                self.note(f"{job['id']}: {model['name']} ({model['model']}, {model['effort']}) starts on '{job['title']}'")
+
+    def may_start(self, entry, spent):
+        """One of a family at a time, so no subscription runs out at once and no two count on the same money.
+        A mutator that costs money needs a cap with something left."""
+        if any(m.job["model"]["family"] == entry["family"] for m in self.mutators):
+            return False
+        if not entry["on"] or not entry["model"] or time.time() < self.closed.get(login(entry), 0):
+            return False
+        money = mutators.left(entry, spent)
+        return money is None or money >= LEAST_USD
 
     def basics(self):
         """The example is built like any AI, and both built-in AIs have their orders on record, so a
@@ -357,14 +443,6 @@ class Service:
     def admit(self, card):
         """A new candidate: refused source, copies and broken builds never reach a game."""
         home = store.CANDIDATES / card["id"]
-        if card["kind"] == "numbers":
-            settings = store.read(home / "config.json")
-            if not isinstance(settings, dict) or not settings:
-                self.league.set(card, "failed", "its author left no settings")
-                return
-            card["source_hash"] = hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()
-            self.check_orders(card, None)
-            return
         wrong = build.problems(home / "src")
         if wrong:
             self.league.set(card, "failed", wrong)
@@ -400,7 +478,7 @@ class Service:
 
 
 def main():
-    # `systemctl stop` and a shutdown end the games and the authors too.
+    # `systemctl stop` and a shutdown end the games and the mutators too.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     service = Service()
     try:

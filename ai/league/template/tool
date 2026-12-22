@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""The author's tools: hand a request to the league and wait for its answer."""
+"""The mutator's tools: hand a request to the league and wait for its answer."""
 
 import json
 import sys
 import time
 from pathlib import Path
 
-# The tool itself lies outside the directory its author may write to.
+# The tool itself lies outside the directory its mutator may write to.
 HERE = Path.cwd()
 REQUEST, ANSWER = HERE / "request.json", HERE / "answer.txt"
-WORDS = {"check": 0, "play": 2, "wait": 0}
+WORDS = {"check": 0, "play": 2, "losses": 1, "notes": 0, "note": 1, "wait": 0}
 
 
 def main():
     words = sys.argv[1:]
     if not words or words[0] not in WORDS or len(words) - 1 > WORDS[words[0]]:
-        sys.exit("usage: tool check | tool play [opponent] [duel|ffa4] | tool wait")
+        sys.exit("usage: tool check | play [opponent] [duel|ffa4] | losses [id] | notes | note \"text\" | wait")
     if words[0] != "wait":
         if REQUEST.exists():
             sys.exit("your last request is still running: tool wait")

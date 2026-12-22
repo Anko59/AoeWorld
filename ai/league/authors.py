@@ -1,4 +1,7 @@
-"""The author agents: a coding agent in a directory of its own, on the owner's subscriptions."""
+"""The mutators: coding agents that turn the league's AIs into better ones, each in a directory of its own.
+
+Claude and Codex run on the owner's subscriptions. pi runs any other model, and that costs money: such a
+mutator needs a spending cap in the roster, which ends it before it is passed."""
 
 import json
 import os
@@ -7,20 +10,39 @@ import shutil
 import signal
 import subprocess
 import time
+from pathlib import Path
 
 from . import briefs, build, store
 
-# Who writes: the same briefs go round all of them, so their results can be compared.
-MODELS = [
-    {"cli": "claude", "model": "claude-opus-5-6", "effort": "high"},
-    {"cli": "codex", "model": "gpt-6.3-astra", "effort": "medium"},
-    {"cli": "claude", "model": "claude-sonnet-5-6", "effort": "high"},
-]
-NUMBERS_MODEL = {"cli": "claude", "model": "claude-sonnet-5-6", "effort": "low"}
+SILENT_SECONDS = 170  # without a first answer
 LIMIT_WORDS = re.compile(r"usage limit|rate.?limit|quota|limit reached|out of (extra )?usage|overloaded|log ?in", re.I)
-
-
 TOOL = build.TEMPLATE / "tool"
+MOST_USD = 4  # what the owner allows one model at most
+
+
+def roster():
+    """Who may write: the league's own `roster.json`, else the one that comes with this code; with
+    the money the owner allowed (`allow`)."""
+    rows = store.read(store.ROOT / "roster.json") or store.read(Path(__file__).parent / "roster.json")
+    allowed = store.read(store.ROOT / "allowed.json", {})
+    return [{**m, "on": allowed[m["name"]] > 0, "cap_usd": allowed[m["name"]]} if m["name"] in allowed else m for m in rows]
+
+
+def allow(name, usd):
+    """Switches a model that costs money on with this cap over all rounds, or off with 0."""
+    entry = next((m for m in roster() if m["name"] == name and m["cli"] == "pi"), None)
+    if not entry:
+        raise SystemExit(f"{name} is no model that costs money: {', '.join(m['name'] for m in roster() if m['cli'] == 'pi')}")
+    if not 0 <= usd <= MOST_USD:
+        raise SystemExit(f"between 0 and {MOST_USD} US dollars")
+    store.write(store.ROOT / "allowed.json", {**store.read(store.ROOT / "allowed.json", {}), name: usd})
+
+
+def left(entry, spent):
+    """What a mutator may still cost in US dollars; `None` for a subscription, which costs nothing more."""
+    if entry["cli"] != "pi":
+        return None
+    return float(entry.get("cap_usd") or 0) - spent.get(entry["name"], 0.0)
 
 
 def command(model, directory):
@@ -30,42 +52,76 @@ def command(model, directory):
             "claude", "-p", "--model", model["model"], "--effort", model["effort"],
             "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence",
             "--tools", "Read,Glob,Grep,Edit,Write,Bash", "--allowedTools", allowed,
-            "--permission-mode", "dontAsk", "--add-dir", str(store.ENGINE / "src"),
+            "--permission-mode", "dontAsk", "--add-dir", str(store.ENGINE / "src"), str(store.CANDIDATES),
             "--output-format", "json",
         ]
-    return [
-        "codex", "exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check", "--json",
-        "-m", model["model"], "-c", f"model_reasoning_effort={model['effort']}",
-        "-s", "workspace-write", "-C", str(directory), "-",
+    if model["cli"] == "codex":
+        return [
+            "codex", "exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check", "--json",
+            "-m", model["model"], "-c", f"model_reasoning_effort={model['effort']}",
+            "-s", "workspace-write", "-C", str(directory), "-",
+        ]
+    # pi asks nobody before it writes or runs something: no shell, and a sandbox where only its own directory
+    # is writable and of the home directory nothing but pi itself is there. No /proc: it would show pi its key.
+    node, pi = (Path(shutil.which(name) or name).resolve() for name in ("node", "pi"))
+    package = next((p for p in pi.parents if p.name == "node_modules"), pi.parent)
+    seen = [store.ENGINE / "src", store.CANDIDATES, build.TEMPLATE, package, node]
+    seen += [Path("/etc/ssl"), Path("/etc/resolv.conf").resolve(), Path("/etc/hosts")]
+    box = ["bwrap", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--die-with-parent", "--cap-drop", "ALL"]
+    box += ["--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib"]
+    box += ["--symlink", "usr/lib64", "/lib64", "--dev", "/dev", "--tmpfs", "/tmp"]
+    for path in seen:
+        box += ["--ro-bind-try", str(path), str(path)]
+    if Path("/etc/resolv.conf").is_symlink():
+        box += ["--symlink", str(Path("/etc/resolv.conf").resolve()), "/etc/resolv.conf"]
+    box += ["--bind", str(directory), str(directory), "--chdir", str(directory)]
+    box += ["--setenv", "HOME", "/tmp", "--setenv", "LEAGUE_TOOL", str(TOOL)]
+    return box + [
+        str(node), str(pi), "--mode", "json", "--print", "--no-session", "--no-extensions", "--no-skills",
+        "--no-context-files", "--provider", model["provider"], "--model", model["model"], "--thinking", model["effort"],
+        "--extension", str(build.TEMPLATE / "league.ts"), "--tools", "read,grep,find,ls,edit,write,league",
     ]
 
 
-def clean_environment():
-    """The owner's subscriptions only: no paid key can reach an author."""
+def clean_environment(model):
+    """No paid key reaches a mutator, except the one of its own provider when its roster entry has a cap."""
     hidden = re.compile(r"API_KEY|AUTH_TOKEN|^CLAUDE|^ANTHROPIC|^OPENAI|^AOE_|SECRET|TOKEN")
-    return {k: v for k, v in os.environ.items() if not hidden.search(k)}
+    clean = {k: v for k, v in os.environ.items() if not hidden.search(k)}
+    if model["cli"] == "pi":
+        name = f"{model['provider'].upper()}_API_KEY"
+        asked = subprocess.run(["secret-tool", "lookup", "service", "codex-api", "name", name], capture_output=True, text=True)
+        if asked.returncode != 0 or not asked.stdout.strip():
+            raise RuntimeError(f"no key named {name} in the keyring")
+        clean[name] = asked.stdout.strip()
+    return clean
 
 
-class Author:
-    """A running author. `job`: id, kind, title, brief, model, parents, round."""
+class Mutator:
+    capped = False
+    """A running mutator. `job`: id, kind, title, brief, model (its roster entry), parents, round.
+    `budget`: what it may still cost, `None` on a subscription."""
 
-    def __init__(self, job, lessons, parent=None):
-        self.job, self.dir = job, store.WORK / job["id"]
+    def __init__(self, job, lessons, notebook, parents=(), budget=None):
+        self.job, self.dir, self.budget = job, store.WORK / job["id"], budget
+        environment = clean_environment(job["model"])
         shutil.rmtree(self.dir, ignore_errors=True)
         (self.dir / "src").mkdir(parents=True)
         template = build.TEMPLATE
         shutil.copy(template / "src" / "ai.rs", self.dir / "src" / "ai.rs")
         (self.dir / "LESSONS.md").write_text(lessons)
-        if parent:
-            shutil.copytree(store.CANDIDATES / parent["id"] / "src", self.dir / "parent" / "src")
+        (self.dir / "NOTEBOOK.md").write_text(notebook)
+        for number, parent in enumerate(parents):
+            home = self.dir / ("parent" if number == 0 else "second")
+            shutil.copytree(store.CANDIDATES / parent["id"] / "src", home / "src")
+            (home / "games.txt").write_text(parent["games"])
+        if parents:
             shutil.copytree(self.dir / "parent" / "src", self.dir / "src", dirs_exist_ok=True)
-            (self.dir / "parent" / "games.txt").write_text(parent["games"])
-        extra = "\nThe other AIs, their results and what their authors learnt: `LESSONS.md`.\n"
-        if job["kind"] == "numbers":
-            extra += "\nFor this brief `config.json` replaces `src/ai.rs`; the tools work the same.\n"
+        extra = ""
+        if job["model"]["cli"] == "pi":
+            extra = "\nYou have no shell: wherever this text says `tool`, call the tool `league` with the words after it.\n"
         self.prompt = briefs.GUIDE.format(
             title=job["title"], brief=job["brief"], plays=job["plays"], minutes=job["minutes"], extra=extra,
-            engine=store.ENGINE / "src", tool=TOOL,
+            engine=store.ENGINE / "src", tool=TOOL, candidates=store.CANDIDATES,
         )
         (self.dir / "BRIEF.md").write_text(self.prompt)
         self.started, self.waited, self.plays, self.checks = time.time(), 0.0, 0, 0
@@ -73,7 +129,7 @@ class Author:
         self.out = open(self.dir / "agent.out", "wb")
         self.err = open(self.dir / "agent.err", "wb")
         self.process = subprocess.Popen(
-            command(job["model"], self.dir), cwd=self.dir, env=clean_environment(),
+            command(job["model"], self.dir), cwd=self.dir, env=environment,
             stdin=subprocess.PIPE, stdout=self.out, stderr=self.err, start_new_session=True,
         )
         self.process.stdin.write(self.prompt.encode())
@@ -81,9 +137,9 @@ class Author:
 
     @classmethod
     def cut_off(cls, info):
-        """An author that a crash or a shutdown ended: what it wrote is still in its directory."""
+        """A mutator that a crash or a shutdown ended: what it wrote is still in its directory."""
         self = cls.__new__(cls)
-        self.job, self.dir = info, store.WORK / info["id"]
+        self.job, self.dir, self.budget = info, store.WORK / info["id"], None
         self.waited, self.plays, self.checks = 0.0, info.get("played", 0), info.get("checked", 0)
         self.started = time.time() - info.get("seconds", 0)
         return self
@@ -92,10 +148,11 @@ class Author:
         """What `cut_off` needs, written after every answer."""
         info = store.read(self.dir / "job.json")
         seconds = round(time.time() - self.started - self.waited)
-        store.write(self.dir / "job.json", {**info, "played": self.plays, "checked": self.checks, "seconds": seconds})
+        store.write(self.dir / "job.json", {**info, "played": self.plays, "checked": self.checks, "seconds": seconds,
+                                               "usd": self.usd()})
 
     def request(self):
-        """What the author asked its `tool` for, once."""
+        """What the mutator asked its `tool` for, once."""
         words = store.read(self.dir / "request.json")
         return words if isinstance(words, list) and words else None
 
@@ -110,7 +167,15 @@ class Author:
     def done(self):
         if self.process.poll() is not None:
             return True
-        # Time spent waiting for the machine is not the author's.
+        if self.budget is not None and (self.near_cap() or self.switched_off()):
+            self.capped = True
+            self.kill()
+            return True
+        # A model that says nothing at all counts as refused: its brief comes again later.
+        if self.job["model"]["cli"] == "pi" and time.time() - self.started > SILENT_SECONDS and not any(self.messages()):
+            self.kill()
+            return True
+        # Time spent waiting for the machine is not the mutator's.
         if time.time() - self.started - self.waited > self.job["minutes"] * 100:
             self.kill()
             return True
@@ -123,13 +188,51 @@ class Author:
             pass
         self.process.wait()
 
+    def last_words(self):
+        """What a model that failed said last, its own error first: for the log only."""
+        read = lambda name: (self.dir / name).read_text(errors="replace") if (self.dir / name).exists() else ""
+        errors = re.findall(r'"(?:errorMessage|error)":\s*("(?:[^"\\]|\\.)*")', read("agent.out"))
+        said = (errors[-1] if errors else read("agent.err")[-600:] or read("agent.out")[-600:] or "nothing")
+        return " ".join(re.sub(r"\bsk-\S+", "(a key)", said).split())[:600]
+
+    def used_up(self):
+        """Whether its last words speak of a used-up subscription."""
+        said = [self.dir / "agent.err", self.dir / "agent.out"]
+        return bool(LIMIT_WORDS.search("".join(p.read_text(errors="replace")[-4000:] for p in said if p.exists())))
+
     def refused(self):
-        """Whether the subscription is out for now, rather than the author having failed."""
-        text = (self.dir / "agent.err").read_text(errors="replace")[-4000:]
-        text += (self.dir / "agent.out").read_text(errors="replace")[-4000:]
-        failed, limit = self.process.returncode != 0, bool(LIMIT_WORDS.search(text))
-        short = time.time() - self.started < 180 and self.checks == 0
+        """Whether the subscription is out for now, rather than the mutator having failed."""
+        if self.capped:  # our own spending limit ended it: what it has is handed in
+            return False
+        failed, limit = self.process.returncode != 0, self.used_up()
+        short = time.time() - self.started < SILENT_SECONDS + 10 and self.checks == 0
         return (short and (failed or limit)) or (failed and limit)
+
+    def messages(self):
+        """The finished answers of a pi mutator, with what each used and cost."""
+        said = self.dir / "agent.out"
+        for line in said.read_text(errors="replace").splitlines() if said.exists() else ():
+            if '"message_end"' in line:
+                try:
+                    usage = json.loads(line).get("message", {}).get("usage")
+                except json.JSONDecodeError:
+                    continue  # still being written
+                if usage:
+                    yield usage
+
+    def usd(self):
+        """What it has cost so far; a subscription costs nothing more."""
+        if self.job["model"]["cli"] != "pi":
+            return 0.0
+        return sum(float(u.get("cost", {}).get("total", 0)) for u in self.messages())
+
+    def switched_off(self):
+        return any(not m["on"] for m in roster() if m["name"] == self.job["model"]["name"])
+
+    def near_cap(self):
+        """What an answer costs is known only after it: it ends while two more of its dearest would still fit."""
+        costs = [float(u.get("cost", {}).get("total", 0)) for u in self.messages()]
+        return sum(costs) + 2 * max(costs, default=0) >= self.budget
 
     def tokens(self):
         """Input (cached included) and output tokens, as the command line tool reports them."""
@@ -141,6 +244,12 @@ class Author:
             spent["input"] = usage.get("input_tokens", 0) + usage.get("cache_creation_input_tokens", 0)
             spent["output"] = usage.get("output_tokens", 0)
             return spent
+        if self.job["model"]["cli"] == "pi":
+            for usage in self.messages():
+                spent["cached"] += usage.get("cacheRead", 0)
+                spent["input"] += usage.get("input", 0) + usage.get("cacheWrite", 0)
+                spent["output"] += usage.get("output", 0)
+            return spent
         for line in text.splitlines():
             if '"turn.completed"' in line:
                 usage = json.loads(line).get("usage", {})
@@ -151,7 +260,7 @@ class Author:
         return spent
 
     def card(self):
-        """The candidate the author leaves behind."""
+        """The candidate the mutator leaves behind."""
         said = store.read(self.dir / "card.json", {}) or {}
         job = self.job
         try:
@@ -167,7 +276,7 @@ class Author:
             "brief": job["title"],
             "parents": job["parents"],
             "author": {
-                **job["model"], "tokens": self.tokens(),
+                **job["model"], "tokens": self.tokens(), "usd": round(self.usd(), 4),
                 "seconds": round(time.time() - self.started - self.waited),
                 "waited": round(self.waited), "plays": self.plays, "checks": self.checks,
             },
@@ -188,10 +297,8 @@ class Author:
             copy = home / "src" / file.relative_to(self.dir / "src")
             copy.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(file, copy)
-        for name in ("config.json", "NOTES.md", "BRIEF.md"):
+        for name in ("NOTES.md", "BRIEF.md"):
             if (self.dir / name).is_file() and not (self.dir / name).is_symlink():
                 shutil.copy(self.dir / name, home / name)
-        if card["kind"] != "numbers":
-            (home / "config.json").unlink(missing_ok=True)
         store.save(card)
         return card

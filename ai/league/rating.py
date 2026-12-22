@@ -61,3 +61,38 @@ def rate(games, anchor="reference"):
         name: (CENTRE + SCALE * (skill[name] - zero), SCALE / math.sqrt(precision[name]))
         for name in names
     }
+
+
+def starts(games):
+    """How each AI does from each start, next to the others that had the very same one.
+
+    The games of one series have the same map and the same seed, and the AIs move round the seats, so a
+    seat of a series is one start that several AIs played. A score is the share of the other realms it
+    outlasted (0 to 1). `lead` is that score less the mean of the other AIs from the same start."""
+    table = {}
+    for game in games:
+        if not game.get("series"):
+            continue
+        for index, (name, place) in enumerate(zip(game["seats"], game["places"])):
+            others = [p for i, p in enumerate(game["places"]) if i != index]
+            score = sum(1.0 if p > place else 0.5 if p == place else 0.0 for p in others) / len(others)
+            table.setdefault((game["series"], game["arena"], index), {}).setdefault(name, []).append(score)
+    found = {}
+    for (_, arena, _), by_name in table.items():
+        means = {name: sum(scores) / len(scores) for name, scores in by_name.items()}
+        for name, score in means.items():
+            rest = [s for other, s in means.items() if other != name]
+            if rest:
+                found.setdefault(name, []).append((score, score - sum(rest) / len(rest), arena))
+    out = {}
+    for name, rows in found.items():
+        rows.sort()
+        leads = sorted(row[1] for row in rows)
+        out[name] = {
+            "starts": len(rows),
+            "best": {"score": round(rows[-1][0], 3), "map": rows[-1][2]},
+            "typical": round(rows[len(rows) // 2][0], 3),
+            "worst": {"score": round(rows[0][0], 3), "map": rows[0][2]},
+            "lead": round(sum(leads) / len(leads), 3),
+        }
+    return out

@@ -3,7 +3,8 @@
 import calendar
 import time
 
-from . import store
+from . import games, mutators, store
+from .league import RANKED
 
 
 def shown(card, champion):
@@ -18,7 +19,7 @@ def shown(card, champion):
             "cli": author["cli"], "model": author["model"], "effort": author["effort"],
             "input_tokens": spent.get("input", 0) + spent.get("cached", 0),
             "cached_tokens": spent.get("cached", 0),
-            "output_tokens": spent.get("output", 0), "seconds": author.get("seconds"),
+            "output_tokens": spent.get("output", 0), "seconds": author.get("seconds"), "usd": author.get("usd", 0),
         }
     for key in ("cost", "originality"):
         if card.get(key) is not None:
@@ -29,6 +30,7 @@ def shown(card, champion):
 def game_row(game):
     row = {
         "id": game["id"], "round": game["round"], "finished": game["finished_at"], "stage": game["stage"],
+        "purpose": game["purpose"],
         "map": {"name": game["arena"]}, "seats": game["seats"], "places": game["places"],
         "end": "last_standing" if game["ended"] == "won" else "cap",
         "game_minutes": game["game_minutes"], "failed": game["failed"],
@@ -36,6 +38,42 @@ def game_row(game):
     if game.get("notable"):
         row["notable"] = game["notable"]
     return row
+
+
+def at_work(mutator):
+    """One running mutator, for whoever wants to see what it does at this moment."""
+    doing = {"playing": "playing", "building": "compiling", "waiting": "waiting for the machine"}
+    job = mutator.job
+    return {
+        "id": job["id"], "name": job["model"]["name"], "model": job["model"]["model"], "effort": job["model"]["effort"],
+        "job": job["kind"], "brief": job["title"], "from": job["parents"],
+        "doing": doing.get(getattr(mutator, "serving", None), "thinking"),
+        "minutes": round((time.time() - mutator.started - mutator.waited) / 60), "of_minutes": job["minutes"],
+        "practice_games": mutator.plays, "answers": mutator.checks, "usd": round(mutator.usd(), 4),
+    }
+
+
+def limits(league):
+    """What the ranking does not cover, in plain sentences."""
+    sides = sorted({a["cut"][2] for a in league.arenas.get(RANKED, [])})
+    said = [f"Ranked games have {games.STAGES[RANKED]['seats']} realms on maps of {side} x {side} tiles, far smaller than the maps "
+            "the AIs are meant for." for side in sides[-1:]]
+    if not games.CIVILISATIONS.exists():
+        said.append("Every realm plays the same civilization.")
+    said.append(f"Games stop after {games.STAGES[RANKED]['minutes']} minutes of game time; realms still standing share the place.")
+    return said
+
+
+def postponed(league):
+    """Jobs that were put off, or ended without an AI."""
+    rows = [(job, "put off: its subscription is used up for now, or its model does not answer")
+            for job in store.read(store.ROOT / "jobs.json", {}).get("again", [])]
+    later = {job["id"] for job, _ in rows}
+    for path in sorted(store.WORK.glob("*/job.json")):
+        job = store.read(path)
+        if job and job.get("ended") and job["id"] not in later and job["id"] not in league.cards:
+            rows.append((job, job["ended"]))
+    return [{"name": job["model"]["name"], "brief": job["title"], "why": why} for job, why in rows]
 
 
 def champion(league):
@@ -71,7 +109,8 @@ class Report:
             return
         at, none = store.now(), {"games": 0, "wins": 0}
         rows = [
-            {"id": name, "rating": round(points), "error": round(error), **league.counts.get(name, none)}
+            {"id": name, "rating": round(points), "error": round(error), **league.counts.get(name, none),
+             "starts": league.starts.get(name)}
             for name, (points, error) in league.ratings.items()
         ]
         store.write(store.RESULTS / "ratings.json", {"updated": at, "round": store.control()["round"], "rows": rows})
@@ -91,14 +130,23 @@ def report(service, settings):
     if getattr(service, "said", None) != state:
         service.said, service.since = state, store.now()
     recent = [g for g in service.league.games if stamp(g["finished_at"]) > time.time() - 3600]
-    playing = [g.spec for g, _ in service.games if g.spec["purpose"] != "author"]
+    spent = service.league.spent()
+    playing = [g.spec for g, _ in service.games if g.spec["purpose"] != "practice" and not g.frozen]
     store.write(store.RESULTS / "status.json", {
         "state": state, "since": service.since, "round": settings["round"], "now": sentence(service, playing),
-        "games_per_hour": len(recent), "authors_running": len(service.authors),
+        "games_per_hour": len(recent), "authors_running": len(service.mutators),
         "running": [
-            {"stage": s["stage"], "map": s["arena"]["name"], "ais": sorted(set(s["seats"]))} for s in playing
+            {"id": g.spec["id"], "stage": g.spec["stage"], "purpose": g.spec["purpose"], "map": g.spec["arena"]["name"],
+             "minutes": round(((g.frozen or time.time()) - g.started) / 60, 1), "memory_mb": g.memory, "frozen": bool(g.frozen),
+             "ais": sorted(set(g.spec["seats"]))} for g, _ in service.games
         ],
-        "authors": [{"model": a.job["model"]["model"], "brief": a.job["title"]} for a in service.authors],
+        "mutators": [at_work(m) for m in service.mutators],
+        "waiting": [{"id": c["id"], "state": c["state"], "why": c["why"]} for c in service.league.cards.values()
+                    if c["state"] in ("new", "building", "trial")],
+        "limits": limits(service.league),
+        "postponed": postponed(service.league),
+        "costs": [{"name": m["name"], "on": m["on"], "jobs": m["jobs"], "usd": round(spent.get(m["name"], 0), 2), "cap_usd": m.get("cap_usd")}
+                  for m in mutators.roster()],
     })
 
 
@@ -106,7 +154,9 @@ def sentence(service, playing):
     cards = service.league.cards.values()
     trials = sum(c["state"] in ("new", "building", "trial") for c in cards)
     alive = sum(c["state"] == "active" for c in cards)
-    return f"{len(playing)} games running, {alive} AIs in the league, {trials} new ones being tested"
+    waiting = sum(bool(g.frozen) for g, _ in service.games)
+    room = "" if service.workers else f"; {waiting} games frozen to make room, a game server may have run in the last five minutes"
+    return f"{len(playing)} games running, {alive} AIs in the league, {trials} new ones being tested{room}"
 
 
 def stamp(text):

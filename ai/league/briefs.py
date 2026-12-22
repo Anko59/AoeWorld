@@ -1,5 +1,4 @@
-"""What each author agent is asked for. Every brief is a different way to win; none starts from
-today's AI except the few that say so."""
+"""What each mutator is asked for: to make a better AI out of one that exists, to join two, or to write one from scratch."""
 
 SCRATCH = [
     ("feudal archers", "Win with ranged units early. Reach the Feudal Age fast, mass Archers behind a thin screen, keep them at range and take away the enemy's Villagers and wood lines before he has an answer. Keep the pressure on until he is dead."),
@@ -28,23 +27,30 @@ SCRATCH = [
 
 REFERENCE = [
     ("today's AI, new army command", "Build on today's AI (crate `aoe-ai`, class `aoe_ai::Brain` with `aoe_ai::program::BrainPlayer`) and replace how it commits and marches its army by your own implementation of `aoe_ai::Candidate`. The economy stays. Your army must actually fight and finish realms."),
+    ("today's AI, poor starts", "Build on today's AI (crate `aoe-ai`, `aoe_ai::program::BrainPlayer`) and make it live on a terrible start: little wood, no gold near, steep ground, an enemy next door. See early what is missing, move or found a second town where it is, trade at the Market, take shelter and come out again. It must lose nothing on a good start."),
+    ("today's AI, a bigger economy", "Build on today's AI (crate `aoe-ai`, `aoe_ai::program::BrainPlayer`) and own its economy: no idle Villagers, no stock lying unspent, new towns and Stewards in time, the next age as soon as it pays. Its soldiers stay today's, but there are twice as many of them by minute 30."),
+    ("today's AI, finishing realms", "Build on today's AI (crate `aoe-ai`, `aoe_ai::program::BrainPlayer`) and make it finish what it starts: pick the weakest neighbour, keep reinforcing one attack, find and destroy the last building, take the land, go for the next one. In a game of 20 realms the winner is who grows by it."),
     ("today's AI, war council", "Wrap today's AI (`aoe_ai::program::BrainPlayer`) in your own player that owns all soldiers: filter or replace its military orders and command the army yourself with a clearly different idea of war, while it runs the economy."),
 ]
 
-REWRITE = """Take the AI in `parent/` as your starting point and rewrite it. Keep the idea that makes it
-special, throw out what loses its games, and add what it lacks. Its results and the stories of its
-games are in `LESSONS.md` and `parent/games.txt`. Turning numbers is not a rewrite: change how it
-decides."""
+TRIAL = """This is a short first job. Build on today's AI (crate `aoe-ai`, `aoe_ai::program::BrainPlayer`): wrap it in your
+own player in `src/ai.rs` and improve one thing you can see it do badly in a game. Get it to say READY with
+`tool check` early; a small change that works is what counts."""
 
-NUMBERS = """Tune today's AI by numbers only. Write `config.json` (an object with only the settings you
-change; the full list with comments is `{engine}/crates/ai/src/config.rs`) instead of Rust code. Pick one
-clear hypothesis about how today's AI should play differently."""
+IMPROVE = """Take the AI in `parent/` (already copied to `src/`) and make a clearly better one out of it. First find out
+why it loses: `parent/games.txt` tells its last lost games, `tool losses` more of them. Then change what loses
+them: how it decides, what it never does, what it wastes. Keep what wins. Turning a few numbers is not enough."""
 
-GUIDE = """# Write an AI for AoeWorld
+COMBINE = """Make one AI out of two. `parent/` (already copied to `src/`) and `second/` each do something well. Find
+out what, from their code and their games (`games.txt` in both), and build one player that does both: for example
+the economy of one with the war of the other. It must be better than either."""
 
-AoeWorld is a large real-time strategy game in the style of Age of Empires II. You write the AI of one
-realm. It is judged by one thing: does it win games against other AIs, first in duels, then in games of
-4, 8 and 20 realms on real landscapes with hills, rivers and forests. A realm is out when it has no
+GUIDE = """# Make a better AI for AoeWorld
+
+AoeWorld is a large real-time strategy game in the style of Age of Empires II. You are a mutator: you make
+the AI of one realm. It is judged by one thing: how it does against many other AIs at once, all against all, on large
+real landscapes with hills, rivers and forests. Every AI plays every start of a map, the poor ones too, so it
+must get something out of a bad place. Short duels only sort out what does not work. A realm is out when it has no
 Villager, no soldier and no building that trains units. Games stop after 120 to 150 minutes of game time;
 realms still standing then share the place, so an AI that never finishes anybody never wins.
 
@@ -52,16 +58,20 @@ realms still standing then share the place, so an AI that never finishes anybody
 
 {brief}
 
-Be bold and be different. Copies of known AIs and pure number changes are thrown away. A clear plan
+You work together with the other mutators, some of them other models: the aim is the best AI for the game,
+whoever writes it. All AIs are open: their code is in `{candidates}/<id>/src`, take what is good. `NOTEBOOK.md` is
+what all have learnt so far; read it first and add to it as soon as you know something the others do not.
+
+Be bold. Copies of known AIs and pure number changes are thrown away. A clear plan
 carried through to the enemy's last building beats a clever detail.
 
 ## What you write
 
-- `src/ai.rs`, with `pub fn new() -> impl Player`, and any further modules under `src/ai/`. The file there
-  now is an example that shows how to read the world and give orders. It plays badly. Replace it.
+- `src/ai.rs`, with `pub fn new() -> impl Player`, and any further modules under `src/ai/`. What is there now is
+  the AI you start from, or, for a brief from scratch, an example that plays badly: replace it.
 - `card.json`: `{{"name": "short name in plain words", "idea": "two or three plain sentences: what it does
   differently and why that should win", "decision_hz": 2.0}}` (0.2 to 4 decisions per second of game time).
-- `NOTES.md`, last: at most 15 lines on what you learnt about the game that the next author should know.
+- `NOTES.md`, last: at most 15 lines on what you learnt about the game that the next mutator should know.
 
 The only crates are `aoe-sdk` and `aoe-ai` (today's AI) and the standard library. No files, network, clocks, threads, unsafe
 or printing to standard output; `eprintln!` is shown to you after a game. An AI sees only what its realm
@@ -73,7 +83,8 @@ are accepted, so command groups and prefer standing orders.
 
 Read `{engine}/crates/sdk/src`: `bot/program.rs` (Player, Orders), `query.rs`, `query/sites.rs`, `world.rs`
 and `world/` (everything you can ask the world), `orders.rs` (every order), `events.rs`, `model.rs`, `rules.rs` and `rules/`
-(costs, counters, training, technologies). Rules of the game: `{engine}/docs` (`economy.md`, `military.md`, `garrison.md`,
+(costs, counters, training, technologies). `{engine}/docs/ai-completeness.md` lists every order and what an AI cannot see.
+Your realm can have any civilisation: ask `world.civilisation()`. Rules of the game: `{engine}/docs` (`economy.md`, `military.md`, `garrison.md`,
 `economy/steward.md`, `hierarchy/spec.md` where present). The game runs 10 ticks a second (`world.tick_hz()`).
 Every order gets a verdict event by its number; watch refusals, they are the usual reason why nothing happens.
 Common traps: a building site that is refused again and again; Villagers that stay idle; no houses;
@@ -83,10 +94,14 @@ farms forgotten when berries and animals run out; armies that walk home; a last 
 
 Run these from this directory, exactly as written; each waits for a free machine slot and prints its answer:
 
-- `{tool} check` compiles and prints errors.
+- `{tool} check` compiles, tries the AI on recorded games and plays ten minutes of a real game. It tells at once
+  whether the AI compiles, crashes, is too slow or does nothing. As often as you like; run it before you finish.
 - `{tool} play [opponent] [duel|ffa4]` compiles and plays one real game (default opponent `reference`, today's
   AI; also `example` or any id from `LESSONS.md`) and prints the story of the game for you and the best
   other realm. You have {plays} games. Use them: look at where the story goes wrong, fix that, play again.
+- `{tool} losses [id]` tells the last lost games of any AI.
+- `{tool} notes` prints the shared notebook as it is now; `{tool} note "..."` adds to it: what worked, what failed
+  and why, a piece of code others can reuse and where it is. One fact each, at most 1000 characters.
 - `{tool} wait` when a tool says that it is still waiting.
 
 You have about {minutes} minutes. Get a simple version of your whole plan playing early, then improve it. Stop

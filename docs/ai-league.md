@@ -1,8 +1,12 @@
 # The AI league (#2316)
 
-Coding agents write whole AIs, the AIs play each other on cuts of real maps, and nothing needs a person
-between `start` and `pause`. The code is `ai/league` (Python standard library), the games are
-`make ai-games` with `--programs`, and everything it makes stays in one directory outside Git
+The aim is the best AI for the game: one that does well against many others at once on very large real maps,
+with any civilisation and from any start, the poor ones too. Coding agents, the *mutators*, take the AIs there
+are and make better ones; the league plays them, ranks them and keeps the best of each style. The mutators
+work together: all code, results and lost games are open to all of them, and they share one notebook.
+
+Nothing needs a person between `start` and `pause`. The code is `ai/league` (Python standard library), the games
+are `make ai-games` with `--programs`, and everything it makes stays in one directory outside Git
 (`AOE_LEAGUE_ROOT`). Why it is built this way: [ADR 0007](adr/0007-ai-evolution.md).
 
 ## Running it
@@ -15,20 +19,43 @@ background service uses:
 | `install <aoe-harness>` | copies a built harness, its source and the league into the league's directory |
 | `probe` | records the fixed games that tell whether two AIs give the same orders; the league does it itself when there are none |
 | `start` | runs it in the background, also after a crash or the next login |
-| `status`, `table` | what it does now; all rated AIs, best first |
+| `status`, `table` | every mutator, candidate, game and cost now; all rated AIs, best first, with their best, typical and worst start |
 | `pause`, `resume` | ends all games at once and starts nothing; goes on |
 | `stop` | ends it for good |
-| `set workers=8 beside=2 authors=3 minutes=60 plays=12` | games at once, games at once while a game server runs on the machine, author agents at once, their time and practice games |
+| `set workers=8 beside=2 mutators=3 minutes=60 plays=12` | games at once, games at once while a game server runs on the machine, mutators at once, their time and practice games |
 
 It keeps 3 GB of memory and 12 GB of disk free for others, gives each game one processor and a memory
 limit, and runs below everything else in priority. When it sees an `aoe-server` process, such as the
-owner's game, it ends all but `beside` games within seconds (`beside=0`: nothing is played or built); it
-takes the whole machine again after five minutes without one. `claude=0` or `codex=0` starts no author of
-that subscription. An author whose subscription runs out hands in what it has once it has played a game;
-otherwise its brief comes back later, and the other subscription goes on.
+owner's game, only `beside` games go on (`beside=0`: nothing is played or built). League games freeze
+within seconds and go on where they were after five minutes without a server; they are given up, one by one,
+only when less than 2.3 GB of memory is left. Tests and practice games end and start again. Because a league game may be
+frozen for hours, an AI that hangs in one is found by the two-hour limit of the game, not of the answer.
 
 Before `start` the directory needs `maps/` (prepared packages) and `arenas.json` (the cuts
-to play, by kind of game).
+to play, by kind of game). With a copy of the imported `civilisations.json` there (private game data), every seat
+plays a civilisation drawn from the game's seed; without it all play the generic one.
+
+## The mutators
+
+`roster.json` in the league's directory, else the one in `ai/league`, says who may write: a list of
+`{"name", "family", "cli", "model", "effort", "jobs", "on"}`. A round is over when all `jobs` are given out; the games go on.
+One mutator of a family works at a time. With `"trial": true` a model first gets a small job; if that yields no working
+AI, its jobs go to the first model of its family. Of 24 jobs 14 improve an AI, five join two AIs, five start from
+scratch, and a model starts from different AIs each time.
+
+- `claude` and `codex` run on the owner's subscriptions. When one runs out, its mutator hands in what it has
+  once it has played a game, otherwise its brief comes back later, and the others go on.
+- `pi` runs any other model, named with its `provider`, and costs money. It needs a `cap_usd`, the most this entry
+  may ever cost: without one it does not start, only one of an entry runs at a time, and a mutator is ended while two
+  answers as dear as its dearest would still fit. They are off until
+  the owner allows them: `python3 -m league allow "DeepSeek" 4` lets the league spend at most $4 on it, over all rounds
+  (`allowed.json` in the league's directory, read at every job; no more than $4 a model), and `allow "DeepSeek" 0` ends
+  it at once. A cap at the provider is still wise: what one answer costs is known only
+  afterwards. The key comes from the keyring at the start and goes to that process only. pi has no shell, and a
+  sandbox shows it the game's source, the other AIs and its own directory, the only one it may write.
+
+A mutator's `tool` can `check` (compiles, answers on recorded games, ten minutes of a real game, and says
+READY or not), `play` a whole practice game, tell the `losses` of any AI, and read (`notes`) and add to (`note`) the notebook.
 
 ## An AI is a program
 
@@ -41,18 +68,23 @@ The match ends when one contender is left. `aoe-harness ai-seat [config.json]` i
 
 The league puts every seat in a sandbox (`bwrap`: no network, no files but the program, no other process,
 1 GB of memory) and builds candidates in a container without network. The source may not use files,
-processes, threads, clocks or `unsafe`. An author may write only in its own directory; its one tool, which
+processes, threads, clocks or `unsafe`. A mutator may write only in its own directory; its one tool, which
 hands requests to the league, lies outside it.
 
 ## How an AI is judged
 
 1. Source and orders: the same code, or the same orders on the recorded games, as an earlier AI ends it.
-2. Trial: a duel against the example, then five more against today's AI and its nearest peers.
-   Two losses to the example, two failed games, two games over their time or memory limit, or more than 25 ms of
+2. Trial: three duels, against the example, today's AI and its nearest peer. They only sort out what does not work:
+   two losses to the example, two failed games, two games over their time or memory limit, or more than 25 ms of
    computing per decision end it.
-3. League games of 2, 4, 8 and 20 realms, 30, 20, 20 and 30% of the playing time.
+3. Ranked games: all against all, 20 realms on the largest cuts. Nothing else counts for the ranking.
 
-The rating (`rating.py`) fits all games together: a pair of seats of an n-seat game counts 2/n of a duel,
+Ranked games come in series. A series is one map with one seed, so the same starts and civilisations, played as often as
+it has AIs; each time all AIs move one seat on. Every AI plays every start, so no AI is better because it
+got the better place, and `starts` in `rating.py` compares it with the others from the very same start: its best,
+typical and worst, and its lead over them.
+
+The rating (`rating.py`) fits all ranked games together: a pair of seats of an n-seat game counts 2/n of a duel,
 today's AI stays at 1500, and each rating has its uncertainty. Only who lasted longer counts. Realms still
 standing at the time limit share the place.
 
@@ -64,6 +96,7 @@ Computing per decision sorts AIs into light (up to 3 ms), middle (10 ms) and hea
 
 ## Files
 
-`candidates/<id>/` holds the source, program and `candidate.json` of an AI (author, effort, tokens, parents,
+`candidates/<id>/` holds the source, program and `candidate.json` of an AI (mutator, effort, tokens, cost, parents,
 idea, state and why), `games/<id>.json.gz` the full record of a game, `games.jsonl` one summary per game,
-`results/` what the public page reads, `log.txt` what happened.
+`notebook.md` what the mutators wrote down for each other, `spent.json` the money by roster entry,
+`results/` what the public page reads (`status.json`: everything at work now), `log.txt` what happened.

@@ -15,6 +15,7 @@
 - [Architecture](architecture.md)
 - [AI SDK](ai-sdk.md)
 - [The AI league](ai-league.md)
+- [What an AI can do and see](ai-completeness.md)
 - [Local development](local-development.md)
 - [Testing](testing.md)
 - [CI selection](ci-selection.md): which jobs and tests a pull request runs, and why

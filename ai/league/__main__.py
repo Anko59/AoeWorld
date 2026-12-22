@@ -1,8 +1,9 @@
-"""python3 -m league install | probe | start | status | table | pause | resume | stop | set workers=N beside=N authors=N round=N
+"""python3 -m league install | probe | start | status | table | pause | resume | stop | set workers=N beside=N mutators=N round=N
 
 start    run it in the background from now on, also after a restart of the machine or a crash
 install <aoe-harness>  copy this harness, its source and the league into the league's directory
 probe    record the fixed games that show whether two AIs give the same orders (`start` does it when needed)
+allow "<model>" <usd>  let a model that costs money spend this much in all, from the next job on; 0 ends it at once
 pause    end all running games at once and start nothing until `resume`"""
 
 import os
@@ -17,12 +18,18 @@ def status():
     settings, now = store.control(), store.read(store.RESULTS / "status.json", {})
     print(f"asked for: {settings}")
     for key, value in now.items():
-        if key not in ("running", "authors"):
+        if key not in ("running", "mutators", "waiting", "costs"):
             print(f"{key}: {value}")
-    for author in now.get("authors", []):
-        print(f"  writing: {author['model']} on '{author['brief']}'")
+    for one in now.get("mutators", []):
+        print(f"  mutator {one['name']}: {one['doing']}, {one['job']} '{one['brief']}', minute {one['minutes']} of "
+              f"{one['of_minutes']}, {one['practice_games']} games, ${one['usd']:.2f}")
+    for card in now.get("waiting", []):
+        print(f"  candidate {card['id']}: {card['why']}")
     for game in now.get("running", []):
-        print(f"  playing: {game['stage']} on {game['map']}: {', '.join(game['ais'])}")
+        print(f"  {game['purpose']}: {game['stage']} on {game['map']}, {game['minutes']} minutes, {game['memory_mb']} MB{', frozen' if game['frozen'] else ''}: {', '.join(game['ais'])}")
+    for cost in now.get("costs", []):
+        cap = "subscription" if cost["cap_usd"] is None else f"${cost['usd']:.2f} of ${cost['cap_usd']:.2f}"
+        print(f"  {cost['name']}: {cap}{'' if cost['on'] else ', off'}")
 
 
 def table():
@@ -34,6 +41,9 @@ def table():
         cost = card.get("cost", {}).get("cpu_us_per_decision", 0)
         print(f"{points:5.0f} +-{error:4.0f} {count['games']:4} games {count['wins']:3} won {cost:7} us {card.get('weight', ''):6} "
               f"{card['author']['model']:18} {card['state']:8} {name}: {card['name']} ({card['why']})")
+        if start := league.starts.get(name):
+            print(f"        starts: best {start['best']['score']:.2f} ({start['best']['map']}), typical {start['typical']:.2f}, "
+                  f"worst {start['worst']['score']:.2f} ({start['worst']['map']}), lead from the same start {start['lead']:+.2f}")
 
 
 UNIT = """[Unit]
@@ -87,6 +97,11 @@ def main():
         subprocess.run(["systemctl", "--user", "disable", "--now", "aoe-league"], check=True)
     elif words[0] == "set":
         store.set_control(**{k: int(v) for k, v in (word.split("=") for word in words[1:])})
+        status()
+    elif words[0] == "allow":
+        from .mutators import allow
+
+        allow(words[1], float(words[2]))
         status()
     elif words[0] == "table":
         table()
