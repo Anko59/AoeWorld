@@ -127,6 +127,40 @@ impl GameWorld {
         false
     }
 
+    pub(super) fn closing_ticks(
+        &self,
+        unit: &crate::GameUnit,
+        target: EntityId,
+        distance: i64,
+        range: i64,
+    ) -> u64 {
+        let (speed, per) = self.movement_speed(unit.kind, unit.player);
+        // In a head-on encounter both close until the longer weapon
+        // reaches. Only the shorter-range fighter walks the remaining gap.
+        let gap = u64::try_from(distance - range).unwrap_or(0);
+        let mut walk = gap.saturating_mul(per).checked_div(speed).unwrap_or(0);
+        if gap > 0
+            && self
+                .combat
+                .attackers
+                .get(&target)
+                .is_some_and(|a| a.target == unit.id)
+            && let Some(other) = self.unit(target)
+        {
+            let (_, reach) =
+                self.native_attack_ranges(other.player, &self.unit_state_stats(&other));
+            let common = gap.min(u64::try_from(distance - reach).unwrap_or(0));
+            let (towards, interval) = self.movement_speed(other.kind, other.player);
+            let combined =
+                u128::from(speed) * u128::from(interval) + u128::from(towards) * u128::from(per);
+            let shared = (u128::from(common) * u128::from(per) * u128::from(interval))
+                .checked_div(combined)
+                .unwrap_or(0);
+            walk = shared as u64 + ((gap - common) * per).checked_div(speed).unwrap_or(0);
+        }
+        walk
+    }
+
     pub(crate) fn field_approach_waiting(&self, id: EntityId) -> bool {
         self.agenda
             .due(crate::game_world::agenda::Phase::Mover, id)

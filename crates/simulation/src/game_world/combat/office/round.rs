@@ -3,6 +3,7 @@
 //! battle with nobody left to strike ends.
 use super::{Member, ROUND_TICKS};
 use crate::GameWorld;
+use crate::game_world::combat::tick::Goal;
 use aoe_core::EntityId;
 
 impl GameWorld {
@@ -100,11 +101,11 @@ impl GameWorld {
                 continue;
             };
             if let Some(goal) = goal {
-                self.set_held_target(id, target, goal);
+                self.replace_target(battle, id, target, goal, &mut member);
             }
             if now < member.from {
                 // Still walking into reach: its banked time waits.
-                strikes.push((id, target, 0));
+                strikes.push((id, target, 0, member));
                 continue;
             }
             member.charge += now - member.from;
@@ -119,20 +120,26 @@ impl GameWorld {
             if let Some(entry) = self.combat.held.battles.get_mut(&battle) {
                 entry.members.insert(id, member);
             }
-            strikes.push((id, target, blows));
+            strikes.push((id, target, blows, member));
         }
         if strikes.is_empty() {
             self.dissolve_battle(battle, changed);
             return;
         }
-        for (id, mut target, mut blows) in strikes {
+        for (id, mut target, mut blows, mut member) in strikes {
             while blows > 0 {
                 if self.spot(target).is_none() {
                     let field = field.get_or_insert_with(|| self.battle_field(battle));
                     let Some((next, goal)) = self.next_held_target(id, field) else {
                         break;
                     };
-                    self.set_held_target(id, next, goal);
+                    // A hit during this volley just killed the old target.
+                    // A weapon can be ready on arrival but cannot fire the
+                    // remaining blows of this round across the walk.
+                    self.replace_target(battle, id, next, goal, &mut member);
+                    if member.from > now {
+                        break;
+                    }
                     target = next;
                 }
                 // A single volley cannot switch targets mid-flight. Only
@@ -219,34 +226,78 @@ impl GameWorld {
     }
 
     /// The nearest living enemy member for a fighter whose own target is
-    /// gone, and the tile it stands on. `None` when no enemy is left.
+    /// gone, and its position. A blocked approach goes back to navigation.
     fn next_held_target(
         &self,
         id: EntityId,
         field: &super::field::Field,
-    ) -> Option<(EntityId, Option<aoe_core::TileCoord>)> {
+    ) -> Option<(EntityId, Goal)> {
         let unit = self.unit(id)?;
         let next = self.field_enemy(field, unit.player, unit.position, unit.kind.is_ram())?;
         let goal = self.held_goal(&unit, next)?;
-        Some((next, Some(goal.centre().tile_floor())))
+        Some((next, goal))
     }
 
-    fn set_held_target(
+    fn replace_target(
         &mut self,
+        battle: u64,
         id: EntityId,
         next: EntityId,
-        goal_tile: Option<aoe_core::TileCoord>,
+        goal: Goal,
+        member: &mut Member,
     ) {
-        if self.unit(id).is_none_or(|unit| unit.hp == 0) {
+        let Some(unit) = self.unit(id) else { return };
+        let stats = self.unit_state_stats(&unit);
+        let (_, range) = self.native_attack_ranges(unit.player, &stats);
+        let former = self
+            .combat
+            .attackers
+            .get(&id)
+            .and_then(|a| self.unit(a.target));
+        // A held fighter stays on the map where it entered the battle.
+        // Count the approach it has already paid to its old opponent. A
+        // nearby replacement at that contact costs no second march.
+        let mut distance = goal.distance_squared(unit.position).isqrt();
+        if distance > range
+            && let Some(old) = former
+        {
+            let from = unit.position;
+            let to = old.position;
+            let length = Goal::Unit(to, 0).distance_squared(from).isqrt();
+            if length > range {
+                let contact = |a: i32, b: i32| b - (i64::from(b - a) * range / length) as i32;
+                let at = aoe_core::WorldPosition::new(contact(from.x, to.x), contact(from.y, to.y));
+                distance = goal.distance_squared(at).isqrt();
+            }
+        }
+        let walk = self.closing_ticks(&unit, next, distance, range);
+        if walk > 0 {
+            let start = former
+                .and_then(|u| u.death_tick)
+                .map_or(member.from, |t| t.0.max(member.from));
+            let arrival = start.saturating_add(walk);
+            let period = u64::from(self.attack_period_ticks(stats.attack_period_centiseconds));
+            member.charge = member
+                .charge
+                .saturating_add(arrival - member.from)
+                .min(period);
+            member.from = arrival;
+        }
+        if unit.hp == 0 {
             return;
         }
         if let Some(a) = self.combat.attackers.get_mut(&id) {
             a.target = next;
-            a.goal_tile = goal_tile;
+            a.goal_tile = Some(goal.centre().tile_floor());
             a.far = None;
             a.in_reach_since = None;
             if let Some(&index) = self.lookup.get(&id) {
                 self.units[index].state.attack_target = Some(next);
+            }
+            if member.from > self.tick.0
+                && let Some(entry) = self.combat.held.battles.get_mut(&battle)
+            {
+                entry.members.insert(id, *member);
             }
         }
     }
