@@ -48,11 +48,13 @@ function box(size, count, margin) {
 export const armyBox = group => box(armyDiameter(group.count), group.count, group.side === FOE || group.count >= HALO_MEN ? 9 : 3);
 export const workerBox = group => box(workerDiameter(group.count), group.count, 3);
 
-function face(context, x, y, R, art, ground) {
+// Portraits leave the owner's colour transparent: `tint` fills those parts.
+function face(context, x, y, R, art, ground, tint = null) {
   context.save();
   context.beginPath(); context.arc(x, y, R, 0, Math.PI * 2);
   context.fillStyle = ground; context.fill(); context.clip();
   if (art) {
+    if (tint) { const held = context.globalAlpha; context.globalAlpha = held * .55; context.fillStyle = tint; context.fill(); context.globalAlpha = held; }
     // Cover the disc: scale to the longer side and crop, never stretch.
     const draw = Math.max(2 * R / art.width, 2 * R / art.height);
     context.imageSmoothingQuality = 'high';
@@ -87,7 +89,7 @@ export function drawArmy(context, { group, x, y }, artFor, threat) {
   if (threat) glow(context, x, y, R, 'rgba(255,50,30,.75)', 1);
   else if (group.side === OWN && group.count >= HALO_MEN) glow(context, x, y, R, colour, .5);
   if (seen) context.globalAlpha = .62;
-  face(context, x, y, R, lead.kind >= 0 ? artFor(lead.kind) : null, '#1d1812');
+  face(context, x, y, R, lead.kind >= 0 ? artFor(lead.kind) : null, '#1d1812', colour);
   context.lineWidth = ring + 2; context.strokeStyle = '#17130f';
   context.beginPath(); context.arc(x, y, R - ring / 2 + 1, 0, Math.PI * 2); context.stroke();
   context.lineWidth = ring;
