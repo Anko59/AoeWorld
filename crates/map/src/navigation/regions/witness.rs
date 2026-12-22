@@ -258,6 +258,7 @@ pub(super) enum Reuse {
 pub(super) struct Proofs {
     pub(super) stamps: Stamps,
     slots: Box<[Option<Proof>]>,
+    exhausted: Box<[Option<(Query, u32, Witness)>]>,
     /// Disconnections checked after an actual route refusal. Separate slots
     /// keep successful movement queries from evicting route refusals.
     pub(super) refusals: Box<[Option<RouteRefusal>]>,
@@ -289,6 +290,7 @@ impl Proofs {
         Self {
             stamps: Stamps::new(chunks_x, chunks_y),
             slots: Box::default(),
+            exhausted: Box::default(),
             refusals: Box::default(),
             reaches: Default::default(),
             sparse: Vec::new(),
@@ -407,6 +409,24 @@ impl Proofs {
 
     pub(super) fn get(&mut self, query: Query) -> Option<bool> {
         self.get_steps(query).map(|(reachable, _)| reachable)
+    }
+
+    /// Running out of nodes says nothing about connectivity. It does tell
+    /// the next fighter how far this exact search gets with the same or a
+    /// smaller budget, until a chunk at either end or along its frontier changes.
+    pub(super) fn exhausted(&mut self, query: Query, limit: u32) -> bool {
+        let Some(Some((key, steps, witness))) = self.exhausted.get_mut(query.slot()) else {
+            return false;
+        };
+        *key == query && limit <= *steps && self.stamps.hold(witness).is_some()
+    }
+
+    pub(super) fn exhaust(&mut self, query: Query, limit: u32, read: Vec<u32>) {
+        if self.exhausted.is_empty() {
+            self.exhausted = vec![None; SLOTS].into_boxed_slice();
+        }
+        let witness = self.stamps.witness(read);
+        self.exhausted[query.slot()] = Some((query, limit, witness));
     }
 
     pub(super) fn get_steps(&mut self, query: Query) -> Option<(bool, u32)> {

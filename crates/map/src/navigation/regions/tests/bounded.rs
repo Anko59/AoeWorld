@@ -307,3 +307,33 @@ fn resumed_walk_respects_budget_and_restarts_after_a_wall_edit() {
     }
     assert_eq!(result, RegionReachability::Unreachable);
 }
+
+#[test]
+fn a_short_flood_is_shared_only_until_a_larger_request_or_a_local_edit() {
+    let mut grid = Grid::new(640, 64);
+    let (from, to) = (TileCoord::new(10, 10), TileCoord::new(630, 10));
+    let mut regions = Regions::new(640, 64, LandBucket::Small);
+    for limit in [4, 4, 1, 3] {
+        assert_eq!(
+            regions.reachable_bounded(&grid, 1, from, to, limit),
+            RegionReachability::Unknown
+        );
+        assert_eq!(regions.stats().searched, 4);
+    }
+    assert_eq!(
+        regions.reachable_bounded(&grid, 1, from, to, 5),
+        RegionReachability::Unknown
+    );
+    assert_eq!(regions.stats().searched, 9);
+    grid.set(TileCoord::new(20, 20), RegionTile::Blocked);
+    regions.invalidate(TileCoord::new(20, 20), TileCoord::new(21, 21));
+    assert_eq!(
+        regions.reachable_bounded(&grid, 1, from, to, 4),
+        RegionReachability::Unknown
+    );
+    assert_eq!(regions.stats().searched, 13);
+    assert_eq!(
+        regions.reachable_bounded(&grid, 1, from, to, 128),
+        RegionReachability::Straight
+    );
+}

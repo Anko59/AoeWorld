@@ -292,14 +292,20 @@ impl RoutePlanner {
         while self.guidance.front() == Some(&from) {
             self.guidance.pop_front();
         }
-        let direct = ground.ray(from, self.leg_target(), limit)?;
+        let direct = if self.road_pending {
+            None
+        } else {
+            ground.ray(from, self.leg_target(), limit)?
+        };
         let directions = if let Some(path) = direct {
             path
         } else {
             self.corridor_used = true;
             // A detour to an arbitrary portal is a poor approach to a
             // nearby work site. Search across the seam before taking one.
-            let mut path = if self.guidance.is_empty() {
+            let mut path = if self.road_pending {
+                None
+            } else if self.guidance.is_empty() {
                 ground.bend(from, self.effective_destination())?
             } else if let Some(&via) = self.guidance.front() {
                 ground.local(from, via)?
@@ -307,14 +313,20 @@ impl RoutePlanner {
                 None
             };
             if path.is_none() {
-                let (corridor, limited) = answers.corridor(
+                let Some((corridor, limited)) = answers.corridor(
                     generator,
                     overlay,
                     from,
                     self.destination,
                     (tick, self.scout),
                     cancelled,
-                )?;
+                )?
+                else {
+                    // The road is still being proved: ask again next tick.
+                    self.road_pending = true;
+                    return Ok(());
+                };
+                self.road_pending = false;
                 self.truncated = limited;
                 let Some(&end) = corridor.last() else {
                     return Err(Terminal::InvalidDestination);
