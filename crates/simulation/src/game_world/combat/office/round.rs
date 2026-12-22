@@ -51,10 +51,7 @@ impl GameWorld {
         let own = crate::game_world::parallel::par_map_each(&kept, |&(id, _)| {
             world.own_held_target(id, battle)
         });
-        let mut field = own
-            .iter()
-            .any(|own| *own == Own::Lost)
-            .then(|| world.battle_field(battle));
+        let mut field = own.contains(&Own::Lost).then(|| world.battle_field(battle));
         let turns: Vec<_> = own.into_iter().zip(&kept).collect();
         let mut picks =
             crate::game_world::parallel::par_map_each(&turns, |&(own, &(id, _))| {
