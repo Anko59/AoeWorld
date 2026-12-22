@@ -162,6 +162,7 @@ impl GameplayService {
         region: TileRect,
         unit_zoom: bool,
     ) {
+        let world = self.world.read().await;
         // A moving camera reads the last tick's frame, which a broadcast has
         // for a few milliseconds.
         let moves = self
@@ -170,7 +171,6 @@ impl GameplayService {
             .await
             .get(&session_id)
             .is_some_and(|session| !session.ai && session.resident.frame.is_some());
-        let world = self.world.read().await;
         if moves && !self.paused() {
             self.fanout_probe.frame_of(world.tick()).await;
         }

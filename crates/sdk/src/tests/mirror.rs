@@ -199,9 +199,51 @@ fn the_follow_view_resubscribes_once_the_units_drift_and_never_before_the_minimu
     assert!(!unit_zoom);
     assert!(region.contains(far), "{region:?} lost the units");
     assert_eq!(mirror.take_subscribe(), None, "once per drift");
-    // Frames of the old subscription are ignored from now on.
-    assert!(mirror.apply(tick(40, 1, vec![unit(9, ME, far)])).is_empty());
-    assert_eq!(mirror.world().tick(), 20);
+    // The old view stays current until the new one arrives, and not longer.
+    mirror.apply(tick(40, 1, vec![unit(9, ME, far)]));
+    assert_eq!(mirror.world().tick(), 40);
+    assert_eq!(mirror.world().my_units(None).len(), 2);
+    let mut answer = snapshot(vec![unit(1, ME, far)]);
+    if let M::Snapshot { revision, tick, .. } = &mut answer {
+        (*revision, *tick) = (2, Tick(41));
+    }
+    mirror.apply(answer);
+    assert_eq!(mirror.world().my_units(None).len(), 1);
+    assert!(mirror.apply(tick(42, 1, vec![unit(9, ME, far)])).is_empty());
+    assert_eq!(mirror.world().tick(), 41);
+}
+
+/// A server answers a moved view with what came into it and what left it.
+#[test]
+fn a_moved_view_keeps_what_stayed_and_follows_the_ticks_of_the_new_one() {
+    let far = TileCoord::new(170, 170);
+    let ids = |mirror: &Mirror| -> Vec<u32> {
+        let units = mirror.world().my_units(None);
+        let mut ids: Vec<_> = units.iter().map(|unit| unit.id.0).collect();
+        ids.sort_unstable();
+        ids
+    };
+    let moved = |revision, tick, entered: Vec<u32>, left: Vec<u32>| M::ViewMoved {
+        revision,
+        tick: Tick(tick),
+        entered: entered.into_iter().map(|id| unit(id, ME, far)).collect(),
+        left: left.into_iter().map(EntityId).collect(),
+    };
+    let mut mirror = Mirror::new(&welcome(None)).unwrap();
+    mirror.apply(snapshot(vec![unit(1, ME, far), unit(2, ME, far)]));
+    mirror.apply(moved(2, 5, vec![7], vec![1]));
+    assert_eq!(ids(&mirror), [1, 2], "nobody asked for this view");
+    mirror.apply(tick(20, 1, vec![]));
+    assert!(mirror.take_subscribe().is_some());
+    // A tick between the question and its answer belongs to the old view, and
+    // the server counts it as held.
+    mirror.apply(tick(21, 1, vec![unit(3, ME, far)]));
+    mirror.apply(moved(2, 21, vec![4], vec![1]));
+    assert_eq!(ids(&mirror), [2, 3, 4]);
+    mirror.apply(tick(22, 1, vec![unit(8, ME, far)]));
+    mirror.apply(tick(22, 2, vec![unit(5, ME, far)]));
+    assert_eq!(ids(&mirror), [2, 3, 4, 5]);
+    assert_eq!(mirror.world().tick(), 22);
 }
 
 #[test]

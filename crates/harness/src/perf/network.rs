@@ -14,6 +14,8 @@ use tokio_tungstenite::{connect_async, tungstenite::Message};
 #[derive(Default)]
 pub(crate) struct ClientResult {
     pub(crate) snapshots: u16,
+    /// Camera moves answered with what changed instead of a snapshot.
+    pub(crate) moved_views: u16,
     pub(crate) deltas: u64,
     pub(crate) replicated: u64,
     pub(crate) bytes: u64,

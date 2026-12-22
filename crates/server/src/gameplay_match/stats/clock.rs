@@ -2,8 +2,8 @@
 use std::time::Duration;
 use tokio::time::{Instant, Interval, interval_at};
 
-/// Ticks that may be made up after a hitch; what is older is given up, so an
-/// overloaded server never owes minutes of fast play.
+/// Ticks that may run back to back after a hitch; what is older is given up, so
+/// an overloaded server never owes minutes of fast play.
 const MADE_UP: u32 = 3;
 
 /// Ticks fall due at a fixed distance from each other. One that runs late
@@ -46,7 +46,7 @@ fn restart(due: Instant, now: Instant, period: Duration, paused: bool) -> Option
     if paused {
         (late >= period).then(|| now + period)
     } else {
-        (late > period * (MADE_UP + 2)).then(|| now - period * MADE_UP)
+        (late >= period * (MADE_UP + 1)).then(|| now - period * (MADE_UP - 1))
     }
 }
 
