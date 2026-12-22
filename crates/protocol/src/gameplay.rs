@@ -393,9 +393,10 @@ pub enum ServerMessage {
     FogDelta(FogDelta),
     /// Appended variant: the camera moved. `entered` came into view and
     /// `left` went out of it; every other unit, and all players, buildings,
-    /// land, move queues and diplomacy of the revision before stay as they
-    /// are. Fog, wildlife, projectiles, relics and resources follow as after
-    /// a `Snapshot`.
+    /// resource amounts, land, move queues and diplomacy of the revision
+    /// before stay as they are. Fog, wildlife, projectiles and relics follow
+    /// as after a `Snapshot`. Both lists are empty when a client that fell
+    /// behind has caught up: the tick after it says what changed.
     ViewMoved {
         revision: u64,
         tick: Tick,

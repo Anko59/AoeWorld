@@ -219,9 +219,15 @@ impl GameplayService {
         let started = std::time::Instant::now();
         let mut held = BTreeMap::new();
         let views = {
-            let sessions = self.sessions.lock().await;
+            let mut sessions = self.sessions.lock().await;
             sessions
-                .iter()
+                .iter_mut()
+                .filter_map(|(id, session)| {
+                    let now = world.tick();
+                    // The minimap waits for room by itself.
+                    let map = super::minimap::due(now, session.viewer);
+                    (session.ai || session.catch_up(now) || map).then_some((id, &*session))
+                })
                 // A fog toggle still reaches every session on the next tick.
                 .filter(|(id, session)| {
                     if session.rust_ai {

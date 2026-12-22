@@ -157,10 +157,13 @@ pub(super) fn move_view(
     entered: &[aoe_protocol::GameplayUnitState],
     left: Vec<EntityId>,
 ) {
-    if revision < client.revision || !client.presentation.receive(tick, now()) {
+    if revision < client.revision {
         return;
     }
     client.revision = revision;
+    if !client.presentation.receive(tick, now()) {
+        return;
+    }
     client.capture.snapshot_revision = Some(revision);
     client.village.tick = tick;
     replace_units(client, tick, entered, left);

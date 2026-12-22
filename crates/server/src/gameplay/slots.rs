@@ -303,6 +303,7 @@ impl GameplayService {
                 ai,
                 sender,
                 subscription_delivery: None,
+                asked: None,
                 subscription: None,
                 subscription_tick: None,
                 last_sequence: None,

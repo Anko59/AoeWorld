@@ -2,30 +2,30 @@
 //! came into view and what left it. A snapshot of a late game carries tens of
 //! thousands of buildings, over several ticks, for every step of a pan.
 use super::super::{GameplayService, Session, Subscription, fog, frame, relics, wildlife};
+use aoe_core::Tick;
 use aoe_protocol::{GameplayServerMessage, GameplayUnitState};
 use aoe_simulation::GameWorld;
 
 impl GameplayService {
     /// The messages that bring a client holding all of the last tick to the
     /// new region. `None` when it needs a whole snapshot: before its first
-    /// tick, behind in its queue, with the fog off (the buildings it holds
-    /// then depend on the camera), or while the match is paused.
+    /// tick, when the fog was switched, when the buildings it must hold
+    /// depend on the camera (a close view with the fog off), or while the
+    /// match is paused.
     pub(in crate::gameplay) fn move_view(
         &self,
         world: &GameWorld,
         session: &mut Session,
         subscription: Subscription,
     ) -> Option<Vec<GameplayServerMessage>> {
-        let behind = session
-            .subscription_delivery
-            .as_ref()
-            .is_some_and(|delivery| delivery.pending());
-        let fogged = session.resident_fog.as_ref().is_some_and(|f| !f.disabled);
+        let previous = session.subscription?;
+        let open = world.fog_disabled();
+        // A far view with the fog off holds every building of the world,
+        // wherever it looks. A list only partly sent goes on being sent.
         if session.ai
-            || session.subscription.is_none()
-            || behind
-            || !fogged
-            || world.fog_disabled()
+            || session.behind()
+            || session.resident_fog.as_ref()?.disabled != open
+            || (open && (previous.unit_zoom || subscription.unit_zoom))
             || self.paused()
         {
             return None;
@@ -51,7 +51,6 @@ impl GameplayService {
         let fog = fog::state(world, player, revision, region);
         session.resident_fog = Some(fog.clone());
         session.vision_revision = Some(world.player_vision_revision(player));
-        session.resource_revision = None;
         session.subscription = Some(subscription);
         session.subscription_tick = Some(tick);
         if let Some(view) = &mut session.resident_diplomacy {
@@ -64,12 +63,12 @@ impl GameplayService {
                 entered,
                 left,
             },
+            GameplayServerMessage::FogState(fog),
             GameplayServerMessage::WildlifeState {
                 revision,
                 tick,
                 animals: session.resident_animals.clone(),
             },
-            GameplayServerMessage::FogState(fog),
             GameplayServerMessage::Projectiles {
                 revision,
                 tick,
@@ -106,6 +105,38 @@ impl GameplayService {
                 Some(seen.map(unit).collect())
             })
             .flatten()
+    }
+}
+
+impl Session {
+    /// Whether the client can take the coming tick. One that is behind gets
+    /// nothing built for it: what it missed is one rebuild once it has room.
+    /// Then the camera it asked for meanwhile becomes its view, and the
+    /// tick itself says what comes into it and what leaves it.
+    pub(in crate::gameplay) fn catch_up(&mut self, tick: Tick) -> bool {
+        if self.behind() || self.sender.capacity() == 0 {
+            return false;
+        }
+        let Some(asked) = self.asked else {
+            return true;
+        };
+        let moved = GameplayServerMessage::ViewMoved {
+            revision: asked.revision,
+            tick,
+            entered: Vec::new(),
+            left: Vec::new(),
+        };
+        if self.sender.try_send(moved).is_ok() {
+            self.asked = None;
+            self.subscription = Some(asked);
+            // Fog and, with the fog off, buildings depend on the camera.
+            self.vision_revision = None;
+            self.rebuild_buildings = true;
+            if let Some(view) = &mut self.resident_diplomacy {
+                view.revision = asked.revision;
+            }
+        }
+        true
     }
 }
 

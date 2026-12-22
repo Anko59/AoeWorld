@@ -1,6 +1,6 @@
 //! A camera that moves gets what came into view and what left it, not a new
 //! snapshot: what the client then holds must be what a snapshot would say.
-use super::scenario::{orders, start_with, view_region};
+use super::scenario::{Fixture, orders, start_with, view_region};
 use crate::gameplay::{diplomacy, economy, fanout};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use aoe_protocol::{
@@ -106,10 +106,55 @@ impl Client {
     }
 }
 
+/// The client holds what a snapshot of its session's view would say now.
+async fn assert_current(fixture: &Fixture, client: &Client, tick: u32) {
+    let (id, viewer) = (fixture.ids[0], fixture.viewers[0]);
+    let world = fixture.service.world.read().await;
+    let (region, primary) = {
+        let sessions = fixture.service.sessions.lock().await;
+        let session = &sessions[&id];
+        (
+            session.subscription.unwrap().region,
+            session.primary_unit_id,
+        )
+    };
+    let seen = economy::query_units(&world, region, primary, viewer);
+    let want: BTreeMap<_, _> = seen
+        .iter()
+        .map(|u| (u.id, economy::unit_state(&world, u).for_viewer(viewer)))
+        .collect();
+    assert_eq!(client.units, want, "units at tick {tick}");
+    assert_eq!(
+        client.buildings,
+        economy::buildings(&world, viewer),
+        "buildings at tick {tick}"
+    );
+    assert_eq!(
+        client.players.values().cloned().collect::<Vec<_>>(),
+        economy::player(&world, viewer)
+            .into_iter()
+            .collect::<Vec<_>>(),
+        "player at tick {tick}"
+    );
+    assert_eq!(
+        client.queues,
+        fanout::move_queues(&world, viewer, seen.iter().map(|u| u.id)),
+        "queues at tick {tick}"
+    );
+    let slots = &fixture.service.slots;
+    let scores = diplomacy::scores::Scores::new(&world, slots);
+    let mut held = client.diplomacy.clone().unwrap();
+    held.revision = 0;
+    let mut now = diplomacy::view(&world, slots, viewer, 0, false, Some(&scores)).unwrap();
+    // The scoreboard is refreshed on its own beat.
+    now.scoreboard.clone_from(&held.scoreboard);
+    assert_eq!(held, now, "diplomacy at tick {tick}");
+}
+
 #[tokio::test]
 async fn a_moving_camera_holds_what_a_snapshot_would_say() {
     let mut fixture = start_with(true).await;
-    let (id, viewer) = (fixture.ids[0], fixture.viewers[0]);
+    let id = fixture.ids[0];
     let home = fixture.placed[0];
     // The limit of ten views a second counts wall time otherwise.
     fixture.service.start_command_clock(id).await;
@@ -147,46 +192,7 @@ async fn a_moving_camera_holds_what_a_snapshot_would_say() {
         while let Ok(message) = fixture.receivers[0].try_recv() {
             client.apply(message);
         }
-        let world = fixture.service.world.read().await;
-        let (region, primary) = {
-            let sessions = fixture.service.sessions.lock().await;
-            let session = &sessions[&id];
-            (
-                session.subscription.unwrap().region,
-                session.primary_unit_id,
-            )
-        };
-        let seen = economy::query_units(&world, region, primary, viewer);
-        let want: BTreeMap<_, _> = seen
-            .iter()
-            .map(|u| (u.id, economy::unit_state(&world, u).for_viewer(viewer)))
-            .collect();
-        assert_eq!(client.units, want, "units at tick {tick}");
-        assert_eq!(
-            client.buildings,
-            economy::buildings(&world, viewer),
-            "buildings at tick {tick}"
-        );
-        assert_eq!(
-            client.players.values().cloned().collect::<Vec<_>>(),
-            economy::player(&world, viewer)
-                .into_iter()
-                .collect::<Vec<_>>(),
-            "player at tick {tick}"
-        );
-        assert_eq!(
-            client.queues,
-            fanout::move_queues(&world, viewer, seen.iter().map(|u| u.id)),
-            "queues at tick {tick}"
-        );
-        let slots = &fixture.service.slots;
-        let scores = diplomacy::scores::Scores::new(&world, slots);
-        let mut held = client.diplomacy.clone().unwrap();
-        held.revision = 0;
-        let mut now = diplomacy::view(&world, slots, viewer, 0, false, Some(&scores)).unwrap();
-        // The scoreboard is refreshed on its own beat.
-        now.scoreboard.clone_from(&held.scoreboard);
-        assert_eq!(held, now, "diplomacy at tick {tick}");
+        assert_current(&fixture, &client, tick).await;
     }
     assert!(client.moves > 200, "{} moves", client.moves);
     assert!(client.snapshots <= 2, "{} snapshots", client.snapshots);
@@ -196,4 +202,137 @@ async fn a_moving_camera_holds_what_a_snapshot_would_say() {
         client.came,
         client.went
     );
+}
+
+/// Messages waiting in the first session's queue, applied by the client.
+fn drain(fixture: &mut Fixture, client: &mut Client) {
+    while let Ok(message) = fixture.receivers[0].try_recv() {
+        client.apply(message);
+    }
+}
+
+#[tokio::test]
+async fn a_client_that_stops_reading_gets_only_the_last_view_it_asked_for() {
+    let mut fixture = start_with(true).await;
+    let (id, home) = (fixture.ids[0], fixture.placed[0]);
+    fixture.service.start_command_clock(id).await;
+    let mut client = Client::default();
+    for _ in 0..3 {
+        fixture.service.tick().await;
+    }
+    drain(&mut fixture, &mut client);
+    let snapshots = client.snapshots;
+    let sender = fixture.service.sessions.lock().await[&id].sender.clone();
+    let noise = || GameplayServerMessage::Error {
+        code: 429,
+        message: "the browser is busy".to_owned(),
+    };
+    while sender.try_send(noise()).is_ok() {}
+    // The first move waits for room; those after it only replace each other.
+    let looks = |step: i32| view_region(TileCoord::new(home.x + 6 * step, home.y));
+    let mut revision = client.revision;
+    for step in 1..=20 {
+        revision += 1;
+        fixture
+            .service
+            .subscribe(id, revision, looks(step), true)
+            .await;
+        fixture.service.tick().await;
+    }
+    {
+        let sessions = fixture.service.sessions.lock().await;
+        let session = &sessions[&id];
+        assert!(session.behind());
+        assert_eq!(session.asked.unwrap().revision, revision);
+        assert!(session.rebuild_buildings, "what it missed is owed");
+    }
+    // It reads again: first what waited, then one tick with the last view.
+    while fixture.service.sessions.lock().await[&id].behind() {
+        drain(&mut fixture, &mut client);
+        tokio::task::yield_now().await;
+    }
+    drain(&mut fixture, &mut client);
+    assert!(client.revision < revision);
+    fixture.service.tick().await;
+    drain(&mut fixture, &mut client);
+    assert_eq!(client.revision, revision);
+    assert_eq!(client.moves, 2, "one move that waited and the last one");
+    assert_eq!(client.snapshots, snapshots, "no snapshot was built for it");
+    assert_eq!(client.fog.as_ref().unwrap().region, looks(20));
+    assert_current(&fixture, &client, 0).await;
+}
+
+/// Points the client's camera at `region` and takes the answer, and what
+/// `ticks` ticks say after it.
+async fn look(
+    fixture: &mut Fixture,
+    client: &mut Client,
+    region: TileRect,
+    close: bool,
+    ticks: usize,
+) {
+    let (id, revision) = (fixture.ids[0], client.revision + 1);
+    fixture.service.subscribe(id, revision, region, close).await;
+    for _ in 0..ticks {
+        fixture.service.tick().await;
+    }
+    drain(fixture, client);
+    assert_eq!(client.revision, revision);
+}
+
+#[tokio::test]
+async fn a_far_pan_with_the_fog_off_keeps_the_buildings_of_the_world() {
+    let mut fixture = start_with(false).await;
+    let (id, viewer) = (fixture.ids[0], fixture.viewers[0]);
+    fixture.service.start_command_clock(id).await;
+    fixture.service.set_fog_disabled(true).await;
+    let primary = fixture.service.sessions.lock().await[&id].primary_unit_id;
+    let town = view_region(fixture.placed[1]);
+    let away = TileRect::from_xywh(0, 0, 32, 32);
+    let mut client = Client::default();
+    drain(&mut fixture, &mut client);
+    // From the player's own view to the whole map: a snapshot.
+    look(&mut fixture, &mut client, town, false, 1).await;
+    let (snapshots, moves) = (client.snapshots, client.moves);
+    let theirs = |client: &Client| client.buildings.values().any(|b| b.player != viewer);
+    let buildings = client.buildings.clone();
+    assert!(client.fog.as_ref().unwrap().disabled && theirs(&client));
+
+    look(&mut fixture, &mut client, away, false, 0).await;
+    assert!(client.went > 0, "the town's people are out of view");
+    assert_eq!(client.buildings, buildings);
+    look(&mut fixture, &mut client, town, false, 0).await;
+    assert_eq!(client.buildings, buildings);
+    assert_eq!((client.snapshots, client.moves), (snapshots, moves + 2));
+    let world = fixture.service.world.read().await;
+    let seen = economy::query_units(&world, town, primary, viewer);
+    assert!(seen.iter().map(|u| u.id).eq(client.units.keys().copied()));
+    drop(world);
+
+    // Up close it holds its own buildings and those in view.
+    look(&mut fixture, &mut client, away, true, 1).await;
+    assert_eq!(client.snapshots, snapshots + 1);
+    assert!(!theirs(&client));
+    look(&mut fixture, &mut client, town, true, 1).await;
+    assert!(theirs(&client));
+}
+
+#[tokio::test]
+async fn a_moved_camera_does_not_send_the_known_resources_again() {
+    let mut fixture = start_with(true).await;
+    let (id, home) = (fixture.ids[0], fixture.placed[0]);
+    fixture.service.start_command_clock(id).await;
+    let mut client = Client::default();
+    for _ in 0..3 {
+        fixture.service.tick().await;
+    }
+    drain(&mut fixture, &mut client);
+    let held = fixture.service.sessions.lock().await[&id].resource_revision;
+    let next = view_region(TileCoord::new(home.x + 6, home.y));
+    let revision = client.revision + 1;
+    fixture.service.subscribe(id, revision, next, true).await;
+    drain(&mut fixture, &mut client);
+    assert_eq!((client.revision, client.moves), (revision, 1));
+    let sessions = fixture.service.sessions.lock().await;
+    assert_eq!(sessions[&id].resource_revision, held);
 }

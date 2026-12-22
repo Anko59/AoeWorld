@@ -381,7 +381,7 @@ async fn a_camera_move_that_waits_for_room_is_followed_by_changes_to_that_view()
     assert!(
         arrived
             .iter()
-            .any(|m| matches!(m, M::Snapshot { revision: 2, .. })),
+            .any(|m| matches!(m, M::ViewMoved { revision: 2, .. })),
         "fixture: the waiting view arrived"
     );
     assert_eq!(a.world.fog().region(), Some(moved));

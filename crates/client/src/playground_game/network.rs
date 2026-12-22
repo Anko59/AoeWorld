@@ -228,10 +228,11 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             }) if revision >= client.revision => {
                 #[cfg(feature = "frame-bench")]
                 let _apply = perf::Scope::new(46);
+                // Named first: ticks for this view count from here on.
+                client.revision = revision;
                 if !client.presentation.receive(tick.0, now()) {
                     return;
                 }
-                client.revision = revision;
                 client.capture.snapshot_revision = Some(revision);
                 let mut resident = BTreeMap::new();
                 for unit in units {

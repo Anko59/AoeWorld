@@ -162,6 +162,22 @@ impl GameplayService {
         region: TileRect,
         unit_zoom: bool,
     ) {
+        let subscription = Subscription {
+            revision,
+            region,
+            unit_zoom,
+        };
+        self.show(session_id, subscription, false).await;
+    }
+
+    /// Points a session at a view. `whole` asks for a snapshot even where
+    /// saying what changed would do.
+    async fn show(&self, session_id: u64, subscription: Subscription, whole: bool) {
+        let Subscription {
+            revision,
+            region,
+            unit_zoom,
+        } = subscription;
         let world = self.world.read().await;
         // A moving camera reads the last tick's frame, which a broadcast has
         // for a few milliseconds.
@@ -215,7 +231,8 @@ impl GameplayService {
             return;
         }
         if session
-            .subscription
+            .asked
+            .or(session.subscription)
             .is_some_and(|old| revision <= old.revision)
         {
             let _ = session.sender.try_send(GameplayServerMessage::Error {
@@ -229,22 +246,26 @@ impl GameplayService {
         if session.rust_ai {
             // A Rust seat reads observations built at its decision cadence:
             // no snapshot is built or queued for it, only the region kept.
-            session.subscription = Some(Subscription {
-                revision,
-                region,
-                unit_zoom,
-            });
+            session.subscription = Some(subscription);
             session.subscription_tick = Some(world.tick());
             session.resource_revision = None;
             return;
         }
         let player = session.viewer;
-        let subscription = Subscription {
-            revision,
-            region,
-            unit_zoom,
-        };
-        if let Some(moved) = self.move_view(&world, session, subscription) {
+        if !whole
+            && !session.ai
+            && session.subscription.is_some()
+            && session.behind()
+            && !self.paused()
+        {
+            // Another snapshot would only put a slow client further behind.
+            session.asked = Some(subscription);
+            self.watch(session_id, player, subscription);
+            return;
+        }
+        session.asked = None;
+        let moved = (!whole).then(|| self.move_view(&world, session, subscription));
+        if let Some(moved) = moved.flatten() {
             self.watch(session_id, player, subscription);
             let failed = !fanout::subscription::Delivery::offer(
                 &mut session.subscription_delivery,
@@ -405,17 +426,13 @@ impl GameplayService {
     }
 
     pub async fn resync(&self, session_id: u64, revision: u64) {
-        // A client that asks has lost its place: it gets a whole snapshot.
-        if let Some(session) = self.sessions.lock().await.get_mut(&session_id) {
-            session.resident.frame = None;
-        }
         let region = self
             .sessions
             .lock()
             .await
             .get(&session_id)
             .and_then(|session| {
-                session.subscription.map(|subscription| {
+                session.asked.or(session.subscription).map(|subscription| {
                     (
                         subscription.revision,
                         subscription.region,
@@ -424,13 +441,13 @@ impl GameplayService {
                 })
             });
         if let Some((current_revision, region, unit_zoom)) = region {
-            self.subscribe(
-                session_id,
-                revision.max(current_revision + 1),
+            // A client that asks has lost its place: it gets a whole snapshot.
+            let subscription = Subscription {
+                revision: revision.max(current_revision + 1),
                 region,
                 unit_zoom,
-            )
-            .await;
+            };
+            self.show(session_id, subscription, true).await;
         } else {
             self.send_to(
                 session_id,

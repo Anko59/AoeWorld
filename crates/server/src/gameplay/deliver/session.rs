@@ -23,6 +23,9 @@ pub(crate) struct Session {
     pub(crate) sender: mpsc::Sender<GameplayServerMessage>,
     pub(crate) subscription_delivery: Option<fanout::subscription::Delivery>,
     pub(crate) subscription: Option<Subscription>,
+    /// The newest camera asked for while the client was still taking an
+    /// earlier view: the first tick it has caught up answers it.
+    pub(crate) asked: Option<Subscription>,
     /// World tick covered by the latest subscription's retained snapshot.
     pub(crate) subscription_tick: Option<Tick>,
     pub(crate) last_sequence: Option<u64>,
@@ -59,6 +62,15 @@ pub(crate) struct Session {
     pub(crate) command_tick: Option<u64>,
     pub(crate) resident_resources: Vec<aoe_protocol::ResourceAmount>,
 }
+
+impl Session {
+    /// The client still has an earlier view to take.
+    pub(in crate::gameplay) fn behind(&self) -> bool {
+        let delivery = self.subscription_delivery.as_ref();
+        delivery.is_some_and(|delivery| delivery.pending())
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct Subscription {
     pub(crate) revision: u64,

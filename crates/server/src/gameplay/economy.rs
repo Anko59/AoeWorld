@@ -262,11 +262,14 @@ pub(super) fn building_in_camera(
     player: PlayerId,
     region: TileRect,
 ) -> bool {
-    state.player == player
-        || (state.footprint.min.x < region.max.x
-            && state.footprint.max.x > region.min.x
-            && state.footprint.min.y < region.max.y
-            && state.footprint.max.y > region.min.y)
+    state.player == player || overlaps(state.footprint, region)
+}
+
+fn overlaps(footprint: TileRect, region: TileRect) -> bool {
+    footprint.min.x < region.max.x
+        && footprint.max.x > region.min.x
+        && footprint.min.y < region.max.y
+        && footprint.max.y > region.min.y
 }
 
 pub(super) fn buildings(
@@ -295,12 +298,8 @@ pub(super) fn subscription_buildings(
     world
         .buildings()
         .filter(|b| b.player == player || !b.is_unstarted())
-        .filter_map(|b| {
-            let state = wire_building_state(&b, None);
-            camera
-                .is_none_or(|region| building_in_camera(&state, player, region))
-                .then_some((state.id, state))
-        })
+        .filter(|b| b.player == player || camera.is_none_or(|region| overlaps(b.footprint, region)))
+        .map(|b| (b.id, wire_building_state(&b, None)))
         .take(aoe_protocol::MAX_ECONOMY_BUILDINGS + 1)
         .collect()
 }
