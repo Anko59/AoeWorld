@@ -1,0 +1,21 @@
+/* Everything on the right of the screen lives in this column: the scoreboard, the Chronicle, the
+   far view's reports and intelligence, and the kingdom activity. When they do not all fit one
+   above the other, the column goes on to the left, so none ever covers or clips another. */
+#side-rail {
+  --rail-top: 65px;
+  position: fixed; z-index: 7; left: 8px; right: 8px; top: var(--rail-top); bottom: calc(var(--bottom, 208px) + 8px);
+  display: flex; flex-flow: column wrap-reverse; align-content: flex-start; align-items: flex-start; gap: 6px; pointer-events: none;
+}
+html[data-theme-art=original]:not([data-lod=map],[data-lod=markers]) #side-rail { --rail-top: 96px; }
+html:is([data-lod=map],[data-lod=markers]) #side-rail { --rail-top: var(--score-top); }
+#side-rail > * { z-index: 7; flex: none; box-sizing: border-box; max-width: 100%; margin: 0; pointer-events: auto; }
+/* One panel is never taller than the column: its own list scrolls. */
+#side-rail > :is(#scoreboard, #chronicle, #reports-feed, #kingdom-activity, #last-seen-units, #civic-intelligence-map) { position: static; max-height: 100%; }
+#side-rail > #scoreboard[open] { display: flex; flex-direction: column; }
+#side-rail > #scoreboard[open]::details-content { display: flex; flex-direction: column; min-height: 0; }
+#side-rail > #scoreboard .scoreboard-scroll { min-height: 0; }
+#side-rail > #chronicle:not([hidden]) { order: 1; max-height: min(100%, 420px); }
+#side-rail > #reports-feed:not([hidden]) { order: 2; display: flex; flex-direction: column; }
+#side-rail > #reports-feed ol { min-height: 0; }
+#side-rail > #kingdom-activity:not([hidden]) { order: 3; --activity-top: var(--rail-top); }
+#side-rail > :is(#last-seen-units, #civic-intelligence-map) { order: 4; }

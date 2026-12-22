@@ -21,7 +21,7 @@ export function initContacts(sighted = () => {}) {
   panel.innerHTML = '<h2 id="last-seen-title">Units last seen</h2><ul></ul><p hidden></p>';
   const list = panel.querySelector('ul'), more = panel.querySelector('p');
   panel.hidden = true;
-  document.body.append(panel);
+  (document.getElementById('side-rail') ?? document.body).append(panel);
 
   // The HUD sends four numbers per contact in unit ID order (the client's
   // BTreeMap). Its WASM view expires on return. Keep a packed copy and only
