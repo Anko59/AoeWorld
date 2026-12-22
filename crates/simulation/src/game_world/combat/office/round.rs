@@ -200,7 +200,17 @@ impl GameWorld {
             && self.spot(a.target).is_some()
             && self.combat.held.members.get(&a.target) == Some(&battle)
         {
-            return Own::Target(a.target);
+            // A new wall or a changed order can separate two members in
+            // the same battle. Release the attacker to find its own route.
+            return if self
+                .unit(id)
+                .and_then(|u| self.held_goal(&u, a.target))
+                .is_some()
+            {
+                Own::Target(a.target)
+            } else {
+                Own::None
+            };
         }
         match self.unit(id) {
             Some(unit) if attacker.is_some() || unit.hp == 0 => Own::Lost,
@@ -217,10 +227,8 @@ impl GameWorld {
     ) -> Option<(EntityId, Option<aoe_core::TileCoord>)> {
         let unit = self.unit(id)?;
         let next = self.field_enemy(field, unit.player, unit.position, unit.kind.is_ram())?;
-        let goal = self
-            .attack_goal(next, unit.player)
-            .map(|goal| goal.centre().tile_floor());
-        Some((next, goal))
+        let goal = self.held_goal(&unit, next)?;
+        Some((next, Some(goal.centre().tile_floor())))
     }
 
     fn set_held_target(
@@ -249,6 +257,6 @@ impl GameWorld {
 enum Own {
     Target(EntityId),
     Lost,
-    /// It has no attack order: a held target only.
+    /// A target only, or an attacker that needs a route outside the battle.
     None,
 }

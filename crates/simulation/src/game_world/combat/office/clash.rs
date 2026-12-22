@@ -48,7 +48,25 @@ impl GameWorld {
     }
 
     fn hold_found_clash(&mut self, members: &[EntityId], enemies: &[EntityId]) -> bool {
-        let held = !enemies.is_empty() && self.hold_clash(members, enemies);
+        // A scout at the front can see an enemy while the tail is still
+        // inside a walled town. In that case the front can fight individually
+        // and the tail keeps its route. Do this before issuing any attack.
+        let together = !enemies.is_empty()
+            && members.iter().all(|&id| {
+                let Some(unit) = self.unit(id) else {
+                    return false;
+                };
+                let target = self
+                    .combat
+                    .attackers
+                    .get(&id)
+                    .map(|a| a.target)
+                    .or_else(|| {
+                        self.nearest_enemy(unit.player, unit.position, enemies, unit.kind.is_ram())
+                    });
+                target.is_some_and(|target| self.held_goal(&unit, target).is_some())
+            });
+        let held = together && self.hold_clash(members, enemies);
         self.combat.held.group_clashes += u64::from(held);
         held
     }

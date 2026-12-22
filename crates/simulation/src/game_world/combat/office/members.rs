@@ -72,20 +72,29 @@ impl GameWorld {
                 }
                 None => self.spot(target).is_some_and(|s| s.building),
             };
-        let unit = &self.units[index].state;
-        standing
-            && self.attack_goal(target, unit.player).is_some_and(|goal| {
-                let (_, range) =
-                    self.native_attack_ranges(unit.player, &self.unit_state_stats(unit));
-                let reach = range + i64::from(CONTACT_TILES * FIXED_SUBUNITS_PER_TILE);
-                let d = goal.distance_squared(unit.position);
-                d <= reach * reach
-                    || (d <= (range + 12 * i64::from(FIXED_SUBUNITS_PER_TILE)).pow(2)
-                        && !unit.kind.is_naval()
-                        && self.holdable(id)
-                        && self.holdable(target)
-                        && self.open_approach(unit, goal, range))
-            })
+        standing && self.held_goal(&self.units[index].state, target).is_some()
+    }
+
+    /// The same approach must be possible for a clash, an individual order
+    /// and a replacement in a merged battle. Sharing a battle is not proof
+    /// of contact. Leave a detour or a distant chase to ordinary movement.
+    pub(super) fn held_goal(&self, unit: &crate::GameUnit, target: EntityId) -> Option<Goal> {
+        let goal = self.attack_goal(target, unit.player)?;
+        let (_, range) = self.native_attack_ranges(unit.player, &self.unit_state_stats(unit));
+        let distance = goal.distance_squared(unit.position);
+        if distance <= range * range {
+            return Some(goal);
+        }
+        let close = range + i64::from(CONTACT_TILES * FIXED_SUBUNITS_PER_TILE);
+        if distance > close * close
+            && (unit.kind.is_naval()
+                || distance > (range + 12 * i64::from(FIXED_SUBUNITS_PER_TILE)).pow(2)
+                || !self.holdable(unit.id)
+                || !self.holdable(target))
+        {
+            return None;
+        }
+        self.open_approach(unit, goal, range).then_some(goal)
     }
 
     /// The office can account for an autonomous fighter's final approach
