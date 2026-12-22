@@ -219,7 +219,7 @@ fn a_moved_view_keeps_what_stayed_and_follows_the_ticks_of_the_new_one() {
     let far = TileCoord::new(170, 170);
     let ids = |mirror: &Mirror| -> Vec<u32> {
         let units = mirror.world().my_units(None);
-        let mut ids: Vec<_> = units.iter().map(|unit| unit.id.0).collect();
+        let mut ids: Vec<_> = units.iter().map(|unit| unit.id().0).collect();
         ids.sort_unstable();
         ids
     };

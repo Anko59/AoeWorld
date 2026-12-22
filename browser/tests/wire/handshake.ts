@@ -4,3 +4,6 @@ export const gameplayVersion = 61;
 // Client tags pinned by the Rust gameplay wire tests.
 export const gatherSelectionOrder = 44;
 export const patrolSelectionOrder = 45;
+
+// The server's answer to a moved camera (`ServerMessage::ViewMoved`).
+export const viewMoved = 19;
