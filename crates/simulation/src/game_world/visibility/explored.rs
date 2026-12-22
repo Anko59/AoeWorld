@@ -1,5 +1,6 @@
 //! Fog exploration and persistence of last sightings.
 use super::GameWorld;
+use crate::game_world::parallel::par_map_each;
 use crate::game_world::snapshot::{BuildingMemoryRecord, BuildingRecord};
 use aoe_core::{PlayerId, TileCoord, TileRect};
 
@@ -92,31 +93,29 @@ impl GameWorld {
     }
 
     pub(crate) fn building_memory_records(&self) -> Vec<BuildingMemoryRecord> {
-        self.vision
-            .players
-            .iter()
-            .filter_map(|(&viewer, vision)| {
-                let buildings: Vec<_> = vision
-                    .remembered
-                    .values()
-                    .filter(|building| {
-                        building.player != viewer
-                            && (self.vision.disabled
-                                || !self
-                                    .vision
-                                    .building_watchers
-                                    .get(&building.id)
-                                    .is_some_and(|watched| watched.watchers.contains(&viewer)))
-                    })
-                    .map(BuildingRecord::from)
-                    .collect();
-                (!buildings.is_empty()).then(|| BuildingMemoryRecord {
-                    viewer,
-                    buildings,
-                    ghosts: vision.ghost_order.iter().copied().collect(),
+        let players: Vec<_> = self.vision.players.iter().collect();
+        let records = par_map_each(&players, |&(&viewer, vision)| {
+            let buildings: Vec<_> = vision
+                .remembered
+                .values()
+                .filter(|building| {
+                    building.player != viewer
+                        && (self.vision.disabled
+                            || !self
+                                .vision
+                                .building_watchers
+                                .get(&building.id)
+                                .is_some_and(|watched| watched.watchers.contains(&viewer)))
                 })
+                .map(BuildingRecord::from)
+                .collect();
+            (!buildings.is_empty()).then(|| BuildingMemoryRecord {
+                viewer,
+                buildings,
+                ghosts: vision.ghost_order.iter().copied().collect(),
             })
-            .collect()
+        });
+        records.into_iter().flatten().collect()
     }
 
     /// Seed memory before rebuilding current sight so a newly visible site
