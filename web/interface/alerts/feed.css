@@ -1,0 +1,38 @@
+/* Herald slips, the chronicle and its bell (#2025). The urgency colour is the left border. */
+#alert-bell { position: relative; flex: none; width: 34px; height: 34px; min-height: 0; padding: 0; border-radius: 50%; border: 3px solid #b9bcc2; background: radial-gradient(circle at 40% 35%, #4a3826, #160e07); box-shadow: 0 2px 4px #000a; display: grid; place-items: center; }
+#alert-bell svg { width: 60%; height: 60%; fill: #f1cf73; }
+#alert-bell b { position: absolute; right: -7px; top: -7px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--urgent); color: #fff; font: 700 11px/14px var(--font-body); border: 2px solid #f2e3c4; }
+#alert-bell b[hidden] { display: none; }
+html[data-theme-art=original] #top-bar #alert-bell { position: absolute; top: 50%; transform: translateY(-50%); left: calc(var(--tb-unit) * 600); width: calc(var(--tb-unit) * 36); height: calc(var(--tb-unit) * 36); }
+
+#alert-slips { position: fixed; z-index: 20; left: 14px; top: 110px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+#alert-slips > div, #chronicle li[data-alert] {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; column-gap: 10px;
+  border-left: 5px solid var(--report); cursor: pointer; color: var(--ink, #2a1c10); text-align: left;
+}
+#alert-slips > div { box-sizing: border-box; width: min(440px, 40vw); padding: 10px 16px 10px 10px; background: var(--ui-slip, linear-gradient(#f3dfb9, #dac090)) center / 100% 100% no-repeat; filter: drop-shadow(0 4px 8px #000b); }
+:is(#alert-slips > div, #chronicle li)[data-urgency=Urgent] { border-left-color: var(--urgent); }
+:is(#alert-slips > div, #chronicle li)[data-urgency=Important] { border-left-color: var(--important); }
+.alert-portrait .art-icon, .alert-portrait svg, .alert-portrait canvas { display: block; width: 44px; height: 44px; }
+.alert-words { display: grid; gap: 2px; min-width: 0; }
+.alert-words b { font: 700 14px var(--font-display, serif); }
+.alert-words small { font-size: 13px; line-height: 1.25; opacity: .8; }
+:is(#alert-slips, #chronicle) time { font-size: 12px; opacity: .75; white-space: nowrap; }
+.alert-go { min-height: 28px; padding: 0 12px; }
+.alert-older { font-size: 12px; }
+
+#chronicle { position: fixed; z-index: 21; right: 8px; bottom: 270px; width: min(500px, calc(100vw - 16px)); max-height: 56vh; display: flex; flex-direction: column; box-sizing: border-box; border: 26px solid transparent; border-image: var(--ui-frame-parchment, none) 48 fill / 26px stretch; color: var(--ink, #2a1c10); }
+html:not([data-theme-art=original]) #chronicle { border: 2px solid #8c7350; border-image: none; background: #e9d4a8; padding: 12px; }
+#chronicle[hidden] { display: none; }
+#chronicle header { display: flex; justify-content: space-between; align-items: center; }
+#chronicle h2 { margin: 0; font: 700 17px var(--font-display, serif); }
+.chronicle-close { min-height: 24px; padding: 0 8px; }
+.chronicle-tabs { display: flex; gap: 14px; padding: 4px 0 8px; border-bottom: 1px solid #8c735080; }
+.chronicle-tabs button { min-height: 0; padding: 0 0 2px; border: 0; background: none; box-shadow: none; color: inherit; font: 600 12px var(--font-display, serif); }
+.chronicle-tabs button[aria-pressed=true] { text-decoration: underline 2px var(--accent, #7b1d12); text-underline-offset: 5px; }
+#chronicle ol { margin: 0; padding: 0; list-style: none; overflow-y: auto; min-height: 0; }
+#chronicle li { padding: 6px 6px 6px 8px; border-bottom: 1px solid #8c735040; }
+#chronicle .alert-portrait .art-icon, #chronicle .alert-portrait canvas { width: 36px; height: 36px; }
+.chronicle-empty { font-style: italic; opacity: .7; }
+/* The far view has its own report panel (#2017): no second list of slips over it. */
+body:has(#scene[data-strategic-covered=true]) #alert-slips { display: none; }

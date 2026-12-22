@@ -7,6 +7,7 @@ import { initSteward, initVassal } from '/interface/steward/panel.js';
 import { initGeneralPanel } from '/interface/general-panel.js';
 import { initGovernor } from '/interface/governor/panel.js';
 import { initManagerCard } from '/interface/hierarchy/mount.js';
+import { initAlerts } from '/interface/alerts/feed.js';
 import { initAbbot } from '/interface/abbot/panel.js';
 import { initRanger } from '/interface/ranger/panel.js';
 import { updateDetails } from '/interface/details.js';
@@ -32,6 +33,7 @@ export function initInterface() {
   initSteward();
   initVassal();
   initManagerCard();
+  initAlerts((x, y) => window.aoeNavigation?.views?.go(x, y));
   initGovernor();
   initAbbot();
   initRanger();
