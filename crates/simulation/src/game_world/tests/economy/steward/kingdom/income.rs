@@ -368,7 +368,7 @@ fn food_jobs(group: &RemoteIncome) -> usize {
                     .w
                     .economy
                     .builders
-                    .get(*id)
+                    .get(id)
                     .and_then(|job| group.w.building(job.building))
                     .is_some_and(|b| b.kind == BuildingKind::Farm)
         })

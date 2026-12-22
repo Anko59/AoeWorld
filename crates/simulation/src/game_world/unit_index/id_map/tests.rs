@@ -21,7 +21,7 @@ impl Random {
         } else {
             0
         };
-        EntityId((r >> 8) as u32 % spread | far)
+        EntityId(((r >> 8) as u32 % spread) | far)
     }
 }
 
