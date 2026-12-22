@@ -165,6 +165,7 @@ impl GameWorld {
                 self.combat.patrols.insert(record.unit.id, patrol);
             }
         }
+        self.recall_restored_villagers();
     }
 
     pub(super) fn restore_player_queues(

@@ -70,3 +70,79 @@ fn a_villager_its_owner_stopped_stays_beside_the_foundation() {
     advance(&mut world, 100);
     assert_eq!(job(&world, builder), None);
 }
+
+/// Shift adds work to a builder, it does not post it: when others finished
+/// the queued site first, a lone foundation still calls it.
+#[test]
+fn a_builder_whose_queued_site_others_finished_still_answers_a_lone_foundation() {
+    let mut world = seated();
+    let builder = villager_at(&mut world, 99, 100);
+    let first = house(&mut world, 101);
+    world
+        .issue_construct(PlayerId(0), &[builder], first)
+        .unwrap();
+    set_stock(&mut world, 0, 1000, 0, 0);
+    let queued = world
+        .issue_build(
+            PlayerId(0),
+            &[builder],
+            BuildingKind::House,
+            at(104, 100),
+            true,
+        )
+        .unwrap();
+    let done = world.economy.buildings.get_mut(&queued).unwrap();
+    done.work_done = done.work_total;
+    let helper = villager_at(&mut world, 107, 100);
+    world
+        .issue_construct(PlayerId(0), &[helper], queued)
+        .unwrap();
+    for _ in 0..2_000 {
+        world.advance();
+        if job(&world, builder).is_none() {
+            break;
+        }
+    }
+    assert_eq!(job(&world, builder), None);
+    world.issue_delete(PlayerId(0), &[helper]).unwrap();
+    let lone = house(&mut world, 112);
+    let last = villager_at(&mut world, 116, 100);
+    world.issue_construct(PlayerId(0), &[last], lone).unwrap();
+    world.issue_delete(PlayerId(0), &[last]).unwrap();
+    advance(&mut world, 5);
+    assert_eq!(job(&world, builder), Some(lone));
+}
+
+#[test]
+fn a_second_builder_joins_a_new_farm_when_nothing_else_is_near() {
+    let mut world = seated();
+    let rect = TileRect::from_xywh(106, 100, 3, 3);
+    let farm = world
+        .insert_building(PlayerId(0), BuildingKind::Farm, rect, false)
+        .unwrap();
+    let sower = villager_at(&mut world, 105, 100);
+    world.issue_construct(PlayerId(0), &[sower], farm).unwrap();
+    let idle = villager_at(&mut world, 99, 100);
+    advance(&mut world, 5);
+    assert_eq!(job(&world, idle), Some(farm));
+}
+
+/// A save does not say who ordered a job, so no builder comes back as sent.
+#[test]
+fn a_loaded_builder_does_not_count_as_sent_by_its_owner() {
+    let mut world = seated();
+    let builder = villager_at(&mut world, 99, 100);
+    let site = house(&mut world, 104);
+    world
+        .issue_construct(PlayerId(0), &[builder], site)
+        .unwrap();
+    advance(&mut world, 5);
+    assert!(world.sent_by_owner(builder));
+    let snapshot = world.snapshot([0; 32]).unwrap();
+    let mut restored = GameWorld::new(world.config()).unwrap();
+    restored
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    assert_eq!(job(&restored, builder), Some(site));
+    assert!(!restored.sent_by_owner(builder));
+}

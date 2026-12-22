@@ -185,6 +185,8 @@ impl GameWorld {
             if queued && let Some(task) = self.economy.builders.get_mut(&builder) {
                 task.queue.extend_from_slice(targets);
                 self.player_override(builder);
+                // It was given work, not told to stay where it is.
+                self.villager_took_job(builder);
                 any = true;
             } else if self.assign_builders(&[builder], |_| targets[0])
                 && let Some(task) = self.economy.builders.get_mut(&builder)

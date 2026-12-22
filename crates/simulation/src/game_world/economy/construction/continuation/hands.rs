@@ -37,8 +37,14 @@ impl GameWorld {
         self.economy.dispatch.hands.sent.remove(&id);
     }
 
+    /// Restored jobs are ordered again without saying who gave them first: no
+    /// builder counts as sent until its owner's next order.
+    pub(in crate::game_world) fn recall_restored_villagers(&mut self) {
+        self.economy.dispatch.hands.sent.clear();
+    }
+
     /// Whether what this villager builds goes back to its owner's own order.
-    pub(super) fn sent_by_owner(&self, id: EntityId) -> bool {
+    pub(in crate::game_world) fn sent_by_owner(&self, id: EntityId) -> bool {
         self.economy.dispatch.hands.sent.contains(&id)
     }
 
