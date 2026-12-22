@@ -408,18 +408,21 @@ impl GameWorld {
         reachable
     }
 
-    /// Whether the way to `at` is short, proved to exist, and bent by ground
-    /// alone: no building stands on the straight line.
-    pub(super) fn bends_around_ground(&self, unit: &crate::GameUnit, at: WorldPosition) -> bool {
+    /// A connected contact can skip the detour search only if the original
+    /// attack line has no hostile blocker. Use the same corner crossings as
+    /// attack_breach, including both side tiles on a diagonal.
+    pub(super) fn bends_around_ground(
+        &self,
+        unit: &crate::GameUnit,
+        goal: &Goal,
+        at: WorldPosition,
+    ) -> bool {
         let (from, to) = (unit.position.tile_floor(), at.tile_floor());
-        let (dx, dy) = (to.x - from.x, to.y - from.y);
-        let count = dx.abs().max(dy.abs());
+        let count = (to.x - from.x).abs().max((to.y - from.y).abs());
         i64::from(count) <= super::approach::FAR_REUSE_TILES
-            && !(1..=count).any(|n| {
-                let tile =
-                    aoe_core::TileCoord::new(from.x + dx * n / count, from.y + dy * n / count);
-                self.economy.blocked_tiles.contains(&tile)
-            })
+            && self
+                .direct_blocker(unit.player, unit.position, goal.centre())
+                .is_none()
             && aoe_map::LandBucket::for_radius(unit.kind.collision_radius()).is_some_and(|b| {
                 self.land_reachable_bounded(unit.player, b, from, to)
                     .is_ok_and(|answer| answer.is_reachable())

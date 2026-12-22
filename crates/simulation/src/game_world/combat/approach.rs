@@ -247,7 +247,7 @@ impl GameWorld {
         if !unit.kind.is_naval()
             && self.has_route_navigation()
             && let Some(&first) = free.first()
-            && self.bends_around_ground(&unit, first)
+            && self.bends_around_ground(&unit, goal, first)
         {
             return Ok(AttackSearch::to(Some(first), true));
         }

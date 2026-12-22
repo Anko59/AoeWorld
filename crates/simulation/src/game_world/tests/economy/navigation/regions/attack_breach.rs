@@ -150,3 +150,31 @@ fn a_distant_player_attack_breaks_the_wall_even_if_the_far_side_is_reachable() {
         );
     }
 }
+
+#[test]
+fn the_contact_shortcut_checks_both_sides_of_a_diagonal_wall_crossing() {
+    let (package, pages, water) = fixture::flat_fixture(false);
+    let mut world = GameWorld::from_prepared_map(package, pages, water, Vec::new(), Vec::new())
+        .unwrap()
+        .without_loose_rocks();
+    world.set_fog_disabled(true);
+    world.set_human_seats(&[PlayerId(1)]);
+    let soldier = militia(&mut world, 1, &[(100, 100)])[0];
+    let defender = militia(&mut world, 0, &[(120, 120)])[0];
+    let mut wall = Vec::new();
+    for x in 95..=126 {
+        wall.push(
+            world
+                .insert_building(
+                    PlayerId(0),
+                    BuildingKind::StoneWall,
+                    aoe_core::TileRect::from_xywh(x, 221 - x, 1, 1),
+                    true,
+                )
+                .unwrap(),
+        );
+    }
+    world.issue_attack(PlayerId(1), soldier, defender).unwrap();
+    // The line meets (110,111) and (111,110) at once. The lower ID wins.
+    assert_eq!(world.unit(soldier).unwrap().attack_target, Some(wall[15]));
+}
