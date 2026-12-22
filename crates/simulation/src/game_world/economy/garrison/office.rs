@@ -6,7 +6,8 @@
 //! danger cell is garrisoned in the nearest Town Center or castle with room,
 //! or, with no room left, held in place; automatic orders do not start work in a danger cell;
 //! and once no danger cell is near the shelter for a while, the garrisoned
-//! villagers go back to what they were doing.
+//! villagers go back to what they were doing. Raiders that only stand near the
+//! shelter would keep a town inside for good: they are fought (`sortie.rs`).
 use super::*;
 use crate::game_world::IdMap;
 use aoe_core::{ChunkCoord, SPATIAL_CHUNK_TILES, TileCoord};
@@ -203,6 +204,7 @@ impl GameWorld {
             self.pull_threatened(&seats);
         }
         if !self.economy.occupied_garrisons.is_empty() {
+            self.sortie(&seats);
             self.release_calm(&seats);
         }
     }
@@ -279,6 +281,7 @@ impl GameWorld {
                 }
             }
             threatened.sort_unstable();
+            self.keep_sorties(player, seats, &mut threatened);
             for id in threatened {
                 self.pull_back(player, id, seats);
             }
