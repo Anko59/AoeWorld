@@ -132,9 +132,12 @@ impl GameWorld {
         let lent =
             self.steward_has_held_job(builder) || self.economy.dispatch.lent.contains_key(&builder);
         let steward = self.steward_controller(builder);
-        let hired = lent || self.economy.dispatch.hired.contains(&builder);
+        // An office's builder goes back to it for work: its crews keep their
+        // limits and stay near. Only once it stands idle does it look further.
+        let hired = lent || steward.is_some() || self.economy.dispatch.hired.contains(&builder);
+        let idle = finished.is_none() && left.is_none();
         let from = unit.position.tile_floor();
-        let reach = if lent {
+        let reach = if lent || (hired && !idle) {
             AUTOMATIC_REACH
         } else {
             CARRY_ON_TILES
@@ -147,7 +150,7 @@ impl GameWorld {
             let footprint = building.footprint;
             let works = self.economy.dispatch.sites.get(&target).copied().flatten();
             // The staffing budgets of Vassal projects and the road crews that
-            // extend a network bind the villagers those offices hired. A
+            // extend a network bind the villagers offices manage or hired. A
             // villager its owner sent works on whatever is unfinished.
             let slow = works.is_some_and(|id| {
                 self.vassal_status(id)

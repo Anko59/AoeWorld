@@ -111,6 +111,7 @@ impl GameWorld {
             }
         }
         let mut staffed = std::collections::BTreeSet::new();
+        let resown = std::mem::take(&mut self.economy.dispatch.hands.resown);
         for (builder, building) in finished {
             let (player, kind, footprint) = completed[&building];
             let helpers = remaining.get_mut(&building).unwrap();
@@ -118,7 +119,9 @@ impl GameWorld {
             // Staff only when helpers retain every queued order. A builder
             // with a unique order must carry it out before becoming a farmer.
             if kind == BuildingKind::Farm
-                && (*helpers > 0 || self.steward_controller(builder).is_some())
+                && (*helpers > 0
+                    || resown.contains(&building)
+                    || self.steward_controller(builder).is_some())
                 && self.economy.builders[&builder]
                     .queue
                     .iter()

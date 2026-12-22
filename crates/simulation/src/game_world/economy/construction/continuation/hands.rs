@@ -15,6 +15,8 @@ pub(crate) struct IdleHands {
     /// Villagers their owner stopped or sent somewhere: they stay there until
     /// their next job.
     posted: BTreeSet<EntityId>,
+    /// Farms whose farmer finished sowing them again this tick: it stays.
+    pub(in super::super) resown: BTreeSet<EntityId>,
     opened: bool,
 }
 
