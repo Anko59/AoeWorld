@@ -167,3 +167,37 @@ test("a dead General keeps his banded medallion for a minute where he fell", asy
   await page.clock.fastForward(31_000);
   await expect(canvas).toHaveAttribute("data-fallen", "0");
 });
+
+test("a portrait wears its role's tier, and tokens up to 40px use the small art", async ({
+  page,
+}) => {
+  await page.goto("/dev/portraits.html?size=64");
+  await expect(page.locator(".portrait")).toHaveCount(90);
+  const rule = await page.evaluate(async () => {
+    // @ts-expect-error Served browser module.
+    const m = await import("/interface/hierarchy/medallion.js");
+    return {
+      tiers: [
+        "Chancellor",
+        "High Chaplain",
+        "MasterOfCoin",
+        "Governor",
+        "Steward",
+        "Pioneer",
+      ].map((role) => m.tierOfRole(role)),
+      hairlines: [40, 41].map(
+        (size) =>
+          m.medallion("General", size).querySelectorAll("circle").length,
+      ),
+    };
+  });
+  expect(rule.tiers).toEqual([
+    "gold",
+    "gold",
+    "gold",
+    "silver",
+    "bronze",
+    "bronze",
+  ]);
+  expect(rule.hairlines).toEqual([1, 2]);
+});
