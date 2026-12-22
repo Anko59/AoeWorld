@@ -105,7 +105,7 @@ test("a layer on the ground is painted for a new zoom, change or place, not for 
   ]);
 });
 
-test("province borders joined into lines look like their single steps", async ({
+test("province borders leave out blocks off the screen and nothing on it", async ({
   page,
 }) => {
   await page.route("**/borders-test", (route) =>
@@ -115,49 +115,51 @@ test("province borders joined into lines look like their single steps", async ({
   const result = await page.evaluate(async () => {
     const module = "/navigation/landscape/provinces/borders.js";
     const { borderBlocks, paintBorders } = await import(module);
-    // The outline of a stair and one of a square, across a block's edge.
-    const steps: number[][] = [];
-    for (let at = 0; at < 20; at++) {
-      steps.push([50 + at, 50 + at, 51 + at, 50 + at]);
-      steps.push([51 + at, 50 + at, 51 + at, 51 + at]);
+    // A grid of long and short lines, the longest across several blocks.
+    const lines: number[][] = [];
+    for (let at = 0; at < 300; at += 6) {
+      lines.push([at, 0, at, 290], [0, at, at + 1, at]);
+      lines.push([at + 3, at, at + 3, at + 2]);
     }
-    for (let at = 0; at < 12; at++) {
-      for (const far of [0, 12]) {
-        steps.push([58 + at, 72 + far, 59 + at, 72 + far]);
-        steps.push([58 + far, 72 + at, 58 + far, 73 + at]);
-      }
-    }
-    const matrix = new DOMMatrix([8, 4, -8, 4, 250, -350]);
-    const draw = (blocks: unknown) => {
+    const draw = (blocks: { box: number[] }[], x: number, y: number) => {
       const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = 400;
+      canvas.width = canvas.height = 300;
       const context = canvas.getContext("2d");
       if (!context) throw new Error("Missing test context");
+      const matrix = new DOMMatrix([8, 4, -8, 4, x, y]);
       paintBorders(context, matrix, blocks, 1);
-      return context.getImageData(0, 0, 400, 400).data;
+      return context.getImageData(0, 0, 300, 300).data;
     };
-    const joined = draw(borderBlocks(steps));
-    const single = draw(
-      steps.map((step) => {
-        const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = step;
-        const path = new Path2D();
-        path.moveTo(x0, y0);
-        path.lineTo(x1, y1);
-        return { path, box: step };
+    const blocks = borderBlocks(lines);
+    // One block without an end is never left out.
+    const all = { path: new Path2D(), box: [-1e6, -1e6, 1e6, 1e6] };
+    for (const { path } of blocks) all.path.addPath(path);
+    const places = [
+      [150, 0],
+      [100, -700],
+      [-900, -1000],
+      [1100, -1100],
+      [9000, 0],
+    ];
+    return {
+      blocks: blocks.length,
+      seen: places.map(([x = 0, y = 0]) => {
+        const some = draw(blocks, x, y);
+        const every = draw([all], x, y);
+        let most = 0;
+        let drawn = 0;
+        for (let at = 3; at < some.length; at += 4) {
+          const difference = (some[at] ?? 0) - (every[at] ?? 0);
+          most = Math.max(most, Math.abs(difference));
+          if (some[at]) drawn++;
+        }
+        // Smoothed edges may round differently in another order.
+        return { same: most < 10, drawn: drawn > 0 };
       }),
-    );
-    let most = 0,
-      drawn = 0;
-    for (let at = 3; at < joined.length; at += 4) {
-      most = Math.max(
-        most,
-        Math.abs((joined[at] ?? 0) - (single[at] ?? 0)),
-      );
-      if (joined[at]) drawn++;
-    }
-    return { most, drawn };
+    };
   });
-  expect(result.drawn).toBeGreaterThan(1000);
-  // Smoothed edges may round differently; nothing is missing or added.
-  expect(result.most).toBeLessThan(40);
+  expect(result.blocks).toBeGreaterThan(4);
+  const shown = { same: true, drawn: true };
+  const outside = { same: true, drawn: false };
+  expect(result.seen).toEqual([shown, shown, shown, shown, outside]);
 });

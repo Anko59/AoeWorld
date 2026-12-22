@@ -306,13 +306,12 @@ test("panning moves the painted roads instead of filling them again and keeps br
     tokens.update([], [], input);
     let fills = 0;
     // Counts the fills of the screen and of any picture kept beside it.
-    const fill = CanvasRenderingContext2D.prototype.fill;
-    CanvasRenderingContext2D.prototype.fill = function (
-      this: CanvasRenderingContext2D,
-      ...args: []
-    ) {
+    const fill = CanvasRenderingContext2D.prototype.fill as (
+      ...args: unknown[]
+    ) => void;
+    CanvasRenderingContext2D.prototype.fill = function (...args: unknown[]) {
       fills++;
-      return fill.apply(this, args);
+      fill.apply(this, args);
     };
     function sample(ctx: CanvasRenderingContext2D, offset: number) {
       ctx.clearRect(0, 0, 400, 150);
@@ -353,15 +352,7 @@ test("panning moves the painted roads instead of filling them again and keeps br
     input.fill(0);
     const borrowed = sample(context, 80);
     tokens.update([], [], []);
-    return [
-      a,
-      b,
-      c,
-      far,
-      changed,
-      borrowed,
-      sample(context, 80),
-    ];
+    return [a, b, c, far, changed, borrowed, sample(context, 80)];
   });
   expect(frames).toEqual([
     // The first frame at a zoom, then the picture for that zoom.

@@ -54,6 +54,7 @@ export function createRoads() {
   return {
     // Rectangles [x0, y0, x1, y1] in tiles: another realm's, then your own.
     set(rects) { owners = rects.map(blocks); revision++; if (!rects.some(list => list.length)) picture.clear(); },
+    release: picture.clear,
     draw(context, matrix) { if (owners.some(parts => parts.length)) picture.draw(context, matrix, revision, paint); },
   };
 }

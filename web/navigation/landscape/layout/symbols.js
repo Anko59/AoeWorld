@@ -114,6 +114,6 @@ export function initSymbols({ fog, actors, settlements, tokens, contacts, standi
     },
     clear() { picks = []; },
     get represented() { return represented; },
-    resources, reset() { units.reset(); resources.reset(); board.reset(); stamps.clear(); picks = []; },
+    resources, release: stamps.clear, reset() { units.reset(); resources.reset(); board.reset(); stamps.clear(); picks = []; },
   };
 }

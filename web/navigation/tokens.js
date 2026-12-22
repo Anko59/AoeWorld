@@ -216,6 +216,7 @@ export function initTokens() {
         && Math.abs(y - h.y) <= h.height / 2)?.id ?? NaN;
     },
     mine() { const c = teamColours[document.getElementById('playground')?.dataset.playerColour] ?? teamColours.blue; return parseInt(c.slice(1), 16); },
+    release: roads.release,
     drawRoads(context, project, plane) {
       context.save();
       plane();

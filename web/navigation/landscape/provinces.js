@@ -43,8 +43,7 @@ export function initProvinces(changed) {
     resetRetry();
     hash = next;
     data = null;
-    fillPicture.clear();
-    borderPicture.clear();
+    release();
     classKey = '';
     classes = null;
   }
@@ -185,5 +184,8 @@ export function initProvinces(changed) {
     return load();
   }
 
-  return { reset, load, retry, buildings, fills, borders, labels };
+  // Frees the pictures; the next frame paints them again.
+  const release = () => { fillPicture.clear(); borderPicture.clear(); };
+
+  return { reset, release, load, retry, buildings, fills, borders, labels };
 }
