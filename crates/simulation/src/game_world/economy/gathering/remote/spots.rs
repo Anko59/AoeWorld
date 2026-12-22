@@ -6,7 +6,6 @@
 //! (#1520) left a busy site's later workers without a spot, idle.
 use super::*;
 use aoe_core::WorldPosition;
-use std::collections::HashMap;
 
 /// A spot's share in thousandths of the time.
 const WHOLE: u32 = 1_000;
@@ -15,7 +14,7 @@ const WHOLE: u32 = 1_000;
 /// writes (`Gatherers::insert` and `remove`).
 #[derive(Debug, Default)]
 pub(crate) struct ParkedSpots {
-    held: HashMap<(i32, i32), u32>,
+    held: aoe_map::FastMap<(i32, i32), u32>,
 }
 
 #[cfg(test)]

@@ -2,14 +2,13 @@
 use super::super::IdSet;
 use super::cells::{Cell, OFFSETS, adjacent, key};
 use aoe_core::{EntityId, TileCoord};
-use std::collections::HashMap;
 /// Bodies one visit inspects in a cell: far above a settled crowd (about six
 /// per tile).
 /// Record threshold: cell
 const NEAR_WINDOW: usize = 96;
 #[derive(Debug, Default)]
 pub(crate) struct IdleSpacing {
-    cells: HashMap<u64, Cell>,
+    cells: aoe_map::FastMap<u64, Cell>,
     slots: Vec<usize>,
     /// Idle units that may overlap a neighbour: set when a unit arrives, is
     /// born or is pushed beside them. A visit drains the set, so a settled

@@ -1,4 +1,6 @@
 //! Deterministic, environment-independent geographic map contracts.
+mod fast_hash;
+pub use fast_hash::{FastHasher, FastMap, FastSet};
 mod biome;
 mod biome_rules;
 mod environment;

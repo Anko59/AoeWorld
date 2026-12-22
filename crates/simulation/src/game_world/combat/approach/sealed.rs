@@ -22,7 +22,6 @@
 use super::{AttackSearch, Goal};
 use crate::GameWorld;
 use aoe_core::{EntityId, TileCoord, TileRect};
-use std::collections::HashMap;
 
 /// Side of the pages ground changes are stamped on.
 const PAGE_TILES: i32 = 32;
@@ -46,7 +45,7 @@ pub(crate) struct Sealed {
 pub(crate) struct GroundChanges {
     serial: u64,
     everywhere: u64,
-    pages: HashMap<(i32, i32), u64>,
+    pages: aoe_map::FastMap<(i32, i32), u64>,
 }
 
 impl GroundChanges {

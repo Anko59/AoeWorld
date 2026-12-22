@@ -10,7 +10,8 @@ type Tiles = std::hash::BuildHasherDefault<super::TileHasher>;
 pub(super) struct PlayerVision {
     pub(super) scouts: super::observers::Scouts,
     // 32x32 bits, allocated only after a tile in the chunk was observed.
-    pub(super) explored: BTreeMap<(i32, i32), [u64; 16]>,
+    // Read by tile; walked in order only through `explored_chunks`.
+    pub(super) explored: aoe_map::FastMap<(i32, i32), [u64; 16]>,
     // Only currently visible tiles carry reference counts, as dense 32x32
     // counters per chunk. Overlapping LOS cannot turn a tile fogged when just
     // one observer leaves.
@@ -24,7 +25,7 @@ pub(super) struct PlayerVision {
     pub(super) changed: BTreeSet<EntityId>,
     /// Remembered buildings that no longer exist, by footprint tile. Seeing
     /// any of those tiles again ends the memory. Derived; never hashed.
-    pub(super) ghost_tiles: HashMap<TileCoord, Vec<EntityId>>,
+    pub(super) ghost_tiles: aoe_map::FastMap<TileCoord, Vec<EntityId>>,
     pub(super) ghost_sites: BTreeMap<EntityId, TileRect>,
     pub(super) ghost_order: VecDeque<EntityId>,
     pub(super) tile_work: u64,
@@ -192,6 +193,13 @@ impl PlayerVision {
                 }
             }
         }
+    }
+
+    /// The explored chunks in ascending order.
+    pub(super) fn explored_chunks(&self) -> Vec<(&(i32, i32), &[u64; 16])> {
+        let mut chunks: Vec<_> = self.explored.iter().collect();
+        chunks.sort_unstable_by_key(|(chunk, _)| **chunk);
+        chunks
     }
 
     pub(super) fn state(&self, tile: TileCoord) -> TileVisibility {

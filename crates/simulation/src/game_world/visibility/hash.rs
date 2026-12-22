@@ -7,7 +7,7 @@ impl Vision {
         for (id, player) in &self.players {
             hash.update(&id.0.to_le_bytes());
             hash.update(&(player.explored.len() as u64).to_le_bytes());
-            for ((x, y), bits) in &player.explored {
+            for ((x, y), bits) in player.explored_chunks() {
                 hash.update(&x.to_le_bytes());
                 hash.update(&y.to_le_bytes());
                 for word in bits {

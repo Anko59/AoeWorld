@@ -32,7 +32,7 @@ pub struct ResourceOverlay {
     starting_chunks: BTreeMap<(i32, i32), Vec<u64>>,
     // One bit per tile in each 8x8 cell with changes. This only rules out
     // empty tiles, never decides the order of the amount records.
-    changed_tiles: std::collections::HashMap<u32, u64>,
+    changed_tiles: crate::FastMap<u32, u64>,
     revision: u64,
     replenished: u64,
     navigation_state: Box<navigation::CollisionState>,
@@ -273,6 +273,10 @@ impl ResourceOverlay {
     /// Whether an already resolved node still has resources to gather.
     /// Fish remain available even though they never block movement.
     pub fn resource_available(&self, node: ResourceNode) -> bool {
+        // Most nodes were never touched: one bit of their tile says so.
+        if !self.has_changed_resource(node.tile) {
+            return node.initial_amount > 0;
+        }
         self.changed_amount(node.id).unwrap_or(node.initial_amount) > 0
     }
 
