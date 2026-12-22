@@ -112,6 +112,7 @@ impl GameWorld {
         counters.insert("commute_fallbacks".to_owned(), routes.commute_fallbacks);
         counters.insert("strategic_legs".to_owned(), routes.strategic_legs);
         counters.insert("crew_searches".to_owned(), routes.crew_searches);
+        counters.insert("builders_carried_on".to_owned(), routes.builders_carried_on);
         counters.insert("column_proposals".to_owned(), routes.column_proposals);
         counters.insert("radial_visits".to_owned(), routes.radial_visits);
         counters.insert("field_rallies".to_owned(), routes.field_rallies);

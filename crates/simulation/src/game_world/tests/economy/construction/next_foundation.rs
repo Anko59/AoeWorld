@@ -129,3 +129,70 @@ fn an_allied_unit_on_a_foundation_is_moved_off_it() {
     let footprint = world.building(id).unwrap().footprint;
     assert!(!footprint.contains(world.unit(ally).unwrap().position.tile_floor()));
 }
+
+fn job(world: &GameWorld, builder: EntityId) -> Option<EntityId> {
+    world.economy.builders.get(&builder).map(|t| t.building)
+}
+
+/// The owner's rule (#2363): on to anything within thirty tiles on foot, and
+/// never across the map.
+#[test]
+fn an_ordered_builder_walks_twenty_five_tiles_to_the_next_foundation_but_not_forty() {
+    for (x, taken) in [(125, true), (140, false)] {
+        let (mut world, _, _) = village();
+        let builder = villager_at(&mut world, 99, 100);
+        let first = first_house(&mut world, builder);
+        let next = house_at(&mut world, PlayerId(0), x, 100);
+        finish(&mut world, first, 600);
+        assert_eq!(job(&world, builder), taken.then_some(next), "site at {x}");
+    }
+}
+
+/// A site across a wall is a long walk however near it looks: the builder
+/// takes the one it reaches first, and never the one beyond thirty tiles.
+#[test]
+fn the_next_foundation_is_the_nearest_on_foot_not_across_a_wall() {
+    let (mut world, _, _) = village();
+    let builder = villager_at(&mut world, 99, 100);
+    let first = first_house(&mut world, builder);
+    for y in 60..140 {
+        world.economy.blocked_tiles.insert(at(104, y));
+    }
+    let behind = house_at(&mut world, PlayerId(0), 106, 100);
+    let near = house_at(&mut world, PlayerId(0), 84, 100);
+    finish(&mut world, first, 600);
+    assert_eq!(job(&world, builder), Some(near));
+    finish(&mut world, near, 1600);
+    assert_eq!(job(&world, builder), None);
+    assert_eq!(world.building(behind).unwrap().work_done, 0);
+}
+
+/// Cancelling the site a villager builds leaves it as free as finishing it.
+#[test]
+fn a_builder_whose_site_is_cancelled_takes_the_next_foundation() {
+    let (mut world, _, _) = village();
+    let builder = villager_at(&mut world, 99, 100);
+    let first = first_house(&mut world, builder);
+    let next = house_at(&mut world, PlayerId(0), 106, 100);
+    advance(&mut world, 5);
+    world.issue_cancel_construction(PlayerId(0), first).unwrap();
+    advance(&mut world, 2);
+    assert_eq!(job(&world, builder), Some(next));
+}
+
+/// A lone villager lays the foundations around its farm before it farms.
+#[test]
+fn a_villager_finishing_a_farm_builds_the_foundation_near_it_first() {
+    let (mut world, _, _) = village();
+    let builder = villager_at(&mut world, 99, 100);
+    let rect = TileRect::from_xywh(100, 100, 4, 4);
+    let farm = world
+        .insert_building(PlayerId(0), BuildingKind::Farm, rect, false)
+        .unwrap();
+    world
+        .issue_construct(PlayerId(0), &[builder], farm)
+        .unwrap();
+    let next = house_at(&mut world, PlayerId(0), 108, 100);
+    finish(&mut world, farm, 1600);
+    assert_eq!(job(&world, builder), Some(next));
+}

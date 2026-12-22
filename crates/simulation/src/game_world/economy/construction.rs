@@ -375,7 +375,7 @@ impl GameWorld {
                 continue;
             }
             let Some(building) = self.building(target) else {
-                self.next_queued_build(id);
+                self.leave_site(id, target);
                 continue;
             };
             let seeding = building.kind == BuildingKind::Farm && !building.is_complete();
@@ -385,7 +385,7 @@ impl GameWorld {
             );
             if healthy {
                 if !self.retry_completed_farm(id, target) {
-                    self.next_queued_build(id);
+                    self.leave_site(id, target);
                 } else {
                     self.sleep_completed_farm(id, target);
                 }
@@ -435,16 +435,14 @@ impl GameWorld {
             }
             // Losing one route need not seal the whole perimeter. Recheck
             // reachable contacts below before dropping the construction job.
-            if attempts >= MAX_APPROACH_ATTEMPTS {
-                self.next_queued_build(id);
-                continue;
-            }
-            let walking = match self.approach_building(id, footprint, usize::from(attempts)) {
-                Err(crate::GameWorldError::Unreachable) => {
-                    self.next_queued_build(id);
+            let approach = (attempts < MAX_APPROACH_ATTEMPTS)
+                .then(|| self.approach_building(id, footprint, usize::from(attempts)));
+            let walking = match approach {
+                None | Some(Err(crate::GameWorldError::Unreachable)) => {
+                    self.leave_site(id, target);
                     continue;
                 }
-                result => result.is_ok(),
+                Some(result) => result.is_ok(),
             };
             if let Some(task) = self.economy.builders.get_mut(&id) {
                 task.attempts += 1;
