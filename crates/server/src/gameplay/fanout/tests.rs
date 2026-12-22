@@ -2,8 +2,9 @@ use super::*;
 use aoe_core::{Seed, TileCoord, TileRect, WorldConfig, WorldPosition};
 use aoe_simulation::{GameWorld, RallyTarget};
 
-fn sight(world: &GameWorld, player: u16) -> Sight {
-    Sight::of(world, PlayerId(player), false)
+/// A player's own view, in a world with fog.
+fn sight(player: u16) -> Sight {
+    PlayerId(player).into()
 }
 
 #[path = "tests/buildings.rs"]
@@ -68,7 +69,7 @@ fn rally_is_private_in_fog_and_a_hundred_no_fog_viewers_share_one_building_map()
         })
         .collect::<Vec<_>>();
     let ordinary = viewer_states(&world, &views[..1], &Changed::default());
-    let Buildings::Full(own_view, _) = &ordinary[&PlayerId(0)].buildings else {
+    let Buildings::Full(own_view, _) = &ordinary[&sight(0)].buildings else {
         panic!("full view");
     };
     assert_eq!(
@@ -77,7 +78,11 @@ fn rally_is_private_in_fog_and_a_hundred_no_fog_viewers_share_one_building_map()
     );
     world.set_fog_disabled(true);
     let complete = viewer_states(&world, &views, &Changed::default());
-    let Buildings::Full(shared, _) = &complete[&PlayerId(0)].buildings else {
+    let everything = Sight {
+        player: PlayerId(0),
+        all: true,
+    };
+    let Buildings::Full(shared, _) = &complete[&everything].buildings else {
         panic!("full view");
     };
     assert_eq!(shared[&enemy].rally_point.unwrap().position, target);
@@ -240,7 +245,7 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
         assert!(deliver(&mut sessions, &covered, BTreeMap::new()).is_empty());
         assert_eq!(
             receiver.try_recv().unwrap(),
-            covered.viewers[&sight(&world, 0)].minimap.clone().unwrap()
+            covered.viewers[&sight(0)].minimap.clone().unwrap()
         );
         assert!(
             !sessions[&id].rebuild_buildings,
@@ -305,7 +310,7 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
         kind: ProjectileKind::Arrow,
     }];
     assert!(
-        !built.viewers[&sight(&world, 0)]
+        !built.viewers[&sight(0)]
             .land
             .as_ref()
             .unwrap()
@@ -322,7 +327,7 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
     assert!(deliver(&mut sessions, &built, BTreeMap::new()).is_empty());
     assert_eq!(
         receiver.try_recv().unwrap(),
-        built.viewers[&sight(&world, 0)].minimap.clone().unwrap()
+        built.viewers[&sight(0)].minimap.clone().unwrap()
     );
     assert!(
         receiver.is_empty(),

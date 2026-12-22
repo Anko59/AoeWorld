@@ -173,7 +173,9 @@ try {
     await page.waitForSelector('#scene[data-connected="true"]', {
       timeout: 120000,
     });
-    await page.evaluate(() => document.querySelector("#see-everything").click());
+    await page.evaluate(() =>
+      document.querySelector("#see-everything").click(),
+    );
     await page.mouse.move(viewport.width / 2, viewport.height / 2);
     await page.waitForFunction(
       () => {

@@ -1,4 +1,5 @@
 use super::*;
+use crate::gameplay::economy::wire_building_state;
 
 pub(super) async fn capture_buildings(service: &crate::GameplayService, id: u64) -> Built {
     let mut world = service.world.write().await;
@@ -286,7 +287,7 @@ async fn minimap_survives_a_superseded_camera_revision() {
         service.world.write().await.advance();
     }
     let built = capture_buildings(&service, id).await;
-    let expected = built.viewers[&sight(&world, 0)].minimap.clone().unwrap();
+    let expected = built.viewers[&sight(0)].minimap.clone().unwrap();
     service
         .subscribe(id, 2, TileRect::from_xywh(8, 8, 96, 96), true)
         .await;
@@ -319,7 +320,7 @@ async fn minimap_survives_pending_snapshot_with_queue_space() {
     crate::gameplay::deliver::deliver(&mut sessions, &built, BTreeMap::new());
     assert_eq!(
         rx.try_recv().unwrap(),
-        built.viewers[&sight(&world, 0)].minimap.clone().unwrap()
+        built.viewers[&sight(0)].minimap.clone().unwrap()
     );
 }
 
@@ -336,10 +337,7 @@ async fn minimap_retries_after_full_queue_on_next_tick() {
     let mut reserved = Some(sender.try_reserve_many(64).unwrap());
     for tick in 0..3 {
         let built = capture_buildings(&service, id).await;
-        assert_eq!(
-            built.viewers[&sight(&world, 0)].minimap.is_some(),
-            tick == 0
-        );
+        assert_eq!(built.viewers[&sight(0)].minimap.is_some(), tick == 0);
         {
             let mut sessions = service.sessions.lock().await;
             crate::gameplay::deliver::deliver(&mut sessions, &built, BTreeMap::new());
