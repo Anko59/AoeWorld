@@ -10,7 +10,7 @@ from pathlib import Path
 from . import games, store
 
 REPOSITORY = Path(__file__).resolve().parents[2]
-READ_BY_BUILDS = ["web/interface/menu/units.js"]
+READ_BY_BUILDS = ["web/interface/menu/units.js", "web/interface/hierarchy/titles.js"]
 
 
 def git(*words):
