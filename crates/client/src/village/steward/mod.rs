@@ -1,7 +1,7 @@
 //! Owner-visible domain presentation; economic decisions stay on the server.
-use super::{Client, owner};
+use super::{Client, hud::worker_resource, owner};
 use aoe_core::{EntityId, PlayerId};
-use aoe_protocol::{BuildingKind, ConstructionState, UnitKind};
+use aoe_protocol::{BuildingKind, ConstructionState, GameplayUnitState, UnitKind};
 use wasm_bindgen::prelude::wasm_bindgen;
 
 mod mix;
@@ -150,6 +150,7 @@ pub(super) fn present(client: &Client, scale: f64) {
         governor::hide();
         abbot::hide();
         heroes::hide();
+        steward_card(&[]);
         steward_update(&[], "", &[]);
         general_update(&[]);
         return;
@@ -158,6 +159,7 @@ pub(super) fn present(client: &Client, scale: f64) {
     governor::present(client);
     abbot::present(client);
     heroes::present(client);
+    present_crews(client);
     let player = owner(client);
     let mut label = String::new();
     let mut settings = Vec::new();
@@ -273,4 +275,57 @@ pub(super) fn menu_order(
         }
     };
     super::orders::send(client, message);
+}
+
+// The seated Steward's board (#2009): its crews by resource and the Governor above it.
+#[wasm_bindgen(inline_js = "export function steward_card(v) { window.aoeSteward?.card(v); }")]
+extern "C" {
+    fn steward_card(v: &[f64]);
+}
+
+/// Living villagers of one Steward on food, wood, gold, stone and other work.
+pub(crate) fn crew_count<'a>(
+    units: impl Iterator<Item = &'a GameplayUnitState>,
+    steward: EntityId,
+) -> [u32; 5] {
+    let mut crews = [0; 5];
+    for u in
+        units.filter(|u| u.hp > 0 && u.kind == UnitKind::Villager && u.managed_by == Some(steward))
+    {
+        crews[worker_resource(u).map_or(4, |kind| kind as usize)] += 1;
+    }
+    crews
+}
+
+/// `[town, governor's building (-1 none), food, wood, gold, stone, other]` of the
+/// selected Town Center with a seated Steward, else nothing.
+fn crew_values(client: &Client) -> Vec<f64> {
+    let Some(town) = super::production::selected(client)
+        .filter(|b| b.player == owner(client) && b.kind == BuildingKind::TownCenter)
+    else {
+        return Vec::new();
+    };
+    let Some(steward) = town
+        .garrison
+        .iter()
+        .find(|g| g.kind == UnitKind::Steward && g.hp > 0)
+    else {
+        return Vec::new();
+    };
+    let governor = client.village.buildings.iter().find(|b| {
+        b.player == town.player
+            && b.garrison
+                .iter()
+                .any(|g| g.hp > 0 && g.governor.is_some_and(|r| r.towns.contains(&Some(town.id))))
+    });
+    let mut values = vec![
+        f64::from(town.id.0),
+        governor.map_or(-1.0, |b| f64::from(b.id.0)),
+    ];
+    values.extend(crew_count(client.units.values(), steward.id).map(f64::from));
+    values
+}
+
+fn present_crews(client: &Client) {
+    steward_card(&crew_values(client));
 }

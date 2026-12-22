@@ -66,16 +66,40 @@ export function crewManager(role, label, held) {
   };
 }
 
-// A Steward from the label Rust sends: "... · N/limit villagers managed · R in territory · why".
-export function stewardManager(label) {
+// A Steward from the label Rust sends ("... · N/limit villagers managed · R in territory · why"),
+// its settings [id, food, wood, gold, stone weights, cap, training] and, for the board,
+// [town, governor's building, food, wood, gold, stone, other villagers].
+const CREWS = ['Food', 'Wood', 'Gold', 'Stone'];
+export function stewardManager(label, settings = [], crews = []) {
   const [, managed, residents, why] = label.split(' · ');
   const parts = /(\d+)\/(\d+)/.exec(managed ?? '');
-  return {
+  const manager = {
     role: 'Steward', seat: 'seated in a Town Center',
     area: residents || '', headcount: parts ? plural(Number(parts[1]), 'villager') : '',
     limit: parts ? `limit ${parts[2]}` : '',
     order: { text: 'manage the economy', source: 'from the Governor' },
     report: why ? { text: why } : null,
+  };
+  if (crews.length !== 7 || settings.length !== 7 || !parts) return manager;
+  const [town, governor, ...counts] = crews;
+  const weights = settings.slice(1, 5);
+  // Villagers outside the client's view are not counted: then only the shares are shown.
+  const complete = counts.reduce((sum, n) => sum + n, 0) === Number(parts[1]);
+  const tiles = CREWS.map((name, i) => ({ name, count: complete ? counts[i] : null, note: `${weights[i]}% wanted` }));
+  if (complete && counts[4]) tiles.push({ name: 'Other', count: counts[4], note: 'building or idle' });
+  return {
+    ...manager,
+    order: { text: CREWS.map((name, i) => `${name.toLowerCase()} ${weights[i]}`).join(' · '),
+      source: governor < 0 ? 'from the King' : '' },
+    chips: [`${parts[1]} / ${parts[2]} villagers`],
+    chain: [
+      { role: 'King', name: 'King', sub: 'you' },
+      ...(governor < 0 ? [] : [{ role: 'Governor', name: 'Governor', sub: 'of the province', go: { building: governor } }]),
+      { role: 'Steward', name: 'Steward', sub: 'seated here', current: true, go: { building: town } },
+      { name: plural(Number(parts[1]), 'villager'), sub: residents || '' },
+    ],
+    under: tiles.map(crew => ({ role: 'Villager', crew,
+      label: `${crew.name}: ${crew.count === null ? '' : `${plural(crew.count, 'villager')}, `}${crew.note}` })),
   };
 }
 

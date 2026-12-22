@@ -222,6 +222,20 @@ test("a General and a Steward fill the same card", async ({ page }) => {
     "38 villagers · limit 60",
   );
   await expect(card.locator(".mc-report")).toContainText("not enough food");
+  // With its settings and crews the Steward's card is a board too (#2009).
+  await page.evaluate(async (text) => {
+    const source = "/interface/hierarchy/sources.js";
+    const { stewardManager } = await import(source);
+    const scope = window as unknown as Scope;
+    const settings = [5, 40, 30, 20, 10, 60, 1];
+    const crews = [3, 4, 20, 10, 5, 2, 1];
+    scope.mount.reportManager("Steward", stewardManager(text, settings, crews));
+  }, label);
+  await expect(card.locator(".mc-chain li")).toHaveCount(4);
+  await expect(card.locator(".mc-chain")).toContainText("Governor");
+  await expect(card.locator(".mc-tile")).toHaveCount(5);
+  await expect(card.locator(".mc-tile").first()).toContainText("Food20");
+  await expect(card.locator(".mc-tile").first()).toContainText("40% wanted");
 });
 
 test("the far-view hover shows the compact card", async ({ page }) => {

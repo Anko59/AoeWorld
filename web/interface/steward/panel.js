@@ -36,7 +36,7 @@ export function initSteward() {
     .map((label, i) => ({ label, id: `steward-setting-${i}` }));
   const weights = sliders(controls, fields);
   const toggle = byId('steward-training');
-  let signature = '', confirmed = [], pending;
+  let signature = '', confirmed = [], pending, crews = [];
   controls.addEventListener('change', () => {
     // Restore the last confirmed weights when a change would leave no active resource.
     if (weights.slice(0, 4).every(control => Number(control.input.value) === 0)) {
@@ -60,10 +60,11 @@ export function initSteward() {
     },
   });
   window.aoeSteward = {
+    card(values) { crews = Array.from(values); },
     settings() { return Uint8Array.from([...weights.map(control => control.input.value), Number(toggle.checked)]); },
     update(values, label, settings) {
       const carded = label.startsWith('Steward domain active');
-      reportManager('Steward', carded ? stewardManager(label) : null);
+      reportManager('Steward', carded ? stewardManager(label, settings, crews) : null);
       reportRole('Steward', settings.length ? roleState(settings[6] === 1) : null);
       renderFields({
         // The manager card shows an active Steward in Overview; card.css hides this line there only.
