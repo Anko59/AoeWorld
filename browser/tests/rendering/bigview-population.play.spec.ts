@@ -33,21 +33,44 @@ test("maximum client population stays clustered on the full map and keeps explor
   };
   await zoom(page, 700, "markers");
   measurements.markers = await sampleFrames(page);
+  const map = page.locator("#strategic-scene");
+  const armies = async () =>
+    (
+      JSON.parse((await map.getAttribute("data-symbols")) ?? "[]") as {
+        layer: string;
+        count: number;
+        x: number;
+        y: number;
+        half: number;
+      }[]
+    ).filter(({ layer }) => layer === "armies");
+  const men = async () =>
+    (await armies()).reduce((sum, { count }) => sum + count, 0);
+  // The world as wide as the screen: eight-man sites combine into armies that
+  // stay apart across the continent.
+  await page.evaluate(() => {
+    location.hash = "x=8192.5&y=8192.5&zoom=.0006";
+  });
+  await expect(page.locator("#scene")).toHaveAttribute("data-lod", "map");
+  await expect.poll(async () => (await armies()).length).toBeGreaterThan(5);
+  await expect.poll(men).toBe(population);
+  const apart = await armies();
+  expect(apart.length).toBeLessThan(100);
+  expect(apart.some(({ count }) => count >= 100)).toBe(true);
+  expect(apart.every(({ count }) => count < population / 2)).toBe(true);
+  // Zoomed out as far as it goes the world is a few symbols wide. They may all
+  // become one, but no man goes missing and no two overlap.
   await zoom(page, 10000, "map");
   measurements.map = await sampleFrames(page);
-  const map = page.locator("#strategic-scene");
   expect(Number(await map.getAttribute("data-clusters"))).toBeLessThan(1000);
-  const counts = await map.getAttribute("data-picks");
-  const clusters = JSON.parse(counts ?? "[]") as { count: number }[];
-  // The full map should combine multiple eight-man sites per disc,
-  // while retaining distinct hosts across the continent.
-  const men = clusters.reduce((sum, cluster) => sum + cluster.count, 0);
-  expect(clusters.length).toBeGreaterThan(1);
-  expect(men).toBeLessThanOrEqual(population);
-  expect(clusters.some((cluster) => cluster.count >= 100)).toBe(true);
-  expect(clusters.every((cluster) => cluster.count < population / 2)).toBe(
-    true,
-  );
+  expect(await men()).toBe(population);
+  const far = await armies();
+  expect(far.length).toBeLessThanOrEqual(apart.length);
+  for (const [i, a] of far.entries())
+    for (const b of far.slice(i + 1))
+      expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(
+        a.half + b.half - 1,
+      );
   console.log(
     `BIGVIEW MAX ${info.project.name}: ${JSON.stringify(measurements)}`,
   );
