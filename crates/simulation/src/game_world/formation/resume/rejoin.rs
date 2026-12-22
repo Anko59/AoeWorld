@@ -61,7 +61,9 @@ impl GameWorld {
         if !resume.marker.attack_move || self.combat.patrols.contains_key(&id) {
             return None;
         }
-        let unit = self.unit(id)?;
+        let unit = self
+            .unit(id)
+            .filter(|unit| selection::takes_a_slot(unit.kind))?;
         let pending = self
             .move_queues
             .get(&id)
@@ -104,7 +106,7 @@ impl GameWorld {
             self.set_movement_error(index, None);
             self.active_movers.remove(id);
             self.refresh_spacing_order(id);
-            self.drop_shared_legs(id, &group);
+            self.share_legs(id, &mut group);
             group.continuing_after_building |= resume.after_building;
             let position = self.units[index].state.position;
             let (offset, goal) = group.open_slot(&resume).unwrap_or_else(|| {
@@ -132,29 +134,39 @@ impl GameWorld {
         self.route_metrics.rejoined_units += soldiers.len() as u64;
     }
 
-    /// Legs the army still has ahead stay with the army; the soldier keeps
-    /// only what it was told alone.
-    fn drop_shared_legs(&mut self, id: EntityId, group: &Group) {
-        let Some(queue) = self.move_queues.get_mut(&id) else {
-            return;
-        };
-        let shared = |leg: &MovementWaypoint| {
-            leg.order_id != 0
-                && std::iter::once(&group.marker)
-                    .chain(&group.queue)
-                    .any(|ahead| ahead.order_id == leg.order_id)
-        };
+    /// Waypoints the soldier and the army both have ahead stay with the army.
+    /// One the soldier was never given goes back to those who were: nobody
+    /// follows an army on an order of someone else.
+    fn share_legs(&mut self, id: EntityId, group: &mut Group) {
+        let army = group.marker.order_id;
+        let mut own = self.move_queues.remove(&id).unwrap_or_default();
         // Legs before the army's present one are behind it.
-        if let Some(at) = queue
-            .pending
-            .iter()
-            .position(|leg| leg.order_id != 0 && leg.order_id == group.marker.order_id)
-        {
-            queue.pending.drain(..=at);
+        if let Some(at) = own.pending.iter().position(|leg| leg.order_id == army) {
+            own.pending.drain(..=at);
         }
-        queue.pending.retain(|leg| !shared(leg));
-        if queue.pending.is_empty() {
-            self.move_queues.remove(&id);
+        let (mut held, mut shared) = (0, 0);
+        for leg in &group.queue {
+            // A march stopped short adds a leg of its present order.
+            if leg.order_id != army {
+                if own.pending.get(held) != Some(leg) {
+                    break;
+                }
+                held += 1;
+            }
+            shared += 1;
+        }
+        own.pending.drain(..held);
+        if !own.pending.is_empty() {
+            self.move_queues.insert(id, own);
+        }
+        let foreign = group.queue.split_off(shared);
+        if !foreign.is_empty() {
+            for member in &group.members {
+                let pending = &mut self.move_queues.entry(member.id).or_default().pending;
+                for &leg in foreign.iter().rev() {
+                    pending.push_front(leg);
+                }
+            }
         }
     }
 }

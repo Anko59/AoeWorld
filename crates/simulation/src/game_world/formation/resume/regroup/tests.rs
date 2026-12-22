@@ -177,3 +177,53 @@ fn a_returning_soldier_takes_its_own_slot_again() {
             .all(|id| w.units[w.lookup[id]].formation == carrier)
     );
 }
+
+/// A villager can share its order, and so its marker, with a lone soldier.
+/// Back from a fight it walks on by itself, never as a soldier of a block.
+#[test]
+fn a_villager_never_joins_the_formation_that_shares_its_order() {
+    let mut w = world();
+    let player = PlayerId(0);
+    let goal = at(116, 40);
+    let soldier = w.spawn_militia(player, at(40, 40)).unwrap();
+    let villager = w
+        .spawn_kind(player, UnitKind::Villager, at(41, 41))
+        .unwrap();
+    w.issue_attack_move(soldier, goal).unwrap();
+    w.share_selection_waypoint(&[soldier], goal, false, true);
+    let marker = w.movement_waypoints(soldier)[0];
+    assert_ne!(marker.order_id, 0);
+    w.resume_marches(vec![(villager, Resume::new(goal, marker))], &mut Vec::new());
+    assert_eq!(w.route_metrics.rejoined_units, 0);
+    assert_eq!(w.units[w.lookup[&villager]].formation, None);
+    assert_eq!(w.attached_members(soldier), [soldier]);
+}
+
+/// A waypoint queued for some of the soldiers stays theirs when a comrade
+/// without it comes back to the same army.
+#[test]
+fn a_waypoint_of_some_soldiers_is_never_given_to_the_whole_army() {
+    let mut w = world();
+    let player = PlayerId(0);
+    let marker = w.shared_waypoint(at(116, 40), true);
+    let extra = w.shared_waypoint(at(150, 90), true);
+    let ids: Vec<_> = (0..3)
+        .map(|n| w.spawn_militia(player, at(40 + n, 40)).unwrap())
+        .collect();
+    let resume = Resume::new(at(116, 40), marker);
+    for &id in &[ids[0], ids[2]] {
+        w.move_queues
+            .entry(id)
+            .or_default()
+            .pending
+            .push_back(extra);
+    }
+    for &id in &ids {
+        w.resume_marches(vec![(id, resume)], &mut Vec::new());
+    }
+    assert_eq!(w.route_metrics.rejoined_units, 2);
+    assert_eq!(w.attached_members(ids[0]), ids);
+    assert_eq!(w.movement_waypoints(ids[0]), [marker, extra]);
+    assert_eq!(w.movement_waypoints(ids[1]), [marker]);
+    assert_eq!(w.movement_waypoints(ids[2]), [marker, extra]);
+}
