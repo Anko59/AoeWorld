@@ -211,3 +211,39 @@ def test_an_author_waits_for_a_free_place(root):
     author = type("Author", (), {"job": {"id": "new", "plays": 3}, "plays": 0})()
     busy.ready(author, ["play"], None)
     assert author.serving == "waiting" and author.plays == 0 and not busy.games
+
+
+def test_a_brief_whose_subscription_was_out_comes_again(root):
+    judge = league.League()
+    first, _ = judge.next_job(authors.MODELS, authors.NUMBERS_MODEL, ["claude", "codex"])
+    judge.postpone(first)
+    other, _ = judge.next_job(authors.MODELS, authors.NUMBERS_MODEL, ["codex"])
+    assert other["model"]["cli"] == "codex" and other["id"] != first["id"]
+    again, _ = judge.next_job(authors.MODELS, authors.NUMBERS_MODEL, ["claude", "codex"])
+    assert again == first
+
+
+def test_the_machine_is_free_only_after_five_minutes_without_a_game_server(root, monkeypatch):
+    clock, server = [1000.0], [False]
+    monkeypatch.setattr(service.time, "time", lambda: clock[0])
+    monkeypatch.setattr(service, "guest", lambda: server[0])
+    idle = service.Service.__new__(service.Service)
+    idle.guest, idle.workers, idle.seen, idle.looked, idle.games = True, 0, clock[0], 0.0, []
+    settings = {"workers": 8, "beside": 0}
+
+    def after(seconds):
+        clock[0] += seconds
+        idle.width(settings)
+        return idle.workers
+
+    assert after(100) == 0 and after(250) == 8
+    server[0] = True
+    assert after(10) == 0
+    server[0] = False  # it restarts, or loads a save
+    assert after(60) == 0 and after(300) == 8
+
+
+def test_beside_a_game_server_not_even_the_example_is_built(root):
+    still = service.Service.__new__(service.Service)
+    still.league, still.games, still.builds, still.workers, still.guest = league.League(), [], [], 0, True
+    assert still.basics() is False and not still.builds

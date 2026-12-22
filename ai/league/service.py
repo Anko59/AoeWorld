@@ -16,6 +16,7 @@ from .league import BUILT_IN, League
 
 MIN_FREE_MB = {"game": 3000, "build": 4500, "author": 2500}
 MIN_DISK_MB = 12000
+QUIET_SECONDS = 300  # without a game server before the league takes the whole machine
 
 
 def free_memory():
@@ -68,7 +69,7 @@ class Service:
             if game["purpose"] == "league":
                 self.spent[game["stage"]] = self.spent.get(game["stage"], 0) + game["wall_seconds"]
         self.refreshed = self.reported = self.looked = 0.0
-        self.guest, self.workers = False, 0
+        self.guest, self.workers, self.seen = True, 0, time.time()
         self.adopt()
 
     def adopt(self):
@@ -115,7 +116,10 @@ class Service:
         """How much runs at once. Beside a game server only `beside` games; the rest stop now."""
         if time.time() - self.looked > 5:
             self.looked, before = time.time(), self.guest
-            self.guest = guest()
+            if guest():
+                self.seen = time.time()
+            # A server that restarts or loads a save is gone for a moment only.
+            self.guest = time.time() - self.seen < QUIET_SECONDS
             if self.guest != before:
                 self.note("a game server runs: making room" if self.guest else "no game server: full width")
         self.workers = min(settings["beside"], settings["workers"]) if self.guest else settings["workers"]
@@ -187,7 +191,13 @@ class Service:
         info = store.read(author.dir / "job.json")
         if author.refused():
             self.closed[author.job["model"]["cli"]] = time.time() + 1200
-            info["ended"] = "the subscription was out"
+            if info.get("played"):  # it ran out on the way: what it has is an AI already
+                info["ended"] = "the subscription ran out, handed in as it was"
+                card = author.deliver()
+                self.league.cards[card["id"]] = card
+            else:
+                info["ended"] = "the subscription was out, the brief comes again"
+                self.league.postpone(author.job)
             self.note(f"{author.job['id']}: {author.job['model']['cli']} refused, next try in 20 minutes")
             store.write(author.dir / "job.json", info)
             return
@@ -305,7 +315,7 @@ class Service:
             if not spec:
                 break
             self.start(spec)
-        open_models = [m for m in ("claude", "codex") if time.time() > self.closed.get(m, 0)]
+        open_models = [m for m in ("claude", "codex") if settings[m] and time.time() > self.closed.get(m, 0)]
         if len(self.authors) < settings["authors"] and free_memory() > MIN_FREE_MB["author"] and open_models:
             job, parent = self.league.next_job(authors.MODELS, authors.NUMBERS_MODEL, open_models)
             if job:
@@ -326,6 +336,8 @@ class Service:
         if self.builds and not (example / "bot").exists():
             return False
         if not (example / "bot").exists():
+            if not self.room("build"):
+                return False
             shutil.copytree(build.TEMPLATE / "src", example / "src", dirs_exist_ok=True)
             self.league.cards["example"].pop("orders_hash", None)
             self.builds.append((build.Build("example", example / "src", example / "bot"),

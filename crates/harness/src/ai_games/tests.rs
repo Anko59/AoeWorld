@@ -12,6 +12,8 @@ pub(super) fn options(games: u32, seats: usize) -> Options {
         source_package: None,
         cut: None,
         candidates: None,
+        programs: None,
+        answer_seconds: 5.0,
         corpus: None,
         rotate: false,
         seats,

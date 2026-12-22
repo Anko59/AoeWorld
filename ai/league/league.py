@@ -244,6 +244,12 @@ class League:
         """The next brief and its author. Of ten: seven from scratch, two rewrites, one of numbers."""
         made = store.read(store.ROOT / "jobs.json", {"count": 0, "scratch": 0, "rewrite": 0})
         settings = store.control()
+        for job in made.get("again", []):
+            parent = self.cards.get(job["parents"][0]) if job["kind"] == "rewrite" else None
+            if job["model"]["cli"] in open_models and (job["kind"] != "rewrite" or parent):
+                made["again"].remove(job)
+                store.write(store.ROOT / "jobs.json", made)
+                return job, parent
         number, round_ = made["count"], settings["round"]
         slot = number % 10
         living = [c for c in self.cards.values() if c["state"] == "active" and c["kind"] in ("scratch", "rewrite")]
@@ -282,6 +288,12 @@ class League:
             "round": round_, "plays": settings["plays"], "minutes": settings["minutes"],
         }
         return job, parent
+
+    def postpone(self, job):
+        """The author's subscription was out before it had anything: the same brief comes again."""
+        made = store.read(store.ROOT / "jobs.json")
+        made.setdefault("again", []).append(job)
+        store.write(store.ROOT / "jobs.json", made)
 
     def lessons(self, limit=30):
         """What an author is told about the others: results first, then what their authors learnt."""

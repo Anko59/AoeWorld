@@ -22,7 +22,10 @@ background service uses:
 
 It keeps 3 GB of memory and 12 GB of disk free for others, gives each game one processor and a memory
 limit, and runs below everything else in priority. When it sees an `aoe-server` process, such as the
-owner's game, it ends all but `beside` games within seconds and goes back to full width afterwards.
+owner's game, it ends all but `beside` games within seconds (`beside=0`: nothing is played or built); it
+takes the whole machine again after five minutes without one. `claude=0` or `codex=0` starts no author of
+that subscription. An author whose subscription runs out hands in what it has once it has played a game;
+otherwise its brief comes back later, and the other subscription goes on.
 
 Before `start` the directory needs `maps/` (prepared packages) and `arenas.json` (the cuts
 to play, by kind of game).

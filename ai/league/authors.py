@@ -127,8 +127,9 @@ class Author:
         """Whether the subscription is out for now, rather than the author having failed."""
         text = (self.dir / "agent.err").read_text(errors="replace")[-4000:]
         text += (self.dir / "agent.out").read_text(errors="replace")[-4000:]
+        failed, limit = self.process.returncode != 0, bool(LIMIT_WORDS.search(text))
         short = time.time() - self.started < 180 and self.checks == 0
-        return short and (self.process.returncode != 0 or bool(LIMIT_WORDS.search(text)))
+        return (short and (failed or limit)) or (failed and limit)
 
     def tokens(self):
         """Input (cached included) and output tokens, as the command line tool reports them."""
