@@ -4,14 +4,16 @@ use super::*;
 use crate::game_world::unit_index::presence::PRESENCE_CELL_TILES;
 
 impl Group {
-    pub(super) fn resume_at(&self, slot: WorldPosition) -> Resume {
+    pub(super) fn resume_at(&self, member: &Member) -> Resume {
         let destination = if self.breach.is_some() {
             self.marker.position
         } else {
-            slot
+            member.goal
         };
         Resume {
             after_building: self.continuing_after_building,
+            form: self.form,
+            offset: self.breach.is_none().then_some(member.offset),
             ..Resume::new(destination, self.marker)
         }
     }

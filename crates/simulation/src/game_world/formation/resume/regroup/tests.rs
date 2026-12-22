@@ -137,3 +137,43 @@ fn a_distant_soldier_whose_own_march_is_live_is_not_regrouped() {
             .is_some()
     );
 }
+
+/// A soldier that left its block takes the same place in it again, and the
+/// others keep theirs.
+#[test]
+fn a_returning_soldier_takes_its_own_slot_again() {
+    let mut w = world();
+    let player = PlayerId(0);
+    let ids: Vec<_> = (0..12)
+        .map(|n| w.spawn_militia(player, at(40 + n % 4, 40 + n / 4)).unwrap())
+        .collect();
+    w.issue_formation_move(player, &ids, Formation::Staggered, at(150, 40), false, true)
+        .unwrap();
+    for _ in 0..40 {
+        w.advance();
+    }
+    let slots = |w: &GameWorld| {
+        ids.iter()
+            .map(|&id| w.formation_destination_slot(id))
+            .collect::<Vec<_>>()
+    };
+    let before = slots(&w);
+    let anchor = w.formation_anchor(ids[0]).unwrap();
+    // The carrier is one of them: its route passes on and stays.
+    let ready: Vec<_> = [ids[0], ids[5]]
+        .into_iter()
+        .map(|id| (id, w.offensive_continuation(id).unwrap()))
+        .collect();
+    w.leave_groups(&[ids[0], ids[5]]);
+    assert_eq!(slots(&w)[5], None);
+    w.resume_marches(ready, &mut Vec::new());
+    assert_eq!(w.route_metrics.rejoined_units, 2);
+    assert_eq!(w.route_metrics.reformed_groups, 0);
+    assert_eq!(slots(&w), before);
+    assert_eq!(w.formation_anchor(ids[0]), Some(anchor));
+    let carrier = w.units[w.lookup[&ids[0]]].formation;
+    assert!(
+        ids.iter()
+            .all(|id| w.units[w.lookup[id]].formation == carrier)
+    );
+}

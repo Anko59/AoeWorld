@@ -186,27 +186,7 @@ impl GameWorld {
         let members = ids
             .iter()
             .copied()
-            .map(|id| Member {
-                id,
-                offset: WorldPosition::new(0, 0),
-                start_offset: WorldPosition::new(0, 0),
-                goal: destination,
-                target: origin,
-                center: origin,
-                ideal: origin,
-                target_progress: 0,
-                carry: 0,
-                rank: 0,
-                cursor: 0,
-                progress: 0,
-                blocked: 0,
-                detour_progress: 0,
-                arrived: false,
-                detached: false,
-                following_corridor: false,
-                stalled: 0,
-                remaining: i64::MAX,
-            })
+            .map(|id| Member::new(id, origin, destination))
             .collect();
         let group = Group {
             column_since: None,

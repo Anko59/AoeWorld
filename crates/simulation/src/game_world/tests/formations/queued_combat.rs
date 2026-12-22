@@ -229,3 +229,84 @@ fn units_ordered_one_by_one_run_three_queued_attack_move_legs_in_order() {
         }
     }
 }
+
+/// Everyone leaves the block to fight, and the soldiers are free again on
+/// different ticks. The army must still be one army in the shape the player
+/// chose, on this leg and on the next.
+fn army_after_a_fight(form: Formation, kinds: &[UnitKind]) {
+    let mut w = wide_world();
+    w.set_fog_disabled(true);
+    let ids = (0..24)
+        .map(|n| {
+            let kind = kinds[n as usize % kinds.len()];
+            w.spawn_kind(PlayerId(0), kind, center(40 + n % 6, 40 + n / 6))
+                .unwrap()
+        })
+        .collect::<Vec<_>>();
+    let enemies = (0..6)
+        .map(|n| {
+            w.spawn_unit(PlayerId(1), center(60 + n % 2, 38 + n))
+                .unwrap()
+        })
+        .collect::<Vec<_>>();
+    let (first, second) = (center(120, 42), center(120, 90));
+    for (at, queued) in [(first, false), (second, true)] {
+        w.issue_formation_move(PlayerId(0), &ids, form, at, queued, true)
+            .unwrap();
+    }
+    let mut left = 0;
+    let mut checked = [false; 2];
+    for _ in 0..4000 {
+        w.advance();
+        let alive = ids
+            .iter()
+            .copied()
+            .filter(|&id| w.unit(id).is_some_and(|u| u.hp > 0))
+            .collect::<Vec<_>>();
+        left = left.max(
+            alive
+                .iter()
+                .filter(|&&id| w.formation(id).is_none())
+                .count(),
+        );
+        if enemies
+            .iter()
+            .any(|&id| w.unit(id).is_some_and(|u| u.hp > 0))
+        {
+            continue;
+        }
+        let x = alive
+            .iter()
+            .map(|&id| w.unit(id).unwrap().position.tile_floor().x)
+            .min();
+        let y = alive
+            .iter()
+            .map(|&id| w.unit(id).unwrap().position.tile_floor().y)
+            .min();
+        for (n, due) in [x > Some(80), y > Some(60)].into_iter().enumerate() {
+            if due && !checked[n] {
+                checked[n] = true;
+                let carrier = w.units[w.lookup[&alive[0]]].formation;
+                assert!(carrier.is_some());
+                for &id in &alive {
+                    assert_eq!(w.units[w.lookup[&id]].formation, carrier, "leg {n}");
+                    assert_eq!(w.formation(id), Some(form));
+                }
+            }
+        }
+    }
+    assert!(left >= 12, "only {left} soldiers left the block to fight");
+    assert_eq!(checked, [true; 2]);
+}
+
+#[test]
+fn an_army_is_one_formation_again_after_a_fight() {
+    for form in [
+        Formation::Line,
+        Formation::Box,
+        Formation::Staggered,
+        Formation::Flank,
+    ] {
+        army_after_a_fight(form, &[UnitKind::Militia, UnitKind::Archer]);
+    }
+}

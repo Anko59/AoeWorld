@@ -115,6 +115,24 @@ impl Group {
     }
 }
 
+/// Where `position` lies about `anchor`: across the march, then along it.
+pub(super) fn start_offset(
+    heading: WorldPosition,
+    anchor: WorldPosition,
+    position: WorldPosition,
+) -> WorldPosition {
+    let (x, y) = (i64::from(heading.x), i64::from(heading.y));
+    let span = (x * x + y * y).isqrt().max(1);
+    let (dx, dy) = (
+        i64::from(position.x - anchor.x),
+        i64::from(position.y - anchor.y),
+    );
+    WorldPosition::new(
+        ((-y * dx + x * dy) / span) as i32,
+        ((dx * x + dy * y) / span) as i32,
+    )
+}
+
 pub(super) fn packed(rank: usize, count: usize, files: usize, gap: i32) -> WorldPosition {
     let rows = count.div_ceil(files.max(1));
     let file = rank / rows;
@@ -168,13 +186,18 @@ impl GameWorld {
     /// Each member's place along the group's path, from where it stands.
     /// `start_offset.y` is its distance along the heading from the anchor.
     pub(super) fn project_members(&self, group: &mut Group) {
-        for member in &mut group.members {
-            let position = self.units[self.lookup[&member.id]].state.position;
-            let along = i64::from(member.start_offset.y);
-            member.cursor = group.path.cursor_at(group.progress + along);
-            member.progress = group.path.project(position, &mut member.cursor);
-            member.detour_progress = member.progress;
+        for at in 0..group.members.len() {
+            self.project_member(group, at);
         }
+    }
+
+    pub(super) fn project_member(&self, group: &mut Group, at: usize) {
+        let member = &mut group.members[at];
+        let position = self.units[self.lookup[&member.id]].state.position;
+        let along = i64::from(member.start_offset.y);
+        member.cursor = group.path.cursor_at(group.progress + along);
+        member.progress = group.path.project(position, &mut member.cursor);
+        member.detour_progress = member.progress;
     }
 
     pub(super) fn assign_group_slots(&self, group: &mut Group) {
@@ -388,20 +411,7 @@ impl GameWorld {
             member.remaining = i64::MAX;
             member.blocked = 0;
             let position = self.units[self.lookup[&member.id]].state.position;
-            let (x, y) = (
-                i64::from(group.travel_heading.x),
-                i64::from(group.travel_heading.y),
-            );
-            let span = (x * x + y * y).isqrt().max(1);
-            let along = (i64::from(position.x - group.anchor.x) * x
-                + i64::from(position.y - group.anchor.y) * y)
-                / span;
-            member.start_offset = WorldPosition::new(
-                ((-y * i64::from(position.x - group.anchor.x)
-                    + x * i64::from(position.y - group.anchor.y))
-                    / span) as i32,
-                along as i32,
-            );
+            member.start_offset = start_offset(group.travel_heading, group.anchor, position);
             member.carry = 0;
             member.arrived = false;
             member.detached = false;

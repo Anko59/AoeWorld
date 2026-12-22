@@ -138,7 +138,7 @@ impl GameWorld {
         let lookers: Vec<_> = group
             .members
             .iter()
-            .map(|m| (m.id, group.resume_at(m.goal)))
+            .map(|m| (m.id, group.resume_at(m)))
             .collect();
         let contacts = fronts.by_player.entry(player).or_default();
         let (units, buildings) = (&mut contacts.0, &mut contacts.1);

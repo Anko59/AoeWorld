@@ -96,6 +96,7 @@
   {"path": "counters.resuming_units", "label": "soldiers continuing a march after a fight", "kind": "effect", "better": "neither"},
   {"path": "counters.reformed_units", "label": "soldiers re-forming on a shared route after a fight", "kind": "effect", "better": "neither"},
   {"path": "counters.reformed_groups", "label": "groups re-formed after a fight", "kind": "effect", "better": "neither"},
+  {"path": "counters.rejoined_units", "label": "soldiers back in their own army's formation after a fight", "kind": "effect", "better": "neither"},
   {"path": "counters.collective_turns", "label": "individual turns handled by columns or battles", "kind": "effect", "better": "neither"},
   {"path": "counters.column_anchor_ticks", "label": "carrier ticks paid when the riding group wakes", "kind": "effect", "better": "neither"},
   {"path": "counters.column_renewed", "label": "unit assignments that kept a shared objective", "kind": "effect", "better": "neither"},
