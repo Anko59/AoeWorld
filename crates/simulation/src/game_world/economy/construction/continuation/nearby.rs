@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap};
 
 /// How far a builder walks, in tiles, to the next foundation (the owner's rule).
-const CARRY_ON_TILES: i32 = 30;
+pub(super) const CARRY_ON_TILES: i32 = 30;
 const STRAIGHT: u32 = 10;
 const DIAGONAL: u32 = 14;
 

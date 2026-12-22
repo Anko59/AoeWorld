@@ -1,0 +1,100 @@
+//! Idle hands and lone sites find each other: a person's villager that falls
+//! idle looks for an unfinished foundation, and a foundation whose last builder
+//! left calls the idle villagers near it (#2363). Both are events, so a world
+//! where nothing changed looks at nothing.
+use super::nearby::CARRY_ON_TILES;
+use super::*;
+use std::collections::BTreeSet;
+
+/// Transient, like the loans of the dispatcher: a restore starts over and
+/// looks once at every unfinished site.
+#[derive(Debug, Default)]
+pub(crate) struct IdleHands {
+    /// Villagers of a person that fell idle since the last look.
+    idle: BTreeSet<EntityId>,
+    /// Villagers their owner stopped or sent somewhere: they stay there until
+    /// their next job.
+    posted: BTreeSet<EntityId>,
+    opened: bool,
+}
+
+impl GameWorld {
+    /// The owner's own order: the villager stands where it was told to.
+    pub(in crate::game_world) fn post_villager(&mut self, id: EntityId) {
+        if self.unit(id).is_some_and(|u| u.kind == UnitKind::Villager) {
+            self.economy.dispatch.hands.posted.insert(id);
+        }
+    }
+
+    pub(in crate::game_world) fn villager_took_job(&mut self, id: EntityId) {
+        self.economy.dispatch.hands.posted.remove(&id);
+    }
+
+    pub(in crate::game_world) fn villager_fell_idle(&mut self, unit: &crate::GameUnit) {
+        if self.vision.human_seats.contains(&unit.player) {
+            self.economy.dispatch.hands.idle.insert(unit.id);
+        }
+    }
+
+    pub(in super::super) fn hands_meet_sites(&mut self, changed: &mut Vec<EntityId>) {
+        let mut hands = std::mem::take(&mut self.economy.dispatch.hands.idle);
+        let mut sites = self.economy.builders.take_left();
+        if !self.economy.dispatch.hands.opened && !self.vision.human_seats.is_empty() {
+            self.economy.dispatch.hands.opened = true;
+            sites.extend(self.buildings().filter(|b| !b.is_complete()).map(|b| b.id));
+        }
+        for site in sites {
+            hands.extend(self.idle_beside(site));
+        }
+        for id in hands {
+            if self.free_hand(id) && self.continue_foundation(id, None, None) {
+                self.route_metrics.idle_hands_sent += 1;
+                changed.push(id);
+            }
+        }
+    }
+
+    /// The owner's villagers near a site nobody builds. An office staffs its
+    /// own works.
+    fn idle_beside(&self, site: EntityId) -> Vec<EntityId> {
+        let Some(b) = self
+            .economy
+            .buildings
+            .get(&site)
+            .filter(|b| !b.is_complete() && self.vision.human_seats.contains(&b.player))
+        else {
+            return Vec::new();
+        };
+        if self.economy.builders.assigned_count(site) > 0
+            || matches!(self.economy.dispatch.sites.get(&site), Some(Some(_)))
+        {
+            return Vec::new();
+        }
+        let near = u64::from(CARRY_ON_TILES.unsigned_abs() + 1).pow(2);
+        self.economy
+            .villagers
+            .get(&b.player)
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|id| {
+                self.lookup.get(id).is_some_and(|&index| {
+                    let at = self.units[index].state.position.tile_floor();
+                    foundations::footprint_gap(at, b.footprint) <= near
+                })
+            })
+            .collect()
+    }
+
+    /// Idle, and neither its owner nor a Steward has other plans for it.
+    fn free_hand(&self, id: EntityId) -> bool {
+        let offices = &self.economy.stewards;
+        self.unit(id)
+            .is_some_and(|u| self.is_stray_idle(&u) && u.carried.is_none())
+            && !self.embarked(id)
+            && !self.economy.dispatch.hands.posted.contains(&id)
+            && !offices.manual.contains(&id)
+            && !offices.transfers.contains_key(&id)
+            && (self.steward_controller(id).is_none() || self.steward_found_no_work(id))
+    }
+}

@@ -48,6 +48,7 @@ pub struct RouteMetrics {
     pub(crate) strategic_legs: u64,
     pub(crate) crew_searches: u64,
     pub(crate) builders_carried_on: u64,
+    pub(crate) idle_hands_sent: u64,
     pub(crate) column_proposals: u64,
     pub(crate) radial_visits: u64,
     pub(crate) field_rallies: u64,

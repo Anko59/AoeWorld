@@ -332,6 +332,7 @@ impl GameWorld {
     }
 
     pub(super) fn advance_construction(&mut self, changed: &mut Vec<EntityId>) {
+        self.hands_meet_sites(changed);
         let mut working = self.wake_before_construction(changed);
         if self.economy.builders.is_empty() {
             self.economy.construction.tick = self.tick.0;

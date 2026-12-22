@@ -2,6 +2,7 @@
 use super::*;
 use std::collections::BTreeMap;
 
+pub(crate) mod hands;
 mod nearby;
 
 /// Foundations one villager may hold queued: a player at 70k-unit scale lays
