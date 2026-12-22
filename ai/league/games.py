@@ -19,6 +19,7 @@ STAGES = {
     "ffa20": {"memory": 1500, "seats": 20, "minutes": 150, "wall": 7200},
 }
 SEAT_MEMORY = 1 << 30
+LONGEST_LOG = 64 << 20
 
 
 def sandbox(program, *arguments, binds=()):
@@ -40,8 +41,10 @@ def seat(card):
     elif (home / "config.json").exists():
         binds = [(home / "config.json", "/config.json")]
         command = sandbox(store.ENGINE / "aoe-harness", "ai-seat", "/config.json", binds=binds)
-    else:
+    elif card["id"] == "reference":
         command = sandbox(store.ENGINE / "aoe-harness", "ai-seat")
+    else:
+        raise FileNotFoundError(f"{card['id']} has no program")
     return {"command": command, "decision_hz": card.get("decision_hz", 2.0)}
 
 
@@ -83,7 +86,7 @@ class Game:
         command += ["--ticks", str(minutes * 60 * TICK_HZ), "--workers", "1"]
         # Generous, because the machine is shared: only a program that hangs takes this long.
         command += ["--answer-seconds", "30", "--programs", str(self.dir / "seats.json"), "--out", str(self.dir / "game.json")]
-        self.log = open(self.dir / "log", "wb")
+        self.log = open(self.dir / "log", "ab")
         self.started, self.began = time.time(), store.now()
         self.limit = stage["wall"]
         # A scope of its own, so a pause or a limit ends the game with all its seats, and no game
@@ -100,6 +103,8 @@ class Game:
         if self.process.poll() is not None:
             return True
         self.memory = max(self.memory, used(self.scope))
+        if os.fstat(self.log.fileno()).st_size > LONGEST_LOG:
+            os.ftruncate(self.log.fileno(), 0)  # an AI that writes without end
         if time.time() - self.started > self.limit:
             self.kill()
             return True
@@ -114,7 +119,9 @@ class Game:
         self.process.wait()
 
     def errors(self, size=4000):
-        return (self.dir / "log").read_bytes()[-size:].decode(errors="replace")
+        with open(self.dir / "log", "rb") as log:
+            log.seek(max(0, log.seek(0, os.SEEK_END) - size))
+            return log.read().decode(errors="replace")
 
     def record(self):
         """The finished game, or `None` when it broke without a result."""
@@ -183,6 +190,15 @@ def summary(spec, line, wall, began):
         ],
         "styles": [style.measure(result["series"], i, TICK_HZ) for i in range(line["seats"])],
     }
+
+
+def measured(row):
+    """A stored game with the style numbers of today's code."""
+    if all(set(numbers) == style.NAMES for numbers in row["styles"]):
+        return row
+    with gzip.open(store.GAMES / f"{row['id']}.json.gz", "rt") as text:
+        series = json.load(text)["result"]["series"]
+    return {**row, "styles": [style.measure(series, i, TICK_HZ) for i in range(len(row["seats"]))]}
 
 
 def story(line_or_id, seat_index, step=5):

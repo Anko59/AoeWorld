@@ -75,6 +75,9 @@ def measure(series, seat, tick_hz):
     return {name: round(value, 4) for name, value in out.items()}
 
 
+# What is measured now. A stored game that has other numbers is measured again.
+NAMES = set(measure([{"tick": 0, "seats": [{"census": {}, "features": {"age": 0, "kills": 0, "losses": 0}}]}], 0, 10))
+
 # Each group weighs the same in the distance, whatever its number of numbers.
 GROUPS = {
     "army mix": ("army_",),

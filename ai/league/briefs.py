@@ -65,8 +65,8 @@ carried through to the enemy's last building beats a clever detail.
 
 The only crates are `aoe-sdk` and `aoe-ai` (today's AI) and the standard library. No files, network, clocks, threads, unsafe
 or printing to standard output; `eprintln!` is shown to you after a game. An AI sees only what its realm
-sees. Decide deterministically. Keep a decision under 10 ms on average even with 500 units; an answer that
-takes more than 5 seconds, or a panic, loses the game at once. At most 100 orders per second of game time
+sees. Decide deterministically. Keep a decision under 10 ms on average even with 500 units: over 25 ms the AI
+is dropped, and one answer that takes more than 30 seconds, or a panic, loses the game at once. At most 100 orders per second of game time
 are accepted, so command groups and prefer standing orders.
 
 ## The interface
@@ -81,13 +81,13 @@ farms forgotten when berries and animals run out; armies that walk home; a last 
 
 ## Your tools
 
-Run these from this directory; each waits for a free machine slot and prints its answer:
+Run these from this directory, exactly as written; each waits for a free machine slot and prints its answer:
 
-- `./tool check` compiles and prints errors.
-- `./tool play [opponent] [duel|ffa4]` compiles and plays one real game (default opponent `reference`, today's
+- `{tool} check` compiles and prints errors.
+- `{tool} play [opponent] [duel|ffa4]` compiles and plays one real game (default opponent `reference`, today's
   AI; also `example` or any id from `LESSONS.md`) and prints the story of the game for you and the best
   other realm. You have {plays} games. Use them: look at where the story goes wrong, fix that, play again.
-- `./tool wait` when a tool says that it is still waiting.
+- `{tool} wait` when a tool says that it is still waiting.
 
 You have about {minutes} minutes. Get a simple version of your whole plan playing early, then improve it. Stop
 when it beats today's AI reliably or when your games are used up. Leave the last version compiling.

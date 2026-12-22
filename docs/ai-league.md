@@ -13,7 +13,7 @@ background service uses:
 | Command | What it does |
 | --- | --- |
 | `install <aoe-harness>` | copies a built harness, its source and the league into the league's directory |
-| `probe` | records the fixed games that tell whether two AIs give the same orders |
+| `probe` | records the fixed games that tell whether two AIs give the same orders; the league does it itself when there are none |
 | `start` | runs it in the background, also after a crash or the next login |
 | `status`, `table` | what it does now; all rated AIs, best first |
 | `pause`, `resume` | ends all games at once and starts nothing; goes on |
@@ -24,7 +24,7 @@ It keeps 3 GB of memory and 12 GB of disk free for others, gives each game one p
 limit, and runs below everything else in priority. When it sees an `aoe-server` process, such as the
 owner's game, it ends all but `beside` games within seconds and goes back to full width afterwards.
 
-Before `install` and `probe` the directory needs `maps/` (prepared packages) and `arenas.json` (the cuts
+Before `start` the directory needs `maps/` (prepared packages) and `arenas.json` (the cuts
 to play, by kind of game).
 
 ## An AI is a program
@@ -38,13 +38,15 @@ The match ends when one contender is left. `aoe-harness ai-seat [config.json]` i
 
 The league puts every seat in a sandbox (`bwrap`: no network, no files but the program, no other process,
 1 GB of memory) and builds candidates in a container without network. The source may not use files,
-processes, threads, clocks or `unsafe`.
+processes, threads, clocks or `unsafe`. An author may write only in its own directory; its one tool, which
+hands requests to the league, lies outside it.
 
 ## How an AI is judged
 
 1. Source and orders: the same code, or the same orders on the recorded games, as an earlier AI ends it.
 2. Trial: a duel against the example, then five more against today's AI and its nearest peers.
-   Two losses to the example, two failed games or more than 25 ms of computing per decision end it.
+   Two losses to the example, two failed games, two games over their time or memory limit, or more than 25 ms of
+   computing per decision end it.
 3. League games of 2, 4, 8 and 20 realms, 30, 20, 20 and 30% of the playing time.
 
 The rating (`rating.py`) fits all games together: a pair of seats of an n-seat game counts 2/n of a duel,
@@ -55,7 +57,7 @@ Style (`style.py`) is a few numbers from the minute-by-minute census: army mix, 
 expansion, managers. The distance between two styles is 0 for the same play and about 1 for nothing in
 common. How much one AI's numbers change from map to map is measured and taken off, and only AIs with
 eight games are compared. The best AI of each style lives on; a near-copy must be better by more than both uncertainties.
-Computing per decision sorts AIs into light, middle and heavy; waste counters are recorded for reading only.
+Computing per decision sorts AIs into light (up to 3 ms), middle (10 ms) and heavy (25 ms); waste counters are recorded for reading only.
 
 ## Files
 

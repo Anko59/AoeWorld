@@ -6,7 +6,8 @@ import sys
 import time
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+# The tool itself lies outside the directory its author may write to.
+HERE = Path.cwd()
 REQUEST, ANSWER = HERE / "request.json", HERE / "answer.txt"
 WORDS = {"check": 0, "play": 2, "wait": 0}
 
@@ -14,10 +15,10 @@ WORDS = {"check": 0, "play": 2, "wait": 0}
 def main():
     words = sys.argv[1:]
     if not words or words[0] not in WORDS or len(words) - 1 > WORDS[words[0]]:
-        sys.exit("usage: ./tool check | ./tool play [opponent] [duel|ffa4] | ./tool wait")
+        sys.exit("usage: tool check | tool play [opponent] [duel|ffa4] | tool wait")
     if words[0] != "wait":
         if REQUEST.exists():
-            sys.exit("your last request is still running: ./tool wait")
+            sys.exit("your last request is still running: tool wait")
         ANSWER.unlink(missing_ok=True)
         fresh = HERE / "request.new"
         fresh.write_text(json.dumps(words))
@@ -28,7 +29,7 @@ def main():
             print(ANSWER.read_text() if ANSWER.exists() else "nothing was asked")
             return
         time.sleep(1)
-    print("still waiting for a free slot or the end of the game: run ./tool wait")
+    print("still waiting for a free slot or the end of the game: run tool wait")
 
 
 main()

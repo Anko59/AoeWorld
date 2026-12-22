@@ -1,10 +1,12 @@
 """The league's judgement: ratings, places, styles, trials and the source check."""
 
+import gzip
+import json
 import random
 
 import pytest
 
-from league import build, dashboard, games, league, rating, store, style
+from league import authors, build, dashboard, games, league, rating, service, store, style
 
 
 @pytest.fixture
@@ -156,3 +158,56 @@ def test_the_noise_between_maps_is_no_style():
 def test_buildings_are_no_soldiers():
     assert style.branch("ArcheryRange") is None and style.branch("WatchTower") is None
     assert style.branch("CavalryArcher") == "archers" and style.branch("CannonGalleon") == "navy"
+
+
+def test_a_game_stored_with_other_numbers_is_measured_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "GAMES", tmp_path)
+    series = [minute(m, Knight=9) for m in range(3, 30)]
+    with gzip.open(tmp_path / "old.json.gz", "wt") as out:
+        json.dump({"result": {"series": series}}, out)
+    old = {"id": "old", "seats": ["a"], "styles": [{"uses_Nobody": 1.0}]}
+    assert games.measured(old)["styles"] == [style.measure(series, 0, 10)]
+
+
+def test_an_error_in_one_step_ends_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    monkeypatch.setattr(service.time, "sleep", lambda seconds: None)
+    broken = service.Service.__new__(service.Service)
+    broken.step = lambda: 1 // 0
+    assert broken.go() is True
+    assert "ZeroDivisionError" in (tmp_path / "log.txt").read_text()
+
+
+def test_grouped_imports_are_found_too(tmp_path):
+    (tmp_path / "ai.rs").write_text("use std::{collections::BTreeMap, time::Instant};")
+    assert "clocks" in build.problems(tmp_path)
+    (tmp_path / "ai.rs").write_text("use std::{cmp::Ordering, collections::BTreeMap};\nlet time = 1;")
+    assert build.problems(tmp_path) is None
+
+
+def test_an_author_cannot_change_its_tool(tmp_path):
+    allowed = authors.command(authors.MODELS[0], tmp_path)
+    allowed = allowed[allowed.index("--allowedTools") + 1]
+    assert f"Bash({authors.TOOL}:*)" in allowed and "./tool" not in allowed
+    assert tmp_path not in authors.TOOL.parents
+
+
+def test_an_ai_whose_trials_never_end_is_out(root):
+    store.save(card("slow", state="trial"))
+    judge = league.League()
+    for _ in range(2):
+        judge.broke({"seats": ["slow", "example"]}, "it took too long")
+    assert judge.cards["slow"]["state"] == "failed"
+
+
+def test_an_ai_without_a_program_never_plays_as_another(root):
+    with pytest.raises(FileNotFoundError):
+        games.seat(card("example"))
+
+
+def test_an_author_waits_for_a_free_place(root):
+    busy = service.Service.__new__(service.Service)
+    busy.league, busy.games, busy.builds, busy.workers = league.League(), [], [], 0
+    author = type("Author", (), {"job": {"id": "new", "plays": 3}, "plays": 0})()
+    busy.ready(author, ["play"], None)
+    assert author.serving == "waiting" and author.plays == 0 and not busy.games

@@ -1,4 +1,4 @@
-"""The public results: the files the web page's publisher reads (docs/site.md, "The AI tournament")."""
+"""The public results: the files the web page's publisher reads."""
 
 import calendar
 import time

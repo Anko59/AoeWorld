@@ -20,9 +20,12 @@ NUMBERS_MODEL = {"cli": "claude", "model": "claude-sonnet-5-6", "effort": "low"}
 LIMIT_WORDS = re.compile(r"usage limit|rate.?limit|quota|limit reached|out of (extra )?usage|overloaded|log ?in", re.I)
 
 
+TOOL = build.TEMPLATE / "tool"
+
+
 def command(model, directory):
     if model["cli"] == "claude":
-        allowed = "Read,Glob,Grep,Edit(./**),Write(./**),Bash(./tool:*)"
+        allowed = f"Read,Glob,Grep,Edit(./**),Write(./**),Bash({TOOL}:*)"
         return [
             "claude", "-p", "--model", model["model"], "--effort", model["effort"],
             "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence",
@@ -51,7 +54,6 @@ class Author:
         shutil.rmtree(self.dir, ignore_errors=True)
         (self.dir / "src").mkdir(parents=True)
         template = build.TEMPLATE
-        shutil.copy(template / "tool", self.dir / "tool")
         shutil.copy(template / "src" / "ai.rs", self.dir / "src" / "ai.rs")
         (self.dir / "LESSONS.md").write_text(lessons)
         if parent:
@@ -63,7 +65,7 @@ class Author:
             extra += "\nFor this brief `config.json` replaces `src/ai.rs`; the tools work the same.\n"
         self.prompt = briefs.GUIDE.format(
             title=job["title"], brief=job["brief"], plays=job["plays"], minutes=job["minutes"], extra=extra,
-            engine=store.ENGINE / "src",
+            engine=store.ENGINE / "src", tool=TOOL,
         )
         (self.dir / "BRIEF.md").write_text(self.prompt)
         self.started, self.waited, self.plays, self.checks = time.time(), 0.0, 0, 0
@@ -101,6 +103,7 @@ class Author:
         fresh = self.dir / "answer.new"
         fresh.write_text(text)
         fresh.replace(self.dir / "answer.txt")
+        self.checks += 1
         self.remember()
         (self.dir / "request.json").unlink(missing_ok=True)
 
@@ -185,7 +188,7 @@ class Author:
             copy.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(file, copy)
         for name in ("config.json", "NOTES.md", "BRIEF.md"):
-            if (self.dir / name).is_file():
+            if (self.dir / name).is_file() and not (self.dir / name).is_symlink():
                 shutil.copy(self.dir / name, home / name)
         if card["kind"] != "numbers":
             (home / "config.json").unlink(missing_ok=True)

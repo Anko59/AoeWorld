@@ -8,10 +8,11 @@ import signal
 import subprocess
 import sys
 import time
+import traceback
 from pathlib import Path
 
-from . import authors, build, dashboard, games, store
-from .league import League
+from . import authors, build, dashboard, engine, games, store
+from .league import BUILT_IN, League
 
 MIN_FREE_MB = {"game": 3000, "build": 4500, "author": 2500}
 MIN_DISK_MB = 12000
@@ -42,7 +43,7 @@ def probe(card):
     total = hashlib.sha256()
     command = games.seat(card)["command"]
     command = [w for i, w in enumerate(command) if not (w == "--proc" or command[i - 1] == "--proc")]
-    for file in sorted((store.ENGINE / "probes").glob("*.bin")):
+    for file in engine.probes():
         with open(file, "rb") as stream:
             done = subprocess.run(command, stdin=stream, capture_output=True, timeout=120)
         if done.returncode != 0:
@@ -56,6 +57,7 @@ class Service:
         for directory in (store.CANDIDATES, store.WORK, store.GAMES, store.RESULTS):
             directory.mkdir(parents=True, exist_ok=True)
         games.end_all()  # left over from a league that was killed
+        build.end_all()
         shutil.rmtree(store.RUN, ignore_errors=True)
         store.RUN.mkdir()
         self.league = League()
@@ -83,6 +85,15 @@ class Service:
             self.note(f"{info['id']}: {info['ended']}, {'handed in as it was' if info.get('played') else 'nothing to keep'}")
 
     # ----- the loop ------------------------------------------------------------------------
+
+    def go(self):
+        """One step. An error in it must not end the games and the authors that are at work."""
+        try:
+            return self.step()
+        except Exception:
+            self.note(f"ERROR in the league itself, next try in 30 seconds:\n{traceback.format_exc()}")
+            time.sleep(30)
+            return True
 
     def step(self):
         settings = store.control()
@@ -150,7 +161,12 @@ class Service:
             if row:
                 self.league.add(row)
             else:
-                self.note(f"game {game.spec['id']} broke: {game.errors(600)}")
+                late = time.time() - game.started > game.limit
+                self.note(f"game {game.spec['id']} broke, {'too slow' if late else 'ended early'}: {game.errors(600)}")
+                if game.spec["purpose"] != "author":
+                    stage = game.spec["stage"]
+                    self.spent[stage] = self.spent.get(stage, 0) + time.time() - game.started
+                    self.league.broke(game.spec, "it took too long" if late else "it stopped, perhaps out of memory")
             if after:
                 after(game, row)
             shutil.rmtree(game.dir, ignore_errors=True)
@@ -192,7 +208,6 @@ class Service:
 
     def answer(self, author, words):
         source, numbers = author.dir / "src", author.job["kind"] == "numbers"
-        author.checks += 1
         if words[0] == "play" and author.plays >= author.job["plays"]:
             author.answer("You have used all your games. Finish card.json and NOTES.md.")
             return
@@ -210,7 +225,6 @@ class Service:
             return
         author.serving = "waiting"
         if not self.room("build"):
-            author.checks -= 1
             return
         author.serving = "building"
 
@@ -231,6 +245,9 @@ class Service:
             rival, stage = "reference", rival
         if rival not in self.league.cards or stage not in ("duel", "ffa4"):
             author.answer("No such opponent or game. Opponents are the ids in LESSONS.md, games are duel and ffa4.")
+            return
+        if not self.room("game"):
+            author.serving = "waiting"
             return
         me = author.job["id"]
         card = {"id": me, "home": str(author.dir), "decision_hz": author.card()["decision_hz"]}
@@ -257,7 +274,7 @@ class Service:
             f"({'somebody won' if row['ended'] == 'won' else 'time limit'}) on {row['arena']} "
             f"against {', '.join(n for n in row['seats'] if n != me)}.",
             f"Computing: {row['cpu_us'][seat]} microseconds per decision.",
-            f"Games left: {author.job["plays"] - author.plays}.",
+            f"Games left: {author.job['plays'] - author.plays}.",
         ]
         if failed:
             lines.append(f"YOUR PROGRAM FAILED and lost at once: {failed[0]}")
@@ -277,6 +294,8 @@ class Service:
 
     def launch(self, settings):
         if shutil.disk_usage(store.ROOT).free < MIN_DISK_MB << 20:
+            return
+        if not self.basics():
             return
         for card in [c for c in self.league.cards.values() if c["state"] == "new"]:
             self.admit(card)
@@ -299,6 +318,29 @@ class Service:
                         + games.story(g["id"], g["seats"].index(parent["id"])) for g in lost)}
                 self.authors.append(authors.Author(job, self.league.lessons(), parent))
                 self.note(f"{job['id']}: {job['model']['model']} {job['model']['effort']} starts on '{job['title']}'")
+
+    def basics(self):
+        """The example is built like any AI, and both built-in AIs have their orders on record, so a
+        copy of them is known as one. Nothing else starts before."""
+        example = store.CANDIDATES / "example"
+        if self.builds and not (example / "bot").exists():
+            return False
+        if not (example / "bot").exists():
+            shutil.copytree(build.TEMPLATE / "src", example / "src", dirs_exist_ok=True)
+            self.league.cards["example"].pop("orders_hash", None)
+            self.builds.append((build.Build("example", example / "src", example / "bot"),
+                                lambda error: error and self.note(f"the example does not compile: {error}")))
+            return False
+        for name in BUILT_IN:
+            card = self.league.cards[name]
+            if not card.get("orders_hash"):
+                card["orders_hash"], trouble = probe(card)
+                if trouble:
+                    raise RuntimeError(f"{name} fails on the recorded games: {trouble}")
+                if name == "example":
+                    card["source_hash"] = build.digest(example / "src")
+                store.save(card)
+        return True
 
     def admit(self, card):
         """A new candidate: refused source, copies and broken builds never reach a game."""
@@ -334,7 +376,9 @@ class Service:
         except subprocess.TimeoutExpired:
             card["orders_hash"], trouble = None, "too slow on the recorded games"
         if trouble:
-            self.league.set(card, "failed", f"its program fails on the recorded games: {trouble[:200]}")
+            # The words can name files of this machine, and `why` is public.
+            self.note(f"{card['id']} fails on the recorded games: {trouble}")
+            self.league.set(card, "failed", "its program fails on the recorded games")
             return
         same = [c for c in self.league.cards.values() if c["id"] != card["id"] and c.get("orders_hash") == card["orders_hash"]]
         if same:
@@ -348,7 +392,7 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     service = Service()
     try:
-        while service.step():
+        while service.go():
             time.sleep(1)
     finally:
         service.close()

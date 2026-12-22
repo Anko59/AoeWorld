@@ -4,13 +4,13 @@ import json
 import random
 import re
 
-from . import briefs, rating, store, style
+from . import briefs, games, rating, store, style
 
 ACTIVE = 14  # most AIs that keep playing: the best of each style
 TRIAL = ("example", "reference", "reference", "peer", "peer", "peer")
 # Share of the playing time of each kind of league game.
 SHARES = {"duel": 0.30, "ffa4": 0.20, "ffa8": 0.20, "ffa20": 0.30}
-LIGHT, HEAVY = 3_000, 25_000  # microseconds of processor time per decision
+LIGHT, MIDDLE, HEAVY = 3_000, 10_000, 25_000  # microseconds of processor time per decision; over HEAVY is out
 BUILT_IN = {
     "reference": ("Today's AI", "today's AI", "The AI that plays in the game today, unchanged. The yardstick: its rating stays at 1500."),
     "example": ("The example", "example", "The small example every author starts from. An AI that cannot beat it is dropped."),
@@ -33,7 +33,7 @@ class League:
                     "state": "active", "why": "always plays",
                 }
                 store.save(self.cards[name])
-        self.games = [g for g in store.lines(store.ROOT / "games.jsonl") if g["purpose"] != "author"]
+        self.games = [games.measured(g) for g in store.lines(store.ROOT / "games.jsonl") if g["purpose"] != "author"]
         self.arenas = store.read(store.ROOT / "arenas.json", {})
         self.ratings, self.counts, self.spread = {}, {}, None
         self.dirty = True
@@ -69,6 +69,27 @@ class League:
             self.games.append(row)
             self.dirty = True
 
+    def broke(self, spec, why):
+        """A game that ended without a result, over its time or memory limit. A trial charges the
+        candidate on trial. In a league game nobody knows whose fault it was: whoever is in such
+        games most often goes."""
+        trial = [self.cards[n] for n in spec["seats"] if self.cards[n]["state"] == "trial"]
+        others = [self.cards[n] for n in set(spec["seats"]) if n not in BUILT_IN and self.cards[n]["state"] == "active"]
+        for card in trial or others:
+            card["broken"] = card.get("broken", 0) + 1
+            store.save(card)
+        if trial:
+            if trial[0]["broken"] >= 2:
+                self.set(trial[0], "failed", f"two of its trial games ended without a result ({why})")
+            return
+        worst = max(others, key=self.breaks, default=None)
+        if worst and worst["broken"] >= 3 and self.breaks(worst) > 0.2:
+            self.set(worst, "dropped", f"{worst['broken']} of its games ended without a result ({why})")
+
+    def breaks(self, card):
+        broken = card.get("broken", 0)
+        return broken / max(1, broken + self.played(card["id"]))
+
     def refresh(self):
         """New ratings, styles and costs; then who stays."""
         if not self.dirty:
@@ -86,9 +107,11 @@ class League:
             wins = sum(g["places"][i] == 1 and g["ended"] == "won" for g, i in rows)
             counts[name] = {"games": len({g["id"] for g, _ in rows}), "wins": wins}
             styles[name] = [g["styles"][i] for g, i in rows]
-            card["style"], card["style_games"] = style.mean(styles[name]), len(rows)
+            card["style"], card["style_games"] = style.mean(styles[name]), counts[name]["games"]
             costs = sorted(g["cpu_us"][i] for g, i in rows)
-            card["cost"] = {"cpu_us_per_decision": costs[len(costs) // 2]}
+            cost = costs[len(costs) // 2]
+            card["cost"] = {"cpu_us_per_decision": cost}
+            card["weight"] = "light" if cost <= LIGHT else "middle" if cost <= MIDDLE else "heavy"
         self.counts, self.spread = counts, style.spread(styles)
         self.select()
         return True

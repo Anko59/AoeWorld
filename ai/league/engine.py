@@ -35,12 +35,26 @@ def install(binary):
     (engine / "aoe-harness.new").rename(engine / "aoe-harness")
     registry = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").strip()) / "aoe-cargo" / "registry"
     shutil.copytree(registry, engine / "cargo" / "registry", dirs_exist_ok=True, symlinks=True)
+    # Made with the engine before.
+    shutil.rmtree(engine / "probes", ignore_errors=True)
+    for name in ("example", "reference"):
+        shutil.rmtree(store.CANDIDATES / name, ignore_errors=True)
     shutil.copytree(REPOSITORY / "ai" / "league", store.ROOT / "code" / "league", dirs_exist_ok=True)
     digest = hashlib.sha256((engine / "aoe-harness").read_bytes()).hexdigest()
     about = {"commit": git("rev-parse", "HEAD").strip(), "changed": bool(git("status", "--porcelain").strip()),
              "harness_sha256": digest, "installed_at": store.now()}
     store.write(engine / "engine.json", about)
     print(json.dumps(about, indent=1))
+
+
+def probes():
+    """The fixed recorded games, recorded now when there are none."""
+    found = sorted((store.ENGINE / "probes").glob("*.bin"))
+    if not found:
+        for arena in store.read(store.ROOT / "arenas.json")["duel"][:2]:
+            record(arena)
+        found = sorted((store.ENGINE / "probes").glob("*.bin"))
+    return found
 
 
 def record(arena, minutes=10):
@@ -51,11 +65,13 @@ def record(arena, minutes=10):
     home = store.RUN / "probe"
     home.mkdir(parents=True, exist_ok=True)
     harness = str(store.ENGINE / "aoe-harness")
-    taped = ["sh", "-c", f"tee '{target}' | '{harness}' ai-seat"]
+    fresh = target.with_suffix(".new")
+    taped = ["sh", "-c", f"tee '{fresh}' | '{harness}' ai-seat"]
     store.write(home / "seats.json", [{"command": taped}, {"command": [harness, "ai-seat"]}])
     subprocess.run(
         [harness, "ai-games", "--games", "1", "--seats", "2", "--seed", "7", "--workers", "1",
          "--source-package", str(store.MAPS / f"{arena['package']}.json"),
          "--cut", ",".join(map(str, arena["cut"])), "--ticks", str(minutes * 60 * games.TICK_HZ),
          "--programs", str(home / "seats.json"), "--out", str(home / "game.json")], check=True)
+    fresh.rename(target)
     print(f"{target}: {target.stat().st_size >> 10} KB")

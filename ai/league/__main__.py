@@ -2,7 +2,7 @@
 
 start    run it in the background from now on, also after a restart of the machine or a crash
 install <aoe-harness>  copy this harness, its source and the league into the league's directory
-probe    record the fixed games that show whether two AIs give the same orders
+probe    record the fixed games that show whether two AIs give the same orders (`start` does it when needed)
 pause    end all running games at once and start nothing until `resume`"""
 
 import os
@@ -32,7 +32,7 @@ def table():
     for name, (points, error) in sorted(league.ratings.items(), key=lambda kv: -kv[1][0]):
         card, count = league.cards[name], league.counts[name]
         cost = card.get("cost", {}).get("cpu_us_per_decision", 0)
-        print(f"{points:5.0f} +-{error:4.0f} {count['games']:4} games {count['wins']:3} won {cost:7} us "
+        print(f"{points:5.0f} +-{error:4.0f} {count['games']:4} games {count['wins']:3} won {cost:7} us {card.get('weight', ''):6} "
               f"{card['author']['model']:18} {card['state']:8} {name}: {card['name']} ({card['why']})")
 
 
@@ -76,8 +76,7 @@ def main():
     elif words[0] == "install":
         engine.install(words[1])
     elif words[0] == "probe":
-        for arena in store.read(store.ROOT / "arenas.json")["duel"][:2]:
-            engine.record(arena)
+        engine.probes()
     elif words[0] == "start":
         start()
     elif words[0] in ("pause", "resume"):

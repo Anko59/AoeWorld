@@ -2,6 +2,7 @@
 container without network. Only `ai.rs` and files under `ai/` come from the author."""
 
 import hashlib
+import os
 import re
 import shutil
 import subprocess
@@ -17,6 +18,8 @@ MAX_SOURCE = 400_000
 BANNED = {
     r"\bunsafe\b": "unsafe code",
     r"\bstd\s*::\s*(fs|net|process|thread|os|env|time)\b": "files, network, processes, threads and clocks",
+    r"\bstd\s*::\s*\{[^;]*\b(fs|net|process|thread|os|env|time)\b": "files, network, processes, threads and clocks",
+    r"\bstd\s+as\b": "another name for std",
     r"\b(print|println)!": "print! and println! (standard output carries the orders; use eprintln!)",
     r"\binclude(_str|_bytes)?!": "include macros",
     r"#\s*!?\[\s*path\b": "path attributes",
@@ -56,10 +59,17 @@ def problems(directory):
     return None
 
 
+def end_all():
+    """Ends builds that a killed league left behind; they would hold their names."""
+    left = subprocess.run(["docker", "ps", "-aq", "--filter", "name=^aoe-league-"], capture_output=True, text=True).stdout.split()
+    if left:
+        subprocess.run(["docker", "rm", "-f", *left], capture_output=True)
+
+
 class Build:
     """A running build of `source` (a directory with ai.rs) into `target` (the program file)."""
 
-    def __init__(self, name, source, target, lane=0):
+    def __init__(self, name, source, target):
         self.target, self.started = Path(target), time.time()
         self.home = store.RUN / f"build-{name}"
         shutil.rmtree(self.home, ignore_errors=True)
@@ -74,11 +84,9 @@ class Build:
         (self.home / "Cargo.toml").write_text(manifest.replace("@ENGINE@", str(engine)))
         if (store.ENGINE / "bot.lock").exists():
             shutil.copy(store.ENGINE / "bot.lock", self.home / "Cargo.lock")
-        cache = store.ENGINE / f"target-{lane}"
+        cache = store.ENGINE / "target-0"
         cache.mkdir(parents=True, exist_ok=True)
         self.name = f"aoe-league-{name}"
-        import os
-
         command = ["docker", "run", "--rm", "--init", "--name", self.name, "--network", "none"]
         command += ["--memory=3g", "--memory-swap=3g", "--cpus=3", "--cpu-shares=256"]
         command += ["--user", f"{os.getuid()}:{os.getgid()}", "--cap-drop", "ALL"]
@@ -87,9 +95,10 @@ class Build:
         command += ["-e", "CARGO_HOME=/tmp/cargo", "-e", f"CARGO_TARGET_DIR={cache}"]
         command += ["-e", "CARGO_TERM_COLOR=never", "-w", str(self.home), IMAGE, "sh", "-c"]
         command += [
-            "mkdir -p /tmp/cargo && ln -s /cargo/registry /tmp/cargo/registry && "
-            "cargo build --release --offline -j 3 2>&1 && cp "
-            f"{cache}/release/bot {self.home}/bot && rm -f {cache}/release/deps/bot-*"
+            # All AIs are the package `bot` in one cache: one at a time, and nothing of the last one stays.
+            f"mkdir -p /tmp/cargo && ln -s /cargo/registry /tmp/cargo/registry && exec 9>{cache}/lock && flock 9 && "
+            f"rm -rf {cache}/release/bot {cache}/release/deps/bot-* {cache}/release/.fingerprint/bot-* && "
+            f"cargo build --release --offline -j 3 2>&1 && cp {cache}/release/bot {self.home}/bot"
         ]
         self.log = open(self.home / "log", "wb")
         self.process = subprocess.Popen(command, stdout=self.log, stderr=self.log)

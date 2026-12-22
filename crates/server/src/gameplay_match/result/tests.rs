@@ -1,5 +1,5 @@
 use super::closeness::{Outcome, closeness, parse, weights};
-use super::features::{FEATURES, Features, Seat, read};
+use super::features::{FEATURES, Features, Seat, keeps_alive, read};
 use super::{Condition, SCHEMA, evaluate};
 use crate::gameplay_match::{HeadlessMatch, HeadlessPlan};
 use aoe_core::{PlayerId, Seed, TileCoord, WorldConfig, WorldPosition};
@@ -233,4 +233,19 @@ fn a_staged_match_with_one_seat_left_is_decided_for_it() {
         Some((Condition::LastStanding, vec![PlayerId(0)]))
     );
     assert_eq!(evaluation.closeness, vec![1.0, 0.0]);
+}
+
+#[test]
+fn an_office_holder_alone_does_not_keep_a_realm_in_the_game() {
+    for kind in [
+        UnitKind::Merchant,
+        UnitKind::Governor,
+        UnitKind::Marshal,
+        UnitKind::Scout,
+    ] {
+        assert!(!keeps_alive(kind), "{kind:?}");
+    }
+    for kind in [UnitKind::Villager, UnitKind::Militia, UnitKind::General] {
+        assert!(keeps_alive(kind), "{kind:?}");
+    }
 }

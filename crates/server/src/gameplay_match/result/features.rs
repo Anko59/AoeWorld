@@ -103,6 +103,19 @@ fn civilian(kind: UnitKind) -> bool {
         UnitKind::Villager
             | UnitKind::Steward
             | UnitKind::Vassal
+            | UnitKind::Governor
+            | UnitKind::Abbot
+            | UnitKind::Ranger
+            | UnitKind::Captain
+            | UnitKind::Merchant
+            | UnitKind::Pioneer
+            | UnitKind::Chancellor
+            | UnitKind::Marshal
+            | UnitKind::Admiral
+            | UnitKind::Spymaster
+            | UnitKind::HighChaplain
+            | UnitKind::MasterOfCoin
+            | UnitKind::Spy
             | UnitKind::FishingShip
             | UnitKind::TransportShip
             | UnitKind::TradeCart
@@ -172,7 +185,7 @@ fn add_unit(features: &mut Features, unit: &GameUnit) {
 }
 
 /// Whether a realm holding this unit is still in the game.
-fn keeps_alive(kind: UnitKind) -> bool {
+pub(super) fn keeps_alive(kind: UnitKind) -> bool {
     kind == UnitKind::Villager || !(civilian(kind) || kind == UnitKind::Scout)
 }
 
