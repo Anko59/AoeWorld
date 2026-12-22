@@ -110,7 +110,7 @@ test("strategic tokens retain identity, layers and fog-safe reports", async ({
     strategic.frame(state);
     const retainedResources = canvas.dataset.resources;
     strategic.depleted(new Float64Array([42, 0]), true, false);
-    strategic.resources(new Float64Array([2, 520, 500, 43, 0]));
+    strategic.resources(new Float64Array([2, 520, 500, 44, 0]));
     strategic.frame(state);
     const pendingResources = canvas.dataset.resources;
     strategic.depleted(new Float64Array([]), false, true);
@@ -171,7 +171,7 @@ test("strategic tokens retain identity, layers and fog-safe reports", async ({
   expect(result.restored).toEqual(result.arrow);
   expect(result.hidden).not.toEqual(result.arrow);
   expect(result.retainedResources).toBe("1");
-  // Node 42 is spent and node 43 arrived.
+  // Node 42 is spent and node 44 arrived.
   expect(result.pendingResources).toBe("1");
   expect(result.depletedResources).toBe("1");
   expect(result.threats).toBe("1");
@@ -211,7 +211,7 @@ test("far view keeps buildings and resource markers beyond the former row limits
         [i, x, y, x + 1, y + 1, i < 2_500 ? 5 : 1, 0xf54141, 0, -1, 1],
         i * 10,
       );
-      resources.set([2, x, y, i, 0], i * 5);
+      resources.set([2, x, y, i * 2, 0], i * 5);
     }
     strategic.settlements(sites);
     strategic.resources(resources);

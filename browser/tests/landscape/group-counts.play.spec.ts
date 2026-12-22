@@ -19,6 +19,9 @@ type Symbol = {
 type Board = {
   settlements(rows: number[]): void;
   resources(rows: number[]): void;
+  forces(rows: number[]): void;
+  provinceMap(hash: string): void;
+  depleted(ids: number[], begin: boolean, complete: boolean): void;
   seats(rows: number[]): void;
   receive(...rows: number[][]): void;
   frame(state: number[]): boolean;
@@ -153,7 +156,7 @@ test("zooming out merges, zooming in splits, and every layer keeps its whole cou
       ...men(x, y, 10, 1 + (i % 2)),
       ...men(y, x, 5, 1, VILLAGER),
     ]),
-    nodes: at.flatMap(([x, y], i) => [i % 2 ? 1 : 4, x, y, i, 0]),
+    nodes: at.flatMap(([x, y], i) => [i % 2 ? 1 : 4, x, y, i * 2, 0]),
     castles: at.slice(0, 20).flatMap(([x, y], i) => steward(i + 1, x, y)),
   });
   const layers = ["armies", "workers", "resources", "managers"];
@@ -190,7 +193,7 @@ test("a crowded view never overlaps and holds still while the camera pans", asyn
       ...men(x, y, 6 + (i % 40), 1 + (i % 4)),
       ...men(y, x, 3, 1, VILLAGER),
     ]),
-    nodes: at.flatMap(([x, y], i) => [i % 5, y, x, i, 0]),
+    nodes: at.flatMap(([x, y], i) => [i % 5, y, x, i * 2, 0]),
     sites: at.flatMap(([x, y], i) => [
       ...[i, x, y, x + 2, y + 2, 1, i % 3 ? THEIRS : MINE],
       ...[i % 3 ? 0 : 1, -1, 1 + (i % 3)],
@@ -244,8 +247,8 @@ test("fish and food on one coast keep their own symbols and counts", async ({
 }) => {
   // Tiles along a line, so every pair of neighbouring bins holds both kinds.
   const nodes = Array.from({ length: 120 }, (_, i) => i).flatMap((i) => [
-    ...[4, CENTRE, CENTRE - 300 + 5 * i, i, 0],
-    ...[0, CENTRE, CENTRE - 298 + 5 * i, i + 500, 0],
+    ...[4, CENTRE, CENTRE - 300 + 5 * i, i * 2, 0],
+    ...[0, CENTRE, CENTRE - 298 + 5 * i, i * 2 + 1000, 0],
   ]);
   const look = await board(page, { nodes });
   for (const zoom of [0.0025, 0.005, 0.01]) {
@@ -321,6 +324,69 @@ test("a town carries its realm's name, except on the whole world where the land 
   };
   expect(await named(0.002)).not.toContain("Avalon");
   expect(await named(0.02)).toContain("Avalon");
+});
+
+test("an enemy army beyond the detailed stream shows as soon as your own does, and leaves with its report", async ({
+  page,
+}) => {
+  const look = await board(page, { units: men(3800, 3800, 20) });
+  const report = (rows: number[]) =>
+    page.evaluate((rows) => {
+      (window as unknown as { board: Board }).board.forces(rows);
+    }, rows);
+  // x, y, owner, colour, unit kind, men, civilian: soldiers and villagers.
+  await report([
+    ...[4200, 4200, 2, THEIRS, 2, 12, 0],
+    ...[4203, 4200, 2, THEIRS, 1, 8, 0],
+    ...[4200, 4200, 2, THEIRS, 0, 5, 1],
+  ]);
+  for (const zoom of [0.0016, 0.006, 0.02]) {
+    const symbols = await look({ zoom });
+    const armies = of(symbols, "armies");
+    expect(armies.map((s) => s.count)).toEqual([20, 20]);
+    expect(armies.map((s) => s.lane).sort()).toEqual([0, 2]);
+    expect(sum(of(symbols, "workers"))).toBe(5);
+    expect(overlaps(symbols)).toEqual([]);
+  }
+  await report([]);
+  await expect
+    .poll(async () => of(await look({ zoom: 0.02 }), "armies").length)
+    .toBe(1);
+});
+
+test("the resource chart counts every node of the map, less the spent ones", async ({
+  page,
+}) => {
+  // Two words for each place: kind, nodes and column, then the row.
+  const row = (kind: number, count: number, x: number, y: number) => [
+    (kind | (count << 3) | (x << 10)) >>> 0,
+    y,
+  ];
+  const chart = Uint32Array.from([
+    ...row(1, 40, 3804, 3804),
+    ...row(1, 9, 4204, 4204),
+    ...row(4, 1, 4100, 3900),
+  ]);
+  await page.route("**/maps/chart/resources", (route) =>
+    route.fulfill({
+      contentType: "application/octet-stream",
+      body: Buffer.from(chart.buffer),
+    }),
+  );
+  const look = await board(page, {});
+  // One tree of the first stand is felled: tile 3801, 3802 as an id in halves.
+  await page.evaluate(() => {
+    const { board } = window as unknown as { board: Board };
+    const id = (3802n << 19n) | (3801n << 1n);
+    board.provinceMap("chart");
+    board.depleted([Number(id & 0xffffffffn), Number(id >> 32n)], true, true);
+  });
+  const counts = async (zoom: number) => {
+    const shown = of(await look({ zoom }), "resources");
+    return [1, 4].map((kind) => sum(shown.filter((s) => s.lane === kind)));
+  };
+  await expect.poll(() => counts(0.02)).toEqual([48, 1]);
+  expect(await counts(0.0025)).toEqual([48, 1]);
 });
 
 test("own men, allies and enemies never share a symbol, and one group wears one unit icon", async ({

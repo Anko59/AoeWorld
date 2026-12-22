@@ -51,7 +51,7 @@ export function initResources(fog, changed = () => {}) {
   // Those under unexplored ground wait in their fog pixel.
   const nodes = new Map(), stands = new Map(), waiting = new Map(), spent = new Set();
   const chart = initChart(changed);
-  let listed = null, charted = false;
+  let listed = null, charted = false, living = 0;
   let cells = [new Map(), new Map()], width = 1, height = 1, fogged = -1, version = 0, stamp = -Infinity, dirty = false;
   function count({ kind, x, y }, n) {
     [FINE, COARSE].forEach((side, level) => {
@@ -83,12 +83,13 @@ export function initResources(fog, changed = () => {}) {
   function change(key, n) {
     const node = nodes.get(key) ?? (key % 2 ? null : stands.get(standKey(key)));
     if (!node || node.count + n < 0) return;
-    node.count += n;
+    node.count += n; living += n;
     if (node.shown) count(node, n);
   }
   function recount() {
     cells = [new Map(), new Map()]; waiting.clear(); fogged = -1; dirty = true;
-    for (const known of [nodes, stands]) for (const node of known.values()) { node.shown = false; show(node); }
+    living = 0;
+    for (const known of [nodes, stands]) for (const node of known.values()) { living += node.count; node.shown = false; show(node); }
   }
   // The chart knows every node of the map; only placed nodes still come from the stream.
   function apply(rows) {
@@ -104,7 +105,8 @@ export function initResources(fog, changed = () => {}) {
   }
   return {
     get version() { return version; },
-    get size() { return nodes.size + stands.size; },
+    // Living nodes, explored or not.
+    get size() { return living; },
     // Wide views read the coarse cells: they are finer than a quarter of the reach.
     items: unit => [...cells[REACH.resource / 4 / unit >= COARSE ? 1 : 0].values()],
     map: chart.map,
@@ -127,7 +129,7 @@ export function initResources(fog, changed = () => {}) {
         const kind = values[at], x = values[at + 1], y = values[at + 2], key = idKey(values[at + 3], values[at + 4]);
         if (![kind, x, y].every(Number.isFinite) || nodes.has(key) || (charted && key % 2 === 0)) continue;
         const node = { kind: Math.min(FISH, kind), x, y, count: spent.has(key) ? 0 : 1, shown: false };
-        nodes.set(key, node); show(node);
+        nodes.set(key, node); living += node.count; show(node);
       }
     },
     // Ids of nodes that are gone. A snapshot, from `begin` to `complete`, lists
