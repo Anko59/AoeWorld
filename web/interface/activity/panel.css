@@ -1,7 +1,7 @@
 #kingdom-activity {
   display: flex;
   flex-direction: column;
-  --activity-available: calc(100dvh - var(--activity-top, 64px) - var(--bottom, 208px) - 42px);
+  --activity-available: calc(100dvh - var(--activity-top, 64px) - var(--bottom, 208px) - 88px);
   --activity-rows: max(1, round(down, calc(var(--activity-available) / 34px), 1));
   --activity-columns: max(1, round(up, calc(var(--activity-types, 1) / var(--activity-rows)), 1));
   box-sizing: border-box;
