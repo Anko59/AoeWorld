@@ -176,6 +176,9 @@ fn tasks_wait_for_a_big_storys_plan_and_never_pass_a_veto() {
     );
     assert!(held(&tree(&[], "L")).is_some());
     assert!(held(&tree(&["plan-passed"], "M")).is_none());
+    let mut research = tree(&[], "L");
+    research[1].kind = "Experiment".into();
+    assert!(held(&research).is_none(), "an Experiment needs no plan");
     assert!(held(&tree(&[], "S")).is_none());
     assert!(held(&tree(&[], "")).is_none());
     assert!(

@@ -7,12 +7,13 @@ fn recordings_saves_and_large_binaries_stay_out_and_ship_refuses_an_experiment_b
         ("src/a.rs".to_owned(), false, 90_000),
         ("evidence/run.mp4".to_owned(), true, 10),
         ("saves/asia.save".to_owned(), true, 5),
+        ("web/art/horn.WAV".to_owned(), true, 5),
         ("data/big.json".to_owned(), false, 2 << 20),
         ("img/shot.png".to_owned(), true, 200 << 10),
         ("img/icon.png".to_owned(), true, 2 << 10),
     ];
     let said = guard::refused(&entries).join("\n");
-    for hit in ["run.mp4", "asia.save", "big.json", "shot.png"] {
+    for hit in ["run.mp4", "asia.save", "horn.WAV", "big.json", "shot.png"] {
         assert!(said.contains(hit), "{hit}\n{said}");
     }
     assert!(

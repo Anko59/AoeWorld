@@ -12,11 +12,8 @@ pub(crate) const PREFIX: &str = "exp/";
 pub(crate) const MAX_BINARY: u64 = 64 << 10;
 /// The largest file of any kind a report's branch may add (bytes).
 pub(crate) const MAX_FILE: u64 = 1 << 20;
-/// Recordings and saves, whatever their size.
-const FORBIDDEN: [&str; 14] = [
-    "mp4", "webm", "mkv", "mov", "avi", "gif", "gz", "zip", "tar", "7z", "save", "sav", "aoesave",
-    "rec",
-];
+/// Saves and archives, refused whatever their size, like videos and sounds.
+const FORBIDDEN: [&str; 8] = ["gz", "zip", "tar", "7z", "save", "sav", "aoesave", "rec"];
 
 /// `make ship` on an `exp/` branch.
 pub(crate) fn refuse_ship(branch: &str) -> Result<()> {
@@ -38,7 +35,9 @@ pub(crate) fn refused(entries: &[Entry]) -> Vec<String> {
         .filter_map(|(path, binary, size)| {
             let ext = path.rsplit_once('.').map_or("", |(_, e)| e);
             let kib = size / 1024;
-            if FORBIDDEN.contains(&ext.to_ascii_lowercase().as_str()) {
+            if crate::policy::is_media(ext)
+                || FORBIDDEN.contains(&ext.to_ascii_lowercase().as_str())
+            {
                 Some(format!("{path}: a recording or save ({ext})"))
             } else if *size > MAX_FILE {
                 Some(format!("{path}: {kib} KiB, over {} KiB", MAX_FILE >> 10))
@@ -146,8 +145,10 @@ pub(crate) fn check_index(root: &Path) -> Result<()> {
     )?;
     let fields: Vec<&str> = raw.split('\0').collect();
     let named: String = fields
-        .chunks_exact(2)
-        .filter_map(|pair| Some(format!("{} {}\n", pair[0].split(' ').nth(3)?, pair[1])))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .filter_map(|[meta, path]| Some(format!("{} {path}\n", meta.split(' ').nth(3)?)))
         .collect();
     verdict(&sized(root, &named)?)
 }

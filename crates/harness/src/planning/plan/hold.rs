@@ -23,6 +23,10 @@ pub(crate) fn needs_plan(story: &Issue) -> bool {
 
 /// Why `issue` may not start because of its Story's plan, if it may not.
 pub(crate) fn hold(issue: &Issue, issues: &[Issue]) -> Option<String> {
+    // Research needs no plan.
+    if issue.kind == "Experiment" {
+        return None;
+    }
     let story = issues
         .iter()
         .find(|i| Some(i.number) == issue.parent && i.kind == "Story")?;
