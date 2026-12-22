@@ -26,11 +26,6 @@ pub enum ClientMessage {
     Resync {
         revision: u64,
     },
-    /// Shows this connection alone the whole live world, or its player's own
-    /// view again. The next `Subscribe` is answered with the new view.
-    SeeEverything {
-        on: bool,
-    },
     GatherOrder {
         sequence: u64,
         entity_id: EntityId,
@@ -385,6 +380,11 @@ pub enum ClientMessage {
         sequence: u64,
         entity_id: EntityId,
         tile: TileCoord,
+    },
+    /// Shows this connection alone the whole live world, or its player's own
+    /// view again. The next `Subscribe` is answered with the new view.
+    SeeEverything {
+        on: bool,
     },
 }
 

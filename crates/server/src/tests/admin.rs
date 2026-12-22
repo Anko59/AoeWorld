@@ -1,8 +1,7 @@
 //! Live administration exercises the same HTTP auth and session delivery paths.
 use super::*;
 use crate::{GameplayService, app};
-use aoe_core::{PlayerId, Seed, TileCoord, TileRect, WorldConfig, WorldPosition};
-use aoe_protocol::{GameplayServerMessage as M, encode_gameplay_server};
+use aoe_core::{PlayerId, Seed, TileCoord, WorldConfig, WorldPosition};
 use aoe_simulation::GameWorld;
 use serde_json::{Value, json};
 use std::path::PathBuf;
