@@ -23,6 +23,12 @@ test("General, Steward and Vassal ranges share art, values and keyboard and poin
       (section) => Reflect.get(window, "__h")[section]("trainer", 0),
       section,
     );
+    // A General's Overview is his card (#2009): his sliders are under Details.
+    await page
+      .getByRole("tab", {
+        name: section === "general" ? "Details" : "Overview",
+      })
+      .click();
     await expect(inputs).toHaveCount(section === "castle" ? 3 : 5);
     for (const slider of await inputs.all()) {
       await expect(slider).toHaveCSS("appearance", "none");
