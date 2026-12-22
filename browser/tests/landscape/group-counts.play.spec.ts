@@ -1,144 +1,21 @@
-import { expect, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { test } from "../../server.js";
+import {
+  type Board,
+  CENTRE,
+  MINE,
+  THEIRS,
+  VILLAGER,
+  board,
+  men,
+  of,
+  overlaps,
+  steward,
+  sum,
+} from "./seats/kingdom.js";
 
 // The contract of the far view: everything groups by nearness and zoom under
 // one rule, every group says how much it stands for, and symbols never overlap.
-const MINE = 0x4191f5;
-const THEIRS = 0xe0302a;
-const CENTRE = 4000;
-type Symbol = {
-  layer: string;
-  lane: number;
-  x: number;
-  y: number;
-  half: number;
-  above: number;
-  below: number;
-  count: number;
-};
-type Board = {
-  settlements(rows: number[]): void;
-  resources(rows: number[]): void;
-  forces(rows: number[]): void;
-  provinceMap(hash: string): void;
-  depleted(ids: number[], begin: boolean, complete: boolean): void;
-  seats(rows: number[]): void;
-  receive(...rows: number[][]): void;
-  frame(state: number[]): boolean;
-  entity(x: number, y: number): number;
-  pick(x: number, y: number): number[] | null;
-};
-type Frame = { zoom: number; x?: number; y?: number };
-
-const men = (
-  x: number,
-  y: number,
-  count: number,
-  owner = 1,
-  tag = 32,
-): number[] =>
-  Array.from({ length: count }, () => [
-    tag + (owner === 1 ? 8 : 0),
-    x,
-    y,
-    owner,
-    owner === 1 ? MINE : THEIRS,
-  ]).flat();
-const VILLAGER = 34;
-
-// A Steward's Town Center (id, tile) as the client reports it.
-const steward = (id: number, x: number, y: number) => [
-  id,
-  x,
-  y,
-  0,
-  id + 5000,
-  25,
-  27,
-  0,
-];
-const army = (id: number, x: number, y: number) => [
-  id,
-  x,
-  y,
-  1,
-  0,
-  42,
-  0,
-  0,
-  NaN,
-  NaN,
-  20,
-  10,
-  6,
-  4,
-  2,
-  4,
-  MINE,
-];
-
-async function board(
-  page: Page,
-  world: {
-    units?: number[];
-    sites?: number[];
-    nodes?: number[];
-    seats?: number[];
-    castles?: number[];
-    armies?: number[];
-  },
-  menu = "",
-) {
-  await page.route("**/groups-test", (route) =>
-    route.fulfill({
-      contentType: "text/html",
-      body: `<link rel="stylesheet" href="/interface/game.css"><canvas id="scene" style="width:1280px;height:720px"></canvas>${menu}`,
-    }),
-  );
-  await page.goto("/groups-test");
-  await page.evaluate(async (world) => {
-    const { initStrategic } = (await import(
-      "/navigation/strategic.js" as string
-    )) as { initStrategic(fog: object, actors: object): Board };
-    const units = world.units ?? [];
-    const strategic = initStrategic(
-      { disabled: true, canvas: document.createElement("canvas"), revision: 0 },
-      { records: () => units, revision: () => 1 },
-    );
-    strategic.settlements(world.sites ?? []);
-    strategic.resources(world.nodes ?? []);
-    strategic.seats(world.seats ?? []);
-    strategic.receive(world.armies ?? [], world.castles ?? [], [], [], [], []);
-    (window as unknown as { board: Board }).board = strategic;
-  }, world);
-  return ({ zoom, x = 4000, y = 4000 }: Frame) =>
-    page.evaluate(
-      ([zoom, x, y]) => {
-        const { board } = window as unknown as { board: Board };
-        board.frame([8000, 8000, x, y, 1280, 720, zoom, zoom < 1 / 32 ? 2 : 1]);
-        const canvas =
-          document.querySelector<HTMLCanvasElement>("#strategic-scene");
-        return JSON.parse(canvas?.dataset.symbols ?? "[]") as Symbol[];
-      },
-      [zoom, x, y] as const,
-    );
-}
-
-const of = (symbols: Symbol[], layer: string) =>
-  symbols.filter((s) => s.layer === layer);
-const sum = (symbols: Symbol[]) => symbols.reduce((n, s) => n + s.count, 0);
-const overlaps = (symbols: Symbol[]) =>
-  symbols.flatMap((a, i) =>
-    symbols
-      .slice(i + 1)
-      .filter(
-        (b) =>
-          Math.abs(a.x - b.x) < a.half + b.half - 0.01 &&
-          a.y - a.above < b.y + b.below - 0.01 &&
-          b.y - b.above < a.y + a.below - 0.01,
-      )
-      .map((b) => [a, b]),
-  );
 
 // A kingdom around the centre, small enough to be in view at every zoom below.
 const spread = (n: number, reach: number) =>
@@ -436,43 +313,4 @@ test("own men, allies and enemies never share a symbol, and one group wears one 
     [1, 3, [4], 4, 1],
     [2, 11, [2, 3], 3, 4],
   ]);
-});
-
-test("managers wear their card alone and one card with a count per role when they stand close", async ({
-  page,
-}) => {
-  const seats = [1, 90, 91, 4060, 4000, 23, 0, 0, 1, 0]; // a Vassal building a road
-  const look = await board(page, {
-    seats,
-    castles: [
-      ...steward(1, 4000, 4000),
-      ...steward(2, 4040, 4060),
-      ...steward(3, 3970, 4010),
-    ],
-    armies: army(7, 4000, 3960),
-  });
-  await look({ zoom: 0.003 });
-  const group = page.locator(".manager-group");
-  await expect(group).toHaveCount(1);
-  await expect(group).toHaveText("3 Stewards1 General1 Vassal");
-  await expect(group).toHaveAccessibleName(/3 Stewards, 1 General, 1 Vassal/);
-  await expect(page.locator(".steward-card, .army-token")).toHaveCount(0);
-  // A click on a group goes to its ground instead of selecting one of them.
-  const click = await group.evaluate((node) => {
-    const { board } = window as unknown as { board: Board };
-    const box = node.getBoundingClientRect();
-    const at = [box.x + box.width / 2, box.y + box.height / 2] as const;
-    return [board.entity(...at), board.pick(...at)];
-  });
-  expect(click[0]).toBeNaN();
-  expect(click[1]).not.toBeNull();
-
-  const close = await look({ zoom: 0.09 });
-  expect(of(close, "managers")).toHaveLength(5);
-  await expect(group).toHaveCount(0);
-  await expect(page.locator(".steward-card")).toHaveCount(4);
-  await expect(page.locator(".steward-card", { hasText: "road" })).toHaveCount(
-    1,
-  );
-  await expect(page.locator(".army-token")).toContainText("42");
 });

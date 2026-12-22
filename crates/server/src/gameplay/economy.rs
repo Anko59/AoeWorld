@@ -14,8 +14,8 @@ use aoe_protocol::{
     ProductionState, ResourceKind, Stockpile, Tech, TradeResource, UnitKind, UnitTask,
 };
 use aoe_simulation::{GameUnit, GameWorld};
-pub(super) use kinds::{native_building, native_kind, native_tech};
-use kinds::{wire_building, wire_kind, wire_market_prices, wire_tech};
+pub(super) use kinds::{native_building, native_kind, native_tech, wire_kind};
+use kinds::{wire_building, wire_market_prices, wire_tech};
 use std::collections::BTreeMap;
 use vassal::{wire_governor, wire_vassal};
 

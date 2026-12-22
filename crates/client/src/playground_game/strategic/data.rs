@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use wasm_bindgen::prelude::wasm_bindgen;
 
 #[wasm_bindgen(
-    inline_js = "export function strategic_update(a, e, b, c, w, o, s, counts, sites, land, commerce, cell, seats, governed) { const v = window.aoeNavigation?.strategic; v?.receive(a, e, b, c, w, o); v?.seats?.(seats); v?.cockpit?.(s, counts); v?.settlements?.(sites, governed); v?.holdings?.(land, cell); v?.commerce?.(commerce); }"
+    inline_js = "export function strategic_update(a, e, b, c, w, o, s, counts, sites, land, commerce, cell, seats, governed, watched) { const v = window.aoeNavigation?.strategic; v?.receive(a, e, b, c, w, o, watched); v?.seats?.(seats); v?.cockpit?.(s, counts); v?.settlements?.(sites, governed); v?.holdings?.(land, cell); v?.commerce?.(commerce); }"
 )]
 extern "C" {
     fn strategic_update(
@@ -26,6 +26,7 @@ extern "C" {
         cell: f64,
         seats: &[f64],
         governed: &[f64],
+        watched: &[f64],
     );
 }
 
@@ -110,6 +111,7 @@ pub(in super::super) fn update(client: &Client) {
     let mut membership = BTreeMap::<EntityId, ArmyKinds>::new();
     let mut contacts = Vec::new();
     let mut workers = Vec::new();
+    let mut walking = Vec::new();
     let mut summary = vec![f64::NAN; 13];
     let player = client.village.players.iter().find(|p| p.player == owner);
     if let Some(p) = player {
@@ -155,6 +157,9 @@ pub(in super::super) fn update(client: &Client) {
         }
         if u.kind == UnitKind::General {
             generals.push(u);
+        }
+        if own && u.kind == UnitKind::Governor {
+            walking.push(u);
         }
         if own && let Some(id) = u.commanded_by {
             membership.entry(id).or_default().add(u.kind);
@@ -280,7 +285,11 @@ pub(in super::super) fn update(client: &Client) {
         &land,
         &village::commerce::commerce(client),
         f64::from(client.village.holdings_cell.max(1)),
-        &super::seats::records(&client.village.buildings, owner),
+        &super::seats::records(&client.village.buildings, &walking, owner),
         &super::seats::governed(&client.village.buildings, owner),
+        &super::seats::watched(
+            client.sent_region,
+            [client.config.width_tiles, client.config.height_tiles],
+        ),
     );
 }

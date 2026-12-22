@@ -22,7 +22,7 @@ pub(crate) fn overview(world: &GameWorld, viewer: PlayerId) -> GameplayServerMes
         let p = u.position.tile_floor();
         let at = cell(2 * p.x + 1, 2 * p.y + 1);
         if u.player != viewer {
-            foreign.push((at, u.player, u.kind));
+            foreign.push((at, u.player, crate::gameplay::economy::wire_kind(u.kind)));
         }
         Some((at, u.player))
     });

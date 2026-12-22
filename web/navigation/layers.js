@@ -6,7 +6,7 @@ export function initLayers(changed) {
   control.setAttribute('aria-label', 'Map layers');
   control.hidden = true;
   document.body.append(control);
-  // Keep the first seven slots on F1–F7. F8 belongs to the performance overlay.
+  // F8 belongs to the performance overlay.
   const filters = [
     ['ownership', 'Land', 'Ownership', entityIcon('Castle')],
     ['armies', 'Armies', 'Armies', icon('commands', 'military', 'soldier')],
@@ -15,6 +15,7 @@ export function initLayers(changed) {
     ['resources', 'Resources', 'Resources', icon('resources', 'gold', 'gold')],
     ['roads', 'Roads', 'Roads, walls & bridges', entityIcon('Bridge')],
     ['buildings', 'Buildings', 'Buildings', entityIcon('House')],
+    ['provinces', 'Provinces', 'Provinces', icon('commands', 'explore', 'scout')],
   ];
   const keys = filters.map(([key]) => key);
   const enabled = Object.fromEntries(keys.map(key => [key, true]));
@@ -23,7 +24,7 @@ export function initLayers(changed) {
     const saved = JSON.parse(localStorage.getItem(storage));
     for (const key of keys) if (typeof saved?.[key] === 'boolean') enabled[key] = saved[key];
   } catch { /* Storage may be disabled or unreadable. */ }
-  const shortcuts = ['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7'];
+  const shortcuts = ['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F9'];
   const buttons = filters.map(([key, label, name, art], i) => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -35,6 +36,7 @@ export function initLayers(changed) {
     button.title = name + (hotkey ? ` (${hotkey})` : '') + ' · ' + (key === 'ownership' ? 'Held boundaries on explored land, building plots and active Steward and Vassal walking zones'
       : key === 'roads' ? 'Known roads, walls, gates and bridges'
       : key === 'economy' ? 'Workers and economic activity'
+      : key === 'provinces' ? 'Borders, names and holders of the provinces; a paler one has no Governor yet'
       : key === 'threats' ? 'Last seen enemies, up to two minutes old; never live positions under fog'
       : `Toggle ${name.toLowerCase()}`);
     button.setAttribute('aria-pressed', String(enabled[key]));
@@ -58,5 +60,9 @@ export function initLayers(changed) {
     event.preventDefault();
     toggle(i);
   });
-  return { enabled, show(value) { if (control.hidden !== !value) control.hidden = !value; } };
+  return { enabled,
+    // A map without provinces has nothing to switch.
+    provinces(value) { buttons[keys.indexOf('provinces')].hidden = !value; },
+    show(value) { if (control.hidden !== !value) control.hidden = !value; },
+  };
 }

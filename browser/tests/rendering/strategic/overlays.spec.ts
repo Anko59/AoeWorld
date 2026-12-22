@@ -15,7 +15,12 @@ test("strategic tokens retain identity, layers and fog-safe reports", async ({
     // @ts-expect-error Served browser module, outside the tooling project.
     const { initStrategic } = await import("/navigation/strategic.js");
     const strategic = initStrategic(
-      { disabled: true, canvas: document.createElement("canvas"), revision: 0 },
+      {
+        disabled: false,
+        explored: () => true,
+        canvas: document.createElement("canvas"),
+        revision: 0,
+      },
       { records: () => [], revision: () => 0 },
     );
     const jobs: number[] = [];
@@ -241,7 +246,11 @@ test("crowded last sightings show four type counts and a remaining unit total", 
     // @ts-expect-error Served browser module.
     const { initStrategic } = await import("/navigation/strategic.js");
     const strategic = initStrategic(
-      { disabled: true, canvas: document.createElement("canvas"), revision: 0 },
+      {
+        disabled: false,
+        canvas: document.createElement("canvas"),
+        revision: 0,
+      },
       { records: () => [], revision: () => 0 },
     );
     const seen = Array.from({ length: 2000 }, (_, i) => [
