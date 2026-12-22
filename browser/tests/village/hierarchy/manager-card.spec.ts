@@ -201,6 +201,13 @@ test("a General and a Steward fill the same card", async ({ page }) => {
   );
   await expect(card.locator(".mc-order")).toContainText("marching");
   await expect(card.locator(".mc-sub")).toHaveCount(2);
+  // The General's card is a board (#2009): command line and squad tiles with ten pips.
+  await expect(card.locator(".mc-chain li")).toHaveCount(3);
+  await expect(card.locator(".mc-chain")).toContainText("180 soldiers");
+  await expect(card.locator(".mc-tile")).toHaveCount(2);
+  await expect(
+    card.locator(".mc-tile").first().locator(".mc-pips .on"),
+  ).toHaveCount(10);
   await report(page, "reportGeneral", []);
   const label =
     "Steward domain active · 38/60 villagers managed · 41 in territory · waiting: not enough food";

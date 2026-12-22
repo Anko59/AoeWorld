@@ -106,6 +106,7 @@ test("a real fight reports replacement value and the selected soldier's kills", 
   );
   if (!stoppedGeneral) throw new Error("General left the fight");
   await page.mouse.click(stoppedGeneral.x, stoppedGeneral.y);
+  await page.getByRole("tab", { name: "Details" }).click();
   await expect(page.locator("#general-battle")).toBeVisible();
   await expect(page.locator("#general-battle")).toContainText("Visible enemy");
 
