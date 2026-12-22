@@ -41,10 +41,10 @@ pathfinding, movement, combat and unit management may change whenever the
 result is equal or better. The PR says what changed and why, and regenerates
 the affected hashes, checkpoints and goldens. Identical replay hashes are not
 a merge requirement; determinism (the same input gives the same output at any
-worker count) is. Performance follows the stages of #978: R1 real time at 10
-ticks/s and 30 FPS on the owner's save (61-75k units), then 250k, 1M and 2M
-units in real time on this machine; 1,000 seats and 10M units stay the ambition
-after R4.
+worker count) is. Performance is #1587: the
+owner's own games in real time at 10 ticks/s and 30 FPS, up to 2M units on this
+machine; 1,000 seats and 10M units stay the ambition after that. Research runs
+as [experiments](docs/planning.md#experiments), not as plans.
 
 A change that adds or changes game behaviour names the row of
 `gates/benchmark/rows.json` that shows it works at scale, and adds one if none

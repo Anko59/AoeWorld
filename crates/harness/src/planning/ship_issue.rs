@@ -1,7 +1,7 @@
 //! What `make ship` asks of the issue a change delivers (docs/planning.md#ship): the pull
 //! request description says `Closes #N` only when merging finishes the issue (a Task, a Bug, a
-//! Story with no open sub-issue) and `Refs #N` for a Goal, an untyped tracking issue or a Story
-//! with open children (an untyped issue is only referenced: give it a type for the merge to close
+//! Story with no open sub-issue or unticked box) and `Refs #N` for a Goal, an untyped tracking issue or a Story
+//! with work left (an untyped issue is only referenced: give it a type for the merge to close
 //! it); a product change must name its issue or say why it has none.
 use crate::lanes::issue::Facts;
 
@@ -9,7 +9,7 @@ use crate::lanes::issue::Facts;
 pub(crate) fn finishes(facts: &Facts) -> bool {
     match facts.kind.as_str() {
         "Task" | "Bug" => true,
-        "Story" => facts.children.0 == facts.children.1,
+        "Story" => facts.children.0 == facts.children.1 && !facts.open_boxes,
         _ => false,
     }
 }

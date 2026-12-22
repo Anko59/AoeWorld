@@ -55,12 +55,10 @@ pub(in crate::ship) fn push(root: &Path, evidence: &Evidence, lease: Option<&str
 }
 
 /// Pushes the local tag `tag` to origin under the ship's GitHub account, with SSH keepalives and
-/// the machine lock: how `make report` publishes `exp/N`. No evidence is named, so the pre-push
-/// hook runs its checks as for any push.
-pub(crate) fn push_tag(root: &Path, tag: &str) -> Result<()> {
-    let mut command = Command::new("git");
-    command.arg("-C").arg(root).arg("push");
-    crate::ship::github::account::git(&mut command);
+/// the machine lock: how `make report` publishes an experiment's commit `head`. The pre-push hook
+/// holds it to what never goes to Git ([`prepush::check`]).
+pub(crate) fn push_tag(root: &Path, tag: &str, head: &str) -> Result<()> {
+    let mut command = push_command(root, head);
     if let Some(ssh) = ssh_keepalive(caller_chose_ssh(root)) {
         command.env("GIT_SSH_COMMAND", ssh);
     }

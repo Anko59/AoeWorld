@@ -29,7 +29,9 @@ pub(crate) fn embed(body: &str, plan: &str) -> String {
     format!("{rest}{sep}## Plan\n\n{START}\n{}\n{END}\n", plan.trim())
 }
 
-/// The content hash a verdict records and `plan-passed` is checked against.
+/// The content hash a verdict records and `plan-passed` is checked against. Ticking the box of a
+/// finished Task is not an edit of the plan.
 pub(crate) fn hash(plan: &str) -> String {
-    blake3::hash(plan.replace("\r\n", "\n").trim().as_bytes()).to_hex()[..16].to_owned()
+    let plan = plan.replace("\r\n", "\n").replace("- [x] ", "- [ ] ");
+    blake3::hash(plan.trim().as_bytes()).to_hex()[..16].to_owned()
 }

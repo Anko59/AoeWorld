@@ -277,12 +277,12 @@ export TAKE_ISSUE
 take: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' take
 
-# Start an Experiment (docs/planning.md#experiments): make experiment ISSUE=<n> assigns it, sets it In progress
-# and switches to exp/<n>-<slug>, a branch that never ships. make report ISSUE=<n> REPORT=<file>
-# DECISION=adopt|reject|inconclusive [DECISION_TYPE=Story|Task] tags exp/<n>, comments the report, closes the
-# Experiment and files what the decision asks. ISSUE reaches the harness as EXPERIMENT_ISSUE.
+# Research (docs/planning.md#experiments): make experiment ISSUE=<n> [IDEA='a few words'] opens a worktree on
+# exp/<n>-<idea>, a branch with few rules that never ships. make report ISSUE=<n> REPORT=<file>
+# DECISION=adopt|reject|inconclusive tags its commit and comments the report; adopt files the Task that
+# lands it. ISSUE reaches the harness as EXPERIMENT_ISSUE.
 override EXPERIMENT_ISSUE := $(or $(ISSUE),$(EXPERIMENT_ISSUE))
-export EXPERIMENT_ISSUE REPORT DECISION DECISION_TYPE
+export EXPERIMENT_ISSUE REPORT DECISION IDEA
 .PHONY: experiment report
 experiment report: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' $@

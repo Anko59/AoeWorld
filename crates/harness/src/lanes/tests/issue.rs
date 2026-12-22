@@ -123,7 +123,7 @@ fn the_facts_come_from_one_query_and_a_missing_issue_is_an_error() {
         *calls.borrow_mut() += 1;
         assert_eq!(variables["number"], 1544);
         Ok(json!({"data": {"repository": {"issue": {
-            "state": "OPEN",
+            "state": "OPEN", "body": "- [ ] x",
             "issueType": {"name": "Bug"},
             "issueFieldValues": {"nodes": [
                 {"__typename": "IssueFieldSingleSelectValue", "name": "review-finding", "field": {"name": "Source"}},
@@ -138,6 +138,7 @@ fn the_facts_come_from_one_query_and_a_missing_issue_is_an_error() {
             kind: "Bug".into(),
             source: "review-finding".into(),
             children: (0, 0),
+            open_boxes: true,
             open: true,
         }
     );

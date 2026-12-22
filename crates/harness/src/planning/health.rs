@@ -4,7 +4,7 @@
 //! whose branch merged and wait for a check, tasks and bugs outside the tree,
 //! goals without a metric, taken work that went quiet, and the open work per
 //! goal by status. It creates the issue once, as a Task with no parent. Its one other write: a
-//! Story whose sub-issues are all closed is set Done and closed ([`finish`]).
+//! Story whose sub-issues are all closed and whose body has no unticked box is set Done and closed ([`finish`]).
 use super::tree::Issue;
 use crate::perf_comment::epoch_seconds;
 use serde_json::{Value, json};
@@ -61,27 +61,11 @@ fn goal<'a>(issue: &'a Issue, by_number: &'a BTreeMap<u64, &'a Issue>) -> Option
     None
 }
 
-/// Experiments In progress for longer than their Timebox: the report is overdue.
-fn overdue_experiments(issues: &[Issue], now: i64) -> Vec<String> {
-    issues
-        .iter()
-        .filter(|i| i.kind == "Experiment" && i.status == "In progress")
-        .filter_map(|i| {
-            let hours = i.timebox_hours?;
-            let spent = (now - epoch_seconds(&i.taken_at)?).div_euclid(3_600);
-            (spent > i64::try_from(hours).unwrap_or(i64::MAX)).then(|| {
-                line(i, &format!(" (Timebox {hours} h, taken {spent} h ago, no report: make report ISSUE={})", i.number))
-            })
-        })
-        .collect()
-}
-
-/// Adopted experiments whose Story or Task is still Todo or Backlog after [`QUIET_DAYS`] days.
+/// Adopted experiments whose Task is still Todo or Backlog after [`QUIET_DAYS`] days.
 fn idle_adoptions(issues: &[Issue], now: i64) -> Vec<String> {
     issues
         .iter()
-        .filter(|i| matches!(i.kind.as_str(), "Story" | "Task"))
-        .filter(|i| matches!(i.status.as_str(), "Todo" | "Backlog" | ""))
+        .filter(|i| i.kind == "Task" && matches!(i.status.as_str(), "Todo" | "Backlog" | ""))
         .filter_map(|i| {
             let n = i.from_experiment?;
             let days = quiet(&i.created, now)?;
@@ -106,7 +90,8 @@ pub(crate) fn render(issues: &[Issue], now: i64) -> String {
     let ours = |i: &&Issue| i.title != TITLE;
     let stalled = issues
         .iter()
-        .filter(|i| i.kind == "Story" && i.status == "In progress" && i.children.0 == i.children.1)
+        .filter(|i| i.kind == "Story" && i.children.0 == i.children.1)
+        .filter(|i| i.status == "In progress" || i.children.0 > 0)
         .filter_map(|i| {
             Some(line(
                 i,
@@ -130,11 +115,9 @@ pub(crate) fn render(issues: &[Issue], now: i64) -> String {
         .filter(|i| i.kind == "Goal" && i.fields.get("Metric").is_none_or(|m| m.trim().is_empty()))
         .map(|i| line(i, ""))
         .collect();
-    // An Experiment with a Timebox is judged by it (overdue_experiments), not by quiet days.
     let taken = issues
         .iter()
         .filter(|i| !matches!(i.kind.as_str(), "Goal" | "Story"))
-        .filter(|i| i.kind != "Experiment" || i.timebox_hours.is_none())
         .filter(ours)
         .filter(|i| !i.assignees.is_empty() || i.status == "In progress")
         .filter_map(|i| {
@@ -152,7 +135,6 @@ pub(crate) fn render(issues: &[Issue], now: i64) -> String {
             ))
         })
         .collect();
-    let overdue = overdue_experiments(issues, now);
     let adopted = idle_adoptions(issues, now);
     let mut counts: BTreeMap<u64, [u64; 5]> = BTreeMap::new();
     for issue in issues.iter().filter(ours).filter(|i| i.kind != "Goal") {
@@ -186,7 +168,7 @@ pub(crate) fn render(issues: &[Issue], now: i64) -> String {
             "The gardener of the planning tree ([docs/planning.md](https://github.com/Anko59/AoeWorld/blob/dev/docs/planning.md#health)) rewrites this issue every night, from one read of the open issues (last at {date}). Do not comment here.\n"
         ),
         list(
-            &format!("Stories In progress with no open child, quiet {QUIET_DAYS}+ days"),
+            &format!("Stories In progress or with every sub-issue closed, no open child, quiet {QUIET_DAYS}+ days"),
             stalled,
         ),
         list("Stories whose branch merged: check the ask, then close", to_check),
@@ -196,9 +178,8 @@ pub(crate) fn render(issues: &[Issue], now: i64) -> String {
             &format!("Taken or In progress work with no branch or pull request activity in {QUIET_DAYS} days"),
             taken,
         ),
-        list("Experiments In progress past their Timebox, with no report", overdue),
         list(
-            &format!("Adopted experiments whose Story or Task is still Todo or Backlog after {QUIET_DAYS} days"),
+            &format!("Adopted experiments whose Task is still Todo or Backlog after {QUIET_DAYS} days"),
             adopted,
         ),
         table,
@@ -247,18 +228,20 @@ pub(crate) fn publish(
     Ok(format!("created #{number}"))
 }
 
-/// Open Stories with sub-issues that are all closed: the last merged child finished them.
+/// Open Stories with sub-issues that are all closed and no unticked box: a plan whose Tasks were
+/// never filed is not finished (#2316).
 pub(crate) fn finished(issues: &[Issue]) -> Vec<&Issue> {
     issues
         .iter()
         .filter(|i| i.kind == "Story" && i.children.0 > 0 && i.children.0 == i.children.1)
+        .filter(|i| !i.open_boxes)
         .collect()
 }
 
 const FINISH_READ: &str = "query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     planningStatuses(first: 20) { nodes { id name } }
-    issue(number: $number) { id state subIssues(first: 100) { nodes { number title state } } }
+    issue(number: $number) { id state body subIssues(first: 100) { nodes { number title state } } }
   }
 }";
 const DONE: &str = "mutation($issueId: ID!, $statusId: ID!) { setIssueStatus(input: {issueId: $issueId, statusId: $statusId}) { clientMutationId } }";
@@ -266,7 +249,7 @@ const CLOSE: &str = "mutation($issueId: ID!) { closeIssue(input: {issueId: $issu
 const COMMENT: &str = "mutation($subjectId: ID!, $body: String!) { addComment(input: {subjectId: $subjectId, body: $body}) { clientMutationId } }";
 
 /// Moves `story` to Done, closes it as completed and lists its children in a comment. It reads
-/// the Story again and does nothing unless it is open with every child closed, so a rerun after a
+/// the Story again and does nothing unless it is open with every child closed and no box unticked, so a rerun after a
 /// partial failure repeats nothing that happened. Returns whether it closed.
 pub(crate) fn finish(
     graphql: &dyn Fn(&str, &Value) -> Result<Value>,
@@ -290,6 +273,10 @@ pub(crate) fn finish(
     if node.get("state").and_then(Value::as_str) != Some("OPEN")
         || children.is_empty()
         || !children.iter().all(closed)
+        || node
+            .get("body")
+            .and_then(Value::as_str)
+            .is_none_or(super::tree::open_boxes)
     {
         return Ok(false);
     }
@@ -316,7 +303,7 @@ pub(crate) fn finish(
         })
         .collect();
     let body = format!(
-        "Every sub-issue is closed, so the roadmap-health gardener moved this Story to Done and closed it as completed (docs/planning.md#health). Reopen it if its ask is not met.\n\n{}",
+        "Every sub-issue is closed and no box is left unticked, so the roadmap-health gardener moved this Story to Done and closed it as completed (docs/planning.md#health). Reopen it if its ask is not met.\n\n{}",
         listed.join("\n")
     );
     graphql(COMMENT, &json!({"subjectId": id, "body": body}))?;

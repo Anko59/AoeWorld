@@ -7,12 +7,13 @@ fn recordings_saves_and_large_binaries_stay_out_and_ship_refuses_an_experiment_b
         ("src/a.rs".to_owned(), false, 90_000),
         ("evidence/run.mp4".to_owned(), true, 10),
         ("saves/asia.save".to_owned(), true, 5),
+        ("web/art/horn.WAV".to_owned(), true, 5),
         ("data/big.json".to_owned(), false, 2 << 20),
         ("img/shot.png".to_owned(), true, 200 << 10),
         ("img/icon.png".to_owned(), true, 2 << 10),
     ];
     let said = guard::refused(&entries).join("\n");
-    for hit in ["run.mp4", "asia.save", "big.json", "shot.png"] {
+    for hit in ["run.mp4", "asia.save", "horn.WAV", "big.json", "shot.png"] {
         assert!(said.contains(hit), "{hit}\n{said}");
     }
     assert!(
@@ -63,6 +64,18 @@ fn the_branch_diff_lists_added_files_with_their_sizes() {
     std::fs::write(dir.path().join("run.mp4"), "frames").unwrap();
     git(&["add", "-A"]);
     git(&["commit", "-qm", "work"]);
+    std::fs::write(dir.path().join("démo.mp4"), "frames").unwrap();
+    git(&["add", "démo.mp4"]);
+    let staged = guard::check_index(dir.path()).unwrap_err();
+    assert!(
+        staged.contains("démo.mp4") && !staged.contains("run.mp4"),
+        "{staged}"
+    );
+    git(&["rm", "-qf", "démo.mp4"]);
+    std::fs::write(dir.path().join("long.rs"), "\n".repeat(900)).unwrap();
+    git(&["add", "long.rs"]);
+    guard::check_index(dir.path()).expect("no size rule for an experiment's code");
+    git(&["rm", "-qf", "long.rs"]);
     std::fs::remove_file(dir.path().join("run.mp4")).unwrap();
     git(&["commit", "-qam", "drop the recording"]);
     let mut found = guard::entries(dir.path(), &base).unwrap();

@@ -124,24 +124,18 @@ pub(crate) fn is_code_or_config(path: &Path) -> bool {
 /// Recordings attach to a PR through `SHIP_VIDEO`; only shipped game art is tracked.
 fn is_misplaced_media(path: &Path) -> bool {
     !path.starts_with("web/art")
-        && path.extension().and_then(|x| x.to_str()).is_some_and(|x| {
-            matches!(
-                x.to_ascii_lowercase().as_str(),
-                "webm"
-                    | "mp4"
-                    | "m4v"
-                    | "mkv"
-                    | "mov"
-                    | "avi"
-                    | "wmv"
-                    | "flv"
-                    | "gif"
-                    | "mp3"
-                    | "wav"
-                    | "ogg"
-                    | "flac"
-            )
-        })
+        && path
+            .extension()
+            .and_then(|x| x.to_str())
+            .is_some_and(is_media)
+}
+
+/// Whether a file extension is a video or sound format.
+pub(crate) fn is_media(extension: &str) -> bool {
+    [
+        "webm", "mp4", "m4v", "mkv", "mov", "avi", "wmv", "flv", "gif", "mp3", "wav", "ogg", "flac",
+    ]
+    .contains(&extension.to_ascii_lowercase().as_str())
 }
 
 pub fn structure(root: &Path) -> Result<(), PolicyError> {

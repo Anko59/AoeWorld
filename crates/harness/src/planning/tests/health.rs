@@ -27,6 +27,9 @@ fn tree() -> Vec<Issue> {
     let mut busy = issue(11, "Story", "Busy story");
     (busy.parent, busy.status, busy.children) = (Some(1), "In progress".into(), (2, 1));
     busy.updated = "2026-11-20T00:00:00Z".into();
+    let mut held = issue(14, "Story", "Held open by a box");
+    (held.parent, held.status, held.children) = (Some(2), "Backlog".into(), (2, 2));
+    (held.updated, held.open_boxes) = ("2026-11-20T00:00:00Z".into(), true);
     let mut fresh = issue(12, "Story", "Fresh story");
     (fresh.parent, fresh.status) = (Some(2), "In progress".into());
     let mut merged = issue(13, "Story", "Merged story");
@@ -38,7 +41,7 @@ fn tree() -> Vec<Issue> {
     let orphan = issue(21, "Bug", "Orphan bug");
     let ours = issue(99, "Task", health::TITLE);
     vec![
-        goal, bare_goal, stalled, busy, fresh, merged, task, orphan, ours,
+        goal, bare_goal, stalled, busy, held, fresh, merged, task, orphan, ours,
     ]
 }
 
@@ -61,6 +64,7 @@ fn the_report_names_each_kind_of_rot_and_counts_work_per_goal() {
         "{stalled}"
     );
     assert!(stalled.contains("@\u{200b}someone"), "mentions never ping");
+    assert!(stalled.contains("#14"), "a Backlog Story too: {stalled}");
     assert!(section("Stories whose branch merged").contains("#13"));
     let orphans = section("Tasks and Bugs with no parent");
     assert!(
@@ -83,9 +87,9 @@ fn the_report_names_each_kind_of_rot_and_counts_work_per_goal() {
         table.contains("| #1 Goal with metric | 0 | 0 | 3 | 0 | 0 |"),
         "{table}"
     );
-    // Goal 2: story 12 In progress, story 13 without a status.
+    // Goal 2: story 14 Backlog, story 12 In progress, story 13 without a status.
     assert!(
-        table.contains("| #2 Goal bare | 0 | 0 | 1 | 0 | 1 |"),
+        table.contains("| #2 Goal bare | 1 | 0 | 1 | 0 | 1 |"),
         "{table}"
     );
 }
@@ -93,7 +97,7 @@ fn the_report_names_each_kind_of_rot_and_counts_work_per_goal() {
 #[test]
 fn a_clean_tree_says_none() {
     let body = health::render(&[], NOW);
-    assert_eq!(body.matches("\nnone\n").count(), 7, "{body}");
+    assert_eq!(body.matches("\nnone\n").count(), 6, "{body}");
 }
 
 #[test]

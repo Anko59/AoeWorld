@@ -57,6 +57,11 @@ fn a_plan_hash_follows_its_text_only() {
     assert_eq!(body::hash("a\n"), body::hash("a"));
     assert_eq!(body::hash("a\r\nb"), body::hash("a\nb"));
     assert_ne!(body::hash("a"), body::hash("b"));
+    assert_eq!(
+        body::hash("- [x] One"),
+        body::hash("- [ ] One"),
+        "a ticked Task"
+    );
     assert_eq!(body::extract("no plan here"), None);
 }
 
@@ -171,6 +176,9 @@ fn tasks_wait_for_a_big_storys_plan_and_never_pass_a_veto() {
     );
     assert!(held(&tree(&[], "L")).is_some());
     assert!(held(&tree(&["plan-passed"], "M")).is_none());
+    let mut research = tree(&[], "L");
+    research[1].kind = "Experiment".into();
+    assert!(held(&research).is_none(), "an Experiment needs no plan");
     assert!(held(&tree(&[], "S")).is_none());
     assert!(held(&tree(&[], "")).is_none());
     assert!(

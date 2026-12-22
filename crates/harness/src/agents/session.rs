@@ -1,5 +1,7 @@
 //! SessionStart gives Claude the checkout, the judge, the last check and the
 //! rules; PreCompact saves progress that SessionStart gives back after compaction.
+use crate::planning::experiment;
+
 use super::{
     context::{BLOCKED, Context, RECORDS},
     stop,
@@ -87,7 +89,11 @@ pub(crate) fn start(
     {
         lines.push(format!("Progress saved before compaction:\n{saved}"));
     }
-    lines.push(RULES.into());
+    lines.push(if experiment::here(root) {
+        experiment::RULES.into()
+    } else {
+        RULES.into()
+    });
     serde_json::json!({
         "hookSpecificOutput": {
             "hookEventName": "SessionStart",

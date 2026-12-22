@@ -69,11 +69,24 @@ fn rechecked(root: &Path, evidence: &Evidence, recheck: &Recheck) -> Result<bool
     Ok(before == after)
 }
 
-/// Succeeds when the preflight may be skipped; fails (and the hook runs
+/// Succeeds when the preflight may be skipped (an experiment's tag, which never merges, is only
+/// held to what never goes to Git); fails (and the hook runs
 /// `make preflight-light`) otherwise.
 pub(crate) fn check(root: &Path) -> Result<()> {
-    let claimed = std::env::var(ENV).ok();
-    if reusable(root, claimed.as_deref())? {
+    check_claim(root, std::env::var(ENV).ok().as_deref())
+}
+
+fn check_claim(root: &Path, claimed: Option<&str>) -> Result<()> {
+    if let Some(head) = claimed
+        && crate::planning::experiment::here(root)
+        && head == git::git(root, &["rev-parse", "HEAD"])?
+    {
+        let base = git::git(root, &["merge-base", "HEAD", "origin/dev"])?;
+        crate::planning::experiment::guard::check_history(root, &base)?;
+        println!("pre-push: an experiment's tag, no recording or large file in its history");
+        return Ok(());
+    }
+    if reusable(root, claimed)? {
         println!("pre-push: make ship already passed the preflight gates at this commit");
         Ok(())
     } else {

@@ -20,18 +20,6 @@ use std::path::Path;
 
 /// The lenses, in report order; each is `gates/review/lenses/<name>.md`.
 pub(crate) const LENSES: [&str; 3] = ["player-experience", "maintainability", "performance-scale"];
-/// The one lens of an Experiment's plan (docs/planning.md#experiments): performance and method.
-pub(crate) const EXPERIMENT_LENSES: [&str; 1] = ["performance-method"];
-
-/// The lenses that read a plan: three for a Story's, one for an Experiment's.
-pub(crate) fn lenses(experiment: bool) -> &'static [&'static str] {
-    if experiment {
-        &EXPERIMENT_LENSES
-    } else {
-        &LENSES
-    }
-}
-
 /// The grade every lens must reach: higher than a code review's 7.
 pub(crate) const PASS_GRADE: u8 = 8;
 
@@ -41,8 +29,6 @@ pub(crate) struct Subject {
     pub(crate) plan: String,
     /// The Story's title and body.
     pub(crate) story: String,
-    /// The plan is an Experiment's: one lens reads it.
-    pub(crate) experiment: bool,
 }
 
 /// One lens's grade: as written, and as capped by its own findings.
@@ -62,14 +48,12 @@ pub(crate) struct Verdict {
     pub(crate) failures: Vec<String>,
     pub(crate) runtime: String,
     pub(crate) model: String,
-    /// The plan was an Experiment's (one lens).
-    pub(crate) experiment: bool,
 }
 
 impl Verdict {
     pub(crate) fn passes(&self) -> bool {
         self.failures.is_empty()
-            && self.lenses.len() == lenses(self.experiment).len()
+            && self.lenses.len() == LENSES.len()
             && self.lenses.iter().all(|l| l.grade >= PASS_GRADE)
             && !self.findings.iter().any(protocol::blocking)
     }
@@ -114,7 +98,7 @@ impl Verdict {
                     "- **{}** `{:?}` ({}) {} — {}\n  - trigger: {}\n  - expected vs actual: {}\n  - votes: {}\n",
                     f.id,
                     r.severity,
-                    lenses(self.experiment).get(f.reporter).copied().unwrap_or("?"),
+                    LENSES.get(f.reporter).copied().unwrap_or("?"),
                     r.file,
                     r.claim,
                     r.trigger,
@@ -158,11 +142,8 @@ fn readable(text: &str) -> std::result::Result<(), String> {
 
 /// Round 1 (blind), then round 2 (votes), then the grades, through `ask`.
 pub(crate) fn run(root: &Path, subject: &Subject, ask: &dyn Ask) -> Result<Verdict> {
-    let names = lenses(subject.experiment);
-    let mut verdict = Verdict {
-        experiment: subject.experiment,
-        ..Verdict::default()
-    };
+    let names = LENSES;
+    let mut verdict = Verdict::default();
     let mut written: Vec<Option<(u8, String)>> = vec![None; names.len()];
     let prompts = names
         .iter()

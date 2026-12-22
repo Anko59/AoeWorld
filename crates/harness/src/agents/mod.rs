@@ -206,6 +206,12 @@ pub(crate) fn respond(
     // Other runtimes report no agent type, so the variable marks a launched session.
     context.coordinated &= runtime != Runtime::Claude;
     let cwd = input.cwd.as_deref();
+    // An experiment is free of the size and end-of-turn rules; what a call may do is still judged.
+    if matches!(event, Event::PostToolUse | Event::Stop)
+        && crate::planning::experiment::here(&context.root)
+    {
+        return None;
+    }
     match event {
         Event::PreToolUse => pre_tool(&context, runtime, &input, cwd).err().map(deny),
         Event::PostToolUse => {
