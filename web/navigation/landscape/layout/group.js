@@ -4,7 +4,7 @@ import { declutter } from '/navigation/landscape/layout/declutter.js';
 // centres would stand closer than the lane's reach on screen are one symbol
 // that carries the sum of what it stands for. Reach is in CSS px, so zooming
 // out merges and zooming in splits; nothing is ever dropped.
-export const REACH = { army: 96, worker: 190, manager: 180, base: 120, fight: 130, resource: 230 };
+export const REACH = { army: 130, worker: 190, manager: 180, base: 120, fight: 130, resource: 230 };
 // Whose symbol it is: groups never mix your own men with anybody else's.
 export const OWN = 0, OTHER = 1, FOE = 2, SEEN = 3;
 

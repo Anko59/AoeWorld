@@ -15,14 +15,14 @@ const waits = ['Training villagers', 'Census busy', 'At capacity', 'No Town Cent
 const teamColours = { blue:'#4191f5', red:'#f54141', green:'#32be41', yellow:'#f5dc28', cyan:'#28dcdc', purple:'#af41dc', grey:'#a0a0a0', orange:'#f59128' };
 
 // Managers are one lane of the shared grouping rule: a card when alone, one
-// card with a portrait and a count per role when several stand close.
+// card with one portrait and a written count per role when several stand close.
 export const managerRule = {
   open: item => ({ members: [item] }),
   join(group, other) { group.members.push(...other.members ?? [other]); },
 };
 const CARDS = { Steward: [118, 34], General: [84, 38], Vassal: [92, 34] };
 const rolesOf = group => Object.keys(CARDS).map(role => [role, group.members.filter(m => m.role === role).length]).filter(([, n]) => n);
-const cardSize = group => group.members.length === 1 ? CARDS[group.members[0].role] : [14 + 52 * rolesOf(group).length, 38];
+const cardSize = group => group.members.length === 1 ? CARDS[group.members[0].role] : [122, 12 + 15 * Math.max(2, rolesOf(group).length)];
 export function managerBox(group) {
   const [width, height] = cardSize(group);
   return { half: width / 2 + 3, above: height / 2 + 3, below: height / 2 + 3 };
@@ -103,11 +103,12 @@ export function initTokens() {
     const signature = roles.join(';');
     if (node.dataset.signature !== signature) {
       node.dataset.signature = signature; node.dataset.reports = String(symbol.group.members.length);
-      node.innerHTML = roles.map(([role, n]) => `<span class="sc-art">${entityIcon(role)}</span><b>${n}</b>`).join('');
-      node.ariaLabel = `${roles.map(([role, n]) => `${n} ${role}${n > 1 ? 's' : ''}`).join(', ')}\nClick to go there`;
+      const most = roles.reduce((a, b) => b[1] > a[1] ? b : a)[0], lines = roles.map(([role, n]) => `${n} ${role}${n > 1 ? 's' : ''}`);
+      node.innerHTML = `<span class="sc-art">${entityIcon(most)}</span><span>${lines.map(line => `<b>${line}</b>`).join('')}</span>`;
+      node.ariaLabel = `${lines.join(', ')}\nClick to go there`;
     }
     node.setAttribute('aria-pressed', String(symbol.group.members.some(m => m.selected)));
-    node.style.width = `${cardSize(symbol.group)[0]}px`;
+    [node.style.width, node.style.height] = cardSize(symbol.group).map(size => `${size}px`);
     place(node, symbol, null, scale);
   }
   function drawSteward(key, symbol, r, scale) {
@@ -118,7 +119,7 @@ export function initTokens() {
     if (node.dataset.signature !== signature) {
       node.dataset.signature = signature; node.dataset.reports = '1';
       const part = (n, colour) => `<i style="flex:${n};background:${colour}"></i>`;
-      node.innerHTML = `<span class="sc-art">${entityIcon('Steward')}</span><span class="sc-body"><b>${managed < 0 ? '?' : managed}</b><small>${idle} idle</small></span>`
+      node.innerHTML = `<span class="sc-art">${entityIcon('Steward')}</span><span class="sc-body"><b>Steward</b>${managed < 0 ? '' : `<small>${managed} workers, ${idle} idle</small>`}</span>`
         + `<span class="sc-jobs">${part(f, '#d65c6a')}${part(w, '#c28a4b')}${part(g, '#f0c63e')}${part(s, '#aeb4c0')}${part(idle, '#555')}</span>`;
       node.managerData = stewardTokenManager(r); node.dataset.manager = 'Steward';
       node.dataset.state = wait === -1 ? 'inactive' : wait >= 0 && wait !== 0 ? 'waiting' : 'working';
@@ -132,7 +133,7 @@ export function initTokens() {
     const node = button(key, 'steward-card'), label = work ? workLabel(work.kind) : 'no work';
     if (node.dataset.signature !== label) {
       node.dataset.signature = label; node.dataset.reports = '1';
-      node.innerHTML = `<span class="sc-art">${entityIcon('Vassal')}</span><span class="sc-body"><small>Vassal</small><small>${label}</small></span>`;
+      node.innerHTML = `<span class="sc-art">${entityIcon('Vassal')}</span><span class="sc-body"><b>Vassal</b><small>${label}</small></span>`;
       node.ariaLabel = `Vassal · ${work ? `building: ${label}` : label}\nClick to select the Castle`;
     }
     node.style.width = `${CARDS.Vassal[0]}px`;

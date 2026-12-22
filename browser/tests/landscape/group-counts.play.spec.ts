@@ -304,7 +304,7 @@ test("managers wear their card alone and one card with a count per role when the
   await look({ zoom: 0.003 });
   const group = page.locator(".manager-group");
   await expect(group).toHaveCount(1);
-  await expect(group).toHaveText("311");
+  await expect(group).toHaveText("3 Stewards1 General1 Vassal");
   await expect(group).toHaveAccessibleName(/3 Stewards, 1 General, 1 Vassal/);
   await expect(page.locator(".steward-card, .army-token")).toHaveCount(0);
   // A click on a group goes to its ground instead of selecting one of them.
