@@ -11,12 +11,12 @@ from pathlib import Path
 from . import store, style
 
 TICK_HZ = 10
-# Longest game in minutes of game time, wall limit in seconds, seats, for each kind of game.
+# Memory limit in MB, seats, longest game in minutes of game time and wall limit in seconds.
 STAGES = {
-    "duel": {"seats": 2, "minutes": 60, "wall": 900},
-    "ffa4": {"seats": 4, "minutes": 75, "wall": 1800},
-    "ffa8": {"seats": 8, "minutes": 90, "wall": 3600},
-    "ffa20": {"seats": 20, "minutes": 90, "wall": 7200},
+    "duel": {"memory": 1500, "seats": 2, "minutes": 60, "wall": 900},
+    "ffa4": {"memory": 1500, "seats": 4, "minutes": 75, "wall": 1800},
+    "ffa8": {"memory": 2000, "seats": 8, "minutes": 90, "wall": 3600},
+    "ffa20": {"memory": 3000, "seats": 20, "minutes": 90, "wall": 7200},
 }
 SEAT_MEMORY = 1 << 30
 
@@ -45,6 +45,23 @@ def seat(card):
     return {"command": command, "decision_hz": card.get("decision_hz", 2.0)}
 
 
+def capped(scope, memory):
+    """Runs a command as a systemd scope with a hard memory limit and at most one processor,
+    behind everything else on the machine."""
+    limits = [f"MemoryMax={memory}M", "MemorySwapMax=0", "CPUQuota=100%", "CPUWeight=20"]
+    command = ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--slice=league.slice", f"--unit={scope}"]
+    return command + [word for limit in limits for word in ("-p", limit)] + ["nice", "-n", "15"]
+
+
+def used(scope):
+    """The most memory the scope has used, in MB; 0 when it is gone."""
+    user = f"user-{os.getuid()}.slice/user@{os.getuid()}.service"
+    try:
+        return int(Path(f"/sys/fs/cgroup/user.slice/{user}/league.slice/{scope}/memory.peak").read_text()) >> 20
+    except (FileNotFoundError, OSError, ValueError):
+        return 0
+
+
 class Game:
     """A running game. `spec`: id, stage, arena, seats (candidate ids in seat order), seed."""
 
@@ -65,21 +82,27 @@ class Game:
         self.log = open(self.dir / "log", "wb")
         self.started, self.began = time.time(), store.now()
         self.limit = stage["wall"]
-        # A process group of its own, so a pause or a limit ends the game and all its seats.
+        # A scope of its own, so a pause or a limit ends the game with all its seats, and no game
+        # takes more than its share of the machine.
+        self.scope = f"league-{spec['id']}.scope"
         environment = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "RUST_LOG": "warn"}
+        environment["XDG_RUNTIME_DIR"] = f"/run/user/{os.getuid()}"
+        self.memory = 0
         self.process = subprocess.Popen(
-            command, stdout=self.log, stderr=self.log, env=environment, start_new_session=True
+            capped(self.scope, stage["memory"]) + command, stdout=self.log, stderr=self.log, env=environment, start_new_session=True
         )
 
     def done(self):
         if self.process.poll() is not None:
             return True
+        self.memory = max(self.memory, used(self.scope))
         if time.time() - self.started > self.limit:
             self.kill()
             return True
         return False
 
     def kill(self):
+        subprocess.run(["systemctl", "--user", "kill", "--signal=KILL", self.scope], capture_output=True)
         try:
             os.killpg(self.process.pid, signal.SIGKILL)
         except ProcessLookupError:
@@ -98,7 +121,8 @@ class Game:
         store.GAMES.mkdir(parents=True, exist_ok=True)
         with gzip.open(store.GAMES / f"{self.spec['id']}.json.gz", "wt") as out:
             json.dump({"spec": self.spec, **line}, out)
-        return summary(self.spec, line, round(time.time() - self.started, 1), self.began)
+        row = summary(self.spec, line, round(time.time() - self.started, 1), self.began)
+        return {**row, "memory_mb": self.memory}
 
 
 def places(line):
