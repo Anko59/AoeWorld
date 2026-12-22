@@ -7,6 +7,9 @@ use aoe_core::TileCoord;
 /// and on whether the step is diagonal.
 pub trait RouteTerrain {
     /// Live land movement can share a component corridor on its exact ground.
+    /// The second value is the game tick. Unfinished proofs advance once
+    /// per tick, independent of how many marchers ask. A synchronous
+    /// query with no game clock uses zero to settle the proof in one call.
     fn march_graph(&self) -> Option<(&crate::PortalAnswers, u64, &MapChunkGenerator)> {
         None
     }

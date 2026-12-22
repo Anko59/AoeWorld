@@ -86,8 +86,8 @@ struct Live<'a> {
 
 impl RouteTerrain for Live<'_> {
     fn march_graph(&self) -> Option<(&aoe_map::PortalAnswers, u64, &aoe_map::MapChunkGenerator)> {
-        self.march
-            .then_some((self.answers, self.tick, self.generator))
+        // planned_cost polls to completion without advancing the world.
+        self.march.then_some((self.answers, 0, self.generator))
     }
     fn route_generator(&self) -> Option<&aoe_map::MapChunkGenerator> {
         Some(self.generator)

@@ -182,6 +182,14 @@ fn a_crossing_closed_during_a_search_is_rechecked_before_anyone_uses_it() {
     let (route, partial) = ask(4).unwrap();
     assert!(!partial);
     assert_eq!(route.last(), Some(&TileCoord::new(31, 18)));
+
+    // The route quality probe has no game clock. Even when a live
+    // frontier on earlier ground exists, it must settle in this call.
+    let mut stale = Work::new(&terrain, &reopened, origin, destination, &|| false).unwrap();
+    assert!(stale.advance(&terrain, 1, &|| false).unwrap().is_none());
+    stale.tick = 5;
+    *slot.lock().unwrap() = Some(Held::Work(Box::new(stale)));
+    assert_eq!(ask(0), Some((route, false)));
 }
 
 #[test]
@@ -212,4 +220,66 @@ fn a_march_hands_the_rest_of_its_road_to_the_next_component_between_ticks() {
     assert_eq!(answers.corridors.slots.lock().unwrap().len(), 1);
     answers.corridors.expire(3);
     assert!(answers.corridors.slots.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_scout_does_not_send_a_column_into_the_strip_behind_a_chunk_seam() {
+    // The row beside a long wall is in the next chunk. The best tile the
+    // scout sees is closer than its representative start, but the march
+    // may already stand two tiles from it. Leave that bend to the full proof.
+    let terrain = flat_terrain_with_water_wall(1024, -1, 0);
+    let mut overlay = ResourceOverlay::default();
+    overlay
+        .add_footprint(TileRect::from_xywh(34, 0, 1, 992))
+        .unwrap();
+    let from = TileCoord::new(16, 80);
+    let goal = TileCoord::new(912, 80);
+    let mut work = Work::new(&terrain, &overlay, from, goal, &|| false).unwrap();
+    let mut allowance = 48 * grid::CELLS as u32;
+    assert!(
+        work.proof
+            .poll(&terrain, &mut allowance, None, &|| false)
+            .unwrap()
+            .is_none()
+    );
+    let tile = work.proof.advance_front().expect("the next chunk is open");
+    assert_eq!(tile.x, 33);
+    let prefix = work.scout(&terrain, 0, &|| false).unwrap();
+    assert!(prefix.partial);
+    assert_eq!(prefix.end, None);
+    assert!(prefix.via.is_empty());
+}
+
+#[test]
+fn more_armies_this_tick_do_not_advance_the_same_long_proof() {
+    // The start component reaches 17 by 32 chunks. The opposite shore
+    // is large too. There is no provisional waypoint past this wall.
+    let terrain = flat_terrain_with_water_wall(1024, -1, 0);
+    let mut overlay = ResourceOverlay::default();
+    overlay
+        .add_footprint(TileRect::from_xywh(543, 0, 1, 1024))
+        .unwrap();
+    let answers = PortalAnswers::default();
+    let goal = TileCoord::new(912, 16);
+    let ask = |x, tick| {
+        answers
+            .corridor(
+                &terrain,
+                &overlay,
+                TileCoord::new(x, 16),
+                goal,
+                (tick, false),
+                &|| false,
+            )
+            .unwrap()
+    };
+    assert!(ask(528, 7).is_none());
+    for x in 512..543 {
+        assert!(ask(x, 7).is_none(), "shared work advanced twice at tick 7");
+    }
+    let (road, partial) = (8..=12)
+        .find_map(|tick| ask(528, tick))
+        .expect("the same frontier continues across ticks");
+    assert!(!partial);
+    assert_eq!(road.last(), Some(&TileCoord::new(542, 16)));
 }

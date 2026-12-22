@@ -203,7 +203,9 @@ impl PortalAnswers {
                     return Ok(None);
                 }
                 let mut work = match cached.take() {
-                    Some(Held::Work(work)) => work,
+                    // A synchronous probe has no later tick on which to
+                    // retry a frontier built before a terrain edit.
+                    Some(Held::Work(work)) if tick != 0 => work,
                     _ => {
                         let origin = representative(&chunk, key, label)?;
                         Box::new(Work::new(
@@ -383,7 +385,11 @@ impl Work {
             }
             Some(ResolutionOutcome::Bounded) => Err(EnvironmentPageError::Unavailable),
             None => {
-                let front = self.proof.advance_front();
+                // The caller can start at any tile of this component. A
+                // nearer tile for its representative may be a dead end for
+                // a column already on the seam. Require the same reversible
+                // progress as a longer march, or yield to route service.
+                let front = self.proof.staging_tile(generator, cancelled)?;
                 self.guide(generator, front, true, cancelled)
             }
         }
