@@ -4,11 +4,12 @@ import json
 import random
 import re
 
-from . import briefs, games, rating, store, style
+from . import briefs, games, mutators, rating, store, style
 
 ACTIVE = 14  # most AIs that keep playing: the best of each style
 TRIAL = ("example", "reference", "peer")  # duels that only sort out what does not work
 RANKED = "ffa20"  # the games that make the ranking: all against all on large maps
+TRIAL_USD, JOB_USD = 0.50, 0.85  # what one job of a model that costs money may cost at most
 # The jobs of a round of 24: 14 improve an AI, five join two, five start from scratch; new ideas early.
 JOBS = [{"i": "improve", "c": "combine", "s": "scratch"}[letter] for letter in "sisiiciisiiciisciicisici"]
 TRIAL_MINUTES, TRIAL_PLAYS = 20, 2  # the small first job of a model that never wrote an AI
@@ -352,6 +353,22 @@ class League:
         }
         return job, [p for p in parents if p["id"] not in BUILT_IN]
 
+    def share(self, model, roster, spent, trial=False):
+        """What the job just given out may cost: an equal part of the model's money for each job it still has, and never more than one job is worth."""
+        left = mutators.left(model, spent)
+        if left is None:
+            return None
+        return min(TRIAL_USD if trial else JOB_USD, left / (1 + self.open_jobs(model, roster, store.read(store.ROOT / "jobs.json"))))
+
+    def give_back(self, job):
+        """A job that ended with nothing through no fault of its mutator: the same brief comes again."""
+        if not job.get("trial"):
+            self.postpone({k: v for k, v in job.items() if k not in ("ended", "played", "checked", "seconds", "usd", "started_at")})
+            return
+        made = store.read(store.ROOT / "jobs.json")
+        made["trials"].pop(job["model"]["name"], None)
+        store.write(store.ROOT / "jobs.json", made)
+
     def trial_failed(self, name):
         """The trial gave nothing. Every model gets a second one; returns whether this was the first."""
         made = store.read(store.ROOT / "jobs.json")
@@ -383,7 +400,7 @@ class League:
 
     def postpone(self, job):
         """The mutator's subscription was out before it had anything: the same brief comes again."""
-        made = store.read(store.ROOT / "jobs.json")
+        made = store.read(store.ROOT / "jobs.json", {})
         made.setdefault("again", []).append(job)
         store.write(store.ROOT / "jobs.json", made)
 

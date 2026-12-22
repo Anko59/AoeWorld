@@ -61,7 +61,7 @@ def limits(league):
     if not games.CIVILISATIONS.exists():
         said.append("Every realm plays the same civilization.")
     said.append(f"Games stop after {games.STAGES[RANKED]['minutes']} minutes of game time; realms still standing share the place.")
-    return said
+    return said + store.read(store.ROOT / "limits.json", [])  # what is known to be wrong in this round
 
 
 def postponed(league):

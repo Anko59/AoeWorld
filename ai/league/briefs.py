@@ -93,6 +93,8 @@ farms forgotten when berries and animals run out; armies that walk home; a last 
 ## Your tools
 
 Run these from this directory, exactly as written; each waits for a free machine slot and prints its answer:
+(A shell may be open to you for nothing but this tool: one plain call each time, no pipes or `;`. Any other command
+is then refused, which says nothing about the tool; look at files with your reading tools.)
 
 - `{tool} check` compiles, tries the AI on recorded games and plays ten minutes of a real game. It tells at once
   whether the AI compiles, crashes, is too slow or does nothing. As often as you like; run it before you finish.

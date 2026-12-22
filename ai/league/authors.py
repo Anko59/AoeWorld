@@ -47,7 +47,8 @@ def left(entry, spent):
 
 def command(model, directory):
     if model["cli"] == "claude":
-        allowed = f"Read,Glob,Grep,Edit(./**),Write(./**),Bash({TOOL}:*)"
+        # The whole path: "./" would mean another place once it has changed directory.
+        allowed = f"Read,Glob,Grep,Edit(/{directory}/**),Write(/{directory}/**),Bash({TOOL}:*)"
         return [
             "claude", "-p", "--model", model["model"], "--effort", model["effort"],
             "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence",
@@ -97,13 +98,14 @@ def clean_environment(model):
 
 
 class Mutator:
-    capped = False
     """A running mutator. `job`: id, kind, title, brief, model (its roster entry), parents, round.
     `budget`: what it may still cost, `None` on a subscription."""
 
+    capped = early = False  # ended by its spending limit; ended by the league at all
+
     def __init__(self, job, lessons, notebook, parents=(), budget=None):
         self.job, self.dir, self.budget = job, store.WORK / job["id"], budget
-        environment = clean_environment(job["model"])
+        environment = {**clean_environment(job["model"]), "LEAGUE_JOB": str(self.dir)}
         shutil.rmtree(self.dir, ignore_errors=True)
         (self.dir / "src").mkdir(parents=True)
         template = build.TEMPLATE
@@ -119,6 +121,10 @@ class Mutator:
         extra = ""
         if job["model"]["cli"] == "pi":
             extra = "\nYou have no shell: wherever this text says `tool`, call the tool `league` with the words after it.\n"
+        if budget is not None:
+            extra += (f"\nThis job may cost ${budget:.2f} in all, and every answer costs more the longer the talk gets. Write card.json "
+                      "early, make few large changes, read only what you need, and `tool check` soon: the last version that was "
+                      "READY is handed in when the money is used up. Every answer of the tool says what is left.\n")
         self.prompt = briefs.GUIDE.format(
             title=job["title"], brief=job["brief"], plays=job["plays"], minutes=job["minutes"], extra=extra,
             engine=store.ENGINE / "src", tool=TOOL, candidates=store.CANDIDATES,
@@ -140,7 +146,7 @@ class Mutator:
         """A mutator that a crash or a shutdown ended: what it wrote is still in its directory."""
         self = cls.__new__(cls)
         self.job, self.dir, self.budget = info, store.WORK / info["id"], None
-        self.waited, self.plays, self.checks = 0.0, info.get("played", 0), info.get("checked", 0)
+        self.waited, self.plays, self.checks, self.early = 0.0, info.get("played", 0), info.get("checked", 0), True
         self.started = time.time() - info.get("seconds", 0)
         return self
 
@@ -157,6 +163,10 @@ class Mutator:
         return words if isinstance(words, list) and words else None
 
     def answer(self, text):
+        if self.budget is not None:
+            used = self.usd()
+            text += f"\n\nMoney: ${used:.2f} of ${self.budget:.2f} used."
+            text += " Finish now: card.json, NOTES.md, one last check." if used > 0.6 * self.budget else ""
         fresh = self.dir / "answer.new"
         fresh.write_text(text)
         fresh.replace(self.dir / "answer.txt")
@@ -168,7 +178,7 @@ class Mutator:
         if self.process.poll() is not None:
             return True
         if self.budget is not None and (self.near_cap() or self.switched_off()):
-            self.capped = True
+            self.capped = self.early = True
             self.kill()
             return True
         # A model that says nothing at all counts as refused: its brief comes again later.
@@ -177,6 +187,7 @@ class Mutator:
             return True
         # Time spent waiting for the machine is not the mutator's.
         if time.time() - self.started - self.waited > self.job["minutes"] * 100:
+            self.early = True
             self.kill()
             return True
         return False
@@ -287,14 +298,27 @@ class Mutator:
             "why": "waiting for its first test",
         }
 
+    def good(self):
+        """Its last version that a check found READY."""
+        return self.dir / "good"
+
+    def keep(self):
+        shutil.rmtree(self.good(), ignore_errors=True)
+        for file in build.sources(self.dir / "src"):
+            copy = self.good() / file.relative_to(self.dir / "src")
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(file, copy)
+
     def deliver(self):
         """Copies the source to the candidates; returns the card."""
         card = self.card()
-        home = store.CANDIDATES / card["id"]
+        home, source = store.CANDIDATES / card["id"], self.dir / "src"
+        if self.early and self.good().exists():
+            source = self.good()  # it was cut off, maybe in the middle of a change
         shutil.rmtree(home, ignore_errors=True)
         home.mkdir(parents=True)
-        for file in build.sources(self.dir / "src"):
-            copy = home / "src" / file.relative_to(self.dir / "src")
+        for file in build.sources(source):
+            copy = home / "src" / file.relative_to(source)
             copy.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(file, copy)
         for name in ("NOTES.md", "BRIEF.md"):

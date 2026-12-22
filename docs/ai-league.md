@@ -55,7 +55,9 @@ scratch, and a model starts from different AIs each time.
   sandbox shows it the game's source, the other AIs and its own directory, the only one it may write.
 
 A mutator's `tool` can `check` (compiles, answers on recorded games, ten minutes of a real game, and says
-READY or not), `play` a whole practice game, tell the `losses` of any AI, and read (`notes`) and add to (`note`) the notebook.
+READY or not), `play` a whole practice game, tell the `losses` of any AI, and read (`notes`) and add to (`note`) the notebook. A model that costs money gets an equal part of what it
+has left for each job, $0.85 at most and $0.50 for a trial; it is told what is left and to finish at 60 %. A mutator the
+league has to end hands in its last READY version.
 
 ## An AI is a program
 
@@ -98,5 +100,6 @@ Computing per decision sorts AIs into light (up to 3 ms), middle (10 ms) and hea
 
 `candidates/<id>/` holds the source, program and `candidate.json` of an AI (mutator, effort, tokens, cost, parents,
 idea, state and why), `games/<id>.json.gz` the full record of a game, `games.jsonl` one summary per game,
-`notebook.md` what the mutators wrote down for each other, `spent.json` the money by roster entry,
+`notebook.md` what the mutators wrote down for each other, `spent.json` the money by roster entry, `limits.json` (a list of
+sentences, if you write one) what the page should say is wrong in this round,
 `results/` what the public page reads (`status.json`: everything at work now), `log.txt` what happened.

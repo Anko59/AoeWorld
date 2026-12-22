@@ -81,13 +81,15 @@ class Service:
             info = store.read(path)
             if not info or info.get("ended") or info["id"] in self.league.cards:
                 continue
-            info["ended"] = "cut off by a restart"
-            self.league.charge(info["model"]["name"], mutators.Mutator.cut_off(info).usd())
+            info["ended"], left = "cut off by a restart", mutators.Mutator.cut_off(info)
+            self.league.charge(info["model"]["name"], left.usd())
             store.write(path, info)
-            if info.get("played"):
-                card = mutators.Mutator.cut_off(info).deliver()
+            if some := info.get("played") or left.good().exists():
+                card = left.deliver()
                 self.league.cards[card["id"]] = card
-            self.note(f"{info['id']}: {info['ended']}, {'handed in as it was' if info.get('played') else 'nothing to keep'}")
+            else:
+                self.league.give_back(info)
+            self.note(f"{info['id']}: {info['ended']}, {'handed in as it was' if some else 'its brief comes again'}")
 
     # ----- the loop ------------------------------------------------------------------------
 
@@ -212,7 +214,7 @@ class Service:
     def hand_in(self, mutator):
         info = store.read(mutator.dir / "job.json")
         self.league.charge(mutator.job["model"]["name"], mutator.usd())
-        if mutator.job.get("trial") and not info.get("played") and (mutator.process.returncode != 0 or not mutator.checks) and not mutator.used_up():
+        if mutator.job.get("trial") and not info.get("played") and not mutator.good().exists() and (mutator.process.returncode != 0 or not mutator.checks) and not mutator.used_up():
             # Not the subscription: this model cannot do it, or is not there at all.
             again = self.league.trial_failed(mutator.job["model"]["name"])
             info["ended"] = "gave nothing in its trial, " + ("one more try" if again else "its jobs go to its family")
@@ -331,7 +333,10 @@ class Service:
         def after(game, row):
             mutator.serving = None
             story = self.tell(game, row, me, mutator)
-            mutator.answer(self.verdict(row, me, time.time() - began) + story if checking else story)
+            said = self.verdict(row, me, time.time() - began) if checking else ""
+            if said.startswith("READY"):
+                mutator.keep()
+            mutator.answer(said + story)
 
         self.start(spec, after, {me: card})
 
@@ -397,7 +402,7 @@ class Service:
                 model = job["model"]
                 try:
                     self.mutators.append(mutators.Mutator(
-                        job, self.league.lessons(), self.league.notebook(), parents, mutators.left(model, spent)))
+                        job, self.league.lessons(), self.league.notebook(), parents, self.league.share(model, roster, spent, job["trial"])))
                 except RuntimeError as error:  # no key: the others go on
                     self.closed[login(model)] = time.time() + 1200
                     self.league.postpone(job)
