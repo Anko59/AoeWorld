@@ -5,8 +5,6 @@
 use crate::game_world::IdList;
 use crate::game_world::IdSet;
 use aoe_core::EntityId;
-#[cfg(test)]
-use std::collections::BTreeSet;
 
 /// Reference ticks between two looks of an active seeker.
 pub(crate) const ACTIVE_TICKS: u64 = 4;
