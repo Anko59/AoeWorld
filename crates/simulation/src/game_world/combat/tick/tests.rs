@@ -68,8 +68,7 @@ fn an_unwatched_chase_rechecks_the_route_on_the_normal_clock() {
     let attacker = w.combat.attackers[&actor];
     w.approach(actor, index, attacker, goal, w.tick.0, &mut Vec::new());
     let next = w.combat.attackers[&actor].repath_tick;
-    let first = w.tick.0 + step - step / 2;
-    assert!((first..first + step).contains(&next));
+    assert_eq!(next, w.tick.0 + step);
 }
 
 /// Two militia of opposing players `gap` tiles apart, each ordered onto the

@@ -51,14 +51,17 @@ impl GameWorld {
         // longer than the repath interval would never move at all.
         if now >= attacker.repath_tick && !self.waiting_for_route(index) {
             let interval = self.approach_period(before.player, before.position, goal);
-            // Many fighters can acquire a target or deploy together. They
-            // all respond at once, then each takes its own phase in the
-            // next search cycle. The first interval is within half a second
-            // of normal and subsequent intervals are unchanged.
+            // A passing column can leave reach during an extra half second.
+            // Keep the first deadline as well as later ones for a chase.
+            // Only spread the longer searches for fixed, unseen buildings.
             let step = self.repath_ticks().max(1);
-            let phase = (u64::from(id.0.wrapping_mul(2654435761)) * step) >> 32;
-            let earliest = now.saturating_add(interval - step / 2);
-            let next_repath = earliest.saturating_add((phase + step - earliest % step) % step);
+            let next_repath = if interval == step {
+                now.saturating_add(step)
+            } else {
+                let phase = (u64::from(id.0.wrapping_mul(2654435761)) * step) >> 32;
+                let earliest = now.saturating_add(interval - step / 2);
+                earliest.saturating_add((phase + step - earliest % step) % step)
+            };
             if let Some(entry) = self.combat.attackers.get_mut(&id) {
                 entry.repath_tick = next_repath;
             }
