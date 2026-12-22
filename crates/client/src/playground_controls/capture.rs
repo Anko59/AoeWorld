@@ -148,7 +148,7 @@ pub(super) fn update(client: &Client, counts: ChunkCounts) {
         counts.failed,
         client.capture.frame,
         client.capture.current_view
-            && client.capture.snapshot_revision == Some(client.revision)
+            && client.capture.snapshot_revision == Some(client.asked)
             && super::subscribed_to_view(client),
     );
 }

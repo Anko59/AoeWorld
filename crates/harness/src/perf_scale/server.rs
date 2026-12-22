@@ -17,6 +17,7 @@ fn kind(message: &GameplayServerMessage) -> &'static str {
     match message {
         GameplayServerMessage::Welcome { .. } => "welcome",
         GameplayServerMessage::Snapshot { .. } => "snapshot",
+        GameplayServerMessage::ViewMoved { .. } => "view_moved",
         GameplayServerMessage::Tick { .. } => "tick_delta",
         GameplayServerMessage::FogState(_) => "fog_state",
         GameplayServerMessage::FogDelta(_) => "fog_delta",

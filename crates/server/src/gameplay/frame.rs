@@ -328,6 +328,10 @@ impl UnitFrame {
         self.tick.0.is_multiple_of(super::tick::AI_VIEW_TICKS)
     }
 
+    pub(super) fn tick(&self) -> Tick {
+        self.tick
+    }
+
     pub(super) fn generation(&self) -> u64 {
         self.generation
     }

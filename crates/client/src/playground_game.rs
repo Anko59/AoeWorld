@@ -83,7 +83,10 @@ pub(super) struct Client {
     pub terrain_resident_height_bounds: Option<(i16, i16)>,
     pub terrain_requests: crate::chunk_requests::RequestWindow<Option<web_sys::AbortController>>,
     pub token: Option<ResumeToken>,
+    /// The subscription whose view is held: messages for it apply.
     pub revision: u64,
+    /// The newest subscription asked for.
+    pub asked: u64,
     pub sent_region: Option<TileRect>,
     pub subscription_guard: bool,
     /// Whether the last sent view drew single units (`Subscribe::unit_zoom`).

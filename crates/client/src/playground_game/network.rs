@@ -285,6 +285,12 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 });
             }
             Ok(GameplayServerMessage::Snapshot { .. }) => {}
+            Ok(GameplayServerMessage::ViewMoved {
+                revision,
+                tick,
+                entered,
+                left,
+            }) => lifecycle::move_view(&mut client, revision, tick.0, &entered, left),
             Ok(GameplayServerMessage::Tick {
                 revision,
                 tick,
@@ -325,19 +331,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                     village::production::refresh_changed_queue(&mut client, &changed_buildings);
                     map::scene::replace_buildings(&mut client, buildings);
                 }
-                for id in removals {
-                    client.village.idle_villagers.remove(id);
-                    client.village.idle_military.remove(id);
-                    client.units.remove(&id);
-                    client.selected.units.retain(|selected| *selected != id);
-                    client.presentation.remove(id);
-                }
-                for unit in &changed_units {
-                    if !remember(&mut client, unit, tick.0) {
-                        reconnect(&mut client, "unit table full; reconnect required");
-                        return;
-                    }
-                }
+                lifecycle::replace_units(&mut client, tick.0, &changed_units, removals);
             }
             Ok(GameplayServerMessage::Tick { .. }) => {}
             Ok(GameplayServerMessage::ResourceState(state)) => {

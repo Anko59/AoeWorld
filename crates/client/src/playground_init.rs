@@ -86,6 +86,7 @@ pub(super) async fn initialize(document: Document) -> Result<(), JsValue> {
         terrain_requests: Default::default(),
         token: super::storage::stored_token(),
         revision: 0,
+        asked: 0,
         sent_region: None,
         subscription_guard: true,
         sent_unit_zoom: false,

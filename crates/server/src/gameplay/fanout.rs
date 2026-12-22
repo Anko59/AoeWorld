@@ -233,7 +233,7 @@ fn build_session(
     // The frame already holds each unit's owner and health this tick, so
     // only the viewer's living units are looked up in the world.
     let move_queues = if waypoints {
-        destinations(
+        queues::destinations(
             world,
             slots
                 .iter()
@@ -248,7 +248,7 @@ fn build_session(
         session_id: view.session_id,
         revision,
         viewer: view.viewer,
-        units: (slots.len() <= aoe_protocol::MAX_SUBSCRIBED_UNITS).then_some(slots),
+        units: sendable(slots),
         fog,
         animals: super::wildlife::animals_from(
             world,
@@ -274,49 +274,9 @@ fn build_session(
     })
 }
 
-pub(super) fn move_queues(
-    world: &GameWorld,
-    viewer: PlayerId,
-    ids: impl Iterator<Item = EntityId>,
-) -> Vec<aoe_protocol::MoveQueue> {
-    destinations(
-        world,
-        ids.filter(|id| {
-            world
-                .unit(*id)
-                .is_some_and(|u| u.player == viewer && u.hp > 0)
-        }),
-    )
-}
-
-/// The queued destinations of units already known to belong to the viewer.
-fn destinations(
-    world: &GameWorld,
-    ids: impl Iterator<Item = EntityId>,
-) -> Vec<aoe_protocol::MoveQueue> {
-    ids.filter_map(|entity_id| {
-        let markers = world.movement_waypoints(entity_id);
-        if markers.is_empty() {
-            return None;
-        }
-        let mut attack_move_mask = 0;
-        let mut destinations = Vec::with_capacity(markers.len());
-        let mut order_ids = Vec::with_capacity(markers.len());
-        for (index, marker) in markers.into_iter().enumerate() {
-            if marker.attack_move {
-                attack_move_mask |= 1_u16.checked_shl(index as u32).unwrap_or(0);
-            }
-            destinations.push(marker.position);
-            order_ids.push(marker.order_id);
-        }
-        Some(aoe_protocol::MoveQueue {
-            entity_id,
-            destinations,
-            attack_move_mask,
-            order_ids,
-        })
-    })
-    .collect()
+/// The slots of a view, unless they are more units than a message holds.
+fn sendable(slots: Vec<u32>) -> Option<Vec<u32>> {
+    (slots.len() <= aoe_protocol::MAX_SUBSCRIBED_UNITS).then_some(slots)
 }
 
 /// Reads `world` once and builds every session's view, on as many threads as
@@ -481,11 +441,15 @@ pub(super) fn build_passes(
 
 #[path = "fanout/defence.rs"]
 pub(super) mod defence;
-
+#[path = "fanout/moved.rs"]
+mod moved;
 #[path = "fanout/nearby.rs"]
 mod nearby;
 #[path = "fanout/observation.rs"]
 pub(super) mod observation;
+#[path = "fanout/queues.rs"]
+mod queues;
+pub(super) use queues::move_queues;
 #[path = "fanout/stages.rs"]
 mod stages;
 #[path = "fanout/subscription.rs"]

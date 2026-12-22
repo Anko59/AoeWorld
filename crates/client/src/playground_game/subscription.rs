@@ -45,7 +45,7 @@ pub(super) fn retry_refused_view(client: &mut Client, time: f64) {
 }
 
 pub(super) fn refuse_over_limit(client: &mut Client, revision: u64) {
-    if client.revision != revision || client.sent_region.is_none() {
+    if client.asked != revision || client.sent_region.is_none() {
         return;
     }
     if client.subscription_guard {
@@ -114,9 +114,9 @@ pub(super) fn subscribe(client: &mut Client) {
         visible
     };
     let unit_zoom = unit_zoom(client);
-    client.revision = client.revision.saturating_add(1);
+    client.asked = client.asked.max(client.revision).saturating_add(1);
     let message = GameplayClientMessage::Subscribe {
-        revision: client.revision,
+        revision: client.asked,
         region,
         unit_zoom,
     };

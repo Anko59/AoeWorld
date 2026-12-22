@@ -162,7 +162,18 @@ impl GameplayService {
         region: TileRect,
         unit_zoom: bool,
     ) {
+        // A moving camera reads the last tick's frame, which a broadcast has
+        // for a few milliseconds.
+        let moves = self
+            .sessions
+            .lock()
+            .await
+            .get(&session_id)
+            .is_some_and(|session| !session.ai && session.resident.frame.is_some());
         let world = self.world.read().await;
+        if moves && !self.paused() {
+            self.fanout_probe.frame_of(world.tick()).await;
+        }
         let config = world.config();
         if revision == 0
             || region.width() > MAX_SUBSCRIPTION_TILES
@@ -228,6 +239,24 @@ impl GameplayService {
             return;
         }
         let player = session.viewer;
+        let subscription = Subscription {
+            revision,
+            region,
+            unit_zoom,
+        };
+        if let Some(moved) = self.move_view(&world, session, subscription) {
+            self.watch(session_id, player, subscription);
+            let failed = !fanout::subscription::Delivery::offer(
+                &mut session.subscription_delivery,
+                &session.sender,
+                Box::new(moved.into_iter()),
+            );
+            drop((sessions, world));
+            if failed {
+                self.disconnect(session_id).await;
+            }
+            return;
+        }
         let mut units = economy::query_units(&world, region, session.primary_unit_id, player);
         let Some(remaining) = MAX_SUBSCRIBED_UNITS.checked_sub(units.len()) else {
             let sender = session.sender.clone();
@@ -296,21 +325,9 @@ impl GameplayService {
         let initial_map = !session.ai
             && (session.subscription.is_none()
                 || self.paused.load(std::sync::atomic::Ordering::Acquire));
-        session.subscription = Some(Subscription {
-            revision,
-            region,
-            unit_zoom,
-        });
+        session.subscription = Some(subscription);
         if !session.ai {
-            let view = aoe_simulation::HumanView {
-                player,
-                region,
-                unit_zoom,
-            };
-            self.human_views
-                .lock()
-                .unwrap_or_else(|error| error.into_inner())
-                .insert(session_id, view);
+            self.watch(session_id, player, subscription);
         }
         session.resource_revision = None;
         session.resident = units.clone().into();
@@ -374,7 +391,24 @@ impl GameplayService {
         }
     }
 
+    /// What a person's camera shows is an input of the next tick.
+    fn watch(&self, session: u64, player: PlayerId, seen: Subscription) {
+        let view = aoe_simulation::HumanView {
+            player,
+            region: seen.region,
+            unit_zoom: seen.unit_zoom,
+        };
+        self.human_views
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .insert(session, view);
+    }
+
     pub async fn resync(&self, session_id: u64, revision: u64) {
+        // A client that asks has lost its place: it gets a whole snapshot.
+        if let Some(session) = self.sessions.lock().await.get_mut(&session_id) {
+            session.resident.frame = None;
+        }
         let region = self
             .sessions
             .lock()

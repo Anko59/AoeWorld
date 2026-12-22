@@ -180,7 +180,7 @@ impl GameplayService {
             return;
         }
         if world.tick().0 != barrier && world.tick().0.is_multiple_of(ROUTE_LOG_TICKS) {
-            log_route_scheduler(&world);
+            log::route_scheduler(&world);
         }
         // Socket AI players keep their building changes until a view is due.
         let ai_due = world.tick().0 != barrier
@@ -332,8 +332,10 @@ impl GameplayService {
         );
         self.fanout_probe
             .record_unit_frame(built.frame.visited(), built.frame.work());
-        self.fanout_probe.keep_frame(built.frame.clone());
         let mut sessions = self.sessions.clone().lock_owned().await;
+        // A camera that waited for this frame takes the sessions next, so it
+        // sees this tick delivered.
+        self.fanout_probe.keep_frame(built.frame.clone());
         for (id, session) in sessions.iter_mut().filter(|(_, s)| s.rust_ai) {
             // Built whole above, or kept as changes from now on; a toggle of
             // the fog makes every seat's next observation whole.
@@ -454,6 +456,11 @@ pub(super) fn view(session_id: u64, session: &Session) -> Option<View> {
 #[path = "tick/tests/dirty.rs"]
 #[cfg(test)]
 mod dirty;
+#[path = "tick/log.rs"]
+mod log;
+#[path = "tick/tests/moving.rs"]
+#[cfg(test)]
+mod moving;
 #[path = "tick/tests/rebuild.rs"]
 #[cfg(test)]
 mod rebuild;
@@ -470,30 +477,3 @@ pub(super) const AI_VIEW_TICKS: u64 = 2;
 
 /// Route-scheduler occupancy is logged once a minute at 20 Hz.
 const ROUTE_LOG_TICKS: u64 = 1_200;
-
-/// A stalled player shows up in the server log: units that wait for a route,
-/// the slots held, and any drift between the counters and a recount.
-fn log_route_scheduler(world: &aoe_simulation::GameWorld) {
-    let stats = world.route_scheduler_stats();
-    tracing::info!(
-        tick = world.tick().0,
-        planners = stats.planners,
-        searches = stats.searches,
-        waiting = stats.waiting_units,
-        waiting_without_planner = stats.waiting_without_planner,
-        waiting_players = stats.waiting_players,
-        most_waiting = stats.most_waiting,
-        most_waiting_player = ?stats.most_waiting_player.map(|player| player.0),
-        oldest_wait_ticks = stats.oldest_wait_ticks,
-        orphan_planners = stats.orphan_planners,
-        oldest_waiting = stats.oldest_waiting.as_deref().unwrap_or("none"),
-        cache_entries = world.navigation_cache_usage().entries,
-        units = world.units().count(),
-        metrics = %stats.metrics,
-        attribution = %crate::gameplay_match::routes::attribution_json(&stats.metrics.attribution),
-        "route scheduler"
-    );
-    if let Some(error) = world.route_accounting_error() {
-        tracing::warn!(%error, "route scheduler");
-    }
-}

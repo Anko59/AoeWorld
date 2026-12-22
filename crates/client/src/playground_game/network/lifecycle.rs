@@ -147,3 +147,40 @@ pub(in super::super) fn merge_buildings(
     }
     Some(merged)
 }
+
+/// The camera moved: `entered` came into view and `left` went out of it, and
+/// all else the client holds stays, under the new revision.
+pub(super) fn move_view(
+    client: &mut Client,
+    revision: u64,
+    tick: u64,
+    entered: &[aoe_protocol::GameplayUnitState],
+    left: Vec<EntityId>,
+) {
+    if revision < client.revision || !client.presentation.receive(tick, now()) {
+        return;
+    }
+    client.revision = revision;
+    client.capture.snapshot_revision = Some(revision);
+    client.village.tick = tick;
+    replace_units(client, tick, entered, left);
+}
+
+/// Takes `gone` out of the units held and remembers `states`.
+pub(super) fn replace_units(
+    client: &mut Client,
+    tick: u64,
+    states: &[aoe_protocol::GameplayUnitState],
+    gone: Vec<EntityId>,
+) {
+    for id in gone {
+        client.village.idle_villagers.remove(id);
+        client.village.idle_military.remove(id);
+        client.units.remove(&id);
+        client.selected.units.retain(|selected| *selected != id);
+        client.presentation.remove(id);
+    }
+    if !states.iter().all(|unit| remember(client, unit, tick)) {
+        reconnect(client, "unit table full; reconnect required");
+    }
+}

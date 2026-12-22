@@ -50,7 +50,7 @@ pub use projectiles::{ProjectileKind, ProjectileState};
 pub use resources::{MAX_RESOURCE_CACHE, MAX_RESOURCE_CHANGES, ResourceAmount, ResourceState};
 pub use wildlife::*;
 
-pub const VERSION: u16 = 60;
+pub const VERSION: u16 = 61;
 pub const MAX_OFFICE_ZONE_CHUNKS: usize = 64;
 /// Coordinates in 32-tile chunks, then one row of x bits per local y.
 pub type OfficeZoneChunk = (TileCoord, [u32; 32]);
@@ -391,6 +391,19 @@ pub enum ServerMessage {
     /// Appended variant: what changed in the fog view the client holds for its
     /// subscription since the last fog message it was sent.
     FogDelta(FogDelta),
+    /// Appended variant: the camera moved. `entered` came into view and
+    /// `left` went out of it; every other unit, and all players, buildings,
+    /// land, move queues and diplomacy of the revision before stay as they
+    /// are. Fog, wildlife, projectiles, relics and resources follow as after
+    /// a `Snapshot`.
+    ViewMoved {
+        revision: u64,
+        tick: Tick,
+        #[serde(deserialize_with = "bounded_vec")]
+        entered: Vec<UnitState>,
+        #[serde(deserialize_with = "bounded_vec")]
+        left: Vec<EntityId>,
+    },
 }
 
 #[derive(Debug, thiserror::Error)]

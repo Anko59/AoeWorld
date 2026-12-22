@@ -138,7 +138,11 @@ fn validate_live_wire(evidence: &Path, expected_hash: &str) -> Result<serde_json
                         }
                     }
                 }
-                GameplayServerMessage::Tick { changed_units, .. } => {
+                GameplayServerMessage::Tick { changed_units, .. }
+                | GameplayServerMessage::ViewMoved {
+                    entered: changed_units,
+                    ..
+                } => {
                     if let Some(id) = primary
                         && let Some(unit) = changed_units.into_iter().find(|unit| unit.id == id)
                     {
