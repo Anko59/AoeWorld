@@ -104,6 +104,7 @@
   {"path": "counters.column_turns", "label": "unwatched column turns", "kind": "effect", "better": "neither"},
   {"path": "counters.column_members", "label": "unwatched column members", "kind": "effect", "better": "neither"},
   {"path": "counters.column_arrived", "label": "unwatched column arrived", "kind": "effect", "better": "neither"},
+  {"path": "counters.formation_landings", "label": "units placed in their final formation slots", "kind": "effect", "better": "neither"},
   {"path": "counters.column_tactical", "label": "unwatched column tactical", "kind": "effect", "better": "neither"},
   {"path": "counters.column_blocked", "label": "unwatched column blocked", "kind": "effect", "better": "neither"},
   {"path": "counters.column_merged", "label": "unwatched column merged", "kind": "effect", "better": "neither"},

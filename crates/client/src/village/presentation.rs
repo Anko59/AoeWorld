@@ -5,6 +5,10 @@ use crate::resource_state::ResourceStateCache;
 use aoe_core::{ScreenPoint, TileCoord};
 use aoe_protocol::UnitKind;
 
+#[path = "presentation/forces.rs"]
+mod forces;
+pub(in super::super) use forces::*;
+
 pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
     super::rally::present(client);
     let owner = owner(client);
@@ -27,26 +31,6 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
             values[6] += 1.0;
             // Low bits mark buildings, economy, ships and local ownership.
             // Above them the actor carries its actual unit kind.
-            let economy = u.kind.is_trader()
-                || matches!(
-                    u.kind,
-                    UnitKind::Villager
-                        | UnitKind::Vassal
-                        | UnitKind::Steward
-                        | UnitKind::Governor
-                        | UnitKind::Abbot
-                        | UnitKind::Ranger
-                        | UnitKind::Captain
-                        | UnitKind::Merchant
-                        | UnitKind::Pioneer
-                        | UnitKind::Chancellor
-                        | UnitKind::Marshal
-                        | UnitKind::Admiral
-                        | UnitKind::Spymaster
-                        | UnitKind::HighChaplain
-                        | UnitKind::MasterOfCoin
-                        | UnitKind::FishingShip
-                );
             // The far view calls two armies a fight only when blows are traded.
             let target = u.attack_target.and_then(|id| {
                 client
@@ -74,7 +58,7 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
                     ((u.kind as u16 + 1) << 4)
                         | (u16::from(u.player == owner) << 3)
                         | (u16::from(u.kind.is_naval()) << 2)
-                        | (u16::from(economy) << 1),
+                        | (u16::from(u.kind.is_civilian()) << 1),
                 ) + if blows {
                     crate::strategic::TRADING_BLOWS
                 } else {
@@ -400,8 +384,7 @@ extern "C" {
     fn minimap_update(values: &[f64]);
 }
 
-/// Only the minimap uses coarse cells. Strategic groups still need the exact
-/// actor kinds and locations from the HUD stream.
+/// Only the minimap uses these coarse cells.
 pub(in super::super) fn minimap(
     client: &Client,
     units: Vec<(u16, aoe_core::PlayerId, u32)>,

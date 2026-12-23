@@ -30,6 +30,17 @@ pub struct ResourceState {
 }
 
 impl ResourceState {
+    /// Whether this message starts and whether it completes a whole snapshot,
+    /// which lists every change there is. A delta does neither.
+    pub fn snapshot_ends(&self) -> [bool; 2] {
+        let [first, last] = self.snapshot_page.map_or([true; 2], |(offset, total)| {
+            [
+                offset == 0,
+                offset as usize + self.changes.len() == total as usize,
+            ]
+        });
+        [first, last].map(|end| end && self.from_revision.is_none())
+    }
     pub fn valid(&self) -> bool {
         self.changes.len() <= MAX_RESOURCE_CHANGES
             && self.subscription_revision != 0

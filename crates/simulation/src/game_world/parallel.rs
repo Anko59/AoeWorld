@@ -12,6 +12,14 @@ pub(crate) fn background_available() -> bool {
     rayon::current_num_threads() > 1 && meter::reader().is_none()
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use rayon::join;
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn join<A, B>(a: impl FnOnce() -> A, b: impl FnOnce() -> B) -> (A, B) {
+    (a(), b())
+}
+
 /// Movers (or other items) per work unit. A fixed constant: it only sets the
 /// task granularity, never a result.
 #[cfg(not(target_arch = "wasm32"))]
