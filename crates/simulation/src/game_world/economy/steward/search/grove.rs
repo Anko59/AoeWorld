@@ -19,6 +19,16 @@ impl GameWorld {
             matches!(p.age, crate::Age::Dark | crate::Age::Feudal)
                 && p.stockpile.wood < crate::BuildingKind::Market.rules().cost.wood
         }) && self.recent_deliveries(s.player)[kind as usize] == 0;
+        let field = self.building_cost(s.player, crate::BuildingKind::Farm).wood;
+        // Old kingdoms exhaust the woods within their original borders.
+        // Let unemployed hands take a long trip when they cannot afford
+        // a single new farm. A little wood delivered last minute need not
+        // end a famine. Leave working miners and ordinary trade alone.
+        let seeking = shortage
+            || (!waiting.is_empty()
+                && self
+                    .player_economy(s.player)
+                    .is_some_and(|p| p.stockpile.wood < field));
         if (waiting.is_empty() || s.home.walking.is_some()) && !shortage
             || !self.realm_knows_map(s.player)
             || self.vision.human_seats.contains(&s.player)
@@ -28,18 +38,19 @@ impl GameWorld {
                 .iter()
                 .any(|b| b.is_complete() && b.kind.accepts(kind))
             || s.home.settings.weights[kind as usize] == 0
-            || self
-                .steward_priority(s.player, s.home.settings.weights)
-                .is_none_or(|p| {
-                    // In a food shortage a new field still costs timber.
-                    match p.kinds()[0] {
-                        ResourceKind::Wood => false,
-                        ResourceKind::Food => self.player_economy(s.player).is_none_or(|p| {
-                            p.stockpile.wood >= crate::BuildingKind::Farm.rules().cost.wood
-                        }),
-                        _ => true,
-                    }
-                })
+            || !seeking
+                && self
+                    .steward_priority(s.player, s.home.settings.weights)
+                    .is_none_or(|p| {
+                        // In a food shortage a new field still costs timber.
+                        match p.kinds()[0] {
+                            ResourceKind::Wood => false,
+                            ResourceKind::Food => self
+                                .player_economy(s.player)
+                                .is_none_or(|p| p.stockpile.wood >= field),
+                            _ => true,
+                        }
+                    })
         {
             return false;
         }
@@ -79,7 +90,7 @@ impl GameWorld {
                 }
             }
         }
-        if shortage {
+        if seeking {
             // Reserve two checks for the expedition once every local offer failed.
             let mut local = CHECKS / 2;
             match probe_stand(&trees, &mut local, |node| {
@@ -153,7 +164,7 @@ impl GameWorld {
             let mut failed = 0;
             for &(_, _, index) in ranked
                 .iter()
-                .take(if shortage { bids.len() } else { reachable })
+                .take(if seeking { bids.len() } else { reachable })
             {
                 let (_, node) = bids[index];
                 failed += 1;
@@ -164,7 +175,7 @@ impl GameWorld {
                     break;
                 }
                 let accepted = self
-                    .gather_order(s.player, worker, node.id, shortage)
+                    .gather_order(s.player, worker, node.id, seeking)
                     .is_ok();
                 self.steward_resource_result(worker, kind, node.id, accepted, s);
                 if !accepted {

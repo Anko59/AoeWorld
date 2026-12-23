@@ -1,4 +1,4 @@
-use crate::playground::game::network::merge_buildings;
+use crate::playground::game::network::{merge_buildings, removed_buildings};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use aoe_protocol::{BuildingKind, ConstructionState, GameplayBuildingState, MAX_ECONOMY_BUILDINGS};
 use wasm_bindgen_test::wasm_bindgen_test;
@@ -30,34 +30,100 @@ pub(super) fn building(id: usize) -> GameplayBuildingState {
     }
 }
 
+/// The kept list after a message, or none when it would outgrow its limit.
+fn merged(
+    mut rows: Vec<GameplayBuildingState>,
+    changed: Vec<GameplayBuildingState>,
+    removals: &[EntityId],
+) -> Option<Vec<GameplayBuildingState>> {
+    let gone = removed_buildings(&rows, &changed, removals)?;
+    merge_buildings(&mut rows, changed, &gone);
+    Some(rows)
+}
+
+fn ids(rows: &[GameplayBuildingState]) -> Vec<u32> {
+    rows.iter().map(|b| b.id.0).collect()
+}
+
 #[wasm_bindgen_test]
 fn building_deltas_enforce_the_merged_limit_and_allow_replacements_and_removals() {
     // The complete retained-world cap is independent of the wire-message cap.
     // Keep the actual boundary exercised, including atomic overflow rejection.
     const LIMIT: usize = aoe_protocol::MAX_RETAINED_BUILDINGS;
     let retained: Vec<_> = (0..LIMIT).map(building).collect();
-    assert!(merge_buildings(&retained, &[building(LIMIT + 99)], &[]).is_none());
-    assert_eq!(retained.len(), LIMIT);
-    let replaced = merge_buildings(&retained, &[building(0)], &[]).unwrap();
+    let next = || vec![building(LIMIT + 99)];
+    assert!(removed_buildings(&retained, &next(), &[]).is_none());
+    let absent = EntityId((LIMIT + 1) as u32);
+    assert!(removed_buildings(&retained, &next(), &[absent]).is_none());
+    let replaced = merged(retained, vec![building(0)], &[]).unwrap();
     assert_eq!(replaced.len(), LIMIT);
-    drop(replaced);
-    let swapped = merge_buildings(&retained, &[building(LIMIT + 99)], &[EntityId(0)]).unwrap();
+    let swapped = merged(replaced, next(), &[EntityId(0)]).unwrap();
     assert_eq!(swapped.len(), LIMIT);
-    assert!(
-        swapped
-            .iter()
-            .any(|b| b.id == EntityId((LIMIT + 99) as u32))
-    );
-    assert!(!swapped.iter().any(|b| b.id == EntityId(0)));
-    assert!(merge_buildings(&swapped, &[building(LIMIT + 100)], &[]).is_none());
+    assert_eq!(swapped[0].id, EntityId(1));
+    assert_eq!(swapped[LIMIT - 1].id, EntityId((LIMIT + 99) as u32));
+    assert!(removed_buildings(&swapped, &[building(LIMIT + 100)], &[]).is_none());
 }
 
 #[wasm_bindgen_test]
 fn retained_buildings_can_span_multiple_bounded_messages() {
     let retained: Vec<_> = (0..MAX_ECONOMY_BUILDINGS).map(building).collect();
     let merged =
-        merge_buildings(&retained, &[building(MAX_ECONOMY_BUILDINGS)], &[]).expect("another batch");
+        merged(retained, vec![building(MAX_ECONOMY_BUILDINGS)], &[]).expect("another batch");
     assert_eq!(merged.len(), MAX_ECONOMY_BUILDINGS + 1);
+}
+
+#[wasm_bindgen_test]
+fn building_deltas_keep_the_list_ordered_whatever_changes() {
+    let rows: Vec<_> = [2, 4, 6, 8].map(building).into();
+    let mut hurt = building(4);
+    hurt.hp = 1;
+    // 8 is both changed and removed: it stays. 5 was never known.
+    let mut healed = building(8);
+    healed.hp = 7;
+    let changed = vec![building(1), building(3), hurt, healed, building(9)];
+    let rows = merged(rows, changed, &[EntityId(5), EntityId(6), EntityId(8)]).unwrap();
+    assert_eq!(ids(&rows), [1, 2, 3, 4, 8, 9]);
+    assert_eq!((rows[3].hp, rows[4].hp), (1, 7));
+    let rows = merged(rows, vec![], &[EntityId(1), EntityId(9)]).unwrap();
+    assert_eq!(ids(&rows), [2, 3, 4, 8]);
+    assert_eq!(ids(&merged(vec![], vec![building(3)], &[]).unwrap()), [3]);
+}
+
+#[wasm_bindgen_test]
+fn only_what_the_far_view_draws_of_a_building_changes_its_sites() {
+    use crate::playground::game::strategic::sites_changed;
+    let before = vec![building(1), building(2)];
+    let changed = |edit: fn(&mut GameplayBuildingState)| {
+        let mut after = before.clone();
+        edit(&mut after[1]);
+        sites_changed(&before, &after)
+    };
+    assert!(!changed(|_| {}));
+    assert!(!changed(|b| b.hp -= 1));
+    assert!(!changed(|b| b.farm_reseeds += 1));
+    assert!(changed(|b| b.hp = 0));
+    assert!(changed(|b| b.player = PlayerId(1)));
+    assert!(changed(|b| b.kind = BuildingKind::Castle));
+    assert!(changed(|b| b.age = aoe_protocol::Age::Castle));
+    assert!(changed(|b| b.footprint.max.x += 1));
+    assert!(sites_changed(&before, &before[..1]));
+    // A finished road is no site, but the far view draws it.
+    let mut road = building(3);
+    road.kind = BuildingKind::Road;
+    let mut laid = before.clone();
+    laid.push(road);
+    assert!(sites_changed(&before, &laid));
+}
+
+#[wasm_bindgen_test]
+fn selected_buildings_are_looked_up_in_list_order() {
+    let known: Vec<_> = (1..6).map(building).collect();
+    let mut selected = crate::playground::game::village::selection::Selection::default();
+    assert_eq!(selected.buildings_in(&known).count(), 0);
+    selected.building(EntityId(4));
+    selected.buildings = vec![EntityId(2), EntityId(4), EntityId(9)];
+    let found: Vec<_> = selected.buildings_in(&known).map(|b| b.id.0).collect();
+    assert_eq!(found, [2, 4]);
 }
 
 fn rich_player(researched: u128) -> aoe_protocol::GameplayPlayerState {

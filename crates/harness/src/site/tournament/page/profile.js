@@ -2,7 +2,7 @@
 import { timeChart } from './charts.js';
 import { compact, dollars, empty, h, isGameAi, known, load, margin, micros, number, plural, seconds, section, share, signed, table, when } from './dom.js';
 import { gameTable, videoCards } from './games.js';
-import { STATE_NAMES } from './ranking.js';
+import { gone, stateName } from './ranking.js';
 import { aiLink, colour, shield } from './shields.js';
 
 const KINDS = {
@@ -73,7 +73,7 @@ function results(ai, data) {
 export function profileView(data) {
   const ai = data.byId.get(data.id);
   if (!ai) return { title: 'Unknown AI', nodes: [empty('No AI has this address. It may have been renamed.')] };
-  const place = data.ais.filter((one) => known(one.rating) && ['active', 'champion'].includes(one.state)).indexOf(ai) + 1;
+  const place = data.ais.filter((one) => known(one.rating) && !gone(one, data)).indexOf(ai) + 1;
   const children = data.ais.filter((one) => one.parents.includes(ai.id)).map((one) => one.id);
   const games = data.games.filter((game) => game.places.some(([id]) => id === ai.id));
   const videos = data.videos.filter((video) => video.ais.includes(ai.id) || games.some((game) => game.id === video.game));
@@ -84,10 +84,10 @@ export function profileView(data) {
       h(
         'section',
         { class: 'profile' },
-        h('h2', {}, shield(ai.family, 34), ai.name, STATE_NAMES[ai.state] && h('em', {}, STATE_NAMES[ai.state])),
+        h('h2', {}, shield(ai.family, 34), ai.name, stateName(ai) && h('em', {}, stateName(ai))),
         h('p', { class: 'quiet' }, made.filter(Boolean).join(' · ')),
         ai.idea && h('p', { class: 'idea' }, ai.idea),
-        ai.why && h('p', { class: 'why' }, ai.why),
+        ai.state !== 'duplicate' && ai.why && h('p', { class: 'why' }, ai.why),
         kin('Rewritten from', ai.parents, data),
         kin('Its descendants', children, data),
         facts(ai, place),
