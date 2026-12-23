@@ -301,13 +301,13 @@ impl GameWorld {
         // The build order checks these same requirements. If the
         // civilisation, age, resources or prerequisites rule out the
         // building, checking another hundred plots cannot help.
-        let can_farm = self
-            .check_buildable(s.player, BuildingKind::Farm, 1)
-            .is_ok();
-        let can_mill = !pending_mill
-            && self
-                .check_buildable(s.player, BuildingKind::Mill, 1)
-                .is_ok();
+        // Nor can a worker who first has to deliver its load.
+        let orders = |kind| {
+            self.check_buildable(s.player, kind, 1).is_ok()
+                && !self.steward_protects_builder_load(worker, kind)
+        };
+        let can_farm = orders(BuildingKind::Farm);
+        let can_mill = !pending_mill && orders(BuildingKind::Mill);
         if !can_farm && !can_mill {
             return false;
         }

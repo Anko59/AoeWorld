@@ -67,9 +67,7 @@ impl GameWorld {
             let tile = TileCoord::new(cx, cy);
             let rect = TileRect::from_xywh(cx, cy, fw, fh);
             if caches {
-                if !rect.valid(self.config.width_tiles, self.config.height_tiles)
-                    || !s.home.covers(rect, 0)
-                {
+                if !rect.valid(self.config.width_tiles, self.config.height_tiles) {
                     continue;
                 }
                 for v in top..top + fh {
@@ -79,9 +77,10 @@ impl GameWorld {
                             continue;
                         }
                         let at = TileCoord::new(x + u, y + v);
-                        if self.visibility(s.player, at) == crate::TileVisibility::Unexplored
+                        // Trees and water refuse most tiles of a full town.
+                        if !self.tile_passable(at)
                             || self.building_at_for(s.player, at).is_some()
-                            || !self.tile_passable(at)
+                            || self.visibility(s.player, at) == crate::TileVisibility::Unexplored
                             || !self.field_clear(s.player, at)
                         {
                             let lo = (u + 1 - fw).max(0);
@@ -149,30 +148,23 @@ impl GameWorld {
         if !rect.valid(self.config.width_tiles, self.config.height_tiles)
             || self.building_at_for(s.player, farm_centre(rect)).is_some()
             || !s.home.covers(rect, 0)
+            || !self.steward_site_walkable(worker, rect, s)
             || self.validate_explored_footprint(s.player, rect).is_err()
             || self
                 .validate_building_placement(s.player, kind, tile)
                 .is_err()
-            || !self.steward_site_walkable(worker, rect, s)
         {
             return FarmSite::Never;
         }
         let occupied = self.plot_occupied(rect);
-        if occupied {
-            if kind != BuildingKind::Farm
+        if occupied
+            && (kind != BuildingKind::Farm
                 || kind.collision_rect(rect, false).is_some()
                 || !(rect.min.y..rect.max.y).all(|y| {
                     (rect.min.x..rect.max.x)
                         .all(|x| self.field_clear(s.player, TileCoord::new(x, y)))
-                })
-            {
-                return FarmSite::Later;
-            }
-        }
-        // A worker keeping its load cannot take a new construction
-        // job here. Check before spending, moving bystanders and refunding.
-        // Recovery at a new drop-off still follows the steward's rule.
-        if self.steward_protects_builder_load(worker, kind) {
+                }))
+        {
             return FarmSite::Later;
         }
         if !budget.order(work) {
