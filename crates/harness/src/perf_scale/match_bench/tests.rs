@@ -50,6 +50,7 @@ fn small_match_is_deterministic_across_workers() {
         ticks: 60,
         hash_every: 20,
         sample_every: 0,
+        trips: true,
     };
     let one = run::run(&plan(1)).expect("one worker");
     let two = run::run(&plan(2)).expect("two workers");
@@ -229,6 +230,9 @@ fn small_match_hashes_alike_with_work_sleep_on_and_off() {
         ticks: 400,
         hash_every: 10,
         sample_every: 0,
+        // Timed trips are not exact by design (`gathering::remote`), and a
+        // world whose workers never sleep has none.
+        trips: false,
     };
     let on = run::run(&plan).expect("sleep on");
     super::WORK_SLEEP.store(false, std::sync::atomic::Ordering::Relaxed);
