@@ -12,7 +12,7 @@ fn at(x: i32, y: i32) -> WorldPosition {
 
 /// An enemy soldier that stands where it is put and never attacks, so the
 /// tests see the office's reaction to the threat and not a fight.
-fn raider(w: &mut GameWorld, x: i32, y: i32) -> EntityId {
+pub(super) fn raider(w: &mut GameWorld, x: i32, y: i32) -> EntityId {
     if w.player_economy(PlayerId(1)).is_none() {
         w.insert_building(
             PlayerId(1),
@@ -35,7 +35,7 @@ fn kill(w: &mut GameWorld, id: EntityId) {
     w.kill_unit(index);
 }
 
-fn working(w: &GameWorld, steward: EntityId) -> Vec<EntityId> {
+pub(super) fn working(w: &GameWorld, steward: EntityId) -> Vec<EntityId> {
     w.units()
         .filter(|u| u.kind == UnitKind::Villager && w.steward_controller(u.id) == Some(steward))
         .filter(|u| w.gathering_kind(u.id).is_some() || w.economy.builders.contains_key(&u.id))
@@ -43,7 +43,7 @@ fn working(w: &GameWorld, steward: EntityId) -> Vec<EntityId> {
         .collect()
 }
 
-fn sheltered(w: &GameWorld, town_center: EntityId) -> usize {
+pub(super) fn sheltered(w: &GameWorld, town_center: EntityId) -> usize {
     w.building(town_center)
         .unwrap()
         .garrison
@@ -52,7 +52,7 @@ fn sheltered(w: &GameWorld, town_center: EntityId) -> usize {
         .count()
 }
 
-fn seconds(w: &GameWorld, n: u32) -> u32 {
+pub(super) fn seconds(w: &GameWorld, n: u32) -> u32 {
     n * w.config().tick_hz
 }
 

@@ -3,7 +3,10 @@
 //!
 //! Seekers look through nearby spatial buckets on their own turns.
 //! Pursuit searches run when the attack needs a new firing position.
-use super::{EconomyError, GameUnit, GameWorld, IdMap, IdTree, UnitTask};
+use super::{EconomyError, GameUnit, GameWorld, UnitTask};
+use crate::game_world::IdMap;
+use crate::game_world::IdTree;
+use crate::game_world::route_scheduler::issue::PlannedIssue;
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, Tick, TileCoord};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -188,6 +191,11 @@ pub(crate) struct Combat {
     /// state, consumed in attacker order and always empty between ticks:
     /// their goal and the outcome.
     pub(crate) prefetched: IdMap<(tick::Goal, approach::AttackSearch)>,
+    /// And the routes to the places those searches found.
+    pub(crate) planned_routes:
+        aoe_map::FastMap<EntityId, (aoe_core::WorldPosition, Box<PlannedIssue>)>,
+    /// Only present during the serial issue of this attacker's order.
+    pub(crate) planned_issue: Option<Box<PlannedIssue>>,
     pub(crate) crowds: IdMap<approach::Crowd>,
     /// Collision ground changes, for the answers sealed searches keep.
     pub(crate) ground: approach::GroundChanges,

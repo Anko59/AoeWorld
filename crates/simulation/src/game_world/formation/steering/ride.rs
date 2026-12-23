@@ -50,6 +50,12 @@ impl Rides {
         self.0.get(&id).map(|ride| ride.wake)
     }
 
+    /// The tick the ride of `id` was last moved, if it rides. A ride begun
+    /// before this tick's movement phase counts from the tick before.
+    pub(crate) fn since(&self, id: EntityId) -> Option<u64> {
+        self.0.get(&id).map(|ride| ride.since + 1)
+    }
+
     #[cfg(test)]
     pub(crate) fn riding(&self, id: EntityId) -> bool {
         self.0.contains_key(&id)

@@ -129,6 +129,7 @@ impl GameWorld {
             "office_villagers_lost".to_owned(),
             routes.office_villagers_lost,
         );
+        counters.insert("office_sorties".to_owned(), routes.office_sorties);
         counters.insert("labour_waits".to_owned(), routes.labour_waits);
         counters.insert("paused_sites".to_owned(), routes.paused_sites);
         counters.insert("paused_plans".to_owned(), routes.paused_plans);
