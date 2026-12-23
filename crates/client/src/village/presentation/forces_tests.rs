@@ -2,7 +2,7 @@ use super::*;
 use wasm_bindgen_test::wasm_bindgen_test;
 
 /// One row for every owner in every block of a report widened to `side` cells.
-fn report(side: u16, owners: u32) -> Vec<(u16, PlayerId, UnitKind, u32)> {
+fn report(side: u16, owners: u16) -> Vec<(u16, PlayerId, UnitKind, u32)> {
     let middles = || (0..256 / side).map(move |block| block * side + side / 2);
     middles()
         .flat_map(|y| middles().map(move |x| y * 256 + x))
