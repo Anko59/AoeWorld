@@ -24,10 +24,16 @@ import { parseSeats } from '/navigation/landscape/seats/rules.js';
 // its GPU/context alive, but emits no terrain, resources or sprites at these LODs.
 export function initStrategic(fog, actors) {
   const initialScene = document.getElementById('scene');
-  // Something behind the picture changed: draw the same view again.
+  // Something behind the picture changed: the next frame draws it again. Many
+  // changes can arrive between two frames, and a redraw here for each of them
+  // held the page for seconds. The game's own frame normally comes first.
+  let waiting = false;
+  const redraw = () => { if (previous === '' && lastState && !canvas.hidden) frame(lastState); };
   const changed = () => {
     modelRevision++; previous = '';
-    if (lastState && !canvas.hidden) frame(lastState);
+    if (waiting) return;
+    waiting = true;
+    requestAnimationFrame(() => { waiting = false; redraw(); });
   };
   const layout = observeHud(initialScene, changed);
   const canvas = document.createElement('canvas');
@@ -74,7 +80,7 @@ export function initStrategic(fog, actors) {
   artReady.then(changed);
   onSprites(changed);
   const domains = createDomains();
-  const provinces = initProvinces(changed), intelligence = initIntelligence(changed), layers = initLayers(changed);
+  const provinces = initProvinces(changed), intelligence = initIntelligence(changed), layers = initLayers(() => { changed(); redraw(); });
   cockpit.mount();
   function showControls(value) {
     if (controlsVisible === value) return;
