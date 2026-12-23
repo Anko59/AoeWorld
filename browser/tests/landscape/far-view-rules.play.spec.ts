@@ -141,3 +141,116 @@ test("realm names stand on their land, the strongest first and largest, only whe
   ]);
   expect(read.named[0]?.[1]).toBeGreaterThan(read.named[1]?.[1] ?? 99);
 });
+
+test("a large resource chart is counted in small steps, and shows only when it is whole", async ({
+  page,
+}) => {
+  // 60,000 stands of five trees.
+  const chart = Uint32Array.from(
+    Array.from({ length: 60_000 }, (_, i) => [
+      (1 | (5 << 3) | (((i % 250) * 8 + 4) << 10)) >>> 0,
+      Math.floor(i / 250) * 8 + 4,
+    ]).flat(),
+  );
+  await page.route("**/maps/large/resources", (route) =>
+    route.fulfill({
+      contentType: "application/octet-stream",
+      body: Buffer.from(chart.buffer),
+    }),
+  );
+  await page.goto("/diagnostics.html");
+  const read = await page.evaluate(async () => {
+    const { initResources } = await import(
+      "/navigation/landscape/resources.js" as string
+    );
+    // The work is measured by its uses of a table, a few for every node, from
+    // one look at the clock or one frame to the next.
+    let uses = 0;
+    let longest = 0;
+    const pause = () => {
+      longest = Math.max(longest, uses);
+      uses = 0;
+    };
+    type Call = (this: unknown, ...values: unknown[]) => unknown;
+    for (const name of ["get", "set"]) {
+      const real = Reflect.get(Map.prototype, name) as Call;
+      Reflect.set(Map.prototype, name, function (this: unknown, ...values) {
+        uses++;
+        return real.apply(this, values);
+      } satisfies Call);
+    }
+    const clock = performance.now.bind(performance);
+    performance.now = () => {
+      pause();
+      return clock();
+    };
+    const resources = initResources({ disabled: true, revision: 1 });
+    const shown = () =>
+      (resources.items(0.1) as { count: number }[]).reduce(
+        (n, cell) => n + cell.count,
+        0,
+      );
+    resources.world(2000, 2000);
+    // Two mines the match placed are the picture until the chart is whole.
+    resources.add([2, 100, 100, 2, 32, 2, 200, 200, 4, 32]);
+    resources.map("large");
+    const seen: number[] = [];
+    let felled = false;
+    for (let now = 0; seen.at(-1) !== 300_001 && now < 2_000; now++) {
+      resources.refresh(now * 1_000);
+      if (seen.at(-1) !== shown()) seen.push(shown());
+      pause();
+      await new Promise(requestAnimationFrame);
+      pause();
+      // The tree on tile (1, 1) falls while the chart is being counted.
+      if (!felled && longest >= 1_000) {
+        felled = true;
+        resources.remove([(1 << 19) | 2, 0], false, false);
+        seen.push(shown());
+      }
+    }
+    return { seen: [...new Set(seen)], longest, felled };
+  });
+  expect(read.felled).toBe(true);
+  expect(read.seen[0]).toBe(2);
+  expect(read.seen.at(-1)).toBe(300_001);
+  // Never a part of the chart; for a moment perhaps with the felled tree.
+  expect([2, 300_002, 300_001]).toEqual(expect.arrayContaining(read.seen));
+  // The largest step is 4,096 nodes, each with at most five uses of a table.
+  expect(read.longest).toBeLessThanOrEqual(5 * 4_096);
+});
+
+test("resources on unexplored ground count only while the fog is off", async ({
+  page,
+}) => {
+  await page.goto("/diagnostics.html");
+  const seen = await page.evaluate(async () => {
+    const { initResources } = await import(
+      "/navigation/landscape/resources.js" as string
+    );
+    // The western half of the map is explored.
+    let west = 0.5;
+    const fog = {
+      disabled: false,
+      revision: 1,
+      explored: (x: number) => x < west,
+    };
+    const resources = initResources(fog);
+    resources.world(2000, 2000);
+    resources.add([2, 100, 100, 2, 32, 2, 1900, 100, 4, 32]);
+    const shown = () => {
+      resources.refresh(0);
+      return (resources.items(0.1) as unknown[]).length;
+    };
+    const counts = [shown()];
+    for (const disabled of [true, false]) {
+      fog.disabled = disabled;
+      fog.revision++;
+      counts.push(shown());
+    }
+    west = 1;
+    fog.revision++;
+    return [...counts, shown()];
+  });
+  expect(seen).toEqual([1, 2, 1, 2]);
+});

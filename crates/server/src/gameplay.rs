@@ -279,7 +279,9 @@ impl GameplayService {
             projectiles: projectiles.clone(),
         };
         let fog_state = fog::state(&world, sight, revision, region);
-        session.resident_fog = Some(fog_state.clone());
+        let held = session.resident_fog.replace(fog_state.clone());
+        // A view that begins or ends seeing everything has no map counts yet.
+        let other_sight = held.is_some_and(|fog| fog.disabled != sight.all);
         session.rebuild_buildings = more_buildings;
         session.subscription_tick = Some(world.tick());
         let fog = GameplayServerMessage::FogState(fog_state);
@@ -290,7 +292,8 @@ impl GameplayService {
             animals: animals.clone(),
         };
         let initial_map = !session.ai
-            && (session.subscription.is_none()
+            && (other_sight
+                || session.subscription.is_none()
                 || self.paused.load(std::sync::atomic::Ordering::Acquire));
         session.subscription = Some(Subscription {
             revision,

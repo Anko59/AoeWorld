@@ -87,6 +87,8 @@ pub(super) async fn initialize(document: Document) -> Result<(), JsValue> {
         token: super::storage::stored_token(),
         revision: 0,
         sent_region: None,
+        asked_region: None,
+        streamed_region: None,
         subscription_guard: true,
         sent_unit_zoom: false,
         see_everything: false,
