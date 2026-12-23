@@ -16,7 +16,7 @@ impl GameplayService {
         // A camera that moved while its client was behind is answered by the
         // next tick, which does not come.
         for (id, session) in sessions.iter_mut().filter(|(_, s)| s.asked.is_some()) {
-            self.catch_up(&world, *id, session);
+            self.catch_up(&world, *id, session, false);
         }
         let waiting = |session: &super::Session| {
             !session.ai && session.rebuild_buildings && !session.behind()

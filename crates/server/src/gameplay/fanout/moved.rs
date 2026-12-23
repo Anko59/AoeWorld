@@ -77,12 +77,14 @@ impl GameplayService {
     /// nothing built for it: what it missed is one rebuild once it has room.
     /// Then the camera it asked for meanwhile becomes its view, and where it
     /// can follow there the tick itself says what comes into it and what
-    /// leaves it. A paused match has no such tick: the view comes whole.
+    /// leaves it. A match that stands (not `ticking`: paused, or a recorded
+    /// game at its end) has no such tick: the view comes whole.
     pub(in crate::gameplay) fn catch_up(
         &self,
         world: &GameWorld,
         id: u64,
         session: &mut Session,
+        ticking: bool,
     ) -> bool {
         if session.behind() || session.sender.capacity() == 0 {
             return false;
@@ -90,7 +92,7 @@ impl GameplayService {
         let Some(asked) = session.asked.take() else {
             return true;
         };
-        let view = if !self.paused() && session.can_follow(asked, session.sight(world).all) {
+        let view = if ticking && session.can_follow(asked, session.sight(world).all) {
             session.follow(world, asked)
         } else {
             self.whole_view(world, session, asked)

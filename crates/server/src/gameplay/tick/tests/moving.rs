@@ -280,32 +280,35 @@ async fn a_client_that_stops_reading_gets_only_the_last_view_it_asked_for() {
     assert_current(&fixture, &client, 0).await;
 }
 
+/// Paused, or a recorded game at its end, whose clock waits without a pause.
 #[tokio::test]
 async fn a_view_asked_for_just_before_a_pause_comes_while_the_match_stands() {
-    let mut fixture = start_with(true).await;
-    let (id, home) = (fixture.ids[0], fixture.placed[0]);
-    fixture.service.start_command_clock(id).await;
-    let mut client = Client::default();
-    for _ in 0..3 {
-        fixture.service.tick().await;
+    for paused in [true, false] {
+        let mut fixture = start_with(true).await;
+        let (id, home) = (fixture.ids[0], fixture.placed[0]);
+        fixture.service.start_command_clock(id).await;
+        let mut client = Client::default();
+        for _ in 0..3 {
+            fixture.service.tick().await;
+        }
+        drain(&mut fixture, &mut client);
+        stall(&fixture).await;
+        // The first view waits for room, the second for the first.
+        let mut revision = client.revision;
+        for step in 1..=2 {
+            revision += 1;
+            let region = view_region(TileCoord::new(home.x + 6 * step, home.y));
+            fixture.service.subscribe(id, revision, region, true).await;
+        }
+        fixture.service.set_paused(paused);
+        fixture.service.settle_paused().await;
+        read_on(&mut fixture, &mut client).await;
+        assert!(client.revision < revision, "it had not caught up yet");
+        fixture.service.settle_paused().await;
+        read_on(&mut fixture, &mut client).await;
+        assert_eq!(client.revision, revision);
+        assert_current(&fixture, &client, 0).await;
     }
-    drain(&mut fixture, &mut client);
-    stall(&fixture).await;
-    // The first view waits for room, the second for the first.
-    let mut revision = client.revision;
-    for step in 1..=2 {
-        revision += 1;
-        let region = view_region(TileCoord::new(home.x + 6 * step, home.y));
-        fixture.service.subscribe(id, revision, region, true).await;
-    }
-    fixture.service.set_paused(true);
-    fixture.service.settle_paused().await;
-    read_on(&mut fixture, &mut client).await;
-    assert!(client.revision < revision, "it had not caught up yet");
-    fixture.service.settle_paused().await;
-    read_on(&mut fixture, &mut client).await;
-    assert_eq!(client.revision, revision);
-    assert_current(&fixture, &client, 0).await;
 }
 
 /// Points the client's camera at `region` and takes the answer, and what

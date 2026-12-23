@@ -1,8 +1,9 @@
 //! A spectator watches and changes nothing (#2433).
-use super::scenario::start_with;
+use super::scenario::{SEATS, start_with};
 use crate::gameplay::Access;
 use aoe_core::{PlayerId, TileRect, WorldPosition};
 use aoe_protocol::{GameplayClientMessage as C, GameplayServerMessage as M};
+use std::collections::BTreeSet;
 use tokio::sync::mpsc;
 
 /// The units a new view showed, and whether it was without fog.
@@ -82,18 +83,29 @@ async fn whoever_a_spectator_watches_next_is_shown_whole() {
         .register_access(Access::Spectate, sender)
         .await
         .unwrap();
+    // Whose units a whole view shows: a player's own are in it wherever they
+    // are, so two villages of one size count the same.
+    let mut shown = || {
+        let told = std::iter::from_fn(|| told.try_recv().ok()).collect::<Vec<_>>();
+        let of_units =
+            |m: &&M| matches!(m, M::Snapshot { .. } | M::Tick { .. } | M::ViewMoved { .. });
+        let Some(M::Snapshot { units, .. }) = told.iter().find(of_units) else {
+            panic!("a player's view starts with a whole snapshot");
+        };
+        units.iter().map(|u| u.player).collect::<BTreeSet<_>>()
+    };
     service.see_everything(id, false).await;
+    service.watch(id, PlayerId(0)).await;
     let home = watched.placed[0];
     let region = TileRect::from_xywh(home.x - 20, home.y - 20, 40, 40);
     service.subscribe(id, 1, region, true).await;
     service.tick().await;
-    let (own, _) = view(&mut told);
-    service.watch(id, PlayerId(1)).await;
+    assert!(shown().contains(&PlayerId(0)));
+    // The village at the far end of the row sees nothing of the first one.
+    let far = PlayerId(SEATS as u16 - 1);
+    service.watch(id, far).await;
     service.tick().await;
-    let Ok(M::Snapshot { units, .. }) = told.try_recv() else {
-        panic!("the other player's view starts with a whole snapshot");
-    };
-    assert!(units.len() < own, "player 1 does not see there");
+    assert_eq!(shown(), BTreeSet::from([far]));
 }
 
 #[tokio::test]
