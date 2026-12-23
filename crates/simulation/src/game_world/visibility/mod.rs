@@ -2,7 +2,7 @@
 //! observer appears, dies or changes LOS, and through disc-edge diffs when it
 //! merely moves. Building memory consumes the sight flips separately. No
 //! allocation or iteration depends on map area.
-use super::{GameUnit, GameWorld, IdMap, IdTree, UnitKind};
+use super::{GameUnit, GameWorld, IdList, IdMap, IdTree, UnitKind};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use std::collections::{BTreeMap, HashMap};
 
@@ -65,11 +65,11 @@ pub(crate) struct Vision {
     building_watchers: IdMap<Watched>,
     /// Buildings changed or newly watched since the last memory refresh
     /// (`memory.rs`). Derived, never hashed.
-    pub(crate) dirty_buildings: BTreeSet<EntityId>,
+    pub(crate) dirty_buildings: IdTree,
     /// Every building that changed, appeared or fell since the host last
     /// asked, for a viewer that sees everything; `None` while there is none.
     /// Never hashed, saved or read by the simulation.
-    all_changed: Option<BTreeSet<EntityId>>,
+    all_changed: Option<IdList>,
     disabled: bool,
     revision: u64,
     /// While a movement tick runs or fog returns, observer changes queue here

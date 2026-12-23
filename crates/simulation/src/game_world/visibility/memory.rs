@@ -84,12 +84,12 @@ impl GameWorld {
     /// see everything. It changes nothing a player or the simulation knows.
     pub fn track_all_buildings(&mut self, track: bool) {
         if track != self.vision.all_changed.is_some() {
-            self.vision.all_changed = track.then(BTreeSet::new);
+            self.vision.all_changed = track.then(IdList::new);
         }
     }
 
     /// The buildings that changed, appeared or fell since the last call.
-    pub fn take_all_building_changes(&mut self) -> BTreeSet<EntityId> {
+    pub fn take_all_building_changes(&mut self) -> IdList {
         self.vision
             .all_changed
             .as_mut()

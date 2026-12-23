@@ -75,7 +75,7 @@ pub(crate) struct AiSeats {
     observations: std::sync::Mutex<std::collections::BTreeMap<u64, aoe_sdk::Observation>>,
     /// Buildings whose remembered state changed since each seat's last
     /// observation, by session.
-    buildings: std::sync::Mutex<std::collections::BTreeMap<u64, BTreeSet<aoe_core::EntityId>>>,
+    buildings: std::sync::Mutex<std::collections::BTreeMap<u64, aoe_simulation::IdList>>,
 }
 
 impl AiSeats {
