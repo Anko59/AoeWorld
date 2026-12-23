@@ -153,5 +153,6 @@ def keep(cards, ratings, size, spread=None):
             dropped[rival["id"]] = card["id"]
         else:
             dropped[card["id"]] = rival["id"]
-    kept.sort(key=lambda c: -ratings[c["id"]][0])
+    # With what is still unknown on its side: a new AI is not dropped before it had its games.
+    kept.sort(key=lambda c: -sum(ratings[c["id"]]))
     return {card["id"] for card in kept[:size]}, dropped

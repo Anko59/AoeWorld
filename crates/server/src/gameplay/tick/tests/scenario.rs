@@ -246,7 +246,7 @@ pub(super) async fn run_with(
                 .await;
             service.resync(ids[3], 3).await;
         }
-        service.tick_overlapped(overlap && tick < ticks).await;
+        service.tick_overlapped(overlap && tick < ticks, None).await;
         let world = service.world.read().await;
         for (log, receiver) in logs.iter_mut().zip(&mut receivers) {
             let from = log.messages.len();

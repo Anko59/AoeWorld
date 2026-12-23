@@ -102,6 +102,7 @@ impl GameWorld {
         counters.insert("sector_looks".to_owned(), routes.sector_looks);
         counters.insert("sector_support".to_owned(), routes.sector_support);
         counters.insert("local_starts".to_owned(), routes.local_starts);
+        counters.insert("ship_courses".to_owned(), routes.ship_courses);
         counters.insert("field_steps".to_owned(), routes.field_steps);
         counters.insert("outpost_rallies".to_owned(), routes.outpost_rallies);
         counters.insert("outpost_relays".to_owned(), routes.outpost_relays);

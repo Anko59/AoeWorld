@@ -33,7 +33,7 @@ impl std::ops::Deref for Track {
 
 #[derive(Default)]
 pub(crate) struct Presentation {
-    history: std::collections::HashMap<EntityId, Track>,
+    history: aoe_map::FastMap<EntityId, Track>,
     pub(super) sites: std::cell::OnceCell<super::bands::Sites>,
     bands: super::bands::Motion,
     anchor: Option<(u64, f64)>,
@@ -43,7 +43,18 @@ pub(crate) struct Presentation {
 }
 
 impl Presentation {
-    /// These rows point into the list sorted by building ID. A change to
+    pub(crate) fn building<'a>(
+        &self,
+        buildings: &'a [aoe_protocol::GameplayBuildingState],
+        id: EntityId,
+    ) -> Option<&'a aoe_protocol::GameplayBuildingState> {
+        let sites = self
+            .sites
+            .get_or_init(|| super::bands::Sites::build(buildings));
+        buildings.get(sites.index(buildings, id)?)
+    }
+
+    /// These rows point into the current building list. A change to
     /// identity can move the other rows even if the new building occupies
     /// exactly the same site. Health and production do not move a row.
     pub(super) fn invalidate_sites(
@@ -235,6 +246,27 @@ impl Presentation {
         );
         track.span = super::bands::span(history);
         self.bands.replace(state.id, old_span, track.span);
+    }
+
+    /// The HUD can use an older painted position while streaming terrain.
+    /// Keep every painted actor as well as current interpolation candidates.
+    pub(crate) fn hud_candidates(
+        &self,
+        client: &super::Client,
+        css_per_pixel: f64,
+    ) -> Option<Vec<EntityId>> {
+        let camera = client.camera;
+        if !(css_per_pixel > 0.0 && camera.viewport[0] == f64::from(client.canvas.width())) {
+            return None;
+        }
+        let padding = crate::hud_visibility::GUTTER / (css_per_pixel * camera.zoom);
+        let bounds = super::bands::screen(camera, None, [padding, 0.0], None)?;
+        let mut ids = self.candidates(client.units.len(), bounds)?;
+        ids.extend(client.rendered_frame.painted_units().iter().map(|u| u.id));
+        ids.extend(client.selected.units.iter().copied());
+        ids.sort_unstable();
+        ids.dedup();
+        Some(ids)
     }
 
     pub(super) fn candidates(

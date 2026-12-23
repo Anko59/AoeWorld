@@ -171,7 +171,7 @@ fn view_painted(client: &mut Client, ground: ChunkCounts) -> bool {
 
 pub(super) fn update(client: &mut Client, counts: ChunkCounts) {
     let painted = view_painted(client, counts)
-        && client.capture.snapshot_revision == Some(client.revision)
+        && client.capture.snapshot_revision == Some(client.asked)
         && super::subscribed_to_view(client);
     super::controls::navigation::capture_update(
         &client.canvas,

@@ -146,6 +146,7 @@ impl GameWorld {
                     .gatherers
                     .occupied(WorkTarget::Farm(site), worker)
                     == 0
+                && !self.farm_kept(site, worker)
                 && b.food_remaining.is_some_and(|left| left > 0)
                 && avoided.is_none_or(|a| a.avoid_tile != Some(b.footprint.min))
             {

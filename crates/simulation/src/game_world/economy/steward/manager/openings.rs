@@ -57,6 +57,7 @@ impl GameWorld {
                     && b.food_remaining.is_some_and(|n| n > 0)
                     && self.economy.gatherers.count_target(WorkTarget::Farm(*site)) == 0
                     && self.economy.builders.assigned_count(*site) == 0
+                    && !self.farm_kept(*site, worker)
                     && !home
                         .held_jobs
                         .values()

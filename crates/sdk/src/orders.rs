@@ -262,6 +262,65 @@ pub enum Order {
         buy: bool,
         lots: u32,
     },
+    /// Destroy own units and complete buildings, or cancel foundations with their refund.
+    Delete {
+        entities: Vec<EntityId>,
+    },
+    /// Ring a Town Center's bell: villagers around it take shelter.
+    TownBell {
+        building: EntityId,
+    },
+    /// Send the villagers sheltering in a building back to their work.
+    BackToWork {
+        building: EntityId,
+    },
+    /// Walk to and fro between here and `to`, fighting what comes near.
+    Patrol {
+        units: Vec<EntityId>,
+        to: WorldPosition,
+    },
+    /// One click for a mixed selection: soldiers keep the formation, the others go along.
+    MoveSelection {
+        units: Vec<EntityId>,
+        formation: crate::Formation,
+        to: WorldPosition,
+        queued: bool,
+        attack_move: bool,
+    },
+    AttackSelection {
+        units: Vec<EntityId>,
+        target: EntityId,
+    },
+    GatherSelection {
+        units: Vec<EntityId>,
+        resource: u64,
+    },
+    GarrisonSelection {
+        units: Vec<EntityId>,
+        building: EntityId,
+    },
+    /// One unit of `kind` at each building; a building listed twice queues two.
+    TrainBatch {
+        buildings: Vec<EntityId>,
+        kind: UnitKind,
+    },
+    /// Trade with the allied Market or Dock standing at `tile`.
+    AlliedTrade {
+        unit: EntityId,
+        tile: TileCoord,
+    },
+    /// Agree (or no longer agree) to win together with the allies.
+    AlliedVictory {
+        enabled: bool,
+    },
+    /// Show the allies a place on the map.
+    AlliedFlare {
+        tile: TileCoord,
+    },
+    Chat {
+        audience: aoe_protocol::MatchChatAudience,
+        body: aoe_protocol::MatchChatBody,
+    },
 }
 
 impl Order {

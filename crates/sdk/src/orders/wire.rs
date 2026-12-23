@@ -327,6 +327,69 @@ impl Order {
                     lots,
                 }
             }
+            Order::Delete { entities } => M::DeleteOrder {
+                sequence,
+                entity_ids: entities,
+            },
+            Order::TownBell { building } => M::TownBellOrder {
+                sequence,
+                building_id: building,
+            },
+            Order::BackToWork { building } => M::BackToWorkOrder {
+                sequence,
+                building_id: building,
+            },
+            Order::Patrol { units, to } => M::PatrolSelectionOrder {
+                sequence,
+                entity_ids: units,
+                destination: to,
+            },
+            Order::MoveSelection {
+                units,
+                formation,
+                to,
+                queued,
+                attack_move,
+            } => M::MoveSelectionOrder {
+                sequence,
+                unit_ids: units,
+                formation,
+                destination: to,
+                queued,
+                attack_move,
+            },
+            Order::AttackSelection { units, target } => M::AttackSelectionOrder {
+                sequence,
+                entity_ids: units,
+                target_id: target,
+            },
+            Order::GatherSelection { units, resource } => M::GatherSelectionOrder {
+                sequence,
+                entity_ids: units,
+                resource_id: resource,
+            },
+            Order::GarrisonSelection { units, building } => M::GarrisonSelectionOrder {
+                sequence,
+                entity_ids: units,
+                building_id: building,
+            },
+            Order::TrainBatch { buildings, kind } => M::TrainBatchOrder {
+                sequence,
+                kind,
+                building_ids: buildings,
+            },
+            Order::AlliedTrade { unit, tile } => M::AlliedTradeOrder {
+                sequence,
+                entity_id: unit,
+                tile,
+            },
+            Order::AlliedVictory { enabled } => M::AlliedVictoryOrder { sequence, enabled },
+            Order::AlliedFlare { tile } => M::AlliedFlareOrder { sequence, tile },
+            Order::Chat { audience, body } => M::MatchChatOrder {
+                sequence,
+                audience,
+                body,
+            },
         })
     }
 }

@@ -105,14 +105,29 @@ impl GameWorld {
     }
 
     pub(crate) fn wake_queue_ground(&mut self, rect: TileRect) {
-        let ids = self
-            .economy
-            .queues
-            .exits
-            .iter()
-            .filter(|(tile, _)| rect.contains(**tile))
-            .flat_map(|(_, ids)| ids.iter().copied())
-            .collect::<BTreeSet<_>>();
+        let exits = &self.economy.queues.exits;
+        if exits.is_empty() {
+            return;
+        }
+        let count = i64::from(rect.width()) * i64::from(rect.height());
+        let mut ids = BTreeSet::new();
+        // A tree or a farm only touches a few possible exits. Preserve
+        // sort order and de-duplicate buildings watching multiple tiles.
+        if count <= exits.len() as i64 {
+            for y in rect.min.y..rect.max.y {
+                for x in rect.min.x..rect.max.x {
+                    if let Some(waiting) = exits.get(&aoe_core::TileCoord::new(x, y)) {
+                        ids.extend(waiting.iter().copied());
+                    }
+                }
+            }
+        } else {
+            for (&tile, waiting) in exits {
+                if rect.contains(tile) {
+                    ids.extend(waiting.iter().copied());
+                }
+            }
+        }
         for id in ids {
             self.wake_queues(id);
         }

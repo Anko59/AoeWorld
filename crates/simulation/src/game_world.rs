@@ -454,31 +454,6 @@ impl GameWorld {
             .filter(|probe| probe.fine_spans())
             .and_then(|probe| probe.movement_span(name))
     }
-
-    pub(crate) fn move_bucket(&mut self, index: usize, bucket: ChunkCoord) {
-        let _span = self
-            .planning_probe
-            .as_ref()
-            .and_then(|probe| probe.movement_span("index_chunks"));
-        let old = self.units[index].bucket;
-        self.quiet_arrival(index, bucket);
-        let slot = self.units[index].bucket_slot;
-        if self.chunks.get(&old).is_none() {
-            return;
-        }
-        // `swap_remove` puts the bucket's last unit into the vacated slot.
-        let owner = self.units[index].living_owner();
-        let displaced = self.chunks.swap_remove(old, slot, owner);
-        if let Some(displaced_index) = displaced.and_then(|id| self.lookup.get(&id).copied()) {
-            self.units[displaced_index].bucket_slot = slot;
-        }
-        let new_slot = self.chunks.push(bucket, self.units[index].state.id, owner);
-        self.units[index].bucket = bucket;
-        self.units[index].bucket_slot = new_slot;
-        if let Some(player) = owner {
-            self.wake_formations_by_arrival(bucket, player);
-        }
-    }
 }
 
 pub(crate) fn interpolate(order: MovementOrder, travelled: u32) -> WorldPosition {

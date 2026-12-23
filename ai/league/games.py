@@ -16,31 +16,28 @@ STAGES = {
     "duel": {"memory": 500, "seats": 2, "minutes": 120, "wall": 1200},
     "ffa4": {"memory": 600, "seats": 4, "minutes": 120, "wall": 1800},
     "ffa8": {"memory": 900, "seats": 8, "minutes": 150, "wall": 3600},
-    "ffa20": {"memory": 1500, "seats": 20, "minutes": 150, "wall": 7200},
+    "ffa20": {"memory": 1500, "seats": 20, "minutes": 90, "wall": 7200},
 }
+FINAL_MINUTES = 150  # a final runs longer: it proves who is stronger, the ranking only sorts
 SEAT_MEMORY = 1 << 30
 LONGEST_LOG = 64 << 20
+CIVILISATIONS = store.ROOT / "civilisations.json"  # private game data: a copy of the owner's import
 
 
-def sandbox(program, *arguments, binds=()):
+def sandbox(program, *arguments):
     """The command line of one seat: no network, no files but its own program, no other process."""
     command = ["prlimit", f"--as={SEAT_MEMORY}", "--core=0", "--", "bwrap", "--unshare-all"]
     command += ["--die-with-parent", "--clearenv", "--cap-drop", "ALL", "--proc", "/proc"]
     command += ["--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib"]
     command += ["--symlink", "usr/lib64", "/lib64", "--ro-bind", str(program), "/bot"]
-    for source, target in binds:
-        command += ["--ro-bind", str(source), target]
     return command + ["/bot", *arguments]
 
 
 def seat(card):
-    """The seat entry of a candidate: its own program, or today's AI with the candidate's numbers."""
+    """The seat entry of a candidate: its own program, or today's AI."""
     home = Path(card.get("home", store.CANDIDATES / card["id"]))
     if (home / "bot").exists():
         command = sandbox(home / "bot")
-    elif (home / "config.json").exists():
-        binds = [(home / "config.json", "/config.json")]
-        command = sandbox(store.ENGINE / "aoe-harness", "ai-seat", "/config.json", binds=binds)
     elif card["id"] == "reference":
         command = sandbox(store.ENGINE / "aoe-harness", "ai-seat")
     else:
@@ -84,8 +81,11 @@ class Game:
         command += ["--cut", ",".join(str(n) for n in arena["cut"])]
         command += ["--seats", str(len(spec["seats"])), "--seed", str(spec["seed"])]
         command += ["--ticks", str(minutes * 60 * TICK_HZ), "--workers", "1"]
-        # Generous, because the machine is shared: only a program that hangs takes this long.
-        command += ["--answer-seconds", "30", "--programs", str(self.dir / "seats.json"), "--out", str(self.dir / "game.json")]
+        # Generous, because the machine is shared: only a program that hangs takes this long. An AI in
+        # a league game has shown before that it answers, and its game may be frozen for hours.
+        command += ["--answer-seconds", "36000" if spec["purpose"] == "league" else "30", "--programs", str(self.dir / "seats.json"), "--out", str(self.dir / "game.json")]
+        if CIVILISATIONS.exists():
+            command += ["--civilisations", str(CIVILISATIONS)]
         self.log = open(self.dir / "log", "ab")
         self.started, self.began = time.time(), store.now()
         self.limit = stage["wall"]
@@ -94,7 +94,7 @@ class Game:
         self.scope = f"league-{spec['id']}.scope"
         environment = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "RUST_LOG": "warn"}
         environment["XDG_RUNTIME_DIR"] = f"/run/user/{os.getuid()}"
-        self.memory = 0
+        self.memory, self.frozen = 0, None
         self.process = subprocess.Popen(
             capped(self.scope, stage["memory"]) + command, stdout=self.log, stderr=self.log, env=environment, start_new_session=True
         )
@@ -105,10 +105,20 @@ class Game:
         self.memory = max(self.memory, used(self.scope))
         if os.fstat(self.log.fileno()).st_size > LONGEST_LOG:
             os.ftruncate(self.log.fileno(), 0)  # an AI that writes without end
-        if time.time() - self.started > self.limit:
+        if not self.frozen and time.time() - self.started > self.limit:
             self.kill()
             return True
         return False
+
+    def freeze(self):
+        """Stops it where it is; only its memory stays taken. Its clock stops too."""
+        subprocess.run(["systemctl", "--user", "freeze", self.scope], capture_output=True)
+        self.frozen = time.time()
+
+    def thaw(self):
+        subprocess.run(["systemctl", "--user", "thaw", self.scope], capture_output=True)
+        self.started += time.time() - self.frozen
+        self.frozen = None
 
     def kill(self):
         subprocess.run(["systemctl", "--user", "kill", "--signal=KILL", self.scope], capture_output=True)
@@ -117,6 +127,10 @@ class Game:
         except ProcessLookupError:
             pass
         self.process.wait()
+
+    def interrupted(self):
+        """Whether somebody asked it to end (its memory limit kills it instead): no fault of an AI."""
+        return self.process.returncode == -signal.SIGTERM
 
     def errors(self, size=4000):
         with open(self.dir / "log", "rb") as log:
@@ -175,6 +189,8 @@ def summary(spec, line, wall, began):
         "seed": spec["seed"],
         "finished_at": store.now(),
         "seats": spec["seats"],
+        "series": spec.get("series"),
+        "turn": spec.get("turn"),
         "places": places(line),
         "ended": "won" if standing == 1 else "time_limit",
         "game_minutes": round(result["ended_at_tick"] / TICK_HZ / 60, 1),
@@ -184,7 +200,9 @@ def summary(spec, line, wall, began):
         "score": [round(row["closeness"], 3) for row in last],
         "kills": [int(row["features"]["kills"]) for row in last],
         "lost": [int(row["features"]["losses"]) for row in last],
+        "orders": [seat.get("orders", 0) for seat in programs["seats"]],
         "waste": programs["waste"],
+        "civilisations": programs["civilisations"],
         "cpu_us": [
             round(s["cpu_micros"] / max(s["decisions"], 1)) for s in programs["seats"]
         ],
@@ -201,11 +219,15 @@ def measured(row):
     return {**row, "styles": [style.measure(series, i, TICK_HZ) for i in range(len(row["seats"]))]}
 
 
+def stored(name):
+    with gzip.open(store.GAMES / f"{name}.json.gz", "rt") as text:
+        return json.load(text)
+
+
 def story(line_or_id, seat_index, step=5):
-    """A readable timeline of one seat against the best other seat, for the author agents."""
+    """A readable timeline of one seat against the best other seat, for the mutators."""
     if isinstance(line_or_id, str):
-        with gzip.open(store.GAMES / f"{line_or_id}.json.gz", "rt") as text:
-            line_or_id = json.load(text)
+        line_or_id = stored(line_or_id)
     line, rows = line_or_id, []
     for sample in line["result"]["series"][::step]:
         minute = round(sample["tick"] / TICK_HZ / 60)

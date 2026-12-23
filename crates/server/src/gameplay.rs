@@ -51,7 +51,6 @@ mod relics;
 mod wildlife;
 use commands::queue::{PendingCommand, QueuedCommand};
 pub(crate) use deliver::session::{Session, Subscription};
-use economy::unit_state;
 use sight::Sight;
 #[path = "gameplay/resources.rs"]
 mod resources;
@@ -161,7 +160,32 @@ impl GameplayService {
         region: TileRect,
         unit_zoom: bool,
     ) {
+        let subscription = Subscription {
+            revision,
+            region,
+            unit_zoom,
+        };
+        self.show(session_id, subscription, false).await;
+    }
+
+    /// Points a session at a view. `whole` asks for a snapshot even where
+    /// saying what changed would do.
+    async fn show(&self, session_id: u64, subscription: Subscription, whole: bool) {
+        let Subscription {
+            revision, region, ..
+        } = subscription;
         let world = self.world.read().await;
+        // A moving camera reads the last tick's frame, which a broadcast has
+        // for a few milliseconds.
+        let moves = self
+            .sessions
+            .lock()
+            .await
+            .get(&session_id)
+            .is_some_and(|session| !session.ai && session.resident.frame.is_some());
+        if moves && !self.paused() {
+            self.fanout_probe.frame_of(world.tick()).await;
+        }
         let config = world.config();
         if revision == 0
             || region.width() > MAX_SUBSCRIPTION_TILES
@@ -203,7 +227,8 @@ impl GameplayService {
             return;
         }
         if session
-            .subscription
+            .asked
+            .or(session.subscription)
             .is_some_and(|old| revision <= old.revision)
         {
             let _ = session.sender.try_send(GameplayServerMessage::Error {
@@ -217,19 +242,30 @@ impl GameplayService {
         if session.rust_ai {
             // A Rust seat reads observations built at its decision cadence:
             // no snapshot is built or queued for it, only the region kept.
-            session.subscription = Some(Subscription {
-                revision,
-                region,
-                unit_zoom,
-            });
+            session.subscription = Some(subscription);
             session.subscription_tick = Some(world.tick());
             session.resource_revision = None;
             return;
         }
-        let player = session.viewer;
-        let sight = Sight::of(&world, player, session.everything);
-        let mut units = economy::query_units(&world, region, session.primary_unit_id, sight);
-        let Some(remaining) = MAX_SUBSCRIBED_UNITS.checked_sub(units.len()) else {
+        if !whole
+            && !session.ai
+            && session.asked.or(session.subscription).is_some()
+            && session.behind()
+            && !self.paused()
+        {
+            // Another snapshot would only put a slow client further behind.
+            session.asked = Some(subscription);
+            self.person_sees(session_id, session, subscription);
+            return;
+        }
+        session.asked = None;
+        let moved = if whole {
+            None
+        } else {
+            self.move_view(&world, session, subscription)
+        };
+        let view = moved.or_else(|| self.whole_view(&world, session, subscription));
+        let Some(view) = view else {
             let sender = session.sender.clone();
             drop((sessions, world));
             let rejection = GameplayServerMessage::SubscriptionRejected {
@@ -239,9 +275,39 @@ impl GameplayService {
             let _ = sender.send(rejection).await;
             return;
         };
+        self.person_sees(session_id, session, subscription);
+        let failed = !fanout::subscription::Delivery::offer(
+            &mut session.subscription_delivery,
+            &session.sender,
+            view,
+        );
+        drop(sessions);
+        drop(world);
+        if failed {
+            self.disconnect(session_id).await;
+        }
+    }
+
+    /// Everything `subscription` shows at this tick, which the session holds
+    /// from now on. `None`, with the session as it was, when more units are
+    /// in view than a client may get.
+    fn whole_view(
+        &self,
+        world: &GameWorld,
+        session: &mut Session,
+        subscription: Subscription,
+    ) -> Option<fanout::subscription::View> {
+        let Subscription {
+            revision,
+            region,
+            unit_zoom,
+        } = subscription;
+        let sight = session.sight(world);
+        let player = sight.player;
+        let (mut units, remaining) = session.admitted(world, region)?;
         if session.rust_ai {
             units.extend(fanout::defence::contacts(
-                &world,
+                world,
                 player,
                 region,
                 &mut Vec::new(),
@@ -249,12 +315,12 @@ impl GameplayService {
             ));
             units.sort_unstable_by_key(|unit| unit.id);
         }
-        let players = economy::player(&world, player)
+        let players = economy::player(world, player)
             .into_iter()
             .map(|state| (state.player, state))
             .collect::<BTreeMap<_, _>>();
         let camera = (unit_zoom || session.ai).then_some(region);
-        let all_buildings = economy::subscription_buildings(&world, sight, camera);
+        let all_buildings = economy::subscription_buildings(world, sight, camera);
         let more_buildings = all_buildings.len() > aoe_protocol::MAX_ECONOMY_BUILDINGS;
         let buildings = all_buildings
             .into_iter()
@@ -262,7 +328,7 @@ impl GameplayService {
             .collect::<BTreeMap<_, _>>();
         let units = units
             .iter()
-            .map(|unit| unit_state(&world, unit).for_viewer(player))
+            .map(|unit| economy::unit_state(world, unit).for_viewer(player))
             .collect::<Vec<_>>();
         let snapshot = GameplayServerMessage::Snapshot {
             revision,
@@ -274,56 +340,36 @@ impl GameplayService {
         session.alerts_sent = 0;
         let had_relics = session.resident_relics.is_some();
         session.resident_relics =
-            relics::view(&world, sight, revision, region, relics::markers(&world));
-        let animals = wildlife::animals(&world, region, sight);
-        let projectiles = wildlife::projectiles(&world, region, sight);
+            relics::view(world, sight, revision, region, relics::markers(world));
+        let animals = wildlife::animals(world, region, sight);
+        let projectiles = wildlife::projectiles(world, region, sight);
         let projectile_message = GameplayServerMessage::Projectiles {
             revision,
             tick: world.tick(),
             projectiles: projectiles.clone(),
         };
-        let fog_state = fog::state(&world, sight, revision, region);
+        let fog_state = fog::state(world, sight, revision, region);
         session.resident_fog = Some(fog_state.clone());
-        // `start_anew`: another player's view, or one that begins or ends
-        // seeing everything, has no map counts yet.
-        let other_sight = session.resident_land.is_none();
         session.rebuild_buildings = more_buildings;
         session.subscription_tick = Some(world.tick());
         let fog = GameplayServerMessage::FogState(fog_state);
-        let vision_revision = sight.revision(&world);
+        let vision_revision = sight.revision(world);
         let wildlife = GameplayServerMessage::WildlifeState {
             revision,
             tick: world.tick(),
             animals: animals.clone(),
         };
         let initial_map = !session.ai
-            && (other_sight
-                || session.subscription.is_none()
+            && (session.subscription.is_none()
                 || self.paused.load(std::sync::atomic::Ordering::Acquire));
-        session.subscription = Some(Subscription {
-            revision,
-            region,
-            unit_zoom,
-        });
-        // A spectator's camera changes nothing in the game.
-        if !session.ai && session.slot.is_some() {
-            let view = aoe_simulation::HumanView {
-                player,
-                region,
-                unit_zoom,
-            };
-            self.human_views
-                .lock()
-                .unwrap_or_else(|error| error.into_inner())
-                .insert(session_id, view);
-        }
+        session.subscription = Some(subscription);
         session.resident = units.clone().into();
         session.resident_players = players;
         session.resident_buildings = buildings;
         session.resident_animals = animals;
         session.resident_projectiles = projectiles;
         session.resident_move_queues =
-            fanout::move_queues(&world, player, units.iter().map(|u| u.id));
+            fanout::move_queues(world, player, units.iter().map(|u| u.id));
         session.vision_revision = Some(vision_revision);
         let land = world.land_control_seen(player, sight.all);
         let holding_message = economy::holdings::message(&land, revision, world.tick());
@@ -332,9 +378,9 @@ impl GameplayService {
         // whose view it remembers them for.
         let mut initial = vec![snapshot, fog, wildlife, projectile_message, holding_message];
         let had_diplomacy = session.resident_diplomacy.is_some();
-        let scores = (!session.ai).then(|| diplomacy::scores::Scores::new(&world, &self.slots));
+        let scores = (!session.ai).then(|| diplomacy::scores::Scores::new(world, &self.slots));
         session.resident_diplomacy = diplomacy::view(
-            &world,
+            world,
             &self.slots,
             player,
             revision,
@@ -350,7 +396,7 @@ impl GameplayService {
         }
         if initial_map {
             session.pending_minimap = None;
-            initial.push(minimap::overview(&world, sight));
+            initial.push(minimap::overview(world, sight));
         }
         if let Some(view) = session.resident_relics.clone() {
             initial.push(GameplayServerMessage::Relics(view));
@@ -367,17 +413,25 @@ impl GameplayService {
                 queues: session.resident_move_queues.clone(),
             });
         }
-        let zones = session.office_zones.initial(&world, player, session.ai);
-        let failed = !fanout::subscription::Delivery::offer(
-            &mut session.subscription_delivery,
-            &session.sender,
-            Box::new(initial.into_iter().chain(zones)),
-        );
-        drop(sessions);
-        drop(world);
-        if failed {
-            self.disconnect(session_id).await;
+        let zones = session.office_zones.initial(world, player, session.ai);
+        Some(Box::new(initial.into_iter().chain(zones)))
+    }
+
+    /// What a person's camera shows is an input of the next tick. A
+    /// spectator's changes nothing in the game.
+    fn person_sees(&self, id: u64, session: &Session, seen: Subscription) {
+        if session.ai || session.slot.is_none() {
+            return;
         }
+        let view = aoe_simulation::HumanView {
+            player: session.viewer,
+            region: seen.region,
+            unit_zoom: seen.unit_zoom,
+        };
+        self.human_views
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .insert(id, view);
     }
 
     pub async fn resync(&self, session_id: u64, revision: u64) {
@@ -387,7 +441,7 @@ impl GameplayService {
             .await
             .get(&session_id)
             .and_then(|session| {
-                session.subscription.map(|subscription| {
+                session.asked.or(session.subscription).map(|subscription| {
                     (
                         subscription.revision,
                         subscription.region,
@@ -396,13 +450,13 @@ impl GameplayService {
                 })
             });
         if let Some((current_revision, region, unit_zoom)) = region {
-            self.subscribe(
-                session_id,
-                revision.max(current_revision + 1),
+            // A client that asks has lost its place: it gets a whole snapshot.
+            let subscription = Subscription {
+                revision: revision.max(current_revision + 1),
                 region,
                 unit_zoom,
-            )
-            .await;
+            };
+            self.show(session_id, subscription, true).await;
         } else {
             self.send_to(
                 session_id,
@@ -413,5 +467,23 @@ impl GameplayService {
             )
             .await;
         }
+    }
+}
+
+impl Session {
+    fn sight(&self, world: &GameWorld) -> Sight {
+        Sight::of(world, self.viewer, self.everything)
+    }
+
+    /// The units this client sees in `region`, and how many more it may get.
+    /// `None` when there are too many already.
+    fn admitted(
+        &self,
+        world: &GameWorld,
+        region: TileRect,
+    ) -> Option<(Vec<aoe_simulation::GameUnit>, usize)> {
+        let units = economy::query_units(world, region, self.primary_unit_id, self.sight(world));
+        let remaining = MAX_SUBSCRIBED_UNITS.checked_sub(units.len())?;
+        Some((units, remaining))
     }
 }

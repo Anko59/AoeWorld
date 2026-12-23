@@ -145,6 +145,45 @@ fn all_orders() -> Vec<Order> {
             building: id(10),
             resource: TradeResource::Stone,
         },
+        Order::Delete {
+            entities: vec![id(1), id(7)],
+        },
+        Order::TownBell { building: id(7) },
+        Order::BackToWork { building: id(7) },
+        Order::Patrol {
+            units: vec![id(1), id(2)],
+            to: WorldPosition::new(512, 1536),
+        },
+        Order::MoveSelection {
+            units: vec![id(1), id(2)],
+            formation: crate::Formation::Line,
+            to: WorldPosition::new(512, 1536),
+            queued: true,
+            attack_move: false,
+        },
+        Order::AttackSelection {
+            units: vec![id(1), id(2)],
+            target: id(9),
+        },
+        Order::GatherSelection {
+            units: vec![id(1), id(2)],
+            resource: 77,
+        },
+        Order::GarrisonSelection {
+            units: vec![id(1), id(2)],
+            building: id(7),
+        },
+        Order::TrainBatch {
+            buildings: vec![id(7), id(7), id(8)],
+            kind: UnitKind::Militia,
+        },
+        Order::AlliedTrade { unit: id(1), tile },
+        Order::AlliedVictory { enabled: true },
+        Order::AlliedFlare { tile },
+        Order::Chat {
+            audience: aoe_protocol::MatchChatAudience::Private(aoe_core::PlayerId(2)),
+            body: aoe_protocol::MatchChatBody::Taunt(3),
+        },
     ]
 }
 
@@ -227,7 +266,8 @@ fn every_order_maps_to_a_wire_message_that_round_trips() {
     // selective and all-unit ejection use the same current Ungarrison order.
     // Bridge, garrison/ejection, load/unload and formation share the current combined wire.
     // Combat stance adds one bounded group command.
-    assert_eq!(seen.len(), 27, "distinct wire variants: {seen:?}");
+    // Delete, bell, back to work, patrol, selections, batches, allied orders and chat add 13.
+    assert_eq!(seen.len(), 40, "distinct wire variants: {seen:?}");
 }
 
 #[test]

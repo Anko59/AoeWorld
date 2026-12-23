@@ -125,6 +125,8 @@ impl GameWorld {
         let spent = planner.work().saturating_sub(before);
         if before == 0 && spent > 0 {
             self.route_metrics.searches_started += 1;
+            self.route_metrics.ship_courses +=
+                u64::from(kind.is_naval() && planner.follows_course());
             self.update_load(player, |row| row.route_searches += 1);
             if !kind.is_naval() && self.has_route_navigation() && self.local_approach(planner) {
                 self.route_metrics.local_starts += 1;

@@ -169,6 +169,7 @@ impl GameWorld {
                         .gatherers
                         .count_target(super::super::gathering::WorkTarget::Farm(b.id))
                         == 0
+                    && !self.farm_kept(b.id, worker)
                     && s.avoid
                         .is_none_or(|a| !a.avoid_tile.is_some_and(|t| b.footprint.contains(t)))
                     && s.home.connects(from, b.footprint)

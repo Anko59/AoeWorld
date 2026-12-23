@@ -206,8 +206,35 @@ impl GameWorld {
             .as_ref()
             .and_then(|probe| probe.cache_span());
         self.invalidate_collision_caches(area);
-        let mut visited =
-            self.clear_planners_where(|planner| planner.opening_invalidates_proof(area));
+        if let Some(areas) = &mut self.collision_subscribers.opening {
+            areas.push(area);
+            return;
+        }
+        self.finish_opened(&[area]);
+    }
+
+    /// The same for ground that opens while `open` runs: woodcutters fell many
+    /// trees in one tick. Until its end a cached answer may miss a way that
+    /// opened on this very tick.
+    pub(crate) fn opening_together(&mut self, open: impl FnOnce(&mut Self)) {
+        self.collision_subscribers.opening = Some(Vec::new());
+        open(self);
+        let areas = self.collision_subscribers.opening.take();
+        let areas = areas.unwrap_or_default();
+        if areas.is_empty() {
+            return;
+        }
+        self.navigation_cache.invalidate_all(&areas);
+        self.economy.work_positions.invalidate_all(&areas);
+        self.finish_opened(&areas);
+    }
+
+    fn finish_opened(&mut self, areas: &[aoe_core::TileRect]) {
+        let mut visited = self.clear_planners_where(|planner| {
+            areas
+                .iter()
+                .any(|&area| planner.opening_invalidates_proof(area))
+        });
         visited += self.clear_movement_errors();
         // Opened ground can make a refused target reachable.
         let memos = std::mem::take(&mut self.collision_subscribers.memos);
@@ -220,7 +247,9 @@ impl GameWorld {
         self.passes
             .record(crate::game_world::Pass::CollisionOpened, visited);
         #[cfg(test)]
-        self.assert_collision_subscribers_complete(area, true);
+        for &area in areas {
+            self.assert_collision_subscribers_complete(area, true);
+        }
     }
 
     /// `area` became blocked (a building placed, a gate closed): only the
@@ -275,7 +304,8 @@ impl GameWorld {
         self.economy.step_masks.invalidate(area);
         self.economy.gatherers.notify_walker_ground(area);
         self.wake_queue_ground(area);
-        if self.collision_subscribers.closing.is_none() {
+        let subscribers = &self.collision_subscribers;
+        if subscribers.closing.is_none() && subscribers.opening.is_none() {
             self.navigation_cache.invalidate_all(&[area]);
             self.economy.work_positions.invalidate_all(&[area]);
         }
@@ -287,17 +317,29 @@ impl GameWorld {
 
     /// Clears the planners `invalid` selects, in unit order as the full
     /// scan did, visiting only the units that hold one. Returns the visits.
-    fn clear_planners_where(&mut self, invalid: impl Fn(&aoe_map::RoutePlanner) -> bool) -> usize {
-        let visited = self.collision_subscribers.planners.len();
+    fn clear_planners_where(
+        &mut self,
+        invalid: impl Fn(&aoe_map::RoutePlanner) -> bool + Sync,
+    ) -> usize {
+        let holders: Vec<_> = self
+            .collision_subscribers
+            .planners
+            .iter()
+            .copied()
+            .collect();
+        let visited = holders.len();
+        // The planners are only read here, so the workers read them.
+        let world = &*self;
+        let found = crate::game_world::office::worker::map_due(&holders, |id| {
+            let index = world.lookup.get(id).copied();
+            let cleared =
+                index.filter(|&at| world.units[at].planner.as_deref().is_some_and(&invalid));
+            (cleared, index.is_none())
+        });
         let (mut cleared, mut gone) = (Vec::new(), Vec::new());
-        for id in &self.collision_subscribers.planners {
-            match self.lookup.get(id) {
-                Some(&index) if self.units[index].planner.as_deref().is_some_and(&invalid) => {
-                    cleared.push(index);
-                }
-                Some(_) => {}
-                None => gone.push(*id),
-            }
+        for (id, (index, left)) in holders.into_iter().zip(found) {
+            cleared.extend(index);
+            gone.extend(left.then_some(id));
         }
         for id in gone {
             self.collision_subscribers.planners.remove(&id);
@@ -374,6 +416,8 @@ impl GameWorld {
 pub(crate) struct CollisionSubscribers {
     /// Ground closed so far, while `closing_together` runs.
     closing: Option<Vec<aoe_core::TileRect>>,
+    /// Ground opened so far, while `opening_together` runs.
+    opening: Option<Vec<aoe_core::TileRect>>,
     pub(crate) planners: crate::game_world::IdTree,
     pub(crate) errors: crate::game_world::IdTree,
     pub(crate) memos: crate::game_world::IdTree,

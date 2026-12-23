@@ -48,7 +48,7 @@ async fn a_skipped_frame_keeps_saying_painted_only_while_the_picture_is_the_view
         client.config.height_tiles,
     ));
     client.sent_unit_zoom = true;
-    client.revision = 1;
+    (client.asked, client.revision) = (1, 1);
     client.capture.snapshot_revision = Some(1);
     assert!(!after_skip(&mut client, GROUND), "nothing is drawn yet");
 
@@ -75,7 +75,7 @@ async fn a_skipped_frame_keeps_saying_painted_only_while_the_picture_is_the_view
     client.camera.center = center;
     assert!(after_skip(&mut client, arrived));
 
-    client.revision = 2;
+    (client.asked, client.revision) = (2, 2);
     client.capture.snapshot_revision = Some(2);
     assert!(
         !after_skip(&mut client, arrived),

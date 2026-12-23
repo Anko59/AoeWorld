@@ -25,8 +25,28 @@ fn journal_retains_add_remove_and_displaced_storage_slot_then_clears_idle_ticks(
     assert!(world.unit_changes().is_empty());
 }
 
-// Determinism tests deliberately permute storage.
-impl Units {}
+#[test]
+fn grouping_a_save_by_chunk_moves_each_unit_and_its_owner_index_together() {
+    let mut world = world();
+    // In chunk order this is a three-cycle, one fixed slot and a swap.
+    let xs = [65, 5, 34, 10, 102, 77];
+    let ids = xs
+        .iter()
+        .enumerate()
+        .map(|(i, &x)| world.spawn_unit(PlayerId((i % 2) as u16), at(x)).unwrap())
+        .collect::<Vec<_>>();
+    world.gather_units();
+    for (slot, original) in [1, 3, 2, 0, 5, 4].into_iter().enumerate() {
+        let id = ids[original];
+        assert_eq!(world.unit_storage_slot(id), Some(slot));
+        assert_eq!(world.unit(id).unwrap().position, at(xs[original]));
+    }
+    assert_eq!(world.units.matching(PlayerId(0), |_| true), [3, 2, 5]);
+    assert_eq!(world.units.matching(PlayerId(1), |_| true), [0, 1, 4]);
+    world.remove_unit(ids[1]);
+    assert_eq!(world.unit_storage_slot(ids[4]), Some(0));
+    assert_eq!(world.units.matching(PlayerId(0), |_| true), [3, 2, 0]);
+}
 
 #[test]
 fn borrowed_mutable_views_journal_every_exposed_unit_and_reads_stay_clean() {
