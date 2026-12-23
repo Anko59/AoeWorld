@@ -1,4 +1,4 @@
-use super::super::steward::{panel_command, panel_values};
+use super::super::steward::{commander_values, panel_command, panel_values};
 use aoe_core::EntityId;
 use aoe_protocol::{GeneralCommand, GeneralState, GeneralStatus};
 use wasm_bindgen_test::wasm_bindgen_test;
@@ -38,6 +38,34 @@ fn the_panel_receives_authoritative_squad_leaders_sizes_and_states() {
         &panel_values(EntityId(9), g)[15..],
         &[1.0, 101.0, 0.0, 20.0, 1.0]
     );
+}
+
+#[wasm_bindgen_test]
+fn soldiers_of_one_general_name_their_commander_and_a_mixed_selection_does_not() {
+    use aoe_core::PlayerId;
+    use aoe_protocol::{UnitKind, UnitTask};
+    let mut general = super::workers::villager(UnitTask::Moving);
+    general.id = EntityId(9);
+    general.kind = UnitKind::General;
+    general.general = Some(status());
+    let mut soldier = super::workers::villager(UnitTask::Moving);
+    soldier.kind = UnitKind::Militia;
+    soldier.commanded_by = Some(general.id);
+    let mut free = soldier;
+    free.id = EntityId(2);
+    free.commanded_by = None;
+    let player = soldier.player;
+    let units = [general, soldier, free]
+        .into_iter()
+        .map(|u| (u.id, u))
+        .collect();
+    assert_eq!(
+        commander_values(&units, &[soldier.id], player),
+        [9.0, 42.0, 2.0]
+    );
+    assert!(commander_values(&units, &[soldier.id, free.id], player).is_empty());
+    assert!(commander_values(&units, &[general.id], player).is_empty());
+    assert!(commander_values(&units, &[soldier.id], PlayerId(1)).is_empty());
 }
 
 #[wasm_bindgen_test]

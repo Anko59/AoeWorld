@@ -58,6 +58,40 @@ pub(super) fn panel_values(id: EntityId, g: aoe_protocol::GeneralStatus) -> Vec<
     values
 }
 
+#[wasm_bindgen(
+    inline_js = "export function commander_update(v) { window.aoeCommander?.update(v); }"
+)]
+extern "C" {
+    fn commander_update(v: &[f64]);
+}
+
+/// `[general, army, state]` when the whole selection is soldiers of one of the player's
+/// Generals, else empty; `web/interface/hierarchy/commander.js` reads this layout.
+pub(super) fn commander_values(
+    units: &std::collections::BTreeMap<EntityId, GameplayUnitState>,
+    selected: &[EntityId],
+    player: PlayerId,
+) -> Vec<f64> {
+    let mut commanders = selected.iter().map(|id| {
+        units
+            .get(id)
+            .filter(|u| u.player == player && u.hp > 0)
+            .and_then(|u| u.commanded_by)
+    });
+    let Some(Some(general)) = commanders.next() else {
+        return Vec::new();
+    };
+    if commanders.any(|other| other != Some(general)) {
+        return Vec::new();
+    }
+    units
+        .get(&general)
+        .and_then(|u| u.general)
+        .map_or_else(Vec::new, |g| {
+            panel_values(general, g).into_iter().take(3).collect()
+        })
+}
+
 /// The panel's callback (action 9: Train on/off; action 10: slider, code =
 /// role * 128 + percent) as a protocol command, given the current mix.
 pub(super) fn panel_command(
@@ -145,6 +179,11 @@ fn describe(report: Option<aoe_protocol::StewardReport>) -> String {
 }
 
 pub(super) fn present(client: &Client, scale: f64) {
+    commander_update(&if client.selected.buildings.is_empty() {
+        commander_values(&client.units, &client.selected.units, owner(client))
+    } else {
+        Vec::new()
+    });
     if client.selected.units.len() + client.selected.buildings.len() > 1 {
         vassal::hide();
         governor::hide();
