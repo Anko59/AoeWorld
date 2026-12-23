@@ -38,6 +38,10 @@ pub(crate) struct Village {
     pub players: Vec<GameplayPlayerState>,
     pub holdings: Vec<aoe_protocol::HoldingSpan>,
     pub holdings_cell: u8,
+    /// Visible foreign men per 256th of the map: cell, player, commonest kind, count.
+    pub forces: Vec<(u16, aoe_core::PlayerId, UnitKind, u32)>,
+    /// The far view has yet to hear of those, or of another streamed region.
+    pub forces_due: std::cell::Cell<bool>,
     pub buildings: Vec<GameplayBuildingState>,
     /// What the player lately ordered away, at which tick.
     pub deleted: std::collections::BTreeMap<aoe_core::EntityId, u64>,

@@ -181,7 +181,13 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 super::everything::resume(&mut client);
                 subscribe(&mut client);
             }
-            Ok(GameplayServerMessage::Minimap { units, buildings }) => {
+            Ok(GameplayServerMessage::Minimap {
+                units,
+                buildings,
+                forces,
+            }) => {
+                client.village.forces = forces;
+                client.village.forces_due.set(true);
                 village::presentation::minimap(&client, units, buildings);
             }
             Ok(GameplayServerMessage::Holdings {
@@ -252,6 +258,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                     presentation.remember(units.get(&unit.id), unit, tick.0);
                 }
                 client.units = resident;
+                subscription::received(&mut client);
                 client.village.move_queues.clear();
                 client.village.players = players;
                 client.village.idle_villagers.clear();
@@ -344,10 +351,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             Ok(GameplayServerMessage::ResourceState(state)) => {
                 // Amounts belong to the world, not to a camera: a newer
                 // subscription does not make them stale.
-                let begin = state.snapshot_page.is_none_or(|(offset, _)| offset == 0);
-                let complete = state.snapshot_page.is_none_or(|(offset, total)| {
-                    offset as usize + state.changes.len() == total as usize
-                });
+                let [begin, complete] = state.snapshot_ends();
                 let retired: Vec<_> = state
                     .changes
                     .iter()

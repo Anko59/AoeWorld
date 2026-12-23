@@ -49,12 +49,9 @@ export function holders(values, grid, samples, side, governed) {
   return result;
 }
 
-// Fill paths in sample-grid coordinates, one per class, and the dashed outline
-// of the ungoverned provinces.
+// Fill paths in sample-grid coordinates, one per class.
 export function classPaths(grid, samples, held) {
   const fills = new Map();
-  const outline = new Path2D();
-  const at = (x, y) => (x < 0 || y < 0 || x >= samples || y >= samples ? 0 : grid[y * samples + x]);
   for (let y = 0; y < samples; y++) {
     let x = 0;
     while (x < samples) {
@@ -63,21 +60,13 @@ export function classPaths(grid, samples, held) {
       while (end < samples && grid[y * samples + end] === id) end++;
       const mark = id && held.get(id);
       if (mark) {
-        const key = mark.state === 'ungoverned' ? 'ungoverned' : `${mark.state}:${mark.colour}`;
+        const key = `${mark.state}:${mark.colour}`;
         let entry = fills.get(key);
         if (!entry) fills.set(key, entry = { state: mark.state, colour: mark.colour, path: new Path2D() });
         entry.path.rect(x, y, end - x, 1);
-        if (mark.state === 'ungoverned') {
-          for (let i = x; i < end; i++) {
-            if (at(i, y - 1) !== id) { outline.moveTo(i, y); outline.lineTo(i + 1, y); }
-            if (at(i, y + 1) !== id) { outline.moveTo(i, y + 1); outline.lineTo(i + 1, y + 1); }
-          }
-          if (at(x - 1, y) !== id) { outline.moveTo(x, y); outline.lineTo(x, y + 1); }
-          if (at(end, y) !== id) { outline.moveTo(end, y); outline.lineTo(end, y + 1); }
-        }
       }
       x = end;
     }
   }
-  return { fills: [...fills.values()], outline };
+  return [...fills.values()];
 }

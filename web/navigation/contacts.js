@@ -26,7 +26,7 @@ export function initContacts(sighted = () => {}) {
   // The HUD sends four numbers per contact in unit ID order (the client's
   // BTreeMap). Its WASM view expires on return. Keep a packed copy and only
   // allocate history entries for units that actually leave sight.
-  let current = new Float64Array(0), used = 0, observedAt = 0, revision = 0, rendered = '', quietUntil = -1;
+  let current = new Float64Array(0), used = 0, observedAt = 0, revision = 0, rendered = '', quietUntil = -1, litUntil = 0;
   // A viewer who sees the whole map misses nobody: a unit that leaves the
   // stream is off the camera, not lost. What his own view lost waits for it.
   let everything = false;
@@ -71,7 +71,7 @@ export function initContacts(sighted = () => {}) {
     reset() {
       history.clear();
       current = new Float64Array(0);
-      used = 0; quietUntil = -1;
+      used = 0; quietUntil = -1; litUntil = 0;
       nextExpiry = Infinity;
       hide();
       revision++;
@@ -80,15 +80,20 @@ export function initContacts(sighted = () => {}) {
       expire(performance.now());
       return revision;
     },
-    update(values, all = false) {
+    // `watched` is the ground the detailed stream covers, [x0, y0, x1, y1]: a man
+    // who drops out of it elsewhere was left behind by the camera, not lost.
+    update(values, all = false, watched) {
       if (all !== everything) {
         everything = all;
         used = 0; quietUntil = -1;
+        // The stream may still hold men seen only without the fog.
+        litUntil = performance.now() + SETTLE_MS;
         revision++;
       }
       if (all) return;
       arrivals(values);
       let changed = false;
+      const losing = performance.now() >= litUntil;
       for (let at = 0; history.size && at < values.length; at += 4) {
         if (history.delete(values[at])) changed = true;
       }
@@ -100,7 +105,8 @@ export function initContacts(sighted = () => {}) {
         while (next < values.length && values[next] < id) next += 4;
         if (values[next] === id) continue;
         const x = current[at + 1], y = current[at + 2];
-        if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+        if (!losing || !Number.isFinite(x) || !Number.isFinite(y)) continue;
+        if (watched && !(x >= watched[0] && y >= watched[1] && x < watched[2] && y < watched[3])) continue;
         history.set(id, { world: [x, y], kind: current[at + 3] & KIND, time: observedAt });
         nextExpiry = Math.min(nextExpiry, observedAt + lifetime);
         changed = true;
