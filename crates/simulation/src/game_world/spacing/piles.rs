@@ -3,6 +3,7 @@
 //! refuse every step around them, so a pile that comes into view would stay a
 //! pile for ever. It is laid out over the free ground around it instead, on
 //! tiles no screen shows yet.
+use crate::game_world::combat::in_building_contact;
 use crate::game_world::visibility::{HumanView, WATCH_MARGIN_TILES};
 use crate::{GameWorld, MovementOrder};
 use aoe_core::{ChunkCoord, EntityId, TileCoord, TileRect, WorldPosition};
@@ -155,8 +156,13 @@ impl GameWorld {
             .crowd(tile, naval)
             .filter_map(|id| {
                 let unit = &self.units[*self.lookup.get(&id)?].state;
+                // Attackers of one building share its wall, seen or not: laid
+                // out, they would strike less wherever a camera looks.
+                let besieges = self
+                    .melee_building_assault(unit)
+                    .is_some_and(|goal| in_building_contact(goal, unit.position));
                 // Workers stand where their work is.
-                let bound = self.has_work_task(id) || self.trebuchet_anchored(unit);
+                let bound = besieges || self.has_work_task(id) || self.trebuchet_anchored(unit);
                 // A striker stands where its enemy is: the last to leave.
                 let strikes = self
                     .combat

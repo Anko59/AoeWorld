@@ -60,6 +60,29 @@ fn a_view_that_opens_on_a_pile_finds_it_laid_out_around() {
     assert_eq!(w.counters()["soldiers_off_piles"], 196);
 }
 
+/// A camera must not weaken a siege: neither where it opens nor where the
+/// ground beside its view is looked at again and again.
+#[test]
+fn besiegers_stay_at_their_wall_wherever_a_view_opens() {
+    for at_view in [20, 38] {
+        let mut w = world();
+        w.set_fog_disabled(true);
+        w.set_human_seats(&[PlayerId(0)]);
+        let wall = aoe_core::TileRect::from_xywh(31, 30, 2, 2);
+        let house = w
+            .insert_building(PlayerId(1), crate::BuildingKind::House, wall, true)
+            .unwrap();
+        let ids = stack(&mut w, 40);
+        w.issue_player_attack(PlayerId(0), &ids, house).unwrap();
+        w.set_human_views(&[view(at_view, 20)]);
+        for _ in 0..10 {
+            w.spread_arriving_piles(&[view(at_view, 20)]);
+            w.tick.0 += 1;
+        }
+        assert_eq!(positions(&w, &ids), [at(30, 30); 40], "view {at_view}");
+    }
+}
+
 #[test]
 fn a_pile_already_on_a_screen_is_not_moved_by_hand() {
     let mut w = world();
