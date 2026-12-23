@@ -4,9 +4,12 @@
 use super::*;
 use std::collections::BTreeMap;
 
+#[path = "corridor/lands.rs"]
+mod lands;
 #[path = "corridor/tests.rs"]
 #[cfg(test)]
 mod tests;
+use lands::{Lands, Reach};
 
 #[derive(Clone, Debug)]
 struct Guide {
@@ -53,10 +56,12 @@ pub(super) struct Corridors {
     // Schedule one expiry per key. A subsequent lookup merely touches its
     // timestamp. Only reschedule when the original expiry actually arrives.
     expiry: Mutex<BTreeMap<u64, Vec<Query>>>,
+    lands: Lands,
 }
 
 impl Corridors {
     pub(super) fn expire(&self, oldest: u64) {
+        self.lands.publish(oldest);
         let Ok(mut slots) = self.slots.lock() else {
             return;
         };
@@ -166,7 +171,7 @@ impl PortalAnswers {
         generator: &MapChunkGenerator,
         overlay: &ResourceOverlay,
         start: TileCoord,
-        goal: TileCoord,
+        asked: TileCoord,
         (tick, scout): (u64, bool),
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Option<(Vec<TileCoord>, bool)>> {
@@ -178,6 +183,19 @@ impl PortalAnswers {
         if label == 0 {
             return Ok(Some((Vec::new(), false)));
         }
+        // On another land than its goal a march goes to the nearest shore.
+        // The synchronous probe (tick zero) has no earlier tick to learn from.
+        let reach = match tick {
+            0 => Reach::Unknown,
+            _ => self
+                .corridors
+                .lands
+                .reach(&ground, (key, label), asked, tick)?,
+        };
+        let mut goal = match reach {
+            Reach::Shore(tile) => tile,
+            Reach::Unknown | Reach::Open => asked,
+        };
         let target = chunk_of(goal);
         let mut destination = goal;
         let side = generator.navigation_chunk_side();
@@ -241,6 +259,21 @@ impl PortalAnswers {
                     }
                     found
                 };
+                let known = reach != Reach::Unknown;
+                let walk = match &found {
+                    None => !known,
+                    // No way inside one land: it has split, if this proof
+                    // is about today's ground.
+                    Some(guide) => {
+                        !guide.partial
+                            && guide.end != Some(destination)
+                            && (!known || guide.valid(overlay))
+                    }
+                };
+                if walk {
+                    let start = representative(&chunk, key, label)?;
+                    self.corridors.lands.walk_from(start, tick, known);
+                }
                 let Some(guide) = found else {
                     return Ok(None);
                 };
@@ -265,8 +298,8 @@ impl PortalAnswers {
             guide.stamp = overlay.navigation_stamp();
             // If that component is disconnected, the nearest reachable tile
             // depends on the exact goal. Use a separate proof for that tile.
-            if !guide.partial && destination != goal && guide.end != Some(destination) {
-                destination = goal;
+            if !guide.partial && destination != asked && guide.end != Some(destination) {
+                (goal, destination) = (asked, asked);
                 continue;
             }
             let mut via = Vec::with_capacity(guide.remaining().len() + 1);

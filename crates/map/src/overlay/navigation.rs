@@ -249,6 +249,25 @@ impl ResourceOverlay {
         self.navigation_state.snapshot.stamp
     }
 
+    /// The chunks whose portal graph reads other ground than on `older`.
+    pub(crate) fn graphs_changed_since(&self, older: &Self) -> Vec<Key> {
+        let now = &self.navigation_state.snapshot.graphs;
+        let old = &older.navigation_state.snapshot.graphs;
+        let mut changed = Vec::new();
+        for (now, old) in now.iter().zip(old.iter()) {
+            if Arc::ptr_eq(now, old) {
+                continue;
+            }
+            let edited = now
+                .iter()
+                .filter(|&(key, stamp)| old.get(key) != Some(stamp));
+            changed.extend(edited.map(|(key, _)| *key));
+            changed.extend(old.keys().filter(|key| !now.contains_key(*key)));
+        }
+        changed.sort_unstable();
+        changed
+    }
+
     /// Prove that an old positive path witness survives. Openings preserve
     /// walkability; bridge edits are conservatively treated as invalidating.
     pub(crate) fn navigation_preserves_walkability(&self, older: &Self) -> bool {
