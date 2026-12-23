@@ -1,5 +1,5 @@
 //! Bound HUD projection records without dropping offscreen selection details.
-const GUTTER: f64 = 64.0;
+pub(crate) const GUTTER: f64 = 64.0;
 
 fn horizontal(x: f64, width: f64) -> bool {
     x.is_finite() && x >= -GUTTER && x <= width + GUTTER
