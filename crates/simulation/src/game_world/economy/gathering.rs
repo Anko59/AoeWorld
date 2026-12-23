@@ -156,6 +156,14 @@ impl GameWorld {
         sink: &mut impl FnMut(&PreparedResourceDepletion<'_>) -> bool,
         changed: &mut Vec<EntityId>,
     ) {
+        self.opening_together(|world| world.visit_gatherers(sink, changed));
+    }
+
+    fn visit_gatherers(
+        &mut self,
+        sink: &mut impl FnMut(&PreparedResourceDepletion<'_>) -> bool,
+        changed: &mut Vec<EntityId>,
+    ) {
         self.wake_before_gathering(changed);
         self.economy.gatherers.begin_loop();
         let mut cursor = None;

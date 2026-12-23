@@ -133,7 +133,10 @@ impl GameWorld {
                 .into_iter()
                 .filter(|tile| {
                     !taken.contains(tile)
-                        && self.tile_free(*tile)
+                        // Only a living body on this very tile takes the place.
+                        && self.tile_passable(*tile)
+                        && self.collisions.crowd(*tile, false).len() == 0
+                        && self.collisions.crowd(*tile, true).len() == 0
                         && self
                             .unit_tile_passable(unit.kind, *tile, &|| false)
                             .unwrap_or(false)
