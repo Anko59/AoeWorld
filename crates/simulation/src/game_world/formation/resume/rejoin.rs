@@ -82,7 +82,9 @@ impl GameWorld {
         // Near in a straight line is not enough: an army over the river or
         // behind a wall is out of reach for a body that only closes up. That
         // soldier walks its own route, all the way round if there is one.
-        let bucket = LandBucket::for_radius(unit.kind.collision_radius())?;
+        // A trebuchet is wider than every bucket: it asks with the widest.
+        let bucket =
+            LandBucket::for_radius(unit.kind.collision_radius()).unwrap_or(LandBucket::Large);
         let from = unit.position.tile_floor();
         near.into_iter().map(|(_, leader)| leader).find(|leader| {
             let to = self.formations[leader].anchor.tile_floor();

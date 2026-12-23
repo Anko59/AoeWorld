@@ -312,12 +312,21 @@ fn a_soldier_never_joins_an_army_it_cannot_walk_to() {
     w.issue_formation_move(player, &army, Formation::Line, at(150, 40), false, true)
         .unwrap();
     let marker = w.formations.iter().next().unwrap().1.marker;
-    let cut_off = w.spawn_militia(player, at(56, 40)).unwrap();
-    let comrade = w.spawn_militia(player, at(72, 44)).unwrap();
-    let resume = Resume::new(at(150, 40), marker);
-    w.resume_marches(vec![(cut_off, resume), (comrade, resume)], &mut Vec::new());
-    assert_eq!(w.route_metrics.rejoined_units, 1);
+    // A trebuchet is wider than any region bucket and rejoins all the same.
+    let kinds = [UnitKind::Militia, UnitKind::Trebuchet];
+    let mut ready = Vec::new();
+    for x in [56, 72] {
+        for (n, kind) in kinds.into_iter().enumerate() {
+            let id = w
+                .spawn_kind(player, kind, at(x, 44 + 4 * n as i32))
+                .unwrap();
+            ready.push((id, Resume::new(at(150, 40), marker)));
+        }
+    }
+    w.resume_marches(ready.clone(), &mut Vec::new());
+    assert_eq!(w.route_metrics.rejoined_units, 2);
     let carrier = w.units[w.lookup[&army[0]]].formation;
-    assert_eq!(w.units[w.lookup[&comrade]].formation, carrier);
-    assert_ne!(w.units[w.lookup[&cut_off]].formation, carrier);
+    for (n, (id, _)) in ready.into_iter().enumerate() {
+        assert_eq!(w.units[w.lookup[&id]].formation == carrier, n >= 2, "{n}");
+    }
 }
