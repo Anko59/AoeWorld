@@ -92,20 +92,24 @@ fn a_builder_whose_queued_site_others_finished_still_answers_a_lone_foundation()
             true,
         )
         .unwrap();
-    let done = world.economy.buildings.get_mut(&queued).unwrap();
-    done.work_done = done.work_total;
-    let helper = villager_at(&mut world, 107, 100);
+    let helpers: Vec<_> = (99..103).map(|y| villager_at(&mut world, 107, y)).collect();
     world
-        .issue_construct(PlayerId(0), &[helper], queued)
+        .issue_construct(PlayerId(0), &helpers, queued)
         .unwrap();
-    for _ in 0..2_000 {
+    let mut others_first = false;
+    for _ in 0..4_000 {
         world.advance();
         if job(&world, builder).is_none() {
             break;
         }
+        others_first |= world.building(queued).unwrap().is_complete();
     }
+    assert!(
+        others_first,
+        "fixture: the helpers finish before the builder"
+    );
     assert_eq!(job(&world, builder), None);
-    world.issue_delete(PlayerId(0), &[helper]).unwrap();
+    world.issue_delete(PlayerId(0), &helpers).unwrap();
     let lone = house(&mut world, 112);
     let last = villager_at(&mut world, 116, 100);
     world.issue_construct(PlayerId(0), &[last], lone).unwrap();
