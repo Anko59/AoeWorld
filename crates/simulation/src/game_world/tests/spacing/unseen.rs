@@ -108,7 +108,6 @@ fn a_sliding_view_wakes_only_whom_it_uncovers() {
     let woken = |w: &mut GameWorld| -> Vec<EntityId> {
         (0..4)
             .flat_map(|phase| w.idle_spacing.take_woken(phase))
-            .map(|(id, _)| id)
             .collect()
     };
     woken(&mut w);
