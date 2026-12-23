@@ -338,6 +338,7 @@ export function initNavigation() {
     stars: alerts.hits,
     report: (...report) => strategic.reports.report(...report),
     actors: view.actors,
+    wantsBuildings: view.wantsBuildings,
     minimap: view.minimap,
     resources: strategic.resources,
     strategic,

@@ -87,8 +87,8 @@ make ai-dashboard AI_RESULTS=<dir> AI_DASHBOARD_EVERY=300   # keep publishing
 ```
 
 It runs on the machine that plays the games and reads the tournament's `results` directory:
-`candidates/<id>/candidate.json`, `games.jsonl`, `ratings.json`, `history.jsonl`, `status.json` and
-`videos.jsonl` (the fields are those of `tournament/read.rs`; a missing one shows as a dash). The
+`candidates/<id>/candidate.json`, `games.jsonl`, `ratings.json`, `history.jsonl`, `status.json`,
+`videos.jsonl` and `final-round-<n>.json` (the fields are those of `tournament/read.rs`; a missing one shows as a dash). The
 branch holds one commit without a parent, replaced each time through the GitHub API with the user's
 `gh` login, so no history piles up. With nothing new it is still replaced every 20 minutes: after 45
 minutes of silence the page says that results stopped coming. GitHub may serve a file up to five
@@ -99,6 +99,8 @@ minutes old.
 - A game with `purpose` `trial` is listed but counts nowhere; the ranking and the results against others use ranked games.
 - `status.json` also carries who is at work, games under way, waiting and postponed jobs, spending and `limits`
   (`tournament/live.rs`); an entry of an unexpected shape is left out alone.
+- `final-round-<n>.json` (`tournament/finals.rs`) is the settled result of a round's final: the newest stands on top of the
+  ranking, and an AI of a final is never shown as out, also when the league keeps another one that plays alike.
 - Tokens leave out cached ones, which only repeat what the agent had already read.
 - Coding agents are ordered by the median rating of their AIs; the gain is the median difference to the
   best rated parent, so being given a strong AI to start from is no merit.

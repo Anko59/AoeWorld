@@ -25,6 +25,9 @@ pub(in crate::gameplay) fn view(world: &GameWorld, viewer: PlayerId, ai: bool) -
 pub(in crate::gameplay) struct Delivery {
     offices: BTreeMap<EntityId, Progress>,
     primed: bool,
+    /// What the last first view took back, while that view may still be
+    /// replaced by a newer one in the subscription queue.
+    unsure: Option<BTreeSet<EntityId>>,
 }
 
 #[derive(Debug)]
@@ -58,19 +61,28 @@ impl Delivery {
     }
 
     /// A new socket receives its zones with the first snapshot, also while
-    /// paused. The subscription queue always drains this initial view in full.
+    /// paused. `pending` tells that an earlier view may not have left the
+    /// subscription queue: this one may replace it, so it repeats its zones.
     pub(in crate::gameplay) fn initial(
         &mut self,
         world: &GameWorld,
         viewer: PlayerId,
         ai: bool,
+        pending: bool,
     ) -> impl Iterator<Item = GameplayServerMessage> + use<> {
+        if !pending {
+            self.unsure = None;
+        } else if self.unsure.is_some() {
+            self.primed = false;
+        }
         let (gone, shapes) = if std::mem::replace(&mut self.primed, true) {
             Default::default()
         } else {
             let shapes = view(world, viewer, ai);
-            let mut gone = std::mem::take(&mut self.offices);
-            gone.retain(|office, _| !shapes.contains_key(office));
+            let mut gone = self.unsure.take().unwrap_or_default();
+            gone.extend(std::mem::take(&mut self.offices).into_keys());
+            gone.retain(|office| !shapes.contains_key(office));
+            self.unsure = Some(gone.clone());
             (gone, shapes)
         };
         self.offices
@@ -92,7 +104,7 @@ impl Delivery {
                 Some(message)
             })
         });
-        gone.into_keys().map(withdrawn).chain(zones)
+        gone.into_iter().map(withdrawn).chain(zones)
     }
 
     fn send(&mut self, session: &mut Session, build: &SessionBuild, failed: &mut BTreeSet<u64>) {

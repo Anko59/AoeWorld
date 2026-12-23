@@ -148,3 +148,38 @@ fn merged_amounts_stay_sorted_and_overflow_preserves_existing_state() {
     assert_eq!(cache.revision, Some(MAX_RESOURCE_CHANGES as u64 + 1));
     assert_eq!(cache.amounts.len(), MAX_RESOURCE_CHANGES + 1);
 }
+
+#[test]
+fn deltas_leave_every_node_with_its_last_amount() {
+    let mut cache = ResourceStateCache::default();
+    let mut model = std::collections::BTreeMap::new();
+    let mut seed = 7_u64;
+    for revision in 0..60_u64 {
+        // Up to five nodes, known or new, before, between and after the others.
+        let mut changes = std::collections::BTreeMap::new();
+        let several = if revision == 0 { 0 } else { 1 + revision % 6 };
+        for _ in 0..several {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            changes.insert((seed >> 33) % 90 * 2, (seed >> 50) as u16 % 100);
+        }
+        // Natural nodes on record never outnumber the revisions.
+        let revision = revision * 5;
+        model.extend(&changes);
+        assert!(
+            cache.apply(ResourceState {
+                snapshot_page: None,
+                subscription_revision: 1,
+                from_revision: revision.checked_sub(5),
+                revision,
+                changes: changes
+                    .into_iter()
+                    .map(|(id, remaining)| ResourceAmount { id, remaining })
+                    .collect(),
+            })
+        );
+        let known: Vec<_> = cache.amounts.iter().map(|a| (a.id, a.remaining)).collect();
+        let expected: Vec<_> = model.iter().map(|(&id, &left)| (id, left)).collect();
+        assert_eq!(known, expected);
+    }
+    assert!(model.len() > 50);
+}

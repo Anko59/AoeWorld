@@ -77,11 +77,10 @@ fn shortest<'a>(
     if !pending.can_send() {
         return None;
     }
-    buildings
-        .iter()
+    selected
+        .buildings_in(buildings)
         .filter(|b| {
             b.hp > 0
-                && selected.has_building(b.id)
                 && (kind != UnitKind::Steward || (!occupied(b) && pending.count(b.id) == 0))
                 && b.production_queue.len() + pending.count(b.id)
                     < aoe_protocol::MAX_PRODUCTION_QUEUE
@@ -97,9 +96,9 @@ fn representative<'a>(
     buildings: &'a [GameplayBuildingState],
     selected: &Selection,
 ) -> Option<&'a GameplayBuildingState> {
-    buildings
-        .iter()
-        .filter(|b| b.hp > 0 && selected.has_building(b.id))
+    selected
+        .buildings_in(buildings)
+        .filter(|b| b.hp > 0)
         .min_by_key(|b| {
             (
                 b.construction != aoe_protocol::ConstructionState::Complete,

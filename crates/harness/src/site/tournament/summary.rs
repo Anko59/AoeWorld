@@ -2,6 +2,7 @@
 //! so that the browser only draws. Ratings are the tournament's own; nothing
 //! is rated a second time.
 use super::{
+    finals::Final,
     groups::{Agent, Family, Settled, agent, agents, families, thin, tokens},
     live::Live,
     read::{Game, Records, Starts},
@@ -35,6 +36,8 @@ pub(crate) struct Results {
     pub(crate) agents: Vec<Agent>,
     pub(crate) games: Vec<PlayedGame>,
     pub(crate) videos: Vec<Video>,
+    /// Newest round first.
+    pub(crate) finals: Vec<Final>,
 }
 
 #[derive(Debug, Serialize)]
@@ -348,5 +351,6 @@ pub(crate) fn summarise(records: &Records, now: &str) -> Results {
         agents: agents(records, &settled),
         games: games(records, &settled),
         videos,
+        finals: records.finals.clone(),
     }
 }

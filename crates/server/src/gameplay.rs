@@ -367,7 +367,13 @@ impl GameplayService {
                 queues: session.resident_move_queues.clone(),
             });
         }
-        let zones = session.office_zones.initial(&world, player, session.ai);
+        let pending = session
+            .subscription_delivery
+            .as_ref()
+            .is_some_and(fanout::subscription::Delivery::pending);
+        let zones = session
+            .office_zones
+            .initial(&world, player, session.ai, pending);
         let failed = !fanout::subscription::Delivery::offer(
             &mut session.subscription_delivery,
             &session.sender,

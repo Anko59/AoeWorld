@@ -139,6 +139,27 @@ for (const width of [1920, 2560]) {
   });
 }
 
+test("an update without sites keeps the towns already sent", async ({
+  page,
+}) => {
+  const view = await board(page);
+  const counts = await view.evaluate((strategic) => {
+    const far = document.getElementById("strategic-scene");
+    const redraw = () => {
+      strategic.frame([1000, 1000, 500, 500, innerWidth, innerHeight, 0.05, 1]);
+      return [far?.dataset.redraws, far?.dataset.settlements];
+    };
+    const first = redraw();
+    strategic.settlements(null, []);
+    const same = redraw();
+    strategic.settlements([], []);
+    return { first, same, none: redraw() };
+  });
+  expect(Number(counts.first[1])).toBeGreaterThan(0);
+  expect(counts.same).toEqual(counts.first);
+  expect(counts.none[1]).not.toBe(counts.first[1]);
+});
+
 async function read(page: Page) {
   // A change is drawn in the next frame, not inside the event that brought it.
   await page.evaluate(

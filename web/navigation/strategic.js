@@ -346,8 +346,10 @@ export function initStrategic(fog, actors) {
     felled: groundLayer.felled,
     holdings(values, cell) { if (holdingsLayer.update(values, cell)) { modelRevision++; previous = ''; } },
     settlements(values, governed) {
-      const changedRows = provinces.buildings(values, governed);
-      if (settlements.update(values) || changedRows) { modelRevision++; previous = ''; }
+      // No rows: the sites are those of the last update.
+      const sites = !!values && settlements.update(values);
+      const held = provinces.buildings(sites ? settlements.rows() : null, governed);
+      if (sites || held) { modelRevision++; previous = ''; }
     },
     provinceMap(hash) {
       layers.provinces(Boolean(hash)); provinces.reset(hash); symbols.resources.map(hash);
@@ -359,7 +361,7 @@ export function initStrategic(fog, actors) {
       controlsVisible = null;
       realms.clear(); land.clear();
       cockpit.reset(); reveal.reset();
-      settlements.reset(); holdingsLayer.reset(); symbols.reset(); fallen.reset(); standing.reset();
+      settlements.reset(); provinces.buildings(settlements.rows()); holdingsLayer.reset(); symbols.reset(); fallen.reset(); standing.reset();
       seatsSaid = ''; domains.reset(); tokens.seated([]); tokens.update([], [], []); contacts.reset(); reports.reset();
       intelligence.reset();
       modelRevision++; previous = '';
