@@ -81,7 +81,11 @@ impl GameWorld {
             return true;
         }
         let id = self.units[index].state.id;
-        if self.resource_remaining(task.node) == Some(0) {
+        if let Some(farm) = task.farm {
+            if self.farm_remaining(farm).is_none_or(|food| food == 0) {
+                return self.resume_resource(id, task);
+            }
+        } else if self.resource_remaining(task.node) == Some(0) {
             return self.resume_resource(id, task);
         }
         match self.approach_resource(id, task.tile) {
@@ -99,7 +103,8 @@ impl GameWorld {
                 self.failed_gather_approach(index, task)
             }
             Err(EconomyError::Movement(GameWorldError::Unreachable))
-                if near_worksite(self.units[index].state.position.tile_floor(), task.tile)
+                if task.farm.is_none()
+                    && near_worksite(self.units[index].state.position.tile_floor(), task.tile)
                     && self.replacement_resource(id, task) =>
             {
                 true

@@ -371,7 +371,9 @@ write recovers it under the process lock. One server process must own a package 
 No gather command or economy is introduced.
 
 The gameplay protocol synchronizes sparse resource amounts. Every subscription
-receives a complete reset, including an empty reset for an unchanged map. Later
+answered with a snapshot receives a complete reset, including an empty reset for
+an unchanged map. A camera that only moves (`ViewMoved`) keeps the amounts it
+holds and goes on receiving changes, under the new subscription. Later
 messages name the exact previous overlay revision and contain sorted final
 amounts for changed IDs. The server retains 1,024 revision entries, coalesces
 repeated IDs, and sends a fresh bounded snapshot when a client has fallen behind

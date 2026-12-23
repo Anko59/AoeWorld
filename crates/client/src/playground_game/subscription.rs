@@ -50,7 +50,7 @@ pub(super) fn retry_refused_view(client: &mut Client, time: f64) {
 }
 
 pub(super) fn refuse_over_limit(client: &mut Client, revision: u64) {
-    if client.revision != revision || client.sent_region.is_none() {
+    if client.asked != revision || client.sent_region.is_none() {
         return;
     }
     if client.subscription_guard {
@@ -63,10 +63,12 @@ pub(super) fn refuse_over_limit(client: &mut Client, revision: u64) {
     }
 }
 
-/// The men of the region last asked for have arrived. Until then `units` holds
-/// those of the region before it, and the far view counts the rest by map cell.
-pub(in super::super) fn received(client: &mut Client) {
-    client.streamed_region = client.asked_region;
+/// The men of the view `revision` have arrived, which need not be the one last
+/// asked for. Until then `units` holds those of the region before it, and the
+/// far view counts the rest by map cell.
+pub(in super::super) fn received(client: &mut Client, revision: u64) {
+    client.asked_regions = client.asked_regions.split_off(&revision);
+    client.streamed_region = client.asked_regions.get(&revision).copied();
     client.village.forces_due.set(true);
 }
 
@@ -145,9 +147,9 @@ pub(super) fn subscribe(client: &mut Client) {
     }
     let region = request_bounds(client);
     let unit_zoom = unit_zoom(client);
-    client.revision = client.revision.saturating_add(1);
+    client.asked = client.asked.max(client.revision).saturating_add(1);
     let message = GameplayClientMessage::Subscribe {
-        revision: client.revision,
+        revision: client.asked,
         region,
         unit_zoom,
     };
@@ -155,7 +157,7 @@ pub(super) fn subscribe(client: &mut Client) {
         && network::send(client, &bytes)
     {
         client.sent_region = Some(region);
-        client.asked_region = Some(region);
+        client.asked_regions.insert(client.asked, region);
         client.sent_unit_zoom = unit_zoom;
         // Leave headroom below the server's rolling ten-per-second window.
         client.subscribe_after = now() + SUBSCRIBE_INTERVAL_MS;

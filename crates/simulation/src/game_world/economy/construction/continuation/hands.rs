@@ -22,15 +22,34 @@ pub(crate) struct IdleHands {
     /// Farms whose farmer finished sowing them again this tick: it stays.
     pub(in super::super) resown: BTreeSet<EntityId>,
     /// The Farm, camp, Mill or Town Center a villager built before it went on
-    /// to a further foundation: it works there once none is left.
+    /// to a further foundation: it works there once none is left. A Farm is
+    /// its from the order to build it, and nobody else is sent there.
     trades: BTreeMap<EntityId, EntityId>,
+    /// The other way round: who comes back to a Farm.
+    keepers: BTreeMap<EntityId, EntityId>,
     opened: bool,
+}
+
+impl IdleHands {
+    fn keep(&mut self, builder: EntityId, site: EntityId) {
+        self.forget(builder);
+        self.trades.insert(builder, site);
+        self.keepers.insert(site, builder);
+    }
+
+    fn forget(&mut self, builder: EntityId) -> Option<EntityId> {
+        let site = self.trades.remove(&builder)?;
+        if self.keepers.get(&site) == Some(&builder) {
+            self.keepers.remove(&site);
+        }
+        Some(site)
+    }
 }
 
 impl GameWorld {
     /// The owner's own order: the villager stands where it was told to.
     pub(in crate::game_world) fn post_villager(&mut self, id: EntityId) {
-        self.economy.dispatch.hands.trades.remove(&id);
+        self.economy.dispatch.hands.forget(id);
         if self.unit(id).is_some_and(|u| u.kind == UnitKind::Villager) {
             self.economy.dispatch.hands.posted.insert(id);
             self.economy.dispatch.hands.sent.insert(id);
@@ -40,7 +59,7 @@ impl GameWorld {
     /// An office gave this villager work, or it is gone.
     pub(in crate::game_world) fn recall_villager(&mut self, id: EntityId) {
         self.economy.dispatch.hands.sent.remove(&id);
-        self.economy.dispatch.hands.trades.remove(&id);
+        self.economy.dispatch.hands.forget(id);
     }
 
     /// Restored jobs and walks are ordered again without saying who gave them
@@ -52,6 +71,7 @@ impl GameWorld {
     ) {
         self.economy.dispatch.hands.sent.clear();
         self.economy.dispatch.hands.trades.clear();
+        self.economy.dispatch.hands.keepers.clear();
         self.economy.dispatch.hands.posted = posted.collect();
     }
 
@@ -92,21 +112,84 @@ impl GameWorld {
                 | BuildingKind::MiningCamp
                 | BuildingKind::Mill
                 | BuildingKind::TownCenter
-        ) && self.steward_controller(builder).is_none()
+        ) && !self.keeps_other_farm(builder, site)
+            && self.steward_controller(builder).is_none()
             && !self.economy.dispatch.hired.contains(&builder)
             && !self.economy.dispatch.lent.contains_key(&builder)
             && (kind != BuildingKind::Farm
-                || self.economy.gatherers.occupied(
-                    super::super::super::gathering::WorkTarget::Farm(site),
-                    builder,
-                ) == 0)
+                || (!self.farm_kept(site, builder)
+                    && self.economy.gatherers.occupied(
+                        super::super::super::gathering::WorkTarget::Farm(site),
+                        builder,
+                    ) == 0))
         {
-            self.economy.dispatch.hands.trades.insert(builder, site);
+            self.economy.dispatch.hands.keep(builder, site);
         }
     }
 
-    /// Whether this villager built a place before that still waits for it.
-    pub(super) fn has_own_trade(&self, builder: EntityId) -> bool {
+    /// The owner sends `builders` to lay a Farm: the first of them will work it.
+    pub(in super::super) fn keep_farm(&mut self, builders: &[EntityId], site: EntityId) {
+        if !self.economy.stewards.automatic
+            && self
+                .building(site)
+                .is_some_and(|b| b.kind == BuildingKind::Farm && !b.is_complete())
+            && let Some(&first) = builders.iter().find(|id| {
+                self.economy
+                    .builders
+                    .get(id)
+                    .is_some_and(|task| task.building == site || task.queue.contains(&site))
+            })
+            && !self.has_own_trade(first, site)
+        {
+            self.remember_trade(first, site, BuildingKind::Farm);
+        }
+    }
+
+    /// Whether somebody other than `except` is coming back to work this Farm.
+    pub(in crate::game_world) fn farm_kept(&self, farm: EntityId, except: EntityId) -> bool {
+        self.farm_keeper(farm)
+            .is_some_and(|keeper| keeper != except)
+    }
+
+    pub(super) fn farm_keeper(&self, farm: EntityId) -> Option<EntityId> {
+        let player = self.economy.buildings.get(&farm)?.player;
+        let keeper = self.economy.dispatch.hands.keepers.get(&farm)?;
+        self.unit(*keeper)
+            .is_some_and(|u| u.player == player && u.hp > 0)
+            .then_some(*keeper)
+    }
+
+    /// The Farm this villager works in the end, laid or still to be laid.
+    pub(super) fn kept_by(&self, builder: EntityId) -> Option<EntityId> {
+        let site = *self.economy.dispatch.hands.trades.get(&builder)?;
+        (self.farm_keeper(site) == Some(builder)
+            && self
+                .building(site)
+                .is_some_and(|b| b.kind == BuildingKind::Farm))
+        .then_some(site)
+    }
+
+    /// Whether a Farm other than `here`, laid or still to be laid, waits for
+    /// this villager. No mill or camp it helps with later takes its place.
+    pub(super) fn keeps_other_farm(&self, builder: EntityId, here: EntityId) -> bool {
+        use super::super::super::gathering::WorkTarget;
+        let site = self.economy.dispatch.hands.trades.get(&builder);
+        site.is_some_and(|&site| {
+            site != here
+                && self
+                    .building(site)
+                    .is_some_and(|b| b.kind == BuildingKind::Farm)
+                && self
+                    .economy
+                    .gatherers
+                    .occupied(WorkTarget::Farm(site), builder)
+                    == 0
+        })
+    }
+
+    /// Whether this villager built a place other than `here` before that still
+    /// waits for it.
+    pub(super) fn has_own_trade(&self, builder: EntityId, here: EntityId) -> bool {
         use super::super::super::gathering::WorkTarget;
         self.steward_controller(builder).is_none()
             && !self.economy.dispatch.hired.contains(&builder)
@@ -118,7 +201,8 @@ impl GameWorld {
                 .trades
                 .get(&builder)
                 .is_some_and(|&site| {
-                    self.building(site).is_some_and(|b| b.is_complete())
+                    site != here
+                        && self.building(site).is_some_and(|b| b.is_complete())
                         && self
                             .economy
                             .gatherers
@@ -129,11 +213,16 @@ impl GameWorld {
 
     /// No foundation is left: back to the work place this villager built.
     pub(in super::super) fn resume_trade(&mut self, builder: EntityId) {
-        if let Some(site) = self.economy.dispatch.hands.trades.remove(&builder)
+        if let Some(site) = self.economy.dispatch.hands.forget(builder)
             && let Some(built) = self.building(site).filter(|b| b.is_complete())
             && self.unit(builder).is_some_and(|u| u.player == built.player)
         {
-            self.after_building(builder, built.player, site, built.kind, built.footprint);
+            let (player, kind, footprint) = (built.player, built.kind, built.footprint);
+            self.after_building(builder, player, site, kind, footprint);
+            // The walk there may still fail: it is not forgotten on the way.
+            if self.economy.gatherers.contains_key(&builder) {
+                self.remember_trade(builder, site, kind);
+            }
         }
     }
 
@@ -148,8 +237,14 @@ impl GameWorld {
             hands.extend(self.idle_beside(site));
         }
         for id in hands {
-            if self.free_hand(id) && self.continue_foundation(id, None, None) {
+            if !self.free_hand(id) {
+                continue;
+            }
+            if self.continue_foundation(id, None, None) {
                 self.route_metrics.idle_hands_sent += 1;
+                changed.push(id);
+            } else if self.economy.dispatch.hands.trades.contains_key(&id) {
+                self.resume_trade(id);
                 changed.push(id);
             }
         }

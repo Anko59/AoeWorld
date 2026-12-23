@@ -2,6 +2,7 @@ import { expect } from "@playwright/test";
 import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
 import { postcardFields } from "../../wire/combat.js";
+import { viewMoved } from "../../wire/handshake.js";
 import { stillMap, type Still } from "../still-map.js";
 
 test("the starting village stays on the minimap outside the subscription", async ({
@@ -27,14 +28,16 @@ test("the starting village stays on the minimap outside the subscription", async
       if (typeof data !== "string") {
         if (data[0] === 17) reports++;
         // Small economies keep owned actors even offscreen. Simulate a
-        // spatial-only population by emptying the distant detail snapshot.
-        if (away && data[0] === 1) {
-          // Preserve tag, revision and tick, including multi-byte varints.
+        // spatial-only population: the answer to the distant view, which
+        // only says what came into it and what left it, becomes an empty
+        // snapshot.
+        if (away && (data[0] === 1 || data[0] === viewMoved)) {
+          // Both start with a revision and a tick, multi-byte varints.
           let end = 1;
           for (let field = 0; field < 2; field++) {
             while ((data[end++] ?? 0) >= 128) continue;
           }
-          socket.send(Buffer.from([...data.subarray(0, end), 0, 0, 0]));
+          socket.send(Buffer.from([1, ...data.subarray(1, end), 0, 0, 0]));
           empty = true;
           return;
         }

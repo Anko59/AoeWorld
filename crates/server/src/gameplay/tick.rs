@@ -22,24 +22,27 @@ pub(super) struct Overlap(std::sync::Mutex<Option<oneshot::Receiver<Intake>>>);
 
 impl GameplayService {
     pub async fn tick(&self) {
-        self.step(false).await;
+        self.step(false, None).await;
     }
 
     /// One scheduled tick. With `overlap` (the server is behind its clock)
     /// this tick's views are delivered while the next tick applies its
-    /// orders and advances: delivery needs the sessions, not the world.
-    pub async fn tick_overlapped(&self, overlap: bool) {
-        self.step(overlap).await;
+    /// orders and advances: delivery needs the sessions, not the world. So is
+    /// a tick whose delivery would run past `next`, when the next one is due.
+    pub async fn tick_overlapped(&self, overlap: bool, next: Option<std::time::Instant>) {
+        self.step(overlap, next).await;
     }
 
     fn intake(&self, sessions: &mut BTreeMap<u64, Session>) -> Intake {
-        if let Some(recorded) = self.recorded_intake() {
-            return recorded;
-        }
-        let mut commands = Vec::new();
+        let mut taken = Intake::default();
         // Session IDs and accepted sequence numbers are already ordered.
         // Drain each ready prefix so a command cannot overtake its own terrain work.
         for (&id, session) in sessions.iter_mut() {
+            taken.everything |= session.everything;
+            if session.rust_ai && session.subscription.is_some() {
+                let seat = (id, session.viewer, session.observation_period);
+                taken.seats.push(seat);
+            }
             while session
                 .pending
                 .front()
@@ -55,7 +58,7 @@ impl GameplayService {
                 } else {
                     OrderIssuer::PythonAi
                 };
-                commands.push(IntakeOrder {
+                taken.orders.push(IntakeOrder {
                     session_id: id,
                     player: session.viewer,
                     issuer,
@@ -63,10 +66,14 @@ impl GameplayService {
                 });
             }
         }
-        commands
+        // A recorded game brings its own orders; its watchers give none.
+        if let Some(recorded) = self.recorded_intake() {
+            taken.orders = recorded;
+        }
+        taken
     }
 
-    async fn step(&self, overlap: bool) {
+    async fn step(&self, overlap: bool, next: Option<std::time::Instant>) {
         let started = std::time::Instant::now();
         let stashed = self
             .overlap
@@ -74,26 +81,19 @@ impl GameplayService {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
-        let pending = match stashed {
+        let Intake {
+            orders: pending,
+            seats: rust_seats,
+            everything,
+        } = match stashed {
             Some(taken) => taken.await.unwrap_or_else(|_| {
                 tracing::error!("overlapped delivery lost the next tick's commands");
-                Vec::new()
+                Intake::default()
             }),
             None => self.intake(&mut *self.sessions.lock().await),
         };
         self.probe.phase("sessions", started.elapsed());
         let started = std::time::Instant::now();
-        // The Rust seats whose buildings the tick keeps changes for, and
-        // whether anybody sees everything.
-        let (rust_seats, everything) = {
-            let sessions = self.sessions.lock().await;
-            let rust: Vec<_> = sessions
-                .iter()
-                .filter(|(_, session)| session.rust_ai && session.subscription.is_some())
-                .map(|(id, session)| (*id, session.viewer, session.observation_period))
-                .collect();
-            (rust, sessions.values().any(|session| session.everything))
-        };
         let mut world = self.world.clone().write_owned().await;
         self.probe.phase("world_lock", started.elapsed());
         let started = std::time::Instant::now();
@@ -183,7 +183,7 @@ impl GameplayService {
             return;
         }
         if world.tick().0 != barrier && world.tick().0.is_multiple_of(ROUTE_LOG_TICKS) {
-            log_route_scheduler(&world);
+            log::route_scheduler(&world);
         }
         // Socket AI players keep their building changes until a view is due.
         let ai_due = world.tick().0 != barrier
@@ -228,7 +228,14 @@ impl GameplayService {
             let mut sessions = self.sessions.lock().await;
             owed::owe_buildings(&mut sessions, &world, ai_due, &changes.all);
             sessions
-                .iter()
+                .iter_mut()
+                .filter_map(|(id, session)| {
+                    let now = world.tick();
+                    // The minimap waits for room by itself.
+                    let map = super::minimap::due(now, session.viewer);
+                    (session.ai || self.catch_up(&world, *id, session, true) || map)
+                        .then_some((id, &*session))
+                })
                 .filter(|(id, session)| {
                     if session.rust_ai {
                         return due_seats.contains(*id);
@@ -335,8 +342,10 @@ impl GameplayService {
         );
         self.fanout_probe
             .record_unit_frame(built.frame.visited(), built.frame.work());
-        self.fanout_probe.keep_frame(built.frame.clone());
         let mut sessions = self.sessions.clone().lock_owned().await;
+        // A camera that waited for this frame takes the sessions next, so it
+        // sees this tick delivered.
+        self.fanout_probe.keep_frame(built.frame.clone());
         for (id, session) in sessions.iter_mut().filter(|(_, s)| s.rust_ai) {
             // Built whole above, or kept as changes from now on.
             if let Some((vision, resources, fog, known)) = marks.remove(id) {
@@ -356,7 +365,8 @@ impl GameplayService {
                 session.rebuild_buildings = !observed_ids.contains(id);
             }
         }
-        if overlap {
+        let late = next.is_some_and(|next| std::time::Instant::now() + DELIVERY_ROOM >= next);
+        if overlap || late {
             // Resources read the world this tick stepped to, so they are
             // built before the next tick may take the world, and sent after
             // the views as on an ordinary tick.
@@ -425,6 +435,9 @@ impl GameplayService {
     }
 }
 
+/// The time kept for delivering a tick before the next one is due.
+const DELIVERY_ROOM: std::time::Duration = std::time::Duration::from_millis(12);
+
 pub(super) fn view(session_id: u64, session: &Session) -> Option<View> {
     // A Rust seat holds no baseline: its view is built whole each time.
     let seat = session.rust_ai;
@@ -452,6 +465,11 @@ mod dirty;
 #[path = "tick/tests/everything.rs"]
 #[cfg(test)]
 mod everything;
+#[path = "tick/log.rs"]
+mod log;
+#[path = "tick/tests/moving.rs"]
+#[cfg(test)]
+mod moving;
 #[path = "tick/tests/rebuild.rs"]
 #[cfg(test)]
 mod rebuild;
@@ -471,30 +489,3 @@ pub(super) const AI_VIEW_TICKS: u64 = 2;
 
 /// Route-scheduler occupancy is logged once a minute at 20 Hz.
 const ROUTE_LOG_TICKS: u64 = 1_200;
-
-/// A stalled player shows up in the server log: units that wait for a route,
-/// the slots held, and any drift between the counters and a recount.
-fn log_route_scheduler(world: &aoe_simulation::GameWorld) {
-    let stats = world.route_scheduler_stats();
-    tracing::info!(
-        tick = world.tick().0,
-        planners = stats.planners,
-        searches = stats.searches,
-        waiting = stats.waiting_units,
-        waiting_without_planner = stats.waiting_without_planner,
-        waiting_players = stats.waiting_players,
-        most_waiting = stats.most_waiting,
-        most_waiting_player = ?stats.most_waiting_player.map(|player| player.0),
-        oldest_wait_ticks = stats.oldest_wait_ticks,
-        orphan_planners = stats.orphan_planners,
-        oldest_waiting = stats.oldest_waiting.as_deref().unwrap_or("none"),
-        cache_entries = world.navigation_cache_usage().entries,
-        units = world.units().count(),
-        metrics = %stats.metrics,
-        attribution = %crate::gameplay_match::routes::attribution_json(&stats.metrics.attribution),
-        "route scheduler"
-    );
-    if let Some(error) = world.route_accounting_error() {
-        tracing::warn!(%error, "route scheduler");
-    }
-}

@@ -50,6 +50,9 @@ pub struct Options {
     /// Longest wall time of one answer of a seat program, in seconds.
     #[arg(long, default_value_t = 5.0, requires = "programs")]
     answer_seconds: f64,
+    /// Imported civilisation catalogue (private game data): each seat plays one drawn from the seed.
+    #[arg(long, requires = "programs")]
+    civilisations: Option<PathBuf>,
     /// Play the labelled corpus (`all`, or one entry by name): each entry in seat 0, today's AI
     /// in every other seat (#2409, `aoe_ai::corpus`).
     #[arg(long, conflicts_with_all = ["candidates", "save", "stage_list"])]

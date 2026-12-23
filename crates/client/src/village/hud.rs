@@ -1,14 +1,15 @@
 use super::{Client, building_center, owner};
-use crate::playground::game::{map, position_of};
+use crate::playground::game::map;
 pub(crate) mod header;
 use aoe_protocol::{BuildingKind, ResourceKind, UnitKind, UnitTask};
 use wasm_bindgen::prelude::wasm_bindgen;
 
 #[wasm_bindgen(
-    inline_js = "export function village_update(values, status, details) { window.aoeInterface?.numeric(values, status); window.aoeInterface?.details(details); }"
+    inline_js = "export function village_update(values, status) { window.aoeInterface?.numeric(values, status); } export function village_details(details) { window.aoeInterface?.details(details); }"
 )]
 extern "C" {
-    fn village_update(values: &[f64], status: &str, details: &[f64]);
+    fn village_update(values: &[f64], status: &str);
+    fn village_details(details: &[f64]);
 }
 
 const BUILDING_OFFSET: usize = UnitKind::ALL.len();
@@ -63,6 +64,20 @@ fn flag_count(
 }
 
 pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
+    actors(client, css_viewport);
+    markers(client, css_viewport);
+}
+
+pub(in super::super) fn markers(client: &Client, css_viewport: [i32; 2]) {
+    let panel_scale = f64::from(css_viewport[0]) / f64::from(client.canvas.width());
+    let details = super::presentation::values(client, panel_scale);
+    village_details(&details);
+    // Detailed markers, contacts and the counts outside the streamed region
+    // must describe the same view, even on a frame that skips the unit panel.
+    crate::playground::game::strategic::update(client);
+}
+
+pub(in super::super) fn actors(client: &Client, css_viewport: [i32; 2]) {
     let owner = owner(client);
     let mut fighters = super::selection::owned_units(client)
         .filter(|unit| super::orders::can_choose_stance(unit.kind));
@@ -93,7 +108,7 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
     // Keep one terrain snapshot for the entire HUD update. Empty and
     // strategic views can avoid preparing the detailed scene altogether.
     let scene = std::cell::OnceCell::new();
-    let screen = |position, selected| {
+    let screen = |position, selected, painted: Option<f32>| {
         crate::hud_visibility::project_if_horizontal(
             client.camera,
             position,
@@ -103,6 +118,9 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
             || {
                 let height = if overview {
                     client.camera.focus_elevation_meters
+                } else if let Some(height) = painted {
+                    // Same contact as the sprite already drawn this frame.
+                    f64::from(height)
                 } else {
                     scene
                         .get_or_init(|| map::scene::prepare(client))
@@ -155,8 +173,13 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
     };
     let mut values = header::values(client);
     let selection: std::collections::HashSet<_> = client.selected.units.iter().copied().collect();
+    let candidates = if overview {
+        None
+    } else {
+        client.presentation.hud_candidates(client, scale[0])
+    };
+    let mut remaining = candidates.as_deref();
     for unit in client.units.values() {
-        let selected = selection.contains(&unit.id);
         if unit.player == owner
             && matches!(unit.kind, UnitKind::Villager | UnitKind::FishingShip)
             && let Some(kind) = worker_resource(unit)
@@ -168,13 +191,24 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
                 ResourceKind::Stone => 3,
             }] += 1.0;
         }
-        // Keep global worker totals, but only serialize selected actor details
-        // in strategic views. The minimap/cluster stream remains complete.
+        // The global worker count above includes everyone. Project only
+        // actors whose displayed position can reach the HUD, plus selection.
+        if let Some(ids) = remaining.as_mut() {
+            while ids.first().is_some_and(|&id| id < unit.id) {
+                *ids = &ids[1..];
+            }
+            if ids.first() != Some(&unit.id) {
+                continue;
+            }
+        }
+        let selected = selection.contains(&unit.id);
+        // Strategic views show details for selected units only.
         if overview && !selected {
             continue;
         }
-        let position = position_of(client, unit);
-        let Some([x, y]) = screen(position, selected) else {
+        let drawn = client.rendered_frame.unit(unit.id);
+        let position = drawn.map_or_else(|| client.presentation.position(*unit), |u| u.position);
+        let Some([x, y]) = screen(position, selected, drawn.map(|u| u.elevation_meters)) else {
             continue;
         };
         let top = head(unit.id, y);
@@ -272,7 +306,7 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
         .chain(all.into_iter().flatten())
     {
         let selected = client.selected.has_building(building.id);
-        let Some([x, y]) = screen(building_center(building), selected) else {
+        let Some([x, y]) = screen(building_center(building), selected, None) else {
             continue;
         };
         if !crate::hud_visibility::visible([x, y], y - 48.0, viewport, selected) {
@@ -310,7 +344,7 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
         if overview && !selected {
             continue;
         }
-        let Some([x, y]) = screen(animal.position.as_tiles(), selected) else {
+        let Some([x, y]) = screen(animal.position.as_tiles(), selected, None) else {
             continue;
         };
         let top = head(animal.id, y);
@@ -353,7 +387,7 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
         if overview && !selected {
             continue;
         }
-        let Some([x, y]) = screen(relic.position.as_tiles(), selected) else {
+        let Some([x, y]) = screen(relic.position.as_tiles(), selected, None) else {
             continue;
         };
         if !crate::hud_visibility::visible([x, y], y, viewport, selected) {
@@ -414,8 +448,7 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
             ]);
         }
     }
-    let details = super::presentation::values(client, panel_scale);
-    village_update(&values, map::feedback::connection_label(client), &details);
+    village_update(&values, map::feedback::connection_label(client));
     super::relics::update(client);
     super::building_panel::update(client, panel_scale);
     let activity = crate::kingdom_activity::summarize(super::own_buildings(client, owner), owner);
@@ -431,15 +464,10 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
     }
     kingdom_activity_update(&rows);
     super::steward::present(client, panel_scale);
-    crate::playground::game::strategic::update(client);
 }
 
-/// Villagers and Fishing Ships working a resource, including farming.
-/// The resource a worker's job gathers, as AoE2's top-bar counts it: every
-/// stage of the job (walking to the resource, working, carrying it back or
-/// waiting for a drop-off) and every food job (forager, hunter, shepherd,
-/// fisherman, farmer). Idle, building, fighting and dead workers count for
-/// nothing, whatever they carry.
+/// The top bar counts every stage of a gatherer's trip, including the
+/// walk to work and the wait at the depot. A hunter contributes to food.
 pub(in super::super) fn worker_resource(
     unit: &aoe_protocol::GameplayUnitState,
 ) -> Option<ResourceKind> {

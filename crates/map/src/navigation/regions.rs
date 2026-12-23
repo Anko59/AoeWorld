@@ -28,6 +28,7 @@ mod flood;
 mod frontier;
 use bucket::BucketEdges;
 pub use bucket::LandBucket;
+mod course;
 mod label;
 mod lazy;
 mod proofs;

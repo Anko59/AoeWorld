@@ -13,6 +13,7 @@ use std::{
     time::Duration,
 };
 
+pub(crate) mod clock;
 pub(crate) mod phases;
 mod summary;
 pub(crate) mod telemetry;

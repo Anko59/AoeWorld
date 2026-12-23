@@ -26,6 +26,9 @@ pub(crate) struct Session {
     pub(crate) sender: mpsc::Sender<GameplayServerMessage>,
     pub(crate) subscription_delivery: Option<fanout::subscription::Delivery>,
     pub(crate) subscription: Option<Subscription>,
+    /// The newest camera asked for while the client was still taking an
+    /// earlier view: the first tick it has caught up answers it.
+    pub(crate) asked: Option<Subscription>,
     /// World tick covered by the latest subscription's retained snapshot.
     pub(crate) subscription_tick: Option<Tick>,
     pub(crate) last_sequence: Option<u64>,
@@ -62,8 +65,15 @@ pub(crate) struct Session {
     pub(crate) command_tick: Option<u64>,
     pub(crate) resident_resources: Vec<aoe_protocol::ResourceAmount>,
 }
+
 impl Session {
-    /// Changes what this session sees; the next view starts from nothing.
+    /// The client still has an earlier view to take.
+    pub(in crate::gameplay) fn behind(&self) -> bool {
+        let delivery = self.subscription_delivery.as_ref();
+        delivery.is_some_and(|delivery| delivery.pending())
+    }
+
+    /// Shows the whole live world, or this session's own view again.
     pub(crate) fn see_everything(&mut self, on: bool) {
         if self.everything != on {
             self.everything = on;
@@ -79,7 +89,14 @@ impl Session {
             self.start_anew();
         }
     }
+    /// The next view starts from nothing. No tick may correct the view this
+    /// session holds: what only leaves its sight would look destroyed. That
+    /// camera now counts as asked for, so the next tick answers it whole,
+    /// unless the client asks for another first.
     fn start_anew(&mut self) {
+        let held = self.subscription.take();
+        self.asked = self.asked.or(held);
+        self.pending_minimap = None;
         self.rebuild_buildings = true;
         self.vision_revision = None;
         self.resource_revision = None;
@@ -88,6 +105,7 @@ impl Session {
         self.resident_land = None;
     }
 }
+
 #[derive(Clone, Copy)]
 pub(crate) struct Subscription {
     pub(crate) revision: u64,

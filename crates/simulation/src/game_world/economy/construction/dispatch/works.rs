@@ -1,7 +1,6 @@
 use super::super::super::vassal::VASSAL_RADIUS;
 use super::*;
 use crate::{Goal, OfficeRank, WorksGoal};
-use std::collections::BTreeSet;
 
 type DamageKey = (PlayerId, Option<u64>);
 

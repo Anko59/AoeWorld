@@ -55,7 +55,12 @@ impl GameWorld {
         farm: EntityId,
     ) {
         self.release_builder(worker);
-        if let Err(EconomyError::Movement(_)) = self.issue_farm(player, worker, farm) {
+        let ordered = self.issue_farm(player, worker, farm);
+        if ordered.is_ok() {
+            // Its walk there may still fail: the farm stays its own meanwhile.
+            self.remember_trade(worker, farm, BuildingKind::Farm);
+        }
+        if let Err(EconomyError::Movement(_)) = ordered {
             self.stop_stray_clock(worker);
             self.economy.builders.insert(
                 worker,
@@ -119,14 +124,19 @@ impl GameWorld {
             let (player, kind, footprint) = completed[&building];
             let helpers = remaining.get_mut(&building).unwrap();
             *helpers -= 1;
-            let own = kind == BuildingKind::Farm && *helpers > 0 && self.has_own_trade(builder);
-            if own {
+            let farm = kind == BuildingKind::Farm;
+            let own = farm && *helpers > 0 && self.has_own_trade(builder, building);
+            // The villager its owner sent to lay this farm works it, not a
+            // helper, even while that one still has other orders to finish.
+            let kept = farm && self.farm_kept(building, builder);
+            if own || kept {
                 left.insert(building);
             }
             // Staff only when helpers retain every queued order. A builder
             // with a unique order must carry it out before becoming a farmer.
-            if kind == BuildingKind::Farm
+            if farm
                 && !own
+                && !kept
                 && (*helpers > 0
                     || left.contains(&building)
                     || resown.contains(&building)
@@ -200,7 +210,12 @@ impl GameWorld {
         for &builder in builders {
             if queued && let Some(task) = self.economy.builders.get_mut(&builder) {
                 task.queue.extend_from_slice(targets);
+                // One more order behind the farm does not take the farm away.
+                let farm = self.kept_by(builder);
                 self.player_override(builder);
+                if let Some(farm) = farm {
+                    self.remember_trade(builder, farm, BuildingKind::Farm);
+                }
                 // It was given work, not told to stay where it is.
                 self.villager_took_job(builder);
                 any = true;
@@ -210,6 +225,9 @@ impl GameWorld {
                 task.queue.extend_from_slice(&targets[1..]);
                 any = true;
             }
+        }
+        if let [site] = targets {
+            self.keep_farm(builders, *site);
         }
         any
     }
@@ -337,6 +355,12 @@ impl GameWorld {
                 return;
             }
         }
+        // The farm its owner sent it to lay comes before the work beside
+        // whatever it helped with since.
+        if self.has_own_trade(builder, id) && self.keeps_other_farm(builder, id) {
+            self.resume_trade(builder);
+            return;
+        }
         let radius = super::super::VILLAGE_RULES.replacement_radius_tiles;
         if kind == BuildingKind::TownCenter {
             let Some(origin) = self.unit(builder).map(|u| u.position.tile_floor()) else {
@@ -369,8 +393,10 @@ impl GameWorld {
             BuildingKind::MiningCamp => &[ResourceKind::Gold, ResourceKind::Stone],
             BuildingKind::Mill => &[ResourceKind::Food],
             BuildingKind::Farm => {
-                self.finish_farm_builder(builder, player, id);
-                // Another villager works it already.
+                if !self.farm_kept(id, builder) {
+                    self.finish_farm_builder(builder, player, id);
+                }
+                // Another villager works it already, or is about to.
                 if !self.economy.gatherers.contains_key(&builder)
                     && !self.economy.builders.contains_key(&builder)
                 {

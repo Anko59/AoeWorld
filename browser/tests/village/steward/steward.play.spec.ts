@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { mkdir, readFile } from "node:fs/promises";
 import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
+import { foodBeforeScoutUpkeep, scoutUpkeep } from "../fixtures/food.js";
 import { centerVillage, freshHud } from "../fixtures/resources.js";
 import { forceCanvas, forceWebGl } from "../../rendering/backends.js";
 
@@ -125,10 +126,12 @@ test("train one Steward per Town Center and activate its visible economic domain
   const train = page.locator("#train-steward");
   await expect(train).toBeEnabled();
   await expect(train).toHaveAttribute("title", /1000 food.*1000 gold/);
-  const food = Number(await page.locator("#stockpile-food").textContent());
+  // The starting scout can eat between the balance read and the order.
+  await expect(page.locator("#food-upkeep")).toHaveText(`−${scoutUpkeep}/min`);
+  const food = await foodBeforeScoutUpkeep(page);
   const gold = Number(await page.locator("#stockpile-gold").textContent());
   await train.click();
-  await expect(page.locator("#stockpile-food")).toHaveText(String(food - 1000));
+  await expect.poll(() => foodBeforeScoutUpkeep(page)).toBe(food - 1000);
   await expect(page.locator("#stockpile-gold")).toHaveText(String(gold - 1000));
   await expect(train).toBeDisabled();
   await expect
@@ -276,7 +279,8 @@ test("train one Steward per Town Center and activate its visible economic domain
   await expect(page.locator("#selection-name")).toHaveText("Town Center");
   // Turning automation off keeps prepaid villagers. The Steward now shares
   // their Town Center queue, so drain it before testing one manual entry.
-  await expect(page.locator("#production")).toBeHidden({ timeout: 45_000 });
+  const production = page.locator("#production");
+  await expect(production).toBeHidden({ timeout: 45_000 });
   await freshHud(page);
   // Wildlife has its own ID range. Compare the owned villager roster directly.
   const beforeTraining = new Set(
@@ -285,9 +289,22 @@ test("train one Steward per Town Center and activate its visible economic domain
       .map((a) => a.id),
   );
   await page.locator("#train-villager").click();
+  await expect(production).toBeVisible();
   let dismissedId = -1;
   await expect(async () => {
-    const idle = (await actors(page)).find(
+    const roster = await actors(page);
+    // The last prepaid villager can appear in the HUD after the queue
+    // empties. Exclude villagers seen while the manual recruit is still
+    // in the queue, even if they pause on the way out.
+    if (await production.isVisible()) {
+      for (const actor of roster) {
+        if (actor.owned && actor.kind === "Villager") {
+          beforeTraining.add(actor.id);
+        }
+      }
+      throw new Error("Manual villager is still in training");
+    }
+    const idle = roster.find(
       (a) =>
         a.owned &&
         a.kind === "Villager" &&
@@ -300,9 +317,9 @@ test("train one Steward per Town Center and activate its visible economic domain
   }).toPass({ timeout: 20_000 });
   await centerTownCenter(page);
   await select(page, "Town Center");
-  expect(
-    (await actors(page)).find((a) => a.id === dismissedId)?.hp,
-  ).toBeGreaterThan(0);
+  const recruit = (await actors(page)).find((a) => a.id === dismissedId);
+  expect(recruit?.hp).toBeGreaterThan(0);
+  expect(recruit?.task).toBe("Idle");
   await page
     .getByRole("button", { name: "Dismiss idle villagers", exact: true })
     .click();

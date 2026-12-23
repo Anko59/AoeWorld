@@ -94,7 +94,7 @@ async fn a_blocked_brain_does_not_hold_the_tick_and_its_late_order_is_applied() 
     tokio::time::timeout(Duration::from_secs(10), async {
         // Even a seat with an unchanged view gets a heartbeat by tick 10.
         for index in 0..10 {
-            game.tick_overlapped((2..9).contains(&index)).await;
+            game.tick_overlapped((2..9).contains(&index), None).await;
         }
     })
     .await

@@ -182,10 +182,12 @@ pub(super) fn measure() -> Result<WorkloadResult, Box<dyn Error>> {
         query = (stats.visited_chunks, stats.candidate_units);
         let (traffic, server) =
             runtime.block_on(server::measure(world, &mut observed, wood, initial_bound))?;
-        if traffic.snapshots != 500 {
-            return Err("late-game snapshots missing".into());
+        // Every camera is answered, the one human's with what changed.
+        if traffic.snapshots + traffic.moved_views != 500 || traffic.moved_views == 0 {
+            return Err("late-game camera answers missing".into());
         }
         connection.snapshots += traffic.snapshots;
+        connection.moved_views += traffic.moved_views;
         connection.deltas += traffic.deltas;
         connection.bytes += traffic.bytes;
         connection.replicated += traffic.replicated;
