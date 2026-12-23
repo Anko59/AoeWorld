@@ -79,6 +79,7 @@ def command(model, directory):
         return [
             "codex", "exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check", "--json",
             "-m", model["model"], "-c", f"model_reasoning_effort={model['effort']}",
+            "-c", "sandbox_workspace_write.exclude_slash_tmp=true",
             "-s", "workspace-write", "-C", str(directory), "-",
         ]
     # pi asks nobody before it writes or runs something: no shell, and a sandbox where only its own directory
@@ -127,8 +128,11 @@ class Mutator:
             job = {**job, "price": price(job["model"])}
         self.job, self.dir, self.budget = job, store.WORK / job["id"], budget
         environment = {**clean_environment(job["model"]), "LEAGUE_JOB": str(self.dir)}
+        # What it builds or lays aside goes to the disk: /tmp may be memory.
+        environment |= {"TMPDIR": str(self.dir / "tmp"), "CARGO_TARGET_DIR": str(self.dir / "tmp" / "target")}
         shutil.rmtree(self.dir, ignore_errors=True)
         (self.dir / "src").mkdir(parents=True)
+        (self.dir / "tmp").mkdir()
         template = build.TEMPLATE
         shutil.copy(template / "src" / "ai.rs", self.dir / "src" / "ai.rs")
         (self.dir / "LESSONS.md").write_text(lessons)
@@ -353,6 +357,7 @@ class Mutator:
         """Copies the source to the candidates; returns the card."""
         card = self.card()
         home, source = store.CANDIDATES / card["id"], self.dir / "src"
+        shutil.rmtree(self.dir / "tmp", ignore_errors=True)
         if self.early and self.good().exists():
             source = self.good()  # it was cut off, maybe in the middle of a change
         shutil.rmtree(home, ignore_errors=True)

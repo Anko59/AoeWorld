@@ -28,6 +28,7 @@ def login(entry):
 
 
 class Service:
+    short = False
     looks = ()  # programs that answer the recorded games now, each with what comes after
 
     def __init__(self):
@@ -75,7 +76,9 @@ class Service:
 
     def step(self):
         settings = store.control()
-        if settings["state"] != "run":
+        # Room for somebody else: all is given up when less than `leave` MB is free, and nothing starts until that is taken back.
+        self.short = settings["leave"] > 0 and (self.short or free_memory() < settings["leave"])
+        if settings["state"] != "run" or self.short:
             self.halt()
             self.collect()  # a spending limit and the owner's switch hold in a pause too
         else:

@@ -75,6 +75,20 @@ def test_the_limit_holds_while_the_league_is_paused(root, monkeypatch):  # noqa:
     assert handed == [one] and one.capped and not work.mutators
 
 
+def test_the_league_gives_all_up_when_somebody_needs_the_memory(root, monkeypatch):  # noqa: F811
+    work, free, halted = service.Service.__new__(service.Service), [9000], []
+    work.refreshed = work.reported = time.time()
+    monkeypatch.setattr(service, "free_memory", lambda: free[0])
+    for name in ("width", "collect", "admit_new", "serve", "launch"):
+        monkeypatch.setattr(work, name, lambda *_: None)
+    monkeypatch.setattr(work, "halt", lambda: halted.append(1))
+    for leave, megabytes, count in ((0, 100, 0), (7500, 9000, 0), (7500, 7000, 1), (7500, 9000, 2), (0, 9000, 2)):
+        store.set_control(leave=leave)
+        free[0] = megabytes
+        work.step()
+        assert len(halted) == count, "given up once, it stays so until the memory is not needed any more"
+
+
 def test_a_trial_starts_from_todays_ai_and_one_that_does_not_compile_gets_a_second(root):  # noqa: F811
     judge, new = league.League(), entry("New", trial=True)
     judge.cards["strong"] = card("strong")

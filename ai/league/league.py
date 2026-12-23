@@ -236,7 +236,7 @@ class League:
             made = store.read(store.ROOT / "jobs.json", {})
             number = made.get("series", 0)
             store.write(store.ROOT / "jobs.json", {**made, "series": number + 1})
-            arenas = self.arenas[RANKED]
+            arenas = (final and self.arenas.get("final")) or self.arenas[RANKED]
             rows.append({"id": f"s{number:04}", "arena": arenas[number % len(arenas)], "order": order, "seats": {}, "broken": [],
                          "seed": random.Random(f"series-{number}").randrange(1, 10**6),
                          "minutes": games.FINAL_MINUTES if final else games.STAGES[RANKED]["minutes"]})

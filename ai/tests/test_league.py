@@ -5,7 +5,6 @@ import random
 import time
 
 import pytest
-
 from league import build, dashboard, games, league, mutators, rating, service, store, style
 
 
@@ -266,7 +265,8 @@ def test_every_ai_plays_every_start_of_a_final_once(root):
     assert len({(s["series"], s["seed"], s["arena"]["name"]) for s in specs}) == 1
     for seat in range(20):
         assert {s["seats"][seat] for s in specs} == {*"abcd", "reference"}
-    assert judge.next_game(specs)["series"] != specs[0]["series"]
+    judge.arenas["final"] = [{"name": "Unseen", "package": "y", "cut": [0, 0, 480, 480]}]
+    assert judge.next_game(specs)["arena"]["name"] == "Unseen" != specs[0]["arena"]["name"], "the next series, on a map of its own"
     judge.broke(specs[2], "it took too long")
     judge.add({**game(specs[0]["seats"], [1] * 20, "ffa20"), "series": specs[0]["series"], "turn": 0})
     assert judge.next_game([])["turn"] == 1, "a game a pause ended is played again, a broken one is not"
