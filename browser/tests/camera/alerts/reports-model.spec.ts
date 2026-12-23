@@ -155,6 +155,52 @@ test("a contact is a sighting only when the client marks it a fighting unit at w
   expect(seen).toEqual([[90, 90, 1, 1]]);
 });
 
+test("a man the camera left behind, or seen with the fog off, is no last sighting", async ({
+  page,
+}) => {
+  await page.route("**/contacts-test", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<canvas></canvas>" }),
+  );
+  await page.clock.install();
+  await page.goto("/contacts-test");
+  const start = await page.evaluate(async () => {
+    // @ts-expect-error Served browser module.
+    const { initContacts } = await import("/navigation/contacts.js");
+    const contacts = initContacts();
+    const seen = () => contacts.seen().map((c: { world: number[] }) => c.world);
+    const men = [1, 10, 10, 0, 2, 90, 90, 0];
+    // The stream moves to the first 50 tiles and loses both men.
+    contacts.update(men, false, [0, 0, 100, 100]);
+    contacts.update([], false, [0, 0, 50, 50]);
+    const panned = seen();
+    // The whole map in sight, and then the player's own view again: for a
+    // moment the stream still holds men who were only seen without the fog.
+    contacts.update(men, true, [0, 0, 100, 100]);
+    contacts.update(men, false, [0, 0, 100, 100]);
+    contacts.update([], false, [0, 0, 100, 100]);
+    Object.assign(window, { contacts, men, seen });
+    return [panned, seen()];
+  });
+  expect(start).toEqual([[[10, 10]], []]);
+  await page.clock.fastForward(6000);
+  const later = await page.evaluate(() => {
+    const { contacts, men, seen } = window as unknown as {
+      contacts: {
+        update(men: number[], all: boolean, watched: number[]): void;
+      };
+      men: number[];
+      seen(): number[][];
+    };
+    contacts.update(men, false, [0, 0, 100, 100]);
+    contacts.update([], false, [0, 0, 100, 100]);
+    return seen();
+  });
+  expect(later).toEqual([
+    [10, 10],
+    [90, 90],
+  ]);
+});
+
 test("a whole-map view has no last sightings and leaves the player's own alone", async ({
   page,
 }) => {

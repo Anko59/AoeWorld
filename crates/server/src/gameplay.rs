@@ -284,6 +284,9 @@ impl GameplayService {
         };
         let fog_state = fog::state(&world, sight, revision, region);
         session.resident_fog = Some(fog_state.clone());
+        // `start_anew`: another player's view, or one that begins or ends
+        // seeing everything, has no map counts yet.
+        let other_sight = session.resident_land.is_none();
         session.rebuild_buildings = more_buildings;
         session.subscription_tick = Some(world.tick());
         let fog = GameplayServerMessage::FogState(fog_state);
@@ -294,7 +297,8 @@ impl GameplayService {
             animals: animals.clone(),
         };
         let initial_map = !session.ai
-            && (session.subscription.is_none()
+            && (other_sight
+                || session.subscription.is_none()
                 || self.paused.load(std::sync::atomic::Ordering::Acquire));
         session.subscription = Some(Subscription {
             revision,
