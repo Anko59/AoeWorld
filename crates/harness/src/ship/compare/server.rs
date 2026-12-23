@@ -46,6 +46,19 @@ impl Server {
         if !tree.join("local-assets").exists() {
             std::os::unix::fs::symlink(local_assets, tree.join("local-assets"))?;
         }
+        let envs = side_env(pack, &packages.canonicalize()?, open);
+        Self::start_with(binary, tree, envs, log, START_DEADLINE)
+    }
+
+    /// `binary` serves `tree/web` with `envs` on a free loopback port, ready
+    /// within `patience`.
+    pub(crate) fn start_with(
+        binary: &Path,
+        tree: &Path,
+        envs: impl IntoIterator<Item = (&'static str, String)>,
+        log: &Path,
+        patience: Duration,
+    ) -> Result<Self> {
         let listener = TcpListener::bind("127.0.0.1:0")?;
         let address = listener.local_addr()?;
         drop(listener);
@@ -53,7 +66,7 @@ impl Server {
             .current_dir(tree)
             .env("AOE_BIND", address.to_string())
             .env("AOE_SCENARIO", "smoke")
-            .envs(side_env(pack, &packages.canonicalize()?, open))
+            .envs(envs)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(fs::File::create(log)?)
@@ -63,7 +76,7 @@ impl Server {
             url: format!("http://{address}/"),
             log: log.to_path_buf(),
         };
-        let deadline = Instant::now() + START_DEADLINE;
+        let deadline = Instant::now() + patience;
         while !healthy(address) {
             if let Some(status) = server.child.try_wait()? {
                 return Err(
@@ -73,7 +86,7 @@ impl Server {
             if Instant::now() >= deadline {
                 return Err(format!(
                     "the server at {address} was not healthy within {}s:\n{}",
-                    START_DEADLINE.as_secs(),
+                    patience.as_secs(),
                     server.log_tail()
                 )
                 .into());

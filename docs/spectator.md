@@ -7,8 +7,9 @@ Open `/?play=1&spectate=1` on the server of the match (or *Watch in a second
 window* in the game menu). The panel lists every player with score, age, people,
 army and stock. Click a name to see that player's own view, or *See the whole
 map* in the game menu to see everything again. *Follow* keeps the camera on a
-player's largest army, *Follow the biggest fight* on the place with the most
-fighters; moving the camera by hand stops it.
+player's largest army, the list of armies on any one of them, *Follow the
+biggest fight* on the place with the most fighters; moving the camera by hand
+stops it.
 
 Anybody may watch a match with at most one person. A match between several
 people cannot be watched: one of them could look at the others that way.
@@ -25,11 +26,28 @@ ticks proves it, and the panel says so when a server plays something else. A
 recording plays only on the simulation revision that made it, which its first
 line names.
 
-- Record: `HeadlessMatch::start_recorded(plan, candidates, cut, to)`, or
-  `GameplayService::recorded` for a match started another way, before its seats
-  join. `finish_recording` writes the end.
+- Record a game between AIs: `make ai-games AI_GAMES_ARGS="--games 1 --record
+  <new folder> …"`, on a real map with `--source-package` and `--cut`. In Rust:
+  `HeadlessMatch::start_recorded(plan, candidates, cut, to)`, then
+  `finish_recording`. A match a person starts in the browser is not recorded yet.
 - Watch: start the server with `AOE_WATCH_GAME=<folder>` and
   `AOE_MAP_PACKAGE_DIRECTORY` holding the game's map, then open the address
   above. The game may still be running: the server follows the file.
 - Move through it: *Go there* runs forward to a minute as fast as the server
   can. Going back starts again from the save.
+
+## Films
+
+`make film` serves a recording, runs it to the first minute and films the real
+client while the game goes on:
+
+```sh
+make film FILM_GAME=<folder> FILM_FROM=95 FILM_TO=110 FILM_TITLE="The siege of Kyoto" \
+  AOE_ASSET_PACK=local-assets/packs/<pack> AOE_MAP_PACKAGE_DIRECTORY=<folder of the map>
+```
+
+`FILM_FROM` and `FILM_TO` are game minutes; the game runs as fast as it must to
+fit `FILM_SECONDS` (60). `FILM_CAMERA` is `fights` (the default: the camera
+stays on the biggest fight while it lasts) or a path `minute,x,y;minute,x,y`
+in tiles. The film goes to `SHOWCASE_OUT` (`.cache/showcase/showcase.webm`).
+Films stay outside Git: attach them to an issue or a pull request.

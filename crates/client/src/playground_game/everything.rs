@@ -4,7 +4,8 @@
 //! or one player's view, and its camera may follow an army.
 //!
 //! The spectator's panel (`web/interface/spectate`) writes its choice into
-//! `#spectator`'s data attributes and sends it a `watch` event.
+//! `#spectator`'s data attributes and sends it a `watch` event, or a `choose`
+//! event to leave the whole map for the named player's own view.
 use super::*;
 use aoe_core::PlayerId;
 use web_sys::Event;
@@ -77,7 +78,11 @@ pub(super) fn resume(client: &mut Client) {
     if let Some(player) = client.watching.player {
         send(client, &GameplayClientMessage::Watch { player });
     }
-    ask(client);
+    if client.watching.everything || client.watching.spectator {
+        ask(client);
+    } else {
+        label(client);
+    }
 }
 
 /// The answer comes with the next view, also while the match is paused.
@@ -94,9 +99,7 @@ fn send(client: &mut Client, message: &GameplayClientMessage) {
 
 fn ask(client: &mut Client) {
     let on = client.watching.everything;
-    if on || client.watching.spectator {
-        send(client, &GameplayClientMessage::SeeEverything { on });
-    }
+    send(client, &GameplayClientMessage::SeeEverything { on });
     label(client);
 }
 
@@ -128,7 +131,7 @@ pub(crate) fn listen(shared: &Rc<RefCell<Client>>) -> Result<(), JsValue> {
         return Ok(());
     };
     let (target, source) = (shared.clone(), panel.clone());
-    let callback = Closure::<dyn FnMut(Event)>::new(move |_| {
+    let callback = Closure::<dyn FnMut(Event)>::new(move |event: Event| {
         let number = |name: &str| source.get_attribute(name)?.parse::<f64>().ok();
         let client = &mut *target.borrow_mut();
         client.watching.follow = number("data-x").zip(number("data-y")).map(|(x, y)| Follow {
@@ -137,17 +140,25 @@ pub(crate) fn listen(shared: &Rc<RefCell<Client>>) -> Result<(), JsValue> {
             left: None,
         });
         let player = number("data-player").map(|id| PlayerId(id as u16));
-        if client.watching.spectator && player.is_some() && player != client.watching.player {
-            client.watching.player = player;
-            if let Some(player) = player {
-                client.village.animal_sightings = Default::default();
-                client.village.relic_sightings = Default::default();
-                send(client, &GameplayClientMessage::Watch { player });
-                show_anew(client);
+        let own_view = event.type_() == "choose";
+        if let Some(player) = player
+            && client.watching.spectator
+            && (own_view || client.watching.player != Some(player))
+        {
+            client.watching.player = Some(player);
+            client.village.animal_sightings = Default::default();
+            client.village.relic_sightings = Default::default();
+            send(client, &GameplayClientMessage::Watch { player });
+            if own_view {
+                client.watching.everything = false;
+                ask(client);
             }
+            show_anew(client);
         }
     });
-    panel.add_event_listener_with_callback("watch", callback.as_ref().unchecked_ref())?;
+    for name in ["watch", "choose"] {
+        panel.add_event_listener_with_callback(name, callback.as_ref().unchecked_ref())?;
+    }
     callback.forget();
     Ok(())
 }

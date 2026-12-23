@@ -272,6 +272,10 @@ impl GameplayService {
         access: Access,
         sender: mpsc::Sender<GameplayServerMessage>,
     ) -> Result<(u64, GameplayServerMessage), UnknownSlotToken> {
+        // Nobody plays in a recorded game: a seat's camera would change it.
+        if self.playback().is_some() && !matches!(access, Access::Spectate) {
+            return Err(UnknownSlotToken);
+        }
         let config = self.world.read().await.config();
         let mut sessions = self.sessions.lock().await;
         let by_token = |token: ResumeToken| {

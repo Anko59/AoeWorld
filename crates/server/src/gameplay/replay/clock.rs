@@ -24,7 +24,7 @@ impl AppState {
                 interval = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
                 interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
             }
-            let clock = if current.paused() {
+            let clock = if current.stands() {
                 Clock::Wait
             } else {
                 current.clock().await
@@ -43,7 +43,7 @@ impl AppState {
             let gameplay = self.gameplay.read().await.clone();
             // Another match may have started while this one's clock waited.
             let replaced = gameplay.world_id() != current.world_id();
-            if replaced || gameplay.paused() || matches!(clock, Clock::Wait) {
+            if replaced || gameplay.stands() || matches!(clock, Clock::Wait) {
                 gameplay.settle_paused().await;
                 continue;
             }
@@ -60,7 +60,8 @@ impl AppState {
     }
 
     /// Plays the recorded game of `folder` from its start in place of the
-    /// current match, up to `tick` at once. Its pages connect again by themselves.
+    /// current match, up to `tick` at once, at the current speed and pause.
+    /// Its pages connect again by themselves.
     pub async fn play_recorded_game(&self, folder: &Path, tick: u64) -> Result<(), String> {
         let packages = self
             .map_package_directory
@@ -70,6 +71,11 @@ impl AppState {
             .await
             .map_err(|error| error.to_string())?;
         service.play_to(tick);
+        {
+            let current = self.gameplay.read().await;
+            service.set_paused(current.paused());
+            service.set_speed((current.speed() * 100.0).round() as u32);
+        }
         let world_id = service.world_id();
         let previous = std::mem::replace(&mut *self.gameplay.write().await, service);
         previous.retire(world_id).await;

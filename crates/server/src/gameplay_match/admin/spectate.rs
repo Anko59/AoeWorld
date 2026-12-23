@@ -53,7 +53,8 @@ pub(super) struct Seek {
 }
 
 /// `POST /spectate/seek`: shows a recorded game at another tick. Forward, the
-/// clock runs there without pause; back, the game starts again from its save.
+/// clock runs there, also while paused; back, the game starts again from its
+/// save, once at a time.
 pub(super) async fn seek(
     State(state): State<AppState>,
     Json(request): Json<Seek>,
@@ -67,10 +68,18 @@ pub(super) async fn seek(
     if request.tick >= now {
         service.play_to(request.tick);
     } else {
-        state
-            .play_recorded_game(&folder, request.tick)
-            .await
-            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;
+        let Some(alone) = service.restart() else {
+            let message = "the game is already on its way back".to_owned();
+            return Err((StatusCode::CONFLICT, message));
+        };
+        // A task of its own: a page that leaves does not end it half-way.
+        tokio::spawn(async move {
+            let _alone = alone;
+            state.play_recorded_game(&folder, request.tick).await
+        })
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;
     }
     Ok(StatusCode::NO_CONTENT)
 }

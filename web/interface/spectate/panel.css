@@ -30,3 +30,6 @@
 #spectator [data-part="minutes"] { width: 5em; }
 #spectator [data-part="note"]:empty { display: none; }
 body[data-spectating="true"] #bottom-panel { display: none; }
+/* A film keeps the time and the players, not the controls. */
+body[data-filming="true"] #spectator :is(button:not(.spectator-name), select, form, thead td, tbody td:last-child) { display: none; }
+body[data-filming="true"] #spectator tbody tr:nth-child(n + 7) { display: none; }

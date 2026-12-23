@@ -5,7 +5,7 @@
 # judge it. Until origin/dev has this adapter, it is built from this checkout and
 # labelled a non-authoritative bootstrap.
 #   harness.sh <claude|codex|dsh|pi> <session-start|pre-tool-use|post-tool-use|stop|pre-compact>
-#   harness.sh exec duel|ship|ship-status|ship-watch|describe-check|review|review-floor|level-floor|level-stats|review-pr|issue|next|story|roadmap-health|ledger|usage|roadmap|compare|dev-server|dev-server-status|dev-server-stop|showcase|showcase-check|showcase-narrate|showcase-session|nightly-triage|dev-ci-status|carry-review|metrics
+#   harness.sh exec duel|ship|ship-status|ship-watch|describe-check|review|review-floor|level-floor|level-stats|review-pr|issue|next|story|roadmap-health|ledger|usage|roadmap|compare|film|dev-server|dev-server-status|dev-server-stop|showcase|showcase-check|showcase-narrate|showcase-session|nightly-triage|dev-ci-status|carry-review|metrics
 #   harness.sh build
 #   harness.sh program    print what a light gate runs: the judge binary (built if missing) or `cargo run`
 set -u
@@ -36,6 +36,7 @@ case ${1:-} in
       story) probe=crates/harness/src/planning/story.rs ;;
       roadmap-health) probe=crates/harness/src/planning/health.rs ;;
       compare) probe=crates/harness/src/ship/compare/mod.rs ;;
+      film) probe=crates/harness/src/ship/film/mod.rs ;;
       dev-server|dev-server-status|dev-server-stop) probe=crates/harness/src/devserver/mod.rs ;;
       showcase) probe=crates/harness/src/ship/showcase/mod.rs ;;
       showcase-check) probe=crates/harness/src/ship/showcase/check.rs ;;
@@ -49,7 +50,7 @@ case ${1:-} in
       roadmap) probe=crates/harness/src/planning/roadmap.rs ;;
       measure) probe=crates/harness/src/perf_scale/measure/mod.rs ;;
       agent-run) probe=crates/harness/src/agents/run/mod.rs ;;
-      *) echo "harness.sh exec: duel, ship, ship-status, ship-watch, describe-check, review, review-floor, level-floor, level-stats, review-pr, issue, next, story, roadmap-health, ledger, usage, roadmap, measure, compare, dev-server, dev-server-status, dev-server-stop, showcase, showcase-check, showcase-narrate, showcase-session, nightly-triage, dev-ci-status, carry-review, metrics or agent-run only" >&2; exit 2 ;;
+      *) echo "harness.sh exec: duel, ship, ship-status, ship-watch, describe-check, review, review-floor, level-floor, level-stats, review-pr, issue, next, story, roadmap-health, ledger, usage, roadmap, measure, compare, film, dev-server, dev-server-status, dev-server-stop, showcase, showcase-check, showcase-narrate, showcase-session, nightly-triage, dev-ci-status, carry-review, metrics or agent-run only" >&2; exit 2 ;;
     esac
     runtime=claude event=exec ;;
   *) echo "usage: harness.sh <claude|codex|dsh|pi> <event> | exec ship | build" >&2; exit 2 ;;

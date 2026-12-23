@@ -1,5 +1,6 @@
 use super::super::Marks;
 use super::*;
+use crate::gameplay::Access;
 use crate::{HeadlessMatch, HeadlessPlan};
 
 /// Two AIs play a recorded game; its folder alone gives the same game again.
@@ -46,6 +47,8 @@ async fn a_recorded_ai_game_plays_again_tick_for_tick() {
         .await
         .unwrap();
     while let Clock::Step { .. } = played.clock().await {
+        // A pause while the clock waits: the same step is asked for again.
+        assert!(matches!(played.clock().await, Clock::Step { .. }));
         played.tick().await;
         played.check_playback().await;
     }
@@ -89,4 +92,19 @@ async fn the_clock_of_a_persons_recorded_game_belongs_to_its_watchers() {
         .unwrap();
     assert!(!played.clock_is_a_persons().await);
     assert!(played.may_spectate());
+    let (sender, _told) = tokio::sync::mpsc::channel(8);
+    let seated = played.register_access(Access::Hello(None), sender.clone());
+    assert!(seated.await.is_err(), "nobody takes the recorded seat");
+    let watching = played.register_access(Access::Spectate, sender);
+    assert!(watching.await.is_ok());
+
+    played.set_paused(true);
+    assert!(played.stands());
+    played.play_to(20);
+    assert!(!played.stands(), "a paused game still goes to a minute");
+    let restart = played.restart();
+    assert!(
+        restart.is_some() && played.restart().is_none(),
+        "one at a time"
+    );
 }

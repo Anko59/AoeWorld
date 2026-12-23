@@ -8,7 +8,7 @@ use crate::gameplay::tick::IntakeOrder;
 use aoe_core::TileRect;
 use aoe_simulation::OrderIssuer;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 /// A recorded game being played, and where it is.
 pub(crate) struct Playback {
@@ -47,6 +47,9 @@ pub(crate) enum Clock {
 pub(crate) struct Tape {
     recorder: Mutex<Option<GameRecorder>>,
     playback: Mutex<Option<Playback>>,
+    /// Held while the game is put back to its start: a second whole world
+    /// beside this one is enough.
+    restarting: Arc<tokio::sync::Mutex<()>>,
 }
 
 fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -173,8 +176,9 @@ impl GameplayService {
         if let Some(views) = step.views.take() {
             let mut shown = held(&self.human_views);
             shown.clear();
-            // Keys no session has.
-            shown.extend((0..).map(|n| u64::MAX - n).zip(views));
+            // Keys no session has, in the recorded order.
+            let first = u64::MAX - views.len() as u64;
+            shown.extend((first..u64::MAX).zip(views));
         }
         let person = |player| self.slots.iter().any(|s| s.human && s.player == player);
         let order = |command: RecordedCommand| IntakeOrder {
@@ -199,6 +203,16 @@ impl GameplayService {
                 seeking: playback.target > 0,
                 differs_at: playback.differs_at,
             })
+    }
+
+    /// Whether the clock stands: paused, and not on the way to a minute.
+    pub(crate) fn stands(&self) -> bool {
+        self.paused() && !self.playback().is_some_and(|playback| playback.seeking)
+    }
+
+    /// The right to put the played game back to its start, one at a time.
+    pub(crate) fn restart(&self) -> Option<tokio::sync::OwnedMutexGuard<()>> {
+        self.tape.restarting.clone().try_lock_owned().ok()
     }
 
     /// The folder of the recorded game being played.
@@ -229,12 +243,17 @@ impl GameplayService {
         if playback.target <= tick {
             playback.target = 0;
         }
+        let step = Clock::Step {
+            unpaced: playback.target > 0,
+        };
+        // Paused after it was read, before it was applied: still the next one.
+        if playback.ready.is_some() {
+            return step;
+        }
         match playback.reader.step(tick) {
-            Ok(Ok(step)) => {
-                playback.ready = Some(step);
-                Clock::Step {
-                    unpaced: playback.target > 0,
-                }
+            Ok(Ok(played)) => {
+                playback.ready = Some(played);
+                step
             }
             Ok(Err(progress)) => {
                 playback.ended = progress == Progress::Ended;

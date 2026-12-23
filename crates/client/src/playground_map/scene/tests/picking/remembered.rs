@@ -77,6 +77,7 @@ async fn a_spectator_who_chooses_a_player_is_shown_that_player_at_once() {
 
     let mut client = minimap_orders::recorded().await;
     client.watching.spectator = true;
+    client.watching.everything = true;
     assert_ne!(owner(&client), PlayerId(7));
     let document = client.document.clone();
     let panel = document.create_element("div").unwrap();
@@ -85,10 +86,11 @@ async fn a_spectator_who_chooses_a_player_is_shown_that_player_at_once() {
     let shared = std::rc::Rc::new(std::cell::RefCell::new(client));
     everything::listen(&shared).unwrap();
     panel.set_attribute("data-player", "7").unwrap();
-    panel
-        .dispatch_event(&web_sys::Event::new("watch").unwrap())
-        .unwrap();
-    panel.remove();
+    let tell = |event| {
+        let event = web_sys::Event::new(event).unwrap();
+        panel.dispatch_event(&event).unwrap();
+    };
+    tell("choose");
     let client = shared.borrow();
     assert_eq!(owner(&client), PlayerId(7));
     let sent = minimap_orders::sent(&client);
@@ -98,8 +100,33 @@ async fn a_spectator_who_chooses_a_player_is_shown_that_player_at_once() {
             Message::Watch {
                 player: PlayerId(7)
             },
+            Message::SeeEverything { on: false },
             Message::Subscribe { .. }
         ]
     ));
+    drop(client);
+    // Following an army tells the page again and again: nothing new to ask for.
+    tell("watch");
+    let client = shared.borrow();
+    assert!(minimap_orders::sent(&client).is_empty());
+    panel.remove();
+    client.canvas.remove();
+}
+
+#[wasm_bindgen_test]
+async fn a_player_sees_the_whole_map_and_then_their_own_view_again() {
+    use crate::playground::game::everything;
+    use aoe_protocol::GameplayClientMessage as Message;
+
+    let mut client = minimap_orders::recorded().await;
+    for expected in [true, false] {
+        everything::toggle(&mut client);
+        let sent = minimap_orders::sent(&client);
+        let asked = sent.iter().find_map(|message| match message {
+            Message::SeeEverything { on } => Some(*on),
+            _ => None,
+        });
+        assert_eq!(asked, Some(expected));
+    }
     client.canvas.remove();
 }
