@@ -73,6 +73,12 @@ pub(crate) struct Village {
     pub animals: Vec<aoe_protocol::AnimalState>,
     pub animal_sightings: sightings::Sightings<aoe_protocol::AnimalState>,
     pub relic_sightings: sightings::Sightings<aoe_protocol::GroundRelic>,
+    /// The sightings of the view not shown: seeing everything keeps its own, so
+    /// the player's memory stays as it was.
+    other_sightings: (
+        sightings::Sightings<aoe_protocol::AnimalState>,
+        sightings::Sightings<aoe_protocol::GroundRelic>,
+    ),
     pub animal_revision: u64,
     pub sightings_owner: Option<(u64, aoe_core::EntityId)>,
     /// Every boar the server told of, and what his villagers hunted: the
@@ -107,6 +113,12 @@ impl Village {
         self.patrol_move = false;
         self.general_only = false;
         self.role_order = None;
+    }
+
+    /// The view changed between the player's own and everything.
+    pub(crate) fn swap_sightings(&mut self) {
+        std::mem::swap(&mut self.animal_sightings, &mut self.other_sightings.0);
+        std::mem::swap(&mut self.relic_sightings, &mut self.other_sightings.1);
     }
 
     pub fn remember_animals(&mut self, animals: Vec<aoe_protocol::AnimalState>) {

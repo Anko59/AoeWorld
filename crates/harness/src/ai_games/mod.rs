@@ -5,6 +5,7 @@
 mod budgets;
 mod cost;
 mod cut;
+mod programs;
 mod registry;
 mod start;
 #[cfg(test)]
@@ -15,6 +16,8 @@ use aoe_server::{HeadlessMatch, HeadlessPlan, MAX_MATCH_SLOTS};
 use clap::Args;
 use serde::Serialize;
 use std::{fs, io::Write, path::PathBuf};
+
+pub use programs::play_seat;
 
 pub type BoxError = Box<dyn std::error::Error>;
 
@@ -39,6 +42,13 @@ pub struct Options {
     /// JSON array of seat overrides, e.g. [{},{"code":"default","decision_hz":1}].
     #[arg(long)]
     candidates: Option<PathBuf>,
+    /// JSON array with one seat program each: [{"command":["/bot"],"decision_hz":2}] (docs/ai-league.md).
+    /// The seats then play without the built-in AI, and a program that fails only loses its seat.
+    #[arg(long, conflicts_with_all = ["candidates", "corpus", "save", "stage_list", "rotate"])]
+    programs: Option<PathBuf>,
+    /// Longest wall time of one answer of a seat program, in seconds.
+    #[arg(long, default_value_t = 5.0, requires = "programs")]
+    answer_seconds: f64,
     /// Play the labelled corpus (`all`, or one entry by name): each entry in seat 0, today's AI
     /// in every other seat (#2409, `aoe_ai::corpus`).
     #[arg(long, conflicts_with_all = ["candidates", "save", "stage_list"])]
@@ -107,6 +117,8 @@ struct Line<'a> {
     start: Option<&'a aoe_server::saved_start::StartRecord>,
     seats: usize,
     cap_ticks: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    programs: Option<programs::Outcome>,
     result: &'a serde_json::Value,
 }
 
@@ -191,7 +203,13 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
     if options.seats > MAX_MATCH_SLOTS {
         return Err(format!("ai-games supports at most {MAX_MATCH_SLOTS} seats").into());
     }
+    let programs = options
+        .programs
+        .as_deref()
+        .map(|path| programs::Seats::read(path, options.answer_seconds))
+        .transpose()?;
     let batches: Vec<Vec<Config>> = match (&options.corpus, &options.candidates) {
+        _ if let Some(seats) = &programs => vec![seats.configs.clone()],
         (Some(which), _) => registry::corpus_seats(which, options.seats)?,
         (None, Some(path)) => vec![registry::parse(&fs::read(path)?)?],
         (None, None) => vec![vec![Config::default(); options.seats]],
@@ -240,11 +258,15 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
                 if lines.is_empty()
                     && let Some(cut) = &mut cut
                 {
-                    cut.river_tiles = headless.gameplay().inspect_scale_world(cut::rivers).await?;
+                    (cut.river_tiles, cut.relief) =
+                        headless.gameplay().inspect_scale_world(cut::ground).await?;
                     if matches!(options.cut, Some(cut::Selection::River20)) && cut.river_tiles == 0
                     {
                         return Err("river20 contains no river on this source".into());
                     }
+                }
+                if let Some(seats) = &programs {
+                    headless.run_seat_programs(&seats.programs).await?;
                 }
                 budgets::probe::begin(options.budgets.probing());
                 let played = headless
@@ -259,6 +281,10 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
                     .await?;
                 budgets::probe::end(options.budgets.probing(), options.ticks);
                 let result = serde_json::to_value(played)?;
+                let programs = match &programs {
+                    Some(_) => Some(programs::Outcome::read(&headless).await?),
+                    None => None,
+                };
                 lines.push(serde_json::to_string(&Line {
                     game: lines.len(),
                     candidates: &candidates,
@@ -268,6 +294,7 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
                     start: None,
                     seats: options.seats,
                     cap_ticks: options.ticks,
+                    programs,
                     result: &result,
                 })?);
                 if options.rotate {

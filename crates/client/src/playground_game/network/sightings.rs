@@ -1,6 +1,9 @@
 use super::*;
 
 pub(super) fn welcome(client: &mut Client, owner: (u64, EntityId)) {
+    if client.fog.disabled() {
+        client.village.swap_sightings();
+    }
     let saved = (client.village.sightings_owner == Some(owner)).then(|| {
         (
             std::mem::take(&mut client.village.animal_sightings),
@@ -33,6 +36,9 @@ pub(super) fn receive_fog(client: &mut Client, state: aoe_protocol::FogState) {
     }
     super::super::map::fog::minimap(client, &state);
     let was_disabled = client.fog.disabled();
+    if was_disabled != state.disabled {
+        client.village.swap_sightings();
+    }
     let Client { village, fog, .. } = &mut *client;
     if sync_fog(village, fog, state) {
         client.rendered_frame.invalidate();
@@ -63,8 +69,8 @@ pub(super) fn receive_fog_delta(client: &mut Client, delta: &aoe_protocol::FogDe
 }
 
 fn refute(village: &mut village::Village, fog: &crate::fog::Fog, revision: u64) {
-    // A subscription can send its wildlife snapshot before a fog frame with
-    // the same pixels as the last subscription. Its revision still matters.
+    // A subscription sends its fog before its animals and relics: those still
+    // held are of the last one.
     if village.animal_revision == revision {
         village
             .animal_sightings

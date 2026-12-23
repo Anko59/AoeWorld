@@ -79,6 +79,23 @@ impl GameWorld {
             .collect()
     }
 
+    /// Keeps (or stops keeping) the changes of every building for viewers that
+    /// see everything. It changes nothing a player or the simulation knows.
+    pub fn track_all_buildings(&mut self, track: bool) {
+        if track != self.vision.all_changed.is_some() {
+            self.vision.all_changed = track.then(BTreeSet::new);
+        }
+    }
+
+    /// The buildings that changed, appeared or fell since the last call.
+    pub fn take_all_building_changes(&mut self) -> BTreeSet<EntityId> {
+        self.vision
+            .all_changed
+            .as_mut()
+            .map(std::mem::take)
+            .unwrap_or_default()
+    }
+
     /// The one mutable path to a building: the change reaches the memory of
     /// every player watching it at the next refresh.
     pub(crate) fn building_mut(&mut self, id: EntityId) -> Option<&mut GameBuilding> {
@@ -130,6 +147,9 @@ impl GameWorld {
     /// current only after that one.
     pub(crate) fn remember_changed_buildings(&mut self) -> usize {
         let dirty = std::mem::take(&mut self.vision.dirty_buildings);
+        if let Some(all) = &mut self.vision.all_changed {
+            all.extend(&dirty);
+        }
         if self.vision.disabled {
             return 0;
         }

@@ -2,6 +2,7 @@
 //! This is the only fan-out step that holds the session lock.
 use super::Session;
 use super::fanout::{AI_HEARTBEAT_TICKS, Buildings, Built, SessionBuild, ViewerState};
+use super::sight::Sight;
 use aoe_protocol::{GameplayServerMessage, GameplayUnitState};
 use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -10,6 +11,8 @@ use tokio::sync::mpsc::error::TrySendError;
 #[path = "deliver/alerts.rs"]
 mod alerts;
 pub(super) use alerts::{Alerts, view as alerts_view};
+#[path = "deliver/buildings.rs"]
+mod buildings;
 #[path = "deliver/office_zones.rs"]
 mod office_zones;
 pub(super) use office_zones::{OfficeZones, view as office_zone_view};
@@ -17,6 +20,8 @@ pub(super) use office_zones::{OfficeZones, view as office_zone_view};
 mod fog;
 #[path = "deliver/session.rs"]
 pub(crate) mod session;
+#[path = "deliver/settle.rs"]
+mod settle;
 #[path = "deliver/units.rs"]
 mod units;
 use fog::deliver_fog;
@@ -107,6 +112,17 @@ fn flush_acks(
     }
 }
 
+/// Building changes of one message, which stays within the wire's bound.
+fn building_diff(
+    session: &Session,
+    subscription: session::Subscription,
+    known: &Buildings,
+    sight: Sight,
+) -> buildings::BuildingDiff {
+    let limit = aoe_protocol::MAX_ECONOMY_BUILDINGS;
+    buildings::diff(session, subscription, known, sight, limit)
+}
+
 fn deliver_tick(
     session: &mut Session,
     build: &SessionBuild,
@@ -148,68 +164,12 @@ fn deliver_tick(
         .filter(|(id, state)| session.resident_players.get(*id) != Some(*state))
         .map(|(_, state)| state.clone())
         .collect::<Vec<_>>();
-    let mut changed_buildings = Vec::new();
-    let mut building_removals = Vec::new();
-    match &viewer.buildings {
-        Buildings::Full(known, private) => {
-            let in_view = |state: &aoe_protocol::GameplayBuildingState| {
-                !built.fog_disabled
-                    || (!subscription.unit_zoom && !session.ai)
-                    || super::economy::building_in_camera(
-                        state,
-                        session.viewer,
-                        subscription.region,
-                    )
-            };
-            changed_buildings = private
-                .iter()
-                .chain(known.iter())
-                .filter(|(id, state)| {
-                    in_view(state) && session.resident_buildings.get(*id) != Some(*state)
-                })
-                .take(aoe_protocol::MAX_ECONOMY_BUILDINGS + 1)
-                .map(|(_, state)| state.clone())
-                .collect();
-            let known_state = |id| private.get(id).or_else(|| known.get(id));
-            building_removals = session
-                .resident_buildings
-                .keys()
-                .filter(|id| known_state(*id).is_none_or(|state| !in_view(state)))
-                .take(aoe_protocol::MAX_ECONOMY_BUILDINGS + 1)
-                .copied()
-                .collect();
-        }
-        Buildings::Changes(changes) => {
-            for (id, known) in changes {
-                match known {
-                    Some(state) if session.resident_buildings.get(id) != Some(state) => {
-                        changed_buildings.push(state.clone());
-                    }
-                    None if session.resident_buildings.contains_key(id) => {
-                        building_removals.push(*id);
-                    }
-                    _ => {}
-                }
-            }
-        }
-    }
-    // One delivery stays within the wire bound. Retain only what was sent;
-    // a full rebuild next tick supplies the rest, including after queue pressure.
-    let limit = aoe_protocol::MAX_ECONOMY_BUILDINGS;
-    let more_buildings = changed_buildings.len() + building_removals.len() > limit;
-    building_removals.truncate(limit);
-    changed_buildings.truncate(limit - building_removals.len());
-    if matches!(&viewer.buildings, Buildings::Full(_, private) if !private.is_empty()) {
-        // Admit owned plans first when the batch is full, then put the
-        // selected changes in the ID order required by the wire format.
-        changed_buildings.sort_unstable_by_key(|state| state.id);
-    }
+    let buildings = building_diff(session, subscription, &viewer.buildings, build.sight);
     if session.ai
         && diff.changed.is_empty()
         && diff.removals.is_empty()
         && changed_players.is_empty()
-        && changed_buildings.is_empty()
-        && building_removals.is_empty()
+        && buildings.is_empty()
         && !built.tick.0.is_multiple_of(AI_HEARTBEAT_TICKS)
     {
         // Nothing to tell an AI: it keeps time from the heartbeat. Its
@@ -225,8 +185,8 @@ fn deliver_tick(
         changed_units: diff.changed.clone(),
         removals: diff.removals.clone(),
         changed_players,
-        changed_buildings: changed_buildings.clone(),
-        building_removals: building_removals.clone(),
+        changed_buildings: buildings.changed.clone(),
+        building_removals: buildings.removals.clone(),
     };
     if !send(session, message, failed, id) {
         return false;
@@ -236,13 +196,7 @@ fn deliver_tick(
         session.resident_players = viewer.players.clone();
     }
     // Either way the baseline now equals what the viewer knows.
-    for state in changed_buildings {
-        session.resident_buildings.insert(state.id, state);
-    }
-    for id in building_removals {
-        session.resident_buildings.remove(&id);
-    }
-    session.rebuild_buildings = more_buildings;
+    buildings.settle(session);
     true
 }
 
@@ -277,7 +231,7 @@ fn deliver_session(
     if failed.contains(&id) {
         return (applied, failed);
     }
-    if let Some(viewer) = built.viewers.get(&build.viewer)
+    if let Some(viewer) = built.viewers.get(&build.sight)
         && deliver_tick(session, build, viewer, built, &mut failed)
     {
         applied = true;
@@ -287,7 +241,7 @@ fn deliver_session(
         && session.viewer == build.viewer
         && let Some(map) = built
             .viewers
-            .get(&build.viewer)
+            .get(&build.sight)
             .and_then(|v| v.minimap.as_ref())
     {
         session.pending_minimap = Some(map.clone());
@@ -306,7 +260,7 @@ fn deliver_session(
     }
     if let Some(land) = built
         .viewers
-        .get(&build.viewer)
+        .get(&build.sight)
         .and_then(|v| v.land.as_ref())
         && session
             .resident_land

@@ -221,7 +221,7 @@ impl World {
                     self.fog_dirty = true;
                 }
             }
-            M::ResourceState(state) if state.subscription_revision == self.subscription => {
+            M::ResourceState(state) => {
                 if state.from_revision.is_none()
                     && state.snapshot_page.is_none_or(|(offset, _)| offset == 0)
                 {

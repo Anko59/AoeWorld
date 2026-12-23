@@ -3,6 +3,7 @@
 //! (`ai/aoe_ai/play/combat/__init__.py`). The manager keeps no state of its
 //! own: like Python's, it lives on the blackboard.
 mod defence;
+mod garrison;
 pub mod march;
 mod offence;
 pub mod raid;

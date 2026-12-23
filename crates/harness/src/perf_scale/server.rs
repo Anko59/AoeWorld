@@ -117,6 +117,9 @@ async fn session_run(
                 .map_err(|_| "slot token refused")?,
             None => service.register(None, sender).await.0,
         };
+        if label == "person_sees_everything" && index == 0 {
+            service.see_everything(id, true).await;
+        }
         let center = players[index % players.len()].center;
         service.subscribe(id, 1, region(center, side), true).await;
         receivers.push(receiver);
@@ -182,8 +185,16 @@ pub(super) fn measure(
         let mut nothing = Traffic::default();
         let baseline = ticks(&service, count, &mut none, &mut nothing).await;
         let on = session_run(&service, players, &infos, side, sessions, count, "fog_on").await?;
-        service.set_fog_disabled(true).await;
-        let off = session_run(&service, players, &infos, side, sessions, count, "fog_off").await?;
+        let everything = session_run(
+            &service,
+            players,
+            &infos,
+            side,
+            sessions,
+            count,
+            "person_sees_everything",
+        )
+        .await?;
         Ok(json!({
             "note": "one slot per player (player 0 human, the rest AI); session i controls player i and sees a 96 x 96 tile view of its own base through its own fog",
             "world_units": units,
@@ -191,7 +202,7 @@ pub(super) fn measure(
             "ticks_per_mode": count,
             "baseline_no_sessions_tick": baseline.summary(),
             "with_sessions_fog_on": on,
-            "with_sessions_fog_off": off,
+            "with_person_seeing_everything": everything,
             "memory": memory(),
         }))
     })

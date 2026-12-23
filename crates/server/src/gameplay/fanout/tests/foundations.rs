@@ -94,19 +94,21 @@ fn full_fanout_reveals_a_foundation_only_after_work_even_with_fog_disabled() {
         },
         vision: None,
         fog_disabled: Some(true),
+        everything: false,
         viewer,
         primary: worker,
         ai: false,
         watch_towns: false,
-        rebuild: false,
+        rebuild: true,
     });
-    let has_plan = |states: &BTreeMap<PlayerId, ViewerState>, player| {
-        let Buildings::Full(buildings, private) = &states[&player].buildings else {
+    let has_plan = |states: &BTreeMap<Sight, ViewerState>, player| {
+        let Buildings::Full(buildings, private) = &states[&Sight { player, all: true }].buildings
+        else {
             panic!("no-fog fanout builds a full view");
         };
         buildings.contains_key(&plan) || private.contains_key(&plan)
     };
-    let private = viewer_states(&world, &views, &BTreeMap::new());
+    let private = viewer_states(&world, &views, &Changed::default());
     assert!(has_plan(&private, owner));
     assert!(!has_plan(&private, other));
     assert!(
@@ -119,7 +121,7 @@ fn full_fanout_reveals_a_foundation_only_after_work_even_with_fog_disabled() {
     );
     world.advance();
     assert!(!world.building(plan).unwrap().is_unstarted());
-    let public = viewer_states(&world, &views, &BTreeMap::new());
+    let public = viewer_states(&world, &views, &Changed::default());
     assert!(has_plan(&public, owner));
     assert!(has_plan(&public, other));
     assert!(

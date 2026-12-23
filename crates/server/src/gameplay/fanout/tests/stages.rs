@@ -20,13 +20,14 @@ fn the_build_reports_each_stage_and_the_slowest_join_branch() {
         },
         vision: None,
         fog_disabled: None,
+        everything: false,
         viewer: PlayerId(0),
         primary,
         ai: false,
         watch_towns: false,
         rebuild: true,
     }];
-    let built = build(&world, &[], &views, &BTreeMap::new(), (None, 1)).unwrap();
+    let built = build(&world, &[], &views, &Changed::default(), (None, 1)).unwrap();
 
     // Five stage slots: viewers, frame, nearby, sessions, observations.
     let [viewers, frame, nearby, sessions, observations] = built.phases;
@@ -69,6 +70,7 @@ fn the_split_passes_build_the_same_sessions_in_the_same_order() {
         },
         vision: None,
         fog_disabled: None,
+        everything: false,
         viewer: PlayerId(viewer),
         primary,
         ai,
@@ -80,7 +82,7 @@ fn the_split_passes_build_the_same_sessions_in_the_same_order() {
         view(2, 1, ai, true, false),
         view(3, 2, seat, true, true),
     ];
-    let changes = BTreeMap::new();
+    let changes = Changed::default();
     let single = build(&world, &[], &views, &changes, (None, 1)).unwrap();
     let seats = BTreeMap::new();
     let split =
@@ -133,6 +135,7 @@ fn only_recurring_rust_decisions_skip_private_waypoints() {
         },
         vision: None,
         fog_disabled: None,
+        everything: false,
         viewer: PlayerId(1),
         primary,
         ai,
@@ -152,7 +155,7 @@ fn only_recurring_rust_decisions_skip_private_waypoints() {
             resident: Vec::new(),
         },
     )]);
-    let changes = BTreeMap::new();
+    let changes = Changed::default();
     for workers in [1, 6] {
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(workers)

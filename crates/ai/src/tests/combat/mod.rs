@@ -6,6 +6,7 @@
 mod brain_level;
 mod commit;
 mod corpus;
+mod garrison;
 mod incursion;
 mod march_replace;
 mod march_route;

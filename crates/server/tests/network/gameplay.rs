@@ -180,12 +180,12 @@ async fn controller_owns_orders_and_reconnects_with_a_resume_token() {
         panic!("controller snapshot")
     };
     assert!(units.iter().any(|unit| unit.id == primary_unit_id));
+    assert!(matches!(receive(&mut controller).await,
+        GameplayServerMessage::FogState(state) if state.revision == 1));
     assert!(matches!(
         receive(&mut controller).await,
         GameplayServerMessage::WildlifeState { revision: 1, .. }
     ));
-    assert!(matches!(receive(&mut controller).await,
-        GameplayServerMessage::FogState(state) if state.revision == 1));
     assert!(matches!(receive(&mut controller).await,
         GameplayServerMessage::Projectiles { revision: 1, projectiles, .. } if projectiles.is_empty()));
 
@@ -285,9 +285,9 @@ async fn gameplay_rejects_obsolete_revisions_and_invalid_regions() {
         GameplayServerMessage::Snapshot { revision: 1, .. }
     ));
     assert!(matches!(receive(&mut socket).await,
-        GameplayServerMessage::WildlifeState { revision: 1, animals, .. } if animals.iter().all(|a| a.owner == Some(aoe_core::PlayerId(0)))));
-    assert!(matches!(receive(&mut socket).await,
         GameplayServerMessage::FogState(state) if state.revision == 1 && state.tiles == [0]));
+    assert!(matches!(receive(&mut socket).await,
+        GameplayServerMessage::WildlifeState { revision: 1, animals, .. } if animals.iter().all(|a| a.owner == Some(aoe_core::PlayerId(0)))));
     assert!(matches!(receive(&mut socket).await,
         GameplayServerMessage::Projectiles { revision: 1, projectiles, .. } if projectiles.is_empty()));
     send(

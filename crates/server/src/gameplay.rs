@@ -36,6 +36,8 @@ pub(crate) mod probe;
 pub mod replay;
 #[path = "gameplay/scenarios/mod.rs"]
 mod scenarios;
+#[path = "gameplay/fanout/sight.rs"]
+mod sight;
 #[path = "gameplay/slots.rs"]
 mod slots;
 #[path = "gameplay/tick.rs"]
@@ -50,6 +52,7 @@ mod wildlife;
 use commands::queue::{PendingCommand, QueuedCommand};
 pub(crate) use deliver::session::{Session, Subscription};
 use economy::unit_state;
+use sight::Sight;
 #[path = "gameplay/resources.rs"]
 mod resources;
 pub use resources::{PersistedDepletion, ResourceLifecycleError};
@@ -85,14 +88,6 @@ mod pending_action;
 use pending_action::PendingAction;
 
 impl GameplayService {
-    /// Server-side scenario setup, never a gameplay client command.
-    pub async fn set_fog_disabled(&self, disabled: bool) {
-        self.world.write().await.set_fog_disabled(disabled);
-        for session in self.sessions.lock().await.values_mut() {
-            session.rebuild_buildings = true;
-            session.vision_revision = None;
-        }
-    }
     pub fn new(seed: Seed) -> Self {
         let (world, primary_unit_id) = GameWorld::default_with_village(seed);
         Self::from_world(world, primary_unit_id, None, None)
@@ -228,7 +223,8 @@ impl GameplayService {
             return;
         }
         let player = session.viewer;
-        let mut units = economy::query_units(&world, region, session.primary_unit_id, player);
+        let sight = Sight::of(&world, player, session.everything);
+        let mut units = economy::query_units(&world, region, session.primary_unit_id, sight);
         let Some(remaining) = MAX_SUBSCRIBED_UNITS.checked_sub(units.len()) else {
             let sender = session.sender.clone();
             drop((sessions, world));
@@ -254,7 +250,7 @@ impl GameplayService {
             .map(|state| (state.player, state))
             .collect::<BTreeMap<_, _>>();
         let camera = (unit_zoom || session.ai).then_some(region);
-        let all_buildings = economy::subscription_buildings(&world, player, camera);
+        let all_buildings = economy::subscription_buildings(&world, sight, camera);
         let more_buildings = all_buildings.len() > aoe_protocol::MAX_ECONOMY_BUILDINGS;
         let buildings = all_buildings
             .into_iter()
@@ -274,20 +270,20 @@ impl GameplayService {
         session.alerts_sent = 0;
         let had_relics = session.resident_relics.is_some();
         session.resident_relics =
-            relics::view(&world, player, revision, region, relics::markers(&world));
-        let animals = wildlife::animals(&world, region, player);
-        let projectiles = wildlife::projectiles(&world, region, player);
+            relics::view(&world, sight, revision, region, relics::markers(&world));
+        let animals = wildlife::animals(&world, region, sight);
+        let projectiles = wildlife::projectiles(&world, region, sight);
         let projectile_message = GameplayServerMessage::Projectiles {
             revision,
             tick: world.tick(),
             projectiles: projectiles.clone(),
         };
-        let fog_state = fog::state(&world, player, revision, region);
+        let fog_state = fog::state(&world, sight, revision, region);
         session.resident_fog = Some(fog_state.clone());
         session.rebuild_buildings = more_buildings;
         session.subscription_tick = Some(world.tick());
         let fog = GameplayServerMessage::FogState(fog_state);
-        let vision_revision = world.player_vision_revision(player);
+        let vision_revision = sight.revision(&world);
         let wildlife = GameplayServerMessage::WildlifeState {
             revision,
             tick: world.tick(),
@@ -312,7 +308,6 @@ impl GameplayService {
                 .unwrap_or_else(|error| error.into_inner())
                 .insert(session_id, view);
         }
-        session.resource_revision = None;
         session.resident = units.clone().into();
         session.resident_players = players;
         session.resident_buildings = buildings;
@@ -321,10 +316,12 @@ impl GameplayService {
         session.resident_move_queues =
             fanout::move_queues(&world, player, units.iter().map(|u| u.id));
         session.vision_revision = Some(vision_revision);
-        let land = world.land_control(player);
+        let land = world.land_control_seen(player, sight.all);
         let holding_message = economy::holdings::message(&land, revision, world.tick());
         session.resident_land = Some(land);
-        let mut initial = vec![snapshot, wildlife, fog, projectile_message, holding_message];
+        // The fog goes before the animals and relics: it tells the client
+        // whose view it remembers them for.
+        let mut initial = vec![snapshot, fog, wildlife, projectile_message, holding_message];
         let had_diplomacy = session.resident_diplomacy.is_some();
         let scores = (!session.ai).then(|| diplomacy::scores::Scores::new(&world, &self.slots));
         session.resident_diplomacy = diplomacy::view(
@@ -344,7 +341,7 @@ impl GameplayService {
         }
         if initial_map {
             session.pending_minimap = None;
-            initial.push(minimap::overview(&world, player));
+            initial.push(minimap::overview(&world, sight));
         }
         if let Some(view) = session.resident_relics.clone() {
             initial.push(GameplayServerMessage::Relics(view));

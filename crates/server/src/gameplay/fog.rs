@@ -1,3 +1,4 @@
+use super::sight::Sight;
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use aoe_protocol::FogState;
 use aoe_simulation::{GameWorld, TileVisibility};
@@ -39,19 +40,14 @@ pub(super) fn viewer(world: &GameWorld, primary: EntityId) -> PlayerId {
     world.unit(primary).map_or(PlayerId(0), |u| u.player)
 }
 
-pub(super) fn state(
-    world: &GameWorld,
-    player: PlayerId,
-    revision: u64,
-    region: TileRect,
-) -> FogState {
+pub(super) fn state(world: &GameWorld, sight: Sight, revision: u64, region: TileRect) -> FogState {
     #[cfg(test)]
     tests::record_state(region);
-    let disabled = world.fog_disabled();
+    let disabled = sight.all;
     let tiles = if disabled {
         Vec::new()
     } else {
-        world.visibility_tiles(player, region)
+        world.visibility_tiles(sight.player, region)
     };
     FogState {
         revision,
@@ -62,7 +58,7 @@ pub(super) fn state(
         overview: if disabled {
             Vec::new()
         } else {
-            world.vision_overview(player)
+            world.vision_overview(sight.player)
         },
     }
 }
