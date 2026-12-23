@@ -44,7 +44,7 @@ fn end(
 ) -> Option<TileCoord> {
     answers.forget_before(tick.saturating_sub(300));
     let (road, partial) = answers
-        .corridor(terrain, overlay, from, goal, (tick, false), &|| false)
+        .corridor(terrain, overlay, from, goal, (tick, Look::March), &|| false)
         .unwrap()?;
     (!partial).then(|| *road.last().unwrap())
 }
@@ -239,4 +239,19 @@ fn a_map_without_prepared_navigation_composes_no_land_for_a_failed_march() {
     assert_eq!(ends.last(), Some(Some(TileCoord::new(WALL - 1, 90))));
     let known = reach(&answers, &terrain, &overlay, march, 6);
     assert_eq!((known, lands(&answers)), (Reach::Unknown, 0));
+}
+
+#[test]
+fn the_shore_of_a_goal_is_named_only_once_the_goal_is_known_out_of_reach() {
+    let (terrain, overlay) = cut_plain();
+    let answers = PortalAnswers::default();
+    let march = (TileCoord::new(100, 40), TileCoord::new(200, 42));
+    assert_eq!(answers.shore(&terrain, &overlay, march, 1), None);
+    for tick in 1..=5 {
+        end(&answers, &terrain, &overlay, march, tick);
+    }
+    let shore = TileCoord::new(WALL - 1, 42);
+    assert_eq!(answers.shore(&terrain, &overlay, march, 6), Some(shore));
+    let near = (march.0, TileCoord::new(20, 20));
+    assert_eq!(answers.shore(&terrain, &overlay, near, 6), None);
 }

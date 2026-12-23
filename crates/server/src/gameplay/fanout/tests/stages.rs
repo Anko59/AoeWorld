@@ -179,3 +179,53 @@ fn only_recurring_rust_decisions_skip_private_waypoints() {
         });
     }
 }
+
+#[test]
+fn a_large_view_keeps_private_waypoints_in_unit_order_across_worker_boundaries() {
+    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+    let mut world = GameWorld::new(WorldConfig::new(128, 128, Seed(7)).unwrap()).unwrap();
+    world.set_fog_disabled(true);
+    let mut ids = Vec::new();
+    for n in 0..=1152 {
+        let player = PlayerId((n % 2) as u16);
+        let id = world
+            .spawn_unit(player, at(8 + n % 48, 8 + n / 48))
+            .unwrap();
+        if matches!(n % 384, 0 | 383) {
+            world.issue_queued_move(id, at(80, 80)).unwrap();
+            world.issue_queued_leg(id, at(82, 81), true).unwrap();
+        }
+        ids.push(id);
+    }
+    let viewer = PlayerId(0);
+    let expected = move_queues(&world, viewer, ids.iter().copied());
+    assert_eq!(expected.len(), 4);
+    let views = [View {
+        session_id: 1,
+        subscription: Subscription {
+            revision: 1,
+            region: TileRect::from_xywh(0, 0, 96, 96),
+            unit_zoom: true,
+        },
+        vision: None,
+        fog_disabled: None,
+        everything: false,
+        viewer,
+        primary: ids[0],
+        ai: false,
+        watch_towns: false,
+        rebuild: true,
+    }];
+    for workers in [1, 6] {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap();
+        pool.install(|| {
+            let built = build(&world, &[], &views, &Changed::default(), (None, 1)).unwrap();
+            let session = &built.sessions[0];
+            assert_eq!(session.units.as_ref().unwrap().len(), ids.len());
+            assert_eq!(session.move_queues.as_slice(), expected);
+        });
+    }
+}

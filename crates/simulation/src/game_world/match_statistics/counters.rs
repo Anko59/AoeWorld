@@ -148,6 +148,7 @@ impl GameWorld {
         );
         counters.insert("rejoined_columns".to_owned(), routes.rejoined_columns);
         counters.insert("whole_road_columns".to_owned(), routes.whole_road_columns);
+        counters.insert("kept_at_shore".to_owned(), routes.kept_at_shore);
         counters.insert("shared_retries".to_owned(), routes.shared_retries);
         counters.insert("posted_transfers".to_owned(), routes.posted_transfers);
         counters.insert("awaiting_post".to_owned(), routes.awaiting_post);

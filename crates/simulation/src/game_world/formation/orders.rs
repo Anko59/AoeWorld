@@ -97,6 +97,17 @@ impl GameWorld {
                 leg = None;
             }
         }
+        if !queued {
+            let count = ids.len();
+            self.keep_at_shore(player, &mut ids, form, attack_move, destination);
+            if ids.is_empty() {
+                return Ok(());
+            }
+            if ids.len() != count {
+                centroid = self.formation_members(player, &ids)?.1;
+                leg = None;
+            }
+        }
         // A precomputed route can start at the old centre of a group
         // assembled from lone walkers. Settle them before using its legs.
         let mut moved = false;
