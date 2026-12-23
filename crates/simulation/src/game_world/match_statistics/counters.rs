@@ -115,6 +115,7 @@ impl GameWorld {
         counters.insert("builders_carried_on".to_owned(), routes.builders_carried_on);
         counters.insert("idle_hands_sent".to_owned(), routes.idle_hands_sent);
         counters.insert("column_proposals".to_owned(), routes.column_proposals);
+        counters.insert("formation_landings".to_owned(), self.formations.arrivals);
         counters.insert("radial_visits".to_owned(), routes.radial_visits);
         counters.insert("field_rallies".to_owned(), routes.field_rallies);
         counters.insert("town_recesses".to_owned(), routes.town_recesses);
@@ -142,9 +143,11 @@ impl GameWorld {
             routes.cancelled_relocations,
         );
         counters.insert("rejoined_columns".to_owned(), routes.rejoined_columns);
+        counters.insert("whole_road_columns".to_owned(), routes.whole_road_columns);
         counters.insert("shared_retries".to_owned(), routes.shared_retries);
         counters.insert("posted_transfers".to_owned(), routes.posted_transfers);
         counters.insert("awaiting_post".to_owned(), routes.awaiting_post);
+        counters.insert("overflow_places".to_owned(), self.group_work.overflowed());
         counters.insert("departure_delay".to_owned(), routes.departure_delay);
         counters.insert("shared_prospects".to_owned(), routes.shared_prospects);
         counters.insert(

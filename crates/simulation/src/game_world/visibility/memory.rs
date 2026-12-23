@@ -4,9 +4,10 @@
 //! mutable building access goes through [`GameWorld::building_mut`] (or marks
 //! the id itself), and a watch gain marks its building. No tick clones or
 //! compares every watched building any more.
+use crate::game_world::IdList;
 use crate::{GameBuilding, GameWorld};
 use aoe_core::{EntityId, PlayerId};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 impl GameWorld {
     /// Authoritative last observations, including buildings destroyed unseen.
@@ -58,7 +59,7 @@ impl GameWorld {
     pub fn take_remembered_building_changes_of(
         &mut self,
         take: impl Fn(PlayerId) -> bool,
-    ) -> BTreeMap<PlayerId, BTreeSet<EntityId>> {
+    ) -> BTreeMap<PlayerId, IdList> {
         self.vision
             .players
             .iter_mut()
@@ -70,7 +71,7 @@ impl GameWorld {
     /// Takes, per player, the buildings whose memory changed since the last
     /// call, in id order. A consumer that tracks `remembered_building` per
     /// player needs to look at no other building.
-    pub fn take_remembered_building_changes(&mut self) -> BTreeMap<PlayerId, BTreeSet<EntityId>> {
+    pub fn take_remembered_building_changes(&mut self) -> BTreeMap<PlayerId, IdList> {
         self.vision
             .players
             .iter_mut()
@@ -83,7 +84,7 @@ impl GameWorld {
     /// see everything. It changes nothing a player or the simulation knows.
     pub fn track_all_buildings(&mut self, track: bool) {
         if track != self.vision.all_changed.is_some() {
-            self.vision.all_changed = track.then(BTreeSet::new);
+            self.vision.all_changed = track.then(IdList::new);
         }
     }
 
@@ -93,7 +94,7 @@ impl GameWorld {
     }
 
     /// The buildings that changed, appeared or fell since the last call.
-    pub fn take_all_building_changes(&mut self) -> BTreeSet<EntityId> {
+    pub fn take_all_building_changes(&mut self) -> IdList {
         self.vision
             .all_changed
             .as_mut()

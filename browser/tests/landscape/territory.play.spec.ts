@@ -199,6 +199,10 @@ test("filters immediately redraw independent layers and survive a reload", async
   await toggle("threats");
   await expect(canvas).toHaveAttribute("data-threats", "0");
   await expect(canvas).toHaveAttribute("data-province-borders", "1");
+  await toggle("provinces");
+  await expect(canvas).toHaveAttribute("data-province-borders", "0");
+  await toggle("provinces");
+  await expect(canvas).toHaveAttribute("data-province-borders", "1");
   await toggle("armies");
   expect(await read(page)).toMatchObject({ armies: 0, workers: 1 });
   await toggle("economy");

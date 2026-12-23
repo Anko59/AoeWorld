@@ -180,7 +180,7 @@ fn an_empty_town_advertises_its_real_free_plot_before_accepting_migrants() {
     let offers = w.steward_vacancies(first, worker).unwrap();
     assert_eq!(offers.get(&second), Some(&1));
     let at = w.unit(worker).unwrap().position;
-    let mut incoming = std::collections::BTreeMap::new();
+    let mut incoming = crate::game_world::IdMap::new();
     assert_eq!(
         w.steward_with_room(PlayerId(0), first, at, &incoming, Some(&offers))
             .unwrap()

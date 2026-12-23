@@ -7,6 +7,8 @@ pub(super) struct Contacts {
     pub(super) keys: WorldKeyIndex,
     pub(super) buckets: Vec<Vec<usize>>,
     pub(super) width: f64,
+    /// Lowest and highest ground, never above or below the sea's level.
+    pub(super) range: [f64; 2],
 }
 
 impl Contacts {
@@ -21,9 +23,14 @@ impl Contacts {
             // A fine mesh only needs nearby tiles for a ground contact.
             // Keep the full face span as a lower bound at coarser zooms.
             .fold(2.0_f64, f64::max);
+        let mut range = [0.0_f64; 2];
         let mut keys = WorldKeyIndex::default();
         let mut buckets = Vec::<Vec<usize>>::new();
         for (index, triangle) in triangles.iter().enumerate().filter(|(_, t)| !t.skirt) {
+            let source = triangle.source_ground_points().into_iter().flatten();
+            for [_, _, z] in triangle.points.iter().map(|p| p.world).chain(source) {
+                range = [range[0].min(z), range[1].max(z)];
+            }
             let (min, max) = bounds(triangle);
             for y in bucket(min[1], width)..=bucket(max[1], width) {
                 for x in bucket(min[0], width)..=bucket(max[0], width) {
@@ -44,6 +51,7 @@ impl Contacts {
             keys,
             buckets,
             width,
+            range,
         }
     }
 

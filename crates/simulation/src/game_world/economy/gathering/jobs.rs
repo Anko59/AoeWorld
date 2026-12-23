@@ -2,7 +2,8 @@
 //! Mutations go through insert/remove so cancellation cannot leak occupancy.
 use super::*;
 use crate::game_world::movement_step::CellHasher;
-use std::collections::{BTreeMap, HashMap};
+use crate::game_world::{IdMap, IdTree};
+use std::collections::HashMap;
 use std::hash::BuildHasherDefault;
 use std::ops::Deref;
 
@@ -68,7 +69,7 @@ pub(crate) struct Gatherers {
 }
 
 impl Gatherers {
-    pub(crate) fn take_changes(&mut self) -> std::collections::BTreeSet<EntityId> {
+    pub(crate) fn take_changes(&mut self) -> IdTree {
         self.tasks.take_changes()
     }
 
@@ -239,7 +240,9 @@ impl GameWorld {
         if keep {
             self.stop_stray_clock(id);
             self.economy.gatherers.insert(id, task);
-            if parked && self.order_diagnostics.restoring_jobs && self.start_trips(id, index, 0, 0)
+            if parked
+                && self.order_diagnostics.restoring_jobs
+                && self.start_trips(id, index, 0, 0, false)
             {
                 self.route_metrics.restored_trips += 1;
             }
@@ -302,7 +305,7 @@ impl GameWorld {
 }
 
 impl Deref for Gatherers {
-    type Target = BTreeMap<EntityId, GatherTask>;
+    type Target = IdMap<GatherTask>;
     fn deref(&self) -> &Self::Target {
         &self.tasks
     }
@@ -310,7 +313,7 @@ impl Deref for Gatherers {
 
 impl<'a> IntoIterator for &'a Gatherers {
     type Item = (&'a EntityId, &'a GatherTask);
-    type IntoIter = std::collections::btree_map::Iter<'a, EntityId, GatherTask>;
+    type IntoIter = crate::game_world::IdIter<'a, GatherTask>;
     fn into_iter(self) -> Self::IntoIter {
         self.tasks.iter()
     }

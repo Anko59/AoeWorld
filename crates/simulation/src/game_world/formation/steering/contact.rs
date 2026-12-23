@@ -57,21 +57,12 @@ impl GameWorld {
         self.contact_margin_over(group, GROUP_RIDE_TICKS)
     }
 
-    /// Tiles of ground round a column that must hold no enemy for it to walk
-    /// a coarse turn. A march through enemy fortifications is exposed to fire,
-    /// including a plain move that will not attack back. An attack-move group
-    /// with an enemy within a fight's reach steers every tick, as a watched
-    /// group does, so a fight is decided the same either way. Measured on the
-    /// parity fight: at 10 tiles the unwatched archers end 0.2 apart from the
-    /// watched ones, at 40 they match.
+    /// Keep a patrol on its normal pace when the ground within a fight's
+    /// reach is occupied. A full look also includes the distance both sides
+    /// could close before the column's next turn.
     pub(super) fn column_contact_margin(&self, group: &Group) -> i32 {
-        const PLAIN_TILES: i32 = 10;
         const FIGHT_TILES: i32 = 40;
-        if group.attack_move {
-            FIGHT_TILES.max(self.contact_margin_over(group, self.formations.column_turn))
-        } else {
-            PLAIN_TILES
-        }
+        FIGHT_TILES.max(self.contact_margin_over(group, self.formations.column_turn))
     }
 
     /// `contact_margin` for a group that looks again after `turn` reference
@@ -122,27 +113,12 @@ impl GameWorld {
     /// The first enemy of `player` in `area`: a living unit not on a deck,
     /// then a building tile (by 8-tile cell).
     pub(super) fn contact_in(&self, area: TileRect, player: PlayerId) -> Option<Contact> {
-        for chunk in look_chunks(area, SPATIAL_CHUNK_TILES) {
-            if !self.enemies_present(&self.chunks.presence, chunk, player) {
-                continue;
-            }
-            for &id in self.chunks.get(&chunk).into_iter().flatten() {
-                if self.lookup.bucket_owner(id) == player {
-                    continue;
-                }
-                let Some(&index) = self.lookup.get(&id) else {
-                    continue;
-                };
-                let unit = &self.units[index].state;
-                if unit.hp > 0
-                    && area.contains(unit.position.tile_floor())
-                    && self.is_enemy(player, unit.player)
-                    && !self.embarked(id)
-                    && !self.spy_hidden(id)
-                {
-                    return Some(Contact::Unit);
-                }
-            }
+        if self.enemy_bodies_in(player, area, |c| {
+            self.unit(c.id).is_some_and(|u| u.hp > 0)
+                && !self.embarked(c.id)
+                && !self.spy_hidden(c.id)
+        }) {
+            return Some(Contact::Unit);
         }
         // Buildings hit from further than units are met: widen their ground by
         // their reach.

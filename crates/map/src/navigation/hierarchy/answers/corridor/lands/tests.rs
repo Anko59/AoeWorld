@@ -6,6 +6,17 @@ const SIDE: i32 = 256;
 const WALL: i32 = 128;
 const GAP: i32 = 100;
 
+fn prepared(terrain: MapChunkGenerator) -> MapChunkGenerator {
+    let side = terrain.navigation_chunk_side();
+    let chunk = |(x, y)| terrain.prepare_static_navigation_chunk(x, y, &|| false);
+    let chunks = (0..side)
+        .flat_map(|y| (0..side).map(move |x| (x, y)))
+        .map(|key| chunk(key).unwrap())
+        .collect();
+    terrain.install_static_navigation(chunks).unwrap();
+    terrain
+}
+
 /// A plain cut in two by a wall one tile thick.
 fn cut_plain() -> (MapChunkGenerator, ResourceOverlay) {
     let mut overlay = ResourceOverlay::default();
@@ -14,7 +25,7 @@ fn cut_plain() -> (MapChunkGenerator, ResourceOverlay) {
             .add_footprint(TileRect::from_xywh(WALL, y, 1, height))
             .unwrap();
     }
-    let terrain = flat_terrain_with_water_wall(SIDE, -1, 0);
+    let terrain = prepared(flat_terrain_with_water_wall(SIDE, -1, 0));
     terrain.prepare_navigation(&overlay, &|| false).unwrap();
     (terrain, overlay)
 }
@@ -142,7 +153,7 @@ fn a_gap_in_the_wall_joins_two_lands_and_closing_it_parts_them() {
 fn a_felled_tree_does_not_start_the_proof_of_a_whole_continent_again() {
     // Without a known land this proof takes several ticks, and any edit
     // on the near shore voids it.
-    let terrain = flat_terrain_with_water_wall(1_024, -1, 0);
+    let terrain = prepared(flat_terrain_with_water_wall(1_024, -1, 0));
     let mut overlay = ResourceOverlay::default();
     overlay
         .add_footprint(TileRect::from_xywh(543, 0, 1, 1_024))
@@ -173,7 +184,7 @@ fn a_felled_tree_does_not_start_the_proof_of_a_whole_continent_again() {
 fn a_house_on_an_island_beyond_a_corner_bridge_leaves_it_on_the_land() {
     // The deck crosses from chunk (0, 0) to (1, 1) at their common corner.
     // A wall parts that island from the chunk beside it.
-    let terrain = flat_terrain_with_water_wall(64, 32, -1);
+    let terrain = prepared(flat_terrain_with_water_wall(64, 32, -1));
     let mut overlay = ResourceOverlay::default();
     let deck = aoe_core::BridgeSpan::new(TileCoord::new(31, 31), TileCoord::new(33, 33)).unwrap();
     overlay.add_bridge_foundation(deck).unwrap();
@@ -215,4 +226,17 @@ fn a_plateau_nobody_can_leave_is_a_land_of_its_own_and_part_of_the_one_below() {
     assert_eq!(up, Reach::Open);
     let down = reach(&answers, &terrain, &overlay, (high, low), 2);
     assert_eq!(down, Reach::Shore(TileCoord::new(32, 32)));
+}
+
+#[test]
+fn a_map_without_prepared_navigation_composes_no_land_for_a_failed_march() {
+    let (_, overlay) = cut_plain();
+    let terrain = flat_terrain_with_water_wall(SIDE, -1, 0);
+    terrain.prepare_navigation(&overlay, &|| false).unwrap();
+    let answers = PortalAnswers::default();
+    let march = (TileCoord::new(100, 90), TileCoord::new(200, 90));
+    let ends = (1..=5).map(|tick| end(&answers, &terrain, &overlay, march, tick));
+    assert_eq!(ends.last(), Some(Some(TileCoord::new(WALL - 1, 90))));
+    let known = reach(&answers, &terrain, &overlay, march, 6);
+    assert_eq!((known, lands(&answers)), (Reach::Unknown, 0));
 }

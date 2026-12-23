@@ -3,7 +3,7 @@
 //!
 //! Seekers look through nearby spatial buckets on their own turns.
 //! Pursuit searches run when the attack needs a new firing position.
-use super::{EconomyError, GameUnit, GameWorld, UnitTask};
+use super::{EconomyError, GameUnit, GameWorld, IdMap, IdTree, UnitTask};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, Tick, TileCoord};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -147,34 +147,34 @@ pub(crate) struct Combat {
     /// Fraction above displayed HP, indexed by allocated identity. Shelter and
     /// transport preserve identities; allocation happens at spawn, never a hit.
     pub(crate) hp_quarters: Vec<u8>,
-    pub(crate) seekers: BTreeSet<EntityId>,
+    pub(crate) seekers: IdTree,
     pub(crate) quiet: acquisition::sleep::Quiet,
     pub(crate) tower_cursor: EntityId,
-    pub(crate) tower_targets: BTreeMap<EntityId, EntityId>,
-    pub(crate) target_rounds: BTreeMap<EntityId, u64>,
+    pub(crate) tower_targets: IdMap<EntityId>,
+    pub(crate) target_rounds: IdMap<u64>,
     /// Enemies per chunk and viewer, shared by the looks of one combat step.
     pub(crate) contacts: targeting::contacts::ContactCache,
-    pub(crate) healers: BTreeSet<EntityId>,
+    pub(crate) healers: IdTree,
     /// Wounded units of seats with regeneration (derived, rebuilt on restore).
-    pub(crate) regenerating: BTreeSet<EntityId>,
+    pub(crate) regenerating: IdTree,
     pub(crate) healing: castle::Rest,
     pub(crate) projectiles: BTreeMap<u64, Projectile>,
     /// `projectiles` by impact tick, so a tick reads only those that land.
     pub(crate) impacts: BTreeSet<(Tick, u64)>,
     pub(crate) next_projectile: u64,
-    pub(crate) tower_ready: BTreeMap<EntityId, u64>,
+    pub(crate) tower_ready: IdMap<u64>,
     pub(crate) attackers: attackers::Attackers,
     /// Hostile hits this combat step, drained before the next tick.
     ally_attacks: Vec<(PlayerId, TileCoord, EntityId)>,
     /// Targets at movement start keep the full model like their pursuers.
     pub(crate) chased: acquisition::marks::Marks,
     /// End ticks of stationary transitions, keyed by unit in its destination form.
-    pub(crate) trebuchets_transforming: BTreeMap<EntityId, u64>,
+    pub(crate) trebuchets_transforming: IdMap<u64>,
     /// Units on attack-move legs that use individual routes.
-    pub(crate) scalar_marches: BTreeSet<EntityId>,
-    pub(crate) patrols: BTreeMap<EntityId, [aoe_core::WorldPosition; 2]>,
+    pub(crate) scalar_marches: IdTree,
+    pub(crate) patrols: IdMap<[aoe_core::WorldPosition; 2]>,
     /// Attack-move members between fights, waiting to march on to their slots.
-    pub(crate) resuming: BTreeMap<EntityId, super::formation::Resume>,
+    pub(crate) resuming: IdMap<super::formation::Resume>,
     /// `(tick at which the body is removed, unit)` in death order.
     pub(crate) dying: BTreeSet<(u64, EntityId)>,
     /// Sunk Fire Ships of players with Incendiaries, blasting at the end of the
@@ -187,12 +187,12 @@ pub(crate) struct Combat {
     /// Searches the attacker phase computed side by side on its starting
     /// state, consumed in attacker order and always empty between ticks:
     /// their goal and the outcome.
-    pub(crate) prefetched: BTreeMap<EntityId, (tick::Goal, approach::AttackSearch)>,
-    pub(crate) crowds: BTreeMap<EntityId, approach::Crowd>,
+    pub(crate) prefetched: IdMap<(tick::Goal, approach::AttackSearch)>,
+    pub(crate) crowds: IdMap<approach::Crowd>,
     /// Collision ground changes, for the answers sealed searches keep.
     pub(crate) ground: approach::GroundChanges,
     /// Each attacker's last sealed search: its target tile and its answer.
-    pub(crate) sealed: BTreeMap<EntityId, (TileCoord, approach::AttackSearch)>,
+    pub(crate) sealed: IdMap<(TileCoord, approach::AttackSearch)>,
     /// Unwatched fights played as held battles (`office`).
     pub(crate) held: office::Held,
     /// Approaches deferred by a crowd since the world began.
@@ -303,6 +303,8 @@ impl GameWorld {
             self.vassal_player_override(id);
             return Ok(());
         }
+        self.interrupt_ride(index);
+        let unit = self.units[index].state;
         let range =
             super::navy::attack_range(&self.unit_stats(id).ok_or(EconomyError::UnknownEntity)?);
         let replaces_offensive = self.offensive_resume(id).is_some();
@@ -377,6 +379,9 @@ impl GameWorld {
     pub(crate) fn begin_attack(&mut self, id: EntityId, target: EntityId) {
         self.clear_scalar_march(id);
         self.wake_formation_of(id);
+        // A marching group can look before movers rebuild the target set.
+        // Its exposed soldier must be able to answer this order at once.
+        self.combat.chased.insert(target);
         self.wake_formation_of(target);
         self.combat.quiet.wake(id);
         self.combat.healing.wake(id);

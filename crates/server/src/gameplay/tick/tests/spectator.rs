@@ -50,6 +50,16 @@ async fn a_spectator_sees_all_or_one_player_and_changes_nothing() {
     service.subscribe(id, 2, region, true).await;
     let (own, open) = view(&mut told);
     assert!(own < everybody && !open, "player 0 does not see there");
+    // The other player's map counts come with that player's view, not up to
+    // two seconds later; a camera that only moves needs none.
+    let mut counted = Vec::new();
+    for (revision, player) in [(3, 0), (4, 1), (5, 1)] {
+        service.watch(id, PlayerId(player)).await;
+        service.subscribe(id, revision, region, true).await;
+        let answer = std::iter::from_fn(|| told.try_recv().ok());
+        counted.push(answer.filter(|m| matches!(m, M::Minimap { .. })).count());
+    }
+    assert_eq!(counted, [0, 1, 0]);
     for _ in 0..40 {
         plain.service.tick().await;
         service.tick().await;

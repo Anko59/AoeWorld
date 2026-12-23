@@ -3,6 +3,7 @@ use super::*;
 use crate::game_world::economy::placement::{distance_squared, perimeter};
 use crate::game_world::office::worker::map_due;
 use crate::game_world::parallel::par_map_into;
+use crate::game_world::{IdList, IdMap, IdTree};
 use crate::{BuildingKind, Goal, Intent, OfficeId, OfficeRank, OfficeReport, Territory};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -30,9 +31,9 @@ pub enum NavyGoal {
 
 #[derive(Debug, Default)]
 pub(crate) struct FleetWork {
-    ferries: BTreeMap<EntityId, Ferry>,
-    held_armies: BTreeSet<EntityId>,
-    orders: BTreeMap<EntityId, Intent>,
+    ferries: IdMap<Ferry>,
+    held_armies: IdTree,
+    orders: IdMap<Intent>,
     automatic: bool,
     landed: u64,
     pub(in crate::game_world) crossings: super::landings::Crossings,
@@ -56,7 +57,7 @@ impl GameWorld {
         if dock.kind != BuildingKind::Dock || dock.hp == 0 || !dock.is_complete() {
             return Err(EconomyError::InvalidTarget);
         }
-        let selected: BTreeSet<_> = ships.iter().copied().collect();
+        let selected: IdList = ships.iter().copied().collect();
         if selected.len() != ships.len() {
             return Err(EconomyError::OrderTooLarge);
         }

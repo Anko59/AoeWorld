@@ -1,21 +1,23 @@
 //! A lone mover no screen shows, with nothing to fight near, rides its route
-//! (#978 4.3, slice 4b): it sits out the movement phase and every `RIDE_TICKS`
-//! it is moved along its legs by the time that passed, with no proposal, sweep
-//! or step check. Its legs came from the route planner, clear of terrain and
-//! buildings; a ride stops on a tile that is no longer passable. It walks its
-//! last leg on the stride tier, so arriving is unchanged. A rider is checked
-//! every tick and anything that changes its order or what it may do ends the
-//! ride. Not saved: after a load a mover starts riding again on its turn.
+//! (#978 4.3, slice 4b). On wake or interruption, move it by the time
+//! elapsed along the legs the planner cleared. Check the landing and walk
+//! the last tile on the stride tier. After a load, a mover starts riding
+//! again on its turn.
 use super::*;
 use crate::game_path::segment_length;
+use crate::game_world::IdMap;
 use crate::game_world::{facing_for, interpolate};
 
 /// Reference ticks between two moves of a rider.
 pub(crate) const RIDE_TICKS: u64 = 16;
+/// The longest a rider goes unmoved, in reference ticks: five seconds.
+const LONG_RIDE_TICKS: u64 = 100;
+/// A fighter further than this from its target travels like any walker.
+const FAR_TILES: i64 = 12;
 
 /// The movers riding, by unit. Derived, never hashed or saved.
 #[derive(Debug, Default)]
-pub(crate) struct Rides(std::collections::BTreeMap<EntityId, Ride>);
+pub(crate) struct Rides(IdMap<Ride>);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Ride {
@@ -30,9 +32,17 @@ pub(crate) struct Ride {
 }
 
 impl Rides {
+    pub(super) fn any(&self) -> bool {
+        !self.0.is_empty()
+    }
+
     /// A unit leaving the map leaves its ride.
     pub(crate) fn forget(&mut self, id: EntityId) {
         self.0.remove(&id);
+    }
+
+    pub(crate) fn under_way(&self, id: EntityId) -> bool {
+        self.0.contains_key(&id)
     }
 
     /// The tick a riding mover is next moved.
@@ -47,34 +57,56 @@ impl Rides {
 }
 
 impl GameWorld {
+    /// Settle the old route before choosing an origin for a new one.
+    /// Mutable unit access journals this movement even between ticks.
+    pub(crate) fn interrupt_ride(&mut self, index: usize) -> bool {
+        let id = self.units[index].state.id;
+        let Some(ride) = self.rides.0.remove(&id) else {
+            return false;
+        };
+        if !self.same_ride(index, ride) {
+            return false;
+        }
+        self.agenda
+            .cancel(crate::game_world::agenda::Phase::Mover, id);
+        self.active_movers.insert(id);
+        self.tick.0 > ride.since && self.advance_ride(index, ride)
+    }
+
+    fn same_ride(&self, index: usize, ride: Ride) -> bool {
+        let stored = &self.units[index];
+        stored.formation.is_none()
+            && stored.state.hp > 0
+            && !self.embarked(stored.state.id)
+            && stored.order.is_some_and(|o| {
+                o.destination == ride.destination && (o.origin, o.waypoint) == ride.leg
+            })
+    }
+
     /// True when the mover at `index` rides this tick instead of stepping.
     pub(crate) fn ride(&mut self, index: usize, changed: &mut Vec<EntityId>) -> bool {
         let now = self.tick.0;
         let id = self.units[index].state.id;
         if let Some(&ride) = self.rides.0.get(&id) {
-            // Checked every tick: an order, a stop, a view or something to
-            // fight ends the ride at once, before any credit is applied.
-            let same = self.units[index].order.is_some_and(|o| {
-                o.destination == ride.destination && (o.origin, o.waypoint) == ride.leg
-            });
-            if !same || self.units[index].formation.is_some() || !self.unseen_bystander(index) {
+            if !self.same_ride(index, ride) {
                 self.rides.0.remove(&id);
                 return false;
             }
-            if now < ride.wake {
+            if now < ride.wake && self.unseen_traveller(index) {
                 return true;
             }
             self.rides.0.remove(&id);
-            if !self.advance_ride(index, ride, changed) {
+            if !self.advance_ride(index, ride) {
                 return false;
             }
+            changed.push(id);
         }
         let Some(order) = self.units[index].order.filter(|_| self.rides(index)) else {
             return false;
         };
         let ride = Ride {
             since: now,
-            wake: now + self.config.ticks(RIDE_TICKS),
+            wake: now + self.ride_turn(index, &order),
             destination: order.destination,
             leg: (order.origin, order.waypoint),
         };
@@ -82,24 +114,91 @@ impl GameWorld {
         true
     }
 
+    /// A lone walker nobody sees: it fights nothing, or what it is after is
+    /// still far off. A person's combatants keep their tactical steps.
+    fn unseen_traveller(&self, index: usize) -> bool {
+        if self.vision.human_seats.is_empty() {
+            return false;
+        }
+        let u = &self.units[index].state;
+        // A camera at the worksite wakes the whole trip. Keep the walk
+        // on the ordinary stride even when the worker is still far away.
+        if self.watched_tile(u.position.tile_floor())
+            || self.embarked(u.id)
+            || (self.vision.human_seats.contains(&u.player)
+                && (u.attack_target.is_some() || self.combat.chased.contains(u.id)))
+            || (u.kind == crate::UnitKind::Villager
+                && self
+                    .gather_tile(u.id)
+                    .is_some_and(|tile| self.watched_tile(tile)))
+        {
+            return false;
+        }
+        match self.combat.attackers.get(&u.id) {
+            None => u.attack_target.is_none(),
+            Some(a) => {
+                let near = FAR_TILES * i64::from(aoe_core::FIXED_SUBUNITS_PER_TILE);
+                self.attack_goal(a.target, u.player)
+                    .is_some_and(|goal| goal.distance_squared(u.position) > near * near)
+            }
+        }
+    }
+
+    /// Ticks until a rider is moved next: when it gets near the end of its
+    /// route (or, chasing, half way to its target), at most `LONG_RIDE_TICKS`.
+    fn ride_turn(&self, index: usize, order: &MovementOrder) -> u64 {
+        let u = &self.units[index].state;
+        let (speed, per) = self.movement_speed(u.kind, u.player);
+        let mut left = i64::from(order.segment_length.saturating_sub(order.travelled));
+        let mut at = order.waypoint;
+        // Start a leg on the ordinary clock. Banking five seconds before
+        // the first step leaves the origin occupied and hides the departure.
+        let turn = if order.travelled == 0 {
+            RIDE_TICKS
+        } else {
+            LONG_RIDE_TICKS
+        };
+        let limit = self.config.ticks(turn);
+        // Beyond the next ride even a longer route yields the same wake.
+        let distance = u128::from(speed) * u128::from(limit);
+        for &next in &self.units[index].route {
+            if left as u128 * u128::from(per) >= distance {
+                break;
+            }
+            left += super::path::distance(at, next);
+            at = next;
+        }
+        if let Some(a) = self.combat.attackers.get(&u.id)
+            && let Some(goal) = self.attack_goal(a.target, u.player)
+        {
+            left = left.min(goal.distance_squared(u.position).isqrt() / 2);
+        }
+        let ticks = (u128::from(left.max(0) as u64) * u128::from(per) / u128::from(speed.max(1)))
+            .min(u128::from(u64::MAX)) as u64;
+        ticks.clamp(self.config.ticks(RIDE_TICKS / 2).max(1), limit)
+    }
+
     /// Lone, unwatched, nothing to fight near, and a leg before its last. A
     /// planner planning further ahead may stay: the last known leg, where the
     /// planner extends the route, is always stepped.
-    fn rides(&self, index: usize) -> bool {
+    pub(super) fn rides(&self, index: usize) -> bool {
         let stored = &self.units[index];
         stored.formation.is_none()
-            && !stored.route.is_empty()
+            && (!stored.route.is_empty()
+                || stored
+                    .order
+                    .is_some_and(|o| o.segment_length.saturating_sub(o.travelled) > 2 * 1024))
             && stored.obstruction.is_none()
             && !stored.state.planning
             && !stored.state.kind.is_naval()
             && stored.order.is_some_and(|o| o.travelled < o.segment_length)
-            && self.unseen_bystander(index)
+            && self.unseen_traveller(index)
     }
 
     /// Moves the rider along its legs by the ticks since `ride.since`, up to
-    /// the start of its last leg. False when it does not move (another order,
+    /// the start of its last tile. False when it does not move (another order,
     /// or a blocked tile): it then steps on the ordinary path.
-    fn advance_ride(&mut self, index: usize, ride: Ride, changed: &mut Vec<EntityId>) -> bool {
+    fn advance_ride(&mut self, index: usize, ride: Ride) -> bool {
         self.passes
             .record(crate::game_world::Pass::LoneRideVisits, 1);
         let stored = &self.units[index];
@@ -119,14 +218,17 @@ impl GameWorld {
         let mut credit = u128::from(order.speed_carry) + u128::from(speed) * u128::from(elapsed);
         let (mut popped, mut facing) = (0, unit.facing);
         loop {
-            let remaining = order.segment_length.saturating_sub(order.travelled);
+            let mut remaining = order.segment_length.saturating_sub(order.travelled);
+            if popped == stored.route.len() {
+                // The last tile of the way is walked, so arriving is unchanged.
+                remaining = remaining.saturating_sub(1024);
+            }
             let step = u128::from(remaining).min(credit / u128::from(denominator)) as u32;
             order.travelled += step;
             credit -= u128::from(step) * u128::from(denominator);
             if order.travelled < order.segment_length {
                 break;
             }
-            // At a waypoint: the last leg is walked, not ridden.
             let Some(&next) = stored.route.get(popped) else {
                 break;
             };
@@ -141,9 +243,6 @@ impl GameWorld {
                 travelled: 0,
                 ..order
             };
-            if popped == stored.route.len() {
-                break;
-            }
         }
         // What is left carries into the stepped last leg, at most two ticks'
         // worth so its first step stays on the parallel path.
@@ -188,7 +287,9 @@ impl GameWorld {
         if previous_tile != tile {
             self.update_unit_vision(unit.id);
         }
-        changed.push(unit.id);
         true
     }
 }
+
+#[cfg(test)]
+mod tests;

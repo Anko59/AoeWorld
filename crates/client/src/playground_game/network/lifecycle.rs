@@ -62,6 +62,7 @@ pub(super) fn clear_world(client: &mut Client) {
         map::clear_terrain_cache(client);
     }
     client.units.clear();
+    client.streamed_region = None;
     client.village = Default::default();
     village::diplomacy::clear();
     client.selected = Default::default();
@@ -170,6 +171,7 @@ pub(super) fn move_view(
     client.capture.snapshot_revision = Some(revision);
     client.village.tick = tick;
     replace_units(client, tick, entered, left);
+    subscription::received(client, revision);
 }
 
 /// Takes `gone` out of the units held and remembers `states`.

@@ -1,7 +1,8 @@
 //! Empty healing regions wake from wounds and spatial/source events.
+use crate::game_world::{IdList, IdMap, IdTree};
 use crate::{GameUnit, GameWorld};
 use aoe_core::{ChunkCoord, EntityId, SPATIAL_CHUNK_TILES, TileCoord, TileRect};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 #[derive(Debug)]
 struct Sleep {
@@ -12,10 +13,10 @@ struct Sleep {
 
 #[derive(Debug, Default)]
 pub(crate) struct Rest {
-    awake: BTreeSet<EntityId>,
-    parked: BTreeSet<EntityId>,
-    jobs: BTreeMap<EntityId, Sleep>,
-    chunks: BTreeMap<ChunkCoord, BTreeSet<EntityId>>,
+    awake: IdTree,
+    parked: IdTree,
+    jobs: IdMap<Sleep>,
+    chunks: BTreeMap<ChunkCoord, IdList>,
     /// Every id that may be asleep or parked: a step wakes no other.
     resting: crate::game_world::combat::acquisition::marks::Marks,
 }
@@ -88,7 +89,7 @@ impl Rest {
         self.resting.clear();
     }
 
-    pub(crate) fn ready(&mut self, no_sleep: bool, healers: &BTreeSet<EntityId>) -> Vec<EntityId> {
+    pub(crate) fn ready(&mut self, no_sleep: bool, healers: &IdTree) -> Vec<EntityId> {
         if no_sleep {
             self.wake_all();
             healers.iter().copied().collect()

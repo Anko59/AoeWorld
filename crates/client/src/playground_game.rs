@@ -4,7 +4,7 @@ use aoe_protocol::{
     GAMEPLAY_VERSION, GameplayClientMessage, GameplayUnitState, ResumeToken, encode_gameplay_client,
 };
 use aoe_rendering::{GameArt, GameRenderer, SceneCamera};
-use map::{CachedChunk, ChunkTable};
+use map::{CachedChunk, ChunkTable, state::Drag, ui::set_text};
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 use wasm_bindgen::{JsCast, JsValue, closure::Closure, prelude::wasm_bindgen};
 use web_sys::{Document, HtmlCanvasElement, WebSocket};
@@ -23,15 +23,14 @@ extern "C" {
 mod capture;
 #[path = "playground_controls.rs"]
 mod controls;
+#[path = "playground_game/everything.rs"]
+mod everything;
 #[path = "playground_fixture.rs"]
 mod fixture;
 #[path = "playground_init.rs"]
 mod init;
 #[path = "playground_map.rs"]
 mod map;
-use map::{state::Drag, ui::set_text};
-#[path = "playground_game/everything.rs"]
-mod everything;
 #[path = "playground_game/memory.rs"]
 mod memory;
 #[path = "playground_game/network.rs"]
@@ -53,12 +52,14 @@ pub(super) mod strategic;
 mod village;
 use network::connect;
 
+type ActorExtents = ([[f64; 2]; 2], Vec<[f64; 2]>);
+
 pub(super) struct Client {
     pub document: Document,
     pub canvas: HtmlCanvasElement,
     pub renderer: GameRenderer,
     pub art: GameArt,
-    pub scene_actor_extents: Option<[[f64; 2]; 2]>,
+    pub scene_actor_extents: Option<ActorExtents>,
     pub native: Option<crate::game_assets::NativeFrames>,
     pub team_colour: [u8; 3],
     pub socket: Option<WebSocket>,
@@ -85,11 +86,13 @@ pub(super) struct Client {
     pub terrain_resident_height_bounds: Option<(i16, i16)>,
     pub terrain_requests: crate::chunk_requests::RequestWindow<Option<web_sys::AbortController>>,
     pub token: Option<ResumeToken>,
-    /// The subscription whose view is held: messages for it apply.
+    /// The view held, whose messages apply, and the newest one asked for.
     pub revision: u64,
-    /// The newest subscription asked for.
     pub asked: u64,
     pub sent_region: Option<TileRect>,
+    /// The regions asked for, by view, and the one whose men `units` holds.
+    pub asked_regions: BTreeMap<u64, TileRect>,
+    pub streamed_region: Option<TileRect>,
     pub subscription_guard: bool,
     /// Whether the last sent view drew single units (`Subscribe::unit_zoom`).
     pub sent_unit_zoom: bool,
@@ -211,11 +214,8 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
         let update = perf::Scope::stage(0);
         let css = resize(&mut client);
         let pixel_scale = f64::from(client.canvas.width()) / f64::from(css[0].max(1));
-        let frame_interval_ms = if client.last_frame == 0.0 {
-            16.0
-        } else {
-            time - client.last_frame
-        };
+        let last = client.last_frame;
+        let frame_interval_ms = if last == 0.0 { 16.0 } else { time - last };
         let delta_ms = frame_interval_ms.clamp(0.0, 100.0);
         client.last_frame = time;
         client.resources.expire_effects(time);

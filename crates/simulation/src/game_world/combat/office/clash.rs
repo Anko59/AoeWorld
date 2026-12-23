@@ -33,7 +33,6 @@ impl GameWorld {
     /// battle (called where a group's ride is refused for an enemy). False,
     /// changing nothing, when no enemy is that close or the clash cannot be
     /// held; the group then steers and fights unit by unit.
-    #[cfg(test)]
     pub(crate) fn hold_group_clash(&mut self, members: &[EntityId]) -> bool {
         let enemies = self.search_clash(members.to_vec(), None).map(|l| l.enemies);
         self.combat.held.clash_searches += 1;
@@ -77,40 +76,21 @@ impl GameWorld {
 
     /// Scan only buckets with living enemies. Each unit is in one bucket.
     /// Restore the query's id order after filtering, before forming a battle.
-    fn clash_search(
-        &self,
-        tiles: &[TileCoord],
-        near: TileRect,
-        (first, last): (ChunkCoord, ChunkCoord),
-        player: PlayerId,
-    ) -> Vec<EntityId> {
+    fn clash_search(&self, tiles: &[TileCoord], near: TileRect, player: PlayerId) -> Vec<EntityId> {
         let mut enemies = Vec::new();
-        for y in first.y..=last.y {
-            for x in first.x..=last.x {
-                let chunk = ChunkCoord { x, y };
-                if !self.enemies_present(&self.chunks.presence, chunk, player) {
-                    continue;
-                }
-                for &id in self.chunks.get(&chunk).into_iter().flatten() {
-                    let Some(&index) = self.lookup.get(&id) else {
-                        continue;
-                    };
-                    let unit = &self.units[index].state;
-                    let e = unit.position.tile_floor();
-                    if unit.hp > 0
-                        && near.contains(e)
-                        && self.is_enemy(player, unit.player)
-                        && tiles.iter().any(|m| {
-                            (e.x - m.x).abs() <= CLASH_TILES && (e.y - m.y).abs() <= CLASH_TILES
-                        })
-                        && !self.embarked(id)
-                        && !self.spy_hidden(id)
-                    {
-                        enemies.push(id);
-                    }
-                }
+        self.enemy_bodies_in(player, near, |c| {
+            let e = c.position.tile_floor();
+            if tiles
+                .iter()
+                .any(|m| (e.x - m.x).abs() <= CLASH_TILES && (e.y - m.y).abs() <= CLASH_TILES)
+                && self.unit(c.id).is_some_and(|u| u.hp > 0)
+                && !self.embarked(c.id)
+                && !self.spy_hidden(c.id)
+            {
+                enemies.push(c.id);
             }
-        }
+            false
+        });
         enemies.sort_unstable();
         enemies
     }
@@ -149,7 +129,7 @@ impl GameWorld {
         {
             return None;
         }
-        let enemies = self.clash_search(&tiles, near, chunks, player);
+        let enemies = self.clash_search(&tiles, near, player);
         Some(ClashLook {
             leader: leader.unwrap_or(members[0]),
             signature,

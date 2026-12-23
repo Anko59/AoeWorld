@@ -1,7 +1,7 @@
 //! What a press on the map or the canvas sends and leaves armed, through the
 //! client's own listeners, and the orders both kinds of press share.
 use super::*;
-use crate::playground::game::{controls, village::construction};
+use crate::playground::game::{controls, map::scene::replace_buildings, village::construction};
 use std::{cell::RefCell, rc::Rc};
 use web_sys::HtmlCanvasElement;
 
@@ -233,7 +233,7 @@ fn animal(client: &mut Client, id: u32, kind: aoe_protocol::AnimalKind, owner: u
 #[wasm_bindgen_test]
 async fn a_right_click_still_attacks_hunts_gathers_and_queues_with_these_exact_messages() {
     let mut client = recorded().await;
-    client.village.buildings.clear();
+    replace_buildings(&mut client, Vec::new());
     let villager = add(&mut client, 2, UnitKind::Villager, [110, 110]);
     let knight = add(&mut client, 3, UnitKind::Knight, [110, 110]);
     client.primary = Some(villager);
@@ -303,7 +303,7 @@ async fn a_right_click_still_attacks_hunts_gathers_and_queues_with_these_exact_m
     client.resources.clear();
     let mut enemy = building(8, 98, 98);
     enemy.player = PlayerId(2);
-    client.village.buildings.push(enemy);
+    replace_buildings(&mut client, vec![enemy]);
     client.selected.units(vec![knight]);
     super::super::present(&mut client, 0);
     orders::at_pointer(&mut client, ScreenPoint { x: 640.0, y: 360.0 }, false);

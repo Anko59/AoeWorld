@@ -35,6 +35,8 @@ pub(super) fn receive_fog(client: &mut Client, state: aoe_protocol::FogState) {
         return;
     }
     super::super::map::fog::minimap(client, &state);
+    // Which streamed men are in sight, and so not counted by map cell, follows it.
+    client.village.forces_due.set(true);
     let was_disabled = client.fog.disabled();
     if was_disabled != state.disabled {
         client.village.swap_sightings();

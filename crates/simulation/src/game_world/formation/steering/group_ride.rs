@@ -368,6 +368,51 @@ impl GameWorld {
         moves: Vec<RideMove>,
         changed: &mut Vec<EntityId>,
     ) {
+        let mut placed = Vec::new();
+        self.place_riding_moves(leader, moves, &mut placed);
+        let strides = self.set_places(placed, changed);
+        self.track_strides(&strides);
+    }
+
+    /// Sets the members on their places, side by side: each stands in one
+    /// column, so no two workers write the same record.
+    pub(super) fn set_places(
+        &mut self,
+        mut placed: Vec<(usize, (WorldPosition, crate::Facing))>,
+        changed: &mut Vec<EntityId>,
+    ) -> Vec<crate::game_world::wildlife::Stride> {
+        placed.sort_unstable_by_key(|p| p.0);
+        let strides = self.units.each_at(&placed, |stored, &(slot, facing)| {
+            let before = stored.state.position;
+            stored.state.previous_position = before;
+            stored.state.position = slot;
+            stored.state.facing = facing;
+            crate::game_world::wildlife::Stride {
+                index: 0,
+                from: before.tile_floor(),
+                cell_slot: stored.wildlife_slot,
+                bucket: stored.bucket,
+                group: stored.formation,
+                after: stored.state,
+            }
+        });
+        let mut strides = strides;
+        for (stride, (index, _)) in strides.iter_mut().zip(placed) {
+            stride.index = index;
+            self.units.report(stride.after.id);
+            changed.push(stride.after.id);
+        }
+        strides
+    }
+
+    /// Files the members' new places in `placed`: every column's are set
+    /// together, and the indexes that hold bodies by place learn them once.
+    pub(super) fn place_riding_moves(
+        &mut self,
+        leader: EntityId,
+        moves: Vec<RideMove>,
+        placed: &mut Vec<(usize, (WorldPosition, crate::Facing))>,
+    ) {
         let Some(group) = self.formations.get_mut(&leader) else {
             return;
         };
@@ -392,24 +437,7 @@ impl GameWorld {
             };
             member.stalled = 0;
         }
-        for (index, slot, ..) in moves {
-            let before = self.units[index].state;
-            let previous_tile = before.position.tile_floor();
-            let stored = &mut self.units[index];
-            stored.state.previous_position = before.position;
-            stored.state.position = slot;
-            stored.state.facing = facing;
-            let after = stored.state;
-            self.track_unit_step(after.id, previous_tile, &after);
-            let bucket = ChunkCoord::from_position(slot);
-            if self.units[index].bucket != bucket {
-                self.move_bucket(index, bucket);
-            }
-            if previous_tile != slot.tile_floor() {
-                self.update_unit_vision(after.id);
-            }
-            changed.push(after.id);
-        }
+        placed.extend(moves.into_iter().map(|m| (m.0, (m.1, facing))));
     }
 
     /// A true result counts a distant building passed on

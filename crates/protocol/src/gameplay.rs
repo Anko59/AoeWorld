@@ -387,16 +387,17 @@ pub enum ServerMessage {
         units: Vec<(u16, PlayerId, u32)>,
         #[serde(deserialize_with = "bounded_vec")]
         buildings: Vec<(u16, PlayerId, u32)>,
+        /// Visible foreign men, soldiers apart from civilians: cell, player, commonest kind, men.
+        #[serde(deserialize_with = "bounded_vec")]
+        forces: Vec<(u16, PlayerId, UnitKind, u32)>,
     },
     /// Appended variant: what changed in the fog view the client holds for its
     /// subscription since the last fog message it was sent.
     FogDelta(FogDelta),
-    /// Appended variant: the camera moved. `entered` came into view and
-    /// `left` went out of it; every other unit, and all players, buildings,
-    /// resource amounts, land, move queues and diplomacy of the revision
-    /// before stay as they are. Fog, wildlife, projectiles and relics follow
-    /// as after a `Snapshot`. Both lists are empty when a client that fell
-    /// behind has caught up: the tick after it says what changed.
+    /// Appended variant: the camera moved. `entered` came into view, `left`
+    /// went out of it, the rest of the revision before stays as it is. Fog,
+    /// wildlife, projectiles and relics follow as after a `Snapshot`. Both are
+    /// empty when a client that fell behind has caught up.
     ViewMoved {
         revision: u64,
         tick: Tick,

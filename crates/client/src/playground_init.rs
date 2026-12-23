@@ -50,7 +50,7 @@ pub(super) async fn initialize(document: Document) -> Result<(), JsValue> {
         document,
         canvas,
         renderer,
-        scene_actor_extents: Some(art.scene_actor_extents()),
+        scene_actor_extents: Some((art.scene_actor_extents(), art.pose_extents())),
         art,
         native,
         team_colour: colour,
@@ -89,6 +89,8 @@ pub(super) async fn initialize(document: Document) -> Result<(), JsValue> {
         revision: 0,
         asked: 0,
         sent_region: None,
+        asked_regions: BTreeMap::new(),
+        streamed_region: None,
         subscription_guard: true,
         sent_unit_zoom: false,
         watching,
@@ -225,7 +227,8 @@ fn install_colour(shared: Rc<RefCell<Client>>, colour: [u8; 3]) -> Result<(), Js
                             let _ =
                                 element.set_attribute("data-art-colour", &format!("{colour:?}"));
                         }
-                        client.scene_actor_extents = Some(art.scene_actor_extents());
+                        client.scene_actor_extents =
+                            Some((art.scene_actor_extents(), art.pose_extents()));
                         client.art = art;
                         client.terrain_scene.get_mut().take();
                         client.native = native;

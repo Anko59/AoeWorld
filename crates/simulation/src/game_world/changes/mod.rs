@@ -1,8 +1,8 @@
 //! Sparse mutation journals. Immutable access never marks a unit; mutable
 //! access conservatively marks it, including orders between simulation ticks.
-use super::{GameWorld, StoredUnit};
+use super::{GameWorld, IdMap, IdTree, StoredUnit};
 use aoe_core::{EntityId, PlayerId};
-use std::collections::{BTreeMap, BTreeSet, btree_map};
+use std::collections::BTreeMap;
 use std::ops::{Deref, Index, IndexMut};
 use std::slice::SliceIndex;
 
@@ -66,7 +66,7 @@ pub(crate) struct Units {
     /// Each player's slots keyed by unit id, so one player's technology visits
     /// only that player's units. Kept by `push` and `swap_remove`; a unit
     /// changes owner only by leaving the store and re-entering it.
-    owned: BTreeMap<PlayerId, BTreeMap<EntityId, usize>>,
+    owned: BTreeMap<PlayerId, IdMap<usize>>,
 }
 
 impl Deref for Units {
@@ -166,6 +166,40 @@ impl Units {
             .insert(unit.state.id, self.values.len());
         self.values.push(unit);
     }
+    /// `f` of each record named in `work`, whose slots rise and come once
+    /// each: workers take separate stretches of the store. The answers keep
+    /// the order of `work`. Reports nothing (see `report`).
+    pub(crate) fn each_at<T: Sync, R: Send>(
+        &mut self,
+        work: &[(usize, T)],
+        f: impl Fn(&mut StoredUnit, &T) -> R + Sync + Send,
+    ) -> Vec<R> {
+        // A single batch needs neither a split nor a worker handoff.
+        const BATCH: usize = 128;
+        if work.as_chunks::<BATCH>().0.is_empty() {
+            return work
+                .iter()
+                .map(|(at, value)| f(&mut self.values[*at], value))
+                .collect();
+        }
+        let mut parts = Vec::with_capacity(work.len().div_ceil(BATCH));
+        let mut rest = &mut self.values[..];
+        let mut skipped = 0;
+        for part in work.chunks(BATCH) {
+            let (first, last) = (part[0].0, part[part.len() - 1].0);
+            let (_, tail) = rest.split_at_mut(first - skipped);
+            let (mine, tail) = tail.split_at_mut(last + 1 - first);
+            parts.push((first, mine, part, Vec::with_capacity(part.len())));
+            rest = tail;
+            skipped = last + 1;
+        }
+        crate::game_world::parallel::par_each_mut(&mut parts, |(first, mine, part, out)| {
+            for (at, value) in *part {
+                out.push(f(&mut mine[at - *first], value));
+            }
+        });
+        parts.into_iter().flat_map(|part| part.3).collect()
+    }
     pub(crate) fn swap_remove(&mut self, at: usize) -> StoredUnit {
         let removed = self.values.swap_remove(at);
         self.dirty.insert(removed.state.id);
@@ -190,26 +224,26 @@ impl Units {
 /// deliberately no DerefMut: writes must pass through a journaling method.
 #[derive(Debug)]
 pub(crate) struct Reports<T> {
-    values: BTreeMap<EntityId, T>,
-    dirty: BTreeSet<EntityId>,
+    values: IdMap<T>,
+    dirty: IdTree,
 }
 impl<T> Default for Reports<T> {
     fn default() -> Self {
         Self {
-            values: BTreeMap::new(),
-            dirty: BTreeSet::new(),
+            values: IdMap::new(),
+            dirty: IdTree::new(),
         }
     }
 }
 impl<T> Deref for Reports<T> {
-    type Target = BTreeMap<EntityId, T>;
+    type Target = IdMap<T>;
     fn deref(&self) -> &Self::Target {
         &self.values
     }
 }
 impl<'a, T> IntoIterator for &'a Reports<T> {
     type Item = (&'a EntityId, &'a T);
-    type IntoIter = btree_map::Iter<'a, EntityId, T>;
+    type IntoIter = crate::game_world::IdIter<'a, T>;
     fn into_iter(self) -> Self::IntoIter {
         self.values.iter()
     }
@@ -229,14 +263,14 @@ impl<T> Reports<T> {
         self.dirty.insert(*id);
         Some(value)
     }
-    pub(crate) fn entry(&mut self, id: EntityId) -> btree_map::Entry<'_, EntityId, T> {
+    pub(crate) fn entry(&mut self, id: EntityId) -> crate::game_world::IdEntry<'_, T> {
         self.dirty.insert(id);
         self.values.entry(id)
     }
     pub(crate) fn mark(&mut self, ids: impl IntoIterator<Item = EntityId>) {
         self.dirty.extend(ids);
     }
-    pub(crate) fn take_changes(&mut self) -> BTreeSet<EntityId> {
+    pub(crate) fn take_changes(&mut self) -> IdTree {
         std::mem::take(&mut self.dirty)
     }
 }

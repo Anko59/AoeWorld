@@ -79,6 +79,54 @@ fn rest_against_a_forest(watcher: Option<PlayerId>) {
     );
 }
 
+/// World12 held 48,038 idle soldiers on 99 points: a large army sent to a
+/// muster in a clearing was laid out as a thread hundreds of tiles long, and
+/// every place it could not reach became the goal itself.
+#[test]
+fn a_large_army_sent_into_a_small_clearing_gets_a_place_for_everybody() {
+    let mut w = wide_world();
+    w.set_fog_disabled(true);
+    let ids = (0..900)
+        .map(|n| {
+            let at = center(20 + n % 30, 20 + n / 30);
+            w.spawn_kind(PlayerId(0), UnitKind::Militia, at).unwrap()
+        })
+        .collect::<Vec<_>>();
+    // A clearing of 3 by 3 tiles with a way out to the open west.
+    if let Terrain::Map { generator, overlay } = &mut w.terrain {
+        for x in 100..130 {
+            for y in 60..90 {
+                if (x <= 112 && y == 75) || ((110..=112).contains(&x) && (74..=76).contains(&y)) {
+                    continue;
+                }
+                let node = aoe_map::ResourceNode::starting(
+                    TileCoord::new(x, y),
+                    aoe_map::ResourceKind::Wood,
+                )
+                .unwrap();
+                overlay.insert_starting_resource(generator, node).unwrap();
+            }
+        }
+    }
+    w.prepare_navigation(&|| false).unwrap();
+    let goal = center(111, 75);
+    w.issue_formation_move(PlayerId(0), &ids, Formation::Line, goal, false, true)
+        .unwrap();
+    let mut places: Vec<_> = ids
+        .iter()
+        .map(|&id| w.formation_destination_slot(id).unwrap())
+        .collect();
+    let farthest = places
+        .iter()
+        .map(|p| (p.x - goal.x).abs().max((p.y - goal.y).abs()) / 1024)
+        .max()
+        .unwrap();
+    places.sort_unstable();
+    places.dedup();
+    assert_eq!(places.len(), ids.len(), "members share a place");
+    assert!(farthest < 64, "a place {farthest} tiles from the goal");
+}
+
 /// An unseen villager being chased keeps the full model like its pursuer;
 /// one walking beside it, unchased, still strides.
 #[test]

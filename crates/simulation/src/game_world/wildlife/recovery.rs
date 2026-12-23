@@ -2,8 +2,9 @@
 use super::{AnimalKind, GameAnimal, cell_of};
 use crate::GameWorld;
 use crate::game_world::snapshot::HerdRecord;
+use crate::game_world::{IdList, IdMap};
 use aoe_core::{EntityId, TileCoord, WorldPosition};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 fn birth_seconds(kind: AnimalKind) -> Option<u64> {
     match kind {
@@ -18,8 +19,8 @@ fn birth_seconds(kind: AnimalKind) -> Option<u64> {
 pub(super) struct HerdRecovery {
     /// Dirty marker for map-only checkpoints, separate from gameplay state.
     pub(super) revision: u64,
-    herds: BTreeMap<EntityId, Herd>,
-    pub(super) membership: BTreeMap<EntityId, EntityId>,
+    herds: IdMap<Herd>,
+    pub(super) membership: IdMap<EntityId>,
     due: BTreeSet<(u64, EntityId)>,
 }
 
@@ -27,7 +28,7 @@ pub(super) struct HerdRecovery {
 struct Herd {
     kind: AnimalKind,
     capacity: u16,
-    members: BTreeSet<EntityId>,
+    members: IdList,
     due: Option<u64>,
 }
 
@@ -77,7 +78,7 @@ impl GameWorld {
         if members.len() < 2 || birth_seconds(kind).is_none() {
             return;
         }
-        let members = BTreeSet::from_iter(members.iter().copied());
+        let members = IdList::from_iter(members.iter().copied());
         let Some(&id) = members.first() else {
             return;
         };
@@ -236,7 +237,7 @@ impl GameWorld {
                 .iter()
                 .copied()
                 .filter(|&id| self.animal(id).is_some())
-                .collect::<BTreeSet<_>>();
+                .collect::<IdList>();
             if members.is_empty() {
                 continue;
             }

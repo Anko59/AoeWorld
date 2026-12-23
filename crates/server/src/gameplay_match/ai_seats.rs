@@ -75,7 +75,7 @@ pub(crate) struct AiSeats {
     observations: std::sync::Mutex<std::collections::BTreeMap<u64, aoe_sdk::Observation>>,
     /// Buildings whose remembered state changed since each seat's last
     /// observation, by session.
-    buildings: std::sync::Mutex<std::collections::BTreeMap<u64, BTreeSet<aoe_core::EntityId>>>,
+    buildings: std::sync::Mutex<std::collections::BTreeMap<u64, aoe_simulation::IdList>>,
 }
 
 impl AiSeats {
@@ -101,7 +101,7 @@ impl AiSeats {
     }
 
     /// Notes buildings whose state the seat has not yet been told.
-    pub(crate) fn note_buildings(&self, session: u64, ids: &BTreeSet<aoe_core::EntityId>) {
+    pub(crate) fn note_buildings(&self, session: u64, ids: &aoe_simulation::IdList) {
         self.buildings
             .lock()
             .unwrap_or_else(|error| error.into_inner())
@@ -111,7 +111,7 @@ impl AiSeats {
     }
 
     /// The buildings noted since the last take, now told.
-    pub(crate) fn take_buildings(&self, session: u64) -> BTreeSet<aoe_core::EntityId> {
+    pub(crate) fn take_buildings(&self, session: u64) -> aoe_simulation::IdList {
         self.buildings
             .lock()
             .unwrap_or_else(|error| error.into_inner())

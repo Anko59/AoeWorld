@@ -1,4 +1,5 @@
 //! Viewport actor preparation; authoritative world storage remains complete.
+use super::super::bands;
 use super::*;
 use aoe_rendering::SceneUnit;
 
@@ -7,6 +8,7 @@ fn visible_height(
     scene: &PreparedScene,
     position: [f64; 2],
     building: bool,
+    pose: Option<[f64; 2]>,
 ) -> Option<f32> {
     let contact = || {
         scene
@@ -18,7 +20,7 @@ fn visible_height(
         Some(extents) => crate::scene_culling::visible_height(
             client.camera,
             position,
-            extents[usize::from(building)],
+            pose.unwrap_or(extents[usize::from(building)]),
             contact,
         ),
     }
@@ -61,11 +63,30 @@ pub(in super::super::super) fn gather(
             ..client.camera
         }) && !inside(client.camera)
     };
-    let contact = |position, building| match visible_height(client, scene, position, building) {
-        Some(height) => Some((height, false)),
-        None if entering(position) => Some((focus as f32, true)),
-        None => None,
+    let contact =
+        |position, building, pose| match visible_height(client, scene, position, building, pose) {
+            Some(height) => Some((height, false)),
+            None if entering(position) => Some((focus as f32, true)),
+            None => None,
+        };
+    // Bound the sprite before selecting its animation. Mesh contacts
+    // interpolate the vertices of either projected or source triangles.
+    // Outside the mesh the client samples resident tiles or uses zero.
+    // Include a full level for triangle edge tolerance and f32 rounding.
+    let camera = client.camera;
+    let [bottom, top] = scene.ground_range;
+    let (lo, hi) = client.terrain_resident_height_bounds.unwrap_or((0, 0));
+    let low = bottom.min(f64::from(lo)) - 1.0;
+    let high = top.max(f64::from(hi)) + 1.0;
+    let shift = |height| {
+        camera.world_to_screen_at_height(camera.center, height).y - camera.viewport[1] * 0.5
     };
+    let (down, up) = (shift(low), shift(high));
+    let bounded = scene.actor_extents.is_some()
+        && (client.terrain_chunks.is_empty() || client.terrain_resident_height_bounds.is_some())
+        && camera.zoom.is_finite()
+        && camera.zoom > 0.0
+        && camera.viewport.iter().all(|v| v.is_finite() && *v > 0.0);
     let mut ahead = Vec::new();
     let player = super::super::super::village::owner(client);
     // Selection order matters to commands. Borrow an ordered selection
@@ -77,9 +98,23 @@ pub(in super::super::super) fn gather(
     // The authoritative unit map visits IDs in order, even after culling.
     // Animals and relics below are separate streams and can revisit low IDs.
     let mut remaining = selected.as_ref();
-    let mut units = client
-        .units
-        .values()
+    let mut bindings = civilisations::Bindings::new();
+    let candidates = scene
+        .actor_extents
+        .and_then(|extent| bands::screen(camera, lead, extent[0], bounded.then_some((down, up))))
+        .and_then(|window| client.presentation.candidates(client.units.len(), window));
+    let nearby = candidates
+        .as_ref()
+        .into_iter()
+        .flatten()
+        .filter_map(|id| client.units.get(id));
+    let all = candidates
+        .is_none()
+        .then(|| client.units.values())
+        .into_iter()
+        .flatten();
+    let mut units = nearby
+        .chain(all)
         .filter(|u| {
             u.player == player
                 || client
@@ -88,33 +123,51 @@ pub(in super::super::super) fn gather(
                     == 2
         })
         .flat_map(|unit| {
-            let (position, travelled) = client.presentation.pose(*unit);
-            let Some((height, hint)) = contact(position, false) else {
-                return [None, None];
+            let (position, travelled) = client.presentation.sample_pose(unit);
+            let point = camera.world_to_screen_at_height(position, focus);
+            let outside = |[w, h]: [f64; 2]| {
+                let x = w * camera.zoom + 1.0;
+                let y = h * camera.zoom + 1.0;
+                bounded
+                    && (point.x < -x
+                        || point.x > camera.viewport[0] + x
+                        || point.y + down < -y
+                        || point.y + up > camera.viewport[1] + y)
+                    && !entering(position)
             };
-            let (shown, pose) = actors::shown_pose(client, unit);
-            let unit = &shown;
-            let kind = aoe_rendering::SceneUnitKind::actor(pose as u16);
-            let facing = actors::animation_frame(client, unit, pose, travelled);
+            if scene
+                .actor_extents
+                .is_some_and(|extents| outside(extents[0]))
+            {
+                return [None, None];
+            }
             while remaining.first().is_some_and(|&id| id < unit.id) {
                 remaining = &remaining[1..];
             }
-            let body = aoe_rendering::SceneUnit {
+            let body = |kind, moving| aoe_rendering::SceneUnit {
                 kind,
                 id: unit.id,
                 position,
                 visual: aoe_rendering::SceneUnitVisual::new(
-                    unit.moving || position != unit.position.as_tiles(),
+                    moving || position != unit.position.as_tiles(),
                 )
                 .with_player(Some(unit.player), player, client.team_colour, unit.hp > 0)
                 .with_selected(unit.hp > 0 && remaining.first() == Some(&unit.id)),
                 facing: 0,
-                elevation_meters: height,
-            }
-            .with_actor_frame(facing);
-            let pair = if let Some(body) = civilisations::unit(client, unit, travelled, body) {
-                [Some(body), None]
+                elevation_meters: 0.0,
+            };
+            // Imported art chooses its own motion, action and decay rows.
+            // Only a missing native clip needs a stock pose and target lookup.
+            let mut pair = if let Some((kind, frame, moving)) =
+                civilisations::unit(client, unit, travelled, &mut bindings)
+            {
+                [Some(body(kind, moving).with_actor_frame(frame)), None]
             } else {
+                let (shown, pose) = actors::shown_pose(client, unit);
+                let unit = &shown;
+                let kind = aoe_rendering::SceneUnitKind::actor(pose as u16);
+                let body = body(kind, unit.moving)
+                    .with_actor_frame(actors::animation_frame(client, unit, pose, travelled));
                 // DAT unit 440 has a detonation effect and no corpse unit.
                 let has_body =
                     unit.kind != aoe_protocol::UnitKind::Petard || unit.death_tick.is_none();
@@ -123,6 +176,25 @@ pub(in super::super::super) fn gather(
                     actors::death_effect(client, unit, body),
                 ]
             };
+            // The broad candidate window must include even the largest
+            // animation. Now the slot is known, reject on its own complete
+            // row before paying for elevation and downstream preparation.
+            // Multipart effects and unusually small zoom use the broad bound.
+            let pose = match (&pair, &client.scene_actor_extents) {
+                ([Some(body), None], Some((_, rows))) if client.camera.zoom >= 0.25 => {
+                    body.kind.actor_slot().and_then(|i| rows.get(i)).copied()
+                }
+                _ => None,
+            };
+            if pose.is_some_and(outside) {
+                return [None, None];
+            }
+            let Some((height, hint)) = contact(position, false, pose) else {
+                return [None, None];
+            };
+            for body in pair.iter_mut().flatten() {
+                body.elevation_meters = height;
+            }
             if hint {
                 ahead.extend(pair.into_iter().flatten());
                 [None, None]
@@ -141,7 +213,7 @@ pub(in super::super::super) fn gather(
         .chain(remembered.map(|a| (a, false)))
     {
         let position = animal.position.as_tiles();
-        let Some((height, hint)) = contact(position, false) else {
+        let Some((height, hint)) = contact(position, false, None) else {
             continue;
         };
         let base_pose = crate::unit_visuals::animal_pose(&animal);
@@ -197,7 +269,7 @@ pub(in super::super::super) fn gather(
         .chain(remembered.map(|r| (r, false)))
     {
         let position = relic.position.as_tiles();
-        let Some((height, hint)) = contact(position, false) else {
+        let Some((height, hint)) = contact(position, false, None) else {
             continue;
         };
         let target = if hint { &mut ahead } else { &mut units };
@@ -211,15 +283,23 @@ pub(in super::super::super) fn gather(
             elevation_meters: height,
         });
     }
-    // Index wall families once instead of scanning every wall for each neighbor.
-    let walls: std::collections::HashSet<_> = client
-        .village
-        .buildings
-        .iter()
-        .filter(|b| b.kind.is_wall())
-        .map(|b| (b.footprint.min.x, b.footprint.min.y, b.kind as u8))
-        .collect();
-    for building in &client.village.buildings {
+    let buildings = &client.village.buildings;
+    let sites = client
+        .presentation
+        .sites
+        .get_or_init(|| bands::Sites::build(buildings));
+    let walls = &sites.walls;
+    let local = scene
+        .actor_extents
+        .and_then(|extent| bands::window(client.camera, lead, extent[1]))
+        .map(|window| sites.candidates(window));
+    let nearby = local.as_ref().into_iter().flatten().map(|&i| &buildings[i]);
+    let all = local
+        .is_none()
+        .then(|| buildings.iter())
+        .into_iter()
+        .flatten();
+    for building in nearby.chain(all) {
         if building.kind == aoe_protocol::BuildingKind::Road {
             continue;
         }
@@ -228,7 +308,7 @@ pub(in super::super::super) fn gather(
             continue;
         }
         let position = super::super::super::village::building_center(building);
-        let Some((height, hint)) = contact(position, true) else {
+        let Some((height, hint)) = contact(position, true, None) else {
             continue;
         };
         if hint && building.kind.is_gate() {
@@ -303,7 +383,7 @@ pub(in super::super::super) fn gather(
             continue;
         }
         let position = super::super::super::village::building_center(building);
-        let Some(height) = visible_height(client, scene, position, true) else {
+        let Some(height) = visible_height(client, scene, position, true, None) else {
             continue;
         };
         let unit = aoe_rendering::SceneUnit {

@@ -6,7 +6,7 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 
-pub(crate) const NAMES: [&str; 50] = [
+pub(crate) const NAMES: [&str; 58] = [
     "sessions",
     "world_lock",
     "orders",
@@ -56,6 +56,14 @@ pub(crate) const NAMES: [&str; 50] = [
     "group_apply",
     "attack_position_search",
     "index_chunks",
+    "ride_verdicts",
+    "ride_place",
+    "ride_doze",
+    "columns",
+    "columns_assemble",
+    "columns_look",
+    "columns_propose",
+    "columns_apply",
     "other",
 ];
 /// The last name: the phases of a tick recorded under a name not listed above.

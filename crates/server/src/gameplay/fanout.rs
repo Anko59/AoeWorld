@@ -10,10 +10,10 @@ use aoe_core::{EntityId, PlayerId, Tick};
 use aoe_protocol::{
     AnimalState, FogState, GameplayBuildingState, GameplayPlayerState, ProjectileState,
 };
-use aoe_simulation::GameWorld;
+use aoe_simulation::{GameWorld, IdList};
 use nearby::Nearby;
 use rayon::prelude::*;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use viewers::viewer_states;
 
@@ -49,8 +49,8 @@ impl View {
 /// remembers, and for viewers that see everything, any building.
 #[derive(Default)]
 pub(super) struct Changed {
-    pub known: BTreeMap<PlayerId, BTreeSet<EntityId>>,
-    pub all: BTreeSet<EntityId>,
+    pub known: BTreeMap<PlayerId, IdList>,
+    pub all: IdList,
 }
 
 type BuildingMap = BTreeMap<EntityId, GameplayBuildingState>;

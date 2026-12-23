@@ -245,3 +245,63 @@ fn lookahead_books_no_guided_work() {
     assert!(!counters.contains_key("route_work_lookahead_guided"));
     assert!(!counters.contains_key("route_guide_descent_steps"));
 }
+
+/// An unseen army scouts only its next leg. At a long wall the scout ended
+/// nearest the goal, in front of the wall: the army walked there, was led
+/// back round, scouted once more and came back to the same tree for ever.
+#[test]
+fn an_unseen_army_passes_a_long_wall_instead_of_walking_to_and_fro() {
+    const GAP: i32 = 700;
+    let mut world = wide_world();
+    world.set_human_seats(&[PlayerId(2)]);
+    forest(
+        &mut world,
+        (0..4_096)
+            .filter(|&y| (y - GAP).abs() > 2)
+            .map(|y| TileCoord::new(512, y)),
+    );
+    let ids = (0..12)
+        .map(|n| {
+            let at = center(440 + n % 4, 200 + n / 4);
+            world.spawn_kind(PlayerId(0), UnitKind::Knight, at).unwrap()
+        })
+        .collect::<Vec<_>>();
+    let goal = center(560, 200);
+    world
+        .issue_formation_move(
+            PlayerId(0),
+            &ids,
+            aoe_core::Formation::Line,
+            goal,
+            false,
+            true,
+        )
+        .unwrap();
+    let mut walked = 0;
+    let mut last = world.unit(ids[0]).unwrap().position;
+    for tick in 0..20_000 {
+        world.advance();
+        let unit = world.unit(ids[0]).unwrap();
+        if tick % 20 == 0 {
+            let (x, y) = (unit.position.x - last.x, unit.position.y - last.y);
+            walked += i64::from(x.abs().max(y.abs())) / 1024;
+            last = unit.position;
+        }
+        if !unit.moving && unit.position.tile_floor().x > 512 {
+            break;
+        }
+    }
+    assert!(
+        world.route_metrics.whole_road_columns > 0,
+        "no dead end met"
+    );
+    for id in ids {
+        let at = world.unit(id).unwrap().position.tile_floor();
+        assert!(
+            (at.x - 560).abs() <= 12 && (at.y - 200).abs() <= 12,
+            "{id:?} ended at {at:?}"
+        );
+    }
+    // To the wall, down to the gap and back up: one visit to the dead end.
+    assert!(walked < 1_500, "walked {walked} tiles");
+}

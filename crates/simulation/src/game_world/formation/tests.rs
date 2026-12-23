@@ -1,5 +1,6 @@
 use super::*;
 mod parking;
+mod places;
 mod wood_slot;
 
 #[test]
@@ -217,4 +218,29 @@ fn an_unwatched_column_keeps_up_with_its_anchor_on_a_road() {
     assert!(group.column_since.is_some());
     assert!(group.anchor.x > at(35).x);
     assert!(path::distance(group.anchor, w.unit(id).unwrap().position) < 64);
+}
+
+#[test]
+fn separate_player_orders_keep_their_own_destinations_out_of_view() {
+    let mut w = GameWorld::new(WorldConfig::new(256, 256, aoe_core::Seed(10)).unwrap()).unwrap();
+    let player = PlayerId(0);
+    w.set_human_seats(&[player]);
+    let at = |x, y| WorldPosition::new(x * 1024, y * 1024);
+    // Both origins and both goals fall in the same AI assembly buckets.
+    let orders = [62, 65].map(|y| {
+        let id = w.spawn_kind(player, UnitKind::Militia, at(62, y)).unwrap();
+        let goal = at(144, y);
+        w.issue_formation_move(player, &[id], Formation::Line, goal, false, false)
+            .unwrap();
+        (id, w.formations[&id].destination)
+    });
+    for _ in 0..80 {
+        w.advance();
+    }
+    assert_eq!(w.formations.len(), 2);
+    for (id, goal) in orders {
+        assert_eq!(w.formations[&id].destination, goal);
+        assert!(w.formations[&id].column_since.is_none());
+        assert!(w.unit(id).unwrap().position.x > 62 * 1024);
+    }
 }

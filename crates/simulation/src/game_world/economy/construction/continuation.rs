@@ -1,5 +1,6 @@
 //! Bounded build queues and deterministic foundation continuation.
 use super::*;
+use crate::game_world::IdMap;
 use std::collections::BTreeMap;
 
 pub(crate) mod hands;
@@ -72,7 +73,7 @@ impl GameWorld {
     /// of completed sites in builder order for deterministic reassignment.
     pub(super) fn finish_builders(
         &mut self,
-        completed: &BTreeMap<EntityId, (PlayerId, BuildingKind, TileRect)>,
+        completed: &IdMap<(PlayerId, BuildingKind, TileRect)>,
         touched: &mut Vec<EntityId>,
     ) {
         let mut finished = completed
@@ -141,14 +142,17 @@ impl GameWorld {
                     *queued.get_mut(target).unwrap() -= 1;
                 }
                 self.finish_farm_builder(builder, player, building);
-            } else if !self.next_queued_build(builder)
+            } else if !self.next_queued_build(builder) {
                 // A foundation in reach comes before the borrowed job, and
-                // before the farm this villager just laid. A Steward staffs
-                // its own farms.
-                && ((kind == BuildingKind::Farm && self.steward_controller(builder).is_some())
-                    || !self.continue_foundation(builder, Some(kind), None))
-            {
-                self.after_building(builder, player, building, kind, footprint);
+                // before the farm this villager just laid: it comes back to
+                // that one. A Steward staffs its own farms.
+                if !(kind == BuildingKind::Farm && self.steward_controller(builder).is_some())
+                    && self.continue_foundation(builder, Some(kind), None)
+                {
+                    self.remember_trade(builder, building, kind);
+                } else {
+                    self.after_building(builder, player, building, kind, footprint);
+                }
             }
             touched.push(builder);
         }
@@ -290,7 +294,7 @@ impl GameWorld {
 
 impl GameWorld {
     /// What a builder does next: farm its farm, gather beside a new camp,
-    /// continue along a palisade, or stand idle.
+    /// go back to the farm or camp it built before, or stand idle.
     pub(super) fn after_building(
         &mut self,
         builder: EntityId,
@@ -345,6 +349,7 @@ impl GameWorld {
                     return;
                 }
             }
+            self.resume_trade(builder);
             return;
         }
         let wanted: &[ResourceKind] = match kind {
@@ -353,6 +358,12 @@ impl GameWorld {
             BuildingKind::Mill => &[ResourceKind::Food],
             BuildingKind::Farm => {
                 self.finish_farm_builder(builder, player, id);
+                // Another villager works it already.
+                if !self.economy.gatherers.contains_key(&builder)
+                    && !self.economy.builders.contains_key(&builder)
+                {
+                    self.resume_trade(builder);
+                }
                 return;
             }
             _ => &[],
@@ -367,5 +378,6 @@ impl GameWorld {
                 return;
             }
         }
+        self.resume_trade(builder);
     }
 }

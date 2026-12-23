@@ -294,9 +294,10 @@ async fn scout_body_is_pickable_before_first_presentation() {
 #[wasm_bindgen_test]
 async fn building_is_pickable_after_empty_presentation() {
     let mut client = fixture(1.0).await;
-    let buildings = std::mem::take(&mut client.village.buildings);
+    let buildings = client.village.buildings.clone();
+    super::super::super::replace_buildings(&mut client, Vec::new());
     present(&mut client, 0);
-    client.village.buildings = buildings;
+    super::super::super::replace_buildings(&mut client, buildings);
     click(&mut client, [60.0, -80.0]);
     assert_eq!(client.selected.building_id, Some(EntityId(8)));
     client.canvas.remove();

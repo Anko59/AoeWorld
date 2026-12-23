@@ -192,6 +192,7 @@ impl GameWorld {
             column_since: None,
             tactical_leg: false,
             follow_corridor: false,
+            whole_road: self.knows_whole_road(ids, destination),
             form,
             members,
             anchor: origin,
@@ -223,6 +224,7 @@ impl GameWorld {
             attack_move,
             continuing_after_building: false,
             rides_from: 0,
+            column_from: 0,
             in_contact: false,
             breach,
             path: path::Path::default(),
@@ -236,6 +238,20 @@ impl GameWorld {
             destination,
             breach,
             group,
+        })
+    }
+
+    /// The same order again, or small armies of one goal made into one: what
+    /// they learned about the way there still holds.
+    fn knows_whole_road(&self, ids: &[EntityId], destination: WorldPosition) -> bool {
+        const SAME_GOAL: i64 = 8 * 1024;
+        ids.iter().any(|id| {
+            self.lookup
+                .get(id)
+                .and_then(|&index| self.formations.get(&self.units[index].formation?))
+                .is_some_and(|group| {
+                    group.whole_road && path::distance(group.destination, destination) <= SAME_GOAL
+                })
         })
     }
 

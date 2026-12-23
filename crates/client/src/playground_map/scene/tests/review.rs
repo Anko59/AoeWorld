@@ -235,6 +235,8 @@ pub(super) async fn client_with_backend(scene: &PreparedScene, backend: Option<&
         revision: 0,
         asked: 0,
         sent_region: None,
+        asked_regions: BTreeMap::new(),
+        streamed_region: None,
         subscription_guard: true,
         sent_unit_zoom: false,
         watching: Default::default(),

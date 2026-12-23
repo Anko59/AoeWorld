@@ -1,7 +1,7 @@
 //! The values a save is made of.
 use crate::game_world::economy::MarketCommodity;
 use crate::game_world::{
-    Age, BuildingKind, ConstructionState, GameBuilding, GameUnit, GameWorldError, HitRecord,
+    Age, BuildingKind, ConstructionState, GameBuilding, GameUnit, GameWorldError, HitRecord, IdMap,
     PlayerEconomy, ProductionEntry, RallyPoint,
 };
 use crate::game_world::{AnimalKind, Facing, StewardSettings, VassalSettings};
@@ -25,8 +25,7 @@ pub struct WorldSnapshot {
     pub(crate) civilisations: Vec<(PlayerId, crate::civilisation::CivilisationRules)>,
     pub(crate) harvest_progress:
         std::collections::BTreeMap<(PlayerId, u8), super::super::economy::HarvestProgress>,
-    pub(crate) farm_progress:
-        std::collections::BTreeMap<EntityId, super::super::economy::FarmProgress>,
+    pub(crate) farm_progress: IdMap<super::super::economy::FarmProgress>,
     pub(crate) stances: Vec<super::super::diplomacy::StanceRecord>,
     pub(crate) diplomacy_history: super::super::diplomacy::History,
     pub(crate) flares: super::super::diplomacy::SavedFlares,

@@ -1,9 +1,10 @@
 use super::*;
+use crate::game_world::IdMap;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct FleetCheckpoint {
-    ferries: BTreeMap<EntityId, Ferry>,
-    orders: BTreeMap<EntityId, Intent>,
+    ferries: IdMap<Ferry>,
+    orders: IdMap<Intent>,
     landed: u64,
 }
 

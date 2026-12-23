@@ -4,19 +4,20 @@
 //! removals), its player's technologies and its target's amount or crowd.
 //! Tests also re-check every dozer each tick and fail on a missed wake.
 use super::*;
+use crate::game_world::{IdList, IdTree};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Default)]
 pub(crate) struct Dozes {
     /// Gatherers visited every tick: every task that is not dozing.
-    awake: BTreeSet<EntityId>,
+    awake: IdTree,
     /// `(harvest tick, id)` of every dozing worker.
     until: BTreeSet<(u64, EntityId)>,
     pub(super) walking: super::walking::Walks,
-    by_target: BTreeMap<WorkTarget, BTreeSet<EntityId>>,
+    by_target: BTreeMap<WorkTarget, IdList>,
     /// While the gathering loop runs: ids whose job began during it. The
     /// ordinary loop visits only the jobs present when it started.
-    fresh: Option<BTreeSet<EntityId>>,
+    fresh: Option<IdList>,
 }
 
 impl Gatherers {
@@ -143,7 +144,7 @@ impl Gatherers {
     }
 
     pub(super) fn begin_loop(&mut self) {
-        self.dozes.fresh = Some(BTreeSet::new());
+        self.dozes.fresh = Some(IdList::new());
     }
 
     pub(super) fn end_loop(&mut self) {

@@ -1,9 +1,9 @@
 //! Bounded coastal knowledge and a separate fleet, sharing domain work limits.
 use super::{STEWARD_RULES, StewardWork, rules::Budget, snapshot::Snapshot};
+use crate::game_world::IdList;
 use crate::{BuildingKind, GameUnit, GameWorld, Terrain, TileVisibility, UnitKind, UnitTask};
 use aoe_core::{EntityId, WorldPosition};
 use aoe_map::{ObjectKind, ResourceNode};
-use std::collections::BTreeSet;
 mod docks;
 mod ships;
 mod traps;
@@ -12,7 +12,7 @@ const KNOWN_FISH: usize = 8;
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Fleet {
-    pub(super) ships: BTreeSet<EntityId>,
+    pub(super) ships: IdList,
     fish: Vec<ResourceNode>,
     after: Option<EntityId>,
     site_after: usize,
@@ -21,7 +21,7 @@ pub(super) struct Fleet {
 impl Fleet {
     pub(super) fn view(&self) -> Self {
         Self {
-            ships: BTreeSet::new(),
+            ships: IdList::new(),
             fish: self.fish.clone(),
             after: self.after,
             site_after: self.site_after,

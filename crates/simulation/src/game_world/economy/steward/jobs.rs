@@ -2,10 +2,10 @@ use super::{
     STEWARD_RULES, StewardWork, construction::CAMP_DISTANCE_SQUARED, rules::Budget,
     snapshot::Snapshot,
 };
+use crate::game_world::IdMap;
 use crate::{BuildingKind, GameWorld};
 use aoe_core::{EntityId, TileCoord};
 use aoe_map::ResourceKind;
-use std::collections::BTreeMap;
 
 // Reserve large startup teams for simultaneous housing and farming shortages.
 // An established village keeps the small teams that leave idle workers free
@@ -346,11 +346,11 @@ impl GameWorld {
 
     /// Builders per building among the census and the managed workers it
     /// has not seen yet (live tasks: this visit's earlier orders count).
-    pub(super) fn steward_attendance(&self, s: &mut Snapshot) -> BTreeMap<EntityId, usize> {
+    pub(super) fn steward_attendance(&self, s: &mut Snapshot) -> IdMap<usize> {
         if let Some(attended) = &s.attendance {
             return attended.clone();
         }
-        let mut attended = BTreeMap::<EntityId, usize>::new();
+        let mut attended = IdMap::<usize>::new();
         let unseen = self.economy.steward_homes[&s.steward]
             .workers
             .iter()
