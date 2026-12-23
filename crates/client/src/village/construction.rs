@@ -34,15 +34,8 @@ fn selected_of(client: &Client, kind: UnitKind) -> Vec<EntityId> {
 
 #[inline(never)]
 pub(super) fn completed(client: &Client) -> u32 {
-    client
-        .village
-        .buildings
-        .iter()
-        .filter(|b| {
-            !b.kind.is_imported()
-                && b.player == owner(client)
-                && b.construction == ConstructionState::Complete
-        })
+    super::own_buildings(client, owner(client))
+        .filter(|b| !b.kind.is_imported() && b.construction == ConstructionState::Complete)
         .fold(0, |mask, b| mask | (1 << b.kind as u8))
 }
 

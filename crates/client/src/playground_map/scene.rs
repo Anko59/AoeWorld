@@ -194,22 +194,33 @@ fn building_size(building: &aoe_protocol::GameplayBuildingState) -> [u8; 2] {
         .map(|size| u8::try_from(size).unwrap_or_default())
 }
 
-/// Building updates are the only foundation mutations. Compare the cached key
-/// here once per update, without allocating it again for each ground projection.
 pub(in super::super) fn replace_buildings(
     client: &mut Client,
     buildings: Vec<aoe_protocol::GameplayBuildingState>,
 ) {
-    client
-        .presentation
-        .invalidate_sites(&client.village.buildings, &buildings);
+    let before = std::mem::take(&mut client.village.buildings);
+    buildings_changed(client, &before, &buildings);
+    client.village.buildings = buildings;
+}
+
+/// Building updates are the only foundation mutations. Compare the buildings
+/// that changed here once per update, not for each ground projection. Both
+/// lists are ordered by ID; a building in neither has not changed.
+pub(in super::super) fn buildings_changed(
+    client: &mut Client,
+    before: &[aoe_protocol::GameplayBuildingState],
+    after: &[aoe_protocol::GameplayBuildingState],
+) {
+    client.presentation.invalidate_sites(before, after);
+    if super::super::strategic::sites_changed(before, after) {
+        client.village.sites_revision += 1;
+    }
+    let row = |b: &aoe_protocol::GameplayBuildingState| (b.id, b.player);
+    if !before.iter().map(row).eq(after.iter().map(row)) {
+        *client.village.own_rows.get_mut() = None;
+    }
     if streamed_patches(client) {
-        foundations::invalidate_changed_patches(
-            &mut client.terrain_patches,
-            &client.village.buildings,
-            &buildings,
-        );
-        client.village.buildings = buildings;
+        foundations::invalidate_changed_patches(&mut client.terrain_patches, before, after);
         return;
     }
     let changed = client
@@ -217,15 +228,18 @@ pub(in super::super) fn replace_buildings(
         .get_mut()
         .as_ref()
         .is_some_and(|scene| {
-            !scene.foundations.iter().copied().eq(buildings
-                .iter()
-                .map(foundation_key)
-                .filter(|key| foundations::in_view(key, scene.foundation_view)))
+            let shown = |buildings: &[aoe_protocol::GameplayBuildingState]| -> Vec<_> {
+                buildings
+                    .iter()
+                    .map(|b| (b.id, foundation_key(b)))
+                    .filter(|(_, key)| foundations::in_view(key, scene.foundation_view))
+                    .collect()
+            };
+            shown(before) != shown(after)
         });
     if changed {
         client.terrain_scene.get_mut().take();
     }
-    client.village.buildings = buildings;
 }
 
 impl PreparedScene {

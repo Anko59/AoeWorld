@@ -11,9 +11,9 @@ pub(super) fn rally_buildings(
     selected: &super::selection::Selection,
     player: aoe_core::PlayerId,
 ) -> Vec<aoe_core::EntityId> {
-    buildings
-        .iter()
-        .filter(|b| selected.has_building(b.id) && b.player == player)
+    selected
+        .buildings_in(buildings)
+        .filter(|b| b.player == player)
         .filter(|b| {
             aoe_protocol::UnitKind::ALL
                 .iter()
