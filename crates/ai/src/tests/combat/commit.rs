@@ -4,12 +4,14 @@
 //! hidden target does not drift with the army.
 use std::collections::BTreeSet;
 
+use aoe_sdk::{EntityId, Order, UnitTask};
+
 use super::{hidden, house, spearmen, step};
 use crate::blackboard::Blackboard;
 use crate::config::Config;
 use crate::play::combat::CombatManager;
 use crate::play::combat::march::{Purpose, march};
-use crate::tests::fake::{FakeWorld, base, with_context};
+use crate::tests::fake::{FakeWorld, base, marching, soldier, with_context};
 use crate::view::Unit;
 
 const HZ: u64 = 20;
@@ -193,4 +195,108 @@ fn the_field_takes_reinforcements_before_a_full_wave() {
     );
     assert_eq!(board.attack_launch_size, 16);
     assert_eq!(board.stats.get("attack_waves"), Some(&1));
+}
+
+#[test]
+fn one_stuck_soldier_does_not_restart_the_whole_search() {
+    let (mut units, buildings) = base(3);
+    let mut army = spearmen(300, 3, (60, 60));
+    army[0].task = UnitTask::Moving;
+    army[0].idle = false;
+    army[0].moving = true;
+    units.extend(army.clone());
+    let mut world = FakeWorld::new(units, buildings);
+    let config = Config::default();
+    let mut board = Blackboard::default();
+    let combat = CombatManager::default();
+    world.tick = 100;
+    let (result, _) = with_context(&world, &[], &mut board, &config, |ctx| {
+        combat.search(ctx, &army, (60, 60))
+    });
+    result.expect("within budget");
+    board.march_progress.insert(300, ((60, 60), 100));
+    world.tick += config.march_stall_seconds * 20 + 1;
+    let (result, seat) = with_context(&world, &[], &mut board, &config, |ctx| {
+        combat.recover_marches(ctx)?;
+        combat.search(ctx, &army[1..], (60, 60))
+    });
+    result.expect("within budget");
+    assert_eq!(
+        seat.orders,
+        vec![Order::Stop {
+            unit: EntityId(300)
+        }]
+    );
+    assert_eq!(board.search_index, 1);
+    assert_eq!(board.stats.get("search_unreachable"), Some(&1));
+}
+
+#[test]
+fn an_individual_stop_does_not_postpone_a_stalled_building_attack() {
+    let (mut units, buildings) = base(3);
+    let army = vec![marching(300, (60, 60)), soldier(301, (60, 60))];
+    units.extend(army.clone());
+    let mut world = FakeWorld::new(units, buildings);
+    let target = hidden(house(901, (250, 250)));
+    world.enemy_buildings = vec![target.clone()];
+    let config = Config::default();
+    let mut board = Blackboard {
+        attack_target: Some(target.id),
+        march_anchor: Some((60, 60)),
+        march_goal: Some(target.center()),
+        march_since: 100,
+        ..Blackboard::default()
+    };
+    board.march_progress.insert(300, ((60, 60), 100));
+    world.tick = 100 + config.march_stall_seconds * 20 + 1;
+    let (result, seat) = with_context(&world, &[], &mut board, &config, |ctx| {
+        let combat = CombatManager::default();
+        combat.recover_marches(ctx)?;
+        combat.attack(ctx, &army)
+    });
+    result.unwrap();
+    assert_eq!(
+        seat.orders,
+        vec![Order::Stop {
+            unit: EntityId(300)
+        }]
+    );
+    assert!(board.cooling("target:901", world.tick));
+    assert_eq!(board.stats.get("targets_unreachable"), Some(&1));
+}
+
+#[test]
+fn stops_on_individual_routes_do_not_keep_a_stalled_attack_alive() {
+    let (mut units, buildings) = base(3);
+    let army = vec![marching(300, (60, 60)), marching(301, (60, 60))];
+    units.extend(army.clone());
+    let mut world = FakeWorld::new(units, buildings);
+    let target = hidden(house(901, (250, 250)));
+    world.enemy_buildings = vec![target.clone()];
+    let config = Config::default();
+    let mut board = Blackboard {
+        attack_target: Some(target.id),
+        march_anchor: Some((60, 60)),
+        march_goal: Some(target.center()),
+        march_since: 100,
+        ..Blackboard::default()
+    };
+    world.tick = 100;
+    for retrying in [true, false] {
+        for unit in &army {
+            board
+                .march_progress
+                .insert(unit.id, (unit.tile(), world.tick));
+        }
+        world.tick += config.march_stall_seconds * 20 + 1;
+        let (result, seat) = with_context(&world, &[], &mut board, &config, |ctx| {
+            let combat = CombatManager::default();
+            combat.recover_marches(ctx)?;
+            combat.attack(ctx, &army)
+        });
+        result.unwrap();
+        assert_eq!(seat.orders.len(), army.len());
+        assert_eq!(board.attack_target.is_some(), retrying);
+        assert_eq!(board.cooling("target:901", world.tick), !retrying);
+    }
 }
