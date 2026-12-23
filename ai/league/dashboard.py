@@ -60,6 +60,10 @@ def limits(league):
             "the AIs are meant for." for side in sides[-1:]]
     said.insert(0, "A formula picks every next game: a seat goes to an AI of whom it is still open whether it is among the best five, or the best "
                 f"of all. An AI whose chance for that falls under {pick.UNLIKELY:.0%} gets no more games. Who is really stronger than today's AI is proven in a final.")
+    said.insert(1, "The one duel of a new AI is only a check that its program works, no judgement: in the same computing time a duel tells about "
+                "a seventeenth of what a game of 20 realms does, and the better AI won only 22 of 38 duels.")
+    said.append("From round 2 on, finals are played on maps that no ranked game uses." if league.arenas.get("final") else
+                "Finals are played on the same maps as the ranked games, so they do not show how an AI does on a map it was not bred on.")
     if not games.CIVILISATIONS.exists():
         said.append("Every realm plays the same civilization.")
     said.append(f"Ranked games stop after {games.STAGES[RANKED]['minutes']} minutes of game time, those of a final after {games.FINAL_MINUTES}; realms still standing share the place.")

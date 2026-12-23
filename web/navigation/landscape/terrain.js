@@ -2,7 +2,7 @@
 // height, waterways or land-use guesses. Relief is the source-derived shade.
 // Full terrain colour, as before the quiet wash (#2177): the owner asked for
 // less white and more colour. Snow and rock stay light but not paper-white.
-const palette = [
+export const palette = [
   [124,164,82], [185,172,111], [47,87,57], [155,124,84],
   [215,195,143], [146,140,126], [214,218,206], [180,207,209],
   [108,165,167], [54,116,142], [44,101,132], [32,74,105],

@@ -1,4 +1,5 @@
-//! Derived tile ownership: completed buildings and active administrative domains.
+//! Derived tile ownership: the influence of completed buildings. A Steward's or
+//! Vassal's walking zone is not part of it: the zone reaches its viewer apart.
 //! Integer discs, clipped to the map; nearest source wins (ID breaks ties).
 //! Row sweeps avoid work proportional to the map area or the unit population.
 use crate::{BuildingKind, ConstructionState, GameWorld};

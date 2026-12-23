@@ -70,8 +70,9 @@ def save(card):
 
 def control():
     """What was asked for with `pause`, `resume`, `stop` and `set`: `workers` games at once, `beside`
-    a running game server, `mutators` at once with `minutes` and `plays` practice games each. Who they are is in `roster.json`."""
-    settings = {"state": "run", "workers": 8, "beside": 2, "mutators": 3, "minutes": 60, "plays": 12, "round": 1}
+    a running game server, `mutators` at once with `minutes` and `plays` practice games each. Who they are is in `roster.json`.
+    `leave`: megabytes that somebody else needs free for a while."""
+    settings = {"state": "run", "workers": 8, "beside": 2, "mutators": 3, "minutes": 60, "plays": 12, "round": 1, "leave": 0}
     settings.update(read(ROOT / "control.json", {}))
     return settings
 

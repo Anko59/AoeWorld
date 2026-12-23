@@ -18,7 +18,7 @@ export function parseSeats(values) {
   for (let at = 0; at + SEAT_FIELDS <= values.length; at += SEAT_FIELDS) {
     const [role, building, unit, x, y, kind, ...income] = Array.from(values.slice(at, at + SEAT_FIELDS));
     if (![building, unit, x, y].every(Number.isFinite)) continue;
-    rows.push({ role: ['Steward', 'Vassal', 'Governor'][role], building, unit, x, y, work: role === 1 && kind >= 0 ? { kind } : null,
+    rows.push({ role: ['Steward', 'Vassal', 'Governor'][role], selected: role !== 2 && income[3] === 1, building, unit, x, y, work: role === 1 && kind >= 0 ? { kind } : null,
       ...role === 2 && { stewards: kind, income } });
   }
   return rows;

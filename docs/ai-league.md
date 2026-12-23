@@ -23,6 +23,7 @@ background service uses:
 | `final N` | the N best AIs and today's play all ranked games, until `final.json` is taken away; fix its end before it starts |
 | `pause`, `resume` | ends all games at once and starts nothing; goes on |
 | `stop` | ends it for good |
+| `set leave=7500` | somebody needs that many MB: all games and builds are given up as soon as less is free, and nothing starts until `leave=0` |
 | `set workers=8 beside=2 mutators=3 minutes=60 plays=12` | games at once, games at once while a game server runs on the machine, mutators at once, their time and practice games |
 
 It keeps 3 GB of memory and 12 GB of disk free for others, gives each game one processor and a memory
@@ -102,11 +103,13 @@ still open. Today's AI has one seat in every game, no AI more than five.
 
 Before it was used the formula was simulated on 51 made-up tournaments of 36 AIs each, 24 of them handed in one by one, against the
 fixed groups and rules before it. After 20 core-hours the AI it held for the best was on average 0.5 points weaker than the
-true best (before: 1.8), the truly best AI had been thrown out in none (18 %), and 78 % of the weak half was gone (72 %).
+true best (before: 1.8), the truly best AI had been thrown out in none (18 %), and 78 % of the weak half was gone (72 %). Most of
+the gain is early: with equal seats for all and only the 1 % rule it was 0.7 points after 20 core-hours, and after 36 all but the same.
+With all 36 AIs handed in at once the formula threw out the best in 2 of 51.
 
 Ranked games stop after 90 minutes of game time: in the first 120 games the ranking was nearly the same as after 150
 (rank correlation 0.97). Such picking favours lucky AIs, so that one is stronger than today's is proven only in a final:
-fixed AIs, a fixed end, fresh starts, 150 minutes, and series in which every AI plays every start in turn. An AI made for the
+fixed AIs, a fixed end, 150 minutes, maps of its own (`final` in `arenas.json`; without them the ranked ones), and series in which every AI plays every start in turn. An AI made for the
 late game could look weak at 90, so `final` also takes every AI whose share of all realms' strength still clearly rises
 between minute 60 and 90 and whose rating with its uncertainty reaches the last finalist's, even one that left as not strong
 enough. An AI proven better than today's over 200 starts always competes for a place, also when it left as a near-copy.
