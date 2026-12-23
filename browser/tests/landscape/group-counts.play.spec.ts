@@ -271,6 +271,11 @@ test("the resource chart counts every node of the map, less the spent ones", asy
   };
   await expect.poll(() => counts(0.02)).toEqual([48, 1]);
   expect(await counts(0.0025)).toEqual([48, 1]);
+  // A reconnect to the same map starts from nothing and gets the chart again.
+  await page.evaluate(() => {
+    (window as unknown as { board: Board }).board.reset();
+  });
+  await expect.poll(() => counts(0.02)).toEqual([49, 1]);
 });
 
 test("own men, allies and enemies never share a symbol, and one group wears one unit icon", async ({
@@ -415,4 +420,38 @@ test("an enemy remembered in the fog shows once when the fog is lifted", async (
   await expect.poll(() => server.asked.length).toBeGreaterThan(1);
   await page.waitForTimeout(500);
   expect(await steady()).toEqual([JSON.stringify([1, ALL, 0])]);
+});
+
+test("an army at the edge of the detailed stream shows every man once", async ({
+  page,
+}) => {
+  await gameAssets(page);
+  // The stream covers 512 tiles around the camera, here 1797 to 2309. The cells
+  // of the count are 16 tiles wide, so both edges cut through one: at 1792 with
+  // men the stream leaves out, and at 2304 with men it brings.
+  const [middle, x] = [WORLD / 2, WORLD / 2 + 5];
+  const [left, right] = [1794, 2306];
+  const server = await armiesServer(page, [
+    { x: left, y: middle + 4, men: 40 },
+    { x: right, y: middle + 4, men: 30 },
+  ]);
+  await page.goto(`/?play=1#x=${x}&y=${middle}&zoom=.012`);
+  await expect(page.locator("#scene")).toHaveAttribute("data-lod", "map");
+  const shown = await watchMen(page);
+  await expect
+    .poll(() => {
+      server.report();
+      return shown();
+    })
+    .toContain(JSON.stringify([1, 70, 0]));
+  const steady = await watchMen(page);
+  server.report();
+  await page.waitForTimeout(600);
+  expect(await steady()).toEqual([JSON.stringify([1, 70, 0])]);
+  // Each army stands on the other side of the edge than the middle of its cell.
+  const [x0, , x1] = server.asked.at(-1) ?? [0, 0, 0];
+  expect(x0).toBeGreaterThan(left);
+  expect(x0).toBeLessThanOrEqual(1800);
+  expect(x1).toBeGreaterThan(right);
+  expect(x1).toBeLessThanOrEqual(2312);
 });

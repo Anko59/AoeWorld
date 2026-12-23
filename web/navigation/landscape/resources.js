@@ -146,7 +146,8 @@ export function initResources(fog, changed = () => {}) {
       for (const key of spent) if (!listed.has(key)) { spent.delete(key); change(key, 1); }
       listed = null;
     },
-    reset() { nodes.clear(); stands.clear(); spent.clear(); listed = null; charted = false; recount(); version++; },
+    // The same map may follow, after a reconnect: its chart is asked for again.
+    reset() { nodes.clear(); stands.clear(); spent.clear(); listed = null; charted = false; chart.map(); recount(); version++; },
   };
 }
 
@@ -155,7 +156,7 @@ export function initResources(fog, changed = () => {}) {
 function initChart(changed) {
   let hash = '', pending = false, delay = FIRST_RETRY_MS;
   return {
-    map(next) { hash = next; pending = false; delay = FIRST_RETRY_MS; },
+    map(next = hash) { hash = next; pending = false; delay = FIRST_RETRY_MS; },
     async load(apply) {
       if (!hash || pending) return;
       pending = true;

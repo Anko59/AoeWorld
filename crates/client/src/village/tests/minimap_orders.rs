@@ -455,10 +455,12 @@ async fn an_army_stays_counted_until_its_men_arrive() {
     use crate::playground::game::{subscription, village::presentation::far_forces};
 
     let mut client = fixture(1.0).await;
-    let size = [client.config.width_tiles, client.config.height_tiles];
+    // Cells of 16 tiles.
+    let size = [4096, 4096];
+    [client.config.width_tiles, client.config.height_tiles] = size;
     let cell = 256 * 128 + 128;
     let [x, y] = crate::strategic::minimap_position(cell, size);
-    let here = TileRect::from_xywh(x as i32 - 2, y as i32 - 2, 4, 4);
+    let here = TileRect::from_xywh(x as i32 - 8, y as i32 - 8, 16, 16);
     client.village.forces = vec![(cell, PlayerId(2), UnitKind::Knight, 500)];
     client.streamed_region = None;
     assert_eq!(far_forces(&client)[5], 500.0);
@@ -470,4 +472,9 @@ async fn an_army_stays_counted_until_its_men_arrive() {
     client.sent_region = None;
     subscription::received(&mut client);
     assert!(far_forces(&client).is_empty());
+
+    // The stream reaches the middle of the cell but not all of its ground.
+    client.asked_region = Some(TileRect::from_xywh(x as i32, y as i32, 16, 16));
+    subscription::received(&mut client);
+    assert_eq!(far_forces(&client)[5], 500.0);
 }

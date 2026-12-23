@@ -5,6 +5,10 @@ use crate::resource_state::ResourceStateCache;
 use aoe_core::{ScreenPoint, TileCoord};
 use aoe_protocol::UnitKind;
 
+#[path = "presentation/forces.rs"]
+mod forces;
+pub(in super::super) use forces::*;
+
 pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
     super::rally::present(client);
     let owner = owner(client);
@@ -378,50 +382,6 @@ fn actor_marker(
 )]
 extern "C" {
     fn minimap_update(values: &[f64]);
-}
-
-#[wasm_bindgen::prelude::wasm_bindgen(
-    inline_js = "export function forces_update(values) { window.aoeNavigation?.strategic?.forces?.(values); }"
-)]
-extern "C" {
-    fn forces_update(values: &[f64]);
-}
-
-/// Tells the far view of foreign men in the same update as the streamed men, so
-/// that an army which changes from one to the other never shows twice or not at all.
-pub(in super::super) fn forces(client: &Client) {
-    if client.village.forces_due.replace(false) {
-        forces_update(&far_forces(client));
-    }
-}
-
-/// Foreign men the detailed stream around the camera does not reach:
-/// `[x, y, owner, colour, unit kind, men, civilian]` per map cell.
-pub(in super::super) fn far_forces(client: &Client) -> Vec<f64> {
-    let viewer = owner(client);
-    let size = [client.config.width_tiles, client.config.height_tiles];
-    let mut values = Vec::with_capacity(client.village.forces.len() * 7);
-    for &(cell, player, kind, count) in &client.village.forces {
-        let [x, y] = crate::strategic::minimap_position(cell, size);
-        let at = TileCoord::new(x as i32, y as i32);
-        if client
-            .streamed_region
-            .is_some_and(|region| region.contains(at))
-        {
-            continue;
-        }
-        let [r, g, b] = super::diplomacy::map_colour(client, player, viewer).map(u32::from);
-        values.extend([
-            x,
-            y,
-            f64::from(player.0),
-            f64::from(r << 16 | g << 8 | b),
-            f64::from(kind as u16),
-            f64::from(count),
-            f64::from(u8::from(kind.is_civilian())),
-        ]);
-    }
-    values
 }
 
 /// Only the minimap uses these coarse cells.

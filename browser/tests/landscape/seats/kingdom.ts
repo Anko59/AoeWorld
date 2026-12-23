@@ -22,6 +22,7 @@ export type Board = {
   depleted(ids: number[], begin: boolean, complete: boolean): void;
   seats(rows: number[]): void;
   receive(...rows: number[][]): void;
+  reset(): void;
   frame(state: number[]): boolean;
   entity(x: number, y: number): number;
   pick(x: number, y: number): number[] | null;
