@@ -200,6 +200,7 @@ def summary(spec, line, wall, began):
         "score": [round(row["closeness"], 3) for row in last],
         "kills": [int(row["features"]["kills"]) for row in last],
         "lost": [int(row["features"]["losses"]) for row in last],
+        "orders": [seat.get("orders", 0) for seat in programs["seats"]],
         "waste": programs["waste"],
         "civilisations": programs["civilisations"],
         "cpu_us": [

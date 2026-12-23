@@ -9,6 +9,7 @@ from pathlib import Path
 
 from . import games, store
 
+REPLAY_SECONDS = 600  # for a recorded hour: 7,200 decisions of the 25 ms an AI may compute take three minutes
 REPOSITORY = Path(__file__).resolve().parents[2]
 READ_BY_BUILDS = ["web/interface/menu/units.js", "web/interface/hierarchy/titles.js"]
 
@@ -76,3 +77,21 @@ def record(arena, minutes=60):
          "--programs", str(home / "seats.json"), "--out", str(home / "game.json")], check=True)
     fresh.rename(target)
     print(f"{target}: {target.stat().st_size >> 10} KB")
+
+
+def answers(card):
+    """(one hash of the orders the program gives on the fixed recorded games, `None`), or (`None`, what went wrong). The
+    same orders on all of them make it the same AI. The recordings answer nothing back, so they fit any AI."""
+    total = hashlib.sha256()
+    command = games.seat(card)["command"]
+    command = [w for i, w in enumerate(command) if not (w == "--proc" or command[i - 1] == "--proc")]
+    for file in probes():
+        with open(file, "rb") as stream:
+            try:
+                done = subprocess.run(command, stdin=stream, capture_output=True, timeout=REPLAY_SECONDS)
+            except subprocess.TimeoutExpired:
+                return None, "too slow: ten minutes for one recorded game"
+        if done.returncode != 0:
+            return None, done.stderr[-500:].decode(errors="replace")
+        total.update(done.stdout)
+    return total.hexdigest(), None

@@ -1,20 +1,19 @@
 """The league at work: one loop that starts, watches and ends games, builds and mutators. All of
 its state is on disk, so it can be killed at any moment and started again."""
 
-import hashlib
 import json
 import shutil
 import signal
-import subprocess
 import sys
 import time
 import traceback
+from concurrent import futures
 
 from . import build, dashboard, engine, games, mutators, store
 from .league import BUILT_IN, HEAVY, League
 from .store import free_memory, guest
 
-MIN_FREE_MB = {"frozen": 3000, "game": 3300, "build": 4500, "mutator": 3400, "extra": 4500}
+MIN_FREE_MB = {"frozen": 3000, "game": 3300, "build": 4500, "mutator": 3400, "extra": 5000}
 SURE_PLACES = 5  # more games than this only while memory is plenty; the youngest end when it gets short
 MIN_DISK_MB = 12000
 KEPT_FREE = 2  # places ranked games, half an hour each, leave for the mutators' checks and practice
@@ -28,22 +27,9 @@ def login(entry):
     return entry.get("provider") or entry["cli"]
 
 
-def probe(card):
-    """One hash of the orders the program gives on the fixed recorded games: the same orders on
-    all of them make it the same AI. The recordings answer nothing back, so they fit any AI."""
-    total = hashlib.sha256()
-    command = games.seat(card)["command"]
-    command = [w for i, w in enumerate(command) if not (w == "--proc" or command[i - 1] == "--proc")]
-    for file in engine.probes():
-        with open(file, "rb") as stream:
-            done = subprocess.run(command, stdin=stream, capture_output=True, timeout=120)
-        if done.returncode != 0:
-            return None, done.stderr[-500:].decode(errors="replace")
-        total.update(done.stdout)
-    return total.hexdigest(), None
-
-
 class Service:
+    looks = ()  # programs that answer the recorded games now, each with what comes after
+
     def __init__(self):
         for directory in (store.CANDIDATES, store.WORK, store.GAMES, store.RESULTS):
             directory.mkdir(parents=True, exist_ok=True)
@@ -91,6 +77,7 @@ class Service:
         settings = store.control()
         if settings["state"] != "run":
             self.halt()
+            self.collect()  # a spending limit and the owner's switch hold in a pause too
         else:
             self.width(settings)
             self.collect()
@@ -192,9 +179,18 @@ class Service:
                 self.drop(entry[0])
             else:
                 entry[1](error)
+        for entry in [e for e in self.looks if e[0].done()]:
+            self.looks = tuple(e for e in self.looks if e is not entry)
+            entry[1](*entry[0].result())
         for mutator in [a for a in self.mutators if a.done()]:
             self.mutators.remove(mutator)
             self.hand_in(mutator)
+
+    def look(self, card, then):
+        """Has the program answer the recorded games beside the loop, which must go on watching games and money."""
+        if not hasattr(self, "pool"):
+            self.pool = futures.ThreadPoolExecutor(1)
+        self.looks = (*self.looks, (self.pool.submit(engine.answers, card), then))
 
     def note(self, text):
         with open(store.ROOT / "log.txt", "a") as out:
@@ -212,7 +208,7 @@ class Service:
         if mutator.process.returncode in (-9, 137) and not mutator.early:  # the machine ran out of memory
             return self.cut_off(info, "killed from outside")
         self.league.charge(mutator.job["model"]["name"], mutator.usd())
-        if mutator.job.get("trial") and not info.get("played") and not mutator.good().exists() and (mutator.process.returncode != 0 or not mutator.checks) and not mutator.used_up():
+        if mutator.job.get("trial") and not info.get("played") and not mutator.good().exists() and (mutator.process.returncode != 0 or not mutator.checks) and not mutator.used_up() and not mutator.unanswered():
             # Not the subscription: this model cannot do it, or is not there at all.
             again = self.league.trial_failed(mutator.job["model"]["name"])
             info["ended"] = "gave nothing in its trial, " + ("one more try" if again else "its jobs go to its family")
@@ -280,6 +276,7 @@ class Service:
             mutator.built = None if error else digest
             self.ready(mutator, words, error)
 
+        mutator.copy(source, mutator.dir / "built")  # it may write on while this is tried
         self.builds.append((build.Build(mutator.job["id"], source, mutator.dir / "bot"), after))
 
     def losses(self, name, most=4):
@@ -312,14 +309,18 @@ class Service:
             return
         card = {"id": me, "home": str(mutator.dir), "decision_hz": mutator.card()["decision_hz"]}
         began = time.time()
-        if checking:
-            try:
-                _, trouble = probe(card)
-            except subprocess.TimeoutExpired:
-                trouble = "too slow: over two minutes for the recorded games"
-            if trouble:
-                mutator.answer(f"It compiles, but fails on the recorded games: {trouble}")
-                return
+        if checking and getattr(mutator, "looked", None) != mutator.built:
+            def then(_, trouble):
+                mutator.serving = None
+                if trouble:
+                    mutator.answer(f"It compiles, but fails on the recorded games: {trouble}")
+                    return
+                mutator.looked = mutator.built
+                self.ready(mutator, words, None)
+
+            mutator.serving = "playing"
+            self.look(card, then)
+            return
         others = [rival, "reference", "example"][: games.STAGES[stage]["seats"] - 1]
         spec = self.league.spec(stage, [me, *others], mutator.plays, "practice", minutes=CHECK_MINUTES if checking else None)
         spec["id"] = f"{me}-{'check' if checking else mutator.plays}"
@@ -342,6 +343,8 @@ class Service:
         wrong = []
         if not row or any(f["seat"] == seat for f in row["failed"]):
             wrong.append("it fails in a real game")
+        elif not row["orders"][seat]:
+            wrong.append("it gives no orders at all")
         elif row["cpu_us"][seat] > HEAVY:
             wrong.append(f"it computes {row['cpu_us'][seat] / 1000:.0f} ms per decision, over {HEAVY / 1000:.0f} is out")
         said = f"NOT READY: {'; '.join(wrong)}." if wrong else "READY: it compiles, answers in time and survives a real game."
@@ -434,7 +437,7 @@ class Service:
         for name in BUILT_IN:
             card = self.league.cards[name]
             if not card.get("orders_hash"):
-                card["orders_hash"], trouble = probe(card)
+                card["orders_hash"], trouble = engine.answers(card)
                 if trouble:
                     raise RuntimeError(f"{name} fails on the recorded games: {trouble}")
                 if name == "example":
@@ -467,10 +470,10 @@ class Service:
         if error:
             self.league.set(card, "failed", "does not compile")
             return
-        try:
-            card["orders_hash"], trouble = probe(card)
-        except subprocess.TimeoutExpired:
-            card["orders_hash"], trouble = None, "too slow on the recorded games"
+        self.look(card, lambda orders, trouble: self.compare_orders(card, orders, trouble))
+
+    def compare_orders(self, card, orders, trouble):
+        card["orders_hash"] = orders
         if trouble:
             # The words can name files of this machine, and `why` is public.
             self.note(f"{card['id']} fails on the recorded games: {trouble}")

@@ -1,13 +1,14 @@
 """What becomes of a mutator that is cut off, and how its model's money is shared out."""
 
 import json
+import random
 import time
 from types import SimpleNamespace
 
 import pytest
 from test_league import card, entry, minute, root  # noqa: F401 (a fixture)
 
-from league import league, mutators, rating, service, store, style
+from league import league, mutators, pick, rating, service, store, style
 
 
 def at_work(job, budget=None):
@@ -21,11 +22,11 @@ def at_work(job, budget=None):
 
 def job(name, model, **more):
     return {"id": name, "title": name, "brief": name, "family": name, "kind": "improve", "parents": [], "round": 1, "model": model,
-            "minutes": 45, "plays": 10, **more}
+            "minutes": 45, "plays": 10, "price": [0, 1, 0], **more}
 
 
 def said(one, *costs):
-    lines = [{"type": "message_end", "message": {"usage": {"cost": {"total": cost}}}} for cost in costs]
+    lines = [{"type": "message_end", "message": {"usage": {"output": cost}}} for cost in costs]
     (one.dir / "agent.out").write_text("\n".join(map(json.dumps, lines)))
 
 
@@ -43,8 +44,9 @@ def test_the_money_of_a_model_is_shared_by_the_jobs_it_still_has(root):  # noqa:
 def test_one_cut_off_hands_in_its_last_ready_version(root):  # noqa: F811
     one = at_work(job("m1", entry("Paid", "pi")), 1.0)
     (one.dir / "src" / "ai.rs").write_text("ready")
-    one.keep()
+    one.copy(one.dir / "src", one.dir / "built")
     (one.dir / "src" / "ai.rs").write_text("half a change")
+    one.keep()  # it wrote on while its check ran
     said(one, 0.3, 0.3)
     one.answer("READY")
     assert (one.dir / "answer.txt").read_text() == "READY\n\nMoney: $0.60 of $1.00 used."
@@ -72,7 +74,7 @@ def test_a_restart_gives_unfinished_jobs_back_and_keeps_what_was_ready(root):  #
     at_work(trial), at_work(work)
     done = at_work(job("m3", opus))
     (done.dir / "src" / "ai.rs").write_text("ready")
-    done.keep()
+    done.copy(done.dir / "src", done.good())
     for one in (trial, work, done.job):
         (store.WORK / one["id"] / "agent.out").write_text("")
     again.adopt()
@@ -143,46 +145,89 @@ def test_a_shared_place_is_split_by_twice_the_soldiers_and_villagers():
     assert shares == pytest.approx([(1 + 0.5 + 1) / 3, (0 + 0.5 + 1) / 3, (0.5 + 0.5 + 1) / 3, 0])
 
 
-def test_a_new_ai_gets_its_first_starts_before_older_series_go_on(root):
+def big(judge, strengths, count, seed=1):
+    """`count` large games as the league itself would pick them, among AIs of known strength."""
+    chance = random.Random(seed)
+    for _ in range(count):
+        judge.weigh()
+        spec = judge.next_game([])
+        marks = [strengths.get(n, 0) + chance.gauss(0, 0.2) for n in spec["seats"]]
+        places = [1 + sum(other > mark for other in marks) for mark in marks]
+        judge.games.append({"id": spec["id"], "stage": "ffa20", "seats": spec["seats"], "series": spec["series"], "turn": spec["turn"],
+                            "arena": spec["arena"]["name"], "places": places, "ended": "time_limit"})
+
+
+def test_the_formula_finds_the_strong_and_stops_playing_the_weak(root):
     judge = league.League()
-    for name in "abcdefgh":
+    strengths = {**{f"weak{n}": -0.2 for n in range(6)}, **{f"good{n}": 0.1 for n in range(4)}, "best": 0.3}
+    for name in strengths:
         judge.cards[name] = card(name)
-    first = judge.next_game([])
-    assert len(set(first["seats"])) == league.FIELD[1] and "reference" in first["seats"] and first["minutes"] == 90
-    second = judge.next_game([first])
-    assert set("abcdefgh") <= {*first["seats"], *second["seats"]}, "those left over do not wait for the first series"
-    judge.ahead = {n: {"starts": league.KNOWN, "lead": 0.1} for n in "abcdefgh"}
-    judge.cards["new"] = card("new")
-    third = judge.next_game([first, second])
-    assert third["series"] not in (first["series"], second["series"])
-    assert {"new", "reference"} < set(third["seats"]) and len(set(third["seats"])) == league.FIELD[0]
-    assert first["series"] not in {row["id"] for row in judge.open_series()}, "all of its AIs rest now"
+    big(judge, strengths, 24)
+    judge.weigh()
+    assert max(strengths, key=lambda n: judge.strength(n)[0]) == "best" and judge.odds["best"][1] > 0.9
+    assert all(judge.odds[f"weak{n}"][0] < 0.05 for n in range(6))
+    seats = [n for g in judge.games[-8:] for n in g["seats"]]
+    assert sum(n.startswith("weak") for n in seats) < sum(n.startswith("good") for n in seats)
+    assert all(g["seats"].count(n) <= pick.MOST_SEATS for g in judge.games for n in strengths)
+    assert len({(g["series"], g["turn"]) for g in judge.games}) == 24, "eight games on one map, then the next"
+    assert len({g["series"] for g in judge.games}) == 3
 
 
-def test_a_weak_ai_goes_early_and_an_uncertain_one_stays(root):
+def test_what_a_start_gives_is_not_put_down_to_the_ai():
+    # "a" always has the good seats. "c" shows on the same starts that they are good.
+    rows = [["a"] * 5 + ["b"] * 5 + ["c"] * 10, ["c"] * 10 + ["a"] * 5 + ["b"] * 5, ["c"] * 5 + ["b"] * 5 + ["c"] * 10]
+    games_ = [{"stage": "ffa20", "series": "s", "seats": seats, "places": [1] * 5 + [6] * 15} for seats in rows]
+    alone = [{**g, "series": None} for g in games_]
+    told, apart = pick.Estimate(games_, "abc"), pick.Estimate(alone, "abc")
+    assert 0 < told.mean[0] < apart.mean[0]
+
+
+def test_large_games_tell_more_for_their_time_than_small_ones():
+    assert pick.worth("ffa20") > 2 * pick.worth("ffa8") > pick.worth("ffa4") > pick.worth("duel")
+
+
+def test_an_ai_plays_other_starts_before_the_same_again():
+    names, before = ["a"] * 5 + ["b"] * 5 + ["c"] * 10, []
+    for _ in range(4):
+        before.append(pick.seated(names, before, random.Random(len(before))))
+        assert sorted(before[-1]) == names
+    assert max(sum(row[seat] == "a" for row in before) for seat in range(20)) <= 2
+
+
+def test_a_weak_ai_goes_and_its_new_style_stays_as_a_parent(root):
     judge = league.League()
     plan = style.measure([minute(m, Barracks=2, Militia=5 + m) for m in range(3, 30)], 0, 10)
-    for name in ("weak", "even", "good"):
-        judge.cards[name] = card(name)
-        judge.cards[name].update(style=plan, style_games=style.SURE)
-    judge.ahead = {"weak": {"starts": 20, "lead": -0.2}, "even": {"starts": 20, "lead": 0.0}, "good": {"starts": 200, "lead": 0.1}}
+    other = style.measure([minute(m, Villager=90, TownCenter=3, Steward=2) for m in range(3, 30)], 0, 10)
+    for name in ("weak", "even", "good", *"defg"):
+        judge.cards[name] = card(name, style=plan if name in ("even", "good") else None, style_games=style.SURE)
+    judge.cards["weak"]["style"] = other
+    judge.counts = {n: {"games": 9, "wins": 0} for n in judge.cards}
+    told = {"weak": -0.3, "even": 0.1, "good": 0.12, "reference": 0.0, **dict.fromkeys("defg", 0.0)}
+
+    def weigh():
+        names = list(judge.living())
+        judge.estimate = pick.Estimate([], names)
+        judge.estimate.mean = [told[n] for n in names]
+        judge.draws = [[told[n] + d for n in names] for d in (-0.02, 0.02)]
+        judge.odds = pick.chances(judge.estimate, names, judge.draws)
+
+    judge.weigh, judge.ahead = weigh, {"good": {"starts": league.KNOWN}}
     judge.select()
-    assert judge.cards["weak"]["state"] == "dropped" and "not better" in judge.cards["weak"]["why"]
-    assert "not better" not in judge.cards["even"]["why"] + judge.cards["good"]["why"]
-    judge.ratings = {"good": (1500, 40), "even": (1510, 40)}  # a copy, not clearly better yet
-    judge.cards["even"]["state"] = "active"
+    assert judge.cards["weak"]["state"] == "dropped" and judge.cards["weak"]["why"].startswith(league.WEAK)
+    assert judge.cards["good"]["state"] == "duplicate" and "not clearly better" in judge.cards["good"]["why"]
+    judge.cards["good"]["state"], judge.ahead = "active", {"good": {"starts": 20}}
     judge.select()
-    assert judge.cards["even"]["state"] == "active", "it gets the games that can show it"
-    judge.ahead["even"]["starts"] = 200
-    judge.select()
-    assert "not better" in judge.cards["even"]["why"]
+    assert judge.cards["good"]["state"] == "active", "ahead so far, it gets the games that can show it"
+    models = {"name": "m"}
+    kids = {"parents": {"m": [n for n in judge.cards if n != "weak"]}}
+    assert judge.choose("improve", models, kids)[1][0]["id"] == "weak", "an author may still start from it"
 
 
 def test_a_final_also_takes_an_ai_that_still_gains_when_ranked_games_stop(root, monkeypatch):
     judge = league.League()
     for name in ("best", "late", "flat", "far"):
         judge.cards[name] = card(name)
-    judge.cards["late"].update(state="dropped", why="not better than today's AI")
+    judge.cards["late"].update(state="dropped", why=league.WEAK)
     seats = ["best", "late", "flat", "far"]
     judge.games = [{"id": str(n), "stage": "ffa20", "seats": seats} for n in range(20)]
     judge.counts = {n: {"games": 20, "wins": 0} for n in seats}

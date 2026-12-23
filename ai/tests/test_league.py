@@ -94,16 +94,17 @@ def test_a_new_style_survives_while_weak_and_a_copy_must_clearly_win():
     assert kept == {"copy", "boom"} and dropped == {"rush": "copy"}
 
 
-def test_two_losses_to_the_example_end_a_trial_early(root):
+def test_one_duel_shows_whether_a_program_works_and_losing_it_ends_nothing(root):
     judge = league.League()
-    judge.cards["weak"] = card("weak", state="trial")
-    for expected in ("example", "example"):
-        spec = judge.next_trial([])
-        assert set(spec["seats"]) == {"weak", expected}
-        seats = spec["seats"]
-        judge.add({**game(seats, [2 if s == "weak" else 1 for s in seats]), "purpose": "trial"})
-        judge.refresh()
-    assert judge.cards["weak"]["state"] == "dropped"
+    judge.cards["weak"], judge.cards["bad"] = card("weak", state="trial"), card("bad", "2", state="trial")
+    spec = judge.next_trial([])
+    assert set(spec["seats"]) == {"weak", "reference"}
+    assert "bad" in judge.next_trial([spec])["seats"], "one at a time of each"
+    judge.add({**game(["weak", "reference"], [2, 1]), "purpose": "trial"})
+    for _ in range(2):
+        judge.add({**game(["bad", "reference"], [2, 1]), "purpose": "trial", "failed": [{"seat": 0, "minute": 1, "reason": "panic"}]})
+    judge.refresh()
+    assert judge.cards["weak"]["state"] == "active" and judge.cards["bad"]["state"] == "failed"
     assert judge.next_trial([]) is None
 
 
@@ -113,22 +114,19 @@ def test_league_games_fill_their_seats_and_the_page_gets_each_line_once(root):
         judge.cards[name] = card(name)
     spec = judge.next_game([])
     assert spec["stage"] == "ffa20" and len(spec["seats"]) == 20
-    assert set("abcde") <= set(spec["seats"])
+    assert "reference" in spec["seats"] and spec["minutes"] == 90 and len(set(spec["seats"])) >= 4
     judge.add(game(["a", "b"], [1, 2], "ffa20"))
     judge.refresh()
     first = game(["a", "reference"], [1, 2])
     judge.add(first)
     assert first["notable"] == "a beats today's AI for the first time"
-    judge.add({**game(["a", "reference"], [1, 2]), "id": "again"})
+    judge.add(game(["a", "reference"], [1, 2]))
     assert "notable" not in judge.games[-1]
     judge.refresh()
-    page = dashboard.Report()
-    page.update(judge)
+    (page := dashboard.Report()).update(judge)
     page.update(judge)
     assert len(store.lines(root / "results" / "games.jsonl")) == len({g["id"] for g in judge.games})
-    assert dashboard.Report().games == page.games
-    rows = store.read(root / "results" / "ratings.json")["rows"]
-    assert {row["id"] for row in rows} >= {"a", "b"}
+    assert {row["id"] for row in store.read(root / "results" / "ratings.json")["rows"]} >= {"a", "b"}
     assert store.read(root / "results" / "candidates" / "a" / "candidate.json")["state"] in ("active", "champion")
 
 
@@ -257,10 +255,11 @@ def test_a_model_without_an_ai_has_a_trial_first_and_its_family_takes_over_when_
     assert [job and job["model"]["name"] for job in rest] == ["Opus", "Opus", None]
 
 
-def test_every_ai_plays_every_start_of_a_series_once(root):
+def test_every_ai_plays_every_start_of_a_final_once(root):
     judge = league.League()
     for name in "abcd":
         judge.cards[name] = card(name)
+    store.write(root / "final.json", {"ais": [*"abcd", "reference"], "since": ""})
     specs = []
     for _ in range(5):  # four and today's AI
         specs.append(judge.next_game(specs))
@@ -316,7 +315,7 @@ def test_only_the_owners_switch_lets_a_model_cost_money(root, tmp_path):
     assert paid["DeepSeek"]["on"] and mutators.left(paid["DeepSeek"], {"DeepSeek": 1.5}) == 2.5
     assert not paid["Mistral"]["on"]
     one = mutators.Mutator.__new__(mutators.Mutator)
-    one.job, one.dir, one.budget, one.kill = {"model": paid["DeepSeek"], "minutes": 9}, tmp_path, 4.0, lambda: None
+    one.job, one.dir, one.budget, one.kill = {"model": paid["DeepSeek"], "minutes": 9, "price": [0, 1, 0]}, tmp_path, 4.0, lambda: None
     one.process, one.started, one.waited = type("Process", (), {"poll": lambda self: None})(), time.time(), 0
     assert not one.done()
     mutators.allow("DeepSeek", 0)
@@ -325,17 +324,17 @@ def test_only_the_owners_switch_lets_a_model_cost_money(root, tmp_path):
 
 def test_the_cap_ends_a_mutator_while_two_dear_answers_still_fit(tmp_path):
     one = mutators.Mutator.__new__(mutators.Mutator)
-    one.job, one.dir, one.budget = {"model": entry("Paid", "pi")}, tmp_path, 1.0
+    one.job, one.dir, one.budget = {"model": entry("Paid", "pi"), "price": [0, 1, 0]}, tmp_path, 1.0
     out = tmp_path / "agent.out"
     out.write_text("")
     assert not one.near_cap()
 
     def said(*costs):
-        usage = [{"type": "message_end", "message": {"usage": {"input": 5, "output": 2, "cost": {"total": c}}}} for c in costs]
+        usage = [{"type": "message_end", "message": {"usage": {"input": 5, "output": c}}} for c in costs]
         out.write_text("\n".join(map(json.dumps, usage)) + '\n{"type":"message_end","mess')
 
     said(0.1, 0.2)
-    assert not one.near_cap() and one.usd() == pytest.approx(0.3) and one.tokens()["output"] == 4
+    assert not one.near_cap() and one.usd() == pytest.approx(0.3) and one.tokens()["input"] == 10
     said(0.1, 0.2, 0.2, 0.2)
     assert one.near_cap() and one.usd() < 1.0
     one.process = type("Process", (), {"returncode": -9, "poll": lambda self: None})()
@@ -366,7 +365,8 @@ def test_what_one_mutator_writes_down_all_can_read(root, tmp_path):
 
 def test_a_check_says_first_whether_the_ai_is_ready():
     told = service.Service.__new__(service.Service)
-    row = {"seats": ["reference", "m1"], "failed": [], "cpu_us": [100, 200]}
+    row = {"seats": ["reference", "m1"], "failed": [], "cpu_us": [100, 200], "orders": [9, 9]}
+    assert "no orders" in told.verdict({**row, "orders": [9, 0]}, "m1", 40)
     assert told.verdict(row, "m1", 40).startswith("READY")
     assert "over 25 is out" in told.verdict({**row, "cpu_us": [100, 30_000]}, "m1", 40)
     assert told.verdict({**row, "failed": [{"seat": 1}]}, "m1", 40).startswith("NOT READY")
@@ -402,8 +402,8 @@ def test_beside_a_game_server_not_even_the_example_is_built(root):
 def test_money_spent_before_a_crash_still_counts(root):
     home = store.WORK / "m1"
     home.mkdir(parents=True)
-    store.write(home / "job.json", {"id": "m1", "model": entry("Paid", "pi")})
-    (home / "agent.out").write_text(json.dumps({"type": "message_end", "message": {"usage": {"cost": {"total": 0.7}}}}))
+    store.write(home / "job.json", {"id": "m1", "model": entry("Paid", "pi"), "price": [0, 1, 0]})
+    (home / "agent.out").write_text(json.dumps({"type": "message_end", "message": {"usage": {"output": 0.7}}}))
     again = service.Service.__new__(service.Service)
     again.league = league.League()
     again.adopt()
@@ -419,7 +419,7 @@ def test_a_new_ai_is_not_dropped_before_it_had_its_games():
 
 def test_a_model_that_says_nothing_is_ended_and_its_brief_comes_again(tmp_path):
     one = mutators.Mutator.__new__(mutators.Mutator)
-    one.job, one.dir, one.budget, one.checks = {"model": entry("Paid", "pi")}, tmp_path, 1.0, 0
+    one.job, one.dir, one.budget, one.checks = {"model": entry("Paid", "pi"), "price": [0, 1, 0]}, tmp_path, 1.0, 0
     one.started, one.waited, one.kill = time.time() - mutators.SILENT_SECONDS - 1, 0.0, lambda: None
     one.process = type("Process", (), {"returncode": -9, "poll": lambda self: None})()
     (tmp_path / "agent.out").write_text('{"type":"session","error":"bad sk-or-123 key"}\n')

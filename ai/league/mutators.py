@@ -10,6 +10,7 @@ import shutil
 import signal
 import subprocess
 import time
+import urllib.request
 from pathlib import Path
 
 from . import briefs, build, store
@@ -23,7 +24,7 @@ MOST_USD = 4  # what the owner allows one model at most
 def roster():
     """Who may write: the league's own `roster.json`, else the one that comes with this code; with
     the money the owner allowed (`allow`)."""
-    rows = store.read(store.ROOT / "roster.json") or store.read(Path(__file__).parent / "roster.json")
+    rows = store.read(store.ROOT / "roster.json") or store.read(Path(__file__).parent / "template" / "roster.json")
     allowed = store.read(store.ROOT / "allowed.json", {})
     return [{**m, "on": allowed[m["name"]] > 0, "cap_usd": allowed[m["name"]]} if m["name"] in allowed else m for m in rows]
 
@@ -43,6 +44,24 @@ def left(entry, spent):
     if entry["cli"] != "pi":
         return None
     return float(entry.get("cap_usd") or 0) - spent.get(entry["name"], 0.0)
+
+
+def price(model):
+    """US dollars per token: (new input, output, input read again), each at the dearest provider and hour of the
+    model, for nobody knows before which one answers. pi guesses the price of a model it does not know."""
+    if model["provider"] != "openrouter":
+        raise RuntimeError(f"nobody says what {model['model']} costs at {model['provider']}")
+    try:
+        with urllib.request.urlopen(f"https://openrouter.ai/api/v1/models/{model['model']}/endpoints", timeout=30) as page:
+            offers = json.load(page)["data"]["endpoints"]
+        rows = [row for offer in offers for row in (offer["pricing"], *offer["pricing"].get("overrides", ()))]
+        dearest = lambda key: max(float(row[key]) for row in rows)
+        found = [dearest("prompt"), dearest("completion"), max(float(row.get("input_cache_read", row["prompt"])) for row in rows)]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise RuntimeError(f"the price of {model['model']} is not to be had: {error}") from error
+    if not all(value >= 0 for value in found) or not found[1]:
+        raise RuntimeError(f"the price of {model['model']} makes no sense: {found}")
+    return found
 
 
 def command(model, directory):
@@ -104,6 +123,8 @@ class Mutator:
     capped = early = False  # ended by its spending limit; ended by the league at all
 
     def __init__(self, job, lessons, notebook, parents=(), budget=None):
+        if job["model"]["cli"] == "pi":
+            job = {**job, "price": price(job["model"])}
         self.job, self.dir, self.budget = job, store.WORK / job["id"], budget
         environment = {**clean_environment(job["model"]), "LEAGUE_JOB": str(self.dir)}
         shutil.rmtree(self.dir, ignore_errors=True)
@@ -216,9 +237,17 @@ class Mutator:
         """Whether the subscription is out for now, rather than the mutator having failed."""
         if self.capped:  # our own spending limit ended it: what it has is handed in
             return False
-        failed, limit = self.process.returncode != 0, self.used_up()
+        failed, limit = self.process.returncode != 0 or self.unanswered(), self.used_up()
+        if self.unanswered() and not self.plays and not self.good().exists():
+            return True
         short = time.time() - self.started < SILENT_SECONDS + 10 and self.checks == 0
         return (short and (failed or limit)) or (failed and limit)
+
+    def unanswered(self):
+        """Whether the provider failed the last call of pi, which ends without an error of its own then."""
+        said = self.dir / "agent.out"
+        ends = [line for line in said.read_text(errors="replace").splitlines() if '"message_end"' in line] if said.exists() else []
+        return self.job["model"]["cli"] == "pi" and bool(ends) and bool(re.search(r'"stopReason":\s*"error"', ends[-1]))
 
     def messages(self):
         """The finished answers of a pi mutator, with what each used and cost."""
@@ -236,14 +265,20 @@ class Mutator:
         """What it has cost so far; a subscription costs nothing more."""
         if self.job["model"]["cli"] != "pi":
             return 0.0
-        return sum(float(u.get("cost", {}).get("total", 0)) for u in self.messages())
+        return sum(self.costs())
+
+    def costs(self):
+        """What each answer cost at the prices known when the job began. Written input counts a quarter more."""
+        new, out, again = self.job["price"]
+        return [new * (u.get("input", 0) + 1.25 * u.get("cacheWrite", 0)) + out * u.get("output", 0) + again * u.get("cacheRead", 0)
+                for u in self.messages()]
 
     def switched_off(self):
         return any(not m["on"] for m in roster() if m["name"] == self.job["model"]["name"])
 
     def near_cap(self):
         """What an answer costs is known only after it: it ends while two more of its dearest would still fit."""
-        costs = [float(u.get("cost", {}).get("total", 0)) for u in self.messages()]
+        costs = self.costs()
         return sum(costs) + 2 * max(costs, default=0) >= self.budget
 
     def tokens(self):
@@ -304,9 +339,13 @@ class Mutator:
         return self.dir / "good"
 
     def keep(self):
-        shutil.rmtree(self.good(), ignore_errors=True)
-        for file in build.sources(self.dir / "src"):
-            copy = self.good() / file.relative_to(self.dir / "src")
+        """The source that was built and tried is the good one, not what was written since."""
+        self.copy(self.dir / "built", self.good())
+
+    def copy(self, source, target):
+        shutil.rmtree(target, ignore_errors=True)
+        for file in build.sources(source):
+            copy = target / file.relative_to(source)
             copy.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(file, copy)
 
@@ -318,10 +357,7 @@ class Mutator:
             source = self.good()  # it was cut off, maybe in the middle of a change
         shutil.rmtree(home, ignore_errors=True)
         home.mkdir(parents=True)
-        for file in build.sources(source):
-            copy = home / "src" / file.relative_to(source)
-            copy.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(file, copy)
+        self.copy(source, home / "src")
         for name in ("NOTES.md", "BRIEF.md"):
             if (self.dir / name).is_file() and not (self.dir / name).is_symlink():
                 shutil.copy(self.dir / name, home / name)

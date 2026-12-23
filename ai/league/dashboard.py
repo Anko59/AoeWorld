@@ -3,7 +3,7 @@
 import calendar
 import time
 
-from . import games, mutators, store
+from . import games, mutators, pick, store
 from .league import RANKED
 
 
@@ -58,6 +58,8 @@ def limits(league):
     sides = sorted({a["cut"][2] for a in league.arenas.get(RANKED, [])})
     said = [f"Ranked games have {games.STAGES[RANKED]['seats']} realms on maps of {side} x {side} tiles, far smaller than the maps "
             "the AIs are meant for." for side in sides[-1:]]
+    said.insert(0, "A formula picks every next game: a seat goes to an AI of whom it is still open whether it is among the best five, or the best "
+                f"of all. An AI whose chance for that falls under {pick.UNLIKELY:.0%} gets no more games. Who is really stronger than today's AI is proven in a final.")
     if not games.CIVILISATIONS.exists():
         said.append("Every realm plays the same civilization.")
     said.append(f"Ranked games stop after {games.STAGES[RANKED]['minutes']} minutes of game time, those of a final after {games.FINAL_MINUTES}; realms still standing share the place.")
