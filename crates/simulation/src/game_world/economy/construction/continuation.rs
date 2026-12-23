@@ -113,14 +113,22 @@ impl GameWorld {
         }
         let mut staffed = std::collections::BTreeSet::new();
         let resown = std::mem::take(&mut self.economy.dispatch.hands.resown);
+        // Farms a helper with a farm or camp of its own left to the others.
+        let mut left = std::collections::BTreeSet::new();
         for (builder, building) in finished {
             let (player, kind, footprint) = completed[&building];
             let helpers = remaining.get_mut(&building).unwrap();
             *helpers -= 1;
+            let own = kind == BuildingKind::Farm && *helpers > 0 && self.has_own_trade(builder);
+            if own {
+                left.insert(building);
+            }
             // Staff only when helpers retain every queued order. A builder
             // with a unique order must carry it out before becoming a farmer.
             if kind == BuildingKind::Farm
+                && !own
                 && (*helpers > 0
+                    || left.contains(&building)
                     || resown.contains(&building)
                     || self.steward_controller(builder).is_some())
                 && self.economy.builders[&builder]
@@ -149,7 +157,11 @@ impl GameWorld {
                 if !(kind == BuildingKind::Farm && self.steward_controller(builder).is_some())
                     && self.continue_foundation(builder, Some(kind), None)
                 {
-                    self.remember_trade(builder, building, kind);
+                    if !own {
+                        self.remember_trade(builder, building, kind);
+                    }
+                } else if own {
+                    self.resume_trade(builder);
                 } else {
                     self.after_building(builder, player, building, kind, footprint);
                 }
