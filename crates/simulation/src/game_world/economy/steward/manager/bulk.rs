@@ -26,6 +26,8 @@ pub(in crate::game_world::economy::steward) struct Offers {
 
 struct OfferRow {
     depot: bool,
+    /// The realm knows the whole map, so `Offer::known` holds for the visit.
+    surveyed: bool,
     nodes: Vec<Offer>,
 }
 
@@ -33,6 +35,9 @@ struct Offer {
     node: ResourceNode,
     order: usize,
     remote: bool,
+    /// How many cut here, counted again for each worker.
+    cutters: usize,
+    /// Asked for the first worker who gets this far down the list.
     known: Option<bool>,
 }
 
@@ -42,6 +47,7 @@ impl GameWorld {
         if !s.buildings.iter().any(accepts) {
             return OfferRow {
                 depot: false,
+                surveyed: false,
                 nodes: Vec::new(),
             };
         }
@@ -51,7 +57,6 @@ impl GameWorld {
                 sites.push(*node);
             }
         }
-        let surveyed = self.realm_knows_map(s.player);
         let nodes = sites
             .into_iter()
             .enumerate()
@@ -66,11 +71,16 @@ impl GameWorld {
                     node,
                     order,
                     remote,
-                    known: surveyed.then(|| self.steward_node_known(node, s)),
+                    cutters: 0,
+                    known: None,
                 }
             })
             .collect();
-        OfferRow { depot: true, nodes }
+        OfferRow {
+            depot: true,
+            surveyed: self.realm_knows_map(s.player),
+            nodes,
+        }
     }
 
     /// No person watches any tile of this domain, and office mode plays.
@@ -126,27 +136,28 @@ impl GameWorld {
                 if !budget.inspect(work, row.nodes.len()) {
                     return None;
                 }
+                for offer in &mut row.nodes {
+                    let tree = WorkTarget::Node(offer.node.id);
+                    offer.cutters = self.economy.gatherers.count_target(tree);
+                }
                 // Restore original insertion order on every tie, even after
                 // previous hires changed the number of cutters.
-                row.nodes.sort_unstable_by_key(|offer| {
-                    let cutters = self
-                        .economy
-                        .gatherers
-                        .count_target(WorkTarget::Node(offer.node.id));
-                    (offer.remote, cutters, offer.order)
-                });
+                row.nodes
+                    .sort_unstable_by_key(|offer| (offer.remote, offer.cutters, offer.order));
             }
-            for offer in &row.nodes {
+            for offer in &mut row.nodes {
                 let node = offer.node;
                 if !budget.inspect(work, 1) {
                     return None;
                 }
-                if !self.known_work_slot(node.id, node.kind, worker)
-                    || !offer
-                        .known
-                        .unwrap_or_else(|| self.steward_node_known(node, s))
-                    || s.avoid.is_some_and(|a| a.avoid_tile == Some(node.tile))
-                {
+                if !self.known_work_slot(node.id, node.kind, worker) {
+                    continue;
+                }
+                let known = offer
+                    .known
+                    .unwrap_or_else(|| self.steward_node_known(node, s));
+                offer.known = row.surveyed.then_some(known);
+                if !known || s.avoid.is_some_and(|a| a.avoid_tile == Some(node.tile)) {
                     continue;
                 }
                 // Let one worker refresh the shared offers when the

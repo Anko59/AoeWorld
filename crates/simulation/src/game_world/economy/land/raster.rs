@@ -44,20 +44,18 @@ pub(super) fn raster(
         .collect()
 }
 
-/// Brings `rows`, the raster of `old`, to the raster of `new` by sweeping only
-/// the stretch of each row a changed source covers. A tile's owner depends on
-/// the sources covering it, by distance and player alone (a source's index only
-/// orders sources of one player), so the result equals `raster(new)`. On the
-/// owner's Anatolia 4 (83,554 sources) whole-row sweeps of about 164 dirty
-/// rows cost 41 ms a second, and copying and sorting both lists 16 ms (#978).
-pub(super) fn raster_changed(
+/// Paints again only the stretch of each row that a changed source covers, and
+/// keeps `totals` in step. `new` must hold every source that reaches one of
+/// these stretches. A tile's owner depends on the sources covering it, by
+/// distance and player alone, so the result equals a fresh `raster`.
+pub(super) fn raster_changed<'a>(
     rows: &mut BTreeMap<i32, Vec<HoldingSpan>>,
-    old: &[(PlayerId, TileCoord, i32)],
+    totals: &mut BTreeMap<PlayerId, u64>,
+    changes: impl Iterator<Item = &'a (PlayerId, TileCoord, i32)>,
     new: &[(PlayerId, TileCoord, i32)],
     width: i32,
     height: i32,
 ) {
-    let (before, after) = (sorted(old), sorted(new));
     let mut dirty = BTreeMap::<i32, Vec<(i32, i32)>>::new();
     let mut mark = |&(_, c, r): &(PlayerId, TileCoord, i32)| {
         for y in (c.y - r).max(0)..=(c.y + r).min(height - 1) {
@@ -66,24 +64,8 @@ pub(super) fn raster_changed(
             }
         }
     };
-    let (mut a, mut b) = (0, 0);
-    while a < before.len() || b < after.len() {
-        match (before.get(a), after.get(b)) {
-            (Some(x), Some(y)) if x == y => (a, b) = (a + 1, b + 1),
-            (Some(x), Some(y)) if x < y => {
-                mark(x);
-                a += 1;
-            }
-            (Some(x), None) => {
-                mark(x);
-                a += 1;
-            }
-            (_, Some(y)) => {
-                mark(y);
-                b += 1;
-            }
-            (None, None) => break,
-        }
+    for source in changes {
+        mark(source);
     }
     for windows in dirty.values_mut() {
         windows.sort_unstable();
@@ -122,6 +104,7 @@ pub(super) fn raster_changed(
         let mut row = Vec::new();
         // What lies outside every window is unchanged.
         for span in rows.remove(&y).into_iter().flatten() {
+            *totals.entry(span.player).or_default() -= (span.x1 - span.x0) as u64;
             let mut from = span.x0;
             for &(w0, w1) in &windows {
                 if w1 <= from || w0 >= span.x1 {
@@ -146,22 +129,12 @@ pub(super) fn raster_changed(
             }
         }
         coalesce(&mut row);
+        for span in &row {
+            *totals.entry(span.player).or_default() += (span.x1 - span.x0) as u64;
+        }
         if !row.is_empty() {
             rows.insert(y, row);
         }
-    }
-}
-
-/// `list` in order, copied only when it is not already.
-fn sorted(
-    list: &[(PlayerId, TileCoord, i32)],
-) -> std::borrow::Cow<'_, [(PlayerId, TileCoord, i32)]> {
-    if list.is_sorted() {
-        std::borrow::Cow::Borrowed(list)
-    } else {
-        let mut list = list.to_vec();
-        list.sort_unstable();
-        std::borrow::Cow::Owned(list)
     }
 }
 

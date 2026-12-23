@@ -145,3 +145,45 @@ test("far thumbnails decode streamed civilisation architecture", async ({
   );
   expect(colours).toEqual(palettes);
 });
+
+test("every building picture in view stays loaded, and many arrive in a few redraws", async ({
+  page,
+}) => {
+  const png = PNG.sync.write(new PNG({ width: 1, height: 1 }));
+  await page.route("**/asset-pack/buildings/*.png", (route) =>
+    route.fulfill({ contentType: "image/png", body: png }),
+  );
+  await page.route("**/realms-test", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<body></body>" }),
+  );
+  await page.goto("/realms-test");
+  const seen = await page.evaluate(async () => {
+    // @ts-expect-error Served browser module.
+    const sprites = await import("/navigation/landscape/sprites.js");
+    const images = ["buildings/color.png", "buildings/player.png"];
+    const frame = { x: 0, y: 0, width: 1, height: 1, anchor_x: 0, anchor_y: 1 };
+    sprites.installSprites(
+      new Map([[109, [{ frame: { ...frame, images }, dx: 0, dy: 0 }]]]),
+    );
+    const REALMS = 300;
+    // One view that shows a Town Center of every realm.
+    const missing = () => {
+      let count = 0;
+      for (let realm = 0; realm < REALMS; realm++)
+        if (!sprites.buildingSprite(109, realm)) count++;
+      return count;
+    };
+    let redraws = 0;
+    let left = missing();
+    sprites.onSprites(() => {
+      redraws++;
+      left = missing();
+    });
+    const end = performance.now() + 20_000;
+    while (left && performance.now() < end)
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    return { left, redraws };
+  });
+  expect(seen.left).toBe(0);
+  expect(seen.redraws).toBeLessThan(100);
+});

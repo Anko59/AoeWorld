@@ -1,5 +1,6 @@
 //! Restore explicit ownership after all identities exist, never by proximity.
-use super::{BuildingRecord, GameUnit, GameWorld, Management, UnitRecord};
+use super::{BuildingRecord, GameWorld, Management, UnitRecord};
+use crate::game_world::GameUnit;
 use aoe_core::{EntityId, PlayerId};
 use std::collections::BTreeMap;
 

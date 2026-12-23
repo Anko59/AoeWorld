@@ -1,12 +1,32 @@
 // Native building ids come from each observed building's age, including fog
 // memories. Bake requested DAT compositions once; never decode on a draw frame.
-const BAKE = 160, LIMIT = 256;
-let assets = null, wake = () => {}, queue = Promise.resolve();
+// Beyond LIMIT pictures, one that no view asked for in KEEP_MS makes room. What
+// is in view always stays: 199 realms' colours can need more than LIMIT.
+const BAKE = 160, LIMIT = 256, KEEP_MS = 5000;
+// Pictures that finish close together are shown together, in one redraw.
+const SHOW_MS = 200;
+let assets = null, wake = () => {}, queue = Promise.resolve(), shown = 0, late = 0;
+// Draws again now, or once the last redraw is SHOW_MS ago: never not at all.
+function show() {
+  clearTimeout(late); late = 0;
+  shown = performance.now(); wake();
+}
 export const spriteReady = () => assets !== null;
 export function onSprites(callback) { wake = callback; }
 export function installSprites(recipes) {
   assets = { recipes, baked: new Map(), pending: new Set(), chunks: new Map(), pages: new Map() };
   wake();
+}
+// Pictures are kept in the order they were last asked for.
+function keep(baked, key, sprite) {
+  const now = performance.now();
+  baked.delete(key);
+  while (baked.size >= LIMIT) {
+    const [oldest, { used }] = baked.entries().next().value;
+    if (now - used < KEEP_MS) break;
+    baked.delete(oldest);
+  }
+  baked.set(key, { sprite, used: now });
 }
 async function image(path) {
   const value = new Image(); value.src = path; await value.decode(); return value;
@@ -69,15 +89,19 @@ async function bake(assets, id, colour, key) {
     context.drawImage(source, (p.dx - f.anchor_x - left) * scale, (p.dy - f.anchor_y - top) * scale, f.width * scale, f.height * scale);
   }
   // Tint before composing, so upper unmasked parts cover lower player masks.
-  if (baked.size === LIMIT) baked.delete(baked.keys().next().value);
-  baked.set(key, { canvas, width: canvas.width, height: canvas.height, ox: -left * scale, oy: -top * scale, native: width / (parts[0].scale ?? 1) });
+  keep(baked, key, { canvas, width: canvas.width, height: canvas.height, ox: -left * scale, oy: -top * scale, native: width / (parts[0].scale ?? 1) });
 }
 export function buildingSprite(id, colour) {
   const pack = assets;
   if (!pack) return null;
   const { baked, pending, recipes } = pack;
   const key = `${id}:${colour & 0xffffff}`;
-  if (baked.has(key)) return baked.get(key);
+  const known = baked.get(key);
+  if (known) {
+    baked.delete(key); baked.set(key, known);
+    known.used = performance.now();
+    return known.sprite;
+  }
   if (recipes.has(id) && !pending.has(key) && pending.size < LIMIT) {
     pending.add(key);
     // Yield between compositions so cached native decodes cannot monopolize input.
@@ -86,9 +110,14 @@ export function buildingSprite(id, colour) {
       if (pack === assets) await bake(pack, id, colour, key);
     }).catch(() => {
       // A missing source keeps its generic symbol without a request/redraw loop.
-      if (baked.size === LIMIT) baked.delete(baked.keys().next().value);
-      baked.set(key, null);
-    }).finally(() => { pending.delete(key); if (pack === assets) wake(); });
+      keep(baked, key, null);
+    }).finally(() => {
+      pending.delete(key);
+      if (pack !== assets) return;
+      const wait = shown + SHOW_MS - performance.now();
+      if (!pending.size || wait <= 0) show();
+      else late ||= setTimeout(show, wait);
+    });
   }
   return null;
 }
