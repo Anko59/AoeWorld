@@ -1,7 +1,7 @@
 //! A camera that moves gets what came into view and what left it, not a new
 //! snapshot: what the client then holds must be what a snapshot would say.
 use super::scenario::{Fixture, orders, start_with, view_region};
-use crate::gameplay::{diplomacy, economy, fanout};
+use crate::gameplay::{diplomacy, economy, fanout, sight::Sight};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use aoe_protocol::{
     DiplomacyView, FogState, GameplayBuildingState, GameplayPlayerState, GameplayServerMessage,
@@ -280,6 +280,34 @@ async fn a_client_that_stops_reading_gets_only_the_last_view_it_asked_for() {
     assert_current(&fixture, &client, 0).await;
 }
 
+#[tokio::test]
+async fn a_view_asked_for_just_before_a_pause_comes_while_the_match_stands() {
+    let mut fixture = start_with(true).await;
+    let (id, home) = (fixture.ids[0], fixture.placed[0]);
+    fixture.service.start_command_clock(id).await;
+    let mut client = Client::default();
+    for _ in 0..3 {
+        fixture.service.tick().await;
+    }
+    drain(&mut fixture, &mut client);
+    stall(&fixture).await;
+    // The first view waits for room, the second for the first.
+    let mut revision = client.revision;
+    for step in 1..=2 {
+        revision += 1;
+        let region = view_region(TileCoord::new(home.x + 6 * step, home.y));
+        fixture.service.subscribe(id, revision, region, true).await;
+    }
+    fixture.service.set_paused(true);
+    fixture.service.settle_paused().await;
+    read_on(&mut fixture, &mut client).await;
+    assert!(client.revision < revision, "it had not caught up yet");
+    fixture.service.settle_paused().await;
+    read_on(&mut fixture, &mut client).await;
+    assert_eq!(client.revision, revision);
+    assert_current(&fixture, &client, 0).await;
+}
+
 /// Points the client's camera at `region` and takes the answer, and what
 /// `ticks` ticks say after it.
 async fn look(
@@ -303,7 +331,7 @@ async fn a_far_pan_with_the_fog_off_keeps_the_buildings_of_the_world() {
     let mut fixture = start_with(false).await;
     let (id, viewer) = (fixture.ids[0], fixture.viewers[0]);
     fixture.service.start_command_clock(id).await;
-    fixture.service.set_fog_disabled(true).await;
+    fixture.service.see_everything(id, true).await;
     let primary = fixture.service.sessions.lock().await[&id].primary_unit_id;
     let town = view_region(fixture.placed[1]);
     let away = TileRect::from_xywh(0, 0, 32, 32);
@@ -323,7 +351,11 @@ async fn a_far_pan_with_the_fog_off_keeps_the_buildings_of_the_world() {
     assert_eq!(client.buildings, buildings);
     assert_eq!((client.snapshots, client.moves), (snapshots, moves + 2));
     let world = fixture.service.world.read().await;
-    let seen = economy::query_units(&world, town, primary, viewer);
+    let sight = Sight {
+        player: viewer,
+        all: true,
+    };
+    let seen = economy::query_units(&world, town, primary, sight);
     assert!(seen.iter().map(|u| u.id).eq(client.units.keys().copied()));
     drop(world);
 
@@ -340,7 +372,7 @@ async fn a_slow_client_up_close_without_fog_is_not_told_that_what_it_left_was_ra
     let mut fixture = start_with(false).await;
     let (id, viewer) = (fixture.ids[0], fixture.viewers[0]);
     fixture.service.start_command_clock(id).await;
-    fixture.service.set_fog_disabled(true).await;
+    fixture.service.see_everything(id, true).await;
     let town = view_region(fixture.placed[1]);
     let away = TileRect::from_xywh(0, 0, 32, 32);
     let mut client = Client::default();

@@ -18,10 +18,17 @@ pub(super) struct IntakeOrder {
     pub(super) command: PendingCommand,
 }
 
-/// The orders, and the Rust seats whose buildings the tick keeps changes for:
-/// session, viewer and observation period. One look at the sessions gives
-/// both; a second would wait for a delivery that still holds them.
-type Intake = (Vec<IntakeOrder>, Vec<(u64, PlayerId, u64)>);
+/// What a tick takes from the sessions before it steps, in one look: a second
+/// would wait for a delivery that still holds them.
+#[derive(Default)]
+struct Intake {
+    orders: Vec<IntakeOrder>,
+    /// The Rust seats whose buildings the tick keeps changes for: session,
+    /// viewer and observation period.
+    seats: Vec<(u64, PlayerId, u64)>,
+    /// Whether anybody sees everything.
+    everything: bool,
+}
 type Acks = BTreeMap<u64, Vec<GameplayServerMessage>>;
 type Resources = (Vec<super::resources::ResourceUpdate>, Vec<u64>);
 
@@ -44,13 +51,14 @@ impl GameplayService {
     }
 
     fn intake(&self, sessions: &mut BTreeMap<u64, Session>) -> Intake {
-        let mut commands = Vec::new();
-        let mut seats = Vec::new();
+        let mut taken = Intake::default();
         // Session IDs and accepted sequence numbers are already ordered.
         // Drain each ready prefix so a command cannot overtake its own terrain work.
         for (&id, session) in sessions.iter_mut() {
+            taken.everything |= session.everything;
             if session.rust_ai && session.subscription.is_some() {
-                seats.push((id, session.viewer, session.observation_period));
+                let seat = (id, session.viewer, session.observation_period);
+                taken.seats.push(seat);
             }
             while session
                 .pending
@@ -67,7 +75,7 @@ impl GameplayService {
                 } else {
                     OrderIssuer::PythonAi
                 };
-                commands.push(IntakeOrder {
+                taken.orders.push(IntakeOrder {
                     session_id: id,
                     player: session.viewer,
                     issuer,
@@ -75,7 +83,7 @@ impl GameplayService {
                 });
             }
         }
-        (commands, seats)
+        taken
     }
 
     async fn step(&self, overlap: bool, next: Option<std::time::Instant>) {
@@ -86,7 +94,11 @@ impl GameplayService {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
-        let (pending, rust_seats) = match stashed {
+        let Intake {
+            orders: pending,
+            seats: rust_seats,
+            everything,
+        } = match stashed {
             Some(taken) => taken.await.unwrap_or_else(|_| {
                 tracing::error!("overlapped delivery lost the next tick's commands");
                 Intake::default()
@@ -95,17 +107,6 @@ impl GameplayService {
         };
         self.probe.phase("sessions", started.elapsed());
         let started = std::time::Instant::now();
-        // The Rust seats whose buildings the tick keeps changes for, and
-        // whether anybody sees everything.
-        let (rust_seats, everything) = {
-            let sessions = self.sessions.lock().await;
-            let rust: Vec<_> = sessions
-                .iter()
-                .filter(|(_, session)| session.rust_ai && session.subscription.is_some())
-                .map(|(id, session)| (*id, session.viewer, session.observation_period))
-                .collect();
-            (rust, sessions.values().any(|session| session.everything))
-        };
         let mut world = self.world.clone().write_owned().await;
         self.probe.phase("world_lock", started.elapsed());
         let started = std::time::Instant::now();
@@ -239,7 +240,14 @@ impl GameplayService {
             let mut sessions = self.sessions.lock().await;
             owed::owe_buildings(&mut sessions, &world, ai_due, &changes.all);
             sessions
-                .iter()
+                .iter_mut()
+                .filter_map(|(id, session)| {
+                    let now = world.tick();
+                    // The minimap waits for room by itself.
+                    let map = super::minimap::due(now, session.viewer);
+                    (session.ai || self.catch_up(&world, *id, session) || map)
+                        .then_some((id, &*session))
+                })
                 .filter(|(id, session)| {
                     if session.rust_ai {
                         return due_seats.contains(*id);
@@ -469,6 +477,11 @@ mod dirty;
 #[path = "tick/tests/everything.rs"]
 #[cfg(test)]
 mod everything;
+#[path = "tick/log.rs"]
+mod log;
+#[path = "tick/tests/moving.rs"]
+#[cfg(test)]
+mod moving;
 #[path = "tick/tests/rebuild.rs"]
 #[cfg(test)]
 mod rebuild;

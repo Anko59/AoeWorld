@@ -196,6 +196,8 @@ impl AppState {
             let gameplay = self.gameplay.read().await.clone();
             if gameplay.paused() {
                 gameplay.settle_paused().await;
+                clock.settle(scheduled, true);
+                behind = false;
                 continue;
             }
             let next = (scheduled + period).into_std();

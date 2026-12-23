@@ -165,7 +165,7 @@ fn build_session(
         revision,
         viewer: view.viewer,
         sight,
-        units: (slots.len() <= aoe_protocol::MAX_SUBSCRIBED_UNITS).then_some(slots),
+        units: sendable(slots),
         fog,
         animals: super::wildlife::animals_from(
             world,

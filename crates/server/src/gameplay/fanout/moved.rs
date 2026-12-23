@@ -16,10 +16,11 @@ impl GameplayService {
         session: &mut Session,
         subscription: Subscription,
     ) -> Option<View> {
+        let sight = session.sight(world);
         if session.ai
             || session.behind()
             || self.paused()
-            || !session.can_follow(subscription, world.fog_disabled())
+            || !session.can_follow(subscription, sight.all)
         {
             return None;
         }
@@ -29,21 +30,21 @@ impl GameplayService {
         let Subscription {
             revision, region, ..
         } = subscription;
-        let (player, tick) = (session.viewer, world.tick());
+        let tick = world.tick();
         let had_relics = session.resident_relics.is_some();
         session.resident_relics =
-            relics::view(world, player, revision, region, relics::markers(world));
+            relics::view(world, sight, revision, region, relics::markers(world));
         let relics = session.resident_relics.clone().or_else(|| {
             had_relics.then(|| aoe_protocol::RelicView {
                 revision,
                 ..aoe_protocol::RelicView::default()
             })
         });
-        session.resident_animals = wildlife::animals(world, region, player);
-        session.resident_projectiles = wildlife::projectiles(world, region, player);
-        let fog = fog::state(world, player, revision, region);
+        session.resident_animals = wildlife::animals(world, region, sight);
+        session.resident_projectiles = wildlife::projectiles(world, region, sight);
+        let fog = fog::state(world, sight, revision, region);
         session.resident_fog = Some(fog.clone());
-        session.vision_revision = Some(world.player_vision_revision(player));
+        session.vision_revision = Some(sight.revision(world));
         session.subscription = Some(subscription);
         session.subscription_tick = Some(tick);
         if let Some(view) = &mut session.resident_diplomacy {
@@ -76,7 +77,7 @@ impl GameplayService {
     /// nothing built for it: what it missed is one rebuild once it has room.
     /// Then the camera it asked for meanwhile becomes its view, and where it
     /// can follow there the tick itself says what comes into it and what
-    /// leaves it.
+    /// leaves it. A paused match has no such tick: the view comes whole.
     pub(in crate::gameplay) fn catch_up(
         &self,
         world: &GameWorld,
@@ -89,7 +90,7 @@ impl GameplayService {
         let Some(asked) = session.asked.take() else {
             return true;
         };
-        let view = if session.can_follow(asked, world.fog_disabled()) {
+        let view = if !self.paused() && session.can_follow(asked, session.sight(world).all) {
             session.follow(world, asked)
         } else {
             self.whole_view(world, session, asked)
@@ -126,6 +127,7 @@ impl GameplayService {
                 }
                 let lens = frame::Lens {
                     viewer: session.viewer,
+                    everything: session.sight(world).all,
                     primary: session.primary_unit_id,
                     region: subscription.region,
                     watch_towns: false,
@@ -140,10 +142,11 @@ impl GameplayService {
 }
 
 impl Session {
-    /// Whether what the client holds still counts in the view `next`. A far
-    /// view with the fog off holds every building of the world, wherever it
-    /// looks, and a list only partly sent goes on being sent; up close it
-    /// holds those in view, and one that only left it must not look destroyed.
+    /// Whether what the client holds still counts in the view `next`. Who sees
+    /// everything (`open`) holds, from afar, every building of the world
+    /// wherever the camera looks, and a list only partly sent goes on being
+    /// sent; up close it holds those in view, and one that only left it must
+    /// not look destroyed.
     fn can_follow(&self, next: Subscription, open: bool) -> bool {
         let far = |view: Subscription| !view.unit_zoom;
         self.subscription
@@ -171,7 +174,7 @@ impl Session {
         }
         // The client forgets the animals it remembers in a new view only
         // when it hears which are there, also when that is none.
-        self.resident_animals = wildlife::animals(world, region, self.viewer);
+        self.resident_animals = wildlife::animals(world, region, self.sight(world));
         let tick = world.tick();
         let messages = [
             GameplayServerMessage::ViewMoved {

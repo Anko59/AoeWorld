@@ -51,7 +51,6 @@ mod relics;
 mod wildlife;
 use commands::queue::{PendingCommand, QueuedCommand};
 pub(crate) use deliver::session::{Session, Subscription};
-use economy::unit_state;
 use sight::Sight;
 #[path = "gameplay/resources.rs"]
 mod resources;
@@ -245,9 +244,25 @@ impl GameplayService {
             return;
         }
         let player = session.viewer;
-        let sight = Sight::of(&world, player, session.everything);
-        let mut units = economy::query_units(&world, region, session.primary_unit_id, sight);
-        let Some(remaining) = MAX_SUBSCRIBED_UNITS.checked_sub(units.len()) else {
+        if !whole
+            && !session.ai
+            && session.subscription.is_some()
+            && session.behind()
+            && !self.paused()
+        {
+            // Another snapshot would only put a slow client further behind.
+            session.asked = Some(subscription);
+            self.watch(session_id, player, subscription);
+            return;
+        }
+        session.asked = None;
+        let moved = if whole {
+            None
+        } else {
+            self.move_view(&world, session, subscription)
+        };
+        let view = moved.or_else(|| self.whole_view(&world, session, subscription));
+        let Some(view) = view else {
             let sender = session.sender.clone();
             drop((sessions, world));
             let rejection = GameplayServerMessage::SubscriptionRejected {
@@ -286,7 +301,8 @@ impl GameplayService {
             region,
             unit_zoom,
         } = subscription;
-        let player = session.viewer;
+        let sight = session.sight(world);
+        let player = sight.player;
         let (mut units, remaining) = session.admitted(world, region)?;
         if session.rust_ai {
             units.extend(fanout::defence::contacts(
@@ -303,7 +319,7 @@ impl GameplayService {
             .map(|state| (state.player, state))
             .collect::<BTreeMap<_, _>>();
         let camera = (unit_zoom || session.ai).then_some(region);
-        let all_buildings = economy::subscription_buildings(&world, sight, camera);
+        let all_buildings = economy::subscription_buildings(world, sight, camera);
         let more_buildings = all_buildings.len() > aoe_protocol::MAX_ECONOMY_BUILDINGS;
         let buildings = all_buildings
             .into_iter()
@@ -323,20 +339,20 @@ impl GameplayService {
         session.alerts_sent = 0;
         let had_relics = session.resident_relics.is_some();
         session.resident_relics =
-            relics::view(&world, sight, revision, region, relics::markers(&world));
-        let animals = wildlife::animals(&world, region, sight);
-        let projectiles = wildlife::projectiles(&world, region, sight);
+            relics::view(world, sight, revision, region, relics::markers(world));
+        let animals = wildlife::animals(world, region, sight);
+        let projectiles = wildlife::projectiles(world, region, sight);
         let projectile_message = GameplayServerMessage::Projectiles {
             revision,
             tick: world.tick(),
             projectiles: projectiles.clone(),
         };
-        let fog_state = fog::state(&world, sight, revision, region);
+        let fog_state = fog::state(world, sight, revision, region);
         session.resident_fog = Some(fog_state.clone());
         session.rebuild_buildings = more_buildings;
         session.subscription_tick = Some(world.tick());
         let fog = GameplayServerMessage::FogState(fog_state);
-        let vision_revision = sight.revision(&world);
+        let vision_revision = sight.revision(world);
         let wildlife = GameplayServerMessage::WildlifeState {
             revision,
             tick: world.tick(),
@@ -345,22 +361,8 @@ impl GameplayService {
         let initial_map = !session.ai
             && (session.subscription.is_none()
                 || self.paused.load(std::sync::atomic::Ordering::Acquire));
-        session.subscription = Some(Subscription {
-            revision,
-            region,
-            unit_zoom,
-        });
-        if !session.ai {
-            let view = aoe_simulation::HumanView {
-                player,
-                region,
-                unit_zoom,
-            };
-            self.human_views
-                .lock()
-                .unwrap_or_else(|error| error.into_inner())
-                .insert(session_id, view);
-        }
+        session.subscription = Some(subscription);
+        session.resource_revision = None;
         session.resident = units.clone().into();
         session.resident_players = players;
         session.resident_buildings = buildings;
@@ -394,7 +396,7 @@ impl GameplayService {
         }
         if initial_map {
             session.pending_minimap = None;
-            initial.push(minimap::overview(&world, sight));
+            initial.push(minimap::overview(world, sight));
         }
         if let Some(view) = session.resident_relics.clone() {
             initial.push(GameplayServerMessage::Relics(view));
@@ -465,6 +467,10 @@ impl GameplayService {
 }
 
 impl Session {
+    fn sight(&self, world: &GameWorld) -> Sight {
+        Sight::of(world, self.viewer, self.everything)
+    }
+
     /// The units this client sees in `region`, and how many more it may get.
     /// `None` when there are too many already.
     fn admitted(
@@ -472,7 +478,7 @@ impl Session {
         world: &GameWorld,
         region: TileRect,
     ) -> Option<(Vec<aoe_simulation::GameUnit>, usize)> {
-        let units = economy::query_units(world, region, self.primary_unit_id, self.viewer);
+        let units = economy::query_units(world, region, self.primary_unit_id, self.sight(world));
         let remaining = MAX_SUBSCRIBED_UNITS.checked_sub(units.len())?;
         Some((units, remaining))
     }
