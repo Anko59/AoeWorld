@@ -93,26 +93,49 @@ test("a second page's camera fragments settle on terrain the first page opened a
     await expect(
       second.locator('#scene[data-chunks-pending="0"][data-chunks-failed="0"]'),
     ).toHaveAttribute("data-view-painted", "true");
+    // The far landscape no longer lies over the detailed canvas.
+    await expect(second.locator("#strategic-scene")).toBeHidden();
     const scene = second.locator("#scene");
-    const before = PNG.sync.read(await scene.screenshot());
+    await expect(scene).toHaveCSS("opacity", "1");
     // Sample clear terrain to the right of the starting kit. Its current opaque
     // tree fixtures cover the old central patch; keep the same area and floor
     // so neither blank background nor those sprites can satisfy this check.
-    const colors = new Set<string>();
-    let terrainPixels = 0;
-    for (let y = 150; y < 450; y += 10)
-      for (let x = 750; x < 1150; x += 10) {
-        const offset = (y * before.width + x) * 4;
-        const color = before.data.subarray(offset, offset + 3).toString("hex");
-        // Current composed grass base/accent for the flat temperate package,
-        // including its geographic appearance tint; exclude the blue horse.
-        if (color === "457835" || color === "2a5225") {
-          terrainPixels++;
-          colors.add(color);
+    // Read the canvas itself: a screenshot waits for several composited frames,
+    // over a second each while two software-drawn pages share a CI machine.
+    const samples = await scene.evaluate((element) => {
+      const canvas = element as HTMLCanvasElement;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("The scene is not drawn by Canvas 2D");
+      const box = canvas.getBoundingClientRect();
+      if (box.width !== canvas.width || box.height !== canvas.height)
+        throw new Error("Canvas pixels are not page pixels");
+      const [left, top, width, height] = [750, 150, 400, 300];
+      const { data } = context.getImageData(left, top, width, height);
+      const found: string[] = [];
+      for (let y = 0; y < height; y += 10)
+        for (let x = 0; x < width; x += 10) {
+          // Ground under a panel is not on screen.
+          const shown = document.elementFromPoint(
+            box.left + left + x,
+            box.top + top + y,
+          );
+          if (shown !== canvas) continue;
+          const offset = (y * width + x) * 4;
+          found.push(
+            Array.from(data.subarray(offset, offset + 4), (value) =>
+              value.toString(16).padStart(2, "0"),
+            ).join(""),
+          );
         }
-      }
-    expect(colors).toEqual(new Set(["457835", "2a5225"]));
-    expect(terrainPixels).toBeGreaterThan(1000);
+      return found;
+    });
+    // Current composed grass base/accent for the flat temperate package,
+    // including its geographic appearance tint; exclude the blue horse.
+    const grass = samples.filter((color) =>
+      ["457835ff", "2a5225ff"].includes(color),
+    );
+    expect(new Set(grass)).toEqual(new Set(["457835ff", "2a5225ff"]));
+    expect(grass.length).toBeGreaterThan(1000);
     await expect(second.locator("#terrain-cache")).toHaveText(
       /\([1-9]\d* \/ 512 chunks\)/,
     );

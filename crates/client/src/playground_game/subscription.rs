@@ -5,7 +5,12 @@ const SUBSCRIBE_INTERVAL_MS: f64 = 150.0;
 const SUBSCRIBE_RETRY_MS: f64 = 1_100.0;
 
 fn requested_region(client: &Client) -> TileRect {
-    let visible = map::terrain_visible_tiles(client);
+    let whole = map::terrain_visible_tiles(client);
+    let visible = if unit_zoom(client) {
+        map::heights::subscription_tiles(client, whole)
+    } else {
+        whole
+    };
     let width = visible
         .width()
         .clamp(1, aoe_protocol::MAX_SUBSCRIPTION_TILES);
@@ -64,8 +69,23 @@ pub(super) fn refuse_over_limit(client: &mut Client, revision: u64) {
 // the central 128 tiles leave it or another 300 ms have elapsed. Capture
 // readiness still requires the exact requested view.
 pub(super) fn needs_subscription(client: &Client, time: f64) -> bool {
-    if time < client.subscribe_after || subscribed_to_view(client) {
+    if time < client.subscribe_after {
         return false;
+    }
+    if subscribed_to_view(client) {
+        // After the terrain arrives or the player zooms in, shed an old
+        // oversized subscription once. Ordinary pans keep their guard band.
+        if !client.sent_unit_zoom
+            || time < client.subscribe_after + 750.0
+            || client.terrain_ahead != client.camera.center
+        {
+            return false;
+        }
+        let visible = requested_region(client);
+        let side = visible.width().max(visible.height());
+        return client
+            .sent_region
+            .is_some_and(|sent| sent.width().max(sent.height()) > side + (side / 2).max(20));
     }
     if client.sent_unit_zoom
         || client.terrain_ahead == client.camera.center
@@ -98,21 +118,25 @@ pub(super) fn subscription_due(client: &Client) -> bool {
         && needs_subscription(client, now())
 }
 
-pub(super) fn subscribe(client: &mut Client) {
-    #[cfg(feature = "frame-bench")]
-    let _subscription = perf::Scope::new(42);
-    if !subscription_due(client) {
-        return;
-    }
+pub(super) fn request_bounds(client: &Client) -> TileRect {
     let visible = requested_region(client);
-    let region = if client.subscription_guard {
+    if client.subscription_guard {
         camera_demand::guarded_subscription(
             visible,
             [client.config.width_tiles, client.config.height_tiles],
         )
     } else {
         visible
-    };
+    }
+}
+
+pub(super) fn subscribe(client: &mut Client) {
+    #[cfg(feature = "frame-bench")]
+    let _subscription = perf::Scope::new(42);
+    if !subscription_due(client) {
+        return;
+    }
+    let region = request_bounds(client);
     let unit_zoom = unit_zoom(client);
     client.asked = client.asked.max(client.revision).saturating_add(1);
     let message = GameplayClientMessage::Subscribe {
