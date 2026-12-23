@@ -76,8 +76,6 @@ pub(crate) struct AiSeats {
     /// Buildings whose remembered state changed since each seat's last
     /// observation, by session.
     buildings: std::sync::Mutex<std::collections::BTreeMap<u64, BTreeSet<aoe_core::EntityId>>>,
-    /// Whether the fog was off when the tick last looked.
-    fog_off: AtomicBool,
 }
 
 impl AiSeats {
@@ -119,11 +117,6 @@ impl AiSeats {
             .unwrap_or_else(|error| error.into_inner())
             .remove(&session)
             .unwrap_or_default()
-    }
-
-    /// Whether the fog went on or off since the last call.
-    pub(crate) fn fog_toggled(&self, off: bool) -> bool {
-        self.fog_off.swap(off, Ordering::Relaxed) != off
     }
 
     /// The seat's latest observation, if the tick built one since its last.

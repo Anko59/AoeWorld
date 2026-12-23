@@ -154,3 +154,25 @@ test("a contact is a sighting only when the client marks it a fighting unit at w
   });
   expect(seen).toEqual([[90, 90, 1, 1]]);
 });
+
+test("a whole-map view has no last sightings and leaves the player's own alone", async ({
+  page,
+}) => {
+  await bare(page);
+  const results = await page.evaluate(async () => {
+    const { initContacts } = await import("/navigation/contacts.js" as string);
+    const contacts = initContacts();
+    const read = () =>
+      contacts.seen().map((c: { world: number[] }) => c.world[0]);
+    contacts.update([1, 10, 10, 0, 2, 20, 20, 0]);
+    contacts.update([2, 20, 20, 0]);
+    const before = read();
+    // The whole map, then the camera leaves units 3 and 4 behind.
+    contacts.update([2, 20, 20, 0, 3, 30, 30, 0, 4, 40, 40, 0], true);
+    contacts.update([5, 50, 50, 0], true);
+    const whole = read();
+    contacts.update([2, 20, 20, 0], false);
+    return [before, whole, read()];
+  });
+  expect(results).toEqual([[10], [], [10]]);
+});

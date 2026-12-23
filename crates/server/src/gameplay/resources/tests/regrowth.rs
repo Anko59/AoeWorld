@@ -108,7 +108,7 @@ async fn a_partly_elapsed_regrowth_timer_resumes_and_restores_its_committed_grow
     for _ in 2..deferred.recovery[0].0 {
         service.tick().await;
     }
-    service.set_fog_disabled(true).await;
+    service.world.write().await.set_fog_disabled(true);
     let (sender, mut receiver) = tokio::sync::mpsc::channel(32);
     let (id, _) = service.register(None, sender).await;
     service
@@ -222,7 +222,7 @@ async fn map_recreation_resumes_a_hunted_herd_and_keeps_an_extinct_herd_gone() {
         .unwrap()
     };
     let service = reopen();
-    service.set_fog_disabled(true).await;
+    service.world.write().await.set_fog_disabled(true);
     let starting = living_deer(&service).await;
     assert!(starting.len() > 1);
     let hz = u64::from(service.world.read().await.config().tick_hz);
@@ -235,7 +235,7 @@ async fn map_recreation_resumes_a_hunted_herd_and_keeps_an_extinct_herd_gone() {
     drop(service);
 
     let service = reopen();
-    service.set_fog_disabled(true).await;
+    service.world.write().await.set_fog_disabled(true);
     assert_eq!(living_deer(&service).await, survivors);
     for _ in 1..140 * hz {
         service.tick().await;
@@ -248,7 +248,7 @@ async fn map_recreation_resumes_a_hunted_herd_and_keeps_an_extinct_herd_gone() {
     drop(service);
 
     let service = reopen();
-    service.set_fog_disabled(true).await;
+    service.world.write().await.set_fog_disabled(true);
     assert_eq!(living_deer(&service).await, recovered);
     for id in recovered {
         hunt(&service, id).await;

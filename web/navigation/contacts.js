@@ -27,6 +27,9 @@ export function initContacts(sighted = () => {}) {
   // BTreeMap). Its WASM view expires on return. Keep a packed copy and only
   // allocate history entries for units that actually leave sight.
   let current = new Float64Array(0), used = 0, observedAt = 0, revision = 0, rendered = '', quietUntil = -1;
+  // A viewer who sees the whole map misses nobody: a unit that leaves the
+  // stream is off the camera, not lost. What his own view lost waits for it.
+  let everything = false;
   // Contacts of `values` that `current` lacked, grouped into a few reports. The
   // first seconds after a reset only tell what was in sight already.
   function arrivals(values) {
@@ -77,7 +80,13 @@ export function initContacts(sighted = () => {}) {
       expire(performance.now());
       return revision;
     },
-    update(values) {
+    update(values, all = false) {
+      if (all !== everything) {
+        everything = all;
+        used = 0; quietUntil = -1;
+        revision++;
+      }
+      if (all) return;
       arrivals(values);
       let changed = false;
       for (let at = 0; history.size && at < values.length; at += 4) {
@@ -108,9 +117,10 @@ export function initContacts(sighted = () => {}) {
       if (changed) revision++;
     },
     // Where units were last seen; the board draws them as faded armies.
-    seen: () => [...history.values()],
+    seen: () => everything ? [] : [...history.values()],
     // Lists the last seen units of the view beside it.
     list(project, width, height) {
+      if (everything) { hide(); return 0; }
       const counts = new Map();
       let total = 0;
       for (const { world, kind } of history.values()) {

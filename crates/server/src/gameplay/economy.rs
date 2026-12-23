@@ -5,8 +5,11 @@ use super::GameplayService;
 mod discounts;
 #[path = "economy/kinds.rs"]
 mod kinds;
+#[path = "economy/seen.rs"]
+mod seen;
 #[path = "economy/vassal.rs"]
 mod vassal;
+use super::sight::Sight;
 use aoe_core::{EntityId, PlayerId, TileRect};
 use aoe_protocol::{
     Age, BuildingKind, CarriedResource, ConstructionState, GameplayBuildingState,
@@ -16,7 +19,7 @@ use aoe_protocol::{
 use aoe_simulation::{GameUnit, GameWorld};
 pub(super) use kinds::{native_building, native_kind, native_tech};
 use kinds::{wire_building, wire_kind, wire_market_prices, wire_tech};
-use std::collections::BTreeMap;
+pub(super) use seen::{building_in_camera, buildings, subscription_buildings};
 use vassal::{wire_governor, wire_vassal};
 
 /// Owned economy units remain selectable offscreen; population workloads use spatial queries.
@@ -24,8 +27,10 @@ pub(super) fn query_units(
     world: &GameWorld,
     region: TileRect,
     primary_id: EntityId,
-    player: PlayerId,
+    sight: impl Into<Sight>,
 ) -> Vec<GameUnit> {
+    let sight = sight.into();
+    let player = sight.player;
     let mut units = world.query(region).0;
     if world.player_economy(player).is_some() {
         units.extend(
@@ -39,7 +44,7 @@ pub(super) fn query_units(
     }
     units.sort_unstable_by_key(|unit| unit.id);
     units.dedup_by_key(|unit| unit.id);
-    units.retain(|unit| world.unit_visible_to(player, unit.id));
+    units.retain(|unit| sight.unit(world, unit.player, unit.id));
     units
 }
 
@@ -257,54 +262,6 @@ fn player_state(
         research_discounts: Vec::new(),
     }
 }
-pub(super) fn building_in_camera(
-    state: &GameplayBuildingState,
-    player: PlayerId,
-    region: TileRect,
-) -> bool {
-    state.player == player
-        || (state.footprint.min.x < region.max.x
-            && state.footprint.max.x > region.min.x
-            && state.footprint.min.y < region.max.y
-            && state.footprint.max.y > region.min.y)
-}
-
-pub(super) fn buildings(
-    world: &GameWorld,
-    player: PlayerId,
-) -> BTreeMap<EntityId, GameplayBuildingState> {
-    world
-        .known_buildings(player)
-        .iter()
-        .map(|state| {
-            (
-                state.id,
-                wire_building_state(state, (!world.fog_disabled()).then_some(player)),
-            )
-        })
-        .collect()
-}
-pub(super) fn subscription_buildings(
-    world: &GameWorld,
-    player: PlayerId,
-    camera: Option<TileRect>,
-) -> BTreeMap<EntityId, GameplayBuildingState> {
-    if !world.fog_disabled() {
-        return buildings(world, player);
-    }
-    world
-        .buildings()
-        .filter(|b| b.player == player || !b.is_unstarted())
-        .filter_map(|b| {
-            let state = wire_building_state(&b, None);
-            camera
-                .is_none_or(|region| building_in_camera(&state, player, region))
-                .then_some((state.id, state))
-        })
-        .take(aoe_protocol::MAX_ECONOMY_BUILDINGS + 1)
-        .collect()
-}
-
 pub(super) fn wire_building_state(
     state: &aoe_simulation::GameBuilding,
     viewer: Option<PlayerId>,

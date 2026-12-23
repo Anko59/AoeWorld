@@ -66,7 +66,9 @@ test("only an enemy fighting unit coming into sight is a sighting, not one alrea
   test.setTimeout(90_000);
   // Already in sight when the game starts: the baseline, no news.
   const old = { id: 5, x: 8400.5, y: 8300.5, player: 1, kind: 2 };
-  const game = await battle(page, far, [scout, old]);
+  // Fog on, all of them on seen ground: who sees the whole map gets no sightings.
+  const seen: [number, number, number] = [7_995, 7_995, 510];
+  const game = await battle(page, far, [scout, old], [], [], seen);
   await expect(page.locator("#strategic-scene")).toBeVisible();
   const rows = page.locator("#reports-feed li");
   await page.waitForTimeout(6500);

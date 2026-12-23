@@ -202,6 +202,7 @@ impl AppState {
             }
             let gameplay = self.gameplay.read().await.clone();
             if gameplay.paused() {
+                gameplay.settle_paused().await;
                 continue;
             }
             gameplay.tick_overlapped(behind).await;

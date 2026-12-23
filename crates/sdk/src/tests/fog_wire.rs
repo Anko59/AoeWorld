@@ -419,13 +419,13 @@ async fn an_ai_seat_holds_the_servers_fog_each_time_it_is_told() {
 
 #[tokio::test]
 async fn switching_fog_off_and_on_again_leaves_the_slot_with_the_servers_fog() {
-    let (service, scouts) = start();
+    let (service, scouts) = start_with(false);
     let mut a = join(&service, None, PlayerId(0), scouts[0]).await;
     subscribe(&service, &mut a, 1, HOME).await;
     for _ in 0..8 {
         tick(&service, &mut [&mut a], "fog on").await;
     }
-    service.set_fog_disabled(true).await;
+    service.see_everything(a.session, true).await;
     for _ in 0..4 {
         service.tick().await;
         pump(&mut a);
@@ -435,7 +435,7 @@ async fn switching_fog_off_and_on_again_leaves_the_slot_with_the_servers_fog() {
         a.world.visibility(TileCoord::new(90, 90)),
         Visibility::Visible
     );
-    service.set_fog_disabled(false).await;
+    service.see_everything(a.session, false).await;
     for _ in 0..8 {
         tick(&service, &mut [&mut a], "fog on again").await;
     }

@@ -1,4 +1,5 @@
 //! Wildlife subscription replacements, independent of unit delta residents.
+use super::sight::Sight;
 use aoe_core::TileRect;
 use aoe_protocol::{AnimalKind, AnimalState, AnimalTask};
 use aoe_simulation::GameWorld;
@@ -6,9 +7,9 @@ use aoe_simulation::GameWorld;
 pub(super) fn projectiles(
     world: &GameWorld,
     region: TileRect,
-    player: aoe_core::PlayerId,
+    sight: impl Into<Sight>,
 ) -> Vec<aoe_protocol::ProjectileState> {
-    projectiles_from(world, world.projectiles(), region, player)
+    projectiles_from(world, world.projectiles(), region, sight)
 }
 
 /// `projectiles`, choosing from `candidates` (in id order, a superset of
@@ -17,23 +18,19 @@ pub(super) fn projectiles_from<'a>(
     world: &GameWorld,
     candidates: impl Iterator<Item = &'a aoe_simulation::Projectile>,
     region: TileRect,
-    player: aoe_core::PlayerId,
+    sight: impl Into<Sight>,
 ) -> Vec<aoe_protocol::ProjectileState> {
+    let sight = sight.into();
     candidates
         .filter(|p| region.contains(p.position(world.tick()).tile_floor()))
-        .filter(|p| {
-            world.visibility(player, p.position(world.tick()).tile_floor())
-                == aoe_simulation::TileVisibility::Visible
-        })
+        .filter(|p| sight.tile(world, p.position(world.tick()).tile_floor()))
         .map(|p| {
             // Reveal only the visible remainder: endpoints in black/fog must not
             // disclose an unseen firing position or target. A visible firing
             // position keeps the true launch, so the client can pitch the
             // flight along its arc and time the shooter's release.
             let position = p.position(world.tick());
-            let visible = |at: aoe_core::WorldPosition| {
-                world.visibility(player, at.tile_floor()) == aoe_simulation::TileVisibility::Visible
-            };
+            let visible = |at: aoe_core::WorldPosition| sight.tile(world, at.tile_floor());
             let seen = visible(p.from);
             aoe_protocol::ProjectileState {
                 id: p.id,
@@ -67,9 +64,9 @@ mod tests;
 pub(super) fn animals(
     world: &GameWorld,
     region: TileRect,
-    player: aoe_core::PlayerId,
+    sight: impl Into<Sight>,
 ) -> Vec<AnimalState> {
-    animals_from(world, world.animals(), region, player)
+    animals_from(world, world.animals(), region, sight)
 }
 
 /// `animals`, choosing from `candidates` (in id order: every animal in
@@ -78,15 +75,13 @@ pub(super) fn animals_from<'a>(
     world: &GameWorld,
     candidates: impl Iterator<Item = &'a aoe_simulation::GameAnimal>,
     region: TileRect,
-    player: aoe_core::PlayerId,
+    sight: impl Into<Sight>,
 ) -> Vec<AnimalState> {
+    let sight = sight.into();
+    let own = move |a: &aoe_simulation::GameAnimal| a.owner == Some(sight.player);
     candidates
-        .filter(|a| a.owner == Some(player) || region.contains(a.position.tile_floor()))
-        .filter(|a| {
-            a.owner == Some(player)
-                || world.visibility(player, a.position.tile_floor())
-                    == aoe_simulation::TileVisibility::Visible
-        })
+        .filter(move |a| own(a) || region.contains(a.position.tile_floor()))
+        .filter(move |a| own(a) || sight.tile(world, a.position.tile_floor()))
         .map(|a| AnimalState {
             id: a.id,
             kind: match a.kind {

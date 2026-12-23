@@ -71,3 +71,19 @@ fn a_new_visible_sighting_replaces_the_old_location_for_the_same_animal() {
     assert!(!known[0].moving);
     assert_eq!(known[0].task, aoe_protocol::AnimalTask::Idle);
 }
+
+#[wasm_bindgen_test::wasm_bindgen_test]
+fn seeing_everything_leaves_the_players_own_memory_as_it_was() {
+    let mut village = super::super::Village::default();
+    let relic = |x| GroundRelic {
+        id: EntityId(21),
+        position: at(x),
+    };
+    village.relic_sightings.observe(&[relic(1)]);
+    village.swap_sightings();
+    assert_eq!(village.relic_sightings.entries().count(), 0);
+    village.relic_sightings.observe(&[relic(2)]);
+    village.swap_sightings();
+    let own = village.relic_sightings.entries().collect::<Vec<_>>();
+    assert_eq!(own, vec![relic(1)]);
+}

@@ -12,7 +12,7 @@ import {
   scoutCombat,
   villagerCombat,
 } from "../../wire/combat.js";
-import { disabledFog } from "../../wire/fog.js";
+import { disabledFog, fogState } from "../../wire/fog.js";
 import { readAlerts } from "./alert-page.js";
 
 /** Whose blow and the tick of it. */
@@ -94,13 +94,15 @@ const list = (items: number[][]) => [...uint(items.length), ...items.flat()];
 /** The real client over a server that the test plays. Its clock is at tick
  * 1,000, its rate 20 ticks a second and the viewer is player 0. Like the real
  * one it tells all units and buildings of the viewer, and the animals inside
- * the region of the last subscription only. */
+ * the region of the last subscription only. The viewer sees the whole map, or
+ * with `sight` only that square, as a player in a world with fog does. */
 export async function battle(
   page: Page,
   hash: string,
   units: Unit[],
   buildings: Building[] = [],
   animals: Animal[] = [],
+  sight?: [left: number, top: number, side: number],
 ) {
   const orders: number[] = [];
   const held = {
@@ -130,6 +132,14 @@ export async function battle(
       ...playerEconomyTail,
       ...list([...held.buildings.values()].map(building)),
     ]);
+  const inSight = ([left, top, side]: [number, number, number]) =>
+    fogState(
+      uint,
+      postcardFields(Uint8Array.from(revision), 1)[0] ?? 0,
+      tick,
+      [left, top, left + side, top + side],
+      Array<number>(side * side).fill(2),
+    );
   await gameAssets(page, true);
   await page.routeWebSocket("**/game/ws", (route) => {
     socket = route;
@@ -153,7 +163,7 @@ export async function battle(
         ({ x, y }) => x >= left && x < right && y >= top && y < bottom,
       );
       route.send(snapshot());
-      route.send(disabledFog(revision));
+      route.send(sight ? inSight(sight) : disabledFog(revision));
       route.send(
         Buffer.from([7, ...revision, ...uint(tick), ...list(near.map(animal))]),
       );

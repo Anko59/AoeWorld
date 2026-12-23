@@ -14,6 +14,7 @@ pub(super) fn views(connected: usize) -> Vec<View> {
             },
             vision: None,
             fog_disabled: Some(false),
+            everything: false,
             viewer: PlayerId(id as u16),
             primary: EntityId(id as u32),
             ai: false,
@@ -48,7 +49,7 @@ impl super::super::GameplayService {
     /// Actual serial viewer-state construction, excluding simulation and transport.
     /// The instruction benchmark repeats this twenty times (one second at 20 Hz).
     pub fn benchmark_player_reports(world: &GameWorld, connected: usize) -> usize {
-        let states = viewer_states(world, &views(connected), &BTreeMap::new());
+        let states = viewer_states(world, &views(connected), &Changed::default());
         std::hint::black_box(&states);
         states.values().map(|state| state.players.len()).sum()
     }

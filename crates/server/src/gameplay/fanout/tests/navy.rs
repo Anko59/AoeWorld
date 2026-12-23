@@ -118,6 +118,7 @@ fn unit_frames_deliver_cargo_counts_and_hide_passengers_from_owners_and_enemies(
                 world,
                 &Lens {
                     viewer,
+                    everything: false,
                     primary,
                     region,
                     watch_towns: false,
