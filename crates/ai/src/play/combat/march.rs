@@ -57,27 +57,28 @@ pub(crate) fn plan(
     let tick = ctx.tick as i64;
     let mut cells: BTreeMap<Cell, Vec<Unit>> = BTreeMap::new();
     for soldier in army {
-        let last = ctx
-            .board
-            .marched
-            .get(&soldier.id)
-            .map_or(-pause, |t| *t as i64);
         // A soldier that is fighting is never re-ordered: a recall or a hop
         // would walk it out of the fight it is winning.
         if ctx.busy.contains(&soldier.id) || soldier.attack_target.is_some() {
             continue;
         }
+        // A normal march cannot replace an active order. Most of a large
+        // column is already walking, so skip both history lookups for it.
+        if !soldier.idle && !recalling && purpose != Purpose::Counter {
+            continue;
+        }
+        let last = ctx
+            .board
+            .marched
+            .get(&soldier.id)
+            .map_or(-pause, |t| *t as i64);
         // A soldier still walking an order to this very goal keeps it: the
         // Recall or Counter of a new raid or launch replaces the order of
         // soldiers sent elsewhere or idle, not of those already on their way
         // (stage-late: most formation orders were replaced 10 to 100 ticks
         // after they began, 32 to 128 tiles from where they were going, #2246).
-        let under_way = !soldier.idle
-            && ctx
-                .board
-                .march_sent
-                .get(&soldier.id)
-                .is_some_and(|sent| sent.2 == goal);
+        let sent = ctx.board.march_sent.get(&soldier.id);
+        let under_way = !soldier.idle && sent.is_some_and(|sent| sent.2 == goal);
         let replace = !under_way
             && ((recalling && last < ctx.board.raid_started)
                 || (purpose == Purpose::Counter && last < ctx.board.attack_launch_tick as i64));
@@ -86,11 +87,7 @@ pub(crate) fn plan(
         // being found or the way is jammed. Asking again every pause only
         // piled up formation orders (#1928); it is asked again after the stall
         // interval. One that moved on gets its next hop at once.
-        let committed = ctx
-            .board
-            .march_sent
-            .get(&soldier.id)
-            .is_some_and(|sent| sent.0 == soldier.tile() && sent.2 == goal);
+        let committed = sent.is_some_and(|sent| sent.0 == soldier.tile() && sent.2 == goal);
         let wait = if committed { stall.max(pause) } else { pause };
         if !(replace || (soldier.idle && tick - last >= wait)) {
             continue;
