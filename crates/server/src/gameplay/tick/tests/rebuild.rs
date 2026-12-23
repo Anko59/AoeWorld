@@ -397,3 +397,24 @@ async fn a_delivery_that_would_hold_up_the_next_tick_runs_beside_it() {
     let last = service.world.read().await.tick().0;
     assert_eq!(ticks, [last - 2, last - 1, last]);
 }
+
+/// An overlapped delivery takes the next tick's inputs early. Who starts to see
+/// everything after that must still hear of every building of that tick.
+#[tokio::test]
+async fn a_tick_prepared_before_a_person_saw_everything_still_tells_them_what_was_built() {
+    let mut fixture = start_people().await;
+    let mut clients = vec![Buildings::new(); fixture.ids.len()];
+    settle(&mut fixture, &mut clients, 3).await;
+    fixture.service.tick_overlapped(true, None).await;
+    let id = fixture.ids[0];
+    // The delivery holds the sessions until it has taken those inputs.
+    let mut sessions = fixture.service.sessions.lock().await;
+    sessions.get_mut(&id).unwrap().see_everything(true);
+    drop(sessions);
+    let town = view_region(fixture.placed[1]);
+    fixture.service.subscribe(id, 2, town, true).await;
+    let built = place_house(&fixture, PlayerId(1)).await;
+    settle(&mut fixture, &mut clients, 1).await;
+    assert!(clients[0].contains_key(&built));
+    assert_converged(&fixture, &clients).await;
+}

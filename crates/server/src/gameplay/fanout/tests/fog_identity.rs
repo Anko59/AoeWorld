@@ -70,20 +70,28 @@ async fn seeing_everything_never_inserts_foreign_economies_into_tick_baselines()
     for _ in 0..3 {
         service.tick().await;
         while let Ok(message) = receiver.try_recv() {
-            if let M::Tick {
-                changed_players,
-                changed_units,
-                changed_buildings,
-                ..
-            } = message
-            {
-                revealed_unit |= changed_units.iter().any(|u| u.id == enemy);
-                revealed_building |= changed_buildings.iter().any(|b| b.id == enemy_building);
-                assert!(
-                    changed_players.iter().all(|p| p.player == PlayerId(1)),
-                    "fog changes visibility, not the economy used to identify our units"
-                );
-            }
+            // The changed sight comes as a whole view, and ticks correct it.
+            let (players, units, buildings) = match message {
+                M::Snapshot {
+                    players,
+                    units,
+                    buildings,
+                    ..
+                } => (players, units, buildings),
+                M::Tick {
+                    changed_players,
+                    changed_units,
+                    changed_buildings,
+                    ..
+                } => (changed_players, changed_units, changed_buildings),
+                _ => continue,
+            };
+            revealed_unit |= units.iter().any(|u| u.id == enemy);
+            revealed_building |= buildings.iter().any(|b| b.id == enemy_building);
+            assert!(
+                players.iter().all(|p| p.player == PlayerId(1)),
+                "fog changes visibility, not the economy used to identify our units"
+            );
         }
         let sessions = service.sessions.lock().await;
         assert_eq!(

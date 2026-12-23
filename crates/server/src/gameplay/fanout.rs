@@ -78,6 +78,8 @@ pub(super) struct SessionBuild {
     pub revision: u64,
     pub viewer: PlayerId,
     pub sight: Sight,
+    /// What the session asked for, whether or not the scenario has fog.
+    pub everything: bool,
     /// Slots of the units in view, by id; `None` when over the entity limit.
     pub units: Option<Vec<u32>>,
     pub fog: Option<(FogState, u64)>,
@@ -165,6 +167,7 @@ fn build_session(
         revision,
         viewer: view.viewer,
         sight,
+        everything: view.everything,
         units: sendable(slots),
         fog,
         animals: super::wildlife::animals_from(

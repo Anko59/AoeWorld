@@ -1,4 +1,4 @@
-//! What a tick owes the views it skips.
+//! What a tick owes the views its change lists did not serve.
 use super::super::Session;
 use aoe_core::EntityId;
 use aoe_simulation::GameWorld;
@@ -12,6 +12,13 @@ pub(super) fn owe_buildings(
     ai_due: bool,
     changes: &BTreeSet<EntityId>,
 ) {
+    // A person can start to see everything after the tick looked who does: it
+    // then listed no changes for them, and their view starts from all buildings.
+    if !world.tracks_all_buildings() {
+        for session in sessions.values_mut() {
+            session.rebuild_buildings |= session.everything;
+        }
+    }
     if ai_due || changes.is_empty() || !world.fog_disabled() {
         return;
     }

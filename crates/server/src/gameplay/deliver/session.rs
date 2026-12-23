@@ -72,12 +72,18 @@ impl Session {
         delivery.is_some_and(|delivery| delivery.pending())
     }
 
-    /// Changes what this session sees; the next view starts from nothing.
+    /// Changes what this session sees; the next view starts from nothing. No
+    /// tick may correct the view it holds: what only leaves its sight would
+    /// look destroyed. That camera now counts as asked for, so the next tick
+    /// answers it whole, unless the client asks for another first.
     pub(crate) fn see_everything(&mut self, on: bool) {
         if self.everything == on {
             return;
         }
         self.everything = on;
+        let held = self.subscription.take();
+        self.asked = self.asked.or(held);
+        self.pending_minimap = None;
         self.rebuild_buildings = true;
         self.vision_revision = None;
         self.resource_revision = None;

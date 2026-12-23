@@ -246,7 +246,7 @@ impl GameplayService {
         let player = session.viewer;
         if !whole
             && !session.ai
-            && session.subscription.is_some()
+            && session.asked.or(session.subscription).is_some()
             && session.behind()
             && !self.paused()
         {

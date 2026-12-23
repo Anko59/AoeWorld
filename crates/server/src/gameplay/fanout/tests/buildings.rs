@@ -299,6 +299,35 @@ async fn minimap_survives_a_superseded_camera_revision() {
 }
 
 #[tokio::test]
+async fn returning_to_fog_discards_both_pending_and_in_flight_whole_maps() {
+    let service = crate::GameplayService::new(Seed(7));
+    let (sender, mut rx) = tokio::sync::mpsc::channel(64);
+    let (id, _) = service.register(None, sender.clone()).await;
+    service.see_everything(id, true).await;
+    service
+        .subscribe(id, 1, TileRect::from_xywh(0, 0, 96, 96), true)
+        .await;
+    while rx.try_recv().is_ok() {}
+    let full = sender.try_reserve_many(64).unwrap();
+    let built = capture_buildings(&service, id).await;
+    {
+        let mut sessions = service.sessions.lock().await;
+        crate::gameplay::deliver::deliver(&mut sessions, &built, BTreeMap::new());
+        assert!(sessions[&id].pending_minimap.is_some());
+    }
+    drop(full);
+    let in_flight = capture_buildings(&service, id).await;
+    assert!(in_flight.sessions[0].sight.all);
+    service.see_everything(id, false).await;
+    let mut sessions = service.sessions.lock().await;
+    assert!(sessions[&id].pending_minimap.is_none());
+    crate::gameplay::deliver::deliver(&mut sessions, &in_flight, BTreeMap::new());
+    assert!(rx.is_empty());
+    assert!(sessions[&id].pending_minimap.is_none());
+    assert!(sessions[&id].rebuild_buildings);
+}
+
+#[tokio::test]
 async fn minimap_survives_pending_snapshot_with_queue_space() {
     let service = crate::GameplayService::new(Seed(7));
     let (sender, mut rx) = tokio::sync::mpsc::channel(1);

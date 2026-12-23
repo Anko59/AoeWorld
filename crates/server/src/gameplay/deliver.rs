@@ -208,6 +208,12 @@ fn deliver_session(
     let id = build.session_id;
     let mut failed = BTreeSet::new();
     let mut applied = false;
+    // The person changed their sight while this tick was built: it answers
+    // orders, and says nothing of what the earlier sight showed.
+    if session.everything != build.everything {
+        flush_acks(session, new_acks, &mut failed, id);
+        return (applied, failed);
+    }
     let current = session
         .subscription
         .is_some_and(|s| s.revision == build.revision)

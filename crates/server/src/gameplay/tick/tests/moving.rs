@@ -400,6 +400,33 @@ async fn a_slow_client_up_close_without_fog_is_not_told_that_what_it_left_was_ra
     assert_eq!(client.razed, razed, "nothing was destroyed");
 }
 
+/// The browser asks for its view right after it changed its sight, but a tick
+/// can come between the two.
+#[tokio::test]
+async fn a_tick_right_after_the_fog_came_back_razes_nothing_that_was_only_hidden() {
+    let mut fixture = start_with(false).await;
+    let (id, viewer) = (fixture.ids[0], fixture.viewers[0]);
+    fixture.service.start_command_clock(id).await;
+    fixture.service.see_everything(id, true).await;
+    let town = view_region(fixture.placed[1]);
+    let mut client = Client::default();
+    drain(&mut fixture, &mut client);
+    look(&mut fixture, &mut client, town, false, 1).await;
+    assert!(client.buildings.values().any(|b| b.player != viewer));
+    let (snapshots, razed) = (client.snapshots, client.razed);
+
+    fixture.service.see_everything(id, false).await;
+    fixture.service.tick().await;
+    drain(&mut fixture, &mut client);
+    assert_eq!(client.razed, razed, "hidden, not destroyed");
+    assert_eq!(client.snapshots, snapshots + 1, "the view came whole");
+    assert!(!client.fog.as_ref().unwrap().disabled);
+    assert_current(&fixture, &client, 1).await;
+    look(&mut fixture, &mut client, town, false, 1).await;
+    assert_eq!(client.razed, razed);
+    assert_current(&fixture, &client, 2).await;
+}
+
 #[tokio::test]
 async fn a_moved_camera_does_not_send_the_known_resources_again() {
     let mut fixture = start_with(true).await;
