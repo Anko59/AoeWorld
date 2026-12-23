@@ -271,7 +271,8 @@ pub struct UnitRecord {
     pub embarked_in: Option<EntityId>,
     /// Exact army membership, independent of unit allocation/spawn order.
     pub general_controller: Option<EntityId>,
-    /// Last owner order for a soldier excluded from automatic recruitment.
+    /// Last owner order for a soldier excluded from automatic recruitment, or
+    /// for a villager its owner stopped or sent somewhere.
     pub general_order_tick: Option<u64>,
     pub management: Option<Management>,
 }

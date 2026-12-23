@@ -234,7 +234,7 @@ fn builders_continue_to_nearest_own_unfinished_site_with_id_ties() {
     let enemy = foundation(&mut world, PlayerId(1), 96, 100);
     let first = foundation(&mut world, PlayerId(0), 96, 103);
     let second = foundation(&mut world, PlayerId(0), 101, 103);
-    let far = foundation(&mut world, PlayerId(0), 115, 100);
+    let far = foundation(&mut world, PlayerId(0), 140, 100);
     finish(&mut world, a, 600);
     // Distance is measured to the footprint, from the builder's actual tile.
     assert_eq!(world.economy.builders[&builder].building, first);
@@ -285,7 +285,7 @@ fn auto_continue_skips_four_sealed_foundations_and_reaches_a_nearby_site() {
 }
 
 /// The owner's scene: a house is finished with another foundation close by,
-/// of another kind. The builder walks to it; a site past ten tiles is left.
+/// of another kind. The builder walks to it; a site past thirty tiles is left.
 #[test]
 fn a_finished_house_builder_moves_to_a_nearby_foundation_of_any_kind() {
     let (mut world, _, _) = village();

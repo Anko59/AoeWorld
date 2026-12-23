@@ -6,6 +6,7 @@ mod chunk_edge;
 mod continuation;
 mod crowd;
 mod eject;
+mod idle_hands;
 mod next_foundation;
 mod orders;
 mod placement_groups;
