@@ -266,6 +266,22 @@ impl GameWorld {
         })
     }
 
+    /// One reachable contact is enough for the builder. Keep the
+    /// region cache and map view for the walk around the footprint.
+    pub(crate) fn land_reachable_any(
+        &self,
+        player: PlayerId,
+        bucket: LandBucket,
+        from: TileCoord,
+        contacts: &[TileCoord],
+    ) -> Result<bool, GameWorldError> {
+        self.with_regions(bucket, |regions, ground| {
+            contacts
+                .iter()
+                .any(|&to| regions.reachable(ground, u32::from(player.0), from, to))
+        })
+    }
+
     /// `land_reachable` from one origin to each of `to`, sharing the origin's
     /// closure.
     pub(crate) fn land_reachable_each(

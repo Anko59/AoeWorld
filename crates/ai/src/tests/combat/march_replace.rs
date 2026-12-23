@@ -93,3 +93,17 @@ fn test_an_army_that_arrived_or_stopped_is_sent_again_by_the_next_event() {
         );
     }
 }
+
+#[test]
+fn routine_marches_take_only_the_idle_members_of_a_mixed_cell() {
+    for purpose in [Purpose::Attack, Purpose::Rally] {
+        let mut army = walking(300, (60, 60));
+        army[3].idle = true;
+        army[8].idle = true;
+        army[8].attack_target = Some(900);
+        let mut board = Blackboard::default();
+        new_event(purpose, 200, &mut board);
+        assert_eq!(march_at(210, &army, GOAL, purpose, &mut board), 1);
+        assert_eq!(board.marched.keys().copied().collect::<Vec<_>>(), vec![303]);
+    }
+}

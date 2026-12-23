@@ -32,7 +32,7 @@ pub(crate) struct Resolution {
     geometric_seen: BTreeSet<Key>,
     heap: Frontier,
     parents: BTreeMap<Component, Option<Component>>,
-    best: (i64, i32, i32),
+    best: Rank,
     best_component: Option<Component>,
     reverse: Box<backward::Reverse>,
     outcome: Option<ResolutionOutcome>,
@@ -368,54 +368,17 @@ impl Resolution {
         Ok(())
     }
 
-    /// Squared distance increases strictly away from the clamped destination
-    /// along either axis. Search each side of a row only up to the first
-    /// eligible tile or the current best. Equal distances keep the y,x tie.
     fn improve_endpoint(
         &mut self,
         key: Key,
         chunk: &graph::ComponentGraph<'_>,
         eligible: impl Fn(u16) -> bool,
     ) -> bool {
-        let before = self.best;
-        let closest = closest_in_chunk(key, self.destination);
-        let rank = |tile: TileCoord| (squared_distance(tile, self.destination), tile.y, tile.x);
-        if rank(closest) >= before {
-            return false;
-        }
-        let allowed =
-            |tile| eligible(chunk.label(grid::index(tile))) && !self.excluded.contains(&tile);
-        if allowed(closest) {
-            self.best = rank(closest);
-            return true;
-        }
-        let low = grid::tile(key, 0);
-        let high = grid::tile(key, grid::CELLS - 1);
-        for dy in [-1, 1] {
-            let mut y = if dy < 0 { closest.y } else { closest.y + 1 };
-            while (low.y..=high.y).contains(&y) {
-                if rank(TileCoord::new(closest.x, y)) >= self.best {
-                    break;
-                }
-                for dx in [-1, 1] {
-                    let mut x = if dx < 0 { closest.x } else { closest.x + 1 };
-                    while (low.x..=high.x).contains(&x) {
-                        let tile = TileCoord::new(x, y);
-                        let next = rank(tile);
-                        if next >= self.best {
-                            break;
-                        }
-                        if allowed(tile) {
-                            self.best = next;
-                            break;
-                        }
-                        x += dx;
-                    }
-                }
-                y += dy;
-            }
-        }
-        self.best < before
+        let nearer = nearest_in_chunk(key, self.destination, self.best, |tile| {
+            eligible(chunk.label(grid::index(tile))) && !self.excluded.contains(&tile)
+        });
+        self.best = nearer.unwrap_or(self.best);
+        nearer.is_some()
     }
 
     pub(crate) fn update_hash(&self, hash: &mut blake3::Hasher) {

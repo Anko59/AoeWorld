@@ -20,6 +20,25 @@ use crate::view::{Tile, Unit};
 /// One dispatch per raid after the settlement is clear.
 pub const COUNTER_ATTACKS_LAUNCHED: &str = "counter_attacks_launched";
 
+/// Walk the two sorted rosters together. Other views may supply units
+/// in any order, which must also be the order of the resulting commands.
+fn membership<'a>(
+    units: &'a [Unit],
+    members: &'a BTreeSet<u32>,
+) -> impl Iterator<Item = (&'a Unit, bool)> {
+    let ordered = units.windows(2).all(|pair| pair[0].id < pair[1].id);
+    let mut cursor = members.iter().copied().peekable();
+    units.iter().map(move |unit| {
+        let present = if ordered {
+            while cursor.next_if(|&id| id < unit.id).is_some() {}
+            cursor.next_if_eq(&unit.id).is_some()
+        } else {
+            members.contains(&unit.id)
+        };
+        (unit, present)
+    })
+}
+
 /// A soldier on the march: reported moving, or with the moving task.
 fn walking(unit: &Unit) -> bool {
     unit.moving || unit.task == UnitTask::Moving
@@ -156,34 +175,39 @@ impl CombatManager {
             return available.to_vec();
         }
         let members = &mut ctx.board.attack_members;
-        let mut field: Vec<Unit> = ctx
-            .army
-            .iter()
-            .filter(|u| u.alive && members.contains(&u.id))
-            .cloned()
-            .collect();
-        let kept: BTreeSet<u32> = field.iter().map(|u| u.id).collect();
-        members.retain(|id| kept.contains(id));
-        let tiles: Vec<Tile> = field.iter().map(Unit::tile).collect();
-        if let Some(middle) = centroid(&tiles) {
-            let reach = f64::from(ctx.config.army_muster_tiles);
-            let reinforcements: Vec<Unit> = available
-                .iter()
-                .filter(|u| !members.contains(&u.id) && dist(u.tile(), middle) <= reach)
-                .cloned()
-                .collect();
-            members.extend(reinforcements.iter().map(|u| u.id));
-            field.extend(reinforcements);
+        let mut field = Vec::with_capacity(members.len().min(ctx.army.len()));
+        for (unit, present) in membership(&ctx.army, members) {
+            if present && unit.alive {
+                field.push(unit.clone());
+            }
         }
+        // Every member is a distinct unit. Only prune when someone left.
+        if field.len() != members.len() {
+            let kept = Ids::new(field.iter().map(|u| u.id));
+            members.retain(|id| kept.contains(*id));
+        }
+        let tiles: Vec<Tile> = field.iter().map(Unit::tile).collect();
+        let middle = centroid(&tiles);
+        let reach = f64::from(ctx.config.army_muster_tiles);
+        // Keep the original field, nearby reinforcements and the next
+        // muster in that order. Each recruit is considered only once.
+        let mut waiting = Vec::new();
+        let prior = field.len();
+        for (unit, present) in membership(available, members) {
+            if present {
+                continue;
+            }
+            if middle.is_some_and(|at| dist(unit.tile(), at) <= reach) {
+                field.push(unit.clone());
+            } else {
+                waiting.push(unit.clone());
+            }
+        }
+        members.extend(field[prior..].iter().map(|u| u.id));
         // Recruits that mustered at home while the army was away are the next
         // wave, not a hoard: once a muster is as strong as a launch it joins
         // the attack and marches on the same target (#1928).
         let size = ctx.config.attack_army_size as usize;
-        let waiting: Vec<Unit> = available
-            .iter()
-            .filter(|u| !ctx.board.attack_members.contains(&u.id))
-            .cloned()
-            .collect();
         if waiting.len() >= size {
             let wave = self.assembled(ctx, &waiting);
             if wave.len() >= size {
@@ -274,8 +298,8 @@ impl CombatManager {
             .map(Unit::tile)
             .collect();
         let contact = near_any(&tiles, f64::from(ctx.config.combat_engage_tiles));
-        let army = ctx.army.clone();
-        for unit in &army {
+        for index in 0..ctx.army.len() {
+            let unit = &ctx.army[index];
             if !walking(unit)
                 || unit.attack_target.is_some()
                 || ctx.busy.contains(&unit.id)
@@ -284,28 +308,23 @@ impl CombatManager {
                 ctx.board.march_progress.remove(&unit.id);
                 continue;
             }
-            let (mut tile, mut since) = ctx
+            let id = unit.id;
+            let position = unit.tile();
+            let progress = ctx
                 .board
                 .march_progress
-                .get(&unit.id)
-                .copied()
-                .unwrap_or((unit.tile(), ctx.tick));
-            if dist(tile, unit.tile()) >= 2.0 {
-                (tile, since) = (unit.tile(), ctx.tick);
+                .entry(id)
+                .or_insert((position, ctx.tick));
+            if dist(progress.0, position) >= 2.0 {
+                *progress = (position, ctx.tick);
             }
-            ctx.board.march_progress.insert(unit.id, (tile, since));
-            if ctx.tick.saturating_sub(since) >= stall {
-                ctx.order_or_stop(
-                    "stop",
-                    Order::Stop {
-                        unit: EntityId(unit.id),
-                    },
-                )?;
+            if ctx.tick.saturating_sub(progress.1) >= stall {
+                ctx.order_or_stop("stop", Order::Stop { unit: EntityId(id) })?;
                 let mem = &mut *ctx.board;
-                mem.march_progress.remove(&unit.id);
-                mem.marched.remove(&unit.id);
-                mem.march_sent.remove(&unit.id);
-                mem.cool(&format!("march-alone:{}", unit.id), ctx.tick, 2 * stall);
+                mem.march_progress.remove(&id);
+                mem.marched.remove(&id);
+                mem.march_sent.remove(&id);
+                mem.cool(&format!("march-alone:{id}"), ctx.tick, 2 * stall);
                 mem.march_goal = None;
                 mem.bump("marches_recovered");
             }
