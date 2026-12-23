@@ -105,6 +105,28 @@ impl GameWorld {
         }
     }
 
+    /// Whether this villager built a place before that still waits for it.
+    pub(super) fn has_own_trade(&self, builder: EntityId) -> bool {
+        use super::super::super::gathering::WorkTarget;
+        self.steward_controller(builder).is_none()
+            && !self.economy.dispatch.hired.contains(&builder)
+            && !self.economy.dispatch.lent.contains_key(&builder)
+            && self
+                .economy
+                .dispatch
+                .hands
+                .trades
+                .get(&builder)
+                .is_some_and(|&site| {
+                    self.building(site).is_some_and(|b| b.is_complete())
+                        && self
+                            .economy
+                            .gatherers
+                            .occupied(WorkTarget::Farm(site), builder)
+                            == 0
+                })
+    }
+
     /// No foundation is left: back to the work place this villager built.
     pub(in super::super) fn resume_trade(&mut self, builder: EntityId) {
         if let Some(site) = self.economy.dispatch.hands.trades.remove(&builder)
