@@ -15,7 +15,7 @@ export function initCommander() {
   const words = document.createElement('span');
   const title = document.createElement('b'), detail = document.createElement('small');
   words.append(title, detail);
-  byId('selection-text').append(host);
+  (byId('selection-text') ?? document.body).append(host);
   let shown = '', general = null;
   host.addEventListener('click', () => {
     if (general != null) window.aoeBuildings?.command?.(...goOrder({ unit: general }));
