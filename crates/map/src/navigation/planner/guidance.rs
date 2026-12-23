@@ -12,6 +12,45 @@ pub(super) const GUIDANCE_AFTER_WORK: u32 = 16_384;
 const GUIDANCE_AFTER_TILES: i32 = 64;
 
 impl RoutePlanner {
+    /// True until the first search work: the time to give a ship its course.
+    pub fn awaits_course(&self) -> bool {
+        self.work == 0 && self.guidance.is_empty() && !self.is_terminal()
+    }
+
+    /// Sails by way of `turns` (`Regions::course`). They depend on ground the
+    /// legs never read, so the route is not kept as a local answer.
+    pub fn sail_by(&mut self, turns: Vec<TileCoord>) {
+        if !turns.is_empty() {
+            self.corridor_used = true;
+            self.guidance = turns.into();
+            self.guidance.push_back(self.destination);
+        }
+    }
+
+    /// True while turns or the way after the last one remain.
+    pub fn follows_course(&self) -> bool {
+        !self.marching && !self.guidance.is_empty()
+    }
+
+    /// A turn the ship cannot reach (reserved water closes it off, which the
+    /// regions do not see) is no proof about the destination: search on
+    /// without a course.
+    pub(super) fn leaves_course(&mut self, terrain: &dyn RouteTerrain) -> bool {
+        let leaves = terrain.route_generator().is_none() && self.guidance.len() > 1;
+        if leaves {
+            self.guidance.clear();
+            self.restart_leg();
+        }
+        leaves
+    }
+
+    /// Drops a search that no longer steers for the leg's target.
+    fn restart_leg(&mut self) {
+        self.search = None;
+        self.leg_best = None;
+        self.leg_work = 0;
+    }
+
     /// Immutable terrain the next polls may visit. Adapters may warm these
     /// caches without changing planner work, ordering or results.
     pub fn preparation_tiles(&self) -> Vec<TileCoord> {
@@ -191,6 +230,11 @@ impl RoutePlanner {
                 break;
             }
             self.guidance.pop_front();
+            // A point closed off while the search for it was under way: that
+            // search may have passed the next target already.
+            if self.search.is_some() {
+                self.restart_leg();
+            }
         }
         Ok(remaining)
     }
