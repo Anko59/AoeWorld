@@ -173,6 +173,7 @@ impl GameWorld {
             self.demand_retained();
             return Ok(true);
         }
+        self.interrupt_ride(index);
         let origin = self.units[index].state.position;
         if self.recently_unreachable(index, origin.tile_floor(), destination.tile_floor()) {
             return Err(GameWorldError::Unreachable);

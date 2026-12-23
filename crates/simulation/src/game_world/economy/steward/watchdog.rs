@@ -290,10 +290,3 @@ impl GameWorld {
         }
     }
 }
-
-#[cfg(test)]
-impl GameWorld {
-    pub(crate) fn gather_tile(&self, id: EntityId) -> Option<TileCoord> {
-        self.economy.gatherers.get(&id).map(|t| t.tile)
-    }
-}

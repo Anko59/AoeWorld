@@ -174,7 +174,11 @@ impl GameWorld {
             return;
         };
         let owner = self.units[carrier].state.player;
-        let watch = if watch {
+        // Only an attack move that steers wakes for an arrival. A column or a
+        // plain march looks at its own turn, so it files under no chunk.
+        let watch = if watch && !(group.attack_move && group.column_since.is_none()) {
+            Some(Watch::sparse(owner, std::collections::BTreeSet::new()))
+        } else if watch {
             let at = self.units[carrier].state.position.tile_floor();
             let mut bounds = TileRect::from_xywh(at.x, at.y, 1, 1);
             for member in &group.members {

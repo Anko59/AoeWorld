@@ -71,11 +71,19 @@ impl GameWorld {
     ) {
         self.route_metrics.resuming_units += ready.len() as u64;
         let mut batches: Vec<Vec<(EntityId, Resume)>> = Vec::new();
-        let marching: BTreeSet<u32> = self
-            .formations
+        // Which of the orders asked about still march. Order 0 never does.
+        let mut asked: Vec<u32> = ready
             .iter()
-            .map(|(_, group)| group.marker.order_id)
+            .map(|(_, resume)| resume.marker.order_id)
+            .filter(|&id| id != 0)
             .collect();
+        asked.sort_unstable();
+        asked.dedup();
+        let marching: BTreeSet<u32> = if asked.is_empty() {
+            BTreeSet::new()
+        } else {
+            self.formations.marching_orders(&asked)
+        };
         let mut last = BTreeMap::new();
         for (id, resume) in ready {
             let at = match self.returning_march(id, resume, &marching) {
