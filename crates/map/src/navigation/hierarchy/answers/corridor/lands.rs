@@ -12,6 +12,9 @@
 //! still counts as one. A proof that finds such a split has the land walked
 //! anew.
 //!
+//! Lands are kept on maps with prepared navigation, where a chunk is read
+//! and not composed. On any other map a goal is proved out of reach each time.
+//!
 //! Determinism: what one tick finds out shows from the next one on, in the
 //! order of its tiles, whichever worker found it first.
 use super::*;
