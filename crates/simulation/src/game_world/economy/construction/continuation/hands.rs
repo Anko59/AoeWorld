@@ -21,12 +21,16 @@ pub(crate) struct IdleHands {
     sent: BTreeSet<EntityId>,
     /// Farms whose farmer finished sowing them again this tick: it stays.
     pub(in super::super) resown: BTreeSet<EntityId>,
+    /// The Farm, camp, Mill or Town Center a villager built before it went on
+    /// to a further foundation: it works there once none is left.
+    trades: BTreeMap<EntityId, EntityId>,
     opened: bool,
 }
 
 impl GameWorld {
     /// The owner's own order: the villager stands where it was told to.
     pub(in crate::game_world) fn post_villager(&mut self, id: EntityId) {
+        self.economy.dispatch.hands.trades.remove(&id);
         if self.unit(id).is_some_and(|u| u.kind == UnitKind::Villager) {
             self.economy.dispatch.hands.posted.insert(id);
             self.economy.dispatch.hands.sent.insert(id);
@@ -36,6 +40,7 @@ impl GameWorld {
     /// An office gave this villager work, or it is gone.
     pub(in crate::game_world) fn recall_villager(&mut self, id: EntityId) {
         self.economy.dispatch.hands.sent.remove(&id);
+        self.economy.dispatch.hands.trades.remove(&id);
     }
 
     /// Restored jobs and walks are ordered again without saying who gave them
@@ -46,6 +51,7 @@ impl GameWorld {
         posted: impl Iterator<Item = EntityId>,
     ) {
         self.economy.dispatch.hands.sent.clear();
+        self.economy.dispatch.hands.trades.clear();
         self.economy.dispatch.hands.posted = posted.collect();
     }
 
@@ -72,6 +78,40 @@ impl GameWorld {
     pub(in crate::game_world) fn villager_fell_idle(&mut self, unit: &crate::GameUnit) {
         if self.vision.human_seats.contains(&unit.player) {
             self.economy.dispatch.hands.idle.insert(unit.id);
+        }
+    }
+
+    /// `builder` goes on to a further foundation from `site`, which it would
+    /// work at otherwise. An office or a loan gives its villagers work itself,
+    /// and a farm somebody works already is no place to come back to.
+    pub(super) fn remember_trade(&mut self, builder: EntityId, site: EntityId, kind: BuildingKind) {
+        if matches!(
+            kind,
+            BuildingKind::Farm
+                | BuildingKind::LumberCamp
+                | BuildingKind::MiningCamp
+                | BuildingKind::Mill
+                | BuildingKind::TownCenter
+        ) && self.steward_controller(builder).is_none()
+            && !self.economy.dispatch.hired.contains(&builder)
+            && !self.economy.dispatch.lent.contains_key(&builder)
+            && (kind != BuildingKind::Farm
+                || self.economy.gatherers.occupied(
+                    super::super::super::gathering::WorkTarget::Farm(site),
+                    builder,
+                ) == 0)
+        {
+            self.economy.dispatch.hands.trades.insert(builder, site);
+        }
+    }
+
+    /// No foundation is left: back to the work place this villager built.
+    pub(in super::super) fn resume_trade(&mut self, builder: EntityId) {
+        if let Some(site) = self.economy.dispatch.hands.trades.remove(&builder)
+            && let Some(built) = self.building(site).filter(|b| b.is_complete())
+            && self.unit(builder).is_some_and(|u| u.player == built.player)
+        {
+            self.after_building(builder, built.player, site, built.kind, built.footprint);
         }
     }
 

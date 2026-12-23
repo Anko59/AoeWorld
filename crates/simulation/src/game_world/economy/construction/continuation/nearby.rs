@@ -108,8 +108,9 @@ impl GameWorld {
     /// Give up `left`, the site this builder cannot work on any more: follow
     /// its queue, or take the nearest foundation instead of standing idle.
     pub(in super::super) fn leave_site(&mut self, builder: EntityId, left: EntityId) {
-        if !self.next_queued_build(builder) {
-            self.continue_foundation(builder, None, Some(left));
+        if !self.next_queued_build(builder) && !self.continue_foundation(builder, None, Some(left))
+        {
+            self.resume_trade(builder);
         }
     }
 
