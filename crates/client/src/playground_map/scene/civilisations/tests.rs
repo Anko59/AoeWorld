@@ -342,7 +342,7 @@ async fn wall_segments_keep_their_native_direction_with_a_civilisation_roster() 
         (BuildingKind::StoneWall, SceneUnitKind::StoneWall),
     ] {
         for (dx, dy, facing) in [(0, 1, 0), (1, 0, 1), (1, -1, 3), (1, 1, 4)] {
-            client.village.buildings = [-1, 0, 1]
+            let buildings = [-1, 0, 1]
                 .into_iter()
                 .enumerate()
                 .map(|(index, offset)| GameplayBuildingState {
@@ -366,6 +366,7 @@ async fn wall_segments_keep_their_native_direction_with_a_civilisation_roster() 
                     bridge_span: None,
                 })
                 .collect();
+            super::super::replace_buildings(&mut client, buildings);
             let actual: Vec<_> = super::super::units(&client, &scene)
                 .into_iter()
                 .filter(|wall| (10..13).contains(&wall.id.0))
