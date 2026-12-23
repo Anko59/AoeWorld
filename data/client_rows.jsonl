@@ -5307,3 +5307,22 @@
 {"id":"38af056e|texture bytes uploaded over the script","metric":"texture bytes uploaded over the script","sha":"38af056e","value":0,"when":"2026-12-23T12:33:58Z"}
 {"id":"38af056e|texture uploads over the script","metric":"texture uploads over the script","sha":"38af056e","value":0,"when":"2026-12-23T12:33:58Z"}
 {"id":"38af056e|tiles in the guarded camera request summed over the script","metric":"tiles in the guarded camera request summed over the script","sha":"38af056e","value":383536,"when":"2026-12-23T12:33:58Z"}
+{"id":"a3f0abe9|Optimized WASM gzip (bytes)","metric":"Optimized WASM gzip (bytes)","sha":"a3f0abe9","value":635405,"when":"2026-12-23T13:28:22Z"}
+{"id":"a3f0abe9|Optimized WASM raw (bytes)","metric":"Optimized WASM raw (bytes)","sha":"a3f0abe9","value":1453365,"when":"2026-12-23T13:28:22Z"}
+{"id":"a3f0abe9|WebGL draw calls over the script","metric":"WebGL draw calls over the script","sha":"a3f0abe9","value":96,"when":"2026-12-23T13:28:22Z"}
+{"id":"a3f0abe9|WebGL error checks over the script","metric":"WebGL error checks over the script","sha":"a3f0abe9","value":0,"when":"2026-12-23T13:28:22Z"}
+{"id":"a3f0abe9|WebGL instances drawn over the script","metric":"WebGL instances drawn over the script","sha":"a3f0abe9","value":183296,"when":"2026-12-23T13:28:22Z"}
+{"id":"a3f0abe9|atlas upload probe calls (16 one-texel updates a frame)","metric":"atlas upload probe calls (16 one-texel updates a frame)","sha":"a3f0abe9","value":768,"when":"2026-12-23T13:28:22Z"}
+{"id":"a3f0abe9|atlas upload probe: WebGL error checks","metric":"atlas upload probe: WebGL error checks","sha":"a3f0abe9","value":48,"when":"2026-12-23T13:28:22Z"}
+{"id":"a3f0abe9|atlas upload probe: bytes","metric":"atlas upload probe: bytes","sha":"a3f0abe9","value":3072,"when":"2026-12-23T13:28:22Z"}
+{"id":"a3f0abe9|buffer bytes allocated over the script","metric":"buffer bytes allocated over the script","sha":"a3f0abe9","value":0,"when":"2026-12-23T13:28:22Z"}
+{"id":"a3f0abe9|buffer bytes uploaded over the script","metric":"buffer bytes uploaded over the script","sha":"a3f0abe9","value":0,"when":"2026-12-23T13:28:22Z"}
+{"id":"a3f0abe9|cliff faces over the script","metric":"cliff faces over the script","sha":"a3f0abe9","value":0,"when":"2026-12-23T13:28:22Z"}
+{"id":"a3f0abe9|sprites submitted over the script","metric":"sprites submitted over the script","sha":"a3f0abe9","value":20680,"when":"2026-12-23T13:28:22Z"}
+{"id":"a3f0abe9|terrain scene builds over the script","metric":"terrain scene builds over the script","sha":"a3f0abe9","value":6,"when":"2026-12-23T13:28:22Z"}
+{"id":"a3f0abe9|terrain tiles asked for over the script","metric":"terrain tiles asked for over the script","sha":"a3f0abe9","value":0,"when":"2026-12-23T13:28:22Z"}
+{"id":"a3f0abe9|terrain tiles projected over the script","metric":"terrain tiles projected over the script","sha":"a3f0abe9","value":28070,"when":"2026-12-23T13:28:22Z"}
+{"id":"a3f0abe9|terrain triangles textured over the script","metric":"terrain triangles textured over the script","sha":"a3f0abe9","value":17744,"when":"2026-12-23T13:28:22Z"}
+{"id":"a3f0abe9|texture bytes uploaded over the script","metric":"texture bytes uploaded over the script","sha":"a3f0abe9","value":0,"when":"2026-12-23T13:28:22Z"}
+{"id":"a3f0abe9|texture uploads over the script","metric":"texture uploads over the script","sha":"a3f0abe9","value":0,"when":"2026-12-23T13:28:22Z"}
+{"id":"a3f0abe9|tiles in the guarded camera request summed over the script","metric":"tiles in the guarded camera request summed over the script","sha":"a3f0abe9","value":383536,"when":"2026-12-23T13:28:22Z"}
