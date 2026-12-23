@@ -1,4 +1,5 @@
 mod bulk;
+mod claims;
 mod idle;
 mod market;
 mod openings;

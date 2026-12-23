@@ -166,3 +166,39 @@ test("the native minimap fills its art opening and every control fits its socket
     expect(geometry.controls).toEqual(Array<boolean>(8).fill(true));
   }
 });
+
+test("a minimap zoomed in asks for buildings and keeps its cells until they come", async ({
+  page,
+}) => {
+  await page.goto("/diagnostics.html");
+  const seen = await page.evaluate(async () => {
+    const { initMinimapView } = await import("/navigation/view.js" as string);
+    const panel = document.createElement("div");
+    panel.innerHTML =
+      '<svg width="256" height="256"><g id="minimap-view"><g id="minimap-entities"></g></g></svg><button id="minimap-zoom"></button>';
+    document.body.append(panel);
+    const svg = panel.querySelector("svg");
+    if (!svg) throw new Error("Minimap SVG missing");
+    const view = initMinimapView(svg, panel, () => {});
+    const marks = () =>
+      [...panel.querySelectorAll("#minimap-entities rect")].map(
+        (mark) =>
+          `${mark.getAttribute("data-units")} ${mark.getAttribute("data-buildings")}`,
+      );
+    view.update([512, 512], [256, 256]);
+    view.minimap([1, 256, 256, 1, 0xff0000, 3]);
+    const wide = view.wantsBuildings();
+    view.actors([0, 256, 256, 1, 0xff0000]);
+    const cells = marks();
+    svg.dispatchEvent(new WheelEvent("wheel", { deltaY: -950 }));
+    const waiting = marks();
+    const near = view.wantsBuildings();
+    view.actors([1, 256, 256, 1, 0xff0000]);
+    return { wide, near, cells, waiting, arrived: marks() };
+  });
+  expect(seen.wide).toBe(false);
+  expect(seen.near).toBe(true);
+  expect(seen.cells).toEqual(["0 3"]);
+  expect(seen.waiting).toEqual(seen.cells);
+  expect(seen.arrived).toEqual(["0 1"]);
+});

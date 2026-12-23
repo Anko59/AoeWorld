@@ -83,15 +83,14 @@ export function initProvinces(changed) {
     }
   }
 
-  // Buildings in rows of ten and the ids of the provinces with your Governor;
+  // Changed buildings in rows of ten, null when they are the same, and the ids of the provinces with your Governor;
   // true when either changed.
   function buildings(values, seated = []) {
     const key = seated.join();
-    if (key === governedKey && values.length === rows.length
-        && values.every((value, i) => value === rows[i])) return false;
+    if (key === governedKey && !values) return false;
     governedKey = key;
     governed = new Set(seated);
-    rows = new Float64Array(values);
+    rows = values ?? rows;
     rowsRevision++;
     return true;
   }

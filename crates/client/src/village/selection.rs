@@ -213,6 +213,21 @@ impl Selection {
             }
         }
     }
+    /// The selected ones of a list ordered by ID, in its order. Looks them up:
+    /// a late match knows 180,000 buildings and this runs for every panel.
+    pub fn buildings_in<'a>(
+        &self,
+        known: &'a [aoe_protocol::GameplayBuildingState],
+    ) -> impl Iterator<Item = &'a aoe_protocol::GameplayBuildingState> + use<'a> {
+        let mut ids = self.buildings.clone();
+        ids.extend(self.building_id);
+        ids.sort_unstable();
+        ids.dedup();
+        ids.into_iter().filter_map(move |id| {
+            let at = known.binary_search_by_key(&id, |b| b.id).ok()?;
+            Some(&known[at])
+        })
+    }
     pub fn has_building(&self, id: EntityId) -> bool {
         self.building_id == Some(id) || self.buildings.binary_search(&id).is_ok()
     }

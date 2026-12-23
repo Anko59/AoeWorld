@@ -70,7 +70,12 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
             );
         }
     }
-    for b in &client.village.buildings {
+    let buildings = if minimap_wants_buildings() {
+        client.village.buildings.as_slice()
+    } else {
+        &[]
+    };
+    for b in buildings {
         values[6] += 1.0;
         // The building bit, with the same local ownership bit as a unit's.
         let kind = if b.player == owner { 9.0 } else { 1.0 };
@@ -378,9 +383,13 @@ fn actor_marker(
 }
 
 #[wasm_bindgen::prelude::wasm_bindgen(
-    inline_js = "export function minimap_update(values) { window.aoeNavigation?.minimap?.(values); }"
+    inline_js = "export function minimap_update(values) { window.aoeNavigation?.minimap?.(values); }
+export function minimap_wants_buildings() { return window.aoeNavigation?.wantsBuildings?.() ?? true; }"
 )]
 extern "C" {
+    /// Whether the minimap is zoomed in far enough to mark each building from
+    /// the actor stream. Nothing else reads them there.
+    fn minimap_wants_buildings() -> bool;
     fn minimap_update(values: &[f64]);
 }
 

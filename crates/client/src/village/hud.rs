@@ -262,11 +262,16 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
             rendered_colour(client, unit.player, owner),
         ]);
     }
-    for building in &client.village.buildings {
+    // The far view details the selected ones only.
+    let known = client.village.buildings.as_slice();
+    let chosen = overview.then(|| client.selected.buildings_in(known));
+    let all = (!overview).then_some(known);
+    for building in chosen
+        .into_iter()
+        .flatten()
+        .chain(all.into_iter().flatten())
+    {
         let selected = client.selected.has_building(building.id);
-        if overview && !selected {
-            continue;
-        }
         let Some([x, y]) = screen(building_center(building), selected) else {
             continue;
         };
@@ -370,11 +375,11 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
     }
     let group = client.selected.buildings.len() > 1;
     // Snapshots and merged building deltas already keep site IDs ordered.
-    let producers = client.village.buildings.iter().filter(|building| {
+    let selected = client.selected.buildings_in(&client.village.buildings);
+    let producers = selected.filter(|building| {
         building.player == owner
             && if group {
                 building.hp > 0
-                    && client.selected.has_building(building.id)
                     && (!building.production_queue.is_empty()
                         || UnitKind::ALL.iter().any(|kind| {
                             crate::building_ui::rules(building.kind).trains(*kind as u16)
@@ -413,7 +418,7 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
     village_update(&values, map::feedback::connection_label(client), &details);
     super::relics::update(client);
     super::building_panel::update(client, panel_scale);
-    let activity = crate::kingdom_activity::summarize(&client.village.buildings, owner);
+    let activity = crate::kingdom_activity::summarize(super::own_buildings(client, owner), owner);
     let mut rows = Vec::with_capacity(activity.len() * 5);
     for entry in activity {
         rows.extend_from_slice(&[

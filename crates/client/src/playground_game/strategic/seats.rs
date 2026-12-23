@@ -12,8 +12,8 @@ use aoe_protocol::{
 /// work tile x, work tile y, jobs in progress, 0]`; a Governor row is
 /// `[2, building (-1 walking), unit, x, y, Stewards (-1 unknown), food, wood,
 /// gold and stone the province brought in over the last minute]`.
-pub(super) fn records(
-    buildings: &[GameplayBuildingState],
+pub(super) fn records<'a>(
+    buildings: impl IntoIterator<Item = &'a GameplayBuildingState>,
     walking: &[&GameplayUnitState],
     owner: PlayerId,
 ) -> Vec<f64> {
@@ -85,9 +85,12 @@ pub(super) fn watched(region: Option<TileRect>, size: [i32; 2]) -> Vec<f64> {
 }
 
 /// Province ids in which one of the own Governors is seated.
-pub(super) fn governed(buildings: &[GameplayBuildingState], owner: PlayerId) -> Vec<f64> {
+pub(super) fn governed<'a>(
+    buildings: impl IntoIterator<Item = &'a GameplayBuildingState>,
+    owner: PlayerId,
+) -> Vec<f64> {
     buildings
-        .iter()
+        .into_iter()
         .filter(|b| b.player == owner && b.hp > 0)
         .flat_map(|b| &b.garrison)
         .filter(|g| g.kind == UnitKind::Governor && g.hp > 0)

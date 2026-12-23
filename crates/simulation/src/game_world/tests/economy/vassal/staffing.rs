@@ -55,23 +55,25 @@ fn staffed_village(shift: i32) -> (u64, usize) {
     (u64::from(finished), idle)
 }
 
-/// Where the villagers happen to start moves one village by twenty foundations,
-/// so four starts share the bar. It is the output of the rule that sent every
-/// builder at most 10 tiles on: 159, 137, 143 and 137 foundations with 56, 60,
-/// 53 and 56 idle samples out of 4,860 each.
+/// Where the villagers happen to start decides much: a change of rules moves
+/// one village by up to 54 foundations, either way, so 24 starts share the bar.
+/// Before Stewards searched wider for farm plots (d16d6c606) they finished 3,035
+/// foundations, 89 at least, with 1,207 idle samples out of 116,640, 65 at most
+/// in one village. The bars are those numbers; all but the last have three
+/// percent of slack.
 #[test]
 fn vassal_foundations_share_villagers_with_the_economy() {
-    let runs = [0, 1, 2, 3].map(staffed_village);
+    let runs: Vec<_> = (0..24).map(staffed_village).collect();
     let finished: u64 = runs.iter().map(|run| run.0).sum();
     let idle: usize = runs.iter().map(|run| run.1).sum();
-    assert!(finished >= 576, "foundation throughput fell: {runs:?}");
+    assert!(finished >= 2_945, "foundation throughput fell: {runs:?}");
     assert!(
-        runs.iter().all(|run| run.0 >= 137),
+        runs.iter().all(|run| run.0 >= 86),
         "one village fell behind: {runs:?}"
     );
-    assert!(idle <= 225, "idle share exceeded baseline: {runs:?}");
+    assert!(idle <= 1_240, "idle share exceeded baseline: {runs:?}");
     assert!(
-        runs.iter().all(|run| run.1 <= 62),
+        runs.iter().all(|run| run.1 <= 65),
         "one village idles: {runs:?}"
     );
 }

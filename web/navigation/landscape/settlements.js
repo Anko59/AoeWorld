@@ -120,6 +120,7 @@ export function initSettlements(portraitFor) {
       return true;
     },
     get version() { return version; },
+    rows: () => snapshot,
     places,
     show(value) { layer.hidden = !value; },
     // The outer marker range and map zoom draw bases by tier instead of building symbols; see bases().

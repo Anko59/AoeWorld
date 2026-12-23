@@ -136,6 +136,7 @@
   {"path": "counters.paused_plans", "label": "Castle visits deferring an unpaid survey while AI building is paused", "kind": "effect", "better": "neither"},
   {"path": "counters.deferred_musters", "label": "AI groups deferring a new route when regrouping to an existing objective", "kind": "effect", "better": "neither"},
   {"path": "counters.first_surveys", "label": "Idle AI neighbours sharing an empty first survey within eight tiles", "kind": "effect", "better": "neither"},
+  {"path": "counters.fitted_farms", "label": "Farms a Steward fitted into a gap where the regular plots were cut", "kind": "effect", "better": "neither"},
   {"path": "counters.reserve_rolls", "label": "Unseen AI castles waiting for their first peaceful inspection", "kind": "effect", "better": "neither"},
   {"path": "counters.tree_refusals", "label": "Rejected tree orders during a shared wood survey", "kind": "effect", "better": "neither"},
   {"path": "counters.tree_hires", "label": "Villagers hired at a real tree on a shared wood survey", "kind": "effect", "better": "neither"},

@@ -13,8 +13,8 @@ use aoe_protocol::{
 /// buildings that can train it: 1 when one could train it now, 11 when no owned
 /// building can. One candidate per building kind keeps the research part bounded
 /// by the technology table, not by how many buildings a kingdom owns.
-pub(super) fn report(
-    buildings: &[GameplayBuildingState],
+pub(super) fn report<'a>(
+    buildings: impl IntoIterator<Item = &'a GameplayBuildingState>,
     player: Option<&GameplayPlayerState>,
     owner: PlayerId,
     completed: u32,
@@ -117,7 +117,7 @@ pub(in super::super) fn commerce(client: &Client) -> Vec<f64> {
     let owner = owner(client);
     let player = client.village.players.iter().find(|p| p.player == owner);
     report(
-        &client.village.buildings,
+        super::own_buildings(client, owner),
         player,
         owner,
         construction::completed(client),
