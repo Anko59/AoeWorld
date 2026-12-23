@@ -237,7 +237,10 @@ pub(in super::super) fn update(client: &Client) {
         if u.kind == UnitKind::General {
             generals.push(u);
         }
-        if own && u.kind == UnitKind::Governor {
+        if own
+            && (u.kind == UnitKind::Governor
+                || u.kind == UnitKind::Steward && u.home_castle.is_none())
+        {
             walking.push(u);
         }
         if own && let Some(id) = u.commanded_by {

@@ -6,9 +6,9 @@ use aoe_protocol::{
 };
 
 /// One record per seated Steward, Vassal and Governor of the own, complete
-/// buildings, and per own Governor who walks the map. A Steward row is
-/// `[0, building, unit, x, y, residents (-1 unknown), headcount cap, 0, 0,
-/// selected]`;
+/// buildings, and per own Governor or Steward without a seat who walks the map.
+/// A Steward row is `[0, building (-1 walking), unit, x, y, residents (-1
+/// unknown), headcount cap, 0, 0, selected]`;
 /// a Vassal row is `[1, building, unit, x, y, current work kind (-1 none),
 /// work tile x, work tile y, jobs in progress, selected]`; a Governor row is
 /// `[2, building (-1 walking), unit, x, y, Stewards (-1 unknown), food, wood,
@@ -62,7 +62,12 @@ pub(super) fn records<'a>(
     }
     for u in walking {
         let at = u.position.as_tiles();
-        push(2.0, -1.0, u.id, [at[0], at[1]], [-1.0, 0.0, 0.0, 0.0, 0.0]);
+        let role = if u.kind == UnitKind::Steward {
+            0.0
+        } else {
+            2.0
+        };
+        push(role, -1.0, u.id, at, [-1.0, 0.0, 0.0, 0.0, 0.0]);
     }
     values
 }
