@@ -1,8 +1,8 @@
 // The workshop: which coding agent works on what, what is being tested, what
-// did not make it and why, and the dollars spent against each limit.
+// no longer plays and why, and the dollars spent against each limit.
 import { ago, dollars, empty, h, known, number, plural, section, table } from './dom.js';
 import { stageName } from './games.js';
-import { STATE_NAMES } from './ranking.js';
+import { gone, stateName } from './ranking.js';
 import { aiLink } from './shields.js';
 
 const NEWEST = 15;
@@ -12,7 +12,6 @@ const JOBS = {
   combine: 'Combines two AIs',
 };
 const PURPOSES = { league: 'counts in the ranking', trial: 'a test of a new AI', practice: 'practice of a coding agent' };
-const LOST = new Set(['failed', 'dropped', 'duplicate']);
 
 const author = (model, effort) => [model, effort && `${effort} effort`].filter(Boolean).join(', ');
 const links = (ids, data) => ids.map((id) => aiLink(data.byId.get(id), id));
@@ -81,8 +80,8 @@ function waiting(data) {
       tests.map((one) => h('li', { class: 'cast' }, aiLink(data.byId.get(one.id), one.id), h('span', {}, one.why))),
     ),
     list(
-      'Put off or given up',
-      'Jobs that ended without an AI.',
+      'Jobs without an AI so far',
+      null,
       postponed.map((one) => h('li', {}, h('b', {}, one.name || one.id), `, ${[one.brief, one.why].filter(Boolean).join(': ')}`)),
     ),
   ];
@@ -132,19 +131,19 @@ function newest(data) {
       ],
     },
     { title: 'Made from', as: 'wide', cell: (ai) => parents(ai.parents, data) },
-    { title: 'Now', as: 'fact', cell: (ai) => STATE_NAMES[ai.state] ?? 'plays' },
+    { title: 'Now', as: 'fact', cell: (ai) => stateName(ai) ?? 'plays' },
   ];
   return section('Newest AIs', `${plural(all.length, 'AI')} written so far.`, table(columns, all.slice(0, NEWEST), 'games'));
 }
 
 function lost(data) {
-  const all = written(data).filter((ai) => LOST.has(ai.state));
+  const all = written(data).filter((ai) => gone(ai, data));
   if (!all.length) return null;
   const columns = [
     { title: 'AI', as: 'who', cell: (ai) => [aiLink(ai), h('small', {}, author(ai.agent, ai.effort))] },
-    { title: 'What happened', as: 'wide', cell: (ai) => [h('b', {}, STATE_NAMES[ai.state]), ai.why && `: ${ai.why}`] },
+    { title: 'What happened', as: 'wide', cell: (ai) => (ai.state === 'duplicate' && ai.why ? ai.why : [h('b', {}, stateName(ai)), ai.why && `: ${ai.why}`]) },
   ];
-  return section('Failed or rejected', null, table(columns, all, 'games'));
+  return section('No longer playing', null, table(columns, all, 'games'));
 }
 
 export function workshopView(data) {
