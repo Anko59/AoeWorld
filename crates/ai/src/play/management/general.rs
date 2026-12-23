@@ -152,7 +152,8 @@ impl ManagementManager {
                     }
                 }
             };
-            let hop = if dist(at, goal) > hop_tiles {
+            // A near goal the server refused is approached over proven land.
+            let hop = if dist(at, goal) > hop_tiles || ctx.board.bad_moves.contains(&goal) {
                 ctx.land_hop(at, goal)
             } else {
                 goal
@@ -160,7 +161,6 @@ impl ManagementManager {
             if hop == at {
                 continue;
             }
-            let hop = ctx.unrefused(hop);
             formation_move(ctx, general.id, hop)?;
             ctx.board.bump("general_marches");
             // A General setting out with his army is an attack launched, once
