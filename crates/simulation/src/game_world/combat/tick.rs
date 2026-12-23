@@ -95,23 +95,38 @@ impl GameWorld {
                     .rides
                     .since(id)
                     .map_or_else(|| !world.field_approach_waiting(id), |since| since == now))
-            .then(|| (id, world.between_blows(id, order)))
+            .then(|| (id, world.between_blows(id, order).then_some(order.target)))
         });
-        // One between two blows changes nothing this tick, and most are.
-        let stepped = fights.len();
         let ids: Vec<_> = fights
-            .into_iter()
-            .filter_map(|(id, waiting)| (!waiting).then_some(id))
+            .iter()
+            .filter_map(|&(id, waiting)| waiting.is_none().then_some(id))
             .collect();
-        let idle = (stepped - ids.len()) as u32;
-        self.combat.stats.attackers += idle;
-        self.combat.stats.attackers_waiting += idle;
         let span = self.combat_span("combat_prefetch");
         self.prefetch_attack_searches(&ids, now);
         drop(span);
         let span = self.combat_span("combat_attackers");
-        for id in ids {
-            self.step_attacker(id, now, changed);
+        for (id, waiting) in fights {
+            // An earlier blow may have killed this target since the workers
+            // looked. The survivor must release or replace it on this tick.
+            if let Some(target) = waiting
+                && self
+                    .unit(id)
+                    .is_some_and(|u| u.attack_target == Some(target))
+                && self.unit(target).map_or_else(
+                    || {
+                        self.economy
+                            .buildings
+                            .get(&target)
+                            .is_some_and(|b| b.hp > 0)
+                    },
+                    |u| u.hp > 0,
+                )
+            {
+                self.combat.stats.attackers += 1;
+                self.combat.stats.attackers_waiting += 1;
+            } else {
+                self.step_attacker(id, now, changed);
+            }
         }
         drop(span);
         self.discard_attack_plans();

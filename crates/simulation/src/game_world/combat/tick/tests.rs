@@ -46,6 +46,31 @@ fn pursuit_keeps_a_valid_firing_contact_when_the_target_changes_tile() {
 }
 
 #[test]
+fn a_waiting_soldier_releases_a_target_killed_earlier_in_the_same_tick() {
+    let own = PlayerId(0);
+    let enemy = PlayerId(1);
+    let mut w = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    w.set_fog_disabled(true);
+    let at = |x| WorldPosition::from_tile_center(TileCoord::new(x, 50)).unwrap();
+    let first = w.spawn_militia(own, at(20)).unwrap();
+    let waiting = w.spawn_militia(own, at(22)).unwrap();
+    let target = w.spawn_militia(enemy, at(21)).unwrap();
+    w.issue_stance(enemy, &[target], aoe_core::CombatStance::NoAttack)
+        .unwrap();
+    w.issue_attack(own, first, target).unwrap();
+    w.issue_attack(own, waiting, target).unwrap();
+    w.advance_combat(&mut Vec::new());
+    w.tick.0 += 1;
+    w.set_weapon_cooldown(w.lookup[&first], 0);
+    w.units[w.lookup[&target]].state.hp = 1;
+    assert!(w.between_blows(waiting, &w.combat.attackers[&waiting]));
+    w.advance_combat(&mut Vec::new());
+    assert_eq!(w.unit(target).unwrap().hp, 0);
+    assert_eq!(w.unit(waiting).unwrap().attack_target, None);
+    assert!(!w.combat.attackers.contains_key(&waiting));
+}
+
+#[test]
 fn an_unwatched_chase_rechecks_the_route_on_the_normal_clock() {
     let mut w = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
     w.set_fog_disabled(true);
