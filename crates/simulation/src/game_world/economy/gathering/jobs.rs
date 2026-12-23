@@ -240,7 +240,9 @@ impl GameWorld {
         if keep {
             self.stop_stray_clock(id);
             self.economy.gatherers.insert(id, task);
-            if parked && self.order_diagnostics.restoring_jobs && self.start_trips(id, index, 0, 0)
+            if parked
+                && self.order_diagnostics.restoring_jobs
+                && self.start_trips(id, index, 0, 0, false)
             {
                 self.route_metrics.restored_trips += 1;
             }

@@ -1,7 +1,7 @@
 //! The 8-tile cells that mirror every unit, for the animals' and the
 //! fighters' looks at who stands near.
-use super::{cell_of, unit_key};
-use crate::{GameWorld, UnitKind};
+use super::{Wildlife, cell, cell_of, unit_key};
+use crate::{GameUnit, GameWorld, UnitKind};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect, WorldPosition};
 
 /// A live unit mirrored into the wildlife cell grid, so animals can find
@@ -53,18 +53,20 @@ impl CellUnits {
 
 impl GameWorld {
     /// Calls `f` with every living body of a player hostile to `viewer` on
-    /// the tiles of `area`, cell by cell.
-    pub(in crate::game_world) fn each_enemy_body(
+    /// the tiles of `area`, cell by cell, until it returns true.
+    pub(in crate::game_world) fn enemy_bodies_in(
         &self,
         viewer: PlayerId,
         area: TileRect,
-        mut f: impl FnMut(&CellUnit),
-    ) {
+        mut f: impl FnMut(&CellUnit) -> bool,
+    ) -> bool {
         if area.max.x <= area.min.x || area.max.y <= area.min.y {
-            return;
+            return false;
         }
-        let first = cell_of(area.min);
-        let last = cell_of(TileCoord::new(area.max.x - 1, area.max.y - 1));
+        let (first, last) = (
+            cell_of(area.min),
+            cell_of(TileCoord::new(area.max.x - 1, area.max.y - 1)),
+        );
         for y in first.1..=last.1 {
             for x in first.0..=last.0 {
                 let Some(cell) = self.wildlife.unit_cells.get(&unit_key((x, y))) else {
@@ -73,54 +75,162 @@ impl GameWorld {
                 if cell.holds_only(viewer) {
                     continue;
                 }
-                for unit in &cell.units {
-                    if unit.player != viewer
-                        && unit.alive
-                        && area.contains(unit.position.tile_floor())
-                        && self.is_enemy(viewer, unit.player)
+                for u in &cell.units {
+                    if u.player != viewer
+                        && u.alive
+                        && area.contains(u.position.tile_floor())
+                        && self.is_enemy(viewer, u.player)
+                        && f(u)
                     {
-                        f(unit);
+                        return true;
                     }
                 }
             }
+        }
+        false
+    }
+}
+
+/// A soldier set on a new place by its column.
+pub(crate) struct Stride {
+    pub(crate) index: usize,
+    pub(crate) from: TileCoord,
+    /// Its slot in the cell of `from`.
+    pub(crate) cell_slot: usize,
+    pub(crate) bucket: aoe_core::ChunkCoord,
+    pub(crate) group: Option<EntityId>,
+    pub(crate) after: GameUnit,
+}
+
+impl Wildlife {
+    /// Moves the bodies between cells; returns the slots that changed.
+    fn follow(&mut self, strides: &[Stride]) -> aoe_map::FastMap<EntityId, usize> {
+        let mut slots = aoe_map::FastMap::<EntityId, usize>::default();
+        for s in strides {
+            let unit = &s.after;
+            let (old, new) = (cell_of(s.from), cell(unit.position));
+            let slot = slots.get(&unit.id).copied().unwrap_or(s.cell_slot);
+            let Some(cell) = self.unit_cells.get_mut(&unit_key(old)) else {
+                continue;
+            };
+            let Some(entry) = cell.units.get_mut(slot).filter(|u| u.id == unit.id) else {
+                continue;
+            };
+            if old == new {
+                entry.position = unit.position;
+                continue;
+            }
+            let removed = cell.swap_remove(slot);
+            cell.dead -= usize::from(!removed.alive);
+            if let Some(displaced) = cell.units.get(slot) {
+                slots.insert(displaced.id, slot);
+            }
+            if cell.units.is_empty() {
+                self.unit_cells.remove(&unit_key(old));
+            }
+            self.wake_cell(new);
+            let cell = self.unit_cells.entry(unit_key(new)).or_default();
+            slots.insert(unit.id, cell.units.len());
+            cell.push(CellUnit {
+                position: unit.position,
+                ..removed
+            });
+        }
+        slots
+    }
+}
+
+impl GameWorld {
+    /// `track_unit_step` for many soldiers at once: the index of bodies and
+    /// the cells the animals look at are written beside the rest.
+    pub(crate) fn track_strides(&mut self, strides: &[Stride]) {
+        if strides.len() < 24 {
+            for stride in strides {
+                let id = stride.after.id;
+                self.track_unit_step(id, stride.from, &stride.after);
+                if stride.from != stride.after.position.tile_floor() {
+                    self.update_unit_vision(id);
+                }
+            }
+            return;
+        }
+        let mut collisions = std::mem::take(&mut self.collisions);
+        let mut wildlife = std::mem::take(&mut self.wildlife);
+        let world = &mut *self;
+        let (slots, ()) = crate::game_world::parallel::join(
+            || wildlife.follow(strides),
+            || {
+                crate::game_world::parallel::join(
+                    || {
+                        for s in strides {
+                            let u = &s.after;
+                            collisions.relocate(u.id, s.from, u.position, u.kind.is_naval());
+                        }
+                    },
+                    || world.track_strides_elsewhere(strides),
+                );
+            },
+        );
+        self.collisions = collisions;
+        self.wildlife = wildlife;
+        for (id, slot) in slots {
+            if let Some(&index) = self.lookup.get(&id) {
+                self.units[index].wildlife_slot = slot;
+            }
+        }
+    }
+
+    fn track_strides_elsewhere(&mut self, strides: &[Stride]) {
+        let world = &*self;
+        let observers = crate::game_world::parallel::par_map_each(strides, |s| {
+            (s.after.position.tile_floor() != s.from).then(|| world.unit_observer(&s.after))
+        });
+        for (s, observer) in strides.iter().zip(observers) {
+            let (unit, id, from) = (&s.after, s.after.id, s.from);
+            let tile = unit.position.tile_floor();
+            self.combat.quiet.wake(id);
+            self.combat.healing.wake(id);
+            let hurt = unit.hp > 0
+                && unit.hp < unit.max_hp
+                && !unit.kind.is_naval()
+                && !unit.kind.is_siege();
+            for at in std::iter::once(from).chain((tile != from).then_some(tile)) {
+                if hurt {
+                    self.combat.healing.notify(at);
+                }
+                self.economy.gatherers.notify_walkers_at(at);
+                self.wake_queue_exits(at);
+                self.wake_construction_at(at);
+            }
+            let chunk = aoe_core::ChunkCoord::from_position(unit.position);
+            if s.bucket != chunk {
+                self.move_bucket(s.index, chunk);
+            }
+            let Some(observer) = observer else {
+                continue;
+            };
+            if self.formations.has_parked()
+                && let Some(leader) = s.group
+            {
+                self.wake_parked_formation(leader);
+            }
+            if matches!(unit.kind, UnitKind::Villager | UnitKind::FishingShip)
+                || self.tracks_castle_steps()
+            {
+                self.management_tile_changed(id);
+            }
+            if self.idle_spacing.contains(id) {
+                self.idle_spacing.relocate(id, from, tile);
+            } else if unit.moving {
+                self.idle_spacing.wake_beside(tile);
+            }
+            self.combat
+                .quiet
+                .sighted(id, observer.map(|(_, _, los)| los));
+            self.update_observer(id, observer);
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn body(id: u32, player: u16) -> CellUnit {
-        CellUnit {
-            id: EntityId(id),
-            position: WorldPosition::default(),
-            player: PlayerId(player),
-            kind: UnitKind::Villager,
-            alive: true,
-        }
-    }
-
-    #[test]
-    fn a_cell_knows_when_one_player_is_alone_in_it() {
-        let mut cell = CellUnits::default();
-        let alone = |cell: &CellUnits| [1, 2].map(|p| cell.holds_only(PlayerId(p)));
-        cell.push(body(1, 1));
-        cell.push(body(2, 1));
-        assert_eq!(alone(&cell), [true, false]);
-        cell.push(body(3, 2));
-        assert_eq!(alone(&cell), [false, false]);
-        // The first owner leaves: the cell follows who is left.
-        cell.swap_remove(0);
-        assert_eq!(alone(&cell), [false, false]);
-        cell.swap_remove(1);
-        assert_eq!(alone(&cell), [false, true]);
-        cell.push(body(4, 1));
-        assert_eq!(alone(&cell), [false, false]);
-        // Emptied and taken by another player.
-        cell.swap_remove(0);
-        cell.swap_remove(0);
-        cell.push(body(5, 2));
-        assert_eq!(alone(&cell), [false, true]);
-    }
-}
+mod tests;

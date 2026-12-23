@@ -303,6 +303,8 @@ impl GameWorld {
             self.vassal_player_override(id);
             return Ok(());
         }
+        self.interrupt_ride(index);
+        let unit = self.units[index].state;
         let range =
             super::navy::attack_range(&self.unit_stats(id).ok_or(EconomyError::UnknownEntity)?);
         let replaces_offensive = self.offensive_resume(id).is_some();
@@ -377,6 +379,9 @@ impl GameWorld {
     pub(crate) fn begin_attack(&mut self, id: EntityId, target: EntityId) {
         self.clear_scalar_march(id);
         self.wake_formation_of(id);
+        // A marching group can look before movers rebuild the target set.
+        // Its exposed soldier must be able to answer this order at once.
+        self.combat.chased.insert(target);
         self.wake_formation_of(target);
         self.combat.quiet.wake(id);
         self.combat.healing.wake(id);

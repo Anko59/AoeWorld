@@ -53,11 +53,18 @@ impl GameWorld {
                             let walk = self.partway_landing(kind, (stands, goal), i64::MAX, taken);
                             walk.map(|(to, _)| to)
                         });
+                    // An unseen march leaves it where it stands, on open ground.
+                    let landing = landing.or(group.column_since.map(|_| stands));
                     let Some(landing) = landing else {
                         self.ride_refusals[reason as usize] += 1;
                         return false;
                     };
                     goal = landing;
+                }
+                Some(_) if group.column_since.is_some() => {
+                    goal = self
+                        .partway_landing(kind, (stands, goal), i64::MAX, taken)
+                        .map_or(stands, |(to, _)| to);
                 }
                 Some(reason) => {
                     self.ride_refusals[reason as usize] += 1;
@@ -71,7 +78,10 @@ impl GameWorld {
         }
         // Never land among enemies at the final slots: steer there and fight.
         let player = self.units[self.lookup[&leader]].state.player;
-        if let Err(reason) = self.clear_of_contact(group, landing, player) {
+        // An unseen march looked at the start of its turn and fights from there.
+        if group.column_since.is_none()
+            && let Err(reason) = self.clear_of_contact(group, landing, player)
+        {
             self.ride_refusals[reason as usize] += 1;
             return false;
         }
@@ -97,6 +107,7 @@ impl GameWorld {
         }
         for (_, index, goal) in moves {
             let before = self.units[index].state;
+            self.formations.arrivals += 1;
             let previous_tile = before.position.tile_floor();
             let stored = &mut self.units[index];
             stored.state.previous_position = before.position;

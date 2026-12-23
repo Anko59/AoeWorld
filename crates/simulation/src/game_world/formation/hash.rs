@@ -51,6 +51,10 @@ impl GameWorld {
             }
             hash.update(&group.progress.to_le_bytes());
             hash.update(&group.rides_from.to_le_bytes());
+            if group.column_from > self.tick.0 {
+                hash.update(b"column released\0");
+                hash.update(&group.column_from.to_le_bytes());
+            }
             if group.column_since.is_some()
                 || group.follow_corridor
                 || group.tactical_leg
