@@ -16,8 +16,9 @@ STAGES = {
     "duel": {"memory": 500, "seats": 2, "minutes": 120, "wall": 1200},
     "ffa4": {"memory": 600, "seats": 4, "minutes": 120, "wall": 1800},
     "ffa8": {"memory": 900, "seats": 8, "minutes": 150, "wall": 3600},
-    "ffa20": {"memory": 1500, "seats": 20, "minutes": 150, "wall": 7200},
+    "ffa20": {"memory": 1500, "seats": 20, "minutes": 90, "wall": 7200},
 }
+FINAL_MINUTES = 150  # a final runs longer: it proves who is stronger, the ranking only sorts
 SEAT_MEMORY = 1 << 30
 LONGEST_LOG = 64 << 20
 CIVILISATIONS = store.ROOT / "civilisations.json"  # private game data: a copy of the owner's import

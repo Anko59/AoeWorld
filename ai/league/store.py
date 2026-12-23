@@ -85,3 +85,15 @@ def free_memory():
         if line.startswith("MemAvailable"):
             return int(line.split()[1]) // 1024
     return 0
+
+
+def guest():
+    """Whether somebody runs a game server on this machine, the owner above all: any process of
+    that name counts, so nobody has to tell the league that he plays."""
+    for name in Path("/proc").glob("[0-9]*/comm"):
+        try:
+            if name.read_text().strip() == "aoe-server":
+                return True
+        except OSError:
+            continue
+    return False

@@ -117,6 +117,24 @@ def clearly_ahead(game, index, last):
     return points / (len(places) - 1)
 
 
+def growth(records, name):
+    """Whether an AI still gains when ranked games stop: the mean change of its share of all realms' strength
+    (soldiers by cost, 50 a Villager) from minute 60 to 90, and its standard error. The shares of a game add
+    up to one, so an AI gains only what others lose; a realm that is out holds nothing."""
+    changes = []
+    for seats, series in records:
+        held = []
+        for minute in (60, 90):
+            sample = min(series, key=lambda s: abs(s["tick"] - minute * 600))["seats"]
+            worth = [s["features"]["military"] + 50 * s["census"].get("Villager", 0) if s.get("alive", True) else 0 for s in sample]
+            held.append([w / (sum(worth) or 1) for w in worth])
+        changes += [held[1][i] - held[0][i] for i, n in enumerate(seats) if n == name]
+    if len(changes) < 20:
+        return 0.0, 0.0
+    mean = sum(changes) / len(changes)
+    return mean, math.sqrt(sum((c - mean) ** 2 for c in changes) / (len(changes) - 1) / len(changes))
+
+
 # How many standard errors a 95 % range is wide to each side, by the number of maps less one.
 WIDE = [12.71, 4.30, 3.18, 2.78, 2.57, 2.45, 2.36, 2.31, 2.26, 2.23, 2.20, 2.18, 2.16, 2.14, 2.13]
 

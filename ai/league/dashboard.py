@@ -60,13 +60,13 @@ def limits(league):
             "the AIs are meant for." for side in sides[-1:]]
     if not games.CIVILISATIONS.exists():
         said.append("Every realm plays the same civilization.")
-    said.append(f"Games stop after {games.STAGES[RANKED]['minutes']} minutes of game time; realms still standing share the place.")
+    said.append(f"Ranked games stop after {games.STAGES[RANKED]['minutes']} minutes of game time, those of a final after {games.FINAL_MINUTES}; realms still standing share the place.")
     return said + store.read(store.ROOT / "limits.json", [])  # what is known to be wrong in this round
 
 
 def postponed(league):
-    """Jobs that were put off, or ended without an AI."""
-    rows = [(job, "put off: its subscription is used up for now, or its model does not answer")
+    """Jobs that wait for their turn, were put off, or ended without an AI."""
+    rows = [(job, "waits for its turn" if job.get("queued") else "put off: its subscription is used up for now, or its model does not answer")
             for job in store.read(store.ROOT / "jobs.json", {}).get("again", [])]
     later = {job["id"] for job, _ in rows}
     for path in sorted(store.WORK.glob("*/job.json")):
@@ -93,6 +93,7 @@ class Report:
         self.ais = {}
         self.games = {row["id"] for row in store.lines(store.RESULTS / "games.jsonl")}
         self.rated_games = len(self.games)
+        self.written = {}  # id -> ranked games in its last row of the history
 
     def update(self, league):
         best = champion(league)
@@ -117,7 +118,9 @@ class Report:
         if len(self.games) >= self.rated_games + 10 or not self.rated_games:
             self.rated_games = len(self.games)
             for row in rows:
-                if league.cards[row["id"]]["state"] in ("active", "trial"):
+                # Also one that is out of the league but plays in a final.
+                if row["games"] != self.written.get(row["id"]):
+                    self.written[row["id"]] = row["games"]
                     store.append("history.jsonl", {"time": at, **row})
 
 

@@ -17,9 +17,10 @@ background service uses:
 | Command | What it does |
 | --- | --- |
 | `install <aoe-harness>` | copies a built harness, its source and the league into the league's directory |
-| `probe` | records the fixed games that tell whether two AIs give the same orders; the league does it itself when there are none |
+| `probe` | records the fixed games, an hour of play each, that tell whether two AIs give the same orders; the league does it itself when there are none |
 | `start` | runs it in the background, also after a crash or the next login |
 | `status`, `table` | every mutator, candidate, game and cost now; all rated AIs, best first, with their best, typical and worst start |
+| `final N` | the N best AIs and today's play all ranked games, until `final.json` is taken away; fix its end before it starts |
 | `pause`, `resume` | ends all games at once and starts nothing; goes on |
 | `stop` | ends it for good |
 | `set workers=8 beside=2 mutators=3 minutes=60 plays=12` | games at once, games at once while a game server runs on the machine, mutators at once, their time and practice games |
@@ -28,7 +29,8 @@ It keeps 3 GB of memory and 12 GB of disk free for others, gives each game one p
 limit, and runs below everything else in priority. When it sees an `aoe-server` process, such as the
 owner's game, only `beside` games go on (`beside=0`: nothing is played or built). League games freeze
 within seconds and go on where they were after five minutes without a server; they are given up, one by one,
-only when less than 2.3 GB of memory is left. Tests and practice games end and start again. Because a league game may be
+only when less than 3 GB of memory is left. More than five games run only while 4.5 GB is free, and the
+youngest end, one by one down to five, when less than 3 GB is. Tests and practice games end and start again. Because a league game may be
 frozen for hours, an AI that hangs in one is found by the two-hour limit of the game, not of the answer.
 
 Before `start` the directory needs `maps/` (prepared packages) and `arenas.json` (the cuts
@@ -83,21 +85,32 @@ hands requests to the league, lies outside it.
 
 Ranked games come in series. A series is one map with one seed, so the same starts and civilisations, played as often as
 it has AIs; each time all AIs move one seat on. Every AI plays every start, so no AI is better because it
-got the better place, and `starts` in `rating.py` compares it with the others from the very same start: its best,
+got the better place. The first series of a new AI goes before all others and holds four to six AIs, so its first 20
+starts take four to six games. `starts` in `rating.py` compares it with the others from the very same start: its best,
 typical and worst, and its lead over them.
 
 The rating (`rating.py`) fits all ranked games together: a pair of seats of an n-seat game counts 2/n of a duel,
 today's AI stays at 1500, and each rating has its uncertainty. Only who lasted longer counts. Realms still
-standing at the time limit share the place.
+standing at the time limit share the place. Ranked games stop after 90 minutes of game time and take little more than half the
+time of 150: in the first 120 games the ranking was nearly the same (rank correlation 0.97, one start against itself 0.96),
+and the proof for the finalists as sure. Games of a final still last 150 minutes. An AI made for the late game could look weak
+at 90, so `final` also takes every AI whose share of all realms' strength still clearly rises between minute 60 and 90 and
+whose rating with its uncertainty reaches the last finalist's, even one that left as not better.
+
+An AI leaves the ranked games when it is clearly not better than today's: from 20 starts on, when even the upper end of its lead (one
+side, 95 %) is under 5 points. The rule is the same for all and only ends an AI, so luck cannot make a winner by it. After 200 starts an AI
+rests until a final and gives its seats to those still uncertain.
 
 `python3 -m league compare` answers whether an AI is stronger than today's, also from bad starts: each AI against
 today's AI from the very same starts of the ranked games. The 95 % range counts maps, not starts, because the starts
-of one map hang together. Bad starts are the third of a map's starts where the other AIs did worst.
+of one map hang together. Bad starts are the third of a map's starts where the other AIs did worst. Its second reading also
+puts a realm ahead that ends with twice the soldiers and twice the Villagers of another.
 
 Style (`style.py`) is a few numbers from the minute-by-minute census: army mix, build order, aggression,
 expansion, managers. The distance between two styles is 0 for the same play and about 1 for nothing in
 common. How much one AI's numbers change from map to map is measured and taken off, and only AIs with
-eight games are compared. The best AI of each style lives on; a near-copy must be better by more than both uncertainties.
+eight games are compared. The best AI of each style lives on; a near-copy must be better by more than both
+uncertainties, and gets up to 100 starts to show it while it is ahead.
 Computing per decision sorts AIs into light (up to 3 ms), middle (10 ms) and heavy (25 ms); waste counters are recorded for reading only.
 
 ## Files

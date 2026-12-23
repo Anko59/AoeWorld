@@ -9,30 +9,18 @@ import subprocess
 import sys
 import time
 import traceback
-from pathlib import Path
 
 from . import build, dashboard, engine, games, mutators, store
 from .league import BUILT_IN, HEAVY, League
-from .store import free_memory
+from .store import free_memory, guest
 
-MIN_FREE_MB = {"frozen": 2300, "game": 3000, "build": 4500, "mutator": 2500}
+MIN_FREE_MB = {"frozen": 3000, "game": 3300, "build": 4500, "mutator": 3400, "extra": 4500}
+SURE_PLACES = 5  # more games than this only while memory is plenty; the youngest end when it gets short
 MIN_DISK_MB = 12000
-KEPT_FREE = 3  # places ranked games, half an hour each, leave for the mutators' checks and practice
+KEPT_FREE = 2  # places ranked games, half an hour each, leave for the mutators' checks and practice
 LEAST_USD = 0.25  # with less left, one dear answer could go over the limit
 CHECK_MINUTES = 10  # of game time, the real game in a mutator's own check
 QUIET_SECONDS = 300  # without a game server before the league takes the whole machine
-
-
-def guest():
-    """Whether somebody runs a game server on this machine, the owner above all: any process of
-    that name counts, so nobody has to tell the league that he plays."""
-    for name in Path("/proc").glob("[0-9]*/comm"):
-        try:
-            if name.read_text().strip() == "aoe-server":
-                return True
-        except OSError:
-            continue
-    return False
 
 
 def login(entry):
@@ -130,6 +118,11 @@ class Service:
         self.workers = min(settings["beside"], settings["workers"]) if self.guest else settings["workers"]
         awake = [entry for entry in self.games if not entry[0].frozen]
         frozen = [entry for entry in self.games if entry[0].frozen]
+        if len(awake) > SURE_PLACES and free_memory() < MIN_FREE_MB["frozen"]:  # one a step, then look again
+            entry = awake.pop()
+            self.note(f"memory is short: {entry[0].spec['id']} ends, it is played again later")
+            self.games.remove(entry)
+            self.drop(entry[0])
         while len(awake) > self.workers:
             entry = awake.pop()
             if entry[0].spec["purpose"] == "league":
@@ -378,7 +371,8 @@ class Service:
         if kind == "build" and self.builds:  # one compile at a time: each takes up to 3 GB
             return False
         used = len(self.games) + 2 * len(self.builds)
-        return used < self.workers and free_memory() > MIN_FREE_MB[kind]
+        need = max(MIN_FREE_MB[kind], MIN_FREE_MB["extra"] if used >= SURE_PLACES else 0)
+        return used < self.workers and free_memory() > need
 
     def start(self, spec, after=None, extra=None):
         self.games.append((games.Game(spec, {**self.league.cards, **(extra or {})}), after))

@@ -51,7 +51,7 @@ AoeWorld is a large real-time strategy game in the style of Age of Empires II. Y
 the AI of one realm. It is judged by one thing: how it does against many other AIs at once, all against all, on large
 real landscapes with hills, rivers and forests. Every AI plays every start of a map, the poor ones too, so it
 must get something out of a bad place. Short duels only sort out what does not work. A realm is out when it has no
-Villager, no soldier and no building that trains units. Games stop after 120 to 150 minutes of game time;
+Villager, no soldier and no building that trains units. Games stop after 90 to 150 minutes of game time;
 realms still standing then share the place, so an AI that never finishes anybody never wins.
 
 ## Your brief: {title}

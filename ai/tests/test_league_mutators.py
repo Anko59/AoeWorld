@@ -5,9 +5,9 @@ import time
 from types import SimpleNamespace
 
 import pytest
-from test_league import card, entry, root  # noqa: F401 (a fixture)
+from test_league import card, entry, minute, root  # noqa: F401 (a fixture)
 
-from league import league, mutators, rating, service, store
+from league import league, mutators, rating, service, store, style
 
 
 def at_work(job, budget=None):
@@ -141,3 +141,81 @@ def test_a_shared_place_is_split_by_twice_the_soldiers_and_villagers():
     last = [seat(1000, 100), seat(500, 50), seat(400, 90), seat(0, 0)]
     shares = [rating.clearly_ahead({"places": [1, 1, 1, 4]}, i, last) for i in range(4)]
     assert shares == pytest.approx([(1 + 0.5 + 1) / 3, (0 + 0.5 + 1) / 3, (0.5 + 0.5 + 1) / 3, 0])
+
+
+def test_a_new_ai_gets_its_first_starts_before_older_series_go_on(root):
+    judge = league.League()
+    for name in "abcdefgh":
+        judge.cards[name] = card(name)
+    first = judge.next_game([])
+    assert len(set(first["seats"])) == league.FIELD[1] and "reference" in first["seats"] and first["minutes"] == 90
+    second = judge.next_game([first])
+    assert set("abcdefgh") <= {*first["seats"], *second["seats"]}, "those left over do not wait for the first series"
+    judge.ahead = {n: {"starts": league.KNOWN, "lead": 0.1} for n in "abcdefgh"}
+    judge.cards["new"] = card("new")
+    third = judge.next_game([first, second])
+    assert third["series"] not in (first["series"], second["series"])
+    assert {"new", "reference"} < set(third["seats"]) and len(set(third["seats"])) == league.FIELD[0]
+
+
+def test_a_weak_ai_goes_early_and_an_uncertain_one_stays(root):
+    judge = league.League()
+    plan = style.measure([minute(m, Barracks=2, Militia=5 + m) for m in range(3, 30)], 0, 10)
+    for name in ("weak", "even", "good"):
+        judge.cards[name] = card(name)
+        judge.cards[name].update(style=plan, style_games=style.SURE)
+    judge.ahead = {"weak": {"starts": 20, "lead": -0.2}, "even": {"starts": 20, "lead": 0.0}, "good": {"starts": 200, "lead": 0.1}}
+    judge.select()
+    assert judge.cards["weak"]["state"] == "dropped" and "not better" in judge.cards["weak"]["why"]
+    assert "not better" not in judge.cards["even"]["why"] + judge.cards["good"]["why"]
+    judge.ratings = {"good": (1500, 40), "even": (1510, 40)}  # a copy, not clearly better yet
+    judge.cards["even"]["state"] = "active"
+    judge.select()
+    assert judge.cards["even"]["state"] == "active", "it gets the games that can show it"
+    judge.ahead["even"]["starts"] = 200
+    judge.select()
+    assert "not better" in judge.cards["even"]["why"]
+
+
+def test_a_final_also_takes_an_ai_that_still_gains_when_ranked_games_stop(root, monkeypatch):
+    judge = league.League()
+    for name in ("best", "late", "flat", "far"):
+        judge.cards[name] = card(name)
+    judge.cards["late"].update(state="dropped", why="not better than today's AI")
+    seats = ["best", "late", "flat", "far"]
+    judge.games = [{"id": str(n), "stage": "ffa20", "seats": seats} for n in range(20)]
+    judge.counts = {n: {"games": 20, "wins": 0} for n in seats}
+    judge.ratings = {"best": (1600, 30), "late": (1575, 30), "flat": (1580, 30), "far": (1400, 30)}
+    held = {60: (400, 100, 200, 100), 90: (300, 200, 200, 200)}
+
+    def stored(name):
+        noise = int(name) % 3
+        rows = [{"tick": m * 600, "seats": [{"census": {}, "features": {"military": w + noise}} for w in row]} for m, row in held.items()]
+        return {"result": {"series": rows}}
+
+    monkeypatch.setattr(league.games, "stored", stored)
+    row = judge.final(1)
+    assert row["ais"] == ["best", "late", "reference"], "far gains as well but is too weak, flat gains nothing"
+    assert row["late"] == ["late"]
+
+
+def test_more_than_five_games_only_while_memory_is_plenty(root, monkeypatch):
+    room, free, ended = service.Service.__new__(service.Service), [9000], []
+    room.games = [(SimpleNamespace(spec={"id": str(n), "purpose": "league"}, frozen=None), None) for n in range(7)]
+    room.builds, room.guest, room.seen, room.looked, room.note = [], False, 0.0, 0.0, lambda text: None
+    room.drop = lambda work: ended.append(work.spec["id"])
+    monkeypatch.setattr(service, "guest", lambda: False)
+    monkeypatch.setattr(service, "free_memory", lambda: free[0])
+    settings = {"workers": 8, "beside": 0}
+    room.width(settings)
+    assert not ended and room.room("game")
+    free[0] = 4000
+    room.width(settings)
+    assert not ended and not room.room("game"), "nothing ends, nothing more starts"
+    free[0] = 2500
+    for _ in range(4):
+        room.width(settings)
+    assert ended == ["6", "5"] and len(room.games) == service.SURE_PLACES
+    free[0] = 4000
+    room.games.pop()
+    assert room.room("game"), "five need no more than any game"

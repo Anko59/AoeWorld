@@ -57,8 +57,9 @@ def probes():
     return found
 
 
-def record(arena, minutes=10):
-    """Records what a seat of today's AI receives in one short duel, as a fixed test of orders."""
+def record(arena, minutes=60):
+    """Records what a seat of today's AI receives in one duel, as a fixed test of orders. An hour of it:
+    in ten minutes an AI with a better second half gave the same orders as its parent and was thrown out."""
     probes = store.ENGINE / "probes"
     probes.mkdir(parents=True, exist_ok=True)
     target = probes / f"{arena['name'].replace(' ', '-')}.bin"
