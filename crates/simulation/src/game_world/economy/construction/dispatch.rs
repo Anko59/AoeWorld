@@ -28,6 +28,7 @@ pub(crate) struct ConstructionDispatch {
     /// job ends they return to an office instead of idling where they stand.
     /// Transient like `lent`: a restore drops it.
     pub(crate) hired: std::collections::BTreeSet<EntityId>,
+    pub(crate) hands: super::continuation::hands::IdleHands,
 }
 
 impl GameWorld {

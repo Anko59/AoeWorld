@@ -21,7 +21,7 @@ fn cell(tile: TileCoord) -> (i32, i32) {
 
 impl GameWorld {
     /// Really idle: a villager with no order, no job and no garrison task.
-    fn is_stray_idle(&self, unit: &crate::GameUnit) -> bool {
+    pub(in crate::game_world) fn is_stray_idle(&self, unit: &crate::GameUnit) -> bool {
         unit.kind == UnitKind::Villager
             && unit.hp > 0
             && !unit.moving
@@ -39,6 +39,7 @@ impl GameWorld {
     /// A job was recorded for `id`, so it is busy: its idle clock stops. Jobs are recorded
     /// without a changed-unit report, so this is one of the places that clears a clock.
     pub(crate) fn stop_stray_clock(&mut self, id: EntityId) {
+        self.villager_took_job(id);
         if self.economy.steward_idle_since.is_empty() {
             return;
         }
@@ -63,6 +64,7 @@ impl GameWorld {
                 .remove(&(unit.player, unit.id));
             return;
         }
+        self.villager_fell_idle(unit);
         let now = self.tick.0;
         let clock = self
             .economy

@@ -154,7 +154,7 @@ fn finished_builders_continue_nearby_or_follow_an_explicit_distant_queue() {
             .insert_building(
                 player,
                 BuildingKind::House,
-                TileRect::from_xywh(42, 16, 2, 2),
+                TileRect::from_xywh(60, 16, 2, 2),
                 false,
             )
             .unwrap();
@@ -288,18 +288,18 @@ fn a_finishing_builder_skips_a_foundation_whose_contacts_are_all_held() {
 }
 
 #[test]
-fn a_builder_who_finishes_an_unstaffed_farm_farms_it_instead_of_another_foundation() {
+fn a_builder_who_finishes_a_farm_farms_it_when_no_foundation_is_near() {
     let mut world = GameWorld::new(WorldConfig::new(96, 96, Seed(7)).unwrap()).unwrap();
     let player = PlayerId(0);
     let completed = TileRect::from_xywh(16, 16, 2, 2);
     let farm = world
         .insert_building(player, BuildingKind::Farm, completed, true)
         .unwrap();
-    let near = world
+    let far = world
         .insert_building(
             player,
             BuildingKind::House,
-            TileRect::from_xywh(22, 16, 2, 2),
+            TileRect::from_xywh(60, 16, 2, 2),
             false,
         )
         .unwrap();
@@ -321,7 +321,7 @@ fn a_builder_who_finishes_an_unstaffed_farm_farms_it_instead_of_another_foundati
     );
     assert_ne!(
         world.economy.builders.get(&worker).map(|job| job.building),
-        Some(near),
+        Some(far),
         "the farm keeps its builder as farmer"
     );
     assert!(world.gathering_kind(worker).is_some());

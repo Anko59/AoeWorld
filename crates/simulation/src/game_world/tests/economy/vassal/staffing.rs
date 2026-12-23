@@ -4,8 +4,9 @@ fn at(x: i32, y: i32) -> WorldPosition {
     WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap()
 }
 
-#[test]
-fn vassal_foundations_share_villagers_with_the_economy() {
+/// One village's three minutes, its villagers starting `shift` tiles along:
+/// foundations its Vassal finished and idle villager-seconds.
+fn staffed_village(shift: i32) -> (u64, usize) {
     let (mut w, vassal, _) = setup();
     let player = PlayerId(0);
     w.set_fog_disabled(true);
@@ -17,7 +18,7 @@ fn vassal_foundations_share_villagers_with_the_economy() {
     let steward = w.spawn_kind(player, UnitKind::Steward, at(63, 64)).unwrap();
     w.issue_garrison(player, steward, town).unwrap();
     for i in 0..24 {
-        w.spawn_villager(player, at(80 + i % 6, 78 + i / 6))
+        w.spawn_villager(player, at(80 + shift + i % 6, 78 + shift / 2 + i / 6))
             .unwrap();
     }
     let existing: BTreeSet<_> = w.buildings().map(|b| b.id).collect();
@@ -50,13 +51,29 @@ fn vassal_foundations_share_villagers_with_the_economy() {
         controlled, 0,
         "Vassals plan buildings and never own villagers"
     );
-    // Regression pin of the current output (Vassal works leave a Steward's
-    // villagers to it, and return the ones they hired to an office): 157
-    // foundations and 62 idle samples out of 4,860. Cost-weighted army upkeep
-    // (a Militia bills 2 food a minute) moved these from 159 and 43.
     assert_eq!(total, 4_860);
-    assert!(finished >= 157, "foundation throughput fell below baseline");
-    assert!(idle <= 62, "idle share exceeded baseline: {idle}/{total}");
+    (u64::from(finished), idle)
+}
+
+/// Where the villagers happen to start moves one village by twenty foundations,
+/// so four starts share the bar. It is the output of the rule that sent every
+/// builder at most 10 tiles on: 159, 137, 143 and 137 foundations with 56, 60,
+/// 53 and 56 idle samples out of 4,860 each.
+#[test]
+fn vassal_foundations_share_villagers_with_the_economy() {
+    let runs = [0, 1, 2, 3].map(staffed_village);
+    let finished: u64 = runs.iter().map(|run| run.0).sum();
+    let idle: usize = runs.iter().map(|run| run.1).sum();
+    assert!(finished >= 576, "foundation throughput fell: {runs:?}");
+    assert!(
+        runs.iter().all(|run| run.0 >= 137),
+        "one village fell behind: {runs:?}"
+    );
+    assert!(idle <= 225, "idle share exceeded baseline: {runs:?}");
+    assert!(
+        runs.iter().all(|run| run.1 <= 62),
+        "one village idles: {runs:?}"
+    );
 }
 
 #[test]
