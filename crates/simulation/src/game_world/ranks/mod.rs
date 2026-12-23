@@ -37,6 +37,16 @@ impl Soldier {
             dy: (y * 540) as i16,
         }
     }
+    fn in_file(self, head: GameUnit) -> GameUnit {
+        GameUnit {
+            id: self.id,
+            hp: head.max_hp.saturating_sub(self.wounds).max(1),
+            sergeant: false,
+            auto_scout: false,
+            ..head
+        }
+    }
+
     pub(super) fn project(self, head: GameUnit) -> GameUnit {
         let offset = |p: WorldPosition| {
             WorldPosition::new(
@@ -45,13 +55,9 @@ impl Soldier {
             )
         };
         GameUnit {
-            id: self.id,
-            hp: head.max_hp.saturating_sub(self.wounds).max(1),
             position: offset(head.position),
             previous_position: offset(head.previous_position),
-            sergeant: false,
-            auto_scout: false,
-            ..head
+            ..self.in_file(head)
         }
     }
 }
@@ -172,6 +178,25 @@ impl GameWorld {
     /// number of spatial records, never the number of soldiers.
     pub fn unit_count(&self) -> usize {
         self.units.len() + self.ranks.alive
+    }
+
+    /// Number of bodies represented by this spatial record, including the head.
+    pub fn file_size(&self, head: EntityId) -> usize {
+        1 + self.ranks.get(head).len()
+    }
+
+    pub(super) fn file_followers(&self, head: GameUnit) -> impl Iterator<Item = GameUnit> + '_ {
+        self.ranks
+            .get(head.id)
+            .iter()
+            .map(move |soldier| soldier.in_file(head))
+    }
+
+    /// The field roster for reports. Followers share their head's position and
+    /// orders until deployment but keep their own identity and remaining health.
+    pub fn field_units(&self) -> impl Iterator<Item = GameUnit> + '_ {
+        self.units()
+            .flat_map(|head| std::iter::once(head).chain(self.file_followers(head)))
     }
 
     /// Camera and selection anchors on resume must keep a spatial identity.
