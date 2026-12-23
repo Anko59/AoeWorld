@@ -235,6 +235,7 @@ impl GameWorld {
         self.remember_visible_buildings();
         probe(RestorePhase::FogAndVision);
         drop(snapshot);
+        self.gather_units();
         self.warm_walking_ground();
         self.open_own_zones();
         probe(RestorePhase::Rest);
