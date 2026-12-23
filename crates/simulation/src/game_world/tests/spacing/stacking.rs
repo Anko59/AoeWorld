@@ -87,34 +87,17 @@ fn a_restore_mid_separation_plays_on_like_the_uninterrupted_game() {
     assert_eq!(positions(&restored), positions(&straight));
 }
 
-/// One soldier of a crowd may still be walking after 3,000 ticks and squeeze
-/// past somebody at rest, so one crowd says little. With the free places looked
-/// for one body after the other (d16d6c606) these 24 crowds ended with 12
-/// overlapping pairs, in 9 of them. The bars are those numbers. Two who rest on
-/// one another stay so for good: that may happen in one crowd of eight at most.
 #[test]
-fn a_mass_move_to_one_tile_ends_with_few_overlaps() {
-    let after: Vec<_> = (0..24)
-        .map(|n| {
-            let mut w = world();
-            w.set_fog_disabled(true);
-            let ids = mixed(&mut w, 0, 60 + 5 * (n % 12), (20 + n % 3, 20), 1);
-            for &id in &ids {
-                w.issue_move(id, at(60 - n % 5, 60)).unwrap();
-            }
-            run(&mut w, 3000);
-            let resting = ids.iter().copied();
-            let resting = resting.filter(|&id| w.unit(id).is_some_and(|u| !u.moving));
-            let resting: Vec<_> = resting.collect();
-            (overlapping_pairs(&w, &ids), overlapping_pairs(&w, &resting))
-        })
-        .collect();
-    let pairs: usize = after.iter().map(|&(all, _)| all).sum();
-    assert!(pairs <= 12, "all pairs and those at rest: {after:?}");
-    let crowds = after.iter().filter(|&&(all, _)| all > 0).count();
-    assert!(crowds <= 9, "crowds with a pair: {after:?}");
-    let resting: usize = after.iter().map(|&(_, resting)| resting).sum();
-    assert!(resting <= 3, "pairs at rest: {after:?}");
+fn a_mass_move_to_one_tile_ends_without_overlaps() {
+    let mut w = world();
+    w.set_fog_disabled(true);
+    let ids = mixed(&mut w, 0, 100, (20, 20), 1);
+    for &id in &ids {
+        w.issue_move(id, at(60, 60)).unwrap();
+    }
+    run(&mut w, 3000);
+    let after = overlapping_pairs(&w, &ids);
+    assert_eq!(after, 0, "mass-move overlapping pairs");
 }
 
 #[test]

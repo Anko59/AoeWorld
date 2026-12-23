@@ -31,9 +31,6 @@ impl GameWorld {
             .filter_map(|id| self.lookup.get(&id).copied())
             .filter(|&index| {
                 self.units[index].order.is_some()
-                    // Nobody sees an unseen mover wait a tick for its next leg:
-                    // it is searched when walked to, never ahead.
-                    && !self.unseen_bystander(index)
                     && !self.villager_route_stops(index)
                     && self.units[index]
                         .planner

@@ -3,10 +3,6 @@ use super::*;
 use crate::UnitKind;
 use aoe_core::TileCoord;
 
-mod scratch;
-pub(crate) use scratch::Scratch;
-pub(super) use scratch::Tables;
-
 impl GameWorld {
     /// The proposal's body sweep still holds: a plain lone mover (no group,
     /// attack or obstruction record, on land) reads only the bodies in its

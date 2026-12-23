@@ -198,7 +198,7 @@ impl CollisionIndex {
             self.indices.resize(at + 1, usize::MAX);
         }
         self.indices[at] = index;
-        self.stamp(tile, naval, id);
+        self.stamp(tile, naval);
         let cell = self.cells[usize::from(naval)].entry(tile);
         self.slots[at] = cell.len();
         cell.push(CellBody { id, at: position });
@@ -228,7 +228,7 @@ impl CollisionIndex {
             return;
         }
         if self.proposing {
-            self.stamps[usize::from(naval)].left(tile);
+            self.stamps[usize::from(naval)].0.insert(key(tile));
         }
         if !naval {
             let (x, y) = coarse(tile);
@@ -263,12 +263,10 @@ impl CollisionIndex {
             self.insert(id, position, naval, index);
         } else if let Some(&slot) = self.slots.get(id.0 as usize)
             && let Some(cell) = self.cells[usize::from(naval)].get_mut(to)
-            && let Some(body) = cell
-                .get_mut(slot)
-                .filter(|body| body.id == id && body.at != position)
+            && let Some(body) = cell.get_mut(slot).filter(|body| body.id == id)
         {
             body.at = position;
-            self.stamp(to, naval, id);
+            self.stamp(to, naval);
         }
     }
 

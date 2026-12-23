@@ -13,21 +13,6 @@ pub(crate) struct Obstruction {
     /// Until this tick the mover may overlap other bodies down to their hard
     /// distance (`collision::hard_distance`).
     pub(crate) pass_until: u64,
-    /// Who refused the last blocked step: asked first the next time. It only
-    /// saves work, so neither saves nor hashes carry it.
-    pub(crate) by: Option<aoe_core::EntityId>,
-}
-
-impl Obstruction {
-    /// Whether one more blocked tick (`step`) lets the body try what it could
-    /// not before: another look aside (`GameWorld::sidestep_due`), a squeeze or
-    /// the other side. What a worker planned by the older count is then stale.
-    fn turns(&self, step: u16, tick: u64) -> bool {
-        let next = self.blocked.saturating_add(step);
-        next / 16 != self.blocked / 16
-            || (next >= PASS_AFTER_TICKS && self.pass_until <= tick)
-            || (self.blocked > 0 && self.blocked.saturating_sub(step) / 48 != self.blocked / 48)
-    }
 }
 
 /// Obstructed ticks without progress before a mover may overlap other bodies
@@ -90,7 +75,7 @@ impl GameWorld {
     /// idle friend on it is asked to step off and holds only its idle circle.
     pub(super) fn free_work_approach(&self, index: usize, goal: WorldPosition) -> bool {
         let id = self.units[index].state.id;
-        match self.mover_turn.work_approach {
+        match self.work_approach_clearance {
             Some((cached, at, clear)) if cached == id && at == goal => clear,
             _ => self.has_work_task(id) && self.work_goal_clear(index, goal),
         }
@@ -98,13 +83,10 @@ impl GameWorld {
 
     /// No other body moves during this unit's sequential turn. Clear the
     /// derived answer before the next mover and before formation/spacing work.
-    /// A body that plans to stay hardly sweeps: its traffic is counted if asked.
     pub(crate) fn cache_work_approach(&mut self, index: usize) {
         let unit = self.units[index].state;
-        let stays = self.mover_turn.stays();
-        self.mover_turn.melee_traffic = unit
+        self.melee_traffic_clearance = unit
             .attack_target
-            .filter(|_| !stays)
             .and_then(|target| self.attack_goal(target, unit.player))
             .map(|goal| {
                 (
@@ -113,7 +95,7 @@ impl GameWorld {
                     self.melee_contact_traffic(unit.id, &goal),
                 )
             });
-        self.mover_turn.work_approach = self.units[index]
+        self.work_approach_clearance = self.units[index]
             .obstruction
             .filter(|o| o.pass_until > self.tick.0)
             .map(|o| (o, self.work_approach_goal(index, &o)))
@@ -125,23 +107,6 @@ impl GameWorld {
                     self.has_work_task(unit.id) && self.work_goal_clear(index, goal),
                 )
             });
-    }
-
-    /// What a search for a way round goes by: the side, the squeeze, and
-    /// whether it may end near the goal.
-    pub(super) fn detour_rules(&self, index: usize) -> Option<(i8, bool, bool)> {
-        self.units[index]
-            .obstruction
-            .map(|o| (o.side, o.pass_until > self.tick.0, o.blocked >= 48))
-    }
-
-    /// Whether the count of this blocked tick opens more to the body than the
-    /// count its plan was made by. The first one does, for work in a crowd.
-    pub(super) fn obstruction_turns(&self, index: usize) -> bool {
-        let step = self.config.reference_ticks_per_tick();
-        self.units[index]
-            .obstruction
-            .is_none_or(|o| o.turns(step, self.tick.0))
     }
 
     pub(crate) fn record_unit_obstruction(&mut self, index: usize) {
@@ -162,7 +127,6 @@ impl GameWorld {
             last_tick: u64::MAX,
             search_tick: u64::MAX,
             pass_until: 0,
-            by: None,
         });
         if obstruction.last_tick != self.tick.0 {
             // Formation avoidance remembers the side actually taken and
@@ -195,24 +159,16 @@ impl GameWorld {
     pub(crate) fn sidestep_due(&self, index: usize) -> bool {
         let unit = &self.units[index];
         let blocked = unit.obstruction.map_or(0, |o| o.blocked);
-        // Work approaches need the full local fan-out.
-        let member = unit.formation.is_some();
-        // A queue behind a moving group has longer to open.
-        let patience = if member { 32 } else { 16 };
-        if blocked < patience
+        // Work approaches, group members and attacks need the full local fan-out.
+        if blocked < 16
+            || unit.formation.is_some()
+            || unit.state.attack_target.is_some()
             || (matches!(unit.state.kind, UnitKind::Villager | UnitKind::FishingShip)
                 && self.has_work_task(unit.state.id))
         {
             return true;
         }
-        // A fighter behind a crowded front keeps looking for a way round it,
-        // and so does a soldier in the queue of its group.
-        let most = if member || unit.state.attack_target.is_some() {
-            2
-        } else {
-            4
-        };
-        let period = 1u64 << (u32::from(blocked / patience).ilog2() + 1).min(most);
+        let period = 1u64 << (u32::from(blocked / 16).ilog2() + 1).min(4);
         self.tick
             .0
             .wrapping_add(u64::from(self.units[index].state.id.0))

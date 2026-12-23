@@ -142,7 +142,7 @@ impl GameWorld {
 
     /// Reuse contact pressure only while this mover owns the sequential turn.
     pub(crate) fn melee_contact_traffic(&self, id: EntityId, goal: &Goal) -> bool {
-        if let Some((cached, at, clear)) = self.mover_turn.melee_traffic
+        if let Some((cached, at, clear)) = self.melee_traffic_clearance
             && cached == id
             && self
                 .lookup

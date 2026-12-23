@@ -211,29 +211,24 @@ impl GameWorld {
                 x * x + y * y >= clear * clear
             })
         };
-        // In a dense crowd the holes are small: the coarse steps miss them.
-        let coarse = [0, 256, 512, 768, 1024]
-            .into_iter()
-            .flat_map(|extra| [0, 384, -384, 768, -768].map(|along| (extra, along)));
-        let fine = (0..=8).flat_map(|extra| {
-            [96, -96, 192, -192, 288, -288, 480, -480, 576, -576].map(|along| (extra * 128, along))
-        });
-        for (extra, along) in coarse.chain(fine) {
-            let out = (base + extra) * side;
-            let spot = WorldPosition::new(
-                body.position.x + ((-heading.1 * out + heading.0 * along) / length) as i32,
-                body.position.y + ((heading.0 * out + heading.1 * along) / length) as i32,
-            );
-            if spot != body.position
-                && off_goal(spot)
-                && self.body_position_clear(body.kind, spot)
-                && !self.economy.blocked_tiles.contains(&spot.tile_floor())
-                && self
-                    .unit_tile_passable(body.kind, spot.tile_floor(), &|| false)
-                    .unwrap_or(false)
-                && !self.collision_occupied(at, spot, false)
-            {
-                return Some(spot);
+        for extra in [0, 256, 512, 768, 1024] {
+            for along in [0, 384, -384, 768, -768] {
+                let out = (base + extra) * side;
+                let spot = WorldPosition::new(
+                    body.position.x + ((-heading.1 * out + heading.0 * along) / length) as i32,
+                    body.position.y + ((heading.0 * out + heading.1 * along) / length) as i32,
+                );
+                if spot != body.position
+                    && off_goal(spot)
+                    && self.body_position_clear(body.kind, spot)
+                    && !self.economy.blocked_tiles.contains(&spot.tile_floor())
+                    && self
+                        .unit_tile_passable(body.kind, spot.tile_floor(), &|| false)
+                        .unwrap_or(false)
+                    && !self.collision_occupied(at, spot, false)
+                {
+                    return Some(spot);
+                }
             }
         }
         None
@@ -243,54 +238,39 @@ impl GameWorld {
         let mut asks = std::mem::take(&mut self.yields.asks);
         asks.sort_unstable();
         asks.dedup();
-        // Who stands in whose way, and where each could go, is read on the
-        // workers; the answers are given out in id order.
-        let world = &*self;
-        let answers = crate::game_world::parallel::par_map_each(&asks, |ask| {
-            let Some(&index) = world.lookup.get(ask) else {
-                return Vec::new();
-            };
-            let Some(heading) = world.yield_heading(index) else {
-                return Vec::new();
-            };
-            world
-                .bodies_in_the_way(index, heading)
-                .into_iter()
-                .filter_map(|at| {
-                    let id = world.units[at].state.id;
-                    // A body still walking aside or back keeps its answer; one
-                    // at rest that still blocks a mover steps aside again.
-                    let busy = world
-                        .yields
-                        .active
-                        .get(&id)
-                        .is_some_and(|entry| entry.phase != Phase::Rest);
-                    if busy {
-                        return None;
-                    }
-                    Some((at, id, world.yield_spot(at, index, heading)?))
-                })
-                .collect::<Vec<_>>()
-        });
-        for (at, id, to) in answers.into_iter().flatten() {
-            if self
-                .yields
-                .active
-                .get(&id)
-                .is_some_and(|entry| entry.phase != Phase::Rest)
-            {
+        for &ask in &asks {
+            let Some(&index) = self.lookup.get(&ask) else {
                 continue;
+            };
+            let Some(heading) = self.yield_heading(index) else {
+                continue;
+            };
+            for at in self.bodies_in_the_way(index, heading) {
+                let id = self.units[at].state.id;
+                // A body still walking aside or back keeps its answer; one at
+                // rest that still blocks a mover steps aside again.
+                if self
+                    .yields
+                    .active
+                    .get(&id)
+                    .is_some_and(|entry| entry.phase != Phase::Rest)
+                {
+                    continue;
+                }
+                let Some(to) = self.yield_spot(at, index, heading) else {
+                    continue;
+                };
+                self.yields.active.insert(
+                    id,
+                    Yielding {
+                        phase: Phase::Aside,
+                        to,
+                        home: self.units[at].state.position,
+                        until: self.tick.0 + self.config.ticks(ASIDE_TICKS),
+                        asked: self.tick.0,
+                    },
+                );
             }
-            self.yields.active.insert(
-                id,
-                Yielding {
-                    phase: Phase::Aside,
-                    to,
-                    home: self.units[at].state.position,
-                    until: self.tick.0 + self.config.ticks(ASIDE_TICKS),
-                    asked: self.tick.0,
-                },
-            );
         }
         asks.clear();
         self.yields.asks = asks;

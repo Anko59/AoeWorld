@@ -1,5 +1,5 @@
 use super::super::*;
-use aoe_core::{PlayerId, Seed, TileCoord, WorldConfig};
+use aoe_core::{Seed, TileCoord, WorldConfig};
 
 #[test]
 fn timing_only_probe_does_not_run_the_geometric_census() {
@@ -95,7 +95,6 @@ fn unchanged_step(world: &GameWorld, index: usize) -> FastStep {
         bucket: unit.bucket,
         vision_stale: false,
         member: None,
-        blocked: None,
     }
 }
 

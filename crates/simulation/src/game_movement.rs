@@ -79,10 +79,8 @@ impl GameWorld {
         let apply_span = probe.as_ref().and_then(|p| p.movement_span("apply_loop"));
         for turn in 0..mover_count {
             self.census_turn();
-            self.mover_turn = Default::default();
-            if self.waits_out(&mut scratch, turn, &mut still_moving, &mut changed) {
-                continue;
-            }
+            self.work_approach_clearance = None;
+            self.melee_traffic_clearance = None;
             let id = movers[(start + turn) % mover_count];
             // An obstructed body may be stranded off walkable ground, where
             // every ordinary step is refused: it walks back on first.
@@ -101,7 +99,6 @@ impl GameWorld {
                 continue;
             }
             if let Some(step) = scratch.take_step(turn)
-                && let Some(step) = self.mover_turn.begin(step)
                 && self.apply_step(step, &mut still_moving, &mut changed)
             {
                 continue;
@@ -385,7 +382,8 @@ impl GameWorld {
             self.observe_unit_progress(index);
         }
         drop(apply_span);
-        self.mover_turn = Default::default();
+        self.work_approach_clearance = None;
+        self.melee_traffic_clearance = None;
         self.active_movers.clear();
         for &id in &still_moving {
             self.active_movers.insert(id);

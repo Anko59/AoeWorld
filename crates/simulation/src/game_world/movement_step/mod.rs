@@ -12,18 +12,16 @@
 //! budget exactly as before.
 use super::parallel::par_map_into;
 use super::{facing_for, interpolate};
+use crate::PlayerEconomy;
 use crate::game_path::{next_waypoint, segment_length};
 use crate::{GameUnit, GameWorld, MovementOrder, UnitTask};
-use aoe_core::{ChunkCoord, EntityId, WorldPosition};
+use aoe_core::{ChunkCoord, EntityId, PlayerId, WorldPosition};
 
 mod avoidance;
-pub(crate) use avoidance::{Blocked, MoverTurn};
 pub(in crate::game_world) mod certificates;
 mod collision;
 mod contact;
 mod fast_paths;
-pub(crate) use fast_paths::Scratch;
-use fast_paths::Tables;
 mod group;
 mod static_collision;
 pub(crate) use collision::{CellHasher, CollisionIndex, Neighborhood, key as tile_key};
@@ -50,9 +48,75 @@ pub(crate) struct FastStep {
     bucket: ChunkCoord,
     vision_stale: bool,
     member: Option<super::formation::Motion>,
-    /// Set for a body whose step is blocked. A lone mover's proposal then holds
-    /// nothing else, unless it waits.
-    blocked: Option<Blocked>,
+}
+
+/// Per-tick dense lookups that replace ordered-map reads on the per-mover path.
+#[derive(Debug, Default)]
+struct Tables {
+    /// Owner economy by player id; players past the table use the map.
+    economies: Vec<Option<PlayerEconomy>>,
+    neighbor_radius: [i32; 2],
+    group_step_bound: i32,
+    /// Static answers live only for one immutable group proposal batch.
+    sealed_cells: aoe_map::FastMap<(aoe_core::TileCoord, u16), bool>,
+}
+
+impl Tables {
+    /// Refresh player values and immutable geometry. Job ownership is read
+    /// only for the mover whose task a proposal may change.
+    fn refresh(&mut self, world: &GameWorld, group_phase: bool) {
+        if group_phase {
+            self.sealed_cells.clear();
+            self.neighbor_radius = world.collisions.maximum_radii();
+            self.group_step_bound = world.formation_step_bound();
+        }
+        self.economies.clear();
+        for economy in world.players().filter(|p| usize::from(p.player.0) < 4_096) {
+            let at = usize::from(economy.player.0);
+            if at >= self.economies.len() {
+                self.economies.resize(at + 1, None);
+            }
+            self.economies[at] = Some(economy);
+        }
+        world
+            .passes
+            .record(crate::game_world::Pass::TablesRefresh, 0);
+    }
+
+    fn economy(&self, world: &GameWorld, player: PlayerId) -> Option<PlayerEconomy> {
+        match self.economies.get(usize::from(player.0)) {
+            Some(found) => *found,
+            None => world.player_economy(player),
+        }
+    }
+}
+
+/// Non-canonical high-water buffers shared by successive movement ticks.
+#[derive(Debug, Default)]
+pub(crate) struct Scratch {
+    pub(crate) group_phase: bool,
+    pub(crate) movers: Vec<EntityId>,
+    pub(crate) still_moving: Vec<EntityId>,
+    /// The dirty bits of the tick's changed ids (`collect_changed`).
+    pub(crate) changed: crate::game_world::IdSet,
+    pub(crate) proposals: Vec<Option<FastStep>>,
+    /// Groups' paces for the movers' loop (`prepare_anchor_paces`).
+    pub(crate) paces: Vec<(EntityId, crate::game_world::formation::AnchorPace)>,
+    tables: Tables,
+    #[cfg(not(target_arch = "wasm32"))]
+    jobs: Vec<usize>,
+    #[cfg(not(target_arch = "wasm32"))]
+    turns: Vec<usize>,
+}
+
+impl Scratch {
+    pub(crate) fn take_step(&mut self, turn: usize) -> Option<FastStep> {
+        #[cfg(not(target_arch = "wasm32"))]
+        let slot = *self.turns.get(turn)?;
+        #[cfg(target_arch = "wasm32")]
+        let slot = turn;
+        self.proposals.get_mut(slot)?.take()
+    }
 }
 
 enum Next {
@@ -160,6 +224,9 @@ impl GameWorld {
     /// hands the unit to the sequential path.
     fn propose_step(&self, index: usize, tables: &Tables) -> Option<FastStep> {
         let stored = &self.units[index];
+        if stored.obstruction.is_some_and(|o| o.blocked >= 16) {
+            return None;
+        }
         if stored.formation.is_some() && !self.is_detached_member(index) {
             return None;
         }
@@ -191,23 +258,8 @@ impl GameWorld {
             interpolate(order, order.travelled)
         };
         let (previous_tile, tile) = (state.position.tile_floor(), position.tile_floor());
-        if state.position != position {
-            let refused = match self.known_blocker(index, state.position, position) {
-                Some(id) => ([Some(id), None, None], false),
-                None => self.sweep_refusers(index, state.position, position),
-            };
-            if !matches!(refused, ([None, ..], true))
-                || !self.body_step_clear(state.kind, state.position, position)
-            {
-                let left = (order, (speed_budget % u128::from(denominator)) as u64);
-                return Some(self.propose_blocked(index, left, position, refused, economy));
-            }
-        }
-        if stored.obstruction.is_some_and(|o| o.blocked >= 16) {
-            // The way is open again after a long block: the ordered path, which
-            // ends the block, is told so.
-            let opens = Blocked::stepping(self.plan_open_step(index, position));
-            return Some(self.standing_step(index, opens));
+        if !self.local_unit_step_clear(index, state.position, position) {
+            return None;
         }
         if !matches!(
             self.unit_position_step_clear(state.kind, state.position, position),
@@ -300,24 +352,7 @@ impl GameWorld {
             pops,
             keeps_moving,
             member: None,
-            blocked: None,
         })
-    }
-
-    /// The proposal of a body that has not moved yet.
-    fn standing_step(&self, index: usize, blocked: Blocked) -> FastStep {
-        let stored = &self.units[index];
-        FastStep {
-            index,
-            vision_stale: false,
-            bucket: stored.bucket,
-            state: stored.state,
-            order: None,
-            pops: 0,
-            keeps_moving: false,
-            member: None,
-            blocked: Some(blocked),
-        }
     }
 
     /// `next_map_segment` for the cases that touch no shared state.
@@ -366,10 +401,12 @@ impl GameWorld {
             // change during the apply phase. Only earlier movers' new
             // positions can: re-sweep the bodies, not the static footprints.
             || !(self.sweep_still_clear(index, step.state.position)
-                || self.proposed_sweep_holds(
+                || self.collision_sweep(
                     index,
                     self.units[index].state.position,
                     step.state.position,
+                    false,
+                    false,
                 ))
         {
             return false;
