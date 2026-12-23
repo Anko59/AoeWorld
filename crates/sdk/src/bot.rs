@@ -1,4 +1,6 @@
 //! The bot loop: one decision per decision point, orders sent right after.
+pub mod program;
+
 use crate::{
     client::{Client, Decision},
     error::Result,

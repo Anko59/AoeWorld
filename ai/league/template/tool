@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""The author's tools: hand a request to the league and wait for its answer."""
+
+import json
+import sys
+import time
+from pathlib import Path
+
+# The tool itself lies outside the directory its author may write to.
+HERE = Path.cwd()
+REQUEST, ANSWER = HERE / "request.json", HERE / "answer.txt"
+WORDS = {"check": 0, "play": 2, "wait": 0}
+
+
+def main():
+    words = sys.argv[1:]
+    if not words or words[0] not in WORDS or len(words) - 1 > WORDS[words[0]]:
+        sys.exit("usage: tool check | tool play [opponent] [duel|ffa4] | tool wait")
+    if words[0] != "wait":
+        if REQUEST.exists():
+            sys.exit("your last request is still running: tool wait")
+        ANSWER.unlink(missing_ok=True)
+        fresh = HERE / "request.new"
+        fresh.write_text(json.dumps(words))
+        fresh.rename(REQUEST)
+    end = time.time() + 540
+    while time.time() < end:
+        if not REQUEST.exists():
+            print(ANSWER.read_text() if ANSWER.exists() else "nothing was asked")
+            return
+        time.sleep(1)
+    print("still waiting for a free slot or the end of the game: run tool wait")
+
+
+main()

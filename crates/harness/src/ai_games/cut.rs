@@ -36,6 +36,8 @@ pub(super) struct Cut {
     pub source_map_hash: String,
     pub rectangle: TileRect,
     pub river_tiles: usize,
+    /// Tiles at each height level a fight uses (higher ground hits harder).
+    pub relief: std::collections::BTreeMap<i16, usize>,
 }
 
 impl Cut {
@@ -49,6 +51,14 @@ impl Cut {
         let source_map_hash = package.content_hash_hex();
         if path.file_name() != Some(std::ffi::OsStr::new(&format!("{source_map_hash}.json"))) {
             return Err("source package must be named <content hash>.json".into());
+        }
+        // Packages from before the current province format carry none: bake it once, beside the pages.
+        let directory = path.parent().unwrap_or(std::path::Path::new("."));
+        if !directory
+            .join(aoe_map::ProvinceAtlas::file_name(&source_map_hash))
+            .exists()
+        {
+            aoe_server::bake_package_provinces(directory, &package)?;
         }
         // Middle Danube and the surrounding plains on the 10k world grid.
         let rectangle = match selection {
@@ -65,24 +75,29 @@ impl Cut {
             source_map_hash,
             rectangle,
             river_tiles: 0,
+            relief: Default::default(),
         }))
     }
 }
 
-/// Count from the actual prepared playfield, including ford tiles.
-pub(super) fn rivers(world: &aoe_simulation::GameWorld) -> Result<usize, BoxError> {
+/// River tiles, fords included, and the relief, both read from the prepared playfield.
+pub(super) type Ground = (usize, std::collections::BTreeMap<i16, usize>);
+
+pub(super) fn ground(world: &aoe_simulation::GameWorld) -> Result<Ground, BoxError> {
     let aoe_simulation::Terrain::Map { generator, .. } = world.terrain() else {
         return Err("missing cut terrain".into());
     };
-    let mut count = 0;
+    let (mut count, mut relief) = (0, std::collections::BTreeMap::new());
     for y in 0..world.config().height_tiles {
         for x in 0..world.config().width_tiles {
-            if generator.water_at_with_cancel(aoe_core::TileCoord::new(x, y), &|| false)?
-                == Some(aoe_map::WaterKind::River)
-            {
+            let tile = aoe_core::TileCoord::new(x, y);
+            if generator.water_at_with_cancel(tile, &|| false)? == Some(aoe_map::WaterKind::River) {
                 count += 1;
+            }
+            if let Some(cell) = generator.walk_at_with_cancel(tile, &|| false)? {
+                *relief.entry(cell.game_height_level).or_default() += 1;
             }
         }
     }
-    Ok(count)
+    Ok((count, relief))
 }

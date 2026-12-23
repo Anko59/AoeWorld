@@ -51,6 +51,7 @@ dependencies = [
  "aoe-protocol",
  "aoe-simulation",
  "futures-util",
+ "postcard",
  "serde",
  "serde_json",
  "thiserror",

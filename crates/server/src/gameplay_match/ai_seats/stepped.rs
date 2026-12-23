@@ -73,6 +73,7 @@ impl SteppedSeats {
     ) -> Vec<(u64, aoe_core::PlayerId, usize)> {
         self.seats
             .iter()
+            .filter(|seat| seat.program.is_none())
             .filter(|seat| {
                 now.saturating_sub(seat.last_command_tick.max(seat.progress_tick)) >= limit
             })
@@ -103,6 +104,32 @@ impl SteppedSeats {
                 !moved
             })
             .collect()
+    }
+
+    /// Plays the seats by programs of their own from now on, one per AI seat in slot order.
+    pub(crate) async fn run_programs(
+        &mut self,
+        game: &GameplayService,
+        programs: &[super::SeatProgram],
+    ) -> Result<(), String> {
+        if programs.len() != self.seats.len() {
+            return Err("expected one program per AI seat".to_owned());
+        }
+        for seat in &mut self.seats {
+            seat.run_program(game, &programs[seat.index]).await?;
+        }
+        Ok(())
+    }
+
+    /// What each seat program did so far, in slot order.
+    pub(crate) fn program_reports(&self) -> Vec<super::SeatReport> {
+        let mut reports: Vec<_> = self
+            .seats
+            .iter()
+            .filter_map(|s| s.program_report())
+            .collect();
+        reports.sort_unstable_by_key(|report| report.player);
+        reports
     }
 
     pub(crate) fn len(&self) -> usize {
