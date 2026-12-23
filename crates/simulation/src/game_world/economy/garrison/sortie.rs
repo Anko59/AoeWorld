@@ -2,6 +2,8 @@
 //! its arrows, keep its villagers inside for as long as they like. When the
 //! villagers inside outnumber them well, they come out and attack; they go on
 //! while the odds hold, and are pulled back like any other once they do not.
+//! A town that turned back does not try again at once: raiders that come and go
+//! would have its villagers run in and out all day.
 //! They stay the office's all the while, and keep the work they left.
 use super::office::Seat;
 use super::*;
@@ -14,6 +16,9 @@ const SORTIE_TILES: i32 = 20;
 const ODDS_TO_START: usize = 4;
 /// Villagers still fighting for each raider below which they turn back.
 const ODDS_TO_GO_ON: usize = 2;
+/// Seconds from one chance of a town to come out to its next; each town has its own moment,
+/// from its id, so that a save needs to keep nothing.
+const SECONDS_BETWEEN: u64 = 30;
 
 impl GameWorld {
     /// The armed enemies `player` sees around `at`, and whether all of them stand still.
@@ -41,7 +46,11 @@ impl GameWorld {
 
     /// Sends the pulled-back villagers of each besieged Town Center at the raiders around it.
     pub(super) fn sortie(&mut self, seats: &[Seat]) {
+        let second = self.tick.0 / u64::from(self.config.tick_hz);
         for seat in seats {
+            if !(second + u64::from(seat.shelter.0)).is_multiple_of(SECONDS_BETWEEN) {
+                continue;
+            }
             // A castle's own arrows reach far, and it holds a works' few builders, not a town.
             let Some(town) = self
                 .economy

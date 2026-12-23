@@ -132,6 +132,34 @@ fn a_sortie_that_meets_reinforcements_goes_back_inside_and_keeps_its_work() {
 }
 
 #[test]
+fn a_town_that_turned_back_waits_before_it_comes_out_again() {
+    let (mut w, town_center, _, band) = besieged(1);
+    sortie(&mut w, town_center, &band);
+    let (first, second) = (w.tick().0, u64::from(seconds(&w, 1)));
+    let more: Vec<_> = (0..6).map(|i| raider(&mut w, 107, 91 + i)).collect();
+    w.issue_stance(PlayerId(1), &more, CombatStance::StandGround)
+        .unwrap();
+    // The reinforcements leave as soon as the villagers are back inside.
+    while sheltered(&w, town_center) < 4 {
+        assert!(w.tick().0 < first + 20 * second, "still out");
+        w.advance();
+    }
+    for id in more {
+        w.remove_unit(id);
+    }
+    while w.counters()["office_sorties"] < 2 {
+        let scene = scene(&w, town_center, &band);
+        assert!(w.tick().0 < first + 60 * second, "never again: {scene}");
+        w.advance();
+    }
+    assert!(
+        w.tick().0 >= first + 30 * second,
+        "{first} to {:?}",
+        w.tick()
+    );
+}
+
+#[test]
 fn nobody_comes_out_for_a_raider_that_cannot_be_reached() {
     let (mut w, town_center, _, band) = besieged(1);
     let at = w.unit(band[0]).unwrap().position.tile_floor();
