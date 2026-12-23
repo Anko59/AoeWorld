@@ -5,6 +5,7 @@ import { productionRows } from '../menu/production.js';
 import { renderVillagerJobs, villagerSelection } from './jobs.js';
 import { paintStatSeal } from './stat-seal.js';
 import { armyRecord, bindArmy } from './army/view.js';
+import { councilSeats } from '/interface/hierarchy/seats.js';
 import { onRecordTotals } from '/interface/combat-statistics.js';
 
 const STANCES = ['Aggressive', 'Defensive', 'Stand Ground', 'No Attack'];
@@ -146,6 +147,7 @@ function groupReport(selected, card) {
 export function selectionCentre(send) {
   const identity = selectionCard();
   const production = productionRows(send);
+  const council = councilSeats(send);
   byId('selected-icons').addEventListener('click', event => {
     const unit = event.target.closest('.unit-token[data-unit-id]');
     if (!unit) return;
@@ -180,10 +182,11 @@ export function selectionCentre(send) {
     if (armyHost) armyRecord(armyHost, next);
   });
 
-  return (snapshot, resource, state, rules, scene) => {
+  return (snapshot, resource, state, rules, scene, inside = []) => {
     const { selected } = snapshot;
     const card = describeSelection(selected, resource, rules.unitRules);
     production(state, card, snapshot);
+    council(card, state.progress, inside, snapshot.queue);
     if (card.building && card.count === 1) {
       card.load = describeBuilding(card, rules.buildings[state.kind], state.tower);
     }

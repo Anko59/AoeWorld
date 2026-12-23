@@ -1,0 +1,21 @@
+#council-seats { display:flex; flex-direction:column; justify-content:center; gap:4px; flex:1; min-height:0; min-width:0; container-type:inline-size; }
+#council-seats[hidden] { display:none; }
+#council-seats .seat-rule { margin:0; font-size:11px; line-height:13px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#council-seats .seat-list { display:grid; grid-template-columns:repeat(6, minmax(0, 92px)); gap:clamp(2px, 1cqw, 6px); }
+/* The Palace gives the whole sheet to its council: hit points on one line, then the seats. */
+#bottom-panel #selection #selection-content[data-council]:has(>#building-panel) { display:flex; flex-direction:column; gap:3px; }
+#bottom-panel #selection #selection-content[data-council] > #building-panel { display:flex; gap:10px; margin:0; font-size:11px; line-height:13px; }
+#council-seats .seat-tile .portrait { --portrait-size:clamp(26px, 10cqw, 46px) !important; flex:none; }
+#bottom-panel #selection #council-seats .seat-tile {
+  display:flex; flex-direction:column; align-items:center; gap:2px; min-width:0; padding:3px 1px;
+  background:#8c735014; border:1px solid #8c735066; border-radius:2px; color:var(--ink); text-align:center;
+}
+#bottom-panel #selection #council-seats button.seat-tile { cursor:pointer; }
+#bottom-panel #selection #council-seats button.seat-tile:hover { background:#8c735033; }
+#council-seats .seat-tile[data-state=vacant] { border-style:dashed; }
+#council-seats .seat-tile[data-state=vacant] .portrait { opacity:.55; }
+#council-seats .seat-tile[data-state=seated] { border-bottom:3px solid var(--accent); }
+#council-seats .seat-tile b { font:600 clamp(8px, 2.6cqw, 11px)/1.15 var(--font-body); min-height:2.3em; display:flex; align-items:center; overflow-wrap:anywhere; }
+#council-seats .seat-tile small { font-size:clamp(8px, 2.6cqw, 11px); line-height:1.1; color:var(--muted); }
+/* The tiles say who is inside and who is being trained; the Palace cannot eject a seat. */
+#bottom-panel #selection #selection-content[data-council] > :is(#production, #garrison-panel) { display:none; }
