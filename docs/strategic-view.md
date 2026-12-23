@@ -195,8 +195,8 @@ a neighbourhood. Above 5% zoom, a Town Center outranks a Castle and
 overlapping buildings fold into a count. At 5% and below, connected settlements
 take one symbol each, with 92, 58 and 30 pixel widths for capitals, cities and
 towns. Villages become dots, except isolated fortified sites at marker zoom.
-Settlements that meet share a symbol with the number of places; its ring is
-split among the owners.
+Each says how many buildings it stands for. Settlements that meet share a symbol
+with the sum of their buildings; its ring is split among the owners.
 
 An army bubble grows with its men, 24 + 2.2 sqrt(men) pixels across up to 100
 men (46), then 14 more per doubling. It wears a ring in its owners' colours, one
