@@ -18,6 +18,7 @@ pub(crate) use chunks::terrain_chunk;
 pub(crate) use chunks::{SeatTerrain, page_residency};
 mod creation;
 pub(super) use creation::{cancel_job, create_job, estimate, job_status, list_jobs};
+mod ground;
 mod height_bounds;
 pub(crate) use height_bounds::height_bounds;
 mod minimap;

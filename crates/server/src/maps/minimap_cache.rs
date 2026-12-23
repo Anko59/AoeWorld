@@ -58,6 +58,8 @@ pub(crate) struct Minimaps {
     ready: Ready,
     /// Held while a raster is computed, so one is computed at a time.
     pub(in crate::maps) computing: Arc<tokio::sync::Mutex<MinimapCache>>,
+    /// Where the finer squares of ground are read.
+    pub(in crate::maps) ground: crate::maps::ground::GroundSource,
 }
 
 impl Default for Minimaps {
@@ -66,6 +68,7 @@ impl Default for Minimaps {
         Self {
             ready: cache.ready.clone(),
             computing: Arc::new(tokio::sync::Mutex::new(cache)),
+            ground: Default::default(),
         }
     }
 }

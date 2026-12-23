@@ -246,6 +246,9 @@ pub(super) fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             controls::groups::update(&client);
             status::update(&client);
         }
+        if due.markers {
+            strategic::refresh_ground(&mut client);
+        }
         if due.actors && due.markers {
             village::hud::update(&client, css);
         } else {

@@ -413,7 +413,10 @@ impl GameplayService {
                 queues: session.resident_move_queues.clone(),
             });
         }
-        let zones = session.office_zones.initial(world, player, session.ai);
+        let pending = session.behind();
+        let zones = session
+            .office_zones
+            .initial(world, player, session.ai, pending);
         Some(Box::new(initial.into_iter().chain(zones)))
     }
 

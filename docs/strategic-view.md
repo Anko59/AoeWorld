@@ -15,7 +15,7 @@ The developer timing overlay uses F8 here and retains F3 at sprite zoom.
 
 | Key | Layer | Available data |
 | --- | --- | --- |
-| F1 | Ownership | Server holdings on explored land, building plots and work domains |
+| F1 | Ownership | One filled area per realm in its player colour, building plots, and the selected manager's domain |
 | F2 | Armies | Army tokens and unit clusters |
 | F3 | Economy | Steward cards and their Town Center domains |
 | F4 | Threats | Historical unit sightings, grouped by type, for two minutes |
@@ -51,6 +51,14 @@ cover another moves beside it, and a line ties it to its ground when it moved
 far. Panning only moves the camera over that plane. Menus never move or hide a
 symbol; only names are kept out from under the panels that are really there.
 
+The far view draws one area per realm (`crates/client/src/strategic/areas.rs`): the
+land held by its buildings and, for the viewer, the walking zones of all Stewards
+and Vassals together. Gaps up to 32 tiles are joined, enclosed holes that
+then measure up to 16,000 tiles are filled, and scraps of a zone under 600 tiles without a building are left
+out, so no border separates two managers of one player. The area never covers land
+another realm holds. Selecting a Town Center or Castle adds the exact walking zone
+its manager works in, in gold. Realms wear the colour of their units.
+
 Steward cards select the same Town Center as near zoom. They show the server's
 managed/resident counts and growth wait reason, plus observed food, wood, gold,
 stone jobs and idle workers identified by their authoritative manager. Job
@@ -78,7 +86,23 @@ bridge records. Unit sightings use the authorized stream with a two-minute
 retention window. The strategic scene retains one terrain raster and fog plane. The cartographic
 surface is baked once per map, capped at 1,024² RGBA pixels (4 MiB), from the
 server's measured terrain classes (64² first, then up to 512²) and DEM-derived relief shades. The bake interpolates colour and shade together, with replicated
-edge samples for the blur. Water and
+edge samples for the blur.
+
+Closer views add detail over that raster in six steps: squares of 130² samples
+from `/maps/{hash}/ground/{level}/{x}/{y}`, sixteen tiles per sample down to one,
+then single trees and shores from the same finest squares
+(`web/navigation/landscape/ground/`). The server counts the trees, water and
+rock of each sample in the prepared map; a map still being prepared answers 503
+and the raster stays. Each step fades in over the one before as the camera comes
+closer. After a jump a step four times coarser is loaded first, so the view is never
+half blurred. The browser asks for a square once, paints for a few milliseconds per frame and keeps at most
+72 MiB of squares. The client tells the far view which trees the viewer knows to
+be felled, as changes only (`crates/client/src/resource_state/felled.rs`): they
+show as a pale clearing with stumps at every step. A coarse square with only a
+few newly felled trees repaints less often than a close one, since they hardly
+show there.
+
+Water and
 forests retain those measured classes; fields and grazing retain the generator's
 historical land-use classifications. Soil alone never becomes farmland. No
 heights, cities, road connections or political boundaries are invented.
@@ -134,8 +158,7 @@ refunds and stock edits do not count as collection.
 
 Land held is a deterministic union of integer tile discs around completed,
 living buildings: Town Center 12 tiles, Castle 16, Watch Tower 8, Outpost 6,
-Farm 2, walls/gates 1, other buildings 4; bridges claim nothing. Active Steward
-and Vassal domains add their existing 100- and 24-tile radii. Discs clip to map
+Farm 2, walls/gates 1, other buildings 4; bridges claim nothing. Discs clip to map
 bounds. Overlapping claims go to the nearest source centre; equal distances tie
 by player ID, so each tile has one owner. The denominator is the whole map
 rectangle, including water tiles within claims. This report does not change work
@@ -145,7 +168,7 @@ The simulation rebuilds sparse row runs at most once per simulation second,
 without scanning units or the whole map; unchanged source lists reuse the
 ownership raster. Each player receives their own exact area and millionths of
 map area. Boundary runs use last-seen enemy buildings and the viewer's own
-current buildings/domains, then intersect that viewer's explored tiles. Hidden
+current buildings, then intersect that viewer's explored tiles. Hidden
 enemy construction, destruction and private administrators never update this
 remembered view. Enemy administrator domains are private and are not inferred.
 New exploration and lost claims appear by the next report second. At most 8,192

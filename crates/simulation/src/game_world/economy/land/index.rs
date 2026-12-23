@@ -1,4 +1,4 @@
-//! Which building or office holds which land, kept between two paintings.
+//! Which building holds which land, kept between two paintings.
 //! Ownership changes only where a source of influence came or went. Each
 //! source is listed in every 32-tile block its disc touches, so the changed
 //! stretches are painted again from the sources around them alone.
@@ -13,7 +13,6 @@ type Block = (i32, i32);
 pub(super) struct Index {
     buildings: BTreeMap<EntityId, Source>,
     changed: BTreeSet<EntityId>,
-    offices: Sources,
     blocks: BTreeMap<Block, Sources>,
 }
 
@@ -77,9 +76,6 @@ impl Cache {
     pub(super) fn revise(&mut self, world: &GameWorld) {
         let width = world.config.width_tiles;
         let height = world.config.height_tiles;
-        let mut offices = world.steward_land_sources();
-        offices.extend(world.vassal_land_sources());
-        offices.sort_unstable();
         let initial = self.epoch.is_none();
         let mut added = Vec::new();
         let mut removed = Vec::new();
@@ -105,14 +101,6 @@ impl Cache {
                 }
             }
         }
-        diff(
-            &self.index.offices,
-            &offices,
-            |s| s,
-            &mut removed,
-            &mut added,
-        );
-        self.index.offices = offices;
         if !initial && removed.is_empty() && added.is_empty() {
             return;
         }

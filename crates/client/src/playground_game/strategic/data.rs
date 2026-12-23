@@ -8,9 +8,13 @@ use std::collections::BTreeMap;
 use wasm_bindgen::prelude::wasm_bindgen;
 
 #[wasm_bindgen(
-    inline_js = "export function strategic_update(a, e, b, c, w, o, s, counts, sites, fresh, land, commerce, cell, seats, governed, watched) { const v = window.aoeNavigation?.strategic; v?.receive(a, e, fresh ? b : null, c, w, o, watched); v?.seats?.(seats); v?.cockpit?.(s, counts); v?.settlements?.(fresh ? sites : null, governed); v?.holdings?.(land, cell); v?.commerce?.(commerce); }"
+    inline_js = "export function strategic_update(a, e, b, c, w, o, s, counts, sites, fresh, commerce, seats, governed, watched) { const v = window.aoeNavigation?.strategic; v?.receive(a, e, fresh ? b : null, c, w, o, watched); v?.seats?.(seats); v?.cockpit?.(s, counts); v?.settlements?.(fresh ? sites : null, governed); v?.commerce?.(commerce); }
+export function strategic_felled(felled, standing) { window.aoeNavigation?.strategic?.felled?.(felled, standing); }
+export function strategic_land(land, cell) { const v = window.aoeNavigation?.strategic; v?.holdings?.(land, cell); return !!v; }"
 )]
 extern "C" {
+    fn strategic_felled(felled: &[i32], standing: &[i32]);
+    fn strategic_land(land: &[f64], cell: f64) -> bool;
     fn strategic_update(
         armies: &[f64],
         economy: &[f64],
@@ -22,9 +26,7 @@ extern "C" {
         counts: &[u32],
         sites: &[f64],
         sites_fresh: bool,
-        land: &[f64],
         commerce: &[f64],
-        cell: f64,
         seats: &[f64],
         governed: &[f64],
         watched: &[f64],
@@ -136,6 +138,50 @@ pub(in super::super) fn army_record(
         }
     }
     Some(v)
+}
+
+/// Joins what each realm holds into the area the far view draws, while it is on
+/// screen, and tells it which trees are gone. Land goes out only when it or its
+/// colours changed: a large world has tens of thousands of runs.
+pub(in super::super) fn refresh_ground(client: &mut Client) {
+    if let Some(change) = client.resources.felled_change() {
+        strategic_felled(&change.felled, &change.standing);
+    }
+    if !super::active(client) && !client.landscape_cover.visible() {
+        return;
+    }
+    let owner = village::owner(client);
+    let village = &mut client.village;
+    if std::mem::take(&mut village.areas_due) {
+        village.land = village.areas.refresh(
+            &village.holdings,
+            i32::from(village.holdings_cell.max(1)),
+            owner,
+            village.zones.managed(),
+        );
+        village.land_sent = None;
+    }
+    let colours = (owner, client.team_colour);
+    if village.land_sent == Some(colours) {
+        return;
+    }
+    let land: Vec<f64> = village
+        .land
+        .iter()
+        .flat_map(|s| {
+            // Keep distinct land colours even when several seats share a stance.
+            let colour = aoe_rendering::player_colour(s.player, owner, client.team_colour);
+            [
+                f64::from(s.x0),
+                f64::from(s.y),
+                f64::from(s.x1),
+                crate::strategic::holding_key(s.player, colour),
+            ]
+        })
+        .collect();
+    if strategic_land(&land, f64::from(crate::strategic::areas::CELL)) {
+        village.land_sent = Some(colours);
+    }
 }
 
 pub(in super::super) fn update(client: &Client) {
@@ -321,21 +367,6 @@ pub(in super::super) fn update(client: &Client) {
             orders.extend([f64::from(q.entity_id.0), p[0], p[1]]);
         }
     }
-    let land: Vec<f64> = client
-        .village
-        .holdings
-        .iter()
-        .flat_map(|s| {
-            // Keep distinct land colours even when several seats share a stance.
-            let colour = aoe_rendering::player_colour(s.player, owner, client.team_colour);
-            [
-                f64::from(s.x0),
-                f64::from(s.y),
-                f64::from(s.x1),
-                crate::strategic::holding_key(s.player, colour),
-            ]
-        })
-        .collect();
     strategic_update(
         &armies,
         &economy,
@@ -347,10 +378,13 @@ pub(in super::super) fn update(client: &Client) {
         player.map_or(&[], |p| p.unit_counts.as_slice()),
         &sites,
         fresh,
-        &land,
         &village::commerce::commerce(client),
-        f64::from(client.village.holdings_cell.max(1)),
-        &super::seats::records(own.iter().copied(), &walking, owner),
+        &super::seats::records(
+            own.iter().copied(),
+            &walking,
+            owner,
+            client.selected.building_id,
+        ),
         &super::seats::governed(own.iter().copied(), owner),
         &super::seats::watched(
             client.streamed_region,
