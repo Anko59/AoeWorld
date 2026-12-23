@@ -1,6 +1,8 @@
 //! Slot assignment belongs to orders, never to the tick or arrival loop.
 use super::*;
 
+mod overflow;
+
 /// Formation band from the unit's own stats, so every roster unit lands in
 /// the right band: melee in front, ranged behind, siege and healers last.
 /// Artillery is told apart by its dead zone, which no research changes, so
@@ -255,6 +257,11 @@ impl GameWorld {
             .map(|m| self.units[self.lookup[&m.id]].state.kind)
             .max_by_key(|kind| kind.collision_radius())
             .unwrap_or(UnitKind::Militia);
+        let files = (i32::from(clearance) * 1024 / group.narrow_gap).max(1) as usize;
+        // Files longer than four fronts of the ordinary block are no shape
+        // but a thread across the country: a large army keeps its block, and
+        // members without open ground there stand around it.
+        let threads = count > 64 * files * files;
         // Circular clearance also sees obstacles ahead/behind (including the
         // map edge). Keep the full, passable destination block in that case:
         // tight marching files leave no room to pass an already arrived row.
@@ -267,8 +274,8 @@ impl GameWorld {
                 )
             })
             && !self.align_muster_front(group, &mut slots, largest)
+            && !threads
         {
-            let files = (i32::from(clearance) * 1024 / group.narrow_gap).max(1) as usize;
             slots = (0..count)
                 .map(|rank| packed(rank, count, files, group.narrow_gap))
                 .collect();
@@ -368,6 +375,7 @@ impl GameWorld {
             assignments
         };
         let mut reserved = BTreeMap::<TileCoord, Vec<(WorldPosition, i32)>>::new();
+        let mut overflow = overflow::Overflow::new(largest, group.destination.tile_floor());
         for (at, offset) in assignments {
             self.group_work.members(1);
             let member = &mut group.members[at];
@@ -403,6 +411,11 @@ impl GameWorld {
                     free(point)
                         && ((point == base && base == desired)
                             || self.slot_reach(kind, group.destination, point) == point)
+                })
+                .or_else(|| {
+                    let place = overflow.next(self, count, free);
+                    self.group_work.overflow(u64::from(place.is_some()));
+                    place
                 })
                 .unwrap_or(base);
             member.offset = offset;
