@@ -60,6 +60,7 @@ pub struct RouteMetrics {
     pub(crate) labour_rounds: u64,
     pub(crate) labour_wakes: u64,
     pub(crate) office_villagers_lost: u64,
+    pub(crate) office_sorties: u64,
     pub(crate) labour_waits: u64,
     pub(crate) paused_sites: u64,
     pub(crate) paused_plans: u64,

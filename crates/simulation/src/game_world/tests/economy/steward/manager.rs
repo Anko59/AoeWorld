@@ -2,6 +2,7 @@ use super::*;
 use crate::{STEWARD_RULES, StewardSettings};
 mod growth;
 mod safety;
+mod siege;
 mod strays;
 
 /// Villager training is off by default; tests that expect it switch it on.

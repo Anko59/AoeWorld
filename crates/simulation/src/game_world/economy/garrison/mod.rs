@@ -9,6 +9,7 @@ mod hash;
 pub(crate) mod office;
 mod release;
 mod research;
+mod sortie;
 pub(crate) mod timers;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
