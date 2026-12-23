@@ -26,6 +26,8 @@ pub(super) use eviction::evict_distant_chunks_with_limits;
 use heights::{
     include_chunk_height_bounds, refresh_chunk_height_bounds, visible_tiles_for_height_bounds,
 };
+#[path = "playground_map/bands.rs"]
+mod bands;
 #[path = "playground_map/presentation.rs"]
 pub(crate) mod presentation;
 #[path = "playground_map/render_cache.rs"]

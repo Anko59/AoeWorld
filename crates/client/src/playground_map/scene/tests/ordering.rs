@@ -102,6 +102,48 @@ async fn prepared_actor_culling_keeps_the_authoritative_and_selected_offscreen_u
 }
 
 #[wasm_bindgen_test]
+async fn a_pose_at_the_edge_keeps_the_widest_and_tallest_frames_in_its_row() {
+    let mut scene = contact_scene();
+    let mut client = client(&scene).await;
+    let scout = units(&client, &scene)[0];
+    let row = scout.kind.actor_slot().unwrap();
+    let frame = |size, anchor| aoe_rendering::GameFrame {
+        stream: 0,
+        atlas: aoe_rendering::AtlasAddress::WHITE,
+        size,
+        anchor,
+    };
+    client.art.actors.resize(row + 2, Vec::new());
+    client.art.actors[row] = vec![
+        frame([24.0; 2], [12.0; 2]),
+        frame([112.0, 24.0], [10.0, 12.0]),
+        frame([24.0, 110.0], [12.0, 102.0]),
+    ];
+    let rows = client.art.pose_extents();
+    // Different frames reach 102 native pixels right and up. At 128/96
+    // scale that is 136 pixels, plus eight for the shadow margin.
+    assert_eq!(rows[row], [144.0; 2]);
+    assert_eq!(rows[row + 1], [64.0; 2]);
+    let broad = client.art.scene_actor_extents();
+    scene.actor_extents = Some(broad);
+    client.scene_actor_extents = Some((broad, rows));
+
+    // The origin is 128 pixels left of the screen. The second frame
+    // still reaches eight pixels into view.
+    client.camera.center[0] += 3.0;
+    client.camera.center[1] -= 3.0;
+    assert_eq!(client.camera.world_to_screen(scout.position).x, -128.0);
+    assert_eq!(units(&client, &scene)[0].id, scout.id);
+    // Still inside the broad scene bound, now outside this pose.
+    client.camera.center[0] += 0.25;
+    client.camera.center[1] -= 0.25;
+    assert!(units(&client, &scene).is_empty());
+    client.scene_actor_extents = None;
+    assert_eq!(units(&client, &scene)[0].id, scout.id);
+    client.canvas.remove();
+}
+
+#[wasm_bindgen_test]
 async fn leading_edge_gathers_art_without_adding_draw_or_pick_targets() {
     let mut scene = contact_scene();
     let mut client = client(&scene).await;

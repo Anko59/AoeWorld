@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
-import { bluePixels } from "../play-pixels.js";
+import { bluePixels, retainedBluePixels } from "../play-pixels.js";
 
 test("WebGL2 bounds unfinished frames before uploading and resumes on completion", async ({
   page,
@@ -109,9 +109,11 @@ test("WebGL2 bounds unfinished frames before uploading and resumes on completion
   await page.evaluate(() => Reflect.set(window, "complete-frames", true));
   await page.keyboard.press("Home");
   await expect.poll(uploads).toBeGreaterThan(beforeCompletion);
-  await expect
-    .poll(() => bluePixels(page.locator("#scene")))
-    .toBeGreaterThan(10);
+  const scene = page.locator("#scene");
+  await expect(scene).toBeVisible();
+  await expect(scene).toHaveCSS("opacity", "1");
+  await expect(page.locator("#strategic-scene")).toBeHidden();
+  await expect.poll(() => retainedBluePixels(scene)).toBeGreaterThan(10);
 });
 
 test("leaving the game retires its WebGPU device before browser teardown", async ({
