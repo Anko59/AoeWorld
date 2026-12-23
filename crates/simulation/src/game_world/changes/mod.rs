@@ -158,6 +158,34 @@ impl Units {
     pub(crate) fn report(&mut self, id: EntityId) {
         self.dirty.insert(id);
     }
+    /// `slots[to]` names the old position of the unit wanted there.
+    /// Follow each cycle in place, marking its finished positions fixed.
+    /// Loading a campaign already holds the save and the new map together.
+    pub(crate) fn rearrange(&mut self, slots: &mut [u32]) {
+        assert_eq!(slots.len(), self.values.len());
+        let values: &mut Vec<StoredUnit> = &mut self.values;
+        for start in 0..slots.len() {
+            let mut to = start;
+            loop {
+                let from = std::mem::replace(&mut slots[to], to as u32) as usize;
+                if from == start {
+                    break;
+                }
+                assert_ne!(from, to, "duplicate unit slot");
+                values.swap(to, from);
+                to = from;
+            }
+        }
+        for (at, unit) in self.values.iter().enumerate() {
+            if let Some(slot) = self
+                .owned
+                .get_mut(&unit.state.player)
+                .and_then(|slots| slots.get_mut(&unit.state.id))
+            {
+                *slot = at;
+            }
+        }
+    }
     pub(crate) fn push(&mut self, unit: StoredUnit) {
         self.dirty.insert(unit.state.id);
         self.owned

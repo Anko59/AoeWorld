@@ -11,6 +11,7 @@ mod id_sets;
 mod owner_tests;
 pub(crate) mod presence;
 mod query;
+mod store;
 pub(crate) use chunk_buckets::ChunkBuckets;
 pub(crate) use id_map::{Entry as IdEntry, IdMap, Iter as IdIter};
 pub(crate) use id_set::IdSet;
