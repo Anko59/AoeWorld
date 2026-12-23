@@ -36,6 +36,8 @@ pub struct RouteMetrics {
     pub(crate) sector_looks: u64,
     pub(crate) sector_support: u64,
     pub(crate) local_starts: u64,
+    /// Ship routes that turn round land on the way.
+    pub(crate) ship_courses: u64,
     pub(crate) field_steps: u64,
     pub(crate) outpost_rallies: u64,
     pub(crate) outpost_relays: u64,

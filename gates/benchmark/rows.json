@@ -114,6 +114,7 @@
   {"path": "counters.sector_looks", "label": "offscreen army target choices by cell", "kind": "effect", "better": "neither"},
   {"path": "counters.sector_support", "label": "soldiers sharing the target choice of a neighbour", "kind": "effect", "better": "neither"},
   {"path": "counters.local_starts", "label": "short tactical land routes started during order issue", "kind": "effect", "better": "neither"},
+  {"path": "counters.ship_courses", "label": "ship routes charted round land before their first search", "kind": "effect", "better": "neither"},
   {"path": "counters.field_steps", "label": "unwatched approach steps banked on a battle turn", "kind": "effect", "better": "neither"},
   {"path": "counters.hidden_cameras", "label": "unit views skipped for lack of sight across ticks", "kind": "effect", "better": "neither"},
   {"path": "counters.outpost_rallies", "label": "idle soldiers joining the target of a sentry", "kind": "effect", "better": "neither"},

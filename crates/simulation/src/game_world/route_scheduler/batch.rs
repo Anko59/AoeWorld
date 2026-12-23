@@ -211,6 +211,8 @@ impl GameWorld {
         self.update_load(player, |row| row.route_work += u64::from(spent));
         if work_before == 0 && spent > 0 {
             self.route_metrics.searches_started += 1;
+            self.route_metrics.ship_courses +=
+                u64::from(kind.is_naval() && planner.follows_course());
             self.update_load(player, |row| row.route_searches += 1);
         }
         let (from, to) = (planner.origin(), planner.destination());
