@@ -34,7 +34,7 @@ impl GameWorld {
             .idle_spacing
             .take_woken((self.tick.0 % 4) as usize)
             .into_iter()
-            .filter_map(|(id, passed)| Some((self.lookup.get(&id).copied()?, passed)))
+            .filter_map(|id| self.lookup.get(&id).copied())
             .collect::<Vec<_>>();
         turns.sort_unstable();
         self.advance_spacing_turns(changed, &turns);
@@ -72,30 +72,27 @@ impl GameWorld {
         changed: &mut Vec<EntityId>,
         indices: impl IntoIterator<Item = usize>,
     ) {
-        let turns = indices.into_iter().map(|index| (index, false));
-        self.advance_spacing_turns(changed, &turns.collect::<Vec<_>>());
+        self.advance_spacing_turns(changed, &indices.into_iter().collect::<Vec<_>>());
     }
 
     /// Every body decides from where all stand now, on the workers. The steps
     /// are taken in order: who stands near a step already taken decides again,
     /// so idle bodies end where they would if each had waited for the last.
-    fn advance_spacing_turns(&mut self, changed: &mut Vec<EntityId>, turns: &[(usize, bool)]) {
+    fn advance_spacing_turns(&mut self, changed: &mut Vec<EntityId>, turns: &[usize]) {
         #[cfg(test)]
         {
             self.idle_spacing.inspected_units = turns.len();
         }
         let world = &*self;
-        let decided = super::parallel::par_map_each(turns, |&(index, passed)| {
-            world.spacing_turn(index, passed)
-        });
+        let decided = super::parallel::par_map_each(turns, |&index| world.spacing_turn(index));
         let mut stepped = Stepped::default();
-        for (&(index, passed), turn) in turns.iter().zip(decided) {
+        for (&index, turn) in turns.iter().zip(decided) {
             let Some(planned) = turn else {
                 continue;
             };
             let unit = self.units[index].state;
             let decided = if stepped.near(unit.position.tile_floor()) {
-                self.spacing_turn(index, passed)
+                self.spacing_turn(index)
             } else {
                 Some(planned)
             };
@@ -143,16 +140,14 @@ impl GameWorld {
     }
 
     /// What the body at `index` does about the ones it overlaps, and whether it
-    /// saw all of them. Nothing for a body that takes no part: one that `passed`
-    /// says only a walker woke moves aside only while it works, and bodies
-    /// nobody sees may overlap until a view opens on them.
-    fn spacing_turn(&self, index: usize, passed: bool) -> Option<(Separation, bool)> {
+    /// saw all of them. Nothing for a body that takes no part: bodies nobody
+    /// sees may overlap until a view opens on them.
+    fn spacing_turn(&self, index: usize) -> Option<(Separation, bool)> {
         let unit = self.units[index].state;
         // Working villagers keep their gentle legacy nudge: the work
         // timings of a crowded mine depend on where they stand.
         let working = unit.task == crate::UnitTask::Gathering;
         if unit.hp == 0
-            || (passed && !working)
             || self.units[index].order.is_some()
             || self.units[index].formation.is_some()
             || u64::from(unit.id.0) % 4 != self.tick.0 % 4
