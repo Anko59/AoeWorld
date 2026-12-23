@@ -14,6 +14,8 @@
 #bottom-panel #selection #council-seats button.seat-tile:hover { background:#8c735033; }
 #council-seats .seat-tile[data-state=vacant] { border-style:dashed; }
 #council-seats .seat-tile[data-state=vacant] .portrait { opacity:.55; }
+/* The caption under the tile already says it. */
+#council-seats .seat-tile .portrait-note { display:none; }
 #council-seats .seat-tile[data-state=seated] { border-bottom:3px solid var(--accent); }
 #council-seats .seat-tile b { font:600 clamp(8px, 2.6cqw, 11px)/1.15 var(--font-body); min-height:2.3em; display:flex; align-items:center; overflow-wrap:anywhere; }
 #council-seats .seat-tile small { font-size:clamp(8px, 2.6cqw, 11px); line-height:1.1; color:var(--muted); }

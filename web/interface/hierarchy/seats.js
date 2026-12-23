@@ -2,6 +2,7 @@
 import { mountPanel } from '/interface/menu/render.js';
 import { id, names, unitKind } from '/interface/menu/catalog.js';
 import { portraitArt } from '/interface/ui-art.js';
+import { updateButtonTooltip } from '/interface/controls/tooltip.js';
 import { portrait } from './portrait.js';
 
 export const SEATS = ['Chancellor', 'Marshal', 'Admiral', 'Spymaster', 'HighChaplain', 'MasterOfCoin'];
@@ -46,7 +47,10 @@ function tile({ seat, state, note, entry }, building, send) {
   // A vacant seat trains through the same command as the grid, so price and refusals agree.
   const command = () => document.getElementById('train-' + id(seat));
   node.title = `Train ${name}`;
-  node.addEventListener('pointerenter', () => { node.title = command()?.title || `Train ${name}`; });
+  // On the way to the shared tooltip, which reads the title as this event passes the document.
+  const explain = () => updateButtonTooltip(node, '', command()?.title || `Train ${name}`);
+  node.addEventListener('pointerover', explain);
+  node.addEventListener('focusin', explain);
   node.addEventListener('click', () => command()?.click());
   return node;
 }
