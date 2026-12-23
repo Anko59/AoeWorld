@@ -146,6 +146,7 @@ impl GameWorld {
         counters.insert("shared_retries".to_owned(), routes.shared_retries);
         counters.insert("posted_transfers".to_owned(), routes.posted_transfers);
         counters.insert("awaiting_post".to_owned(), routes.awaiting_post);
+        counters.insert("overflow_places".to_owned(), self.group_work.overflowed());
         counters.insert("departure_delay".to_owned(), routes.departure_delay);
         counters.insert("shared_prospects".to_owned(), routes.shared_prospects);
         counters.insert(
