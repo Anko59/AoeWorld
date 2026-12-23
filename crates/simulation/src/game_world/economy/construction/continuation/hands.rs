@@ -6,8 +6,9 @@ use super::nearby::CARRY_ON_TILES;
 use super::*;
 use std::collections::BTreeSet;
 
-/// Transient, like the loans of the dispatcher: a restore starts over and
-/// looks once at every unfinished site.
+/// Transient, like the loans of the dispatcher, but for `posted`: a restore
+/// looks once at every unfinished site and leaves the villagers their owner
+/// stopped where they stand.
 #[derive(Debug, Default)]
 pub(crate) struct IdleHands {
     /// Villagers of a person that fell idle since the last look.
@@ -37,15 +38,31 @@ impl GameWorld {
         self.economy.dispatch.hands.sent.remove(&id);
     }
 
-    /// Restored jobs are ordered again without saying who gave them first: no
-    /// builder counts as sent until its owner's next order.
-    pub(in crate::game_world) fn recall_restored_villagers(&mut self) {
+    /// Restored jobs and walks are ordered again without saying who gave them
+    /// first: no builder counts as sent until its owner's next order, and only
+    /// the villagers whose records say so stand where their owner put them.
+    pub(in crate::game_world) fn recall_restored_villagers(
+        &mut self,
+        posted: impl Iterator<Item = EntityId>,
+    ) {
         self.economy.dispatch.hands.sent.clear();
+        self.economy.dispatch.hands.posted = posted.collect();
     }
 
     /// Whether what this villager builds goes back to its owner's own order.
     pub(in crate::game_world) fn sent_by_owner(&self, id: EntityId) -> bool {
         self.economy.dispatch.hands.sent.contains(&id)
+    }
+
+    /// When the owner told this villager to stay, as its record keeps it: only
+    /// that it stands since then matters, so the tick of the save will do.
+    pub(in crate::game_world) fn villager_post_tick(&self, id: EntityId) -> Option<u64> {
+        self.economy
+            .dispatch
+            .hands
+            .posted
+            .contains(&id)
+            .then_some(self.tick.0)
     }
 
     pub(in crate::game_world) fn villager_took_job(&mut self, id: EntityId) {

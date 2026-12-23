@@ -151,3 +151,47 @@ fn a_loaded_builder_does_not_count_as_sent_by_its_owner() {
     assert_eq!(job(&restored, builder), Some(site));
     assert!(!restored.sent_by_owner(builder));
 }
+
+/// Told to stop beside a foundation, it still stands there after a load. One
+/// that was idle of itself goes and builds.
+#[test]
+fn a_stopped_villager_stays_stopped_after_a_load() {
+    for stopped in [true, false] {
+        let mut world = seated();
+        let villager = villager_at(&mut world, 99, 100);
+        if stopped {
+            world.issue_stop(PlayerId(0), villager).unwrap();
+        }
+        let site = house(&mut world, 104);
+        let snapshot = world.snapshot([0; 32]).unwrap();
+        let mut restored = GameWorld::new(world.config()).unwrap();
+        restored
+            .restore_snapshot(&snapshot, [0; 32], &|| false)
+            .unwrap();
+        restored.set_human_seats(&[PlayerId(0)]);
+        advance(&mut restored, 100);
+        let expected = (!stopped).then_some(site);
+        assert_eq!(job(&restored, villager), expected, "stopped: {stopped}");
+    }
+}
+
+/// A walk an office gave is ordered again by the load. That is no order of
+/// the owner, so the villager is not marked as put there.
+#[test]
+fn a_loaded_walk_does_not_count_as_the_owners_order() {
+    let mut world = seated();
+    let walker = villager_at(&mut world, 99, 100);
+    world.economy.stewards.automatic = true;
+    let there = WorldPosition::from_tile_center(at(112, 104)).unwrap();
+    world.issue_move(walker, there).unwrap();
+    world.economy.stewards.automatic = false;
+    let sent = villager_at(&mut world, 99, 104);
+    world.issue_move(sent, there).unwrap();
+    let snapshot = world.snapshot([0; 32]).unwrap();
+    let mut restored = GameWorld::new(world.config()).unwrap();
+    restored
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    assert_eq!(restored.villager_post_tick(walker), None);
+    assert!(restored.villager_post_tick(sent).is_some());
+}
