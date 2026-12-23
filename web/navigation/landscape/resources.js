@@ -25,8 +25,9 @@ export function resourceBox(group) {
 }
 
 const fish = new Path2D('M-9 0Q-2-8 5-2L10-6V6L5 2Q-2 8-9 0Z'), disc = new Path2D('M8 0A8 8 0 1 1-8 0A8 8 0 1 1 8 0Z');
+export const resourceArt = group => group.side === FISH ? null : resourceSprite(ART[group.side]);
 export function drawResource(context, { group, x, y }) {
-  const r = radius(group), art = group.side === FISH ? null : resourceSprite(ART[group.side]);
+  const r = radius(group), art = resourceArt(group);
   if (art) context.drawImage(art, x - r, y - r, r * 2, r * 2);
   else {
     context.save(); context.translate(x, y); context.scale(r / 10, r / 10);
