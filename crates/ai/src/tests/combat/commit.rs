@@ -133,3 +133,64 @@ fn test_the_stand_off_tile_of_a_hidden_target_stays_while_the_army_moves() {
     assert!(goals[0].is_some());
     assert_eq!(goals[0], goals[1]);
 }
+
+#[test]
+fn field_army_preserves_view_order_and_prunes_absent_members() {
+    for reverse in [false, true] {
+        let (mut units, buildings) = base(3);
+        let mut soldiers = spearmen(300, 5, (150, 150));
+        soldiers[4].x = 20;
+        if reverse {
+            soldiers.reverse();
+        }
+        units.extend(soldiers.clone());
+        let world = FakeWorld::new(units, buildings);
+        let mut board = Blackboard {
+            attack_members: BTreeSet::from([300, 302, 999]),
+            ..Blackboard::default()
+        };
+        // Soldier 302 has another job this turn but stays in the field.
+        soldiers.retain(|unit| unit.id != 302);
+        let (field, _) = with_context(&world, &[], &mut board, &Config::default(), |ctx| {
+            CombatManager::default().field_army(ctx, &soldiers)
+        });
+        let expected = if reverse {
+            [302, 300, 303, 301]
+        } else {
+            [300, 302, 301, 303]
+        };
+        assert_eq!(super::ids(&field), expected);
+        assert_eq!(board.attack_members, BTreeSet::from(expected));
+    }
+}
+
+#[test]
+fn the_field_takes_reinforcements_before_a_full_wave() {
+    let (mut units, buildings) = base(3);
+    let mut available = spearmen(200, 12, (60, 60));
+    available.extend(spearmen(400, 1, (166, 150)));
+    available.extend(spearmen(500, 1, (150, 150)));
+    units.extend(available.clone());
+    let world = FakeWorld::new(units, buildings);
+    let mut board = Blackboard {
+        attack_members: BTreeSet::from([110, 111, 300, 500]),
+        attack_launch_size: 4,
+        ..Blackboard::default()
+    };
+    let config = Config {
+        army_muster_tiles: 16,
+        attack_army_size: 12,
+        ..Config::default()
+    };
+    let (field, _) = with_context(&world, &[], &mut board, &config, |ctx| {
+        CombatManager::default().field_army(ctx, &available)
+    });
+    let expected: Vec<_> = [500, 400].into_iter().chain(200..212).collect();
+    assert_eq!(super::ids(&field), expected);
+    assert_eq!(
+        board.attack_members,
+        expected.into_iter().collect::<BTreeSet<_>>()
+    );
+    assert_eq!(board.attack_launch_size, 16);
+    assert_eq!(board.stats.get("attack_waves"), Some(&1));
+}
