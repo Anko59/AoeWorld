@@ -83,3 +83,20 @@ fn fog_rejects_invalid_tiles_shapes_and_unbounded_vectors() {
     };
     assert!(encode_server(&ServerMessage::FogState(impossible)).is_err());
 }
+
+/// The variant after `FogDelta`: revision 4, tick 9, nobody came, 5 and 70 left.
+#[test]
+fn a_moved_view_has_a_pinned_wire_form_and_the_bounds_of_a_tick() {
+    let moved = |left| ServerMessage::ViewMoved {
+        revision: 4,
+        tick: Tick(9),
+        entered: Vec::new(),
+        left,
+    };
+    let message = moved(vec![EntityId(5), EntityId(70)]);
+    let bytes = encode_server(&message).unwrap();
+    assert_eq!(bytes, [19, 4, 9, 0, 2, 5, 70]);
+    assert_eq!(decode_server(&bytes).unwrap(), message);
+    let crowd = vec![EntityId(5); MAX_SUBSCRIBED_UNITS + 1];
+    assert!(encode_server(&moved(crowd)).is_err());
+}

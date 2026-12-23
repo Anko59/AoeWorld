@@ -1,6 +1,9 @@
 // The current gameplay Welcome version, also pinned by the Rust handshake tests.
-export const gameplayVersion = 63;
+export const gameplayVersion = 64;
 
 // Client tags pinned by the Rust gameplay wire tests.
 export const gatherSelectionOrder = 44;
 export const patrolSelectionOrder = 45;
+
+// The server's answer to a moved camera (`ServerMessage::ViewMoved`).
+export const viewMoved = 19;

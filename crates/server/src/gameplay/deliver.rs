@@ -134,10 +134,7 @@ fn deliver_tick(
     let Some(subscription) = session.subscription else {
         return false;
     };
-    if session
-        .subscription_delivery
-        .as_ref()
-        .is_some_and(|d| d.pending())
+    if session.behind()
         || session.viewer != build.viewer
         || session
             .subscription
@@ -211,16 +208,19 @@ fn deliver_session(
     let id = build.session_id;
     let mut failed = BTreeSet::new();
     let mut applied = false;
+    // The person changed their sight, or whom they watch, while this tick was
+    // built: it answers orders, and says nothing of what they saw before.
+    if session.everything != build.everything || session.viewer != build.viewer {
+        flush_acks(session, new_acks, &mut failed, id);
+        return (applied, failed);
+    }
     let current = session
         .subscription
         .is_some_and(|s| s.revision == build.revision)
         // Every revision-scoped frame must follow its initial snapshot.
         // Leave skipped baselines untouched so an unchanged final view
         // remains eligible for delivery after the worker drains.
-        && !session
-            .subscription_delivery
-            .as_ref()
-            .is_some_and(|delivery| delivery.pending());
+        && !session.behind();
     if let Some((fog, vision)) = &build.fog
         && current
         && deliver_fog(session, fog, &mut failed, id)

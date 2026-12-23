@@ -1,16 +1,15 @@
 //! The clock of the active match, and putting a recorded game in its place.
+use crate::gameplay_match::stats::clock::GameClock;
 use crate::replay::playback::Clock;
 use crate::{AppState, Config, GameplayService};
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
-use tokio::time::MissedTickBehavior;
+use tokio::time::Instant;
 
 impl AppState {
     pub async fn run_ticks(self) {
-        let mut period = self.tick_period;
-        let mut interval = tokio::time::interval(period);
-        interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        let mut due = GameClock::new(self.tick_period);
         // Behind the clock, a tick's delivery overlaps the next tick.
         let mut behind = false;
         loop {
@@ -18,25 +17,20 @@ impl AppState {
             // match, resumed save or demo may change it.
             let current = self.gameplay.read().await.clone();
             let hz = Config::pace_hz(current.tick_hz().await);
-            let paced = Duration::from_secs_f64(1.0 / (f64::from(hz) * current.speed()));
-            if paced != period {
-                period = paced;
-                interval = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
-                interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
-            }
+            let period = Duration::from_secs_f64(1.0 / (f64::from(hz) * current.speed()));
             let clock = if current.stands() {
                 Clock::Wait
             } else {
                 current.clock().await
             };
-            let scheduled = match clock {
-                Clock::Step { unpaced: true } => {
-                    tokio::task::yield_now().await;
-                    tokio::time::Instant::now()
-                }
-                _ => interval.tick().await,
+            let unpaced = matches!(clock, Clock::Step { unpaced: true });
+            let scheduled = if unpaced {
+                tokio::task::yield_now().await;
+                Instant::now()
+            } else {
+                due.next(current.world_id(), period).await
             };
-            let started = tokio::time::Instant::now();
+            let started = Instant::now();
             if let Some(world) = self.world.write().await.as_mut() {
                 world.advance();
             }
@@ -45,17 +39,25 @@ impl AppState {
             let replaced = gameplay.world_id() != current.world_id();
             if replaced || gameplay.stands() || matches!(clock, Clock::Wait) {
                 gameplay.settle_paused().await;
+                due.settle(scheduled, true);
+                behind = false;
                 continue;
             }
             // A recorded game reads its next orders before each step, so its
             // delivery never overlaps the next one.
             let recorded = matches!(clock, Clock::Step { .. });
-            gameplay.tick_overlapped(behind && !recorded).await;
+            let next = (!recorded).then(|| (scheduled + period).into_std());
+            gameplay.tick_overlapped(behind && !recorded, next).await;
             if recorded {
                 gameplay.check_playback().await;
             }
-            behind = started.elapsed() >= period;
+            behind = scheduled.elapsed() >= period;
             self.observe_tick(&gameplay, scheduled, started).await;
+            if unpaced {
+                due.start_over();
+            } else {
+                due.settle(scheduled, false);
+            }
         }
     }
 

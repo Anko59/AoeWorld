@@ -90,9 +90,9 @@ impl Mirror {
         }
         self.view = want;
         self.view_tick = world.tick;
-        world.subscription += 1;
+        world.asked = world.asked.max(world.subscription) + 1;
         Some(GameplayClientMessage::Subscribe {
-            revision: world.subscription,
+            revision: world.asked,
             region: want,
             unit_zoom: false,
         })

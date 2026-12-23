@@ -31,6 +31,9 @@ pub(super) fn prefix(source: &Path, directory: &Path, through: u64) -> io::Resul
 
 pub(super) fn copy(source: &Path, target: &Path, sync: bool) -> io::Result<()> {
     fs::create_dir_all(target)?;
+    // Write everything, then flush: flushing between two links makes the disk
+    // commit once for every small file.
+    let (mut files, mut seats) = (Vec::new(), Vec::new());
     for seat in fs::read_dir(source)? {
         let seat = seat?;
         let out = target.join(seat.file_name());
@@ -42,14 +45,18 @@ pub(super) fn copy(source: &Path, target: &Path, sync: bool) -> io::Result<()> {
                 fs::copy(file.path(), &to)?;
             }
             if sync {
-                fs::File::open(to)?.sync_all()?;
+                files.push(to);
             }
         }
         if sync {
-            fs::File::open(out)?.sync_all()?;
+            seats.push(out);
         }
     }
     if sync {
+        // Files, then the folders that name them, then the prefix itself.
+        for path in files.iter().chain(&seats) {
+            fs::File::open(path)?.sync_all()?;
+        }
         fs::File::open(target)?.sync_all()?;
     }
     Ok(())

@@ -13,13 +13,13 @@ impl GameplayService {
     pub(crate) async fn settle_paused(&self) {
         let world = self.world.read().await;
         let mut sessions = self.sessions.lock().await;
+        // A camera that moved while its client was behind is answered by the
+        // next tick, which does not come.
+        for (id, session) in sessions.iter_mut().filter(|(_, s)| s.asked.is_some()) {
+            self.catch_up(&world, *id, session, false);
+        }
         let waiting = |session: &super::Session| {
-            !session.ai
-                && session.rebuild_buildings
-                && !session
-                    .subscription_delivery
-                    .as_ref()
-                    .is_some_and(|delivery| delivery.pending())
+            !session.ai && session.rebuild_buildings && !session.behind()
         };
         let views: Vec<_> = sessions
             .iter()

@@ -17,6 +17,10 @@ fn record(message: GameplayServerMessage, result: &mut ClientResult) -> Result<(
             result.replicated += units.len() as u64;
             result.visible = result.visible.max(units.len());
         }
+        GameplayServerMessage::ViewMoved { entered, .. } => {
+            result.moved_views += 1;
+            result.replicated += entered.len() as u64;
+        }
         GameplayServerMessage::Tick { .. } => result.deltas += 1,
         _ => {}
     }
@@ -97,7 +101,8 @@ pub(super) async fn measure(
         let offered = Instant::now();
         for (seat, &(id, region)) in cameras.iter().enumerate() {
             // Four pans per seat, staggered over the window rather than a
-            // synchronized hundred-camera burst. Subscribe uses real snapshots.
+            // synchronized hundred-camera burst. An AI's camera is answered with
+            // a snapshot, the one human's with what changed.
             if (tick + seat).is_multiple_of(32) {
                 let offset = ((tick / 32 + 1) * 16) as i32;
                 service
@@ -161,8 +166,9 @@ pub(super) async fn measure(
     if after.deposited <= before.deposited {
         return Err("late-game server interval stopped wood deliveries".into());
     }
-    if result.snapshots != 100 + camera_updates as u16 || camera_updates != 400 {
-        return Err("late-game camera snapshot workload incomplete".into());
+    let answers = result.snapshots + result.moved_views;
+    if answers != 100 + camera_updates as u16 || camera_updates != 400 {
+        return Err("late-game camera workload incomplete".into());
     }
     Ok((
         result,

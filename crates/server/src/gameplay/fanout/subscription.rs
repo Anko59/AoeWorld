@@ -6,7 +6,7 @@ use tokio::{
     task::JoinHandle,
 };
 
-type View = Box<dyn Iterator<Item = GameplayServerMessage> + Send>;
+pub(crate) type View = Box<dyn Iterator<Item = GameplayServerMessage> + Send>;
 
 pub(crate) struct Delivery {
     latest: Arc<Mutex<Option<View>>>,
@@ -32,6 +32,24 @@ impl Delivery {
         sender: &mpsc::Sender<GameplayServerMessage>,
         mut view: View,
     ) -> bool {
+        // With nothing on its way the queue takes what it has room for.
+        let mut waiting = None;
+        if held.as_ref().is_none_or(|delivery| !delivery.pending()) {
+            for message in view.by_ref() {
+                match sender.try_send(message) {
+                    Ok(()) => {}
+                    Err(mpsc::error::TrySendError::Full(message)) => {
+                        waiting = Some(message);
+                        break;
+                    }
+                    Err(mpsc::error::TrySendError::Closed(_)) => return false,
+                }
+            }
+            if waiting.is_none() {
+                return true;
+            }
+        }
+        let mut view: View = Box::new(waiting.into_iter().chain(view));
         if let Some(delivery) = held {
             let mut latest = delivery
                 .latest
@@ -44,29 +62,12 @@ impl Delivery {
             delivery.wake.notify_one();
             return true;
         }
-        let mut waiting = None;
-        for message in view.by_ref() {
-            match sender.try_send(message) {
-                Ok(()) => {}
-                Err(mpsc::error::TrySendError::Full(message)) => {
-                    waiting = Some(message);
-                    break;
-                }
-                Err(mpsc::error::TrySendError::Closed(_)) => return false,
-            }
-        }
-        let Some(first) = waiting else {
-            return true;
-        };
         let latest = Arc::new(Mutex::new(None::<View>));
         let wake = Arc::new(Notify::new());
         let busy = Arc::new(std::sync::atomic::AtomicBool::new(true));
         let (next, notified, active) = (latest.clone(), wake.clone(), busy.clone());
         let sender = sender.clone();
         let worker = tokio::spawn(async move {
-            if sender.send(first).await.is_err() {
-                return;
-            }
             loop {
                 for message in view {
                     if sender.send(message).await.is_err() {
