@@ -130,7 +130,7 @@ fn frame_inventory_can_cycle_without_growing_the_resident_working_set() {
 #[test]
 fn many_kind_visible_working_set_grows_past_four_pairs_without_evicting_pixels() {
     // 64 native poses, 16 facings and one independently resident current cell.
-    // 188px cells need 3x3 upload tiles; the retired four pairs hold only 400.
+    // 188px cells need 192x192 pixels; the retired four pairs hold only 400.
     let mut cache = FrameCache::new(8, 4, 32).unwrap();
     let keys: Vec<_> = (1..=1024).collect();
     cache.begin_frame(&keys);
@@ -227,4 +227,130 @@ fn sparse_out_of_order_native_keys_keep_lru_ties_and_existing_placements() {
     assert_eq!(cache.lookup(u64::MAX), Some(high));
     assert!(cache.lookup(3).is_none() && cache.lookup(71).is_none());
     assert_eq!(cache.len(), 4);
+}
+
+#[test]
+fn padded_cells_fit_the_page_and_never_overlap_across_rows() {
+    assert_eq!(tile_size([1, 1]), Ok([32, 32]));
+    assert_eq!(tile_size([61, 61]), Ok([80, 72]));
+    assert_eq!(tile_size([256; 2]), Ok([272, 264]));
+    assert_eq!(tile_size([2044, 2044]), Ok([2048, 2048]));
+    assert!(tile_size([1, u16::MAX]).is_err());
+    let mut cache = FrameCache::new(8, 1, 10).unwrap();
+    let mut occupied = vec![false; COLS * ROWS];
+    let mut placed = 0;
+    for id in 0..800 {
+        let size = [[60, 60], [61, 61], [83, 55], [31, 67]][id as usize % 4];
+        let result = cache.reserve(id, size, true, false).unwrap();
+        assert!(result.evicted.is_empty());
+        let Some(p) = result.placement else { break };
+        assert_eq!(p.page, 8);
+        let x = p.x - GUTTER;
+        let y = p.y - GUTTER;
+        assert_eq!((x % COLUMN, y % ROW), (0, 0));
+        let [w, h] = tile_size(size).unwrap();
+        assert!(x + w <= PAGE_SIDE && y + h <= PAGE_SIDE);
+        for row in y / ROW..(y + h) / ROW {
+            for col in x / COLUMN..(x + w) / COLUMN {
+                let key = usize::from(row) * COLS + usize::from(col);
+                assert!(!std::mem::replace(&mut occupied[key], true));
+            }
+        }
+        placed += 1;
+    }
+    assert!(placed > 500, "only {placed} frames fit a pair");
+}
+
+#[test]
+fn reusing_a_cold_rectangle_rechecks_its_age_and_newly_protected_pixels() {
+    let mut cache = FrameCache::new(8, 1, 10).unwrap();
+    for key in [1, 2, 3, 4] {
+        cache.reserve(key, [1020; 2], true, false).unwrap();
+    }
+    let old = cache.lookup(1).unwrap();
+    let pinned = cache.lookup(2).unwrap();
+    for _ in 0..16 {
+        cache.begin_frame(&[]);
+    }
+    let first = cache.reserve(5, [1017; 2], true, false).unwrap();
+    assert_eq!(first.evicted, [1]);
+    let new = first.placement.unwrap();
+    assert_eq!((new.page, new.x, new.y), (old.page, old.x, old.y));
+    assert_eq!([new.width, new.height], [1017; 2]);
+    cache.protect(&[2]);
+    let second = cache.reserve(6, [1020; 2], true, false).unwrap();
+    assert_eq!(second.evicted, [3]);
+    assert_eq!(cache.lookup(2), Some(pinned));
+    assert_eq!(cache.lookup(5), Some(new));
+}
+
+#[test]
+fn a_large_frame_takes_only_the_first_fitting_prefix_of_older_cells() {
+    let mut cache = FrameCache::new(8, 1, 10).unwrap();
+    // Four rows of four. Keep 1 visible and make 2 the most recently
+    // touched. The first 2x2 opening is in the top right, after 3..=8.
+    for key in 1..=16 {
+        cache.reserve(key, [508; 2], false, false).unwrap();
+    }
+    let old = cache.lookup(9).unwrap();
+    cache.begin_frame(&[1]);
+    cache.reserve(2, [508; 2], false, false).unwrap();
+    let large = cache.reserve(17, [1020; 2], true, false).unwrap();
+    assert_eq!(large.evicted, [3, 4, 5, 6, 7, 8]);
+    let at = large.placement.unwrap();
+    assert_eq!((at.x, at.y), (1024 + GUTTER, GUTTER));
+    assert_eq!(cache.lookup(9), Some(old));
+    let strip = cache.reserve(18, [1020, 508], false, false).unwrap();
+    assert!(strip.evicted.is_empty());
+    let strip = strip.placement.unwrap();
+    assert_eq!((strip.x, strip.y), (GUTTER, 512 + GUTTER));
+
+    // No prefix can fit a full page while 1 and 17 are still visible.
+    let full = cache.reserve(19, [2044; 2], true, false).unwrap();
+    assert_eq!(full.placement, None);
+    assert_eq!(full.evicted, [9, 10, 11, 12, 13, 14, 15, 16, 2, 18]);
+    assert_eq!(cache.len(), 2);
+    assert!(cache.lookup(1).is_some());
+    assert_eq!(cache.lookup(17), Some(at));
+}
+
+#[test]
+fn a_full_set_of_pins_lasts_only_until_prefetch_or_expiry() {
+    let mut cache = FrameCache::new(8, 1, 10).unwrap();
+    let half = [1020, 2044];
+    cache.reserve(1, half, true, false).unwrap();
+    for key in [2, 3] {
+        let attempt = cache.reserve(key, [2044; 2], true, false).unwrap();
+        assert_eq!(attempt.placement, None);
+        assert!(attempt.evicted.is_empty());
+        assert!(cache.all_pinned);
+    }
+    // A smaller prefetch fits in the unused half and is immediately
+    // available for eviction. A required frame remains pinned.
+    assert!(
+        cache
+            .reserve(4, half, false, false)
+            .unwrap()
+            .placement
+            .is_some()
+    );
+    let visible = cache.reserve(5, half, true, false).unwrap();
+    assert_eq!(visible.evicted, [4]);
+    assert!(visible.placement.is_some());
+    for _ in 0..2 {
+        cache.begin_frame(&[]);
+        assert!(
+            cache
+                .reserve(6, half, true, false)
+                .unwrap()
+                .placement
+                .is_none()
+        );
+        assert!(cache.all_pinned);
+    }
+    cache.begin_frame(&[5]);
+    let replacement = cache.reserve(6, half, true, false).unwrap();
+    assert_eq!(replacement.evicted, [1]);
+    assert!(replacement.placement.is_some());
+    assert_eq!(cache.lookup(5), visible.placement);
 }
