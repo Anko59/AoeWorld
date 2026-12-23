@@ -177,14 +177,12 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
 
     // Pressure creates the retained worker. Drain it fully, leaving an empty
     // outgoing queue and an idle worker, as after a temporarily slow client.
-    for _ in 0..8 {
-        sender
-            .try_send(M::Error {
-                code: 429,
-                message: "pressure fixture".to_owned(),
-            })
-            .unwrap();
-    }
+    let noise = || M::Error {
+        code: 429,
+        message: "pressure fixture".to_owned(),
+    };
+    let fill = || (0..8).for_each(|_| sender.try_send(noise()).unwrap());
+    fill();
     service.subscribe(id, 1, region, true).await;
     for _ in 0..8 {
         assert!(matches!(receiver.try_recv().unwrap(), M::Error { .. }));
@@ -214,7 +212,12 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
     // Every following await takes an uncontended lock and completes inline.
     // The current-thread runtime therefore cannot poll the worker between
     // queuing revision 2 and delivering changes captured after its snapshot.
+    // The queue is full again: with room in it the view would go out at once.
+    fill();
     service.subscribe(id, 2, region, true).await;
+    for _ in 0..8 {
+        assert!(matches!(receiver.try_recv().unwrap(), M::Error { .. }));
+    }
     let covered = buildings::capture_buildings(&service, id).await;
     {
         let mut sessions = service.sessions.lock().await;
