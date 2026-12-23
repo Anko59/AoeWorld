@@ -7,6 +7,7 @@ const MAX_BYTES = 24 * 1024 * 1024;
 const MAX_AXIS = 768;
 const FIRST_RETRY_MS = 1000;
 const MAX_RETRY_MS = 30000;
+const TINT = { enemy: 0.06, owned: 0.2, ungoverned: 0.08 };
 
 function prepare({ samples, borders, labels, cells }) {
   if (!Number.isInteger(samples) || samples < 1 || samples > MAX_AXIS
@@ -31,8 +32,7 @@ export function initProvinces(changed) {
   let retryAt = 0, retryDelay = FIRST_RETRY_MS;
   const fillPicture = createPicture(), borderPicture = createPicture();
   let governed = new Set(), governedKey = '';
-  let rows = new Float64Array(0), rowsRevision = 0, classKey = '', classes = null;
-  let hatch = null;
+  let rows = new Float64Array(0), rowsRevision = 0, classKey = '', classes = null, held = new Map(), vacancies = 0;
   function resetRetry() {
     retryAt = 0;
     retryDelay = FIRST_RETRY_MS;
@@ -46,6 +46,7 @@ export function initProvinces(changed) {
     release();
     classKey = '';
     classes = null;
+    held = new Map();
   }
 
   function scheduleRetry() {
@@ -82,67 +83,41 @@ export function initProvinces(changed) {
     }
   }
 
-  // Buildings in rows of ten and the ids of the provinces with your Governor;
+  // Changed buildings in rows of ten, null when they are the same, and the ids of the provinces with your Governor;
   // true when either changed.
   function buildings(values, seated = []) {
     const key = seated.join();
-    if (key === governedKey && values.length === rows.length
-        && values.every((value, i) => value === rows[i])) return false;
+    if (key === governedKey && !values) return false;
     governedKey = key;
     governed = new Set(seated);
-    rows = new Float64Array(values);
+    rows = values ?? rows;
     rowsRevision++;
     return true;
   }
 
-  function hatchPattern(context) {
-    if (!hatch) {
-      const tile = document.createElement('canvas');
-      tile.width = tile.height = 8;
-      const paint = tile.getContext('2d');
-      paint.strokeStyle = '#b3261e59';
-      paint.lineWidth = 1.5;
-      paint.beginPath();
-      paint.moveTo(-1, 9); paint.lineTo(9, -1);
-      paint.moveTo(-1, 1); paint.lineTo(1, -1);
-      paint.moveTo(7, 9); paint.lineTo(9, 7);
-      paint.stroke();
-      hatch = context.createPattern(tile, 'repeat');
-    }
-    return hatch;
-  }
-
   // Owned, ungoverned and enemy provinces under everything else; water stays bare.
-  function fills(context, state, scale) {
+  // Yours are in your colour, paler while no Governor sits in them.
+  function fills(context, state) {
     if (!data) return 0;
-    const held = `${rowsRevision},${state[0]}`;
-    if (classKey !== held) {
-      classes = classPaths(data.grid, data.samples, holders(rows, data.grid, data.samples, state[0], governed));
-      classKey = held;
+    const holding = `${rowsRevision},${state[0]}`;
+    if (classKey !== holding) {
+      held = holders(rows, data.grid, data.samples, state[0], governed);
+      classes = classPaths(data.grid, data.samples, held);
+      classKey = holding;
     }
-    if (classes.fills.length) fillPicture.draw(context, gridMatrix(state, data.samples), `${held},${scale}`, (to, matrix) => paintFills(to, matrix, scale));
-    return classes.fills.length;
+    if (classes.length) fillPicture.draw(context, gridMatrix(state, data.samples), holding, paintFills);
+    return classes.length;
   }
 
-  function paintFills(context, matrix, scale) {
+  function paintFills(context, matrix) {
     context.save();
     context.setTransform(1, 0, 0, 1, 0, 0);
     const order = { enemy: 0, owned: 1, ungoverned: 2 };
-    for (const fill of [...classes.fills].sort((a, b) => order[a.state] - order[b.state])) {
-      if (fill.state === 'ungoverned') {
-        context.fillStyle = hatchPattern(context);
-        context.globalAlpha = 1;
-      } else {
-        context.fillStyle = actorColour(fill.colour);
-        context.globalAlpha = fill.state === 'owned' ? 0.16 : 0.06;
-      }
+    for (const fill of [...classes].sort((a, b) => order[a.state] - order[b.state])) {
+      context.fillStyle = actorColour(fill.colour);
+      context.globalAlpha = TINT[fill.state];
       context.fill(place(fill.path, matrix));
     }
-    context.globalAlpha = 1;
-    context.strokeStyle = '#b3261e';
-    context.lineWidth = 1.5 / scale;
-    context.setLineDash([5 / scale, 4 / scale]);
-    context.stroke(place(classes.outline, matrix));
     context.restore();
   }
 
@@ -152,10 +127,17 @@ export function initProvinces(changed) {
     return data.count;
   }
 
-  function labels(context, project, width, height, scale, zoom, space) {
+  // The holder of the province at a place on the map, in tiles.
+  function holderAt({ x, y }, side) {
+    const cell = at => Math.min(data.samples - 1, Math.floor((at + 0.5) * data.samples / side));
+    return held.get(data.grid[cell(y) * data.samples + cell(x)]);
+  }
+
+  function labels(context, project, width, height, scale, zoom, space, side) {
     if (!data) return 0;
     context.save();
-    context.font = `bold ${17 / scale}px 'Linux Libertine', serif`;
+    const named = `bold ${17 / scale}px 'Linux Libertine', serif`, noted = `${12 / scale}px 'Linux Libertine', serif`;
+    context.font = named;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.lineJoin = 'round';
@@ -163,16 +145,26 @@ export function initProvinces(changed) {
     context.strokeStyle = '#281a10';
     context.fillStyle = '#f7dfa8';
     let count = 0;
+    vacancies = 0;
     for (const { at, area, name } of data.labels) {
       const [x, y] = project([at.x + 0.5, at.y + 0.5]);
       if (x < 0 || y < 0 || x >= width || y >= height) continue;
       const half = context.measureText(name).width / 2 + 5 / scale;
       if (Math.sqrt(area) * 85 * zoom < half || x - half < 0 || x + half > width) continue;
-      const bounds = [(x - half) * scale, y * scale - 10, (x + half) * scale, y * scale + 10];
+      // Yours without a Governor says so, under its name.
+      const vacant = holderAt(at, side)?.state === 'ungoverned';
+      const bounds = [(x - half) * scale, y * scale - 10, (x + half) * scale, y * scale + (vacant ? 22 : 10)];
       if (!space.free(...bounds)) continue;
       space.take(...bounds, -1);
       context.strokeText(name, x, y);
       context.fillText(name, x, y);
+      if (vacant) {
+        context.font = noted;
+        context.strokeText('no Governor', x, y + 15 / scale);
+        context.fillText('no Governor', x, y + 15 / scale);
+        context.font = named;
+        vacancies++;
+      }
       count++;
     }
     context.restore();
@@ -187,5 +179,5 @@ export function initProvinces(changed) {
   // Frees the pictures; the next frame paints them again.
   const release = () => { fillPicture.clear(); borderPicture.clear(); };
 
-  return { reset, release, load, retry, buildings, fills, borders, labels };
+  return { get vacancies() { return vacancies; }, reset, release, load, retry, buildings, fills, borders, labels };
 }

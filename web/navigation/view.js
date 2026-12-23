@@ -2,6 +2,13 @@ import { aggregateActors, actorColour, minimapOrderPoint, minimapProject, minima
 import { initLocator } from '/navigation/minimap/locator.js';
 import { initMarks } from '/navigation/minimap/marks.js';
 
+// These lists hold a number for every man and building known: no callbacks.
+function same(a, b) {
+  if (a.length !== b.length) return false;
+  for (let at = 0; at < a.length; at++) if (a[at] !== b[at]) return false;
+  return true;
+}
+
 // The drawn map in page px, its letterboxing left out; null while it is hidden.
 function drawnMap(bounds, stretch) {
   const edge = Math.min(bounds.width, bounds.height);
@@ -30,7 +37,10 @@ export function initMinimapView(svg, panel, jump, order, { alerts, flares, pings
     value = String(value);
     if (node.getAttribute(key) !== value) node.setAttribute(key, value);
   }
-  const fine = () => zoom >= 4;
+  // Single buildings show from this zoom on. The actor stream leaves them out
+  // below it, so the coarse cells stay until a stream with buildings arrives.
+  let asked = true, complete = true;
+  const fine = () => zoom >= 4 && complete;
   function render() {
     locator.draw(ground, world, state());
     const next = [world, center, zoom, side, generation, frame?.width, frame?.height, frame?.inset].flat().join(',');
@@ -138,12 +148,15 @@ export function initMinimapView(svg, panel, jump, order, { alerts, flares, pings
   return { update, reset, state, records: () => actors, revision: () => revision,
     // A complete replacement, including an empty one, survives resubscription.
     minimap(values) {
-      if (values.length === overview.length && values.every((value, i) => value === overview[i])) return;
+      if (same(values, overview)) return;
       overview = new Float64Array(values);
       if (!fine()) { generation++; render(); }
     },
+    wantsBuildings: () => asked = zoom >= 4,
     actors(values) {
-      if (values.length === actors.length && values.every((value, index) => value === actors[index])) return;
+      const arrived = asked && !complete;
+      complete = asked;
+      if (!arrived && same(values, actors)) return;
       // Own a bulk copy: the incoming typed view belongs to WASM and may be
       // overwritten or detached as soon as this callback returns.
       actors = new Float64Array(values); revision++;

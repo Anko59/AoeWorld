@@ -311,6 +311,20 @@ impl CollisionIndex {
         self.overfull_cells != 0
     }
 
+    /// Everybody on `tile`, however many: for laying out piles, never for a
+    /// movement decision.
+    pub(crate) fn crowd(
+        &self,
+        tile: TileCoord,
+        naval: bool,
+    ) -> impl ExactSizeIterator<Item = EntityId> + '_ {
+        let bodies = self.cells[usize::from(naval)].get(tile);
+        bodies
+            .map_or(&[][..], Vec::as_slice)
+            .iter()
+            .map(|body| body.id)
+    }
+
     /// Uncapped observer census, including every body in overfull cells.
     /// This is never used for movement decisions.
     pub(crate) fn census_any(

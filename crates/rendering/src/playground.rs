@@ -124,6 +124,30 @@ impl GameArt {
             .map_or(0.0, |&(_, millis)| millis)
     }
 
+    /// One conservative bound for all phases, headings and resident
+    /// fallbacks in each animation row. Include markers and selection
+    /// rings even for art that hasn't streamed in yet.
+    pub fn pose_extents(&self) -> Vec<[f64; 2]> {
+        let scale =
+            aoe_core::ISO_TILE_WIDTH / f64::from(crate::terrain::TERRAIN_NATIVE_DIAMOND_WIDTH);
+        self.actors
+            .iter()
+            .map(|frames| {
+                let mut extent = [64.0; 2];
+                for frame in frames {
+                    crate::sprite_extents::include(
+                        &mut extent,
+                        frame.size,
+                        frame.anchor,
+                        [0.0; 2],
+                        scale,
+                    );
+                }
+                extent
+            })
+            .collect()
+    }
+
     /// Conservative world-pixel reaches for actors and buildings. Compute once
     /// per prepared scene: native geometry is immutable during atlas streaming.
     pub fn scene_actor_extents(&self) -> [[f64; 2]; 2] {
@@ -472,11 +496,4 @@ const RING_POINTS: [[f32; 2]; 48] = [
 ];
 
 #[cfg(test)]
-#[wasm_bindgen_test::wasm_bindgen_test]
-fn fixed_ring_points_match_original_trigonometry_bits() {
-    for (index, [cos, sin]) in RING_POINTS.into_iter().enumerate() {
-        let angle = index as f32 * std::f32::consts::TAU / 48.0;
-        assert_eq!(cos.to_bits(), angle.cos().to_bits());
-        assert_eq!(sin.to_bits(), angle.sin().to_bits());
-    }
-}
+mod tests;

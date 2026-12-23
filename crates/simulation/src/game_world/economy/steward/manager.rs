@@ -1,4 +1,5 @@
 mod bulk;
+mod claims;
 mod idle;
 mod market;
 mod openings;
@@ -10,6 +11,7 @@ mod transfers;
 pub(crate) use transfers::Transfers;
 
 use super::{StewardStatus, StewardWait, StewardWork, rules::Budget, snapshot::Snapshot};
+use crate::game_world::IdList;
 use crate::{BuildingKind, GameWorld, UnitKind, VILLAGE_RULES};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, WorldPosition};
 use std::collections::{BTreeMap, BTreeSet};
@@ -81,7 +83,7 @@ impl GameWorld {
         // is not among this pass's admitted domains. A transfer is settled on
         // its destination's visit: that domain claims or drops it then.
         let span = self.steward_span("steward_transfers");
-        let visited: BTreeSet<_> = ids.iter().copied().collect();
+        let visited: IdList = ids.iter().copied().collect();
         let world = &*self;
         let finished: Vec<_> = world
             .economy
@@ -316,7 +318,7 @@ impl GameWorld {
     /// it on arrival, even when that domain filled while it walked (#1021):
     /// the destination then manages it like any villager above its cap and
     /// sends it on to a Steward with room, instead of leaving it unmanaged.
-    fn steward_arrivals(&mut self, visited: &BTreeSet<EntityId>, changed: &mut Vec<EntityId>) {
+    fn steward_arrivals(&mut self, visited: &IdList, changed: &mut Vec<EntityId>) {
         let world = &*self;
         let arrived: Vec<_> = visited
             .iter()

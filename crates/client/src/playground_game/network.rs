@@ -12,8 +12,9 @@ pub(super) mod alerts;
 mod lifecycle;
 #[path = "network/sightings.rs"]
 mod sightings;
-pub(super) use lifecycle::merge_buildings;
-use lifecycle::{clear_world, leave_rubble, reconnect, record_shots};
+use lifecycle::{change_buildings, clear_world, reconnect, record_shots};
+#[cfg(test)]
+pub(super) use lifecycle::{merge_buildings, removed_buildings};
 
 pub(super) struct ConnectionCallbacks {
     socket: WebSocket,
@@ -107,10 +108,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             return;
         }
         client.status = "negotiating".to_owned();
-        let hello = GameplayClientMessage::Hello {
-            version: GAMEPLAY_VERSION,
-            resume_token: client.token,
-        };
+        let hello = super::everything::hello(client);
         if let Ok(bytes) = encode_gameplay_client(&hello) {
             let _ = send(client, &bytes);
         }
@@ -170,8 +168,10 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 client.village.focused = focused;
                 mark_town_focused(&client);
                 client.primary = Some(primary_unit_id);
-                client.token = Some(resume_token);
-                storage::save_token(Some(resume_token));
+                if !client.watching.spectator {
+                    client.token = Some(resume_token);
+                    storage::save_token(Some(resume_token));
+                }
                 lifecycle::set_controller_ready(&client, true);
                 client.status = "connected".to_owned();
                 // Clear connection errors on Welcome and order errors on the next order.
@@ -181,7 +181,13 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 super::everything::resume(&mut client);
                 subscribe(&mut client);
             }
-            Ok(GameplayServerMessage::Minimap { units, buildings }) => {
+            Ok(GameplayServerMessage::Minimap {
+                units,
+                buildings,
+                forces,
+            }) => {
+                client.village.forces = forces;
+                client.village.forces_due.set(true);
                 village::presentation::minimap(&client, units, buildings);
             }
             Ok(GameplayServerMessage::Holdings {
@@ -252,6 +258,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                     presentation.remember(units.get(&unit.id), unit, tick.0);
                 }
                 client.units = resident;
+                subscription::received(&mut client);
                 client.village.move_queues.clear();
                 client.village.players = players;
                 client.village.idle_villagers.clear();
@@ -268,7 +275,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 client.village.pending_training.observe(tick.0);
                 if !client.village.focused {
                     client.village.focused = true;
-                    if !capture::current().has_camera() {
+                    if !(capture::current().has_camera() || client.watching.following()) {
                         village::orders::focus_town_center(&mut client, false);
                     }
                     mark_town_focused(&client);
@@ -314,17 +321,11 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
 
                 client.village.rubble.retain(|(_, life)| life.end > tick.0);
                 if !changed_buildings.is_empty() || !building_removals.is_empty() {
-                    let Some(buildings) = merge_buildings(
-                        &client.village.buildings,
-                        &changed_buildings,
-                        &building_removals,
-                    ) else {
+                    if !change_buildings(&mut client, changed_buildings, &building_removals, tick.0)
+                    {
                         reconnect(&mut client, "protocol error; reconnect required");
                         return;
-                    };
-                    leave_rubble(&mut client, &building_removals, tick.0);
-                    village::production::refresh_changed_queue(&mut client, &changed_buildings);
-                    map::scene::replace_buildings(&mut client, buildings);
+                    }
                 }
                 for id in removals {
                     client.village.idle_villagers.remove(id);
@@ -344,10 +345,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             Ok(GameplayServerMessage::ResourceState(state)) => {
                 // Amounts belong to the world, not to a camera: a newer
                 // subscription does not make them stale.
-                let begin = state.snapshot_page.is_none_or(|(offset, _)| offset == 0);
-                let complete = state.snapshot_page.is_none_or(|(offset, total)| {
-                    offset as usize + state.changes.len() == total as usize
-                });
+                let [begin, complete] = state.snapshot_ends();
                 let retired: Vec<_> = state
                     .changes
                     .iter()

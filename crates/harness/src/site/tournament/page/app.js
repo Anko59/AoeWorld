@@ -91,6 +91,7 @@ async function load() {
       data = JSON.parse(next);
       // The page and the publisher are updated apart: a list the file lacks is an empty one.
       data.status = { ...LISTS, ...data.status };
+      data.finals ??= [];
       text = next;
       // A film being watched is not torn down by news: the next change of view shows it.
       const watching = [...document.querySelectorAll('video')].some((video) => !video.paused);

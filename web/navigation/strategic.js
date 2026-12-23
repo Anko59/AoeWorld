@@ -46,7 +46,7 @@ export function initStrategic(fog, actors) {
   label.hidden = true;
   initialScene.after(canvas, label);
   const context = canvas.getContext('2d', { alpha: false });
-  let terrain = null, terrainRevision = 0, previous = '', redraws = 0;
+  let terrain = null, terrainRevision = 0, previous = '', seatsSaid = '', redraws = 0;
   let previewKey = '';
   let modelRevision = 0, lastState = null, realms = new Map(), land = new Map();
   // The diplomacy roster names every realm for the capital labels.
@@ -75,7 +75,7 @@ export function initStrategic(fog, actors) {
   const mapKey = initMapKey(), space = createSpace();
   // Alliance networks and strength come from the diplomacy scoreboard.
   const standing = initStanding(changed), fallen = initFallen(changed);
-  const symbols = initSymbols({ fog, actors, settlements, tokens, contacts, standing, land: () => land, realms: () => realms });
+  const symbols = initSymbols({ fog, actors, settlements, tokens, contacts, standing, land: () => land, realms: () => realms, changed });
   onNativeCatalog(changed);
   artReady.then(changed);
   onSprites(changed);
@@ -146,8 +146,9 @@ export function initStrategic(fog, actors) {
     const drawing = !!level || !!state[8];
     const lod = ['sprites', 'markers', 'map'][level];
     showControls(!!level);
-    if (level) void provinces.load();
-    if (level && layers.enabled.threats) void intelligence.poll(state);
+    const showProvinces = !!level && layers.enabled.provinces;
+    if (showProvinces) void provinces.load();
+    if (level && layers.enabled.threats && !fog.disabled) void intelligence.poll(state);
     reveal.show(drawing, state);
     if (scene.dataset.lod !== lod) {
       scene.dataset.lod = lod;
@@ -186,7 +187,7 @@ export function initStrategic(fog, actors) {
     mapKey.update(zoom, scale, layers.enabled);
     canvas.dataset.holdingRuns = String(holdingsLayer.draw(context, plane, zoom, layers.enabled.ownership, level, scale, land));
     context.setTransform(1, 0, 0, 1, 0, 0);
-    canvas.dataset.provinceFills = String(level ? provinces.fills(context, state, scale) : 0);
+    canvas.dataset.provinceFills = String(showProvinces ? provinces.fills(context, state) : 0);
     if (layers.enabled.roads) tokens.drawRoads(context, project, plane);
     canvas.dataset.domains = String(level && layers.enabled.ownership ? domains.draw(context, state.slice(2, 7), 1 / scale, project) : 0);
     context.setTransform(1, 0, 0, 1, 0, 0);
@@ -201,7 +202,6 @@ export function initStrategic(fog, actors) {
     context.setTransform(1, 0, 0, 1, 0, 0);
     window.aoeTelemetry?.mark(20);
     window.aoeTelemetry?.mark(11);
-    const showProvinces = !!level;
     canvas.dataset.provinceBorders = String(showProvinces ? provinces.borders(context, state, scale) : 0);
     const showThreats = level && layers.enabled.threats;
     if (!showThreats) {
@@ -213,10 +213,12 @@ export function initStrategic(fog, actors) {
     // only keep names out from under them.
     const css = 1 / scale, view = { cx, cy, unit: 64 * zoom * scale, width: width * scale, height: height * scale };
     context.setTransform(css, 0, 0, css, 0, 0);
-    const drawn = symbols.draw(context, { level, unit: view.unit, tiered, options: layers.enabled, seenRevision: contacts.revision() },
+    const drawn = symbols.draw(context, { level, unit: view.unit, tiered, options: layers.enabled },
       scale, view, holdings.blocks, space, canvas);
     canvas.dataset.fallen = String(fallen.draw(context, ({ x, y }) => project([x, y]).map(at => at * scale), tokens.mine()));
-    if (showThreats) {
+    // Nothing is only a sighting while the whole map is in sight.
+    if (showThreats && fog.disabled) intelligence.reset();
+    else if (showThreats) {
       context.setTransform(1, 0, 0, 1, 0, 0);
       intelligence.draw(context, project, width, height, scale, space);
       context.setTransform(css, 0, 0, css, 0, 0);
@@ -238,7 +240,8 @@ export function initStrategic(fog, actors) {
     } else canvas.dataset.realmNames = '0';
     settlements.chips(context, scale);
     canvas.dataset.provinceLabels = String(showProvinces
-      ? provinces.labels(context, project, width, height, scale, zoom, space) : 0);
+      ? provinces.labels(context, project, width, height, scale, zoom, space, worldWidth) : 0);
+    canvas.dataset.provinceVacancies = String(showProvinces ? provinces.vacancies : 0);
     // Rally flag for the selected production building. Rust publishes it on
     // #scene in fixed-point subunits (1024 per tile), so convert to tiles.
     canvas.dataset.rallyFlag = '0';
@@ -288,8 +291,8 @@ export function initStrategic(fog, actors) {
     canvas.dataset.workingBytes = '4';
     provinces.release(); tokens.release(); symbols.release();
   }
-  function update(a, e, b, c = [], portraits = []) {
-      contacts.update(c, fog.disabled);
+  function update(a, e, b, c = [], portraits = [], watched) {
+      contacts.update(c, fog.disabled, watched);
       if (tokens.update(a, e, b, portraits)) modelRevision++;
   }
   return { frame, pick, present, preview, installSprites, reports,
@@ -297,14 +300,15 @@ export function initStrategic(fog, actors) {
     navigation: reveal.navigation, cameraLink: reveal.link, interrupt: reveal.interrupt, cinematic: reveal.active, skipReveal: reveal.skip, entity: tokens.entity, update, cockpit: cockpit.update, production: cockpit.production, building: cockpit.building, commerce: cockpit.commerce,
     // All arrays are the bounded, authorized HUD stream. Aggregate jobs once
     // at HUD cadence, rather than retaining Rust map implementations in WASM.
-    receive(a, castles, b, c, workers, orders) {
+    receive(a, castles, b, c, workers, orders, watched) {
       window.aoeNavigation?.views?.armies(a);
       const jobs = new Map(), homes = new Map(), destinations = new Map();
       for (let at = 0; at + 4 < workers.length; at += 5) {
         const [id, manager, job, idle, home] = workers.slice(at, at + 5);
         if (home >= 0) homes.set(home, id);
         if (manager < 0) continue;
-        const counts = jobs.get(manager) ?? [0, 0, 0, 0, 0];
+        const counts = jobs.get(manager) ?? [0, 0, 0, 0, 0, 0];
+        counts[5]++;
         if (job >= 0 && job < 4) counts[job]++;
         else if (idle) counts[4]++;
         jobs.set(manager, counts);
@@ -322,26 +326,35 @@ export function initStrategic(fog, actors) {
         const [id, x, y, selected, garrison, managed, residents, wait] = castles.slice(at, at + 8);
         const steward = garrison >= 0 ? garrison : homes.get(id);
         if (steward === undefined) continue;
-        economy.push(id, steward, x, y, selected, managed, residents, wait, ...(jobs.get(steward) ?? [0, 0, 0, 0, 0]));
+        // Every man of yours is in the stream, so the crew can be counted when
+        // the report leaves it out.
+        const [f, w, g, s, resting, crew] = jobs.get(steward) ?? [0, 0, 0, 0, 0, -1];
+        economy.push(id, steward, x, y, selected, managed < 0 ? crew : managed, residents, wait, f, w, g, s, resting);
       }
-      update(armies, economy, b, c, portraits);
+      update(armies, economy, b, c, portraits, watched);
     },
     zone(id, vassal, edges) {
       domains.zone(id, vassal, edges);
       modelRevision++;
     },
+    // Sent at every HUD update; only a change is worth drawing the view again.
     seats(values) {
+      const said = Array.from(values).join();
+      if (said === seatsSaid) return;
+      seatsSaid = said;
       const rows = parseSeats(values);
-      domains.seats(rows); tokens.seated(rows.filter(row => row.vassal));
+      domains.seats(rows); tokens.seated(rows);
       modelRevision++; previous = '';
     },
     holdings(values, cell) { if (holdingsLayer.update(values, cell)) { modelRevision++; previous = ''; } },
     settlements(values, governed) {
-      const changedRows = provinces.buildings(values, governed);
-      if (settlements.update(values) || changedRows) { modelRevision++; previous = ''; }
+      // No rows: the sites are those of the last update.
+      const sites = !!values && settlements.update(values);
+      const held = provinces.buildings(sites ? settlements.rows() : null, governed);
+      if (sites || held) { modelRevision++; previous = ''; }
     },
     provinceMap(hash) {
-      provinces.reset(hash);
+      layers.provinces(Boolean(hash)); provinces.reset(hash); symbols.resources.map(hash);
       modelRevision++;
       previous = '';
     },
@@ -349,8 +362,8 @@ export function initStrategic(fog, actors) {
       controlsVisible = null;
       realms.clear(); land.clear();
       cockpit.reset(); reveal.reset();
-      settlements.reset(); holdingsLayer.reset(); symbols.reset(); fallen.reset(); standing.reset();
-      domains.reset(); tokens.seated([]); tokens.update([], [], []); contacts.reset(); reports.reset();
+      settlements.reset(); provinces.buildings(settlements.rows()); holdingsLayer.reset(); symbols.reset(); fallen.reset(); standing.reset();
+      seatsSaid = ''; domains.reset(); tokens.seated([]); tokens.update([], [], []); contacts.reset(); reports.reset();
       intelligence.reset();
       modelRevision++; previous = '';
     },
@@ -371,6 +384,8 @@ export function initStrategic(fog, actors) {
     fallen: fallen.add,
     resources: symbols.resources.add,
     depleted: symbols.resources.remove,
+    // Foreign men seen anywhere on the map, beyond the detailed stream.
+    forces(values) { symbols.forces(values); modelRevision++; },
   };
 }
 

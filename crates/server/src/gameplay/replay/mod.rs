@@ -11,7 +11,10 @@ use std::{
     sync::Arc,
 };
 pub(crate) mod counter;
+mod game;
+pub(crate) mod playback;
 mod timing;
+pub use game::{Marks, RecordTo};
 pub use timing::Timing;
 
 /// Whether this host gives the replay a hardware instruction counter; `Err` says why not. Without
@@ -180,20 +183,15 @@ impl GameplayService {
         &self,
         pending: &[super::tick::IntakeOrder],
     ) -> Option<Vec<RecordedCommand>> {
-        self.recording
-            .lock()
-            .ok()?
-            .as_ref()
-            .filter(|r| r.remaining > 0)
-            .map(|_| {
-                pending
-                    .iter()
-                    .map(|order| RecordedCommand {
-                        player: order.player,
-                        action: order.command.action.clone(),
-                    })
-                    .collect()
-            })
+        let benchmark = self.recording.lock().ok()?;
+        let armed = benchmark.as_ref().is_some_and(|r| r.remaining > 0);
+        (armed || self.tape.records()).then(|| {
+            let record = |order: &super::tick::IntakeOrder| RecordedCommand {
+                player: order.player,
+                action: order.command.action.clone(),
+            };
+            pending.iter().map(record).collect()
+        })
     }
     pub(super) fn record_finished(
         &self,
@@ -205,7 +203,9 @@ impl GameplayService {
             .recording
             .lock()
             .map_err(|_| "recording lock poisoned")?;
-        let recorder = guard.as_mut().ok_or("recording is not armed")?;
+        let Some(recorder) = guard.as_mut().filter(|r| r.remaining > 0) else {
+            return self.tape.stepped(tick, commands, world);
+        };
         recorder.row(&Row::Tick(RecordedTick {
             tick,
             commands,

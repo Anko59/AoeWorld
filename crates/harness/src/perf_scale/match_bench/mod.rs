@@ -271,6 +271,7 @@ pub fn run(options: Options) -> Result<(), BoxError> {
                 ticks: options.ticks,
                 hash_every: options.hash_every,
                 sample_every: options.sample_every,
+                trips: true,
             };
             let outcome = run::run(&plan)?;
             let mut report = outcome.report;

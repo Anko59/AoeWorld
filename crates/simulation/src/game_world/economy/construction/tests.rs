@@ -2,7 +2,6 @@
 //! synthetic job set is not a full 100-player movement/performance qualification.
 use super::*;
 use aoe_core::{Seed, WorldConfig};
-use std::collections::BTreeMap;
 
 #[test]
 fn paid_foundation_clears_friendly_bystanders_while_every_builder_is_busy() {
@@ -53,7 +52,7 @@ fn paid_foundation_clears_friendly_bystanders_while_every_builder_is_busy() {
 #[test]
 fn completion_membership_visits_only_builders_of_the_completed_sites() {
     let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(1)).unwrap()).unwrap();
-    let mut completed = BTreeMap::new();
+    let mut completed = IdMap::new();
     for player in 0..100_u16 {
         for slot in 0..200_u32 {
             let builder = EntityId(u32::from(player) * 200 + slot);
@@ -154,7 +153,7 @@ fn finished_builders_continue_nearby_or_follow_an_explicit_distant_queue() {
             .insert_building(
                 player,
                 BuildingKind::House,
-                TileRect::from_xywh(42, 16, 2, 2),
+                TileRect::from_xywh(60, 16, 2, 2),
                 false,
             )
             .unwrap();
@@ -181,7 +180,7 @@ fn finished_builders_continue_nearby_or_follow_an_explicit_distant_queue() {
             },
         );
         world.finish_builders(
-            &BTreeMap::from([(previous, (player, BuildingKind::House, completed))]),
+            &IdMap::from([(previous, (player, BuildingKind::House, completed))]),
             &mut Vec::new(),
         );
         world.queue_foundations(&[distant], None);
@@ -228,7 +227,7 @@ fn finished_builders_join_a_nearby_foundation_that_already_has_a_crew() {
         },
     );
     world.finish_builders(
-        &BTreeMap::from([(previous, (player, BuildingKind::House, completed))]),
+        &IdMap::from([(previous, (player, BuildingKind::House, completed))]),
         &mut Vec::new(),
     );
     assert_eq!(
@@ -276,7 +275,7 @@ fn a_finishing_builder_skips_a_foundation_whose_contacts_are_all_held() {
         },
     );
     world.finish_builders(
-        &BTreeMap::from([(previous, (player, BuildingKind::House, completed))]),
+        &IdMap::from([(previous, (player, BuildingKind::House, completed))]),
         &mut Vec::new(),
     );
     assert_eq!(
@@ -288,18 +287,18 @@ fn a_finishing_builder_skips_a_foundation_whose_contacts_are_all_held() {
 }
 
 #[test]
-fn a_builder_who_finishes_an_unstaffed_farm_farms_it_instead_of_another_foundation() {
+fn a_builder_who_finishes_a_farm_farms_it_when_no_foundation_is_near() {
     let mut world = GameWorld::new(WorldConfig::new(96, 96, Seed(7)).unwrap()).unwrap();
     let player = PlayerId(0);
     let completed = TileRect::from_xywh(16, 16, 2, 2);
     let farm = world
         .insert_building(player, BuildingKind::Farm, completed, true)
         .unwrap();
-    let near = world
+    let far = world
         .insert_building(
             player,
             BuildingKind::House,
-            TileRect::from_xywh(22, 16, 2, 2),
+            TileRect::from_xywh(60, 16, 2, 2),
             false,
         )
         .unwrap();
@@ -316,12 +315,12 @@ fn a_builder_who_finishes_an_unstaffed_farm_farms_it_instead_of_another_foundati
         },
     );
     world.finish_builders(
-        &BTreeMap::from([(farm, (player, BuildingKind::Farm, completed))]),
+        &IdMap::from([(farm, (player, BuildingKind::Farm, completed))]),
         &mut Vec::new(),
     );
     assert_ne!(
         world.economy.builders.get(&worker).map(|job| job.building),
-        Some(near),
+        Some(far),
         "the farm keeps its builder as farmer"
     );
     assert!(world.gathering_kind(worker).is_some());

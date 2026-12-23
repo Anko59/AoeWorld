@@ -66,3 +66,25 @@ fn map_cut_explicit_evaluation_uses_source_and_rectangular_bounds() {
         sample(&source, rect.min)
     );
 }
+
+#[test]
+fn a_starting_tree_on_a_cut_is_accepted_as_a_starting_resource() {
+    let source = MapChunkGenerator::new([7; 32], 3, 256);
+    let cut = source
+        .cut(aoe_core::TileRect::from_xywh(29, 17, 75, 47))
+        .unwrap();
+    let free = (0..47)
+        .flat_map(|y| (0..75).map(move |x| TileCoord::new(x, y)))
+        .find(|&p| {
+            cut.tile_and_node_with_cancel(p, &|| false)
+                .unwrap()
+                .is_some_and(|(tile, object)| tile.passable && object.is_none())
+        })
+        .unwrap();
+    let tree = cut.starting_tree_at(free).unwrap().unwrap();
+    assert_eq!(tree.tile, free);
+    assert!(tree.starting_visual_family().is_tree());
+    let mut overlay = crate::ResourceOverlay::default();
+    overlay.insert_starting_resource(&cut, tree).unwrap();
+    assert_eq!(overlay.starting_nodes().collect::<Vec<_>>(), [tree]);
+}

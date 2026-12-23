@@ -94,10 +94,15 @@ impl GameWorld {
                     self.stop_movement(index);
                 }
                 if !self.next_queued_build(builder)
-                    && self.economy.dispatch.lent.contains_key(&builder)
-                    && let Some(site) = self.building(id)
+                    && !self.continue_foundation(builder, None, Some(id))
                 {
-                    self.after_building(builder, site.player, id, site.kind, site.footprint);
+                    if self.economy.dispatch.lent.contains_key(&builder)
+                        && let Some(site) = self.building(id)
+                    {
+                        self.after_building(builder, site.player, id, site.kind, site.footprint);
+                    } else {
+                        self.resume_trade(builder);
+                    }
                 }
                 changed.push(builder);
             }

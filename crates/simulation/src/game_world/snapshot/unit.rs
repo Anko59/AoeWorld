@@ -40,6 +40,16 @@ impl GameWorld {
             report.units_lost += 1;
             return;
         }
+        // Outside and with no order to shelter, only a villager on a sortie
+        // has the work it left for its shelter.
+        if record.shelter_intent.office
+            && record.garrison_in.is_none()
+            && record.garrison_order.is_none()
+            && record.embarked_in.is_none()
+        {
+            let sorties = &mut self.economy.safety.sorties;
+            sorties.insert(id, record.shelter_intent);
+        }
         // The unit spawned at full health, so the derived regeneration set
         // learns of its saved wound here; the seat's rules are installed.
         if record.garrison_in.is_none() && state.hp > 0 && state.hp < state.max_hp {

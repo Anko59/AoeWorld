@@ -63,7 +63,7 @@ impl GameWorld {
         }
         let building = self.economy.buildings.get_mut(&id)?;
         building.state = ConstructionState::Complete;
-        building.construction_paid = crate::Stockpile::default();
+        let paid = std::mem::take(&mut building.construction_paid);
         if building.hp < building.max_hp {
             self.note_works_damage(id);
         }
@@ -77,6 +77,10 @@ impl GameWorld {
         }
         self.eject_from_footprint(kind, footprint);
         if kind == BuildingKind::Farm {
+            // The mill paid for a farm sown again, so no cost stands on it.
+            if paid == crate::Stockpile::default() {
+                self.economy.dispatch.hands.resown.insert(id);
+            }
             self.reset_farm_production(id, player);
         }
         if kind == BuildingKind::TownCenter {

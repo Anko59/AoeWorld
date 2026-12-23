@@ -1,5 +1,6 @@
 //! Persistent connection diagnostics and world replacement.
 use super::*;
+use aoe_protocol::GameplayBuildingState;
 
 pub(super) fn set_controller_ready(client: &Client, ready: bool) {
     if let Some(playground) = client.document.get_element_by_id("playground") {
@@ -14,7 +15,10 @@ pub(super) fn set_controller_ready(client: &Client, ready: bool) {
 pub(super) fn forget_session(client: &mut Client) {
     crate::building_ui::content::clear_civilisation_world();
     client.token = None;
-    storage::save_token(None);
+    // A spectator beside the player's own window shares its stored token.
+    if !client.watching.spectator {
+        storage::save_token(None);
+    }
     set_controller_ready(client, false);
 }
 
@@ -59,6 +63,7 @@ pub(super) fn clear_world(client: &mut Client) {
         map::clear_terrain_cache(client);
     }
     client.units.clear();
+    client.streamed_region = None;
     client.village = Default::default();
     village::diplomacy::clear();
     client.selected = Default::default();
@@ -70,7 +75,7 @@ pub(super) fn clear_world(client: &mut Client) {
 }
 
 /// What removed buildings leave, from their last known state.
-pub(super) fn leave_rubble(client: &mut Client, removals: &[EntityId], tick: u64) {
+fn leave_rubble(client: &mut Client, removals: &[EntityId], tick: u64) {
     for id in removals {
         let retained = &client.village.buildings;
         if let Ok(index) = retained.binary_search_by_key(id, |b| b.id) {
@@ -117,33 +122,76 @@ pub(super) fn record_shots(
         .retain(|_, launched| tick.saturating_sub(*launched) < 600);
 }
 
-pub(in super::super) fn merge_buildings(
-    retained: &[aoe_protocol::GameplayBuildingState],
-    changed: &[aoe_protocol::GameplayBuildingState],
-    removals: &[aoe_core::EntityId],
-) -> Option<Vec<aoe_protocol::GameplayBuildingState>> {
-    // All three wire lists are ordered by ID. Walk them once without building
-    // a second map of the entire kingdom for each group of changed sites.
-    let mut retained = retained.iter().peekable();
-    let mut changed = changed.iter().peekable();
-    let mut removals = removals.iter().copied().peekable();
-    let mut merged = Vec::with_capacity(retained.len().max(changed.len()));
-    while let Some(id) = retained
-        .peek()
+/// Takes in the buildings a message changed or removed. False, with nothing
+/// changed, when the list would outgrow its limit.
+pub(super) fn change_buildings(
+    client: &mut Client,
+    changed: Vec<GameplayBuildingState>,
+    removals: &[EntityId],
+    tick: u64,
+) -> bool {
+    let Some(gone) = removed_buildings(&client.village.buildings, &changed, removals) else {
+        return false;
+    };
+    leave_rubble(client, &gone, tick);
+    village::production::refresh_changed_queue(client, &changed);
+    let rows = &client.village.buildings;
+    let old = |id: EntityId| rows.binary_search_by_key(&id, |b| b.id).ok();
+    let mut before: Vec<_> = changed
+        .iter()
         .map(|b| b.id)
+        .chain(gone.iter().copied())
+        .collect();
+    before.sort_unstable();
+    let before: Vec<_> = before
         .into_iter()
-        .chain(changed.peek().map(|b| b.id))
-        .min()
-    {
-        let old = retained.next_if(|b| b.id == id);
-        while removals.next_if(|removed| *removed < id).is_some() {}
-        let removed = removals.next_if_eq(&id).is_some();
-        if let Some(building) = changed.next_if(|b| b.id == id).or(old.filter(|_| !removed)) {
-            if merged.len() == aoe_protocol::MAX_RETAINED_BUILDINGS {
-                return None;
-            }
-            merged.push(building.clone());
+        .filter_map(old)
+        .map(|i| rows[i].clone())
+        .collect();
+    map::scene::buildings_changed(client, &before, &changed);
+    merge_buildings(&mut client.village.buildings, changed, &gone);
+    true
+}
+
+/// The kept buildings that `removals` takes away, or none when the list would
+/// outgrow its limit. A building both changed and removed stays.
+pub(in super::super) fn removed_buildings(
+    rows: &[GameplayBuildingState],
+    changed: &[GameplayBuildingState],
+    removals: &[EntityId],
+) -> Option<Vec<EntityId>> {
+    let kept =
+        |rows: &[GameplayBuildingState], id| rows.binary_search_by_key(&id, |b| b.id).is_ok();
+    let added = changed.iter().filter(|b| !kept(rows, b.id)).count();
+    let gone: Vec<_> = removals
+        .iter()
+        .copied()
+        .filter(|&id| kept(rows, id) && !kept(changed, id))
+        .collect();
+    (rows.len() + added - gone.len() <= aoe_protocol::MAX_RETAINED_BUILDINGS).then_some(gone)
+}
+
+/// Writes changes into the kept list in place. A late match keeps 180,000
+/// buildings while a few change every tick, so the others are never copied.
+/// Every list is ordered by ID.
+pub(in super::super) fn merge_buildings(
+    rows: &mut Vec<GameplayBuildingState>,
+    changed: Vec<GameplayBuildingState>,
+    gone: &[EntityId],
+) {
+    if !gone.is_empty() {
+        rows.retain(|b| gone.binary_search(&b.id).is_err());
+    }
+    let kept = rows.len();
+    for next in changed {
+        match rows[..kept].binary_search_by_key(&next.id, |b| b.id) {
+            Ok(i) => rows[i] = next,
+            Err(_) => rows.push(next),
         }
     }
-    Some(merged)
+    // New buildings mostly have the highest IDs. Those that don't form a second
+    // ordered run, which this sort merges in one pass.
+    if kept > 0 && rows.get(kept).is_some_and(|b| b.id < rows[kept - 1].id) {
+        rows.sort_by_key(|b| b.id);
+    }
 }

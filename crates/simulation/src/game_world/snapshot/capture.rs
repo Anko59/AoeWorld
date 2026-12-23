@@ -3,9 +3,8 @@
 //! The match stands still while its world is read, so only what needs the
 //! world happens here; `Captured::finish` does the rest while the game goes on.
 use super::{SavedRoute, UnitRecord, WORLD_SNAPSHOT_VERSION, WorldSnapshot};
-use crate::game_world::{GameUnit, GameWorld, StoredUnit, parallel::par_map_each};
+use crate::game_world::{GameUnit, GameWorld, IdMap, StoredUnit, parallel::par_map_each};
 use aoe_core::{EntityId, REFERENCE_HZ};
-use std::collections::BTreeMap;
 
 /// A world as it stood between two ticks, not yet in the form of a save.
 pub struct Captured {
@@ -37,7 +36,7 @@ impl GameWorld {
     /// The part of [`GameWorld::snapshot`] that needs the world.
     pub fn capture(&self, content_hash: [u8; 32]) -> Option<Captured> {
         let resources = self.resource_snapshot(content_hash);
-        let assignments: BTreeMap<EntityId, (u64, Option<EntityId>)> = self
+        let assignments: IdMap<(u64, Option<EntityId>)> = self
             .economy
             .gatherers
             .assignments()
@@ -68,7 +67,7 @@ impl GameWorld {
                     shelter_intent: held.intent,
                     embarked_in: None,
                     general_controller: self.general_controller(held.unit.id),
-                    general_order_tick: self.economy.generals.manual.get(&held.unit.id).copied(),
+                    general_order_tick: self.saved_order_tick(held.unit.id),
                     management: self.management_of(held.unit.id, held.unit.kind),
                 }));
             }
@@ -152,7 +151,7 @@ impl GameWorld {
     fn unit_record(
         &self,
         stored: &StoredUnit,
-        assignments: &BTreeMap<EntityId, (u64, Option<EntityId>)>,
+        assignments: &IdMap<(u64, Option<EntityId>)>,
     ) -> UnitRecord {
         UnitRecord {
             unit: GameUnit {
@@ -201,12 +200,18 @@ impl GameWorld {
                 .economy
                 .shelter_intents
                 .get(&stored.state.id)
+                .or_else(|| self.economy.safety.sorties.get(&stored.state.id))
                 .copied()
                 .unwrap_or_default(),
             embarked_in: self.economy.embarked.get(&stored.state.id).copied(),
             general_controller: self.general_controller(stored.state.id),
-            general_order_tick: self.economy.generals.manual.get(&stored.state.id).copied(),
+            general_order_tick: self.saved_order_tick(stored.state.id),
             management: self.management_of(stored.state.id, stored.state.kind),
         }
+    }
+
+    fn saved_order_tick(&self, id: EntityId) -> Option<u64> {
+        let soldier = self.economy.generals.manual.get(&id).copied();
+        soldier.or_else(|| self.villager_post_tick(id))
     }
 }

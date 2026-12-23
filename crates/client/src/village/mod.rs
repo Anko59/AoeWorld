@@ -38,7 +38,17 @@ pub(crate) struct Village {
     pub players: Vec<GameplayPlayerState>,
     pub holdings: Vec<aoe_protocol::HoldingSpan>,
     pub holdings_cell: u8,
+    /// Visible foreign men per 256th of the map: cell, player, commonest kind, count.
+    pub forces: Vec<(u16, aoe_core::PlayerId, UnitKind, u32)>,
+    /// The far view has yet to hear of those, or of another streamed region.
+    pub forces_due: std::cell::Cell<bool>,
     pub buildings: Vec<GameplayBuildingState>,
+    /// Counts changes of what the far view draws of the buildings, and when
+    /// (ms) which count was last sent to it.
+    pub sites_revision: u64,
+    pub sites_sent: std::cell::Cell<Option<(u64, f64)>>,
+    /// Where the buildings of a player stand in a list of this length.
+    pub own_rows: std::cell::RefCell<Option<(PlayerId, usize, std::rc::Rc<[u32]>)>>,
     /// What the player lately ordered away, at which tick.
     pub deleted: std::collections::BTreeMap<aoe_core::EntityId, u64>,
     /// The owner's newest hierarchy alerts, oldest first: the report feed reads these.
@@ -119,6 +129,8 @@ impl Village {
     pub(crate) fn swap_sightings(&mut self) {
         std::mem::swap(&mut self.animal_sightings, &mut self.other_sightings.0);
         std::mem::swap(&mut self.relic_sightings, &mut self.other_sightings.1);
+        // The map counts of the other view come right after its fog.
+        self.forces.clear();
     }
 
     pub fn remember_animals(&mut self, animals: Vec<aoe_protocol::AnimalState>) {
@@ -152,12 +164,32 @@ impl Village {
     }
 }
 
+/// A player's buildings, by ID. Each panel asks for them, so their places in
+/// the list are kept until a building comes, goes or changes hands.
+pub(super) fn own_buildings(
+    client: &Client,
+    player: PlayerId,
+) -> impl Iterator<Item = &GameplayBuildingState> {
+    let known = client.village.buildings.as_slice();
+    let mut kept = client.village.own_rows.borrow_mut();
+    let rows = match &*kept {
+        Some((of, length, rows)) if *of == player && *length == known.len() => rows.clone(),
+        _ => {
+            let own = known.iter().enumerate().filter(|(_, b)| b.player == player);
+            let rows: std::rc::Rc<[u32]> = own.map(|(at, _)| at as u32).collect();
+            *kept = Some((player, known.len(), rows.clone()));
+            rows
+        }
+    };
+    (0..rows.len()).map(move |at| &known[rows[at] as usize])
+}
+
 #[inline(never)]
 pub(super) fn owner(client: &Client) -> PlayerId {
     let player = client
-        .primary
-        .and_then(|id| client.units.get(&id))
-        .map(|u| u.player)
+        .watching
+        .player()
+        .or_else(|| Some(client.units.get(&client.primary?)?.player))
         // The primary scout may be inside a Castle and absent from map units.
         // Gameplay economies are filtered to the viewer's own player.
         .or_else(|| client.village.players.first().map(|p| p.player));

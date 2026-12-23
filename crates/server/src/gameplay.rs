@@ -77,6 +77,10 @@ pub struct GameplayService {
     /// What the last tick spent where; read by `run_ticks`.
     probe: Arc<crate::gameplay_match::TickProbe>,
     recording: Arc<std::sync::Mutex<Option<crate::replay::Recorder>>>,
+    /// Records the whole game, or plays a recorded one.
+    pub(crate) tape: Arc<crate::replay::playback::Tape>,
+    /// How fast the clock runs this match, percent of its own rate.
+    pub(super) speed: Arc<std::sync::atomic::AtomicU32>,
     /// Each human session's latest admitted view: an input of the next tick.
     pub(super) human_views: Arc<std::sync::Mutex<BTreeMap<u64, aoe_simulation::HumanView>>>,
     /// Rust AI seats played inside the server (`AOE_AI_RUNTIME=rust`).
@@ -280,6 +284,9 @@ impl GameplayService {
         };
         let fog_state = fog::state(&world, sight, revision, region);
         session.resident_fog = Some(fog_state.clone());
+        // `start_anew`: another player's view, or one that begins or ends
+        // seeing everything, has no map counts yet.
+        let other_sight = session.resident_land.is_none();
         session.rebuild_buildings = more_buildings;
         session.subscription_tick = Some(world.tick());
         let fog = GameplayServerMessage::FogState(fog_state);
@@ -290,14 +297,16 @@ impl GameplayService {
             animals: animals.clone(),
         };
         let initial_map = !session.ai
-            && (session.subscription.is_none()
+            && (other_sight
+                || session.subscription.is_none()
                 || self.paused.load(std::sync::atomic::Ordering::Acquire));
         session.subscription = Some(Subscription {
             revision,
             region,
             unit_zoom,
         });
-        if !session.ai {
+        // A spectator's camera changes nothing in the game.
+        if !session.ai && session.slot.is_some() {
             let view = aoe_simulation::HumanView {
                 player,
                 region,

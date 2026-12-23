@@ -33,6 +33,7 @@ pub(super) async fn initialize(document: Document) -> Result<(), JsValue> {
     let query = web_sys::window()
         .and_then(|w| w.location().search().ok())
         .and_then(|query| web_sys::UrlSearchParams::new_with_str(&query).ok());
+    let watching = super::everything::Watching::from_page(query.as_ref());
     let hover_mode = match query.and_then(|query| query.get("hover")).as_deref() {
         Some("cursor") => 0,
         Some("glow") => 2,
@@ -49,7 +50,7 @@ pub(super) async fn initialize(document: Document) -> Result<(), JsValue> {
         document,
         canvas,
         renderer,
-        scene_actor_extents: Some(art.scene_actor_extents()),
+        scene_actor_extents: Some((art.scene_actor_extents(), art.pose_extents())),
         art,
         native,
         team_colour: colour,
@@ -87,9 +88,11 @@ pub(super) async fn initialize(document: Document) -> Result<(), JsValue> {
         token: super::storage::stored_token(),
         revision: 0,
         sent_region: None,
+        asked_region: None,
+        streamed_region: None,
         subscription_guard: true,
         sent_unit_zoom: false,
-        see_everything: false,
+        watching,
         subscribe_after: 0.0,
         next_sequence: 1,
         order_feedback: Default::default(),
@@ -223,7 +226,8 @@ fn install_colour(shared: Rc<RefCell<Client>>, colour: [u8; 3]) -> Result<(), Js
                             let _ =
                                 element.set_attribute("data-art-colour", &format!("{colour:?}"));
                         }
-                        client.scene_actor_extents = Some(art.scene_actor_extents());
+                        client.scene_actor_extents =
+                            Some((art.scene_actor_extents(), art.pose_extents()));
                         client.art = art;
                         client.terrain_scene.get_mut().take();
                         client.native = native;

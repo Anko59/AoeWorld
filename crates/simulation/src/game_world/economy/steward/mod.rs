@@ -1,8 +1,9 @@
 //! A mobile Steward's current TownCenter domain and budgeted economy.
+use crate::game_world::{IdList, IdMap, IdTree};
 use crate::{EconomyError, GameWorld, UnitKind};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, WorldPosition};
 use aoe_map::ResourceKind;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 mod adopt;
 mod construction;
 pub(in crate::game_world) mod farming;
@@ -18,8 +19,7 @@ mod snapshot;
 mod status;
 mod territory;
 mod watchdog;
-pub use rules::STEWARD_SPANS;
-pub use rules::{STEWARD_RULES, StewardRules, StewardSettings, StewardWork};
+pub use rules::{STEWARD_RULES, STEWARD_SPANS, StewardRules, StewardSettings, StewardWork};
 pub use status::{StewardStatus, StewardWait};
 pub use watchdog::STEWARD_STALL_SECONDS;
 
@@ -31,13 +31,13 @@ pub(crate) struct Home {
     pub(super) rivals: Vec<(EntityId, WorldPosition)>,
     pub(crate) town_center: Option<EntityId>,
     pub(crate) center: WorldPosition,
-    pub(crate) workers: BTreeSet<EntityId>,
+    pub(crate) workers: IdList,
     /// Idle villagers no work was found for, with their next retry.
     unemployed: BTreeMap<EntityId, jobs::Unemployed>,
     pub(super) worker_after: Option<EntityId>,
     /// Villagers and boats of the player whose last stop lies in this zone,
     /// kept by events (placed on the map, stopped on a new tile, zone change).
-    pub(super) members: BTreeSet<EntityId>,
+    pub(super) members: IdList,
     /// The one census sweep after activation or a zone change has finished.
     pub(super) census_done: bool,
     pub(super) scan_chunk: usize,
@@ -48,6 +48,8 @@ pub(crate) struct Home {
     /// The domain offer (`steward_offer`) at which every Farm and Mill slot
     /// was tried without a site: no slot is tried again until it changes.
     pub(super) farms_full: Option<u64>,
+    /// Earliest retry of the wider survey after a fruitless visit.
+    pub(super) gaps_after: u64,
     pub(super) repair_after: Option<EntityId>,
     /// First tick at which another shortage rebalance may be tried.
     pub(super) rebalance_after: u64,
@@ -110,22 +112,22 @@ impl Home {
 }
 #[derive(Debug, Default)]
 pub(crate) struct Manager {
-    pub(crate) active: BTreeSet<EntityId>,
+    pub(crate) active: IdTree,
     /// Active domains per player with their centres; derived from `active`.
-    pub(super) by_player: BTreeMap<PlayerId, BTreeMap<EntityId, WorldPosition>>,
+    pub(super) by_player: BTreeMap<PlayerId, IdMap<WorldPosition>>,
     pub(crate) controlled: crate::game_world::changes::Reports<(EntityId, ResourceKind)>,
     /// Reverse owner of each bounded resource-refusal context.
-    pub(super) refusal_owners: BTreeMap<EntityId, EntityId>,
+    pub(super) refusal_owners: IdMap<EntityId>,
     /// Only accepted owner orders on an already managed worker add membership.
     /// Live units bound this set; snapshots remove idle entries, deaths remove directly.
-    pub(super) manual: BTreeSet<EntityId>,
+    pub(super) manual: IdTree,
     /// Worker -> destination until an automatic arrival is adopted or cancelled.
     pub(crate) transfers: manager::Transfers,
     /// Office mode: transfers no person sees, held where the villager stands
     /// until their walk time is up (`manager/transfer.rs`). Not saved.
-    pub(crate) office_transfers: BTreeMap<EntityId, (u64, aoe_core::WorldPosition)>,
+    pub(crate) office_transfers: IdMap<(u64, aoe_core::WorldPosition)>,
     /// Villagers sent to another domain for want of work, until they work.
-    pub(super) relocated: BTreeSet<EntityId>,
+    pub(super) relocated: IdTree,
     /// Only set during an authoritative advance; never across an API boundary.
     pub(crate) automatic: bool,
     /// Issuing domain before a new worker has a controller. Transient within
@@ -138,7 +140,7 @@ pub(crate) struct Manager {
     pub(super) visiting: Option<(EntityId, PlayerId)>,
     pub(super) work: StewardWork,
     /// Each tracked unit's domain (if any) and the tile it was placed from.
-    pub(super) member_of: BTreeMap<EntityId, (Option<EntityId>, aoe_core::TileCoord)>,
+    pub(super) member_of: IdMap<(Option<EntityId>, aoe_core::TileCoord)>,
     /// The buildings domains sweep, by player and cell; derived, not saved.
     pub(crate) sites: snapshot::sites::Sites,
 }
@@ -157,10 +159,10 @@ impl GameWorld {
                 rivals: Vec::new(),
                 town_center: None,
                 center,
-                workers: BTreeSet::new(),
+                workers: IdList::new(),
                 unemployed: BTreeMap::new(),
                 worker_after: None,
-                members: BTreeSet::new(),
+                members: IdList::new(),
                 census_done: false,
                 scan_chunk: 0,
                 scan_offset: 0,
@@ -168,6 +170,7 @@ impl GameWorld {
                 site_after: 0,
                 farm_after: None,
                 farms_full: None,
+                gaps_after: 0,
                 repair_after: None,
                 rebalance_after: 0,
                 visit_by: 0,
@@ -373,128 +376,5 @@ impl GameWorld {
 
     pub fn steward_work(&self) -> StewardWork {
         self.economy.stewards.work
-    }
-    pub(crate) fn player_override(&mut self, id: EntityId) {
-        if !self.economy.stewards.automatic {
-            self.vassal_player_override(id);
-            self.economy.stewards.transfers.remove(&id);
-            if self.economy.stewards.controlled.contains_key(&id) {
-                self.economy.stewards.manual.insert(id);
-            }
-            self.forget_steward_refusals(id);
-            self.release_steward_worker(id);
-        }
-    }
-    pub(crate) fn forget_steward_worker(&mut self, id: EntityId) {
-        self.economy.stewards.transfers.remove(&id);
-        self.economy.stewards.relocated.remove(&id);
-        self.economy.stewards.manual.remove(&id);
-        self.forget_steward_refusals(id);
-        self.release_steward_worker(id);
-    }
-    fn release_steward_worker(&mut self, id: EntityId) {
-        if let Some((steward, _)) = self.economy.stewards.controlled.remove(&id) {
-            if self.economy.stewards.refusal_owners.get(&id) == Some(&steward) {
-                self.forget_steward_refusals(id);
-            }
-            if let Some(home) = self.economy.steward_homes.get_mut(&steward) {
-                home.workers.remove(&id);
-                home.assigned_at.remove(&id);
-                home.held_jobs.remove(&id);
-                home.stalls.remove(&id);
-                home.navy.ships.remove(&id);
-                home.resources.forget_worker(id);
-            }
-        }
-    }
-    pub(super) fn claim_steward_worker(
-        &mut self,
-        steward: EntityId,
-        worker: EntityId,
-        kind: ResourceKind,
-    ) {
-        self.claim_steward(steward, worker, kind, false);
-    }
-    /// A transfer's arrival is claimed even above the owner's cap.
-    pub(super) fn claim_steward_arrival(
-        &mut self,
-        steward: EntityId,
-        worker: EntityId,
-        kind: ResourceKind,
-    ) {
-        self.claim_steward(steward, worker, kind, true);
-    }
-    fn claim_steward(
-        &mut self,
-        steward: EntityId,
-        worker: EntityId,
-        kind: ResourceKind,
-        over_cap: bool,
-    ) {
-        self.economy.stewards.transfers.remove(&worker);
-        if self
-            .economy
-            .stewards
-            .controlled
-            .get(&worker)
-            .is_some_and(|(owner, _)| *owner != steward)
-        {
-            self.release_steward_worker(worker);
-        }
-        if self
-            .economy
-            .stewards
-            .refusal_owners
-            .get(&worker)
-            .is_some_and(|owner| *owner != steward)
-        {
-            self.forget_steward_refusals(worker);
-        }
-        let ship = self
-            .unit(worker)
-            .is_some_and(|u| u.kind == UnitKind::FishingShip);
-        if let Some(home) = self.economy.steward_homes.get_mut(&steward) {
-            if ship {
-                home.navy.ships.insert(worker);
-            } else {
-                if !over_cap && !home.workers.contains(&worker) && home.workers.len() >= home.cap()
-                {
-                    return;
-                }
-                home.workers.insert(worker);
-            }
-            home.assigned_at.insert(worker, self.tick.0);
-            self.economy
-                .stewards
-                .controlled
-                .insert(worker, (steward, kind));
-        }
-    }
-    /// Restrict autonomous replacement resources and drop-offs to the domain.
-    pub(crate) fn managed_target_allowed(&self, worker: EntityId, at: WorldPosition) -> bool {
-        self.steward_controller(worker)
-            .or(self.economy.stewards.ordering)
-            .and_then(|v| self.economy.steward_homes.get(&v))
-            .is_none_or(|h| {
-                self.unit(worker).is_some_and(|u| {
-                    u.player == h.player
-                        && match u.kind {
-                            UnitKind::FishingShip => h.owns_water(at),
-                            UnitKind::Villager => {
-                                h.owns(at)
-                                    && h.connects_tile(u.position.tile_floor(), at.tile_floor())
-                            }
-                            _ => h.owns(at),
-                        }
-                })
-            })
-    }
-    /// Latest explanation of what this Steward's domain is doing.
-    pub fn steward_status(&self, id: EntityId) -> Option<StewardStatus> {
-        self.economy
-            .steward_homes
-            .get(&id)
-            .filter(|_| self.economy.stewards.active.contains(&id))
-            .map(|h| h.status)
     }
 }

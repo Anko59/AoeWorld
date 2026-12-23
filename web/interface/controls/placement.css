@@ -22,7 +22,8 @@
   border-top:1px solid #93784988;
   padding-top:12px;
 }
-#quit-game { grid-column:1 / -1; }
+#quit-game, #open-spectator { grid-column:1 / -1; }
+#open-spectator button { width:100%; }
 #save-form { grid-template-columns:minmax(0, 1fr) auto; margin:14px 0 0; }
 #save-status { grid-column:1 / -1; }
 #diplomacy-close { flex:none; font-size:20px; }

@@ -75,7 +75,11 @@ pub fn client_memory_snapshot() -> Result<String, JsValue> {
         let (probes, candidates) = client.terrain_bounds.memory_entries();
         let (resource_entries, resource_bytes, effects) = client.resources.memory_usage();
         let scene = client.terrain_scene.borrow();
-        let scene_bytes = scene.as_ref().map_or(0, |s| s.resident_bytes());
+        let scene_bytes = scene.as_ref().map_or(0, |s| s.resident_bytes())
+            + client
+                .scene_actor_extents
+                .as_ref()
+                .map_or(0, |(_, rows)| rows.capacity() * size_of::<[f64; 2]>());
         let native = client
             .native
             .as_ref()

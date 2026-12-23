@@ -1,5 +1,6 @@
 use super::*;
 use std::collections::BTreeSet;
+mod gaps;
 mod latch;
 mod repair;
 

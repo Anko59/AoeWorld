@@ -257,8 +257,10 @@ async fn scenery_never_hides_the_building_behind_it() {
     );
     assert_eq!(client.selected.resource_id, None);
     client.resources.clear();
-    client.village.buildings.push(building(9, 99, 99));
-    client.village.buildings.reverse();
+    let mut buildings = client.village.buildings.clone();
+    buildings.push(building(9, 99, 99));
+    buildings.reverse();
+    super::super::replace_buildings(&mut client, buildings.clone());
     present(&mut client, 0);
     click(&mut client, [0.0, -40.0]);
     assert_eq!(
@@ -266,7 +268,8 @@ async fn scenery_never_hides_the_building_behind_it() {
         Some(EntityId(9)),
         "depth wins over storage order"
     );
-    client.village.buildings[0].footprint = client.village.buildings[1].footprint;
+    buildings[0].footprint = buildings[1].footprint;
+    super::super::replace_buildings(&mut client, buildings);
     present(&mut client, 0);
     click(&mut client, [0.0, -40.0]);
     assert_eq!(

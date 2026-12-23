@@ -1,6 +1,6 @@
 //! Integer wildlife state, local AI and villager hunting jobs.
 use super::movement_step::CellHasher;
-use super::{EconomyError, GameUnit, GameWorld, UnitKind};
+use super::{EconomyError, GameUnit, GameWorld, IdList, IdMap, IdTree, UnitKind};
 use aoe_core::{EntityId, PlayerId, TileCoord, WorldPosition};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::BuildHasherDefault;
@@ -19,8 +19,8 @@ mod occupancy;
 mod recovery;
 mod spawning;
 mod table;
-pub(crate) use cells::CellUnit;
 use cells::CellUnits;
+pub(crate) use cells::{CellUnit, Stride};
 pub use map_herds::MapHerdSnapshot;
 pub use table::{AnimalKind, WILDLIFE_RULES, WildlifeRules};
 
@@ -106,25 +106,25 @@ pub struct WildlifeStats {
 
 #[derive(Debug, Default)]
 pub(crate) struct Wildlife {
-    animals: BTreeMap<EntityId, StoredAnimal>,
+    animals: IdMap<StoredAnimal>,
     pub(super) next_herd_recruit: u32,
     recovery: recovery::HerdRecovery,
     /// Living animals and retained carcasses, for local food replacement.
-    cells: BTreeMap<(i32, i32), BTreeSet<EntityId>>,
+    cells: BTreeMap<(i32, i32), IdList>,
     /// Chasing/fleeing animals get a cleanup step if nearby units disappear.
-    engaged: BTreeSet<EntityId>,
+    engaged: IdTree,
     /// Unit buckets are queried by key, never in hash order.
     unit_cells: HashMap<u64, CellUnits, BuildHasherDefault<CellHasher>>,
     hunts: super::changes::Reports<HuntJob>,
     due: BTreeSet<(u64, EntityId)>,
     /// Retired prey stays identifiable while a hunter queues or returns its food.
-    carcass_patches: BTreeMap<EntityId, continuation::PreyPatch>,
+    carcass_patches: IdMap<continuation::PreyPatch>,
     stats: WildlifeStats,
     wakes: behaviour::Wakes,
     pub(super) graze_steps: u64,
 }
 impl Wildlife {
-    pub(crate) fn take_unit_changes(&mut self) -> BTreeSet<EntityId> {
+    pub(crate) fn take_unit_changes(&mut self) -> IdTree {
         self.hunts.take_changes()
     }
     pub(crate) fn has_hunt(&self, id: EntityId) -> bool {

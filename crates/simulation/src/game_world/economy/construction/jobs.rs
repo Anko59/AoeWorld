@@ -1,20 +1,23 @@
 //! Builder membership owns wake events for every job mutation.
 use super::*;
+use crate::game_world::{IdList, IdMap, IdTree};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Deref;
 
 #[derive(Debug, Default)]
 pub(crate) struct Builders {
-    tasks: BTreeMap<EntityId, BuildTask>,
+    tasks: IdMap<BuildTask>,
     pub(super) assigned: crate::game_world::IdSet,
-    pub(super) awake: BTreeSet<EntityId>,
-    pub(super) members: BTreeMap<EntityId, BTreeSet<EntityId>>,
-    pub(super) dirty: BTreeSet<EntityId>,
-    pub(super) sleeping: BTreeMap<EntityId, crate::GameUnit>,
+    pub(super) awake: IdTree,
+    pub(super) members: IdMap<IdList>,
+    pub(super) dirty: IdTree,
+    pub(super) sleeping: IdMap<crate::GameUnit>,
     held: BTreeMap<TileCoord, usize>,
-    pub(super) walking: BTreeSet<EntityId>,
-    pub(super) retries: BTreeMap<EntityId, u64>,
+    pub(super) walking: IdTree,
+    pub(super) retries: IdMap<u64>,
     retry_due: BTreeSet<(u64, EntityId)>,
+    /// Sites whose last builder left since the last look (`hands.rs`).
+    left: BTreeSet<EntityId>,
 }
 
 impl Builders {
@@ -23,7 +26,7 @@ impl Builders {
     }
 
     pub(in super::super) fn assigned_count(&self, building: EntityId) -> usize {
-        self.members.get(&building).map_or(0, BTreeSet::len)
+        self.members.get(&building).map_or(0, IdList::len)
     }
 
     pub(crate) fn insert(&mut self, id: EntityId, task: BuildTask) -> Option<BuildTask> {
@@ -50,9 +53,14 @@ impl Builders {
             ids.remove(id);
             if ids.is_empty() {
                 self.members.remove(&task.building);
+                self.left.insert(task.building);
             }
         }
         Some(task)
+    }
+
+    pub(super) fn take_left(&mut self) -> BTreeSet<EntityId> {
+        std::mem::take(&mut self.left)
     }
 
     pub(crate) fn get_mut(&mut self, id: &EntityId) -> Option<&mut BuildTask> {
@@ -123,7 +131,7 @@ impl Builders {
 }
 
 impl Deref for Builders {
-    type Target = BTreeMap<EntityId, BuildTask>;
+    type Target = IdMap<BuildTask>;
     fn deref(&self) -> &Self::Target {
         &self.tasks
     }
@@ -131,7 +139,7 @@ impl Deref for Builders {
 
 impl<'a> IntoIterator for &'a Builders {
     type Item = (&'a EntityId, &'a BuildTask);
-    type IntoIter = std::collections::btree_map::Iter<'a, EntityId, BuildTask>;
+    type IntoIter = crate::game_world::IdIter<'a, BuildTask>;
     fn into_iter(self) -> Self::IntoIter {
         self.tasks.iter()
     }

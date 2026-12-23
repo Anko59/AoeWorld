@@ -5,6 +5,7 @@ import { chainMarkup } from './menu/manager.js';
 import { reportRole } from '/interface/menu/roles.js';
 import { reportGeneral } from '/interface/hierarchy/mount.js';
 import { squadIcon } from '/interface/ui-art.js';
+import { initCommander } from '/interface/hierarchy/commander.js';
 import { byId, mountPanel, renderFields, show } from '/interface/menu/render.js';
 import { sliders } from '/interface/menu/slider.js';
 // values = [] to hide, else [id, army, state, training, pending,
@@ -14,6 +15,7 @@ const states = ['idle', 'marching', 'fighting', 'retreating'];
 const modes = new Map(); // General id -> 'captain' | 'trainer'; a new General starts as captain.
 
 export function initGeneralPanel() {
+  initCommander();
   // The Rust callback is stored by buildings.js when the client binds; read it at click time.
   const send = (action, code) => window.aoeBuildings?.command?.(action, code);
   mountPanel('general-panel', `<div id="general-modes" role="tablist">

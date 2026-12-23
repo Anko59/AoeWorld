@@ -113,7 +113,10 @@ impl GameWorld {
         counters.insert("commute_fallbacks".to_owned(), routes.commute_fallbacks);
         counters.insert("strategic_legs".to_owned(), routes.strategic_legs);
         counters.insert("crew_searches".to_owned(), routes.crew_searches);
+        counters.insert("builders_carried_on".to_owned(), routes.builders_carried_on);
+        counters.insert("idle_hands_sent".to_owned(), routes.idle_hands_sent);
         counters.insert("column_proposals".to_owned(), routes.column_proposals);
+        counters.insert("formation_landings".to_owned(), self.formations.arrivals);
         counters.insert("radial_visits".to_owned(), routes.radial_visits);
         counters.insert("field_rallies".to_owned(), routes.field_rallies);
         counters.insert("town_recesses".to_owned(), routes.town_recesses);
@@ -127,11 +130,13 @@ impl GameWorld {
             "office_villagers_lost".to_owned(),
             routes.office_villagers_lost,
         );
+        counters.insert("office_sorties".to_owned(), routes.office_sorties);
         counters.insert("labour_waits".to_owned(), routes.labour_waits);
         counters.insert("paused_sites".to_owned(), routes.paused_sites);
         counters.insert("paused_plans".to_owned(), routes.paused_plans);
         counters.insert("deferred_musters".to_owned(), routes.deferred_musters);
         counters.insert("first_surveys".to_owned(), routes.first_surveys);
+        counters.insert("fitted_farms".to_owned(), routes.fitted_farms);
         counters.insert("reserve_rolls".to_owned(), routes.reserve_rolls);
         counters.insert("tree_refusals".to_owned(), routes.tree_refusals);
         counters.insert("tree_hires".to_owned(), routes.tree_hires);
@@ -141,9 +146,11 @@ impl GameWorld {
             routes.cancelled_relocations,
         );
         counters.insert("rejoined_columns".to_owned(), routes.rejoined_columns);
+        counters.insert("whole_road_columns".to_owned(), routes.whole_road_columns);
         counters.insert("shared_retries".to_owned(), routes.shared_retries);
         counters.insert("posted_transfers".to_owned(), routes.posted_transfers);
         counters.insert("awaiting_post".to_owned(), routes.awaiting_post);
+        counters.insert("overflow_places".to_owned(), self.group_work.overflowed());
         counters.insert("departure_delay".to_owned(), routes.departure_delay);
         counters.insert("shared_prospects".to_owned(), routes.shared_prospects);
         counters.insert(

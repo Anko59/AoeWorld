@@ -4,7 +4,7 @@ use aoe_protocol::{
     GAMEPLAY_VERSION, GameplayClientMessage, GameplayUnitState, ResumeToken, encode_gameplay_client,
 };
 use aoe_rendering::{GameArt, GameRenderer, SceneCamera};
-use map::{CachedChunk, ChunkTable};
+use map::{CachedChunk, ChunkTable, state::Drag, ui::set_text};
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 use wasm_bindgen::{JsCast, JsValue, closure::Closure, prelude::wasm_bindgen};
 use web_sys::{Document, HtmlCanvasElement, WebSocket};
@@ -23,15 +23,14 @@ extern "C" {
 mod capture;
 #[path = "playground_controls.rs"]
 mod controls;
+#[path = "playground_game/everything.rs"]
+mod everything;
 #[path = "playground_fixture.rs"]
 mod fixture;
 #[path = "playground_init.rs"]
 mod init;
 #[path = "playground_map.rs"]
 mod map;
-use map::{state::Drag, ui::set_text};
-#[path = "playground_game/everything.rs"]
-mod everything;
 #[path = "playground_game/memory.rs"]
 mod memory;
 #[path = "playground_game/network.rs"]
@@ -53,12 +52,14 @@ pub(super) mod strategic;
 mod village;
 use network::connect;
 
+type ActorExtents = ([[f64; 2]; 2], Vec<[f64; 2]>);
+
 pub(super) struct Client {
     pub document: Document,
     pub canvas: HtmlCanvasElement,
     pub renderer: GameRenderer,
     pub art: GameArt,
-    pub scene_actor_extents: Option<[[f64; 2]; 2]>,
+    pub scene_actor_extents: Option<ActorExtents>,
     pub native: Option<crate::game_assets::NativeFrames>,
     pub team_colour: [u8; 3],
     pub socket: Option<WebSocket>,
@@ -87,10 +88,13 @@ pub(super) struct Client {
     pub token: Option<ResumeToken>,
     pub revision: u64,
     pub sent_region: Option<TileRect>,
+    /// The region last asked for, and the one whose men `units` holds.
+    pub asked_region: Option<TileRect>,
+    pub streamed_region: Option<TileRect>,
     pub subscription_guard: bool,
     /// Whether the last sent view drew single units (`Subscribe::unit_zoom`).
     pub sent_unit_zoom: bool,
-    pub see_everything: bool,
+    pub watching: everything::Watching,
     pub subscribe_after: f64,
     pub next_sequence: u64,
     pub order_feedback: map::feedback::OrderFeedback,
@@ -217,6 +221,7 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
         client.last_frame = time;
         client.resources.expire_effects(time);
         controls::edge_pan(&mut client, delta_ms, pixel_scale);
+        everything::follow(&mut client, delta_ms);
         let center = client.camera.center;
         client.terrain_ahead = client.pan_motion.observe(center, time);
         #[cfg(feature = "frame-bench")]

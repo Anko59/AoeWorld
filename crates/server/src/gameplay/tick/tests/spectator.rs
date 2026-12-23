@@ -1,0 +1,78 @@
+//! A spectator watches and changes nothing (#2433).
+use super::scenario::start_with;
+use crate::gameplay::Access;
+use aoe_core::{PlayerId, TileRect, WorldPosition};
+use aoe_protocol::{GameplayClientMessage as C, GameplayServerMessage as M};
+use tokio::sync::mpsc;
+
+/// The units a new view showed, and whether it was without fog.
+fn view(told: &mut mpsc::Receiver<M>) -> (usize, bool) {
+    let mut shown = (0, false);
+    while let Ok(message) = told.try_recv() {
+        match message {
+            M::Snapshot { units, .. } => shown.0 += units.len(),
+            M::FogState(fog) => shown.1 |= fog.disabled,
+            _ => {}
+        }
+    }
+    shown
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_spectator_sees_all_or_one_player_and_changes_nothing() {
+    let plain = start_with(false).await;
+    let watched = start_with(false).await;
+    let service = &watched.service;
+    let (sender, mut told) = mpsc::channel(64);
+    let (id, _) = service
+        .register_access(Access::Spectate, sender)
+        .await
+        .unwrap();
+    let seats = service.presence().await;
+    assert_eq!(seats, plain.service.presence().await, "it holds no seat");
+    let enemy = watched.placed[1];
+    let region = TileRect::from_xywh(enemy.x - 20, enemy.y - 20, 40, 40);
+    service.subscribe(id, 1, region, true).await;
+    let (everybody, open) = view(&mut told);
+    assert!(everybody > 0 && open, "the whole live world");
+    let unit = service.world.read().await.units().next().unwrap().id;
+    let destination = WorldPosition::from_tile_center(enemy).unwrap();
+    let order = C::MoveOrder {
+        sequence: 1,
+        entity_id: unit,
+        destination,
+        attack_move: false,
+    };
+    assert!(service.dispatch_client_message(id, order).await.is_none());
+    assert!(matches!(told.try_recv(), Ok(M::Error { code: 403, .. })));
+    service.see_everything(id, false).await;
+    service.watch(id, PlayerId(0)).await;
+    service.subscribe(id, 2, region, true).await;
+    let (own, open) = view(&mut told);
+    assert!(own < everybody && !open, "player 0 does not see there");
+    // The other player's map counts come with that player's view, not up to
+    // two seconds later; a camera that only moves needs none.
+    let mut counted = Vec::new();
+    for (revision, player) in [(3, 0), (4, 1), (5, 1)] {
+        service.watch(id, PlayerId(player)).await;
+        service.subscribe(id, revision, region, true).await;
+        let answer = std::iter::from_fn(|| told.try_recv().ok());
+        counted.push(answer.filter(|m| matches!(m, M::Minimap { .. })).count());
+    }
+    assert_eq!(counted, [0, 1, 0]);
+    for _ in 0..40 {
+        plain.service.tick().await;
+        service.tick().await;
+    }
+    let (a, b) = (
+        plain.service.world.read().await.canonical_hash(),
+        service.world.read().await.canonical_hash(),
+    );
+    assert_eq!(a, b);
+}
+
+#[tokio::test]
+async fn a_match_between_people_cannot_be_watched() {
+    assert!(!start_with(true).await.service.may_spectate());
+    assert!(start_with(false).await.service.may_spectate());
+}

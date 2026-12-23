@@ -11,6 +11,8 @@ use axum::{
 };
 use std::path::Path as FsPath;
 
+pub(super) mod resources;
+
 /// Geographic maps label provinces with GeoNames regions; procedural maps, a
 /// missing gazetteer or an unparsable view keep the invented names as stored.
 fn with_region_names(bytes: Vec<u8>, package: &MapPackage, geodata: &FsPath) -> Vec<u8> {

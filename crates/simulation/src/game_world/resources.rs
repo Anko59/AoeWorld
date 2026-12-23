@@ -281,6 +281,7 @@ impl GameWorld {
         }
         self.regions_changed(area);
         self.combat.ground.changed(area);
+        self.discard_attack_plans();
         self.clearance.invalidate(area);
     }
 
@@ -373,9 +374,9 @@ impl GameWorld {
 pub(crate) struct CollisionSubscribers {
     /// Ground closed so far, while `closing_together` runs.
     closing: Option<Vec<aoe_core::TileRect>>,
-    pub(crate) planners: std::collections::BTreeSet<aoe_core::EntityId>,
-    pub(crate) errors: std::collections::BTreeSet<aoe_core::EntityId>,
-    pub(crate) memos: std::collections::BTreeSet<aoe_core::EntityId>,
+    pub(crate) planners: crate::game_world::IdTree,
+    pub(crate) errors: crate::game_world::IdTree,
+    pub(crate) memos: crate::game_world::IdTree,
 }
 
 /// The ground a resource node blocks: its tile (natural and starting node

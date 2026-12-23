@@ -77,6 +77,17 @@ impl Foundations {
 
     fn remove(&mut self, player: PlayerId, id: EntityId, rect: TileRect) {
         let Some(root) = self.root else { return };
+        // A site the index does not hold must not lower the counts of the
+        // others: at zero a cell is dropped with every site still in it.
+        let held = root
+            .path(rect)
+            .last()
+            .and_then(|cell| self.nodes.get(&(player, cell)))
+            .is_some_and(|node| node.sites.contains_key(&id));
+        debug_assert!(held, "{id:?} leaves the foundation index twice");
+        if !held {
+            return;
+        }
         for cell in root.path(rect) {
             let key = (player, cell);
             if let Some(node) = self.nodes.get_mut(&key) {

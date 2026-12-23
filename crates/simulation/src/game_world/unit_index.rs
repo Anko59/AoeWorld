@@ -4,13 +4,18 @@ use aoe_core::{EntityId, PlayerId};
 use std::ops::Index;
 
 mod chunk_buckets;
+mod id_map;
 mod id_set;
+mod id_sets;
 #[cfg(test)]
 mod owner_tests;
 pub(crate) mod presence;
 mod query;
 pub(crate) use chunk_buckets::ChunkBuckets;
+pub(crate) use id_map::{Entry as IdEntry, IdMap, Iter as IdIter};
 pub(crate) use id_set::IdSet;
+pub use id_sets::IdList;
+pub(crate) use id_sets::IdTree;
 pub(crate) use presence::ChunkPresence;
 
 const VACANT: usize = usize::MAX;

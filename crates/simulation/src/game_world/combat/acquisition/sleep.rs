@@ -8,6 +8,7 @@
 //! fighter takes its turn once and those with nothing near sleep again.
 //! A marching fighter sleeps on a wider proof (`roam`).
 use super::super::targeting::TargetArea;
+use crate::game_world::{IdMap, IdTree};
 use crate::{GameUnit, GameWorld};
 use aoe_core::{ChunkCoord, EntityId, PlayerId, TileRect};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -24,11 +25,11 @@ struct Sleep {
 
 #[derive(Debug, Default)]
 pub(crate) struct Quiet {
-    jobs: BTreeMap<EntityId, Sleep>,
+    jobs: IdMap<Sleep>,
     /// The exact sleepers of each chunk, ordered by owner so that an arrival
     /// of the only owner there reads two entries.
     chunks: BTreeMap<ChunkCoord, BTreeSet<(PlayerId, EntityId)>>,
-    parked: BTreeSet<EntityId>,
+    parked: IdTree,
     pub(super) roaming: super::roam::Roaming,
     /// Seekers neither asleep nor parked: the acquisition rotation.
     pub(super) awake: super::awake::Awake,

@@ -2,6 +2,7 @@ use super::{
     AnimalKind, AnimalTask, StoredAnimal, Wildlife, WildlifeStats, cell, distance, radius,
 };
 use crate::GameWorld;
+use crate::game_world::{IdList, IdTree};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, WorldPosition};
 use std::collections::BTreeSet;
 
@@ -10,7 +11,7 @@ use std::collections::BTreeSet;
 /// subscription. The tick and ID determine all subsequent deadlines.
 #[derive(Debug, Default)]
 pub(super) struct Wakes {
-    pending: BTreeSet<EntityId>,
+    pending: IdTree,
     // One awareness check per second, staggered across nearby animals.
     watched: BTreeSet<(u32, EntityId)>,
 }
@@ -249,7 +250,7 @@ impl GameWorld {
 
 impl GameWorld {
     /// Living wolves hunting a unit of `victims`, from the engaged set.
-    pub(crate) fn wolves_hunting(&self, victims: &BTreeSet<EntityId>) -> Vec<(EntityId, EntityId)> {
+    pub(crate) fn wolves_hunting(&self, victims: &IdList) -> Vec<(EntityId, EntityId)> {
         self.wildlife
             .engaged
             .iter()

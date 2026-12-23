@@ -10,6 +10,7 @@ mod describe;
 mod duel;
 pub(crate) use duel::{detect_runtime, output::JsonOutput};
 pub(crate) mod evidence;
+pub(crate) mod film;
 pub(crate) mod git;
 mod github;
 mod issues;
@@ -74,6 +75,8 @@ pub(crate) enum Commands {
     LevelStats,
     /// Screenshot bookmarked cameras on the build before and after the change (COMPARE_*).
     Compare,
+    /// Film a recorded game through the real client (FILM_*, docs/spectator.md).
+    Film,
     /// Build, start or keep current the shared dev server (docs/dev-server.md).
     DevServer,
     /// Print the shared dev server's revision, port, uptime and prepared maps.
@@ -223,6 +226,7 @@ pub(crate) fn execute(command: Commands, slots: &crate::jobs::JobEnv) -> Result<
             options.contributor = Some(Box::new(contributor));
             check::publish(&root, &options)
         }
+        Commands::Film => film::execute(&root),
         Commands::Compare => compare::execute(&root),
         Commands::DevServer => crate::devserver::start(&root),
         Commands::DevServerStatus => crate::devserver::status(&root),
@@ -231,10 +235,8 @@ pub(crate) fn execute(command: Commands, slots: &crate::jobs::JobEnv) -> Result<
         Commands::ShowcaseCheck => showcase::check(&root),
         Commands::ShowcaseNarrate => showcase::narrate_video(&root).map(|_| ()),
         Commands::ShowcaseSession => {
-            let log = std::env::var("SESSION")
-                .ok()
-                .filter(|value| !value.is_empty())
-                .ok_or("SESSION is unset: run `make showcase-session SESSION=<jsonl>`")?;
+            let log = std::env::var("SESSION").ok().filter(|v| !v.is_empty());
+            let log = log.ok_or("SESSION is unset: run `make showcase-session SESSION=<jsonl>`")?;
             showcase::session::run(Path::new(&log))
         }
         Commands::PrepushEvidence => prepush::check(&root),

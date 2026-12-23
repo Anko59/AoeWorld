@@ -41,6 +41,8 @@ pub(crate) enum Access {
     Hello(Option<ResumeToken>),
     /// `JoinSlot`: exactly this slot or nothing.
     Join(ResumeToken),
+    /// `Spectate`: no slot at all.
+    Spectate,
 }
 
 /// Slot layout of a new service: player, primary unit and whether a person
@@ -204,6 +206,8 @@ impl GameplayService {
             preparation: Default::default(),
             paused: Arc::default(),
             recording: Arc::default(),
+            tape: Arc::default(),
+            speed: Arc::new(std::sync::atomic::AtomicU32::new(100)),
         }
     }
 
@@ -268,6 +272,10 @@ impl GameplayService {
         access: Access,
         sender: mpsc::Sender<GameplayServerMessage>,
     ) -> Result<(u64, GameplayServerMessage), UnknownSlotToken> {
+        // Nobody plays in a recorded game: a seat's camera would change it.
+        if self.playback().is_some() && !matches!(access, Access::Spectate) {
+            return Err(UnknownSlotToken);
+        }
         let config = self.world.read().await.config();
         let mut sessions = self.sessions.lock().await;
         let by_token = |token: ResumeToken| {
@@ -275,31 +283,42 @@ impl GameplayService {
             slots.position(|slot| gameplay_transport::same_token(slot.token, token))
         };
         let slot_index = match access {
-            Access::Join(token) => by_token(token).ok_or(UnknownSlotToken)?,
+            Access::Spectate => None,
+            Access::Join(token) => Some(by_token(token).ok_or(UnknownSlotToken)?),
             Access::Hello(token) => token
                 .and_then(by_token)
                 .or_else(|| {
                     // Prefer a human seat nobody sits in, then any human seat.
                     let human = |slot: &&Slot| slot.human;
-                    let free = |index: usize| sessions.values().all(|s| s.slot != index);
+                    let free = |index: usize| sessions.values().all(|s| s.slot != Some(index));
                     let humans = || self.slots.iter().enumerate().filter(|(_, s)| human(s));
                     humans()
                         .find(|(index, _)| free(*index))
                         .or_else(|| humans().next())
                         .map(|(index, _)| index)
                 })
+                .map(Some)
                 .ok_or(UnknownSlotToken)?,
         };
         let session_id = self.next_session.fetch_add(1, Ordering::Relaxed);
-        let slot = &self.slots[slot_index];
-        let (token, viewer, primary, ai) =
-            (slot.token, slot.player, slot.primary_unit_id, !slot.human);
+        // A spectator starts with the first seat's player, and gets a token
+        // that opens nothing.
+        let slot = self
+            .slots
+            .get(slot_index.unwrap_or(0))
+            .ok_or(UnknownSlotToken)?;
+        let (viewer, primary) = (slot.player, slot.primary_unit_id);
+        let ai = slot_index.is_some() && !slot.human;
+        let token = match slot_index {
+            Some(_) => slot.token,
+            None => gameplay_transport::make_token(self.world_id, session_id),
+        };
         sessions.insert(
             session_id,
             Session {
                 slot: slot_index,
                 viewer,
-                everything: false,
+                everything: slot_index.is_none(),
                 primary_unit_id: primary,
                 ai,
                 sender,

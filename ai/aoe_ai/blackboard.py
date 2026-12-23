@@ -53,6 +53,7 @@ class Blackboard:
     march_goal: Optional[Tile] = None
     march_anchor: Optional[Tile] = None
     march_since: int = 0
+    march_individual: bool = False
     #: soldier id -> tick of its last march order
     marched: dict[int, int] = field(default_factory=dict)
     #: soldier id -> (last progress tile, tick); MOVING alone is not progress.

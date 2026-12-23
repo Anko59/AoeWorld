@@ -13,6 +13,9 @@ impl GameplayService {
         message: GameplayClientMessage,
     ) -> Option<GameplayServerMessage> {
         let service = self;
+        if service.refuses(session_id, &message).await {
+            return None;
+        }
         match message {
             GameplayClientMessage::DiplomacyOrder { .. }
             | GameplayClientMessage::DiplomacyMessageOrder { .. }
@@ -482,14 +485,14 @@ impl GameplayService {
             GameplayClientMessage::SeeEverything { on } => {
                 service.see_everything(session_id, on).await
             }
+            GameplayClientMessage::Watch { player } => service.watch(session_id, player).await,
             GameplayClientMessage::Resync { revision } => {
                 service.resync(session_id, revision).await
             }
-            GameplayClientMessage::Hello { .. } | GameplayClientMessage::JoinSlot { .. } => {
-                return Some(GameplayServerMessage::Error {
-                    code: 400,
-                    message: "invalid gameplay request".to_owned(),
-                });
+            GameplayClientMessage::Hello { .. }
+            | GameplayClientMessage::JoinSlot { .. }
+            | GameplayClientMessage::Spectate { .. } => {
+                return Some(super::invalid_request());
             }
         }
         None

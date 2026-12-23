@@ -1,7 +1,8 @@
 //! Deterministic army command; execution uses ordinary routes and combat orders.
+use crate::game_world::{IdList, IdMap, IdTree};
 use crate::{GameUnit, GameWorld, UnitKind};
 use aoe_core::{EntityId, PlayerId, WorldPosition};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeSet, VecDeque};
 mod decisions;
 mod fight;
 mod hash;
@@ -43,8 +44,8 @@ pub struct GeneralWork {
 pub(crate) struct Army {
     pub castle: Option<EntityId>,
     pub home: WorldPosition,
-    pub pending: BTreeMap<EntityId, UnitKind>,
-    pub members: BTreeSet<EntityId>,
+    pub pending: IdMap<UnitKind>,
+    pub members: IdList,
     pub squads: Vec<squads::Squad>,
     /// Stable facing across intermediate legs toward the retained destination.
     pub layout: Option<(WorldPosition, WorldPosition)>,
@@ -76,14 +77,14 @@ pub(crate) struct Manager {
     pub armies: crate::game_world::changes::Reports<Army>,
     pub controlled: crate::game_world::changes::Reports<EntityId>,
     // Only an empty building queue can be reserved. Its front is the recruit.
-    pub recruits: BTreeMap<EntityId, (EntityId, UnitKind)>,
+    pub recruits: IdMap<(EntityId, UnitKind)>,
     /// Soldiers the player ordered directly, with the tick of that order.
     /// Creation censuses exclude them; ordinary General orders never readmit them.
-    pub manual: BTreeMap<EntityId, u64>,
+    pub manual: IdMap<u64>,
     pub work: GeneralWork,
     /// Armies a General has sent home (cumulative); the benchmark counter.
     pub retreats: u64,
-    pub appearance_changes: BTreeSet<EntityId>,
+    pub appearance_changes: IdTree,
 }
 pub(super) fn role(kind: UnitKind) -> Option<usize> {
     Some(match kind {
@@ -145,8 +146,8 @@ impl GameWorld {
             Army {
                 castle,
                 home,
-                pending: BTreeMap::new(),
-                members: BTreeSet::new(),
+                pending: IdMap::new(),
+                members: IdList::new(),
                 squads: Vec::new(),
                 layout: None,
                 destination: None,

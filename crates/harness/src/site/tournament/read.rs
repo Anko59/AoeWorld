@@ -1,7 +1,10 @@
 //! Reads the tournament's own files (docs/site.md, "The AI tournament") and
 //! keeps only what may be public. The tournament appends while this reads, so
 //! a line cut short is skipped and counted, never an error.
-use super::live::Live;
+use super::{
+    finals::{self, Final},
+    live::Live,
+};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{collections::BTreeMap, fs, path::Path};
 
@@ -165,6 +168,7 @@ pub(crate) struct Records {
     pub(crate) history: Vec<Past>,
     pub(crate) status: Status,
     pub(crate) videos: Vec<Video>,
+    pub(crate) finals: Vec<Final>,
     /// Files and lines that did not parse.
     pub(crate) skipped: usize,
 }
@@ -231,7 +235,7 @@ pub(crate) fn valid_id(id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
 }
 
-fn whole<T: DeserializeOwned + Default>(path: &Path, skipped: &mut usize) -> T {
+pub(crate) fn whole<T: DeserializeOwned + Default>(path: &Path, skipped: &mut usize) -> T {
     let Ok(text) = fs::read_to_string(path) else {
         return T::default();
     };
@@ -335,6 +339,7 @@ pub(crate) fn read(from: &Path, user: &str) -> std::io::Result<Records> {
         *text = clean(text, user);
     }
     status.live.clean(user);
+    let finals = finals::read(from, user, &mut skipped)?;
     Ok(Records {
         candidates,
         games,
@@ -342,6 +347,7 @@ pub(crate) fn read(from: &Path, user: &str) -> std::io::Result<Records> {
         history,
         status,
         videos,
+        finals,
         skipped,
     })
 }

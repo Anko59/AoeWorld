@@ -275,6 +275,41 @@ fn a_finished_builder_takes_the_near_foundation_not_the_far_one_across_the_borde
     );
 }
 
+/// Two Stewards side by side: the realm ends between them, the walk does not.
+#[test]
+fn a_finished_builder_takes_the_foundation_in_the_next_stewards_realm() {
+    let (mut w, first) = world_with_provinces([1, 2]);
+    let steward = seated_steward(&mut w, first);
+    let second = second_town_center(&mut w);
+    seated_steward(&mut w, second);
+    pass(&mut w);
+    let at = |x: i32| WorldPosition::from_tile_center(TileCoord::new(x, 98)).unwrap();
+    let edge = (100..150)
+        .find(|&x| !w.economy.steward_homes[&steward].owns(at(x)))
+        .unwrap();
+    let builder = w.spawn_villager(P0, at(edge - 8)).unwrap();
+    let place = |w: &mut GameWorld, x| {
+        let rect = TileRect::from_xywh(x, 98, 2, 2);
+        w.insert_building(P0, BuildingKind::House, rect, false)
+            .unwrap()
+    };
+    let house = place(&mut w, edge - 6);
+    w.issue_construct(P0, &[builder], house).unwrap();
+    let site = place(&mut w, edge + 4);
+    for _ in 0..2_000 {
+        w.advance();
+        if w.building(house).is_some_and(|b| b.is_complete()) {
+            break;
+        }
+    }
+    assert!(w.building(house).is_some_and(|b| b.is_complete()));
+    assert_eq!(
+        w.economy.builders.get(&builder).map(|t| t.building),
+        Some(site),
+        "the next foundation is beyond the realm of the builder's Steward"
+    );
+}
+
 mod acts;
 mod alerts;
 mod coverage;

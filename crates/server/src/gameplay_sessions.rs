@@ -53,13 +53,13 @@ impl GameplayService {
     /// Nothing else changes: no other seat, no AI, no simulation state. An
     /// AI seat never sees everything, nor a person in a match with others.
     pub async fn see_everything(&self, session_id: u64, on: bool) {
-        let alone = self.slots.iter().filter(|slot| slot.human).count() == 1;
+        let alone = self.people() == 1;
         let refused = {
             let mut sessions = self.sessions.lock().await;
             let Some(session) = sessions.get_mut(&session_id) else {
                 return;
             };
-            let refused = on && (session.ai || !alone);
+            let refused = on && session.slot.is_some() && (session.ai || !alone);
             if !refused {
                 session.see_everything(on);
             }
@@ -75,13 +75,42 @@ impl GameplayService {
         }
     }
 
+    fn people(&self) -> usize {
+        self.slots.iter().filter(|slot| slot.human).count()
+    }
+
+    pub(crate) fn seat_names(&self) -> std::collections::BTreeMap<aoe_core::PlayerId, String> {
+        let named = self.slots.iter();
+        named
+            .filter_map(|slot| Some((slot.player, slot.name.clone()?)))
+            .collect()
+    }
+
+    /// Whether anybody may watch this match without a seat: not while several
+    /// people play it, since one of them could look at the others that way.
+    pub(crate) fn may_spectate(&self) -> bool {
+        self.playback().is_some() || self.people() <= 1
+    }
+
+    /// Shows a spectator the world of `player`; a seat keeps its own.
+    pub async fn watch(&self, session_id: u64, player: aoe_core::PlayerId) {
+        let Some(slot) = self.slots.iter().find(|slot| slot.player == player) else {
+            return;
+        };
+        if let Some(session) = self.sessions.lock().await.get_mut(&session_id)
+            && session.slot.is_none()
+        {
+            session.watch(player, slot.primary_unit_id);
+        }
+    }
+
     /// Slot occupancy for a match host: AI slots holding a live connection,
     /// AI slots in all, and whether any human slot holds one.
     pub(crate) async fn presence(&self) -> (usize, usize, bool) {
         let sessions = self.sessions.lock().await;
         let (mut live_ai, mut ai, mut human) = (0, 0, false);
         for (index, slot) in self.slots.iter().enumerate() {
-            let live = sessions.values().any(|session| session.slot == index);
+            let live = sessions.values().any(|session| session.slot == Some(index));
             if slot.human {
                 human |= live;
             } else {
@@ -100,7 +129,7 @@ impl GameplayService {
             .any(|slot| slot.human && same_token(slot.token, token))
     }
 
-    pub(super) async fn send_to(&self, session_id: u64, message: GameplayServerMessage) {
+    pub(crate) async fn send_to(&self, session_id: u64, message: GameplayServerMessage) {
         let sender = self
             .sessions
             .lock()
@@ -112,6 +141,8 @@ impl GameplayService {
         }
     }
 }
+
+mod spectator;
 
 #[path = "gameplay_sessions/tests.rs"]
 #[cfg(test)]

@@ -27,9 +27,23 @@ fn sprite(
     corpse: bool,
     building: bool,
 ) -> Option<SceneUnit> {
+    let (kind, frame) = sprite_frame(catalogue, id, clock, looping, heading, corpse, building)?;
+    body.kind = kind;
+    Some(body.with_actor_frame(frame))
+}
+
+fn sprite_frame(
+    catalogue: &CivilisationArt,
+    id: Option<u16>,
+    clock: f64,
+    looping: bool,
+    heading: u16,
+    corpse: bool,
+    building: bool,
+) -> Option<(SceneUnitKind, u16)> {
     let (slot, clip) = civilisation_animation(catalogue, id?)?;
-    body.kind = SceneUnitKind::imported_actor(slot, corpse, building)?;
-    Some(body.with_actor_frame(heading | (clip.phase(clock, looping) << 4)))
+    let kind = SceneUnitKind::imported_actor(slot, corpse, building)?;
+    Some((kind, heading | (clip.phase(clock, looping) << 4)))
 }
 
 fn manager_role(kind: aoe_protocol::UnitKind) -> Option<&'static str> {
@@ -60,14 +74,33 @@ pub(super) fn manager_art(
         .find_map(|&unit| rows.unit(civ, unit))
 }
 
-pub(super) fn unit(
-    client: &Client,
-    state: &GameplayUnitState,
-    travelled: f64,
-    body: SceneUnit,
-) -> Option<SceneUnit> {
+type ArtKey = (aoe_core::PlayerId, aoe_protocol::UnitKind);
+type Binding = (aoe_assets::catalog::civilisations::UnitArt, f64);
+
+/// A charge contains thousands of poses but only a few combinations
+/// of owner and unit kind. Bind those combinations once per draw.
+pub(super) struct Bindings(Vec<Option<(ArtKey, Option<Binding>)>>);
+
+impl Bindings {
+    pub(super) fn new() -> Self {
+        Self(vec![None; 512])
+    }
+    fn resolve(&mut self, state: &GameplayUnitState, rows: &CivilisationArt) -> Option<Binding> {
+        let key = (state.player, state.kind);
+        let slot = (usize::from(state.player.0) * 257 + state.kind as usize) & 511;
+        if let Some((cached, binding)) = self.0[slot]
+            && cached == key
+        {
+            return binding;
+        }
+        let binding = bind(state, rows);
+        self.0[slot] = Some((key, binding));
+        binding
+    }
+}
+
+fn bind(state: &GameplayUnitState, rows: &CivilisationArt) -> Option<Binding> {
     let roster = crate::building_ui::content::native_roster()?;
-    let rows = civilisation_art()?;
     let (art, speed) = if state.kind.is_imported() {
         let kind = aoe_simulation::UnitKind::from_code(state.kind as u16)?;
         let unit = roster.unit(state.player, kind)?;
@@ -82,14 +115,31 @@ pub(super) fn unit(
     } else {
         let civ = roster.player_civilisation(state.player)?;
         (
-            manager_art(&rows, civ, state.kind)?,
+            manager_art(rows, civ, state.kind)?,
             crate::unit_visuals::native_walk_speed(state.kind),
         )
     };
+    Some((*art, speed))
+}
+
+pub(super) fn unit(
+    client: &Client,
+    state: &GameplayUnitState,
+    travelled: f64,
+    bindings: &mut Bindings,
+) -> Option<(SceneUnitKind, u16, bool)> {
+    let rows = civilisation_art()?;
+    let (art, speed) = bindings.resolve(state, &rows)?;
     let (tick, hz) = native_tick(client);
-    let heading = client
-        .presentation
-        .native_heading(*state)
+    let moving = state.moving
+        && (client
+            .presentation
+            .trebuchet_frame(state, client.last_frame)
+            .is_some()
+            || !super::actors::stalled(client, state));
+    let heading = moving
+        .then(|| client.presentation.native_heading(*state))
+        .flatten()
         .map(u16::from)
         .unwrap_or_else(|| (20 - u16::from(state.facing % 8) * 2) % 16);
     let corpse = state.death_tick.is_some();
@@ -105,7 +155,7 @@ pub(super) fn unit(
         } else {
             (art.decay, seconds - duration, false)
         }
-    } else if state.moving {
+    } else if moving {
         (
             art.moving.or(art.idle),
             if speed > 0.0 { travelled / speed } else { 0.0 },
@@ -130,15 +180,8 @@ pub(super) fn unit(
     } else {
         (art.idle, clock, true)
     };
-    sprite(
-        &rows,
-        graphic,
-        (clock, looping),
-        heading,
-        body,
-        corpse,
-        false,
-    )
+    let (kind, frame) = sprite_frame(&rows, graphic, clock, looping, heading, corpse, false)?;
+    Some((kind, frame, moving))
 }
 
 #[inline(never)]

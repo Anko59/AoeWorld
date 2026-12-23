@@ -4,8 +4,9 @@ fn at(x: i32, y: i32) -> WorldPosition {
     WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap()
 }
 
-#[test]
-fn vassal_foundations_share_villagers_with_the_economy() {
+/// One village's three minutes, its villagers starting `shift` tiles along:
+/// foundations its Vassal finished and idle villager-seconds.
+fn staffed_village(shift: i32) -> (u64, usize) {
     let (mut w, vassal, _) = setup();
     let player = PlayerId(0);
     w.set_fog_disabled(true);
@@ -17,7 +18,7 @@ fn vassal_foundations_share_villagers_with_the_economy() {
     let steward = w.spawn_kind(player, UnitKind::Steward, at(63, 64)).unwrap();
     w.issue_garrison(player, steward, town).unwrap();
     for i in 0..24 {
-        w.spawn_villager(player, at(80 + i % 6, 78 + i / 6))
+        w.spawn_villager(player, at(80 + shift + i % 6, 78 + shift / 2 + i / 6))
             .unwrap();
     }
     let existing: BTreeSet<_> = w.buildings().map(|b| b.id).collect();
@@ -50,13 +51,31 @@ fn vassal_foundations_share_villagers_with_the_economy() {
         controlled, 0,
         "Vassals plan buildings and never own villagers"
     );
-    // Regression pin of the current output (Vassal works leave a Steward's
-    // villagers to it, and return the ones they hired to an office): 157
-    // foundations and 62 idle samples out of 4,860. Cost-weighted army upkeep
-    // (a Militia bills 2 food a minute) moved these from 159 and 43.
     assert_eq!(total, 4_860);
-    assert!(finished >= 157, "foundation throughput fell below baseline");
-    assert!(idle <= 62, "idle share exceeded baseline: {idle}/{total}");
+    (u64::from(finished), idle)
+}
+
+/// Where the villagers happen to start decides much: a change of rules moves
+/// one village by up to 54 foundations, either way, so 24 starts share the bar.
+/// Before Stewards searched wider for farm plots (d16d6c606) they finished 3,035
+/// foundations, 89 at least, with 1,207 idle samples out of 116,640, 65 at most
+/// in one village. The bars are those numbers; all but the last have three
+/// percent of slack.
+#[test]
+fn vassal_foundations_share_villagers_with_the_economy() {
+    let runs: Vec<_> = (0..24).map(staffed_village).collect();
+    let finished: u64 = runs.iter().map(|run| run.0).sum();
+    let idle: usize = runs.iter().map(|run| run.1).sum();
+    assert!(finished >= 2_945, "foundation throughput fell: {runs:?}");
+    assert!(
+        runs.iter().all(|run| run.0 >= 86),
+        "one village fell behind: {runs:?}"
+    );
+    assert!(idle <= 1_240, "idle share exceeded baseline: {runs:?}");
+    assert!(
+        runs.iter().all(|run| run.1 <= 65),
+        "one village idles: {runs:?}"
+    );
 }
 
 #[test]

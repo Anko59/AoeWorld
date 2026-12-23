@@ -2,9 +2,9 @@
 //! at once, even at a non-reference rate such as 10 Hz. A seeker moves
 //! between active and idle in constant time. No per-tick sort.
 use crate::game_world::IdSet;
-use aoe_core::EntityId;
 #[cfg(test)]
-use std::collections::BTreeSet;
+use crate::game_world::{IdList, IdTree};
+use aoe_core::EntityId;
 
 /// Reference ticks between two looks of an active seeker.
 pub(crate) const ACTIVE_TICKS: u64 = 4;
@@ -86,12 +86,12 @@ impl Awake {
     }
 
     #[cfg(test)]
-    pub(crate) fn idle_set(&self) -> BTreeSet<EntityId> {
+    pub(crate) fn idle_set(&self) -> IdList {
         self.idle.iter().collect()
     }
 
     #[cfg(test)]
-    pub(crate) fn set(&self) -> BTreeSet<EntityId> {
+    pub(crate) fn set(&self) -> IdTree {
         self.active.union(&self.idle).collect()
     }
 

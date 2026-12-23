@@ -4,8 +4,8 @@
 //! condition holds, when it attacks, stands in an enemy Town Center's or tower's sight, or is
 //! in sight of an enemy scout (the Scout line). Only spies are evaluated, each twice a second.
 use crate::GameWorld;
+use crate::game_world::IdMap;
 use aoe_core::{EntityId, PlayerId};
-use std::collections::BTreeMap;
 
 mod exposure;
 mod hash;
@@ -24,7 +24,7 @@ pub(crate) struct Spy {
 
 #[derive(Debug, Default)]
 pub(crate) struct Manager {
-    pub(crate) records: BTreeMap<EntityId, Spy>,
+    pub(crate) records: IdMap<Spy>,
     /// Times a hidden spy became revealed, cumulative (benchmark row); not saved.
     pub(crate) revealed: u64,
 }

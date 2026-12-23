@@ -1,8 +1,7 @@
 //! Restore explicit ownership after all identities exist, never by proximity.
 use super::{BuildingRecord, GameWorld, Management, UnitRecord};
-use crate::game_world::GameUnit;
+use crate::game_world::{GameUnit, IdMap};
 use aoe_core::{EntityId, PlayerId};
-use std::collections::BTreeMap;
 
 impl GameWorld {
     /// What a management unit was set to, if it is one.
@@ -68,7 +67,7 @@ impl GameWorld {
             .filter(|u| u.hp > 0)
     }
 
-    fn restored_general_owners(&self, records: &[UnitRecord]) -> BTreeMap<EntityId, PlayerId> {
+    fn restored_general_owners(&self, records: &[UnitRecord]) -> IdMap<PlayerId> {
         records
             .iter()
             .filter(|r| r.unit.kind == crate::UnitKind::General)
@@ -138,6 +137,10 @@ impl GameWorld {
                 continue;
             };
             if let Some(ordered) = record.general_order_tick {
+                // A villager's mark is no soldier's: `resume_jobs` restores it.
+                if unit.kind == crate::UnitKind::Villager {
+                    continue;
+                }
                 self.economy.generals.manual.insert(id, ordered);
             } else if let Some(general) = record.general_controller
                 && owners.get(&general) == Some(&unit.player)

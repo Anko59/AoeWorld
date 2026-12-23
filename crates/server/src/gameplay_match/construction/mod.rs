@@ -2,11 +2,11 @@ use super::{
     MatchError, MatchRules, fresh_seed, place_villages, rules, seats, valid_slot_count, warmup,
 };
 use crate::{AppState, Config, GameplayService, gameplay::SlotSetup, map_store};
-use aoe_core::{PlayerId, TileCoord};
+use aoe_core::{PlayerId, TileCoord, TileRect};
 use aoe_map::{EnvironmentPageProvider, MapPackage};
 use aoe_simulation::{GameWorld, GameWorldError};
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, atomic::AtomicUsize},
 };
 
@@ -39,6 +39,46 @@ impl Default for MatchPaths {
             geodata: PathBuf::from(Config::DEFAULT_GEODATA_CACHE_DIRECTORY),
         }
     }
+}
+
+/// The empty world of a map, or of a rectangle of it in the map's own tiles,
+/// with its provinces and its navigation.
+pub(super) fn ground(
+    package: MapPackage,
+    provider: Option<Arc<dyn EnvironmentPageProvider>>,
+    cut: Option<TileRect>,
+    directory: Option<&Path>,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<GameWorld, MatchError> {
+    let content_hash = package.content_hash;
+    let side = package.estimate.tiles_per_side as i32;
+    if let Some(rect) = cut {
+        let mut world = GameWorld::from_map_cut(package, provider, rect)?;
+        if let aoe_simulation::Terrain::Map { generator, .. } = world.terrain() {
+            let directory = directory
+                .ok_or_else(|| MatchError::Navigation("missing source directory".into()))?;
+            let atlas = map_store::provinces::read_atlas(directory, content_hash, side)
+                .map_err(MatchError::Navigation)?;
+            let local = atlas
+                .clip(rect, generator, cancelled)
+                .map_err(GameWorldError::Environment)?;
+            // A temporary snapshot must never replace the source package's navigation.
+            map_store::navigation::prepare(generator, content_hash, None, cancelled)
+                .map_err(MatchError::Navigation)?;
+            world.install_provinces(local);
+        }
+        return Ok(world);
+    }
+    let mut world = match provider {
+        Some(provider) => GameWorld::from_page_provider(package, provider)?,
+        None if package.environment.samples_per_axis == 0 => GameWorld::from_map(package)?,
+        None => return Err(GameWorldError::InvalidTerrain.into()),
+    };
+    map_store::provinces::install(&mut world, content_hash, directory)
+        .map_err(MatchError::Navigation)?;
+    map_store::navigation::prepare_world(&world, content_hash, directory, cancelled)
+        .map_err(MatchError::Navigation)?;
+    Ok(world)
 }
 
 impl GameplayService {
@@ -106,39 +146,7 @@ impl GameplayService {
         let content_hash = package.content_hash;
         let content_hash_hex = package.content_hash_hex();
         let metadata = crate::gameplay_map::map_metadata(&package);
-        let mut world = if let Some(rect) = rules.cut {
-            let mut world = GameWorld::from_map_cut(package, provider, rect)?;
-            if let aoe_simulation::Terrain::Map { generator, .. } = world.terrain() {
-                let directory = directory
-                    .ok_or_else(|| MatchError::Navigation("missing source directory".into()))?;
-                let atlas = map_store::provinces::read_atlas(
-                    directory,
-                    content_hash,
-                    estimate.tiles_per_side as i32,
-                )
-                .map_err(MatchError::Navigation)?;
-                let local = atlas
-                    .clip(rect, generator, cancelled)
-                    .map_err(GameWorldError::Environment)?;
-                // A temporary snapshot must never replace the source package's navigation.
-                map_store::navigation::prepare(generator, content_hash, None, cancelled)
-                    .map_err(MatchError::Navigation)?;
-                world.install_provinces(local);
-            }
-            world
-        } else {
-            let mut world = match provider {
-                Some(provider) => GameWorld::from_page_provider(package, provider)?,
-                None if package.environment.samples_per_axis == 0 => GameWorld::from_map(package)?,
-                None => return Err(GameWorldError::InvalidTerrain.into()),
-            };
-            map_store::provinces::install(&mut world, content_hash, directory)
-                .map_err(MatchError::Navigation)?;
-
-            map_store::navigation::prepare_world(&world, content_hash, directory, cancelled)
-                .map_err(MatchError::Navigation)?;
-            world
-        };
+        let mut world = ground(package, provider, rules.cut, directory, cancelled)?;
         world.set_tick_hz(crate::Config::sim_hz_from_env());
         let navigation_started = std::time::Instant::now();
         world

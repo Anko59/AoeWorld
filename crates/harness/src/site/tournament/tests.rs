@@ -295,6 +295,40 @@ fn the_live_state_is_published_clean_and_one_odd_entry_costs_only_itself() {
 }
 
 #[test]
+fn the_finals_are_published_clean_and_newest_first() {
+    let dir = tempfile::tempdir().unwrap();
+    tournament(dir.path());
+    assert!(results(dir.path()).finals.is_empty());
+    let row = |id: &str, stronger: bool| {
+        json!({"id": id, "name": id.to_uppercase(), "author": "model-a", "outlasts": 0.556,
+        "today_outlasts": 0.443, "lead": 0.113, "range": [0.048, 0.177], "starts": 300, "stronger_than_today": stronger})
+    };
+    let last = json!({"title": "Final", "ended": "2026-12-23T14:31:07Z", "games": 61, "chosen": "The best, see /home/someone/x",
+        "all_starts": [row("child", true), row("../old", true), {"id": "strong", "range": "wide"}],
+        "worst_third_of_starts": [row("child", false)]});
+    let write = |name: &str, text: String| fs::write(dir.path().join(name), text).unwrap();
+    write("final-round-10.json", last.to_string());
+    write("final-round-9.json", last.to_string());
+    write("final-round-11.json", "{\"games\": 6".into());
+    write("final-round-x.json", last.to_string());
+    let published = serde_json::to_value(results(dir.path())).unwrap();
+    let finals = published["finals"].as_array().unwrap();
+    let rounds: Vec<_> = finals.iter().map(|f| f["round"].as_u64()).collect();
+    assert_eq!(rounds, [Some(10), Some(9)]);
+    assert_eq!(finals[0]["chosen"], "The best, see […]");
+    let rows = finals[0]["all_starts"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        (&rows[0]["lead"], &rows[0]["range"][1]),
+        (&json!(0.113), &json!(0.177))
+    );
+    assert_eq!(
+        finals[0]["worst_third_of_starts"][0]["stronger_than_today"],
+        false
+    );
+}
+
+#[test]
 fn a_trial_duel_is_listed_but_counts_for_nothing() {
     let dir = tempfile::tempdir().unwrap();
     tournament(dir.path());

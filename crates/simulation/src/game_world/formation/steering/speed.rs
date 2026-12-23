@@ -6,41 +6,39 @@ impl GameWorld {
     /// at 512. Integer direction rounding adds less than one subunit; two
     /// extra subunits make the ordered-batch separation certificate strict.
     pub(crate) fn formation_step_bound(&self) -> i32 {
-        self.formations
-            .active
-            .values()
-            .map(|group| {
-                // A just-woken rank can spend several ticks of credit.
-                // Certification must cover that whole displacement, even
-                // for a homogeneous company of slow units.
-                if group.members.iter().any(|m| m.carry >= FRACTION) {
-                    return 514;
-                }
-                let mut bound =
-                    (u128::from(group.pace.0) * 3).div_ceil(u128::from(group.pace.1) * 2);
-                if let Some(first) = group.members.first() {
-                    let unit = self.units[self.lookup[&first.id]].state;
-                    if group.members.iter().all(|member| {
-                        let other = self.units[self.lookup[&member.id]].state;
-                        self.group_work.members(1);
-                        other.kind == unit.kind && other.player == unit.player
-                    }) {
-                        // Every member has this current physical cap, including
-                        // upgrades after anchor arrival. Mixed groups retain
-                        // the conservative 1.5x-pace bound.
-                        let (mut speed, denominator) = self.movement_speed(unit.kind, unit.player);
-                        // Members can stand on different tiles: cover the fastest
-                        // possible road step, even if the first member is on grass.
-                        if !self.economy.roads.is_empty() && !unit.kind.is_naval() {
-                            speed += speed / 4;
-                        }
-                        bound = bound.min(u128::from(speed.div_ceil(denominator)));
+        let groups = self.formations.active.values().collect::<Vec<_>>();
+        crate::game_world::parallel::par_map_each(&groups, |group| {
+            // A just-woken rank can spend several ticks of credit.
+            // Certification must cover that whole displacement, even
+            // for a homogeneous company of slow units.
+            if group.members.iter().any(|m| m.carry >= FRACTION) {
+                return 514;
+            }
+            let mut bound = (u128::from(group.pace.0) * 3).div_ceil(u128::from(group.pace.1) * 2);
+            if let Some(first) = group.members.first() {
+                let unit = self.units[self.lookup[&first.id]].state;
+                if group.members.iter().all(|member| {
+                    let other = self.units[self.lookup[&member.id]].state;
+                    self.group_work.members(1);
+                    other.kind == unit.kind && other.player == unit.player
+                }) {
+                    // Every member has this current physical cap, including
+                    // upgrades after anchor arrival. Mixed groups retain
+                    // the conservative 1.5x-pace bound.
+                    let (mut speed, denominator) = self.movement_speed(unit.kind, unit.player);
+                    // Members can stand on different tiles: cover the fastest
+                    // possible road step, even if the first member is on grass.
+                    if !self.economy.roads.is_empty() && !unit.kind.is_naval() {
+                        speed += speed / 4;
                     }
+                    bound = bound.min(u128::from(speed.div_ceil(denominator)));
                 }
-                bound.min(512) as i32 + 2
-            })
-            .max()
-            .unwrap_or(2)
+            }
+            bound.min(512) as i32 + 2
+        })
+        .into_iter()
+        .max()
+        .unwrap_or(2)
     }
 
     pub(crate) fn formation_motion(&self, index: usize) -> Option<Motion> {

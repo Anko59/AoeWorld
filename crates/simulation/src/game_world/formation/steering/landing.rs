@@ -199,6 +199,8 @@ fn apart(to: WorldPosition, mut taken: impl Iterator<Item = WorldPosition>) -> b
 impl GameWorld {
     /// A column advances at its slowest member's pace. Give each body the
     /// same catch-up speed and blocked-slot recovery as a riding rank.
+    /// A member held back for a whole turn can rejoin on the next. If
+    /// nobody can move, send the whole group back to tactical navigation.
     pub(super) fn column_landings(
         &self,
         g: &Group,
@@ -227,7 +229,7 @@ impl GameWorld {
                     })
                     .map(|(p, _)| p)
                     .or_else(|| {
-                        (m.blocked >= super::super::detach::DETACH_AFTER)
+                        (m.blocked > 0)
                             .then(|| {
                                 self.rejoin_landing(
                                     u.kind,
@@ -240,9 +242,12 @@ impl GameWorld {
                     })
                     .unwrap_or(u.position)
             };
-            if self.watched_tile(to.tile_floor()) {
-                return None;
-            }
+            // One that would come into view stops short of it.
+            let to = if self.watched_tile(to.tile_floor()) {
+                u.position
+            } else {
+                to
+            };
             any |= to != u.position;
             moves.push((i, to, 0, 0, to == u.position && to != target));
         }

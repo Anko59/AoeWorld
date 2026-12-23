@@ -2,7 +2,7 @@
 // agents compared.
 import { dotRows, timeChart } from './charts.js';
 import { compact, empty, h, known, number, plural, seconds, section, share, signed, table, when } from './dom.js';
-import { STATE_NAMES } from './ranking.js';
+import { stateName } from './ranking.js';
 import { aiLink, colour, legend, shield } from './shields.js';
 
 /** Under this many AIs an agent's figures are mostly luck. */
@@ -31,7 +31,7 @@ function lineage(data) {
         { class: 'kin' },
         aiLink(ai),
         h('b', {}, known(ai.rating) ? number(ai.rating) : ''),
-        h('small', {}, [STATE_NAMES[ai.state], others.length && `also from ${others.join(', ')}`].filter(Boolean).join(' · ')),
+        h('small', {}, [stateName(ai), others.length && `also from ${others.join(', ')}`].filter(Boolean).join(' · ')),
       ),
       kids.length > 0 && h('ul', {}, kids.map(branch)),
     );

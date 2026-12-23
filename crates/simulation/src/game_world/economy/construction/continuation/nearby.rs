@@ -1,0 +1,225 @@
+//! Where a builder goes when its site is done: the unfinished foundation of
+//! its owner nearest on foot, never one a detour away.
+use super::*;
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BinaryHeap};
+
+/// How far a builder walks, in tiles, to the next foundation (the owner's rule).
+pub(super) const CARRY_ON_TILES: i32 = 30;
+const STRAIGHT: u32 = 10;
+const DIAGONAL: u32 = 14;
+
+/// Sites in the order a walker reaches them, each at the length of its own
+/// walk. Ground is read only as far as the answer needs.
+struct WalkOut {
+    player: PlayerId,
+    reach: u32,
+    /// The sites a tile touches.
+    contacts: BTreeMap<TileCoord, Vec<EntityId>>,
+    best: BTreeMap<TileCoord, u32>,
+    /// Equal walks yield a site before more ground, then the lower identifier.
+    queue: BinaryHeap<Reverse<(u32, Option<EntityId>, TileCoord)>>,
+    open: usize,
+}
+
+impl WalkOut {
+    fn next(&mut self, world: &GameWorld) -> Option<EntityId> {
+        let edges = world.route_edges(self.player);
+        let passable = |tile| world.tile_passable(tile);
+        let clear = |from: TileCoord, (dx, dy): (i32, i32)| match &edges {
+            Some(clear) => clear(from, (dx, dy)),
+            None => {
+                passable(TileCoord::new(from.x + dx, from.y + dy))
+                    && (dx == 0
+                        || dy == 0
+                        || (passable(TileCoord::new(from.x + dx, from.y))
+                            && passable(TileCoord::new(from.x, from.y + dy))))
+            }
+        };
+        while self.open > 0 {
+            let Reverse((walked, site, tile)) = self.queue.pop()?;
+            if let Some(site) = site {
+                self.open -= 1;
+                return Some(site);
+            }
+            if self.best.get(&tile) != Some(&walked) {
+                continue;
+            }
+            for site in self.contacts.remove(&tile).unwrap_or_default() {
+                // A site has many contacts: only the first one reached counts.
+                self.contacts.retain(|_, sites| {
+                    sites.retain(|other| *other != site);
+                    !sites.is_empty()
+                });
+                self.queue.push(Reverse((walked, Some(site), tile)));
+            }
+            for (dx, dy) in aoe_map::RegionChunk::STEP_OFFSETS {
+                let cost = if dx == 0 || dy == 0 {
+                    STRAIGHT
+                } else {
+                    DIAGONAL
+                };
+                let next = TileCoord::new(tile.x + dx, tile.y + dy);
+                let total = walked + cost;
+                if total <= self.reach
+                    && self.best.get(&next).is_none_or(|&old| total < old)
+                    && clear(tile, (dx, dy))
+                {
+                    self.best.insert(next, total);
+                    self.queue.push(Reverse((total, None, next)));
+                }
+            }
+        }
+        None
+    }
+}
+
+impl GameWorld {
+    /// The owner's unfinished sites within a short walk, nearest first.
+    fn sites_on_foot(&self, unit: &crate::GameUnit, left: Option<EntityId>, reach: i32) -> WalkOut {
+        let from = self.route_origin(unit.kind, unit.position).tile_floor();
+        let mut contacts = BTreeMap::<TileCoord, Vec<EntityId>>::new();
+        let mut open = 0;
+        // No walk is shorter than the straight line, so the index misses none.
+        let gap = u64::from(reach.unsigned_abs() + 1).pow(2);
+        let mut sites = self.economy.foundations.nearest(unit.player, from, gap);
+        while let Some(site) = sites.next(&self.economy.foundations) {
+            let Some(b) = self.economy.buildings.get(&site) else {
+                continue;
+            };
+            if left == Some(site) || b.kind == BuildingKind::FishTrap {
+                continue;
+            }
+            open += 1;
+            for tile in perimeter(b.footprint) {
+                contacts.entry(tile).or_default().push(site);
+            }
+        }
+        WalkOut {
+            player: unit.player,
+            reach: reach.unsigned_abs() * STRAIGHT,
+            contacts,
+            best: BTreeMap::from([(from, 0)]),
+            queue: BinaryHeap::from([Reverse((0, None, from))]),
+            open,
+        }
+    }
+
+    /// Give up `left`, the site this builder cannot work on any more: follow
+    /// its queue, or take the nearest foundation instead of standing idle.
+    pub(in super::super) fn leave_site(&mut self, builder: EntityId, left: EntityId) {
+        if !self.next_queued_build(builder) && !self.continue_foundation(builder, None, Some(left))
+        {
+            self.resume_trade(builder);
+        }
+    }
+
+    /// Send a free builder to the nearest foundation of its owner it can walk
+    /// to. `finished` is the kind it just completed and `left` a site it gave up.
+    pub(in super::super) fn continue_foundation(
+        &mut self,
+        builder: EntityId,
+        finished: Option<BuildingKind>,
+        left: Option<EntityId>,
+    ) -> bool {
+        let Some(unit) = self.unit(builder) else {
+            return false;
+        };
+        if unit.kind == UnitKind::FishingShip {
+            return self.continue_trap(&unit, left);
+        }
+        // A worker borrowed from its job goes back to it, so it helps only
+        // beside its site and inside its Steward's realm.
+        let lent =
+            self.steward_has_held_job(builder) || self.economy.dispatch.lent.contains_key(&builder);
+        let steward = self.steward_controller(builder);
+        // An office's builder goes back to it for work: its crews keep their
+        // limits and stay near. Only once it stands idle does it look further.
+        // One its owner sent works for the owner, whoever took it on since.
+        let hired = lent
+            || (!self.sent_by_owner(builder)
+                && (steward.is_some() || self.economy.dispatch.hired.contains(&builder)));
+        let idle = finished.is_none() && left.is_none();
+        let from = unit.position.tile_floor();
+        let reach = if lent || (hired && !idle) {
+            AUTOMATIC_REACH
+        } else {
+            CARRY_ON_TILES
+        };
+        let mut sites = self.sites_on_foot(&unit, left, reach);
+        while let Some(target) = sites.next(self) {
+            let Some(building) = self.building(target).filter(|b| !b.is_complete()) else {
+                continue;
+            };
+            let footprint = building.footprint;
+            let works = self.economy.dispatch.sites.get(&target).copied().flatten();
+            // The staffing budgets of Vassal projects and the road crews that
+            // extend a network bind the villagers offices manage or hired. A
+            // villager its owner sent works on whatever is unfinished.
+            let slow = works.is_some_and(|id| {
+                self.vassal_status(id)
+                    .is_some_and(|v| v.settings.speed < 50)
+            });
+            let budgeted = hired
+                && finished != Some(building.kind)
+                && (works.is_some()
+                    || finished == Some(BuildingKind::Road)
+                    || building.kind == BuildingKind::Farm);
+            let limit = if budgeted {
+                self.automatic_builder_limit(&building)
+            } else {
+                // Ordinary crews can work from corners too (see adjacent).
+                self.builder_slots(&building) + if works.is_some() { 0 } else { 4 }
+            };
+            // Its farmer sows a spent farm again and stays on it. No cost
+            // stands on such a farm, and nobody gathers round it.
+            let sown = building.kind == BuildingKind::Farm
+                && self.economy.builders.assigned_count(target) > 0
+                && self
+                    .economy
+                    .buildings
+                    .get(&target)
+                    .is_some_and(|b| b.construction_paid == crate::Stockpile::default());
+            if (hired && slow)
+                || sown
+                || self.economy.builders.assigned_count(target) >= limit
+                || self.foreign_foundation_blocker(target)
+                || !self.foundation_has_free_contact(builder, footprint)
+                || steward.is_some_and(|id| {
+                    let home = &self.economy.steward_homes[&id];
+                    home.cuts_off(from, footprint) || (lent && !home.connects(from, footprint))
+                })
+            {
+                continue;
+            }
+            if self.follow_build_order(builder, target, footprint, &[]) {
+                self.route_metrics.builders_carried_on += 1;
+                return true;
+            }
+        }
+        false
+    }
+
+    /// A Fishing Ship goes on to its owner's nearest unfinished Fish Trap.
+    fn continue_trap(&mut self, boat: &crate::GameUnit, left: Option<EntityId>) -> bool {
+        let from = boat.position.tile_floor();
+        let mut sites = self
+            .economy
+            .foundations
+            .nearest(boat.player, from, u64::MAX);
+        while let Some(target) = sites.next(&self.economy.foundations) {
+            let Some(trap) = self.building(target).filter(|b| {
+                !b.is_complete() && b.kind == BuildingKind::FishTrap && left != Some(target)
+            }) else {
+                continue;
+            };
+            if self.economy.builders.assigned_count(target) < self.builder_slots(&trap) + 4
+                && !self.foreign_foundation_blocker(target)
+                && self.follow_build_order(boat.id, target, trap.footprint, &[])
+            {
+                return true;
+            }
+        }
+        false
+    }
+}

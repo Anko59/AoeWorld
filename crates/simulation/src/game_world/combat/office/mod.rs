@@ -18,6 +18,7 @@
 //! their weapon cooldowns. Workers read the round together. The main thread
 //! applies target changes and strikes in member ID order.
 use crate::GameWorld;
+use crate::game_world::IdMap;
 use aoe_core::{EntityId, TileCoord, TileRect};
 use std::collections::BTreeMap;
 
@@ -51,7 +52,7 @@ pub(crate) const ROUND_TICKS: u64 = 20;
 pub(crate) struct Held {
     battles: BTreeMap<u64, Battle>,
     /// Each held unit's battle.
-    members: BTreeMap<EntityId, u64>,
+    members: IdMap<u64>,
     /// The battle fought at each place (`PLACE_TILES` square).
     places: BTreeMap<(i32, i32), u64>,
     next: u64,
@@ -68,7 +69,7 @@ pub(crate) struct Held {
     /// Refused groups' clash searches that ran; diagnostics only.
     pub(crate) clash_searches: u64,
     /// Groups whose clash search found nothing, with what it read.
-    no_clash: BTreeMap<EntityId, clash::NoClash>,
+    no_clash: IdMap<clash::NoClash>,
 }
 
 impl Held {
@@ -100,6 +101,10 @@ struct Member {
     charge: u64,
 }
 
+/// The ticks over which the fighters of a battle that ends look for a new
+/// place to fight from.
+const RELEASE_TICKS: u64 = 6;
+
 impl GameWorld {
     /// The held-battle step of the combat phase: dissolve what became
     /// watched, fold new unwatched engagements, resolve the rounds due.
@@ -122,21 +127,25 @@ impl GameWorld {
         for battle in watched {
             self.dissolve_battle(battle, changed);
         }
-        let checks = std::cell::Cell::new(0u32);
-        let engaged: Vec<_> = self
-            .combat
-            .attackers
-            .iter()
-            .filter(|&(id, a)| {
-                let held = &self.combat.held.members;
-                (held.get(id).is_none() || held.get(id) != held.get(&a.target)) && {
-                    checks.set(checks.get() + 1);
-                    self.in_contact(*id, a.target)
-                }
-            })
-            .map(|(&id, a)| (id, a.target))
+        // Only fighters not yet held with their target are tested, and the
+        // test reads the world alone: it runs on every worker.
+        let held = &self.combat.held.members;
+        let open: Vec<_> = self.combat.attackers.par_filter_map(|id, a| {
+            let mine = held.get(&id);
+            (mine.is_none() || mine != held.get(&a.target)).then_some((id, a.target))
+        });
+        self.combat.stats.contact_checks += open.len() as u32;
+        let world = &*self;
+        let mut close = Vec::new();
+        crate::game_world::parallel::par_map_into(open.len(), &mut close, |k| {
+            let (id, target) = open[k];
+            world.in_contact(id, target)
+        });
+        let engaged: Vec<_> = open
+            .into_iter()
+            .zip(close)
+            .filter_map(|(pair, close)| close.then_some(pair))
             .collect();
-        self.combat.stats.contact_checks += checks.get();
         for (id, target) in engaged {
             self.hold_clash(&[id], &[target]);
         }
@@ -384,7 +393,11 @@ impl GameWorld {
             self.set_weapon_cooldown(index, period.saturating_sub(member.charge));
         }
         if let Some(attacker) = self.combat.attackers.get_mut(&id) {
-            attacker.repath_tick = now;
+            // A battle that opens in view releases hundreds at once. They
+            // strike what they reach now and look for a better place within
+            // half a second, not all on this tick.
+            let phase = (u64::from(id.0.wrapping_mul(2654435761)) * RELEASE_TICKS) >> 32;
+            attacker.repath_tick = now + phase;
         }
         self.combat.quiet.leave_patrol(id);
         self.combat.quiet.wake(id);

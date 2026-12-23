@@ -24,7 +24,7 @@ mod deadline;
 mod fast;
 mod fields;
 mod group_end;
-mod issue;
+pub(crate) mod issue;
 mod metrics;
 mod naval;
 mod order;
@@ -228,31 +228,31 @@ impl GameWorld {
         self.restored_routes.retain(|_, due| *due > now);
         let keep = self.config.ticks(PORTAL_ANSWER_TICKS);
         self.portal_answers.forget_before(now.saturating_sub(keep));
-        let mut route_waiter_scanned = 0usize;
-        for id in self.active_movers.union(&self.formations.waiting) {
-            route_waiter_scanned += 1;
-            let Some(&index) = self.lookup.get(&id) else {
-                continue;
-            };
-            let unit = &self.units[index];
-            if unit.order.is_none()
-                || self.villager_route_stops(index)
-                || self.restored_routes.contains_key(&id)
-            {
-                continue;
-            }
-            if unit.state.planning
+        let ids: Vec<EntityId> = self.active_movers.union(&self.formations.waiting).collect();
+        let route_waiter_scanned = ids.len();
+        // Most movers are under way: the ones that wait are picked out on
+        // workers, then taken in id order.
+        let world = &*self;
+        let waits = |&id: &EntityId| {
+            let index = *world.lookup.get(&id)?;
+            let unit = &world.units[index];
+            (unit.state.planning
+                && unit.order.is_some()
                 && unit.route.is_empty()
+                && !world.villager_route_stops(index)
+                && !world.restored_routes.contains_key(&id)
                 && unit
                     .planner
                     .as_deref()
-                    .is_none_or(|planner| !planner.has_route_continuation())
-            {
-                if self.route_wait_expired(index) {
-                    expired.push(id);
-                } else {
-                    waiting.entry(unit.state.player).or_default().push(id);
-                }
+                    .is_none_or(|planner| !planner.has_route_continuation()))
+            .then(|| (id, unit.state.player, world.route_wait_expired(index)))
+        };
+        let found = crate::game_world::parallel::par_map_each(&ids, waits);
+        for (id, player, over) in found.into_iter().flatten() {
+            if over {
+                expired.push(id);
+            } else {
+                waiting.entry(player).or_default().push(id);
             }
         }
         self.passes.record(

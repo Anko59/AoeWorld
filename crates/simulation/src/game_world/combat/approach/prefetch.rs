@@ -19,6 +19,16 @@ const MIN_ATTACKERS: usize = 256;
 const MIN_PREFETCH: usize = 4;
 
 impl GameWorld {
+    /// An earlier blow may have opened a wall since the workers looked.
+    /// Drop both the proposed places and the routes to them together.
+    pub(crate) fn discard_attack_plans(&mut self) {
+        if !self.combat.prefetched.is_empty() {
+            self.combat.prefetched.clear();
+        }
+        self.combat.planned_routes.clear();
+        self.combat.planned_issue = None;
+    }
+
     pub(in crate::game_world::combat) fn prefetch_attack_searches(
         &mut self,
         fighters: &[EntityId],
@@ -40,7 +50,7 @@ impl GameWorld {
         // worker count. Like the fighter check above, look for a full
         // group before batching. Every selected search runs in either case.
         let width = if picked.get(MIN_ATTACKERS - 1).is_some() {
-            16
+            6
         } else {
             1
         };
@@ -57,12 +67,27 @@ impl GameWorld {
                     {
                         search.spares = world.spare_spots(*id, goal, taken);
                     }
-                    *result = Some((search, crowd));
+                    let route = search
+                        .destination
+                        .filter(|_| !search.may_need_breach())
+                        .and_then(|at| {
+                            let unit = world.units.get(*world.lookup.get(id)?)?;
+                            crate::game_world::combat::tick::stale_approach(
+                                unit.order,
+                                at,
+                                unit.state.position.tile_floor(),
+                            )
+                            .then(|| Some((at, Box::new(world.plan_issue(*id, at)?))))?
+                        });
+                    *result = Some((search, crowd, route));
                 }
             }
         });
         for (id, goal, result) in picked {
-            if let Some((search, crowd)) = result {
+            if let Some((search, crowd, route)) = result {
+                if let Some(route) = route {
+                    self.combat.planned_routes.insert(id, route);
+                }
                 if let Some(crowd) = crowd {
                     self.combat.crowds.insert(id, crowd);
                 }

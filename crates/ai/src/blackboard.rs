@@ -125,6 +125,8 @@ pub struct Blackboard {
     pub march_goal: Option<Tile>,
     pub march_anchor: Option<Tile>,
     pub march_since: u64,
+    /// The stalled field has switched from a shared approach to individual routes.
+    pub march_individual: bool,
     /// soldier id -> tick of its last march order
     pub marched: BTreeMap<u32, u64>,
     /// soldier id -> (last progress tile, tick)
@@ -254,6 +256,7 @@ impl Default for Blackboard {
             march_goal: None,
             march_anchor: None,
             march_since: 0,
+            march_individual: false,
             marched: BTreeMap::new(),
             march_progress: BTreeMap::new(),
             march_sent: BTreeMap::new(),

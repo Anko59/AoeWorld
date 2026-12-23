@@ -1,6 +1,10 @@
 //! Bounded build queues and deterministic foundation continuation.
 use super::*;
+use crate::game_world::IdMap;
 use std::collections::BTreeMap;
+
+pub(crate) mod hands;
+mod nearby;
 
 /// Foundations one villager may hold queued: a player at 70k-unit scale lays
 /// dozens at once. Still bounded, so a client cannot grow a queue without limit.
@@ -69,7 +73,7 @@ impl GameWorld {
     /// of completed sites in builder order for deterministic reassignment.
     pub(super) fn finish_builders(
         &mut self,
-        completed: &BTreeMap<EntityId, (PlayerId, BuildingKind, TileRect)>,
+        completed: &IdMap<(PlayerId, BuildingKind, TileRect)>,
         touched: &mut Vec<EntityId>,
     ) {
         let mut finished = completed
@@ -108,14 +112,25 @@ impl GameWorld {
             }
         }
         let mut staffed = std::collections::BTreeSet::new();
+        let resown = std::mem::take(&mut self.economy.dispatch.hands.resown);
+        // Farms a helper with a farm or camp of its own left to the others.
+        let mut left = std::collections::BTreeSet::new();
         for (builder, building) in finished {
             let (player, kind, footprint) = completed[&building];
             let helpers = remaining.get_mut(&building).unwrap();
             *helpers -= 1;
+            let own = kind == BuildingKind::Farm && *helpers > 0 && self.has_own_trade(builder);
+            if own {
+                left.insert(building);
+            }
             // Staff only when helpers retain every queued order. A builder
             // with a unique order must carry it out before becoming a farmer.
             if kind == BuildingKind::Farm
-                && (*helpers > 0 || self.steward_controller(builder).is_some())
+                && !own
+                && (*helpers > 0
+                    || left.contains(&building)
+                    || resown.contains(&building)
+                    || self.steward_controller(builder).is_some())
                 && self.economy.builders[&builder]
                     .queue
                     .iter()
@@ -135,12 +150,21 @@ impl GameWorld {
                     *queued.get_mut(target).unwrap() -= 1;
                 }
                 self.finish_farm_builder(builder, player, building);
-            } else if !self.next_queued_build(builder)
-                // The nearest foundation in reach comes before going back to a
-                // borrowed job: `after_building` restores it once none is left.
-                && (kind == BuildingKind::Farm || !self.continue_foundation(builder, player, kind))
-            {
-                self.after_building(builder, player, building, kind, footprint);
+            } else if !self.next_queued_build(builder) {
+                // A foundation in reach comes before the borrowed job, and
+                // before the farm this villager just laid: it comes back to
+                // that one. A Steward staffs its own farms.
+                if !(kind == BuildingKind::Farm && self.steward_controller(builder).is_some())
+                    && self.continue_foundation(builder, Some(kind), None)
+                {
+                    if !own {
+                        self.remember_trade(builder, building, kind);
+                    }
+                } else if own {
+                    self.resume_trade(builder);
+                } else {
+                    self.after_building(builder, player, building, kind, footprint);
+                }
             }
             touched.push(builder);
         }
@@ -177,6 +201,8 @@ impl GameWorld {
             if queued && let Some(task) = self.economy.builders.get_mut(&builder) {
                 task.queue.extend_from_slice(targets);
                 self.player_override(builder);
+                // It was given work, not told to stay where it is.
+                self.villager_took_job(builder);
                 any = true;
             } else if self.assign_builders(&[builder], |_| targets[0])
                 && let Some(task) = self.economy.builders.get_mut(&builder)
@@ -276,89 +302,11 @@ impl GameWorld {
         }
         true
     }
-
-    /// Read only the owner's live foundations, nearest footprint first.
-    fn continue_foundation(
-        &mut self,
-        builder: EntityId,
-        player: PlayerId,
-        finished: BuildingKind,
-    ) -> bool {
-        let Some(unit) = self.unit(builder) else {
-            return false;
-        };
-        let fishing = unit.kind == UnitKind::FishingShip;
-        let from = unit.position.tile_floor();
-        // Only a builder the Steward lent to construction stays inside its
-        // realm; one the player sent walks to any foundation in reach.
-        let steward = if fishing
-            || !(self.steward_has_held_job(builder)
-                || self.economy.dispatch.lent.contains_key(&builder))
-        {
-            None
-        } else {
-            self.steward_controller(builder)
-        };
-        let max_gap = if fishing {
-            u64::MAX
-        } else {
-            (AUTOMATIC_REACH as u64).pow(2)
-        };
-        let mut candidates = self.economy.foundations.nearest(player, from, max_gap);
-        while let Some(target) = candidates.next(&self.economy.foundations) {
-            let Some(building) = self.building(target).filter(|b| !b.is_complete()) else {
-                continue;
-            };
-            // Keep managed road crews available to extend the road network
-            // and respect the staffing budgets of Vassal projects and farms.
-            // Other crews can fill the perimeter even when changing kind.
-            let works = self.economy.dispatch.sites.get(&target).copied().flatten();
-            if works.is_some_and(|id| {
-                self.vassal_status(id)
-                    .is_some_and(|v| v.settings.speed < 50)
-            }) {
-                continue;
-            }
-            let road_crew =
-                finished == BuildingKind::Road && self.steward_controller(builder).is_some();
-            let limit = if (works.is_some() || road_crew || building.kind == BuildingKind::Farm)
-                && building.kind != finished
-            {
-                self.automatic_builder_limit(&building)
-            } else {
-                // Ordinary crews can work from corners too (see adjacent).
-                self.builder_slots(&building) + if works.is_some() { 0 } else { 4 }
-            };
-            if (building.kind == BuildingKind::FishTrap) != fishing
-                || self.economy.builders.assigned_count(target) >= limit
-                || self.foreign_foundation_blocker(target)
-                // Ordinary sites only: a Vassal's works reserve their own spots.
-                || (works.is_none()
-                    && !fishing
-                    && !self.foundation_has_free_contact(builder, building.footprint))
-                || steward.is_some_and(|id| {
-                    !self.economy.steward_homes[&id].connects(from, building.footprint)
-                })
-            {
-                continue;
-            }
-            let footprint = building.footprint;
-            let assigned = if works.is_some() {
-                self.assign_builders(&[builder], |_| target)
-            } else {
-                self.follow_build_order(builder, target, footprint, &[])
-            };
-            if assigned {
-                return true;
-            }
-        }
-        false
-    }
 }
 
 impl GameWorld {
     /// What a builder does next: farm its farm, gather beside a new camp,
-    /// continue along a palisade, or stand idle.
+    /// go back to the farm or camp it built before, or stand idle.
     pub(super) fn after_building(
         &mut self,
         builder: EntityId,
@@ -413,6 +361,7 @@ impl GameWorld {
                     return;
                 }
             }
+            self.resume_trade(builder);
             return;
         }
         let wanted: &[ResourceKind] = match kind {
@@ -421,6 +370,12 @@ impl GameWorld {
             BuildingKind::Mill => &[ResourceKind::Food],
             BuildingKind::Farm => {
                 self.finish_farm_builder(builder, player, id);
+                // Another villager works it already.
+                if !self.economy.gatherers.contains_key(&builder)
+                    && !self.economy.builders.contains_key(&builder)
+                {
+                    self.resume_trade(builder);
+                }
                 return;
             }
             _ => &[],
@@ -435,5 +390,6 @@ impl GameWorld {
                 return;
             }
         }
+        self.resume_trade(builder);
     }
 }
