@@ -9,6 +9,7 @@ mod eject;
 mod idle_hands;
 mod next_foundation;
 mod orders;
+mod own_farm;
 mod placement_groups;
 mod timers;
 

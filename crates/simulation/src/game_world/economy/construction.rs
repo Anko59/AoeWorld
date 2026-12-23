@@ -233,6 +233,7 @@ impl GameWorld {
             return Err(EconomyError::InvalidFootprint);
         }
         if self.assign_builders(&builders, |_| building) {
+            self.keep_farm(&builders, building);
             Ok(())
         } else {
             Err(crate::GameWorldError::Unreachable.into())
