@@ -24,6 +24,10 @@ pub struct ResourceStateCache {
     revision: Option<u64>,
     pending: Option<(u64, u64, usize, Vec<ResourceAmount>)>,
     amounts: Vec<ResourceAmount>,
+    /// The starting nodes among `amounts`, by ID: every frame asks for them,
+    /// and a late map has changed two hundred thousand other nodes.
+    #[cfg(target_arch = "wasm32")]
+    starting: Vec<(aoe_map::ResourceNode, u16)>,
     exhausted_at: std::collections::BTreeMap<u64, f64>,
     effect_order: std::collections::VecDeque<u64>,
 }
@@ -39,19 +43,45 @@ impl ResourceStateCache {
 
     #[cfg(target_arch = "wasm32")]
     pub fn starting_nodes(&self) -> impl Iterator<Item = aoe_map::ResourceNode> + '_ {
-        self.starting_records().filter(|node| self.visible(node.id))
+        self.starting
+            .iter()
+            .filter(|(_, remaining)| *remaining > 0)
+            .map(|(node, _)| *node)
     }
     /// Includes exhausted records, so discovery and depletion share exact IDs.
     #[cfg(target_arch = "wasm32")]
     pub fn starting_records(&self) -> impl Iterator<Item = aoe_map::ResourceNode> + '_ {
-        self.amounts
-            .iter()
-            .filter_map(|amount| aoe_map::ResourceNode::starting_from_id(amount.id))
+        self.starting.iter().map(|(node, _)| *node)
+    }
+    #[cfg(target_arch = "wasm32")]
+    fn list_starting(&mut self) {
+        let node = |amount: &ResourceAmount| {
+            Some((
+                aoe_map::ResourceNode::starting_from_id(amount.id)?,
+                amount.remaining,
+            ))
+        };
+        self.starting = self.amounts.iter().filter_map(node).collect();
+    }
+    #[cfg(target_arch = "wasm32")]
+    fn change_starting(&mut self, changes: &[ResourceAmount]) {
+        for change in changes {
+            let Some(node) = aoe_map::ResourceNode::starting_from_id(change.id) else {
+                continue;
+            };
+            let known = &mut self.starting;
+            match known.binary_search_by_key(&change.id, |(node, _)| node.id) {
+                Ok(at) => known[at].1 = change.remaining,
+                Err(at) => known.insert(at, (node, change.remaining)),
+            }
+        }
     }
     pub fn clear(&mut self) {
         self.revision = None;
         self.pending = None;
         self.amounts.clear();
+        #[cfg(target_arch = "wasm32")]
+        self.starting.clear();
         self.exhausted_at.clear();
         self.effect_order.clear();
     }
@@ -127,15 +157,15 @@ impl ResourceStateCache {
         &self,
         now_ms: f64,
     ) -> impl Iterator<Item = aoe_map::ResourceNode> + '_ {
-        self.amounts
+        self.starting
             .iter()
-            .filter_map(|amount| aoe_map::ResourceNode::starting_from_id(amount.id))
-            .filter(move |node| {
-                self.visible(node.id)
+            .filter(move |(node, remaining)| {
+                *remaining > 0
                     || (node.kind == aoe_map::ResourceKind::Wood
                         && self.tree_stage(node.id, node.initial_amount, now_ms)
                             == TreeStage::Stump)
             })
+            .map(|(node, _)| *node)
     }
     fn apply_page(&mut self, mut state: ResourceState) -> bool {
         if !state.valid() || self.revision.is_some_and(|old| state.revision < old) {
@@ -187,6 +217,8 @@ impl ResourceStateCache {
             return false;
         }
         self.amounts = state.changes;
+        #[cfg(target_arch = "wasm32")]
+        self.list_starting();
         self.revision = Some(state.revision);
         self.exhausted_at.clear();
         true
@@ -204,43 +236,42 @@ impl ResourceStateCache {
         }
         if state.from_revision.is_none() {
             self.amounts = state.changes;
+            #[cfg(target_arch = "wasm32")]
+            self.list_starting();
         } else {
-            let added = state
-                .changes
-                .iter()
-                .filter(|change| {
-                    self.amounts
-                        .binary_search_by_key(&change.id, |value| value.id)
-                        .is_err()
-                })
-                .count();
-            if self.amounts.len() + added > MAX_RESOURCE_CACHE {
+            // Few nodes change at a time, and most are new to the list.
+            let mut added = Vec::new();
+            for change in &state.changes {
+                if let Err(at) = self
+                    .amounts
+                    .binary_search_by_key(&change.id, |value| value.id)
+                {
+                    added.push((at, *change));
+                }
+            }
+            if self.amounts.len() + added.len() > MAX_RESOURCE_CACHE {
                 return false;
             }
-            if added == 0 {
-                let mut next = 0;
-                for current in &mut self.amounts {
-                    if next < state.changes.len() && current.id == state.changes[next].id {
-                        *current = state.changes[next];
-                        next += 1;
-                    }
+            for change in &state.changes {
+                if let Ok(at) = self
+                    .amounts
+                    .binary_search_by_key(&change.id, |value| value.id)
+                {
+                    self.amounts[at] = *change;
                 }
-            } else {
-                let mut merged = Vec::with_capacity(self.amounts.len() + added);
-                let mut old = 0;
-                for change in state.changes {
-                    while old < self.amounts.len() && self.amounts[old].id < change.id {
-                        merged.push(self.amounts[old]);
-                        old += 1;
-                    }
-                    if old < self.amounts.len() && self.amounts[old].id == change.id {
-                        old += 1;
-                    }
-                    merged.push(change);
-                }
-                merged.extend_from_slice(&self.amounts[old..]);
-                self.amounts = merged;
             }
+            // From the back, each stretch between two new nodes moves once.
+            let mut end = self.amounts.len();
+            if let Some(&(_, filler)) = added.first() {
+                self.amounts.resize(end + added.len(), filler);
+            }
+            for (before, (at, change)) in added.into_iter().enumerate().rev() {
+                self.amounts.copy_within(at..end, at + before + 1);
+                self.amounts[at + before] = change;
+                end = at;
+            }
+            #[cfg(target_arch = "wasm32")]
+            self.change_starting(&state.changes);
         }
         self.revision = Some(state.revision);
         true

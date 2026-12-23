@@ -192,7 +192,7 @@ impl HeadlessMatch {
         plan: &HeadlessPlan,
         candidates: Option<&[aoe_ai::Config]>,
     ) -> Result<Self, HeadlessError> {
-        Self::start_inner(plan, candidates, None, None, false).await
+        Self::start_inner(plan, candidates, None, None, None, false).await
     }
 
     /// The cut is in source tiles. Its navigation is baked only after clipping.
@@ -204,6 +204,17 @@ impl HeadlessMatch {
         Self::start_on_stage(plan, candidates, cut, None).await
     }
 
+    /// `start_on_region` where every seat plays a civilisation of the catalogue at `civilisations`,
+    /// drawn from the plan's seed.
+    pub async fn start_on_region_with(
+        plan: &HeadlessPlan,
+        candidates: Option<&[aoe_ai::Config]>,
+        cut: Option<aoe_core::TileRect>,
+        civilisations: Option<&std::path::Path>,
+    ) -> Result<Self, HeadlessError> {
+        Self::start_inner(plan, candidates, cut, None, civilisations, false).await
+    }
+
     /// `start_on_region` that lays `stage` on the cut instead of settling villages (a saved
     /// state's units and buildings in the cut's own tiles). `plan.seats` must equal
     /// `seat_players(stage).len()`.
@@ -213,7 +224,7 @@ impl HeadlessMatch {
         cut: Option<aoe_core::TileRect>,
         stage: Option<aoe_simulation::StageList>,
     ) -> Result<Self, HeadlessError> {
-        Self::start_inner(plan, candidates, cut, stage, false).await
+        Self::start_inner(plan, candidates, cut, stage, None, false).await
     }
 
     /// `start_on_region` that records the whole game (docs/spectator.md), to
@@ -225,7 +236,7 @@ impl HeadlessMatch {
         cut: Option<aoe_core::TileRect>,
         to: &crate::replay::RecordTo,
     ) -> Result<Self, HeadlessError> {
-        let (state, service) = Self::launched(plan, candidates, cut, None).await?;
+        let (state, service) = Self::launched(plan, candidates, cut, None, None).await?;
         let service = service
             .recorded(to, &plan.package_directory, cut)
             .await
@@ -240,7 +251,7 @@ impl HeadlessMatch {
         decisions: usize,
         tick_limit: u64,
     ) -> Result<(Vec<u8>, usize), HeadlessError> {
-        let game = Self::start_inner(plan, None, None, None, true).await?;
+        let game = Self::start_inner(plan, None, None, None, None, true).await?;
         for _ in 0..tick_limit {
             game.tick().await?;
             let seats = game.seats.lock().await;
@@ -274,9 +285,10 @@ impl HeadlessMatch {
         candidates: Option<&[aoe_ai::Config]>,
         cut: Option<aoe_core::TileRect>,
         stage: Option<aoe_simulation::StageList>,
+        civilisations: Option<&std::path::Path>,
         record: bool,
     ) -> Result<Self, HeadlessError> {
-        let (state, service) = Self::launched(plan, candidates, cut, stage).await?;
+        let (state, service) = Self::launched(plan, candidates, cut, stage, civilisations).await?;
         Ok(Self::with_gameplay(&state, service, plan, candidates, record).await)
     }
 
@@ -286,6 +298,7 @@ impl HeadlessMatch {
         candidates: Option<&[aoe_ai::Config]>,
         cut: Option<aoe_core::TileRect>,
         stage: Option<aoe_simulation::StageList>,
+        civilisations: Option<&std::path::Path>,
     ) -> Result<(AppState, GameplayService), HeadlessError> {
         if let Some(configs) = candidates {
             if configs.len() != plan.seats.saturating_sub(usize::from(plan.human)) {
@@ -309,6 +322,10 @@ impl HeadlessMatch {
         .with_seed(plan.seed);
         rules.cut = cut;
         rules.stage = stage;
+        if let Some(path) = civilisations {
+            let catalog = crate::civilisations::Catalog::load(path).map_err(HeadlessError)?;
+            rules.civilisations = catalog.seats(None, plan.seats).dealt(plan.seed);
+        }
         let humans = (0..plan.seats)
             .map(|slot| plan.human && slot == 0)
             .collect();

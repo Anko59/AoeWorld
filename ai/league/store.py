@@ -70,13 +70,30 @@ def save(card):
 
 def control():
     """What was asked for with `pause`, `resume`, `stop` and `set`: `workers` games at once, `beside`
-    a running game server, `authors` at once with `minutes` and `plays` practice games each,
-    `claude` and `codex` 1 or 0: whether authors of that subscription may start."""
-    settings = {"state": "run", "workers": 8, "beside": 2, "authors": 3, "minutes": 60, "plays": 12, "round": 1,
-                "claude": 1, "codex": 1}
+    a running game server, `mutators` at once with `minutes` and `plays` practice games each. Who they are is in `roster.json`."""
+    settings = {"state": "run", "workers": 8, "beside": 2, "mutators": 3, "minutes": 60, "plays": 12, "round": 1}
     settings.update(read(ROOT / "control.json", {}))
     return settings
 
 
 def set_control(**changes):
     write(ROOT / "control.json", {**control(), **changes})
+
+
+def free_memory():
+    for line in open("/proc/meminfo"):
+        if line.startswith("MemAvailable"):
+            return int(line.split()[1]) // 1024
+    return 0
+
+
+def guest():
+    """Whether somebody runs a game server on this machine, the owner above all: any process of
+    that name counts, so nobody has to tell the league that he plays."""
+    for name in Path("/proc").glob("[0-9]*/comm"):
+        try:
+            if name.read_text().strip() == "aoe-server":
+                return True
+        except OSError:
+            continue
+    return False

@@ -12,8 +12,9 @@ pub(super) mod alerts;
 mod lifecycle;
 #[path = "network/sightings.rs"]
 mod sightings;
-pub(super) use lifecycle::merge_buildings;
-use lifecycle::{clear_world, leave_rubble, reconnect, record_shots};
+use lifecycle::{change_buildings, clear_world, reconnect, record_shots};
+#[cfg(test)]
+pub(super) use lifecycle::{merge_buildings, removed_buildings};
 
 pub(super) struct ConnectionCallbacks {
     socket: WebSocket,
@@ -327,17 +328,11 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
 
                 client.village.rubble.retain(|(_, life)| life.end > tick.0);
                 if !changed_buildings.is_empty() || !building_removals.is_empty() {
-                    let Some(buildings) = merge_buildings(
-                        &client.village.buildings,
-                        &changed_buildings,
-                        &building_removals,
-                    ) else {
+                    if !change_buildings(&mut client, changed_buildings, &building_removals, tick.0)
+                    {
                         reconnect(&mut client, "protocol error; reconnect required");
                         return;
-                    };
-                    leave_rubble(&mut client, &building_removals, tick.0);
-                    village::production::refresh_changed_queue(&mut client, &changed_buildings);
-                    map::scene::replace_buildings(&mut client, buildings);
+                    }
                 }
                 lifecycle::replace_units(&mut client, tick.0, &changed_units, removals);
             }

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use wasm_bindgen::prelude::wasm_bindgen;
 
 #[wasm_bindgen(
-    inline_js = "export function strategic_update(a, e, b, c, w, o, s, counts, sites, land, commerce, cell, seats, governed, watched) { const v = window.aoeNavigation?.strategic; v?.receive(a, e, b, c, w, o, watched); v?.seats?.(seats); v?.cockpit?.(s, counts); v?.settlements?.(sites, governed); v?.holdings?.(land, cell); v?.commerce?.(commerce); }"
+    inline_js = "export function strategic_update(a, e, b, c, w, o, s, counts, sites, fresh, land, commerce, cell, seats, governed, watched) { const v = window.aoeNavigation?.strategic; v?.receive(a, e, fresh ? b : null, c, w, o, watched); v?.seats?.(seats); v?.cockpit?.(s, counts); v?.settlements?.(fresh ? sites : null, governed); v?.holdings?.(land, cell); v?.commerce?.(commerce); }"
 )]
 extern "C" {
     fn strategic_update(
@@ -21,6 +21,7 @@ extern "C" {
         summary: &[f64],
         counts: &[u32],
         sites: &[f64],
+        sites_fresh: bool,
         land: &[f64],
         commerce: &[f64],
         cell: f64,
@@ -43,10 +44,42 @@ pub(in super::super) fn site_buildings(
     })
 }
 
+/// Unchanged sites are sent again after this long.
+const SITES_REFRESH_MS: f64 = 2000.0;
+
+/// Whether the far view draws `after` otherwise than `before`. Damage,
+/// production and garrisons don't show there.
+pub(in super::super) fn sites_changed(
+    before: &[GameplayBuildingState],
+    after: &[GameplayBuildingState],
+) -> bool {
+    let drawn = |buildings: &[GameplayBuildingState]| -> Vec<_> {
+        buildings
+            .iter()
+            .filter(|b| crate::strategic::far_building_visible(b.hp, b.construction))
+            .map(|b| {
+                let crossing = crate::strategic::far_crossing_visible(b.hp, b.construction);
+                (b.id, b.player, b.kind, b.age, b.footprint, crossing)
+            })
+            .collect()
+    };
+    drawn(before) != drawn(after)
+}
+
 pub(in super::super) fn site_record(
     b: &GameplayBuildingState,
     owner: PlayerId,
     colour: [u8; 3],
+) -> [f64; 10] {
+    let art = crate::playground::game::map::scene::far_building_key(b);
+    site_with_art(b, owner, colour, art)
+}
+
+fn site_with_art(
+    b: &GameplayBuildingState,
+    owner: PlayerId,
+    colour: [u8; 3],
+    art: i32,
 ) -> [f64; 10] {
     let [r, g, blue] = colour.map(u32::from);
     [
@@ -58,7 +91,7 @@ pub(in super::super) fn site_record(
         b.kind as u8 as f64,
         f64::from(r << 16 | g << 8 | blue),
         f64::from(u8::from(b.player == owner)),
-        f64::from(crate::playground::game::map::scene::far_building_key(b)),
+        f64::from(art),
         f64::from(b.player.0),
     ]
 }
@@ -193,37 +226,68 @@ pub(in super::super) fn update(client: &Client) {
         .collect();
     let mut economy = Vec::new();
     let mut bridges = Vec::new();
-    let sites: Vec<_> = site_buildings(&client.village.buildings)
-        .flat_map(|b| {
-            site_record(
-                b,
-                owner,
-                village::diplomacy::map_colour(client, b.player, owner),
-            )
-        })
-        .collect();
-    for b in &client.village.buildings {
-        if !crate::strategic::far_building_visible(b.hp, b.construction) {
+    let now = super::super::now();
+    let revision = client.village.sites_revision;
+    // Colours and pictures follow alliances and the art still loading.
+    let fresh = client
+        .village
+        .sites_sent
+        .get()
+        .is_none_or(|(sent, at)| sent != revision || now - at >= SITES_REFRESH_MS);
+    if fresh {
+        client.village.sites_sent.set(Some((revision, now)));
+    }
+    let known = if fresh {
+        client.village.buildings.as_slice()
+    } else {
+        &[]
+    };
+    // Thousands of known sites share the same few art bindings. Player,
+    // type, age and gate orientation determine both art and team colour
+    // within this call. No cache crosses a change in roster or diplomacy.
+    let mut art = vec![None; if known.is_empty() { 0 } else { 1024 }];
+    let mut sites = Vec::with_capacity(10 * known.len());
+    for b in site_buildings(known) {
+        let vertical = b.kind.is_gate() && b.footprint.height() > b.footprint.width();
+        let key = (b.player, b.kind, b.age, vertical);
+        let index = (usize::from(b.player.0) * 257 + b.kind as usize * 17 + b.age as usize) & 1023;
+        let row = if let Some((cached, colour, sprite)) = art[index]
+            && cached == key
+        {
+            site_with_art(b, owner, colour, sprite)
+        } else {
+            let colour = village::diplomacy::map_colour(client, b.player, owner);
+            let record = site_record(b, owner, colour);
+            art[index] = Some((key, colour, record[8] as i32));
+            record
+        };
+        sites.extend_from_slice(&row);
+    }
+    for b in known {
+        if !crate::strategic::far_crossing_visible(b.hp, b.construction) {
             continue;
         }
-        if crate::strategic::far_crossing_visible(b.hp, b.construction) {
-            match b.kind {
-                BuildingKind::Bridge => {
-                    if let Some(span) = b.bridge_span {
-                        crate::strategic::append_bridge_crossings(&mut bridges, span);
-                    }
+        match b.kind {
+            BuildingKind::Bridge => {
+                if let Some(span) = b.bridge_span {
+                    crate::strategic::append_bridge_crossings(&mut bridges, span);
                 }
-                BuildingKind::Road => bridges.extend([
-                    f64::from(b.footprint.min.x),
-                    f64::from(b.footprint.min.y),
-                    f64::from(b.footprint.max.x),
-                    f64::from(b.footprint.max.y),
-                    crate::strategic::road_tag(b.player == owner),
-                ]),
-                _ => {}
             }
+            BuildingKind::Road => bridges.extend([
+                f64::from(b.footprint.min.x),
+                f64::from(b.footprint.min.y),
+                f64::from(b.footprint.max.x),
+                f64::from(b.footprint.max.y),
+                crate::strategic::road_tag(b.player == owner),
+            ]),
+            _ => {}
         }
-        if b.player != owner || b.kind != BuildingKind::TownCenter {
+    }
+    let own: Vec<_> = village::own_buildings(client, owner).collect();
+    for &b in &own {
+        if b.kind != BuildingKind::TownCenter
+            || !crate::strategic::far_building_visible(b.hp, b.construction)
+        {
             continue;
         }
         let p = village::building_center(b);
@@ -282,11 +346,12 @@ pub(in super::super) fn update(client: &Client) {
         &summary,
         player.map_or(&[], |p| p.unit_counts.as_slice()),
         &sites,
+        fresh,
         &land,
         &village::commerce::commerce(client),
         f64::from(client.village.holdings_cell.max(1)),
-        &super::seats::records(&client.village.buildings, &walking, owner),
-        &super::seats::governed(&client.village.buildings, owner),
+        &super::seats::records(own.iter().copied(), &walking, owner),
+        &super::seats::governed(own.iter().copied(), owner),
         &super::seats::watched(
             client.streamed_region,
             [client.config.width_tiles, client.config.height_tiles],

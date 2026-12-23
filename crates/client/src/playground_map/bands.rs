@@ -161,6 +161,7 @@ impl Motion {
 pub(super) struct Sites {
     rows: BTreeMap<i32, Vec<usize>>,
     bridges: Vec<usize>,
+    by_id: Vec<usize>,
     pub(super) walls: HashSet<(i32, i32, u8)>,
 }
 
@@ -172,12 +173,18 @@ impl Sites {
                 .values()
                 .map(|ids| ids.capacity() * size_of::<usize>())
                 .sum::<usize>()
-            + self.bridges.capacity() * size_of::<usize>()
+            + (self.bridges.capacity() + self.by_id.capacity()) * size_of::<usize>()
             + self.walls.capacity() * size_of::<(i32, i32, u8)>()
     }
 
     pub(super) fn build(buildings: &[GameplayBuildingState]) -> Self {
         let mut sites = Self::default();
+        // Full snapshots normally arrive in ID order. Keep the scene in
+        // delivery order even when a batch inserts an older ID at the end.
+        if !buildings.is_sorted_by_key(|b| b.id) {
+            sites.by_id.extend(0..buildings.len());
+            sites.by_id.sort_unstable_by_key(|&i| buildings[i].id);
+        }
         for (i, b) in buildings.iter().enumerate() {
             if b.kind == BuildingKind::Road {
                 continue;
@@ -200,6 +207,17 @@ impl Sites {
                 .push(i);
         }
         sites
+    }
+
+    pub(super) fn index(&self, buildings: &[GameplayBuildingState], id: EntityId) -> Option<usize> {
+        if self.by_id.is_empty() {
+            return buildings.binary_search_by_key(&id, |b| b.id).ok();
+        }
+        let pos = self
+            .by_id
+            .binary_search_by_key(&id, |&i| buildings[i].id)
+            .ok()?;
+        Some(self.by_id[pos])
     }
 
     pub(super) fn candidates(&self, (lo, hi): (i32, i32)) -> Vec<usize> {

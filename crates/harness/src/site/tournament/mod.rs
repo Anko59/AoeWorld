@@ -2,6 +2,7 @@
 //! deployed with the other pages) read `results.json` from the `ai-results`
 //! branch, which `make ai-dashboard` refreshes from the machine that plays
 //! the games (docs/site.md).
+pub(crate) mod finals;
 mod groups;
 pub(crate) mod live;
 pub(crate) mod publish;
@@ -18,12 +19,13 @@ use std::{
 };
 
 /// The files of the page beside `ai.html`, under `ai/`.
-pub(crate) const FILES: [(&str, &str); 10] = [
+pub(crate) const FILES: [(&str, &str); 11] = [
     ("ai/style.css", include_str!("page/style.css")),
     ("ai/app.js", include_str!("page/app.js")),
     ("ai/dom.js", include_str!("page/dom.js")),
     ("ai/charts.js", include_str!("page/charts.js")),
     ("ai/shields.js", include_str!("page/shields.js")),
+    ("ai/final.js", include_str!("page/final.js")),
     ("ai/ranking.js", include_str!("page/ranking.js")),
     ("ai/groups.js", include_str!("page/groups.js")),
     ("ai/games.js", include_str!("page/games.js")),

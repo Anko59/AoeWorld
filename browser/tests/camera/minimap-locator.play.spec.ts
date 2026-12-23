@@ -5,10 +5,20 @@ import { ownersFixture } from "../rendering/fixtures/owners.js";
 import { fiveVillagerFixture } from "../village/fixtures/village.js";
 import { stillMap, type Still } from "./still-map.js";
 
-/** The actors of the live client's minimap, once it knows a building. */
+/**
+ * The actors of the live client's minimap, once it knows a building. It asks
+ * for single buildings only where it draws them: zoomed in from 4x.
+ */
 async function liveActors(page: Page) {
   await page.goto("/?play=1");
   await expect(page.locator("#connection")).toHaveText("connected");
+  await page.locator("#minimap-map").hover();
+  await page.mouse.wheel(0, -1_800);
+  await expect
+    .poll(async () =>
+      Number(await page.locator("#minimap").getAttribute("data-minimap-zoom")),
+    )
+    .toBeGreaterThan(4);
   const records = await page.evaluate(
     () =>
       new Promise<number[]>((resolve) => {

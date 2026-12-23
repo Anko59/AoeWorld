@@ -12,7 +12,10 @@ pub(in super::super) use forces::*;
 pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
     super::rally::present(client);
     let owner = owner(client);
-    let mut values = vec![0.0; 9];
+    let mut palette = [None; 256];
+    let mut values =
+        Vec::with_capacity(9 + 5 * (client.units.len() + client.village.buildings.len()));
+    values.resize(9, 0.0);
     values[0] = f64::from(u8::from(
         client
             .socket
@@ -38,11 +41,10 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
                     .get(&id)
                     .map(|t| (t.player, t.position.as_tiles()))
                     .or_else(|| {
-                        let at = client.village.buildings.binary_search_by_key(&id, |b| b.id);
-                        at.ok().map(|i| {
-                            let b = &client.village.buildings[i];
-                            (b.player, building_center(b))
-                        })
+                        client
+                            .presentation
+                            .building(&client.village.buildings, id)
+                            .map(|b| (b.player, building_center(b)))
                     })
             });
             let blows = crate::strategic::trading_blows(
@@ -53,6 +55,7 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
             );
             actor_marker(
                 client,
+                &mut palette,
                 &mut values,
                 f64::from(
                     ((u.kind as u16 + 1) << 4)
@@ -70,12 +73,18 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
             );
         }
     }
-    for b in &client.village.buildings {
+    let buildings = if minimap_wants_buildings() {
+        client.village.buildings.as_slice()
+    } else {
+        &[]
+    };
+    for b in buildings {
         values[6] += 1.0;
         // The building bit, with the same local ownership bit as a unit's.
         let kind = if b.player == owner { 9.0 } else { 1.0 };
         actor_marker(
             client,
+            &mut palette,
             &mut values,
             kind,
             building_center(b),
@@ -117,14 +126,15 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
             .map(|u| u.position.as_tiles())
     });
     let villager = focus.is_some();
+    let pointer = client
+        .pointer
+        .map(|point| super::picking::Hover::cursor(client, point));
     let hover = if villager
         && !client.village.move_cursor
         && client.village.placement.is_none()
         && client.drag.is_none()
     {
-        client
-            .pointer
-            .and_then(|p| super::picking::resource(client, p))
+        pointer.as_ref().and_then(|p| p.resource())
     } else {
         None
     };
@@ -150,8 +160,9 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
         && client.drag.is_none()
         && owned_selection
         && let Some(point) = client.pointer
+        && let Some(cursor) = &pointer
     {
-        let actor = super::picking::actor(client, point);
+        let actor = cursor.actor();
         if client.village.garrison_cursor {
             values[3] = super::garrison::target(client, point)
                 .map_or(3.0, |building| super::garrison::hover(client, building));
@@ -166,13 +177,12 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
                 4.0
             };
         } else if actor.is_some_and(|a| a.2)
-            || (actor.is_none()
-                && hover.is_none()
-                && super::picking::enemy_building(client, point).is_some())
+            || (actor.is_none() && hover.is_none() && cursor.enemy_building().is_some())
         {
             values[3] = 4.0;
-        } else if let Some(building) =
-            super::garrison::target(client, point).filter(|_| actor.is_none() && hover.is_none())
+        } else if actor.is_none()
+            && hover.is_none()
+            && let Some(building) = super::garrison::target(client, point)
         {
             values[3] = super::garrison::hover(client, building);
         } else if actor.is_none()
@@ -188,9 +198,32 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
     }
     // Starting-kit nodes live in the resource overlay, not in terrain chunks.
     let starting: Vec<_> = client.resources.starting_nodes().collect();
+    // A pan can leave hundreds of decoded forest chunks far from the
+    // camera. Keep the entire height envelope, including the zero-height
+    // fallback, and the worker hint area. An explicitly picked resource
+    // can still report its stock after we move away.
+    let extent = map::terrain_visible_tiles(client);
+    let zero = client
+        .camera
+        .visible_tiles_at_height(client.config, 8.0, 0.0);
+    let side = aoe_map::CHUNK_TILES;
+    let lo = [extent.min.x.min(zero.min.x), extent.min.y.min(zero.min.y)];
+    let hi = [extent.max.x.max(zero.max.x), extent.max.y.max(zero.max.y)];
+    let all_nodes = client.selected.resource_id.is_some() || hover.is_some();
     let natural = client
         .terrain_chunks
         .values()
+        .filter(|chunk| {
+            let (x, y) = chunk.coordinate();
+            all_nodes
+                || (villager
+                    && x.abs_diff(camera_chunk[0]) <= 1
+                    && y.abs_diff(camera_chunk[1]) <= 1)
+                || (x * side < hi[0]
+                    && (x + 1) * side > lo[0]
+                    && y * side < hi[1]
+                    && (y + 1) * side > lo[1])
+        })
         .flat_map(|chunk| chunk.resources().map(|(node, _)| node));
     if let Some((kind, remaining)) = client
         .selected
@@ -201,6 +234,7 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
         values[1] = kind;
         values[2] = remaining;
     }
+    let ground = std::cell::OnceCell::new();
     for node in natural.chain(starting.iter()) {
         if client.fog.state([node.tile.x, node.tile.y]) == 0 {
             continue;
@@ -233,7 +267,11 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
         }
         let Some((p, visible)) =
             crate::hud_visibility::resource_projection(client.camera, world, highlighted, || {
-                map::screen_position(client, world)
+                let height = ground
+                    .get_or_init(|| map::scene::prepare(client))
+                    .height(world)
+                    .unwrap_or_else(|| map::elevation_at_world(client, world));
+                client.camera.world_to_screen_at_height(world, height)
             })
         else {
             continue;
@@ -366,6 +404,7 @@ pub(super) fn resource_marker(values: &mut Vec<f64>, node: aoe_map::ResourceNode
 
 fn actor_marker(
     client: &Client,
+    palette: &mut [Option<(aoe_core::PlayerId, f64)>; 256],
     values: &mut Vec<f64>,
     kind: f64,
     position: [f64; 2],
@@ -373,14 +412,28 @@ fn actor_marker(
     owner: aoe_core::PlayerId,
 ) {
     marker(values, kind, position);
-    let [r, g, b] = super::diplomacy::map_colour(client, player, owner).map(u32::from);
-    values.extend_from_slice(&[f64::from(player.0), f64::from(r << 16 | g << 8 | b)]);
+    let entry = &mut palette[usize::from(player.0) & 255];
+    let colour = if let Some((id, colour)) = *entry
+        && id == player
+    {
+        colour
+    } else {
+        let [r, g, b] = super::diplomacy::map_colour(client, player, owner).map(u32::from);
+        let colour = f64::from(r << 16 | g << 8 | b);
+        *entry = Some((player, colour));
+        colour
+    };
+    values.extend_from_slice(&[f64::from(player.0), colour]);
 }
 
 #[wasm_bindgen::prelude::wasm_bindgen(
-    inline_js = "export function minimap_update(values) { window.aoeNavigation?.minimap?.(values); }"
+    inline_js = "export function minimap_update(values) { window.aoeNavigation?.minimap?.(values); }
+export function minimap_wants_buildings() { return window.aoeNavigation?.wantsBuildings?.() ?? true; }"
 )]
 extern "C" {
+    /// Whether the minimap is zoomed in far enough to mark each building from
+    /// the actor stream. Nothing else reads them there.
+    fn minimap_wants_buildings() -> bool;
     fn minimap_update(values: &[f64]);
 }
 
@@ -391,6 +444,7 @@ pub(in super::super) fn minimap(
     buildings: Vec<(u16, aoe_core::PlayerId, u32)>,
 ) {
     let viewer = owner(client);
+    let mut palette = [None; 256];
     let size = [client.config.width_tiles, client.config.height_tiles];
     let mut values = Vec::with_capacity((units.len() + buildings.len()) * 6);
     for (building, layer) in [(0, units), (1, buildings)] {
@@ -399,6 +453,7 @@ pub(in super::super) fn minimap(
             let position = crate::strategic::minimap_position(cell, size);
             actor_marker(
                 client,
+                &mut palette,
                 &mut values,
                 f64::from(kind),
                 position,
