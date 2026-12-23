@@ -254,3 +254,112 @@ test("resources on unexplored ground count only while the fog is off", async ({
   });
   expect(seen).toEqual([1, 2, 1, 2]);
 });
+
+type Town = { owner: number; size: number; tier: number };
+
+test("towns and provinces follow the buildings that changed and leave the others alone", async ({
+  page,
+}) => {
+  await page.goto("/diagnostics.html");
+  const read = await page.evaluate(async () => {
+    const { initSettlements } = await import(
+      "/navigation/landscape/settlements.js" as string
+    );
+    const { groupBases } = await import(
+      "/navigation/landscape/bases.js" as string
+    );
+    const { countBuildings, holders, holdersOf, tally } = await import(
+      "/navigation/landscape/provinces/fills.js" as string
+    );
+    const layer = initSettlements(() => null);
+    const grid = Uint32Array.from({ length: 256 }, (_, i) => 1 + (i % 16));
+    const counts = countBuildings([], grid, 16, 1600);
+    const count = (n: number) => (rows: Float64Array, at: number) =>
+      tally(counts, rows, at, grid, 16, 1600, n);
+    const provinces = { add: count(1), remove: count(-1) };
+    const house = (id: number, x: number, owner: number, kind = 1) => [
+      ...[id, x, 100, x + 2, 102, kind, owner * 99, owner === 1 ? 1 : 0],
+      ...[-1, owner],
+    ];
+    const towns = (rows: number[][]) => {
+      layer.update(rows.flat(), provinces);
+      return layer.places() as Town[];
+    };
+    const said = (list: Town[]) =>
+      list.map(({ owner, size }) => `${owner}:${size}`).join(" ");
+    // Two towns of owner 1 with a gap, and one of owner 2 further out.
+    const west = [1, 2, 3].map((id) => house(id, 100 + id * 4, 1));
+    const east = [4, 5].map((id) => house(id, 124 + id * 4, 1));
+    const rival = [6, 7].map((id) => house(id, 1000 + id * 4, 2));
+    const first = towns([...west, ...east, ...rival]);
+    const far = first.at(-1);
+    const joined = towns([...west, ...east, ...rival, house(8, 121, 1)]);
+    const kept = joined.at(-1) === far;
+    const result = { apart: said(first), joined: said(joined), kept, split: "" };
+    result.split = said(towns([...west, ...east, ...rival]));
+    // After many changes the result is that of counting everything again.
+    let seed = 7;
+    const random = (n: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return Math.floor((seed / 2147483648) * n);
+    };
+    const rows = [...west, ...east, ...rival];
+    let differing = 0;
+    const plain = (value: unknown) =>
+      JSON.stringify(value, (key, v) =>
+        key === "cells" ? undefined : v instanceof Map ? [...v].sort() : v,
+      );
+    for (let step = 0; step < 200; step++) {
+      if (random(3) === 0) rows.splice(random(rows.length), 1);
+      else rows.push(house(100 + step, random(1590), 1 + random(3), random(5)));
+      const list = towns(rows), again = rows.flat(), mine = new Set([3]);
+      if (plain(list) !== plain(groupBases(again))) differing++;
+      if (
+        plain(holdersOf(counts, mine)) !==
+        plain(holders(again, grid, 16, 1600, mine))
+      )
+        differing++;
+    }
+    return { ...result, differing };
+  });
+  expect(read).toEqual({
+    ...{ apart: "1:3 1:2 2:2", joined: "1:6 2:2", kept: true },
+    ...{ split: "1:3 1:2 2:2", differing: 0 },
+  });
+});
+
+test("a lane only opens the men around its view, and fights keep all theirs", async ({
+  page,
+}) => {
+  await page.goto("/diagnostics.html");
+  const read = await page.evaluate(async (BLOWS: number) => {
+    const { initUnits } = await import(
+      "/navigation/landscape/groups.js" as string
+    );
+    const units = initUnits();
+    const squad = (owner: number, x: number, men: number, tag = 16) =>
+      Array.from({ length: men }, () => [tag, x, 50, owner, owner * 99]).flat();
+    units.forces([900, 50, 3, 297, 4, 70, 0, 905, 50, 3, 297, 0, 8, 1]);
+    units.update(
+      [
+        ...squad(1, 50, 30, 16 | 8),
+        ...squad(2, 60, 20, 16 | BLOWS),
+        ...squad(2, 60, 5, 18),
+        ...squad(2, 400, 9),
+      ],
+      1,
+      1000,
+    );
+    const men = (cells: { count: number }[]) =>
+      cells.map(({ count }) => count).sort((a, b) => a - b);
+    const near = (x: number) => x < 100;
+    return {
+      ...{ all: men(units.soldiers()), near: men(units.soldiers(near)) },
+      ...{ workers: men(units.workers()), brawl: men(units.brawlers(24)) },
+    };
+  }, BLOWS);
+  expect(read).toEqual({
+    ...{ all: [9, 20, 30, 70], near: [20, 30] },
+    ...{ workers: [5, 8], brawl: [20, 30] },
+  });
+});

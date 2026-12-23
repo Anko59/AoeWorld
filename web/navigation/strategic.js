@@ -347,8 +347,8 @@ export function initStrategic(fog, actors) {
     holdings(values, cell) { if (holdingsLayer.update(values, cell)) { modelRevision++; previous = ''; } },
     settlements(values, governed) {
       // No rows: the sites are those of the last update.
-      const sites = !!values && settlements.update(values);
-      const held = provinces.buildings(sites ? settlements.rows() : null, governed);
+      const sites = !!values && settlements.update(values, provinces);
+      const held = provinces.buildings(sites ? settlements.rows() : null, governed, true);
       if (sites || held) { modelRevision++; previous = ''; }
     },
     provinceMap(hash) {

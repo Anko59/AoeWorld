@@ -179,7 +179,11 @@ export function initResources(fog, changed = () => {}) {
     // Living nodes, explored or not.
     get size() { return book.living; },
     // Wide views read the coarse cells: they are finer than a quarter of the reach.
-    items: unit => [...book.cells[REACH.resource / 4 / unit >= COARSE ? 1 : 0].values()],
+    items(unit, near = () => true) {
+      const found = [];
+      for (const cell of book.cells[REACH.resource / 4 / unit >= COARSE ? 1 : 0].values()) if (near(cell.x, cell.y)) found.push(cell);
+      return found;
+    },
     map: chart.map,
     world(w, h) { width = w; height = h; },
     // True when the counts moved since the last time it said so.

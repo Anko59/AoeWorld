@@ -68,9 +68,9 @@ export function createLane(reach, rule) {
       if (key === held) return groups;
       held = key; revision++;
       const mx = view.width / 2 + STRIDE + reach, my = view.height / 2 + STRIDE + reach;
-      const near = source().filter(({ x, y }) => Math.abs((x - y) * unit - bx * STRIDE) <= mx
-        && Math.abs((x + y) * unit / 2 - by * STRIDE) <= my);
-      return groups = groupItems(near, reach, unit, rule);
+      const near = (x, y) => Math.abs((x - y) * unit - bx * STRIDE) <= mx && Math.abs((x + y) * unit / 2 - by * STRIDE) <= my;
+      // A source with a whole world of items makes only those that are near.
+      return groups = groupItems(source(near).filter(({ x, y }) => near(x, y)), reach, unit, rule);
     },
     reset() { held = ''; groups = []; },
   };

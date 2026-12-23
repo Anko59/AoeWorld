@@ -1,86 +1,18 @@
-import { buildingKinds, nativeEntry } from '/interface/menu/catalog.js';
 import { actorColour } from '/minimap.js';
 import { buildingSprite } from '/navigation/landscape/sprites.js';
 import { countText } from '/navigation/landscape/fights.js';
 import { grow } from '/navigation/landscape/layout/declutter.js';
 import { FOE, OWN } from '/navigation/landscape/layout/group.js';
+import { CASTLE, HOUSE, TOWN_CENTER, createBases } from '/navigation/landscape/places/bases.js';
+import { eachChange, sortedRows } from '/navigation/landscape/places/rows.js';
 import { CLEAR } from '/navigation/landscape/space.js';
 
 // Map zoom draws one symbol per settlement, by tier: capital, city, town and a
-// village dot. A settlement is a set of connected 20-tile cells of one owner.
-export const CAPITAL_MIN = 80;  // buildings: the main settlement of a realm above this is its capital
-export const CITY_MIN = 220;
-export const TOWN_MIN = 60;
-const CELL = 20, STRIDE = 4096, ROW = 10;
-const kindIndex = name => buildingKinds.indexOf(name);
-const TOWN_CENTER = kindIndex('TownCenter'), HOUSE = kindIndex('House'), CASTLE = kindIndex('Castle');
-// Roads, bridges, walls, gates and fish traps shape a place; they do not make it bigger.
-const SKIP = new Set(['PalisadeWall', 'PalisadeGate', 'Bridge', 'StoneWall', 'StoneGate', 'Road', 'FishTrap'].map(kindIndex));
-
-export const baseTier = (size, capital) => capital && size > CAPITAL_MIN ? 0 : size >= CITY_MIN ? 1 : size >= TOWN_MIN ? 2 : 3;
-
-// Rows of ten: id, footprint x0 y0 x1 y1, kind, colour, owned, native id, owner.
+// village dot.
 export function groupBases(values) {
-  const cells = new Map();
-  for (let at = 0; at + ROW <= values.length; at += ROW) {
-    let finite = true;
-    for (let i = 0; i < ROW; i++) finite &&= Number.isFinite(values[at + i]);
-    const kind = values[at + 5], owned = values[at + 7];
-    if (!finite || (owned !== 0 && owned !== 1) || values[at + 3] <= values[at + 1]
-      || !(buildingKinds[kind] || nativeEntry(1, kind)) || SKIP.has(kind)) continue;
-    const x = (values[at + 1] + values[at + 3]) / 2, y = (values[at + 2] + values[at + 4]) / 2;
-    const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL), owner = values[at + 9];
-    if (!(cx >= 0 && cx < STRIDE && cy >= 0 && cy < STRIDE)) continue;
-    const key = (owner * STRIDE + cy) * STRIDE + cx;
-    let cell = cells.get(key);
-    if (!cell) {
-      cell = { cx, cy, owner, key, colour: values[at + 6], owned, count: 0, x: 0, y: 0, main: Infinity, natives: new Map(), parent: null };
-      cells.set(key, cell);
-    }
-    cell.count++; cell.x += x; cell.y += y;
-    if (kind === TOWN_CENTER) cell.main = Math.min(cell.main, values[at]);
-    if ((kind === TOWN_CENTER || kind === CASTLE || kind === HOUSE) && !cell.natives.has(kind)) cell.natives.set(kind, values[at + 8]);
-  }
-  const find = cell => {
-    let root = cell;
-    while (root.parent) root = root.parent;
-    while (cell.parent) { const next = cell.parent; cell.parent = root; cell = next; }
-    return root;
-  };
-  for (const cell of cells.values()) {
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-      const other = (dx || dy) && cells.get((cell.owner * STRIDE + cell.cy + dy) * STRIDE + cell.cx + dx);
-      if (!other) continue;
-      const a = find(cell), b = find(other);
-      // The lower key stays the root so the result never depends on arrival order.
-      if (a !== b) { if (a.key < b.key) b.parent = a; else a.parent = b; }
-    }
-  }
-  const joined = new Map();
-  for (const cell of cells.values()) {
-    const root = find(cell);
-    let base = joined.get(root);
-    if (!base) {
-      base = { owner: cell.owner, colour: cell.colour, owned: cell.owned, size: 0, x: 0, y: 0, main: Infinity, natives: new Map(), tier: 3 };
-      joined.set(root, base);
-    }
-    base.size += cell.count; base.x += cell.x; base.y += cell.y; base.main = Math.min(base.main, cell.main);
-    for (const [kind, native] of cell.natives) if (!base.natives.has(kind)) base.natives.set(kind, native);
-  }
-  const bases = [...joined.values()].map(base => { base.x /= base.size; base.y /= base.size; return base; })
-    .sort((a, b) => a.owner - b.owner || b.size - a.size || a.x - b.x || a.y - b.y);
-  // A realm's capital holds its first Town Center, or is its largest settlement.
-  const capitals = new Map();
-  for (const base of bases) {
-    const held = capitals.get(base.owner);
-    if (!held || base.main < held.main) capitals.set(base.owner, base);
-  }
-  for (const base of bases) {
-    base.tier = baseTier(base.size, capitals.get(base.owner) === base);
-    // Promote fortified villages before marker placement is ranked.
-    base.markerTier = base.tier === 3 && (base.natives.has(CASTLE) || base.natives.has(TOWN_CENTER)) ? 1 : base.tier;
-  }
-  return bases;
+  const bases = createBases(), { rows } = sortedRows(values, new Float64Array());
+  eachChange([], rows, bases.remove, bases.add);
+  return bases.list(rows);
 }
 
 const WIDTH = [92, 58, 30, 10];
