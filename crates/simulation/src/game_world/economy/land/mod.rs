@@ -63,11 +63,11 @@ fn radius(kind: BuildingKind) -> i32 {
     }
 }
 impl GameWorld {
-    /// Sample holdings on a different tick than the periodic AI fog update.
-    /// New exploration is included next cycle. Fog changes clip immediately.
+    /// At most one shared repainting and one clipped report per viewer per second.
+    /// New exploration is included next second. Fog mode changes clip immediately.
     /// Derived caches are deliberately excluded from the canonical replay hash.
     fn refresh_land(&self, cache: &mut Cache) {
-        let epoch = self.tick.0.div_ceil(20);
+        let epoch = self.tick.0 / 20;
         if cache.epoch != Some(epoch) {
             cache.revise(self);
             cache.viewers.clear();

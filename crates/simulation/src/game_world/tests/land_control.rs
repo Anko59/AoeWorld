@@ -74,18 +74,45 @@ fn destroyed_claims_expire_at_the_next_second_without_scanning_units() {
     let tc = world
         .place_town_center(PlayerId(0), TileCoord::new(30, 30))
         .unwrap();
-    // Holdings are sampled one tick after the fog update each second.
-    world.tick = aoe_core::Tick(1);
     let old = world.land_control(PlayerId(0));
     assert!(old.tiles > 0);
     // Let destruction retire the source in the spatial index as it does in play.
     world.remove_building(tc);
     assert!(world.building(tc).is_none());
-    world.tick = aoe_core::Tick(20);
+    world.tick = aoe_core::Tick(19);
     assert_eq!(world.land_control(PlayerId(0)), old);
-    world.tick = aoe_core::Tick(21);
+    world.tick = aoe_core::Tick(20);
     assert_eq!(world.land_control(PlayerId(0)).tiles, 0);
     assert_eq!(world.land_control_rebuilds(), 2);
+}
+
+#[test]
+fn reading_the_land_panel_does_not_hide_a_loss_at_the_statistics_boundary() {
+    let player = PlayerId(0);
+    for watching in [false, true] {
+        let mut config = WorldConfig::new(128, 128, Seed(7)).unwrap();
+        config.tick_hz = 20;
+        let mut world = GameWorld::new(config).unwrap();
+        let at = TileCoord::new(30, 30);
+        world
+            .spawn_unit(
+                player,
+                WorldPosition::from_tile_center(TileCoord::new(8, 8)).unwrap(),
+            )
+            .unwrap();
+        let tc = world.place_town_center(player, at).unwrap();
+        world.start_match_statistics(None);
+        world.tick = aoe_core::Tick(81);
+        if watching {
+            assert!(world.held_land(player).0 > 0);
+        }
+        world.tick = aoe_core::Tick(99);
+        world.remove_building(tc);
+        world.tick = aoe_core::Tick(100);
+        let sample = world.take_match_statistics();
+        let realm = sample.realms.iter().find(|r| r.player == player).unwrap();
+        assert_eq!((realm.tiles, realm.share_ppm), (0, 0));
+    }
 }
 
 #[test]
