@@ -99,13 +99,19 @@ test("an over-limit camera guard falls back to the visible subscription", async 
   expect(requests).toHaveLength(2);
   const [kind, revision = 0, x0 = 0, y0 = 0, x1 = 0, y1 = 0, zoom] =
     requests[0] ?? [];
+  // This viewport covers 79 tiles per side. The first request adds a
+  // sixth of that on each edge. Postcard doubles nonnegative signed tiles.
+  const side = 79;
+  const guard = 2 * Math.floor(side / 6);
+  const padded = 2 * side + 2 * guard;
+  expect([x1 - x0, y1 - y0]).toEqual([padded, padded]);
   expect(requests[1]).toEqual([
     kind,
     revision + 1,
-    x0 + 128,
-    y0 + 128,
-    x1 - 128,
-    y1 - 128,
+    x0 + guard,
+    y0 + guard,
+    x1 - guard,
+    y1 - guard,
     zoom,
   ]);
   const count = await page.evaluate(async () => {

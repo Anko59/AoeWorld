@@ -53,3 +53,12 @@ fn subscription_guard_reuses_small_pans_and_covers_the_new_view_at_map_edges() {
     assert!(guard_at_edge.width() <= aoe_protocol::MAX_SUBSCRIPTION_TILES);
     assert!(guard_at_edge.height() <= aoe_protocol::MAX_SUBSCRIPTION_TILES);
 }
+
+#[test]
+fn the_guard_scales_down_to_the_riders_in_a_close_view() {
+    let small = TileRect::from_xywh(120, 120, 24, 18);
+    let guard = guarded_subscription(small, [256, 256]);
+    assert_eq!(guard, TileRect::from_xywh(116, 116, 32, 26));
+    assert!(contains(guard, TileRect::from_xywh(124, 116, 24, 18)));
+    assert!(!contains(guard, TileRect::from_xywh(125, 116, 24, 18)));
+}

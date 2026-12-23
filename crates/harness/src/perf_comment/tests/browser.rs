@@ -40,7 +40,8 @@ fn every_counter_the_benchmark_records_has_a_row() {
             .map(str::to_owned),
     );
     recorded.dedup();
-    assert_eq!(recorded.len(), 16, "{recorded:?}");
+    assert_eq!(recorded.len(), 17, "{recorded:?}");
+    assert!(recorded.iter().any(|name| name == "camera.request_tiles"));
     for counter in &recorded {
         assert!(
             rows.contains(counter),
