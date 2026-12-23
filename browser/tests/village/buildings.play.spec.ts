@@ -200,6 +200,16 @@ test("villager build menu places a House and watches authoritative completion", 
     (await actors()).filter((a) => a.kind === "PalisadeWall");
   await expect.poll(async () => (await walls()).length).toBeGreaterThan(1);
   const farm = await waitForCompletion("Farm");
+  // The farm's builder helps with the wall beside it before it farms.
+  // Labels disappear between segments while the builder walks to the next one.
+  await expect(async () => {
+    const segments = await walls();
+    expect(segments.length).toBeGreaterThan(1);
+    for (const segment of segments) expect(segment.hp).toBe(segment.maxHp);
+  }).toPass({ timeout: 60_000 });
+  await expect(page.locator("#construction-labels span")).toHaveCount(0, {
+    timeout: 60_000,
+  });
   await expect(page.locator("#workers-food")).toHaveText("1", {
     timeout: 15_000,
   });
@@ -213,15 +223,6 @@ test("villager build menu places a House and watches authoritative completion", 
   await page.mouse.click(farm.x, farm.y + 32, { button: "right" });
   await expect(page.locator("#selection-task")).toHaveText("Farming");
   await expect(page.locator("#workers-food")).toHaveText("1");
-  // Labels disappear between segments while the builder walks to the next one.
-  await expect(async () => {
-    const segments = await walls();
-    expect(segments.length).toBeGreaterThan(1);
-    for (const segment of segments) expect(segment.hp).toBe(segment.maxHp);
-  }).toPass({ timeout: 60_000 });
-  await expect(page.locator("#construction-labels span")).toHaveCount(0, {
-    timeout: 60_000,
-  });
   await centerVillage(page, true);
   await writeFile(
     "../.cache/client-shots/village-actors.json",
