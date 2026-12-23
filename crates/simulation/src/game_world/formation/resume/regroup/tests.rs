@@ -296,3 +296,28 @@ fn an_army_rebuilt_one_by_one_knows_its_width_and_its_widest_body() {
     assert_eq!(width, side.unwrap() + gap / 2);
     assert!(width * 2 >= before.0, "{width} of {}", before.0);
 }
+
+/// An army behind a wall is near, but there is no way to it: the soldier
+/// walks its own route. A comrade on the army's side of the wall rejoins.
+#[test]
+fn a_soldier_never_joins_an_army_it_cannot_walk_to() {
+    let mut w = world();
+    let player = PlayerId(0);
+    for y in 0..192 {
+        w.economy.blocked_tiles.insert(TileCoord::new(60, y));
+    }
+    let army: Vec<_> = (0..6)
+        .map(|n| w.spawn_militia(player, at(64 + n % 3, 40 + n / 3)).unwrap())
+        .collect();
+    w.issue_formation_move(player, &army, Formation::Line, at(150, 40), false, true)
+        .unwrap();
+    let marker = w.formations.iter().next().unwrap().1.marker;
+    let cut_off = w.spawn_militia(player, at(56, 40)).unwrap();
+    let comrade = w.spawn_militia(player, at(72, 44)).unwrap();
+    let resume = Resume::new(at(150, 40), marker);
+    w.resume_marches(vec![(cut_off, resume), (comrade, resume)], &mut Vec::new());
+    assert_eq!(w.route_metrics.rejoined_units, 1);
+    let carrier = w.units[w.lookup[&army[0]]].formation;
+    assert_eq!(w.units[w.lookup[&comrade]].formation, carrier);
+    assert_ne!(w.units[w.lookup[&cut_off]].formation, carrier);
+}

@@ -3,6 +3,7 @@
 //! added where it stands and closes up along the army's path like any member
 //! that trails its slot.
 use super::*;
+use aoe_map::LandBucket;
 
 /// A soldier further behind than this marches with the others left behind
 /// (`regroup`): an unseen army's arrival sets all its members on their slots.
@@ -59,9 +60,10 @@ impl GameWorld {
             .get(&id)
             .into_iter()
             .flat_map(|queue| queue.pending.iter());
-        std::iter::once(&resume.marker)
+        let near = std::iter::once(&resume.marker)
             .chain(pending)
-            .find_map(|leg| marches.get(&leg.order_id))?
+            .find_map(|leg| marches.get(&leg.order_id))?;
+        let mut near: Vec<_> = near
             .iter()
             .filter_map(|leader| {
                 let group = self.formations.get(leader)?;
@@ -75,8 +77,18 @@ impl GameWorld {
                     && distance <= REACH + i64::from(group.half_width))
                 .then_some((distance, *leader))
             })
-            .min()
-            .map(|(_, leader)| leader)
+            .collect();
+        near.sort_unstable();
+        // Near in a straight line is not enough: an army over the river or
+        // behind a wall is out of reach for a body that only closes up. That
+        // soldier walks its own route, all the way round if there is one.
+        let bucket = LandBucket::for_radius(unit.kind.collision_radius())?;
+        let from = unit.position.tile_floor();
+        near.into_iter().map(|(_, leader)| leader).find(|leader| {
+            let to = self.formations[leader].anchor.tile_floor();
+            self.land_reachable_bounded(unit.player, bucket, from, to)
+                .is_ok_and(|reach| reach.is_reachable())
+        })
     }
 
     fn join_group(&mut self, leader: EntityId, soldiers: &[(EntityId, Resume)]) {
