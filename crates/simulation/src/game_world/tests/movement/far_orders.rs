@@ -392,10 +392,13 @@ fn column_woken_after_its_turn_does_not_wait_for_a_tactical_route() {
     w.advance_columns(&mut Vec::new());
     assert!(!w.active_movers.contains(leader));
 
-    // Another column entering a watched chunk can wake this one after its
-    // proposal has run but before the movers advance their anchors.
+    // Distant columns no longer subscribe to every crossing. A direct
+    // attack still wakes the formation after its proposal has run and
+    // before movers advance their anchors.
     let chunk = aoe_core::ChunkCoord::from_position(center(100, 101));
     w.wake_formations_by_arrival(chunk, PlayerId(2));
+    assert!(!w.active_movers.contains(leader));
+    w.wake_formation_of(ids[1]);
     assert!(w.active_movers.contains(leader));
     assert!(w.advance_formation_anchor(index, &mut Vec::new(), &[]));
     let start = w.formation_anchor(leader).unwrap();

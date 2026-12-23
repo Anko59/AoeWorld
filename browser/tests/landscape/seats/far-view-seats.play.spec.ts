@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import { test } from "../../../server.js";
+import { type Board, army, board, of, steward } from "./kingdom.js";
 
 test("seat records and work names are read, and domain outlines close", async ({
   page,
@@ -14,7 +15,7 @@ test("seat records and work names are read, and domain outlines close", async ({
       work: [23, 20, 7, 21, 15, 22, 14, 26, 1, 99].map(r.workLabel),
       rows: r.parseSeats([
         0, 5, 9, 10, 20, 68, 100, 0, 0, 0, 1, 6, 10, 30, 40, 23, 7, 8, 2, 0, 1,
-        7, 11, 50, 60, -1, 0, 0, 0, 0,
+        7, 11, 50, 60, -1, 0, 0, 0, 0, 2, 6, 12, 30, 40, 4, 90, 80, 70, 60,
       ]),
       loops: d.chainLoops(outer).length,
       points: d.chainLoops(outer)[0].length / 2,
@@ -35,9 +36,26 @@ test("seat records and work names are read, and domain outlines close", async ({
     "works",
   ]);
   expect(rule.rows).toEqual([
-    { vassal: false, building: 5, unit: 9, x: 10, y: 20, work: null },
-    { vassal: true, building: 6, unit: 10, x: 30, y: 40, work: { kind: 23 } },
-    { vassal: true, building: 7, unit: 11, x: 50, y: 60, work: null },
+    { role: "Steward", building: 5, unit: 9, x: 10, y: 20, work: null },
+    {
+      role: "Vassal",
+      building: 6,
+      unit: 10,
+      x: 30,
+      y: 40,
+      work: { kind: 23 },
+    },
+    { role: "Vassal", building: 7, unit: 11, x: 50, y: 60, work: null },
+    {
+      role: "Governor",
+      building: 6,
+      unit: 12,
+      x: 30,
+      y: 40,
+      work: null,
+      stewards: 4,
+      income: [90, 80, 70, 60],
+    },
   ]);
   // Segments chain into one closed loop; a hole is subtracted from the area.
   expect(rule.loops).toBe(1);
@@ -97,4 +115,89 @@ test("a domain is painted on the far view, and the ground outside it stays bare"
   const gold = (pixel: number[] = []) => (pixel[0] ?? 0) - (pixel[2] ?? 0);
   expect(gold(inside)).toBeGreaterThan(25);
   expect(gold(outside)).toBeLessThan(10);
+});
+
+test("managers wear their card alone and one card with a count per role when they stand close", async ({
+  page,
+}) => {
+  const seats = [
+    ...[1, 90, 91, 4060, 4000, 23, 0, 0, 1, 0], // a Vassal building a road
+    ...[2, 1, 95, 4000, 4000, 3, 60, 30, 10, 0], // a Governor beside a Steward
+  ];
+  // The first Steward's men: two on food, one on gold, one idle, one building.
+  const workers = [0, 0, 2, -1, -1].flatMap((job, i) => [
+    ...[200 + i, 5001, job, i === 3 ? 1 : 0, -1],
+  ]);
+  const look = await board(page, {
+    seats,
+    workers,
+    castles: [
+      ...steward(1, 4000, 4000),
+      ...steward(2, 4040, 4060),
+      ...steward(3, 3970, 4010),
+    ],
+    armies: army(7, 4000, 3960),
+  });
+  await look({ zoom: 0.003 });
+  const group = page.locator(".manager-group");
+  await expect(group).toHaveCount(1);
+  await expect(group).toHaveText(
+    "1 Governor3 Stewards1 General1 Vassal75 workers, 1 idle",
+  );
+  await expect(group).toHaveAccessibleName(
+    /food 2 · wood 0 · gold 1 · stone 0/,
+  );
+  await expect(group.locator(".sc-jobs i").first()).toBeVisible();
+  await expect(page.locator(".steward-card, .army-token")).toHaveCount(0);
+  // A click on a group goes to its ground instead of selecting one of them.
+  const click = await group.evaluate((node) => {
+    const { board } = window as unknown as { board: Board };
+    const box = node.getBoundingClientRect();
+    const at = [box.x + box.width / 2, box.y + box.height / 2] as const;
+    return [board.entity(...at), board.pick(...at)];
+  });
+  expect(click[0]).toBeNaN();
+  expect(click[1]).not.toBeNull();
+
+  const close = await look({ zoom: 0.09 });
+  expect(of(close, "managers")).toHaveLength(5);
+  // Governor and Steward share a Town Center: one card, and a click selects it.
+  await expect(group).toHaveText("1 Governor1 Steward25 workers, 1 idle");
+  const both = await group.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    return (window as unknown as { board: Board }).board.entity(
+      box.x + box.width / 2,
+      box.y + box.height / 2,
+    );
+  });
+  expect(both).toBe(-2);
+  await expect(page.locator(".steward-card")).toHaveCount(3);
+  await expect(page.locator(".steward-card", { hasText: "road" })).toHaveCount(
+    1,
+  );
+  await expect(page.locator(".army-token")).toContainText("42");
+});
+
+test("a Governor wears a card with the province's Stewards and income, on foot too", async ({
+  page,
+}) => {
+  const seats = [
+    ...[2, 6, 12, 3900, 4000, 4, 90, 80, 70, 60],
+    ...[2, -1, 13, 4100, 4000, -1, 0, 0, 0, 0],
+  ];
+  const look = await board(page, { seats });
+  expect(of(await look({ zoom: 0.05 }), "managers")).toHaveLength(2);
+  const cards = page.locator(".steward-card");
+  await expect(cards).toHaveText(["Governor4 Stewards", "Governoron the way"]);
+  await expect(cards.first()).toHaveAccessibleName(/food 90 · wood 80/);
+  const ids = await cards.evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const box = node.getBoundingClientRect();
+      return (window as unknown as { board: Board }).board.entity(
+        box.x + box.width / 2,
+        box.y + box.height / 2,
+      );
+    }),
+  );
+  expect(ids).toEqual([-7, 13]);
 });

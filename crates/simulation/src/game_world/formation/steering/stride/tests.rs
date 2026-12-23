@@ -34,8 +34,12 @@ fn march(watched: bool) -> (GameWorld, [EntityId; 2]) {
 fn unseen_movers_stride_or_ride_and_cover_the_same_ground() {
     let (mut every, ids) = march(false);
     let (mut strided, _) = march(true);
+    // Seven column turns and eighteen single-unit strides. Measure both
+    // over whole periods so a partly banked turn cannot skew distance.
+    assert_eq!(strided.formations.column_turn, 36);
+    assert_eq!(strided.config.ticks(STRIDE), 14);
     let mut steps = [0u32; 2];
-    for _ in 0..160 {
+    for _ in 0..252 {
         let before = ids.map(|id| strided.unit(id).unwrap().position);
         every.advance();
         strided.advance();
@@ -43,12 +47,11 @@ fn unseen_movers_stride_or_ride_and_cover_the_same_ground() {
             steps[n] += u32::from(strided.unit(*id).unwrap().position != before[n]);
         }
     }
-    // The walker strides (a step in four ticks); the formed group rides,
-    // set on its slots once in `GROUP_RIDE_TICKS` (issue 1370 B3).
-    for (n, (id, moves)) in ids.iter().zip([36..=44, 8..=20]).enumerate() {
+    // The walker may take one step on issue before its first stride.
+    for (n, (id, moves)) in ids.iter().zip([18..=19, 7..=7]).enumerate() {
         assert!(
             moves.contains(&steps[n]),
-            "unit {n} moved on {} of 160 ticks",
+            "unit {n} moved on {} of 252 ticks",
             steps[n]
         );
         let x = |w: &GameWorld| w.unit(*id).unwrap().position.x - 60 * 1024;
@@ -124,7 +127,7 @@ fn a_mover_on_a_screen_at_unit_zoom_steps_every_tick() {
 }
 
 #[test]
-fn an_unseen_group_waiting_for_its_route_steps_every_sixteenth_tick_and_banks_nothing() {
+fn an_unseen_ai_group_waiting_for_its_route_steps_every_thirty_second_tick_and_banks_nothing() {
     let (mut w, [_, member]) = march(true);
     let leader = w.units[w.lookup[&member]].formation.unwrap();
     assert_eq!(
@@ -159,6 +162,38 @@ fn an_unseen_group_waiting_for_its_route_steps_every_sixteenth_tick_and_banks_no
 }
 
 #[test]
+fn a_new_column_leaves_on_the_group_ride_clock_then_takes_full_turns() {
+    let (mut w, [_, member]) = march(true);
+    let (mut short, _) = march(true);
+    let first = w.config.ticks(super::super::group_ride::GROUP_RIDE_TICKS);
+    let turn = w.formations.column_turn;
+    assert!(turn > first);
+    short.set_column_turn(first);
+    let start = w.unit(member).unwrap().position;
+    for _ in 0..=first {
+        w.advance();
+        short.advance();
+        assert_eq!(
+            w.unit(member).unwrap().position,
+            short.unit(member).unwrap().position
+        );
+        if w.formations.columns[1] > 0 {
+            break;
+        }
+    }
+    let paid = w.unit(member).unwrap().position;
+    assert!(paid.x > start.x);
+    assert_eq!(w.formations.columns[1], 1);
+    for _ in 1..turn {
+        w.advance();
+        assert_eq!(w.unit(member).unwrap().position, paid);
+    }
+    w.advance();
+    assert!(w.unit(member).unwrap().position.x > paid.x);
+    assert_eq!(w.formations.columns[1], 2);
+}
+
+#[test]
 fn an_unseen_group_dozes_between_its_turns_while_its_carrier_marches() {
     let (mut w, [_, member]) = march(true);
     let leader = w.units[w.lookup[&member]].formation.unwrap();
@@ -166,13 +201,14 @@ fn an_unseen_group_dozes_between_its_turns_while_its_carrier_marches() {
         w.advance();
     }
     let (visits, start) = (w.group_visits(), w.unit(member).unwrap().position);
-    for _ in 0..64 {
+    let placements = w.formations.columns[1];
+    let ticks = 2 * w.formations.column_turn;
+    for _ in 0..ticks {
         w.advance();
     }
-    // Riding, it is visited on its placement turns only: once in sixteen
-    // ticks, though its carrier marches the anchor every fourth tick.
     let visited = w.group_visits() - visits;
-    assert!(visited <= 6, "visited on {visited} of 64 ticks");
+    assert_eq!(w.formations.columns[1] - placements, 2);
+    assert!(visited <= 6, "visited on {visited} of {ticks} ticks");
     assert!(w.unit(member).unwrap().position.x > start.x + 2 * 1024);
     assert!(w.formations.contains_key(&leader));
 }

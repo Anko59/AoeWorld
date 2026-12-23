@@ -19,8 +19,8 @@ mod occupancy;
 mod recovery;
 mod spawning;
 mod table;
-pub(crate) use cells::CellUnit;
 use cells::CellUnits;
+pub(crate) use cells::{CellUnit, Stride};
 pub use map_herds::MapHerdSnapshot;
 pub use table::{AnimalKind, WILDLIFE_RULES, WildlifeRules};
 

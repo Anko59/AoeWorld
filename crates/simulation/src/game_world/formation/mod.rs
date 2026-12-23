@@ -179,6 +179,9 @@ pub(crate) struct Group {
     /// A riding group whose placement was refused steers until this tick
     /// (`group_ride::place_riding_groups`) instead of riding again at once.
     rides_from: u64,
+    /// After a refused march this order steers locally until this tick.
+    /// A replacement order or a different group has its own clock.
+    column_from: u64,
     pub(in crate::game_world::formation) column_since: Option<u64>,
     pub(in crate::game_world::formation) tactical_leg: bool,
     /// Once the column must detour, ask for the next leg to its actual
@@ -288,8 +291,6 @@ impl GameWorld {
         Some(group.members[group.member_index(id)?].goal)
     }
 
-    /// One unit leaves its group: a death, a stop, a single-unit move or
-    /// retaliation. The others keep route, slots, queue and pace.
     /// The members of `leader`'s group still in it.
     pub(crate) fn attached_members(&self, leader: EntityId) -> Vec<EntityId> {
         self.formations.get(&leader).map_or_else(Vec::new, |group| {

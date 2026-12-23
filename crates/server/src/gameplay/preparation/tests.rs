@@ -118,6 +118,16 @@ async fn a_cold_order_waits_without_delaying_another_seat_or_the_tick() {
     let (a, _) = service.register(None, tx_a).await;
     let token = service.slot_infos().await[1].token;
     let (b, _) = service.join_slot(token, tx_b).await.unwrap();
+    // A watched mover steps each tick. Keep the queue under test free
+    // of view frames so the first reply must be the command receipt.
+    service.human_views.lock().unwrap().insert(
+        b,
+        aoe_simulation::HumanView {
+            player: PlayerId(1),
+            region: aoe_core::TileRect::from_xywh(16, 16, 64, 64),
+            unit_zoom: true,
+        },
+    );
     service.queue_move(a, 1, first, at(30, 20)).await;
     let ready = Arc::new(AtomicBool::new(false));
     service

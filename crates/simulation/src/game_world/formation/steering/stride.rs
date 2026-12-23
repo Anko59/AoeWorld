@@ -1,24 +1,21 @@
-//! With a human seat, a mover no human client shows at unit zoom steps on
-//! every `STRIDE`-th tick only and banks each skipped tick's movement in its
-//! carry, so it covers the same ground in fewer, longer steps. Fighters and
-//! player-controlled troops on screen step every tick. In the column trial,
-//! peaceful AI ranks can interpolate their slots behind a full-rate anchor.
-//! A formation strides on its leader's phase, so an unseen group steps as one
-//! block, and its targets are prepared, on one tick in four; in sixteen once
-//! its leader waits for a route or has none left (`stride_of`).
+//! With a human seat, a mover no human client shows at unit zoom steps
+//! on its stride and banks each skipped tick's movement in its carry. A
+//! formation strides on its leader's phase. Peaceful AI ranks can follow
+//! their anchor on a longer clock. A person's soldiers keep short steps
+//! and engage at full rate, including outside the camera.
 use super::*;
 use crate::game_world::agenda::Phase;
 mod ranks;
 
 /// Reference ticks between two steps of an unseen mover (`WorldConfig::ticks`).
-pub(crate) const STRIDE: u64 = 4;
+pub(crate) const STRIDE: u64 = 14;
 /// Reference ticks between two steps of an unseen group whose leader waits
 /// for its route or has finished it: it only settles into its slots around a
 /// still anchor. On the owner's Anatolia 4 (99 AIs) about 70% of moving
 /// groups wait, and half of the group steering was spent on them (#978); at
 /// 250k units 87% of live groups had finished their route (#1189). Only the
 /// waiting groups skip banking: their slots do not move at all.
-pub(crate) const WAITING_STRIDE: u64 = 16;
+pub(crate) const WAITING_STRIDE: u64 = 32;
 
 /// What a group does this tick (`group_turn`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,10 +46,22 @@ impl GameWorld {
             self.combat.attackers.len(),
         );
         self.combat.chased.clear();
-        for order in self.combat.attackers.values() {
-            self.combat.chased.insert(order.target);
+        for target in self
+            .combat
+            .attackers
+            .par_filter_map(|_, order| Some(order.target))
+        {
+            self.combat.chased.insert(target);
         }
+        // Most movers simply step: workers name them, and only the others are
+        // looked at in order.
+        let world = &*self;
+        let steps = crate::game_world::parallel::par_map_each(movers, |&id| world.surely_steps(id));
+        let mut steps = steps.into_iter();
         movers.retain(|&id| {
+            if steps.next() == Some(true) {
+                return true;
+            }
             if !self.economy.commuting.is_empty() && self.advance_commute(id, changed) {
                 return false;
             }
@@ -73,18 +82,41 @@ impl GameWorld {
         });
     }
 
+    /// Whether nothing below lets `id` sit this tick out, on the picture
+    /// before anybody rides.
+    fn surely_steps(&self, id: EntityId) -> bool {
+        let Some(&index) = self.lookup.get(&id) else {
+            return false;
+        };
+        !self.economy.commuting.contains_key(&id)
+            && !self.unwatched_still_unit(index)
+            && !self.rides.under_way(id)
+            && !(self.units[index].order.is_some() && self.rides(index))
+            && self.field_approach_turn(id).is_none()
+            && !self.sits_out(index)
+    }
+
     /// Distant combatants use the same path and movement credit. Put the
     /// final approach on the battle clock too, so no collision proposal or
     /// target search runs until the next step. A wake can interrupt it.
     fn bank_field_approach(&mut self, id: EntityId) -> bool {
-        let Some(&index) = self.lookup.get(&id) else {
+        let Some((index, left)) = self.field_approach_turn(id) else {
             return false;
         };
+        if !self.bank_rest(index, id, false, left) {
+            return false;
+        }
+        self.agenda.schedule(Phase::Mover, id, self.tick.0 + left);
+        self.route_metrics.field_steps += left;
+        true
+    }
+
+    /// The ticks a fighter's far approach can be banked for now.
+    fn field_approach_turn(&self, id: EntityId) -> Option<(usize, u64)> {
+        let &index = self.lookup.get(&id)?;
         let actor = &self.units[index];
         let u = &actor.state;
-        let Some(enemy) = u.attack_target else {
-            return false;
-        };
+        let enemy = u.attack_target?;
         if actor.formation.is_some()
             || actor.order.is_none()
             || actor.obstruction.is_some()
@@ -93,28 +125,17 @@ impl GameWorld {
             || !self.holdable(id)
             || !self.holdable(enemy)
         {
-            return false;
+            return None;
         }
-        let now = self.tick.0;
         let stride = self.config.ticks(20).max(1);
-        let phase = (now + u64::from(id.0)) % stride;
+        let phase = (self.tick.0 + u64::from(id.0)) % stride;
         if phase == 0 {
-            return false;
+            return None;
         }
-        let Some(goal) = self.attack_goal(enemy, u.player) else {
-            return false;
-        };
+        let goal = self.attack_goal(enemy, u.player)?;
         let (_, range) = self.native_attack_ranges(u.player, &self.unit_state_stats(u));
-        if goal.distance_squared(u.position) <= (range + 512).pow(2) {
-            return false;
-        }
-        let left = stride - phase;
-        if !self.bank_rest(index, id, false, left) {
-            return false;
-        }
-        self.agenda.schedule(Phase::Mover, id, now + left);
-        self.route_metrics.field_steps += left;
-        true
+        (goal.distance_squared(u.position) > (range + 512).pow(2))
+            .then_some((index, stride - phase))
     }
 
     /// Attributes the movers that step this tick, after the parked ones left:
@@ -203,25 +224,54 @@ impl GameWorld {
             && (self.unwatched_still_unit(index)
                 || !(self.tick.0 + u64::from(phase.0))
                     .is_multiple_of(self.config.ticks(self.stride_of(phase))))
-            && self.unseen_bystander(index)
+            && (self.unseen_bystander(index) || self.unseen_approach(index))
+    }
+
+    /// A lone fighter nobody sees, still well out of reach of its target,
+    /// walks there in strides; only the last tiles are stepped.
+    fn unseen_approach(&self, index: usize) -> bool {
+        let u = &self.units[index].state;
+        let Some(attacker) = self.combat.attackers.get(&u.id) else {
+            return false;
+        };
+        if self.units[index].formation.is_some()
+            || !(u.moving || u.planning)
+            || self.vision.human_seats.contains(&u.player)
+            || self.seen_by_a_person(index)
+        {
+            return false;
+        }
+        let Some(goal) = self.attack_goal(attacker.target, u.player) else {
+            return false;
+        };
+        let (_, range) = self.native_attack_ranges(u.player, &self.unit_state_stats(u));
+        let reach = range + 3 * i64::from(aoe_core::FIXED_SUBUNITS_PER_TILE);
+        goal.distance_squared(u.position) > reach * reach
     }
 
     /// The stride of the unit or group led by `phase`: longer for a group
     /// whose leader waits for its route.
     pub(super) fn stride_of(&self, phase: EntityId) -> u64 {
-        // A group whose route is done only settles into slots round a still
-        // anchor, as one waiting for its route does: 87% of live groups at
-        // 250k units (S3, #1189), every one unseen. It banks its walk.
-        let done = self.formations.contains_key(&phase)
-            && self
-                .lookup
-                .get(&phase)
-                .is_some_and(|&index| self.units[index].order.is_none());
-        if self.waits_for_route(phase) || done {
-            WAITING_STRIDE
-        } else {
-            STRIDE
+        self.stride_period(
+            self.lookup.get(&phase).copied(),
+            self.formations.contains_key(&phase),
+        )
+    }
+
+    /// Keep a person's troops on their tactical clock through a pan. A
+    /// working villager needs short steps between a load and its drop-off.
+    fn stride_period(&self, carrier: Option<usize>, grouped: bool) -> u64 {
+        let Some(index) = carrier else { return STRIDE };
+        let unit = &self.units[index].state;
+        // A group without a route only settles around a still anchor.
+        let waiting =
+            grouped && (self.units[index].order.is_none() || self.waiting_for_route(index));
+        if self.vision.human_seats.contains(&unit.player)
+            || (unit.kind == crate::UnitKind::Villager && self.has_work_task(unit.id))
+        {
+            return if waiting { 16 } else { 4 };
         }
+        if waiting { WAITING_STRIDE } else { STRIDE }
     }
 
     /// Whether the group led by `phase` waits for its leader's route.
@@ -259,12 +309,7 @@ impl GameWorld {
             return Turn::Steers;
         }
         let carrier = self.lookup.get(&leader).copied();
-        let waiting = carrier.is_some_and(|index| self.waiting_for_route(index));
-        let stride = if waiting || carrier.is_some_and(|index| self.units[index].order.is_none()) {
-            WAITING_STRIDE
-        } else {
-            STRIDE
-        };
+        let stride = self.stride_period(carrier, true);
         let off_turn = carrier.is_some_and(|index| self.unwatched_still_unit(index))
             || !(self.tick.0 + u64::from(leader.0)).is_multiple_of(self.config.ticks(stride));
         let unseen = group.members.iter().filter(|m| !m.detached).all(|m| {
