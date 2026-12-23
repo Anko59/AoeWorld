@@ -90,6 +90,10 @@ The rating (`rating.py`) fits all ranked games together: a pair of seats of an n
 today's AI stays at 1500, and each rating has its uncertainty. Only who lasted longer counts. Realms still
 standing at the time limit share the place.
 
+`python3 -m league compare` answers whether an AI is stronger than today's, also from bad starts: each AI against
+today's AI from the very same starts of the ranked games. The 95 % range counts maps, not starts, because the starts
+of one map hang together. Bad starts are the third of a map's starts where the other AIs did worst.
+
 Style (`style.py`) is a few numbers from the minute-by-minute census: army mix, build order, aggression,
 expansion, managers. The distance between two styles is 0 for the same play and about 1 for nothing in
 common. How much one AI's numbers change from map to map is measured and taken off, and only AIs with

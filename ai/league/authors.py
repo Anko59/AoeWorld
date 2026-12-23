@@ -183,6 +183,7 @@ class Mutator:
             return True
         # A model that says nothing at all counts as refused: its brief comes again later.
         if self.job["model"]["cli"] == "pi" and time.time() - self.started > SILENT_SECONDS and not any(self.messages()):
+            self.early = True
             self.kill()
             return True
         # Time spent waiting for the machine is not the mutator's.

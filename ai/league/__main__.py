@@ -1,9 +1,11 @@
-"""python3 -m league install | probe | start | status | table | pause | resume | stop | set workers=N beside=N mutators=N round=N
+"""python3 -m league install | probe | start | status | table | compare | pause | resume | stop | set workers=N beside=N mutators=N round=N
 
 start    run it in the background from now on, also after a restart of the machine or a crash
 install <aoe-harness>  copy this harness, its source and the league into the league's directory
 probe    record the fixed games that show whether two AIs give the same orders (`start` does it when needed)
 allow "<model>" <usd>  let a model that costs money spend this much in all, from the next job on; 0 ends it at once
+compare  each AI against today's AI from the very same starts, with uncertainty
+final N  from now on only the N best AIs and today's play ranked games, to prove who is stronger
 pause    end all running games at once and start nothing until `resume`"""
 
 import os
@@ -11,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import engine, store
+from . import engine, games, rating, store
 
 
 def status():
@@ -46,6 +48,30 @@ def table():
                   f"worst {start['worst']['score']:.2f} ({start['worst']['map']}), lead from the same start {start['lead']:+.2f}")
 
 
+def compare():
+    """Is an AI stronger than today's? Each against today's AI on the very same starts."""
+    from .league import RANKED, League
+
+    league, final = League(), store.read(store.ROOT / "final.json")
+    rows = [g for g in league.games if g["stage"] == RANKED]
+    if final:
+        rows = [g for g in rows if g["began_at"] >= final["since"]]
+        print(f"Only games since {final['since']}, when the best of {final['chosen_from']} AIs were chosen: {final['ratings_then']}")
+    ends = {g["id"]: games.stored(g["id"])["result"]["series"][-1]["seats"] for g in rows}
+    second = lambda game, index: rating.clearly_ahead(game, index, ends[game["id"]])
+    for title, bad, score in (
+        ("All starts:", False, None), ("Only the worst third of the starts:", True, None),
+        ("Second reading, twice the soldiers and Villagers is ahead, all starts:", False, second),
+        ("Second reading, the worst third of the starts:", True, second),
+    ):
+        print(title)
+        for name, row in sorted(rating.versus(rows, bad=bad, score=score).items(), key=lambda kv: -kv[1]["lead"]):
+            low, high = row["range"]
+            sure = "too few maps for a range" if low is None else f"95 % range {low:+.2f} to {high:+.2f}"
+            print(f"  {row['lead']:+.2f} ({row['own']:.2f} against {row['anchor']:.2f}; {sure}; {row['starts']} starts on "
+                  f"{row['maps']} maps)  {league.cards[name]['name']}")
+
+
 UNIT = """[Unit]
 Description=AoeWorld AI league
 
@@ -61,6 +87,8 @@ CPUWeight=20
 IOWeight=20
 MemoryMax=8G
 OOMScoreAdjust=600
+# Out of memory, one mutator may die; the league and its games go on.
+OOMPolicy=continue
 
 [Install]
 WantedBy=default.target
@@ -105,6 +133,12 @@ def main():
         status()
     elif words[0] == "table":
         table()
+    elif words[0] == "final":
+        from .league import League
+
+        print(League().final(int(words[1])))
+    elif words[0] == "compare":
+        compare()
     elif words[0] == "status":
         status()
     else:

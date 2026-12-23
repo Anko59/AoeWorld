@@ -217,11 +217,15 @@ def measured(row):
     return {**row, "styles": [style.measure(series, i, TICK_HZ) for i in range(len(row["seats"]))]}
 
 
+def stored(name):
+    with gzip.open(store.GAMES / f"{name}.json.gz", "rt") as text:
+        return json.load(text)
+
+
 def story(line_or_id, seat_index, step=5):
     """A readable timeline of one seat against the best other seat, for the mutators."""
     if isinstance(line_or_id, str):
-        with gzip.open(store.GAMES / f"{line_or_id}.json.gz", "rt") as text:
-            line_or_id = json.load(text)
+        line_or_id = stored(line_or_id)
     line, rows = line_or_id, []
     for sample in line["result"]["series"][::step]:
         minute = round(sample["tick"] / TICK_HZ / 60)

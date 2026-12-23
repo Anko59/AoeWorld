@@ -209,7 +209,13 @@ class League:
         """The next ranked game. A series is one map with one seed, played as often as it has AIs: each
         time all move one seat on, so every AI plays every start and is compared with the others there."""
         rows, chosen = [], None
+        final = store.read(store.ROOT / "final.json")
+        if final:
+            final = [n for n in final["ais"] if self.cards[n]["state"] != "failed"]
         for series in self.open_series():
+            if final and series["order"] != final:
+                rows.append(series)  # goes on after the final
+                continue
             played = [g["turn"] for g in self.games if g.get("series") == series["id"]] + series["broken"]
             under_way = [s["turn"] for s in running if s.get("series") == series["id"]]
             turns = [t for t in range(len(series["order"])) if t not in played]
@@ -231,6 +237,7 @@ class League:
             # Today's AI is always in, as the yardstick; then the uncertain and the strong ones.
             order = sorted(living, key=lambda n: (n != "reference", -(self.rated(n)[1] * 2 + self.rated(n)[0] / 4)))[:size]
             chance.shuffle(order)
+            order = final or order
             arenas = self.arenas[RANKED]
             series = {"id": f"s{number:04}", "arena": arenas[number % len(arenas)], "seed": chance.randrange(1, 10**6),
                       "order": order, "broken": []}
@@ -244,6 +251,16 @@ class League:
             "arena": series["arena"], "seed": series["seed"], "series": series["id"], "turn": turn,
             "seats": [order[(seat + turn) % len(order)] for seat in range(games.STAGES[RANKED]["seats"])],
         }
+
+    def final(self, count):
+        """From now on only the best `count` AIs and today's play ranked games, and only those games prove
+        who is stronger: being the best of many in earlier games is partly luck."""
+        able = [n for n, card in self.cards.items() if card["state"] == "active" and n not in BUILT_IN and self.counts[n]["games"] > 2]
+        best = sorted(able, key=lambda n: -self.rated(n)[0])[:count]
+        row = {"ais": [*best, "reference"], "since": store.now(), "chosen_from": len(able),
+               "ratings_then": {n: [round(x) for x in self.rated(n)] for n in best}}
+        store.write(store.ROOT / "final.json", row)
+        return row
 
     def spec(self, stage, seats, number, purpose, minutes=None):
         """One game: the arena, the seed and the seat order all follow from its number."""

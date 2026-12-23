@@ -63,6 +63,12 @@ def rate(games, anchor="reference"):
     }
 
 
+def outlasted(places, index):
+    """The share of the other realms that one outlasted, a shared place counting half."""
+    others = [p for i, p in enumerate(places) if i != index]
+    return sum(1.0 if p > places[index] else 0.5 if p == places[index] else 0.0 for p in others) / len(others)
+
+
 def starts(games):
     """How each AI does from each start, next to the others that had the very same one.
 
@@ -73,9 +79,8 @@ def starts(games):
     for game in games:
         if not game.get("series"):
             continue
-        for index, (name, place) in enumerate(zip(game["seats"], game["places"])):
-            others = [p for i, p in enumerate(game["places"]) if i != index]
-            score = sum(1.0 if p > place else 0.5 if p == place else 0.0 for p in others) / len(others)
+        for index, name in enumerate(game["seats"]):
+            score = outlasted(game["places"], index)
             table.setdefault((game["series"], game["arena"], index), {}).setdefault(name, []).append(score)
     found = {}
     for (_, arena, _), by_name in table.items():
@@ -94,5 +99,61 @@ def starts(games):
             "typical": round(rows[len(rows) // 2][0], 3),
             "worst": {"score": round(rows[0][0], 3), "map": rows[0][2]},
             "lead": round(sum(leads) / len(leads), 3),
+        }
+    return out
+
+
+def clearly_ahead(game, index, last):
+    """The second reading of a game that ended at its time limit: of two realms that share a place, one is
+    ahead with at least twice the soldiers (by cost) and twice the Villagers. `last` is the state of the
+    seats at the end."""
+    places, points = game["places"], 0.0
+    means = [(seat["features"]["military"], seat["census"].get("Villager", 0)) for seat in last]
+    ahead = lambda a, b: all(x >= 2 * y and x > 0 for x, y in zip(means[a], means[b]))
+    for other, place in enumerate(places):
+        if other != index:
+            tied = 1.0 if ahead(index, other) else 0.0 if ahead(other, index) else 0.5
+            points += tied if place == places[index] else float(place > places[index])
+    return points / (len(places) - 1)
+
+
+# How many standard errors a 95 % range is wide to each side, by the number of maps less one.
+WIDE = [12.71, 4.30, 3.18, 2.78, 2.57, 2.45, 2.36, 2.31, 2.26, 2.23, 2.20, 2.18, 2.16, 2.14, 2.13]
+
+
+def versus(games, anchor="reference", bad=False, score=None):
+    """Each AI against `anchor` from the very same starts: {id: lead, own, anchor, range, starts, maps}.
+
+    A start is a seat of a series, as in `starts`. `lead` is the mean over series of the difference in the
+    share of realms outlasted. Starts of one map hang together, so the 95 % range counts maps, not starts.
+    `bad` keeps the third of each series' starts where the *other* AIs did worst: picking them by the
+    two that are compared would make one of them look better than it is."""
+    series = {}
+    for game in games:
+        if game.get("series"):
+            for index, name in enumerate(game["seats"]):
+                seats = series.setdefault(game["series"], {}).setdefault(index, {})
+                seats.setdefault(name, []).append(score(game, index) if score else outlasted(game["places"], index))
+    mean, out = lambda values: sum(values) / len(values), {}
+    for name in sorted({n for seats in series.values() for by in seats.values() for n in by} - {anchor}):
+        rows = []
+        for seats in series.values():
+            both = [{n: mean(s) for n, s in by.items()} for by in seats.values() if name in by and anchor in by]
+            if bad:
+                others = [(mean([s for n, s in by.items() if n not in (name, anchor)]), i) for i, by in enumerate(both) if len(by) > 2]
+                both = [both[i] for _, i in sorted(others)[: math.ceil(len(others) / 3)]]
+            if both:
+                rows.append((mean([by[name] for by in both]), mean([by[anchor] for by in both]), len(both)))
+        if not rows:
+            continue
+        leads, count = [a - b for a, b, _ in rows], len(rows)
+        wide = None
+        if count > 2:
+            spread = math.sqrt(sum((lead - mean(leads)) ** 2 for lead in leads) / (count - 1) / count)
+            wide = (WIDE[count - 2] if count - 2 < len(WIDE) else 2.0) * spread
+        out[name] = {
+            "lead": mean(leads), "own": mean([a for a, _, _ in rows]), "anchor": mean([b for _, b, _ in rows]),
+            "range": (mean(leads) - wide, mean(leads) + wide) if wide is not None else (None, None),
+            "starts": sum(n for _, _, n in rows), "maps": len(rows),
         }
     return out

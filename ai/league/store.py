@@ -78,3 +78,10 @@ def control():
 
 def set_control(**changes):
     write(ROOT / "control.json", {**control(), **changes})
+
+
+def free_memory():
+    for line in open("/proc/meminfo"):
+        if line.startswith("MemAvailable"):
+            return int(line.split()[1]) // 1024
+    return 0

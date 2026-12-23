@@ -13,19 +13,14 @@ from pathlib import Path
 
 from . import build, dashboard, engine, games, mutators, store
 from .league import BUILT_IN, HEAVY, League
+from .store import free_memory
 
 MIN_FREE_MB = {"frozen": 2300, "game": 3000, "build": 4500, "mutator": 2500}
 MIN_DISK_MB = 12000
+KEPT_FREE = 3  # places ranked games, half an hour each, leave for the mutators' checks and practice
 LEAST_USD = 0.25  # with less left, one dear answer could go over the limit
 CHECK_MINUTES = 10  # of game time, the real game in a mutator's own check
 QUIET_SECONDS = 300  # without a game server before the league takes the whole machine
-
-
-def free_memory():
-    for line in open("/proc/meminfo"):
-        if line.startswith("MemAvailable"):
-            return int(line.split()[1]) // 1024
-    return 0
 
 
 def guest():
@@ -81,15 +76,17 @@ class Service:
             info = store.read(path)
             if not info or info.get("ended") or info["id"] in self.league.cards:
                 continue
-            info["ended"], left = "cut off by a restart", mutators.Mutator.cut_off(info)
-            self.league.charge(info["model"]["name"], left.usd())
-            store.write(path, info)
-            if some := info.get("played") or left.good().exists():
-                card = left.deliver()
-                self.league.cards[card["id"]] = card
-            else:
-                self.league.give_back(info)
-            self.note(f"{info['id']}: {info['ended']}, {'handed in as it was' if some else 'its brief comes again'}")
+            self.cut_off(info, "cut off by a restart")
+
+    def cut_off(self, info, why):
+        left = mutators.Mutator.cut_off(info)
+        self.league.charge(info["model"]["name"], left.usd())
+        store.write(left.dir / "job.json", {**info, "ended": why})
+        if some := info.get("played") or left.good().exists():
+            self.enter(left)
+        else:
+            self.league.give_back(info)
+        self.note(f"{info['id']}: {why}, {'handed in as it was' if some else 'its brief comes again'}")
 
     # ----- the loop ------------------------------------------------------------------------
 
@@ -109,6 +106,7 @@ class Service:
         else:
             self.width(settings)
             self.collect()
+            self.admit_new()
             self.serve()
             self.launch(settings)
         if time.time() - self.refreshed > 20 and self.league.refresh():
@@ -211,8 +209,15 @@ class Service:
 
     # ----- mutators -------------------------------------------------------------------------
 
+    def enter(self, mutator):
+        card = mutator.deliver()
+        self.league.cards[card["id"]] = card
+        return card
+
     def hand_in(self, mutator):
         info = store.read(mutator.dir / "job.json")
+        if mutator.process.returncode in (-9, 137) and not mutator.early:  # the machine ran out of memory
+            return self.cut_off(info, "killed from outside")
         self.league.charge(mutator.job["model"]["name"], mutator.usd())
         if mutator.job.get("trial") and not info.get("played") and not mutator.good().exists() and (mutator.process.returncode != 0 or not mutator.checks) and not mutator.used_up():
             # Not the subscription: this model cannot do it, or is not there at all.
@@ -225,8 +230,7 @@ class Service:
             self.closed[login(mutator.job["model"])] = time.time() + 1200
             if info.get("played"):  # it ran out on the way: what it has is an AI already
                 info["ended"] = "the subscription ran out, handed in as it was"
-                card = mutator.deliver()
-                self.league.cards[card["id"]] = card
+                self.enter(mutator)
             else:
                 info["ended"] = "the subscription was out, the brief comes again"
                 self.league.postpone(mutator.job)
@@ -235,13 +239,12 @@ class Service:
             return
         info["ended"] = "handed in"
         store.write(mutator.dir / "job.json", info)
-        card = mutator.deliver()
-        self.league.cards[card["id"]] = card
+        card = self.enter(mutator)
         self.note(f"{card['id']}: handed in after {card['author']['seconds'] // 60} minutes, {card['author']['plays']} games")
 
     def serve(self):
         """The requests of the mutators' `tool`."""
-        for mutator in self.mutators:
+        for mutator in sorted(self.mutators, key=lambda m: -m.waited):  # who waited longest comes first
             mutator.waited += 1 if getattr(mutator, "serving", None) == "waiting" else 0
             words = mutator.request()
             if not words or getattr(mutator, "serving", None) in ("building", "playing"):
@@ -372,7 +375,7 @@ class Service:
     # ----- starting work --------------------------------------------------------------------
 
     def room(self, kind):
-        if kind == "build" and len(self.builds) >= (1 if self.guest else 2):
+        if kind == "build" and self.builds:  # one compile at a time: each takes up to 3 GB
             return False
         used = len(self.games) + 2 * len(self.builds)
         return used < self.workers and free_memory() > MIN_FREE_MB[kind]
@@ -385,11 +388,11 @@ class Service:
             return
         if not self.basics():
             return
-        for card in [c for c in self.league.cards.values() if c["state"] == "new"]:
-            self.admit(card)
         while self.room("game"):
             running = [g.spec for g, _ in self.games if g.spec["purpose"] != "practice"]
-            spec = self.league.next_trial(running) or self.league.next_game(running)
+            ranked = sum(spec["purpose"] == "league" for spec in running)
+            full = ranked >= self.workers - (KEPT_FREE if self.mutators else 0)
+            spec = self.league.next_trial(running) or (None if full else self.league.next_game(running))
             if not spec:
                 break
             self.start(spec)
@@ -444,6 +447,10 @@ class Service:
                     card["source_hash"] = build.digest(example / "src")
                 store.save(card)
         return True
+
+    def admit_new(self):
+        for card in [c for c in self.league.cards.values() if c["state"] == "new"] if self.basics() else ():
+            self.admit(card)
 
     def admit(self, card):
         """A new candidate: refused source, copies and broken builds never reach a game."""
