@@ -67,7 +67,7 @@ impl GameWorld {
                     shelter_intent: held.intent,
                     embarked_in: None,
                     general_controller: self.general_controller(held.unit.id),
-                    general_order_tick: self.economy.generals.manual.get(&held.unit.id).copied(),
+                    general_order_tick: self.saved_order_tick(held.unit.id),
                     management: self.management_of(held.unit.id, held.unit.kind),
                 }));
             }
@@ -204,8 +204,13 @@ impl GameWorld {
                 .unwrap_or_default(),
             embarked_in: self.economy.embarked.get(&stored.state.id).copied(),
             general_controller: self.general_controller(stored.state.id),
-            general_order_tick: self.economy.generals.manual.get(&stored.state.id).copied(),
+            general_order_tick: self.saved_order_tick(stored.state.id),
             management: self.management_of(stored.state.id, stored.state.kind),
         }
+    }
+
+    fn saved_order_tick(&self, id: EntityId) -> Option<u64> {
+        let soldier = self.economy.generals.manual.get(&id).copied();
+        soldier.or_else(|| self.villager_post_tick(id))
     }
 }

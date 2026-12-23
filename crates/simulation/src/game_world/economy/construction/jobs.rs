@@ -16,6 +16,8 @@ pub(crate) struct Builders {
     pub(super) walking: IdTree,
     pub(super) retries: IdMap<u64>,
     retry_due: BTreeSet<(u64, EntityId)>,
+    /// Sites whose last builder left since the last look (`hands.rs`).
+    left: BTreeSet<EntityId>,
 }
 
 impl Builders {
@@ -51,9 +53,14 @@ impl Builders {
             ids.remove(id);
             if ids.is_empty() {
                 self.members.remove(&task.building);
+                self.left.insert(task.building);
             }
         }
         Some(task)
+    }
+
+    pub(super) fn take_left(&mut self) -> BTreeSet<EntityId> {
+        std::mem::take(&mut self.left)
     }
 
     pub(crate) fn get_mut(&mut self, id: &EntityId) -> Option<&mut BuildTask> {

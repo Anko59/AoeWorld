@@ -3,6 +3,9 @@ use super::*;
 use crate::game_world::IdMap;
 use std::collections::BTreeMap;
 
+pub(crate) mod hands;
+mod nearby;
+
 /// Foundations one villager may hold queued: a player at 70k-unit scale lays
 /// dozens at once. Still bounded, so a client cannot grow a queue without limit.
 const MAX_BUILD_QUEUE: usize = 2_048;
@@ -109,6 +112,7 @@ impl GameWorld {
             }
         }
         let mut staffed = std::collections::BTreeSet::new();
+        let resown = std::mem::take(&mut self.economy.dispatch.hands.resown);
         for (builder, building) in finished {
             let (player, kind, footprint) = completed[&building];
             let helpers = remaining.get_mut(&building).unwrap();
@@ -116,7 +120,9 @@ impl GameWorld {
             // Staff only when helpers retain every queued order. A builder
             // with a unique order must carry it out before becoming a farmer.
             if kind == BuildingKind::Farm
-                && (*helpers > 0 || self.steward_controller(builder).is_some())
+                && (*helpers > 0
+                    || resown.contains(&building)
+                    || self.steward_controller(builder).is_some())
                 && self.economy.builders[&builder]
                     .queue
                     .iter()
@@ -137,9 +143,11 @@ impl GameWorld {
                 }
                 self.finish_farm_builder(builder, player, building);
             } else if !self.next_queued_build(builder)
-                // The nearest foundation in reach comes before going back to a
-                // borrowed job: `after_building` restores it once none is left.
-                && (kind == BuildingKind::Farm || !self.continue_foundation(builder, player, kind))
+                // A foundation in reach comes before the borrowed job, and
+                // before the farm this villager just laid. A Steward staffs
+                // its own farms.
+                && ((kind == BuildingKind::Farm && self.steward_controller(builder).is_some())
+                    || !self.continue_foundation(builder, Some(kind), None))
             {
                 self.after_building(builder, player, building, kind, footprint);
             }
@@ -178,6 +186,8 @@ impl GameWorld {
             if queued && let Some(task) = self.economy.builders.get_mut(&builder) {
                 task.queue.extend_from_slice(targets);
                 self.player_override(builder);
+                // It was given work, not told to stay where it is.
+                self.villager_took_job(builder);
                 any = true;
             } else if self.assign_builders(&[builder], |_| targets[0])
                 && let Some(task) = self.economy.builders.get_mut(&builder)
@@ -276,84 +286,6 @@ impl GameWorld {
             self.units[index].state.task = UnitTask::Moving;
         }
         true
-    }
-
-    /// Read only the owner's live foundations, nearest footprint first.
-    fn continue_foundation(
-        &mut self,
-        builder: EntityId,
-        player: PlayerId,
-        finished: BuildingKind,
-    ) -> bool {
-        let Some(unit) = self.unit(builder) else {
-            return false;
-        };
-        let fishing = unit.kind == UnitKind::FishingShip;
-        let from = unit.position.tile_floor();
-        // Only a builder the Steward lent to construction stays inside its
-        // realm; one the player sent walks to any foundation in reach.
-        let steward = if fishing
-            || !(self.steward_has_held_job(builder)
-                || self.economy.dispatch.lent.contains_key(&builder))
-        {
-            None
-        } else {
-            self.steward_controller(builder)
-        };
-        let max_gap = if fishing {
-            u64::MAX
-        } else {
-            (AUTOMATIC_REACH as u64).pow(2)
-        };
-        let mut candidates = self.economy.foundations.nearest(player, from, max_gap);
-        while let Some(target) = candidates.next(&self.economy.foundations) {
-            let Some(building) = self.building(target).filter(|b| !b.is_complete()) else {
-                continue;
-            };
-            // Keep managed road crews available to extend the road network
-            // and respect the staffing budgets of Vassal projects and farms.
-            // Other crews can fill the perimeter even when changing kind.
-            let works = self.economy.dispatch.sites.get(&target).copied().flatten();
-            if works.is_some_and(|id| {
-                self.vassal_status(id)
-                    .is_some_and(|v| v.settings.speed < 50)
-            }) {
-                continue;
-            }
-            let road_crew =
-                finished == BuildingKind::Road && self.steward_controller(builder).is_some();
-            let limit = if (works.is_some() || road_crew || building.kind == BuildingKind::Farm)
-                && building.kind != finished
-            {
-                self.automatic_builder_limit(&building)
-            } else {
-                // Ordinary crews can work from corners too (see adjacent).
-                self.builder_slots(&building) + if works.is_some() { 0 } else { 4 }
-            };
-            if (building.kind == BuildingKind::FishTrap) != fishing
-                || self.economy.builders.assigned_count(target) >= limit
-                || self.foreign_foundation_blocker(target)
-                // Ordinary sites only: a Vassal's works reserve their own spots.
-                || (works.is_none()
-                    && !fishing
-                    && !self.foundation_has_free_contact(builder, building.footprint))
-                || steward.is_some_and(|id| {
-                    !self.economy.steward_homes[&id].connects(from, building.footprint)
-                })
-            {
-                continue;
-            }
-            let footprint = building.footprint;
-            let assigned = if works.is_some() {
-                self.assign_builders(&[builder], |_| target)
-            } else {
-                self.follow_build_order(builder, target, footprint, &[])
-            };
-            if assigned {
-                return true;
-            }
-        }
-        false
     }
 }
 

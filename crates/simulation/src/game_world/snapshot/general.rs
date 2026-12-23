@@ -137,6 +137,10 @@ impl GameWorld {
                 continue;
             };
             if let Some(ordered) = record.general_order_tick {
+                // A villager's mark is no soldier's: `resume_jobs` restores it.
+                if unit.kind == crate::UnitKind::Villager {
+                    continue;
+                }
                 self.economy.generals.manual.insert(id, ordered);
             } else if let Some(general) = record.general_controller
                 && owners.get(&general) == Some(&unit.player)

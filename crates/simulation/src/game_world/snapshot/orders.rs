@@ -165,6 +165,10 @@ impl GameWorld {
                 self.combat.patrols.insert(record.unit.id, patrol);
             }
         }
+        let posted = snapshot.units.iter().filter(|record| {
+            record.unit.kind == crate::UnitKind::Villager && record.general_order_tick.is_some()
+        });
+        self.recall_restored_villagers(posted.map(|record| record.unit.id));
     }
 
     pub(super) fn restore_player_queues(&mut self, records: &[UnitRecord], failed_moves: &IdList) {

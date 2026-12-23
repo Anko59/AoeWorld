@@ -113,6 +113,9 @@ impl GameWorld {
             self.refund_reseed(mill);
             return false;
         }
+        // Unfinished again, so builders must find it, and its completion takes
+        // it off the index like any other site.
+        self.index_foundation(farm, old.player, old.footprint);
         self.update_building_vision(farm);
         true
     }

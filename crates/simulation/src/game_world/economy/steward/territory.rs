@@ -290,6 +290,15 @@ impl Regions {
             (target.min.x - 1..=target.max.x).any(|x| self.label(TileCoord::new(x, y)) == start)
         })
     }
+
+    /// Does this territory hold ground beside `target` that a walker at
+    /// `from` cannot reach? Ground beyond the territory says nothing.
+    fn cuts_off(&self, from: TileCoord, target: TileRect) -> bool {
+        !self.connects(from, target)
+            && (target.min.y - 1..=target.max.y).any(|y| {
+                (target.min.x - 1..=target.max.x).any(|x| self.label(TileCoord::new(x, y)) != 0)
+            })
+    }
 }
 
 impl Home {
@@ -297,6 +306,11 @@ impl Home {
         self.regions
             .as_ref()
             .is_none_or(|regions| regions.connects(from, target))
+    }
+    pub(in super::super) fn cuts_off(&self, from: TileCoord, target: TileRect) -> bool {
+        self.regions
+            .as_ref()
+            .is_some_and(|regions| regions.cuts_off(from, target))
     }
     pub(super) fn connects_tile(&self, from: TileCoord, target: TileCoord) -> bool {
         self.connects(
