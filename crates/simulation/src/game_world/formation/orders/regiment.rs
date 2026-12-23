@@ -71,4 +71,54 @@ impl GameWorld {
         };
         path::squared(g.marker.position, destination) <= (tolerance * 1024_i64).pow(2)
     }
+
+    /// World12: thousands of soldiers stood on the shore nearest a goal over
+    /// the sea. Each new order for it formed them up again to walk the few
+    /// tiles back to where they were. Those already there, or on their way
+    /// there, stay with it: the order takes only the others.
+    pub(in crate::game_world::formation) fn keep_at_shore(
+        &mut self,
+        player: PlayerId,
+        ids: &mut Vec<EntityId>,
+        form: Formation,
+        attack_move: bool,
+        destination: WorldPosition,
+    ) {
+        const NEAR: i64 = 8 * 1024;
+        if self.formations.assembling
+            || self.vision.human_seats.is_empty()
+            || self.vision.human_seats.contains(&player)
+        {
+            return;
+        }
+        let crate::Terrain::Map { generator, overlay } = &self.terrain else {
+            return;
+        };
+        let from = self.units[self.lookup[&ids[0]]].state.position.tile_floor();
+        let ends = (from, destination.tile_floor());
+        let Some(shore) = self
+            .portal_answers
+            .shore(generator, overlay, ends, self.tick.0)
+            .and_then(|tile| WorldPosition::from_tile_center(tile).ok())
+        else {
+            return;
+        };
+        let there = |id: &EntityId| {
+            let group = self.units[self.lookup[id]]
+                .formation
+                .and_then(|leader| self.formations.get(&leader));
+            !self.move_queues.contains_key(id)
+                && group.is_some_and(|g| {
+                    g.form == form
+                        && g.attack_move == attack_move
+                        && g.breach.is_none()
+                        && !g.continuing_after_building
+                        && g.queue.is_empty()
+                        && path::distance(g.destination, shore) <= NEAR
+                })
+        };
+        let count = ids.len();
+        ids.retain(|id| !there(id));
+        self.route_metrics.kept_at_shore += (count - ids.len()) as u64;
+    }
 }

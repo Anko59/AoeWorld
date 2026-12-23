@@ -255,6 +255,13 @@ impl GameWorld {
         })
     }
 
+    /// The carrier of an army that met a dead end on the way to its goal.
+    pub(crate) fn takes_whole_road(&self, carrier: EntityId) -> bool {
+        self.formations
+            .get(&carrier)
+            .is_some_and(|group| group.whole_road)
+    }
+
     pub(super) fn layout_formation_leg(&self, ids: &[EntityId], group: &mut Group) {
         (group.gap, group.narrow_gap) = self.formation_gaps(ids);
         self.layout_group_slots(group);

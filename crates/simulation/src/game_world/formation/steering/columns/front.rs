@@ -105,7 +105,9 @@ impl GameWorld {
                     at.tile_floor(),
                     goal.tile_floor(),
                 );
-                if !g.whole_road {
+                if g.whole_road {
+                    planner.whole_road();
+                } else {
                     planner.scout_first_leg();
                 }
                 step.planned = true;

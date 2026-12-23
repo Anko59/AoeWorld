@@ -83,7 +83,7 @@ pub struct RoutePlanner {
     region_pocket: Option<pocket::RegionPocket>,
     guidance_checked: bool,
     marching: bool,
-    scout: bool,
+    look: super::hierarchy::Look,
     truncated: bool,
     corridor_used: bool,
     /// Its road is being proved over several ticks.
@@ -163,7 +163,7 @@ impl RoutePlanner {
             region_pocket: None,
             guidance_checked: false,
             marching: false,
-            scout: false,
+            look: super::hierarchy::Look::March,
             truncated: false,
             corridor_used: false,
             road_pending: false,

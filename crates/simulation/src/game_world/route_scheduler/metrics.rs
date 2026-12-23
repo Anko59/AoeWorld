@@ -76,6 +76,8 @@ pub struct RouteMetrics {
     pub(crate) cancelled_relocations: u64,
     pub(crate) rejoined_columns: u64,
     pub(crate) whole_road_columns: u64,
+    /// Soldiers left where they stood: nearer their goal is no ground.
+    pub(crate) kept_at_shore: u64,
     pub(crate) shared_retries: u64,
     pub(crate) posted_transfers: u64,
     pub(crate) awaiting_post: u64,
