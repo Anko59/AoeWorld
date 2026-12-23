@@ -233,6 +233,8 @@ class League:
             if final and series["order"] != final:
                 rows.append(series)  # goes on after the final
                 continue
+            if not final and all(n == "reference" or self.had(n) >= KNOWN for n in series["order"]):
+                continue  # what a final left over: all of them rest now
             played = [g["turn"] for g in self.games if g.get("series") == series["id"]] + series["broken"]
             under_way = [s["turn"] for s in running if s.get("series") == series["id"]]
             turns = [t for t in range(len(series["order"])) if t not in played]
@@ -274,7 +276,10 @@ class League:
     def final(self, count):
         """From now on only the best `count` AIs and today's play ranked games, and only those games prove
         who is stronger: being the best of many in earlier games is partly luck."""
-        able = [n for n, card in self.cards.items() if card["state"] == "active" and n not in BUILT_IN and self.counts[n]["games"] > 2]
+        # One proven better than today's AI over many starts comes back, also when it plays like another.
+        proven = {n for n, row in self.ahead.items() if row["starts"] >= KNOWN and (row["range"][0] or 0) > 0}
+        able = [n for n, card in self.cards.items() if n not in BUILT_IN and self.counts.get(n, {"games": 0})["games"] > 2
+                and (card["state"] == "active" or (card["state"] == "duplicate" and n in proven))]
         best = sorted(able, key=lambda n: -self.rated(n)[0])[:count]
         # Ranked games stop early. An AI made for the late game gets its place too: one that still clearly gains
         # at the end of them, when its rating with its uncertainty reaches the last of the best.

@@ -156,6 +156,7 @@ def test_a_new_ai_gets_its_first_starts_before_older_series_go_on(root):
     third = judge.next_game([first, second])
     assert third["series"] not in (first["series"], second["series"])
     assert {"new", "reference"} < set(third["seats"]) and len(set(third["seats"])) == league.FIELD[0]
+    assert first["series"] not in {row["id"] for row in judge.open_series()}, "all of its AIs rest now"
 
 
 def test_a_weak_ai_goes_early_and_an_uncertain_one_stays(root):
@@ -197,6 +198,9 @@ def test_a_final_also_takes_an_ai_that_still_gains_when_ranked_games_stop(root, 
     row = judge.final(1)
     assert row["ais"] == ["best", "late", "reference"], "far gains as well but is too weak, flat gains nothing"
     assert row["late"] == ["late"]
+    judge.cards["flat"]["state"] = "duplicate"
+    judge.ahead = {"flat": {"starts": 300, "lead": 0.1, "range": (0.05, 0.15)}}
+    assert judge.final(2)["ais"][:2] == ["best", "flat"], "a proven one comes back though it plays like another"
 
 
 def test_more_than_five_games_only_while_memory_is_plenty(root, monkeypatch):

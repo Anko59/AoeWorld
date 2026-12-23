@@ -95,7 +95,8 @@ standing at the time limit share the place. Ranked games stop after 90 minutes o
 time of 150: in the first 120 games the ranking was nearly the same (rank correlation 0.97, one start against itself 0.96),
 and the proof for the finalists as sure. Games of a final still last 150 minutes. An AI made for the late game could look weak
 at 90, so `final` also takes every AI whose share of all realms' strength still clearly rises between minute 60 and 90 and
-whose rating with its uncertainty reaches the last finalist's, even one that left as not better.
+whose rating with its uncertainty reaches the last finalist's, even one that left as not better. An AI proven better
+than today's over 200 starts always competes for a place, also when it left as a near-copy.
 
 An AI leaves the ranked games when it is clearly not better than today's: from 20 starts on, when even the upper end of its lead (one
 side, 95 %) is under 5 points. The rule is the same for all and only ends an AI, so luck cannot make a winner by it. After 200 starts an AI
