@@ -363,3 +363,49 @@ test("a lane only opens the men around its view, and fights keep all theirs", as
     ...{ workers: [5, 8], brawl: [20, 30] },
   });
 });
+
+test("a pan leaves every symbol on its ground, except where a building needs the place", async ({
+  page,
+}) => {
+  await page.goto("/diagnostics.html");
+  const read = await page.evaluate(async () => {
+    const { initBoard } = await import(
+      "/navigation/landscape/layout/board.js" as string
+    );
+    const groups = [100, 130, 400].map((x) => ({ x, y: 0, weight: 500 - x }));
+    const lane = { revision: 1, groups: () => groups };
+    const layer = {
+      ...{ name: "armies", lane },
+      box: () => ({ half: 20, above: 20, below: 20 }),
+    };
+    const board = initBoard();
+    // Where each symbol is drawn on the map while the camera is at (cx, 0),
+    // with buildings at these places of the map.
+    const pan = (cx: number, buildings: number[][]) => {
+      const left = cx - 640;
+      const top = cx / 2 - 360;
+      return board
+        .layout(
+          [layer],
+          { ...{ cx, cy: 0, unit: 1, width: 1280, height: 720 } },
+          buildings.map(([x = 0, y = 0]) => [
+            ...[x - left - 10, y - top - 10, x - left + 10, y - top + 10],
+          ]),
+        )
+        .map((s: { x: number; y: number }) => [
+          ...[Math.round(s.x + left), Math.round(s.y + top)],
+        ]);
+    };
+    const start = pan(200, [[900, 400]]);
+    const same = pan(230, [[900, 400]]);
+    const built = pan(230, [
+      [900, 400],
+      [400, 200],
+    ]);
+    return { start, same, built };
+  });
+  expect(read.same).toEqual(read.start);
+  expect(read.start[2]).toEqual([400, 200]);
+  expect(read.built.slice(0, 2)).toEqual(read.start.slice(0, 2));
+  expect(read.built[2]).not.toEqual([400, 200]);
+});
