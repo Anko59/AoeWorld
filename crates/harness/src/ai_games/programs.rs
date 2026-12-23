@@ -46,6 +46,8 @@ pub(super) struct Outcome {
     seats: Vec<SeatReport>,
     /// March reversals, idle army minutes and stuck unit minutes of each seat.
     waste: Vec<[u64; 3]>,
+    /// The civilisation of each seat; none without a catalogue.
+    civilisations: Vec<Option<String>>,
 }
 
 impl Outcome {
@@ -55,11 +57,21 @@ impl Outcome {
             .iter()
             .map(|seat| aoe_core::PlayerId(seat.player))
             .collect();
-        let waste = game
+        let (waste, civilisations) = game
             .gameplay()
-            .inspect_scale_world(|world| players.iter().map(|&p| world.march_waste(p)).collect())
+            .inspect_scale_world(|world| {
+                let name = |p| Some(world.civilisation_rules(p)?.name()?.to_owned());
+                (
+                    players.iter().map(|&p| world.march_waste(p)).collect(),
+                    players.iter().map(|&p| name(p)).collect(),
+                )
+            })
             .await;
-        Ok(Self { seats, waste })
+        Ok(Self {
+            seats,
+            waste,
+            civilisations,
+        })
     }
 }
 

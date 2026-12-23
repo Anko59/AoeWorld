@@ -1,0 +1,88 @@
+"""What a model that costs money may cost, and what becomes of its job when its provider fails."""
+
+import io
+import json
+import time
+from types import SimpleNamespace
+
+import pytest
+from test_league import card, entry, root  # noqa: F401 (a fixture)
+from test_league_mutators import at_work, job, said
+
+from league import league, mutators, service, store
+
+
+def test_an_answer_costs_what_the_dearest_provider_takes(monkeypatch):
+    model = {"provider": "openrouter", "model": "m/x"}
+    offers = [{"pricing": {"prompt": "0.1", "completion": "0.5", "input_cache_read": "0.03"}},
+              {"pricing": {"prompt": "0.2", "completion": "0.4", "overrides": [{"prompt": "0.1", "completion": "0.9", "input_cache_read": "0.01"}]}}]
+    page = {"data": {"endpoints": offers}}
+    monkeypatch.setattr(mutators.urllib.request, "urlopen", lambda url, timeout: io.StringIO(json.dumps(page)))
+    assert mutators.price(model) == [0.2, 0.9, 0.2], "without a price for input read again it costs like new"
+    page["data"]["endpoints"] = []
+    for unknown in (model, {**model, "provider": "other"}):
+        with pytest.raises(RuntimeError):
+            mutators.price(unknown)
+
+
+def test_all_an_answer_used_is_counted(root):  # noqa: F811
+    one = at_work(job("m1", entry("Paid", "pi"), price=[2, 10, 1]))
+    usage = {"input": 3, "cacheWrite": 4, "output": 5, "cacheRead": 7, "cost": {"total": 999}}
+    (one.dir / "agent.out").write_text(json.dumps({"type": "message_end", "message": {"usage": usage}}))
+    assert one.usd() == 2 * (3 + 5) + 50 + 7
+
+
+def test_a_job_put_off_obeys_the_limit_of_today(root):  # noqa: F811
+    judge, before = league.League(), entry("Paid", "pi", cap_usd=4)
+    judge.postpone(job("m1", before))
+    now = {**before, "cap_usd": 1}
+    again = judge.next_job([now], [now])[0]
+    assert again["id"] == "m1" and judge.share(again["model"], [now], {"Paid": 0.5}) <= 0.5
+
+
+def failed(root_, **more):
+    one = at_work(job("m1", entry("Paid", "pi", provider="openrouter"), **more))
+    said(one, 0.01)
+    with open(one.dir / "agent.out", "a") as out:
+        out.write('\n{"type":"message_end","message":{"stopReason":"error","errorMessage":"Connection error."}}\n')
+    one.process = SimpleNamespace(returncode=0, poll=lambda: 0)
+    one.started -= 1000
+    return one
+
+
+@pytest.mark.parametrize("trial", [True, False])
+def test_a_provider_that_fails_costs_no_job(root, trial):  # noqa: F811
+    one = failed(root, trial=trial)
+    work = service.Service.__new__(service.Service)
+    work.league, work.closed = league.League(), {}
+    work.hand_in(one)
+    assert "m1" not in work.league.cards and work.closed["openrouter"] > time.time()
+    assert [row["id"] for row in store.read(root / "jobs.json")["again"]] == ["m1"]
+    assert work.league.spent() == {"Paid": pytest.approx(0.01)}
+
+
+def test_the_limit_holds_while_the_league_is_paused(root, monkeypatch):  # noqa: F811
+    one = at_work(job("m1", entry("Paid", "pi", provider="openrouter")), 1.0)
+    said(one, 0.4, 0.4)
+    one.process, one.kill = SimpleNamespace(returncode=-9, poll=lambda: None), lambda: None
+    work = service.Service.__new__(service.Service)
+    work.league, work.closed, work.games, work.builds, work.mutators = league.League(), {}, [], [], [one]
+    work.refreshed = work.reported = time.time()
+    store.write(root / "control.json", {**store.control(), "state": "pause"})
+    handed = []
+    monkeypatch.setattr(work, "hand_in", handed.append)
+    work.step()
+    assert handed == [one] and one.capped and not work.mutators
+
+
+def test_a_trial_starts_from_todays_ai_and_one_that_does_not_compile_gets_a_second(root):  # noqa: F811
+    judge, new = league.League(), entry("New", trial=True)
+    judge.cards["strong"] = card("strong")
+    first = judge.next_job([new], [new])[0]
+    assert first["parents"] == ["reference"]
+    for state, told in (("failed", "due"), ("failed", "failed")):
+        judge.cards[first["id"]] = card(first["id"], state=state)
+        assert judge.trial(new, store.read(root / "jobs.json")) == told
+        if told == "due":
+            first = judge.next_job([new], [new])[0]
+            assert first["trial"] and first["id"].endswith("_again")

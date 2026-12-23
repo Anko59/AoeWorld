@@ -181,3 +181,17 @@ fn whole_world_tiles_select_regional_homelands() {
         );
     }
 }
+
+#[test]
+fn a_deal_repeats_for_a_seed_and_reaches_every_civilisation() {
+    let seats = SeatCivilisations {
+        chosen: vec![None; 20],
+        roster: roster(&["Franks", "Japanese", "Britons"]),
+    };
+    let deal = |seed| seats.clone().dealt(seed).chosen;
+    assert_eq!(deal(7), deal(7));
+    assert_ne!(deal(7), deal(8));
+    for civilisation in &seats.roster {
+        assert!(deal(7).contains(&Some(civilisation.clone())));
+    }
+}

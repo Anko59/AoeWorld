@@ -204,4 +204,19 @@ impl SeatCivilisations {
             _ => nearest(&self.roster, at()).or(self.roster.get(seat % self.roster.len())),
         }
     }
+    /// Every seat gets one of the roster, drawn from the seed: any civilisation on any start.
+    pub(crate) fn dealt(mut self, seed: u64) -> Self {
+        let count = self.roster.len().max(1) as u64;
+        for (seat, chosen) in self.chosen.iter_mut().enumerate() {
+            // SplitMix64, so neighbouring seeds and seats draw independently.
+            let mut draw = seed
+                .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                .wrapping_add(seat as u64)
+                .wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            draw = (draw ^ (draw >> 30)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            draw ^= draw >> 31;
+            *chosen = self.roster.get((draw % count) as usize).cloned();
+        }
+        self
+    }
 }

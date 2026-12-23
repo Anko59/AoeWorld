@@ -1,5 +1,5 @@
-"""Turning an author's source into a seat program: a check of the source, then a build in a
-container without network. Only `ai.rs` and files under `ai/` come from the author."""
+"""Turning a mutator's source into a seat program: a check of the source, then a build in a
+container without network. Only `ai.rs` and files under `ai/` come from the mutator."""
 
 import hashlib
 import os
@@ -14,6 +14,7 @@ from . import store
 TEMPLATE = Path(__file__).parent / "template"
 IMAGE = "aoeworld/rust-tools:1.99.1-sccache0.19.0-wasm0.2.128-p1"
 MAX_SOURCE = 400_000
+STOPPED = "stopped from outside"  # not the source's fault: the build runs again
 # An AI is a function of what its seat sees. The sandbox enforces it; this says so before a game.
 BANNED = {
     r"\bunsafe\b": "unsafe code",
@@ -70,7 +71,7 @@ class Build:
     """A running build of `source` (a directory with ai.rs) into `target` (the program file)."""
 
     def __init__(self, name, source, target):
-        self.target, self.started = Path(target), time.time()
+        self.target, self.started, self.late = Path(target), time.time(), False
         self.home = store.RUN / f"build-{name}"
         shutil.rmtree(self.home, ignore_errors=True)
         (self.home / "src").mkdir(parents=True)
@@ -107,6 +108,7 @@ class Build:
         if self.process.poll() is not None:
             return True
         if time.time() - self.started > 600:
+            self.late = True
             self.kill()
             return True
         return False
@@ -116,7 +118,8 @@ class Build:
         self.process.wait()
 
     def finish(self):
-        """`None` when the program is in place, else the compiler's words."""
+        """`None` when the program is in place, `STOPPED` when somebody ended the container (the
+        machine was short of memory), else the compiler's words."""
         built = self.home / "bot"
         if self.process.returncode == 0 and built.exists():
             self.target.parent.mkdir(parents=True, exist_ok=True)
@@ -125,5 +128,6 @@ class Build:
             return None
         text = (self.home / "log").read_text(errors="replace")
         first = re.search(r"^error(\[|:)", text, re.M)
-        errors = text[first.start() :] if first else text[-6000:]
-        return errors[:6000] or "the build stopped without a message"
+        if first:
+            return text[first.start() :][:6000]
+        return "the build took over ten minutes" if self.late else STOPPED
