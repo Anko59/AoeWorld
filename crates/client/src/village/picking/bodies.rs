@@ -9,6 +9,7 @@ pub(super) struct Bodies<'a> {
     client: &'a Client,
     pub scene: std::rc::Rc<map::scene::PreparedScene>,
     pending: OnceCell<Vec<SceneUnit>>,
+    candidates: OnceCell<Vec<EntityId>>,
     pub camera: aoe_core::Camera,
 }
 
@@ -25,7 +26,18 @@ impl<'a> Bodies<'a> {
             scene,
             camera,
             pending: OnceCell::new(),
+            candidates: OnceCell::new(),
         }
+    }
+
+    /// Pointer feedback belongs to what is currently on the screen. A
+    /// command or selection still checks new arrivals between draws too.
+    pub fn displayed(client: &'a Client) -> Self {
+        let bodies = Self::new(client);
+        if client.rendered_frame.has_frame() {
+            let _ = bodies.pending.set(Vec::new());
+        }
+        bodies
     }
 
     pub fn projection(&self) -> SceneCamera {
@@ -35,6 +47,21 @@ impl<'a> Bodies<'a> {
             viewport: self.camera.viewport,
             focus_elevation_meters: self.camera.focus_elevation_meters,
         }
+    }
+
+    /// Exactly the IDs that can pass for_id, including those introduced
+    /// since the last successful draw. The two sets overlap heavily.
+    pub fn candidates(&self) -> &[EntityId] {
+        self.candidates.get_or_init(|| {
+            let frame = self.client.rendered_frame.painted_units();
+            let pending = self
+                .pending
+                .get_or_init(|| map::scene::gather(self.client, &self.scene, None).0);
+            let mut ids: Vec<_> = frame.iter().chain(pending).map(|u| u.id).collect();
+            ids.sort_unstable();
+            ids.dedup();
+            ids
+        })
     }
 
     pub fn for_id(&self, id: EntityId) -> impl Iterator<Item = (SceneUnit, &[PresentedSprite])> {

@@ -71,6 +71,16 @@ pub(in super::super) fn site_record(
     owner: PlayerId,
     colour: [u8; 3],
 ) -> [f64; 10] {
+    let art = crate::playground::game::map::scene::far_building_key(b);
+    site_with_art(b, owner, colour, art)
+}
+
+fn site_with_art(
+    b: &GameplayBuildingState,
+    owner: PlayerId,
+    colour: [u8; 3],
+    art: i32,
+) -> [f64; 10] {
     let [r, g, blue] = colour.map(u32::from);
     [
         f64::from(b.id.0),
@@ -81,7 +91,7 @@ pub(in super::super) fn site_record(
         b.kind as u8 as f64,
         f64::from(r << 16 | g << 8 | blue),
         f64::from(u8::from(b.player == owner)),
-        f64::from(crate::playground::game::map::scene::far_building_key(b)),
+        f64::from(art),
         f64::from(b.player.0),
     ]
 }
@@ -232,15 +242,27 @@ pub(in super::super) fn update(client: &Client) {
     } else {
         &[]
     };
-    let sites: Vec<_> = site_buildings(known)
-        .flat_map(|b| {
-            site_record(
-                b,
-                owner,
-                village::diplomacy::map_colour(client, b.player, owner),
-            )
-        })
-        .collect();
+    // Thousands of known sites share the same few art bindings. Player,
+    // type, age and gate orientation determine both art and team colour
+    // within this call. No cache crosses a change in roster or diplomacy.
+    let mut art = vec![None; if known.is_empty() { 0 } else { 1024 }];
+    let mut sites = Vec::with_capacity(10 * known.len());
+    for b in site_buildings(known) {
+        let vertical = b.kind.is_gate() && b.footprint.height() > b.footprint.width();
+        let key = (b.player, b.kind, b.age, vertical);
+        let index = (usize::from(b.player.0) * 257 + b.kind as usize * 17 + b.age as usize) & 1023;
+        let row = if let Some((cached, colour, sprite)) = art[index]
+            && cached == key
+        {
+            site_with_art(b, owner, colour, sprite)
+        } else {
+            let colour = village::diplomacy::map_colour(client, b.player, owner);
+            let record = site_record(b, owner, colour);
+            art[index] = Some((key, colour, record[8] as i32));
+            record
+        };
+        sites.extend_from_slice(&row);
+    }
     for b in known {
         if !crate::strategic::far_crossing_visible(b.hp, b.construction) {
             continue;
