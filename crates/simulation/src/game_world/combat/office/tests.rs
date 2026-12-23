@@ -1,5 +1,6 @@
 //! Held battles: plausibility against detail combat (spec section 6), the
 //! transition back to detail when a person looks, and the clash entry point.
+mod reach;
 mod splash;
 mod targets;
 use crate::{GameWorld, HumanView, UnitKind};

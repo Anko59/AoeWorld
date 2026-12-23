@@ -236,6 +236,7 @@ impl GameWorld {
         probe(RestorePhase::FogAndVision);
         drop(snapshot);
         self.warm_walking_ground();
+        self.open_own_zones();
         probe(RestorePhase::Rest);
         self.waste.reset_observations(self.tick().0);
         Ok(self.refreshed_diffusion(report))

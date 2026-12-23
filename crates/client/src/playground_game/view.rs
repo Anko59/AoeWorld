@@ -62,9 +62,13 @@ pub(crate) fn contains(outer: TileRect, inner: TileRect) -> bool {
 /// Pre-subscribe a margin on all sides, so an ordinary camera move can stay
 /// within the current stream, including a reversal. Keep the existing wire limit.
 pub(crate) fn guarded_subscription(visible: TileRect, [width, height]: [i32; 2]) -> TileRect {
-    const GUARD: i32 = 64;
+    // Overscan in proportion to the view. A fixed 64-tile fringe on
+    // both sides kept entire cities in close combat and collision mode
+    // while the player was watching a few riders. The visible bounds
+    // already cover all terrain heights and an eight-tile sprite margin.
+    let guard = (visible.width().max(visible.height()) / 6).clamp(4, 64);
     let extent = [visible.width(), visible.height()]
-        .map(|axis| (axis + 2 * GUARD).min(aoe_protocol::MAX_SUBSCRIPTION_TILES));
+        .map(|axis| (axis + 2 * guard).min(aoe_protocol::MAX_SUBSCRIPTION_TILES));
     TileRect::from_xywh(
         visible.min.x - (extent[0] - visible.width()) / 2,
         visible.min.y - (extent[1] - visible.height()) / 2,

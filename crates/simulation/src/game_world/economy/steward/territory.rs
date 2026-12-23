@@ -143,6 +143,21 @@ impl GameWorld {
                 watched(key.1) || !self.economy.walking.stewards.awaiting_first_look(key.1)
             })
             .collect();
+        self.open_steward_zones(due);
+    }
+
+    /// The zones of the people who play, built while the world loads: one
+    /// flood of a large realm would hold up a tick of the match.
+    pub(in crate::game_world) fn open_own_zones(&mut self) {
+        let seats = &self.vision.human_seats;
+        let own = |player| seats.contains(&player);
+        let stewards = self.economy.walking.stewards.unopened(own);
+        let vassals = self.economy.walking.vassals.unopened(own);
+        self.open_steward_zones(stewards);
+        self.open_vassal_zones(vassals);
+    }
+
+    fn open_steward_zones(&mut self, due: Vec<(u32, PlayerId)>) {
         // Each zone is a flood that only reads the world: the due ones are
         // built side by side, then published in key order.
         let cache = &self.economy.walking;

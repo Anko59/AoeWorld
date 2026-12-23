@@ -376,3 +376,47 @@ fn test_a_moving_army_keeps_its_route_while_it_is_making_progress() {
         }
     }
 }
+
+#[test]
+fn recovery_keeps_the_first_unsent_stop_due() {
+    let mut world = FakeWorld::new(
+        vec![
+            marching(300, (62, 60)),
+            marching(301, (60, 60)),
+            marching(302, (61, 60)),
+        ],
+        Vec::new(),
+    );
+    let mut board = Blackboard::default();
+    for id in 300..=302 {
+        board.march_progress.insert(id, ((60, 60), 100));
+    }
+    let config = Config::default();
+    world.tick = 100 + config.march_stall_seconds * 20;
+    let (result, seat) = with_context(&world, &[], &mut board, &config, |ctx| {
+        ctx.order_limit = 1;
+        CombatManager::default().recover_marches(ctx)
+    });
+    assert!(result.is_err());
+    assert!(matches!(
+        seat.orders.as_slice(),
+        [Order::Stop {
+            unit: EntityId(301)
+        }]
+    ));
+    assert_eq!(board.march_progress[&300], ((62, 60), world.tick));
+    assert!(!board.march_progress.contains_key(&301));
+    assert_eq!(board.march_progress[&302], ((60, 60), 100));
+
+    world.tick += 1;
+    let (result, seat) = with_context(&world, &[], &mut board, &config, |ctx| {
+        CombatManager::default().recover_marches(ctx)
+    });
+    result.unwrap();
+    assert!(matches!(
+        seat.orders.as_slice(),
+        [Order::Stop {
+            unit: EntityId(302)
+        }]
+    ));
+}
