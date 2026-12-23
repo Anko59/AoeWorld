@@ -66,6 +66,7 @@ pub(crate) struct Village {
     /// Where the far view's "Units here" sends every unit it trains.
     pub here_destination: Option<aoe_core::WorldPosition>,
     pub last_hud: f64,
+    pub next_markers: f64,
     pub move_cursor: bool,
     pub garrison_cursor: bool,
     pub unload_cursor: bool,
