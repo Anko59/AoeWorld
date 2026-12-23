@@ -115,7 +115,7 @@ test("a pan reuses painted land, and only changed realms are painted again", asy
     let panned = 0;
     for (const x of [90, 180, 90, 0, -90, 0]) panned += show(west, x);
     const kept = context.getImageData(0, 0, 640, 360).data;
-    // The first frame of a new layer paints straight onto the screen.
+    // The first frame of a new layer paints the view whole, without squares.
     const fresh = initHoldings();
     fresh.update([...near, ...far].flat());
     show(fresh, 0);

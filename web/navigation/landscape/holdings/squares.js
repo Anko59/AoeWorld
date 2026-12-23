@@ -58,7 +58,7 @@ function paint(context, matrix, realms, w, h, { zoom, scale, continent }) {
 }
 
 export function createSquares() {
-  const squares = new Map();
+  const squares = new Map(), whole = document.createElement('canvas');
   let style = '', turn = 0;
   const release = (at, square) => { squares.delete(at); square.canvas.width = 0; };
   const clear = () => { for (const [at, square] of squares) release(at, square); };
@@ -89,16 +89,22 @@ export function createSquares() {
     draw(context, matrix, realms, revision, look) {
       const { width, height } = context.canvas, { a, b, c, d } = matrix;
       const next = [a, b, c, d, look.zoom, look.scale, look.continent].join();
+      const x = Math.round(matrix.e), y = Math.round(matrix.f);
       if (next !== style) {
-        // The zoom still moves: squares would not outlive this frame.
+        // The zoom still moves: squares would not outlive this frame. It goes
+        // through a layer of its own, on whole pixels, to look as they will.
         style = next; clear();
-        const visible = realms.filter(realm => { const box = bounds(realm, matrix); return touches(box, -matrix.e, -matrix.f, width, height, REACH / look.scale); });
-        paint(context, matrix, visible, width, height, look);
+        const visible = realms.filter(realm => { const box = bounds(realm, matrix); return touches(box, -x, -y, width, height, REACH / look.scale); });
+        if (whole.width !== width || whole.height !== height) { whole.width = width; whole.height = height; }
+        const layer = whole.getContext('2d');
+        layer.resetTransform(); layer.clearRect(0, 0, width, height);
+        paint(layer, new DOMMatrix([a, b, c, d, x, y]), visible, width, height, look);
+        context.resetTransform();
+        context.drawImage(whole, 0, 0);
         return;
       }
       turn++;
       for (const realm of realms) realm.bounds = bounds(realm, matrix);
-      const x = Math.round(matrix.e), y = Math.round(matrix.f);
       const [left, top, right, bottom] = [-x, -y, width - 1 - x, height - 1 - y].map(at => Math.floor(at / SIDE));
       context.resetTransform();
       let painted = 0;
@@ -119,6 +125,6 @@ export function createSquares() {
         for (const [at, old] of [...squares].sort((p, q) => p[1].turn - q[1].turn).slice(0, squares.size - room)) release(at, old);
       }
     },
-    clear() { style = ''; clear(); },
+    clear() { style = ''; clear(); whole.width = 0; },
   };
 }
