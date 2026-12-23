@@ -14,6 +14,8 @@ pub(crate) struct Session {
     pub(crate) slot: usize,
     /// Whose fog-filtered view this session receives: its slot's player.
     pub(crate) viewer: PlayerId,
+    /// This session alone sees the whole live world, without fog.
+    pub(crate) everything: bool,
     /// The slot's Welcome identity for view queries.
     pub(crate) primary_unit_id: EntityId,
     /// AI slots get a higher order budget and quiet idle ticks.
@@ -62,15 +64,21 @@ pub(crate) struct Session {
     pub(crate) command_tick: Option<u64>,
     pub(crate) resident_resources: Vec<aoe_protocol::ResourceAmount>,
 }
-
 impl Session {
-    /// The client still has an earlier view to take.
-    pub(in crate::gameplay) fn behind(&self) -> bool {
-        let delivery = self.subscription_delivery.as_ref();
-        delivery.is_some_and(|delivery| delivery.pending())
+    /// Changes what this session sees; the next view starts from nothing.
+    pub(crate) fn see_everything(&mut self, on: bool) {
+        if self.everything == on {
+            return;
+        }
+        self.everything = on;
+        self.rebuild_buildings = true;
+        self.vision_revision = None;
+        self.resource_revision = None;
+        self.resource_vision_revision = None;
+        self.resident_resources = Vec::new();
+        self.resident_land = None;
     }
 }
-
 #[derive(Clone, Copy)]
 pub(crate) struct Subscription {
     pub(crate) revision: u64,

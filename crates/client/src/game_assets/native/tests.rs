@@ -334,8 +334,9 @@ fn native_upload_tiles_preserve_owner_weights_shadow_and_transparent_gutters() {
     let ([colour, mask], shadow) =
         pixels::compose(&planes, placement, true, [65, 145, 245]).unwrap();
     assert!(shadow);
-    let at = (2 * 64 + 2) * 4;
-    assert_eq!(colour.len(), 64 * 64 * 4);
+    let at = (2 * 32 + 2) * 4;
+    assert_eq!(colour.len(), 32 * 32 * 4);
+    assert_eq!(mask.len(), colour.len());
     assert_eq!(&colour[at..at + 4], &[117, 120, 115, 187]);
     assert_eq!(&mask[at..at + 8], &[7, 119, 128, 77, 0, 0, 0, 88]);
     assert_eq!(&colour[at + 4..at + 8], &[0; 4]);

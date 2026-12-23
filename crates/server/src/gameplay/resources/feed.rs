@@ -1,8 +1,11 @@
 use super::super::GameplayService;
+use super::super::sight::Sight;
 use aoe_protocol::{GameplayServerMessage, ResourceAmount, ResourceState};
 use std::collections::{BTreeMap, VecDeque};
 
-const MAX_JOURNAL_CHANGES: usize = 1_024;
+/// Enough for the depletions of a late world between two sends: past it, a
+/// viewer that sees everything gets the whole list again.
+const MAX_JOURNAL_CHANGES: usize = 65_536;
 
 /// Both amount lists come from ordered resource maps. Visit each held
 /// record at most once and publish only current, new or changed amounts.
@@ -50,10 +53,11 @@ impl Journal {
         }
         let mut expected = from.checked_add(1)?;
         let mut amounts = BTreeMap::new();
-        for (revision, change) in &self.changes {
-            if *revision <= from {
-                continue;
-            }
+        // Revisions only grow: what the session holds already is skipped at once.
+        let new = self
+            .changes
+            .partition_point(|(revision, _)| *revision <= from);
+        for (revision, change) in self.changes.range(new..) {
             if *revision != expected {
                 return None;
             }
@@ -105,7 +109,7 @@ impl GameplayService {
             return (Vec::new(), Vec::new());
         };
         let mut ready = Vec::new();
-        let mut known_by = BTreeMap::<aoe_core::PlayerId, Vec<ResourceAmount>>::new();
+        let mut known_by = BTreeMap::<Sight, Vec<ResourceAmount>>::new();
         {
             let journal = self
                 .resource_journal
@@ -128,16 +132,17 @@ impl GameplayService {
                 let Some(subscription) = session.subscription else {
                     continue;
                 };
-                let vision_revision = world.player_vision_revision(session.viewer);
+                let sight = Sight::of(world, session.viewer, session.everything);
+                let vision_revision = sight.revision(world);
                 if session.resource_revision == Some(revision)
                     && session.resource_vision_revision == Some(vision_revision)
                 {
                     continue;
                 }
-                let known = known_by.entry(session.viewer).or_insert_with(|| {
+                let known = known_by.entry(sight).or_insert_with(|| {
                     // With fog disabled the shared snapshot/journal is authoritative;
                     // do not retain a million-entry fog-memory copy for every seat.
-                    if world.fog_disabled() {
+                    if sight.all {
                         return Vec::new();
                     }
                     world
@@ -146,7 +151,7 @@ impl GameplayService {
                         .map(|(id, remaining)| ResourceAmount { id, remaining })
                         .collect()
                 });
-                if !world.fog_disabled()
+                if !sight.all
                     && session.resource_revision.is_some()
                     && session.resident_resources == *known
                 {
@@ -158,7 +163,7 @@ impl GameplayService {
                 let delta = session
                     .resource_revision
                     .and_then(|from| journal.since(from, revision));
-                let state = if !world.fog_disabled() {
+                let state = if !sight.all {
                     let changes = changed_amounts(&session.resident_resources, known);
                     let from_revision = session.resource_revision.filter(|from| {
                         *from < revision

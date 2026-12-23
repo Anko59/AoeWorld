@@ -119,11 +119,11 @@ async fn first_views_arrive_in_order_even_when_they_must_wait_for_room() {
         got[0],
         GameplayServerMessage::Snapshot { revision: 1, .. }
     ));
+    assert!(matches!(&got[1], GameplayServerMessage::FogState(state) if state.revision == 1));
     assert!(matches!(
-        got[1],
+        got[2],
         GameplayServerMessage::WildlifeState { revision: 1, .. }
     ));
-    assert!(matches!(&got[2], GameplayServerMessage::FogState(state) if state.revision == 1));
     assert!(matches!(
         got[3],
         GameplayServerMessage::Projectiles { revision: 1, .. }

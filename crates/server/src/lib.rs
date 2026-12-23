@@ -23,7 +23,8 @@ pub use gameplay::{GameplayService, PersistedDepletion, ResourceLifecycleError, 
 pub use gameplay_match::admin::client_perf::Cadence as FrameCadence;
 pub use gameplay_match::routes::{queue_json, scheduler_json};
 pub use gameplay_match::{
-    Delivered, HeadlessError, HeadlessMatch, HeadlessPlan, MatchTelemetryRow, ViewerMicros,
+    Delivered, HeadlessError, HeadlessMatch, HeadlessPlan, MatchTelemetryRow, SeatProgram,
+    SeatReport, ViewerMicros,
 };
 pub use gameplay_match::{GameResult, MAX_MATCH_SLOTS, SAVE_VERSION, save_upgrade, saved_start};
 pub use map_store::provinces::bake_package_provinces;
@@ -194,8 +195,7 @@ impl AppState {
             }
             let gameplay = self.gameplay.read().await.clone();
             if gameplay.paused() {
-                clock.settle(scheduled, true);
-                behind = false;
+                gameplay.settle_paused().await;
                 continue;
             }
             let next = (scheduled + period).into_std();

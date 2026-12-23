@@ -1,0 +1,233 @@
+"""One headless game between seat programs, and what it says."""
+
+import gzip
+import json
+import os
+import signal
+import subprocess
+import time
+from pathlib import Path
+
+from . import store, style
+
+TICK_HZ = 10
+# Memory limit in MB, seats, longest game in minutes of game time and wall limit in seconds.
+STAGES = {
+    "duel": {"memory": 500, "seats": 2, "minutes": 120, "wall": 1200},
+    "ffa4": {"memory": 600, "seats": 4, "minutes": 120, "wall": 1800},
+    "ffa8": {"memory": 900, "seats": 8, "minutes": 150, "wall": 3600},
+    "ffa20": {"memory": 1500, "seats": 20, "minutes": 150, "wall": 7200},
+}
+SEAT_MEMORY = 1 << 30
+LONGEST_LOG = 64 << 20
+
+
+def sandbox(program, *arguments, binds=()):
+    """The command line of one seat: no network, no files but its own program, no other process."""
+    command = ["prlimit", f"--as={SEAT_MEMORY}", "--core=0", "--", "bwrap", "--unshare-all"]
+    command += ["--die-with-parent", "--clearenv", "--cap-drop", "ALL", "--proc", "/proc"]
+    command += ["--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib"]
+    command += ["--symlink", "usr/lib64", "/lib64", "--ro-bind", str(program), "/bot"]
+    for source, target in binds:
+        command += ["--ro-bind", str(source), target]
+    return command + ["/bot", *arguments]
+
+
+def seat(card):
+    """The seat entry of a candidate: its own program, or today's AI with the candidate's numbers."""
+    home = Path(card.get("home", store.CANDIDATES / card["id"]))
+    if (home / "bot").exists():
+        command = sandbox(home / "bot")
+    elif (home / "config.json").exists():
+        binds = [(home / "config.json", "/config.json")]
+        command = sandbox(store.ENGINE / "aoe-harness", "ai-seat", "/config.json", binds=binds)
+    elif card["id"] == "reference":
+        command = sandbox(store.ENGINE / "aoe-harness", "ai-seat")
+    else:
+        raise FileNotFoundError(f"{card['id']} has no program")
+    return {"command": command, "decision_hz": card.get("decision_hz", 2.0)}
+
+
+def capped(scope, memory):
+    """Runs a command as a systemd scope with a hard memory limit and at most one processor,
+    behind everything else on the machine."""
+    limits = [f"MemoryMax={memory}M", "MemorySwapMax=0", "CPUQuota=100%", "CPUWeight=20"]
+    command = ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--slice=league.slice", f"--unit={scope}"]
+    return command + [word for limit in limits for word in ("-p", limit)] + ["nice", "-n", "15"]
+
+
+def used(scope):
+    """The most memory the scope has used, in MB; 0 when it is gone."""
+    user = f"user-{os.getuid()}.slice/user@{os.getuid()}.service"
+    try:
+        return int(Path(f"/sys/fs/cgroup/user.slice/{user}/league.slice/{scope}/memory.peak").read_text()) >> 20
+    except (FileNotFoundError, OSError, ValueError):
+        return 0
+
+
+def end_all():
+    subprocess.run(["systemctl", "--user", "stop", "league.slice"], capture_output=True)
+
+
+class Game:
+    """A running game. `spec`: id, stage, arena, seats (candidate ids in seat order), seed."""
+
+    def __init__(self, spec, cards):
+        self.spec = spec
+        self.dir = store.RUN / spec["id"]
+        self.dir.mkdir(parents=True, exist_ok=True)
+        stage, arena = STAGES[spec["stage"]], spec["arena"]
+        store.write(self.dir / "seats.json", [seat(cards[name]) for name in spec["seats"]])
+        minutes = spec.get("minutes", stage["minutes"])
+        command = [str(store.ENGINE / "aoe-harness"), "ai-games", "--games", "1"]
+        command += ["--source-package", str(store.MAPS / f"{arena['package']}.json")]
+        command += ["--cut", ",".join(str(n) for n in arena["cut"])]
+        command += ["--seats", str(len(spec["seats"])), "--seed", str(spec["seed"])]
+        command += ["--ticks", str(minutes * 60 * TICK_HZ), "--workers", "1"]
+        # Generous, because the machine is shared: only a program that hangs takes this long.
+        command += ["--answer-seconds", "30", "--programs", str(self.dir / "seats.json"), "--out", str(self.dir / "game.json")]
+        self.log = open(self.dir / "log", "ab")
+        self.started, self.began = time.time(), store.now()
+        self.limit = stage["wall"]
+        # A scope of its own, so a pause or a limit ends the game with all its seats, and no game
+        # takes more than its share of the machine.
+        self.scope = f"league-{spec['id']}.scope"
+        environment = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "RUST_LOG": "warn"}
+        environment["XDG_RUNTIME_DIR"] = f"/run/user/{os.getuid()}"
+        self.memory = 0
+        self.process = subprocess.Popen(
+            capped(self.scope, stage["memory"]) + command, stdout=self.log, stderr=self.log, env=environment, start_new_session=True
+        )
+
+    def done(self):
+        if self.process.poll() is not None:
+            return True
+        self.memory = max(self.memory, used(self.scope))
+        if os.fstat(self.log.fileno()).st_size > LONGEST_LOG:
+            os.ftruncate(self.log.fileno(), 0)  # an AI that writes without end
+        if time.time() - self.started > self.limit:
+            self.kill()
+            return True
+        return False
+
+    def kill(self):
+        subprocess.run(["systemctl", "--user", "kill", "--signal=KILL", self.scope], capture_output=True)
+        try:
+            os.killpg(self.process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        self.process.wait()
+
+    def errors(self, size=4000):
+        with open(self.dir / "log", "rb") as log:
+            log.seek(max(0, log.seek(0, os.SEEK_END) - size))
+            return log.read().decode(errors="replace")
+
+    def record(self):
+        """The finished game, or `None` when it broke without a result."""
+        try:
+            line = json.loads((self.dir / "game.json").read_text())
+        except (FileNotFoundError, json.JSONDecodeError):
+            return None
+        store.GAMES.mkdir(parents=True, exist_ok=True)
+        with gzip.open(store.GAMES / f"{self.spec['id']}.json.gz", "wt") as out:
+            json.dump({"spec": self.spec, **line}, out)
+        row = summary(self.spec, line, round(time.time() - self.started, 1), self.began)
+        return {**row, "memory_mb": self.memory}
+
+
+def places(line):
+    """1 is best, equal means tied. Whoever lasts longer is ahead; a program that failed is out
+    from the moment it failed; the realms still standing at the time limit share the place."""
+    result, count = line["result"], line["seats"]
+    out = {}
+    for fall in result["elimination_order"]:
+        out[fall["player"]] = fall["tick"]
+    for index, seat_report in enumerate(line["programs"]["seats"]):
+        if "forfeit" in seat_report:
+            tick = seat_report["forfeit"][0]
+            out[index] = min(out.get(index, tick), tick)
+    winners = set(result["winners"])
+    lasted = [float("inf") if i not in out else out[i] for i in range(count)]
+    if winners:
+        lasted = [
+            float("inf") if i in winners else min(lasted[i], result["ended_at_tick"])
+            for i in range(count)
+        ]
+    return [1 + sum(other > mine for other in lasted) for mine in lasted]
+
+
+def summary(spec, line, wall, began):
+    result, programs = line["result"], line["programs"]
+    last = result["series"][-1]["seats"]
+    failed = [
+        {"seat": i, "minute": round(s["forfeit"][0] / TICK_HZ / 60, 1), "reason": s["forfeit"][1]}
+        for i, s in enumerate(programs["seats"])
+        if "forfeit" in s
+    ]
+    standing = sum(place == 1 for place in places(line))
+    return {
+        "id": spec["id"],
+        "round": spec["round"],
+        "stage": spec["stage"],
+        "purpose": spec.get("purpose", "league"),
+        "arena": spec["arena"]["name"],
+        "seed": spec["seed"],
+        "finished_at": store.now(),
+        "seats": spec["seats"],
+        "places": places(line),
+        "ended": "won" if standing == 1 else "time_limit",
+        "game_minutes": round(result["ended_at_tick"] / TICK_HZ / 60, 1),
+        "wall_seconds": wall,
+        "began_at": began,
+        "failed": failed,
+        "score": [round(row["closeness"], 3) for row in last],
+        "kills": [int(row["features"]["kills"]) for row in last],
+        "lost": [int(row["features"]["losses"]) for row in last],
+        "waste": programs["waste"],
+        "cpu_us": [
+            round(s["cpu_micros"] / max(s["decisions"], 1)) for s in programs["seats"]
+        ],
+        "styles": [style.measure(result["series"], i, TICK_HZ) for i in range(line["seats"])],
+    }
+
+
+def measured(row):
+    """A stored game with the style numbers of today's code."""
+    if all(set(numbers) == style.NAMES for numbers in row["styles"]):
+        return row
+    with gzip.open(store.GAMES / f"{row['id']}.json.gz", "rt") as text:
+        series = json.load(text)["result"]["series"]
+    return {**row, "styles": [style.measure(series, i, TICK_HZ) for i in range(len(row["seats"]))]}
+
+
+def story(line_or_id, seat_index, step=5):
+    """A readable timeline of one seat against the best other seat, for the author agents."""
+    if isinstance(line_or_id, str):
+        with gzip.open(store.GAMES / f"{line_or_id}.json.gz", "rt") as text:
+            line_or_id = json.load(text)
+    line, rows = line_or_id, []
+    for sample in line["result"]["series"][::step]:
+        minute = round(sample["tick"] / TICK_HZ / 60)
+        mine = sample["seats"][seat_index]
+        others = [s for i, s in enumerate(sample["seats"]) if i != seat_index]
+        best = max(others, key=lambda s: s["closeness"])
+        rows.append(f"minute {minute:3}: you {state(mine)}\n            best other {state(best)}")
+    return "\n".join(rows)
+
+
+def state(row):
+    census, features = row["census"], row["features"]
+    soldiers = {k: v for k, v in census.items() if style.branch(k)}
+    rest = {k: v for k, v in census.items() if not style.branch(k) and k != "Villager"}
+    age = ["Dark", "Feudal", "Castle", "Imperial"][int(features["age"])]
+    alive = "" if row["alive"] else " ELIMINATED"
+    return (
+        f"{age} Age, {census.get('Villager', 0)} Villagers, soldiers {short(soldiers)}, "
+        f"other {short(rest)}, stock {int(features['banked'])}, income/min {int(features['income'])}, "
+        f"kills {int(features['kills'])}, lost {int(features['losses'])}{alive}"
+    )
+
+
+def short(counts):
+    return " ".join(f"{k}:{v}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1])) or "none"

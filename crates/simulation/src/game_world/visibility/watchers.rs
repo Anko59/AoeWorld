@@ -212,11 +212,11 @@ impl GameWorld {
                 self.vision.building_cells.add_cell_tile(tile, player);
             }
         }
+        self.vision.dirty_buildings.insert(id);
         if self.vision.disabled {
             return;
         }
         self.vision.players.entry(player).or_default();
-        self.vision.dirty_buildings.insert(id);
         let mut watchers = BTreeSet::from([player]);
         let mut asked = 0;
         if !private {
@@ -268,6 +268,9 @@ impl GameWorld {
         self.land_building_changed(id);
         self.combat.quiet.wake_area(footprint);
         self.vision.dirty_buildings.remove(&id);
+        if let Some(all) = &mut self.vision.all_changed {
+            all.insert(id);
+        }
         for y in footprint.min.y..footprint.max.y {
             for x in footprint.min.x..footprint.max.x {
                 let tile = TileCoord::new(x, y);

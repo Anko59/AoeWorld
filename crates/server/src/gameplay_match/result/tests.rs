@@ -1,5 +1,5 @@
 use super::closeness::{Outcome, closeness, parse, weights};
-use super::features::{FEATURES, Features, Seat, read};
+use super::features::{FEATURES, Features, Seat, keeps_alive, read};
 use super::{Condition, SCHEMA, evaluate};
 use crate::gameplay_match::{HeadlessMatch, HeadlessPlan};
 use aoe_core::{PlayerId, Seed, TileCoord, WorldConfig, WorldPosition};
@@ -206,12 +206,17 @@ fn features_read_a_staged_world() {
 }
 
 #[test]
-fn only_seats_with_a_unit_or_building_are_living() {
+fn only_seats_that_can_still_act_are_living() {
     // The idle check of `play_to_result` asks only these seats (F15).
     let mut world =
         GameWorld::new(WorldConfig::new(128, 128, Seed(13)).expect("config")).expect("world");
     let at = WorldPosition::from_tile_center(TileCoord::new(64, 64)).expect("tile");
     world.spawn_villager(PlayerId(1), at).expect("villager");
+    // A lone Scout can neither build nor train: its realm is out.
+    let away = WorldPosition::from_tile_center(TileCoord::new(40, 40)).expect("tile");
+    world
+        .spawn_kind(PlayerId(2), UnitKind::Scout, away)
+        .expect("scout");
     let players = [PlayerId(0), PlayerId(1), PlayerId(2)];
     assert_eq!(super::living(&world, &players, 10), vec![PlayerId(1)]);
 }
@@ -228,4 +233,19 @@ fn a_staged_match_with_one_seat_left_is_decided_for_it() {
         Some((Condition::LastStanding, vec![PlayerId(0)]))
     );
     assert_eq!(evaluation.closeness, vec![1.0, 0.0]);
+}
+
+#[test]
+fn an_office_holder_alone_does_not_keep_a_realm_in_the_game() {
+    for kind in [
+        UnitKind::Merchant,
+        UnitKind::Governor,
+        UnitKind::Marshal,
+        UnitKind::Scout,
+    ] {
+        assert!(!keeps_alive(kind), "{kind:?}");
+    }
+    for kind in [UnitKind::Villager, UnitKind::Militia, UnitKind::General] {
+        assert!(keeps_alive(kind), "{kind:?}");
+    }
 }

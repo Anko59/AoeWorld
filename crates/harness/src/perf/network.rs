@@ -191,18 +191,18 @@ async fn gameplay_client(
     result.replicated = units.len() as u64;
     result.visible = units.len();
     result.bytes += size as u64;
+    let (fog, size) = receive_gameplay(&mut socket).await?;
+    if !matches!(fog, GameplayServerMessage::FogState(state) if state.revision == 1 && state.tick == tick && state.disabled && state.region == tile_region)
+    {
+        return Err("gameplay fog scenario state missing".into());
+    }
+    result.bytes += size as u64;
     // Population workloads have no animals, but every subscription still
     // receives the complete current wildlife set before its first tick.
     let (wildlife, size) = receive_gameplay(&mut socket).await?;
     if !matches!(wildlife, GameplayServerMessage::WildlifeState { revision: 1, tick: at, animals } if at == tick && animals.is_empty())
     {
         return Err("gameplay wildlife snapshot missing".into());
-    }
-    result.bytes += size as u64;
-    let (fog, size) = receive_gameplay(&mut socket).await?;
-    if !matches!(fog, GameplayServerMessage::FogState(state) if state.revision == 1 && state.tick == tick && state.disabled && state.region == tile_region)
-    {
-        return Err("gameplay fog scenario state missing".into());
     }
     result.bytes += size as u64;
     let (projectiles, size) = receive_gameplay(&mut socket).await?;

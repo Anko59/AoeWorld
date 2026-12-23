@@ -299,6 +299,7 @@ impl GameplayService {
             Session {
                 slot: slot_index,
                 viewer,
+                everything: false,
                 primary_unit_id: primary,
                 ai,
                 sender,

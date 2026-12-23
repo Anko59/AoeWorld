@@ -179,6 +179,21 @@ impl CombatManager {
         Ok(())
     }
 
+    /// Whether an interceptor may set out: there is a way, or land nobody has seen.
+    pub(super) fn may_reach(&self, ctx: &mut Context<'_>, origin: Tile, target: Tile) -> bool {
+        ctx.land_reachable(origin, target) || !ctx.knows_land(origin) || !ctx.knows_land(target)
+    }
+
+    pub(super) fn send(
+        &self,
+        ctx: &mut Context<'_>,
+        unit: u32,
+        raider: u32,
+    ) -> Result<(), OrderBudgetExhausted> {
+        ctx.order_or_stop("intercept", attack_order(unit, raider))?;
+        Ok(())
+    }
+
     /// Intercept visible raiders even if a soldier was already walking.
     /// A cell shares a connectivity check while each soldier picks a target.
     pub(super) fn intercept(
@@ -216,11 +231,8 @@ impl CombatManager {
             if refused.contains(&(origin, target.tile())) {
                 continue;
             }
-            if ctx.land_reachable(origin, target.tile())
-                || !ctx.knows_land(origin)
-                || !ctx.knows_land(target.tile())
-            {
-                ctx.order_or_stop("intercept", attack_order(unit.id, target.id))?;
+            if self.may_reach(ctx, origin, target.tile()) {
+                self.send(ctx, unit.id, target.id)?;
                 sent += 1;
             } else {
                 refused.insert((origin, target.tile()));

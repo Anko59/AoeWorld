@@ -8,7 +8,7 @@ use axum::{
     routing::{get, post},
 };
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 pub(crate) mod client_perf;
 mod summary;
@@ -17,7 +17,6 @@ pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/admin/match", get(match_state))
         .route("/admin/match/players/{id}", get(player_state))
-        .route("/admin/fog", post(set_fog))
         .route("/admin/perf", get(perf))
         .route(
             "/client/perf",
@@ -80,23 +79,6 @@ async fn player_state(
         page.offset,
         page.limit,
     )))
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct FogRequest {
-    disabled: bool,
-}
-
-async fn set_fog(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Json(request): Json<FogRequest>,
-) -> Result<Json<Value>, Error> {
-    authorize(&state, &headers)?;
-    let service = state.gameplay.read().await.clone();
-    service.set_fog_disabled(request.disabled).await;
-    Ok(Json(json!({"disabled": request.disabled})))
 }
 
 async fn perf(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<Value>, Error> {

@@ -1,0 +1,77 @@
+"""The engine a round plays on: one build of the harness, the source it was built from, and a copy
+of the league itself, so work in the repository never changes a round that is running."""
+
+import hashlib
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+from . import games, store
+
+REPOSITORY = Path(__file__).resolve().parents[2]
+READ_BY_BUILDS = ["web/interface/menu/units.js", "web/interface/hierarchy/titles.js"]
+
+
+def git(*words):
+    return subprocess.run(["git", "-C", str(REPOSITORY), *words], capture_output=True, text=True, check=True).stdout
+
+
+def install(binary):
+    """Copies the harness at `binary`, its source, the crates it needs and the league."""
+    engine = store.ENGINE
+    engine.mkdir(parents=True, exist_ok=True)
+    fresh = engine / "src.new"
+    shutil.rmtree(fresh, ignore_errors=True)
+    files = git("ls-files", "--cached", "--others", "--exclude-standard", "crates", "docs", "Cargo.toml", "Cargo.lock", *READ_BY_BUILDS)
+    for name in files.splitlines():
+        if (REPOSITORY / name).is_file():
+            (fresh / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(REPOSITORY / name, fresh / name)
+    shutil.rmtree(engine / "src", ignore_errors=True)
+    fresh.rename(engine / "src")
+    shutil.copy(engine / "src" / "Cargo.lock", engine / "bot.lock")
+    shutil.copy(binary, engine / "aoe-harness.new")
+    (engine / "aoe-harness.new").rename(engine / "aoe-harness")
+    registry = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").strip()) / "aoe-cargo" / "registry"
+    shutil.copytree(registry, engine / "cargo" / "registry", dirs_exist_ok=True, symlinks=True)
+    # Made with the engine before.
+    shutil.rmtree(engine / "probes", ignore_errors=True)
+    for name in ("example", "reference"):
+        shutil.rmtree(store.CANDIDATES / name, ignore_errors=True)
+    shutil.copytree(REPOSITORY / "ai" / "league", store.ROOT / "code" / "league", dirs_exist_ok=True)
+    digest = hashlib.sha256((engine / "aoe-harness").read_bytes()).hexdigest()
+    about = {"commit": git("rev-parse", "HEAD").strip(), "changed": bool(git("status", "--porcelain").strip()),
+             "harness_sha256": digest, "installed_at": store.now()}
+    store.write(engine / "engine.json", about)
+    print(json.dumps(about, indent=1))
+
+
+def probes():
+    """The fixed recorded games, recorded now when there are none."""
+    found = sorted((store.ENGINE / "probes").glob("*.bin"))
+    if not found:
+        for arena in store.read(store.ROOT / "arenas.json")["duel"][:2]:
+            record(arena)
+        found = sorted((store.ENGINE / "probes").glob("*.bin"))
+    return found
+
+
+def record(arena, minutes=10):
+    """Records what a seat of today's AI receives in one short duel, as a fixed test of orders."""
+    probes = store.ENGINE / "probes"
+    probes.mkdir(parents=True, exist_ok=True)
+    target = probes / f"{arena['name'].replace(' ', '-')}.bin"
+    home = store.RUN / "probe"
+    home.mkdir(parents=True, exist_ok=True)
+    harness = str(store.ENGINE / "aoe-harness")
+    fresh = target.with_suffix(".new")
+    taped = ["sh", "-c", f"tee '{fresh}' | '{harness}' ai-seat"]
+    store.write(home / "seats.json", [{"command": taped}, {"command": [harness, "ai-seat"]}])
+    subprocess.run(
+        [harness, "ai-games", "--games", "1", "--seats", "2", "--seed", "7", "--workers", "1",
+         "--source-package", str(store.MAPS / f"{arena['package']}.json"),
+         "--cut", ",".join(map(str, arena["cut"])), "--ticks", str(minutes * 60 * games.TICK_HZ),
+         "--programs", str(home / "seats.json"), "--out", str(home / "game.json")], check=True)
+    fresh.rename(target)
+    print(f"{target}: {target.stat().st_size >> 10} KB")

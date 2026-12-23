@@ -479,6 +479,9 @@ impl GameplayService {
                     .queue_unload(session_id, sequence, transport_id, destination)
                     .await
             }
+            GameplayClientMessage::SeeEverything { on } => {
+                service.see_everything(session_id, on).await
+            }
             GameplayClientMessage::Resync { revision } => {
                 service.resync(session_id, revision).await
             }

@@ -58,3 +58,19 @@ fn a_queue_without_progress_still_expires_after_five_seconds() {
     drop(state);
     assert!(health.check().is_err());
 }
+
+#[wasm_bindgen_test]
+fn one_upload_completion_can_retire_a_batch_without_retiring_later_work() {
+    let health = Health::default();
+    health.state().uploads = 10;
+    health.state().frames = 1;
+    health.retire(true, 8);
+    assert_eq!(health.state().uploads, 2);
+    assert_eq!(health.state().frames, 1);
+    assert!(!health.idle().unwrap());
+    health.retire(true, 2);
+    assert!(!health.idle().unwrap());
+    health.completed(false);
+    assert!(health.idle().unwrap());
+    assert!(health.state().waiting_since.is_none());
+}

@@ -90,6 +90,7 @@ pub(super) async fn initialize(document: Document) -> Result<(), JsValue> {
         sent_region: None,
         subscription_guard: true,
         sent_unit_zoom: false,
+        see_everything: false,
         subscribe_after: 0.0,
         next_sequence: 1,
         order_feedback: Default::default(),

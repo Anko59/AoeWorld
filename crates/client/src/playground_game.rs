@@ -30,6 +30,8 @@ mod init;
 #[path = "playground_map.rs"]
 mod map;
 use map::{state::Drag, ui::set_text};
+#[path = "playground_game/everything.rs"]
+mod everything;
 #[path = "playground_game/memory.rs"]
 mod memory;
 #[path = "playground_game/network.rs"]
@@ -91,6 +93,7 @@ pub(super) struct Client {
     pub subscription_guard: bool,
     /// Whether the last sent view drew single units (`Subscribe::unit_zoom`).
     pub sent_unit_zoom: bool,
+    pub see_everything: bool,
     pub subscribe_after: f64,
     pub next_sequence: u64,
     pub order_feedback: map::feedback::OrderFeedback,

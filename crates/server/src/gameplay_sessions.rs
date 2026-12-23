@@ -49,6 +49,32 @@ impl GameplayService {
             .remove(&session_id);
     }
 
+    /// Shows one session the whole live world, or its player's view again.
+    /// Nothing else changes: no other seat, no AI, no simulation state. An
+    /// AI seat never sees everything, nor a person in a match with others.
+    pub async fn see_everything(&self, session_id: u64, on: bool) {
+        let alone = self.slots.iter().filter(|slot| slot.human).count() == 1;
+        let refused = {
+            let mut sessions = self.sessions.lock().await;
+            let Some(session) = sessions.get_mut(&session_id) else {
+                return;
+            };
+            let refused = on && (session.ai || !alone);
+            if !refused {
+                session.see_everything(on);
+            }
+            refused
+        };
+        if refused {
+            let message = "only the one person of a match can see everything".to_owned();
+            self.send_to(
+                session_id,
+                GameplayServerMessage::Error { code: 403, message },
+            )
+            .await;
+        }
+    }
+
     /// Slot occupancy for a match host: AI slots holding a live connection,
     /// AI slots in all, and whether any human slot holds one.
     pub(crate) async fn presence(&self) -> (usize, usize, bool) {

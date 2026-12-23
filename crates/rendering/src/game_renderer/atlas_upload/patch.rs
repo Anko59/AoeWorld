@@ -60,6 +60,10 @@ impl GameRenderer {
         if let Self::WebGl(renderer) = self {
             renderer.begin_patches().map_err(E::from)?;
         }
+        let _batch = match self {
+            Self::WebGpu(renderer) => Some(renderer.health.upload_batch(&renderer.queue)),
+            _ => None,
+        };
         let result = update(self);
         let finished = match self {
             Self::WebGl(renderer) => renderer.finish_patches().map_err(E::from),

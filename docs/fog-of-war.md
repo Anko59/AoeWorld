@@ -115,8 +115,19 @@ Docks use the current DE eight-tile value documented in [fishing](fishing.md).
 Fish use resource memory, including their last observed amounts in explored
 fog; enemy Fishing Ships follow the same current-sight filtering as land units.
 
-`AOE_FOG_DISABLED=1` is an authority-side debug/showcase switch. Synthetic
-population workloads and Compare's owned terrain viewers explicitly disable
+## Seeing the whole map
+
+The only person of a match can see everything from the game menu, *See the
+whole map*, live or paused, and go back the same way. It belongs to that one
+session (`SeeEverything` on the wire): no other seat, AI or simulation result
+changes, and the player's own explored land and memories stay as they were. In
+a match with several people the server refuses it. Such a session gets the
+true units and buildings of its camera and the true amounts of every changed
+resource, also while the match is paused. Its far view shows construction and
+damage of other realms when a building changes, not at each step of progress.
+
+`AOE_FOG_DISABLED=1` is an authority-side debug/showcase switch, fixed when
+the match is created. Synthetic population workloads and Compare's owned terrain viewers explicitly disable
 fog. `AOE_FOG_SHOWCASE=1` adds a bounded, initially unseen wolf and enemy Town
 Center for scouting and building-memory filming. Ordinary skirmish starts
 retain their existing kit.

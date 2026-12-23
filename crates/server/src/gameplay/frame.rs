@@ -1,5 +1,6 @@
 //! Retained shared unit states and owner lists. After the initial build only
 //! the simulation's changed ids are read; idle units and lists stay in place.
+use super::sight::Sight;
 use aoe_core::{EntityId, PlayerId, Tick, TileRect};
 use aoe_protocol::{GameplayUnitState, MAX_SUBSCRIBED_UNITS};
 use aoe_simulation::GameWorld;
@@ -129,6 +130,8 @@ pub(super) struct UnitFrame {
 
 pub(super) struct Lens {
     pub viewer: PlayerId,
+    /// Fog hides nothing from this session.
+    pub everything: bool,
     pub primary: EntityId,
     pub region: TileRect,
     pub watch_towns: bool,
@@ -353,7 +356,8 @@ impl UnitFrame {
         lens: &Lens,
         scratch: &mut Scratch,
     ) -> Vec<u32> {
-        let visible = |state: &GameplayUnitState| world.unit_visible_to(lens.viewer, state.id);
+        let sight = Sight::of(world, lens.viewer, lens.everything);
+        let visible = |state: &GameplayUnitState| sight.unit(world, state.player, state.id);
         let economy = world.player_economy(lens.viewer).is_some();
         let own = self
             .own

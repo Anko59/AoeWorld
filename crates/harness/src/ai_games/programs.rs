@@ -1,0 +1,75 @@
+//! Seats played by programs of their own (`ai-games --programs`, docs/ai-league.md).
+use super::BoxError;
+use aoe_ai::{Brain, Config, program::BrainPlayer};
+use aoe_server::{HeadlessMatch, SeatProgram, SeatReport};
+use serde::{Deserialize, Serialize};
+use std::{fs, path::Path, time::Duration};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Entry {
+    command: Vec<String>,
+    #[serde(default)]
+    decision_hz: Option<f64>,
+}
+
+pub(super) struct Seats {
+    pub programs: Vec<SeatProgram>,
+    /// Only the decision rate counts: the programs play.
+    pub configs: Vec<Config>,
+}
+
+impl Seats {
+    pub fn read(path: &Path, answer_seconds: f64) -> Result<Self, BoxError> {
+        let answer_limit = Duration::try_from_secs_f64(answer_seconds)?;
+        let entries: Vec<Entry> = serde_json::from_slice(&fs::read(path)?)?;
+        let mut seats = Self {
+            programs: Vec::new(),
+            configs: Vec::new(),
+        };
+        for entry in entries {
+            let mut config = Config::default();
+            config.decision_hz = entry.decision_hz.unwrap_or(config.decision_hz);
+            seats.configs.push(config);
+            seats.programs.push(SeatProgram {
+                command: entry.command,
+                answer_limit,
+            });
+        }
+        Ok(seats)
+    }
+}
+
+/// What the programs did, and the waste counters of their realms: information, never a score.
+#[derive(Serialize)]
+pub(super) struct Outcome {
+    seats: Vec<SeatReport>,
+    /// March reversals, idle army minutes and stuck unit minutes of each seat.
+    waste: Vec<[u64; 3]>,
+}
+
+impl Outcome {
+    pub async fn read(game: &HeadlessMatch) -> Result<Self, BoxError> {
+        let seats = game.seat_reports().await;
+        let players: Vec<_> = seats
+            .iter()
+            .map(|seat| aoe_core::PlayerId(seat.player))
+            .collect();
+        let waste = game
+            .gameplay()
+            .inspect_scale_world(|world| players.iter().map(|&p| world.march_waste(p)).collect())
+            .await;
+        Ok(Self { seats, waste })
+    }
+}
+
+/// `aoe-harness ai-seat`: today's AI, or a config of it, as a seat program.
+pub fn play_seat(config: Option<&Path>) -> Result<(), BoxError> {
+    let config = match config {
+        Some(path) => serde_json::from_slice(&fs::read(path)?)?,
+        None => Config::default(),
+    };
+    config.validate_against_default()?;
+    aoe_sdk::program::play(&mut BrainPlayer(Brain::new(config)))?;
+    Ok(())
+}
