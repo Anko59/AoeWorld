@@ -1,8 +1,8 @@
 //! Walking jobs subscribe to movement/contact events, not the gathering loop.
 use super::*;
-use crate::game_world::{movement_step::CellHasher, visibility::TileHasher};
+use crate::game_world::{IdList, IdTree, movement_step::CellHasher, visibility::TileHasher};
 use aoe_core::TileRect;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::hash::BuildHasherDefault;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -14,8 +14,8 @@ struct Walk {
 #[derive(Debug, Default)]
 pub(super) struct Walks {
     jobs: HashMap<EntityId, Walk, BuildHasherDefault<CellHasher>>,
-    tiles: HashMap<TileCoord, BTreeSet<EntityId>, BuildHasherDefault<TileHasher>>,
-    notified: BTreeSet<EntityId>,
+    tiles: HashMap<TileCoord, IdList, BuildHasherDefault<TileHasher>>,
+    notified: IdTree,
     notified_tiles: HashSet<TileCoord, BuildHasherDefault<TileHasher>>,
 }
 

@@ -5,9 +5,10 @@
 //! the enemy units its crew sees on its card. A player's order replaces its intent and is held
 //! by the King until released. Its death leaves the scouts where they stand.
 use crate::GameWorld;
+use crate::game_world::{IdList, IdMap};
 use aoe_core::{EntityId, PlayerId, TileCoord};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 mod decide;
 mod hash;
@@ -51,7 +52,7 @@ impl RangerGoal {
 #[derive(Clone, Debug)]
 pub(crate) struct Ranger {
     pub(crate) player: PlayerId,
-    pub(crate) crew: BTreeSet<EntityId>,
+    pub(crate) crew: IdList,
     /// `None` is the Ranger's own judgement: it keeps its scouts near it.
     pub(crate) goal: Option<RangerGoal>,
     pub(crate) held_by_king: bool,
@@ -65,9 +66,9 @@ pub(crate) struct Ranger {
 pub(crate) struct Manager {
     pub(crate) records: crate::game_world::changes::Reports<Ranger>,
     /// Scout to its Ranger; derived from the crews, so a restore rebuilds it by adoption.
-    pub(crate) crewed: BTreeMap<EntityId, EntityId>,
+    pub(crate) crewed: IdMap<EntityId>,
     /// Each player's Rangers, so a card list does not scan every seat's.
-    pub(crate) by_player: BTreeMap<PlayerId, BTreeSet<EntityId>>,
+    pub(crate) by_player: BTreeMap<PlayerId, IdList>,
     /// Items the Rangers' decisions looked at, cumulative (benchmark row).
     pub(crate) work: u64,
 }
@@ -91,7 +92,7 @@ impl GameWorld {
             id,
             Ranger {
                 player,
-                crew: BTreeSet::new(),
+                crew: IdList::new(),
                 goal: None,
                 held_by_king: false,
                 sighted: 0,

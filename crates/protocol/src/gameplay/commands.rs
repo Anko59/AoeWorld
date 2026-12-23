@@ -386,6 +386,16 @@ pub enum ClientMessage {
     SeeEverything {
         on: bool,
     },
+    /// First message of a spectator: it holds no seat and gives no orders. It
+    /// starts with the whole live world.
+    Spectate {
+        version: u16,
+    },
+    /// Whose view, scores and stock a spectator is shown from now on. The next
+    /// `Subscribe` is answered with it.
+    Watch {
+        player: PlayerId,
+    },
 }
 
 pub const MAX_TRAIN_BATCH: usize = 5;

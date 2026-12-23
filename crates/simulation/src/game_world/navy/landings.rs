@@ -1,5 +1,6 @@
 //! Observations since load, outside the fleet checkpoint and gameplay hashes.
 use super::*;
+use crate::game_world::IdMap;
 use std::collections::BTreeMap;
 
 #[derive(Debug, Default)]
@@ -9,7 +10,7 @@ pub(in crate::game_world) struct Crossings {
     villagers: u64,
     soldiers: u64,
     pub(in crate::game_world) settlements: u64,
-    settlers: BTreeMap<EntityId, TileCoord>,
+    settlers: IdMap<TileCoord>,
 }
 
 impl Crossings {

@@ -8,14 +8,14 @@
 //! ride. Not saved: after a load a mover starts riding again on its turn.
 use super::*;
 use crate::game_path::segment_length;
-use crate::game_world::{facing_for, interpolate};
+use crate::game_world::{IdMap, facing_for, interpolate};
 
 /// Reference ticks between two moves of a rider.
 pub(crate) const RIDE_TICKS: u64 = 16;
 
 /// The movers riding, by unit. Derived, never hashed or saved.
 #[derive(Debug, Default)]
-pub(crate) struct Rides(std::collections::BTreeMap<EntityId, Ride>);
+pub(crate) struct Rides(IdMap<Ride>);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Ride {

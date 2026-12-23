@@ -1,4 +1,5 @@
 use super::*;
+use crate::game_world::IdMap;
 use crate::game_world::economy::placement::{adjacent, perimeter, position};
 use crate::game_world::orders::GoalPrecision;
 use crate::{
@@ -19,7 +20,7 @@ const MONASTERY_RELIC_CAPACITY: usize = 10;
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub(super) struct MonasteryStore {
-    pub(super) relics: BTreeMap<EntityId, u64>,
+    pub(super) relics: IdMap<u64>,
 }
 
 impl MonasteryStore {
@@ -46,10 +47,10 @@ pub(in crate::game_world) struct RelicOrder {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Relics {
-    pub(super) ground: BTreeMap<EntityId, WorldPosition>,
-    pub(super) carriers: BTreeMap<EntityId, EntityId>,
-    pub(super) stored: BTreeMap<EntityId, MonasteryStore>,
-    pub(in crate::game_world) orders: BTreeMap<EntityId, RelicOrder>,
+    pub(super) ground: IdMap<WorldPosition>,
+    pub(super) carriers: IdMap<EntityId>,
+    pub(super) stored: IdMap<MonasteryStore>,
+    pub(in crate::game_world) orders: IdMap<RelicOrder>,
     pub(super) victory_enabled: bool,
     pub(super) victory: Option<RelicVictory>,
     pub(super) allied_victory: BTreeSet<PlayerId>,

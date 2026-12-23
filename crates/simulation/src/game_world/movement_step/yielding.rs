@@ -3,9 +3,9 @@
 //! line, wait for it to pass and walk back only if they hold a slot. A body yields
 //! once per cooldown and nobody else wakes up: its group stays settled and arrived.
 //! Fights, work and live orders are never disturbed.
+use crate::game_world::IdMap;
 use crate::{GameWorld, UnitTask};
 use aoe_core::{EntityId, WorldPosition};
-use std::collections::BTreeMap;
 
 /// Blocked ticks before a mover asks, and how often it asks after that.
 /// Every count here is in reference ticks (`WorldConfig::ticks`).
@@ -50,7 +50,7 @@ pub(crate) struct Yielding {
 pub(crate) struct Yields {
     /// Movers that asked this tick, consumed by `advance_yields` in the same tick.
     asks: Vec<EntityId>,
-    active: BTreeMap<EntityId, Yielding>,
+    active: IdMap<Yielding>,
 }
 
 impl Yields {

@@ -98,6 +98,12 @@ impl GameWorld {
                 Decision::Local | Decision::Walk(None) => {
                     self.formations.columns[5] +=
                         u64::from(matches!(decision, Decision::Walk(None)));
+                    if step.limited
+                        && let Some(g) = self.formations.active.get_mut(&leader)
+                        && !std::mem::replace(&mut g.whole_road, true)
+                    {
+                        self.route_metrics.whole_road_columns += 1;
+                    }
                     if since.is_some() {
                         self.release_column(leader, index);
                     }
@@ -431,26 +437,38 @@ impl GameWorld {
                 from.tile_floor(),
                 goal.tile_floor(),
             );
-            planner.scout_first_leg();
-            let leg = self.poll_world_route_planner(
-                &mut planner,
-                self.fast_route_allowance(),
-                &|| false,
-                u.kind,
-                u.player,
-            );
+            if !g.whole_road {
+                planner.scout_first_leg();
+            }
+            // The planner hands its road out in short pieces. Keep them until
+            // one ends nearer the goal than this search began: a new search
+            // starts straight at the goal, so from a road dropped halfway
+            // round a wall it led back to the wall, again and again. With
+            // every search ending nearer, an army cannot walk to and fro.
+            let start = path::distance(from, goal);
+            while route
+                .back()
+                .is_none_or(|&end| path::distance(end, goal) >= start)
+            {
+                let left = self.fast_route_allowance().saturating_sub(planner.work());
+                let leg =
+                    self.poll_world_route_planner(&mut planner, left, &|| false, u.kind, u.player);
+                let aoe_map::RoutePlannerPoll::Path(path) = leg else {
+                    break;
+                };
+                route.extend(
+                    path.tiles
+                        .into_iter()
+                        .skip(1)
+                        .filter_map(|t| WorldPosition::from_tile_center(t).ok()),
+                );
+            }
             step.planned = true;
             step.limited = planner.scout_limited();
             step.work = planner.work();
-            let aoe_map::RoutePlannerPoll::Path(path) = leg else {
+            if route.is_empty() {
                 return None;
-            };
-            route.extend(
-                path.tiles
-                    .into_iter()
-                    .skip(1)
-                    .filter_map(|t| WorldPosition::from_tile_center(t).ok()),
-            );
+            }
         } else {
             step.reused = true;
         }

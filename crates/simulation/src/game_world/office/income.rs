@@ -2,11 +2,12 @@
 //! to protect its existing builders' reserve policy.
 use super::economy::District;
 use super::*;
+use crate::game_world::IdMap;
 use crate::game_world::economy::{Economy, Income};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct OfficeIncome {
-    pub(crate) sites: BTreeMap<EntityId, Income>,
+    pub(crate) sites: IdMap<Income>,
     pub(super) districts: BTreeMap<OfficeId, Income>,
 }
 

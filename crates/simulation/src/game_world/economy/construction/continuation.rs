@@ -1,5 +1,6 @@
 //! Bounded build queues and deterministic foundation continuation.
 use super::*;
+use crate::game_world::IdMap;
 use std::collections::BTreeMap;
 
 pub(crate) mod hands;
@@ -72,7 +73,7 @@ impl GameWorld {
     /// of completed sites in builder order for deterministic reassignment.
     pub(super) fn finish_builders(
         &mut self,
-        completed: &BTreeMap<EntityId, (PlayerId, BuildingKind, TileRect)>,
+        completed: &IdMap<(PlayerId, BuildingKind, TileRect)>,
         touched: &mut Vec<EntityId>,
     ) {
         let mut finished = completed

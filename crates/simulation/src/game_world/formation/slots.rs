@@ -1,6 +1,9 @@
 //! Slot assignment belongs to orders, never to the tick or arrival loop.
 use super::*;
 
+mod overflow;
+mod places;
+
 /// Formation band from the unit's own stats, so every roster unit lands in
 /// the right band: melee in front, ranged behind, siege and healers last.
 /// Artillery is told apart by its dead zone, which no research changes, so
@@ -255,6 +258,11 @@ impl GameWorld {
             .map(|m| self.units[self.lookup[&m.id]].state.kind)
             .max_by_key(|kind| kind.collision_radius())
             .unwrap_or(UnitKind::Militia);
+        let files = (i32::from(clearance) * 1024 / group.narrow_gap).max(1) as usize;
+        // Files longer than four fronts of the ordinary block are no shape
+        // but a thread across the country: a large army keeps its block, and
+        // members without open ground there stand around it.
+        let threads = count > 64 * files * files;
         // Circular clearance also sees obstacles ahead/behind (including the
         // map edge). Keep the full, passable destination block in that case:
         // tight marching files leave no room to pass an already arrived row.
@@ -267,8 +275,8 @@ impl GameWorld {
                 )
             })
             && !self.align_muster_front(group, &mut slots, largest)
+            && !threads
         {
-            let files = (i32::from(clearance) * 1024 / group.narrow_gap).max(1) as usize;
             slots = (0..count)
                 .map(|rank| packed(rank, count, files, group.narrow_gap))
                 .collect();
@@ -367,60 +375,7 @@ impl GameWorld {
             }
             assignments
         };
-        let mut reserved = BTreeMap::<TileCoord, Vec<(WorldPosition, i32)>>::new();
-        for (at, offset) in assignments {
-            self.group_work.members(1);
-            let member = &mut group.members[at];
-            let kind = self.units[self.lookup[&member.id]].state.kind;
-            let desired = layout::oriented(group.destination, offset, group.heading);
-            let radius = kind.collision_radius();
-            let free = |point: WorldPosition| {
-                let tile = point.tile_floor();
-                self.static_clearance(kind, tile) > 0
-                    && self.body_position_clear(kind, point)
-                    && (-1..=1).all(|dy| {
-                        (-1..=1).all(|dx| {
-                            reserved
-                                .get(&TileCoord::new(tile.x + dx, tile.y + dy))
-                                .is_none_or(|positions| {
-                                    positions.iter().all(|&(other, other_radius)| {
-                                        path::squared(point, other)
-                                            >= i64::from(radius + other_radius + 8).pow(2)
-                                    })
-                                })
-                        })
-                    })
-            };
-            // A slot beyond water or a wall that cuts it off from the
-            // destination would send its member on a long detour: pull it
-            // back along the line to the last point it can reach directly.
-            let base = self.slot_reach(kind, group.destination, desired);
-            let goal = SLOT_SHIFTS
-                .iter()
-                .map(|&(x, y)| WorldPosition::new(base.x + x * 1024, base.y + y * 1024))
-                .find(|&point| {
-                    // A clipped ray needs retesting at its new sample spacing.
-                    free(point)
-                        && ((point == base && base == desired)
-                            || self.slot_reach(kind, group.destination, point) == point)
-                })
-                .unwrap_or(base);
-            member.offset = offset;
-            member.goal = goal;
-            member.stalled = 0;
-            member.remaining = i64::MAX;
-            member.blocked = 0;
-            let position = self.units[self.lookup[&member.id]].state.position;
-            member.start_offset = start_offset(group.travel_heading, group.anchor, position);
-            member.carry = 0;
-            member.arrived = false;
-            member.detached = false;
-            member.following_corridor = false;
-            reserved
-                .entry(goal.tile_floor())
-                .or_default()
-                .push((goal, radius));
-        }
+        self.give_places(group, assignments, largest);
         group.forget_departures();
         group.form_start = group.progress;
         group.form_distance = group
@@ -443,7 +398,12 @@ impl GameWorld {
 impl GameWorld {
     /// The farthest point on the straight line from `from` toward `to` that
     /// `kind` reaches through crossable tiles (sampled every half tile).
-    fn slot_reach(&self, kind: UnitKind, from: WorldPosition, to: WorldPosition) -> WorldPosition {
+    pub(super) fn slot_reach(
+        &self,
+        kind: UnitKind,
+        from: WorldPosition,
+        to: WorldPosition,
+    ) -> WorldPosition {
         let steps = (path::distance(from, to) / 512).clamp(1, 64);
         let (mut previous, mut reached) = (from.tile_floor(), from);
         for k in 1..=steps {

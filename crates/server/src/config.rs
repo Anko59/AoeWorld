@@ -216,6 +216,13 @@ impl Config {
         Ok(config)
     }
 
+    /// `AOE_WATCH_GAME`: the folder of a recorded game, running or finished,
+    /// this server shows from its start (docs/spectator.md).
+    pub fn watched_game_from_env() -> Option<PathBuf> {
+        let folder = env::var_os("AOE_WATCH_GAME").filter(|value| !value.is_empty());
+        folder.map(PathBuf::from)
+    }
+
     /// `AOE_PRESET_MAPS`: a JSON file of creation requests the server prepares
     /// at boot and whose stored packages it reuses (see `map_jobs::presets`).
     pub fn preset_maps_from_env() -> Result<Option<PathBuf>, String> {

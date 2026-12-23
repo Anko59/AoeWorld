@@ -1,5 +1,6 @@
 //! Movement demand, independent of deterministic game state and save data.
 use super::*;
+use crate::game_world::IdMap;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 #[repr(usize)]
@@ -68,7 +69,7 @@ pub(crate) struct OrderDiagnostics {
     /// Route-planner work (issue, fair pass, planning ahead) by the issuer of
     /// the unit's latest accepted order; the last row has no known issuer.
     route_work: [[u64; 3]; 8],
-    last: BTreeMap<EntityId, (u64, OrderIssuer, Site)>,
+    last: IdMap<(u64, OrderIssuer, Site)>,
     sources: BTreeMap<Source, OrderRedundancy>,
 }
 

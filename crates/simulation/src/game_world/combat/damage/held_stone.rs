@@ -36,7 +36,7 @@ impl GameWorld {
         let Some(Weapon::Unit(kind, _)) = power.weapon else {
             return;
         };
-        let mut victims: BTreeMap<EntityId, i32> = BTreeMap::new();
+        let mut victims = BTreeMap::<EntityId, i32>::new();
         let bounds = self.splash_bounds(Some(target), centre, radius as i32);
         for unit in self.query(bounds).0 {
             let (origin, extra) = self.splash_hull(Some(target), centre, unit.kind);

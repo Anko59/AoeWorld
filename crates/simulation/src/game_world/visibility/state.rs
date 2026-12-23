@@ -1,8 +1,9 @@
 //! Per-player sight storage: exploration bitsets, dense visible counters and
 //! the strategic overview. No allocation or iteration depends on map area.
 use super::TileVisibility;
+use crate::game_world::{IdList, IdMap};
 use aoe_core::{EntityId, TileCoord, TileRect};
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 
 type Tiles = std::hash::BuildHasherDefault<super::TileHasher>;
 
@@ -19,14 +20,14 @@ pub(super) struct PlayerVision {
     // an ordered tree on every sight change and query.
     pub(super) visible: HashMap<(i32, i32), VisibleChunk, Tiles>,
     pub(super) visible_tiles: usize,
-    pub(super) remembered: BTreeMap<aoe_core::EntityId, crate::GameBuilding>,
+    pub(super) remembered: IdMap<crate::GameBuilding>,
     /// Buildings whose entry in `remembered` was added, changed or dropped
     /// since a consumer last took the list. Never hashed.
-    pub(super) changed: BTreeSet<EntityId>,
+    pub(super) changed: IdList,
     /// Remembered buildings that no longer exist, by footprint tile. Seeing
     /// any of those tiles again ends the memory. Derived; never hashed.
     pub(super) ghost_tiles: aoe_map::FastMap<TileCoord, Vec<EntityId>>,
-    pub(super) ghost_sites: BTreeMap<EntityId, TileRect>,
+    pub(super) ghost_sites: IdMap<TileRect>,
     pub(super) ghost_order: VecDeque<EntityId>,
     pub(super) tile_work: u64,
     pub(super) overview: Overview,

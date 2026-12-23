@@ -1,12 +1,12 @@
 use super::*;
+use crate::game_world::IdList;
 use crate::{BuildingKind, RestoreReport, SnapshotError};
-use std::collections::BTreeSet;
 
 impl GameWorld {
     /// Rebuild derived indexes after all saved units and buildings exist.
     pub(crate) fn restore_relics(&mut self, mut relics: Relics) -> Result<(), SnapshotError> {
-        let mut ids = BTreeSet::new();
-        let valid_relic = |id: EntityId, ids: &mut BTreeSet<EntityId>| {
+        let mut ids = IdList::new();
+        let valid_relic = |id: EntityId, ids: &mut IdList| {
             u64::from(id.0) < self.next_entity_id
                 && !self.unit_exists(id)
                 && !self.economy.buildings.contains_key(&id)

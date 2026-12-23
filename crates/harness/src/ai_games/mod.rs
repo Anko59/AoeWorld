@@ -6,6 +6,7 @@ mod budgets;
 mod cost;
 mod cut;
 mod programs;
+mod record;
 mod registry;
 mod start;
 #[cfg(test)]
@@ -88,6 +89,9 @@ pub struct Options {
     /// Output file: one JSON line per game, in game order.
     #[arg(long, default_value = ".cache/ai-games/games.jsonl")]
     out: PathBuf,
+    /// Record the game into this new folder, to watch it later (docs/spectator.md).
+    #[arg(long, conflicts_with_all = ["save", "stage_list", "corpus", "rotate"])]
+    record: Option<PathBuf>,
     /// Directory for the tiny map packages (and the map of --save or --stage-list).
     #[arg(long, default_value = ".cache/ai-games/packages")]
     packages: PathBuf,
@@ -170,6 +174,7 @@ pub fn run(options: Options) -> Result<(), BoxError> {
     if options.games == 0 || (options.seats < 2 && !saved) {
         return Err("ai-games needs at least one game and two seats".into());
     }
+    record::check(&options)?;
     rayon::ThreadPoolBuilder::new()
         .num_threads(options.workers.max(1))
         .build_global()?;
@@ -249,12 +254,8 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
                 human: false,
             };
             for _ in 0..=u8::from(options.rotate) {
-                let headless = HeadlessMatch::start_on_region(
-                    &plan,
-                    Some(&configs),
-                    cut.as_ref().map(|c| c.rectangle),
-                )
-                .await?;
+                let region = cut.as_ref().map(|c| c.rectangle);
+                let headless = record::start(options, &plan, &configs, region).await?;
                 if lines.is_empty()
                     && let Some(cut) = &mut cut
                 {
@@ -280,6 +281,8 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
                     )
                     .await?;
                 budgets::probe::end(options.budgets.probing(), options.ticks);
+                let recorded = headless.gameplay().finish_recording().await;
+                recorded.map_err(|error| error.to_string())?;
                 let result = serde_json::to_value(played)?;
                 let programs = match &programs {
                     Some(_) => Some(programs::Outcome::read(&headless).await?),

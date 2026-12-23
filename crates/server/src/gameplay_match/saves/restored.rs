@@ -1,0 +1,69 @@
+//! A save restored outside a server: replays, stages and recorded games.
+use super::{read_save, resume_service};
+use crate::GameplayService;
+use aoe_core::TileRect;
+use aoe_map::{EnvironmentPageProvider, MapPackage};
+use std::{path::Path as FsPath, sync::Arc};
+
+impl GameplayService {
+    /// Restore through the ordinary save loader, including navigation and warmup,
+    /// without starting any AI processes, sockets or tick clock.
+    /// Restores `save` stepping at `hz`: a recording's own rate, since its
+    /// ticks count in it (`Recording::tick_hz`).
+    pub fn from_saved_replay(
+        save: &FsPath,
+        packages: &FsPath,
+        hz: u32,
+    ) -> Result<(Self, aoe_simulation::RestoreReport), String> {
+        Self::from_saved_cut(save, packages, hz, None)
+    }
+    /// `from_saved_replay` on the part of the map the game was played on,
+    /// which a save does not tell.
+    pub(crate) fn from_saved_cut(
+        save: &FsPath,
+        packages: &FsPath,
+        hz: u32,
+        cut: Option<TileRect>,
+    ) -> Result<(Self, aoe_simulation::RestoreReport), String> {
+        let id = save
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .ok_or("invalid save path")?;
+        let loaded =
+            read_save(save.parent().ok_or("save has no parent")?, id).map_err(|(_, e)| e)?;
+        let bytes = std::fs::read(packages.join(format!("{}.json", loaded.card.map_hash)))
+            .map_err(|e| e.to_string())?;
+        let package: MapPackage = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        package.validate().map_err(|e| e.to_string())?;
+        if package.content_hash_hex() != loaded.card.map_hash {
+            return Err("save map identity mismatch".to_owned());
+        }
+        let provider = if package.environment.samples_per_axis == 0 {
+            None
+        } else {
+            Some(
+                crate::map_store::PageResidency::open(packages, &package, &|| false)
+                    .map_err(|e| e.to_string())?
+                    as Arc<dyn EnvironmentPageProvider>,
+            )
+        };
+        // A replay is measured: bake the package's static navigation and
+        // water now, so no tick runs on lazy terrain beside a background bake.
+        crate::map_store::navigation::prepare_package(
+            &package,
+            Some(packages),
+            &|| false,
+            &|_, _| {},
+        )?;
+        resume_service(
+            package,
+            provider,
+            loaded,
+            &|| false,
+            Some(packages),
+            hz,
+            cut,
+        )
+        .map_err(|e| e.to_string())
+    }
+}

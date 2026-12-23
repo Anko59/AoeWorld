@@ -1,8 +1,9 @@
 //! A mobile Steward's current TownCenter domain and budgeted economy.
+use crate::game_world::{IdList, IdMap, IdTree};
 use crate::{EconomyError, GameWorld, UnitKind};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, WorldPosition};
 use aoe_map::ResourceKind;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 mod adopt;
 mod construction;
 pub(in crate::game_world) mod farming;
@@ -18,8 +19,7 @@ mod snapshot;
 mod status;
 mod territory;
 mod watchdog;
-pub use rules::STEWARD_SPANS;
-pub use rules::{STEWARD_RULES, StewardRules, StewardSettings, StewardWork};
+pub use rules::{STEWARD_RULES, STEWARD_SPANS, StewardRules, StewardSettings, StewardWork};
 pub use status::{StewardStatus, StewardWait};
 pub use watchdog::STEWARD_STALL_SECONDS;
 
@@ -31,13 +31,13 @@ pub(crate) struct Home {
     pub(super) rivals: Vec<(EntityId, WorldPosition)>,
     pub(crate) town_center: Option<EntityId>,
     pub(crate) center: WorldPosition,
-    pub(crate) workers: BTreeSet<EntityId>,
+    pub(crate) workers: IdList,
     /// Idle villagers no work was found for, with their next retry.
     unemployed: BTreeMap<EntityId, jobs::Unemployed>,
     pub(super) worker_after: Option<EntityId>,
     /// Villagers and boats of the player whose last stop lies in this zone,
     /// kept by events (placed on the map, stopped on a new tile, zone change).
-    pub(super) members: BTreeSet<EntityId>,
+    pub(super) members: IdList,
     /// The one census sweep after activation or a zone change has finished.
     pub(super) census_done: bool,
     pub(super) scan_chunk: usize,
@@ -112,22 +112,22 @@ impl Home {
 }
 #[derive(Debug, Default)]
 pub(crate) struct Manager {
-    pub(crate) active: BTreeSet<EntityId>,
+    pub(crate) active: IdTree,
     /// Active domains per player with their centres; derived from `active`.
-    pub(super) by_player: BTreeMap<PlayerId, BTreeMap<EntityId, WorldPosition>>,
+    pub(super) by_player: BTreeMap<PlayerId, IdMap<WorldPosition>>,
     pub(crate) controlled: crate::game_world::changes::Reports<(EntityId, ResourceKind)>,
     /// Reverse owner of each bounded resource-refusal context.
-    pub(super) refusal_owners: BTreeMap<EntityId, EntityId>,
+    pub(super) refusal_owners: IdMap<EntityId>,
     /// Only accepted owner orders on an already managed worker add membership.
     /// Live units bound this set; snapshots remove idle entries, deaths remove directly.
-    pub(super) manual: BTreeSet<EntityId>,
+    pub(super) manual: IdTree,
     /// Worker -> destination until an automatic arrival is adopted or cancelled.
     pub(crate) transfers: manager::Transfers,
     /// Office mode: transfers no person sees, held where the villager stands
     /// until their walk time is up (`manager/transfer.rs`). Not saved.
-    pub(crate) office_transfers: BTreeMap<EntityId, (u64, aoe_core::WorldPosition)>,
+    pub(crate) office_transfers: IdMap<(u64, aoe_core::WorldPosition)>,
     /// Villagers sent to another domain for want of work, until they work.
-    pub(super) relocated: BTreeSet<EntityId>,
+    pub(super) relocated: IdTree,
     /// Only set during an authoritative advance; never across an API boundary.
     pub(crate) automatic: bool,
     /// Issuing domain before a new worker has a controller. Transient within
@@ -140,7 +140,7 @@ pub(crate) struct Manager {
     pub(super) visiting: Option<(EntityId, PlayerId)>,
     pub(super) work: StewardWork,
     /// Each tracked unit's domain (if any) and the tile it was placed from.
-    pub(super) member_of: BTreeMap<EntityId, (Option<EntityId>, aoe_core::TileCoord)>,
+    pub(super) member_of: IdMap<(Option<EntityId>, aoe_core::TileCoord)>,
     /// The buildings domains sweep, by player and cell; derived, not saved.
     pub(crate) sites: snapshot::sites::Sites,
 }
@@ -159,10 +159,10 @@ impl GameWorld {
                 rivals: Vec::new(),
                 town_center: None,
                 center,
-                workers: BTreeSet::new(),
+                workers: IdList::new(),
                 unemployed: BTreeMap::new(),
                 worker_after: None,
-                members: BTreeSet::new(),
+                members: IdList::new(),
                 census_done: false,
                 scan_chunk: 0,
                 scan_offset: 0,

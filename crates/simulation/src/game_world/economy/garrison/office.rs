@@ -8,6 +8,7 @@
 //! and once no danger cell is near the shelter for a while, the garrisoned
 //! villagers go back to what they were doing.
 use super::*;
+use crate::game_world::IdMap;
 use aoe_core::{ChunkCoord, SPATIAL_CHUNK_TILES, TileCoord};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -31,7 +32,7 @@ fn cell(tile: TileCoord) -> Cell {
 pub(crate) struct Safety {
     danger: BTreeMap<PlayerId, BTreeSet<Cell>>,
     /// Since when each shelter with pulled-back villagers has had no danger near.
-    calm_since: BTreeMap<EntityId, u64>,
+    calm_since: IdMap<u64>,
     /// The tile a villager stood on when its route to a shelter was refused.
     pub(crate) refused: BTreeMap<(EntityId, EntityId), (i32, i32)>,
 }

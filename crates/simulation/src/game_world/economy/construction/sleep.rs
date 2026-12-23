@@ -2,9 +2,10 @@
 //! visit builders; reads project the intervening integer work and earned HP.
 use super::*;
 use crate::game_world::visibility::TileHasher;
+use crate::game_world::{IdList, IdMap};
 use std::borrow::Cow;
+use std::collections::BTreeSet;
 use std::collections::HashMap;
-use std::collections::{BTreeMap, BTreeSet};
 use std::hash::BuildHasherDefault;
 
 /// Cumulative work counters, excluded from canonical state.
@@ -27,9 +28,9 @@ pub(crate) struct Clock {
 
 #[derive(Debug, Default)]
 pub(crate) struct ConstructionTimers {
-    clocks: BTreeMap<EntityId, Clock>,
+    clocks: IdMap<Clock>,
     due: BTreeSet<(u64, EntityId)>,
-    tiles: HashMap<TileCoord, BTreeSet<EntityId>, BuildHasherDefault<TileHasher>>,
+    tiles: HashMap<TileCoord, IdList, BuildHasherDefault<TileHasher>>,
     pub(crate) tick: u64,
     pub(crate) visits: u64,
     pub(crate) slept: u64,
@@ -144,11 +145,8 @@ impl GameWorld {
         })
     }
 
-    pub(super) fn wake_before_construction(
-        &mut self,
-        changed: &[EntityId],
-    ) -> BTreeMap<EntityId, u64> {
-        let mut repairs = BTreeMap::new();
+    pub(super) fn wake_before_construction(&mut self, changed: &[EntityId]) -> IdMap<u64> {
+        let mut repairs = IdMap::new();
         for id in std::mem::take(&mut self.economy.builders.dirty) {
             self.wake_construction(id);
         }

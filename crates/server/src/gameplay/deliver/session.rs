@@ -10,8 +10,9 @@ use std::time::Instant;
 use tokio::sync::mpsc;
 
 pub(crate) struct Session {
-    /// Match slot index. Sessions sharing a slot retain their own order sequences and rate limits.
-    pub(crate) slot: usize,
+    /// Match slot index; `None` for a spectator, who holds no seat. Sessions
+    /// sharing a slot retain their own order sequences and rate limits.
+    pub(crate) slot: Option<usize>,
     /// Whose fog-filtered view this session receives: its slot's player.
     pub(crate) viewer: PlayerId,
     /// This session alone sees the whole live world, without fog.
@@ -64,10 +65,21 @@ pub(crate) struct Session {
 impl Session {
     /// Changes what this session sees; the next view starts from nothing.
     pub(crate) fn see_everything(&mut self, on: bool) {
-        if self.everything == on {
-            return;
+        if self.everything != on {
+            self.everything = on;
+            self.start_anew();
         }
-        self.everything = on;
+    }
+    /// Shows the world of another player (a spectator only).
+    pub(crate) fn watch(&mut self, player: PlayerId, primary: EntityId) {
+        if self.viewer != player {
+            (self.viewer, self.primary_unit_id) = (player, primary);
+            self.resident_diplomacy = None;
+            self.office_zones = Default::default();
+            self.start_anew();
+        }
+    }
+    fn start_anew(&mut self) {
         self.rebuild_buildings = true;
         self.vision_revision = None;
         self.resource_revision = None;

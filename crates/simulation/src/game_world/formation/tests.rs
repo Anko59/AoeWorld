@@ -1,5 +1,6 @@
 use super::*;
 mod parking;
+mod places;
 mod wood_slot;
 
 #[test]

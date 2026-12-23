@@ -72,6 +72,7 @@ pub struct RouteMetrics {
     pub(crate) wood_surveys: u64,
     pub(crate) cancelled_relocations: u64,
     pub(crate) rejoined_columns: u64,
+    pub(crate) whole_road_columns: u64,
     pub(crate) shared_retries: u64,
     pub(crate) posted_transfers: u64,
     pub(crate) awaiting_post: u64,
@@ -295,6 +296,7 @@ struct GroupWorkShard {
     path: std::sync::atomic::AtomicU64,
     path_writes: std::sync::atomic::AtomicU64,
     collision: std::sync::atomic::AtomicU64,
+    overflow: std::sync::atomic::AtomicU64,
 }
 
 impl GroupWork {
@@ -310,6 +312,16 @@ impl GroupWork {
         self.shard()
             .path
             .fetch_add(count, std::sync::atomic::Ordering::Relaxed);
+    }
+    /// Members given open ground near the goal, their own place being unusable.
+    pub(crate) fn overflow(&self, count: u64) {
+        self.shard()
+            .overflow
+            .fetch_add(count, std::sync::atomic::Ordering::Relaxed);
+    }
+    pub(crate) fn overflowed(&self) -> u64 {
+        let load = |s: &GroupWorkShard| s.overflow.load(std::sync::atomic::Ordering::Relaxed);
+        self.shards.iter().map(load).sum()
     }
     pub(crate) fn path_write(&self) {
         self.shard()

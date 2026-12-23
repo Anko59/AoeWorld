@@ -1,7 +1,7 @@
 use super::{Home, STEWARD_RULES, StewardWork};
+use crate::game_world::{IdList, IdMap};
 use crate::{BuildingKind, GameBuilding, GameUnit, GameWorld, UnitKind};
 use aoe_core::{ChunkCoord, EntityId, PlayerId, SPATIAL_CHUNK_TILES};
-use std::collections::BTreeSet;
 
 pub(super) mod sites;
 mod view;
@@ -14,7 +14,7 @@ mod view;
 pub(super) struct BuildingScan {
     /// The cell and id the sweep last visited (`sites::Sites`, row-major).
     pub after: Option<(sites::Cell, EntityId)>,
-    pub known: BTreeSet<EntityId>,
+    pub known: IdList,
     pub swept: bool,
     /// The region labels `known` was last checked against: labels are
     /// replaced whenever the zone moves, so while they stay the same no
@@ -45,7 +45,7 @@ pub(super) struct Snapshot {
     /// Per-visit memos of the job search, dropped whenever a job is given
     /// (`forget_jobs`): builders per building, idle unloaded villagers with
     /// their tiles, and the starting-village rule.
-    pub attendance: Option<std::collections::BTreeMap<EntityId, usize>>,
+    pub attendance: Option<IdMap<usize>>,
     pub helpers: Option<Vec<(EntityId, aoe_core::TileCoord)>>,
     pub starting_village: Option<bool>,
     /// This visit's domain offer, once the job pass has computed it.
@@ -179,7 +179,10 @@ impl GameWorld {
             let bucket = self.chunks.get(&key).map_or(&[][..], Vec::as_slice);
             while offset < bucket.len() && visits < STEWARD_RULES.unit_visits_per_domain {
                 visits += 1;
-                if let Some(u) = self.unit(bucket[offset])
+                // Most of a crowded chunk is somebody else's army: its owner
+                // is read without touching the unit.
+                if self.lookup.bucket_owner(bucket[offset]) == player
+                    && let Some(u) = self.unit(bucket[offset])
                     && u.player == player
                     && u.hp > 0
                     && matches!(u.kind, UnitKind::Villager | UnitKind::FishingShip)

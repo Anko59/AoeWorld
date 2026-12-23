@@ -1,4 +1,5 @@
 use super::*;
+use crate::game_world::IdList;
 use std::collections::VecDeque;
 
 impl GameWorld {
@@ -7,7 +8,7 @@ impl GameWorld {
         admiral: OfficeId,
         player: PlayerId,
         territory: Territory,
-        selected: BTreeSet<EntityId>,
+        selected: IdList,
         period: u64,
     ) {
         // The group belongs to the Dock. Changing a flagship keeps the other

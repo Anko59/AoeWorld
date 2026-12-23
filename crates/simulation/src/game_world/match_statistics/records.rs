@@ -1,6 +1,7 @@
 //! Credit follows the launching entity and owner, including in-flight attacks.
 use super::recent::Recent;
 use super::tally::unit_kind_name;
+use crate::game_world::IdMap;
 use crate::{GameWorld, Projectile, building_combat};
 use aoe_core::{EntityId, PlayerId};
 use serde::{Deserialize, Serialize};
@@ -99,7 +100,7 @@ pub(crate) struct CombatRecords {
     pending: aoe_map::FastMap<Source, Pending>,
     summaries: aoe_map::FastMap<PlayerId, Recent<EntityId, CombatRecord>>,
     /// Per-unit tallies (see `tally.rs`); only units that fought are present.
-    pub(super) tallies: BTreeMap<EntityId, super::tally::UnitTally>,
+    pub(super) tallies: IdMap<super::tally::UnitTally>,
     /// Tick each identity was made or loaded at, indexed by entity id.
     pub(crate) born: Vec<u32>,
 }
