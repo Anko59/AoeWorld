@@ -259,3 +259,40 @@ fn regrouped_soldiers_keep_the_formation_the_player_chose() {
         Formation::Flank
     );
 }
+
+/// The first soldier ready starts the march again alone. The army that grows
+/// from it is as wide as its slots, or it would not narrow for a bridge.
+#[test]
+fn an_army_rebuilt_one_by_one_knows_its_width_and_its_widest_body() {
+    let mut w = world();
+    let player = PlayerId(0);
+    let ids: Vec<_> = (0..16)
+        .map(|n| {
+            let kind = [UnitKind::Militia, UnitKind::Knight][usize::from(n >= 8)];
+            w.spawn_kind(player, kind, at(36 + n % 8, 40 + n / 8))
+                .unwrap()
+        })
+        .collect();
+    w.issue_formation_move(player, &ids, Formation::Line, at(116, 40), false, true)
+        .unwrap();
+    let size = |w: &GameWorld| {
+        let group = w.formations.iter().next().unwrap().1;
+        (group.half_width, group.gap, group.narrow_gap)
+    };
+    let before = size(&w);
+    let ready: Vec<_> = ids
+        .iter()
+        .map(|&id| (id, w.offensive_continuation(id).unwrap()))
+        .collect();
+    w.leave_groups(&ids);
+    for soldier in ready {
+        w.resume_marches(vec![soldier], &mut Vec::new());
+    }
+    assert_eq!(w.attached_members(ids[0]), ids);
+    let (width, gap, narrow) = size(&w);
+    assert_eq!((gap, narrow), (before.1, before.2));
+    let group = w.formations.get(&ids[0]).unwrap();
+    let side = group.members.iter().map(|m| m.offset.x.abs()).max();
+    assert_eq!(width, side.unwrap() + gap / 2);
+    assert!(width * 2 >= before.0, "{width} of {}", before.0);
+}

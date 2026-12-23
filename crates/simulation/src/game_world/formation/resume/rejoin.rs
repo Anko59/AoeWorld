@@ -110,8 +110,13 @@ impl GameWorld {
             group.members.insert(at, member);
             self.project_member(&mut group, at);
         }
+        // The army may have been one soldier until now: its new members count
+        // for the spacing of its files and for the width it narrows from.
+        let ids: Vec<_> = group.members.iter().map(|m| m.id).collect();
+        (group.gap, group.narrow_gap) = self.formation_gaps(&ids);
         if kept {
             group.forget_departures();
+            group.measure_width();
         } else {
             self.reset_group_detours(&mut group);
             self.assign_group_slots(&mut group);

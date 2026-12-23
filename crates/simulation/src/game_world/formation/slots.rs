@@ -385,13 +385,15 @@ impl GameWorld {
             .max()
             .unwrap_or(0)
             .min(path::distance(group.anchor, group.destination) / 2);
-        group.half_width = group
-            .members
-            .iter()
-            .map(|m| m.offset.x.abs())
-            .max()
-            .unwrap_or(0)
-            + group.gap / 2;
+        group.measure_width();
+    }
+}
+
+impl Group {
+    /// The room its slots take beside the path: what the march narrows for.
+    pub(super) fn measure_width(&mut self) {
+        let side = self.members.iter().map(|m| m.offset.x.abs()).max();
+        self.half_width = side.unwrap_or(0) + self.gap / 2;
     }
 }
 
