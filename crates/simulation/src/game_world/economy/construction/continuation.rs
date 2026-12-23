@@ -127,14 +127,8 @@ impl GameWorld {
             let farm = kind == BuildingKind::Farm;
             let own = farm && *helpers > 0 && self.has_own_trade(builder, building);
             // The villager its owner sent to lay this farm works it, not a
-            // helper before it, unless further orders wait for that one.
-            let kept = farm
-                && *helpers > 0
-                && self.farm_keeper(building).is_some_and(|keeper| {
-                    keeper > builder
-                        && (self.economy.builders.get(&keeper))
-                            .is_some_and(|t| t.building == building && t.queue.is_empty())
-                });
+            // helper, even while that one still has other orders to finish.
+            let kept = farm && self.farm_kept(building, builder);
             if own || kept {
                 left.insert(building);
             }
@@ -216,7 +210,12 @@ impl GameWorld {
         for &builder in builders {
             if queued && let Some(task) = self.economy.builders.get_mut(&builder) {
                 task.queue.extend_from_slice(targets);
+                // One more order behind the farm does not take the farm away.
+                let farm = self.kept_by(builder);
                 self.player_override(builder);
+                if let Some(farm) = farm {
+                    self.remember_trade(builder, farm, BuildingKind::Farm);
+                }
                 // It was given work, not told to stay where it is.
                 self.villager_took_job(builder);
                 any = true;
@@ -355,6 +354,12 @@ impl GameWorld {
             if back {
                 return;
             }
+        }
+        // The farm its owner sent it to lay comes before the work beside
+        // whatever it helped with since.
+        if self.has_own_trade(builder, id) && self.keeps_other_farm(builder, id) {
+            self.resume_trade(builder);
+            return;
         }
         let radius = super::super::VILLAGE_RULES.replacement_radius_tiles;
         if kind == BuildingKind::TownCenter {

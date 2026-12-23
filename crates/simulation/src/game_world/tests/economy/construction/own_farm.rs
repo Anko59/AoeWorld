@@ -110,3 +110,90 @@ fn a_steward_leaves_a_new_farm_to_the_villager_that_is_coming_back() {
     world.issue_move(builder, away).unwrap();
     assert!(!world.farm_kept(farm, other));
 }
+
+/// As filmed on 23 December: after its farm it helps with a mill beside it and
+/// with the house after that. Neither the mill nor the bushes there make it
+/// forget the farm.
+#[test]
+fn a_mill_it_helps_with_later_does_not_make_it_forget_its_farm() {
+    for mill_last in [false, true] {
+        let (mut world, _, _) = village();
+        world.set_human_seats(&[PlayerId(0)]);
+        let builder = villager_at(&mut world, 99, 100);
+        let farm = site(&mut world, BuildingKind::Farm, 100, 4);
+        let (near, far) = if mill_last { (110, 106) } else { (106, 110) };
+        let mill = site(&mut world, BuildingKind::Mill, near, 2);
+        let house = site(&mut world, BuildingKind::House, far, 2);
+        world
+            .issue_construct(PlayerId(0), &[builder], farm)
+            .unwrap();
+        finish(&mut world, farm, 1600);
+        for next in if mill_last {
+            [house, mill]
+        } else {
+            [mill, house]
+        } {
+            finish(&mut world, next, 1600);
+        }
+        advance(&mut world, 400);
+        assert_eq!(farmer(&world, farm), Some(builder), "last: {mill_last}");
+    }
+}
+
+/// Others finish the farm while the villager it was given to is still busy with
+/// the house before it.
+#[test]
+fn a_farm_finished_by_others_waits_for_the_villager_it_was_given_to() {
+    let (mut world, _, _) = village();
+    let ordered = villager_at(&mut world, 89, 100);
+    let house = site(&mut world, BuildingKind::House, 90, 2);
+    world
+        .issue_construct(PlayerId(0), &[ordered], house)
+        .unwrap();
+    let origin = TileCoord::new(100, 100);
+    let mill = TileRect::from_xywh(110, 110, 2, 2);
+    world
+        .insert_building(PlayerId(0), BuildingKind::Mill, mill, true)
+        .unwrap();
+    set_stock(&mut world, 0, 1000, 0, 0);
+    fixture::survey(&mut world, PlayerId(0), origin, 6);
+    let farm = world
+        .issue_build(PlayerId(0), &[ordered], BuildingKind::Farm, origin, true)
+        .unwrap();
+    let helpers: Vec<_> = (0..4)
+        .map(|n| villager_at(&mut world, 99, 100 + n))
+        .collect();
+    world.issue_construct(PlayerId(0), &helpers, farm).unwrap();
+    finish(&mut world, farm, 1600);
+    assert!(!world.building(house).unwrap().is_complete());
+    finish(&mut world, house, 1600);
+    advance(&mut world, 400);
+    assert_eq!(farmer(&world, farm), Some(ordered));
+}
+
+/// Shift-clicked behind the farm, the house is built and the farm is not lost.
+#[test]
+fn a_house_ordered_behind_the_farm_does_not_take_the_farm_away() {
+    let (mut world, _, _) = village();
+    let ordered = villager_at(&mut world, 99, 100);
+    let farm = site(&mut world, BuildingKind::Farm, 100, 4);
+    world
+        .issue_construct(PlayerId(0), &[ordered], farm)
+        .unwrap();
+    let origin = TileCoord::new(106, 100);
+    set_stock(&mut world, 0, 1000, 0, 0);
+    fixture::survey(&mut world, PlayerId(0), origin, 6);
+    let house = world
+        .issue_build(PlayerId(0), &[ordered], BuildingKind::House, origin, true)
+        .unwrap();
+    let helpers: Vec<_> = (0..3)
+        .map(|n| villager_at(&mut world, 99, 101 + n))
+        .collect();
+    world.issue_construct(PlayerId(0), &helpers, farm).unwrap();
+    finish(&mut world, farm, 1600);
+    if !world.building(house).unwrap().is_complete() {
+        finish(&mut world, house, 1600);
+    }
+    advance(&mut world, 400);
+    assert_eq!(farmer(&world, farm), Some(ordered));
+}
