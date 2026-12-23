@@ -22,7 +22,7 @@ html[data-theme-art=original] #top-bar #alert-bell svg { width: calc(var(--tb-un
 .alert-go { min-height: 28px; padding: 0 12px; }
 .alert-older { font-size: 12px; }
 
-#chronicle { position: fixed; z-index: 21; right: 8px; bottom: 270px; width: min(500px, calc(100vw - 16px)); max-height: 56vh; display: flex; flex-direction: column; box-sizing: border-box; border: 26px solid transparent; border-image: var(--ui-frame-parchment, none) 48 fill / 26px stretch; color: var(--ink, #2a1c10); }
+#chronicle { width: min(500px, calc(100vw - 16px)); display: flex; flex-direction: column; box-sizing: border-box; border: 26px solid transparent; border-image: var(--ui-frame-parchment, none) 48 fill / 26px stretch; color: var(--ink, #2a1c10); }
 html:not([data-theme-art=original]) #chronicle { border: 2px solid #8c7350; border-image: none; background: #e9d4a8; padding: 12px; }
 #chronicle[hidden] { display: none; }
 #chronicle header { display: flex; justify-content: space-between; align-items: center; }

@@ -12,10 +12,11 @@ pub enum Counter {
     ProjectedTiles,
     SpriteInputs,
     SceneBuilds,
+    CameraRequestTiles,
 }
-pub const NAMES: &str = "terrain.demand_tiles,terrain.textured_triangles,terrain.cliff_faces,terrain.projected_tiles,sprites.inputs,terrain.scene_builds";
+pub const NAMES: &str = "terrain.demand_tiles,terrain.textured_triangles,terrain.cliff_faces,terrain.projected_tiles,sprites.inputs,terrain.scene_builds,camera.request_tiles";
 thread_local! {
-    static COUNTS: Cell<[u64; 6]> = const { Cell::new([0; 6]) };
+    static COUNTS: Cell<[u64; 7]> = const { Cell::new([0; 7]) };
 }
 pub fn add(counter: Counter, amount: usize) {
     COUNTS.with(|counts| {
@@ -27,5 +28,5 @@ pub fn add(counter: Counter, amount: usize) {
     });
 }
 pub fn take() -> Vec<u64> {
-    COUNTS.with(|counts| counts.replace([0; 6]).to_vec())
+    COUNTS.with(|counts| counts.replace([0; 7]).to_vec())
 }

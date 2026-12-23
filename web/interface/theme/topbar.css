@@ -224,7 +224,6 @@ html[data-theme-art=original] #top-bar #game-clock {
   text-shadow: var(--carved);
   font-variant-numeric: tabular-nums;
 }
-html[data-theme-art=original]:not([data-lod=map],[data-lod=markers]) #scoreboard { top: 96px; }
 @media (max-width: 950px) {
   html[data-theme-art=original] #top-bar .worker-count { display: none; }
 }

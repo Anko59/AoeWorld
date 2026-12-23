@@ -432,7 +432,7 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             client.camera.center[0],
             client.camera.center[1],
         );
-        capture::update(&client, chunks);
+        capture::update(&mut client, chunks);
         drop(ui);
         drop(ui_stage);
         let [x, y] = client.camera.center;

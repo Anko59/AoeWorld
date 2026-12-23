@@ -181,6 +181,14 @@ impl Groups {
             .collect()
     }
 
+    /// The groups of `watched` players that have no zone yet.
+    pub(in super::super::super) fn unopened(&self, watched: impl Fn(PlayerId) -> bool) -> Vec<Key> {
+        let groups = self.0.iter().filter(|(key, group)| {
+            watched(key.1) && group.walking.is_none() && !group.sources.is_empty()
+        });
+        groups.map(|(&key, _)| key).collect()
+    }
+
     /// Whether the player's zones have not been built yet.
     pub(in super::super::super) fn awaiting_first_look(&self, player: PlayerId) -> bool {
         self.0

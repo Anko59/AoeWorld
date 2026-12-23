@@ -165,10 +165,30 @@ impl GameWorld {
         if !self.is_enemy(a.player, b.player) {
             return false;
         }
+        // Check both sides before changing orders. A bow can shoot over
+        // a wall while its victim still needs to walk around it. Folding
+        // that victim back in would stop the detour again every tick.
+        let mut orders = Vec::new();
         for (mine, theirs) in [(side, other), (other, side)] {
             for &id in mine {
-                self.arm_for_clash(id, theirs);
+                let Some(unit) = self.unit(id) else { continue };
+                let target = if let Some(a) = self.combat.attackers.get(&id) {
+                    a.target
+                } else if let Some(target) = self.clash_target(&unit, theirs) {
+                    orders.push((id, target, unit.position));
+                    target
+                } else {
+                    // A ram without a siege order, like a villager, can
+                    // take blows without needing an attack of its own.
+                    continue;
+                };
+                if self.held_goal(&unit, target).is_none() {
+                    return false;
+                }
             }
+        }
+        for (id, target, origin) in orders {
+            self.begin_autonomous_attack(id, target, origin);
         }
         let fighting = |id: &EntityId| {
             self.combat
@@ -262,26 +282,20 @@ impl GameWorld {
         self.combat.held.splash_victims
     }
 
-    /// Gives an idle or attack-moving soldier the nearest of `enemies`.
-    fn arm_for_clash(&mut self, id: EntityId, enemies: &[EntityId]) {
-        let Some(unit) = self.unit(id) else {
-            return;
-        };
-        let ready = self.stands_idle(&unit)
-            || self.combat.resuming.contains_key(&id)
-            || self.offensive_continuation(id).is_some();
-        if self.combat.attackers.contains_key(&id)
-            || !ready
+    /// The order an idle or attack-moving soldier would take in this clash.
+    fn clash_target(&self, unit: &crate::GameUnit, enemies: &[EntityId]) -> Option<EntityId> {
+        let ready = self.stands_idle(unit)
+            || self.combat.resuming.contains_key(&unit.id)
+            || self.offensive_continuation(unit.id).is_some();
+        if !ready
             || unit.kind == crate::UnitKind::Villager
             || !held_weapon(unit.kind)
             || unit.stance == aoe_core::CombatStance::NoAttack
             || super::unit_combat(unit.kind).attack == 0
         {
-            return;
+            return None;
         }
-        if let Some(target) = self.nearest_enemy(unit.player, unit.position, enemies, false) {
-            self.begin_autonomous_attack(id, target, unit.position);
-        }
+        self.nearest_enemy(unit.player, unit.position, enemies, false)
     }
 
     fn join_battle(&mut self, battle: u64, id: EntityId) {
@@ -316,30 +330,7 @@ impl GameWorld {
             let distance = self
                 .attack_goal(attacker.target, unit.player)
                 .map_or(0, |goal| goal.distance_squared(unit.position).isqrt());
-            let (speed, per) = self.movement_speed(unit.kind, unit.player);
-            // In a head-on encounter both close until the longer weapon
-            // reaches. Only the shorter-range fighter walks the remaining gap.
-            let gap = u64::try_from(distance - range).unwrap_or(0);
-            let mut walk = gap.saturating_mul(per).checked_div(speed).unwrap_or(0);
-            if gap > 0
-                && self
-                    .combat
-                    .attackers
-                    .get(&attacker.target)
-                    .is_some_and(|a| a.target == id)
-                && let Some(other) = self.unit(attacker.target)
-            {
-                let (_, reach) =
-                    self.native_attack_ranges(other.player, &self.unit_state_stats(&other));
-                let common = gap.min(u64::try_from(distance - reach).unwrap_or(0));
-                let (towards, interval) = self.movement_speed(other.kind, other.player);
-                let combined = u128::from(speed) * u128::from(interval)
-                    + u128::from(towards) * u128::from(per);
-                let shared = (u128::from(common) * u128::from(per) * u128::from(interval))
-                    .checked_div(combined)
-                    .unwrap_or(0);
-                walk = shared as u64 + ((gap - common) * per).checked_div(speed).unwrap_or(0);
-            }
+            let walk = self.closing_ticks(&unit, attacker.target, distance, range);
             if distance > range + i64::from(CONTACT_TILES * aoe_core::FIXED_SUBUNITS_PER_TILE) {
                 self.route_metrics.held_approaches += 1;
             }

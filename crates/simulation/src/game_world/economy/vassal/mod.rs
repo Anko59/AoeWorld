@@ -446,6 +446,10 @@ impl GameWorld {
         let n = due.len();
         let due = self.castle_zone_requests(due);
         self.route_metrics.deferred_castle_zones += (n - due.len()) as u64;
+        self.open_vassal_zones(due);
+    }
+
+    pub(super) fn open_vassal_zones(&mut self, due: Vec<(u32, PlayerId)>) {
         // As the Steward's (`refresh_steward_walk`): floods side by side,
         // published in key order.
         let cache = &self.economy.walking;

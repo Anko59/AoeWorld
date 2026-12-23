@@ -118,8 +118,17 @@ impl Running {
             },
         };
         let end = Instant::now() + running.limit;
-        write_frame(&mut running.input(end), welcome)?;
+        let greeted = write_frame(&mut running.input(end), welcome);
+        // A program may end before it has read anything. That costs its seat, not the game.
+        if let Err(error) = greeted {
+            running.forfeit(0, &error);
+        }
         Ok(running)
+    }
+
+    fn forfeit(&mut self, tick: u64, error: &io::Error) {
+        let _ = self.child.kill();
+        self.report.forfeit = Some((tick, error.to_string()));
     }
 
     fn input(&mut self, end: Instant) -> Deadline<'_, ChildStdin> {
@@ -207,9 +216,7 @@ impl Seat {
                 round.wanted = wanted.into_iter().take(free).map(chunk_key).collect();
             }
             Err(error) => {
-                let _ = program.child.kill();
-                let tick = self.last_decision.unwrap_or_default();
-                program.report.forfeit = Some((tick, error.to_string()));
+                program.forfeit(self.last_decision.unwrap_or_default(), &error);
             }
         }
         round

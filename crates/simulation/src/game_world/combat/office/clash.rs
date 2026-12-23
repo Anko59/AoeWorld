@@ -48,7 +48,7 @@ impl GameWorld {
     }
 
     fn hold_found_clash(&mut self, members: &[EntityId], enemies: &[EntityId]) -> bool {
-        let held = !enemies.is_empty() && self.hold_clash(members, enemies);
+        let held = self.hold_clash(members, enemies);
         self.combat.held.group_clashes += u64::from(held);
         held
     }

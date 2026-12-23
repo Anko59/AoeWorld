@@ -140,3 +140,13 @@ button.mc-link { cursor: pointer; }
 }
 /* The dense strip's 30px portrait has no room for the medallion. */
 #manager-card .manager-card:not([data-layout=board]) .portrait-badge { display: none; }
+
+/* Soldiers of a General: who they march with, one line under their name. */
+#bottom-panel #selection #selection-commander {
+  display:flex; align-items:center; gap:6px; margin-top:3px; padding:2px 6px 2px 2px; max-width:100%;
+  background:#8c735014; border:1px solid #8c735066; border-radius:2px; color:var(--ink); text-align:left; cursor:pointer;
+}
+#bottom-panel #selection #selection-commander[hidden] { display:none; }
+#selection-commander span { display:flex; flex-direction:column; min-width:0; }
+#selection-commander b { font:600 11px/1.2 var(--font-body); }
+#selection-commander small { font-size:11px; line-height:1.2; color:var(--muted); }

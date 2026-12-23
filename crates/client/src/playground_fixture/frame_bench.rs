@@ -96,8 +96,17 @@ pub fn frame_bench_upload_probe() -> Result<(), JsValue> {
 }
 
 #[wasm_bindgen]
-pub fn frame_bench_take() -> Vec<u64> {
-    aoe_rendering::frame_cost::take()
+pub fn frame_bench_take() -> Result<Vec<u64>, JsValue> {
+    with_client(|client| {
+        // The script disconnects the socket. Sample the same request a
+        // live camera would send, including its guard, outside draw work.
+        let bounds = super::super::subscription::request_bounds(client);
+        aoe_rendering::frame_cost::add(
+            aoe_rendering::frame_cost::Counter::CameraRequestTiles,
+            bounds.width() as usize * bounds.height() as usize,
+        );
+        Ok(aoe_rendering::frame_cost::take())
+    })
 }
 #[wasm_bindgen]
 pub fn frame_bench_names() -> String {

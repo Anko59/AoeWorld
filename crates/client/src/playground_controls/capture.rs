@@ -121,12 +121,23 @@ impl ChunkCounts {
     }
 }
 
+/// What a painted view was made of. While these hold, its picture is the view.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct PaintedView {
+    camera: Camera,
+    /// Ground that arrives later is not in the picture until it is drawn again.
+    ground: ChunkCounts,
+    snapshot: Option<u64>,
+}
+
 #[derive(Default)]
 pub(crate) struct Capture {
+    painted: Option<PaintedView>,
     world_known: bool,
     // Only the current, bounded visible demand survives settle_counts pruning.
     pub failures: Vec<(i32, i32)>,
     pub frame: u64,
+    /// This animation frame drew the view, or found it unchanged.
     pub current_view: bool,
     pub snapshot_revision: Option<u64>,
 }
@@ -141,14 +152,32 @@ impl Capture {
     }
 }
 
-pub(super) fn update(client: &Client, counts: ChunkCounts) {
+/// A frame that is skipped, because the graphics card is behind or pictures are
+/// loading, leaves the last picture on screen: the view stays painted.
+fn view_painted(client: &mut Client, ground: ChunkCounts) -> bool {
+    let view = PaintedView {
+        camera: client.camera,
+        ground,
+        snapshot: client.capture.snapshot_revision,
+    };
+    if client.capture.current_view {
+        client.capture.painted = Some(view);
+        return true;
+    }
+    client.capture.painted == Some(view)
+        && client.rendered_frame.has_frame()
+        && !super::controls::navigation::overview_active()
+}
+
+pub(super) fn update(client: &mut Client, counts: ChunkCounts) {
+    let painted = view_painted(client, counts)
+        && client.capture.snapshot_revision == Some(client.revision)
+        && super::subscribed_to_view(client);
     super::controls::navigation::capture_update(
         &client.canvas,
         counts.pending,
         counts.failed,
         client.capture.frame,
-        client.capture.current_view
-            && client.capture.snapshot_revision == Some(client.revision)
-            && super::subscribed_to_view(client),
+        painted,
     );
 }

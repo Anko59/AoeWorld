@@ -44,7 +44,8 @@ export function initAlerts(go) {
     tabs, rows);
   chronicle.setAttribute('aria-label', 'Chronicle');
   (document.querySelector('#top-bar nav') ?? document.body).prepend(bell);
-  document.body.append(slips, chronicle);
+  document.body.append(slips);
+  (document.getElementById('side-rail') ?? document.body).append(chronicle);
 
   const jump = alert => {
     model.see(alert);
@@ -97,8 +98,6 @@ export function initAlerts(go) {
   function open(value) {
     chronicle.hidden = !value;
     bell.setAttribute('aria-expanded', String(value));
-    const panel = document.getElementById('bottom-panel');
-    if (value && panel) chronicle.style.bottom = `${innerHeight - panel.getBoundingClientRect().top + 10}px`;
     shown = '';
     paint();
   }
