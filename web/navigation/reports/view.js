@@ -18,7 +18,8 @@ export function initReportsView(model, go) {
   feed.innerHTML = '<h2 id="reports-title">Reports</h2><ol></ol>';
   feed.hidden = true;
   const rows = feed.querySelector('ol');
-  document.body.append(layer, feed);
+  document.body.append(layer);
+  (document.getElementById('side-rail') ?? document.body).append(feed);
 
   let visible = false, timer = 0, project = null, shape = [1, 1, 1];
   let pulsed = 0, signature = '';

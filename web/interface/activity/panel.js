@@ -7,7 +7,7 @@ export function initActivity() {
   panel.id = 'kingdom-activity'; panel.className = 'far-stone'; panel.hidden = true;
   panel.setAttribute('aria-label', 'Kingdom activity');
   panel.innerHTML = '<h2>Kingdom activity</h2><div class="activity-rows"></div>';
-  document.getElementById('playground').append(panel);
+  (document.getElementById('side-rail') ?? document.getElementById('playground')).append(panel);
   const host = panel.querySelector('.activity-rows');
   const rows = new Map();
   function update(values) {

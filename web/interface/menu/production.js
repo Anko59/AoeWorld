@@ -17,7 +17,8 @@ export function shelterRows(send) {
     update(values) {
       const [capacity, enter, bell, backToWork] = values;
       const count = Math.max(0, (values.length - 4) / 4);
-      state = { capacity, enter: enter === 1, bell: bell === 1, backToWork: backToWork === 1, count };
+      const inside = Array.from({ length: count }, (_, i) => values[5 + 4 * i]);
+      state = { capacity, enter: enter === 1, bell: bell === 1, backToWork: backToWork === 1, count, inside };
       renderFields({ 'garrison-panel': { hidden: !capacity }, 'garrison-count': { textContent: `${count} / ${capacity}` } });
       const signature = values.slice(4).join(',');
       if (signature === previous) return;

@@ -130,7 +130,7 @@ export function initBuildings() {
     if (signature === rendered) return;
     rendered = signature;
     combatStatistics.select(selected);
-    const card = drawSelection(selection, resource, state, rules, scene);
+    const card = drawSelection(selection, resource, state, rules, scene, garrison.inside);
     drawn = { card, garrison, stance };
     updateGrid();
     const open = page !== 'closed' && page !== 'focus';

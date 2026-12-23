@@ -457,3 +457,35 @@ test("an urgent slip stays, a report slip fades, a new world starts over, the me
   );
   await expect(page.locator("#alert-slips")).toBeHidden();
 });
+
+test("a council seat is seated, training, queued or vacant", async ({
+  page,
+}) => {
+  await fixture(page);
+  const seats = await page.evaluate(async () => {
+    const menu = "/interface/menu/catalog.js";
+    const board = "/interface/hierarchy/seats.js";
+    const { trainingKinds } = await import(menu);
+    const { seatStates } = await import(board);
+    const code = (kind: string) => trainingKinds.indexOf(kind) as number;
+    const queue = {
+      elapsed: 30,
+      total: 120,
+      entries: [
+        [7, 0, code("Admiral"), 60],
+        [8, 0, code("Spymaster"), 60],
+      ],
+    };
+    return (
+      seatStates([code("Marshal")], queue) as { seat: string; note: string }[]
+    ).map(({ seat, note }) => `${seat}: ${note}`);
+  });
+  expect(seats).toEqual([
+    "Chancellor: Vacant",
+    "Marshal: Seated",
+    "Admiral: Training 25%",
+    "Spymaster: Queued",
+    "HighChaplain: Vacant",
+    "MasterOfCoin: Vacant",
+  ]);
+});
