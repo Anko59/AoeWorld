@@ -8,8 +8,10 @@ pub(crate) use resolution::{CHUNK_WORK, Resolution, ResolutionOutcome};
 
 type Component = (Key, u16);
 type Query = (Component, TileCoord);
+/// Squared distance to a destination, then y and x: the order of endpoints.
+pub(super) type Rank = (i64, i32, i32);
 
-fn squared_distance(tile: TileCoord, destination: TileCoord) -> i64 {
+pub(super) fn squared_distance(tile: TileCoord, destination: TileCoord) -> i64 {
     let (dx, dy) = (
         i64::from(tile.x) - i64::from(destination.x),
         i64::from(tile.y) - i64::from(destination.y),
@@ -17,13 +19,61 @@ fn squared_distance(tile: TileCoord, destination: TileCoord) -> i64 {
     dx * dx + dy * dy
 }
 
-fn closest_in_chunk(key: Key, destination: TileCoord) -> TileCoord {
+pub(super) fn closest_in_chunk(key: Key, destination: TileCoord) -> TileCoord {
     let low = grid::tile(key, 0);
     let high = grid::tile(key, grid::CELLS - 1);
     TileCoord::new(
         destination.x.clamp(low.x, high.x),
         destination.y.clamp(low.y, high.y),
     )
+}
+
+/// The eligible tile of a chunk nearest to `destination`, if it comes before
+/// `best`. Squared distance increases strictly away from the clamped
+/// destination along either axis. Search each side of a row only up to the
+/// first eligible tile or the current best. Equal distances keep the y,x tie.
+pub(super) fn nearest_in_chunk(
+    key: Key,
+    destination: TileCoord,
+    before: Rank,
+    allowed: impl Fn(TileCoord) -> bool,
+) -> Option<Rank> {
+    let closest = closest_in_chunk(key, destination);
+    let rank = |tile: TileCoord| (squared_distance(tile, destination), tile.y, tile.x);
+    if rank(closest) >= before {
+        return None;
+    }
+    if allowed(closest) {
+        return Some(rank(closest));
+    }
+    let mut best = before;
+    let low = grid::tile(key, 0);
+    let high = grid::tile(key, grid::CELLS - 1);
+    for dy in [-1, 1] {
+        let mut y = if dy < 0 { closest.y } else { closest.y + 1 };
+        while (low.y..=high.y).contains(&y) {
+            if rank(TileCoord::new(closest.x, y)) >= best {
+                break;
+            }
+            for dx in [-1, 1] {
+                let mut x = if dx < 0 { closest.x } else { closest.x + 1 };
+                while (low.x..=high.x).contains(&x) {
+                    let tile = TileCoord::new(x, y);
+                    let next = rank(tile);
+                    if next >= best {
+                        break;
+                    }
+                    if allowed(tile) {
+                        best = next;
+                        break;
+                    }
+                    x += dx;
+                }
+            }
+            y += dy;
+        }
+    }
+    (best < before).then_some(best)
 }
 
 #[derive(Debug)]
