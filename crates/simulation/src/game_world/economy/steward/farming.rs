@@ -408,6 +408,7 @@ impl GameWorld {
             });
             for (_, rect) in nearby {
                 if self.fit_farm(worker, rect, s, budget, work) {
+                    self.route_metrics.fitted_farms += 1;
                     return true;
                 }
             }

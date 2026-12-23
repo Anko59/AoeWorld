@@ -63,6 +63,7 @@ pub struct RouteMetrics {
     pub(crate) paused_plans: u64,
     pub(crate) deferred_musters: u64,
     pub(crate) first_surveys: u64,
+    pub(crate) fitted_farms: u64,
     pub(crate) reserve_rolls: u64,
     pub(crate) tree_refusals: u64,
     pub(crate) tree_hires: u64,
