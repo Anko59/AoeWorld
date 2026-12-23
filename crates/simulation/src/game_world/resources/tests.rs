@@ -148,3 +148,48 @@ fn regrowing_neighbor_preserves_a_cut_trees_original_recovery_deadline() {
         assert_eq!(restored.resource_remaining(b.id), Some(b_wood));
     }
 }
+
+/// A wood felled together falls due together: it grows back clump by clump
+/// within ten seconds, and every tree that has a neighbour grows.
+#[test]
+fn a_wood_felled_together_grows_back_within_ten_seconds() {
+    let package = MapPackage::new(1, MapRequest::default(), Vec::new()).unwrap();
+    let generator = package.generator();
+    let cut: Vec<_> = (0..16)
+        .flat_map(|y| (0..16).map(move |x| (x, y)))
+        .flat_map(|(x, y)| generator.chunk(x, y).unwrap().resources)
+        .filter(|node| {
+            let tree_at = |dx| {
+                generator
+                    .object_at(aoe_core::TileCoord::new(node.tile.x + dx, node.tile.y))
+                    .is_some_and(|node| node.object == ObjectKind::Tree)
+            };
+            // Every second tree of a row: its neighbour stays and seeds it.
+            node.object == ObjectKind::Tree && (node.tile.x + node.tile.y) % 2 == 0 && tree_at(1)
+        })
+        .take(200)
+        .collect();
+    assert_eq!(cut.len(), 200, "the map has woods");
+    let mut world = GameWorld::from_map(package).unwrap();
+    for tree in &cut {
+        world
+            .prepare_resource_depletion(tree.id, tree.initial_amount)
+            .unwrap()
+            .commit();
+    }
+    let hz = u64::from(world.config.tick_hz);
+    let grown = |world: &GameWorld| {
+        cut.iter()
+            .filter(|tree| world.resource_remaining(tree.id) > Some(0))
+            .count()
+    };
+    let mut before = 0;
+    for tick in 900 * hz..910 * hz {
+        world.tick = aoe_core::Tick(tick);
+        world.advance_resource_recovery(&mut |_| true);
+        let now = grown(&world);
+        assert!(now - before <= 32, "{} grew on one tick", now - before);
+        before = now;
+    }
+    assert_eq!(before, cut.len());
+}
