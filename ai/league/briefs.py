@@ -106,6 +106,6 @@ is then refused, which says nothing about the tool; look at files with your read
   and why, a piece of code others can reuse and where it is. One fact each, at most 1000 characters.
 - `{tool} wait` when a tool says that it is still waiting.
 
-You have about {minutes} minutes. Get a simple version of your whole plan playing early, then improve it. Stop
+Keep what you build or lay aside in `tmp/` of your directory, never in /tmp: that is memory here. You have about {minutes} minutes. Get a simple version of your whole plan playing early, then improve it. Stop
 when it beats today's AI reliably or when your games are used up. Leave the last version compiling.
 {extra}"""
