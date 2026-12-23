@@ -130,6 +130,10 @@ impl GameWorld {
         if self.attack_goal(target, player).is_none() {
             return;
         }
+        // Share the march only. Exactly one charge is spent by a detonation,
+        // so the blast must not inherit the entire file's weapon strength.
+        // Survivors fan out and take their own approach and weapon turns.
+        self.deploy_file(attacker);
         let centre = petard.position;
         let radius = i64::from(FIXED_SUBUNITS_PER_TILE)
             * i64::from(blast_hundredths(UnitKind::Petard))
@@ -215,7 +219,7 @@ impl GameWorld {
         }
         let (id, player) = (state.id, state.player);
         self.units[index].state.kind = to;
-        self.change_unit_census(player, Some(from), Some(to), 1);
+        self.change_unit_census(player, Some(from), Some(to), 1 + self.ranks.count(id));
         self.combat.trebuchets_transforming.insert(
             id,
             self.tick

@@ -30,15 +30,7 @@ impl GameWorld {
             .flat_map(|vision| vision.remembered.values().cloned())
             .collect();
         for &id in &self.vision.dirty_buildings {
-            let watched = self
-                .vision
-                .building_watchers
-                .get(&id)
-                .is_some_and(|w| w.watchers.contains(&player));
-            let Some(building) = self
-                .building(id)
-                .filter(|b| watched && (b.player == player || !b.is_unstarted()))
-            else {
+            let Some(building) = self.current_sighting(player, id) else {
                 continue;
             };
             match known.binary_search_by_key(&id, |b| b.id) {
@@ -47,6 +39,20 @@ impl GameWorld {
             }
         }
         known
+    }
+
+    /// A change that the player is entitled to see before memory catches up.
+    pub(super) fn current_sighting(
+        &self,
+        player: PlayerId,
+        id: EntityId,
+    ) -> Option<std::borrow::Cow<'_, GameBuilding>> {
+        let watchers = &self.vision.building_watchers.get(&id)?.watchers;
+        if !watchers.contains(&player) {
+            return None;
+        }
+        self.building(id)
+            .filter(|b| b.player == player || !b.is_unstarted())
     }
 
     /// What `player` remembers of a building: its last observation.

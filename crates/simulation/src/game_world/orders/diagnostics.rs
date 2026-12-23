@@ -65,6 +65,8 @@ type Source = (usize, Option<Site>, Site, usize);
 pub(crate) struct OrderDiagnostics {
     pub issuer: OrderIssuer,
     pub restoring_jobs: bool,
+    pub restoring_trip: Option<(aoe_core::EntityId, u16)>,
+    pub restored_at: Option<u64>,
     pub demand: [OrderDemand; 8],
     /// Route-planner work (issue, fair pass, planning ahead) by the issuer of
     /// the unit's latest accepted order; the last row has no known issuer.

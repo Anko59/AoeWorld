@@ -32,13 +32,18 @@ impl GameWorld {
     pub fn general_status(&self, id: EntityId) -> Option<GeneralStatus> {
         let army = self.economy.generals.armies.get(&id)?;
         let mut counts = [0; 5];
-        for r in army
+        for unit in army
             .members
             .iter()
             .filter_map(|&m| self.unit(m).filter(|u| u.hp > 0))
-            .filter_map(|u| role(u.kind))
         {
+            let Some(r) = role(unit.kind) else { continue };
             counts[r] += 1;
+            // Only the head has a position. Its followers have the same
+            // kind and count here while they occupy this General's places.
+            for soldier in self.ranks.get(unit.id) {
+                counts[r] += u16::from(self.general_controller(soldier.id) == Some(id));
+            }
         }
         let mut squads = [None; 10];
         for (out, squad) in squads.iter_mut().zip(&army.squads) {

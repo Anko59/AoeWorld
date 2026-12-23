@@ -1,6 +1,6 @@
 //! Restore explicit ownership after all identities exist, never by proximity.
-use super::{BuildingRecord, GameWorld, Management, UnitRecord};
-use crate::game_world::{GameUnit, IdMap};
+use super::{BuildingRecord, GameUnit, GameWorld, Management, UnitRecord};
+use crate::game_world::IdMap;
 use aoe_core::{EntityId, PlayerId};
 
 impl GameWorld {
@@ -47,6 +47,10 @@ impl GameWorld {
             crate::UnitKind::Spy => self
                 .spy_reveal_left(id)
                 .map(|reveal_left| Management::Spy { reveal_left }),
+            _ if self.ranks.count(id) > 0 => Some(Management::Ranks {
+                size: self.ranks.size,
+                soldiers: self.ranks.get(id).to_vec(),
+            }),
             _ => None,
         }
     }
@@ -206,7 +210,7 @@ impl GameWorld {
                 self.restore_spy_reveal(id, reveal_left);
                 true
             }
-            None => false,
+            Some(Management::Ranks { .. }) | None => false,
         }
     }
 }

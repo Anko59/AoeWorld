@@ -212,3 +212,39 @@ fn upgrading_a_partial_trip_preserves_its_walk() {
     // Both upgrades precede arrival. The same one wood and walk are due.
     assert_eq!(first_delivery(2), first_delivery(0));
 }
+
+#[test]
+fn a_shortened_first_load_resumes_on_its_original_tick() {
+    use crate::game_world::tests::snapshot_roundtrip::roundtrip;
+
+    fn fresh() -> GameWorld {
+        let mut world = wide_world();
+        world.set_unwatched_trips(true);
+        world.set_human_seats(&[PlayerId(1)]);
+        look(&mut world, FAR);
+        world
+    }
+
+    // An order saved before departure gets its first trip when reissued.
+    let (orders, _) = camp_world(16, false);
+    let (mut working, _) = roundtrip(&orders, fresh());
+    working.advance();
+    let before = working.snapshot([0; 32]).unwrap();
+    let (id, due, short) = before
+        .units
+        .iter()
+        .find_map(|record| {
+            let (load, short) = record.gather.trip()?;
+            (short > 0).then_some((record.unit.id, load.due, short))
+        })
+        .expect("at least one short first cart");
+    assert!(due > working.tick.0);
+
+    // Time has passed. Reissuing the same job from scratch would delay it.
+    let (restored, report) = roundtrip(&working, fresh());
+    assert_eq!(report.units_lost, 0);
+    let after = restored.snapshot([0; 32]).unwrap();
+    let record = after.units.iter().find(|r| r.unit.id == id).unwrap();
+    let (trip, amount) = record.gather.trip().expect("a timed trip");
+    assert_eq!((trip.due, amount), (due, short));
+}

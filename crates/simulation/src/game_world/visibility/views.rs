@@ -103,9 +103,6 @@ impl GameWorld {
         let old = std::mem::replace(&mut self.vision.watched_views, watched);
         for index in 0..self.vision.watched_views.len() {
             let view = self.vision.watched_views[index];
-            if old.contains(&view) {
-                continue;
-            }
             let margin = WATCH_MARGIN_TILES;
             let min = view.region.min;
             let max = view.region.max;
@@ -115,8 +112,13 @@ impl GameWorld {
                 max.x - min.x + 2 * margin,
                 max.y - min.y + 2 * margin,
             );
+            // A file can enter the watch margin on a stationary camera.
+            self.deploy_view(watched);
+            if old.contains(&view) {
+                continue;
+            }
             self.wake_formations_in_view(watched);
-            self.wake_trips_in_view(watched);
+            self.wake_trips_in_view(&[watched]);
             self.reveal_commutes();
         }
         for view in old {

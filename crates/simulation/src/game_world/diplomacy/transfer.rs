@@ -36,7 +36,15 @@ impl GameWorld {
             if unit.kind == UnitKind::Ranger {
                 self.forget_ranger(id);
             }
+            let file = self.ranks.take(id);
+            let extra = file.len() as u32;
+            for soldier in &file {
+                self.forget_general(soldier.id);
+            }
             self.remove_unit(id);
+            self.ranks.put(id, file);
+            self.change_unit_census(from, Some(unit.kind), None, extra);
+            self.change_unit_census(to, None, Some(unit.kind), extra);
             reset_conquered_unit(&mut unit, to);
             self.insert_map_unit(unit, 0);
             self.attach_conquered_relic(id, relic);

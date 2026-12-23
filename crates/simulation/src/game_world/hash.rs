@@ -42,6 +42,7 @@ impl GameWorld {
         mut checkpoint: impl FnMut(usize, &blake3::Hasher),
     ) {
         hash.update(&unit.state.id.0.to_le_bytes());
+        self.ranks.hash_file(unit.state.id, hash);
         hash.update(&self.collisions.sampling_slot(unit.state.id).to_le_bytes());
         let wildlife_slot = match unit.wildlife_slot {
             usize::MAX => u64::MAX,
