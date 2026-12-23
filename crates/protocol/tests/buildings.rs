@@ -239,6 +239,39 @@ fn every_building_kind_round_trips_with_its_construction_state() {
 }
 
 #[test]
+fn restored_and_new_plots_share_the_same_snapshot_and_tick() {
+    let mut plot = farm(ConstructionState::Complete, 1000);
+    plot.footprint = TileRect::from_xywh(20, 20, 3, 3);
+    plot.food_remaining = Some(321);
+    let next = GameplayBuildingState {
+        id: EntityId(10),
+        footprint: TileRect::from_xywh(23, 20, 4, 4),
+        ..farm(ConstructionState::Complete, 1000)
+    };
+    let snapshot = GameplayServerMessage::Snapshot {
+        revision: 3,
+        tick: Tick(5),
+        units: vec![],
+        players: vec![],
+        buildings: vec![plot.clone(), next],
+    };
+    let bytes = encode_gameplay_server(&snapshot).unwrap();
+    assert_eq!(decode_gameplay_server(&bytes).unwrap(), snapshot);
+    plot.food_remaining = Some(320);
+    let message = GameplayServerMessage::Tick {
+        revision: 4,
+        tick: Tick(6),
+        changed_units: vec![],
+        removals: vec![],
+        changed_players: vec![],
+        changed_buildings: vec![plot],
+        building_removals: vec![],
+    };
+    let bytes = encode_gameplay_server(&message).unwrap();
+    assert_eq!(decode_gameplay_server(&bytes).unwrap(), message);
+}
+
+#[test]
 fn inconsistent_building_state_is_rejected() {
     let mut cases = vec![
         GameplayBuildingState {
@@ -257,7 +290,15 @@ fn inconsistent_building_state_is_rejected() {
         farm(ConstructionState::UnderConstruction, 1000),
         farm(ConstructionState::Complete, 500),
         GameplayBuildingState {
-            footprint: TileRect::from_xywh(20, 20, 3, 3),
+            footprint: TileRect::from_xywh(20, 20, 2, 2),
+            ..farm(ConstructionState::Complete, 1000)
+        },
+        GameplayBuildingState {
+            footprint: TileRect::from_xywh(20, 20, 3, 4),
+            ..farm(ConstructionState::Complete, 1000)
+        },
+        GameplayBuildingState {
+            footprint: TileRect::from_xywh(20, 20, 4, 3),
             ..farm(ConstructionState::Complete, 1000)
         },
         GameplayBuildingState {
