@@ -23,7 +23,11 @@ impl GameWorld {
         let now = self.tick.0;
         let tile = self.units[carrier].state.position.tile_floor();
         let mut bounds = TileRect::from_xywh(tile.x, tile.y, 1, 1);
-        let mut interval = self.config.ticks(STRIDE).max(1);
+        // Seen ranks interpolate, but they must still respond to contact
+        // within the original fifth of a second. Only unseen walkers take
+        // the longer stride.
+        const VISIBLE_TICKS: u64 = 4;
+        let mut interval = self.config.ticks(VISIBLE_TICKS).max(1);
         let mut last_kind = None;
         for m in &group.members {
             let i = *self.lookup.get(&m.id)?;

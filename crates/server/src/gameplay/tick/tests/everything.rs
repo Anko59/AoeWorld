@@ -66,6 +66,42 @@ async fn no_other_seat_and_no_simulation_state_notices_a_person_who_sees_everyth
 }
 
 #[tokio::test]
+async fn the_map_counts_follow_the_view_at_once_when_it_changes() {
+    let mut fixture = start_with(false).await;
+    let home = fixture.placed[0];
+    let region = TileRect::from_xywh(home.x - 20, home.y - 20, 40, 40);
+    let id = fixture.ids[0];
+    arrived(&mut fixture, 0);
+    // The foreign men counted by map cell in the answer to each new view.
+    let mut counted = Vec::new();
+    for (revision, everything) in [(2, false), (3, true), (4, false)] {
+        fixture.service.see_everything(id, everything).await;
+        fixture.service.subscribe(id, revision, region, true).await;
+        let mut fog = false;
+        let mut men = None;
+        for message in arrived(&mut fixture, 0) {
+            match message {
+                M::FogState(_) => fog = true,
+                M::Minimap { forces, .. } => {
+                    assert!(fog, "the client drops the old counts when the fog changes");
+                    men = Some(forces.iter().map(|force| force.3).sum::<u32>());
+                }
+                _ => {}
+            }
+        }
+        counted.push(men);
+    }
+    assert_eq!(
+        counted[0], None,
+        "a camera that only moves needs no new counts"
+    );
+    assert!(
+        counted[1] > counted[2] && counted[2].is_some(),
+        "{counted:?}"
+    );
+}
+
+#[tokio::test]
 async fn only_the_one_person_of_a_match_may_see_everything() {
     let shared = start_with(true).await;
     shared.service.see_everything(shared.ids[0], true).await;

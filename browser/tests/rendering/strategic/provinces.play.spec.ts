@@ -38,8 +38,6 @@ test("the province layer shows package borders and names only at far zoom", asyn
     location.hash = "x=256&y=256&zoom=.025";
   });
 
-  // Provinces are the far view itself: no layer button, no F7 toggle.
-  await expect(page.getByRole("button", { name: /Provinces/ })).toHaveCount(0);
   const scene = page.locator("#strategic-scene");
   await expect(scene).toHaveAttribute("data-province-borders", /^[1-9]/);
   expect(provinceRequests).toBeGreaterThanOrEqual(2);
@@ -64,6 +62,14 @@ test("the province layer shows package borders and names only at far zoom", asyn
   ).toBe(true);
   // The player's start is held without a Governor: its province is ungoverned.
   await expect(scene).toHaveAttribute("data-province-fills", /^[1-9]/);
+  // One switch hides the whole layer: fills, borders and names.
+  const layer = page.getByRole("button", { name: /^Provinces/ });
+  await expect(layer).toHaveAttribute("aria-pressed", "true");
+  for (const shown of [/^0$/, /^[1-9]/]) {
+    await layer.click();
+    for (const part of ["fills", "borders", "labels"])
+      await expect(scene).toHaveAttribute(`data-province-${part}`, shown);
+  }
 });
 
 test("a province is owned by your Governor, else held by most buildings", async ({
@@ -100,4 +106,77 @@ test("a province is owned by your Governor, else held by most buildings", async 
     return [1, 2, 3, 4].map((id) => held.get(id)?.state ?? "none");
   });
   expect(states).toEqual(["owned", "ungoverned", "enemy", "none"]);
+});
+
+test("your province is a paler tint of your colour and says so while it has no Governor", async ({
+  page,
+}) => {
+  await page.route("**/maps/two/provinces", (route) =>
+    route.fulfill({
+      json: {
+        samples: 16,
+        borders: [[8, 0, 8, 16]],
+        cells: Array.from({ length: 32 }, (_, i) => [1 + (i % 2), 8]),
+        labels: [
+          { at: { x: 200, y: 500 }, area: 500000, name: "Westmark" },
+          { at: { x: 800, y: 500 }, area: 500000, name: "Eastmark" },
+        ],
+      },
+    }),
+  );
+  await page.route("**/two-provinces", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<link rel="stylesheet" href="/interface/game.css"><canvas id="scene" style="width:1280px;height:720px"></canvas>',
+    }),
+  );
+  await page.goto("/two-provinces");
+  await page.evaluate(async () => {
+    const { initStrategic } = await import(
+      "/navigation/strategic.js" as string
+    );
+    const strategic = initStrategic(
+      { disabled: true, canvas: document.createElement("canvas"), revision: 0 },
+      { records: () => [], revision: () => 1 },
+    );
+    // One house of yours in each province; a Governor sits in the first.
+    const house = (id: number, x: number) => [
+      ...[id, x, 300, x + 2, 302, 1, 0x4191f5, 1, -1, 1],
+    ];
+    strategic.settlements([...house(1, 300), ...house(2, 700)], [1]);
+    strategic.provinceMap("two");
+    Object.assign(window, {
+      drawTwo: () =>
+        strategic.frame([1000, 1000, 500, 500, 1280, 720, 0.018, 2]),
+    });
+  });
+  const scene = page.locator("#strategic-scene");
+  await expect
+    .poll(async () => {
+      await page.evaluate(() =>
+        (window as unknown as { drawTwo(): void }).drawTwo(),
+      );
+      return scene.getAttribute("data-province-fills");
+    })
+    .toBe("2");
+  await expect(scene).toHaveAttribute("data-province-labels", "2");
+  await expect(scene).toHaveAttribute("data-province-vacancies", "1");
+  const [west = 0, east = 0] = await scene.evaluate(
+    (canvas: HTMLCanvasElement) =>
+      [
+        [400, 700],
+        [600, 700],
+      ].map(([x = 0, y = 0]) => {
+        const at = canvas
+          .getContext("2d")
+          ?.getImageData(
+            Math.round(640 + (x - y) * 1.152),
+            Math.round(360 + (x + y - 1000) * 0.576),
+            1,
+            1,
+          ).data;
+        return (at?.[2] ?? 0) - (at?.[0] ?? 0);
+      }),
+  );
+  expect(west).toBeGreaterThan(east + 5);
 });

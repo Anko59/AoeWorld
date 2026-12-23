@@ -6,7 +6,8 @@
 //! danger cell is garrisoned in the nearest Town Center or castle with room,
 //! or, with no room left, held in place; automatic orders do not start work in a danger cell;
 //! and once no danger cell is near the shelter for a while, the garrisoned
-//! villagers go back to what they were doing.
+//! villagers go back to what they were doing. Raiders that only stand near the
+//! shelter would keep a town inside for good: they are fought (`sortie.rs`).
 use super::*;
 use crate::game_world::IdMap;
 use aoe_core::{ChunkCoord, SPATIAL_CHUNK_TILES, TileCoord};
@@ -35,6 +36,8 @@ pub(crate) struct Safety {
     calm_since: IdMap<u64>,
     /// The tile a villager stood on when its route to a shelter was refused.
     pub(crate) refused: BTreeMap<(EntityId, EntityId), (i32, i32)>,
+    /// The villagers out on a sortie, and the work each left for its shelter.
+    pub(crate) sorties: BTreeMap<EntityId, controls::ShelterIntent>,
 }
 
 /// The shelter state a save keeps: the rung town bells, where offices see
@@ -146,6 +149,7 @@ impl GameWorld {
     fn office_villager(&self, id: EntityId) -> bool {
         self.steward_controller(id).is_some()
             || self.economy.dispatch.hired.contains(&id)
+            || self.economy.safety.sorties.contains_key(&id)
             // On its way to a shelter, a pulled-back builder has left both.
             || self.economy.shelter_intents.get(&id).is_some_and(|i| i.hired)
     }
@@ -199,10 +203,12 @@ impl GameWorld {
         danger.retain(|_, cells| !cells.is_empty());
         self.economy.safety.danger = danger;
         self.prune_refused();
+        self.end_sorties();
         if !self.economy.safety.danger.is_empty() {
             self.pull_threatened(&seats);
         }
         if !self.economy.occupied_garrisons.is_empty() {
+            self.sortie(&seats);
             self.release_calm(&seats);
         }
     }
@@ -279,6 +285,7 @@ impl GameWorld {
                 }
             }
             threatened.sort_unstable();
+            self.keep_sorties(player, seats, &mut threatened);
             for id in threatened {
                 self.pull_back(player, id, seats);
             }
@@ -340,6 +347,11 @@ impl GameWorld {
                     let intent = self.economy.shelter_intents.entry(id).or_default();
                     intent.office = true;
                     intent.hired = hired;
+                    // Back from a sortie, it still has the work it left before.
+                    if let Some(left) = self.economy.safety.sorties.remove(&id) {
+                        intent.work = left.work;
+                        intent.hired |= left.hired;
+                    }
                     return;
                 }
                 Err(EconomyError::Movement(crate::GameWorldError::Unreachable)) => {

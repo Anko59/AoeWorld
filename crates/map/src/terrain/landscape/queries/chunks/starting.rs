@@ -10,10 +10,10 @@ impl MapChunkGenerator {
             let Some(global) = cut.global(position) else {
                 return Ok(None);
             };
-            return Ok(cut
-                .source
-                .starting_tree_at(global)?
-                .map(|node| cut.node(node)));
+            // A starting tree carries its tile and species in its ID: make it anew for this tile.
+            return Ok(cut.source.starting_tree_at(global)?.and_then(|node| {
+                ResourceNode::starting_tree(position, node.starting_visual_family())
+            }));
         }
         let Some(base) = self.base_physical_tile_with_cancel(position, &|| false)? else {
             return Ok(None);

@@ -26,10 +26,16 @@ fn minimap_uses_world_sight_for_both_layers() {
     world.advance();
     for (disabled, expected) in [(false, 2), (true, 3)] {
         world.set_fog_disabled(disabled);
-        let GameplayServerMessage::Minimap { units, buildings } = overview(&world, PlayerId(0))
+        let GameplayServerMessage::Minimap {
+            units,
+            buildings,
+            forces,
+        } = overview(&world, PlayerId(0))
         else {
             unreachable!()
         };
+        // The one foreign man is reported only where he is seen; own men never are.
+        assert_eq!(forces.len(), expected - 2);
         for layer in [units, buildings] {
             assert_eq!(layer.len(), expected);
             assert_eq!(layer[1].0 % 256, 200);
@@ -64,4 +70,27 @@ fn minimap_overflow_keeps_both_owners_in_every_coarse_cell() {
         let cell = pair[0].0;
         assert_eq!(*pair, [(cell, PlayerId(0), 4), (cell, PlayerId(1), 4)]);
     }
+}
+
+#[test]
+fn forces_report_the_commonest_kind_and_keep_civilians_apart() {
+    let [us, them] = [PlayerId(1), PlayerId(2)];
+    let men = [
+        (7, us, UnitKind::Archer),
+        (7, us, UnitKind::Villager),
+        (7, us, UnitKind::Militia),
+        (7, us, UnitKind::Archer),
+        (7, them, UnitKind::Militia),
+        (9, us, UnitKind::Villager),
+    ];
+    let expected = [
+        (7, us, UnitKind::Archer, 3),
+        (7, us, UnitKind::Villager, 1),
+        (7, them, UnitKind::Militia, 1),
+        (9, us, UnitKind::Villager, 1),
+    ];
+    assert_eq!(forces(&men), expected);
+    let mut reversed = men;
+    reversed.reverse();
+    assert_eq!(forces(&reversed), expected);
 }

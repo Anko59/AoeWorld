@@ -19,8 +19,10 @@ pub(crate) struct Formations {
     pub(crate) column_turn: u64,
     pub(crate) approach_tiles: Option<u32>,
     pub(crate) columns: [u64; 14],
+    /// Bodies that have reached a formation landing.
+    pub(crate) arrivals: u64,
     pub(crate) assembling: bool,
-    pub(in crate::game_world::formation) active: IdMap<Group>,
+    pub(in crate::game_world::formation) active: IdMap<Box<Group>>,
     inactive: IdMap<Inactive>,
     by_chunk: Subscriptions,
     pub(crate) waiting: IdSet,
@@ -29,6 +31,8 @@ pub(crate) struct Formations {
     /// (`groups_that_sit_out`): they doze after it (`doze_after_turn`).
     pub(in crate::game_world::formation::steering) on_turn: Vec<EntityId>,
     pub(super) parked_total: u64,
+    /// Inactive groups with a watch, whether or not it names a chunk.
+    watching: usize,
     /// Groups dozing (`Doze`), with or without a watch.
     dozing: usize,
     /// Orders asleep on the group clock with no pending Mover alarm.
@@ -50,7 +54,7 @@ impl Formations {
 
 #[derive(Debug)]
 struct Inactive {
-    group: Group,
+    group: Box<Group>,
     watch: Option<Watch>,
     doze: Option<Doze>,
 }
@@ -94,7 +98,10 @@ impl Watch {
         }
     }
 
-    pub(super) fn sparse(owner: PlayerId, chunks: BTreeSet<ChunkCoord>) -> Self {
+    pub(in crate::game_world::formation::steering) fn sparse(
+        owner: PlayerId,
+        chunks: BTreeSet<ChunkCoord>,
+    ) -> Self {
         Self {
             owner,
             chunks: Coverage::Sparse(chunks),
@@ -125,12 +132,14 @@ impl Formations {
         self.active
             .get(id)
             .or_else(|| self.inactive.get(id).map(|g| &g.group))
+            .map(|g| &**g)
     }
 
     pub(crate) fn get_mut(&mut self, id: &EntityId) -> Option<&mut Group> {
         self.active
             .get_mut(id)
             .or_else(|| self.inactive.get_mut(id).map(|g| &mut g.group))
+            .map(|g| &mut **g)
     }
 
     /// Waiting carriers still owe a route, and dozing groups their march.
@@ -140,11 +149,11 @@ impl Formations {
         &self,
         id: EntityId,
     ) -> Option<&Group> {
-        self.active.get(&id).or_else(|| {
+        self.active.get(&id).map(|g| &**g).or_else(|| {
             self.inactive
                 .get(&id)
                 .filter(|formation| self.waiting.contains(id) || formation.doze.is_some())
-                .map(|formation| &formation.group)
+                .map(|formation| &*formation.group)
         })
     }
 
@@ -152,7 +161,8 @@ impl Formations {
         self.get(id).is_some()
     }
 
-    pub(crate) fn insert(&mut self, id: EntityId, group: Group) {
+    pub(crate) fn insert(&mut self, id: EntityId, group: impl Into<Box<Group>>) {
+        let group = group.into();
         debug_assert!(!self.contains_key(&id));
         if group.settled {
             self.inactive.insert(
@@ -168,7 +178,7 @@ impl Formations {
         }
     }
 
-    pub(crate) fn remove(&mut self, id: &EntityId) -> Option<Group> {
+    pub(crate) fn remove(&mut self, id: &EntityId) -> Option<Box<Group>> {
         if let Some(group) = self.active.remove(id) {
             return Some(group);
         }
@@ -176,7 +186,7 @@ impl Formations {
         Some(self.unsubscribe(id, inactive))
     }
 
-    fn unsubscribe(&mut self, id: &EntityId, inactive: Inactive) -> Group {
+    fn unsubscribe(&mut self, id: &EntityId, inactive: Inactive) -> Box<Group> {
         let Inactive { group, watch, doze } = inactive;
         if doze.is_some_and(|d| d.escort) {
             for member in &group.members {
@@ -187,6 +197,7 @@ impl Formations {
         self.sleeping_carriers -=
             usize::from(doze.is_some_and(|d| d.anchor || group.column_since.is_some()));
         if let Some(watch) = watch {
+            self.watching -= 1;
             self.waiting.remove(*id);
             watch.visit(|chunk| {
                 if let std::collections::hash_map::Entry::Occupied(mut bucket) =
@@ -202,12 +213,23 @@ impl Formations {
         group
     }
 
+    /// Those of the sorted `asked` order ids some group still marches under.
+    pub(in crate::game_world::formation) fn marching_orders(&self, asked: &[u32]) -> BTreeSet<u32> {
+        let named = |group: &Group| {
+            let order = group.marker.order_id;
+            asked.binary_search(&order).is_ok().then_some(order)
+        };
+        let mut found = self.inactive.par_filter_map(|_, g| named(&g.group));
+        found.extend(self.active.par_filter_map(|_, g| named(g)));
+        found.into_iter().collect()
+    }
+
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&EntityId, &Group)> {
-        let mut active = self.active.iter().peekable();
+        let mut active = self.active.iter().map(|(id, g)| (id, &**g)).peekable();
         let mut inactive = self
             .inactive
             .iter()
-            .map(|(id, g)| (id, &g.group))
+            .map(|(id, g)| (id, &*g.group))
             .peekable();
         std::iter::from_fn(move || {
             if let Some((id, _)) = active.peek()
@@ -228,7 +250,7 @@ impl Formations {
     /// Takes a group out for a moment; `put` sets it back where it stood,
     /// parked or dozing with the same watch, or active. Its chunk entries
     /// stay: a carrier marching a dozing group's anchor does not wake it.
-    pub(crate) fn take(&mut self, id: &EntityId) -> Option<(Group, Place)> {
+    pub(crate) fn take(&mut self, id: &EntityId) -> Option<(Box<Group>, Place)> {
         if let Some(group) = self.active.remove(id) {
             return Some((group, Place(None)));
         }
@@ -236,7 +258,7 @@ impl Formations {
         Some((group, Place(Some((watch, doze)))))
     }
 
-    pub(crate) fn put(&mut self, id: EntityId, group: Group, place: Place) {
+    pub(crate) fn put(&mut self, id: EntityId, group: Box<Group>, place: Place) {
         match place.0 {
             None => self.insert(id, group),
             Some((watch, doze)) => {
@@ -290,6 +312,7 @@ impl Formations {
             return false;
         };
         if let Some(watch) = &watch {
+            self.watching += 1;
             watch.visit(|chunk| {
                 self.by_chunk
                     .entry(chunk)
@@ -307,8 +330,8 @@ impl Formations {
             .is_some_and(|g| g.watch.is_some() || g.doze.is_some())
     }
 
-    /// One lookup retrieves the wake, its mover status and the original
-    /// subscriptions. Settled groups have no wake and stay inactive.
+    /// Inspect the wake before removing its subscriptions. Settled groups
+    /// have no wake and stay inactive.
     pub(super) fn wake(&mut self, id: EntityId) -> Option<(bool, Option<Doze>)> {
         let inactive = self.inactive.get(&id)?;
         let doze = inactive.doze;
@@ -341,8 +364,8 @@ impl Formations {
         })
     }
 
-    pub(super) fn has_parked(&self) -> bool {
-        !self.by_chunk.is_empty() || self.dozing > 0
+    pub(crate) fn has_parked(&self) -> bool {
+        self.watching > 0 || self.dozing > 0
     }
 }
 

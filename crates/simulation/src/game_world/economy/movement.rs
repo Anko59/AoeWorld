@@ -7,6 +7,10 @@ use aoe_core::{FIXED_SUBUNITS_PER_TILE, TileCoord};
 const WORKSITE_TILES: u32 = 3;
 
 impl GameWorld {
+    pub(crate) fn gather_tile(&self, id: aoe_core::EntityId) -> Option<TileCoord> {
+        self.economy.gatherers.get(&id).map(|t| t.tile)
+    }
+
     /// Work approaches share continuous escape steps and local corner exits.
     pub(crate) fn has_work_task(&self, id: aoe_core::EntityId) -> bool {
         self.economy.gatherers.contains_key(&id) || self.economy.builders.contains_key(&id)

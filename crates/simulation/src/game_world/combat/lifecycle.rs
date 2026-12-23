@@ -54,6 +54,7 @@ impl GameWorld {
         if unit.player != player {
             return Err(crate::EconomyError::NotOwner);
         }
+        self.interrupt_ride(index);
         self.demand_cancelled(id);
         if unit.kind.is_naval() {
             self.navy_player_override(id);
@@ -175,6 +176,7 @@ impl GameWorld {
     pub(crate) fn stop_movement(&mut self, index: usize) {
         self.units[index].obstruction = None;
         let id = self.units[index].state.id;
+        self.rides.forget(id);
         self.economy.commuting.remove(&id);
         self.leave_group(id);
         self.combat.quiet.wake(id);

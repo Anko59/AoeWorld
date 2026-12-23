@@ -173,6 +173,7 @@ impl GameWorld {
             self.demand_retained();
             return Ok(true);
         }
+        self.interrupt_ride(index);
         let origin = self.units[index].state.position;
         if self.recently_unreachable(index, origin.tile_floor(), destination.tile_floor()) {
             return Err(GameWorldError::Unreachable);
@@ -283,7 +284,12 @@ impl GameWorld {
     /// A chase or a re-sent order to the same unreachable spot (a soldier
     /// facing an enemy across a river re-plans every second) is refused at
     /// once instead of costing a whole fast attempt each time.
-    fn recently_unreachable(&self, index: usize, from: TileCoord, target: TileCoord) -> bool {
+    pub(super) fn recently_unreachable(
+        &self,
+        index: usize,
+        from: TileCoord,
+        target: TileCoord,
+    ) -> bool {
         self.units[index]
             .unreachable_memo
             .is_some_and(|(at, to, tick)| {

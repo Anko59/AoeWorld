@@ -252,6 +252,7 @@ impl Economy {
             if let Some(trip) = task.remote {
                 hash.update(b"remote trip\0");
                 hash.update(&trip.due.to_le_bytes());
+                hash.update(&[u8::from(trip.first_delivery)]);
             }
             hash.update(&(task.failed_dropoffs.len() as u64).to_le_bytes());
             for tile in &task.failed_dropoffs {

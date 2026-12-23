@@ -136,6 +136,19 @@ fn a_fog_revision_with_unchanged_pixels_refutes_animals_missing_from_the_new_vie
 }
 
 #[wasm_bindgen_test]
+fn the_armies_counted_for_one_view_are_not_drawn_in_the_other() {
+    let mut village = super::village::Village::default();
+    village.forces = vec![(
+        1,
+        aoe_core::PlayerId(2),
+        aoe_protocol::UnitKind::Knight,
+        500,
+    )];
+    village.swap_sightings();
+    assert!(village.forces.is_empty());
+}
+
+#[wasm_bindgen_test]
 fn only_a_recent_alert_is_a_report_and_it_keeps_its_age() {
     use aoe_core::{AlertPlace, EntityId, Tick, TileCoord};
     use aoe_protocol::{AlertKind, AlertRole, HierarchyAlert};

@@ -60,6 +60,7 @@ pub struct RouteMetrics {
     pub(crate) labour_rounds: u64,
     pub(crate) labour_wakes: u64,
     pub(crate) office_villagers_lost: u64,
+    pub(crate) office_sorties: u64,
     pub(crate) labour_waits: u64,
     pub(crate) paused_sites: u64,
     pub(crate) paused_plans: u64,
@@ -245,7 +246,7 @@ pub trait PlanningProbe: std::fmt::Debug + Send + Sync {
 /// The rest split a real tick's movement: the parallel proposals, the groups,
 /// and the attack searches that run on the tick thread. The index span
 /// measures presence-bucket relocation, not spatial queries.
-pub const PLANNING_SPANS: [&str; 15] = [
+pub const PLANNING_SPANS: [&str; 20] = [
     "plan_serve",
     "plan_fast",
     "plan_fair",
@@ -261,6 +262,11 @@ pub const PLANNING_SPANS: [&str; 15] = [
     "ride_verdicts",
     "ride_place",
     "ride_doze",
+    "columns",
+    "columns_assemble",
+    "columns_look",
+    "columns_propose",
+    "columns_apply",
 ];
 
 impl GameWorld {

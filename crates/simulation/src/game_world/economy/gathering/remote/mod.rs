@@ -30,6 +30,8 @@ pub(crate) struct RemoteTrip {
     period: u64,
     /// Excludes the approach and any work already carried into this trip.
     current_period: u64,
+    /// The approach to work was charged separately on this trip.
+    pub(crate) first_delivery: bool,
     /// Ticks of the round-trip walk between work and the drop-off.
     walk: u64,
     load: u16,
@@ -94,9 +96,9 @@ impl GameWorld {
                 let now = self.tick.0;
                 let walked = (now + trip.current_period).saturating_sub(trip.due);
                 let ahead = trip.due.saturating_sub(now + trip.current_period);
-                retime && self.start_trips(id, index, walked, ahead)
+                retime && self.start_trips(id, index, walked, ahead, trip.first_delivery)
             }
-            None => self.start_trips(id, index, 0, 0),
+            None => self.start_trips(id, index, 0, 0, false),
         }
     }
 
@@ -180,9 +182,10 @@ impl GameWorld {
                 self.economy
                     .gatherers
                     .update_progress(&id, |task| task.remote = None);
-                self.start_trips(id, self.lookup[&id], 0, 0);
+                self.start_trips(id, self.lookup[&id], 0, 0, false);
                 return;
             }
+            trip.first_delivery = false;
             trip.current_period = trip.period;
             trip.due = trip.due.saturating_add(trip.period);
         }
@@ -203,6 +206,7 @@ impl GameWorld {
         index: usize,
         walked: u64,
         ahead: u64,
+        first_delivery: bool,
     ) -> bool {
         let Some(task) = self.economy.gatherers.get(&id) else {
             return false;
@@ -238,7 +242,12 @@ impl GameWorld {
             return false;
         };
         // Reprice missing work on every wake without counting cargo as elapsed travel.
-        let current_period = walk
+        // The worker pays the approach from its actual position below.
+        // Only later trips start at the drop-off and pay both directions.
+        // Keep this distinction if research changes the speed mid-trip.
+        let first_delivery = first_delivery || parked;
+        let haul = if first_delivery { walk / 2 } else { walk };
+        let current_period = haul
             + unit.carried.map_or(work, |cargo| {
                 let missing = u64::from(load.saturating_sub(cargo.amount));
                 let threshold = u64::from(self.config.tick_hz) * 1_000_000;
@@ -280,6 +289,7 @@ impl GameWorld {
         let trip = RemoteTrip {
             due: self.tick.0 + delay + way_there + current_period.saturating_sub(walked),
             current_period,
+            first_delivery,
             period: work + walk,
             walk,
             load,

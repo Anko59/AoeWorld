@@ -7,6 +7,9 @@ use aoe_map::{
 
 #[path = "navigation/preparation.rs"]
 mod preparation;
+#[path = "navigation/tests.rs"]
+#[cfg(test)]
+mod tests;
 
 struct UniformNavigation<'a> {
     config: WorldConfig,
@@ -268,6 +271,36 @@ impl GameWorld {
         self.formations.approach_tiles = Some(tiles);
     }
 
+    /// Travel between army objectives uses the shared corridor graph, even
+    /// when a player directs it. Terrain, gates and buildings are checked at
+    /// every step. Choose from immutable endpoints, never from camera state:
+    /// changing strategy while a planner is suspended breaks reconstruction.
+    fn march_route(
+        &self,
+        planner: &RoutePlanner,
+        kind: crate::UnitKind,
+        player: aoe_core::PlayerId,
+    ) -> bool {
+        if self.vision.human_seats.is_empty() {
+            return false;
+        }
+        let from = planner.origin();
+        let to = planner.destination();
+        let distance = from.x.abs_diff(to.x).max(from.y.abs_diff(to.y));
+        if kind.needs_food_upkeep() && !kind.is_trader() && !kind.is_councillor() {
+            // Even three tiles can be a long detour around a sealed wall.
+            // Use the short bend and the corridor up to the last two tiles.
+            return distance >= 3;
+        }
+        // A civilian crossing a province can follow the same portals as
+        // a soldier. Keep close work on the local planner, including the
+        // precise approach between a villager and a nearby job.
+        if kind == crate::UnitKind::Villager {
+            return distance > 12;
+        }
+        !self.vision.human_seats.contains(&player) && !self.local_approach(planner)
+    }
+
     pub(crate) fn poll_world_route_planner(
         &self,
         planner: &mut RoutePlanner,
@@ -292,9 +325,7 @@ impl GameWorld {
                     world: self,
                     player,
                     shared: true,
-                    march: !self.vision.human_seats.is_empty()
-                        && !self.vision.human_seats.contains(&player)
-                        && !self.local_approach(planner),
+                    march: self.march_route(planner, kind, player),
                 },
                 overlay,
                 budget,
@@ -337,9 +368,7 @@ impl GameWorld {
                     world: self,
                     player,
                     shared: true,
-                    march: !self.vision.human_seats.is_empty()
-                        && !self.vision.human_seats.contains(&player)
-                        && !self.local_approach(planner),
+                    march: self.march_route(planner, kind, player),
                 },
                 overlay,
                 budget,

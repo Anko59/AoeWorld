@@ -21,11 +21,16 @@ The developer timing overlay uses F8 here and retains F3 at sprite zoom.
 | F4 | Threats | Historical unit sightings, grouped by type, for two minutes |
 | F5 | Resources | Discovered deposits, retained across camera subscriptions and terrain eviction |
 | F6 | Roads & bridges | Known bridges; road-network data is unavailable |
+| F7 | Buildings | Settlements and building plots |
+| F9 | Provinces | Borders, names and holders; your colour, paler and marked "no Governor" while none sits there |
 
 The Threats layer keeps enemies that left sight on the map for two minutes, as
 faded armies with a dashed ring where they were last seen. Units last seen in
 the viewport are listed by type: the four largest groups and a remaining unit
 count. A contact leaves the report when it reappears, is seen dead, or expires.
+Only a man who drops out of sight on ground the detailed stream covers is
+remembered: one the camera leaves behind is still counted by the minimap report.
+With the fog off nothing is a last sighting.
 
 ## One grouping rule
 
@@ -52,6 +57,12 @@ stone jobs and idle workers identified by their authoritative manager. Job
 counts describe the current authorized unit stream; they are not an invented
 global census. A question mark means the report is unavailable. An ungarrisoned
 Steward's domain is inactive. Selecting its Town Center opens its resource weights, cap and training controls.
+
+Armies stand at their own ground anywhere on the map, whoever they belong to. The
+detailed unit stream covers at most 512 tiles around the camera, so the server's
+minimap report also counts every foreign man you can see now, in 256ths of the
+map with the commonest unit of each cell. The far view uses it outside the
+detailed stream.
 
 ## Work bounds
 
@@ -210,10 +221,12 @@ soldier is hitting a foe within 12 tiles (the actor tag's blows bit); the fight
 gathers the men within 24 tiles: crossed swords with both alliance sides' counts, a small disc under 15 men and the
 larger badge above.
 
-Stewards, Vassals and your Generals are one layer. A manager alone wears a card:
-the Steward's workers and jobs, the Vassal's current work, the General's men and
-order. Managers that stand close share one card with a portrait and a count per
-role; clicking it goes there, where they split.
+Governors, Stewards, Vassals and your Generals are one layer. A manager alone
+wears a card: the Governor's Stewards and the province's income of the last
+minute, the Steward's workers and jobs, the Vassal's current work, the General's
+men and order. Managers that stand close share one card with a portrait, a count
+per role and the summed workers, idle and jobs of its Stewards; clicking it goes
+there, where they split, or selects the building they all sit in.
 
 Wood, gold, stone, food and fish each group on their own, with the resource
 icon of the top bar and the number of nodes.
