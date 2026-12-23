@@ -2,8 +2,37 @@ use super::super::Marks;
 use super::*;
 use crate::gameplay::Access;
 use crate::{HeadlessMatch, HeadlessPlan};
+use aoe_core::PlayerId;
+use aoe_simulation::GameWorld;
 
-/// Two AIs play a recorded game; its folder alone gives the same game again.
+/// A catalogue of two invented civilisations whose Scouts differ.
+fn catalogue(folder: &Path) -> PathBuf {
+    let civ = |id: u16, name: &str, hp: u16| {
+        serde_json::json!({
+            "id": id, "name": name, "era": "base", "emblem": format!("{}.png", "a".repeat(64)),
+            "description": "Invented bonus", "starting_scout_id": null,
+            "passive": [], "team": [], "age_passive": [[], [], []],
+            "tree": [{"id": 448, "name": "Scout", "kind": "unit", "available": true}],
+            "objects": {"448": {
+                "unit_class": 12, "hp": hp, "los_hundredths": 600, "footprint_hundredths": [50, 50],
+                "garrison": 0, "housing": 0, "enabled": true, "death_millis": null, "speed_hundredths": 134,
+                "cost": {"food": 80, "wood": 0, "stone": 0, "gold": 0},
+                "locations": [], "required_tech": null, "combat": null
+            }},
+            "research": {}
+        })
+    };
+    let pack = serde_json::json!({
+        "dat_blake3": "b".repeat(64),
+        "civilisations": [civ(2, "Northlanders", 61), civ(4, "Riverfolk", 47)]
+    });
+    let path = folder.join("civilisations.json");
+    std::fs::write(&path, pack.to_string()).unwrap();
+    path
+}
+
+/// Two AIs play a recorded game, each with a civilisation; its folder alone
+/// gives the same game again, civilisations included.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_recorded_ai_game_plays_again_tick_for_tick() {
     let maps = tempfile::tempdir().unwrap();
@@ -28,7 +57,8 @@ async fn a_recorded_ai_game_plays_again_tick_for_tick() {
         marks,
     };
     let cut = Some(TileRect::from_xywh(32, 32, 128, 128));
-    let game = HeadlessMatch::start_recorded(&plan, None, cut, &to)
+    let drawn = catalogue(games.path());
+    let game = HeadlessMatch::start_recorded(&plan, None, cut, Some(&drawn), &to)
         .await
         .unwrap();
     for _ in 0..300 {
@@ -36,10 +66,13 @@ async fn a_recorded_ai_game_plays_again_tick_for_tick() {
     }
     let service = game.gameplay();
     service.finish_recording().await.unwrap();
-    let (tick, hash) = {
+    let civilisations =
+        |world: &GameWorld| [0, 1].map(|seat| world.civilisation_rules(PlayerId(seat)).cloned());
+    let (tick, hash, played_with) = {
         let world = service.world.read().await;
-        (world.tick(), world.canonical_hash())
+        (world.tick(), world.canonical_hash(), civilisations(&world))
     };
+    assert!(played_with.iter().all(Option::is_some));
     let rows = std::fs::read_to_string(folder.join("orders.jsonl")).unwrap();
     assert!(rows.contains("orders"), "the AIs gave orders");
 
@@ -57,6 +90,7 @@ async fn a_recorded_ai_game_plays_again_tick_for_tick() {
     assert_eq!(state.differs_at, None);
     let world = played.world.read().await;
     assert_eq!((world.tick(), world.canonical_hash()), (tick, hash));
+    assert_eq!(civilisations(&world), played_with);
 }
 
 /// Nobody plays in a recording, so whoever watches it holds the clock, also
@@ -80,7 +114,7 @@ async fn the_clock_of_a_persons_recorded_game_belongs_to_its_watchers() {
         revision: "test".to_owned(),
         marks: Marks::default(),
     };
-    let game = HeadlessMatch::start_recorded(&plan, None, None, &to)
+    let game = HeadlessMatch::start_recorded(&plan, None, None, None, &to)
         .await
         .unwrap();
     let service = game.gameplay();

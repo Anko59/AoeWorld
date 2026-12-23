@@ -227,16 +227,17 @@ impl HeadlessMatch {
         Self::start_inner(plan, candidates, cut, stage, None, false).await
     }
 
-    /// `start_on_region` that records the whole game (docs/spectator.md), to
+    /// `start_on_region_with` that records the whole game (docs/spectator.md), to
     /// watch it while it runs or later.
     /// Call `gameplay().finish_recording()` after the last tick.
     pub async fn start_recorded(
         plan: &HeadlessPlan,
         candidates: Option<&[aoe_ai::Config]>,
         cut: Option<aoe_core::TileRect>,
+        civilisations: Option<&std::path::Path>,
         to: &crate::replay::RecordTo,
     ) -> Result<Self, HeadlessError> {
-        let (state, service) = Self::launched(plan, candidates, cut, None, None).await?;
+        let (state, service) = Self::launched(plan, candidates, cut, None, civilisations).await?;
         let service = service
             .recorded(to, &plan.package_directory, cut)
             .await

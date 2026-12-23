@@ -9,7 +9,8 @@ army and stock. Click a name to see that player's own view, or *See the whole
 map* in the game menu to see everything again. *Follow* keeps the camera on a
 player's largest army, the list of armies on any one of them, *Follow the
 biggest fight* on the place with the most fighters; moving the camera by hand
-stops it.
+stops it. While one player's view is on, following an army or a fight changes to
+the view of a player who sees it.
 
 Anybody may watch a match with at most one person. A match between several
 people cannot be watched: one of them could look at the others that way.
@@ -28,8 +29,9 @@ line names.
 
 - Record a game between AIs: `make ai-games AI_GAMES_ARGS="--games 1 --record
   <new folder> …"`, on a real map with `--source-package` and `--cut`. In Rust:
-  `HeadlessMatch::start_recorded(plan, candidates, cut, to)`, then
-  `finish_recording`. A match a person starts in the browser is not recorded yet.
+  `HeadlessMatch::start_recorded(plan, candidates, cut, civilisations, to)`,
+  then `finish_recording`. The save keeps the civilisations of `--civilisations`,
+  so a watcher needs no catalogue. A match a person starts in the browser is not recorded yet.
 - Watch: start the server with `AOE_WATCH_GAME=<folder>` and
   `AOE_MAP_PACKAGE_DIRECTORY` holding the game's map, then open the address
   above. The game may still be running: the server follows the file.
