@@ -236,6 +236,15 @@ impl GameWorld {
         {
             return self.retry_fishing_approach(unit.id, task);
         }
+        // Those who built a farm with it stand in a farmer's way for a moment.
+        if task.farm.is_some()
+            && !unit.kind.is_naval()
+            && self.gather_traffic_blocked(unit.id)
+            && self.walking_resource_reachable(unit.id, task.tile)
+        {
+            self.wait_for_gather_approach(task);
+            return true;
+        }
         if task.farm.is_some()
             || (task.fish.is_some() && unit.kind.is_naval())
             || task.approach_failures >= MAX_APPROACH_FAILURES
@@ -321,7 +330,7 @@ impl GameWorld {
         if task.phase == GatherPhase::Approaching && self.units[index].last_movement_error.is_some()
         {
             if self.units[index].last_movement_error == Some(GameWorldError::PathBudgetExceeded)
-                && task.farm.is_none()
+                && !self.units[index].state.kind.is_naval()
                 && task.fish.is_none()
                 && task.animal.is_none()
             {

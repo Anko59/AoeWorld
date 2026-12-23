@@ -55,7 +55,12 @@ impl GameWorld {
         farm: EntityId,
     ) {
         self.release_builder(worker);
-        if let Err(EconomyError::Movement(_)) = self.issue_farm(player, worker, farm) {
+        let ordered = self.issue_farm(player, worker, farm);
+        if ordered.is_ok() {
+            // Its walk there may still fail: the farm stays its own meanwhile.
+            self.remember_trade(worker, farm, BuildingKind::Farm);
+        }
+        if let Err(EconomyError::Movement(_)) = ordered {
             self.stop_stray_clock(worker);
             self.economy.builders.insert(
                 worker,
@@ -119,14 +124,25 @@ impl GameWorld {
             let (player, kind, footprint) = completed[&building];
             let helpers = remaining.get_mut(&building).unwrap();
             *helpers -= 1;
-            let own = kind == BuildingKind::Farm && *helpers > 0 && self.has_own_trade(builder);
-            if own {
+            let farm = kind == BuildingKind::Farm;
+            let own = farm && *helpers > 0 && self.has_own_trade(builder, building);
+            // The villager its owner sent to lay this farm works it, not a
+            // helper before it, unless further orders wait for that one.
+            let kept = farm
+                && *helpers > 0
+                && self.farm_keeper(building).is_some_and(|keeper| {
+                    keeper > builder
+                        && (self.economy.builders.get(&keeper))
+                            .is_some_and(|t| t.building == building && t.queue.is_empty())
+                });
+            if own || kept {
                 left.insert(building);
             }
             // Staff only when helpers retain every queued order. A builder
             // with a unique order must carry it out before becoming a farmer.
-            if kind == BuildingKind::Farm
+            if farm
                 && !own
+                && !kept
                 && (*helpers > 0
                     || left.contains(&building)
                     || resown.contains(&building)
@@ -210,6 +226,9 @@ impl GameWorld {
                 task.queue.extend_from_slice(&targets[1..]);
                 any = true;
             }
+        }
+        if let [site] = targets {
+            self.keep_farm(builders, *site);
         }
         any
     }
@@ -369,8 +388,10 @@ impl GameWorld {
             BuildingKind::MiningCamp => &[ResourceKind::Gold, ResourceKind::Stone],
             BuildingKind::Mill => &[ResourceKind::Food],
             BuildingKind::Farm => {
-                self.finish_farm_builder(builder, player, id);
-                // Another villager works it already.
+                if !self.farm_kept(id, builder) {
+                    self.finish_farm_builder(builder, player, id);
+                }
+                // Another villager works it already, or is about to.
                 if !self.economy.gatherers.contains_key(&builder)
                     && !self.economy.builders.contains_key(&builder)
                 {
