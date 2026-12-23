@@ -218,14 +218,14 @@
 {"day":"2026-12-22","id":"2026-12-22|static (checks)","job":"static (checks)","jobs":13,"median_minutes":6.3}
 {"day":"2026-12-22","id":"2026-12-22|static (unit)","job":"static (unit)","jobs":13,"median_minutes":27.0}
 {"day":"2026-12-22","id":"2026-12-22|target-performance","job":"target-performance","jobs":13,"median_minutes":14.0}
-{"day":"2026-12-23","id":"2026-12-23|browser","job":"browser","jobs":10,"median_minutes":8.5}
-{"day":"2026-12-23","id":"2026-12-23|e2e","job":"e2e","jobs":37,"median_minutes":25.5}
+{"day":"2026-12-23","id":"2026-12-23|browser","job":"browser","jobs":11,"median_minutes":8.4}
+{"day":"2026-12-23","id":"2026-12-23|e2e","job":"e2e","jobs":41,"median_minutes":25.5}
 {"day":"2026-12-23","id":"2026-12-23|e2e-evidence","job":"e2e-evidence","jobs":5,"median_minutes":2.5}
 {"day":"2026-12-23","id":"2026-12-23|fuzz-smoke","job":"fuzz-smoke","jobs":11,"median_minutes":7.4}
 {"day":"2026-12-23","id":"2026-12-23|game-score","job":"game-score","jobs":10,"median_minutes":2.4}
-{"day":"2026-12-23","id":"2026-12-23|game-stage (early)","job":"game-stage (early)","jobs":10,"median_minutes":9.1}
-{"day":"2026-12-23","id":"2026-12-23|game-stage (late)","job":"game-stage (late)","jobs":10,"median_minutes":22.9}
+{"day":"2026-12-23","id":"2026-12-23|game-stage (early)","job":"game-stage (early)","jobs":11,"median_minutes":9.8}
+{"day":"2026-12-23","id":"2026-12-23|game-stage (late)","job":"game-stage (late)","jobs":11,"median_minutes":23.9}
 {"day":"2026-12-23","id":"2026-12-23|game-stage (middle)","job":"game-stage (middle)","jobs":11,"median_minutes":10.3}
 {"day":"2026-12-23","id":"2026-12-23|static (checks)","job":"static (checks)","jobs":11,"median_minutes":6.3}
-{"day":"2026-12-23","id":"2026-12-23|static (unit)","job":"static (unit)","jobs":10,"median_minutes":28.5}
-{"day":"2026-12-23","id":"2026-12-23|target-performance","job":"target-performance","jobs":10,"median_minutes":14.9}
+{"day":"2026-12-23","id":"2026-12-23|static (unit)","job":"static (unit)","jobs":11,"median_minutes":27.9}
+{"day":"2026-12-23","id":"2026-12-23|target-performance","job":"target-performance","jobs":11,"median_minutes":15.0}
