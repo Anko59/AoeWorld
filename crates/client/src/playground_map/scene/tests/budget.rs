@@ -114,7 +114,7 @@ fn review_f3_generated_mountain_rectangle_keeps_its_coarse_cliff_inside_budget()
 #[wasm_bindgen_test]
 async fn an_old_subscription_rejection_keeps_the_current_view() {
     let mut client = super::client_with_backend(&super::contact_scene(), Some("canvas")).await;
-    client.revision = 3;
+    client.asked = 3;
     let active = Some(aoe_core::TileRect::from_xywh(0, 0, 4, 4));
     client.sent_region = active;
     crate::playground::game::subscription::refuse_over_limit(&mut client, 2);

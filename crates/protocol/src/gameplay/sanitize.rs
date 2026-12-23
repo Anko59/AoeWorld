@@ -122,6 +122,13 @@ pub fn sanitize_server(message: &mut ServerMessage) -> Vec<Violation> {
             buildings,
             ..
         } => sanitize_entities("Snapshot", units, players, buildings, &mut out),
+        ServerMessage::ViewMoved { entered, .. } => sanitize_entities(
+            "ViewMoved",
+            entered,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut out,
+        ),
         ServerMessage::Tick {
             changed_units,
             changed_players,

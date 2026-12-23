@@ -213,6 +213,14 @@ impl RoutePlanner {
                 }
                 continue;
             }
+            // The commit work ends a leg only at a tile nearer its target. With
+            // none found, a turn that is closed off would cost a whole flood.
+            if self.leg_work >= ROUTE_LEG_COMMIT_WORK
+                && self.leg_best.is_none()
+                && self.leaves_course(terrain)
+            {
+                continue;
+            }
             if self.search.is_none() && self.answer_shared_leg(terrain, overlay)? {
                 return Ok(());
             }
@@ -231,6 +239,9 @@ impl RoutePlanner {
             }
 
             let Some(current) = search.open.pop_first() else {
+                if self.leaves_course(terrain) {
+                    continue;
+                }
                 if !self.guidance_checked && self.provisional_map_leg(terrain) {
                     self.begin_guidance(terrain, overlay, cancelled)?;
                     return Ok(());

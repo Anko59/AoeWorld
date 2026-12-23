@@ -33,8 +33,11 @@ pub struct World {
     pub(crate) me: Option<PlayerId>,
     pub(crate) primary: EntityId,
     pub(crate) civilisation: Option<Arc<crate::rules::Civilisation>>,
-    /// The subscription revision this model accepts messages for.
+    /// The subscription this model holds: its messages keep counting until
+    /// the answer to a newer one arrives.
     pub(crate) subscription: u64,
+    /// The newest subscription asked for.
+    pub(crate) asked: u64,
     pub(crate) units: BTreeMap<EntityId, GameplayUnitState>,
     pub(crate) buildings: BTreeMap<EntityId, GameplayBuildingState>,
     pub(crate) bridges: aoe_map::ResourceOverlay,
@@ -88,6 +91,7 @@ impl World {
             primary: *primary_unit_id,
             civilisation: None,
             subscription: 0,
+            asked: 0,
             units: BTreeMap::new(),
             buildings: BTreeMap::new(),
             bridges: Default::default(),
@@ -109,6 +113,11 @@ impl World {
         })
     }
 
+    /// Whether a view of this revision is the one held or one asked for since.
+    fn answers(&self, revision: u64) -> bool {
+        (self.subscription..=self.asked.max(self.subscription)).contains(&revision)
+    }
+
     /// Folds one server message into the model and reports what happened.
     pub(crate) fn apply(&mut self, message: GameplayServerMessage) -> Vec<Event> {
         use GameplayServerMessage as M;
@@ -127,7 +136,8 @@ impl World {
                 units,
                 players,
                 buildings,
-            } if revision == self.subscription => {
+            } if self.answers(revision) => {
+                self.subscription = revision;
                 self.tick = tick.0;
                 self.units = units.into_iter().map(|u| (u.id, u)).collect();
                 self.move_queues.clear();
@@ -151,6 +161,29 @@ impl World {
                 }
                 self.economy = players.into_iter().find(|p| Some(p.player) == self.me);
                 self.snapshot_seen = true;
+            }
+            // The view moved: the rest of what it holds stays as it is.
+            M::ViewMoved {
+                revision,
+                tick,
+                entered,
+                left,
+            } if self.answers(revision) => {
+                self.subscription = revision;
+                self.tick = tick.0;
+                if let Some(view) = &mut self.diplomacy {
+                    view.revision = revision;
+                }
+                for id in left {
+                    self.units.remove(&id);
+                    self.dying_seen.remove(&id);
+                }
+                for unit in entered {
+                    if dying(&unit) {
+                        self.dying_seen.insert(unit.id);
+                    }
+                    self.units.insert(unit.id, unit);
+                }
             }
             M::Tick {
                 revision,

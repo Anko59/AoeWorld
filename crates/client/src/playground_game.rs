@@ -86,10 +86,12 @@ pub(super) struct Client {
     pub terrain_resident_height_bounds: Option<(i16, i16)>,
     pub terrain_requests: crate::chunk_requests::RequestWindow<Option<web_sys::AbortController>>,
     pub token: Option<ResumeToken>,
+    /// The view held, whose messages apply, and the newest one asked for.
     pub revision: u64,
+    pub asked: u64,
     pub sent_region: Option<TileRect>,
-    /// The region last asked for, and the one whose men `units` holds.
-    pub asked_region: Option<TileRect>,
+    /// The regions asked for, by view, and the one whose men `units` holds.
+    pub asked_regions: BTreeMap<u64, TileRect>,
     pub streamed_region: Option<TileRect>,
     pub subscription_guard: bool,
     /// Whether the last sent view drew single units (`Subscribe::unit_zoom`).

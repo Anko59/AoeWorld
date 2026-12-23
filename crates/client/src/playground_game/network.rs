@@ -229,10 +229,11 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             }) if revision >= client.revision => {
                 #[cfg(feature = "frame-bench")]
                 let _apply = perf::Scope::new(46);
+                // Named first: ticks for this view count from here on.
+                client.revision = revision;
                 if !client.presentation.receive(tick.0, now()) {
                     return;
                 }
-                client.revision = revision;
                 client.capture.snapshot_revision = Some(revision);
                 let mut resident = BTreeMap::new();
                 for unit in units {
@@ -252,7 +253,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                     presentation.remember(units.get(&unit.id), unit, tick.0);
                 }
                 client.units = resident;
-                subscription::received(&mut client);
+                subscription::received(&mut client, revision);
                 client.village.move_queues.clear();
                 client.village.players = players;
                 client.village.idle_villagers.clear();
@@ -287,6 +288,12 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 });
             }
             Ok(GameplayServerMessage::Snapshot { .. }) => {}
+            Ok(GameplayServerMessage::ViewMoved {
+                revision,
+                tick,
+                entered,
+                left,
+            }) => lifecycle::move_view(&mut client, revision, tick.0, &entered, left),
             Ok(GameplayServerMessage::Tick {
                 revision,
                 tick,
@@ -321,19 +328,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                         return;
                     }
                 }
-                for id in removals {
-                    client.village.idle_villagers.remove(id);
-                    client.village.idle_military.remove(id);
-                    client.units.remove(&id);
-                    client.selected.units.retain(|selected| *selected != id);
-                    client.presentation.remove(id);
-                }
-                for unit in &changed_units {
-                    if !remember(&mut client, unit, tick.0) {
-                        reconnect(&mut client, "unit table full; reconnect required");
-                        return;
-                    }
-                }
+                lifecycle::replace_units(&mut client, tick.0, &changed_units, removals);
             }
             Ok(GameplayServerMessage::Tick { .. }) => {}
             Ok(GameplayServerMessage::ResourceState(state)) => {

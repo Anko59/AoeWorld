@@ -17,7 +17,10 @@ from its land perimeter; Fishing Ships spawn and deposit at its water perimeter.
 Ships share the incremental route planner's work, search and retained-frontier
 caps with land units. Their water terrain adapter never reads or populates the
 land route cache. Diagonals cannot cut land corners. Land movement retains its
-existing terrain adapter and cache.
+existing terrain adapter and cache. A ship's route first gets the points where
+its course turns round the land, found on the cached 32-tile water regions; the
+exact search goes from turn to turn, so a ship does not sail into a bay that
+ends near its goal.
 
 Movement cursors use the selected owned living units' movement domains. A
 mixed land/naval selection shows move if any selected unit can enter the tile:

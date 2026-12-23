@@ -88,6 +88,11 @@ impl GameWorld {
         }
     }
 
+    /// Whether the changes of every building are being kept.
+    pub fn tracks_all_buildings(&self) -> bool {
+        self.vision.all_changed.is_some()
+    }
+
     /// The buildings that changed, appeared or fell since the last call.
     pub fn take_all_building_changes(&mut self) -> IdList {
         self.vision

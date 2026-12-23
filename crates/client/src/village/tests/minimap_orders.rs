@@ -467,14 +467,16 @@ async fn an_army_stays_counted_until_its_men_arrive() {
 
     // Asked for, but the men have not come yet, even if the camera moves on.
     client.sent_region = Some(here);
-    client.asked_region = Some(here);
+    client.asked_regions.insert(1, here);
     assert_eq!(far_forces(&client)[5], 500.0);
     client.sent_region = None;
-    subscription::received(&mut client);
+    // A later view is asked for meanwhile: the answer is still to the first.
+    let middle = TileRect::from_xywh(x as i32, y as i32, 16, 16);
+    client.asked_regions.insert(2, middle);
+    subscription::received(&mut client, 1);
     assert!(far_forces(&client).is_empty());
 
     // The stream reaches the middle of the cell but not all of its ground.
-    client.asked_region = Some(TileRect::from_xywh(x as i32, y as i32, 16, 16));
-    subscription::received(&mut client);
+    subscription::received(&mut client, 2);
     assert_eq!(far_forces(&client)[5], 500.0);
 }

@@ -125,7 +125,8 @@ impl GameWorld {
         for id in out {
             let fights = self.combat.attackers.contains_key(&id);
             let unit = self.unit(id).filter(|u| u.hp > 0);
-            if unit.is_some() && fights {
+            // Danger is current only for realms read on this tick.
+            if unit.is_some_and(|u| fights || !self.safety_turn(u.player)) {
                 continue;
             }
             let idle = unit.filter(|u| u.task == UnitTask::Idle);

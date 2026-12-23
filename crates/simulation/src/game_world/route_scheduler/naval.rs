@@ -10,10 +10,11 @@
 //! search per order (Eurasia 11-30: a third of all route work). A prepared
 //! package answers first: its water bodies (joined once at installation)
 //! prove two seas apart without any flood; only tiles of one body, which
-//! docks or bridges may still cut apart, reach the regions.
+//! docks or bridges may still cut apart, reach the regions. The same regions
+//! chart the turns of a course within one body (`chart_course`).
 use crate::{GameWorld, Terrain, UnitKind};
 use aoe_core::TileCoord;
-use aoe_map::{LandBucket, RegionGround, RegionTile, Regions};
+use aoe_map::{LandBucket, RegionGround, RegionTile, Regions, RoutePlanner};
 use std::cell::Cell;
 
 /// The slot after the three land buckets in `GameWorld::regions`.
@@ -24,7 +25,14 @@ struct Water<'a> {
     failed: Cell<bool>,
 }
 
-impl Water<'_> {
+impl<'a> Water<'a> {
+    fn of(world: &'a GameWorld) -> Self {
+        Self {
+            world,
+            failed: Cell::new(false),
+        }
+    }
+
     fn wet(&self, tile: TileCoord) -> bool {
         match self
             .world
@@ -71,22 +79,51 @@ impl GameWorld {
         if !matches!(self.terrain, Terrain::Map { .. }) {
             return false;
         }
-        let water = Water {
-            world: self,
-            failed: Cell::new(false),
-        };
+        let water = Water::of(self);
         if !water.wet(from) || !water.wet(to) {
             return false;
         }
-        if let Terrain::Map { generator, .. } = &self.terrain
-            && let (Some(Some(start)), Some(Some(goal))) = (
-                generator.static_water_body(from),
-                generator.static_water_body(to),
-            )
-            && start != goal
-        {
+        if self.separate_seas(from, to) {
             return true;
         }
+        let any = aoe_map::ANY_PLAYER;
+        let joined = self.with_water(|regions, water| regions.reachable(water, any, from, to));
+        joined == Some(false)
+    }
+
+    /// Whether the prepared map holds the two tiles in different waters.
+    fn separate_seas(&self, from: TileCoord, to: TileCoord) -> bool {
+        let Terrain::Map { generator, .. } = &self.terrain else {
+            return false;
+        };
+        let body = |tile| generator.static_water_body(tile).flatten();
+        body(from)
+            .zip(body(to))
+            .is_some_and(|(start, goal)| start != goal)
+    }
+
+    /// Gives a ship's new route the points where its course turns round the
+    /// land. Steering straight for the goal took it to the end of every bay
+    /// on the way, and the search then flooded the bay to leave it (world12,
+    /// 376k units: ships were 85% of all route search work).
+    pub(crate) fn chart_course(&self, planner: &mut RoutePlanner) {
+        if !planner.awaits_course() || !matches!(self.terrain, Terrain::Map { .. }) {
+            return;
+        }
+        let (from, to) = (planner.origin(), planner.destination());
+        if self.separate_seas(from, to) {
+            return;
+        }
+        let course = self.with_water(|regions, water| regions.course(water, from, to));
+        if let Some(Some(turns)) = course {
+            planner.sail_by(turns);
+        }
+    }
+
+    /// Reads the cached water regions; `None` after a failed terrain read,
+    /// which drops them.
+    fn with_water<R>(&self, read: impl FnOnce(&mut Regions, &Water<'_>) -> R) -> Option<R> {
+        let water = Water::of(self);
         let mut cache = self
             .regions
             .lock()
@@ -99,11 +136,11 @@ impl GameWorld {
                 LandBucket::Small,
             )
         });
-        let reachable = regions.reachable(&water, aoe_map::ANY_PLAYER, from, to);
+        let answer = read(regions, &water);
         if !water.available() {
             *slot = None;
-            return false;
+            return None;
         }
-        !reachable
+        Some(answer)
     }
 }

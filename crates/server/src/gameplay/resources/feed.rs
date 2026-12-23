@@ -126,11 +126,7 @@ impl GameplayService {
                 if session.rust_ai || (session.ai && !ai_due) {
                     continue;
                 }
-                if session
-                    .subscription_delivery
-                    .as_ref()
-                    .is_some_and(|d| d.pending())
-                {
+                if session.behind() {
                     continue;
                 }
                 let Some(subscription) = session.subscription else {

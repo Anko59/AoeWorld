@@ -158,7 +158,7 @@ async fn a_disconnected_session_cancels_its_waiting_subscription_worker() {
 }
 
 #[tokio::test]
-async fn every_boundary_frame_follows_its_snapshot_even_with_a_stalled_reader() {
+async fn a_stalled_reader_gets_its_first_view_whole_and_then_only_the_last_one() {
     let service = GameplayService::new(Seed(1));
     let (tx, mut rx) = mpsc::channel(1);
     let (id, _) = service.register(None, tx).await;
@@ -167,26 +167,35 @@ async fn every_boundary_frame_follows_its_snapshot_even_with_a_stalled_reader() 
             .subscribe(id, revision, TileRect::from_xywh(8000, 8000, 64, 64), true)
             .await;
     }
-    let mut snapshots = std::collections::BTreeSet::new();
-    let mut boundaries = Vec::new();
+    // The view a frame belongs to must have been named before it.
+    let (mut views, mut fogs, mut boundaries) = (Vec::new(), Vec::new(), Vec::new());
     tokio::time::timeout(std::time::Duration::from_secs(2), async {
-        while boundaries.len() < 2 {
-            match rx.recv().await.unwrap() {
-                GameplayServerMessage::Snapshot { revision, .. } => {
-                    snapshots.insert(revision);
+        while fogs.last() != Some(&10) {
+            while let Ok(message) = rx.try_recv() {
+                match message {
+                    GameplayServerMessage::Snapshot { revision, .. } => {
+                        views.push(("whole", revision));
+                    }
+                    GameplayServerMessage::ViewMoved { revision, .. } => {
+                        views.push(("moved", revision));
+                    }
+                    GameplayServerMessage::Holdings { revision, .. } => {
+                        assert_eq!(views.last().unwrap().1, revision);
+                        boundaries.push(revision);
+                    }
+                    GameplayServerMessage::FogState(fog) => {
+                        assert_eq!(views.last().unwrap().1, fog.revision);
+                        fogs.push(fog.revision);
+                    }
+                    _ => {}
                 }
-                GameplayServerMessage::Holdings { revision, .. } => {
-                    assert!(
-                        snapshots.contains(&revision),
-                        "boundary arrived before its first snapshot"
-                    );
-                    boundaries.push(revision);
-                }
-                _ => {}
             }
+            service.tick().await;
+            tokio::task::yield_now().await;
         }
     })
     .await
     .unwrap();
-    assert_eq!(boundaries, [1, 10]);
+    assert_eq!(views, [("whole", 1), ("moved", 10)]);
+    assert_eq!(boundaries.first(), Some(&1));
 }

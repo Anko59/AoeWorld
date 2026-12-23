@@ -126,6 +126,14 @@ async fn office_shapes_are_private_and_camera_changes_do_not_resend_them() {
 
 #[tokio::test]
 async fn a_view_that_replaces_a_players_change_still_takes_back_the_zones() {
+    // Paused, the last whole view can replace the one waiting behind the
+    // worker. A running game defers the change until a tick finds room.
+    for paused in [true, false] {
+        replaces_view(paused).await;
+    }
+}
+
+async fn replaces_view(paused: bool) {
     let Realms {
         service,
         steward,
@@ -136,6 +144,7 @@ async fn a_view_that_replaces_a_players_change_still_takes_back_the_zones() {
     for _ in 0..25 {
         service.world.write().await.advance();
     }
+    service.set_paused(paused);
     // More room than one view needs, filled up: the client is slow.
     let (tx, mut rx) = tokio::sync::mpsc::channel(64);
     let (id, _) = service.register(None, tx.clone()).await;
@@ -172,6 +181,10 @@ async fn a_view_that_replaces_a_players_change_still_takes_back_the_zones() {
     service
         .subscribe(id, 4, TileRect::from_xywh(64, 64, 64, 64), true)
         .await;
+    if !paused {
+        assert!(zones(&mut rx).await.is_empty());
+        service.tick().await;
+    }
     assert_eq!(
         zones(&mut rx).await,
         BTreeMap::from([(steward, true), (vassal, true)])

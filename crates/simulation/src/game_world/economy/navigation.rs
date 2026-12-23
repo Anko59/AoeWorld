@@ -311,6 +311,7 @@ impl GameWorld {
     ) -> RoutePlannerPoll {
         let _measurement = self.measure_planning();
         if kind.is_naval() {
+            self.chart_course(planner);
             return planner.poll(
                 &super::fishing::navigation::NavalNavigation::new(self),
                 ResourceOverlay::empty(),

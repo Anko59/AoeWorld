@@ -29,6 +29,8 @@ const REGROWTH_DELAY_MINUTES: u64 = 15;
 /// Regrowth comes in one-minute steps; every gather restarts the step.
 const REGROWTH_STEP_SECONDS: u64 = 60;
 
+mod turns;
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ResourceRecovery {
     due: BTreeSet<(u64, u64)>,
@@ -257,15 +259,13 @@ impl GameWorld {
         let Terrain::Map { generator, overlay } = &self.terrain else {
             return;
         };
+        let recovery = &self.economy.resource_recovery;
+        let due = recovery.taking_turns(self.tick.0, u64::from(self.config.tick_hz));
         // Take the seed decision for the whole batch before adding any new
         // trees. Keep viable work queued so each persisted mutation also
         // includes the other deadlines from this batch.
-        let (ready, finished): (Vec<_>, Vec<_>) = self
-            .economy
-            .resource_recovery
-            .due
-            .range(..=(self.tick.0, u64::MAX))
-            .map(|&(_, id)| {
+        let (ready, finished): (Vec<_>, Vec<_>) =
+            crate::game_world::office::worker::map_due(&due, |&id| {
                 let node = overlay
                     .resource_by_id_with_cancel(generator, id, &|| false)
                     .ok()
@@ -273,6 +273,7 @@ impl GameWorld {
                     .filter(|node| self.can_recover_resource(*node));
                 (id, node)
             })
+            .into_iter()
             .partition(|(_, node)| node.is_some());
         for (id, _) in finished {
             self.economy.resource_recovery.cancel(id);

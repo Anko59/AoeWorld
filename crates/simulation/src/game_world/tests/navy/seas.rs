@@ -173,3 +173,35 @@ fn a_fish_in_another_body_of_water_stays_refused_while_the_regions_prove_it() {
     advance(&mut world, ticks);
     assert!(world.fish_out_of_reach(player, 7, sea));
 }
+
+/// Land closes the way east with a bay open to the west: a wall at
+/// 120..130 and two arms reaching west to x = 60.
+fn bay(x: u16, y: u16) -> bool {
+    let wall = (120..130).contains(&x) && (20..236).contains(&y);
+    let arm = (20..26).contains(&y) || (230..236).contains(&y);
+    !(wall || arm && (60..130).contains(&x))
+}
+
+/// The search steered for the tile nearest the goal: a ship sailed to the end
+/// of the bay, then all the way back out of it.
+#[test]
+fn a_ship_sails_round_a_bay_and_never_into_it() {
+    let mut world = water_world(bay);
+    let (west, east) = (TileCoord::new(30, 128), TileCoord::new(220, 128));
+    assert_wet(&world, &[west, east, TileCoord::new(90, 128)]);
+    let boat = ship(&mut world, UnitKind::FishingShip, west, 0);
+    world.issue_task_move(boat, at(east)).unwrap();
+    for _ in 0..900 * world.config().tick_hz {
+        world.advance();
+        let tile = world.unit(boat).unwrap().position.tile_floor();
+        assert!(
+            !((70..120).contains(&tile.x) && (30..226).contains(&tile.y)),
+            "in the bay at {tile:?}"
+        );
+        if tile == east {
+            break;
+        }
+    }
+    assert_eq!(world.unit(boat).unwrap().position.tile_floor(), east);
+    assert!(world.route_metrics.ship_courses > 0);
+}

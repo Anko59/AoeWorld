@@ -304,6 +304,13 @@ fn walk<S: Sink>(message: &ServerMessage, sink: &mut S) {
             }
             entity_lists(sink, name, units, players, buildings);
         }
+        ServerMessage::ViewMoved { entered, left, .. } => {
+            let name = "ViewMoved";
+            if entered.len() > MAX_SUBSCRIBED_UNITS || left.len() > MAX_SUBSCRIBED_UNITS {
+                whole(sink, name, "units_bound", Class::TooMany);
+            }
+            entity_lists(sink, name, entered, &[], &[]);
+        }
         ServerMessage::Tick {
             changed_units,
             removals,
