@@ -399,8 +399,9 @@ impl GameWorld {
         }
         // A forest edge, road or old mill can cut across all the regular
         // slots with room for a field just one tile away. Fill those gaps
-        // before closing the town to further farm orders.
-        if self.tick.0 >= s.home.gaps_after && can_farm {
+        // before closing the town to further farm orders. A Mill that is
+        // still going up brings regular plots of its own: wait for those.
+        if !pending_mill && self.tick.0 >= s.home.gaps_after && can_farm {
             let from = unit.position.tile_floor();
             let mut nearby = anchors;
             nearby.sort_unstable_by_key(|&(id, rect)| {

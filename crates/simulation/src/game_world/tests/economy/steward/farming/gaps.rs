@@ -56,6 +56,12 @@ fn a_farm_fits_beside_a_depot_whose_regular_plots_are_all_cut() {
 #[test]
 fn a_field_may_be_sown_where_its_owners_soldiers_stand() {
     let (mut w, _, workers) = cut_up();
+    // Room for a hundred soldiers: a full town builds a House first.
+    for n in 0..20 {
+        let house = aoe_core::TileRect::from_xywh(10 + n * 3, 14, 2, 2);
+        w.insert_building(PlayerId(0), BuildingKind::House, house, true)
+            .unwrap();
+    }
     for corner in [90, 105] {
         for x in (corner - 8..corner + 12).step_by(3) {
             for y in (corner - 8..corner + 12).step_by(3) {
