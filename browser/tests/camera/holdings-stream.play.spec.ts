@@ -74,7 +74,9 @@ test("a pan reuses painted land, and only changed realms are painted again", asy
     canvas.height = 360;
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Canvas context missing");
-    const zoom = 0.07;
+    // Not 0.07: there the land's 2:1 border falls between two shades of a
+    // software-drawn line, and rounding alone picks one or the other.
+    const zoom = 0.075;
     let strokes = 0;
     const stroke = CanvasRenderingContext2D.prototype.stroke;
     CanvasRenderingContext2D.prototype.stroke = function (
