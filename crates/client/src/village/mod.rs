@@ -123,6 +123,8 @@ impl Village {
     pub(crate) fn swap_sightings(&mut self) {
         std::mem::swap(&mut self.animal_sightings, &mut self.other_sightings.0);
         std::mem::swap(&mut self.relic_sightings, &mut self.other_sightings.1);
+        // The map counts of the other view come right after its fog.
+        self.forces.clear();
     }
 
     pub fn remember_animals(&mut self, animals: Vec<aoe_protocol::AnimalState>) {

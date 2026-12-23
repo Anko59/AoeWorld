@@ -12,6 +12,9 @@ const KINDS = 5, WOOD = 1, FISH = 4, ART = ['food', 'wood', 'gold', 'stone'];
 const FINE = 8, COARSE = 32, FOG = 256, SPAN = 4096;
 // Nodes are cut down all the time; the counts follow at this pace.
 const CADENCE_MS = 1000;
+// Changes are worked off in steps of this many nodes: one step at once, so that
+// what usually comes shows in the same frame, then more for a few ms each frame.
+const FIRST_STEP = 4096, STEP = 1024, FRAME_MS = 4;
 const FIRST_RETRY_MS = 2000, MAX_RETRY_MS = 30000;
 
 export const resourceRule = {
@@ -47,14 +50,44 @@ const tileKey = (x, y, placed) => (y * TILES + x) * 2 + (placed ? 1 : 0);
 const idKey = (low, high) => tileKey(low >>> 1 & TILES - 1, (high & 31) * 8192 + (low >>> 19), high & PLACED);
 const standKey = key => tileKey(Math.floor((key / 2) % TILES / FINE), Math.floor(key / 2 / TILES / FINE), false);
 
+// Jobs in order, each a generator that yields after every node it touches
+// or 16 fog pixels it looks at.
+function initWork(done) {
+  let jobs = [], frame = 0;
+  function step(limit) {
+    for (let n = 0; jobs.length && n < limit; n++) if (jobs[0].next().done) jobs.shift();
+  }
+  function later() {
+    if (jobs.length) frame ||= requestAnimationFrame(run);
+  }
+  function run() {
+    frame = 0;
+    const end = performance.now() + FRAME_MS;
+    do step(STEP); while (jobs.length && performance.now() < end);
+    if (jobs.length) later(); else done();
+  }
+  return {
+    add(job) {
+      jobs.push(job);
+      if (jobs.length === 1) step(FIRST_STEP);
+      later();
+    },
+    clear() { jobs = []; },
+  };
+}
+
+// Counted nodes by cell, and those under unexplored ground by their fog pixel.
+const blank = () => ({ cells: [new Map(), new Map()], waiting: new Map(), living: 0 });
+
 export function initResources(fog, changed = () => {}) {
   // Known nodes by tile, and trees of the map by stand: a cell with a count.
-  // Those under unexplored ground wait in their fog pixel.
-  const nodes = new Map(), stands = new Map(), waiting = new Map(), spent = new Set();
-  const chart = initChart(changed);
-  let listed = null, charted = false, living = 0;
-  let cells = [new Map(), new Map()], width = 1, height = 1, fogged = -1, version = 0, stamp = -Infinity, dirty = false;
-  function count({ kind, x, y }, n) {
+  const nodes = new Map(), stands = new Map(), spent = new Set();
+  const chart = initChart(changed), work = initWork(() => { if (dirty) changed(); });
+  let listed = null, charted = false, book = blank(), width = 1, height = 1, version = 0, stamp = -Infinity, dirty = false;
+  // The world and fog switch the book was counted for, and the fog it knows.
+  let counted = '', fogged = -1, recounting = false, revealing = false;
+  function count(into, { kind, x, y }, n) {
+    const { cells } = into;
     [FINE, COARSE].forEach((side, level) => {
       const key = (Math.floor(y / side) * SPAN + Math.floor(x / side)) * KINDS + kind;
       const cell = cells[level].get(key), total = (cell?.count ?? 0) + n;
@@ -66,89 +99,110 @@ export function initResources(fog, changed = () => {}) {
         cell.count = cell.weight = total;
       }
     });
-    dirty = true;
+    dirty ||= into === book;
   }
   const pixel = ({ x, y }) => Math.floor(y / height * FOG) * FOG + Math.floor(x / width * FOG);
   const explored = at => fog.disabled || fog.explored((at % FOG + .5) / FOG, (Math.floor(at / FOG) + .5) / FOG);
-  function show(node) {
+  const setting = () => [width, height, !!fog.disabled].join();
+  function show(into, node) {
     const at = pixel(node);
-    if (explored(at)) { node.shown = true; if (node.count) count(node, node.count); return; }
-    (waiting.get(at) ?? waiting.set(at, new Set()).get(at)).add(node);
+    node.shown = explored(at);
+    if (!node.shown) (into.waiting.get(at) ?? into.waiting.set(at, []).get(at)).push(node);
+    else if (node.count) count(into, node, node.count);
   }
-  function reveal() {
-    if (fogged === fog.revision) return;
+  function* reveal() {
     fogged = fog.revision;
-    for (const [at, hidden] of waiting) if (explored(at)) { waiting.delete(at); hidden.forEach(show); }
+    let looked = 0;
+    for (const [at, hidden] of book.waiting) {
+      if (++looked % 16 === 0) yield;
+      if (!explored(at)) continue;
+      book.waiting.delete(at);
+      for (const node of hidden) { show(book, node); yield; }
+    }
+    revealing = false;
   }
   // One node more or less stands at a tile.
   function change(key, n) {
     const node = nodes.get(key) ?? (key % 2 ? null : stands.get(standKey(key)));
     if (!node || node.count + n < 0) return;
-    node.count += n; living += n;
-    if (node.shown) count(node, n);
+    node.count += n; book.living += n;
+    if (node.shown) count(book, node, n);
   }
-  function recount() {
-    cells = [new Map(), new Map()]; waiting.clear(); fogged = -1; dirty = true;
-    living = 0;
-    for (const known of [nodes, stands]) for (const node of known.values()) { living += node.count; node.shown = false; show(node); }
+  // Counts every node again; the book in use stays until the new one is whole.
+  function* recount() {
+    const next = blank();
+    counted = setting();
+    const seen = fog.revision;
+    for (const known of [nodes, stands]) for (const node of known.values()) { next.living += node.count; show(next, node); yield; }
+    book = next; fogged = seen; dirty = true; recounting = false;
   }
   // The chart knows every node of the map; only placed nodes still come from the stream.
-  function apply(rows) {
+  function* apply(rows) {
     charted = true;
-    for (const key of nodes.keys()) if (key % 2 === 0) nodes.delete(key);
+    for (const key of nodes.keys()) { if (key % 2 === 0) nodes.delete(key); yield; }
     for (let at = 0; at + 1 < rows.length; at += 2) {
       const kind = rows[at] & 7, amount = rows[at] >>> 3 & 127, x = rows[at] >>> 10, y = rows[at + 1];
       const key = tileKey(x, y, false), node = { kind, x: x + .5, y: y + .5, count: amount, shown: false };
       if (kind === WOOD) stands.set(standKey(key), node); else nodes.set(key, node);
+      yield;
     }
-    for (const key of spent) if (key % 2 === 0) change(key, -1);
-    recount();
+    // Nothing of these nodes is counted yet, so only they change here.
+    for (const key of spent) {
+      const node = key % 2 ? null : nodes.get(key) ?? stands.get(standKey(key));
+      if (node?.count) node.count--;
+      yield;
+    }
+    yield* recount();
+  }
+  function* add(values) {
+    for (let at = 0; at + 4 < values.length; at += 5, yield) {
+      const kind = values[at], x = values[at + 1], y = values[at + 2], key = idKey(values[at + 3], values[at + 4]);
+      if (![kind, x, y].every(Number.isFinite) || nodes.has(key) || (charted && key % 2 === 0)) continue;
+      const node = { kind: Math.min(FISH, kind), x, y, count: spent.has(key) ? 0 : 1, shown: false };
+      nodes.set(key, node); book.living += node.count; show(book, node);
+    }
+  }
+  function* remove(ids, begin, complete) {
+    if (begin) listed = new Set();
+    for (let at = 0; at + 1 < ids.length; at += 2, yield) {
+      const key = idKey(ids[at], ids[at + 1]);
+      listed?.add(key);
+      if (spent.has(key)) continue;
+      spent.add(key); change(key, -1);
+    }
+    if (!complete || !listed) return;
+    for (const key of spent) { if (!listed.has(key)) { spent.delete(key); change(key, 1); } yield; }
+    listed = null;
   }
   return {
     get version() { return version; },
     // Living nodes, explored or not.
-    get size() { return living; },
+    get size() { return book.living; },
     // Wide views read the coarse cells: they are finer than a quarter of the reach.
-    items: unit => [...cells[REACH.resource / 4 / unit >= COARSE ? 1 : 0].values()],
+    items: unit => [...book.cells[REACH.resource / 4 / unit >= COARSE ? 1 : 0].values()],
     map: chart.map,
-    world(w, h) {
-      if (w === width && h === height) return;
-      width = w; height = h; recount();
-    },
+    world(w, h) { width = w; height = h; },
     // True when the counts moved since the last time it said so.
     refresh(now) {
-      if (!charted) chart.load(apply);
-      reveal();
+      if (!charted) chart.load(rows => work.add(apply(rows)));
+      if (counted !== setting()) {
+        if (!recounting) { recounting = true; work.add(recount()); }
+      } else if (fogged !== fog.revision && !revealing) { revealing = true; work.add(reveal()); }
       if (!dirty || now - stamp < CADENCE_MS) return false;
       dirty = false; stamp = now; version++;
       return true;
     },
-    // Rows of five: kind, x, y and the node id as two halves.
-    add(values) {
-      if (typeof values?.length !== 'number') return;
-      for (let at = 0; at + 4 < values.length; at += 5) {
-        const kind = values[at], x = values[at + 1], y = values[at + 2], key = idKey(values[at + 3], values[at + 4]);
-        if (![kind, x, y].every(Number.isFinite) || nodes.has(key) || (charted && key % 2 === 0)) continue;
-        const node = { kind: Math.min(FISH, kind), x, y, count: spent.has(key) ? 0 : 1, shown: false };
-        nodes.set(key, node); living += node.count; show(node);
-      }
-    },
+    // Rows of five: kind, x, y and the node id as two halves. The caller may
+    // use its memory again, so the work keeps a copy.
+    add(values) { if (typeof values?.length === 'number') work.add(add(values.slice())); },
     // Ids of nodes that are gone. A snapshot, from `begin` to `complete`, lists
     // them all, so what it leaves out stands again.
-    remove(ids, begin, complete) {
-      if (begin) listed = new Set();
-      for (let at = 0; at + 1 < ids.length; at += 2) {
-        const key = idKey(ids[at], ids[at + 1]);
-        listed?.add(key);
-        if (spent.has(key)) continue;
-        spent.add(key); change(key, -1);
-      }
-      if (!complete || !listed) return;
-      for (const key of spent) if (!listed.has(key)) { spent.delete(key); change(key, 1); }
-      listed = null;
-    },
+    remove(ids, begin, complete) { work.add(remove(ids.slice(), begin, complete)); },
     // The same map may follow, after a reconnect: its chart is asked for again.
-    reset() { nodes.clear(); stands.clear(); spent.clear(); listed = null; charted = false; chart.map(); recount(); version++; },
+    reset() {
+      work.clear(); nodes.clear(); stands.clear(); spent.clear(); listed = null; charted = false; chart.map();
+      book = blank(); counted = ''; recounting = revealing = false; version++;
+    },
   };
 }
 
@@ -165,7 +219,7 @@ function initChart(changed) {
       const response = await fetch(`/maps/${asked}/resources`).catch(() => null);
       const bytes = response?.ok ? await response.arrayBuffer().catch(() => null) : null;
       if (hash !== asked) return;
-      if (bytes && bytes.byteLength % 8 === 0) { apply(new Uint32Array(bytes)); changed(); return; }
+      if (bytes && bytes.byteLength % 8 === 0) { apply(new Uint32Array(bytes)); return; }
       if (response && response.status !== 503) return;
       setTimeout(() => { if (hash === asked) { pending = false; changed(); } }, delay);
       delay = Math.min(delay * 2, MAX_RETRY_MS);
