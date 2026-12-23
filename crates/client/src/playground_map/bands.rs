@@ -1,0 +1,217 @@
+//! Horizontal sprite bounds do not depend on terrain elevation. In the
+//! isometric projection an entire diagonal strip of the world shares the
+//! same interval of screen x. Keep the ordinary height, fog, animation,
+//! picking and native-art checks for every candidate in those strips.
+use super::state::Sample;
+use aoe_core::{Camera, EntityId, ISO_TILE_WIDTH};
+use aoe_protocol::{BuildingKind, GameplayBuildingState};
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
+
+const WIDTH: f64 = 16.0;
+
+fn diagonal(p: [f64; 2]) -> f64 {
+    p[0] - p[1]
+}
+
+fn band(x: f64) -> i32 {
+    (x / WIDTH).floor() as i32
+}
+
+/// Include the prefetch camera and the double-width stationary survey.
+/// One extra pixel on both sides covers roundoff at viewport edges.
+pub(super) fn window(
+    camera: Camera,
+    lead: Option<[f64; 2]>,
+    extent: [f64; 2],
+) -> Option<(i32, i32)> {
+    if !(camera.zoom.is_finite()
+        && camera.zoom > 0.0
+        && camera.viewport.iter().all(|v| v.is_finite() && *v > 0.0)
+        && extent.iter().all(|v| v.is_finite() && *v >= 0.0))
+    {
+        return None;
+    }
+    let mid = diagonal(camera.center);
+    let side = diagonal(lead.unwrap_or(camera.center));
+    if !mid.is_finite() || !side.is_finite() {
+        return None;
+    }
+    let half = camera.viewport[0] * 0.5;
+    let padding = (half + 1.0) / camera.zoom;
+    let radius = (padding + extent[0]).max(if lead.is_some() { padding * 2.0 } else { 0.0 })
+        / (ISO_TILE_WIDTH * 0.5);
+    Some((band(mid.min(side) - radius), band(mid.max(side) + radius)))
+}
+
+/// The projected elevation at either end of a history bounds every
+/// interpolated pose once the full range of mesh heights is allowed for.
+pub(super) type Region = (i32, i32, i32, i32);
+
+fn row(sum: f64) -> i32 {
+    (sum / 8.0).floor() as i32
+}
+
+pub(super) fn screen(
+    camera: Camera,
+    lead: Option<[f64; 2]>,
+    extent: [f64; 2],
+    shifts: Option<(f64, f64)>,
+) -> Option<Region> {
+    let (a, b) = window(camera, lead, extent)?;
+    // Extremely wide views use the original sequential walk.
+    if b.saturating_sub(a) > 160 {
+        return None;
+    }
+    let Some((down, up)) = shifts else {
+        return Some((a, b, i32::MIN, i32::MAX));
+    };
+    let mid = camera.center[0] + camera.center[1];
+    let pixels = camera.zoom * (aoe_core::ISO_TILE_HEIGHT * 0.5);
+    let half = camera.viewport[1] * 0.5 + 2.0;
+    let pad = half + extent[1] * camera.zoom;
+    let mut lo = mid - (pad + down) / pixels;
+    let mut hi = mid + (pad - up) / pixels;
+    // The survey beyond the screen uses focus height, and extends a
+    // further half-height both ways when the second camera is stationary.
+    if let Some([x, y]) = lead {
+        let span = half * 2. / pixels;
+        lo = lo.min(mid.min(x + y) - span);
+        hi = hi.max(mid.max(x + y) + span);
+    }
+    (lo.is_finite() && hi.is_finite() && lo <= hi).then(|| (a, b, row(lo), row(hi)))
+}
+
+pub(super) fn span(history: &VecDeque<Sample>) -> Option<Region> {
+    let mut samples = history.iter().map(|s| {
+        let p = s.position.as_tiles();
+        (band(diagonal(p)), row(p[0] + p[1]))
+    });
+    let (x, y) = samples.next()?;
+    Some(samples.fold((x, x, y, y), |(a, b, c, d), (i, j)| {
+        (a.min(i), b.max(i), c.min(j), d.max(j))
+    }))
+}
+
+#[derive(Default)]
+pub(super) struct Motion {
+    members: BTreeSet<(i32, i32, EntityId)>,
+    recent: std::cell::RefCell<Vec<(Region, Vec<EntityId>)>>,
+}
+
+impl Motion {
+    pub(super) fn resident_bytes(&self) -> usize {
+        let recent = self.recent.borrow();
+        self.members.len() * size_of::<(i32, i32, EntityId)>()
+            + recent.capacity() * size_of::<(Region, Vec<EntityId>)>()
+            + recent
+                .iter()
+                .map(|(_, ids)| ids.capacity() * size_of::<EntityId>())
+                .sum::<usize>()
+    }
+
+    pub(super) fn replace(&mut self, id: EntityId, before: Option<Region>, after: Option<Region>) {
+        if before == after {
+            return;
+        }
+        self.recent.get_mut().retain(|&((x0, x1, y0, y1), _)| {
+            let apart = |(a, b, c, d)| b < x0 || a > x1 || d < y0 || c > y1;
+            before.is_none_or(apart) && after.is_none_or(apart)
+        });
+        if let Some((a, b, c, d)) = before {
+            for x in a..=b {
+                for y in c..=d {
+                    self.members.remove(&(x, y, id));
+                }
+            }
+        }
+        if let Some((a, b, c, d)) = after {
+            for x in a..=b {
+                for y in c..=d {
+                    self.members.insert((x, y, id));
+                }
+            }
+        }
+    }
+
+    pub(super) fn candidates(&self, region: Region) -> Vec<EntityId> {
+        let mut recent = self.recent.borrow_mut();
+        if let Some((_, ids)) = recent.iter().find(|(window, _)| *window == region) {
+            return ids.clone();
+        }
+        let (a, b, c, d) = region;
+        let mut ids = Vec::new();
+        for x in a..=b {
+            ids.extend(
+                self.members
+                    .range((x, c, EntityId(0))..=(x, d, EntityId(u32::MAX)))
+                    .map(|&(_, _, id)| id),
+            );
+        }
+        ids.sort_unstable();
+        ids.dedup();
+        if recent.len() >= 3 {
+            recent.remove(0);
+        }
+        recent.push((region, ids.clone()));
+        ids
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Sites {
+    rows: BTreeMap<i32, Vec<usize>>,
+    bridges: Vec<usize>,
+    pub(super) walls: HashSet<(i32, i32, u8)>,
+}
+
+impl Sites {
+    pub(super) fn resident_bytes(&self) -> usize {
+        self.rows.len() * size_of::<(i32, Vec<usize>)>()
+            + self
+                .rows
+                .values()
+                .map(|ids| ids.capacity() * size_of::<usize>())
+                .sum::<usize>()
+            + self.bridges.capacity() * size_of::<usize>()
+            + self.walls.capacity() * size_of::<(i32, i32, u8)>()
+    }
+
+    pub(super) fn build(buildings: &[GameplayBuildingState]) -> Self {
+        let mut sites = Self::default();
+        for (i, b) in buildings.iter().enumerate() {
+            if b.kind == BuildingKind::Road {
+                continue;
+            }
+            if b.kind == BuildingKind::Bridge {
+                // Bridges have their own culler using both endpoints.
+                sites.bridges.push(i);
+                continue;
+            }
+            if b.kind.is_wall() {
+                sites
+                    .walls
+                    .insert((b.footprint.min.x, b.footprint.min.y, b.kind as u8));
+            }
+            let center = super::super::village::building_center(b);
+            sites
+                .rows
+                .entry(band(diagonal(center)))
+                .or_default()
+                .push(i);
+        }
+        sites
+    }
+
+    pub(super) fn candidates(&self, (lo, hi): (i32, i32)) -> Vec<usize> {
+        let mut indices = self.bridges.clone();
+        for (_, row) in self.rows.range(lo..=hi) {
+            indices.extend_from_slice(row);
+        }
+        indices.sort_unstable();
+        indices
+    }
+}
+
+#[path = "bands/tests.rs"]
+#[cfg(test)]
+mod tests;

@@ -86,15 +86,27 @@ impl CombatManager {
         };
         ctx.board.attack_target = Some(building.id);
         if self.stalled(ctx, middle, building.center()) {
-            let wait = cfg.march_stall_seconds * ctx.hz();
-            let mem = &mut *ctx.board;
-            mem.cool(&format!("target:{}", building.id), ctx.tick, wait);
-            mem.attack_target = None;
-            mem.march_goal = None;
-            // The retry after the wait is a fresh attempt from where they stand.
-            mem.march_sent.clear();
-            mem.bump("targets_unreachable");
-            return Ok(());
+            // A whole formation switching to individual routes gets a fresh
+            // approach. Repeated stops on that approach are not progress.
+            if !ctx.board.march_individual
+                && army.iter().all(|u| {
+                    ctx.board
+                        .cooling(&format!("march-alone:{}", u.id), ctx.tick)
+                })
+            {
+                ctx.board.march_individual = true;
+                ctx.board.march_since = ctx.tick;
+            } else {
+                let wait = cfg.march_stall_seconds * ctx.hz();
+                let mem = &mut *ctx.board;
+                mem.cool(&format!("target:{}", building.id), ctx.tick, wait);
+                mem.attack_target = None;
+                mem.march_goal = None;
+                // The retry after the wait is a fresh attempt from where they stand.
+                mem.march_sent.clear();
+                mem.bump("targets_unreachable");
+                return Ok(());
+            }
         }
         // Goals in the order the first soldier of each was assigned.
         let mut marching: Vec<(Tile, Vec<Unit>)> = Vec::new();
@@ -270,6 +282,7 @@ impl CombatManager {
             mem.march_goal = Some(goal);
             mem.march_anchor = Some(middle);
             mem.march_since = tick;
+            mem.march_individual = false;
             return false;
         }
         tick.saturating_sub(mem.march_since) > stall
