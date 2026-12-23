@@ -77,7 +77,9 @@ impl GameWorld {
     ) -> (Vec<WorldPosition>, Vec<u8>) {
         let mut pushed = Vec::with_capacity(original.len());
         let mut roomy = Vec::with_capacity(original.len());
+        let mut walked = 0;
         for (k, &v) in original.iter().enumerate() {
+            walked += path::distance(if k == 0 { from } else { original[k - 1] }, v);
             let clearance = self.clearance_lookup(kind, v, budget);
             let mut best = (clearance.min(ROOMY), std::cmp::Reverse(0), v);
             let previous = if k == 0 { from } else { original[k - 1] };
@@ -91,7 +93,9 @@ impl GameWorld {
                 );
                 for (sx, sy) in [(-dy, dx), (dy, -dx)] {
                     let mut tile = v.tile_floor();
-                    for s in 1..=PUSH_TILES {
+                    // Never farther aside than ahead: room is no reason to
+                    // turn a company square to its way.
+                    for s in 1..=PUSH_TILES.min((walked / 1024) as i32) {
                         if (sx, sy) == (0, 0) {
                             break;
                         }
@@ -219,3 +223,6 @@ impl GameWorld {
         true
     }
 }
+
+#[cfg(test)]
+mod tests;
