@@ -349,6 +349,7 @@ impl GameWorld {
                     return;
                 }
             }
+            self.resume_trade(builder);
             return;
         }
         let wanted: &[ResourceKind] = match kind {
@@ -357,6 +358,12 @@ impl GameWorld {
             BuildingKind::Mill => &[ResourceKind::Food],
             BuildingKind::Farm => {
                 self.finish_farm_builder(builder, player, id);
+                // Another villager works it already.
+                if !self.economy.gatherers.contains_key(&builder)
+                    && !self.economy.builders.contains_key(&builder)
+                {
+                    self.resume_trade(builder);
+                }
                 return;
             }
             _ => &[],

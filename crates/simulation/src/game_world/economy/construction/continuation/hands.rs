@@ -82,7 +82,8 @@ impl GameWorld {
     }
 
     /// `builder` goes on to a further foundation from `site`, which it would
-    /// work at otherwise. An office or a loan gives its villagers work itself.
+    /// work at otherwise. An office or a loan gives its villagers work itself,
+    /// and a farm somebody works already is no place to come back to.
     pub(super) fn remember_trade(&mut self, builder: EntityId, site: EntityId, kind: BuildingKind) {
         if matches!(
             kind,
@@ -94,6 +95,11 @@ impl GameWorld {
         ) && self.steward_controller(builder).is_none()
             && !self.economy.dispatch.hired.contains(&builder)
             && !self.economy.dispatch.lent.contains_key(&builder)
+            && (kind != BuildingKind::Farm
+                || self.economy.gatherers.occupied(
+                    super::super::super::gathering::WorkTarget::Farm(site),
+                    builder,
+                ) == 0)
         {
             self.economy.dispatch.hands.trades.insert(builder, site);
         }

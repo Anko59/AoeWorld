@@ -231,6 +231,44 @@ fn a_villager_finishing_a_farm_builds_the_foundation_near_it_first_and_comes_bac
     );
 }
 
+/// It helps with the farm beside its own, whose builder then works that one,
+/// and with the house after it: it still knows its own farm.
+#[test]
+fn a_villager_helping_with_the_next_farm_goes_back_to_its_own() {
+    for house_after in [false, true] {
+        let (mut world, _, _) = village();
+        // The lower identifier is staffed first.
+        let neighbour = villager_at(&mut world, 105, 99);
+        let builder = villager_at(&mut world, 99, 100);
+        let [own, other] = [100, 106].map(|x| {
+            let rect = TileRect::from_xywh(x, 100, 4, 4);
+            world
+                .insert_building(PlayerId(0), BuildingKind::Farm, rect, false)
+                .unwrap()
+        });
+        world.issue_construct(PlayerId(0), &[builder], own).unwrap();
+        finish(&mut world, own, 1600);
+        assert_eq!(job(&world, builder), Some(other));
+        world
+            .issue_construct(PlayerId(0), &[neighbour], other)
+            .unwrap();
+        let house = house_after.then(|| house_at(&mut world, PlayerId(0), 113, 100));
+        finish(&mut world, other, 1600);
+        if let Some(house) = house {
+            finish(&mut world, house, 1600);
+        }
+        advance(&mut world, 400);
+        for (farm, farmer) in [(own, builder), (other, neighbour)] {
+            let fields = WorkTarget::Farm(farm);
+            assert_eq!(world.economy.gatherers.occupied(fields, farmer), 0);
+            assert_eq!(
+                world.economy.gatherers.occupied(fields, EntityId(u32::MAX)),
+                1
+            );
+        }
+    }
+}
+
 /// The site it went on to is cancelled: that ends the building as well.
 #[test]
 fn a_villager_whose_further_foundation_is_cancelled_goes_back_to_its_farm() {
