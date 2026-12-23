@@ -6,7 +6,8 @@
 //! danger cell is garrisoned in the nearest Town Center or castle with room,
 //! or, with no room left, held in place; automatic orders do not start work in a danger cell;
 //! and once no danger cell is near the shelter for a while, the garrisoned
-//! villagers go back to what they were doing.
+//! villagers go back to what they were doing. Raiders that only stand near the
+//! shelter would keep a town inside for good: they are fought (`sortie.rs`).
 use super::*;
 use crate::game_world::{IdMap, parallel};
 use aoe_core::{ChunkCoord, SPATIAL_CHUNK_TILES, TileCoord};
@@ -37,6 +38,8 @@ pub(crate) struct Safety {
     calm_since: IdMap<u64>,
     /// The tile a villager stood on when its route to a shelter was refused.
     pub(crate) refused: BTreeMap<(EntityId, EntityId), (i32, i32)>,
+    /// The villagers out on a sortie, and the work each left for its shelter.
+    pub(crate) sorties: BTreeMap<EntityId, controls::ShelterIntent>,
 }
 
 /// The shelter state a save keeps: the rung town bells, where offices see
@@ -148,6 +151,7 @@ impl GameWorld {
     fn office_villager(&self, id: EntityId) -> bool {
         self.steward_controller(id).is_some()
             || self.economy.dispatch.hired.contains(&id)
+            || self.economy.safety.sorties.contains_key(&id)
             // On its way to a shelter, a pulled-back builder has left both.
             || self.economy.shelter_intents.get(&id).is_some_and(|i| i.hired)
     }
@@ -194,7 +198,7 @@ impl GameWorld {
 
     /// Every realm's danger is read once a second, a share of the realms on
     /// each tick.
-    fn safety_turn(&self, player: PlayerId) -> bool {
+    pub(super) fn safety_turn(&self, player: PlayerId) -> bool {
         let hz = u64::from(self.config.tick_hz).max(1);
         self.tick.0 % hz == u64::from(player.0) % hz
     }
@@ -240,11 +244,13 @@ impl GameWorld {
         if self.tick.0.is_multiple_of(u64::from(self.config.tick_hz)) {
             self.prune_refused();
         }
+        self.end_sorties();
         let seats: Vec<Seat> = realms.into_iter().flat_map(|(_, seats)| seats).collect();
         if !self.economy.safety.danger.is_empty() {
             self.pull_threatened(&seats);
         }
         if !self.economy.occupied_garrisons.is_empty() {
+            self.sortie(&seats);
             self.release_calm(&seats);
         }
     }

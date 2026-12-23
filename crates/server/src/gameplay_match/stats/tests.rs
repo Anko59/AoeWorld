@@ -28,6 +28,20 @@ fn timing_records_include_and_drain_planner_work_per_tick() {
 }
 
 #[test]
+fn the_live_server_keeps_every_planning_span_in_the_tick_report() {
+    use aoe_simulation::PlanningProbe;
+    let probe = TickProbe::default();
+    for name in aoe_simulation::PLANNING_SPANS {
+        assert!(probe.movement_span(name).is_some());
+        assert_eq!(
+            phases::NAMES.iter().filter(|&&key| key == name).count(),
+            1,
+            "{name}"
+        );
+    }
+}
+
+#[test]
 fn detailed_phases_are_named_and_drained_between_ticks() {
     let probe = TickProbe::default();
     probe.phase("orders", Duration::from_micros(19));

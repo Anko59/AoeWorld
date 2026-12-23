@@ -4,7 +4,7 @@ use aoe_protocol::{
     GAMEPLAY_VERSION, GameplayClientMessage, GameplayUnitState, ResumeToken, encode_gameplay_client,
 };
 use aoe_rendering::{GameArt, GameRenderer, SceneCamera};
-use map::{CachedChunk, ChunkTable};
+use map::{CachedChunk, ChunkTable, state::Drag, ui::set_text};
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 use wasm_bindgen::{JsCast, JsValue, closure::Closure, prelude::wasm_bindgen};
 use web_sys::{Document, HtmlCanvasElement, WebSocket};
@@ -23,15 +23,14 @@ extern "C" {
 mod capture;
 #[path = "playground_controls.rs"]
 mod controls;
+#[path = "playground_game/everything.rs"]
+mod everything;
 #[path = "playground_fixture.rs"]
 mod fixture;
 #[path = "playground_init.rs"]
 mod init;
 #[path = "playground_map.rs"]
 mod map;
-use map::{state::Drag, ui::set_text};
-#[path = "playground_game/everything.rs"]
-mod everything;
 #[path = "playground_game/memory.rs"]
 mod memory;
 #[path = "playground_game/network.rs"]
@@ -89,6 +88,9 @@ pub(super) struct Client {
     pub token: Option<ResumeToken>,
     pub revision: u64,
     pub sent_region: Option<TileRect>,
+    /// The region last asked for, and the one whose men `units` holds.
+    pub asked_region: Option<TileRect>,
+    pub streamed_region: Option<TileRect>,
     pub subscription_guard: bool,
     /// Whether the last sent view drew single units (`Subscribe::unit_zoom`).
     pub sent_unit_zoom: bool,

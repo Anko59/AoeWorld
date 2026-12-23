@@ -163,39 +163,42 @@ impl GameWorld {
     pub(super) fn detach_blocked_members(&mut self) {
         self.accept_arrivals_beside_slots();
         let tick = self.tick.0;
-        let ids = self
-            .formations
-            .active
-            .values()
-            .flat_map(|group| group.members.iter())
-            .inspect(|_| self.group_work.members(1))
-            .filter(|member| {
-                if member.detached || member.arrived {
-                    return false;
-                }
-                if member.stalled >= GIVE_UP_AFTER_TICKS {
-                    return self.retry_pending(member)
-                        && (tick + u64::from(member.id.0))
-                            .is_multiple_of(self.config.ticks(RETRY_EVERY));
-                }
-                if member.blocked >= DETACH_AFTER {
-                    return true;
-                }
-                // Beside its slot a detour cannot do better, and a crowd would
-                // send it round for ever: it stalls on to its arrival there.
-                if member.stalled >= 60 {
-                    return !self.beside_slot(member);
-                }
-                {
-                    let index = self.lookup[&member.id];
-                    let unit = &self.units[index];
-                    unit.state.position == unit.state.previous_position
-                        && unit.obstruction.is_some_and(|o| o.blocked >= 32)
-                        && self.stationary_external_traffic(index)
-                }
-            })
-            .map(|member| member.id)
-            .collect::<Vec<_>>();
+        let blocked = |member: &&crate::game_world::formation::Member| {
+            if member.detached || member.arrived {
+                return false;
+            }
+            if member.stalled >= GIVE_UP_AFTER_TICKS {
+                return self.retry_pending(member)
+                    && (tick + u64::from(member.id.0))
+                        .is_multiple_of(self.config.ticks(RETRY_EVERY));
+            }
+            if member.blocked >= DETACH_AFTER {
+                return true;
+            }
+            // Beside its slot a detour cannot do better, and a crowd would
+            // send it round for ever: it stalls on to its arrival there.
+            if member.stalled >= 60 {
+                return !self.beside_slot(member);
+            }
+            let index = self.lookup[&member.id];
+            let unit = &self.units[index];
+            unit.state.position == unit.state.previous_position
+                && unit.obstruction.is_some_and(|o| o.blocked >= 32)
+                && self.stationary_external_traffic(index)
+        };
+        let groups = self.formations.active.values().collect::<Vec<_>>();
+        let ids = crate::game_world::parallel::par_map_each(&groups, |group| {
+            self.group_work.members(group.members.len() as u64);
+            group
+                .members
+                .iter()
+                .filter(blocked)
+                .map(|member| member.id)
+                .collect::<Vec<_>>()
+        })
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>();
         for id in ids {
             self.detach_member(id);
         }

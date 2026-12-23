@@ -190,7 +190,7 @@ impl GameWorld {
         if !sampled_hostile {
             return false;
         }
-        self.each_enemy_body(area.player, bounds, |c| {
+        self.enemy_bodies_in(area.player, bounds, |c| {
             look.read_one();
             let goal = Goal::Unit(c.position, c.kind.collision_radius());
             if area.accepts(goal)
@@ -203,11 +203,15 @@ impl GameWorld {
                 && self.unit_visible_to(area.player, c.id)
                 && !(c.kind == crate::UnitKind::Spy && self.spy_hidden(c.id))
             {
-                let civilian = contacts::civilian(c.kind);
-                visit((u8::from(civilian), area.distance(goal), c.id));
+                visit((
+                    u8::from(super::targeting::contacts::civilian(c.kind)),
+                    area.distance(goal),
+                    c.id,
+                ));
             }
+            false
         });
-        true
+        sampled_hostile
     }
 
     pub(super) fn target_fits_actor(&self, area: &TargetArea, target: EntityId) -> bool {

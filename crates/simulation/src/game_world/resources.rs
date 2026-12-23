@@ -311,6 +311,7 @@ impl GameWorld {
         }
         self.regions_changed(area);
         self.combat.ground.changed(area);
+        self.discard_attack_plans();
         self.clearance.invalidate(area);
     }
 

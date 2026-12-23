@@ -57,6 +57,7 @@ impl GameWorld {
             })
             .concat();
             threatened.sort_unstable();
+            self.keep_sorties(player, seats, &mut threatened);
             if threatened.is_empty() {
                 continue;
             }
@@ -133,6 +134,11 @@ impl GameWorld {
                     let intent = self.economy.shelter_intents.entry(id).or_default();
                     intent.office = true;
                     intent.hired = hired;
+                    // Back from a sortie, it still has the work it left before.
+                    if let Some(left) = self.economy.safety.sorties.remove(&id) {
+                        intent.work = left.work;
+                        intent.hired |= left.hired;
+                    }
                     if self.available_places(shelter) == 0 {
                         seats.retain(|seat| seat.shelter != shelter);
                     }

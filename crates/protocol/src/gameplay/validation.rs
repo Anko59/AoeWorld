@@ -143,7 +143,20 @@ impl ServerMessage {
 /// Walks every wire invariant a server message can break, reporting each to `sink`.
 fn walk<S: Sink>(message: &ServerMessage, sink: &mut S) {
     match message {
-        ServerMessage::Minimap { units, buildings } => {
+        ServerMessage::Minimap {
+            units,
+            buildings,
+            forces,
+        } => {
+            let key = |&(cell, player, kind, _): &(u16, PlayerId, UnitKind, u32)| {
+                (cell, player, kind.is_civilian())
+            };
+            if !ServerMessage::minimap_layer_fits(forces.len())
+                || forces.windows(2).any(|pair| key(&pair[0]) >= key(&pair[1]))
+                || forces.iter().any(|entry| entry.3 == 0)
+            {
+                whole(sink, "Minimap", "ordered_forces", Class::Economy);
+            }
             for layer in [units, buildings] {
                 if !ServerMessage::minimap_layer_fits(layer.len())
                     || layer.windows(2).any(|pair| {

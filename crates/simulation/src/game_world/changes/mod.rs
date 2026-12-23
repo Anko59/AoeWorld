@@ -166,6 +166,40 @@ impl Units {
             .insert(unit.state.id, self.values.len());
         self.values.push(unit);
     }
+    /// `f` of each record named in `work`, whose slots rise and come once
+    /// each: workers take separate stretches of the store. The answers keep
+    /// the order of `work`. Reports nothing (see `report`).
+    pub(crate) fn each_at<T: Sync, R: Send>(
+        &mut self,
+        work: &[(usize, T)],
+        f: impl Fn(&mut StoredUnit, &T) -> R + Sync + Send,
+    ) -> Vec<R> {
+        // A single batch needs neither a split nor a worker handoff.
+        const BATCH: usize = 128;
+        if work.as_chunks::<BATCH>().0.is_empty() {
+            return work
+                .iter()
+                .map(|(at, value)| f(&mut self.values[*at], value))
+                .collect();
+        }
+        let mut parts = Vec::with_capacity(work.len().div_ceil(BATCH));
+        let mut rest = &mut self.values[..];
+        let mut skipped = 0;
+        for part in work.chunks(BATCH) {
+            let (first, last) = (part[0].0, part[part.len() - 1].0);
+            let (_, tail) = rest.split_at_mut(first - skipped);
+            let (mine, tail) = tail.split_at_mut(last + 1 - first);
+            parts.push((first, mine, part, Vec::with_capacity(part.len())));
+            rest = tail;
+            skipped = last + 1;
+        }
+        crate::game_world::parallel::par_each_mut(&mut parts, |(first, mine, part, out)| {
+            for (at, value) in *part {
+                out.push(f(&mut mine[at - *first], value));
+            }
+        });
+        parts.into_iter().flat_map(|part| part.3).collect()
+    }
     pub(crate) fn swap_remove(&mut self, at: usize) -> StoredUnit {
         let removed = self.values.swap_remove(at);
         self.dirty.insert(removed.state.id);

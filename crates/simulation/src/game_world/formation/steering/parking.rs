@@ -153,7 +153,7 @@ impl GameWorld {
                     && self
                         .formations
                         .get(&id)
-                        .is_none_or(|group| group.attack_move))
+                        .is_none_or(|group| group.attack_move && group.column_since.is_none()))
                 .then_some(id)
             })
             .collect::<Vec<_>>();
@@ -171,11 +171,25 @@ impl GameWorld {
     }
 
     pub(crate) fn wake_formations_in_view(&mut self, watched: TileRect) {
-        if !self.formations.has_parked() {
+        if !self.formations.has_parked() && !self.rides.any() {
             return;
         }
-        let candidates = look_chunks(watched, SPATIAL_CHUNK_TILES)
-            .flat_map(|chunk| self.formations.watched_in(chunk).map(|(_, id)| id))
+        let mut inside = Vec::new();
+        self.visit_units_in_rect(watched, |u| inside.push(u.id));
+        if self.rides.any() {
+            // Moving one rider can wake another. Use a fixed order even when
+            // the buckets were assembled on different workers.
+            inside.sort_unstable();
+            for id in &inside {
+                if self.rides.under_way(*id) {
+                    self.interrupt_ride(self.lookup[id]);
+                }
+            }
+        }
+        let candidates = inside
+            .iter()
+            .filter_map(|id| self.units[*self.lookup.get(id)?].formation)
+            .filter(|leader| self.formations.is_parked(leader))
             .collect::<BTreeSet<_>>();
         for leader in candidates {
             if self.formations[&leader].members.iter().any(|m| {

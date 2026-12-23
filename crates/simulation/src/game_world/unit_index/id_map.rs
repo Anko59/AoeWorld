@@ -87,6 +87,36 @@ impl<V> IdMap<V> {
     pub(crate) fn is_empty(&self) -> bool {
         self.len() == 0
     }
+    /// `f` of every entry in ascending order, a block of ids a task.
+    pub(crate) fn par_filter_map<R: Send>(
+        &self,
+        f: impl Fn(EntityId, &V) -> Option<R> + Sync + Send,
+    ) -> Vec<R>
+    where
+        V: Sync,
+    {
+        if self.len() < 1024 {
+            return self
+                .iter()
+                .filter_map(|(id, value)| f(*id, value))
+                .collect();
+        }
+        let blocks: Vec<&Block<V>> = self.blocks.iter().flatten().map(|b| &**b).collect();
+        let parts = crate::game_world::parallel::par_map_each(&blocks, |block| {
+            let mut out = Vec::new();
+            let mut used = block.used;
+            while used != 0 {
+                let page = &block.pages[used.trailing_zeros() as usize];
+                out.extend(page.items.iter().filter_map(|(id, value)| f(*id, value)));
+                used &= used - 1;
+            }
+            out
+        });
+        let mut out = Vec::with_capacity(parts.iter().map(Vec::len).sum::<usize>() + 8);
+        out.extend(parts.into_iter().flatten());
+        out.extend(self.high.iter().filter_map(|(id, value)| f(*id, value)));
+        out
+    }
     pub(crate) fn clear(&mut self) {
         // Keep the pages: most maps fill again with the same ids.
         for block in self.blocks.iter_mut().flatten() {
