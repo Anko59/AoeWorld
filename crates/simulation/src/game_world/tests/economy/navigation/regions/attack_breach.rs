@@ -178,3 +178,24 @@ fn the_contact_shortcut_checks_both_sides_of_a_diagonal_wall_crossing() {
     // The line meets (110,111) and (111,110) at once. The lower ID wins.
     assert_eq!(world.unit(soldier).unwrap().attack_target, Some(wall[15]));
 }
+
+#[test]
+fn an_opening_during_combat_discards_the_route_to_the_closed_gate() {
+    let (mut world, _, _) = village();
+    let (gate, defender) = fort_with_defender(&mut world);
+    let id = militia(&mut world, 1, &[(105, 114)])[0];
+    let inside = WorldPosition::from_tile_center(TileCoord::new(105, 105)).unwrap();
+    let plan = world.plan_issue(id, inside).unwrap();
+    world
+        .combat
+        .planned_routes
+        .insert(id, (inside, Box::new(plan)));
+
+    // The attacker ahead of us destroys the gate in the same combat phase.
+    world.remove_building(gate);
+    assert!(world.combat.planned_routes.is_empty());
+    world.issue_attack(PlayerId(1), id, defender).unwrap();
+    assert_eq!(world.unit(id).unwrap().attack_target, Some(defender));
+    advance(&mut world, 1_200);
+    assert!(world.unit(defender).is_none_or(|u| u.hp < u.max_hp));
+}
