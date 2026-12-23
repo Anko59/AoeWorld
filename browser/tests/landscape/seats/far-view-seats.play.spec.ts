@@ -8,7 +8,7 @@ test("seat records and work names are read, and domain outlines close", async ({
   await page.goto("/diagnostics.html");
   const rule = await page.evaluate(async () => {
     const r = await import("/navigation/landscape/seats/rules.js" as string);
-    const d = await import("/navigation/landscape/holdings.js" as string);
+    const d = await import("/navigation/landscape/holdings/outline.js" as string);
     const outer = [
       [0, 0, 20, 0],
       [20, 10, 20, 20],
