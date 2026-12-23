@@ -265,6 +265,7 @@ pub struct UnitRecord {
     pub hunt: Option<EntityId>,
     /// The building this unit was walking to shelter in.
     pub garrison_order: Option<EntityId>,
+    /// What it left for its shelter; with no shelter saved, it is out on a sortie.
     pub(crate) shelter_intent: crate::game_world::economy::ShelterIntent,
     /// The transport this unit was aboard.
     pub embarked_in: Option<EntityId>,

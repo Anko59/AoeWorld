@@ -50,8 +50,6 @@ pub(crate) struct ShelterRecords {
     calm: Vec<(EntityId, u64)>,
     #[serde(default)]
     refused: Vec<(EntityId, EntityId, i32, i32)>,
-    #[serde(default)]
-    sorties: Vec<(EntityId, controls::ShelterIntent)>,
 }
 
 impl GameWorld {
@@ -67,14 +65,12 @@ impl GameWorld {
                 .iter()
                 .map(|(&(id, shelter), &(x, y))| (id, shelter, x, y))
                 .collect(),
-            sorties: self.economy.safety.sorties.clone().into_iter().collect(),
         }
     }
 
     pub(crate) fn restore_shelters(&mut self, saved: &ShelterRecords) {
         self.restore_town_bells(&saved.bells);
         self.economy.safety.restore(&saved.danger, &saved.calm);
-        self.economy.safety.sorties = saved.sorties.iter().copied().collect();
         self.economy.safety.refused = saved
             .refused
             .iter()
