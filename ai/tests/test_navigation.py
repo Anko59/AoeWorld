@@ -5,6 +5,32 @@ from fakes import FakeWorld, base, economy, order_result, unit
 from test_logic import play
 
 
+def test_one_stuck_soldier_does_not_restart_the_whole_search():
+    from aoeworld import UnitTask
+    from aoe_ai.blackboard import Blackboard
+    from aoe_ai.config import Config
+    from aoe_ai.context import Context
+    from aoe_ai.play.combat import CombatManager
+    from fakes import FakeClient, decision
+
+    units, buildings = base(3)
+    army = [unit(300 + i, UnitKind.SPEARMAN, tile=(60, 60)) for i in range(3)]
+    army[0].task, army[0].idle, army[0].moving = UnitTask.MOVING, False, True
+    board, config = Blackboard(), Config()
+    combat = CombatManager()
+    world = FakeWorld(units + army, buildings, tick=100)
+    combat.search(Context(FakeClient(), decision(world), board, config), army, (60, 60))
+    board.march_progress[300] = ((60, 60), 100)
+    world.tick += config.march_stall_seconds * world.tick_hz + 1
+    client = FakeClient()
+    ctx = Context(client, decision(world), board, config)
+    combat.recover_marches(ctx)
+    combat.search(ctx, army[1:], (60, 60))
+    assert client.named("stop") == [(300,)]
+    assert board.search_index == 1
+    assert board.stats["search_unreachable"] == 1
+
+
 def frontier_world(tick):
     units, buildings = base(12)
     world = FakeWorld(units + [unit(200, UnitKind.SCOUT, tile=(50, 50))], buildings,

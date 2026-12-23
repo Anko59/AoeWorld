@@ -134,8 +134,10 @@ async fn stationary_wall_corner_projections_reuse_the_prepared_foundation_key() 
         "cache hits must not reconstruct 49,152 foundation entries"
     );
     let mut buildings = client.village.buildings.clone();
+    client.presentation.sites.get_or_init(Default::default);
     buildings[0].hp -= 1;
     replace_buildings(&mut client, buildings.clone());
+    assert!(client.presentation.sites.get().is_some());
     assert!(
         Rc::ptr_eq(&scene, &prepare(&client)),
         "health does not change foundations"
@@ -149,6 +151,15 @@ async fn stationary_wall_corner_projections_reuse_the_prepared_foundation_key() 
     );
     buildings[0].footprint = TileRect::from_xywh(3, 4, 2, 2);
     replace_buildings(&mut client, buildings.clone());
+    assert!(client.presentation.sites.get().is_none());
+    // A replacement in a partial update can reorder the surviving rows.
+    let mut replacement = buildings[0].clone();
+    replacement.id = EntityId(500);
+    client.presentation.sites.get_or_init(Default::default);
+    client
+        .presentation
+        .invalidate_sites(&buildings[..1], &[replacement]);
+    assert!(client.presentation.sites.get().is_none());
     let moved = prepare(&client);
     assert!(
         !Rc::ptr_eq(&foundation, &moved),

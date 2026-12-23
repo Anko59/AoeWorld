@@ -281,6 +281,9 @@ impl PatchCache {
         let mut scene =
             PreparedScene::from_triangles(client.camera, Vec::new(), faces, Contacts::default());
         scene.ground = patches.iter().map(|(_, m)| m.tiles.clone()).collect();
+        scene.ground_range = patches.iter().fold([0.0; 2], |r: [f64; 2], (_, m)| {
+            [r[0].min(m.contacts.range[0]), r[1].max(m.contacts.range[1])]
+        });
         scene.meshes = patches;
         Some(scene)
     }

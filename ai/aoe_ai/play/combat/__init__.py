@@ -128,7 +128,6 @@ class CombatManager:
                 mem.march_progress.pop(unit.id, None)
                 mem.marched.pop(unit.id, None)
                 mem.cool(f"march-alone:{unit.id}", ctx.tick, 2 * stall)
-                mem.march_goal = None
                 mem.bump("marches_recovered")
 
     # ----- defence ---------------------------------------------------------
@@ -311,10 +310,15 @@ class CombatManager:
             return
         mem.attack_target = building.id
         if self.stalled(ctx, middle, building.center):
-            mem.cool(f"target:{building.id}", ctx.tick, cfg.march_stall_seconds * ctx.world.tick_hz)
-            mem.attack_target = mem.march_goal = None
-            mem.bump("targets_unreachable")
-            return
+            if not mem.march_individual and all(
+                    mem.cooling(f"march-alone:{u.id}", ctx.tick) for u in army):
+                mem.march_individual = True
+                mem.march_since = ctx.tick
+            else:
+                mem.cool(f"target:{building.id}", ctx.tick, cfg.march_stall_seconds * ctx.world.tick_hz)
+                mem.attack_target = mem.march_goal = None
+                mem.bump("targets_unreachable")
+                return
         marching: dict[Tile, list] = {}
         for unit in army:
             if not unit.idle or unit.id in ctx.busy:
@@ -395,5 +399,6 @@ class CombatManager:
         if (mem.march_goal != goal or mem.march_anchor is None
                 or dist(middle, mem.march_anchor) >= 8):
             mem.march_goal, mem.march_anchor, mem.march_since = goal, middle, ctx.tick
+            mem.march_individual = False
             return False
         return ctx.tick - mem.march_since > ctx.config.march_stall_seconds * ctx.world.tick_hz

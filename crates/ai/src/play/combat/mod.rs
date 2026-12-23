@@ -325,7 +325,7 @@ impl CombatManager {
                 mem.marched.remove(&id);
                 mem.march_sent.remove(&id);
                 mem.cool(&format!("march-alone:{id}"), ctx.tick, 2 * stall);
-                mem.march_goal = None;
+                // Recovery releases this soldier. Only the field can make march progress.
                 mem.bump("marches_recovered");
             }
         }
