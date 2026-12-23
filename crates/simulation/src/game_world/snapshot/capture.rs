@@ -200,6 +200,7 @@ impl GameWorld {
                 .economy
                 .shelter_intents
                 .get(&stored.state.id)
+                .or_else(|| self.economy.safety.sorties.get(&stored.state.id))
                 .copied()
                 .unwrap_or_default(),
             embarked_in: self.economy.embarked.get(&stored.state.id).copied(),
