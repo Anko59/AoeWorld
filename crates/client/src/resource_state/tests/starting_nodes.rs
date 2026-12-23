@@ -122,3 +122,36 @@ fn regrown_starting_tree_renders_again_after_an_amount_delta() {
         );
     }
 }
+
+#[wasm_bindgen_test::wasm_bindgen_test]
+fn starting_nodes_follow_changes_that_arrive_between_others() {
+    let node = |x| ResourceNode::starting(TileCoord::new(x, 13), ResourceKind::Gold).unwrap();
+    let natural = |x: u64| (83 << 19) | (x << 1);
+    let mut cache = ResourceStateCache::default();
+    let mut send = |from_revision, revision, mut changes: Vec<(u64, u16)>| {
+        changes.sort_unstable();
+        assert!(
+            cache.apply(ResourceState {
+                snapshot_page: None,
+                subscription_revision: 1,
+                from_revision,
+                revision,
+                changes: changes
+                    .into_iter()
+                    .map(|(id, remaining)| ResourceAmount { id, remaining })
+                    .collect(),
+            })
+        );
+        cache.starting_nodes().collect::<Vec<_>>()
+    };
+    let both = [node(12), node(40)];
+    let first = send(
+        None,
+        2,
+        vec![(natural(7), 0), (both[0].id, 9), (both[1].id, 9)],
+    );
+    assert_eq!(first, both);
+    // One used up, one new, among natural nodes.
+    let changed = vec![(natural(3), 0), (both[0].id, 0), (node(20).id, 9)];
+    assert_eq!(send(Some(2), 4, changed), [node(20), both[1]]);
+}

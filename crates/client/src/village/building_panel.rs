@@ -37,12 +37,12 @@ extern "C" {
 /// Target age (1 Feudal, 2 Castle, 3 Imperial) and completed fraction of the
 /// owner's age-up research, found on whichever building carries it, so the top
 /// bar needs no selection. `None` while no age is being researched.
-pub(super) fn age_research_progress(
-    buildings: &[aoe_protocol::GameplayBuildingState],
+pub(super) fn age_research_progress<'a>(
+    buildings: impl IntoIterator<Item = &'a aoe_protocol::GameplayBuildingState>,
     owner: aoe_core::PlayerId,
 ) -> Option<(u8, f64)> {
     buildings
-        .iter()
+        .into_iter()
         .filter(|b| b.player == owner)
         .filter_map(|b| b.production_queue.first())
         .find_map(|r| {
@@ -61,8 +61,8 @@ pub(super) fn age_research_progress(
 
 #[inline(never)]
 pub(super) fn update(client: &Client, scale: f64) {
-    let (age, fraction) =
-        age_research_progress(&client.village.buildings, owner(client)).unwrap_or((0, 0.0));
+    let own = super::own_buildings(client, owner(client));
+    let (age, fraction) = age_research_progress(own, owner(client)).unwrap_or((0, 0.0));
     age_progress_update(f64::from(age), fraction);
     let player = client
         .village

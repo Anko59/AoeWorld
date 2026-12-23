@@ -52,7 +52,10 @@ export function initTokens() {
   // Roads change independently of moving armies. Keep our own copy of
   // the borrowed WASM view and compare its numbers without serializing.
   function updateCrossings(values) {
-    if (values.length === crossings.length && crossings.every((n, i) => Object.is(n, values[i]))) return false;
+    if (!values) return false;
+    let same = values.length === crossings.length;
+    for (let at = 0; same && at < values.length; at++) same = Object.is(crossings[at], values[at]);
+    if (same) return false;
     crossings = new Float64Array(values);
     bridges = [];
     const tiles = [[], []];

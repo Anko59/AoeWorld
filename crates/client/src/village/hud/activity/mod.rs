@@ -16,7 +16,10 @@ pub(crate) struct Entry {
 /// Fixed type-indexed storage, independent of the number of buildings. Queued
 /// units count, but only a queue's head advances its type's progress bar.
 /// Show the furthest advanced producer; ties choose the lowest entity id.
-pub(crate) fn summarize(buildings: &[GameplayBuildingState], owner: PlayerId) -> Vec<Entry> {
+pub(crate) fn summarize<'a>(
+    buildings: impl IntoIterator<Item = &'a GameplayBuildingState>,
+    owner: PlayerId,
+) -> Vec<Entry> {
     let mut groups: BTreeMap<(bool, u16), Entry> = BTreeMap::new();
     let mut add =
         |research: bool, kind: u16, progress: u64, total: u64, building: EntityId, active: bool| {
@@ -39,7 +42,7 @@ pub(crate) fn summarize(buildings: &[GameplayBuildingState], owner: PlayerId) ->
                 entry.active = active;
             }
         };
-    for b in buildings.iter().filter(|b| {
+    for b in buildings.into_iter().filter(|b| {
         b.player == owner && b.hp > 0 && b.construction == aoe_protocol::ConstructionState::Complete
     }) {
         for (i, entry) in b.production_queue.iter().enumerate() {
