@@ -136,6 +136,12 @@ impl World {
         self.inner.land_known(TileCoord::new(x, y))
     }
 
+    /// Component membership in the same order as the supplied tiles.
+    fn land_reachable_each(&self, x: i32, y: i32, tiles: Vec<(i32, i32)>) -> Vec<bool> {
+        let to: Vec<_> = tiles.into_iter().map(|(x, y)| TileCoord::new(x, y)).collect();
+        self.inner.land_reachable_each(TileCoord::new(x, y), &to)
+    }
+
     /// A bounded route over explored public land; unknown or disconnected returns None.
     fn land_route(&self, x: i32, y: i32, tx: i32, ty: i32) -> Option<Vec<(i32, i32)>> {
         self.inner.land_route(TileCoord::new(x, y), TileCoord::new(tx, ty))

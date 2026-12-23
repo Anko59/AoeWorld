@@ -34,6 +34,15 @@ impl Context<'_> {
         self.land_queries >= self.land_query_limit
     }
 
+    /// One component query for a list of markers or a formation cell.
+    pub fn land_reachable_each(&mut self, origin: Tile, tiles: &[Tile]) -> Option<Vec<bool>> {
+        if self.land_budget_exhausted() {
+            return None;
+        }
+        self.land_queries += 1;
+        Some(self.world.land_reachable_each(origin, tiles))
+    }
+
     pub fn land_route(&mut self, origin: Tile, target: Tile) -> Option<Vec<Tile>> {
         let key = (origin, target);
         if let Some(route) = self.land_routes.get(&key) {

@@ -244,15 +244,34 @@ impl CombatManager {
             points = vec![clamp_tile(aim, size, 3)];
         }
         let leg = |index: usize| clamp_tile(points[index % points.len()], size, 3);
-        let mut target = ctx.unrefused(leg(ctx.board.search_index));
-        if dist(middle, target) <= 10.0 {
+        // A search marker is optional. Only commit to one on the field's
+        // explored land component. A refused marker has no stand-off tile.
+        let start = ctx.board.search_index;
+        let candidates: Vec<_> = (start..start + points.len()).map(leg).collect();
+        let Some(reachable) = ctx.land_reachable_each(middle, &candidates) else {
+            return Ok(());
+        };
+        if reachable[0] && dist(middle, candidates[0]) <= 10.0 {
             if countering {
                 end_counter_search(ctx);
                 return Ok(());
             }
             ctx.board.search_index += 1;
             ctx.board.bump("search_legs");
-            target = ctx.unrefused(leg(ctx.board.search_index));
+        }
+        let Some(offset) = candidates
+            .iter()
+            .zip(reachable)
+            .position(|(&at, connected)| {
+                connected && !ctx.board.bad_moves.contains(&at) && dist(middle, at) > 10.0
+            })
+        else {
+            return Ok(());
+        };
+        let target = candidates[offset];
+        if start + offset != ctx.board.search_index {
+            ctx.board.search_index = start + offset;
+            ctx.board.bump("search_unreachable");
         }
         if self.stalled(ctx, middle, target) {
             if countering {
@@ -263,10 +282,14 @@ impl CombatManager {
             ctx.board.bump("search_unreachable");
             return Ok(());
         }
-        let purpose = attack_purpose(ctx);
-        if purpose != Purpose::Counter && !army.iter().any(|u| u.idle) {
+        if !countering && !army.iter().any(|u| u.idle) {
             return Ok(());
         }
+        let purpose = if countering {
+            Purpose::CounterSearch
+        } else {
+            Purpose::Search
+        };
         march(ctx, army, middle, target, purpose)
     }
 

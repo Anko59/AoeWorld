@@ -79,3 +79,139 @@ fn a_squad_asks_once_about_raiders_it_cannot_reach() {
         "200 soldiers asked {many} times, 5 asked {few} times"
     );
 }
+
+#[test]
+fn search_skips_the_mirror_and_disconnected_ring_points_in_order() {
+    use crate::play::combat::CombatManager;
+    use crate::tests::fake::with_context;
+
+    let (mut units, buildings) = base(3);
+    let mut army = spearmen(300, 3, (60, 60));
+    army[2].x = 61;
+    units.extend(army.clone());
+    let mut world = FakeWorld::new(units, buildings);
+    let config = Config::default();
+    let mut board = Blackboard::default();
+    // Learn the itinerary from the public questions. With no connection
+    // there must be no route search or march, even to the mirrored base.
+    world.disconnected = true;
+    let search = |world: &FakeWorld, board: &mut Blackboard| {
+        let (result, seat) = with_context(world, &[], board, &config, |ctx| {
+            CombatManager::default().search(ctx, &army, (60, 60))
+        });
+        result.unwrap();
+        seat.formation_moves()
+    };
+    assert!(search(&world, &mut board).is_empty());
+    assert!(world.route_queries.borrow().is_empty());
+    assert!(world.frontier_queries.borrow().is_empty());
+    assert_eq!(board.search_index, 0);
+    let points: Vec<_> = world
+        .reachability_queries
+        .borrow()
+        .iter()
+        .map(|&(_, to)| to)
+        .collect();
+    assert_eq!(points.len(), 9);
+    assert_eq!(points[1], (220, 220));
+    let (first, later) = (points[2], points[3]);
+    // The third soldier is across a narrow channel in the very same cell.
+    world.disconnected = false;
+    world.route_fn = Some(Box::new(move |from, to| {
+        (from != (61, 60) && [first, later, (60, 60)].contains(&to))
+            .then(|| FakeWorld::straight(from, to))
+    }));
+    let moves = search(&world, &mut board);
+    assert_eq!(board.search_index, 2);
+    assert_eq!(board.march_goal, Some(first));
+    assert_eq!(moves.len(), 1);
+    assert_eq!(moves[0].0, vec![300, 301]);
+    assert!(moves[0].3);
+    assert!(
+        world
+            .route_queries
+            .borrow()
+            .iter()
+            .all(|&(_, to)| to == first)
+    );
+}
+
+#[test]
+fn search_waits_for_a_component_answer_and_reconsiders_after_the_view_changes() {
+    use crate::play::combat::CombatManager;
+    use crate::tests::fake::with_context;
+
+    let (mut units, buildings) = base(3);
+    let army = spearmen(300, 2, (60, 60));
+    units.extend(army.clone());
+    let mut world = FakeWorld::new(units, buildings);
+    let mut board = Blackboard::default();
+    let config = Config::default();
+    let search = |world: &FakeWorld, board: &mut Blackboard, budget| {
+        let (result, seat) = with_context(world, &[], board, &config, |ctx| {
+            ctx.land_query_limit = budget;
+            CombatManager::default().search(ctx, &army, (60, 60))
+        });
+        result.unwrap();
+        seat.formation_moves()
+    };
+    assert!(search(&world, &mut board, 0).is_empty());
+    assert_eq!(board.search_index, 0);
+    assert!(world.reachability_queries.borrow().is_empty());
+    world.known_fn = Some(Box::new(|at| at == (60, 60)));
+    assert!(search(&world, &mut board, config.land_queries_per_decision).is_empty());
+    assert!(world.route_queries.borrow().is_empty());
+    world.known_fn = None;
+    let moves = search(&world, &mut board, config.land_queries_per_decision);
+    assert_eq!(moves.len(), 1);
+    assert_eq!(board.search_index, 0);
+    assert_eq!(
+        board.march_goal,
+        Some(world.reachability_queries.borrow()[0].1)
+    );
+}
+
+#[test]
+fn refused_mirror_skips_to_the_ring_but_a_counter_keeps_its_bearing() {
+    use crate::play::combat::CombatManager;
+    use crate::tests::fake::with_context;
+    let (mut units, buildings) = base(3);
+    let army = spearmen(300, 2, (60, 60));
+    units.extend(army.clone());
+    let home = buildings[0].center();
+    let world = FakeWorld::new(units, buildings);
+    let mut board = Blackboard::default();
+    let config = Config::default();
+    let search = |board: &mut Blackboard, budget| {
+        let (result, seat) = with_context(&world, &[], board, &config, |ctx| {
+            ctx.land_query_limit = budget;
+            CombatManager::default().search(ctx, &army, (60, 60))
+        });
+        result.unwrap();
+        seat.formation_moves()
+    };
+    board.bad_moves.insert((299 - home.0, 299 - home.1));
+    assert_eq!(
+        search(&mut board, config.land_queries_per_decision).len(),
+        1
+    );
+    assert_eq!(board.march_goal, Some((220, 220)));
+    assert_eq!(board.search_index, 1);
+
+    board.counter_owner = Some(2);
+    board.counter_until = world.tick as i64 + 100;
+    board.counter_bearing = Some((1, 0));
+    board.attacking = true;
+    world.reachability_queries.borrow_mut().clear();
+    assert!(search(&mut board, 0).is_empty());
+    assert!(world.reachability_queries.borrow().is_empty());
+    assert_eq!(board.counter_owner, Some(2));
+    board.bad_moves.insert((296, home.1));
+    assert!(search(&mut board, config.land_queries_per_decision).is_empty());
+    assert_eq!(
+        &*world.reachability_queries.borrow(),
+        &[((60, 60), (296, home.1))]
+    );
+    assert!(board.attacking);
+    assert_eq!(board.counter_owner, Some(2));
+}

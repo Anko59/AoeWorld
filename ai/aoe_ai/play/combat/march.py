@@ -9,7 +9,7 @@ from ...worker_view import focus_army
 from ..scouting import mission_destination
 
 
-def march(ctx, army, middle, goal, *, purpose="attack"):
+def march(ctx, army, middle, goal, *, purpose="attack", searching=False):
     board, cfg = ctx.board, ctx.config
     hz = ctx.world.tick_hz
     pause = cfg.march_pause_seconds * hz
@@ -39,7 +39,18 @@ def march(ctx, army, middle, goal, *, purpose="attack"):
         board.march_after[purpose] = cell
         soldiers = cells[cell]
         origin = centroid([u.tile for u in soldiers]) or middle
-        if not ctx.world.land_known(*origin):
+        if searching:
+            tiles = list(dict.fromkeys([u.tile for u in soldiers] + [origin]))
+            reachable = ctx.land_reachable_each(middle, tiles)
+            if reachable is None:
+                return
+            on_land = dict(zip(tiles, reachable))
+            soldiers = [u for u in soldiers if on_land[u.tile]]
+            if not soldiers:
+                continue
+            if not on_land[origin]:
+                origin = soldiers[0].tile
+        elif not ctx.world.land_known(*origin):
             origin = next((u.tile for u in soldiers if ctx.world.land_known(*u.tile)), origin)
         target = ctx.land_hop(origin, goal)
         if target == origin and purpose == "attack" and (

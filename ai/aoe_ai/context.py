@@ -103,6 +103,13 @@ class Context:
     def land_budget_exhausted(self) -> bool:
         return self._land_queries >= self.land_query_limit
 
+    def land_reachable_each(self, origin: Tile, tiles: list[Tile]) -> Optional[list[bool]]:
+        """Component membership, or None if this decision cannot ask."""
+        if self.land_budget_exhausted():
+            return None
+        self._land_queries += 1
+        return self.world.land_reachable_each(*origin, tiles)
+
     def land_route(self, origin: Tile, target: Tile) -> Optional[list[Tile]]:
         key = (origin, target)
         if key not in self._land_routes:

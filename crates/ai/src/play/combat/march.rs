@@ -17,6 +17,8 @@ type Cell = (i64, i64, i64);
 pub enum Purpose {
     Attack,
     Counter,
+    Search,
+    CounterSearch,
     Recall,
     Rally,
 }
@@ -24,7 +26,9 @@ pub enum Purpose {
 impl Purpose {
     fn name(self) -> &'static str {
         match self {
-            Purpose::Attack | Purpose::Counter => "attack",
+            Purpose::Attack | Purpose::Counter | Purpose::Search | Purpose::CounterSearch => {
+                "attack"
+            }
             Purpose::Recall => "recall",
             Purpose::Rally => "rally",
         }
@@ -53,7 +57,9 @@ pub(crate) fn plan(
     let stall = (config.march_stall_seconds * ctx.hz()) as i64;
     let side = config.march_group_tiles;
     let recalling = purpose == Purpose::Recall;
-    let attacking = matches!(purpose, Purpose::Attack | Purpose::Counter);
+    let searching = matches!(purpose, Purpose::Search | Purpose::CounterSearch);
+    let countering = matches!(purpose, Purpose::Counter | Purpose::CounterSearch);
+    let attacking = searching || countering || purpose == Purpose::Attack;
     let tick = ctx.tick as i64;
     let mut cells: BTreeMap<Cell, Vec<Unit>> = BTreeMap::new();
     for soldier in army {
@@ -64,7 +70,7 @@ pub(crate) fn plan(
         }
         // A normal march cannot replace an active order. Most of a large
         // column is already walking, so skip both history lookups for it.
-        if !soldier.idle && !recalling && purpose != Purpose::Counter {
+        if !soldier.idle && !recalling && !countering {
             continue;
         }
         let last = ctx
@@ -81,7 +87,7 @@ pub(crate) fn plan(
         let under_way = !soldier.idle && sent.is_some_and(|sent| sent.2 == goal);
         let replace = !under_way
             && ((recalling && last < ctx.board.raid_started)
-                || (purpose == Purpose::Counter && last < ctx.board.attack_launch_tick as i64));
+                || (countering && last < ctx.board.attack_launch_tick as i64));
         // A soldier told to go to this goal and still standing where the order
         // found it keeps that order: the server accepted it and a route is
         // being found or the way is jammed. Asking again every pause only
@@ -124,7 +130,28 @@ pub(crate) fn plan(
         let mut soldiers = cells.remove(cell).unwrap_or_default();
         let tiles: Vec<Tile> = soldiers.iter().map(Unit::tile).collect();
         let mut origin = centroid(&tiles).unwrap_or(middle);
-        if !ctx.knows_land(origin) {
+        if searching {
+            // A cell can straddle a river and even its centroid can be on
+            // another island. Share the answer among soldiers on one tile.
+            let mut locations = BTreeMap::new();
+            for tile in tiles.into_iter().chain([origin]) {
+                locations.insert(tile, false);
+            }
+            let unique: Vec<_> = locations.keys().copied().collect();
+            let Some(reachable) = ctx.land_reachable_each(middle, &unique) else {
+                return Ok(());
+            };
+            for (answer, connected) in locations.values_mut().zip(reachable) {
+                *answer = connected;
+            }
+            soldiers.retain(|u| locations[&u.tile()]);
+            let Some(first) = soldiers.first() else {
+                continue;
+            };
+            if !locations[&origin] {
+                origin = first.tile();
+            }
+        } else if !ctx.knows_land(origin) {
             origin = soldiers
                 .iter()
                 .map(Unit::tile)

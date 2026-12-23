@@ -202,3 +202,44 @@ def test_an_off_map_view_does_not_end_a_scout_mission():
     _, client = play(world, brain=brain)
 
     assert (200, 200, 50) in client.named("move")
+
+
+def test_search_uses_the_first_connected_marker_and_holds_when_none_is_proven():
+    from aoe_ai.blackboard import Blackboard
+    from aoe_ai.config import Config
+    from aoe_ai.context import Context
+    from aoe_ai.play.combat import CombatManager
+    from fakes import FakeClient, decision
+
+    units, buildings = base(3)
+    army = [unit(300 + i, UnitKind.SPEARMAN, tile=at)
+            for i, at in enumerate([(60, 60), (60, 60), (61, 60)])]
+    world = FakeWorld(units + army, buildings, tick=100)
+    board, client = Blackboard(), FakeClient()
+    ctx = Context(client, decision(world), board, Config())
+    asked = []
+
+    def isolated(x, y, tiles):
+        asked.append(tiles)
+        return [False] * len(tiles)
+
+    world.land_reachable_each = isolated
+    budget = ctx.land_query_limit
+    ctx.land_query_limit = 0
+    CombatManager().search(ctx, army, (60, 60))
+    assert not asked and board.search_index == 0
+    ctx.land_query_limit = budget
+    CombatManager().search(ctx, army, (60, 60))
+    assert not client.named("formation_move")
+    assert board.search_index == 0
+    points, = asked
+    assert points[0] == tuple(size - 1 - home for size, home in zip(world.map_size, ctx.home))
+    assert points[1] == (220, 220)
+    world.land_reachable_each = lambda x, y, tiles: [
+        tile in (points[2], points[3], (60, 60)) for tile in tiles]
+    world.tick += 1
+    ctx = Context(client, decision(world), board, Config())
+    CombatManager().search(ctx, army, (60, 60))
+    assert board.march_goal == points[2]
+    assert board.search_index == 2
+    assert [move[0] for move in client.named("formation_move")] == [[300, 301]]

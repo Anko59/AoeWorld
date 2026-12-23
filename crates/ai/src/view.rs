@@ -365,6 +365,13 @@ pub trait View {
         self.land_route(from, to)
             .is_some_and(|path| !path.is_empty())
     }
+    fn land_reachable_each(&self, from: Tile, to: &[Tile]) -> Vec<bool> {
+        to.iter()
+            .map(|&tile| {
+                self.land_known(from) && self.land_known(tile) && self.land_reachable(from, tile)
+            })
+            .collect()
+    }
     fn land_route(&self, from: Tile, to: Tile) -> Option<Vec<Tile>>;
     fn land_frontier(&self, from: Tile, to: Tile) -> Option<Tile>;
     fn find_build_site(

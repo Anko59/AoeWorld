@@ -84,6 +84,36 @@ impl World {
             })
     }
 
+    /// As `land_reachable`, sharing the origin's component across destinations.
+    /// Unknown endpoints stay unproven, including on the far side of the fog.
+    pub fn land_reachable_each(&self, from: TileCoord, to: &[TileCoord]) -> Vec<bool> {
+        let mut result = vec![false; to.len()];
+        if !self.land_known(from) {
+            return result;
+        }
+        let mut known = Vec::new();
+        for (i, &tile) in to.iter().enumerate() {
+            if self.land_known(tile) {
+                if self.map_hash.is_none() || from == tile {
+                    result[i] = true;
+                } else {
+                    known.push((i, tile));
+                }
+            }
+        }
+        if !known.is_empty() {
+            let tiles: Vec<_> = known.iter().map(|&(_, tile)| tile).collect();
+            let answers = self.with_land(|land| {
+                land.regions
+                    .reachable_each(&KnownLand(self), ANY_PLAYER, from, &tiles)
+            });
+            for ((i, _), answer) in known.into_iter().zip(answers) {
+                result[i] = answer;
+            }
+        }
+        result
+    }
+
     /// A route through explored land, ignoring temporary unit/building
     /// occupancy. None means the explored terrain cannot prove a connection.
     pub fn land_route(&self, from: TileCoord, to: TileCoord) -> Option<Vec<TileCoord>> {

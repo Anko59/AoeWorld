@@ -380,18 +380,33 @@ class CombatManager:
             scale = min(width, height) / max(1, math.hypot(*bearing))
             aim = tuple(round(a + b * scale) for a, b in zip(ctx.home, bearing))
             points.insert(0, clamp_tile(aim, ctx.world.map_size))
-        target = ctx.unrefused(clamp_tile(points[mem.search_index % len(points)], ctx.world.map_size))
-        if dist(middle, target) <= 10:
+
+        def leg(index):
+            return clamp_tile(points[index % len(points)], ctx.world.map_size)
+
+        start = mem.search_index
+        candidates = [leg(i) for i in range(start, start + len(points))]
+        reachable = ctx.land_reachable_each(middle, candidates)
+        if reachable is None:
+            return
+        if reachable[0] and dist(middle, candidates[0]) <= 10:
             mem.search_index += 1
             mem.bump("search_legs")
-            target = ctx.unrefused(clamp_tile(points[mem.search_index % len(points)], ctx.world.map_size))
+        for index, (target, connected) in enumerate(zip(candidates, reachable), start):
+            if connected and target not in mem.bad_moves and dist(middle, target) > 10:
+                break
+        else:
+            return
+        if index != mem.search_index:
+            mem.search_index = index
+            mem.bump("search_unreachable")
         if self.stalled(ctx, middle, target):
             mem.search_index += 1
             mem.bump("search_unreachable")
             return
         if not any(u.idle for u in army):
             return
-        march(ctx, army, middle, target)
+        march(ctx, army, middle, target, searching=True)
 
     def stalled(self, ctx: Context, middle: Tile, goal: Tile) -> bool:
         """Track motion along detours, including legs away from the goal."""

@@ -80,6 +80,9 @@ class FakeWorld:
     def passable(self, x, y):
         return True if self.land_known(x, y) else None
 
+    def land_reachable_each(self, x, y, tiles):
+        return [self.land_known(x, y) and self.land_known(*tile) for tile in tiles]
+
     def land_route(self, x, y, tx, ty):
         path = [(x, y)]
         while (x, y) != (tx, ty):

@@ -157,6 +157,10 @@ impl<T: Access> View for T {
     fn land_reachable(&self, from: Tile, to: Tile) -> bool {
         World::land_reachable(self.query(), coord(from), coord(to))
     }
+    fn land_reachable_each(&self, from: Tile, to: &[Tile]) -> Vec<bool> {
+        let tiles: Vec<_> = to.iter().copied().map(coord).collect();
+        World::land_reachable_each(self.query(), coord(from), &tiles)
+    }
     fn land_route(&self, from: Tile, to: Tile) -> Option<Vec<Tile>> {
         World::land_route(self.query(), coord(from), coord(to))
             .map(|path| path.into_iter().map(tile).collect())

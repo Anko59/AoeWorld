@@ -456,3 +456,21 @@ fn a_bridge_avoids_a_starting_tree_until_it_is_cut() {
         assert_eq!(site == (from, bank), remaining == 0);
     }
 }
+
+#[test]
+fn a_batch_of_search_markers_matches_individual_land_components() {
+    let world = river_world(false, true);
+    let from = TileCoord::new(8, 8);
+    let to = [
+        TileCoord::new(24, 8),
+        from,
+        TileCoord::new(16, 8),
+        TileCoord::new(-1, 0),
+        from,
+    ];
+    assert_eq!(
+        world.land_reachable_each(from, &to),
+        vec![false, true, false, false, true]
+    );
+    assert_eq!(world.land_reachable_each(to[2], &to), vec![false; to.len()]);
+}
