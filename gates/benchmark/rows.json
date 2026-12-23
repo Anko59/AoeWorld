@@ -141,6 +141,7 @@
   {"path": "counters.rejoined_columns", "label": "Unwatched formations resuming their planned detour on the marching clock", "kind": "effect", "better": "neither"},
   {"path": "counters.shared_retries", "label": "Neighbouring idle villagers sharing the result of a repeated local job search", "kind": "effect", "better": "neither"},
   {"path": "counters.posted_transfers", "label": "Workers sent against a reported opening in another town", "kind": "effect", "better": "neither"},
+  {"path": "counters.whole_road_columns", "label": "Unwatched armies that left a dead end by the whole road", "kind": "effect", "better": "neither"},
   {"path": "counters.awaiting_post", "label": "Requests that stayed in town without a reported opening elsewhere", "kind": "effect", "better": "neither"},
   {"path": "counters.departure_delay", "label": "Total ticks spent waiting on staggered departures at restoration", "kind": "effect", "better": "neither"},
   {"path": "counters.shared_prospects", "label": "Local resource surveys reused within a town meeting", "kind": "effect", "better": "neither"},
