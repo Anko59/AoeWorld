@@ -52,7 +52,7 @@ pub(crate) struct Session {
     pub(crate) pending_minimap: Option<GameplayServerMessage>,
     pub(crate) resident_land: Option<Arc<aoe_simulation::LandControl>>,
     pub(in crate::gameplay) office_zones: super::office_zones::Delivery,
-    pub(crate) resident_move_queues: Vec<aoe_protocol::MoveQueue>,
+    pub(crate) resident_move_queues: std::sync::Arc<Vec<aoe_protocol::MoveQueue>>,
     pub(crate) vision_revision: Option<u64>,
     /// The fog view the client holds; an unchanged rebuild is not resent.
     pub(crate) resident_fog: Option<aoe_protocol::FogState>,
