@@ -24,7 +24,14 @@ fn the_next_ring_can_beat_a_corner_and_a_nearby_building() {
         )
         .unwrap();
     let members = [corner, edge, tied, house];
-    assert!(world.hold_clash(&[ours], &members));
+    // Make one battle from four local fights. No soldier should have
+    // to approach across the entire field to get into the index.
+    world.issue_attack(player, ours, house).unwrap();
+    let mut side = vec![ours];
+    for p in [at(126, 127), at(127, 100), at(100, 127)] {
+        side.push(world.spawn_villager(player, p).unwrap());
+    }
+    assert!(world.hold_clash(&side, &members));
     let battle = *world.combat.held.members.get(&ours).unwrap();
     let field = world.battle_field(battle);
     assert_eq!(world.field_enemy(&field, player, origin, false), Some(edge));
