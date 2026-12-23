@@ -2,6 +2,7 @@
 // and strength against decision cost.
 import { costChart, strip, timeChart } from './charts.js';
 import { empty, h, isGameAi, known, load, margin, micros, number, plural, section, share, table } from './dom.js';
+import { finalView } from './final.js';
 import { videoCards } from './games.js';
 import { aiLink, colour, legend } from './shields.js';
 
@@ -13,16 +14,25 @@ const SORTS = {
   newest: ['Newest first', (a, b) => b.created.localeCompare(a.created)],
 };
 const GONE = new Set(['dropped', 'failed', 'duplicate']);
+
+const inFinal = (ai, data) => data.finals.some((final) => final.all_starts.some((row) => row.id === ai.id));
+/** Out of the ranking: an AI of a final stays, also when the league keeps another one that plays alike. */
+export const gone = (ai, data) => GONE.has(ai.state) && !inFinal(ai, data);
+
 let sort = 'strength';
 let everyone = false;
 
-export const STATE_NAMES = {
+const STATE_NAMES = {
   building: 'waiting for its tests',
   failed: 'did not work',
   duplicate: 'copy of another AI',
   dropped: 'dropped',
   champion: 'champion',
 };
+
+/** The state in words, nothing for an AI that simply plays. Of two that play alike the tournament says which. */
+export const stateName = (ai) =>
+  (ai.state === 'duplicate' && ai.why?.replace(/ and is not clearly better$/, '')) || STATE_NAMES[ai.state];
 
 const byline = (ai) => [ai.family, ai.agent ?? (isGameAi(ai) ? 'the game’s own AI' : null)].filter(Boolean).join(' · ');
 
@@ -40,7 +50,7 @@ function headline(data, rated) {
     h(
       'div',
       { class: 'leader-card' },
-      h('span', { class: 'label' }, 'Leading now'),
+      h('span', { class: 'label' }, 'Highest rating'),
       h('strong', {}, aiLink(first)),
       h('p', {}, `${number(first.rating)} ± ${number(margin(first))}. ${sure}`),
       first.idea && h('p', { class: 'quiet clamp' }, first.idea),
@@ -81,8 +91,8 @@ function overTime(data, rated) {
 
 function ranking(data, rated) {
   const reference = data.ais.find((ai) => isGameAi(ai) && known(ai.rating));
-  const shown = data.ais.filter((ai) => everyone || !GONE.has(ai.state));
-  const hidden = data.ais.filter((ai) => GONE.has(ai.state)).length;
+  const shown = data.ais.filter((ai) => everyone || !gone(ai, data));
+  const hidden = data.ais.filter((ai) => gone(ai, data)).length;
   const places = new Map(rated.map((ai, i) => [ai.id, i + 1]));
   const range = strip(
     shown.filter((ai) => known(ai.rating)),
@@ -97,7 +107,7 @@ function ranking(data, rated) {
       as: 'who',
       cell: (ai) => [
         aiLink(ai),
-        h('small', {}, byline(ai), STATE_NAMES[ai.state] && h('em', {}, ` ${STATE_NAMES[ai.state]}`)),
+        h('small', {}, byline(ai), stateName(ai) && h('em', {}, ` ${stateName(ai)}`)),
       ],
     },
     {
@@ -142,7 +152,7 @@ function ranking(data, rated) {
             data.redraw();
           },
         }),
-        ` Show the ${number(hidden)} that dropped out`,
+        ` Show the ${number(hidden)} that no longer play`,
       ),
   );
   return section(
@@ -164,7 +174,7 @@ function rules(data) {
 
 function cost(data) {
   const dots = data.ais
-    .filter((ai) => known(ai.rating) && ai.cost_us > 0 && ai.games >= data.settled_games && !GONE.has(ai.state))
+    .filter((ai) => known(ai.rating) && ai.cost_us > 0 && ai.games >= data.settled_games && !gone(ai, data))
     .map((ai) => ({ x: ai.cost_us, y: ai.rating, name: ai.name, href: `#/ai/${encodeURIComponent(ai.id)}` }));
   if (dots.length < 3) return null;
   for (const dot of dots) dot.best = !dots.some((d) => d !== dot && d.x <= dot.x && d.y >= dot.y && (d.x < dot.x || d.y > dot.y));
@@ -178,15 +188,18 @@ function cost(data) {
 export function rankingView(data) {
   if (!data.ais.length)
     return { title: 'AI tournament', nodes: [empty('No AI has been written yet. The first ones appear here as soon as the first round starts.'), rules(data)] };
-  const rated = data.ais.filter((ai) => known(ai.rating) && !GONE.has(ai.state));
+  const rated = data.ais.filter((ai) => known(ai.rating) && !gone(ai, data));
   const newest = data.videos.slice(0, 2);
+  const [last, ...earlier] = data.finals.map((final) => finalView(final, data));
   return {
     title: 'AI tournament',
     nodes: [
+      last,
       headline(data, rated),
       overTime(data, rated),
       ranking(data, rated),
       cost(data),
+      ...earlier,
       rules(data),
       newest.length ? section('Newest videos', null, videoCards(newest, data)) : null,
     ].filter(Boolean),
