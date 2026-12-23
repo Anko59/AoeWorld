@@ -231,3 +231,12 @@ fn a_single_tile_de_road_keeps_its_full_width_at_detailed_zooms() {
         }
     }
 }
+
+#[wasm_bindgen_test]
+fn terrain_budget_counts_the_padded_colour_plane_of_each_cell() {
+    use crate::surface_mesh::streaming::colour_bytes;
+    assert_eq!(colour_bytes([1., 1.]), 32 * 32 * 4);
+    assert_eq!(colour_bytes([50., 50.]), 64 * 56 * 4);
+    assert_eq!(colour_bytes([60., 60.]), 64 * 64 * 4);
+    assert_eq!(colour_bytes([61., 61.]), 80 * 72 * 4);
+}

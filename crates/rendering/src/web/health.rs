@@ -21,6 +21,28 @@ struct State {
     waiting_since: Option<f64>,
     frames: usize,
     uploads: usize,
+    batch_depth: usize,
+    batch_uploads: usize,
+}
+
+/// Keep the old queue alive across the synchronous update, even if the
+/// caller replaces its renderer or returns early on a decoding error.
+pub(crate) struct Batch(Health, wgpu::Queue);
+
+impl Drop for Batch {
+    fn drop(&mut self) {
+        let n = {
+            let mut s = self.0.state();
+            s.batch_depth -= 1;
+            if s.batch_depth != 0 {
+                return;
+            }
+            std::mem::take(&mut s.batch_uploads)
+        };
+        if n > 0 {
+            self.0.watch(&self.1, true, n);
+        }
+    }
 }
 
 #[derive(Clone, Default)]
@@ -97,16 +119,31 @@ impl Health {
         Ok(())
     }
 
+    /// One completion covers all writes earlier on this queue. Admission
+    /// and backpressure still count *every* submitted texture plane.
+    pub(crate) fn upload_batch(&self, queue: &wgpu::Queue) -> Batch {
+        self.state().batch_depth += 1;
+        Batch(self.clone(), queue.clone())
+    }
+
     pub(crate) fn submitted(&self, queue: &wgpu::Queue, upload: bool) {
         {
             let mut state = self.state();
             state.waiting_since.get_or_insert_with(now);
             if upload {
                 state.uploads += 1;
+                if state.batch_depth > 0 {
+                    state.batch_uploads += 1;
+                    return;
+                }
             } else {
                 state.frames += 1;
             }
         }
+        self.watch(queue, upload, 1);
+    }
+
+    fn watch(&self, queue: &wgpu::Queue, upload: bool, count: usize) {
         let health = self.clone();
         // wgpu's callback treats a rejected browser promise as completed work.
         // Observe the real promise so rejection also triggers recovery/logging.
@@ -119,16 +156,24 @@ impl Health {
             if let Err(error) = JsFuture::from(promise).await {
                 health.fail(format!("WebGPU queue completion rejected: {error:?}"));
             }
-            health.completed(upload);
+            if count == 1 {
+                health.completed(upload);
+            } else {
+                health.retire(upload, count);
+            }
         });
     }
 
     fn completed(&self, upload: bool) {
+        self.retire(upload, 1);
+    }
+
+    fn retire(&self, upload: bool, count: usize) {
         let mut state = self.state();
         if upload {
-            state.uploads -= 1;
+            state.uploads -= count;
         } else {
-            state.frames -= 1;
+            state.frames -= count;
         }
         // A continuously busy queue can make progress without becoming empty.
         // Bound the time since its last completion, not its first submission.

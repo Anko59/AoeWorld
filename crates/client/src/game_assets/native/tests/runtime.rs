@@ -225,7 +225,7 @@ async fn review_eviction_releases_differently_sized_mask() {
         vec![
             small,
             Cell {
-                size: [50; 2],
+                size: [60; 2],
                 ..small
             },
         ],
@@ -235,16 +235,17 @@ async fn review_eviction_releases_differently_sized_mask() {
     native.cache = FrameCache::new(8, 1, 10).unwrap();
     let (mut renderer, canvas) = canvas_atlas(&native).await;
     let mut art = empty_art();
-    // Fill one page with 64px slots. Cell two is the oldest unprotected slot.
+    // Each 60px cell plus two pixels on every edge fills a 64px square.
+    // Cell two is the oldest unprotected slot.
     for key in 2..=1025 {
-        native.cache.reserve(key, [50; 2], false, false).unwrap();
+        native.cache.reserve(key, [60; 2], false, false).unwrap();
     }
     art.resident.push(Some(AtlasAddress {
         page: 8,
-        uv: [2. / 2048., 2. / 2048., 50. / 2048., 50. / 2048.],
+        uv: [2. / 2048., 2. / 2048., 60. / 2048., 60. / 2048.],
     }));
     art.pick_masks
-        .note_tile([8, 2, 2, 50, 50], &[255; 10000], 50, [0, 0]);
+        .note_tile([8, 2, 2, 60, 60], &[255; 14400], 60, [0, 0]);
     native.requests(&[1]).unwrap();
     native.accept(0, bytes).unwrap();
     native
