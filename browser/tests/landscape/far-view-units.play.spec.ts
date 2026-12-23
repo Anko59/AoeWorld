@@ -366,6 +366,56 @@ test("map zoom draws bases by tier: houses vanish, the capital shows its realm",
   await expect(canvas).toHaveAttribute("data-settlements", "2");
 });
 
+test("a town says how many buildings it stands for at every zoom, and towns that merge add up", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const written: string[] = [];
+    Object.assign(window, { written });
+    const fill = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, y) {
+      written.push(text);
+      fill.call(this, text, x, y);
+    };
+  });
+  const rows = [
+    ...block(1, 498, 498, 1, 0),
+    ...block(90, 499, 499, 1, 1, 1),
+    ...block(30, 590, 430, 1, 1, 200),
+    ...block(1, 420, 580, 1, 1, 300), // a lone house needs no number
+  ];
+  const canvas = page.locator("#strategic-scene");
+  for (const [zoom, level, counts] of [
+    [0.04, 1, [91, 30, 1]],
+    [0.02, 2, [91, 30, 1]],
+    [0.002, 2, [122]],
+  ] as const) {
+    await far(page, 1280, [], rows, [
+      8000,
+      8000,
+      500,
+      500,
+      1280,
+      720,
+      zoom,
+      level,
+    ]);
+    const symbols = JSON.parse(
+      (await canvas.getAttribute("data-symbols")) ?? "[]",
+    ) as { layer: string; count: number }[];
+    expect(
+      symbols.filter((s) => s.layer === "bases").map((s) => s.count),
+    ).toEqual(counts);
+    const written = await page.evaluate(
+      () => (window as unknown as { written: string[] }).written,
+    );
+    expect(written.filter((text) => /^\d+$/.test(text)).map(Number)).toEqual(
+      expect.arrayContaining(counts.filter((count) => count > 1)),
+    );
+    expect(written).not.toContain("1");
+  }
+});
+
 test("a realm with several unnamed towns is named once at its capital", async ({
   page,
 }) => {
