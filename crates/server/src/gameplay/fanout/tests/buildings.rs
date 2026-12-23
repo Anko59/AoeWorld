@@ -275,9 +275,23 @@ async fn minimap_populates_on_paused_join_and_reconnect() {
     }
 }
 
+/// Player zero's first periodic report is offset from the holdings update.
+pub(super) fn first_map_turn(world: &mut GameWorld) {
+    for tick in 0..7 {
+        assert_eq!(world.tick().0, tick);
+        assert!(!crate::gameplay::minimap::map_due(
+            world.tick(),
+            PlayerId(0)
+        ));
+        world.advance();
+    }
+    assert!(crate::gameplay::minimap::map_due(world.tick(), PlayerId(0)));
+}
+
 #[tokio::test]
 async fn minimap_survives_a_superseded_camera_revision() {
     let service = crate::GameplayService::new(Seed(7));
+    first_map_turn(&mut *service.world.write().await);
     let (sender, mut rx) = tokio::sync::mpsc::channel(64);
     let (id, _) = service.register(None, sender).await;
     service
@@ -301,6 +315,7 @@ async fn minimap_survives_a_superseded_camera_revision() {
 #[tokio::test]
 async fn returning_to_fog_discards_both_pending_and_in_flight_whole_maps() {
     let service = crate::GameplayService::new(Seed(7));
+    first_map_turn(&mut *service.world.write().await);
     let (sender, mut rx) = tokio::sync::mpsc::channel(64);
     let (id, _) = service.register(None, sender.clone()).await;
     service.see_everything(id, true).await;
@@ -330,6 +345,7 @@ async fn returning_to_fog_discards_both_pending_and_in_flight_whole_maps() {
 #[tokio::test]
 async fn minimap_survives_pending_snapshot_with_queue_space() {
     let service = crate::GameplayService::new(Seed(7));
+    first_map_turn(&mut *service.world.write().await);
     let (sender, mut rx) = tokio::sync::mpsc::channel(1);
     let (id, _) = service.register(None, sender).await;
     service
@@ -357,6 +373,7 @@ async fn minimap_survives_pending_snapshot_with_queue_space() {
 async fn minimap_retries_after_full_queue_on_next_tick() {
     use aoe_protocol::GameplayServerMessage as M;
     let service = crate::GameplayService::new(Seed(7));
+    first_map_turn(&mut *service.world.write().await);
     let (sender, mut rx) = tokio::sync::mpsc::channel(64);
     let (id, _) = service.register(None, sender.clone()).await;
     service
@@ -380,6 +397,43 @@ async fn minimap_retries_after_full_queue_on_next_tick() {
         }
         service.world.write().await.advance();
     }
+}
+
+#[tokio::test]
+async fn a_full_queue_on_the_map_turn_keeps_the_report_for_the_next_tick() {
+    use aoe_protocol::GameplayServerMessage as M;
+    let service = crate::GameplayService::new(Seed(7));
+    let (sender, mut rx) = tokio::sync::mpsc::channel(64);
+    let (id, _) = service.register(None, sender.clone()).await;
+    service
+        .subscribe(id, 1, TileRect::from_xywh(0, 0, 96, 96), true)
+        .await;
+    while rx.try_recv().is_ok() {}
+    for _ in 0..6 {
+        service.tick().await;
+        while let Ok(message) = rx.try_recv() {
+            assert!(!matches!(message, M::Minimap { .. }));
+        }
+    }
+
+    let full = sender.try_reserve_many(64).unwrap();
+    service.tick().await;
+    let expected = {
+        let world = service.world.read().await;
+        assert_eq!(world.tick().0, 7);
+        crate::gameplay::minimap::overview(&world, PlayerId(0))
+    };
+    assert_eq!(
+        service.sessions.lock().await[&id].pending_minimap.as_ref(),
+        Some(&expected)
+    );
+    drop(full);
+    service.tick().await;
+    let maps: Vec<_> = std::iter::from_fn(|| rx.try_recv().ok())
+        .filter(|m| matches!(m, M::Minimap { .. }))
+        .collect();
+    assert_eq!(maps, [expected]);
+    assert!(service.sessions.lock().await[&id].pending_minimap.is_none());
 }
 
 #[tokio::test]

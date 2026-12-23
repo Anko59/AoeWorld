@@ -140,7 +140,7 @@ impl GameplayService {
         Self::from_world_slots(world, setups, None, None)
     }
 
-    /// Units alive in the world, and what the last tick spent where.
+    /// Current tick and the number of units on the field.
     pub(crate) async fn tick_and_units(&self) -> (u64, usize) {
         let world = self.world.read().await;
         (world.tick().0, world.unit_count())
@@ -275,6 +275,11 @@ impl GameplayService {
             let _ = sender.send(rejection).await;
             return;
         };
+        // A camera move keeps the resource amounts. An explicit recovery
+        // also repairs a lost resource baseline.
+        if whole {
+            session.resource_revision = None;
+        }
         self.person_sees(session_id, session, subscription);
         let failed = !fanout::subscription::Delivery::offer(
             &mut session.subscription_delivery,
@@ -368,8 +373,8 @@ impl GameplayService {
         session.resident_buildings = buildings;
         session.resident_animals = animals;
         session.resident_projectiles = projectiles;
-        session.resident_move_queues =
-            fanout::move_queues(world, player, units.iter().map(|u| u.id));
+        let ids = units.iter().map(|u| u.id);
+        session.resident_move_queues = Arc::new(fanout::move_queues(world, player, ids));
         session.vision_revision = Some(vision_revision);
         let land = world.land_control_seen(player, sight.all);
         let holding_message = economy::holdings::message(&land, revision, world.tick());
@@ -410,7 +415,7 @@ impl GameplayService {
             initial.push(GameplayServerMessage::MoveQueues {
                 revision,
                 tick: world.tick(),
-                queues: session.resident_move_queues.clone(),
+                queues: (*session.resident_move_queues).clone(),
             });
         }
         let zones = session.office_zones.initial(world, player, session.ai);

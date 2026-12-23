@@ -185,15 +185,18 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
     use aoe_protocol::{GameplayServerMessage as M, ProjectileKind, ProjectileState};
 
     let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
-    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    // Diplomacy is due every tick at 4 Hz, including both minimap turns.
+    let mut config = WorldConfig::new(256, 256, Seed(7)).unwrap();
+    config.tick_hz = 4;
+    let mut world = GameWorld::new(config).unwrap();
     let primary = world.spawn_unit(PlayerId(0), at(20, 20)).unwrap();
+    buildings::first_map_turn(&mut world);
     let service = GameplayService::from_scale_world(world, primary);
     let (sender, mut receiver) = tokio::sync::mpsc::channel(8);
     let (id, _) = service.register(None, sender.clone()).await;
     let region = TileRect::from_xywh(0, 0, 64, 64);
 
-    // Pressure creates the retained worker. Drain it fully, leaving an empty
-    // outgoing queue and an idle worker, as after a temporarily slow client.
+    // Fill and drain the queue once to leave a retained, idle worker.
     let noise = || M::Error {
         code: 429,
         message: "pressure fixture".to_owned(),
@@ -226,10 +229,8 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
     assert!(matches!(receiver.try_recv().unwrap(), M::Minimap { .. }));
     assert!(receiver.is_empty());
 
-    // Every following await takes an uncontended lock and completes inline.
-    // The current-thread runtime therefore cannot poll the worker between
-    // queuing revision 2 and delivering changes captured after its snapshot.
-    // The queue is full again: with room in it the view would go out at once.
+    // Fill again to defer revision 2. Uncontended awaits on this thread
+    // keep the worker idle until we deliver changes after the snapshot.
     fill();
     service.subscribe(id, 2, region, true).await;
     for _ in 0..8 {

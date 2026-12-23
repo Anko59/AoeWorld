@@ -156,4 +156,14 @@ async fn unchanged_resource_memory_sends_nothing_when_observers_change() {
     let next = resource_message(&mut rx);
     assert_eq!(next.from_revision, Some(revealed.revision));
     assert!(next.changes.iter().any(|c| c.id == starting.id));
+
+    // Recovery of a lost baseline must work even when no amount changed.
+    service.resync(id, 3).await;
+    service.publish_resources().await;
+    let repaired = resource_message(&mut rx);
+    assert_eq!(repaired.subscription_revision, 3);
+    assert_eq!(repaired.revision, next.revision);
+    assert_eq!(repaired.from_revision, None);
+    assert!(repaired.changes.iter().any(|c| c.id == hidden.id));
+    assert!(repaired.changes.iter().any(|c| c.id == starting.id));
 }

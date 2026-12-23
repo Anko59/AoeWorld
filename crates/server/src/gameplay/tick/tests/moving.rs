@@ -449,3 +449,6 @@ async fn a_moved_camera_does_not_send_the_known_resources_again() {
     let sessions = fixture.service.sessions.lock().await;
     assert_eq!(sessions[&id].resource_revision, held);
 }
+
+#[path = "world_pan.rs"]
+mod world_pan;
