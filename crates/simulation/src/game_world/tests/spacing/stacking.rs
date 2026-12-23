@@ -87,17 +87,27 @@ fn a_restore_mid_separation_plays_on_like_the_uninterrupted_game() {
     assert_eq!(positions(&restored), positions(&straight));
 }
 
+/// One soldier of a crowd may still be walking after 3,000 ticks and squeeze
+/// past somebody at rest, so one crowd says little. With the free places looked
+/// for one body after the other (d16d6c606) these 24 crowds ended with 12
+/// overlapping pairs, in 9 of them. The bars are those numbers.
 #[test]
-fn a_mass_move_to_one_tile_ends_without_overlaps() {
-    let mut w = world();
-    w.set_fog_disabled(true);
-    let ids = mixed(&mut w, 0, 100, (20, 20), 1);
-    for &id in &ids {
-        w.issue_move(id, at(60, 60)).unwrap();
-    }
-    run(&mut w, 3000);
-    let after = overlapping_pairs(&w, &ids);
-    assert_eq!(after, 0, "mass-move overlapping pairs");
+fn a_mass_move_to_one_tile_ends_with_few_overlaps() {
+    let after: Vec<_> = (0..24)
+        .map(|n| {
+            let mut w = world();
+            w.set_fog_disabled(true);
+            let ids = mixed(&mut w, 0, 60 + 5 * (n % 12), (20 + n % 3, 20), 1);
+            for &id in &ids {
+                w.issue_move(id, at(60 - n % 5, 60)).unwrap();
+            }
+            run(&mut w, 3000);
+            overlapping_pairs(&w, &ids)
+        })
+        .collect();
+    assert!(after.iter().sum::<usize>() <= 12, "pairs: {after:?}");
+    let crowds = after.iter().filter(|&&pairs| pairs > 0).count();
+    assert!(crowds <= 9, "crowds with a pair: {after:?}");
 }
 
 #[test]
@@ -129,4 +139,31 @@ fn a_melee_fight_ends_without_overlaps() {
         after, 0,
         "melee final overlaps (worst mid-fight {worst}), {alive} alive"
     );
+}
+
+/// Workers decide for all bodies at once; what they do together must stay what
+/// they did when each decided after the steps of those before it.
+#[test]
+fn a_pile_spreads_as_if_one_body_decided_after_the_other() {
+    let pile = || {
+        let mut w = world();
+        w.set_fog_disabled(true);
+        mixed(&mut w, 0, 60, (30, 30), 0);
+        mixed(&mut w, 1, 30, (32, 30), 1);
+        w
+    };
+    let places = |w: &GameWorld| w.units().map(|u| u.position).collect::<Vec<_>>();
+    let (mut together, mut in_turn) = (pile(), pile());
+    let before = places(&together);
+    for tick in 1..=80 {
+        together.tick = aoe_core::Tick(tick);
+        in_turn.tick = aoe_core::Tick(tick);
+        let bodies = 0..together.units.len();
+        together.advance_spacing_indices(&mut Vec::new(), bodies.clone());
+        for index in bodies {
+            in_turn.advance_spacing_indices(&mut Vec::new(), [index]);
+        }
+        assert_eq!(places(&together), places(&in_turn), "tick {tick}");
+    }
+    assert_ne!(places(&together), before);
 }

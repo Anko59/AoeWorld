@@ -4,10 +4,15 @@
 //! mutable building access goes through [`GameWorld::building_mut`] (or marks
 //! the id itself), and a watch gain marks its building. No tick clones or
 //! compares every watched building any more.
-use crate::game_world::IdList;
+use super::PlayerVision;
+use crate::game_world::{IdList, parallel};
 use crate::{GameBuilding, GameWorld};
 use aoe_core::{EntityId, PlayerId};
 use std::collections::BTreeMap;
+
+/// Changed buildings from which on players remember them side by side; fewer
+/// cost less than handing them to the workers.
+const SIDE_BY_SIDE: usize = 64;
 
 impl GameWorld {
     /// Authoritative last observations, including buildings destroyed unseen.
@@ -155,26 +160,40 @@ impl GameWorld {
             return 0;
         }
         let visited = dirty.len();
+        let mut watched = BTreeMap::<PlayerId, Vec<EntityId>>::new();
         for id in dirty {
-            let (Some(building), Some(watched)) = (
-                self.economy.buildings.get(&id),
-                self.vision.building_watchers.get(&id),
-            ) else {
-                continue;
-            };
-            let building = self
-                .economy
-                .queues
-                .project(self.economy.construction.project(building));
-            for player in &watched.watchers {
-                if let Some(vision) = self.vision.players.get_mut(player)
-                    // Only a differing snapshot is a change.
-                    && vision.remembered.get(&id) != Some(building.as_ref())
-                {
-                    vision.changed.insert(id);
-                    vision.remembered.insert(id, building.clone().into_owned());
+            let watchers = self.vision.building_watchers.get(&id);
+            for &player in watchers.into_iter().flat_map(|w| &w.watchers) {
+                watched.entry(player).or_default().push(id);
+            }
+        }
+        let economy = &self.economy;
+        let remember = |(vision, ids): &mut (&mut PlayerVision, Vec<EntityId>)| {
+            for id in ids.iter() {
+                let Some(building) = economy.buildings.get(id) else {
+                    continue;
+                };
+                let now = economy
+                    .queues
+                    .project(economy.construction.project(building));
+                // Only a differing snapshot is a change.
+                if vision.remembered.get(id) != Some(now.as_ref()) {
+                    vision.changed.insert(*id);
+                    vision.remembered.insert(*id, now.into_owned());
                 }
             }
+        };
+        // Each player writes only its own memory, so they go side by side.
+        let mut memories: Vec<_> = self
+            .vision
+            .players
+            .iter_mut()
+            .filter_map(|(player, vision)| Some((vision, watched.remove(player)?)))
+            .collect();
+        if visited < SIDE_BY_SIDE {
+            memories.iter_mut().for_each(remember);
+        } else {
+            parallel::par_each_mut(&mut memories, remember);
         }
         visited
     }

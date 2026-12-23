@@ -56,6 +56,7 @@ impl GameWorld {
         counters.insert("upkeep_food_paid".to_owned(), self.economy.upkeep_food_paid);
         counters.insert("members_steered".to_owned(), self.members_steered());
         counters.insert("hidden_cameras".to_owned(), self.vision.hidden_cameras);
+        counters.insert("soldiers_off_piles".to_owned(), self.idle_spacing.laid_out);
         counters.insert(
             "general_retreats".to_owned(),
             self.economy.generals.retreats,

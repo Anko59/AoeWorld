@@ -7,8 +7,13 @@ use aoe_core::WorldPosition;
 #[path = "collision/bridge.rs"]
 mod bridge;
 mod index;
+mod policy;
+mod recheck;
 mod terrain;
 pub(crate) use index::{CellHasher, CollisionIndex, Neighborhood, key};
+use policy::SweepPolicy;
+pub(super) use recheck::REFUSERS;
+use recheck::{Asked, Refusers};
 
 /// Hard shares of the radii sum: friendly traffic 50%, workers 75%, others 100%.
 /// Ships keep whole hulls outside narrow-water and fishing contacts (contact.rs).
@@ -17,20 +22,13 @@ pub(super) const HARD_FRIEND_IDLE: i64 = 50;
 const HARD_FRIEND_WORKING: i64 = 75;
 const HARD_OTHER: i64 = 100;
 
-#[derive(Clone, Copy)]
-struct SweepPolicy {
-    file: Option<aoe_core::EntityId>,
-    soft: bool,
-    work_squeeze: bool,
-    /// A work approach whose granted squeeze still did not move it.
-    stalled_work: bool,
-    narrow_water: bool,
-    blocked: u16,
-}
-
+#[derive(Default)]
 pub(super) struct SweepContext<'a, 'b> {
     pub(super) bounds: Option<(i32, i32)>,
     pub(super) neighbors: Option<&'a Neighborhood<'b>>,
+    pub(super) asked: Asked,
+    /// Told who refuses the sweep.
+    pub(super) refusers: Option<&'a Refusers>,
 }
 
 /// The centre distance below which `unit` may never enter `other`.
@@ -159,7 +157,7 @@ impl GameWorld {
             repairing_spawn,
             SweepContext {
                 bounds,
-                neighbors: None,
+                ..Default::default()
             },
         )
     }
@@ -175,7 +173,12 @@ impl GameWorld {
         repairing_spawn: bool,
         context: SweepContext<'_, '_>,
     ) -> bool {
-        let SweepContext { bounds, neighbors } = context;
+        let SweepContext {
+            bounds,
+            neighbors,
+            asked,
+            refusers,
+        } = context;
         let unit = &self.units[index].state;
         let assault = self.melee_building_assault(unit);
         // A shared contact can hold more bodies than a collision cell samples.
@@ -205,7 +208,7 @@ impl GameWorld {
         // Overflow keeps whole-tile bounds; otherwise use the half-step swept AABB.
         let swept = maximum_radius + padding + ((dx.abs().max(dy.abs()) + 1) / 2) as i32;
         let reach = own_radius
-            + if self.collisions.has_overfull_cells() {
+            + if self.collisions.overfull_near(from, to) {
                 768 + padding
             } else if bounds.is_some() {
                 swept
@@ -231,81 +234,72 @@ impl GameWorld {
                 clamp(i64::from(from.y.max(to.y)) + broad_radius),
             )
         };
-        let clear = !self.collisions.blocked_in_with(
-            index::BodyQuery {
-                at: midpoint,
-                reach,
-                window,
-                naval: unit.kind.is_naval(),
-                salt: self.tick.0.wrapping_add(u64::from(unit.id.0)),
-            },
-            neighbors,
-            &self.group_work,
-            |id| {
-                if id == unit.id {
-                    return false;
-                }
-                let record = &self.units[self.collisions.unit_index(id)];
-                let other = &record.state;
-                if other.hp == 0
-                    || (stationary && other.moving)
-                    || (assault.is_some()
-                        && unit.player == other.player
-                        && unit.attack_target == other.attack_target)
-                {
-                    return false;
-                }
-                let SweepPolicy {
-                    file,
-                    soft,
-                    work_squeeze,
-                    stalled_work,
-                    narrow_water,
-                    blocked,
-                } = *policy.get_or_insert_with(|| self.sweep_policy(index, from, unit));
-                if file.is_some() && other.player == unit.player {
-                    return false;
-                }
-                // Members of one formation stand a slot apart by construction
-                // and may brush through each other while both move; a member
-                // at rest stays hard, so arrivals never settle on it.
-                if other.moving
-                    && record.formation.is_some()
-                    && record.formation == self.units[index].formation
-                {
-                    return false;
-                }
-                let r = if stalled_work && other.player == unit.player && !other.moving {
-                    // Two gatherers a tile apart no longer seal a lane; a
-                    // worker standing in a one-tile corridor is walked through.
-                    super::contact::stalled_work_distance(unit, other, blocked)
-                } else if !soft && !work_squeeze && !unit.kind.is_naval() {
-                    i64::from(own_radius + other.kind.collision_radius())
-                } else {
-                    self.movement_contact_distance(unit, other, soft, narrow_water, work_squeeze)
-                } + i64::from(padding);
-                let x = i64::from(other.position.x) - i64::from(from.x);
-                let y = i64::from(other.position.y) - i64::from(from.y);
-                let start = x * x + y * y;
-                let dot = x * dx + y * dy;
-                // Spawn overlaps may separate without moving closer; separated bodies stay hard.
-                let hit = if start < r * r {
-                    padding > 0 || {
-                        let x = i64::from(other.position.x) - i64::from(to.x);
-                        let y = i64::from(other.position.y) - i64::from(to.y);
-                        !repairing_spawn && x * x + y * y < start
-                    }
-                } else if dot <= 0 {
-                    false
-                } else if dot >= length {
+        let mut refuses = |id: aoe_core::EntityId| {
+            if id == unit.id {
+                return false;
+            }
+            let record = &self.units[self.collisions.unit_index(id)];
+            let other = &record.state;
+            if other.hp == 0
+                || (stationary && other.moving)
+                || (assault.is_some()
+                    && unit.player == other.player
+                    && unit.attack_target == other.attack_target)
+            {
+                return false;
+            }
+            let SweepPolicy {
+                file,
+                soft,
+                work_squeeze,
+                stalled_work,
+                narrow_water,
+                blocked,
+            } = *policy.get_or_insert_with(|| self.sweep_policy(index, from, unit));
+            if file.is_some() && other.player == unit.player {
+                return false;
+            }
+            // Members of one formation stand a slot apart by construction
+            // and may brush through each other while both move; a member
+            // at rest stays hard, so arrivals never settle on it.
+            if other.moving
+                && record.formation.is_some()
+                && record.formation == self.units[index].formation
+            {
+                return false;
+            }
+            let r = if stalled_work && other.player == unit.player && !other.moving {
+                // Two gatherers a tile apart no longer seal a lane; a
+                // worker standing in a one-tile corridor is walked through.
+                super::contact::stalled_work_distance(unit, other, blocked)
+            } else if !soft && !work_squeeze && !unit.kind.is_naval() {
+                i64::from(own_radius + other.kind.collision_radius())
+            } else {
+                self.movement_contact_distance(unit, other, soft, narrow_water, work_squeeze)
+            } + i64::from(padding);
+            let x = i64::from(other.position.x) - i64::from(from.x);
+            let y = i64::from(other.position.y) - i64::from(from.y);
+            let start = x * x + y * y;
+            let dot = x * dx + y * dy;
+            // Spawn overlaps may separate without moving closer; separated bodies stay hard.
+            let hit = if start < r * r {
+                padding > 0 || {
                     let x = i64::from(other.position.x) - i64::from(to.x);
                     let y = i64::from(other.position.y) - i64::from(to.y);
-                    x * x + y * y < r * r
-                } else {
-                    let cross = i128::from(x) * i128::from(dy) - i128::from(y) * i128::from(dx);
-                    cross * cross < i128::from(r * r) * i128::from(length)
-                };
-                hit && !(blocked >= 16
+                    !repairing_spawn && x * x + y * y < start
+                }
+            } else if dot <= 0 {
+                false
+            } else if dot >= length {
+                let x = i64::from(other.position.x) - i64::from(to.x);
+                let y = i64::from(other.position.y) - i64::from(to.y);
+                x * x + y * y < r * r
+            } else {
+                let cross = i128::from(x) * i128::from(dy) - i128::from(y) * i128::from(dx);
+                cross * cross < i128::from(r * r) * i128::from(length)
+            };
+            let hit = hit
+                && !(blocked >= 16
                     && unit.task == UnitTask::Moving
                     && other.task == UnitTask::Moving
                     && other.player == unit.player
@@ -318,8 +312,30 @@ impl GameWorld {
                         .deck_heading(self.collisions.unit_index(id))
                         .is_some_and(|(x, y)| x * dx + y * dy < 0)
                     && *narrow.get_or_insert_with(|| self.passing_lane(index, from, blocked))
-                    && self.passing_lane(self.collisions.unit_index(id), other.position, u16::MAX))
+                    && self.passing_lane(self.collisions.unit_index(id), other.position, u16::MAX));
+            // One that names the bodies in the way goes on until it has enough.
+            hit && refusers.is_none_or(|refusers| refusers.add(id))
+        };
+        match asked {
+            Asked::Everybody => {}
+            Asked::Written => {
+                return !self
+                    .collisions
+                    .written_blocks(window, unit.kind.is_naval(), refuses);
+            }
+            Asked::One(id) => return !(self.in_window(id, unit, window) && refuses(id)),
+        }
+        let clear = !self.collisions.blocked_in_with(
+            index::BodyQuery {
+                at: midpoint,
+                reach,
+                window,
+                naval: unit.kind.is_naval(),
+                salt: self.tick.0.wrapping_add(u64::from(unit.id.0)),
             },
+            neighbors,
+            &self.group_work,
+            &mut refuses,
             |tile| {
                 if assault.is_some() {
                     // The members of a shared assault may fill a whole cell.
@@ -359,70 +375,6 @@ impl GameWorld {
         }
         clear
     }
-
-    fn sweep_policy(
-        &self,
-        index: usize,
-        from: WorldPosition,
-        unit: &crate::GameUnit,
-    ) -> SweepPolicy {
-        // Melee may strike within reach while still approaching its preferred
-        // point. Other traffic keeps full separation until its bounded squeeze.
-        let attack = unit.attack_target;
-        let crowded = attack
-            .and_then(|target| self.attack_goal(target, unit.player))
-            .is_some_and(|goal| self.melee_contact_traffic(unit.id, &goal));
-        // A persistently blocked group member earns the same bounded friendly
-        // passing clearance as an independent mover. Group membership must not
-        // make parked friendly bodies an unbreakable wall.
-        let obstruction = self.units[index].obstruction;
-        let soft = crowded
-            || (attack.is_none()
-                && obstruction.is_some_and(|o| {
-                    let (x, y) = (
-                        i64::from(o.goal.x) - i64::from(from.x),
-                        i64::from(o.goal.y) - i64::from(from.y),
-                    );
-                    o.pass_until > self.tick.0
-                        && (x * x + y * y > 2048 * 2048
-                            || self
-                                .formation_destination_slot(unit.id)
-                                .is_some_and(|goal| {
-                                    let dx = i64::from(goal.x) - i64::from(from.x);
-                                    let dy = i64::from(goal.y) - i64::from(from.y);
-                                    dx * dx + dy * dy > 2048 * 2048
-                                })
-                            || self.free_work_approach(index, self.work_approach_goal(index, &o)))
-                }));
-        let work_squeeze = unit.kind == UnitKind::Villager
-            && obstruction.is_some()
-            && self.crowded_resource_approach(unit.id);
-        let narrow_water = unit.kind.is_naval() && unit.moving && self.narrow_water_lane(from);
-        // On a deck or in a one-lane passage a player's own bodies that are
-        // not travelling the same way (oncoming or standing) pass through each
-        // other, so a head-on meeting can never lock the lane for anyone.
-        // Inside a one-lane passage a single file's own members pass through
-        // each other: a knot of friendly bodies at the mouth cannot lock it.
-        // Both passes are last resorts for a body that has stayed blocked, so
-        // the group lookup waits for 16 blocked ticks (the same answer).
-        let blocked = obstruction.map_or(0, |o| o.blocked);
-        let file = (blocked >= 16)
-            .then(|| self.single_file_group(index))
-            .flatten()
-            .filter(|_| {
-                self.near_deck(from)
-                    || (blocked >= 64 && self.static_clearance(unit.kind, from.tile_floor()) <= 1)
-            });
-        let stalled_work = soft && attack.is_none() && self.stalled_work_approach(index);
-        SweepPolicy {
-            file,
-            soft,
-            work_squeeze,
-            stalled_work,
-            narrow_water,
-            blocked,
-        }
-    }
 }
 
 #[cfg(not(test))]
@@ -460,7 +412,7 @@ impl GameWorld {
             repairing_spawn,
             SweepContext {
                 bounds,
-                neighbors: None,
+                ..Default::default()
             },
         )
     }

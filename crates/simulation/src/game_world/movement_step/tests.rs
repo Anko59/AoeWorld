@@ -1,5 +1,5 @@
 use super::*;
-use aoe_core::{Seed, TileCoord, WorldConfig};
+use aoe_core::{PlayerId, Seed, TileCoord, WorldConfig};
 
 #[test]
 fn a_scalar_mover_recovers_a_refined_chord_at_a_diagonal_bridge() {
@@ -92,6 +92,7 @@ fn a_motion_commit_without_displacement_wakes_idle_acquisition() {
             bucket: w.units[index].bucket,
             vision_stale: false,
             member: None,
+            blocked: None,
         };
         assert!(w.apply_step_full(proposal, &mut Vec::new(), &mut Vec::new()));
         w.advance_combat(&mut Vec::new());
@@ -120,7 +121,7 @@ fn group_neighbor_radius_bound_grows_at_spawn_and_stays_conservative_after_remov
 }
 
 #[test]
-fn a_snapshot_with_overfull_cells_cannot_certify_an_ordered_group_step() {
+fn only_local_overflow_prevents_certifying_an_ordered_group_step() {
     let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(0)).unwrap()).unwrap();
     let center = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
     let mover = world
@@ -149,13 +150,33 @@ fn a_snapshot_with_overfull_cells_cannot_certify_an_ordered_group_step() {
     let mut tables = Tables::default();
     tables.refresh(&world, true);
     let index = world.lookup[&mover];
+    let here = world.units[index].state.position;
+    let pile = center(100, 100);
+    // A distant crowd cannot enter the sweep.
+    assert!(world.collisions.overfull_near(pile, pile));
+    assert!(!world.collisions.overfull_near(here, here));
     let proposal = world.propose_group_step(index, &tables).unwrap();
-    assert!(world.collisions.has_overfull_cells());
-    assert!(!proposal.member.unwrap().certified);
-    // A preceding ordered write can remove overflow. The old proposal must
-    // still recheck: its snapshot sampled only 32 members of the overfull cell.
+    assert!(proposal.member.unwrap().certified);
     world.remove_unit(crowd.pop().unwrap());
-    assert!(!world.collisions.has_overfull_cells());
+    assert!(!world.collisions.overfull_near(pile, pile));
+    // In the same block the snapshot samples only 32 bodies. Removing
+    // the overflow later cannot retroactively certify this proposal.
+    let mut nearby = Vec::new();
+    for _ in 0..33 {
+        let unit = world
+            .spawn_kind(PlayerId(1), crate::UnitKind::Militia, center(25, 25))
+            .unwrap();
+        world.issue_move(unit, center(25, 60)).unwrap();
+        nearby.push(unit);
+    }
+    tables.refresh(&world, true);
+    assert!(world.collisions.overfull_near(here, here));
+    let proposal = world
+        .propose_group_step(world.lookup[&mover], &tables)
+        .unwrap();
+    assert!(!proposal.member.unwrap().certified);
+    world.remove_unit(nearby.pop().unwrap());
+    assert!(!world.collisions.overfull_near(here, here));
     assert!(!proposal.member.unwrap().certified);
     tables.refresh(&world, true);
     let proposal = world

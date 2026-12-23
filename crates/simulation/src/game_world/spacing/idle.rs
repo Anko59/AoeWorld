@@ -18,6 +18,10 @@ pub(crate) struct IdleSpacing {
     /// never has a lower-numbered idle body inside its radius that it can leave.
     // Phase supplies the low two bits, so all four sets together take one bit per id.
     dirty: [IdSet; 4],
+    /// Idle units a walker passed. Only a working villager gives way to one.
+    passed: [IdSet; 4],
+    /// Bodies moved off piles that came into view, ever (`piles.rs`).
+    pub(crate) laid_out: u64,
     #[cfg(test)]
     pub(crate) inspected_units: usize,
     #[cfg(test)]
@@ -74,7 +78,7 @@ impl IdleSpacing {
             };
             if cell.units.len() <= NEAR_WINDOW {
                 for &id in &cell.units {
-                    self.dirty[id.0 as usize % 4].insert(EntityId(id.0 / 4));
+                    self.passed[id.0 as usize % 4].insert(EntityId(id.0 / 4));
                 }
             }
         }
@@ -108,11 +112,21 @@ impl IdleSpacing {
     /// arrives, is born or is pushed beside others, and keeps itself awake while
     /// it moves or is blocked, so a settled crowd costs nothing and a stacked
     /// one costs work in proportion to its overlaps.
-    pub(crate) fn take_woken(&mut self, phase: usize) -> Vec<EntityId> {
-        let dirty = &mut self.dirty[phase];
-        let mut batch = Vec::with_capacity(dirty.len());
-        batch.extend(dirty.iter().map(|id| EntityId(id.0 * 4 + phase as u32)));
+    ///
+    /// The flag marks one that only a walker woke.
+    pub(crate) fn take_woken(&mut self, phase: usize) -> Vec<(EntityId, bool)> {
+        let (dirty, passed) = (&mut self.dirty[phase], &mut self.passed[phase]);
+        let mut batch = Vec::with_capacity(dirty.len() + passed.len());
+        let whole = |id: EntityId| EntityId(id.0 * 4 + phase as u32);
+        batch.extend(dirty.iter().map(|id| (whole(id), false)));
+        batch.extend(
+            passed
+                .iter()
+                .filter(|&id| !dirty.contains(id))
+                .map(|id| (whole(id), true)),
+        );
         dirty.clear();
+        passed.clear();
         #[cfg(test)]
         {
             self.woken_visits = batch.len();
@@ -185,6 +199,7 @@ impl IdleSpacing {
             self.slots[displaced.0 as usize] = slot;
         }
         self.dirty[id.0 as usize % 4].remove(EntityId(id.0 / 4));
+        self.passed[id.0 as usize % 4].remove(EntityId(id.0 / 4));
         if cell.units.is_empty() {
             let mut occupied = cell.adjacent;
             self.cells.remove(&key(tile));

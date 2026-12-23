@@ -439,20 +439,24 @@ impl GameWorld {
     /// A view at unit zoom arrived over `area`: the gatherers on trips that
     /// stand or work there are woken, so they end their trips and walk to
     /// work at once. One pass over the jobs, only when a view changes.
-    pub(crate) fn wake_trips_in_view(&mut self, area: aoe_core::TileRect) {
-        let woken: Vec<EntityId> = self
-            .economy
-            .gatherers
-            .iter()
-            .filter(|(id, task)| {
-                task.remote.is_some()
-                    && (area.contains(task.tile)
-                        || self.lookup.get(id).is_some_and(|&i| {
-                            area.contains(self.units[i].state.position.tile_floor())
-                        }))
-            })
-            .map(|(&id, _)| id)
-            .collect();
+    pub(crate) fn wake_trips_in_view(&mut self, areas: &[aoe_core::TileRect]) {
+        if areas.is_empty() {
+            return;
+        }
+        let inside = |tile| areas.iter().any(|area| area.contains(tile));
+        let woken: Vec<EntityId> =
+            self.economy
+                .gatherers
+                .iter()
+                .filter(|(id, task)| {
+                    task.remote.is_some()
+                        && (inside(task.tile)
+                            || self.lookup.get(id).is_some_and(|&i| {
+                                inside(self.units[i].state.position.tile_floor())
+                            }))
+                })
+                .map(|(&id, _)| id)
+                .collect();
         for id in woken {
             self.economy.gatherers.wake(id);
         }

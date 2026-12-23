@@ -4,7 +4,10 @@ use aoe_core::{TileCoord, WorldPosition};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, VecDeque};
 
+mod detour;
 mod work;
+pub(super) use detour::Detour;
+use detour::{Rejoin, no_nearer};
 
 const RADIUS: i32 = 8;
 const STEP: i32 = 256;
@@ -46,11 +49,7 @@ fn trace_path(
 impl GameWorld {
     /// Rejoin at most four retained route tiles ahead. Flat ground has the
     /// same implicit tile route. The continuation beyond the join stays intact.
-    pub(in crate::game_world) fn refine_unit_route(
-        &mut self,
-        index: usize,
-        order: &mut MovementOrder,
-    ) -> bool {
+    fn rejoin_goal(&self, index: usize, order: &MovementOrder) -> Rejoin {
         let from = self.units[index].state.position;
         let start = from.tile_floor();
         let stationary_only = self.has_work_task(self.units[index].state.id);
@@ -88,6 +87,27 @@ impl GameWorld {
                 goal = next;
             }
         }
+        Rejoin {
+            goal,
+            pops,
+            bypass,
+            short_join,
+        }
+    }
+
+    /// Finds a way round what blocks the mover, to where it meets its route again.
+    pub(in crate::game_world) fn refine_unit_route(
+        &mut self,
+        index: usize,
+        order: &mut MovementOrder,
+    ) -> bool {
+        let from = self.units[index].state.position;
+        let Rejoin {
+            goal,
+            pops,
+            bypass,
+            short_join,
+        } = self.rejoin_goal(index, order);
         let local = if (short_join || bypass) && pops == 0 {
             self.local_free_arrival_route(index, goal)
         } else {
@@ -112,10 +132,7 @@ impl GameWorld {
             && self.units[index]
                 .obstruction
                 .is_some_and(|o| o.blocked >= 48)
-            && local
-                .as_ref()
-                .and_then(|p| p.back())
-                .is_none_or(|&at| distance(at, goal).saturating_add(64) >= distance(from, goal))
+            && no_nearer(local.as_ref(), goal, from)
             && self.refine_lateral_escape(index, order)
         {
             return true;
@@ -195,27 +212,14 @@ impl GameWorld {
     /// yielding leaves that pocket before requesting a fresh coarse route.
     fn refine_lateral_escape(&mut self, index: usize, order: &mut MovementOrder) -> bool {
         let from = self.units[index].state.position;
-        let dx = i64::from(order.waypoint.x) - i64::from(from.x);
-        let dy = i64::from(order.waypoint.y) - i64::from(from.y);
-        let length = i64::from(distance(from, order.waypoint));
-        let side = i64::from(self.units[index].obstruction.map_or(1, |o| o.side));
-        for side in [side, -side] {
-            let lateral = (-dy * side, dx * side);
-            let goal = WorldPosition::new(
-                from.x.saturating_add((lateral.0 * 1536 / length) as i32),
-                from.y.saturating_add((lateral.1 * 1536 / length) as i32),
-            );
-            let Some(mut path) = self.local_free_arrival_route(index, goal) else {
-                continue;
-            };
-            let Some(end) = path.back().copied() else {
-                continue;
-            };
-            let progress = (i64::from(end.x) - i64::from(from.x)) * lateral.0
-                + (i64::from(end.y) - i64::from(from.y)) * lateral.1;
-            if progress < length * 512 {
+        for lateral in self.lateral_goals(index, order) {
+            let path = self.local_free_arrival_route(index, lateral.goal);
+            if !lateral.reached(path.as_ref(), from) {
                 continue;
             }
+            let Some(mut path) = path else {
+                continue;
+            };
             let Some(waypoint) = path.pop_front() else {
                 continue;
             };
@@ -244,7 +248,7 @@ impl GameWorld {
         index: usize,
         goal: WorldPosition,
     ) -> Option<VecDeque<WorldPosition>> {
-        self.local_search(index, goal, false, STEP)
+        self.planned_or_search(index, goal, false)
     }
 
     pub(super) fn local_free_arrival_route(
@@ -252,7 +256,7 @@ impl GameWorld {
         index: usize,
         goal: WorldPosition,
     ) -> Option<VecDeque<WorldPosition>> {
-        self.local_search(index, goal, true, STEP)
+        self.planned_or_search(index, goal, true)
     }
 
     #[inline(never)] // a symbol of its own for the Callgrind stage counters

@@ -53,7 +53,7 @@ fn each_phase_drains_only_its_ids_in_order_across_words() {
     for phase in [2, 0, 3, 1] {
         let expected = (250..=270)
             .filter(|&id| id != 255 && id % 4 == phase as u32)
-            .map(EntityId)
+            .map(|id| (EntityId(id), false))
             .collect::<Vec<_>>();
         assert_eq!(spacing.take_woken(phase), expected);
         assert!(spacing.take_woken(phase).is_empty());

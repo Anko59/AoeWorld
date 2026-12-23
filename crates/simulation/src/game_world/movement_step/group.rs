@@ -88,6 +88,7 @@ impl GameWorld {
             motion.center = from;
         }
         motion.neighbor_radius = tables.neighbor_radius[usize::from(state.kind.is_naval())];
+        let mut refused = None;
         let mut position = if motion.done {
             from
         } else {
@@ -113,11 +114,14 @@ impl GameWorld {
             // its tile, body footprint and buildings like any other step, or
             // a squeezed member is pushed onto ground it cannot walk.
             position = from;
+        } else if let Some(id) = self.known_blocker(index, from, position) {
+            refused = Some(([Some(id), None, None], false));
+            position = from;
         } else {
             // Overflow samples only 32 bodies. Even if an earlier ordered
             // step later removes the overflow, that snapshot proves nothing
             // about the omitted bodies: retain the ordinary ordered recheck.
-            motion.certified = !self.collisions.has_overfull_cells()
+            motion.certified = !self.collisions.overfull_near(from, position)
                 && self.group_sweep_clear(
                     index,
                     from,
@@ -125,12 +129,33 @@ impl GameWorld {
                     motion.neighbor_radius,
                     tables.group_step_bound,
                 );
-            if !motion.certified
-                && !self.group_sweep_clear(index, from, position, motion.neighbor_radius, 0)
-            {
-                position = from;
+            if !motion.certified {
+                let answer = self.sweep_refusers(index, from, position);
+                if !matches!(answer, ([None, ..], true)) {
+                    refused = Some(answer);
+                    position = from;
+                }
             }
         }
+        let held = position == from && !motion.done && !motion.unseen && from != motion.target;
+        let blocked = held.then(|| {
+            // As for a lone blocked soldier. A body stopped just now and a ship
+            // look at once for another heading.
+            let due = state.previous_position != from
+                || state.kind.is_naval()
+                || stored
+                    .obstruction
+                    .is_some_and(|o| o.last_tick.wrapping_add(1) != self.tick.0)
+                || self.sidestep_due(index);
+            let towards = if primary_static {
+                motion.target
+            } else {
+                motion.center
+            };
+            let proposed = group_step(from, towards, motion.budget);
+            let refused = refused.unwrap_or_else(|| self.sweep_refusers(index, from, proposed));
+            Blocked::stepping(self.plan_sidestep(index, proposed, due, refused))
+        });
         motion = motion.at(position);
         group_state(&mut state, motion, position);
         Some(FastStep {
@@ -142,7 +167,27 @@ impl GameWorld {
             pops: 0,
             keeps_moving: false,
             member: Some(motion),
+            blocked,
         })
+    }
+
+    /// Whether a member's step is still free now that others have moved.
+    fn group_step_holds(
+        &self,
+        index: usize,
+        from: WorldPosition,
+        step: &FastStep,
+        motion: Motion,
+    ) -> bool {
+        let to = step.state.position;
+        if motion.certified && !self.collisions.overfull_near(from, to) {
+            return true;
+        }
+        if from == step.state.previous_position {
+            self.proposed_sweep_holds(index, from, to)
+        } else {
+            self.group_sweep_clear(index, from, to, motion.neighbor_radius, 0)
+        }
     }
 
     pub(super) fn adjust_group_step(&mut self, step: &mut FastStep, motion: Motion) {
@@ -152,15 +197,9 @@ impl GameWorld {
         if !motion.done
             && !motion.unseen
             && ((step.state.position == from && from != motion.target)
-                || ((!motion.certified || self.collisions.has_overfull_cells())
-                    && !self.group_sweep_clear(
-                        index,
-                        from,
-                        step.state.position,
-                        motion.neighbor_radius,
-                        0,
-                    )))
+                || !self.group_step_holds(index, from, step, motion))
         {
+            let turns = self.obstruction_turns(index);
             self.record_obstruction_towards(index, motion.target);
             let mut proposed = group_step(from, motion.target, motion.budget);
             // Terrain cannot mutate during ordered movement. While the actor
@@ -188,6 +227,13 @@ impl GameWorld {
                 } else {
                     from
                 }
+            } else if let Some(plan) = step
+                .blocked
+                .as_ref()
+                .map(Blocked::sidestep)
+                .filter(|plan| !turns && plan.matches(index, from, proposed))
+            {
+                self.follow_sidestep(index, &plan)
             } else {
                 self.avoid_unit_step(index, proposed)
             };

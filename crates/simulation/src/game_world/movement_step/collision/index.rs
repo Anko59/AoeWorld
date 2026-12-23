@@ -123,7 +123,9 @@ pub(crate) struct CollisionIndex {
     cells: [Cells; 2],
     slots: Vec<usize>,
     indices: Vec<usize>,
-    overfull_cells: usize,
+    /// Where cells overflow: a stack of bodies says nothing about sweeps on
+    /// the other side of the map.
+    overfull: stamps::Overfull,
     maximum_radii: [i32; 2],
     /// Land bodies per 2×2-tile cell.
     land_counts: LandCounts,
@@ -133,7 +135,7 @@ pub(crate) struct CollisionIndex {
     /// Proposals were made at least once, so `stamps` is being kept.
     proposing: bool,
     /// The global sweep inputs when the proposals were made.
-    at_proposals: ([i32; 2], bool),
+    at_proposals: [i32; 2],
 }
 
 #[derive(Debug)]
@@ -196,11 +198,13 @@ impl CollisionIndex {
             self.indices.resize(at + 1, usize::MAX);
         }
         self.indices[at] = index;
-        self.stamp(tile, naval);
+        self.stamp(tile, naval, id);
         let cell = self.cells[usize::from(naval)].entry(tile);
         self.slots[at] = cell.len();
         cell.push(CellBody { id, at: position });
-        self.overfull_cells += usize::from(cell.len() == CELL_LIMIT + 1);
+        if cell.len() == CELL_LIMIT + 1 {
+            self.overfull.filled(tile);
+        }
         if !naval {
             let (x, y) = coarse(tile);
             let count = self.land_counts.0.get(x, y);
@@ -224,14 +228,16 @@ impl CollisionIndex {
             return;
         }
         if self.proposing {
-            self.stamps[usize::from(naval)].0.insert(key(tile));
+            self.stamps[usize::from(naval)].left(tile);
         }
         if !naval {
             let (x, y) = coarse(tile);
             let count = self.land_counts.0.get(x, y);
             self.land_counts.0.set(x, y, count.saturating_sub(1));
         }
-        self.overfull_cells -= usize::from(cell.len() == CELL_LIMIT + 1);
+        if cell.len() == CELL_LIMIT + 1 {
+            self.overfull.eased(tile, self.proposing);
+        }
         cell.swap_remove(slot);
         self.slots[id.0 as usize] = usize::MAX;
         if let Some(displaced) = cell.get(slot) {
@@ -257,12 +263,12 @@ impl CollisionIndex {
             self.insert(id, position, naval, index);
         } else if let Some(&slot) = self.slots.get(id.0 as usize)
             && let Some(cell) = self.cells[usize::from(naval)].get_mut(to)
-            && let Some(body) = cell.get_mut(slot).filter(|body| body.id == id)
+            && let Some(body) = cell
+                .get_mut(slot)
+                .filter(|body| body.id == id && body.at != position)
         {
             body.at = position;
-            if self.proposing {
-                self.stamps[usize::from(naval)].0.insert(key(to));
-            }
+            self.stamp(to, naval, id);
         }
     }
 
@@ -307,8 +313,23 @@ impl CollisionIndex {
         }
     }
 
-    pub(crate) fn has_overfull_cells(&self) -> bool {
-        self.overfull_cells != 0
+    /// Whether a body sweep between the two points may read an overfull cell.
+    pub(crate) fn overfull_near(&self, from: WorldPosition, to: WorldPosition) -> bool {
+        self.overfull.near(from, to, false)
+    }
+
+    /// Everybody on `tile`, however many: for laying out piles, never for a
+    /// movement decision.
+    pub(crate) fn crowd(
+        &self,
+        tile: TileCoord,
+        naval: bool,
+    ) -> impl ExactSizeIterator<Item = EntityId> + '_ {
+        let bodies = self.cells[usize::from(naval)].get(tile);
+        bodies
+            .map_or(&[][..], Vec::as_slice)
+            .iter()
+            .map(|body| body.id)
     }
 
     /// Uncapped observer census, including every body in overfull cells.
