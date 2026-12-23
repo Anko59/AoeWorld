@@ -93,7 +93,7 @@ pub(super) struct Client {
     pub subscription_guard: bool,
     /// Whether the last sent view drew single units (`Subscribe::unit_zoom`).
     pub sent_unit_zoom: bool,
-    pub see_everything: bool,
+    pub watching: everything::Watching,
     pub subscribe_after: f64,
     pub next_sequence: u64,
     pub order_feedback: map::feedback::OrderFeedback,
@@ -220,6 +220,7 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
         client.last_frame = time;
         client.resources.expire_effects(time);
         controls::edge_pan(&mut client, delta_ms, pixel_scale);
+        everything::follow(&mut client, delta_ms);
         let center = client.camera.center;
         client.terrain_ahead = client.pan_motion.observe(center, time);
         #[cfg(feature = "frame-bench")]

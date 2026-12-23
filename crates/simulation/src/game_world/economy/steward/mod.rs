@@ -375,8 +375,8 @@ impl GameWorld {
         self.economy.stewards.work
     }
     pub(crate) fn player_override(&mut self, id: EntityId) {
+        self.vassal_player_override(id);
         if !self.economy.stewards.automatic {
-            self.vassal_player_override(id);
             self.economy.stewards.transfers.remove(&id);
             if self.economy.stewards.controlled.contains_key(&id) {
                 self.economy.stewards.manual.insert(id);

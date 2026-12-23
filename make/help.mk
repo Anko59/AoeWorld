@@ -92,6 +92,7 @@ help:
 	@echo '  make browser-format  Format browser tooling with the pinned formatter'
 	@echo '  make browser-check   Typecheck, lint, and format-check browser tooling'
 	@echo '  make dev-server      Build and keep one dev server tracking origin/dev, with preset maps (-status, -stop; docs/dev-server.md)'
+	@echo '  make film            Video of a recorded game through the real client (FILM_GAME, FILM_FROM, FILM_TO, FILM_CAMERA; docs/spectator.md)'
 	@echo '  make compare         Screenshot bookmarked cameras on the build before and after the change (docs/showcase.md)'
 	@echo '  make test-e2e        Launch a disposable server and pinned Chromium'
 	@echo '  make test-e2e-repeat Repeat AOE_E2E_REPEAT_SPECS on AOE_E2E_REPEAT_PROJECTS AOE_E2E_REPEAT times; passes vs failures per test'

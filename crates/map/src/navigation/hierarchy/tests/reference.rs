@@ -33,7 +33,9 @@ fn reachable(
     seen
 }
 
-fn cliff_fixture(plateau: impl Fn(i32, i32) -> bool) -> MapChunkGenerator {
+pub(in crate::navigation::hierarchy) fn cliff_fixture(
+    plateau: impl Fn(i32, i32) -> bool,
+) -> MapChunkGenerator {
     use crate::navigation::long_routes_tests::flat_terrain_with_water_wall;
     use static_data::WalkRun;
     let generator = flat_terrain_with_water_wall(96, -1, -1);

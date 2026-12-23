@@ -98,7 +98,7 @@ impl GameplayService {
         let view = view.unwrap_or_else(|| {
             // Too many units there: the client keeps the view it has.
             if let Some(held) = session.subscription {
-                self.watch(id, session.viewer, held);
+                self.person_sees(id, session, held);
             }
             let rejection = GameplayServerMessage::SubscriptionRejected {
                 revision: asked.revision,

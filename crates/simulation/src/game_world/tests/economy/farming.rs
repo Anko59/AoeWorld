@@ -207,6 +207,37 @@ fn mill_reseed_queue_charges_refunds_and_validates_authority() {
     );
 }
 
+/// Why builders stopped in long games but never in short tests (#2363): a farm
+/// sown again was not on the list of unfinished sites, and finishing it took
+/// the other sites near it off the list.
+#[test]
+fn a_builder_still_finds_the_next_foundation_after_a_farm_was_sown_again() {
+    let (mut world, _, mill, farm) = mill_and_farm();
+    finish(&mut world, farm, 700);
+    let house = |world: &mut GameWorld, x| {
+        let rect = aoe_core::TileRect::from_xywh(x, 110, 2, 2);
+        world
+            .insert_building(PlayerId(0), BuildingKind::House, rect, false)
+            .unwrap()
+    };
+    let (first, next) = (house(&mut world, 110), house(&mut world, 113));
+    world.issue_farm_reseed(PlayerId(0), mill, true).unwrap();
+    world.building_mut(farm).unwrap().food_remaining = Some(1);
+    let sown_again = (0..3000).any(|_| {
+        world.advance();
+        !world.building(farm).unwrap().is_complete()
+    });
+    assert!(sown_again);
+    finish(&mut world, farm, 700);
+    let builder = villager_at(&mut world, 109, 110);
+    world
+        .issue_construct(PlayerId(0), &[builder], first)
+        .unwrap();
+    finish(&mut world, first, 700);
+    let job = world.economy.builders.get(&builder).map(|t| t.building);
+    assert_eq!(job, Some(next));
+}
+
 #[test]
 fn queued_reseed_rebuilds_once_and_keeps_the_same_farmer() {
     let (mut world, worker, mill, farm) = mill_and_farm();

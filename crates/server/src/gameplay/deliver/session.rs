@@ -10,8 +10,9 @@ use std::time::Instant;
 use tokio::sync::mpsc;
 
 pub(crate) struct Session {
-    /// Match slot index. Sessions sharing a slot retain their own order sequences and rate limits.
-    pub(crate) slot: usize,
+    /// Match slot index; `None` for a spectator, who holds no seat. Sessions
+    /// sharing a slot retain their own order sequences and rate limits.
+    pub(crate) slot: Option<usize>,
     /// Whose fog-filtered view this session receives: its slot's player.
     pub(crate) viewer: PlayerId,
     /// This session alone sees the whole live world, without fog.
@@ -72,15 +73,27 @@ impl Session {
         delivery.is_some_and(|delivery| delivery.pending())
     }
 
-    /// Changes what this session sees; the next view starts from nothing. No
-    /// tick may correct the view it holds: what only leaves its sight would
-    /// look destroyed. That camera now counts as asked for, so the next tick
-    /// answers it whole, unless the client asks for another first.
+    /// Shows the whole live world, or this session's own view again.
     pub(crate) fn see_everything(&mut self, on: bool) {
-        if self.everything == on {
-            return;
+        if self.everything != on {
+            self.everything = on;
+            self.start_anew();
         }
-        self.everything = on;
+    }
+    /// Shows the world of another player (a spectator only).
+    pub(crate) fn watch(&mut self, player: PlayerId, primary: EntityId) {
+        if self.viewer != player {
+            (self.viewer, self.primary_unit_id) = (player, primary);
+            self.resident_diplomacy = None;
+            self.office_zones = Default::default();
+            self.start_anew();
+        }
+    }
+    /// The next view starts from nothing. No tick may correct the view this
+    /// session holds: what only leaves its sight would look destroyed. That
+    /// camera now counts as asked for, so the next tick answers it whole,
+    /// unless the client asks for another first.
+    fn start_anew(&mut self) {
         let held = self.subscription.take();
         self.asked = self.asked.or(held);
         self.pending_minimap = None;

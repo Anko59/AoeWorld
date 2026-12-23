@@ -100,7 +100,8 @@ function buildingCommands(card, state, shelter, rules) {
   if (state.progress < 1000) return [...general,
     command('cancel-construction', 'Cancel construction', ['cancel', 'delete'], [0, end], 'V')];
 
-  if (shelter.capacity) general.push(
+  // Council seats never leave the Palace.
+  if (shelter.capacity && site !== 'Wonder') general.push(
     command('ungarrison', 'Ungarrison all', ['ungarrison', 'move'], [15, 1], 'G', { disabled: !shelter.count }),
     command('back-to-work', 'Back to Work', ['back-to-work', 'villager'], [15, 2], site === 'Castle' ? 'D' : 'F', { disabled: !shelter.backToWork }),
   );

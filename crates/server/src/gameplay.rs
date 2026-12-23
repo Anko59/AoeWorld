@@ -76,6 +76,10 @@ pub struct GameplayService {
     /// What the last tick spent where; read by `run_ticks`.
     probe: Arc<crate::gameplay_match::TickProbe>,
     recording: Arc<std::sync::Mutex<Option<crate::replay::Recorder>>>,
+    /// Records the whole game, or plays a recorded one.
+    pub(crate) tape: Arc<crate::replay::playback::Tape>,
+    /// How fast the clock runs this match, percent of its own rate.
+    pub(super) speed: Arc<std::sync::atomic::AtomicU32>,
     /// Each human session's latest admitted view: an input of the next tick.
     pub(super) human_views: Arc<std::sync::Mutex<BTreeMap<u64, aoe_simulation::HumanView>>>,
     /// Rust AI seats played inside the server (`AOE_AI_RUNTIME=rust`).
@@ -243,7 +247,6 @@ impl GameplayService {
             session.resource_revision = None;
             return;
         }
-        let player = session.viewer;
         if !whole
             && !session.ai
             && session.asked.or(session.subscription).is_some()
@@ -252,7 +255,7 @@ impl GameplayService {
         {
             // Another snapshot would only put a slow client further behind.
             session.asked = Some(subscription);
-            self.watch(session_id, player, subscription);
+            self.person_sees(session_id, session, subscription);
             return;
         }
         session.asked = None;
@@ -272,9 +275,7 @@ impl GameplayService {
             let _ = sender.send(rejection).await;
             return;
         };
-        if !session.ai {
-            self.watch(session_id, player, subscription);
-        }
+        self.person_sees(session_id, session, subscription);
         let failed = !fanout::subscription::Delivery::offer(
             &mut session.subscription_delivery,
             &session.sender,
@@ -416,17 +417,21 @@ impl GameplayService {
         Some(Box::new(initial.into_iter().chain(zones)))
     }
 
-    /// What a person's camera shows is an input of the next tick.
-    fn watch(&self, session: u64, player: PlayerId, seen: Subscription) {
+    /// What a person's camera shows is an input of the next tick. A
+    /// spectator's changes nothing in the game.
+    fn person_sees(&self, id: u64, session: &Session, seen: Subscription) {
+        if session.ai || session.slot.is_none() {
+            return;
+        }
         let view = aoe_simulation::HumanView {
-            player,
+            player: session.viewer,
             region: seen.region,
             unit_zoom: seen.unit_zoom,
         };
         self.human_views
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .insert(session, view);
+            .insert(id, view);
     }
 
     pub async fn resync(&self, session_id: u64, revision: u64) {

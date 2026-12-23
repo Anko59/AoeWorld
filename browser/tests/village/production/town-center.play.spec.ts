@@ -64,6 +64,15 @@ test("a Castle Age village with a Palace shows the six council seats at 1000 gol
     await expect(train, name).toHaveAttribute("title", /1000 gold/);
     await expect(train, name).not.toHaveAttribute("title", /food|wood|stone/);
   }
+  // The council board shows every seat, all vacant until one is trained (#2021).
+  const tiles = page.locator("#council-seats .seat-tile");
+  await expect(tiles).toHaveCount(6);
+  await expect(page.locator("#council-seats .seat-rule")).toContainText(
+    "0 of 6 seats filled",
+  );
+  await expect(
+    page.locator('#council-seats .seat-tile[data-state="vacant"]'),
+  ).toHaveCount(6);
   // Dark Age cannot train them.
   update(playerState(0));
   await expect(page.locator("#train-chancellor")).toBeDisabled();

@@ -208,9 +208,9 @@ fn deliver_session(
     let id = build.session_id;
     let mut failed = BTreeSet::new();
     let mut applied = false;
-    // The person changed their sight while this tick was built: it answers
-    // orders, and says nothing of what the earlier sight showed.
-    if session.everything != build.everything {
+    // The person changed their sight, or whom they watch, while this tick was
+    // built: it answers orders, and says nothing of what they saw before.
+    if session.everything != build.everything || session.viewer != build.viewer {
         flush_acks(session, new_acks, &mut failed, id);
         return (applied, failed);
     }

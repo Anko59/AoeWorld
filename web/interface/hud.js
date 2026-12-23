@@ -12,6 +12,7 @@ import { initAbbot } from '/interface/abbot/panel.js';
 import { initRanger } from '/interface/ranger/panel.js';
 import { updateDetails } from '/interface/details.js';
 import { initPause } from '/interface/pause.js';
+import { initSpectator } from '/interface/spectate/panel.js';
 import { initSaveGame } from '/interface/saves.js';
 import { initRelics } from '/interface/relics/panel.js';
 import { initDiplomacy } from '/interface/diplomacy/panel.js';
@@ -50,6 +51,7 @@ export function initInterface() {
   byId('reconnect').addEventListener('click', () => menu.close());
   initPause(menu);
   initSaveGame();
+  initSpectator();
   let drag = null;
   const box = byId('drag-box');
   document.addEventListener('pointerdown', event => { if (event.target===scene() && event.button===0) drag=[event.clientX,event.clientY]; });

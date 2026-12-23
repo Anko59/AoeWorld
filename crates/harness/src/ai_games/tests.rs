@@ -23,6 +23,7 @@ pub(super) fn options(games: u32, seats: usize) -> Options {
         seed: 1,
         workers: 1,
         out: std::env::temp_dir().join("ai-games-unused.jsonl"),
+        record: None,
         packages: std::env::temp_dir().join("ai-games-unused"),
         save: None,
         stage_list: None,
@@ -439,4 +440,23 @@ async fn real_saved_starts_repeat() {
         );
         eprintln!("{challenge:?}: {}", &lines[0][..lines[0].len().min(400)]);
     }
+}
+
+#[tokio::test]
+async fn one_game_is_recorded_into_a_new_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut batch = options(1, 2);
+    batch.packages = dir.path().join("maps");
+    batch.side_tiles = 128;
+    batch.ticks = 100;
+    let folder = dir.path().join("game");
+    batch.record = Some(folder.clone());
+    super::record::check(&batch).unwrap();
+    super::play_all(&batch).await.unwrap();
+    let rows = std::fs::read_to_string(folder.join("orders.jsonl")).unwrap();
+    assert!(rows.starts_with(r#"{"header":"#) && rows.contains(r#"{"end":"#));
+    assert!(super::record::check(&batch).is_err(), "it is kept");
+    batch.record = Some(dir.path().join("other"));
+    batch.games = 2;
+    assert!(super::record::check(&batch).is_err(), "one game a folder");
 }

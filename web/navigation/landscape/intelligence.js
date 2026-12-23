@@ -7,7 +7,7 @@ export function initIntelligence(changed) {
   panel.setAttribute('aria-labelledby', 'civic-intelligence-title');
   panel.innerHTML = '<h2 id="civic-intelligence-title">Intelligence sightings</h2><ul></ul>';
   panel.hidden = true;
-  document.body.append(panel);
+  (document.getElementById('side-rail') ?? document.body).append(panel);
   const list = panel.querySelector('ul');
   let contacts = [], tick = 0, hz = 20, next = 0, pending, rendered = '';
 

@@ -33,6 +33,7 @@ pub(super) async fn initialize(document: Document) -> Result<(), JsValue> {
     let query = web_sys::window()
         .and_then(|w| w.location().search().ok())
         .and_then(|query| web_sys::UrlSearchParams::new_with_str(&query).ok());
+    let watching = super::everything::Watching::from_page(query.as_ref());
     let hover_mode = match query.and_then(|query| query.get("hover")).as_deref() {
         Some("cursor") => 0,
         Some("glow") => 2,
@@ -90,7 +91,7 @@ pub(super) async fn initialize(document: Document) -> Result<(), JsValue> {
         sent_region: None,
         subscription_guard: true,
         sent_unit_zoom: false,
-        see_everything: false,
+        watching,
         subscribe_after: 0.0,
         next_sequence: 1,
         order_feedback: Default::default(),

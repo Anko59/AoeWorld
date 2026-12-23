@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 pub(crate) mod client_perf;
+pub(crate) mod spectate;
 mod summary;
 
 pub(super) fn routes() -> Router<AppState> {
@@ -18,6 +19,8 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/match", get(match_state))
         .route("/admin/match/players/{id}", get(player_state))
         .route("/admin/perf", get(perf))
+        .route("/spectate", get(spectate::report))
+        .route("/spectate/seek", post(spectate::seek))
         .route(
             "/client/perf",
             post(client_perf::receive).layer(axum::extract::DefaultBodyLimit::max(4096)),

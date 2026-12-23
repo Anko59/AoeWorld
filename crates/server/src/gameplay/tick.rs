@@ -1,6 +1,5 @@
-use super::deliver::deliver_on;
 use super::fanout::{self, AI_FOG_TICKS, Built, Changed, View, build_passes};
-use super::{GameplayService, PendingCommand, Session};
+use super::{GameplayService, Session, deliver::deliver_on};
 use aoe_core::PlayerId;
 use aoe_protocol::GameplayServerMessage;
 use aoe_simulation::OrderIssuer;
@@ -8,27 +7,11 @@ use fanout::observation::{Marks, observation_due};
 use std::collections::BTreeMap;
 use tokio::sync::{OwnedMutexGuard, oneshot};
 
+#[path = "tick/intake.rs"]
+mod intake;
 #[path = "tick/owed.rs"]
 mod owed;
-
-pub(super) struct IntakeOrder {
-    session_id: u64,
-    pub(super) player: PlayerId,
-    issuer: OrderIssuer,
-    pub(super) command: PendingCommand,
-}
-
-/// What a tick takes from the sessions before it steps, in one look: a second
-/// would wait for a delivery that still holds them.
-#[derive(Default)]
-struct Intake {
-    orders: Vec<IntakeOrder>,
-    /// The Rust seats whose buildings the tick keeps changes for: session,
-    /// viewer and observation period.
-    seats: Vec<(u64, PlayerId, u64)>,
-    /// Whether anybody sees everything.
-    everything: bool,
-}
+pub(super) use intake::{Intake, IntakeOrder};
 type Acks = BTreeMap<u64, Vec<GameplayServerMessage>>;
 type Resources = (Vec<super::resources::ResourceUpdate>, Vec<u64>);
 
@@ -83,6 +66,10 @@ impl GameplayService {
                 });
             }
         }
+        // A recorded game brings its own orders; its watchers give none.
+        if let Some(recorded) = self.recorded_intake() {
+            taken.orders = recorded;
+        }
         taken
     }
 
@@ -111,6 +98,7 @@ impl GameplayService {
         self.probe.phase("world_lock", started.elapsed());
         let started = std::time::Instant::now();
         let orders = pending.len();
+        // The tick at intake, before orders and advancement.
         let barrier = world.tick().0;
         let seat_log = self.ai_seats.log_handle();
         let human_players: Vec<_> = self
@@ -488,6 +476,9 @@ mod rebuild;
 #[path = "tick/tests/scenario.rs"]
 #[cfg(test)]
 mod scenario;
+#[path = "tick/tests/spectator.rs"]
+#[cfg(test)]
+mod spectator;
 #[path = "tick/tests.rs"]
 #[cfg(test)]
 mod tests;

@@ -1,7 +1,7 @@
 import { buildingKinds, nativeEntry } from '/interface/menu/catalog.js';
 import { actorColour } from '/minimap.js';
 import { buildingSprite } from '/navigation/landscape/sprites.js';
-import { plate } from '/navigation/landscape/units.js';
+import { countText } from '/navigation/landscape/fights.js';
 import { grow } from '/navigation/landscape/layout/declutter.js';
 import { FOE, OWN } from '/navigation/landscape/layout/group.js';
 import { CLEAR } from '/navigation/landscape/space.js';
@@ -92,16 +92,16 @@ const nativeOf = (base, tier) => (tier === 0 ? [CASTLE, TOWN_CENTER, HOUSE] : ti
 // a village with a castle or a Town Center shows it.
 export const baseItems = (bases, markers) => bases.map((base, id) => {
   const tier = markers ? base.markerTier : base.tier;
-  return { x: base.x, y: base.y, weight: base.size, side: base.owned ? OWN : FOE, places: 1, tier,
+  return { x: base.x, y: base.y, weight: base.size, count: base.size, side: base.owned ? OWN : FOE, places: 1, tier,
     shares: [{ owner: base.owner, colour: base.colour, weight: base.size, base, tier, id }] };
 });
 
 const better = (a, b) => a.tier < b.tier || (a.tier === b.tier && a.base.size > b.base.size);
 export const baseRule = {
-  open: item => ({ places: item.places, tier: item.tier, shares: item.shares.map(share => ({ ...share })) }),
+  open: item => ({ count: item.count, places: item.places, tier: item.tier, shares: item.shares.map(share => ({ ...share })) }),
   size: group => 2 * radius(group),
   join(group, other) {
-    group.places += other.places; group.tier = Math.min(group.tier, other.tier);
+    group.count += other.count; group.places += other.places; group.tier = Math.min(group.tier, other.tier);
     for (const share of other.shares) {
       // Each owner keeps its best site: the winner's is drawn and gone to.
       const held = group.shares.find(({ owner }) => owner === share.owner);
@@ -127,11 +127,11 @@ const spriteOf = ({ lead, native }) => lead.tier === 3 ? null : buildingSprite(n
 
 export function baseBox(group) {
   const at = look(group), { lead, r } = at, sprite = spriteOf(at), ratio = sprite ? r * 2 / sprite.width : 0;
-  const counted = group.places > 1;
+  const counted = group.count > 1, ground = lead.tier === 3 ? r : Math.max(r / 2, sprite ? (sprite.height - sprite.oy) * ratio : 0);
   return {
-    half: Math.max(r + 2, counted ? 6 + String(group.places).length * 4 : 0, sprite ? Math.max(sprite.ox, sprite.width - sprite.ox) * ratio : 0),
+    half: Math.max(r + 2, counted ? 15 + countText(group.count).length * 3.5 : 0, sprite ? Math.max(sprite.ox, sprite.width - sprite.ox) * ratio : 0),
     above: lead.tier === 3 ? r : Math.max(r * 1.26, sprite ? sprite.oy * ratio : 0),
-    below: Math.max((lead.tier === 3 ? r : r / 2) + (counted ? 13 : 2), sprite ? (sprite.height - sprite.oy) * ratio : 0),
+    below: ground + (counted ? 2 * PLAQUE : 2),
   };
 }
 
@@ -147,7 +147,7 @@ export function drawBases(context, symbols, portraitFor) {
       context.fillStyle = colour; context.fill();
       context.lineWidth = 1.2; context.strokeStyle = '#1b130a'; context.stroke();
       if (mixed) shareRing(context, owners, 2.6, (a, b) => context.arc(x, y, r * .64, a, b));
-      if (group.places > 1) badge(context, x, y + r + 4, String(group.places));
+      if (group.count > 1) plaque(context, x, y + box.below - PLAQUE, countText(group.count), group.side === OWN);
       continue;
     }
     if (tier === 0) {
@@ -167,7 +167,7 @@ export function drawBases(context, symbols, portraitFor) {
       const icon = portraitFor(kind);
       if (icon) context.drawImage(icon, x - w * .35, y - w * .62, w * .7, w * .7);
     }
-    if (group.places > 1) badge(context, x, y + box.below - 7, String(group.places));
+    if (group.count > 1) plaque(context, x, y + box.below - PLAQUE, countText(group.count), mine);
   }
   return drawn;
 }
@@ -211,27 +211,25 @@ function shareRing(context, owners, width, trace) {
   }
 }
 
-// A count plate for a merged symbol: how many places it holds.
-const badge = (context, x, y, text) => plate(context, x, y, text, 10, '#d8c594', true);
-
-// Small plaques count the buildings folded into each place. Armies are never
-// folded in: each one is its own symbol.
+// Small plaques count the buildings a symbol stands for, at every zoom: those
+// folded into a building close up, and those of a whole town further out.
+// Armies are never folded in: each one is its own symbol.
 export function drawChips(context, placed, scale) {
   const u = 1 / scale;
+  for (const p of placed) {
+    if (p.buildings > 1) plaque(context, p.x, p.top + p.h + 6 * u, countText(p.buildings), p.owned, u);
+  }
+}
+
+// `u` is the size of a CSS px in the units of the context.
+const PLAQUE = 11;
+function plaque(context, middle, y, text, owned, u = 1) {
   context.font = `bold ${Math.round(11 * u)}px 'Linux Libertine', serif`;
   context.textBaseline = 'middle'; context.textAlign = 'left';
-  for (const p of placed) {
-    if (p.buildings <= 1) continue;
-    const cell = 18 * u;
-    const text = String(p.buildings);
-    const total = cell + 2 * u + context.measureText(text).width + 8 * u;
-    let x = p.x - total / 2;
-    const y = p.top + p.h + 6 * u;
-    context.beginPath(); context.roundRect(x, y - 10 * u, total, 20 * u, 8 * u);
-    context.fillStyle = p.owned ? '#1b140ccc' : '#1b140c99'; context.fill();
-    x += 4 * u;
-    const cx = x + cell / 2;
-    context.fillStyle = '#d8c594'; context.beginPath(); context.moveTo(cx - 5 * u, y); context.lineTo(cx, y - 5 * u); context.lineTo(cx + 5 * u, y); context.lineTo(cx + 4 * u, y + 5 * u); context.lineTo(cx - 4 * u, y + 5 * u); context.closePath(); context.fill();
-    context.fillStyle = '#fff6d8'; context.fillText(text, x + cell + 2 * u, y + .5 * u);
-  }
+  const cell = 18 * u, total = cell + 2 * u + context.measureText(text).width + 8 * u;
+  const x = middle - total / 2 + 4 * u, cx = x + cell / 2;
+  context.beginPath(); context.roundRect(middle - total / 2, y - 10 * u, total, 20 * u, 8 * u);
+  context.fillStyle = owned ? '#1b140ccc' : '#1b140c99'; context.fill();
+  context.fillStyle = '#d8c594'; context.beginPath(); context.moveTo(cx - 5 * u, y); context.lineTo(cx, y - 5 * u); context.lineTo(cx + 5 * u, y); context.lineTo(cx + 4 * u, y + 5 * u); context.lineTo(cx - 4 * u, y + 5 * u); context.closePath(); context.fill();
+  context.fillStyle = '#fff6d8'; context.fillText(text, x + cell + 2 * u, y + .5 * u);
 }

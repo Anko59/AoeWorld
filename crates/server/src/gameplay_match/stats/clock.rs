@@ -31,6 +31,11 @@ impl GameClock {
         self.due.tick().await
     }
 
+    /// Ticks ran without waiting for this clock: it owes nothing for them.
+    pub(crate) fn start_over(&mut self) {
+        self.due.reset();
+    }
+
     /// Call when the tick that was due at `due` is over.
     pub(crate) fn settle(&mut self, due: Instant, paused: bool) {
         if let Some(next) = restart(due, Instant::now(), self.due.period(), paused) {

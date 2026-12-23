@@ -1,28 +1,13 @@
 #kingdom-activity {
-  position: fixed;
-  left: 12px;
-  z-index: 6;
   display: flex;
   flex-direction: column;
-  --activity-top: 64px;
-  --activity-available: calc(100dvh - var(--activity-top) - var(--bottom, 208px) - 42px);
+  --activity-available: calc(100dvh - var(--activity-top, 64px) - var(--bottom, 208px) - 88px);
   --activity-rows: max(1, round(down, calc(var(--activity-available) / 34px), 1));
   --activity-columns: max(1, round(up, calc(var(--activity-types, 1) / var(--activity-rows)), 1));
   box-sizing: border-box;
   width: min(calc(100vw - 24px), calc(212px * var(--activity-columns)));
-  top: var(--activity-top);
   padding: 6px;
   font: 12px var(--font-body);
-}
-html:is([data-lod=map],[data-lod=markers]) #kingdom-activity {
-  --activity-top: calc(var(--score-top, 186px) + 56px);
-  left: auto;
-  right: 12px;
-}
-/* Keep production buttons beside the expanded scores, below the dock. */
-html:is([data-lod=map],[data-lod=markers]) #scoreboard[open] ~ #kingdom-activity {
-  --activity-top: var(--score-top);
-  right: calc(var(--score-width) + 20px);
 }
 #kingdom-activity h2 {
   margin: 0 0 5px;
@@ -32,6 +17,7 @@ html:is([data-lod=map],[data-lod=markers]) #scoreboard[open] ~ #kingdom-activity
   font: small-caps bold 15px var(--font-body);
 }
 .activity-rows {
+  min-height: 0;
   display: grid;
   gap: 2px;
   /* Many imported unit kinds scroll inside the panel rather than past the screen. */

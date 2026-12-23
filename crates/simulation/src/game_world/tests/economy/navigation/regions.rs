@@ -319,3 +319,51 @@ fn region_orders_replay_identically_with_one_and_four_workers() {
 mod attack_breach;
 #[path = "regions/breach.rs"]
 mod breach;
+
+#[test]
+fn a_builder_needs_one_reachable_contact_of_its_own() {
+    let (mut world, _, _) = village();
+    world.set_fog_disabled(true);
+    fort(&mut world, TileCoord::new(100, 100), true);
+    advance(&mut world, 2);
+    let from = TileCoord::new(105, 120);
+    let inside = TileCoord::new(105, 104);
+    let outside = TileCoord::new(105, 119);
+    let enemy = PlayerId(1);
+    for bucket in aoe_map::LandBucket::ALL {
+        for player in [PlayerId(0), enemy] {
+            for goals in [
+                &[][..],
+                &[inside],
+                &[inside, inside, outside],
+                &[outside, inside],
+            ] {
+                let one_at_a_time = goals
+                    .iter()
+                    .any(|&to| world.land_reachable(player, bucket, from, to).unwrap());
+                assert_eq!(
+                    world
+                        .land_reachable_any(player, bucket, from, goals)
+                        .unwrap(),
+                    one_at_a_time,
+                );
+            }
+        }
+    }
+    let [far, near] = [from, inside].map(|tile| {
+        world
+            .spawn_villager(enemy, WorldPosition::from_tile_center(tile).unwrap())
+            .unwrap()
+    });
+    let site = aoe_core::TileRect::from_xywh(102, 102, 2, 2);
+    // The second villager knows a way, but only named workers may build.
+    for builders in [&[far][..], &[far, far][..]] {
+        assert_eq!(
+            world.validate_builders_reach(enemy, builders, site),
+            Err(crate::GameWorldError::Unreachable.into())
+        );
+    }
+    world
+        .validate_builders_reach(enemy, &[far, far, near], site)
+        .unwrap();
+}

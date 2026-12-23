@@ -2,7 +2,7 @@ mod answers;
 mod budget;
 mod preload;
 mod preparation;
-mod reference;
+pub(super) mod reference;
 mod static_data;
 mod water;
 

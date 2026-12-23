@@ -236,7 +236,10 @@ fn inputs(root: &Path) -> Result<(Storyboard, ShowcaseOutput, Level)> {
     let storyboard = env("SHOWCASE_STORYBOARD")?;
     let mut board = Storyboard::parse(&read_storyboard(Path::new(&storyboard))?)?;
     super::steps::resolve_bookmarks(&mut board, root)?;
-    super::check::check_voice_requirement(level, &board)?;
+    // A film (`make film`) is no pull request's video; `make ship` checks those.
+    if std::env::var_os("SHOWCASE_SILENT").is_none() {
+        super::check::check_voice_requirement(level, &board)?;
+    }
     let requested_out = std::env::var("SHOWCASE_OUT")
         .ok()
         .filter(|v| !v.is_empty())
