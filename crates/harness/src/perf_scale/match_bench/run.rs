@@ -16,6 +16,8 @@ pub(super) struct Plan {
     pub ticks: u64,
     pub hash_every: u64,
     pub sample_every: u64,
+    /// Whether gatherers nobody watches time their trips instead of walking.
+    pub trips: bool,
 }
 
 pub(super) struct Outcome {
@@ -84,6 +86,7 @@ pub(super) fn run(plan: &Plan) -> Result<Outcome, BoxError> {
 fn run_in_pool(plan: &Plan) -> Result<Outcome, BoxError> {
     let mut built = build::build(&plan.shape)?;
     let world = &mut built.world;
+    world.set_unwatched_trips(plan.trips);
     let indexes = Arc::new(IndexProbe::default());
     world.set_planning_probe(indexes.clone());
     let start_units = world.unit_count();
