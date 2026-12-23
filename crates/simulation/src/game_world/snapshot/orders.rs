@@ -1,7 +1,7 @@
 //! Restore pending player intent after all current jobs have been reissued.
 use super::{GameWorld, RestoreReport, UnitRecord, WorldSnapshot};
+use crate::game_world::IdList;
 use aoe_core::EntityId;
-use std::collections::BTreeSet;
 
 impl GameWorld {
     pub(super) fn snapshot_pending_moves(
@@ -22,7 +22,7 @@ impl GameWorld {
     /// paths; a refused order leaves the unit idle.
     pub(super) fn resume_jobs(&mut self, snapshot: &WorldSnapshot, report: &mut RestoreReport) {
         let mut grouped = std::collections::BTreeSet::new();
-        let mut failed_moves = std::collections::BTreeSet::new();
+        let mut failed_moves = IdList::new();
         for group in &snapshot.formations {
             if group.pace_limit.is_some_and(|(n, d)| n == 0 || d == 0) {
                 continue;
@@ -171,11 +171,7 @@ impl GameWorld {
         self.recall_restored_villagers(posted.map(|record| record.unit.id));
     }
 
-    pub(super) fn restore_player_queues(
-        &mut self,
-        records: &[UnitRecord],
-        failed_moves: &BTreeSet<EntityId>,
-    ) {
+    pub(super) fn restore_player_queues(&mut self, records: &[UnitRecord], failed_moves: &IdList) {
         // A unit can retain pending player legs behind a formation or combat
         // job. Appending through issue_queued_move could instead start a new
         // leg immediately when it has no current movement route.

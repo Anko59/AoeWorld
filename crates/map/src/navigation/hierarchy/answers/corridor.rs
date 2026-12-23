@@ -270,7 +270,9 @@ impl PortalAnswers {
                             && (!known || guide.valid(overlay))
                     }
                 };
-                if walk {
+                // Without prepared navigation every chunk of the land would
+                // have its terrain composed first, thousands in one tick.
+                if walk && generator.has_static_navigation() {
                     let start = representative(&chunk, key, label)?;
                     self.corridors.lands.walk_from(start, tick, known);
                 }

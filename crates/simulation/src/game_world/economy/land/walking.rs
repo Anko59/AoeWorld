@@ -2,6 +2,7 @@
 //! branches divide work independently: e.g. a Steward can gather under a
 //! Vassal's protection.
 use crate::GameWorld;
+use crate::game_world::IdTree;
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use aoe_map::{CHUNK_TILES, RegionChunk};
 use std::collections::{BTreeMap, BTreeSet};
@@ -89,7 +90,7 @@ pub(in super::super) struct Walking {
     nearby: BTreeMap<(i32, i32), Vec<usize>>,
     patch_owners: Arc<PatchOwners>,
     clearings: Option<Arc<BTreeMap<TileCoord, EntityId>>>,
-    affected: BTreeSet<EntityId>,
+    affected: IdTree,
     patch_revision: u64,
 }
 
@@ -133,7 +134,7 @@ impl Walking {
                 nearby.entry(cell).or_default().push(i);
             }
         }
-        let mut affected = BTreeSet::new();
+        let mut affected = IdTree::new();
         let unchanged = previous.filter(|old| {
             same_geography
                 && old.sources == sources

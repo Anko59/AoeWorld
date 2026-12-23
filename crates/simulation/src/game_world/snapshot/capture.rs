@@ -3,9 +3,8 @@
 //! The match stands still while its world is read, so only what needs the
 //! world happens here; `Captured::finish` does the rest while the game goes on.
 use super::{SavedRoute, UnitRecord, WORLD_SNAPSHOT_VERSION, WorldSnapshot};
-use crate::game_world::{GameUnit, GameWorld, StoredUnit, parallel::par_map_each};
+use crate::game_world::{GameUnit, GameWorld, IdMap, StoredUnit, parallel::par_map_each};
 use aoe_core::{EntityId, REFERENCE_HZ};
-use std::collections::BTreeMap;
 
 /// A world as it stood between two ticks, not yet in the form of a save.
 pub struct Captured {
@@ -37,7 +36,7 @@ impl GameWorld {
     /// The part of [`GameWorld::snapshot`] that needs the world.
     pub fn capture(&self, content_hash: [u8; 32]) -> Option<Captured> {
         let resources = self.resource_snapshot(content_hash);
-        let assignments: BTreeMap<EntityId, (u64, Option<EntityId>)> = self
+        let assignments: IdMap<(u64, Option<EntityId>)> = self
             .economy
             .gatherers
             .assignments()
@@ -152,7 +151,7 @@ impl GameWorld {
     fn unit_record(
         &self,
         stored: &StoredUnit,
-        assignments: &BTreeMap<EntityId, (u64, Option<EntityId>)>,
+        assignments: &IdMap<(u64, Option<EntityId>)>,
     ) -> UnitRecord {
         UnitRecord {
             unit: GameUnit {

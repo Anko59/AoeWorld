@@ -7,6 +7,7 @@
 //! path. A view over either end at any moment sends it walking from where it
 //! stands; so does a set-down with no clear spot.
 use super::*;
+use crate::game_world::IdMap;
 use crate::game_world::economy::placement::perimeter;
 use aoe_core::ChunkCoord;
 use aoe_map::{LandBucket, RegionReachability};
@@ -25,9 +26,9 @@ impl GameWorld {
         workers: &[EntityId],
         budget: &mut Budget,
         work: &mut StewardWork,
-        incoming: &mut BTreeMap<EntityId, usize>,
+        incoming: &mut IdMap<usize>,
         changed: &mut Vec<EntityId>,
-        openings: Option<&BTreeMap<EntityId, usize>>,
+        openings: Option<&IdMap<usize>>,
     ) -> Vec<EntityId> {
         let mut sent = Vec::new();
         let Some(player) = self.economy.steward_homes.get(&from).map(|h| h.player) else {
@@ -114,8 +115,8 @@ impl GameWorld {
         player: PlayerId,
         from: EntityId,
         at: WorldPosition,
-        incoming: &BTreeMap<EntityId, usize>,
-        openings: Option<&BTreeMap<EntityId, usize>>,
+        incoming: &IdMap<usize>,
+        openings: Option<&IdMap<usize>>,
     ) -> Option<(EntityId, WorldPosition)> {
         let towns = self.economy.stewards.by_player.get(&player)?;
         let candidate = |id: EntityId, center: WorldPosition, vacant: Option<usize>| {

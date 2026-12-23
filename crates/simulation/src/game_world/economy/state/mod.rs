@@ -3,6 +3,7 @@ use super::{
     BuildingKind, GameBuilding, GarrisonedUnit, PlayerEconomy, WorldLimits, farm, gathering,
     scouting, steward,
 };
+use crate::game_world::{IdList, IdMap, IdTree};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use std::collections::{BTreeMap, BTreeSet};
 mod blocked;
@@ -52,7 +53,7 @@ pub(crate) struct Economy {
     pub(crate) walking: super::land::walking::ZoneCache,
     pub(crate) census: std::sync::Mutex<census::Cache>,
     /// Living villagers on the map, used by foundation placement.
-    pub(crate) villagers: BTreeMap<PlayerId, BTreeSet<EntityId>>,
+    pub(crate) villagers: BTreeMap<PlayerId, IdList>,
     pub(crate) office_income: crate::game_world::office::OfficeIncome,
     pub(crate) offices: crate::game_world::office::Offices,
     pub(crate) provinces: crate::game_world::office::Provinces,
@@ -62,27 +63,27 @@ pub(crate) struct Economy {
     pub(crate) rangers: super::ranger::Manager,
     pub(crate) spies: super::spies::Manager,
     pub(crate) stewards: steward::Manager,
-    pub(crate) steward_homes: BTreeMap<EntityId, steward::Home>,
+    pub(crate) steward_homes: IdMap<steward::Home>,
     /// Villagers seen idle: the tick their idle clock started and where they stood.
     pub(crate) steward_idle_since:
         BTreeMap<(aoe_core::PlayerId, EntityId), (u64, aoe_core::WorldPosition)>,
     #[cfg(test)]
     pub(crate) tick_work: TickWork,
-    pub(crate) garrison_orders: BTreeMap<EntityId, EntityId>,
-    pub(crate) shelter_intents: BTreeMap<EntityId, super::garrison::controls::ShelterIntent>,
-    pub(crate) town_bells: BTreeSet<EntityId>,
+    pub(crate) garrison_orders: IdMap<EntityId>,
+    pub(crate) shelter_intents: IdMap<super::garrison::controls::ShelterIntent>,
+    pub(crate) town_bells: IdTree,
     /// Where armed enemies threaten offices' villagers; derived (`garrison/office.rs`).
     pub(crate) safety: super::garrison::office::Safety,
     /// Derived from live Steward garrison orders, at most one per Town Center.
-    pub(crate) garrison_stewards: BTreeMap<EntityId, EntityId>,
-    pub(crate) garrison_reservations: BTreeMap<EntityId, u8>,
-    pub(crate) occupied_garrisons: BTreeSet<EntityId>,
+    pub(crate) garrison_stewards: IdMap<EntityId>,
+    pub(crate) garrison_reservations: IdMap<u8>,
+    pub(crate) occupied_garrisons: IdTree,
     pub(crate) garrison_timers: super::garrison::timers::Timers,
-    pub(crate) ejections: BTreeMap<EntityId, (TileRect, Vec<GarrisonedUnit>)>,
+    pub(crate) ejections: IdMap<(TileRect, Vec<GarrisonedUnit>)>,
     pub(crate) cargo: crate::game_world::changes::Reports<Vec<EntityId>>,
-    pub(crate) transport_journeys: BTreeMap<EntityId, super::super::navy::Journey>,
+    pub(crate) transport_journeys: IdMap<super::super::navy::Journey>,
     pub(crate) navy: super::super::navy::FleetWork,
-    pub(crate) embarked: BTreeMap<EntityId, EntityId>,
+    pub(crate) embarked: IdMap<EntityId>,
     pub(crate) players: BTreeMap<PlayerId, PlayerEconomy>,
     pub(crate) combat_reward_remainders: BTreeMap<PlayerId, [u16; 4]>,
     pub(crate) combat_resources_credited: u64,
@@ -113,12 +114,12 @@ pub(crate) struct Economy {
     /// events that change them. Not hashed and not snapshotted.
     pub(crate) diffusion: crate::game_world::research::DiffusionCache,
     pub(crate) income: BTreeMap<PlayerId, income::Income>,
-    pub(crate) buildings: BTreeMap<EntityId, GameBuilding>,
-    pub(crate) farm_production: BTreeMap<EntityId, farm::FarmProduction>,
+    pub(crate) buildings: IdMap<GameBuilding>,
+    pub(crate) farm_production: IdMap<farm::FarmProduction>,
     // Derived ordered worksets; building queues remain the canonical state.
     pub(crate) queues: super::training::timers::QueueTimers,
-    pub(crate) active_training: BTreeSet<EntityId>,
-    pub(crate) active_research: BTreeSet<EntityId>,
+    pub(crate) active_training: IdTree,
+    pub(crate) active_research: IdTree,
     pub(crate) queued_technologies: BTreeSet<(PlayerId, u8)>,
     /// Every building per player and kind, ascending by id: drop-off
     /// candidates and requirements read one player's buildings
@@ -128,17 +129,17 @@ pub(crate) struct Economy {
     /// Derived complete road tiles; empty worlds skip all road lookups.
     pub(crate) roads: BlockedTiles,
     pub(crate) blocked_tiles: BlockedTiles,
-    pub(crate) open_gates: BTreeSet<EntityId>,
+    pub(crate) open_gates: IdTree,
     /// Every gate building, ascending by id, maintained as buildings are
     /// placed and removed: the gate tick visits gates, never every building.
-    pub(crate) gates: BTreeSet<EntityId>,
+    pub(crate) gates: IdTree,
     /// Footprint tiles of every gate in `gates`, complete or not: region
     /// ground reads the gates near a chunk instead of rebuilding them all.
     pub(crate) gate_tiles: BTreeMap<TileCoord, EntityId>,
     /// Automatic Trade Cart and Cog runs; not saved (see `trade`).
-    pub(crate) trade: BTreeMap<EntityId, super::trade::TradeRun>,
-    pub(crate) scouts: BTreeMap<EntityId, scouting::AutoScout>,
-    pub(crate) scout_searches: BTreeSet<EntityId>,
+    pub(crate) trade: IdMap<super::trade::TradeRun>,
+    pub(crate) scouts: IdMap<scouting::AutoScout>,
+    pub(crate) scout_searches: IdTree,
     pub(crate) scout_cursor: Option<EntityId>,
     pub(crate) gatherers: gathering::Gatherers,
     pub(crate) work_positions: gathering::WorkPositions,
@@ -166,7 +167,7 @@ pub(crate) struct Economy {
     pub(crate) dispatch: super::construction::dispatch::ConstructionDispatch,
     pub(crate) foundations: super::construction::Foundations,
     pub(crate) builders: super::construction::Builders,
-    pub(crate) commuting: BTreeMap<EntityId, (u64, aoe_core::WorldPosition)>,
+    pub(crate) commuting: IdMap<(u64, aoe_core::WorldPosition)>,
     pub(crate) construction: super::construction::ConstructionTimers,
     pub(crate) resource_recovery: super::super::resources::regeneration::ResourceRecovery,
     pub(crate) depletions: Vec<aoe_map::Depletion>,

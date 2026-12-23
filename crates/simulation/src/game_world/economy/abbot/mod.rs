@@ -5,9 +5,10 @@
 //! Monastery the monks can walk to. A player's order replaces its intent and is held by the
 //! King until released. Its death leaves the monks where they stand.
 use crate::GameWorld;
+use crate::game_world::{IdList, IdMap};
 use aoe_core::{EntityId, PlayerId, TileCoord};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 mod decide;
 mod hash;
@@ -41,7 +42,7 @@ pub enum AbbotGoal {
 #[derive(Clone, Debug)]
 pub(crate) struct Abbot {
     pub(crate) player: PlayerId,
-    pub(crate) crew: BTreeSet<EntityId>,
+    pub(crate) crew: IdList,
     /// `None` is the Abbot's own judgement: it fetches relics where it stands.
     pub(crate) goal: Option<AbbotGoal>,
     pub(crate) held_by_king: bool,
@@ -53,9 +54,9 @@ pub(crate) struct Abbot {
 pub(crate) struct Manager {
     pub(crate) records: crate::game_world::changes::Reports<Abbot>,
     /// Monk to its Abbot; derived from the crews, so a restore rebuilds it by adoption.
-    pub(crate) crewed: BTreeMap<EntityId, EntityId>,
+    pub(crate) crewed: IdMap<EntityId>,
     /// Each player's Abbots, so a card list does not scan every seat's.
-    pub(crate) by_player: BTreeMap<PlayerId, BTreeSet<EntityId>>,
+    pub(crate) by_player: BTreeMap<PlayerId, IdList>,
     /// Items the Abbots' decisions looked at, cumulative (benchmark row).
     pub(crate) work: u64,
 }
@@ -79,7 +80,7 @@ impl GameWorld {
             id,
             Abbot {
                 player,
-                crew: BTreeSet::new(),
+                crew: IdList::new(),
                 goal: None,
                 held_by_king: false,
                 carrying: 0,

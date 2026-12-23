@@ -18,6 +18,7 @@
 //! their weapon cooldowns. Workers read the round together. The main thread
 //! applies target changes and strikes in member ID order.
 use crate::GameWorld;
+use crate::game_world::IdMap;
 use aoe_core::{EntityId, TileCoord, TileRect};
 use std::collections::BTreeMap;
 
@@ -51,7 +52,7 @@ pub(crate) const ROUND_TICKS: u64 = 20;
 pub(crate) struct Held {
     battles: BTreeMap<u64, Battle>,
     /// Each held unit's battle.
-    members: BTreeMap<EntityId, u64>,
+    members: IdMap<u64>,
     /// The battle fought at each place (`PLACE_TILES` square).
     places: BTreeMap<(i32, i32), u64>,
     next: u64,
@@ -68,7 +69,7 @@ pub(crate) struct Held {
     /// Refused groups' clash searches that ran; diagnostics only.
     pub(crate) clash_searches: u64,
     /// Groups whose clash search found nothing, with what it read.
-    no_clash: BTreeMap<EntityId, clash::NoClash>,
+    no_clash: IdMap<clash::NoClash>,
 }
 
 impl Held {

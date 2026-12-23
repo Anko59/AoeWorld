@@ -59,10 +59,10 @@ pub use snapshot::{RestoreReport, SnapshotError, WORLD_SNAPSHOT_VERSION, WorldSn
 mod route_scheduler;
 pub(crate) use route_scheduler::Pass;
 mod spacing;
-pub use spacing::SelectionSlots;
+pub use {spacing::SelectionSlots, unit_index::IdList};
 mod spawning;
 mod unit_index;
-pub(crate) use unit_index::{ChunkBuckets, IdSet, UnitIndex};
+pub(crate) use unit_index::{ChunkBuckets, IdEntry, IdIter, IdMap, IdSet, IdTree, UnitIndex};
 #[path = "game_world/visibility/mod.rs"]
 mod visibility;
 mod wildlife;
@@ -205,14 +205,14 @@ pub struct GameWorld {
     pub(crate) ride_refusals: formation::RideRefusals,
     pub(crate) route_guides: route_scheduler::RouteGuides, // `route_scheduler/fields.rs`
     pub(crate) portal_answers: aoe_map::PortalAnswers,     // `aoe_map` `hierarchy/answers.rs`
-    pub(crate) restored_routes: BTreeMap<EntityId, u64>,   // due ticks (`route_scheduler.rs`)
+    pub(crate) restored_routes: IdMap<u64>,                // due ticks (`route_scheduler.rs`)
     pub(crate) saved_route: Option<snapshot::RestoringRoute>,
     pub(crate) collisions: movement_step::CollisionIndex,
     /// Derived clearance valid only while one sequential mover owns the turn.
     pub(crate) work_approach_clearance: Option<(EntityId, WorldPosition, bool)>,
     pub(crate) melee_traffic_clearance: Option<(EntityId, WorldPosition, bool)>,
     pub(crate) formations: formation::Formations,
-    pub(crate) move_queues: BTreeMap<EntityId, PlayerMoveQueue>,
+    pub(crate) move_queues: IdMap<PlayerMoveQueue>,
     pub(crate) waypoint_order: u32,
     pub(crate) destinations: spacing::Destinations,
     pub(crate) terrain: Terrain,
@@ -276,12 +276,12 @@ impl GameWorld {
             ride_refusals: Default::default(),
             route_guides: Default::default(),
             portal_answers: Default::default(),
-            restored_routes: BTreeMap::new(),
+            restored_routes: IdMap::new(),
             saved_route: None,
             work_approach_clearance: None,
             melee_traffic_clearance: None,
             collisions: Default::default(),
-            move_queues: BTreeMap::new(),
+            move_queues: IdMap::new(),
             waypoint_order: 0,
             formations: crate::game_world::formation::Formations::new(),
             destinations: spacing::Destinations::default(),

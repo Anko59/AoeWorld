@@ -1,13 +1,15 @@
 //! Each sheltered identity keeps its ordinary healing deadline.
 use crate::GameWorld;
+use crate::game_world::{IdList, IdMap, IdTree};
 use aoe_core::EntityId;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Default)]
 pub(crate) struct Timers {
     due: BTreeSet<(u64, EntityId, EntityId)>,
-    indexed: BTreeMap<EntityId, BTreeMap<EntityId, u64>>,
-    awake: BTreeSet<EntityId>,
+    /// The people inside are few and of any age: an ordinary map for each.
+    indexed: IdMap<BTreeMap<EntityId, u64>>,
+    awake: IdTree,
 }
 
 impl Timers {
@@ -43,8 +45,8 @@ impl Timers {
         self.due.insert((tick, building, unit));
     }
 
-    fn ready(&mut self, now: u64) -> BTreeMap<EntityId, BTreeSet<EntityId>> {
-        let mut ready = BTreeMap::<_, BTreeSet<_>>::new();
+    fn ready(&mut self, now: u64) -> IdMap<IdList> {
+        let mut ready = IdMap::<IdList>::new();
         while let Some(&(tick, building, unit)) = self.due.first() {
             if tick > now {
                 break;
@@ -68,7 +70,7 @@ impl GameWorld {
         if !self.economy.no_sleep {
             self.assert_garrison_timers();
         }
-        let ready: BTreeMap<_, BTreeSet<_>> = if self.economy.no_sleep {
+        let ready: IdMap<IdList> = if self.economy.no_sleep {
             self.economy
                 .occupied_garrisons
                 .iter()
