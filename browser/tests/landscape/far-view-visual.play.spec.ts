@@ -166,8 +166,8 @@ test("fish, forage and wood keep their own counts, and only of ground that is ex
     cells[25 * 64 + 25] = cells[25 * 64 + 26] = cells[40 * 64 + 40] = 0x82;
     strategic.terrain({ samples: 64, cells });
     strategic.resources([
-      4, 119, 130, 10, 0, 5, 123, 133, 11, 0, 5, 247, 37, 12, 0, 0, 121, 130,
-      13, 0, 1, 102, 102, 14, 0, 1, 106, 102, 15, 0, 1, 162, 162, 16, 0,
+      4, 119, 130, 20, 0, 5, 123, 133, 22, 0, 5, 247, 37, 24, 0, 0, 121, 130,
+      26, 0, 1, 102, 102, 28, 0, 1, 106, 102, 30, 0, 1, 162, 162, 32, 0,
     ]);
     const state = [256, 256, 128, 128, 1280, 720, 0.04, 1];
     const canvas =
@@ -191,7 +191,7 @@ test("fish, forage and wood keep their own counts, and only of ground that is ex
     };
     strategic.frame(state);
     const initial = counts();
-    strategic.depleted([10, 0, 11, 0], true, true);
+    strategic.depleted([20, 0, 22, 0], true, true);
     const depleted = await later();
     fog(true, []);
     const revealed = await later();

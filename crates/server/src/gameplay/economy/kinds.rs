@@ -32,6 +32,6 @@ pub(super) fn wire_building(kind: aoe_simulation::BuildingKind) -> BuildingKind 
     BuildingKind::from_code(kind as u8).unwrap_or(BuildingKind::TownCenter)
 }
 
-pub(super) fn wire_kind(kind: aoe_simulation::UnitKind) -> UnitKind {
+pub(in crate::gameplay) fn wire_kind(kind: aoe_simulation::UnitKind) -> UnitKind {
     UnitKind::from_code(kind as u16).unwrap_or(UnitKind::Villager)
 }

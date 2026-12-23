@@ -87,6 +87,9 @@ pub(super) struct Client {
     pub token: Option<ResumeToken>,
     pub revision: u64,
     pub sent_region: Option<TileRect>,
+    /// The region last asked for, and the one whose men `units` holds.
+    pub asked_region: Option<TileRect>,
+    pub streamed_region: Option<TileRect>,
     pub subscription_guard: bool,
     /// Whether the last sent view drew single units (`Subscribe::unit_zoom`).
     pub sent_unit_zoom: bool,

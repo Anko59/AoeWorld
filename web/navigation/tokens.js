@@ -21,9 +21,18 @@ export const managerRule = {
   open: item => ({ members: [item] }),
   join(group, other) { group.members.push(...other.members ?? [other]); },
 };
-const CARDS = { Steward: [118, 34], General: [84, 38], Vassal: [92, 34] };
+const CARDS = { Governor: [118, 34], Steward: [118, 34], General: [84, 38], Vassal: [92, 34] };
 const rolesOf = group => Object.keys(CARDS).map(role => [role, group.members.filter(m => m.role === role).length]).filter(([, n]) => n);
-const cardSize = group => group.members.length === 1 ? CARDS[group.members[0].role] : [122, 12 + 15 * Math.max(2, rolesOf(group).length)];
+// What the Stewards of a group look after together: men, idle men and their jobs.
+export function crewOf(group) {
+  const rows = group.members.filter(m => m.role === 'Steward').map(m => m.row);
+  const sum = at => rows.reduce((n, row) => n + Math.max(0, row[at]), 0);
+  return rows.length ? { men: sum(5), idle: sum(12), jobs: [8, 9, 10, 11, 12].map(sum), unknown: rows.some(row => row[5] < 0) } : null;
+}
+const COLOURS = ['#d65c6a', '#c28a4b', '#f0c63e', '#aeb4c0', '#555'];
+const mixBar = parts => `<span class="sc-jobs">${parts.map((n, i) => `<i style="flex:${n};background:${COLOURS[i]}"></i>`).join('')}</span>`;
+const cardSize = group => group.members.length === 1 ? CARDS[group.members[0].role]
+  : [rolesOf(group).some(([role]) => role === 'Steward') ? 142 : 122, 12 + 15 * Math.max(2, rolesOf(group).length) + (rolesOf(group).some(([role]) => role === 'Steward') ? 15 : 0)];
 export function managerBox(group) {
   const [width, height] = cardSize(group);
   return { half: width / 2 + 3, above: height / 2 + 3, below: height / 2 + 3 };
@@ -37,7 +46,7 @@ export function initTokens() {
   (document.getElementById('playground') ?? document.body).append(layer);
   initManagerHover(layer);
   const nodes = new Map();
-  let armies = [], economy = [], vassals = [], version = 0, bridges = [], portraits = new Map(), hits = [];
+  let armies = [], economy = [], seats = [], version = 0, bridges = [], portraits = new Map(), hits = [];
   let crossings = new Float64Array(0), roster = '';
   const roads = createRoads();
   // Roads change independently of moving armies. Keep our own copy of
@@ -99,17 +108,21 @@ export function initTokens() {
   }
   // Several managers: who they are and how many. A click goes there, where they split.
   function drawGroup(key, symbol, scale) {
-    const node = button(key, 'manager-group'), roles = rolesOf(symbol.group);
-    const signature = roles.join(';');
+    const node = button(key, 'manager-group'), roles = rolesOf(symbol.group), crew = crewOf(symbol.group);
+    // Managers of one building never split: their card selects the building.
+    const [{ seat }] = symbol.group.members, shared = seat >= 0 && symbol.group.members.every(m => m.seat === seat);
+    const signature = [...roles, shared, ...crew ? [crew.men, crew.jobs, crew.unknown] : []].join(';');
     if (node.dataset.signature !== signature) {
       node.dataset.signature = signature; node.dataset.reports = String(symbol.group.members.length);
       const most = roles.reduce((a, b) => b[1] > a[1] ? b : a)[0], lines = roles.map(([role, n]) => `${n} ${role}${n > 1 ? 's' : ''}`);
-      node.innerHTML = `<span class="sc-art">${entityIcon(most)}</span><span>${lines.map(line => `<b>${line}</b>`).join('')}</span>`;
-      node.ariaLabel = `${lines.join(', ')}\nClick to go there`;
+      const number = n => n.toLocaleString('en'), [food, wood, gold, stone] = crew?.jobs ?? [];
+      const men = crew && `${number(crew.men)}${crew.unknown ? '+' : ''} workers, ${number(crew.idle)} idle`;
+      node.innerHTML = `<span class="sc-art">${entityIcon(most)}</span><span>${lines.map(line => `<b>${line}</b>`).join('')}${crew ? `<small>${men}</small>` : ''}</span>${crew ? mixBar(crew.jobs) : ''}`;
+      node.ariaLabel = `${lines.join(', ')}${crew ? `\n${men}\nObserved jobs: food ${food} · wood ${wood} · gold ${gold} · stone ${stone}` : ''}\nClick to ${shared ? 'select their building' : 'go there'}`;
     }
     node.setAttribute('aria-pressed', String(symbol.group.members.some(m => m.selected)));
     [node.style.width, node.style.height] = cardSize(symbol.group).map(size => `${size}px`);
-    place(node, symbol, null, scale);
+    place(node, symbol, shared ? -seat - 1 : null, scale);
   }
   function drawSteward(key, symbol, r, scale) {
     const [id, steward, , , selected, managed, residents, wait, f, w, g, s, idle] = r;
@@ -118,9 +131,8 @@ export function initTokens() {
     const signature = [managed, residents, f, w, g, s, idle, wait].join(',');
     if (node.dataset.signature !== signature) {
       node.dataset.signature = signature; node.dataset.reports = '1';
-      const part = (n, colour) => `<i style="flex:${n};background:${colour}"></i>`;
       node.innerHTML = `<span class="sc-art">${entityIcon('Steward')}</span><span class="sc-body"><b>Steward</b>${managed < 0 ? '' : `<small>${managed} workers, ${idle} idle</small>`}</span>`
-        + `<span class="sc-jobs">${part(f, '#d65c6a')}${part(w, '#c28a4b')}${part(g, '#f0c63e')}${part(s, '#aeb4c0')}${part(idle, '#555')}</span>`;
+        + mixBar([f, w, g, s, idle]);
       node.managerData = stewardTokenManager(r); node.dataset.manager = 'Steward';
       node.dataset.state = wait === -1 ? 'inactive' : wait >= 0 && wait !== 0 ? 'waiting' : 'working';
       node.ariaLabel = `Steward #${steward} · ${managed < 0 ? '?' : managed} managed / ${residents < 0 ? '?' : residents} residents\nObserved jobs: food ${f} · wood ${w} · gold ${g} · stone ${s} · ${idle} idle\n${label}\nClick to select the Town Center and open Steward controls`;
@@ -138,6 +150,20 @@ export function initTokens() {
     }
     node.style.width = `${CARDS.Vassal[0]}px`;
     place(node, symbol, -building - 1, scale);
+  }
+  // The bar is what the province brought in over the last minute. A Governor
+  // who walks is selected directly, a seated one through the building.
+  function drawGovernor(key, symbol, { building, unit, stewards, income }, scale) {
+    const node = button(key, 'steward-card'), seated = building >= 0;
+    const signature = [seated, stewards, ...income].join();
+    if (node.dataset.signature !== signature) {
+      node.dataset.signature = signature; node.dataset.reports = '1';
+      const said = !seated ? 'on the way' : stewards < 0 ? 'settling in' : `${stewards} Steward${stewards === 1 ? '' : 's'}`;
+      node.innerHTML = `<span class="sc-art">${entityIcon('Governor')}</span><span class="sc-body"><b>Governor</b><small>${said}</small></span>${mixBar(income)}`;
+      const [food, wood, gold, stone] = income;
+      node.ariaLabel = `Governor · ${said}\nBrought in last minute: food ${food} · wood ${wood} · gold ${gold} · stone ${stone}\nClick to select ${seated ? 'the building of the seat' : 'the Governor'}`;
+    }
+    place(node, symbol, seated ? -building - 1 : unit, scale);
   }
   function drawGeneral(context, key, symbol, r, scale, artFor) {
     const [id, wx, wy, , selected, size, state, stance, tx, ty, ...counts] = r;
@@ -197,15 +223,16 @@ export function initTokens() {
       version++;
       return true;
     },
-    // Your seated Vassals: { building, unit, x, y, work }.
-    seated(rows) { vassals = rows; version++; },
+    // Your seated Vassals and your Governors, as parseSeats reads them. Stewards
+    // come with their crews through update().
+    seated(rows) { seats = rows.filter(row => row.role === 'Vassal' || row.role === 'Governor'); version++; },
     get version() { return version; },
     // Your managers as items of the grouping rule.
     managers(options) {
-      const item = (role, id, x, y, selected, row) => ({ role, id, x, y, selected: !!selected, row, side: OWN, weight: 1 });
+      const item = (role, id, x, y, selected, row, seat = -1) => ({ role, id, x, y, selected: !!selected, row, seat, side: OWN, weight: 1 });
       return [
-        ...options.economy ? economy.map(r => item('Steward', r[0], r[2], r[3], r[4], r)) : [],
-        ...options.economy ? vassals.map(v => item('Vassal', v.building, v.x, v.y, false, v)) : [],
+        ...options.economy ? economy.map(r => item('Steward', r[0], r[2], r[3], r[4], r, r[0])) : [],
+        ...options.economy ? seats.map(v => item(v.role, v.role === 'Vassal' ? v.building : v.unit, v.x, v.y, false, v, v.building)) : [],
         ...options.armies ? armies.filter(r => r[3]).map(r => item('General', r[0], r[1], r[2], r[4], r)) : [],
       ];
     },
@@ -244,6 +271,7 @@ export function initTokens() {
         drawn.add(key);
         if (members.length > 1) drawGroup(key, symbol, scale);
         else if (first.role === 'Steward') drawSteward(key, symbol, first.row, scale);
+        else if (first.role === 'Governor') drawGovernor(key, symbol, first.row, scale);
         else if (first.role === 'Vassal') drawVassal(key, symbol, first.row, scale);
         else drawGeneral(context, key, symbol, first.row, scale, artFor);
       }
