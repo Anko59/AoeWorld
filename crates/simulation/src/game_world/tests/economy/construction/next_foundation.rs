@@ -232,14 +232,20 @@ fn a_villager_finishing_a_farm_builds_the_foundation_near_it_first_and_comes_bac
 }
 
 /// It helps with the farm beside its own, whose builder then works that one,
-/// and with the house after it: it still knows its own farm.
+/// and with the house after it: it still knows its own farm, whichever of the
+/// two has the lower identifier.
 #[test]
 fn a_villager_helping_with_the_next_farm_goes_back_to_its_own() {
-    for house_after in [false, true] {
+    for (house_after, builder_first) in [(false, false), (true, false), (false, true), (true, true)]
+    {
         let (mut world, _, _) = village();
-        // The lower identifier is staffed first.
-        let neighbour = villager_at(&mut world, 105, 99);
-        let builder = villager_at(&mut world, 99, 100);
+        let (neighbour, builder) = if builder_first {
+            let builder = villager_at(&mut world, 99, 100);
+            (villager_at(&mut world, 105, 99), builder)
+        } else {
+            let neighbour = villager_at(&mut world, 105, 99);
+            (neighbour, villager_at(&mut world, 99, 100))
+        };
         let [own, other] = [100, 106].map(|x| {
             let rect = TileRect::from_xywh(x, 100, 4, 4);
             world
