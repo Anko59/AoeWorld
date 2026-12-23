@@ -21,6 +21,7 @@ const PERSON_TARGETS: &[&str] = &[
     "repo-policy-check",
     // Showcase and ship-tools can make external requests or start containers.
     "showcase",
+    "film",
     "showcase-check",
     "showcase-narrate",
     "ship-tools",

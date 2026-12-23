@@ -1,0 +1,154 @@
+//! `GET /spectate`: what a spectator's panel shows of every player: score,
+//! resources, armies, where the fights are. One table is made for all
+//! spectators at most every [`KEPT`], so watchers cost the match no more.
+use super::{Error, summary};
+use crate::{AppState, GameplayService};
+use aoe_core::{FIXED_SUBUNITS_PER_TILE, PlayerId};
+use aoe_simulation::{GameWorld, UnitKind, UnitTask};
+use axum::{Json, extract::State, http::StatusCode};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
+
+const KEPT: Duration = Duration::from_secs(2);
+/// Side of the squares fights are counted in, tiles.
+const FIGHT_TILES: i32 = 48;
+
+/// The last table and when it was made.
+#[derive(Default)]
+pub(crate) struct Kept(Option<(Instant, u64, Value)>);
+
+pub(super) async fn report(State(state): State<AppState>) -> Result<Json<Value>, Error> {
+    let service = state.gameplay.read().await.clone();
+    if !service.may_spectate() {
+        let message = "several people play this match, so nobody may watch it".to_owned();
+        return Err((StatusCode::FORBIDDEN, message));
+    }
+    let mut kept = state.spectated.lock().await;
+    let fresh = kept
+        .0
+        .as_ref()
+        .filter(|(at, world, _)| at.elapsed() < KEPT && *world == service.world_id());
+    let mut table = match fresh {
+        Some((_, _, table)) => table.clone(),
+        None => {
+            let table = table(&service).await?;
+            kept.0 = Some((Instant::now(), service.world_id(), table.clone()));
+            table
+        }
+    };
+    drop(kept);
+    table["recorded"] = json!(service.playback());
+    table["human"] = json!(service.clock_is_a_persons().await);
+    table["paused"] = json!(service.paused());
+    table["speed_percent"] = json!((service.speed() * 100.0).round());
+    Ok(Json(table))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Seek {
+    tick: u64,
+}
+
+/// `POST /spectate/seek`: shows a recorded game at another tick. Forward, the
+/// clock runs there, also while paused; back, the game starts again from its
+/// save, once at a time.
+pub(super) async fn seek(
+    State(state): State<AppState>,
+    Json(request): Json<Seek>,
+) -> Result<StatusCode, Error> {
+    let service = state.gameplay.read().await.clone();
+    let Some(folder) = service.recorded_folder() else {
+        let message = "only a recorded game can be moved through".to_owned();
+        return Err((StatusCode::CONFLICT, message));
+    };
+    let now = service.world.read().await.tick().0;
+    if request.tick >= now {
+        service.play_to(request.tick);
+    } else {
+        let Some(alone) = service.restart() else {
+            let message = "the game is already on its way back".to_owned();
+            return Err((StatusCode::CONFLICT, message));
+        };
+        // A task of its own: a page that leaves does not end it half-way.
+        tokio::spawn(async move {
+            let _alone = alone;
+            state.play_recorded_game(&folder, request.tick).await
+        })
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn table(service: &GameplayService) -> Result<Value, Error> {
+    let seats = service.slot_infos().await;
+    let names = service.seat_names();
+    let tick_hz = service.tick_hz().await;
+    let world = service.world.clone().read_owned().await;
+    tokio::task::spawn_blocking(move || {
+        let mut table = summary::match_state(&world, &seats, tick_hz);
+        let scores = world.player_scores(seats.iter().map(|seat| seat.player));
+        if let Some(players) = table["players"].as_array_mut() {
+            for player in players {
+                let id = PlayerId(player["id"].as_u64().unwrap_or_default() as u16);
+                player["name"] = json!(names.get(&id));
+                player["score"] = json!(scores.get(&id));
+            }
+        }
+        table["tick_hz"] = json!(tick_hz);
+        (table["armies"], table["fights"]) = armies(&world);
+        table
+    })
+    .await
+    .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
+}
+
+/// The Generals with their armies, and the squares with the most fighters.
+fn armies(world: &GameWorld) -> (Value, Value) {
+    let tiles = |at: i32| f64::from(at) / f64::from(FIXED_SUBUNITS_PER_TILE);
+    let mut armies = Vec::new();
+    let mut fights = BTreeMap::<(i32, i32), (usize, i64, i64, BTreeMap<u16, usize>)>::new();
+    for unit in world.units().filter(|unit| unit.hp > 0) {
+        if unit.kind == UnitKind::General
+            && let Some(status) = world.general_status(unit.id)
+        {
+            armies.push((
+                status.army_size,
+                json!({"general": unit.id.0, "player": unit.player.0, "size": status.army_size,
+                       "x": tiles(unit.position.x), "y": tiles(unit.position.y)}),
+            ));
+        }
+        if unit.task == UnitTask::Attacking {
+            let tile = unit.position.tile_floor();
+            let square = (
+                tile.x.div_euclid(FIGHT_TILES),
+                tile.y.div_euclid(FIGHT_TILES),
+            );
+            let fight = fights.entry(square).or_default();
+            fight.0 += 1;
+            fight.1 += i64::from(unit.position.x);
+            fight.2 += i64::from(unit.position.y);
+            *fight.3.entry(unit.player.0).or_default() += 1;
+        }
+    }
+    armies.sort_by_key(|(size, _)| std::cmp::Reverse(*size));
+    let mut fights: Vec<_> = fights.into_values().collect();
+    fights.sort_by_key(|(count, ..)| std::cmp::Reverse(*count));
+    let middle = |sum: i64, count: usize| {
+        sum as f64 / count.max(1) as f64 / f64::from(FIXED_SUBUNITS_PER_TILE)
+    };
+    (
+        armies.into_iter().map(|(_, army)| army).collect(),
+        fights
+            .into_iter()
+            .map(|(count, x, y, players)| {
+                json!({"fighters": count, "x": middle(x, count), "y": middle(y, count),
+                       "players": players})
+            })
+            .collect(),
+    )
+}

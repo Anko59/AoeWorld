@@ -77,6 +77,10 @@ pub struct GameplayService {
     /// What the last tick spent where; read by `run_ticks`.
     probe: Arc<crate::gameplay_match::TickProbe>,
     recording: Arc<std::sync::Mutex<Option<crate::replay::Recorder>>>,
+    /// Records the whole game, or plays a recorded one.
+    pub(crate) tape: Arc<crate::replay::playback::Tape>,
+    /// How fast the clock runs this match, percent of its own rate.
+    pub(super) speed: Arc<std::sync::atomic::AtomicU32>,
     /// Each human session's latest admitted view: an input of the next tick.
     pub(super) human_views: Arc<std::sync::Mutex<BTreeMap<u64, aoe_simulation::HumanView>>>,
     /// Rust AI seats played inside the server (`AOE_AI_RUNTIME=rust`).
@@ -297,7 +301,8 @@ impl GameplayService {
             region,
             unit_zoom,
         });
-        if !session.ai {
+        // A spectator's camera changes nothing in the game.
+        if !session.ai && session.slot.is_some() {
             let view = aoe_simulation::HumanView {
                 player,
                 region,

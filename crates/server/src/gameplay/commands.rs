@@ -53,6 +53,14 @@ pub(super) use apply::apply_prepared;
 mod prepare;
 pub(super) use prepare::prepare_batch;
 
+/// The answer to a request no open session may send.
+fn invalid_request() -> aoe_protocol::GameplayServerMessage {
+    aoe_protocol::GameplayServerMessage::Error {
+        code: 400,
+        message: "invalid gameplay request".to_owned(),
+    }
+}
+
 impl GameplayService {
     pub async fn queue_stance(
         &self,

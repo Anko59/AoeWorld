@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="/interface/hierarchy/seats.css">
   <link rel="stylesheet" href="/interface/hierarchy/card.css">
   <link rel="stylesheet" href="/interface/alerts/feed.css">
+  <link rel="stylesheet" href="/interface/spectate/panel.css">
   <link rel="stylesheet" href="/interface/selection/centre.css">
   <link rel="icon" href="/art/favicon.ico" sizes="16x16 32x32 48x48">
   <link rel="apple-touch-icon" href="/art/icon-180.png" sizes="180x180">
@@ -212,6 +213,30 @@
     </section>
 
     </section>
+    <aside id="spectator" aria-label="Spectator" hidden>
+      <div class="spectator-bar">
+        <strong data-part="time"></strong>
+        <span data-part="clock">
+          <button type="button" data-part="pause">Pause</button>
+          <button type="button" data-part="slower" aria-label="Slower">−</button>
+          <output data-part="speed"></output>
+          <button type="button" data-part="faster" aria-label="Faster">+</button>
+        </span>
+        <button type="button" data-part="fights" aria-pressed="false">Follow the biggest fight</button>
+        <select data-part="army" aria-label="Follow an army"></select>
+        <form data-part="seek" hidden>
+          <label>Minute <input data-part="minutes" type="number" min="0" step="1" required></label>
+          <button type="submit">Go there</button>
+        </form>
+        <span data-part="note" role="status"></span>
+      </div>
+      <div class="spectator-table">
+        <table>
+          <thead><tr><th scope="col">Player</th><th scope="col">Score</th><th scope="col">Age</th><th scope="col">People</th><th scope="col">Army</th><th scope="col">Food</th><th scope="col">Wood</th><th scope="col">Gold</th><td></td></tr></thead>
+          <tbody data-part="players"></tbody>
+        </table>
+      </div>
+    </aside>
     <dialog id="game-menu" aria-labelledby="game-menu-title">
       <h1 id="game-menu-title">Game menu</h1>
       <div class="menu-actions" role="group" aria-label="Match controls">
@@ -226,6 +251,7 @@
       </form>
       <div class="menu-actions menu-tools" role="group" aria-label="Session controls">
         <button type="button" disabled>Settings</button>
+        <form id="open-spectator" action="/" target="_blank" rel="noopener"><input type="hidden" name="play" value="1"><input type="hidden" name="spectate" value="1"><button type="submit">Watch in a second window</button></form>
         <button id="reconnect" type="button" aria-label="Reconnect to server">Reconnect</button>
         <button id="quit-game" type="button">Quit to Main Menu</button>
       </div>

@@ -19,6 +19,15 @@ impl QueuedCommand {
             .all(|flag| flag.load(std::sync::atomic::Ordering::Acquire))
     }
 
+    /// An order of a recorded game: it was queued and prepared when recorded.
+    pub(in crate::gameplay) fn recorded(action: PendingAction) -> Self {
+        Self {
+            sequence: 0,
+            action,
+            prepared: Vec::new(),
+        }
+    }
+
     pub(in crate::gameplay) fn into_pending(self) -> PendingCommand {
         PendingCommand {
             sequence: self.sequence,

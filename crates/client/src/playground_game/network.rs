@@ -107,10 +107,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             return;
         }
         client.status = "negotiating".to_owned();
-        let hello = GameplayClientMessage::Hello {
-            version: GAMEPLAY_VERSION,
-            resume_token: client.token,
-        };
+        let hello = super::everything::hello(client);
         if let Ok(bytes) = encode_gameplay_client(&hello) {
             let _ = send(client, &bytes);
         }
@@ -170,8 +167,10 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 client.village.focused = focused;
                 mark_town_focused(&client);
                 client.primary = Some(primary_unit_id);
-                client.token = Some(resume_token);
-                storage::save_token(Some(resume_token));
+                if !client.watching.spectator {
+                    client.token = Some(resume_token);
+                    storage::save_token(Some(resume_token));
+                }
                 lifecycle::set_controller_ready(&client, true);
                 client.status = "connected".to_owned();
                 // Clear connection errors on Welcome and order errors on the next order.
@@ -268,7 +267,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 client.village.pending_training.observe(tick.0);
                 if !client.village.focused {
                     client.village.focused = true;
-                    if !capture::current().has_camera() {
+                    if !(capture::current().has_camera() || client.watching.following()) {
                         village::orders::focus_town_center(&mut client, false);
                     }
                     mark_town_focused(&client);

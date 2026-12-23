@@ -216,6 +216,23 @@ impl HeadlessMatch {
         Self::start_inner(plan, candidates, cut, stage, false).await
     }
 
+    /// `start_on_region` that records the whole game (docs/spectator.md), to
+    /// watch it while it runs or later.
+    /// Call `gameplay().finish_recording()` after the last tick.
+    pub async fn start_recorded(
+        plan: &HeadlessPlan,
+        candidates: Option<&[aoe_ai::Config]>,
+        cut: Option<aoe_core::TileRect>,
+        to: &crate::replay::RecordTo,
+    ) -> Result<Self, HeadlessError> {
+        let (state, service) = Self::launched(plan, candidates, cut, None).await?;
+        let service = service
+            .recorded(to, &plan.package_directory, cut)
+            .await
+            .map_err(|error| HeadlessError(error.to_string()))?;
+        Ok(Self::with_gameplay(&state, service, plan, candidates, false).await)
+    }
+
     /// Save the first AI's inputs from join through the requested decision.
     /// Return the stream and the peak number of units in one observation.
     pub async fn capture_probe(
@@ -259,6 +276,17 @@ impl HeadlessMatch {
         stage: Option<aoe_simulation::StageList>,
         record: bool,
     ) -> Result<Self, HeadlessError> {
+        let (state, service) = Self::launched(plan, candidates, cut, stage).await?;
+        Ok(Self::with_gameplay(&state, service, plan, candidates, record).await)
+    }
+
+    /// The match of `plan` with nobody seated.
+    async fn launched(
+        plan: &HeadlessPlan,
+        candidates: Option<&[aoe_ai::Config]>,
+        cut: Option<aoe_core::TileRect>,
+        stage: Option<aoe_simulation::StageList>,
+    ) -> Result<(AppState, GameplayService), HeadlessError> {
         if let Some(configs) = candidates {
             if configs.len() != plan.seats.saturating_sub(usize::from(plan.human)) {
                 return Err(HeadlessError("expected one candidate per AI seat".into()));
@@ -287,7 +315,7 @@ impl HeadlessMatch {
         let launched = launch(&state, package, humans, rules)
             .await
             .map_err(|(_, message)| HeadlessError(message))?;
-        Ok(Self::with_gameplay(&state, launched.service, plan, candidates, record).await)
+        Ok((state, launched.service))
     }
 
     async fn with_gameplay(

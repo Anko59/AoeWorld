@@ -236,7 +236,7 @@ pub(super) async fn client_with_backend(scene: &PreparedScene, backend: Option<&
         sent_region: None,
         subscription_guard: true,
         sent_unit_zoom: false,
-        see_everything: false,
+        watching: Default::default(),
         subscribe_after: 0.0,
         next_sequence: 1,
         order_feedback: Default::default(),

@@ -155,9 +155,9 @@ impl Village {
 #[inline(never)]
 pub(super) fn owner(client: &Client) -> PlayerId {
     let player = client
-        .primary
-        .and_then(|id| client.units.get(&id))
-        .map(|u| u.player)
+        .watching
+        .player()
+        .or_else(|| Some(client.units.get(&client.primary?)?.player))
         // The primary scout may be inside a Castle and absent from map units.
         // Gameplay economies are filtered to the viewer's own player.
         .or_else(|| client.village.players.first().map(|p| p.player));

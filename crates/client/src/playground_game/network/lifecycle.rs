@@ -14,7 +14,10 @@ pub(super) fn set_controller_ready(client: &Client, ready: bool) {
 pub(super) fn forget_session(client: &mut Client) {
     crate::building_ui::content::clear_civilisation_world();
     client.token = None;
-    storage::save_token(None);
+    // A spectator beside the player's own window shares its stored token.
+    if !client.watching.spectator {
+        storage::save_token(None);
+    }
     set_controller_ready(client, false);
 }
 

@@ -46,6 +46,7 @@ export MAKE BROWSER_IMAGE SHIP_TOOLS_IMAGE
   video-probe \
   ship-tools \
   showcase \
+  film \
   showcase-check \
   showcase-narrate \
   showcase-session \
@@ -177,6 +178,11 @@ showcase-session:
 # so it needs no running server; read-only towards the repository.
 compare:
 	@.agents/hooks/harness.sh exec compare
+
+# A video of the recorded game FILM_GAME between two of its minutes, through the
+# real client (docs/spectator.md, "Films"). Writes SHOWCASE_OUT.
+film: build-wasm dev-build
+	@.agents/hooks/harness.sh exec film
 
 # The shared dev server (docs/dev-server.md): built from origin/dev in a
 # harness-owned checkout, on a fixed port, with the preset maps prepared once.

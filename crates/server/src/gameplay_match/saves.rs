@@ -6,9 +6,9 @@
 //! opponents again with the ordinary skirmish machinery.
 use super::{MatchError, MatchPaths, MatchRules, skirmish, warmup};
 use crate::{AppState, GameplayService};
-use aoe_core::PlayerId;
+use aoe_core::{PlayerId, TileRect};
 use aoe_map::{EnvironmentPageProvider, MapPackage};
-use aoe_simulation::{GameWorld, GameWorldError, WorldSnapshot};
+use aoe_simulation::{GameWorldError, WorldSnapshot};
 use axum::{
     Json,
     extract::{Path, State},
@@ -21,6 +21,7 @@ use std::{
 };
 use tempfile::TempDir;
 
+mod restored;
 mod storage;
 mod timing;
 
@@ -56,48 +57,6 @@ pub fn valid_id(id: &str) -> bool {
 }
 
 impl GameplayService {
-    /// Restore through the ordinary save loader, including navigation and warmup,
-    /// without starting any AI processes, sockets or tick clock.
-    /// Restores `save` stepping at `hz`: a recording's own rate, since its
-    /// ticks count in it (`Recording::tick_hz`).
-    pub fn from_saved_replay(
-        save: &FsPath,
-        packages: &FsPath,
-        hz: u32,
-    ) -> Result<(Self, aoe_simulation::RestoreReport), String> {
-        let id = save
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .ok_or("invalid save path")?;
-        let loaded =
-            read_save(save.parent().ok_or("save has no parent")?, id).map_err(|(_, e)| e)?;
-        let bytes = std::fs::read(packages.join(format!("{}.json", loaded.card.map_hash)))
-            .map_err(|e| e.to_string())?;
-        let package: MapPackage = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-        package.validate().map_err(|e| e.to_string())?;
-        if package.content_hash_hex() != loaded.card.map_hash {
-            return Err("save map identity mismatch".to_owned());
-        }
-        let provider = if package.environment.samples_per_axis == 0 {
-            None
-        } else {
-            Some(
-                crate::map_store::PageResidency::open(packages, &package, &|| false)
-                    .map_err(|e| e.to_string())?
-                    as Arc<dyn EnvironmentPageProvider>,
-            )
-        };
-        // A replay is measured: bake the package's static navigation and
-        // water now, so no tick runs on lazy terrain beside a background bake.
-        crate::map_store::navigation::prepare_package(
-            &package,
-            Some(packages),
-            &|| false,
-            &|_, _| {},
-        )?;
-        resume_service(package, provider, loaded, &|| false, Some(packages), hz)
-            .map_err(|e| e.to_string())
-    }
     /// Writes this match to `directory` as `name`.
     pub(crate) async fn save_game(
         &self,
@@ -295,7 +254,7 @@ pub(super) async fn build(
                     *loaded,
                     &cancelled,
                     paths.packages.as_deref(),
-                    hz,
+                    (hz, None),
                     timing::restore,
                 )
                 .map(|(service, (report, spent))| {
@@ -336,6 +295,7 @@ fn resume_service(
     cancelled: &dyn Fn() -> bool,
     directory: Option<&FsPath>,
     tick_hz: u32,
+    cut: Option<TileRect>,
 ) -> Result<(GameplayService, aoe_simulation::RestoreReport), MatchError> {
     resume_with(
         package,
@@ -343,7 +303,7 @@ fn resume_service(
         loaded,
         cancelled,
         directory,
-        tick_hz,
+        (tick_hz, cut),
         |world, saved, hash, cancelled| {
             let saved = std::borrow::Cow::Owned(saved);
             world.restore_snapshot_with_probe(saved, hash, cancelled, &mut |_| {})
@@ -358,21 +318,13 @@ fn resume_with<R>(
     loaded: Loaded,
     cancelled: &dyn Fn() -> bool,
     directory: Option<&FsPath>,
-    tick_hz: u32,
+    (tick_hz, cut): (u32, Option<TileRect>),
     restore: timing::Restore<R>,
 ) -> Result<(GameplayService, R), MatchError> {
     let content_hash = package.content_hash;
     let content_hash_hex = package.content_hash_hex();
     let metadata = crate::gameplay_map::map_metadata(&package);
-    let mut world = match provider {
-        Some(provider) => GameWorld::from_page_provider(package, provider)?,
-        None if package.environment.samples_per_axis == 0 => GameWorld::from_map(package)?,
-        None => return Err(GameWorldError::InvalidTerrain.into()),
-    };
-    crate::map_store::provinces::install(&mut world, content_hash, directory)
-        .map_err(MatchError::Navigation)?;
-    crate::map_store::navigation::prepare_world(&world, content_hash, directory, cancelled)
-        .map_err(MatchError::Navigation)?;
+    let mut world = super::construction::ground(package, provider, cut, directory, cancelled)?;
     world
         .prepare_navigation(cancelled)
         .map_err(GameWorldError::Environment)?;
