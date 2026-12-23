@@ -1,4 +1,5 @@
 //! Count authorized actors separately for each owner in each occupied cell.
+use crate::gameplay::sight::Sight;
 use aoe_core::PlayerId;
 use aoe_protocol::GameplayServerMessage;
 use aoe_simulation::GameWorld;
@@ -9,24 +10,33 @@ pub(crate) fn due(tick: aoe_core::Tick, viewer: PlayerId) -> bool {
     (tick.0 + 2 * u64::from(viewer.0)).is_multiple_of(20)
 }
 
-pub(crate) fn overview(world: &GameWorld, viewer: PlayerId) -> GameplayServerMessage {
+pub(crate) fn overview(world: &GameWorld, sight: impl Into<Sight>) -> GameplayServerMessage {
+    let sight = sight.into();
     let config = world.config();
     let axis =
         |twice: i32, size: i32| (i64::from(twice) * 128 / i64::from(size)).clamp(0, 255) as u16;
     let cell = |x, y| axis(x, config.width_tiles) + 256 * axis(y, config.height_tiles);
     let units = world.units().filter_map(|u| {
-        if u.hp == 0 || !world.unit_visible_to(viewer, u.id) {
+        if u.hp == 0 || !sight.unit(world, u.player, u.id) {
             return None;
         }
         let p = u.position.tile_floor();
         Some((cell(2 * p.x + 1, 2 * p.y + 1), u.player))
     });
-    let known = world.known_buildings(viewer);
-    let buildings = known.iter().map(|b| {
+    let place = |b: &aoe_simulation::GameBuilding| {
         let f = b.footprint;
         (cell(f.min.x + f.max.x, f.min.y + f.max.y), b.player)
-    });
-    let [units, buildings] = layers(units, buildings);
+    };
+    let [units, buildings] = if sight.all {
+        // Read in place: a late world has too many buildings to copy.
+        let started = world
+            .buildings()
+            .filter(|b| b.player == sight.player || !b.is_unstarted());
+        layers(units, started.map(|b| place(&b)))
+    } else {
+        let known = world.known_buildings(sight.player);
+        layers(units, known.iter().map(place))
+    };
     GameplayServerMessage::Minimap { units, buildings }
 }
 

@@ -1,0 +1,16 @@
+[package]
+name = "bot"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+aoe-sdk = { path = "@ENGINE@/crates/sdk" }
+aoe-ai = { path = "@ENGINE@/crates/ai" }
+
+[workspace]
+
+[profile.release]
+opt-level = 2
+codegen-units = 16
+debug = false
+strip = true

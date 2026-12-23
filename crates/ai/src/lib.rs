@@ -14,6 +14,7 @@ pub mod context;
 pub mod corpus;
 pub mod geometry;
 pub mod play;
+pub mod program;
 pub mod roster;
 pub mod sdk_view;
 pub mod seat;

@@ -1,13 +1,40 @@
 //! Playing a headless match to its result (`game_result.rs` in `gameplay_match`), and the tiny
 //! packages such matches are played on.
 use super::{HeadlessError, HeadlessMatch};
-use crate::gameplay_match::ai_seats::seat_label;
+use crate::gameplay_match::ai_seats::{SeatProgram, SeatReport, seat_label};
 use crate::gameplay_match::result::{GameResult, ResultLog};
 use crate::map_store;
 use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest, Ratio};
 use std::path::Path;
 
 impl HeadlessMatch {
+    /// Hands every AI seat to a program of its own before the first tick, in slot order.
+    pub async fn run_seat_programs(&self, programs: &[SeatProgram]) -> Result<(), HeadlessError> {
+        self.seats
+            .lock()
+            .await
+            .run_programs(&self.gameplay, programs)
+            .await
+            .map_err(HeadlessError)
+    }
+
+    /// What each seat program did so far, in slot order. Empty for built-in seats.
+    pub async fn seat_reports(&self) -> Vec<SeatReport> {
+        self.seats.lock().await.program_reports()
+    }
+
+    /// Seat programs that neither forfeited nor were eliminated; `None` without programs.
+    async fn contenders(&self, log: &ResultLog) -> Option<usize> {
+        let reports = self.seat_reports().await;
+        let out: Vec<u16> = log.eliminated().collect();
+        (!reports.is_empty()).then(|| {
+            reports
+                .iter()
+                .filter(|seat| seat.forfeit.is_none() && !out.contains(&seat.player))
+                .count()
+        })
+    }
+
     /// A square procedural package of `side_tiles` tiles (the map the match-bench builds), stored
     /// in `directory` as `<hash>.json`: returns its hash. The same side and seed give the same hash.
     pub fn store_square_package(
@@ -33,7 +60,8 @@ impl HeadlessMatch {
 
     /// Plays the match until a seat decides it or the world reaches `cap_ticks`, sampling every
     /// `sample_ticks` ticks. The wall limit applies to each AI call.
-    /// Completed decisions are also charged together after each tick.
+    /// Completed decisions are also charged together after each tick. Seats with a program of
+    /// their own are never idle: they forfeit, and the match ends once one contender is left.
     pub async fn play_to_result(
         &self,
         cap_ticks: u64,
@@ -71,6 +99,13 @@ impl HeadlessMatch {
             if self.gameplay().ai_seats.decisions() > max_decisions {
                 return Err(HeadlessError("AI decision limit exceeded".into()));
             }
+            if now % sample_ticks == 0 {
+                self.observe_result(&mut log).await;
+                // Seat programs play on past an idle or failed one: it loses, the game does not.
+                if self.contenders(&log).await.is_some_and(|left| left < 2) {
+                    break;
+                }
+            }
             let quiet = self.seats.lock().await.quiet_seats(now, idle_ticks);
             // A quiet seat is idle only if its realm made no progress either: Stewards run the
             // economy without orders for minutes (#2413). Read the world only then.
@@ -106,9 +141,6 @@ impl HeadlessMatch {
                     "{} idle for {idle_ticks} ticks",
                     seat_label(session, index)
                 )));
-            }
-            if now % sample_ticks == 0 {
-                self.observe_result(&mut log).await;
             }
         }
         self.observe_result(&mut log).await;

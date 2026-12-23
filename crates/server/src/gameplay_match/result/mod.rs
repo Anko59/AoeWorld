@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 
 /// The version of the record's shape. One current version: a change to the record changes this
 /// number in place, with the ladder that reads it.
-pub const SCHEMA: u32 = 1;
+pub const SCHEMA: u32 = 2;
 
 /// How the match ended, or `TickCap` when it was stopped with nobody decided.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, serde::Deserialize)]
@@ -39,6 +39,8 @@ pub struct SeatSample {
     pub alive: bool,
     pub closeness: f64,
     pub features: BTreeMap<String, f64>,
+    /// Living units and completed buildings by kind.
+    pub census: BTreeMap<String, u32>,
 }
 
 /// Every seat at one tick.
@@ -51,7 +53,7 @@ pub struct Sample {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, serde::Deserialize)]
 pub struct Elimination {
     pub player: u16,
-    /// The first sample at which the seat had no unit or building left. Seats eliminated at the
+    /// The first sample at which the seat could no longer act (`Seat::alive`). Seats eliminated at the
     /// same tick are tied: their order in `elimination_order` (player id) is no placement.
     pub tick: u64,
 }
@@ -99,7 +101,7 @@ pub(crate) fn evaluate(world: &GameWorld, players: &[PlayerId], tick_hz: u32) ->
     }
 }
 
-/// The seats of `players` that still have a unit or a building.
+/// The seats of `players` that can still act (`Seat::alive`).
 pub(crate) fn living(world: &GameWorld, players: &[PlayerId], tick_hz: u32) -> Vec<PlayerId> {
     features::read(world, players, tick_hz)
         .into_iter()
@@ -188,6 +190,11 @@ impl ResultLog {
         self.decided.is_some()
     }
 
+    /// The seats already eliminated.
+    pub(crate) fn eliminated(&self) -> impl Iterator<Item = u16> {
+        self.eliminated.iter().map(|elimination| elimination.player)
+    }
+
     /// Adds the state of `world` as a sample. A sample at the tick of the last one is not added twice.
     pub(crate) fn observe(&mut self, world: &GameWorld) {
         let tick = world.tick().0;
@@ -207,7 +214,8 @@ impl ResultLog {
             .seats
             .iter()
             .zip(&evaluation.closeness)
-            .map(|(seat, &closeness)| SeatSample {
+            .zip(features::census(world, &self.players))
+            .map(|((seat, &closeness), census)| SeatSample {
                 player: seat.player.0,
                 alive: seat.alive,
                 closeness,
@@ -217,6 +225,7 @@ impl ResultLog {
                     .into_iter()
                     .map(|(key, value)| (key.to_owned(), value))
                     .collect(),
+                census,
             })
             .collect();
         self.samples.push(Sample { tick, seats });

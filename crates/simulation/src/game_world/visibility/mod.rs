@@ -65,7 +65,11 @@ pub(crate) struct Vision {
     building_watchers: IdMap<Watched>,
     /// Buildings changed or newly watched since the last memory refresh
     /// (`memory.rs`). Derived, never hashed.
-    pub(crate) dirty_buildings: IdTree,
+    pub(crate) dirty_buildings: BTreeSet<EntityId>,
+    /// Every building that changed, appeared or fell since the host last
+    /// asked, for a viewer that sees everything; `None` while there is none.
+    /// Never hashed, saved or read by the simulation.
+    all_changed: Option<BTreeSet<EntityId>>,
     disabled: bool,
     revision: u64,
     /// While a movement tick runs or fog returns, observer changes queue here
@@ -179,6 +183,10 @@ impl GameWorld {
         let was_disabled = self.vision.disabled;
         self.vision.disabled = disabled;
         self.vision.revision += 1;
+        if disabled {
+            // Every viewer now sees every building, from this moment on.
+            self.track_all_buildings(true);
+        }
         // Domains follow explored ground, which fog just redefined.
         self.management_fog_changed();
         if was_disabled && !disabled {

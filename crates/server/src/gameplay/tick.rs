@@ -1,5 +1,5 @@
 use super::deliver::deliver_on;
-use super::fanout::{self, AI_FOG_TICKS, Built, View, build_passes};
+use super::fanout::{self, AI_FOG_TICKS, Built, Changed, View, build_passes};
 use super::{GameplayService, PendingCommand, Session};
 use aoe_core::PlayerId;
 use aoe_protocol::GameplayServerMessage;
@@ -7,6 +7,9 @@ use aoe_simulation::OrderIssuer;
 use fanout::observation::{Marks, observation_due};
 use std::collections::BTreeMap;
 use tokio::sync::{OwnedMutexGuard, oneshot};
+
+#[path = "tick/owed.rs"]
+mod owed;
 
 pub(super) struct IntakeOrder {
     session_id: u64,
@@ -84,20 +87,21 @@ impl GameplayService {
         };
         self.probe.phase("sessions", started.elapsed());
         let started = std::time::Instant::now();
-        // The Rust seats whose buildings the tick keeps changes for.
-        let rust_seats: Vec<_> = self
-            .sessions
-            .lock()
-            .await
-            .iter()
-            .filter(|(_, session)| session.rust_ai && session.subscription.is_some())
-            .map(|(id, session)| (*id, session.viewer, session.observation_period))
-            .collect();
+        // The Rust seats whose buildings the tick keeps changes for, and
+        // whether anybody sees everything.
+        let (rust_seats, everything) = {
+            let sessions = self.sessions.lock().await;
+            let rust: Vec<_> = sessions
+                .iter()
+                .filter(|(_, session)| session.rust_ai && session.subscription.is_some())
+                .map(|(id, session)| (*id, session.viewer, session.observation_period))
+                .collect();
+            (rust, sessions.values().any(|session| session.everything))
+        };
         let mut world = self.world.clone().write_owned().await;
         self.probe.phase("world_lock", started.elapsed());
         let started = std::time::Instant::now();
         let orders = pending.len();
-        // The tick at intake, before orders and advancement.
         let barrier = world.tick().0;
         let seat_log = self.ai_seats.log_handle();
         let human_players: Vec<_> = self
@@ -119,6 +123,8 @@ impl GameplayService {
         let applied = tokio::task::spawn_blocking(move || {
             let mut acknowledgements = BTreeMap::<u64, Vec<GameplayServerMessage>>::new();
             world.set_human_views(&views);
+            let all = everything || world.fog_disabled();
+            world.track_all_buildings(all);
             let orders = pending.iter().map(|o| (o.player, &o.command.action));
             let mut prepared = super::commands::prepare_batch(&world, orders);
             for IntakeOrder {
@@ -197,41 +203,40 @@ impl GameplayService {
             .filter(|(id, _, _)| due_seats.contains(id))
             .map(|(_, viewer, _)| *viewer)
             .collect();
-        let mut changes = if ai_due {
+        let known = if ai_due {
             world.take_remembered_building_changes()
         } else {
             world.take_remembered_building_changes_of(|player| {
                 human_players.contains(&player) || due_viewers.contains(&player)
             })
         };
+        let mut changes = Changed {
+            known,
+            all: world.take_all_building_changes(),
+        };
         // A Rust seat's mirror learns its buildings from changes kept since
         // its last observation, however few ticks it skipped.
         for (id, viewer, _) in &rust_seats {
-            if let Some(ids) = changes.get(viewer) {
+            if let Some(ids) = changes.known.get(viewer) {
                 self.ai_seats.note_buildings(*id, ids);
             }
         }
-        let toggled = self.ai_seats.fog_toggled(world.fog_disabled());
         // The simulation has stepped: from here the world is only read, so
         // commands and map work may queue for the write lock while the views
         // are built on worker threads.
         let world = world.downgrade();
-        // The sessions lock waits for the previous delivery to settle its baselines.
         let started = std::time::Instant::now();
         let mut held = BTreeMap::new();
         let views = {
-            let sessions = self.sessions.lock().await;
+            let mut sessions = self.sessions.lock().await;
+            owed::owe_buildings(&mut sessions, &world, ai_due, &changes.all);
             sessions
                 .iter()
-                // A fog toggle still reaches every session on the next tick.
                 .filter(|(id, session)| {
                     if session.rust_ai {
                         return due_seats.contains(*id);
                     }
-                    ai_due
-                        || !session.ai
-                        || session.resident_fog.as_ref().map(|fog| fog.disabled)
-                            != Some(world.fog_disabled())
+                    ai_due || !session.ai
                 })
                 .filter_map(|(id, session)| {
                     let mut seen = view(*id, session)?;
@@ -251,7 +256,7 @@ impl GameplayService {
                             .vision
                             .is_some_and(|v| world.lost_building_since(seen.viewer, v));
                         if !lost && told.is_some_and(|t| world.tick().0 < t + AI_FOG_TICKS) {
-                            seen.vision = Some(world.player_vision_revision(seen.viewer));
+                            seen.vision = Some(seen.sight(&world).revision(&world));
                         }
                     }
                     Some(seen)
@@ -260,11 +265,12 @@ impl GameplayService {
                     if view.watch_towns {
                         // Changes since the last observation, or all of them.
                         view.fog_disabled = Some(world.fog_disabled());
-                        view.rebuild |= toggled || world.fog_disabled();
+                        view.rebuild |= world.fog_disabled();
                         if view.rebuild {
                             self.ai_seats.take_buildings(view.session_id);
                         } else {
                             changes
+                                .known
                                 .insert(view.viewer, self.ai_seats.take_buildings(view.session_id));
                         }
                     }
@@ -335,8 +341,7 @@ impl GameplayService {
         self.fanout_probe.keep_frame(built.frame.clone());
         let mut sessions = self.sessions.clone().lock_owned().await;
         for (id, session) in sessions.iter_mut().filter(|(_, s)| s.rust_ai) {
-            // Built whole above, or kept as changes from now on; a toggle of
-            // the fog makes every seat's next observation whole.
+            // Built whole above, or kept as changes from now on.
             if let Some((vision, resources, fog, known)) = marks.remove(id) {
                 if fog.is_some() {
                     // Held only as far as fog was sent, or the next due send
@@ -350,17 +355,9 @@ impl GameplayService {
                 session.resource_vision_revision = resources.map(|(_, vision)| vision);
                 session.resource_revision = resources.map(|(revision, _)| revision);
             }
-            if toggled {
-                session.vision_revision = None;
-                session.resource_revision = None;
-                session.resident_fog = None;
+            if seat_ids.contains(id) {
+                session.rebuild_buildings = !observed_ids.contains(id);
             }
-            session.rebuild_buildings = toggled
-                || if seat_ids.contains(id) {
-                    !observed_ids.contains(id)
-                } else {
-                    session.rebuild_buildings
-                };
         }
         if overlap {
             // Resources read the world this tick stepped to, so they are
@@ -443,6 +440,7 @@ pub(super) fn view(session_id: u64, session: &Session) -> Option<View> {
             .as_ref()
             .map(|fog| fog.disabled)
             .filter(|_| !seat),
+        everything: session.everything,
         viewer: session.viewer,
         primary: session.primary_unit_id,
         ai: session.ai,
@@ -454,6 +452,9 @@ pub(super) fn view(session_id: u64, session: &Session) -> Option<View> {
 #[path = "tick/tests/dirty.rs"]
 #[cfg(test)]
 mod dirty;
+#[path = "tick/tests/everything.rs"]
+#[cfg(test)]
+mod everything;
 #[path = "tick/tests/rebuild.rs"]
 #[cfg(test)]
 mod rebuild;

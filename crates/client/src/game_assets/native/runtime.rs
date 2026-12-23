@@ -1,6 +1,6 @@
 //! Apply ready visible cells, then return bounded requests for the next turn.
 use super::*;
-use aoe_assets::catalog::packing::residency::{GUTTER, TILE_SIDE};
+use aoe_assets::catalog::packing::residency::{GUTTER, tile_size};
 
 pub(crate) struct Request {
     index: u16,
@@ -110,16 +110,15 @@ impl NativeFrames {
                 .map(|&id| (id, true))
                 .chain(prefetch.iter().map(|&id| (id, false)))
             {
-                if !renderer.atlas_updates_ready().map_err(error)? {
-                    break;
-                }
-                if let Some(p) = self.cache.lookup(u64::from(id)) {
-                    art.resident[id as usize - 1] = Some(address(p));
+                // Readiness can cross the WASM boundary to the browser
+                // clock. Resident cells need no submission or driver call.
+                // retain_demand has checked every ID. Only admission
+                // publishes this entry and every eviction takes it.
+                if art.resident[id as usize - 1].is_some() {
                     continue;
                 }
                 let cell = *self.cell(id)?;
-                let width = (cell.size[0] + 2 * GUTTER).div_ceil(TILE_SIDE) * TILE_SIDE;
-                let height = (cell.size[1] + 2 * GUTTER).div_ceil(TILE_SIDE) * TILE_SIDE;
+                let [width, height] = tile_size(cell.size).map_err(error)?;
                 let bytes = usize::from(width) * usize::from(height) * 8;
                 if uploads >= 16 || (uploads > 0 && uploaded_bytes + bytes > 8 * 1024 * 1024) {
                     break;
@@ -127,11 +126,14 @@ impl NativeFrames {
                 if self.encoded[cell.location.chunk as usize].is_none() {
                     continue;
                 }
+                if !renderer.atlas_updates_ready().map_err(error)? {
+                    break;
+                }
                 let previous_layers = self.cache.layer_count();
                 let can_grow = renderer.atlas_growth_ready().map_err(error)?;
-                // Allow one early expansion from four to eight native pairs.
-                // Further growth still requires a fully pinned visible set.
-                let watch = gpu && previous_layers == 16;
+                // The second expansion also needs evidence of repeated
+                // visible reloads. A pan alone won't spend the last 128 MiB.
+                let watch = gpu && matches!(previous_layers, 16 | 24);
                 if watch && current && self.reuse.visible(id, bytes, now) && can_grow {
                     self.cache.grow();
                 }
@@ -217,7 +219,7 @@ impl NativeFrames {
             .iter()
             .chain(prefetch)
             .copied()
-            .filter(|&id| self.cache.lookup(u64::from(id)).is_none())
+            .filter(|&id| art.resident[id as usize - 1].is_none())
             .collect();
         if !renderer.atlas_updates_ready().map_err(error)?
             && (self.directory_pending

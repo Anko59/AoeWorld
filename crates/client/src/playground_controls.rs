@@ -420,6 +420,7 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
         ("reconnect", 2),
         ("fullscreen", 3),
         ("town-center", 4),
+        ("see-everything", 5),
     ] {
         if let Some(button) = shared.borrow().document.get_element_by_id(id) {
             let target = shared.clone();
@@ -433,6 +434,7 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                     }
                 }
                 4 => super::village::orders::focus_town_center(&mut target.borrow_mut(), true),
+                5 => super::everything::toggle(&mut target.borrow_mut()),
                 _ => {}
             });
             button.add_event_listener_with_callback("click", callback.as_ref().unchecked_ref())?;

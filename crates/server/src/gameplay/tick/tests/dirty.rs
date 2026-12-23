@@ -110,6 +110,7 @@ async fn every_client_holds_the_full_conversion_of_its_view_each_tick() {
             let frame = UnitFrame::build(&world, 1, 0, None).unwrap();
             let lens = Lens {
                 viewer: session.viewer,
+                everything: false,
                 primary: session.primary_unit_id,
                 region: subscription.region,
                 watch_towns: session.rust_ai,

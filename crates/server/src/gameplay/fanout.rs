@@ -2,8 +2,10 @@
 //! Nothing here touches session state, so it runs on worker threads while the
 //! world is only read; `deliver` then diffs and sends under the session lock.
 use super::Subscription;
-use super::economy::{self, wire_building_state};
+#[cfg(test)]
+use super::economy;
 use super::frame::{Lens, Scratch, UnitFrame};
+use super::sight::Sight;
 use aoe_core::{EntityId, PlayerId, Tick};
 use aoe_protocol::{
     AnimalState, FogState, GameplayBuildingState, GameplayPlayerState, ProjectileState,
@@ -13,6 +15,7 @@ use nearby::Nearby;
 use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use viewers::viewer_states;
 
 /// Idle AI sessions still hear the clock this often (in ticks).
 pub(super) const AI_HEARTBEAT_TICKS: u64 = 10;
@@ -24,13 +27,30 @@ pub(super) struct View {
     pub session_id: u64,
     pub subscription: Subscription,
     pub vision: Option<u64>,
+    /// Whether the fog the session holds is off; `None` before its first.
     pub fog_disabled: Option<bool>,
+    /// The session sees the whole live world.
+    pub everything: bool,
     pub viewer: PlayerId,
     pub primary: EntityId,
     pub ai: bool,
     pub watch_towns: bool,
     /// The session's building baseline cannot be advanced by change lists.
     pub rebuild: bool,
+}
+
+impl View {
+    pub(super) fn sight(&self, world: &GameWorld) -> Sight {
+        Sight::of(world, self.viewer, self.everything)
+    }
+}
+
+/// The buildings that changed since the last fan-out: what each player
+/// remembers, and for viewers that see everything, any building.
+#[derive(Default)]
+pub(super) struct Changed {
+    pub known: BTreeMap<PlayerId, BTreeSet<EntityId>>,
+    pub all: BTreeSet<EntityId>,
 }
 
 type BuildingMap = BTreeMap<EntityId, GameplayBuildingState>;
@@ -57,6 +77,7 @@ pub(super) struct SessionBuild {
     pub session_id: u64,
     pub revision: u64,
     pub viewer: PlayerId,
+    pub sight: Sight,
     /// Slots of the units in view, by id; `None` when over the entity limit.
     pub units: Option<Vec<u32>>,
     pub fog: Option<(FogState, u64)>,
@@ -73,9 +94,8 @@ pub(super) struct Built {
     #[cfg(test)]
     workers: Vec<std::thread::ThreadId>,
     pub tick: Tick,
-    pub fog_disabled: bool,
     pub frame: Arc<UnitFrame>,
-    pub viewers: BTreeMap<PlayerId, ViewerState>,
+    pub viewers: BTreeMap<Sight, ViewerState>,
     pub sessions: Vec<SessionBuild>,
     /// Wall stages: viewers, frame and nearby (the join's branches), then the
     /// sessions pass, then the seats' observations.
@@ -86,114 +106,13 @@ pub(super) struct Built {
     pub kind_phases: [std::time::Duration; 3],
 }
 
-fn viewer_states(
-    world: &GameWorld,
-    views: &[View],
-    changes: &BTreeMap<PlayerId, aoe_simulation::IdList>,
-) -> BTreeMap<PlayerId, ViewerState> {
-    let mut rebuild = BTreeMap::<PlayerId, bool>::new();
-    let mut seats = BTreeMap::<PlayerId, bool>::new();
-    let mut humans = BTreeSet::new();
-    for view in views {
-        if !view.ai {
-            humans.insert(view.viewer);
-        }
-        *rebuild.entry(view.viewer).or_default() |=
-            view.rebuild || view.fog_disabled != Some(world.fog_disabled());
-        *seats.entry(view.viewer).or_insert(true) &= view.watch_towns;
-    }
-    let mut private: BTreeMap<PlayerId, BuildingMap> = BTreeMap::new();
-    let public = (!rebuild.is_empty() && world.fog_disabled()).then(|| {
-        let mut public = BuildingMap::new();
-        for b in world.buildings() {
-            let wire = wire_building_state(&b, None);
-            if b.is_unstarted() {
-                private.entry(b.player).or_default().insert(b.id, wire);
-            } else {
-                public.insert(b.id, wire);
-            }
-        }
-        Arc::new(public)
-    });
-    let land_tick = |viewer: PlayerId| super::minimap::due(world.tick(), viewer);
-    let rebuild = rebuild.into_iter().collect::<Vec<_>>();
-    // Each viewer's state reads only the world, so viewers are built in
-    // parallel.
-    rebuild
-        .par_iter()
-        .with_min_len(VIEWERS_PER_TASK)
-        .map(|&(viewer, rebuild)| {
-            let mut state = viewer_state(
-                world,
-                viewer,
-                rebuild,
-                changes,
-                public.as_ref(),
-                private.get(&viewer),
-                !seats.get(&viewer).copied().unwrap_or(false) && (land_tick(viewer) || rebuild),
-            );
-            if land_tick(viewer) && humans.contains(&viewer) {
-                state.minimap = Some(super::minimap::overview(world, viewer));
-            }
-            (viewer, state)
-        })
-        .collect::<Vec<_>>()
-        .into_iter()
-        .collect()
-}
-
-/// Viewers one worker task builds at least; a tick usually has few rebuilds,
-/// so small tasks would cost more to schedule than to run.
-const VIEWERS_PER_TASK: usize = 4;
 /// Sessions one worker task builds at least.
 const SESSIONS_PER_TASK: usize = 2;
-
-fn viewer_state(
-    world: &GameWorld,
-    viewer: PlayerId,
-    rebuild: bool,
-    changes: &BTreeMap<PlayerId, aoe_simulation::IdList>,
-    public: Option<&Arc<BuildingMap>>,
-    private: Option<&BuildingMap>,
-    land_due: bool,
-) -> ViewerState {
-    let players = economy::player(world, viewer)
-        .map(|state| (state.player, state))
-        .into_iter()
-        .collect();
-    let buildings = if let Some(public) = public {
-        Buildings::Full(public.clone(), private.cloned().unwrap_or_default())
-    } else if rebuild {
-        Buildings::Full(
-            Arc::new(economy::buildings(world, viewer)),
-            BuildingMap::new(),
-        )
-    } else {
-        Buildings::Changes(
-            changes
-                .get(&viewer)
-                .into_iter()
-                .flatten()
-                .map(|id| {
-                    let known = world.remembered_building(viewer, *id);
-                    (*id, known.map(|b| wire_building_state(b, Some(viewer))))
-                })
-                .collect(),
-        )
-    };
-    ViewerState {
-        minimap: None,
-        players,
-        land: land_due.then(|| world.land_control(viewer)),
-        buildings,
-        vision: world.player_vision_revision(viewer),
-    }
-}
 
 fn build_session(
     world: &GameWorld,
     frame: &UnitFrame,
-    viewers: &BTreeMap<PlayerId, ViewerState>,
+    viewers: &BTreeMap<Sight, ViewerState>,
     view: &View,
     nearby: &Nearby,
     waypoints: bool,
@@ -202,29 +121,26 @@ fn build_session(
     let Subscription {
         revision, region, ..
     } = view.subscription;
-    let vision = viewers.get(&view.viewer)?.vision;
+    let sight = view.sight(world);
+    let vision = viewers.get(&sight)?.vision;
     let tick = world.tick();
     // AI fog normally refreshes at most once a second. A view whose
     // region and overview did not change since the held one would equal it
     // (and not be sent), so it is not rebuilt.
-    let mode_changed = view.fog_disabled != Some(world.fog_disabled());
+    let mode_changed = view.fog_disabled != Some(sight.all);
     let fog = (mode_changed
         || (view.vision != Some(vision)
             && (view.vision.is_none()
                 || !view.ai
                 || view.watch_towns
                 || tick.0.is_multiple_of(AI_FOG_TICKS))
-            && view
-                .vision
-                .is_none_or(|held| world.fog_changed_since(view.viewer, region, held))))
-    .then(|| {
-        (
-            super::fog::state(world, view.viewer, revision, region),
-            vision,
-        )
-    });
+            && view.vision.is_none_or(|held| {
+                !sight.all && world.fog_changed_since(view.viewer, region, held)
+            })))
+    .then(|| (super::fog::state(world, sight, revision, region), vision));
     let lens = Lens {
         viewer: view.viewer,
+        everything: sight.all,
         primary: view.primary,
         region,
         watch_towns: view.watch_towns,
@@ -248,25 +164,26 @@ fn build_session(
         session_id: view.session_id,
         revision,
         viewer: view.viewer,
+        sight,
         units: (slots.len() <= aoe_protocol::MAX_SUBSCRIBED_UNITS).then_some(slots),
         fog,
         animals: super::wildlife::animals_from(
             world,
             nearby.animals(region, view.viewer, near),
             region,
-            view.viewer,
+            sight,
         ),
         diplomacy: None,
         relics: super::relics::view(
             world,
-            view.viewer,
+            sight,
             revision,
             region,
             nearby.relics(region, view.viewer, near),
         ),
         projectiles: {
             let candidates = nearby.projectiles(region, near);
-            super::wildlife::projectiles_from(world, candidates, region, view.viewer)
+            super::wildlife::projectiles_from(world, candidates, region, sight)
         },
         move_queues,
         office_zones: super::deliver::office_zone_view(world, view.viewer, view.ai),
@@ -319,13 +236,18 @@ fn destinations(
     .collect()
 }
 
+/// What the viewers of `views` know now, outside a tick.
+pub(super) fn viewers_of(world: &GameWorld, views: &[View]) -> BTreeMap<Sight, ViewerState> {
+    viewer_states(world, views, &Changed::default())
+}
+
 /// Reads `world` once and builds every session's view, on as many threads as
 /// there is work for.
 pub(super) fn build(
     world: &GameWorld,
     slots: &[super::Slot],
     views: &[View],
-    changes: &BTreeMap<PlayerId, aoe_simulation::IdList>,
+    changes: &Changed,
     (previous, generation): (Option<Arc<UnitFrame>>, u64),
 ) -> Option<Built> {
     let last = (previous, generation);
@@ -339,7 +261,7 @@ pub(super) fn build_passes(
     world: &GameWorld,
     slots: &[super::Slot],
     views: &[View],
-    changes: &BTreeMap<PlayerId, aoe_simulation::IdList>,
+    changes: &Changed,
     (previous, generation): (Option<Arc<UnitFrame>>, u64),
     seats: &BTreeMap<u64, observation::Seat>,
     split: bool,
@@ -457,7 +379,6 @@ pub(super) fn build_passes(
         #[cfg(test)]
         workers: workers.into_inner().unwrap(),
         tick: world.tick(),
-        fog_disabled: world.fog_disabled(),
         frame: Arc::new(frame),
         viewers,
         sessions,
@@ -493,6 +414,8 @@ pub(super) mod subscription;
 #[path = "fanout/tests.rs"]
 #[cfg(test)]
 mod tests;
+#[path = "fanout/viewers.rs"]
+mod viewers;
 
 #[cfg(any(test, feature = "bench-fixtures"))]
 #[path = "fanout/benchmark.rs"]

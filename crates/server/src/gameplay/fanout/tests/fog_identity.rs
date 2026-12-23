@@ -58,13 +58,13 @@ async fn fog_off_snapshot_keeps_only_the_viewers_economy_while_revealing_enemies
 }
 
 #[tokio::test]
-async fn fog_mode_change_never_inserts_foreign_economies_into_tick_baselines() {
+async fn seeing_everything_never_inserts_foreign_economies_into_tick_baselines() {
     let (service, id, mut receiver, enemy, enemy_building) = fixture(false).await;
     service
         .subscribe(id, 1, TileRect::from_xywh(0, 0, 128, 128), true)
         .await;
     while receiver.try_recv().is_ok() {}
-    service.set_fog_disabled(true).await;
+    service.see_everything(id, true).await;
     let mut revealed_unit = false;
     let mut revealed_building = false;
     for _ in 0..3 {

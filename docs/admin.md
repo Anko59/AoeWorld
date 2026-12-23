@@ -16,28 +16,15 @@ export AOE_ADMIN_URL=http://127.0.0.1:8186
 curl -fsS -H "x-aoeworld-admin-token: $AOE_MATCH_TOKEN" "$AOE_ADMIN_URL/admin/match"
 curl -fsS -H "x-aoeworld-admin-token: $AOE_MATCH_TOKEN" "$AOE_ADMIN_URL/admin/match/players/1?offset=0&limit=100"
 curl -fsS -H "x-aoeworld-admin-token: $AOE_MATCH_TOKEN" "$AOE_ADMIN_URL/admin/perf"
-curl -fsS -X POST -H 'content-type: application/json' \
-  -H "x-aoeworld-admin-token: $AOE_MATCH_TOKEN" \
-  --data '{"disabled":true}' "$AOE_ADMIN_URL/admin/fog"
 ```
 
-`POST /admin/fog` accepts exactly `{ "disabled": bool }` and returns the same
-object. Set `disabled` to `false` to restore fog. Every connected session,
-including AI sessions, receives the new fog view on its next tick. Ordinary
-sight and unexplored knowledge resume when fog is restored.
-
-Fog-off sends all entities within each viewer's bounded camera subscription,
-plus that viewer's own units and buildings. Panning updates that set. It does
-not copy the whole world's enemy buildings into every session. Buildings use
-one shared server frame, and existing entity/message limits and streamed
-building delivery still apply. Fog payloads stay bounded by the subscription
-and fixed overview size, independent of map area; disabling fog allocates no
-map-sized visibility grid. The minimap uses its existing schematic overview
-rather than downloading the entire map.
+Seeing the whole map is not an administration call: it belongs to one viewer.
+The only person of a match switches it from the game menu, *See the whole map*
+([fog of war](fog-of-war.md#seeing-the-whole-map)).
 
 `GET /admin/match` returns:
 
-- `tick`, `fog_disabled`, and `players` sorted by player id.
+- `tick`, `fog_disabled` (the match was created without fog), and `players` sorted by player id.
 - Each player's `id`, `kind` (`human` or `ai`, from its seat), `status` (`alive`
   if any living unit or building remains, otherwise `eliminated`), and `age`.
 - `population` (living units), counts by kind in `units` and

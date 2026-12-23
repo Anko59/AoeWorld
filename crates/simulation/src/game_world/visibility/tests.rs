@@ -2,6 +2,7 @@ use super::PlayerVision;
 use crate::{GameBuilding, GameWorld};
 use aoe_core::{PlayerId, Seed, TileCoord, TileRect, WorldConfig};
 
+mod everything;
 mod fog_cycle;
 
 #[test]

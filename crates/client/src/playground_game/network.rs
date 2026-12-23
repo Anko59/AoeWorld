@@ -178,6 +178,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 client.last_error = None;
                 resize(&mut client);
                 capture::world_received(&mut client, map_changed);
+                super::everything::resume(&mut client);
                 subscribe(&mut client);
             }
             Ok(GameplayServerMessage::Minimap { units, buildings }) => {
@@ -341,25 +342,25 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             }
             Ok(GameplayServerMessage::Tick { .. }) => {}
             Ok(GameplayServerMessage::ResourceState(state)) => {
-                if state.subscription_revision == client.revision {
-                    let begin = state.snapshot_page.is_none_or(|(offset, _)| offset == 0);
-                    let complete = state.snapshot_page.is_none_or(|(offset, total)| {
-                        offset as usize + state.changes.len() == total as usize
-                    });
-                    let retired: Vec<_> = state
-                        .changes
-                        .iter()
-                        .filter(|c| c.remaining == 0)
-                        .flat_map(|c| [f64::from(c.id as u32), f64::from((c.id >> 32) as u32)])
-                        .collect();
-                    if client.resources.apply_at(state, super::now()) {
-                        super::strategic::strategic_depleted(&retired, begin, complete);
-                    } else {
-                        reconnect(
-                            &mut client,
-                            "resource state out of sync; reconnect required",
-                        );
-                    }
+                // Amounts belong to the world, not to a camera: a newer
+                // subscription does not make them stale.
+                let begin = state.snapshot_page.is_none_or(|(offset, _)| offset == 0);
+                let complete = state.snapshot_page.is_none_or(|(offset, total)| {
+                    offset as usize + state.changes.len() == total as usize
+                });
+                let retired: Vec<_> = state
+                    .changes
+                    .iter()
+                    .filter(|c| c.remaining == 0)
+                    .flat_map(|c| [f64::from(c.id as u32), f64::from((c.id >> 32) as u32)])
+                    .collect();
+                if client.resources.apply_at(state, super::now()) {
+                    super::strategic::strategic_depleted(&retired, begin, complete);
+                } else {
+                    reconnect(
+                        &mut client,
+                        "resource state out of sync; reconnect required",
+                    );
                 }
             }
             Ok(GameplayServerMessage::FogState(state)) => {
@@ -450,7 +451,8 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             Ok(GameplayServerMessage::Error { code: 429, .. }) => {
                 retry_refused_view(&mut client, now());
             }
-            Ok(GameplayServerMessage::Error { message, .. }) => {
+            Ok(GameplayServerMessage::Error { code, message }) => {
+                super::everything::answered(&mut client, code);
                 client.status = format!("server error: {message}");
                 client.last_error = Some(client.status.clone());
             }

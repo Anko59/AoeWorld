@@ -189,7 +189,14 @@ fn terrain_lod_working_set_stays_bounded_and_offscreen_tiles_request_nothing() {
     };
     let ids = crate::scene_terrain_frames(&mut art, &terrain, camera);
     assert!(!ids.is_empty());
-    assert!(ids.len() * 320 * 320 * 4 <= 16 * 1024 * 1024);
+    // Each 256² frame needs two pixels of gutter on every edge.
+    // Round the 260² result up to a multiple of 16 columns and 8 rows.
+    let bytes = 272 * 264 * 4;
+    assert_eq!(
+        crate::surface_mesh::streaming::colour_bytes([256.0; 2]),
+        bytes
+    );
+    assert!(ids.len() * bytes <= 16 * 1024 * 1024);
     assert!(
         crate::scene_terrain_frames(
             &mut art,
