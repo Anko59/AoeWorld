@@ -1,7 +1,7 @@
 // The exact walking zone of the selected Steward or Vassal, in gold over the
 // realm's one area. The client holds a zone as unordered boundary segments in
 // tiles; they are chained into closed loops once, when the zone arrives.
-import { chainLoops, traceLoop } from '/navigation/landscape/holdings.js';
+import { chainLoops, traceLoop } from '/navigation/landscape/holdings/outline.js';
 
 export const FILL = 'rgba(226,184,74,.22)';
 export const EDGE = '#e2b84a';
