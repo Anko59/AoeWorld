@@ -218,6 +218,9 @@ impl GameplayService {
                 self.ai_seats.note_buildings(*id, ids);
             }
         }
+        // Taken before others can read the new tick: a camera that finds no
+        // frame knows that a tick is on its way to the clients.
+        let last = self.fanout_probe.take_last_frame();
         // The simulation has stepped: from here the world is only read, so
         // commands and map work may queue for the write lock while the views
         // are built on worker threads.
@@ -233,7 +236,7 @@ impl GameplayService {
                     let now = world.tick();
                     // The minimap waits for room by itself.
                     let map = super::minimap::map_due(now, session.viewer);
-                    (session.ai || self.catch_up(&world, *id, session, true) || map)
+                    (self.catch_up(&world, *id, session, true) || session.ai || map)
                         .then_some((id, &*session))
                 })
                 .filter(|(id, session)| {
@@ -284,7 +287,6 @@ impl GameplayService {
         };
         self.probe.phase("sessions", started.elapsed());
         let fanout_started = std::time::Instant::now();
-        let last = self.fanout_probe.take_last_frame();
         let slots = self.slots.clone();
         let seats: BTreeMap<u64, fanout::observation::Seat> = views
             .iter()
@@ -343,8 +345,8 @@ impl GameplayService {
         self.fanout_probe
             .record_unit_frame(built.frame.visited(), built.frame.work());
         let mut sessions = self.sessions.clone().lock_owned().await;
-        // A camera that waited for this frame takes the sessions next, so it
-        // sees this tick delivered.
+        // Kept under the sessions' lock: whoever takes that next and finds the
+        // frame sees this tick delivered.
         self.fanout_probe.keep_frame(built.frame.clone());
         for (id, session) in sessions.iter_mut().filter(|(_, s)| s.rust_ai) {
             // Built whole above, or kept as changes from now on.
