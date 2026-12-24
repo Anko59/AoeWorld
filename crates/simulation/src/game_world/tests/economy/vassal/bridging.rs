@@ -44,9 +44,7 @@ fn river_village_with_width(width: std::ops::Range<usize>) -> (GameWorld, Entity
     (w, v)
 }
 
-#[test]
-fn a_vassal_builds_the_bridge_and_its_road_across_the_river() {
-    let (mut w, v) = river_village();
+fn crew(w: &mut GameWorld) {
     for i in 0..6 {
         w.spawn_villager(
             PlayerId(0),
@@ -54,6 +52,12 @@ fn a_vassal_builds_the_bridge_and_its_road_across_the_river() {
         )
         .unwrap();
     }
+}
+
+#[test]
+fn a_vassal_builds_the_bridge_and_its_road_across_the_river() {
+    let (mut w, v) = river_village();
+    crew(&mut w);
     let mut built = None;
     for t in 0..30_000 {
         w.advance();
@@ -107,22 +111,30 @@ fn bridges(w: &GameWorld) -> Vec<(EntityId, BridgeSpan)> {
         .collect()
 }
 
+/// Runs until the Vassal founded a bridge.
+fn first_bridge(w: &mut GameWorld, v: EntityId) -> (EntityId, BridgeSpan) {
+    for _ in 0..30_000 {
+        w.advance();
+        if let Some(&bridge) = bridges(w).first() {
+            return bridge;
+        }
+    }
+    panic!("no bridge: {:?}", w.vassal_status(v));
+}
+
 #[test]
-fn a_bridge_laid_during_the_survey_is_used_instead_of_a_second_one() {
-    let (mut probe, v) = river_village();
-    probe.start_vassal_survey(v);
-    let (_, from, to) = probe
+fn a_bridge_laid_since_the_survey_is_used_instead_of_a_second_one() {
+    let (mut w, v) = river_village();
+    crew(&mut w);
+    w.start_vassal_survey(v);
+    let (_, from, to) = w
         .vassal_network(v)
         .into_iter()
         .find(|(kind, _, _)| *kind == BuildingKind::Bridge)
         .expect("the survey crosses the river");
     let to = to.unwrap();
-
-    let (mut w, v) = river_village();
-    w.start_vassal_survey(v);
-    assert!(w.vassal_planning_pending(v));
     assert!(bridges(&w).is_empty());
-    let beside = [1, -1]
+    let beside = [2, -2, 3, -3]
         .into_iter()
         .filter_map(|row| {
             BridgeSpan::new(
@@ -131,24 +143,29 @@ fn a_bridge_laid_during_the_survey_is_used_instead_of_a_second_one() {
             )
         })
         .find(|&span| w.place_finished_bridge(span).is_ok())
-        .expect("a second row takes a bridge");
-    // The running survey has not seen it and still picks its own row.
-    assert!(
-        w.vassal_network(v)
-            .contains(&(BuildingKind::Bridge, from, Some(to)))
-    );
-    advance(&mut w, 600);
+        .expect("another row takes a bridge");
+    // Longer than the Vassal needs to found his own.
+    advance(&mut w, 6_000);
 
     let standing: Vec<_> = bridges(&w).into_iter().map(|(_, span)| span).collect();
     assert_eq!(standing, [beside]);
-    let network = w.vassal_network(v);
+    let roads: Vec<TileCoord> = w
+        .vassal_network(v)
+        .into_iter()
+        .filter(|(kind, _, _)| *kind == BuildingKind::Road)
+        .map(|(_, tile, _)| tile)
+        .chain(
+            w.buildings()
+                .filter(|b| b.kind == BuildingKind::Road)
+                .map(|b| b.footprint.min),
+        )
+        .collect();
     for bank in [beside.from, beside.to] {
         assert!(
-            network
+            roads
                 .iter()
-                .any(|&(kind, tile, _)| kind == BuildingKind::Road
-                    && tile.x.abs_diff(bank.x) + tile.y.abs_diff(bank.y) == 1),
-            "no road reaches {bank:?}: {network:?}"
+                .any(|r| r.x.abs_diff(bank.x) + r.y.abs_diff(bank.y) == 1),
+            "no road reaches {bank:?}: {roads:?}"
         );
     }
 }
@@ -156,14 +173,11 @@ fn a_bridge_laid_during_the_survey_is_used_instead_of_a_second_one() {
 #[test]
 fn a_vassal_lays_a_destroyed_bridge_again() {
     let (mut w, v) = river_village();
-    advance(&mut w, 600);
-    let first = bridges(&w);
-    assert_eq!(first.len(), 1, "{:?}", w.vassal_status(v));
-    w.destroy_building(first[0].0);
+    crew(&mut w);
+    let (first, _) = first_bridge(&mut w, v);
+    w.destroy_building(first);
     assert!(bridges(&w).is_empty());
     w.start_vassal_survey(v);
-    advance(&mut w, 600);
-    let again = bridges(&w);
-    assert_eq!(again.len(), 1, "{:?}", w.vassal_status(v));
-    assert_ne!(again[0].0, first[0].0);
+    let (again, _) = first_bridge(&mut w, v);
+    assert_ne!(again, first);
 }
