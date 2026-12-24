@@ -67,8 +67,11 @@ test("a Castle Age village with a Palace shows the six council seats at 1000 gol
   // The council board shows every seat, all vacant until one is trained (#2021).
   const tiles = page.locator("#council-seats .seat-tile");
   await expect(tiles).toHaveCount(6);
-  await expect(page.locator("#council-seats .seat-rule")).toContainText(
+  await expect(page.locator("#council-seats .seat-rule").first()).toContainText(
     "0 of 6 seats filled",
+  );
+  await expect(page.locator("#council-seats .seat-rule").last()).toContainText(
+    "cannot talk or take orders yet",
   );
   await expect(
     page.locator('#council-seats .seat-tile[data-state="vacant"]'),
