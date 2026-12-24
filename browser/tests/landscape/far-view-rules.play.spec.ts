@@ -432,3 +432,53 @@ test("a pan leaves every symbol on its ground, except where a building needs the
   expect(read.aside[0]).not.toEqual([115, 58]);
   expect(read.back[0]).toEqual([115, 58]);
 });
+
+test("men are counted afresh although every count uses the same memory", async ({
+  page,
+}) => {
+  await page.goto("/diagnostics.html");
+  const read = await page.evaluate(async () => {
+    const { initUnits, unitRule } = await import(
+      "/navigation/landscape/groups.js" as string
+    );
+    const { groupItems } = await import(
+      "/navigation/landscape/layout/group.js" as string
+    );
+    type Group = {
+      side: number;
+      count: number;
+      shares: { owner: number; kinds: Map<number, number> | null }[];
+    };
+    const squad = (owner: number, x: number, count: number, kind: number) =>
+      Array.from({ length: count }, () => [
+        ...[(kind + 1) << 4, x, 50, owner, owner * 99],
+      ]).flat();
+    // A crowd first, so that the later, smaller counts find old men in memory.
+    const crowd = Array.from({ length: 400 }, (_, i) =>
+      squad(2 + (i % 3), 10 + i * 9, 3, i % 5),
+    ).flat();
+    const units = initUnits();
+    const said = (groups: Group[]) =>
+      groups.map(({ count, shares }) => [
+        count,
+        ...shares.map(({ owner, kinds }) => [owner, ...(kinds ?? [])]),
+      ]);
+    const look = (records: number[], revision: number): Group[] => {
+      units.update(records, revision, revision * 1000);
+      return groupItems(units.soldiers(), 96, 1, unitRule);
+    };
+    const men = look(crowd, 1).reduce((sum, { count }) => sum + count, 0);
+    const mixed = look([...squad(2, 50, 4, 1), ...squad(2, 50, 3, 7)], 2);
+    const before = said(mixed);
+    const next = said(look([...squad(5, 50, 2, 3), ...squad(5, 50, 6, 4)], 3));
+    // What the view still shows of the last count stays as it was.
+    return { men, before, next, kept: said(mixed), none: look([], 4).length };
+  });
+  expect(read.men).toBe(1200);
+  expect(read.before).toHaveLength(1);
+  expect(read.before[0]?.[0]).toBe(7);
+  expect(read.kept).toEqual(read.before);
+  expect(read.next[0]?.[0]).toBe(8);
+  expect((read.next[0]?.[1] as unknown[])[0]).toBe(5);
+  expect(read.none).toBe(0);
+});

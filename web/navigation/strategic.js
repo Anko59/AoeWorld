@@ -161,13 +161,15 @@ export function initStrategic(fog, actors) {
       previous = ''; symbols.clear();
       return false;
     }
-    const revision = actors.revision(), now = performance.now();
+    const now = performance.now();
     groundLayer.prepare(state, now);
     layout.sample(scene, now);
     const scale = layout.scale(width);
-    const moved = symbols.refresh(revision, now, layers.enabled, worldWidth, worldHeight);
-    const key = [...state, terrainRevision, groundLayer.revision, revision, fog.revision, modelRevision,
-      layers.enabled.threats ? contacts.revision() : 0, scene.dataset.rallyPoint ?? ''].join(',');
+    const moved = symbols.refresh(actors.revision(), now, layers.enabled, worldWidth, worldHeight);
+    // The men and the contacts show as they were counted last: that they moved is
+    // no reason to draw before the next count, which is one (`moved`).
+    const key = [...state, terrainRevision, groundLayer.revision, fog.revision, modelRevision,
+      scene.dataset.rallyPoint ?? ''].join(',');
     if (key === previous && !moved) return false;
     const started = performance.now();
     window.aoeTelemetry?.mark(10);
@@ -301,7 +303,7 @@ export function initStrategic(fog, actors) {
       window.aoeNavigation?.views?.armies(a);
       const jobs = new Map(), homes = new Map(), destinations = new Map();
       for (let at = 0; at + 4 < workers.length; at += 5) {
-        const [id, manager, job, idle, home] = workers.slice(at, at + 5);
+        const id = workers[at], manager = workers[at + 1], job = workers[at + 2], idle = workers[at + 3], home = workers[at + 4];
         if (home >= 0) homes.set(home, id);
         if (manager < 0) continue;
         const counts = jobs.get(manager) ?? [0, 0, 0, 0, 0, 0];
@@ -385,7 +387,7 @@ export function initStrategic(fog, actors) {
     resources: symbols.resources.add,
     depleted: symbols.resources.remove,
     // Foreign men seen anywhere on the map, beyond the detailed stream.
-    forces(values) { symbols.forces(values); modelRevision++; },
+    forces: symbols.forces,
   };
 }
 
