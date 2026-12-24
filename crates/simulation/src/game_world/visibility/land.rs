@@ -178,37 +178,42 @@ impl GameWorld {
     /// The memory journal already tracks own buildings, visible buildings
     /// and ghosts. Read footprints in place instead of probing every visible
     /// tile again and copying personnel, queues and garrisons for the map.
-    pub fn minimap_buildings(
+    /// `cell` places a footprint on the map drawn; blocks of buildings are
+    /// read side by side.
+    pub fn minimap_buildings<T: Send>(
         &self,
         player: PlayerId,
         everything: bool,
-    ) -> impl Iterator<Item = (TileRect, PlayerId)> + '_ {
+        cell: impl Fn(TileRect) -> T + Sync + Send,
+    ) -> Vec<(T, PlayerId)> {
         let live = (everything || self.vision.disabled).then_some(&self.economy.buildings);
         let known = self.vision.players.get(&player).map(|p| &p.remembered);
         let dirty = &self.vision.dirty_buildings;
         let pending = live.is_none() && !dirty.is_empty();
-        let latest = move |id| {
+        let latest = |id| {
             self.current_sighting(player, id)
-                .map(|b| (b.footprint, b.player))
+                .map(|b| (cell(b.footprint), b.player))
         };
-        let sites = live
-            .or(known)
-            .into_iter()
-            .flat_map(|m| m.values())
-            .filter(move |b| b.player == player || !b.is_unstarted())
-            .map(move |b| {
-                if pending && dirty.contains(&b.id) {
-                    return latest(b.id).unwrap_or((b.footprint, b.player));
+        let mut sites = live.or(known).map_or_else(Vec::new, |buildings| {
+            buildings.par_filter_map(|id, b| {
+                if b.player != player && b.is_unstarted() {
+                    return None;
                 }
-                (b.footprint, b.player)
-            });
+                let newer = (pending && dirty.contains(&id)).then(|| latest(id));
+                Some(
+                    newer
+                        .flatten()
+                        .unwrap_or_else(|| (cell(b.footprint), b.player)),
+                )
+            })
+        });
         // A newly watched site may not yet have a row in memory.
-        let new_sites = pending
-            .then_some(dirty)
-            .into_iter()
-            .flatten()
-            .filter(move |id| known.is_none_or(|sites| !sites.contains_key(id)))
-            .filter_map(move |&id| latest(id));
-        sites.chain(new_sites)
+        if pending {
+            let unknown = dirty
+                .iter()
+                .filter(|&id| known.is_none_or(|sites| !sites.contains_key(id)));
+            sites.extend(unknown.filter_map(|&id| latest(id)));
+        }
+        sites
     }
 }

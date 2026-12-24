@@ -148,7 +148,7 @@ fn minimap_sites_match_live_sightings_and_remember_unseen_losses() {
             .iter()
             .map(|b| (b.footprint, b.player))
             .collect();
-        let actual: Vec<_> = world.minimap_buildings(player, false).collect();
+        let actual: Vec<_> = world.minimap_buildings(player, false, |f| f);
         assert_eq!(actual, expected);
         actual.len()
     };
