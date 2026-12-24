@@ -258,7 +258,7 @@ class League:
             "record": bool(final),  # to be watched and filmed later
         }
 
-    def final(self, count):
+    def final(self, count, of_games=None, result_by=None):
         """From now on only the best `count` AIs and today's play ranked games, and only those games prove
         who is stronger: being the best of many in earlier games is partly luck."""
         # One proven better than today's AI over many starts comes back, also when it plays like another.
@@ -279,7 +279,8 @@ class League:
         gains = {n: rating.growth(records[n], n) for n in late}
         late = [n for n in late if gains[n][0] > 2 * gains[n][1]]
         row = {"ais": [*best, *late, "reference"], "since": store.now(), "chosen_from": len(able), "late": late,
-               "ratings_then": {n: [round(x) for x in self.rated(n)] for n in [*best, *late]}}
+               "ratings_then": {n: [round(x) for x in self.rated(n)] for n in [*best, *late]},
+               "of_games": of_games, "result_by": result_by}  # its end, fixed before it starts
         store.write(store.ROOT / "final.json", row)
         return row
 
