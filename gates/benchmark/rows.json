@@ -49,7 +49,7 @@
   {"path": "arrival.march_ticks.p50", "label": "march to arrival, p50 (ticks)", "kind": "effect", "better": "neither"},
   {"path": "arrival.march_ticks.p95", "label": "march to arrival, p95 (ticks)", "kind": "effect", "better": "lower", "declare": "arrival-p95", "headline": true, "key": true},
   {"path": "arrival.chases.given", "label": "attack chases given", "kind": "effect", "better": "neither"},
-  {"path": "arrival.chases.into_fight", "label": "attack chases that ended in reach of the target", "kind": "effect", "better": "neither"},
+  {"path": "arrival.chases.into_fight", "label": "attack chases that ended in reach of the target, more than two tiles short of the order's goal", "kind": "effect", "better": "neither"},
   {"path": "arrival.order_to_first_step_ticks.p50", "label": "order to first step, p50 (ticks)", "kind": "effect", "better": "neither"},
   {"path": "arrival.order_to_first_step_ticks.p95", "label": "order to first step, p95 (ticks)", "kind": "effect", "better": "lower", "declare": "first-step-p95", "headline": true},
   {"path": "planning.route_searches", "label": "route searches started", "kind": "effect", "better": "neither", "headline": true},

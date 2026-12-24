@@ -14,7 +14,8 @@ moved worse ([#2398](https://github.com/Anko59/AoeWorld/issues/2398)).
 
 An order that did not arrive was replaced by another one, turned into a fight, stopped short, or
 was lost with its unit (dead, or inside something). Only `stopped` is a failure of movement.
-For a chase, `into_fight` means that it came within reach of its target.
+For a chase, `into_fight` means that it came within reach of its target more than two tiles short of
+the goal. A chase that ended closer counts as `arrived`.
 
 The share is a new number, `arrival.marches_arrived_permille`: it must not be compared with
 `arrival.arrived_permille` of a report made before it.
