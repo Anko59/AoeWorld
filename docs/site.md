@@ -11,16 +11,16 @@ make site SITE_DATA=<dir> SITE_OUT=<dir>          # another history or output
 make site-backfill SITE_FROM=<dir>                # add the first metrics page's files to the history
 ```
 
-The logic is the `site` module of `aoe-harness`; the charts, styles and
-pointer script are those of [`make ci-report`](ci-report.md). The pages load
-nothing from the network (but the AI tournament's, which reads its results), follow the light or dark theme and read at 400 px.
+The logic is the `site` module of `aoe-harness`; one style
+(`look/site.css`) and one chart script (`look/site.js`) serve every page. The pages load
+nothing from another place (but the AI tournament's, which reads its results), follow the light or dark theme and read at 375 px.
 
 ## Pages
 
 | Page | Shows |
 |---|---|
-| Today | what CI measured since 3 December, the places of the nightly game, and the key rows on the three stages with their latest value and like-for-like change |
-| Early, Middle, Late stage | one chart per row of `gates/benchmark/rows.json`, grouped as the CI comment groups them, broken where the game moved to another place; rows with no history on that stage |
+| Today | are we getting better: four figures with their movement (server work for one unit, the browser's download, units alive, pushes that pass CI), the largest steps with what was merged at each, what moved most this week, then the key rows on the three stages with their like-for-like change and the places of the nightly game |
+| Early, Middle, Late game | the important rows of `gates/benchmark/rows.json` large, the others folded by theme, those that never moved in one table, and the rows with no history on that stage |
 | Cost by part | instructions per tick by part of the tick, from the daily run, per stage |
 | Browser | the client bundle and the browser counters on `dev` |
 | CI health | how pushes to `dev` ended, minutes per run and per job |
@@ -33,6 +33,28 @@ nothing from the network (but the AI tournament's, which reads its results), fol
 over the stretches: a new place is a different game, so a change across a
 place change means nothing. It is left out when a stretch starts at zero or,
 for counts, under 20.
+
+## Charts
+
+`look/mod.rs` writes a chart's words and latest number into the page and its
+points into one JSON block; `site.js` draws them. Dots are games, the line is
+the middle of each five. A pointer, a touch or the arrow keys show value, date,
+place and pull request. The reader chooses a period, and on the stage pages:
+
+- **Same scale for all places.** The nightly game changes place almost daily and
+  each place costs something else. `scale.rs` gives each place one factor. Two
+  things link places: a place played again is measured against its own first
+  games, and two places played within 36 hours of each other are taken as equal
+  at that moment. The factors with the smallest squared leaps fit both; the
+  latest place keeps its own numbers. Places nothing links stay apart and the
+  line breaks. Numbers with a zero, or counts under 20, have no common scale. It is a
+  rough guide: a change that lands exactly at a move is partly taken for a
+  difference between the places until they are played again.
+- **Per 1,000 units.** Divides a count of the whole game by the units alive.
+
+The change beside a number is always on one scale: the middle of the last three
+games of the period against the middle of its first three. Plain names, units and
+themes stand in `plain.rs`; a tracked row without one shows its own label.
 
 ## The history
 
