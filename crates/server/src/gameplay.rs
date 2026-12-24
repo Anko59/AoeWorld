@@ -324,13 +324,10 @@ impl GameplayService {
             .into_iter()
             .map(|state| (state.player, state))
             .collect::<BTreeMap<_, _>>();
-        let camera = (unit_zoom || session.ai).then_some(region);
-        let all_buildings = economy::subscription_buildings(world, sight, camera);
-        let more_buildings = all_buildings.len() > aoe_protocol::MAX_ECONOMY_BUILDINGS;
-        let buildings = all_buildings
-            .into_iter()
-            .take(aoe_protocol::MAX_ECONOMY_BUILDINGS)
-            .collect::<BTreeMap<_, _>>();
+        let close = unit_zoom || session.ai;
+        let limit = aoe_protocol::MAX_ECONOMY_BUILDINGS;
+        let (buildings, more_buildings) =
+            economy::first_buildings(world, sight, region, close, limit);
         let units = units
             .iter()
             .map(|unit| economy::unit_state(world, unit).for_viewer(player))
@@ -427,12 +424,12 @@ impl GameplayService {
 
     /// What a person's camera shows is an input of the next tick. A
     /// spectator's changes nothing in the game.
-    fn person_sees(&self, id: u64, session: &Session, seen: Subscription) {
+    pub(crate) fn person_sees(&self, id: u64, session: &Session, seen: Subscription) {
         if session.ai || session.slot.is_none() {
             return;
         }
         let view = aoe_simulation::HumanView {
-            player: session.viewer,
+            player: session.eyes(),
             region: seen.region,
             unit_zoom: seen.unit_zoom,
         };

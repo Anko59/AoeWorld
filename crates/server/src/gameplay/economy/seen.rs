@@ -2,7 +2,7 @@
 use super::super::sight::Sight;
 use super::wire_building_state;
 use aoe_core::{EntityId, PlayerId, TileRect};
-use aoe_protocol::GameplayBuildingState;
+use aoe_protocol::{BuildingKind, GameplayBuildingState};
 use aoe_simulation::GameWorld;
 use std::collections::BTreeMap;
 
@@ -19,6 +19,35 @@ fn overlaps(footprint: TileRect, region: TileRect) -> bool {
         && footprint.max.x > region.min.x
         && footprint.min.y < region.max.y
         && footprint.max.y > region.min.y
+}
+
+/// The buildings a new view starts with, at most `limit`, and whether more
+/// have to follow. What the camera shows comes first: a late player's own
+/// roads and farms alone are more than one message holds, and a building in
+/// front of him must not wait for them. Roads elsewhere come last.
+pub(in crate::gameplay) fn first_buildings(
+    world: &GameWorld,
+    sight: Sight,
+    region: TileRect,
+    close: bool,
+    limit: usize,
+) -> (BTreeMap<EntityId, GameplayBuildingState>, bool) {
+    let mut all = subscription_buildings(world, sight, close.then_some(region));
+    if all.len() <= limit {
+        return (all, false);
+    }
+    let mut order: Vec<_> = all
+        .values()
+        .map(|b| {
+            let away = !overlaps(b.footprint, region);
+            (away, away && b.kind == BuildingKind::Road, b.id)
+        })
+        .collect();
+    order.sort_unstable();
+    for (.., id) in order.split_off(limit) {
+        all.remove(&id);
+    }
+    (all, true)
 }
 
 pub(in crate::gameplay) fn buildings(

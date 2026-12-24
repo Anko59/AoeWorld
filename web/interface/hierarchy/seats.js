@@ -77,8 +77,11 @@ export function councilSeats(send) {
     if (key !== shown) {
       shown = key;
       const filled = seats.filter(seat => seat.state === 'seated').length;
-      rule.textContent = `${filled} of ${SEATS.length} seats filled here · the council dies with the Palace`;
-      rule.title = rule.textContent;
+      const next = filled === SEATS.length ? 'all here'
+        : seats.some(({ state }) => state === 'vacant') ? 'click a vacant one to train' : 'training';
+      // The seats are all there is of the council so far: the card says so (#2026).
+      rule.textContent = `${filled} of ${SEATS.length} seats filled · ${next} · they take no orders yet`;
+      rule.title = 'Councillors cannot talk or take orders yet: the council is still being built. It dies with the Palace.';
       const tiles = seats.map(seat => tile(seat, building, send));
       notes = tiles.map(node => node.querySelector('small'));
       list.replaceChildren(...tiles);

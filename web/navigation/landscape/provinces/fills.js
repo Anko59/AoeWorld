@@ -17,24 +17,34 @@ export function decodeCells(cells, samples) {
   return grid;
 }
 
-// Rows of ten: id, footprint x0 y0 x1 y1, kind, colour, owned, native id, owner.
-// Returns province id -> { state: 'owned' | 'ungoverned' | 'enemy', colour }.
-export function holders(values, grid, samples, side, governed) {
+// Adds `n` (1 or -1) for the building at `at` to the buildings each realm has
+// in its province. Rows of ten: id, footprint x0 y0 x1 y1, kind, colour, owned,
+// native id, owner.
+export function tally(counts, values, at, grid, samples, side, n) {
+  const x = (values[at + 1] + values[at + 3]) / 2, y = (values[at + 2] + values[at + 4]) / 2;
+  const cx = Math.floor(x * samples / side), cy = Math.floor(y * samples / side);
+  const id = cx >= 0 && cy >= 0 && cx < samples && cy < samples && grid[cy * samples + cx];
+  if (!id) return;
+  const owner = values[at + 9];
+  let province = counts.get(id);
+  if (!province) counts.set(id, province = new Map());
+  let seat = province.get(owner);
+  if (!seat) province.set(owner, seat = { owner, count: 0, owned: false, colour: 0 });
+  seat.count += n;
+  if (n > 0) { seat.owned = values[at + 7] === 1; seat.colour = values[at + 6]; }
+  if (!seat.count) province.delete(owner);
+  if (!province.size) counts.delete(id);
+}
+
+export function countBuildings(values, grid, samples, side) {
   const counts = new Map();
-  for (let at = 0; at + ROW <= values.length; at += ROW) {
-    const x = (values[at + 1] + values[at + 3]) / 2, y = (values[at + 2] + values[at + 4]) / 2;
-    const cx = Math.floor(x * samples / side), cy = Math.floor(y * samples / side);
-    if (!(cx >= 0 && cy >= 0 && cx < samples && cy < samples)) continue;
-    const id = grid[cy * samples + cx];
-    if (!id) continue;
-    const owner = values[at + 9];
-    let province = counts.get(id);
-    if (!province) counts.set(id, province = new Map());
-    let seat = province.get(owner);
-    if (!seat) province.set(owner, seat = { owner, count: 0, owned: false, colour: values[at + 6] });
-    seat.count++;
-    seat.owned ||= values[at + 7] === 1;
-  }
+  for (let at = 0; at + ROW <= values.length; at += ROW) tally(counts, values, at, grid, samples, side, 1);
+  return counts;
+}
+
+// Returns province id -> { state: 'owned' | 'ungoverned' | 'enemy', colour }.
+export const holders = (values, grid, samples, side, governed) => holdersOf(countBuildings(values, grid, samples, side), governed);
+export function holdersOf(counts, governed) {
   const result = new Map();
   for (const [id, province] of counts) {
     let top = null;
@@ -48,6 +58,9 @@ export function holders(values, grid, samples, side, governed) {
   }
   return result;
 }
+
+const sameHolder = (a, b) => a?.state === b.state && a.colour === b.colour;
+export const sameHolders = (a, b) => a.size === b.size && [...b].every(([id, held]) => sameHolder(a.get(id), held));
 
 // Fill paths in sample-grid coordinates, one per class.
 export function classPaths(grid, samples, held) {

@@ -160,6 +160,7 @@ impl GameWorld {
         );
         if !complete {
             self.index_foundation(id, player, footprint);
+            self.foundation_placed(player, id);
         }
         if complete && kind == BuildingKind::Road {
             self.economy.roads.insert(footprint.min);

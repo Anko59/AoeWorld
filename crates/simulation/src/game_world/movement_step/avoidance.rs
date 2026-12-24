@@ -232,11 +232,12 @@ impl GameWorld {
             && self.body_step_clear(self.units[index].state.kind, from, to)
     }
 
-    fn collision_sweep_neighborhood(
+    pub(in crate::game_world) fn collision_sweep_neighborhood(
         &self,
         index: usize,
         from: WorldPosition,
         to: WorldPosition,
+        repairing_spawn: bool,
         neighbors: &super::collision::Neighborhood<'_>,
     ) -> bool {
         let _span = self.fine_span("body_sweep");
@@ -245,7 +246,7 @@ impl GameWorld {
             from,
             to,
             false,
-            false,
+            repairing_spawn,
             super::collision::SweepContext {
                 bounds: None,
                 neighbors: Some(neighbors),
@@ -255,7 +256,7 @@ impl GameWorld {
         crate::game_world::route_scheduler::GroupWork::unmeasured(|| {
             assert_eq!(
                 clear,
-                self.collision_sweep_full(index, from, to, false, false, None)
+                self.collision_sweep_full(index, from, to, false, repairing_spawn, None)
             );
         });
         clear
@@ -272,7 +273,7 @@ impl GameWorld {
             return true;
         }
         let _span = self.fine_span("avoidance_query");
-        self.collision_sweep_neighborhood(index, from, to, neighbors)
+        self.collision_sweep_neighborhood(index, from, to, false, neighbors)
             && self.body_step_clear(self.units[index].state.kind, from, to)
     }
 
