@@ -1,6 +1,104 @@
 use super::{FIRST, SECOND, at, world};
-use crate::{BuildingKind, DamageKind, Stockpile};
-use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
+use crate::{BuildingKind, DamageKind, Stockpile, UnitKind};
+use aoe_core::{EntityId, Formation, PlayerId, TileCoord, TileRect};
+
+/// A conquered building asks the winner's Stewards alone whether it lies in
+/// their domains, and the winner's list of buildings is the walk over all.
+#[test]
+fn a_fallen_realms_buildings_are_shown_to_the_winners_stewards_only() {
+    let mut world = world();
+    let third = PlayerId(2);
+    let house = world
+        .insert_building(
+            SECOND,
+            BuildingKind::House,
+            TileRect::from_xywh(200, 40, 2, 2),
+            true,
+        )
+        .unwrap();
+    let [near, far, captured, foreign, foreign_far] = [
+        (FIRST, at(198, 44)),
+        (FIRST, at(40, 200)),
+        (SECOND, at(196, 38)),
+        (third, at(202, 44)),
+        (third, at(60, 200)),
+    ]
+    .map(|(owner, spot)| world.spawn_kind(owner, UnitKind::Steward, spot).unwrap());
+    assert!(!world.steward_knows(near, house));
+    let fallen = world.player_building_ids(SECOND);
+    assert_eq!(fallen.len(), 2, "the Town Center and the House");
+
+    let before = world.economy.tick_work.steward_homes_read;
+    world.transfer_conquered_assets(SECOND, FIRST, &mut Vec::new());
+    let read = world.economy.tick_work.steward_homes_read - before;
+    assert_eq!(read, 3 * fallen.len(), "three of the domains are FIRST's");
+    for (steward, knows) in [
+        (near, true),
+        (far, false),
+        (captured, true),
+        (foreign, false),
+        (foreign_far, false),
+    ] {
+        assert_eq!(world.steward_knows(steward, house), knows, "{steward:?}");
+    }
+    for player in [FIRST, SECOND, third] {
+        let walked: Vec<_> = world
+            .buildings()
+            .filter(|building| building.player == player)
+            .map(|building| building.id)
+            .collect();
+        assert_eq!(world.player_building_ids(player), walked, "{player:?}");
+    }
+}
+
+/// The groups of a fallen realm end in one go. The world is the same, then
+/// and later, as when its soldiers left them one at a time, and the groups of
+/// the other players march on.
+#[test]
+fn a_fallen_realm_leaves_its_groups_at_once() {
+    let third = PlayerId(2);
+    let fall = |one_at_a_time: bool| {
+        let mut world = world();
+        let mut armies = Vec::new();
+        for (owner, y) in [(SECOND, 80), (third, 120), (SECOND, 100), (FIRST, 160)] {
+            let ids: Vec<_> = (0..12)
+                .map(|n| {
+                    world
+                        .spawn_militia(owner, at(150 + n % 4, y + n / 4))
+                        .unwrap()
+                })
+                .collect();
+            world
+                .issue_formation_move(owner, &ids, Formation::Line, at(90, y), false, false)
+                .unwrap();
+            armies.push(ids);
+        }
+        for _ in 0..40 {
+            world.advance();
+        }
+        let grouped = |world: &crate::GameWorld, army: &[EntityId]| {
+            army.iter().all(|&id| world.formation(id).is_some())
+        };
+        assert!(armies.iter().all(|army| grouped(&world, army)));
+        if one_at_a_time {
+            for &id in armies[0].iter().chain(&armies[2]) {
+                world.leave_group(id);
+            }
+        }
+        let before = world.economy.tick_work.group_members_rewritten;
+        let mut changed = Vec::new();
+        world.transfer_conquered_assets(SECOND, FIRST, &mut changed);
+        let rewritten = world.economy.tick_work.group_members_rewritten - before;
+        assert_eq!(rewritten, 0, "nobody is left in the realm's groups");
+        assert!(grouped(&world, &armies[1]) && grouped(&world, &armies[3]));
+        let fallen = world.canonical_hash_hex();
+        for _ in 0..40 {
+            world.advance();
+        }
+        (changed, fallen, world.canonical_hash_hex())
+    };
+    assert_eq!(fall(false), fall(true));
+}
 
 #[test]
 fn a_conquest_uses_the_current_army_after_another_transfer_in_the_same_tick() {
