@@ -171,6 +171,13 @@ impl GameplayService {
         inspect(&world)
     }
 
+    /// From now on a person plays who has no realm and looks at nothing: every realm lives by the
+    /// simpler rules of land nobody watches. For measurements and the AI league (docs/ai-league.md).
+    pub async fn play_unwatched(&self) {
+        let nobody = aoe_core::PlayerId(u16::MAX);
+        self.world.write().await.set_human_seats(&[nobody]);
+    }
+
     /// Turns a probe row on for a measurement (`UnwatchedProbe`, #1370 B0);
     /// a real game never does.
     pub async fn set_unwatched_probe(&self, probe: aoe_simulation::UnwatchedProbe) {
