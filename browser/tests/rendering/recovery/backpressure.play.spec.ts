@@ -28,14 +28,34 @@ test("WebGL2 bounds unfinished frames before uploading and resumes on completion
         let submissions = 0;
         let polls = 0;
         const fences: WebGLSync[] = [];
-        // The renderer deletes a fence once it saw its frame completed.
-        Reflect.set(window, "frame-completed", (index: number) => {
-          const fence = fences[index];
-          if (!fence) return false;
-          return (
-            !gl.isSync(fence) ||
-            gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED
-          );
+        // Unit art enters the atlas in batches, one before each frame, and only
+        // when every earlier frame has completed. Held frames hold the art
+        // back, so the release starts all of it. Two frames without a batch,
+        // or two display frames with nothing unfinished, mean the art is in.
+        let artFrame = 0;
+        const art = gl.texSubImage3D.bind(gl) as (...values: unknown[]) => void;
+        gl.texSubImage3D = ((...values: unknown[]) => {
+          artFrame = fences.length;
+          art(...values);
+        }) as typeof gl.texSubImage3D;
+        const completed = (fence: WebGLSync | undefined) =>
+          fence !== undefined &&
+          (!gl.isSync(fence) ||
+            gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED);
+        Reflect.set(window, "art-drawn", async (held: number) => {
+          let quiet = 0;
+          for (;;) {
+            const before = artFrame;
+            const first = Math.max(held, artFrame);
+            if (completed(fences[first + 2])) return;
+            await new Promise(requestAnimationFrame);
+            // The renderer deletes a fence once it saw its frame completed.
+            const idle =
+              fences.length > first &&
+              !fences.some((fence) => gl.isSync(fence));
+            quiet = idle && artFrame === before ? quiet + 1 : 0;
+            if (quiet === 2) return;
+          }
         });
         gl.bufferSubData = ((...values: Parameters<typeof upload>) => {
           Reflect.set(window, "frame-uploads", ++uploads);
@@ -127,15 +147,14 @@ test("WebGL2 bounds unfinished frames before uploading and resumes on completion
   await expect(scene).toBeVisible();
   await expect(scene).toHaveCSS("opacity", "1");
   await expect(page.locator("#strategic-scene")).toBeHidden();
-  // Reading pixels blocks the page until the GPU has drawn what is queued. Wait
-  // for the first frame after the release to complete, then read it.
-  await page.waitForFunction(
+  // Reading pixels blocks the page until the GPU has done all queued work. In
+  // software the held art takes over ten seconds, so wait until it is drawn.
+  await page.evaluate(
     (index) =>
-      (Reflect.get(window, "frame-completed") as (index: number) => boolean)(
+      (Reflect.get(window, "art-drawn") as (held: number) => Promise<void>)(
         index,
       ),
     held,
-    { polling: 100 },
   );
   await expect.poll(() => retainedBluePixels(scene)).toBeGreaterThan(10);
 });
