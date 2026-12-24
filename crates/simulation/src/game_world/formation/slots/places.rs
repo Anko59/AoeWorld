@@ -112,13 +112,31 @@ impl GameWorld {
                 let other = &self.units[self.collisions.unit_index(id)].state;
                 let reach = i64::from(radius + other.kind.collision_radius());
                 other.hp > 0
-                    && !other.moving
                     && !self.is_enemy(player, other.player)
+                    && self.rests(id)
                     && path::squared(point, other.position) < reach * reach
                     && group.members.binary_search_by_key(&id, |m| m.id).is_err()
             },
             |_| true,
         )
+    }
+
+    /// Whether a soldier stands where it means to stay. One that fights, waits
+    /// for its way or has not reached its own place yet moves on.
+    fn rests(&self, id: EntityId) -> bool {
+        let unit = &self.units[self.lookup[&id]];
+        !unit.state.moving
+            && unit.state.attack_target.is_none()
+            && match unit
+                .formation
+                .and_then(|leader| self.formations.get(&leader))
+            {
+                Some(group) => group
+                    .members
+                    .binary_search_by_key(&id, |m| m.id)
+                    .is_ok_and(|at| group.members[at].arrived),
+                None => unit.order.is_none(),
+            }
     }
 
     /// An army at its goal: a soldier whose place somebody else took since it
