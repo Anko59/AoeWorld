@@ -3,6 +3,10 @@
 //! Steward has not been able to take on.
 use super::*;
 use crate::STEWARD_RULES;
+use crate::game_world::IdMap;
+
+/// Fields that fit round a new Mill, camp or Town Center.
+const DROP_OFF_PLACES: usize = 8;
 
 impl GameWorld {
     /// Places taken in the domain now, each villager counted once. One that
@@ -100,7 +104,7 @@ impl GameWorld {
         from: EntityId,
         player: PlayerId,
         work: &mut StewardWork,
-        incoming: &mut BTreeMap<EntityId, usize>,
+        incoming: &mut IdMap<usize>,
         changed: &mut Vec<EntityId>,
     ) -> Vec<EntityId> {
         let mut waiting: Vec<_> = self
@@ -127,7 +131,7 @@ impl GameWorld {
         player: PlayerId,
         from: EntityId,
         worker: EntityId,
-        incoming: &BTreeMap<EntityId, usize>,
+        incoming: &IdMap<usize>,
     ) -> Option<(EntityId, WorldPosition)> {
         let at = self.unit(worker)?.position;
         let towns = self.economy.stewards.by_player.get(&player)?;
@@ -177,23 +181,77 @@ impl GameWorld {
     }
 
     /// Whether somebody standing idle in the domain has looked for work that
-    /// many times and found none. The list keeps those who have left since.
+    /// many times and found none. The list keeps those who have left since,
+    /// and one walled in says nothing about the work outside.
     pub(super) fn steward_looks_in_vain(&self, home: &super::super::Home, tries: u8) -> bool {
-        home.unemployed.iter().any(|(worker, u)| {
+        self.steward_jobless(home, tries).next().is_some()
+    }
+
+    fn steward_jobless<'a>(
+        &'a self,
+        home: &'a super::super::Home,
+        tries: u8,
+    ) -> impl Iterator<Item = EntityId> + 'a {
+        let looking = home.unemployed.iter().filter(move |(worker, u)| {
             u.tries >= tries
                 && home.members.contains(worker)
-                && self.unit(*worker).is_some_and(|u| self.is_stray_idle(&u))
-        })
+                && self.unit(**worker).is_some_and(|u| {
+                    let town = std::iter::once((home.id, home.center));
+                    self.is_stray_idle(&u)
+                        && self
+                            .nearest_walkable_steward(home.player, u.position, town, |_| true)
+                            .is_some()
+                })
+        });
+        looking.map(|(&worker, _)| worker)
+    }
+
+    /// Places the sites being built here will open: one a Farm, a ring of
+    /// fields a drop-off. A site nobody builds promises nothing.
+    fn steward_places_rising(&self, home: &super::super::Home) -> usize {
+        let sites = home.building_scan.known.iter();
+        sites
+            .filter(|&&site| self.economy.builders.assigned_count(site) > 0)
+            .filter_map(|site| self.economy.buildings.get(site))
+            .filter(|b| !b.is_complete())
+            .map(|b| match b.kind {
+                BuildingKind::Farm => 1,
+                BuildingKind::Mill
+                | BuildingKind::LumberCamp
+                | BuildingKind::MiningCamp
+                | BuildingKind::TownCenter => DROP_OFF_PLACES,
+                _ => 0,
+            })
+            .sum()
+    }
+
+    /// How many villagers a Town Center here keeps in its queue: the usual
+    /// number while everyone has work or waits for a site being built, one
+    /// at a time while no more than a tenth looked twice in vain, none beyond.
+    pub(super) fn steward_training_pace(&self, home: &super::super::Home) -> usize {
+        // An AI realm sets its own numbers.
+        if home.realm_office {
+            return TOWN_CENTER_QUEUE;
+        }
+        let jobless = self.steward_jobless(home, 2).count();
+        if jobless == 0 {
+            return TOWN_CENTER_QUEUE;
+        }
+        match jobless.saturating_sub(self.steward_places_rising(home)) {
+            0 => TOWN_CENTER_QUEUE,
+            left if left * 10 <= home.workers.len() => 1,
+            _ => 0,
+        }
     }
 
     /// Whether one more villager trained for this domain would have a place and
-    /// work: nobody here has looked for work twice in vain, and no villager
+    /// work: hardly anybody here looks for work in vain, and no villager
     /// without a place could walk here instead. An AI realm sets its own
     /// numbers.
     pub(in crate::game_world) fn steward_may_train(&self, player: PlayerId, id: EntityId) -> bool {
         self.economy.steward_homes.get(&id).is_some_and(|home| {
             home.realm_office
-                || (!self.steward_looks_in_vain(home, 2)
+                || (self.steward_training_pace(home) > 0
                     && self.steward_places(id) < home.cap()
                     && !self.steward_place_wanted(player, id))
         })

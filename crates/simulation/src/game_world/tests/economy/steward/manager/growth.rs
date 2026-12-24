@@ -148,3 +148,152 @@ fn a_wall_builder_helps_the_house_placed_by_a_steward() {
     }
     panic!("wall never completed");
 }
+
+#[test]
+fn training_counts_existing_workers_all_tc_queues_and_sheltered_villagers() {
+    let (mut w, _, steward) = active();
+    training_on(&mut w, steward);
+    for i in 0..200 {
+        w.insert_building(
+            PlayerId(0),
+            BuildingKind::House,
+            aoe_core::TileRect::from_xywh(3 + (i % 70) * 3, 180 + (i / 70) * 3, 2, 2),
+            true,
+        )
+        .unwrap();
+    }
+    let second = w
+        .insert_building(
+            PlayerId(0),
+            BuildingKind::TownCenter,
+            aoe_core::TileRect::from_xywh(110, 70, 4, 4),
+            true,
+        )
+        .unwrap();
+    for i in 0..95 {
+        w.spawn_villager(
+            PlayerId(0),
+            WorldPosition::from_tile_center(TileCoord::new(115 + (i % 10) * 2, 105 + (i / 10) * 2))
+                .unwrap(),
+        )
+        .unwrap();
+    }
+    let tc = w
+        .player_buildings_of(PlayerId(0), BuildingKind::TownCenter)
+        .next()
+        .unwrap()
+        .id;
+    w.issue_train(PlayerId(0), tc, UnitKind::Villager).unwrap();
+    w.issue_train(PlayerId(0), second, UnitKind::Villager)
+        .unwrap();
+    pass(&mut w);
+    let queued = |w: &GameWorld| {
+        w.buildings()
+            .flat_map(|b| b.queued_units().collect::<Vec<_>>())
+            .filter(|&kind| kind == UnitKind::Villager)
+            .count()
+    };
+    assert_eq!(
+        queued(&w),
+        2,
+        "98 residents plus two reserved births, across both TCs"
+    );
+    assert_eq!(w.building(second).unwrap().production_queue.len(), 1);
+    advance(&mut w, 600);
+    assert_eq!(
+        w.units().filter(|u| u.kind == UnitKind::Villager).count(),
+        100
+    );
+    assert_eq!(queued(&w), 0);
+    // A manually sheltered resident still belongs to the economic census.
+    let worker = w.units().find(|u| u.kind == UnitKind::Villager).unwrap().id;
+    w.issue_garrison(PlayerId(0), worker, tc).unwrap();
+    advance(&mut w, 1_000);
+    assert!(
+        w.building(tc)
+            .unwrap()
+            .garrison
+            .iter()
+            .any(|g| g.unit.id == worker)
+    );
+    assert_eq!(queued(&w), 0);
+    // Nobody is trained while others here find no work: only the busy stay,
+    // and they fill the domain up to a lower limit.
+    let jobless: Vec<_> = w
+        .units()
+        .filter(|u| w.is_stray_idle(u))
+        .map(|u| u.id)
+        .collect();
+    for id in jobless {
+        w.kill_unit(w.lookup[&id]);
+    }
+    let cap = u8::try_from(w.steward_places(steward)).unwrap();
+    let settings = StewardSettings {
+        cap,
+        training: true,
+        ..StewardSettings::default()
+    };
+    w.issue_steward_settings(PlayerId(0), steward, settings)
+        .unwrap();
+    pass(&mut w);
+    assert_eq!(queued(&w), 0, "{cap} villagers fill {cap} places");
+    let lost = w
+        .units()
+        .find(|u| u.kind == UnitKind::Villager && u.hp > 0)
+        .unwrap()
+        .id;
+    w.kill_unit(w.lookup[&lost]);
+    pass(&mut w);
+    assert_eq!(queued(&w), 1, "a death frees exactly one economic slot");
+}
+
+/// Villagers in the longest queue once those without wood for a Farm have looked in
+/// vain: beside `busy` farmers, or while one of them builds a Town Center.
+fn queued_beside_the_jobless(busy: i32, rising: bool) -> usize {
+    let (mut w, _, steward) = active();
+    let owner = PlayerId(0);
+    for i in 0..14 {
+        let house = aoe_core::TileRect::from_xywh(3 + i * 3, 180, 2, 2);
+        w.insert_building(owner, BuildingKind::House, house, true)
+            .unwrap();
+    }
+    super::super::adoption::farmers(&mut w, busy);
+    w.economy.players.get_mut(&owner).unwrap().stockpile.wood = 0;
+    let at = WorldPosition::from_tile_center(TileCoord::new(104, 86)).unwrap();
+    let builder = w.spawn_villager(owner, at).unwrap();
+    // Unlike a Mill it is not done before the others have looked twice.
+    let site = rising.then(|| {
+        let ground = aoe_core::TileRect::from_xywh(106, 84, 4, 4);
+        let site = w
+            .insert_building(owner, BuildingKind::TownCenter, ground, false)
+            .unwrap();
+        w.issue_construct(owner, &[builder], site).unwrap();
+        site
+    });
+    for _ in 0..3 {
+        pass(&mut w);
+    }
+    training_on(&mut w, steward);
+    pass(&mut w);
+    if let Some(site) = site {
+        assert!(!w.building(site).unwrap().is_complete());
+        let task = w.economy.builders.get(&builder).unwrap();
+        assert_eq!(task.building, site);
+    }
+    // A visit places two orders, and the town started with another Town Center.
+    w.buildings()
+        .map(|b| {
+            let queued = b.queued_units();
+            queued.filter(|&kind| kind == UnitKind::Villager).count()
+        })
+        .max()
+        .unwrap()
+}
+
+/// A few without work among many slow the training, and a drop-off being
+/// built has work for those who wait for it. Only a town that offers neither stops.
+#[test]
+fn a_few_jobless_slow_the_training_and_those_waiting_for_a_site_do_not() {
+    let queues = [(0, false), (40, false), (0, true)].map(|(b, r)| queued_beside_the_jobless(b, r));
+    assert_eq!(queues, [0, 1, 2]);
+}

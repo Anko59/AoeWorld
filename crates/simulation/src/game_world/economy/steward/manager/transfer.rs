@@ -64,7 +64,7 @@ impl GameWorld {
         worker: EntityId,
         dest: EntityId,
         center: WorldPosition,
-        incoming: &mut BTreeMap<EntityId, usize>,
+        incoming: &mut IdMap<usize>,
         changed: &mut Vec<EntityId>,
     ) -> bool {
         if !self.walk_to_steward_domain(worker, center) {

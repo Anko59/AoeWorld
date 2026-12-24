@@ -151,6 +151,8 @@ fn a_worker_crossing_the_neighbours_ground_keeps_its_steward() {
     assert!(w.economy.steward_homes[&b].members.contains(&worker));
     assert_eq!(w.steward_controller(worker), Some(a));
     assert_eq!((w.steward_places(a), w.steward_places(b)), places);
+    // Its Steward may have set it to build a mill for the field meanwhile.
     w.economy.gatherers.remove(&worker);
+    w.economy.builders.remove(&worker);
     assert_eq!(w.steward_controller(worker), None);
 }

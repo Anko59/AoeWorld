@@ -432,34 +432,48 @@ fn a_free_place_beyond_the_next_domain_waits_for_no_one() {
     assert!(!w.steward_place_wanted(PlayerId(0), b));
 }
 
-/// Walled in, a villager looks for work in vain. No other is trained to stand
-/// beside it; without the wall it works and the town grows.
+/// Without wood for a Farm the villagers here find no work, and no other is
+/// trained to stand beside them. With wood they wait only for the first Mill
+/// and Farms: then training goes on, whoever may still be walled in.
 #[test]
 fn nobody_is_trained_while_a_villager_here_finds_no_work() {
-    let orders = |walled: bool| {
+    let trains = |wood: u32, walled: bool| {
         let (mut w, _, steward) = active();
         houses(&mut w, 14);
+        let owner = PlayerId(0);
+        w.economy.players.get_mut(&owner).unwrap().stockpile.wood = wood;
         let at = TileCoord::new(104, 104);
-        w.spawn_villager(PlayerId(0), WorldPosition::from_tile_center(at).unwrap())
+        let worker = w
+            .spawn_villager(owner, WorldPosition::from_tile_center(at).unwrap())
             .unwrap();
         for (x, y) in (-1..2).flat_map(|x| (-1..2).map(move |y| (x, y))) {
             if walled && (x, y) != (0, 0) {
-                w.insert_building(
-                    PlayerId(0),
-                    BuildingKind::PalisadeWall,
-                    aoe_core::TileRect::from_xywh(at.x + x, at.y + y, 1, 1),
-                    true,
-                )
-                .unwrap();
+                let wall = aoe_core::TileRect::from_xywh(at.x + x, at.y + y, 1, 1);
+                w.insert_building(owner, BuildingKind::PalisadeWall, wall, true)
+                    .unwrap();
             }
         }
         for _ in 0..6 {
             pass(&mut w);
         }
         super::manager::training_on(&mut w, steward);
-        pass(&mut w);
-        villager_orders(&w)
+        let trained = (0..40).any(|_| {
+            pass(&mut w);
+            villager_orders(&w) > 0
+        });
+        let villagers: Vec<_> = w
+            .units()
+            .filter(|u| u.kind == UnitKind::Villager)
+            .map(|u| (u.id, u.task, u.position.tile_floor()))
+            .collect();
+        let wait = w.steward_status(steward).unwrap().wait;
+        let idle = w.steward_found_no_work(worker);
+        (
+            trained,
+            format!("{wait:?}, {worker:?} idle {idle}, {villagers:?}"),
+        )
     };
-    assert_eq!(orders(true), 0);
-    assert!(orders(false) >= 1);
+    let runs = [(0, false), (10_000, false), (10_000, true)].map(|(w, x)| trains(w, x));
+    let trained = [&runs[0], &runs[1], &runs[2]].map(|run| run.0);
+    assert_eq!(trained, [false, true, true], "{runs:#?}");
 }
