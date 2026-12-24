@@ -60,7 +60,7 @@ pub(super) struct Moment {
 struct Found {
     place: TileRect,
     cast: Cast,
-    /// How many times larger or smaller it is than asked for: 0 is right.
+    /// How far it is from what is wanted: 0 is right.
     off: f64,
 }
 
@@ -69,6 +69,8 @@ struct Man {
     player: PlayerId,
     kind: UnitKind,
     tile: TileCoord,
+    /// Has somebody or something to strike.
+    fights: bool,
 }
 
 fn cell(tile: TileCoord) -> (i32, i32) {
@@ -102,36 +104,39 @@ impl Game {
                 player: u.unit.player,
                 kind: u.unit.kind,
                 tile: u.unit.position.tile_floor(),
+                fights: u.unit.attack_target.is_some(),
             })
             .collect()
     }
 
-    /// Places where two armies at war stand in the same square, about `wanted` men in the smaller.
-    fn battles(&self, wanted: usize) -> Vec<Found> {
+    /// Places where two armies at war stand in the same square and fight, the smaller of a size in
+    /// `sizes`. The more men fight, the nearer it is to what is wanted.
+    fn battles(&self, sizes: [usize; 2]) -> Vec<Found> {
         let men = self.soldiers();
-        let mut cells: BTreeMap<(i32, i32), BTreeMap<PlayerId, usize>> = BTreeMap::new();
+        // Of each realm in a square: its men, and those who fight.
+        let mut cells: BTreeMap<(i32, i32), BTreeMap<PlayerId, [usize; 2]>> = BTreeMap::new();
         for man in &men {
-            *cells
-                .entry(cell(man.tile))
-                .or_default()
-                .entry(man.player)
-                .or_default() += 1;
+            let here = cells.entry(cell(man.tile)).or_default();
+            let [all, fighting] = here.entry(man.player).or_default();
+            *all += 1;
+            *fighting += usize::from(man.fights);
         }
         let mut found = Vec::new();
         for (&(x, y), here) in &cells {
             // Everybody of the three by three squares around this one.
-            let mut around: BTreeMap<PlayerId, usize> = BTreeMap::new();
+            let mut around: BTreeMap<PlayerId, [usize; 2]> = BTreeMap::new();
             for (dx, dy) in (-1..=1).flat_map(|dx| (-1..=1).map(move |dy| (dx, dy))) {
-                for (&player, count) in cells.get(&(x + dx, y + dy)).into_iter().flatten() {
-                    *around.entry(player).or_default() += count;
+                for (&player, more) in cells.get(&(x + dx, y + dy)).into_iter().flatten() {
+                    let sum = around.entry(player).or_default();
+                    *sum = [sum[0] + more[0], sum[1] + more[1]];
                 }
             }
             let mut best: Option<(usize, [PlayerId; 2])> = None;
             for &a in here.keys() {
                 for &b in here.keys().filter(|&&b| b > a) {
-                    let smaller = around[&a].min(around[&b]);
+                    let smaller = around[&a][0].min(around[&b][0]);
                     // They stand together, not at two ends of the place.
-                    let met = here[&a].min(here[&b]) * 5 >= smaller;
+                    let met = here[&a][0].min(here[&b][0]) * 5 >= smaller;
                     if met && best.is_none_or(|(n, _)| smaller > n) && self.world.at_war(a, b) {
                         best = Some((smaller, [a, b]));
                     }
@@ -140,10 +145,12 @@ impl Game {
             let Some((smaller, mut sides)) = best else {
                 continue;
             };
-            let Some(off) = off(smaller, wanted) else {
+            let fighting = around[&sides[0]][1] + around[&sides[1]][1];
+            // Armies may stand side by side for an hour and nobody strikes.
+            if !(sizes[0]..=sizes[1]).contains(&smaller) || fighting * 10 < smaller {
                 continue;
-            };
-            sides.sort_by_key(|side| (std::cmp::Reverse(around[side]), *side));
+            }
+            sides.sort_by_key(|side| (std::cmp::Reverse(around[side][0]), *side));
             let corner = TileCoord::new((x - 1) * CELL, (y - 1) * CELL);
             let place = TileRect::new(
                 corner,
@@ -158,7 +165,7 @@ impl Game {
             found.push(Found {
                 place,
                 cast: Cast::Battle(sides.map(army)),
-                off,
+                off: 1.0 / fighting as f64,
             });
         }
         found
@@ -292,13 +299,13 @@ impl Game {
                     .any(|b| of(&b.player) && place.contains(b.footprint.min)))
     }
 
-    /// Up to `count` moments of `kind`, the nearest to its size first and no two on the same
+    /// Up to `count` moments of `kind`, the nearest to what is wanted first and no two on the same
     /// ground; `seed` decides between equals.
     pub fn moments(&self, kind: Kind, count: usize, seed: u64) -> Vec<Moment> {
         let found = match kind {
             Kind::Town => self.towns(),
             Kind::March(men) => self.marches(men),
-            Kind::Battle(men) => self.battles(men),
+            Kind::Battle(sizes) => self.battles(sizes),
         };
         let mut order = shuffled(found.len(), seed);
         order.sort_by(|&a, &b| found[a].off.total_cmp(&found[b].off));

@@ -7,8 +7,8 @@ pub(super) enum Kind {
     Town,
     /// About so many men on a long way.
     March(usize),
-    /// Two armies at war, about so many men in the smaller.
-    Battle(usize),
+    /// Two armies that fight each other, the smaller of at least and at most so many men.
+    Battle([usize; 2]),
 }
 
 /// One thing compared.
@@ -145,12 +145,12 @@ const fn march(id: &'static str, name: &'static str, men: usize) -> Scenario {
     }
 }
 
-const fn battle(id: &'static str, name: &'static str, men: usize) -> Scenario {
+const fn battle(id: &'static str, name: &'static str, sizes: [usize; 2]) -> Scenario {
     Scenario {
         id,
         name,
-        what: "Two armies at war that stand together in a real game, with the orders they had",
-        kind: Kind::Battle(men),
+        what: "Two armies in the middle of a fight in a real game, with the orders they had",
+        kind: Kind::Battle(sizes),
         figures: BATTLE,
     }
 }
@@ -166,10 +166,14 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     march("m1-100", "About 100 men on a long way", 100),
     march("m1-500", "About 500 men on a long way", 500),
     march("m1-2000", "About 2,000 men on a long way", 2_000),
-    battle("f1-200", "Battle, about 200 men in the smaller army", 200),
+    battle(
+        "f1-200",
+        "Battle, 60 to 450 men in the smaller army",
+        [60, 450],
+    ),
     battle(
         "f1-1000",
-        "Battle, about 1,000 men in the smaller army",
-        1_000,
+        "Battle, 450 to 5,000 men in the smaller army",
+        [450, 5_000],
     ),
 ];

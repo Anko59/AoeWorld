@@ -168,9 +168,20 @@ fn a_battle_is_found_cut_out_and_played_both_ways() {
             .issue_formation_move(realms[side], &men, line, to, false, true)
             .unwrap();
     }
+    let small = Kind::Battle([60, 450]);
+    // They stand together, but nobody strikes yet.
+    assert!(game(&world, NO_MAP).moments(small, 5, 1).is_empty());
+    let fighting = |world: &GameWorld| world.units().filter(|u| u.attack_target.is_some()).count();
+    for _ in 0..200 {
+        if fighting(&world) < 20 {
+            world.advance();
+        }
+    }
+    assert!(fighting(&world) >= 20);
     let game = game(&world, NO_MAP);
-    assert!(game.moments(Kind::Battle(1_000), 5, 1).is_empty());
-    let found = game.moments(Kind::Battle(100), 5, 1);
+    let large = Kind::Battle([450, 5_000]);
+    assert!(game.moments(large, 5, 1).is_empty());
+    let found = game.moments(small, 5, 1);
     assert_eq!(found.len(), 1);
     let Cast::Battle([large, small]) = &found[0].cast else {
         panic!("{:?}", found[0].cast);

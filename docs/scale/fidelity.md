@@ -14,7 +14,7 @@ make fidelity FIDELITY_ARGS="--stage .cache/benchmark/reference/stages/late.json
 |---|---|---|
 | `e1` | a town of 10 to 60 villagers with a Steward and no enemy in sight, played for 30 minutes | food and wood a villager brings home a minute, villagers at the end |
 | `m1-100`, `m1-500`, `m1-2000` | about so many men of one realm that stand together with the same goal 90 to 320 tiles away, and hardly an enemy between | when half and 95 of 100 have arrived, how many never do |
-| `f1-200`, `f1-1000` | two armies at war in the same square, about so many men in the smaller one | who wins, the share of men each loses, how long men fall |
+| `f1-200`, `f1-1000` | two armies that fight each other in the same square, 60 to 450 or 450 to 5,000 men in the smaller one | who wins, the share of men each loses, how long men fall |
 
 ## Where the moments come from
 
@@ -24,8 +24,8 @@ make fidelity FIDELITY_ARGS="--stage .cache/benchmark/reference/stages/late.json
 - `--stage`: a stage list of the [nightly benchmark game](benchmark-stages.md). A list has no orders,
   so the computer players play it on for `--minutes` first.
 
-A search goes over everybody in the game and takes the places nearest to the size asked for, no two on
-the same ground and none where a person owns anything. The place is cut out with everybody in it: their
+A search goes over everybody in the game and takes the marches nearest to the size asked for and the
+battles where most men strike, no two on the same ground and none where a person owns anything. The place is cut out with everybody in it: their
 orders, wounds, armies, managers, buildings, animals and felled trees (`WorldSnapshot::cut`). The map,
 the realms' techs and their stores stay whole.
 
