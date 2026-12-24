@@ -1,6 +1,6 @@
 #council-seats { display:flex; flex-direction:column; justify-content:center; gap:4px; flex:1; min-height:0; min-width:0; container-type:inline-size; }
 #council-seats[hidden] { display:none; }
-#council-seats .seat-rule { margin:0; font-size:11px; line-height:13px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#council-seats .seat-rule { margin:0; font-size:11px; line-height:13px; color:var(--muted); overflow-wrap:anywhere; }
 #council-seats .seat-list { display:grid; grid-template-columns:repeat(6, minmax(0, 92px)); gap:clamp(2px, 1cqw, 6px); }
 /* The Palace gives the whole sheet to its council: hit points on one line, then the seats. */
 #bottom-panel #selection #selection-content[data-council]:has(>#building-panel) { display:flex; flex-direction:column; gap:3px; }

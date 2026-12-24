@@ -61,7 +61,8 @@ pub(crate) struct Village {
     pub hierarchy_alerts: Vec<aoe_protocol::HierarchyAlert>,
     pub tick: u64,
     pub pending_training: production::PendingTraining,
-    pub pending_far_builds: std::collections::BTreeSet<u64>,
+    /// Far-view build orders not yet acknowledged, with the villagers each names.
+    pub pending_far_builds: std::collections::BTreeMap<u64, usize>,
     pub here_orders: production::here::Batch,
     /// Where the far view's "Units here" sends every unit it trains.
     pub here_destination: Option<aoe_core::WorldPosition>,

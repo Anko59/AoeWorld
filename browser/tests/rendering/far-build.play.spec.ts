@@ -100,3 +100,33 @@ test("far placement sends a row of orders while acknowledgements are outstanding
   }
   await expect.poll(() => received).toBe(24);
 });
+
+test("a villager selected before zooming out is the one sent to a far foundation", async ({
+  page,
+}) => {
+  await gameAssets(page, true);
+  await forceWebGl(page);
+  const crews: number[] = [];
+  await fiveVillagerFixture(page, (bytes) => {
+    // A build order: its kind, its sequence, then how many builders it names.
+    if (bytes[0] === 8) crews.push(bytes[2] ?? -1);
+  });
+  await page.goto("/?play=1#x=8192&y=8192&zoom=1");
+  await expect(page.locator("#population")).toHaveText("6/10");
+  const scene = page.locator("#scene");
+  const actors = JSON.parse(
+    (await scene.getAttribute("data-actors")) ?? "[]",
+  ) as { kind: string; x: number; y: number }[];
+  const worker = actors.find((actor) => actor.kind === "Villager");
+  if (!worker) throw new Error("Fixture villager missing");
+  await page.mouse.click(worker.x, worker.y);
+  await expect(page.locator("#build-menu")).toBeVisible();
+  await page.evaluate(() => {
+    location.hash = "x=8192&y=8192&zoom=.04";
+  });
+  await expect(scene).toHaveAttribute("data-lod", "markers");
+  await openTab(page, "build");
+  await page.locator('[aria-label="Building type"] [data-id="1"]').click();
+  await page.mouse.click(700, 340);
+  await expect.poll(() => crews).toEqual([1]);
+});
