@@ -119,3 +119,34 @@ fn an_order_says_who_where_and_why_not() {
         "orders 42 3 Attack RejectedNotOwner 1 715 189  "
     );
 }
+
+#[tokio::test]
+async fn a_game_nobody_watches_has_no_person_in_it_and_repeats_exactly() {
+    let directory = tempfile::tempdir().unwrap();
+    let plan = HeadlessPlan {
+        package_directory: directory.path().to_owned(),
+        map_hash: HeadlessMatch::store_square_package(directory.path(), 128, 3).unwrap(),
+        seats: 2,
+        seed: 3,
+        late_game_percent: None,
+        record_orders: false,
+        human: false,
+    };
+    let mut results = Vec::new();
+    for unwatched in [false, true, true] {
+        let game = HeadlessMatch::start(&plan).await.unwrap();
+        if unwatched {
+            game.gameplay().play_unwatched().await;
+        }
+        let played = game.play_to_result(3000, 600, 2, 100_000, Duration::from_secs(5));
+        results.push(played.await.unwrap());
+    }
+    assert_eq!(results[1], results[2]);
+    assert_ne!(
+        results[0], results[1],
+        "the simpler rules play another game"
+    );
+    let last = results[1].series.last().unwrap();
+    assert_eq!(last.seats.len(), 2);
+    assert!(last.seats.iter().all(|seat| seat.census["Villager"] > 3));
+}

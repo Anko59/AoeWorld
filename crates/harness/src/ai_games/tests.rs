@@ -26,6 +26,7 @@ pub(super) fn options(games: u32, seats: usize) -> Options {
         out: std::env::temp_dir().join("ai-games-unused.jsonl"),
         record: None,
         events: None,
+        unwatched: false,
         packages: std::env::temp_dir().join("ai-games-unused"),
         save: None,
         stage_list: None,

@@ -98,6 +98,10 @@ pub struct Options {
     /// Write every order, event and minute of the game to this file (docs/ai-league.md).
     #[arg(long, conflicts_with_all = ["save", "stage_list", "corpus", "rotate"])]
     events: Option<PathBuf>,
+    /// Play as if a person were in the game and looked at nothing: all land by the simpler rules of
+    /// unwatched land, as most of it is in a real match. Without it every unit is played in full.
+    #[arg(long, conflicts_with_all = ["record", "save", "stage_list", "corpus"])]
+    unwatched: bool,
     /// Directory for the tiny map packages (and the map of --save or --stage-list).
     #[arg(long, default_value = ".cache/ai-games/packages")]
     packages: PathBuf,
@@ -127,6 +131,8 @@ struct Line<'a> {
     start: Option<&'a aoe_server::saved_start::StartRecord>,
     seats: usize,
     cap_ticks: u64,
+    /// Whether all land was played by the rules of unwatched land.
+    unwatched: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     programs: Option<programs::Outcome>,
     result: &'a serde_json::Value,
@@ -272,6 +278,9 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
                         return Err("river20 contains no river on this source".into());
                     }
                 }
+                if options.unwatched {
+                    headless.gameplay().play_unwatched().await;
+                }
                 if let Some(seats) = &programs {
                     headless.run_seat_programs(&seats.programs).await?;
                 }
@@ -307,6 +316,7 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
                     start: None,
                     seats: options.seats,
                     cap_ticks: options.ticks,
+                    unwatched: options.unwatched,
                     programs,
                     result: &result,
                 })?);

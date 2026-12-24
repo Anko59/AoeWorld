@@ -74,6 +74,7 @@ pub(super) async fn play(options: &Options) -> Result<Vec<String>, BoxError> {
                 start: Some(&started.record),
                 seats: started.configs.len(),
                 cap_ticks: options.ticks,
+                unwatched: false,
                 programs: None,
                 result: &result,
             })?);

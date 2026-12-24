@@ -81,7 +81,8 @@ question makes the database; the six used last are kept, and 3 GB of event files
 each decision, what the seat received; it answers with orders (`aoe_sdk::program`, postcard frames with a
 length in front). The match waits for each answer, so a game repeats exactly. A program that ends, answers
 nonsense or needs more than `--answer-seconds` forfeits: its realm gets no more orders and the game goes on.
-The match ends when one contender is left. `aoe-harness ai-seat [config.json]` is today's AI as such a program.
+The match ends when one contender is left. `ai-games --unwatched` plays all land by the simpler rules of land that no
+person watches, as most of a real match is; the result line says so. `aoe-harness ai-seat [config.json]` is today's AI as such a program.
 
 The league puts every seat in a sandbox (`bwrap`: no network, no files but the program, no other process,
 1 GB of memory) and builds candidates in a container without network. The source may not use files,
