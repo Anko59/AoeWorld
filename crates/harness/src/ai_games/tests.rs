@@ -25,6 +25,7 @@ pub(super) fn options(games: u32, seats: usize) -> Options {
         workers: 1,
         out: std::env::temp_dir().join("ai-games-unused.jsonl"),
         record: None,
+        unwatched: false,
         packages: std::env::temp_dir().join("ai-games-unused"),
         save: None,
         stage_list: None,
@@ -155,7 +156,7 @@ async fn code_candidates_share_a_game_and_preserve_reference_records() {
     let reference = super::play_all(&batch).await.unwrap();
     assert_eq!(
         blake3::hash(reference[0].as_bytes()).to_hex().as_str(),
-        "633c6e8db3cc5f78396a3433336f8216725925786f614484474d3950a6f79902"
+        "b1edf98174203f84f5ab51def895fbff2f94c5d3b920279a88316fcfe19d8c17"
     );
 
     let path = dir.path().join("seats.json");
@@ -225,6 +226,7 @@ struct Cli {
 fn cut_options_validate_source_and_bounds() {
     use clap::Parser;
     assert!(Cli::try_parse_from(["test", "--cut", "river20"]).is_err());
+    assert!(Cli::try_parse_from(["test", "--cost", "reference", "--unwatched"]).is_err());
     let dir = tempfile::tempdir().unwrap();
     let hash = aoe_server::HeadlessMatch::store_square_package(dir.path(), 128, 3).unwrap();
     let path = dir.path().join(format!("{hash}.json"));

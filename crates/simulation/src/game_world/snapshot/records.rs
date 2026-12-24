@@ -1,7 +1,8 @@
 //! The values a save is made of.
+use crate::game_world::IdMap;
 use crate::game_world::economy::MarketCommodity;
 use crate::game_world::{
-    Age, BuildingKind, ConstructionState, GameBuilding, GameUnit, GameWorldError, HitRecord, IdMap,
+    Age, BuildingKind, ConstructionState, GameBuilding, GameUnit, GameWorldError, HitRecord,
     PlayerEconomy, ProductionEntry, RallyPoint,
 };
 use crate::game_world::{AnimalKind, Facing, StewardSettings, VassalSettings};
@@ -113,7 +114,7 @@ pub struct AnimalRecord {
 }
 
 /// What a management unit was set to.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Management {
     Steward(StewardSettings),
     General {
@@ -137,9 +138,24 @@ pub enum Management {
     Spy {
         reveal_left: u64,
     },
+    Ranks {
+        size: u16,
+        soldiers: Vec<super::super::ranks::Soldier>,
+    },
 }
 
 impl WorldSnapshot {
+    pub fn all_unit_count(&self) -> usize {
+        self.units.len()
+            + self
+                .units
+                .iter()
+                .map(|u| match &u.management {
+                    Some(Management::Ranks { soldiers, .. }) => soldiers.len(),
+                    _ => 0,
+                })
+                .sum::<usize>()
+    }
     pub(super) fn entity_ids_fit(&self) -> bool {
         use crate::game_world::wildlife::HERD_RECRUIT_ID_START;
 
@@ -244,6 +260,52 @@ impl BuildingRecord {
     }
 }
 
+/// Work booked on an order. Restore validates the ordinary order before
+/// recovering its remaining trip or weapon time.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) enum SavedWork {
+    Idle,
+    Assigned((u64, Option<EntityId>)),
+    InTransit(Box<TimedLoad>),
+    Engaged(Box<Engagement>),
+    /// The first delivery after work starts may be a partial cart.
+    /// Save its unworked remainder so resuming never grants a full load.
+    ShortLoad(Box<TimedLoad>, u16),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Engagement {
+    pub(crate) from: u64,
+    pub(crate) charge: u64,
+    pub(crate) round: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct TimedLoad {
+    pub(crate) site: (u64, Option<EntityId>),
+    pub(crate) due: u64,
+    pub(crate) dropoff: EntityId,
+    pub(crate) first: bool,
+}
+
+impl SavedWork {
+    pub(crate) fn trip(&self) -> Option<(&TimedLoad, u16)> {
+        match self {
+            Self::InTransit(load) => Some((load, 0)),
+            Self::ShortLoad(load, short) => Some((load, *short)),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn site(&self) -> Option<(u64, Option<EntityId>)> {
+        match self {
+            Self::Idle | Self::Engaged(_) => None,
+            Self::Assigned(site) => Some(*site),
+            Self::InTransit(load) | Self::ShortLoad(load, _) => Some(load.site),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct UnitRecord {
     pub unit: GameUnit,
@@ -254,7 +316,7 @@ pub struct UnitRecord {
     pub(crate) scalar_attack_move: Option<WorldPosition>,
     pub(crate) patrol: Option<[WorldPosition; 2]>,
     /// The resource or farm this worker was working, or a delivery-only trip.
-    pub gather: Option<(u64, Option<EntityId>)>,
+    pub(crate) gather: SavedWork,
     /// The building this villager was working on and whether Works assigned the repair.
     pub build: Option<(EntityId, bool)>,
     /// The building this unit was sheltering in.
@@ -303,6 +365,8 @@ pub enum SnapshotError {
     Projectiles,
     #[error("the snapshot is from an unsupported version")]
     Version,
+    #[error("invalid soldiers in a saved file")]
+    Soldiers,
     #[error("invalid herd recovery records")]
     Recovery,
     #[error("invalid saved diplomacy records")]

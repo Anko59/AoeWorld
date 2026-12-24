@@ -29,17 +29,27 @@ pub struct GeneralStatus {
 }
 
 impl GameWorld {
-    pub fn general_status(&self, id: EntityId) -> Option<GeneralStatus> {
-        let army = self.economy.generals.armies.get(&id)?;
+    pub(super) fn general_counts(&self, id: EntityId, army: &Army) -> [u16; 5] {
         let mut counts = [0; 5];
-        for r in army
+        for unit in army
             .members
             .iter()
             .filter_map(|&m| self.unit(m).filter(|u| u.hp > 0))
-            .filter_map(|u| role(u.kind))
         {
+            let Some(r) = role(unit.kind) else { continue };
             counts[r] += 1;
+            // Only the head has a position. Its followers have the same
+            // kind and count here while they occupy this General's places.
+            for soldier in self.ranks.get(unit.id) {
+                counts[r] += u16::from(self.general_controller(soldier.id) == Some(id));
+            }
         }
+        counts
+    }
+
+    pub fn general_status(&self, id: EntityId) -> Option<GeneralStatus> {
+        let army = self.economy.generals.armies.get(&id)?;
+        let counts = self.general_counts(id, army);
         let mut squads = [None; 10];
         for (out, squad) in squads.iter_mut().zip(&army.squads) {
             let &leader = squad.members.first()?;

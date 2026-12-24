@@ -122,3 +122,62 @@ fn a_loaded_game_rates_its_figures_over_the_minutes_since_the_load() {
     let minutes = seat["waste"]["minutes"].as_f64().unwrap();
     assert!((minutes - 1.0).abs() < 1e-9, "{minutes}");
 }
+
+#[test]
+fn a_closed_file_and_its_wounded_soldier_count_in_the_table_and_result() {
+    let player = PlayerId(0);
+    let config = WorldConfig::new(128, 128, Seed(13)).unwrap();
+    let mut source = GameWorld::new(config).unwrap();
+    let at = |x| WorldPosition::from_tile_center(TileCoord::new(x, 64)).unwrap();
+    let head = source.spawn_militia(player, at(64)).unwrap();
+    let follower = source.spawn_militia(player, at(65)).unwrap();
+    let mut save = source.snapshot([0; 32]).unwrap();
+    save.units.retain(|record| record.unit.id == head);
+    let hp = save.units[0].unit.max_hp;
+    save.units[0].management = Some(
+        serde_json::from_value(json!({
+            "Ranks":{"size":10,"soldiers":[{"id":follower,"wounds":7,"dx":540,"dy":0}]}
+        }))
+        .unwrap(),
+    );
+    let mut world = GameWorld::new(config).unwrap();
+    world.restore_snapshot(&save, [0; 32], &|| false).unwrap();
+    let seats = [SlotInfo {
+        player,
+        primary_unit_id: head,
+        human: true,
+        token: aoe_protocol::ResumeToken([0; 24]),
+    }];
+    let mut power = Vec::new();
+    for deploy in [false, true] {
+        if deploy {
+            world.set_human_views(&[aoe_simulation::HumanView {
+                player,
+                region: aoe_core::TileRect::from_xywh(50, 50, 30, 30),
+                unit_zoom: true,
+            }]);
+        }
+        assert_eq!(world.units().len(), if deploy { 2 } else { 1 });
+        assert_eq!(
+            world.field_units().find(|u| u.id == follower).unwrap().hp,
+            hp - 7
+        );
+        let summary = match_state(&world, &seats, config.tick_hz);
+        let row = &summary["players"][0];
+        assert_eq!(row["population"], 2);
+        assert_eq!(row["army"]["size"], 2);
+        assert_eq!(row["units"]["Militia"], 2);
+        let second = player_state(&world, player, 1, 1);
+        assert_eq!(second["total"], 2);
+        assert_eq!(second["entities"][0]["id"], follower.0);
+        let mut log = result::ResultLog::new(config.tick_hz, vec![player]);
+        log.observe(&world);
+        let sample = log.finish();
+        let seat = &sample.series[0].seats[0];
+        assert_eq!(seat.census["Militia"], 2);
+        power.push(seat.features["military"]);
+        assert_eq!(result::progress(&world, &[player])[0].1[4], 2);
+    }
+    assert!(power[0] > 0.);
+    assert_eq!(power[0], power[1]);
+}

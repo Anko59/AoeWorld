@@ -81,6 +81,7 @@ impl GameWorld {
         // A consumer has one tick to drain these bounded changes. Keeping an
         // undrained history would grow storage without a transport obligation.
         self.economy.depletions.clear();
+        self.ranks.soldier_ticks += self.ranks.alive as u64;
         let mut changed = self.advance_movement();
         self.with_order_issuer(crate::OrderIssuer::AutoScout, |w| {
             w.advance_auto_scout(&mut changed)

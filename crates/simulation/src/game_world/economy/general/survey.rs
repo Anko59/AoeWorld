@@ -32,6 +32,12 @@ impl GameWorld {
                 && !v.auto_scout
             {
                 self.claim_general_unit(id, v);
+                // A new commander can have room for only part of an idle
+                // file. Deploy a recruit so every soldier gets a place or
+                // remains free before another order or save can intervene.
+                if self.ranks.count(v.id) > 0 && self.general_controller(v.id) == Some(id) {
+                    self.deploy_file(v.id);
+                }
             }
         }
     }

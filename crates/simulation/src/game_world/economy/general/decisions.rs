@@ -4,7 +4,18 @@ fn strength(u: GameUnit) -> u64 {
     u64::from(u.hp) * u64::from(s.attack.max(1)) * 200
         / u64::from(s.attack_period_centiseconds.max(1))
 }
+// Only heads can receive orders. Carry their followers' contribution to
+// this decision separately so a file never issues one move per soldier.
+#[derive(Default)]
+struct FileSupport {
+    friendly: u64,
+    enemy: u64,
+    hp: u64,
+    max_hp: u64,
+}
+
 pub(super) struct DecisionView {
+    files: FileSupport,
     now: u64,
     tick_hz: u32,
     commander: GameUnit,
@@ -65,7 +76,23 @@ impl GameWorld {
                 Some((at, strength))
             })
             .collect();
+        let mut files = FileSupport::default();
+        if self.ranks.alive != 0 && (!survey.enemies.is_empty() || !survey.buildings.is_empty()) {
+            for &head in &units {
+                for soldier in self.file_followers(head) {
+                    if self.general_controller(soldier.id) == Some(u.id) {
+                        files.friendly += strength(soldier);
+                        files.hp += u64::from(soldier.hp);
+                        files.max_hp += u64::from(soldier.max_hp);
+                    }
+                }
+            }
+            for &head in &survey.enemies {
+                files.enemy += self.file_followers(head).map(strength).sum::<u64>();
+            }
+        }
         Some(DecisionView {
+            files,
             now: self.tick.0,
             tick_hz: self.config.tick_hz,
             commander: u,
@@ -188,8 +215,9 @@ impl DecisionView {
     }
 
     fn should_withdraw(&self) -> bool {
-        let friendly = self.army.iter().copied().map(strength).sum::<u64>();
-        let enemy = self.enemies.iter().copied().map(strength).sum::<u64>()
+        let friendly = self.files.friendly + self.army.iter().copied().map(strength).sum::<u64>();
+        let enemy = self.files.enemy
+            + self.enemies.iter().copied().map(strength).sum::<u64>()
             + self
                 .buildings
                 .iter()
@@ -198,12 +226,14 @@ impl DecisionView {
         // The commander's own wounds never send the army home (#1934): he
         // stands behind the line and falls back alone. A worn-down army
         // leaves only when the enemy still matches what remains of it.
-        let hurt = self.army.iter().map(|unit| u64::from(unit.hp)).sum::<u64>() * 3
-            < self
+        let health = self.files.hp + self.army.iter().map(|unit| u64::from(unit.hp)).sum::<u64>();
+        let maximum = self.files.max_hp
+            + self
                 .army
                 .iter()
                 .map(|unit| u64::from(unit.max_hp))
                 .sum::<u64>();
+        let hurt = health * 3 < maximum;
         enemy * 4 > friendly * 5 || (hurt && enemy * 2 > friendly)
     }
 }

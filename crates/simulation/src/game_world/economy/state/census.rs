@@ -28,7 +28,8 @@ impl GameWorld {
         let mut add = |u: &GameUnit| {
             if u.hp > 0 {
                 let row = counts.entry(u.player).or_insert([0_u32; UnitKind::COUNT]);
-                row[u.kind as usize] = row[u.kind as usize].saturating_add(1);
+                row[u.kind as usize] =
+                    row[u.kind as usize].saturating_add(1 + self.ranks.count(u.id));
             }
         };
         for unit in &self.units {

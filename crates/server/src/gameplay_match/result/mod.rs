@@ -118,7 +118,7 @@ pub(crate) fn progress(world: &GameWorld, players: &[PlayerId]) -> Vec<(PlayerId
     let mut counts: BTreeMap<PlayerId, [u64; 2]> = players.iter().map(|&p| (p, [0; 2])).collect();
     for unit in world.units().filter(|u| u.hp > 0) {
         if let Some(c) = counts.get_mut(&unit.player) {
-            c[0] += 1;
+            c[0] += world.file_size(unit.id) as u64;
         }
     }
     for building in world.buildings().filter(|b| b.hp > 0) {

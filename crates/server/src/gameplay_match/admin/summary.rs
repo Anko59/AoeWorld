@@ -163,9 +163,14 @@ pub(super) fn match_state(world: &GameWorld, seats: &[SlotInfo], tick_hz: u32) -
             kind: "ai",
             ..Player::default()
         });
-        player.population += 1;
+        let size = if sheltered {
+            1
+        } else {
+            world.file_size(unit.id)
+        };
+        player.population += size;
         if let Some(count) = player.unit_counts.0.get_mut(unit.kind as usize) {
-            *count += 1;
+            *count += size;
         }
         if !sheltered
             && unit.kind == UnitKind::Villager
@@ -190,13 +195,13 @@ pub(super) fn match_state(world: &GameWorld, seats: &[SlotInfo], tick_hz: u32) -
             && (unit.moving || unit.planning)
             && unit.task != UnitTask::Attacking
         {
-            player.marching_soldiers += 1;
+            player.marching_soldiers += size;
         }
-        player.activities[unit_activity(&unit)] += 1;
+        player.activities[unit_activity(&unit)] += size;
         if !matches!(unit.kind, UnitKind::Villager | UnitKind::FishingShip) {
-            player.army_sum.0 += i64::from(at.x);
-            player.army_sum.1 += i64::from(at.y);
-            player.army_sum.2 += 1;
+            player.army_sum.0 += i64::from(at.x) * size as i64;
+            player.army_sum.1 += i64::from(at.y) * size as i64;
+            player.army_sum.2 += size;
         }
     }
     for building in world.buildings().filter(|b| b.hp > 0) {
@@ -290,7 +295,9 @@ pub(super) fn player_state(
     // Stream across authoritative storage, only allocating the requested page.
     // Ordering is units in storage order then buildings in id order; tick is
     // included so callers can detect changes between pages of a live match.
-    let units = world.units().filter(|u| u.player == player && u.hp > 0);
+    let units = world
+        .field_units()
+        .filter(|u| u.player == player && u.hp > 0);
     let buildings = world.buildings().filter(|b| b.player == player && b.hp > 0);
     let mut total = 0;
     let mut entities = Vec::with_capacity(limit);
