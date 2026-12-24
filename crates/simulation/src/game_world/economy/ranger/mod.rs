@@ -69,6 +69,9 @@ pub(crate) struct Manager {
     pub(crate) crewed: IdMap<EntityId>,
     /// Each player's Rangers, so a card list does not scan every seat's.
     pub(crate) by_player: BTreeMap<PlayerId, IdList>,
+    /// Rangers just restored from a save: their next turn takes back the
+    /// scouts near them that are still walking or exploring.
+    pub(crate) restored: std::collections::BTreeSet<EntityId>,
     /// Items the Rangers' decisions looked at, cumulative (benchmark row).
     pub(crate) work: u64,
 }

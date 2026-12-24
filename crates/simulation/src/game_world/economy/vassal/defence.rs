@@ -70,12 +70,13 @@ impl GameWorld {
         if let Some((_, at)) = threat {
             // The raiders' side is walled first: re-plan when it changes.
             let tile = at.tile_floor();
-            if let Some(d) = self.economy.vassals.domains.get_mut(&id)
-                && d.hot.is_none_or(|h| {
+            if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
+                if d.hot.is_none_or(|h| {
                     super::ring::side_of(d.center, h) != super::ring::side_of(d.center, tile)
-                })
-            {
-                d.request_replan(self.tick.0);
+                }) {
+                    d.request_replan(self.tick.0);
+                }
+                // Where this raid is now, for the report.
                 d.hot = Some(tile);
             }
         }

@@ -7,7 +7,9 @@ use super::{
     SWEEP_TILES, WATCH_TILES, distance,
 };
 use crate::game_world::IdList;
-use crate::{BuildingKind, GameUnit, GameWorld, TileVisibility, UnitKind, UnitTask};
+use crate::{
+    BuildingKind, GameUnit, GameWorld, ProductionKind, TileVisibility, UnitKind, UnitTask,
+};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect, WorldPosition};
 use std::collections::BTreeSet;
 
@@ -66,7 +68,9 @@ impl GameWorld {
         let mut crew = self.tidy_scouts(id, player, here, crew);
         work += crew.len() as u64;
         let room = RANGER_CREW.saturating_sub(crew.len());
-        let fresh = self.adoptable_scouts(player, here, room);
+        // A loaded game has the scouts still exploring but not whose they were.
+        let restored = self.economy.rangers.restored.remove(&id);
+        let fresh = self.adoptable_scouts(player, here, room, restored, restored);
         work += fresh.len() as u64;
         for &scout in &fresh {
             crew.insert(scout);
@@ -95,14 +99,12 @@ impl GameWorld {
             let Some(s) = self.unit(scout) else {
                 continue;
             };
-            if s.auto_scout {
-                // An order replaces its own exploring: the move follows next turn.
-                if !explore {
-                    recalled.push(scout);
-                }
-                continue;
-            }
-            if !idle(&s) {
+            // An order replaces its own exploring. The move goes out in the same
+            // turn, so the scout is never seen as one the player sent away.
+            let recall = s.auto_scout && !explore;
+            if recall {
+                recalled.push(scout);
+            } else if s.auto_scout || !idle(&s) {
                 continue;
             }
             if explore {
@@ -117,9 +119,9 @@ impl GameWorld {
                 }
                 Some(RangerGoal::Watch(center)) => {
                     let post = ring_point(center, WATCH_TILES, index);
-                    (distance(at, post) > 1).then_some(post)
+                    (recall || distance(at, post) > 1).then_some(post)
                 }
-                None => (distance(at, here) > KEEP_TILES).then_some(here),
+                None => (recall || distance(at, here) > KEEP_TILES).then_some(here),
             };
             let Some(wanted) = wanted else { continue };
             work += 1;
@@ -166,23 +168,42 @@ impl GameWorld {
             .is_some_and(|rules| rules.starting_scout() == kind)
     }
 
-    /// One scout at a time, paid like any other, at the first free Stable in reach.
+    /// One scout at a time, paid like any other, at a free Stable in reach whose
+    /// new units stay in reach: a rally point far off would take it away.
     fn train_scout(&mut self, player: PlayerId, here: TileCoord) {
-        let stables: Vec<(EntityId, bool)> = self
-            .player_buildings_of(player, BuildingKind::Stable)
-            .filter(|b| b.is_complete() && distance(b.footprint.min, here) <= ADOPT_TILES)
-            .map(|b| (b.id, b.production_queue.is_empty()))
-            .collect();
-        // A scout already on the way fills the next place.
-        if stables.iter().any(|&(_, free)| !free) {
-            return;
-        }
         let scout = self
             .civilisation_rules(player)
             .map_or(UnitKind::Scout, |rules| rules.starting_scout());
-        for (stable, _) in stables {
-            if self.issue_train(player, stable, scout).is_ok() {
-                break;
+        let near = |at: TileCoord| distance(at, here) <= ADOPT_TILES;
+        let mut free = Vec::new();
+        for b in self.player_buildings_of(player, BuildingKind::Stable) {
+            if !b.is_complete() || !near(b.footprint.min) {
+                continue;
+            }
+            // A scout already on the way fills the next place.
+            if b.production_queue
+                .iter()
+                .any(|entry| entry.kind == ProductionKind::Unit(scout))
+            {
+                return;
+            }
+            let stays = b
+                .rally_point
+                .is_none_or(|rally| near(rally.position.tile_floor()));
+            if b.production_queue.is_empty() && stays {
+                free.push(b.id);
+            }
+        }
+        // One just trained and still walking to its rally point is on the way too.
+        if !free.is_empty()
+            && self
+                .adoptable_scouts(player, here, 1, true, false)
+                .is_empty()
+        {
+            for stable in free {
+                if self.issue_train(player, stable, scout).is_ok() {
+                    break;
+                }
             }
         }
     }
@@ -195,13 +216,20 @@ impl GameWorld {
         here: TileCoord,
         crew: IdList,
     ) -> IdList {
+        let goal = self
+            .economy
+            .rangers
+            .records
+            .get(&ranger)
+            .and_then(|record| record.goal.map(RangerGoal::place));
         let mut kept = IdList::new();
         for scout in crew {
             let stays = self.unit(scout).is_some_and(|u| {
                 u.hp > 0
                     && self.is_ranger_scout(player, u.kind)
                     && u.player == player
-                    && (u.auto_scout || distance(u.position.tile_floor(), here) <= LEASH_TILES)
+                    && !self.commanded(scout)
+                    && (u.auto_scout || !self.sent_away(scout, here, goal))
             }) && self.ranger_of(scout) == Some(ranger);
             if stays {
                 kept.insert(scout);
@@ -212,24 +240,52 @@ impl GameWorld {
         kept
     }
 
-    /// The nearest idle scouts of the player that no Ranger leads yet.
-    fn adoptable_scouts(&self, player: PlayerId, here: TileCoord, room: usize) -> Vec<EntityId> {
+    /// A General or a Vassal leads it.
+    fn commanded(&self, scout: EntityId) -> bool {
+        self.general_controller(scout).is_some() || self.vassal_controller(scout).is_some()
+    }
+
+    /// Walking somewhere off the leash of both the Ranger and its order: the
+    /// player sent it there.
+    fn sent_away(&self, scout: EntityId, here: TileCoord, goal: Option<TileCoord>) -> bool {
+        self.movement_order(scout).is_some_and(|order| {
+            let to = order.destination.tile_floor();
+            distance(to, here) > LEASH_TILES
+                && goal.is_none_or(|place| distance(to, place) > LEASH_TILES)
+        })
+    }
+
+    /// The nearest scouts of the player that no one leads yet: idle ones, or
+    /// with `busy` also those walking or exploring; with `explorers` also those
+    /// exploring anywhere on the map.
+    fn adoptable_scouts(
+        &self,
+        player: PlayerId,
+        here: TileCoord,
+        room: usize,
+        busy: bool,
+        explorers: bool,
+    ) -> Vec<EntityId> {
         if room == 0 {
             return Vec::new();
         }
-        let rect = TileRect::from_xywh(
-            here.x - ADOPT_TILES,
-            here.y - ADOPT_TILES,
-            2 * ADOPT_TILES + 1,
-            2 * ADOPT_TILES + 1,
-        )
-        .clamp(self.config.width_tiles, self.config.height_tiles);
+        let reach = if explorers {
+            self.config.width_tiles.max(self.config.height_tiles)
+        } else {
+            ADOPT_TILES
+        };
+        let rect =
+            TileRect::from_xywh(here.x - reach, here.y - reach, 2 * reach + 1, 2 * reach + 1)
+                .clamp(self.config.width_tiles, self.config.height_tiles);
         let mut found = Vec::new();
         self.visit_units_in_rect(rect, |u| {
             if self.is_ranger_scout(player, u.kind)
                 && u.player == player
-                && idle(u)
-                && !u.auto_scout
+                && u.hp > 0
+                && ((distance(u.position.tile_floor(), here) <= ADOPT_TILES
+                    && (busy || (idle(u) && !u.auto_scout)))
+                    || (explorers && u.auto_scout))
+                && !self.commanded(u.id)
                 && !self.economy.rangers.crewed.contains_key(&u.id)
             {
                 found.push((distance(u.position.tile_floor(), here), u.id));

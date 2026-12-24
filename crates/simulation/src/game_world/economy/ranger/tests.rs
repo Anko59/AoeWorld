@@ -178,6 +178,33 @@ fn a_scout_the_player_sends_far_away_leaves_the_crew() {
 }
 
 #[test]
+fn an_order_brings_back_a_crew_that_explored_far() {
+    let mut w = world();
+    let ranger = w.spawn_kind(P0, UnitKind::Ranger, at(20, 20)).unwrap();
+    scouts(&mut w, 3, 21, 21);
+    advance(&mut w, 90);
+    w.issue_ranger_order(P0, ranger, RangerOrder::Watch(TileCoord::new(30, 30)))
+        .unwrap();
+    advance(&mut w, 90);
+    assert_eq!(w.ranger_status(ranger).unwrap().crew, 3);
+}
+
+#[test]
+fn a_loaded_game_keeps_the_exploring_crew() {
+    let mut w = world();
+    let ranger = w.spawn_kind(P0, UnitKind::Ranger, at(50, 50)).unwrap();
+    scouts(&mut w, 3, 51, 51);
+    advance(&mut w, 8);
+    let snapshot = w.snapshot([0; 32]).unwrap();
+    let mut restored = world();
+    restored
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    advance(&mut restored, 3);
+    assert_eq!(restored.ranger_status(ranger).unwrap().crew, 3);
+}
+
+#[test]
 fn the_rangers_death_frees_its_scouts() {
     let mut w = world();
     let ranger = w.spawn_kind(P0, UnitKind::Ranger, at(50, 50)).unwrap();

@@ -156,8 +156,12 @@ impl GameWorld {
                 .builder_limit
                 .saturating_sub(status.effects.builders),
         );
-        report.threat = if observed && status.alert {
-            domain.hot.map(|at| OfficeThreat { at, seen: now })
+        // A raid that ended leaves the report, so the next one is news again.
+        report.threat = if observed {
+            domain
+                .hot
+                .filter(|_| status.alert)
+                .map(|at| OfficeThreat { at, seen: now })
         } else {
             previous
                 .and_then(|report| report.threat)
