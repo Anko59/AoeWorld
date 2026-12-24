@@ -16,7 +16,7 @@ for (const [title, card, squareMs, said] of [
     await page.route("**/drawing-test", (route) =>
       route.fulfill({
         contentType: "text/html",
-        body: '<div id="playground" data-renderer="webgl2"></div><p id="drawing-notice" role="status" hidden>No card</p>',
+        body: '<body data-start-state="menu"><div id="playground" data-renderer="webgl2"></div><p id="drawing-notice" role="status" hidden>No card</p>',
       }),
     );
     const sent: { card: string; square_ms: number }[] = [];
@@ -74,6 +74,11 @@ for (const [title, card, squareMs, said] of [
     expect(sent[0]?.card).toBe(card);
     expect(sent[0]?.square_ms).toBeCloseTo(squareMs, 3);
     const notice = page.locator("#drawing-notice");
+    await expect(notice).toBeVisible({ visible: said });
+    // It stays over the start menu, then 20 seconds in the game.
+    await page.clock.fastForward(60_000);
+    await expect(notice).toBeVisible({ visible: said });
+    await page.evaluate(() => (document.body.dataset["startState"] = "game"));
     await expect(notice).toBeVisible({ visible: said });
     await page.clock.fastForward(20_001);
     await expect(notice).toBeHidden();

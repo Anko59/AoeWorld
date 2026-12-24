@@ -40,5 +40,13 @@ export async function checkDrawing(notice) {
   try { drawing.ms = squares(); drawing.card = await cardName(); } catch { return; /* The game tells of its own failures. */ }
   if (drawing.ms <= SLOW_MS && !SOFTWARE.test(drawing.card)) return;
   notice.hidden = false;
-  setTimeout(() => { notice.hidden = true; }, 20_000);
+  // Over the start menu until the game begins, then 20 seconds more.
+  const watch = new MutationObserver(play);
+  function play() {
+    if (document.body.dataset.startState !== 'game') return;
+    watch.disconnect();
+    setTimeout(() => { notice.hidden = true; }, 20_000);
+  }
+  watch.observe(document.body, { attributes: true, attributeFilter: ['data-start-state'] });
+  play();
 }
