@@ -73,10 +73,3 @@ fn cap_charges_a_rebuilt_file_once() {
     assert_eq!(kept(&cache, "b", 20), Some(2));
     assert_eq!(kept(&cache, "a", 1), Some(1));
 }
-
-#[test]
-fn fonts_are_encoded_unless_they_are_already_compressed() {
-    assert!(super::compressible("font/otf", "/fonts/LinLibertine_R.otf"));
-    assert!(super::compressible("font/ttf", "/fonts/cinzel.ttf"));
-    assert!(!super::compressible("font/woff2", "/fonts/other.woff2"));
-}

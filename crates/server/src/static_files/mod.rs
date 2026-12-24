@@ -301,7 +301,8 @@ fn encodable(response: &Response, path: &str) -> Option<Version> {
         .then_some(Version { modified, length })
 }
 
-/// Whether gzip pays for this type. `ServeDir` knows no type for WGSL and
+/// Whether gzip pays for this type. `ServeDir` calls an OpenType font
+/// `application/font-sfnt`; it knows no type for WGSL and
 /// calls it `application/octet-stream`, as it does the pack's `.bin` chunks,
 /// whose `Content-Length` the client checks against the chunk: there only the
 /// extension tells the shader text apart.
@@ -311,7 +312,7 @@ fn compressible(kind: &str, path: &str) -> bool {
         | "application/javascript"
         | "application/json"
         | "image/svg+xml"
-        | "font/otf"
+        | "application/font-sfnt"
         | "font/ttf" => true,
         "application/octet-stream" => path
             .rsplit_once('.')

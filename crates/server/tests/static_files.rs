@@ -91,6 +91,10 @@ async fn a_file_is_encoded_once_and_served_from_the_cache() {
     let small = root.path().join("web/small.js");
     write_at(&script, &text(1, 100 * KIB), 1_700_000_000);
     write_at(&small, &text(2, KIB - 1), 1_700_000_000);
+    for font in ["serif.otf", "title.ttf", "packed.woff2"] {
+        let file = root.path().join("web/fonts").join(font);
+        write_at(&file, &text(4, 50 * KIB), 1_700_000_000);
+    }
     std::env::set_current_dir(root.path()).unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -143,4 +147,14 @@ async fn a_file_is_encoded_once_and_served_from_the_cache() {
     assert!(tiny.header("content-encoding").is_empty());
     assert_eq!(tiny.body, text(2, KIB - 1));
     assert_eq!(state.static_compressions(), 2);
+
+    // Fonts are, unless their format is compressed already.
+    for font in ["serif.otf", "title.ttf"] {
+        let sent = get(address, &format!("/fonts/{font}"), &gzip).await;
+        assert_eq!(sent.header("content-encoding"), ["gzip"], "{font}");
+        assert_eq!(sent.decoded(), text(4, 50 * KIB));
+    }
+    let packed = get(address, "/fonts/packed.woff2", &gzip).await;
+    assert!(packed.header("content-encoding").is_empty());
+    assert_eq!(state.static_compressions(), 4);
 }
