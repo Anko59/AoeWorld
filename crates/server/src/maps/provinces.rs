@@ -3,7 +3,8 @@ use crate::{
     gameplay_match::{MapCoordinates, name_provinces},
     map_store,
 };
-use aoe_map::{MapPackage, ProvinceView};
+use aoe_core::{TileCoord, TileRect};
+use aoe_map::{MapChunkGenerator, MapPackage, ProvinceView};
 use axum::{
     extract::{Path, State},
     http::{StatusCode, header},
@@ -15,7 +16,13 @@ pub(super) mod resources;
 
 /// Geographic maps label provinces with GeoNames regions; procedural maps, a
 /// missing gazetteer or an unparsable view keep the invented names as stored.
-fn with_region_names(bytes: Vec<u8>, package: &MapPackage, geodata: &FsPath) -> Vec<u8> {
+/// `origin` is where the view's first tile lies on the map.
+fn with_region_names(
+    bytes: Vec<u8>,
+    package: &MapPackage,
+    geodata: &FsPath,
+    origin: TileCoord,
+) -> Vec<u8> {
     if package.environment.samples_per_axis == 0 {
         return bytes;
     }
@@ -23,10 +30,31 @@ fn with_region_names(bytes: Vec<u8>, package: &MapPackage, geodata: &FsPath) -> 
         return bytes;
     };
     let map = MapCoordinates::new(package.request, package.estimate);
+    let shift = |view: &mut ProvinceView, by: TileCoord| {
+        for label in &mut view.labels {
+            label.at = TileCoord::new(label.at.x + by.x, label.at.y + by.y);
+        }
+    };
+    shift(&mut view, origin);
     if !name_provinces(&mut view, &map, geodata) {
         return bytes;
     }
+    shift(&mut view, TileCoord::new(-origin.x, -origin.y));
     serde_json::to_vec(&view).unwrap_or(bytes)
+}
+
+/// The provinces of the part of the map that `local` covers, in its own tiles.
+fn part_view(
+    directory: &FsPath,
+    package: &MapPackage,
+    part: TileRect,
+    local: &MapChunkGenerator,
+) -> Result<Vec<u8>, String> {
+    let side = package.estimate.tiles_per_side as i32;
+    let atlas = map_store::provinces::read_atlas(directory, package.content_hash, side)?
+        .clip(part, local, &|| false)
+        .map_err(|error| error.to_string())?;
+    serde_json::to_vec(&atlas.view()).map_err(|error| error.to_string())
 }
 
 pub(super) async fn provinces(
@@ -45,10 +73,24 @@ pub(super) async fn provinces(
     // The strategic projection is public static terrain, like the minimap.
     // Gameplay's blocking-work admission keeps concurrent reads bounded.
     let game = state.gameplay.read().await.clone();
+    let part = match game.recorded_part(&package.content_hash) {
+        Some(rect) => match game.world.read().await.terrain() {
+            aoe_simulation::Terrain::Map { generator, .. } => Some((rect, generator.clone())),
+            _ => return Err(StatusCode::NOT_FOUND),
+        },
+        None => None,
+    };
     let bytes = game
         .prepare_terrain(false, move || {
-            let bytes = map_store::provinces::view(&directory, &package)?;
-            Ok::<_, map_store::MapStoreError>(with_region_names(bytes, &package, &geodata))
+            let (bytes, origin) = match part {
+                Some((rect, local)) => (part_view(&directory, &package, rect, &local)?, rect.min),
+                None => (
+                    map_store::provinces::view(&directory, &package)
+                        .map_err(|error| error.to_string())?,
+                    TileCoord::new(0, 0),
+                ),
+            };
+            Ok::<_, String>(with_region_names(bytes, &package, &geodata, origin))
         })
         .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?

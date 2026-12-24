@@ -185,7 +185,7 @@ fn cancellation_and_missing_pages_fail_without_a_partial_raster() {
         Err(MinimapError::Page(EnvironmentPageError::Missing))
     );
     assert_eq!(
-        package_minimap(&package, None, &|| false),
+        package_minimap(&package, None, None, &|| false),
         Err(MinimapError::Page(EnvironmentPageError::Missing))
     );
 }
