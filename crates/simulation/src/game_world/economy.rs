@@ -62,7 +62,7 @@ mod upkeep;
 mod wood;
 pub use training::rally::{RallyPoint, RallyTarget};
 pub(crate) use wood::WoodUpkeep;
-pub use wood::{WOOD_UPKEEP_FREE_MINUTES, WOOD_UPKEEP_PRICE_MINUTES};
+pub use wood::{WOOD_UPKEEP_FREE_MINUTES, WOOD_UPKEEP_LEAVES, WOOD_UPKEEP_PRICE_MINUTES};
 mod abbot;
 #[path = "economy/construction/bridge.rs"]
 pub(crate) mod bridge;

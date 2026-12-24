@@ -77,8 +77,8 @@ export function initInterface() {
       const income = state.income?.[resource];
       const parts = [`${name}: ${amount(state.stockpile[index])}`, `${amount(state.workers[index])} ${gathererWord(resource)}`];
       if (income !== undefined) parts.push(`+${amount(income)}/min`);
-      if (resource === 'wood' && state.woodUpkeep) parts.push(`Upkeep of buildings older than an hour −${amount(state.woodUpkeep)}/min`);
-      if (resource === 'wood' && state.woodUpkeepShortage) parts.push('No wood for upkeep: these buildings train and research at half speed');
+      if (resource === 'wood' && state.woodUpkeep) parts.push(`Upkeep of old buildings −${amount(state.woodUpkeep)}/min`);
+      if (resource === 'wood' && state.woodUpkeepShortage) parts.push('Too little wood for upkeep, which leaves the last 100: these buildings train and research at half speed');
       if (resource === 'food') parts.push(`Army upkeep −${amount(state.foodUpkeep)}/min`);
       if (resource === 'food' && state.foodUpkeepShortage) parts.push('Army food shortage: recruitment blocked, army attacks half as often');
       const counter = byId(`counter-${resource}`);

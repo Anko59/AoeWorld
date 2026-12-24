@@ -77,11 +77,12 @@ pub use game_world::{
     TechTarget, TickPhase, UNIT_COMBAT, UnitCombat, UnitCost, UnitKind, UnitTask, UnitTraining,
     VASSAL_LIMIT, VASSAL_RADIUS, VILLAGE_RULES, VassalEffects, VassalJob, VassalJobs,
     VassalSettings, VassalSquad, VassalStatus, VassalWait, VillageRules, WOOD_UPKEEP_FREE_MINUTES,
-    WOOD_UPKEEP_PRICE_MINUTES, WorldLimits, build_speed_percent, building_combat, building_max_hp,
-    class_bonus, conversion_chance, convertible_building, convertible_unit, damage_dealt,
-    dat_projectile, market_commission_permyriad, native_attack_windup_millis, researched_stats,
-    trade_speed_percent, trainable_units, training_speed_percent, trebuchet_transform_ticks,
-    tribute_fee_permyriad, unit_building_bonus, unit_combat, villager_capacity,
+    WOOD_UPKEEP_LEAVES, WOOD_UPKEEP_PRICE_MINUTES, WorldLimits, build_speed_percent,
+    building_combat, building_max_hp, class_bonus, conversion_chance, convertible_building,
+    convertible_unit, damage_dealt, dat_projectile, market_commission_permyriad,
+    native_attack_windup_millis, researched_stats, trade_speed_percent, trainable_units,
+    training_speed_percent, trebuchet_transform_ticks, tribute_fee_permyriad, unit_building_bonus,
+    unit_combat, villager_capacity,
 };
 pub use navigation_cache::NavigationCacheUsage;
 use std::collections::BTreeMap;

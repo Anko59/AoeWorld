@@ -33,8 +33,8 @@ test("the food HUD shows the upkeep bill, deduction and shortage in a live match
   await expect(shortage).toBeVisible({ timeout: 4_000 });
   await expect(shortage).toHaveText("Army food shortage");
 
-  // The village is past its free hour and holds one wood.
+  // The village is past its free hour and holds one wood more than upkeep leaves.
   await expect(page.locator("#wood-upkeep")).toHaveText(/^−[1-9]\d*\/min$/);
   await expect(page.locator("#wood-upkeep-shortage")).toBeVisible();
-  await expect(page.locator("#stockpile-wood")).toHaveText("0");
+  await expect(page.locator("#stockpile-wood")).toHaveText("100");
 });

@@ -10,6 +10,9 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const WOOD_UPKEEP_FREE_MINUTES: u64 = 60;
 /// Minutes in which a building costs its own wood price once more: 2 % each.
 pub const WOOD_UPKEEP_PRICE_MINUTES: u32 = 50;
+/// Upkeep never takes the last of the wood: what lays a farm, a house or a
+/// camp stays, so nobody is kept from growing out of the shortage.
+pub const WOOD_UPKEEP_LEAVES: u32 = 100;
 const SECONDS_PER_PRICE: u64 = 60 * WOOD_UPKEEP_PRICE_MINUTES as u64;
 /// Seconds paid in full before the buildings work at full speed again, so a
 /// stock that hovers at nothing does not switch them every second.
@@ -26,13 +29,21 @@ pub(crate) struct WoodUpkeep {
 }
 
 impl BuildingKind {
-    /// Barriers and ways cost nothing to keep, and a farm or fish trap is paid
-    /// for again each time it is renewed.
+    /// What villagers live in and deliver to costs nothing to keep, nor do
+    /// barriers and ways. A farm or fish trap is paid for again each time it is
+    /// renewed.
     pub const fn is_free_of_upkeep(self) -> bool {
         self.is_barrier()
             || matches!(
                 self,
-                Self::Farm | Self::FishTrap | Self::Road | Self::Bridge
+                Self::House
+                    | Self::Mill
+                    | Self::LumberCamp
+                    | Self::MiningCamp
+                    | Self::Farm
+                    | Self::FishTrap
+                    | Self::Road
+                    | Self::Bridge
             )
     }
 }
@@ -163,12 +174,12 @@ impl GameWorld {
                 let owed = u64::from(state.wood_remainder) + due;
                 let bill = u32::try_from(owed / SECONDS_PER_PRICE).unwrap_or(u32::MAX);
                 state.wood_remainder = (owed % SECONDS_PER_PRICE) as u32;
-                let wood = state.stockpile.wood;
-                self.economy.wood.paid += u64::from(bill.min(wood));
-                state.stockpile.wood = wood.saturating_sub(bill);
-                if bill > wood {
+                let spare = state.stockpile.wood.saturating_sub(WOOD_UPKEEP_LEAVES);
+                self.economy.wood.paid += u64::from(bill.min(spare));
+                state.stockpile.wood -= bill.min(spare);
+                if bill > spare {
                     state.wood_short_seconds = PAID_SECONDS;
-                } else if wood > 0 {
+                } else if spare > 0 {
                     state.wood_short_seconds = state.wood_short_seconds.saturating_sub(1);
                 }
             }

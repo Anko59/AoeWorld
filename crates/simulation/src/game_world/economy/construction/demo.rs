@@ -340,7 +340,7 @@ impl GameWorld {
             .get_mut(&owner)
             .ok_or(EconomyError::NotOwner)?;
         state.stockpile.food = 12;
-        state.stockpile.wood = 1;
+        state.stockpile.wood = crate::WOOD_UPKEEP_LEAVES + 1;
         let old: Vec<EntityId> = world.economy.buildings.keys().copied().collect();
         for id in old {
             world.upkeep_starts_at(id, 0);

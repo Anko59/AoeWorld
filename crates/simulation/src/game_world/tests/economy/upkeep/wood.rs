@@ -1,6 +1,6 @@
 //! Buildings older than an hour cost wood (#2586).
 use super::*;
-use crate::{WOOD_UPKEEP_FREE_MINUTES, WOOD_UPKEEP_PRICE_MINUTES};
+use crate::{WOOD_UPKEEP_FREE_MINUTES, WOOD_UPKEEP_LEAVES, WOOD_UPKEEP_PRICE_MINUTES};
 
 const HZ: u32 = 10;
 const MINUTE: u32 = 60 * HZ;
@@ -50,7 +50,7 @@ fn a_building_is_free_for_an_hour_then_costs_two_percent_of_its_price_a_minute()
 }
 
 #[test]
-fn barriers_ways_farms_and_foundations_never_cost_wood() {
+fn homes_camps_farms_barriers_and_foundations_never_cost_wood() {
     let (mut world, _) = quiet_village();
     for kind in BuildingKind::ALL {
         let free = world.upkeep_price(PLAYER, kind) == 0;
@@ -58,7 +58,11 @@ fn barriers_ways_farms_and_foundations_never_cost_wood() {
             || kind.is_gate()
             || matches!(
                 kind,
-                BuildingKind::Farm
+                BuildingKind::House
+                    | BuildingKind::Mill
+                    | BuildingKind::LumberCamp
+                    | BuildingKind::MiningCamp
+                    | BuildingKind::Farm
                     | BuildingKind::FishTrap
                     | BuildingKind::Road
                     | BuildingKind::Bridge
@@ -103,6 +107,24 @@ fn without_wood_old_buildings_train_at_half_speed_until_it_returns() {
         let start = progress(&world);
         advance(&mut world, 50);
         assert_eq!(progress(&world) - start, 50, "sleeping {sleeping}");
+    }
+}
+
+/// A realm whose bill is above its income must still be able to lay a farm.
+#[test]
+fn upkeep_leaves_the_wood_for_a_farm_or_a_camp() {
+    let (mut world, _) = quiet_village();
+    let old = insert(&mut world, BuildingKind::Market, 82);
+    world.upkeep_starts_at(old, 0);
+    set_wood(&mut world, WOOD_UPKEEP_LEAVES + 2);
+    advance(&mut world, 2 * MINUTE);
+    assert_eq!(wood(&world), WOOD_UPKEEP_LEAVES);
+    assert!(world.wood_upkeep(PLAYER).1);
+    set_wood(&mut world, 60);
+    advance(&mut world, MINUTE);
+    assert_eq!(wood(&world), 60);
+    for kind in [BuildingKind::Farm, BuildingKind::LumberCamp] {
+        assert!(kind.rules().cost.wood <= WOOD_UPKEEP_LEAVES, "{kind:?}");
     }
 }
 
@@ -166,7 +188,7 @@ fn a_save_keeps_the_free_time_the_bill_and_the_shortage() {
         assert_eq!(from(&restored), from(&world));
     }
     for world in [&mut world, &mut restored] {
-        set_wood(world, 50);
+        set_wood(world, 500);
         advance(world, 3 * MINUTE);
     }
     assert_eq!(wood(&restored), wood(&world));
