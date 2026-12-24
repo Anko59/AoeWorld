@@ -3,6 +3,7 @@
 import gzip
 import json
 import os
+import shutil
 import signal
 import subprocess
 import time
@@ -62,6 +63,16 @@ def used(scope):
         return 0
 
 
+def recording(name):
+    """An empty place for a recorded game, under the engine's revision: only that one plays it again. What a
+    game that was ended before its time left there goes."""
+    revision = store.read(store.ENGINE / "engine.json", {}).get("commit", "unknown")
+    folder = store.ROOT / "recordings" / revision[:12] / name
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
 def end_all():
     subprocess.run(["systemctl", "--user", "stop", "league.slice"], capture_output=True)
 
@@ -86,6 +97,8 @@ class Game:
         command += ["--answer-seconds", "36000" if spec["purpose"] == "league" else "30", "--programs", str(self.dir / "seats.json"), "--out", str(self.dir / "game.json")]
         if CIVILISATIONS.exists():
             command += ["--civilisations", str(CIVILISATIONS)]
+        if spec.get("record"):
+            command += ["--record", str(recording(spec["id"]))]
         self.log = open(self.dir / "log", "ab")
         self.started, self.began = time.time(), store.now()
         self.limit = stage["wall"]
