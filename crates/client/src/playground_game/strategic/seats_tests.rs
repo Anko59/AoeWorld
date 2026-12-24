@@ -105,7 +105,7 @@ fn walker(id: u32, kind: UnitKind) -> GameplayUnitState {
 fn a_steward_and_a_governor_on_foot_report_where_they_walk() {
     let (steward, governor) = (walker(8, UnitKind::Steward), walker(9, UnitKind::Governor));
     assert_eq!(
-        records([], &[&steward, &governor], PlayerId(0)),
+        records([], &[&steward, &governor], PlayerId(0), None),
         [
             [0.0, -1.0, 8.0, 2.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0],
             [2.0, -1.0, 9.0, 2.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0],
