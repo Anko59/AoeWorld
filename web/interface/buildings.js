@@ -4,6 +4,7 @@ import { transportLoads } from '/interface/navy/indicators.js';
 import { artReady } from '/interface/ui-art.js';
 import { combatStatistics } from '/interface/combat-statistics.js';
 import { buildableKinds, buildingKinds, installNative, names, price, techIds, techKinds, techName, trainingKinds, updateNativePrices } from './menu/catalog.js';
+import { camp as warCamp } from './menu/camp.js';
 import { describeCommands } from './menu/commands.js';
 import { onRoleChange, roleCommands, roleSignature } from './menu/roles.js';
 import { selectionCentre } from './selection/centre.js';
@@ -126,7 +127,7 @@ export function initBuildings() {
     const garrison = shelter(), stance = scene.dataset.selectedStance;
     const view = shownCard();
     const signature = JSON.stringify([selected, queue, trainingRows, resource, state,
-      garrison, stance, page, commandPage, formation, scene.dataset.orderMode, view, plan, roleSignature()]);
+      garrison, stance, page, commandPage, formation, scene.dataset.orderMode, view, plan, warCamp.size, roleSignature()]);
     if (signature === rendered) return;
     rendered = signature;
     combatStatistics.select(selected);

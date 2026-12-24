@@ -141,22 +141,39 @@ pub(in super::super) fn plan(client: &Client, at: TileCoord) -> Plan {
         .iter()
         .filter(|b| block.is_some_and(|block| overlaps(b.footprint, block)))
         .collect();
-    let mut plan = Plan::default();
-    for (kind, origin) in sites {
-        if !valid_among(client, kind, origin, |tile| {
+    let (free, blocked): (Vec<_>, Vec<_>) = sites.into_iter().partition(|&(kind, origin)| {
+        valid_among(client, kind, origin, |tile| {
             near.iter().any(|b| b.contains_tile(tile))
-        }) {
-            plan.blocked.push((kind, origin));
-            continue;
-        }
-        let price = building_ui::availability::price(kind, player.researched);
+        })
+    });
+    let plan = pay(free, player.stockpile, |kind| {
+        building_ui::availability::price(kind, player.researched)
+    });
+    Plan { blocked, ..plan }
+}
+
+/// Which of `sites` the stock pays for, in turn. A building it does not pay
+/// for takes the house behind it along: houses alone make no camp.
+fn pay(
+    sites: Vec<(BuildingKind, TileCoord)>,
+    stock: Stockpile,
+    price: impl Fn(BuildingKind) -> Stockpile,
+) -> Plan {
+    let mut plan = Plan::default();
+    let mut short = false;
+    for (kind, origin) in sites {
+        let price = price(kind);
         let cost = Stockpile {
             food: plan.cost.food.saturating_add(price.food),
             wood: plan.cost.wood.saturating_add(price.wood),
             gold: plan.cost.gold.saturating_add(price.gold),
             stone: plan.cost.stone.saturating_add(price.stone),
         };
-        if building_ui::affordable(player.stockpile, cost) {
+        let paid = building_ui::affordable(stock, cost);
+        if kind != BuildingKind::House {
+            short = !paid;
+        }
+        if paid && !short {
             plan.cost = cost;
             plan.sites.push((kind, origin));
         } else {

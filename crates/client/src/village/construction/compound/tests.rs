@@ -43,6 +43,25 @@ fn the_war_camp_holds_as_many_of_each_kind() {
 }
 
 #[wasm_bindgen_test]
+fn a_short_stock_lays_out_no_houses_without_their_buildings() {
+    let wood = |wood| Stockpile {
+        food: 0,
+        wood,
+        gold: 0,
+        stone: 0,
+    };
+    let sites = || layout(CHOICES[0], 10, TileCoord::new(500, 500), size);
+    let price = |kind: BuildingKind| wood(if kind == BuildingKind::House { 25 } else { 175 });
+    for (stock, pairs) in [(100, 0), (300, 1), (400, 2), (2_000, 10)] {
+        let plan = pay(sites(), wood(stock), price);
+        let houses = plan.sites.iter().filter(|s| s.0 == BuildingKind::House);
+        assert_eq!([plan.sites.len(), houses.count()], [2 * pairs, pairs]);
+        assert_eq!(plan.cost, wood(200 * pairs as u32));
+        assert_eq!(plan.unpaid, 20 - 2 * pairs);
+    }
+}
+
+#[wasm_bindgen_test]
 fn villagers_spread_over_the_sites_and_nobody_is_left_out() {
     for sites in [1, 7, 40] {
         for crew in [1, 3, 7, 40, 95] {
