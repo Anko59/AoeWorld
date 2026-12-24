@@ -24,7 +24,9 @@ const RETRY_SECONDS: u64 = 300;
 /// What one more building costs beside its price: fewer is better.
 const TROUBLE: u32 = 50;
 
-/// What it costs to pull down a building of `kind`; `None` when it stays.
+/// What it costs to pull down a building of `kind`; `None` when it stays: the
+/// great ones, and the last of a kind the realm works with. A House is only
+/// room for people, so even the last may fall.
 fn toll(ctx: &Context<'_>, kind: BuildingKind) -> Option<u32> {
     let stays = matches!(
         kind,
@@ -51,32 +53,30 @@ impl ManagementManager {
             }
         }
         let tiles: Vec<Tile> = standing.keys().copied().collect();
-        let mut places: Vec<(u32, Tile)> = ctx
-            .world
-            .closed_grounds(&tiles)
-            .into_iter()
-            .filter_map(|ground| {
-                let worth = ground.iter().filter_map(|at| standing.get(at)).sum();
-                Some((worth, *ground.first()?))
-            })
-            .collect();
-        places.sort_unstable_by_key(|&(worth, place)| (Reverse(worth), place));
         let known = std::mem::take(&mut ctx.board.shut_in);
-        for &(_, place) in &places {
-            let after = known.get(&place).copied();
-            let after = after.unwrap_or(now + SHUT_SECONDS * hz);
-            ctx.board.shut_in.insert(place, after);
-        }
-        for (worth, place) in places {
-            if ctx.board.shut_in[&place] > now {
-                continue;
-            }
-            let way = ctx.world.way_out(place, &|kind| toll(ctx, kind));
-            // Soldiers who cost less than the way out stay where they are.
-            let Some((building, _)) = way.filter(|&(_, cost)| cost <= worth) else {
-                ctx.board.shut_in.insert(place, now + RETRY_SECONDS * hz);
+        let mut due: Vec<(Tile, u32)> = Vec::new();
+        for ground in ctx.world.closed_grounds(&tiles) {
+            let Some(&place) = ground.first() else {
                 continue;
             };
+            // A building that fell gives the ground new tiles, perhaps a new
+            // first one. It is the same place while the old first is in it.
+            let after = ground.iter().filter_map(|at| known.get(at)).min();
+            let after = after.copied().unwrap_or(now + SHUT_SECONDS * hz);
+            ctx.board.shut_in.insert(place, after);
+            if after <= now {
+                let worth = ground.iter().filter_map(|at| standing.get(at)).sum();
+                due.push((place, worth));
+            }
+        }
+        due.sort_unstable_by_key(|&(place, worth)| (Reverse(worth), place));
+        let way = ctx.world.way_out(&due, &|kind| toll(ctx, kind));
+        // Soldiers who cost less than the way out stay where they are.
+        let stay = way.map_or(due.len(), |(number, _)| number);
+        for &(place, _) in &due[..stay] {
+            ctx.board.shut_in.insert(place, now + RETRY_SECONDS * hz);
+        }
+        if let Some((_, building)) = way {
             // The next building, for this place or another, waits a look.
             ctx.board.cool("pockets", now, LOOK_SECONDS * hz);
             let entities = vec![EntityId(building)];

@@ -188,9 +188,14 @@ impl<T: Access> View for T {
     }
     fn way_out(
         &self,
-        from: Tile,
+        places: &[(Tile, u32)],
         price: &dyn Fn(BuildingKind) -> Option<u32>,
-    ) -> Option<(u32, u32)> {
-        World::way_out(self.query(), coord(from), price).map(|(building, cost)| (building.0, cost))
+    ) -> Option<(usize, u32)> {
+        let places: Vec<_> = places
+            .iter()
+            .map(|&(at, worth)| (coord(at), worth))
+            .collect();
+        World::way_out(self.query(), &places, price)
+            .map(|(number, building, _)| (number, building.0))
     }
 }
