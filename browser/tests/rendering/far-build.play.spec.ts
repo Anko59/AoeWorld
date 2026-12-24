@@ -191,7 +191,20 @@ test("a camp the player laid out is kept by the match and stands as it was drawn
   const ground = editor.locator("canvas");
   const box = await ground.boundingBox();
   if (!box) throw new Error("the ground plan is not on the page");
-  const far = { x: box.width / 2, y: box.height - 6 };
+  // A building past the edge widens the plan, and the same point is then other
+  // ground: zoom out first, so both clicks mean one place below the camp.
+  await ground.evaluate((canvas) => {
+    const { x, y, width, height } = canvas.getBoundingClientRect();
+    canvas.dispatchEvent(
+      new WheelEvent("wheel", {
+        clientX: x + width / 2,
+        clientY: y + height / 2,
+        deltaY: 200,
+        cancelable: true,
+      }),
+    );
+  });
+  const far = { x: box.width / 2, y: box.height * 0.86 };
   await editor.locator('[data-kind="1"]').click();
   await ground.click({ position: far });
   await expect(editor.locator("li", { hasText: "House" })).toHaveText(
