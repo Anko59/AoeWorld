@@ -205,7 +205,7 @@ impl Icons {
 
     pub(super) fn write(&self, directory: &Path) -> Result<(), Error> {
         let manifest: Manifest =
-            serde_json::from_slice(&read_bounded(&directory.join("manifest.json"))?)?;
+            serde_json::from_slice(&std::fs::read(directory.join("manifest.json"))?)?;
         let mut icons = catalog(&manifest, &self.units, &self.technologies)?;
         ui::apply(&manifest, &self.ui, &mut icons)?;
         icons.families.clone_from(&self.families);
