@@ -235,7 +235,7 @@ impl GameWorld {
             && !works
             && !jobless_only
             && assigned == 0
-            && WorldPosition::from_tile_center(footprint.min)
+            && aoe_core::WorldPosition::from_tile_center(footprint.min)
                 .is_ok_and(|at| !self.steward_claims(player, id, at))
             && let Some(holder) = self.vassal_over(player, footprint)
         {
