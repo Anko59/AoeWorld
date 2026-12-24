@@ -132,7 +132,7 @@ test("a run without a place is drawn, and close lines have labels of their own",
 }) => {
   const odd = structuredClone(block);
   odd.runs.late = runs.map((run, n) =>
-    n === 0 ? [run[0], null, ...run.slice(2)] : run,
+    n === 0 ? [run[0] ?? null, null, ...run.slice(2)] : run,
   );
   odd.graphs.work.l = [
     { n: "Work", v: cost.map((_, n) => 148334 + (n % 5) * 25) },
