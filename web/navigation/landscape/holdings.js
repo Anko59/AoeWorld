@@ -125,6 +125,8 @@ export function initHoldings() {
       }
       return drawn;
     },
+    // The painted land is only needed while the far view shows.
+    release() { squares.clear(); },
     reset() { squares.clear(); seats = null; previous = new Float64Array(); paths.clear(); count = 0; grid = 1; },
   };
 }

@@ -295,7 +295,12 @@ test("towns and provinces follow the buildings that changed and leave the others
     const far = first.at(-1);
     const joined = towns([...west, ...east, ...rival, house(8, 121, 1)]);
     const kept = joined.at(-1) === far;
-    const result = { apart: said(first), joined: said(joined), kept, split: "" };
+    const result = {
+      apart: said(first),
+      joined: said(joined),
+      kept,
+      split: "",
+    };
     result.split = said(towns([...west, ...east, ...rival]));
     // After many changes the result is that of counting everything again.
     let seed = 7;
@@ -312,7 +317,9 @@ test("towns and provinces follow the buildings that changed and leave the others
     for (let step = 0; step < 200; step++) {
       if (random(3) === 0) rows.splice(random(rows.length), 1);
       else rows.push(house(100 + step, random(1590), 1 + random(3), random(5)));
-      const list = towns(rows), again = rows.flat(), mine = new Set([3]);
+      const list = towns(rows),
+        again = rows.flat(),
+        mine = new Set([3]);
       if (plain(list) !== plain(groupBases(again))) differing++;
       if (
         plain(holdersOf(counts, mine)) !==
@@ -373,9 +380,9 @@ test("a pan leaves every symbol on its ground, except where a building needs the
       "/navigation/landscape/layout/board.js" as string
     );
     const groups = [100, 130, 400].map((x) => ({ x, y: 0, weight: 500 - x }));
-    const lane = { revision: 1, groups: () => groups };
+    const lane = { revision: 1, groups: () => groups.map((g) => ({ ...g })) };
     const layer = {
-      ...{ name: "armies", lane },
+      ...{ name: "armies", lane, version: 1 },
       box: () => ({ half: 20, above: 20, below: 20 }),
     };
     const board = initBoard();
@@ -402,10 +409,26 @@ test("a pan leaves every symbol on its ground, except where a building needs the
       [900, 400],
       [400, 200],
     ]);
-    return { start, same, built };
+    // The next block of the plane brings a stronger army beside the first; the
+    // ones already placed stay. New data places everything again.
+    groups.unshift({ x: 115, y: 0, weight: 900 });
+    lane.revision++;
+    const crossed = pan(230, [[900, 400]]);
+    lane.revision++;
+    layer.version++;
+    const fresh = pan(230, [[900, 400]]);
+    // Without the building the one that made way returns to its ground.
+    const aside = pan(230, [[115, 57]]);
+    const back = pan(230, []);
+    return { start, same, built, crossed, fresh, aside, back };
   });
   expect(read.same).toEqual(read.start);
   expect(read.start[2]).toEqual([400, 200]);
   expect(read.built.slice(0, 2)).toEqual(read.start.slice(0, 2));
   expect(read.built[2]).not.toEqual([400, 200]);
+  expect(read.crossed.slice(1)).toEqual(read.built);
+  expect(read.fresh[0]).toEqual([115, 58]);
+  expect(read.fresh.slice(1)).not.toEqual(read.start);
+  expect(read.aside[0]).not.toEqual([115, 58]);
+  expect(read.back[0]).toEqual([115, 58]);
 });

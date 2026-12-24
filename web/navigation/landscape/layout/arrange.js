@@ -53,7 +53,7 @@ export function arrange(symbols, unit, buildings = [], view = null, keep = false
   };
   for (const symbol of symbols) {
     // One that found no room beside the buildings stands on them until it moves.
-    if (!keep || !tryAt(symbol, symbol.px, symbol.py, !symbol.crowded, shows(symbol) && !symbol.outside)) loose.push(symbol);
+    if (!keep || symbol.px === undefined || !tryAt(symbol, symbol.px, symbol.py, !symbol.crowded, shows(symbol) && !symbol.outside)) loose.push(symbol);
   }
   for (const symbol of loose) {
     symbol.ax = (symbol.x - symbol.y) * unit; symbol.ay = (symbol.x + symbol.y) * unit / 2;
