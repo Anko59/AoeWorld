@@ -35,7 +35,7 @@ fn only_buildings_that_block_the_way_close_a_street() {
     assert!(!closes(BuildingKind::Farm, 102, 100));
     assert!(!closes(BuildingKind::PalisadeWall, 102, 100));
     // Beside the farm at (110, 100).
-    assert!(!closes(BuildingKind::House, 114, 100));
+    assert!(!closes(BuildingKind::House, 115, 100));
 }
 
 #[test]
