@@ -127,6 +127,14 @@ test("Units here orders any number of a kept mix and shows and cancels what is u
   await expect(row).toContainText(
     "10 in training · waits for gold · under a General",
   );
+  // The form makes room for the progress and the units until it is asked for.
+  await expect(raise(page)).toBeHidden();
+  await expect(men(page)).toBeHidden();
+  await expect(unit(page, "Militia")).toHaveAttribute("aria-pressed", "false");
+  await page.getByRole("button", { name: "Raise another army" }).click();
+  await expect(men(page)).toBeFocused();
+  await expect(mix).toHaveCount(2);
+  await expect(raise(page)).toBeVisible();
   await row.getByRole("button", { name: "Cancel" }).click();
   await expect
     .poll(() => commands.filter((c) => c[0] === 65).map((c) => c[2]))

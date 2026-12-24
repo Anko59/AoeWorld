@@ -91,6 +91,7 @@ html:is([data-lod=map],[data-lod=markers]) #strategic-label { top:66px; left:50%
 
 /* Keep the order controls in sight while browsing the roster. */
 #units-here .training-order { position:sticky; top:0; z-index:1; display:grid; gap:5px; padding:7px; background:#d9c698; border:1px solid #7a6238; box-shadow:inset 0 1px #f4e2ad,0 2px 3px #36261260; }
+#units-here .training-order[data-folded] > :not(#army-again,.far-status), #army-again[hidden] { display:none; }
 #units-here .far-row { margin:0; font-size:12px; }
 #units-here .far-input { width:74px; }
 #units-here .far-counts { display:flex; gap:4px; }

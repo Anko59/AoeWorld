@@ -34,6 +34,7 @@ export function initProduction(changed = () => {}) {
   form.setAttribute('aria-label', 'Raise an army');
   form.innerHTML = `<ul id="army-orders" aria-label="Armies being raised" hidden></ul>
     <div class="training-order">
+    <button type="button" class="far-act" id="army-again" hidden>Raise another army</button>
     <div class="far-row" role="group" aria-label="Number of men"><label>Men <input aria-label="Number of men" class="far-input" type="number" min="1" max="${MOST}" step="1"></label><span class="far-counts"></span></div>
     <ul id="army-mix" aria-label="Units of the army"></ul>
     <dl id="army-price"><div><dt>Price</dt><dd data-cost></dd></div><div><dt>Food</dt><dd data-food></dd></div></dl>
@@ -42,11 +43,14 @@ export function initProduction(changed = () => {}) {
     </div><div class="far-grid" role="group" aria-label="Unit type"></div>`;
   const part = selector => form.querySelector(selector);
   const count = part('input'), status = part('#units-here-status'), roster = part('.far-grid');
-  const setPlace = part('#units-here-destination'), raise = part('#army-raise');
+  const setPlace = part('#units-here-destination'), raise = part('#army-raise'), again = part('#army-again');
   const mixList = part('#army-mix'), orderList = part('#army-orders'), cost = part('[data-cost]'), food = part('[data-food]');
   let { men, mix } = kept();
   let codes = [], rust = null, place = null, open = [];
   let armed = false, visible = false, available = false, waiting = -1;
+  // While an army is raised the form is one button: the orders and the units
+  // need the room on a small screen. A new order folds it, a click opens it.
+  let folded = false;
   count.value = String(men);
   const keep = () => {
     try { localStorage.setItem(KEEP, JSON.stringify({ men, mix })); } catch { /* It stays for this visit. */ }
@@ -64,8 +68,8 @@ export function initProduction(changed = () => {}) {
     cell.dataset.id = String(id);
     cell.addEventListener('click', () => {
       const at = mix.findIndex(([kind]) => kind === id);
-      if (at < 0) mix.push([id, 1]); else mix.splice(at, 1);
-      keep(); draw();
+      if (at < 0) mix.push([id, 1]); else if (!folded) mix.splice(at, 1);
+      keep(); fold(false);
     });
     return cell;
   });
@@ -90,6 +94,8 @@ export function initProduction(changed = () => {}) {
     }
     return { cost: values.slice(0, 4), eats: values[4], lasts: values[5], rows };
   }
+  function fold(value) { folded = value; draw(); }
+  again.addEventListener('click', () => { fold(false); queueMicrotask(() => count.select()); });
   let mixKey = '';
   function drawMix(rows) {
     const key = JSON.stringify([rows, codes]);
@@ -124,7 +130,7 @@ export function initProduction(changed = () => {}) {
     const chosen = new Set(mix.map(([kind]) => kind));
     options.forEach((option, id) => {
       const note = ready(id) ? '' : reasons[codes[id]] ?? '';
-      render({ ...option, name: option.label, disabled: !available || (!ready(id) && !chosen.has(id)), note, reason: note, pressed: chosen.has(id) });
+      render({ ...option, name: option.label, disabled: !available || (!ready(id) && !chosen.has(id)), note, reason: note, pressed: !folded && chosen.has(id) });
     });
     const shown = cells.filter((_, id) => listed(id));
     if (shown.length !== roster.children.length || shown.some((cell, at) => roster.children[at] !== cell)) roster.replaceChildren(...shown);
@@ -133,6 +139,9 @@ export function initProduction(changed = () => {}) {
   }
   // The stock changes all the time, the units on offer hardly ever.
   function paintBill() {
+    set(again, 'hidden', !folded);
+    again.parentElement.toggleAttribute('data-folded', folded);
+    if (folded) return;
     const bill = men > 0 && mix.length ? quote() : null;
     drawMix(bill?.rows ?? []);
     const price = !bill ? '–' : resources.map((name, at) => bill.cost[at] ? `<span title="${name}">${icon('resources', name, name)}${number(bill.cost[at])}</span>` : '').join('');
@@ -253,7 +262,8 @@ export function initProduction(changed = () => {}) {
       }
       drawOrders(); changed();
       // The orders stand above the form: a new one comes into view.
-      if (open.some(({ id }) => !before.some(old => old.id === id))) form.parentElement.scrollTop = 0;
+      if (open.some(({ id }) => !before.some(old => old.id === id))) { fold(true); form.parentElement.scrollTop = 0; }
+      else if (!open.length && folded) fold(false);
     },
     // Marks the chosen place and those of the open orders on the far view.
     draw: (context, project, scale) => drawPlaces(context, project, scale, place, open.map(order =>
