@@ -1,0 +1,284 @@
+//! One scale for all places. The nightly game moves to another place almost
+//! every day, and a larger place costs more, so a line of what was measured
+//! jumps with every move. Here each place gets one factor: a value is
+//! (how far the game has come) x (what this place is like). Two things tell
+//! the places apart from the progress:
+//!
+//! - a place that is played again is measured against its own first games;
+//! - two places played within [`TOGETHER`] of each other were played by almost
+//!   the same game, so their levels at that moment are taken as equal.
+//!
+//! No choice of factors fits all of it at once; the one with the smallest sum
+//! of squared leaps (in logarithms) is taken. Places that no such pair links
+//! stay apart: they are other groups, and a line breaks between them.
+//! It is a rough guide: what changed between the last game on one place and the
+//! first on the next is spread over the leaps, not measured.
+use std::collections::BTreeMap;
+
+/// Two visits this close (seconds) link their places: 36 hours.
+const TOGETHER: i64 = 36 * 3600;
+/// The games at the end of one visit and the start of the next that are compared.
+const EDGE: usize = 3;
+/// Counts that are never larger than this say nothing in percent.
+const SMALL: f64 = 20.0;
+
+/// One measurement: when (seconds), on which place (its number), what.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Point {
+    pub(crate) at: i64,
+    pub(crate) place: usize,
+    pub(crate) value: f64,
+}
+
+/// What brings a place to the scale of the latest place of its group.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Factor {
+    pub(crate) by: f64,
+    /// Places with the same number are linked; the latest place is in group 0.
+    pub(crate) group: usize,
+}
+
+fn median(mut values: Vec<f64>) -> f64 {
+    values.sort_by(f64::total_cmp);
+    let n = values.len();
+    match n {
+        0 => 0.0,
+        _ if n % 2 == 1 => values[n / 2],
+        _ => (values[n / 2 - 1] + values[n / 2]) / 2.0,
+    }
+}
+
+/// Solves `a x = b` for a small matrix that has a solution.
+fn solve(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Vec<f64> {
+    let n = b.len();
+    for c in 0..n {
+        let pivot = (c..n)
+            .max_by(|x, y| a[*x][c].abs().total_cmp(&a[*y][c].abs()))
+            .unwrap_or(c);
+        a.swap(c, pivot);
+        b.swap(c, pivot);
+        let row = a[c].clone();
+        for r in (0..n).filter(|r| *r != c) {
+            let f = a[r][c] / row[c];
+            for (cell, above) in a[r].iter_mut().zip(&row) {
+                *cell -= f * above;
+            }
+            b[r] -= f * b[c];
+        }
+    }
+    (0..n).map(|i| b[i] / a[i][i]).collect()
+}
+
+/// The factor of each place of `points` (in time order). `None` when the
+/// numbers have no common scale: a zero among them, or only small counts.
+pub(crate) fn factors(points: &[Point]) -> Option<BTreeMap<usize, Factor>> {
+    let whole = points.iter().all(|p| p.value.fract() == 0.0);
+    let most = points.iter().map(|p| p.value).fold(0.0, f64::max);
+    if points.is_empty() || points.iter().any(|p| p.value <= 0.0) || (whole && most < SMALL) {
+        return None;
+    }
+    let mut visits: Vec<&[Point]> = points.chunk_by(|a, b| a.place == b.place).collect();
+    visits.retain(|v| !v.is_empty());
+    let mut places: Vec<usize> = points.iter().map(|p| p.place).collect();
+    places.sort_unstable();
+    places.dedup();
+    let index = |place: usize| places.binary_search(&place).unwrap_or(0);
+    let level = |games: &[Point]| median(games.iter().map(|p| p.value.ln()).collect());
+    // Each move between two places: from, to, and the leap in logarithms.
+    let moves: Vec<(usize, usize, f64)> = visits
+        .windows(2)
+        .filter_map(|pair| {
+            let (old, new) = (pair[0], pair[1]);
+            let gap = new.first()?.at - old.last()?.at;
+            let leap =
+                level(&new[..EDGE.min(new.len())]) - level(&old[old.len().saturating_sub(EDGE)..]);
+            (gap <= TOGETHER).then(|| (index(old[0].place), index(new[0].place), leap))
+        })
+        .collect();
+    // Groups of linked places: each takes the smallest number it can reach.
+    let mut group: Vec<usize> = (0..places.len()).collect();
+    for _ in 0..places.len() {
+        for &(a, b, _) in &moves {
+            let low = group[a].min(group[b]);
+            (group[a], group[b]) = (low, low);
+        }
+    }
+    // The latest place of each group is its measure, newest group first.
+    let mut latest: Vec<usize> = Vec::new();
+    for visit in visits.iter().rev() {
+        let place = index(visit[0].place);
+        if !latest.iter().any(|l| group[*l] == group[place]) {
+            latest.push(place);
+        }
+    }
+    let n = places.len();
+    let (mut a, mut b) = (vec![vec![0.0; n]; n], vec![0.0; n]);
+    for &(from, to, leap) in &moves {
+        a[from][from] += 1.0;
+        a[to][to] += 1.0;
+        a[from][to] -= 1.0;
+        a[to][from] -= 1.0;
+        b[to] += leap;
+        b[from] -= leap;
+    }
+    for &place in &latest {
+        a[place] = vec![0.0; n];
+        a[place][place] = 1.0;
+        b[place] = 0.0;
+    }
+    let level = solve(a, b);
+    Some(
+        places
+            .iter()
+            .enumerate()
+            .map(|(i, place)| {
+                let number = latest.iter().position(|l| group[*l] == group[i]);
+                let factor = Factor {
+                    by: (-level[i]).exp(),
+                    group: number.unwrap_or(0),
+                };
+                (*place, factor)
+            })
+            .collect(),
+    )
+}
+
+/// Where the points of the latest group start and end on one scale: the middle
+/// of the first [`EDGE`] games and of the last ones.
+pub(crate) fn ends(points: &[Point]) -> Option<(f64, f64)> {
+    let factors = factors(points)?;
+    let scaled: Vec<f64> = points
+        .iter()
+        .filter_map(|p| factors.get(&p.place).map(|f| (f, p.value)))
+        .filter(|(f, _)| f.group == 0)
+        .map(|(f, value)| f.by * value)
+        .collect();
+    let edge = EDGE.min(scaled.len());
+    let first = median(scaled[..edge].to_vec());
+    let last = median(scaled[scaled.len() - edge..].to_vec());
+    (first > 0.0).then_some((first, last))
+}
+
+/// When the latest group starts: what [`change`] covers.
+pub(crate) fn start(points: &[Point]) -> Option<i64> {
+    let factors = factors(points)?;
+    let linked = |p: &&Point| factors.get(&p.place).is_some_and(|f| f.group == 0);
+    points.iter().find(linked).map(|p| p.at)
+}
+
+/// The change between [`ends`] in percent.
+pub(crate) fn change(points: &[Point]) -> Option<f64> {
+    ends(points).map(|(first, last)| (last / first - 1.0) * 100.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Point, change, factors, start};
+
+    const HOUR: i64 = 3600;
+    const DAY: i64 = 24 * HOUR;
+
+    /// `days` in order: the place of each day and that day's progress; four games
+    /// a day. What is measured is progress x the size of the place.
+    fn played(days: &[(i64, usize, f64)], size: &[f64]) -> Vec<Point> {
+        let game = |(day, place, progress): &(i64, usize, f64)| {
+            let (day, place, progress) = (*day, *place, *progress);
+            (0..4).map(move |n| (day * DAY + n * 5 * HOUR, place, progress))
+        };
+        days.iter()
+            .flat_map(game)
+            .map(|(at, place, progress)| Point {
+                at,
+                place,
+                value: progress * size[place],
+            })
+            .collect()
+    }
+
+    fn near(a: f64, b: f64) -> bool {
+        (a / b - 1.0).abs() < 0.02
+    }
+
+    #[test]
+    fn a_change_hidden_under_moves_between_places_is_found() {
+        // Three places of very different size, each played twice; the game
+        // halves its cost in the middle of the third day's place.
+        let size = [1000.0, 7000.0, 300.0];
+        let mut points = played(
+            &[
+                (0, 0, 1.0),
+                (1, 1, 1.0),
+                (2, 2, 1.0),
+                (3, 0, 0.5),
+                (4, 1, 0.5),
+                (5, 2, 0.5),
+            ],
+            &size,
+        );
+        // The change lands between two games of one place, not at a move.
+        for p in points
+            .iter_mut()
+            .filter(|p| p.at >= 2 * DAY + 10 * HOUR && p.at < 3 * DAY)
+        {
+            p.value *= 0.5;
+        }
+        let factors = factors(&points).unwrap();
+        for p in &points {
+            let progress = if p.at < 2 * DAY + 10 * HOUR { 1.0 } else { 0.5 };
+            let scaled = p.value * factors[&p.place].by;
+            assert!(near(scaled, 300.0 * progress), "{scaled} at {}", p.at);
+        }
+        assert!(near(change(&points).unwrap() + 100.0, 50.0));
+    }
+
+    #[test]
+    fn a_change_that_lands_at_a_move_is_held_by_the_places_played_again() {
+        // Between day 1 and 2 the cost halves, exactly when the place changes.
+        // Alone, that leap looks like a cheaper place; the second visits know better.
+        let size = [1000.0, 7000.0, 300.0];
+        let points = played(
+            &[
+                (0, 0, 1.0),
+                (1, 1, 1.0),
+                (2, 2, 0.5),
+                (3, 0, 0.5),
+                (4, 1, 0.5),
+                (5, 2, 0.5),
+            ],
+            &size,
+        );
+        let change = change(&points).unwrap();
+        assert!((-60.0..-30.0).contains(&change), "{change}");
+        let once = &points[..12];
+        assert!(super::change(once).unwrap().abs() < 1.0);
+    }
+
+    #[test]
+    fn places_far_apart_in_time_are_not_linked() {
+        let points = played(
+            &[(0, 0, 1.0), (1, 1, 1.0), (9, 2, 1.0), (10, 3, 1.0)],
+            &[10.0, 20.5, 40.0, 80.0],
+        );
+        let factors = factors(&points).unwrap();
+        assert_eq!([0, 1, 2, 3].map(|p| factors[&p].group), [1, 1, 0, 0]);
+        assert_eq!(start(&points), Some(9 * DAY));
+        // Each group is on the scale of its own latest place.
+        assert!(near(factors[&3].by, 1.0) && near(factors[&2].by, 2.0));
+        assert!(near(factors[&1].by, 1.0) && near(factors[&0].by, 2.05));
+    }
+
+    #[test]
+    fn the_latest_place_keeps_its_own_numbers() {
+        let points = played(&[(0, 0, 1.0), (1, 1, 1.0)], &[1000.0, 50.0]);
+        assert_eq!(factors(&points).unwrap()[&1].by, 1.0);
+    }
+
+    #[test]
+    fn a_zero_or_a_handful_has_no_common_scale() {
+        let zero = played(&[(0, 0, 1.0), (1, 1, 0.0)], &[1000.0, 50.0]);
+        assert!(factors(&zero).is_none() && change(&zero).is_none());
+        let few = played(&[(0, 0, 1.0), (1, 1, 1.0)], &[3.0, 12.0]);
+        assert!(factors(&few).is_none());
+        assert!(factors(&[]).is_none());
+    }
+}

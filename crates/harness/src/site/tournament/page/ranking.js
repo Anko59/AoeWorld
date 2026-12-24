@@ -37,7 +37,7 @@ const STATE_NAMES = {
 export const stateName = (ai) =>
   (ai.state === 'duplicate' && ai.why?.replace(/ and is not clearly better$/, '')) || STATE_NAMES[ai.state];
 
-const byline = (ai) => [ai.family, ai.agent ?? (isGameAi(ai) ? 'the game’s own AI' : null)].filter(Boolean).join(' · ');
+const byline = (ai) => [ai.family, ai.by ? `by ${ai.by} with ${ai.agent}` : ai.agent ?? (isGameAi(ai) ? 'the game’s own AI' : null)].filter(Boolean).join(' · ');
 
 function headline(data, rated) {
   const [first] = rated;

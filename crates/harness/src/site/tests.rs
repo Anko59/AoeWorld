@@ -207,10 +207,7 @@ fn the_build_writes_every_page_and_the_history_and_passes_its_own_guard() {
         assert!(html.contains("<nav class=\"site\""), "{page}");
     }
     let index = fs::read_to_string(out.join("index.html")).unwrap();
-    assert!(
-        index.contains("<b>4,000</b> units at its late stage"),
-        "{index}"
-    );
+    assert!(index.contains("<b>4,000</b> units at its end"), "{index}");
     assert!(out.join("data/stage_rows.jsonl").is_file());
     // An earlier output is replaced; anything else is never deleted.
     super::write(&site, &data, &out).unwrap();
