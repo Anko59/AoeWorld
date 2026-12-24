@@ -9,7 +9,8 @@ import time
 import traceback
 from concurrent import futures
 
-from . import build, dashboard, engine, games, mutators, store
+from . import build, dashboard, engine, finals, games, store
+from .authors import desk, events, mutators
 from .league import BUILT_IN, HEAVY, League
 from .store import free_memory, guest
 
@@ -18,6 +19,7 @@ SURE_PLACES = 5  # more games than this only while memory is plenty; the younges
 MIN_DISK_MB = 12000
 KEPT_FREE = 2  # places ranked games, half an hour each, leave for the mutators' checks and practice
 LEAST_USD = 0.25  # with less left, one dear answer could go over the limit
+LARGE_PLAYS = 3  # practice games of 20 realms for one job
 CHECK_MINUTES = 10  # of game time, the real game in a mutator's own check
 QUIET_SECONDS = 300  # without a game server before the league takes the whole machine
 
@@ -79,7 +81,7 @@ class Service:
         # Room for somebody else: all is given up when less than `leave` MB is free, and nothing starts until that is taken back.
         self.short = settings["leave"] > 0 and (self.short or free_memory() < settings["leave"])
         if settings["state"] != "run" or self.short:
-            self.halt()
+            self.halt(settings["state"] == "pause" and not self.short)
             self.collect()  # a spending limit and the owner's switch hold in a pause too
         else:
             self.width(settings)
@@ -89,6 +91,9 @@ class Service:
             self.launch(settings)
         if time.time() - self.refreshed > 20 and self.league.refresh():
             self.refreshed = time.time()
+            events.keep()
+            if said := finals.settle(self.league):
+                self.note(said)
         if time.time() - self.reported > 10:
             self.reported = time.time()
             dashboard.report(self, settings)
@@ -137,16 +142,25 @@ class Service:
             if name == mutator.job["id"] or name.startswith(mutator.job["id"] + "-"):
                 mutator.serving = None
                 mutator.plays -= name != mutator.job["id"] and not name.endswith("-check")
+                mutator.large -= isinstance(work, games.Game) and work.spec["stage"] == "ffa20"
         card = self.league.cards.get(name)
         if card and card["state"] == "building":
             self.league.set(card, "new", "waiting for its first test")
 
-    def halt(self):
-        """Give the machine back at once. Games are played again later; mutators keep thinking but
-        get no games, and their clock stops."""
-        for work, _ in self.games + self.builds:
-            self.drop(work)
-        self.games, self.builds = [], []
+    def halt(self, keep=False):
+        """Give the processors back at once. In a pause, `keep`, league games freeze and go on after it; the youngest is given
+        up, one a step, while others have less than 5 GB of memory. All else is played again later; mutators keep
+        thinking but get no games, and their clock stops."""
+        kept = [entry for entry in self.games if keep and entry[0].spec["purpose"] == "league"]
+        if kept and free_memory() < MIN_FREE_MB["extra"]:
+            self.note(f"memory is short in the pause: {kept.pop()[0].spec['id']} is given up, it is played again later")
+        for entry in self.games + self.builds:
+            if entry not in kept:
+                self.drop(entry[0])
+        self.games, self.builds = kept, []
+        for game, _ in kept:
+            if not game.frozen:
+                game.freeze()
         for mutator in self.mutators:
             mutator.waited += 1
 
@@ -184,16 +198,20 @@ class Service:
                 entry[1](error)
         for entry in [e for e in self.looks if e[0].done()]:
             self.looks = tuple(e for e in self.looks if e is not entry)
-            entry[1](*entry[0].result())
+            entry[1](entry[0].result())
         for mutator in [a for a in self.mutators if a.done()]:
             self.mutators.remove(mutator)
             self.hand_in(mutator)
 
     def look(self, card, then):
-        """Has the program answer the recorded games beside the loop, which must go on watching games and money."""
+        """Has the program answer the recorded games."""
+        self.beside((engine.answers, card), lambda found: then(*found))
+
+    def beside(self, work, then):
+        """Runs a function beside the loop, which must go on watching games and money."""
         if not hasattr(self, "pool"):
-            self.pool = futures.ThreadPoolExecutor(1)
-        self.looks = (*self.looks, (self.pool.submit(engine.answers, card), then))
+            self.pool = futures.ThreadPoolExecutor(2)
+        self.looks = (*self.looks, (self.pool.submit(*work), then))
 
     def note(self, text):
         with open(store.ROOT / "log.txt", "a") as out:
@@ -239,7 +257,7 @@ class Service:
         for mutator in sorted(self.mutators, key=lambda m: -m.waited):  # who waited longest comes first
             mutator.waited += 1 if getattr(mutator, "serving", None) == "waiting" else 0
             words = mutator.request()
-            if not words or getattr(mutator, "serving", None) in ("building", "playing"):
+            if not words or getattr(mutator, "serving", None) in ("building", "playing", "asking"):
                 continue
             self.answer(mutator, words)
 
@@ -256,7 +274,20 @@ class Service:
             return
         if words[0] == "losses":
             name = said or (mutator.job["parents"] or ["reference"])[0]
-            mutator.answer(self.losses(name) or "No lost game of that AI yet.")
+            mutator.answer(desk.losses(self.league, name) or "No lost game of that AI yet.")
+            return
+        if words[0] == "games":
+            mutator.answer(events.known([*self.league.games, *mutator.practice], said or None))
+            return
+        if words[0] in ("query", "state"):
+            mutator.serving = "asking"
+            asked = (events.answer, *map(str, words))
+
+            def told(text):
+                mutator.serving = None
+                mutator.answer(text)
+
+            self.beside(asked, told)
             return
         if words[0] == "play" and mutator.plays >= mutator.job["plays"]:
             mutator.answer("You have used all your games. Finish card.json and NOTES.md.")
@@ -282,26 +313,19 @@ class Service:
         mutator.copy(source, mutator.dir / "built")  # it may write on while this is tried
         self.builds.append((build.Build(mutator.job["id"], source, mutator.dir / "bot"), after))
 
-    def losses(self, name, most=4):
-        """The stories of the last games an AI lost."""
-        mine = [g for g in self.league.games if name in g["seats"]]
-        lost = [g for g in mine if g["places"][g["seats"].index(name)] > 1][-most:]
-        return "\n\n".join(
-            f"{g['stage']} on {g['arena']}, place {g['places'][g['seats'].index(name)]} of {len(g['seats'])}, "
-            f"against {', '.join(sorted({n for n in g['seats'] if n != name}))}\n"
-            + games.story(g["id"], g["seats"].index(name)) for g in lost)
-
     def ready(self, mutator, words, error):
         if error:
             mutator.answer(error)
             return
         checking = words[0] == "check"
-        rival = words[1] if len(words) > 1 else "reference"
-        stage = words[2] if len(words) > 2 else "duel"
-        if rival in games.STAGES:
-            rival, stage = "reference", rival
-        if rival not in self.league.cards or stage not in ("duel", "ffa4"):
-            mutator.answer("No such opponent or game. Opponents are the ids in LESSONS.md, games are duel and ffa4.")
+        asked = [str(word) for word in words[1:]]
+        stage = next((word for word in asked if word in games.STAGES), "duel" if checking else "ffa8")
+        rivals = [word for word in asked if word not in games.STAGES]
+        if any(name not in self.league.cards for name in rivals):
+            mutator.answer(f"No such opponent. Opponents are the ids in LESSONS.md, sizes are {', '.join(games.STAGES)}.")
+            return
+        if stage == "ffa20" and mutator.large >= LARGE_PLAYS:
+            mutator.answer(f"You have used your {LARGE_PLAYS} large games. Take ffa8.")
             return
         if not self.room("game"):
             mutator.serving = "waiting"
@@ -324,52 +348,23 @@ class Service:
             mutator.serving = "playing"
             self.look(card, then)
             return
-        others = [rival, "reference", "example"][: games.STAGES[stage]["seats"] - 1]
+        others = self.league.rivals(games.STAGES[stage]["seats"] - 1, rivals or (["reference"] if checking else []))
         spec = self.league.spec(stage, [me, *others], mutator.plays, "practice", minutes=CHECK_MINUTES if checking else None)
         spec["id"] = f"{me}-{'check' if checking else mutator.plays}"
         mutator.serving = "playing"
         mutator.plays += not checking
+        mutator.large += stage == "ffa20"
 
         def after(game, row):
             mutator.serving = None
-            story = self.tell(game, row, me, mutator)
-            said = self.verdict(row, me, time.time() - began) if checking else ""
+            mutator.practice += [row] if row else []
+            story = desk.tell(game, row, me, mutator)
+            said = desk.verdict(row, me, time.time() - began, HEAVY) if checking else ""
             if said.startswith("READY"):
                 mutator.keep()
             mutator.answer(said + story)
 
         self.start(spec, after, {me: card})
-
-    def verdict(self, row, me, seconds):
-        """The first lines of a check: what would end this AI before it is judged."""
-        seat = row["seats"].index(me) if row else 0
-        wrong = []
-        if not row or any(f["seat"] == seat for f in row["failed"]):
-            wrong.append("it fails in a real game")
-        elif not row["orders"][seat]:
-            wrong.append("it gives no orders at all")
-        elif row["cpu_us"][seat] > HEAVY:
-            wrong.append(f"it computes {row['cpu_us'][seat] / 1000:.0f} ms per decision, over {HEAVY / 1000:.0f} is out")
-        said = f"NOT READY: {'; '.join(wrong)}." if wrong else "READY: it compiles, answers in time and survives a real game."
-        return f"{said} (checked in {seconds:.0f} seconds after compiling)\n\n"
-
-    def tell(self, game, row, me, mutator):
-        said = "\n".join(game.errors(20000).splitlines()[-60:])
-        if not row:
-            return f"The game broke:\n{said}"
-        seat = row["seats"].index(me)
-        failed = [f"minute {f['minute']}: {f['reason']}" for f in row["failed"] if f["seat"] == seat]
-        lines = [
-            f"Place {row['places'][seat]} of {len(row['seats'])} after {row['game_minutes']} minutes "
-            f"({'somebody won' if row['ended'] == 'won' else 'time limit'}) on {row['arena']} "
-            f"against {', '.join(n for n in row['seats'] if n != me)}.",
-            f"Computing: {row['cpu_us'][seat]} microseconds per decision.",
-            f"Games left: {mutator.job['plays'] - mutator.plays}.",
-        ]
-        if failed:
-            lines.append(f"YOUR PROGRAM FAILED and lost at once: {failed[0]}")
-        lines += ["", games.story(row["id"], seat), "", "What your program wrote with eprintln!:", said]
-        return "\n".join(lines)
 
     # ----- starting work --------------------------------------------------------------------
 
@@ -401,11 +396,11 @@ class Service:
             roster = mutators.roster()
             job, parents = self.league.next_job(roster, [m for m in roster if self.may_start(m, spent)])
             if job:
-                parents = [{**p, "games": self.losses(p["id"])} for p in parents]
+                parents = [{**p, "games": desk.losses(self.league, p["id"])} for p in parents]
                 model = job["model"]
                 try:
                     self.mutators.append(mutators.Mutator(
-                        job, self.league.lessons(), self.league.notebook(), parents, self.league.share(model, roster, spent, job["trial"])))
+                        job, self.league.lessons(), self.league.notebook(), parents, self.league.allowance(model, spent, job["trial"])))
                 except RuntimeError as error:  # no key: the others go on
                     self.closed[login(model)] = time.time() + 1200
                     self.league.postpone(job)

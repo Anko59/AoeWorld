@@ -11,6 +11,7 @@ WORK = ROOT / "work"
 ENGINE = (ROOT / "engine").resolve()
 MAPS = (ROOT / "maps").resolve()
 GAMES = ROOT / "games"
+EVENTS = ROOT / "events"
 RESULTS = ROOT / "results"
 RUN = ROOT / "run"
 

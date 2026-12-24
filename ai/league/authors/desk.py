@@ -1,0 +1,47 @@
+"""What the league tells an author about its games."""
+
+from .. import games
+
+
+def losses(league, name, most=4):
+    """The stories of the last games an AI lost."""
+    mine = [g for g in league.games if name in g["seats"]]
+    lost = [g for g in mine if g["places"][g["seats"].index(name)] > 1][-most:]
+    return "\n\n".join(
+        f"Game {g['id']}, {g['stage']} on {g['arena']}, realm {g['seats'].index(name)}, place {g['places'][g['seats'].index(name)]} of {len(g['seats'])}, "
+        f"against {', '.join(sorted({n for n in g['seats'] if n != name}))}\n"
+        + games.story(g["id"], g["seats"].index(name)) for g in lost)
+
+
+def verdict(row, me, seconds, heavy):
+    """The first lines of a check: what would end this AI before it is judged."""
+    seat = row["seats"].index(me) if row else 0
+    wrong = []
+    if not row or any(f["seat"] == seat for f in row["failed"]):
+        wrong.append("it fails in a real game")
+    elif not row["orders"][seat]:
+        wrong.append("it gives no orders at all")
+    elif row["cpu_us"][seat] > heavy:
+        wrong.append(f"it computes {row['cpu_us'][seat] / 1000:.0f} ms per decision, over {heavy / 1000:.0f} is out")
+    said = f"NOT READY: {'; '.join(wrong)}." if wrong else "READY: it compiles, answers in time and survives a real game."
+    return f"{said} (checked in {seconds:.0f} seconds after compiling)\n\n"
+
+
+def tell(game, row, me, mutator):
+    said = "\n".join(game.errors(20000).splitlines()[-60:])
+    if not row:
+        return f"The game broke:\n{said}"
+    seat = row["seats"].index(me)
+    failed = [f"minute {f['minute']}: {f['reason']}" for f in row["failed"] if f["seat"] == seat]
+    lines = [
+        f"Place {row['places'][seat]} of {len(row['seats'])}, fitness {row['fitness'][seat]:.2f}, after {row['game_minutes']} minutes "
+        f"({'somebody won' if row['ended'] == 'won' else 'time limit'}) on {row['arena']} "
+        f"against {', '.join(n for n in row['seats'] if n != me)}.",
+        f"You were realm {seat} of game {row['id']}: ask it with `tool query` and `tool state`.",
+        f"Computing: {row['cpu_us'][seat]} microseconds per decision.",
+        f"Games left: {mutator.job['plays'] - mutator.plays}.",
+    ]
+    if failed:
+        lines.append(f"YOUR PROGRAM FAILED and lost at once: {failed[0]}")
+    lines += ["", games.story(row["id"], seat), "", "What your program wrote with eprintln!:", said]
+    return "\n".join(lines)

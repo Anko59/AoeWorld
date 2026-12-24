@@ -3,7 +3,8 @@
 import calendar
 import time
 
-from . import games, mutators, pick, store
+from . import finals, games, pick, store
+from .authors import mutators
 from .league import RANKED
 
 
@@ -66,7 +67,7 @@ def limits(league):
                 "Finals are played on the same maps as the ranked games, so they do not show how an AI does on a map it was not bred on.")
     if not games.CIVILISATIONS.exists():
         said.append("Every realm plays the same civilization.")
-    said.append(f"Ranked games stop after {games.STAGES[RANKED]['minutes']} minutes of game time, those of a final after {games.FINAL_MINUTES}; realms still standing share the place.")
+    said.append(f"Ranked games stop after {games.STAGES[RANKED]['minutes']} minutes of game time, those of a final after {games.FINAL_MINUTES}. Realms still standing then are told apart by their strength.")
     return said + store.read(store.ROOT / "limits.json", [])  # what is known to be wrong in this round
 
 
@@ -82,11 +83,14 @@ def postponed(league):
     return [{"name": job["model"]["name"], "brief": job["title"], "why": why} for job, why in rows]
 
 
+KNOWN = 40  # points of error; one of whom nothing is known has about 70
+
+
 def champion(league):
     """The best AI that is not today's, once its rating is known well enough to say so."""
     sure = [
         c for c in league.cards.values()
-        if c["state"] == "active" and c["kind"] != "reference" and league.rated(c["id"])[1] < 90
+        if c["state"] == "active" and c["kind"] != "reference" and league.rated(c["id"])[1] < KNOWN
     ]
     best = max(sure, key=lambda c: league.rated(c["id"])[0], default=None)
     return best["id"] if best and league.rated(best["id"])[0] > 1500 else None
@@ -156,18 +160,16 @@ def report(service, settings):
         "postponed": postponed(service.league),
         "costs": [{"name": m["name"], "on": m["on"], "jobs": m["jobs"], "usd": round(spent.get(m["name"], 0), 2), "cap_usd": m.get("cap_usd")}
                   for m in mutators.roster()],
-        **final_at_work(service.league, settings["round"]),
+        **final_at_work(service.league),
     })
 
 
-def final_at_work(league, round_):
-    """The final being played, for the page: nothing without one, or once its result is written."""
-    row = store.read(store.ROOT / "final.json")
-    if not row or (store.RESULTS / f"final-round-{round_}.json").exists():
+def final_at_work(league):
+    """The final being played, for the page: nothing without one."""
+    row = finals.running()
+    if not row:
         return {}
-    played = sum(g["purpose"] == "league" and g["began_at"] >= row["since"] for g in league.games)
-    end = {key: row[key] for key in ("result_by", "of_games") if row.get(key)}
-    return {"final": {"round": round_, "ais": row["ais"], "games": played, **end}}
+    return {"final": {"round": row["round"], "ais": row["ais"], "games": len(finals.played(league, row)), "of_games": row["of_games"]}}
 
 
 def sentence(service, playing):
