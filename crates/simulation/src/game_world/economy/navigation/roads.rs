@@ -30,6 +30,17 @@ fn within(from: TileCoord, to: TileCoord, walk: u64, corner: TileCoord, side: i3
     straight_cost(from, nearest(from)) + road_cost(straight_cost(nearest(to), to)) < walk
 }
 
+/// How much longer than the straight line a march counts its way round
+/// water or a wood when it asks whether a road is near.
+pub(super) const DETOUR: u64 = 2;
+
+/// Whether a march from `from` to `to` finds `roads_near` through the area
+/// of the road tile `road`.
+pub(super) fn near_enough(road: TileCoord, from: TileCoord, to: TileCoord) -> bool {
+    let (corner, side) = Roads::area_around(road);
+    within(from, to, DETOUR * straight_cost(from, to), corner, side)
+}
+
 /// Whether a road could save time on a way of `detour` times the straight one.
 pub(super) fn roads_near(roads: &Roads, from: TileCoord, to: TileCoord, detour: u64) -> bool {
     let walk = straight_cost(from, to);
@@ -39,13 +50,19 @@ pub(super) fn roads_near(roads: &Roads, from: TileCoord, to: TileCoord, detour: 
 }
 
 impl RoadSearch<'_> {
-    pub(super) fn way(&self, walk: u64) -> Option<RoadWay> {
+    /// The way, and the work of looking for it: patches and tiles visited.
+    pub(super) fn way(&self, walk: u64) -> (Option<RoadWay>, u32) {
+        let mut work = 0;
+        (self.look(walk, &mut work), work)
+    }
+
+    fn look(&self, walk: u64, work: &mut u32) -> Option<RoadWay> {
         // Pairs of patches whose road is closed to this walker (a gate, a
         // wall across it): each failed attempt closes one more pair.
         let mut closed = BTreeSet::new();
         loop {
-            let chain = self.chain(walk, &closed)?;
-            match self.tiles(&chain) {
+            let chain = self.chain(walk, &closed, work)?;
+            match self.tiles(&chain, work) {
                 Ok((cost, tiles)) => {
                     return (tiles.len() > 1).then(|| RoadWay {
                         turns: turns(&tiles),
@@ -62,7 +79,12 @@ impl RoadSearch<'_> {
     }
 
     /// The patches of the cheapest way under `walk`, first to last.
-    fn chain(&self, walk: u64, closed: &BTreeSet<(PatchKey, PatchKey)>) -> Option<Vec<PatchKey>> {
+    fn chain(
+        &self,
+        walk: u64,
+        closed: &BTreeSet<(PatchKey, PatchKey)>,
+        work: &mut u32,
+    ) -> Option<Vec<PatchKey>> {
         let mut best = BTreeMap::<PatchKey, (u64, Option<PatchKey>)>::new();
         let mut queue = BinaryHeap::new();
         let ahead = |at| road_cost(straight_cost(at, self.to));
@@ -86,6 +108,7 @@ impl RoadSearch<'_> {
             if best.get(&key).is_none_or(|&(known, _)| known != cost) {
                 continue;
             }
+            *work += 1;
             let patches = self.roads.patches(key.0);
             let patch = patches.get(usize::from(key.1))?;
             let total = cost + straight_cost(patch.at, self.to);
@@ -115,7 +138,7 @@ impl RoadSearch<'_> {
 
     /// The best road tiles through the patches of `chain`, with the tile to
     /// join and the tile to leave at; or how far along it the road is open.
-    fn tiles(&self, chain: &[PatchKey]) -> Result<(u64, Vec<TileCoord>), usize> {
+    fn tiles(&self, chain: &[PatchKey], work: &mut u32) -> Result<(u64, Vec<TileCoord>), usize> {
         let mut place = BTreeMap::new();
         for (i, &(cell, patch)) in chain.iter().enumerate() {
             let patches = self.roads.patches(cell);
@@ -138,6 +161,7 @@ impl RoadSearch<'_> {
             if best.get(&at).is_none_or(|&(known, _)| known != cost) {
                 continue;
             }
+            *work += 1;
             let i = place[&at];
             reached = reached.max(i);
             if i + 2 >= chain.len() {

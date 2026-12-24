@@ -74,7 +74,8 @@ pub trait RouteTerrain {
 
     /// The stretch of road that brings a walker from `from` to `to` for the
     /// least cost, with straight lines to it and from it, when the whole
-    /// costs less than `walk`.
+    /// costs less than `walk`; and the work of looking for it, which rests
+    /// on the roads alone and not on what was asked before.
     fn road_way(
         &self,
         _overlay: &ResourceOverlay,
@@ -82,8 +83,8 @@ pub trait RouteTerrain {
         _to: TileCoord,
         _walk: u64,
         _cancelled: &dyn Fn() -> bool,
-    ) -> Option<super::RoadWay> {
-        None
+    ) -> (Option<super::RoadWay>, u32) {
+        (None, 0)
     }
 
     /// A kept answer for the step a search takes from `from` by `offset`

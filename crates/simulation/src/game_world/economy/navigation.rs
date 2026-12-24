@@ -212,6 +212,15 @@ impl GameWorld {
         roads::roads_near(&self.economy.roads, from, to, 1)
     }
 
+    /// Opens a finished road to routes. Ways kept from before it stood are
+    /// planned again where it could now save time.
+    pub(crate) fn road_finished(&mut self, tile: TileCoord) {
+        if self.economy.roads.insert(tile) {
+            self.navigation_cache
+                .forget(|from, to| roads::near_enough(tile, from, to));
+        }
+    }
+
     pub(crate) fn has_route_navigation(&self) -> bool {
         self.terrain.has_map_navigation()
             || !self.economy.blocked_tiles.is_empty()

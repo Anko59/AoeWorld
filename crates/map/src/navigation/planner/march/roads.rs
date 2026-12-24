@@ -17,6 +17,33 @@ pub struct RoadWay {
     pub cost: u64,
 }
 
+/// What the road network answered, kept while a way to or from that road is
+/// still being worked out: the next poll goes on from it.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(in super::super) struct RoadAnswer {
+    /// The walk it was asked to beat, and the answer.
+    kept: Option<Box<(u64, RoadWay)>>,
+    /// Work spent on asking, part of the planner's work.
+    work: u32,
+}
+
+impl RoadAnswer {
+    pub(in super::super) fn update_hash(&self, hash: &mut blake3::Hasher) {
+        if let Some((walk, road)) = self.kept.as_deref() {
+            hash.update(b"road-kept");
+            hash.update(&walk.to_le_bytes());
+            hash.update(&road.cost.to_le_bytes());
+            for tile in &road.turns {
+                hash.update(&tile.x.to_le_bytes());
+                hash.update(&tile.y.to_le_bytes());
+            }
+        }
+        if self.work != 0 {
+            hash.update(&self.work.to_le_bytes());
+        }
+    }
+}
+
 enum Way {
     Known(u64, Vec<TileCoord>),
     Closed,
@@ -80,6 +107,13 @@ pub(super) fn length(from: TileCoord, points: &[TileCoord]) -> u64 {
 }
 
 impl RoutePlanner {
+    /// Work spent on looking for roads, part of `work`. A caller that stops
+    /// a planner at a number of steps leaves it out: a long road is no
+    /// reason to cut the walk short.
+    pub fn road_work(&self) -> u32 {
+        self.road.work
+    }
+
     /// Guides the march over a road when that costs less than `walk`, the
     /// way without one.
     pub(super) fn take_road(
@@ -90,23 +124,32 @@ impl RoutePlanner {
     ) -> Result<Choice, Terminal> {
         let (from, to) = (self.leg_origin, self.effective_destination());
         let limit = walk.saturating_sub(WORTH);
-        let Some(road) = ground
-            .terrain
-            .road_way(ground.overlay, from, to, limit, ground.cancelled)
-        else {
-            return Ok(Choice::Left);
+        let kept = self.road.kept.take().filter(|kept| kept.0 == limit);
+        let road = if let Some(kept) = kept {
+            kept.1
+        } else {
+            let (road, work) =
+                ground
+                    .terrain
+                    .road_way(ground.overlay, from, to, limit, ground.cancelled);
+            self.work = self.work.saturating_add(work);
+            self.road.work = self.road.work.saturating_add(work);
+            let Some(road) = road else {
+                return Ok(Choice::Left);
+            };
+            road
         };
         let (Some(&entry), Some(&exit)) = (road.turns.first(), road.turns.last()) else {
             return Ok(Choice::Left);
         };
         let (there, mut guidance) = match ground.way(graph, self.look, from, entry)? {
             Way::Known(there, way) if there + road.cost < limit => (there, way),
-            Way::Unproved => return Ok(Choice::Unproved),
+            Way::Unproved => return Ok(self.keep_road(limit, road)),
             _ => return Ok(Choice::Left),
         };
         match ground.way(graph, self.look, exit, to)? {
             Way::Known(on, _) if there + road.cost + on < limit => {}
-            Way::Unproved => return Ok(Choice::Unproved),
+            Way::Unproved => return Ok(self.keep_road(limit, road)),
             _ => return Ok(Choice::Left),
         }
         // The next leg goes on from the end of an approach known in part.
@@ -119,6 +162,11 @@ impl RoutePlanner {
         }
         self.guidance = guidance.into();
         Ok(Choice::Taken)
+    }
+
+    fn keep_road(&mut self, limit: u64, road: RoadWay) -> Choice {
+        self.road.kept = Some(Box::new((limit, road)));
+        Choice::Unproved
     }
 
     /// Carries a leg on round the turns of a road: a road of many short

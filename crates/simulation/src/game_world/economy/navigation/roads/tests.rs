@@ -27,6 +27,27 @@ fn way(
         clear,
     }
     .way(straight_cost(from, to))
+    .0
+}
+
+#[test]
+fn a_slanting_road_is_found_at_the_first_attempt() {
+    // It clips the corner of a cell every eight tiles.
+    let mut roads = Roads::default();
+    line(&mut roads, at(3, 0), at(200, 197));
+    let search = RoadSearch {
+        roads: &roads,
+        from: at(3, 0),
+        to: at(200, 197),
+        clear: &|_, _| true,
+    };
+    let walk = straight_cost(search.from, search.to);
+    let chain = search.chain(walk, &BTreeSet::new(), &mut 0).unwrap();
+    assert!(search.tiles(&chain, &mut 0).is_ok());
+    let (way, work) = search.way(walk);
+    assert_eq!(way.unwrap().turns, [at(3, 0), at(200, 197)]);
+    // Each patch and each tile once.
+    assert!(work < 300, "{work}");
 }
 
 #[test]

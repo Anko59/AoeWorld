@@ -37,8 +37,8 @@ impl RouteTerrain for PlayerMap<'_> {
     }
 
     fn roads_near(&self, from: TileCoord, to: TileCoord) -> bool {
-        // Round water or a wood the way without a road is longer.
-        super::roads::roads_near(&self.world.economy.roads, from, to, 2)
+        let roads = &self.world.economy.roads;
+        super::roads::roads_near(roads, from, to, super::roads::DETOUR)
     }
 
     fn road_tile(&self, tile: TileCoord) -> bool {
@@ -52,8 +52,8 @@ impl RouteTerrain for PlayerMap<'_> {
         to: TileCoord,
         walk: u64,
         cancelled: &dyn Fn() -> bool,
-    ) -> Option<aoe_map::RoadWay> {
-        super::roads::RoadSearch {
+    ) -> (Option<aoe_map::RoadWay>, u32) {
+        let (way, work) = super::roads::RoadSearch {
             roads: &self.world.economy.roads,
             from,
             to,
@@ -62,12 +62,13 @@ impl RouteTerrain for PlayerMap<'_> {
                 aoe_map::route_neighbor_clear(self, overlay, at, offset, cancelled).unwrap_or(false)
             },
         }
-        .way(walk)
-        .inspect(|way| {
+        .way(walk);
+        if let Some(way) = &way {
             self.world
                 .passes
                 .record(crate::game_world::Pass::RoadsOffered, way.turns.len());
-        })
+        }
+        (way, work)
     }
     fn shared_portal_answers(&self) -> Option<(&aoe_map::PortalAnswers, u64)> {
         self.shared

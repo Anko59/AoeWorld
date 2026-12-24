@@ -100,3 +100,34 @@ fn nobody_watching_changes_nothing_about_what_a_road_gives() {
     assert_near(gain(lone, true), gain(lone, false), 5);
     assert_near(gain(company, true), gain(company, false), 5);
 }
+
+/// The ticks a second soldier spends on a road that `build` lays beside the
+/// way a first one took.
+fn second_soldier(build: fn(&mut GameWorld, TileCoord)) -> u64 {
+    let mut w = land(None, true);
+    // Only a way that is one segment long is kept.
+    let (from, to) = (centre(40, 60), centre(68, 60));
+    let go = |w: &mut GameWorld| {
+        let id = w.spawn_kind(PlayerId(0), UnitKind::Militia, from).unwrap();
+        w.issue_move(id, to).unwrap();
+        let on = walk(w, &[id], to).1;
+        // Nobody stands at the goal when the next order names it.
+        w.remove_unit(id);
+        on
+    };
+    assert_eq!(go(&mut w), 0);
+    for x in 30..90 {
+        build(&mut w, TileCoord::new(x, 62));
+    }
+    go(&mut w)
+}
+
+#[test]
+fn a_way_kept_from_before_a_road_is_planned_again_once_it_stands() {
+    // A road the kept ways hear nothing of: the old way is served again.
+    let unheard = second_soldier(|w, tile| {
+        w.economy.roads.insert(tile);
+    });
+    assert_eq!(unheard, 0);
+    assert!(second_soldier(GameWorld::road_finished) > 0);
+}

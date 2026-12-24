@@ -194,9 +194,18 @@ impl NavigationCache {
                     && changed.min.y < area.max.y
             })
         };
+        self.drop_where(|_, entry| overlaps(&entry.area));
+    }
+
+    /// Drops the answers whose origin and destination `stale` names.
+    pub(crate) fn forget(&mut self, stale: impl Fn(TileCoord, TileCoord) -> bool) {
+        self.drop_where(|key, _| stale(key.origin, key.destination));
+    }
+
+    fn drop_where(&mut self, stale: impl Fn(&Key, &Entry) -> bool) {
         let mut freed = 0;
         self.entries.retain(|key, entry| {
-            let keep = !overlaps(&entry.area);
+            let keep = !stale(key, entry);
             if !keep {
                 freed += entry.bytes;
                 self.recency.remove(&(entry.last_used, *key));

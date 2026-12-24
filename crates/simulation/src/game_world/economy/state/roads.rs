@@ -3,7 +3,7 @@
 //! Tiles are grouped in small cells. The connected road tiles of one cell
 //! are a patch, reached through one of its tiles; patches of neighbouring
 //! cells that touch are linked at the length of the road between those
-//! tiles. Patches are worked out when a route first asks and dropped when a
+//! tiles, over the two patches alone. Patches are worked out when a route first asks and dropped when a
 //! tile near them changes. They depend on the road tiles alone, so no route
 //! depends on who asked first.
 use super::blocked::BlockedTiles;
@@ -65,11 +65,23 @@ impl Roads {
         self.tiles.is_empty()
     }
 
-    pub(crate) fn insert(&mut self, tile: TileCoord) {
-        if self.tiles.insert(tile) {
-            *self.areas.entry(area_of(tile)).or_default() += 1;
-            self.changed(tile);
+    /// True when `tile` is the first road of its area: only then can
+    /// `any_area` answer a way differently from before.
+    pub(crate) fn insert(&mut self, tile: TileCoord) -> bool {
+        if !self.tiles.insert(tile) {
+            return false;
         }
+        let count = self.areas.entry(area_of(tile)).or_default();
+        *count += 1;
+        let first = *count == 1;
+        self.changed(tile);
+        first
+    }
+
+    /// The first tile and the side of the area `tile` is counted in.
+    pub(crate) fn area_around(tile: TileCoord) -> (TileCoord, i32) {
+        let area = area_of(tile);
+        (TileCoord::new(area.x * AREA, area.y * AREA), AREA)
     }
 
     pub(crate) fn remove(&mut self, tile: &TileCoord) {
@@ -182,7 +194,6 @@ impl Roads {
         groups
             .into_iter()
             .map(|(at, tiles)| {
-                let reached = self.lengths(cell, at);
                 let links = near
                     .iter()
                     .flat_map(|(cell, groups)| {
@@ -190,33 +201,41 @@ impl Roads {
                             .zip(groups)
                             .map(move |(i, group)| ((*cell, i), group))
                     })
-                    .filter_map(|(key, (at, _))| Some((key, *reached.get(at)?)))
+                    .filter_map(|(key, (to, beside))| Some((key, length(at, &tiles, *to, beside)?)))
                     .collect();
                 Patch { at, tiles, links }
             })
             .collect()
     }
+}
 
-    /// Road lengths from `from` over `cell` and the cells beside it.
-    fn lengths(&self, cell: TileCoord, from: TileCoord) -> BTreeMap<TileCoord, u32> {
-        let mut best = BTreeMap::from([(from, 0)]);
-        let mut queue = BinaryHeap::from([Reverse((0, from))]);
-        while let Some(Reverse((cost, at))) = queue.pop() {
-            if best.get(&at) != Some(&cost) {
-                continue;
-            }
-            for next in around(at) {
-                let c = cell_of(next);
-                if (c.x - cell.x).abs() > 1 || (c.y - cell.y).abs() > 1 || !self.contains(&next) {
-                    continue;
-                }
-                let cost = cost + straight_cost(at, next) as u32;
-                if best.get(&next).is_none_or(|&old| cost < old) {
-                    best.insert(next, cost);
-                    queue.push(Reverse((cost, next)));
-                }
+/// Length of the road from `from`, a tile of `here`, to `to`, a tile of
+/// `beside`, over those two patches; `None` when they do not touch. A road
+/// that clips the corner of a third cell is two links, so that a way over
+/// patches is always a way over their tiles.
+fn length(from: TileCoord, here: &[TileCoord], to: TileCoord, beside: &[TileCoord]) -> Option<u32> {
+    let has =
+        |tile: &TileCoord| here.binary_search(tile).is_ok() || beside.binary_search(tile).is_ok();
+    let touch = |tile: &TileCoord| around(*tile).any(|next| beside.binary_search(&next).is_ok());
+    if !here.iter().any(touch) {
+        return None;
+    }
+    let mut best = BTreeMap::from([(from, 0)]);
+    let mut queue = BinaryHeap::from([Reverse((0, from))]);
+    while let Some(Reverse((cost, at))) = queue.pop() {
+        if at == to {
+            return Some(cost);
+        }
+        if best.get(&at) != Some(&cost) {
+            continue;
+        }
+        for next in around(at).filter(has) {
+            let cost = cost + straight_cost(at, next) as u32;
+            if best.get(&next).is_none_or(|&old| cost < old) {
+                best.insert(next, cost);
+                queue.push(Reverse((cost, next)));
             }
         }
-        best
     }
+    None
 }

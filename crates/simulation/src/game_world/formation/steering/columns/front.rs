@@ -122,7 +122,9 @@ impl GameWorld {
                     .back()
                     .is_none_or(|&end| path::distance(end, goal) >= start)
                 {
-                    let budget = self.fast_route_allowance().saturating_sub(planner.work());
+                    let budget = self
+                        .fast_route_allowance()
+                        .saturating_sub(planner.work() - planner.road_work());
                     let leg = self.poll_world_route_planner(
                         &mut planner,
                         budget,

@@ -10,6 +10,7 @@ use std::collections::BinaryHeap;
 
 #[path = "march/roads.rs"]
 mod roads;
+pub(super) use roads::RoadAnswer;
 pub use roads::RoadWay;
 
 type Graph<'a> = (&'a PortalAnswers, u64, &'a MapChunkGenerator);
@@ -377,6 +378,9 @@ impl RoutePlanner {
                     let around = self.guidance.clone();
                     match self.take_road(graph, &ground, walk)? {
                         roads::Choice::Unproved => {
+                            // Still no first step before the whole road is
+                            // known: the next poll comes back here.
+                            self.road_pending = true;
                             self.guidance.clear();
                             return Ok(());
                         }
