@@ -376,4 +376,17 @@ pub trait View {
         avoid: &[Tile],
     ) -> Option<Tile>;
     fn find_bridge_site(&self, from: Tile, to: Tile) -> Option<(Tile, Tile)>;
+    /// The closed grounds the tiles of `stand` lie on, tile by tile.
+    fn closed_grounds(&self, _stand: &[Tile]) -> Vec<Vec<Tile>> {
+        Vec::new()
+    }
+    /// The first own building on the cheapest way out of a closed ground, and
+    /// the price of all on that way.
+    fn way_out(
+        &self,
+        _from: Tile,
+        _price: &dyn Fn(BuildingKind) -> Option<u32>,
+    ) -> Option<(u32, u32)> {
+        None
+    }
 }

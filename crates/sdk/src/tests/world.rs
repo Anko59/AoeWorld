@@ -13,6 +13,7 @@ mod build_site_scale;
 mod dock;
 #[path = "land.rs"]
 mod land;
+mod pockets;
 #[path = "steward.rs"]
 mod steward;
 mod unit_damage;

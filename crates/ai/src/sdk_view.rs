@@ -179,4 +179,18 @@ impl<T: Access> View for T {
         World::find_bridge_site(self.query(), coord(from), coord(to))
             .map(|(a, b)| (tile(a), tile(b)))
     }
+    fn closed_grounds(&self, stand: &[Tile]) -> Vec<Vec<Tile>> {
+        let stand: Vec<_> = stand.iter().map(|&at| coord(at)).collect();
+        World::closed_grounds(self.query(), &stand)
+            .into_iter()
+            .map(|ground| ground.into_iter().map(tile).collect())
+            .collect()
+    }
+    fn way_out(
+        &self,
+        from: Tile,
+        price: &dyn Fn(BuildingKind) -> Option<u32>,
+    ) -> Option<(u32, u32)> {
+        World::way_out(self.query(), coord(from), price).map(|(building, cost)| (building.0, cost))
+    }
 }
