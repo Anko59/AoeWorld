@@ -27,6 +27,12 @@ impl GameWorld {
                 if sorted.binary_search(&commander).is_ok() {
                     continue;
                 }
+                // An unwatched file takes this order as one. Its followers
+                // have squad places even while only the head is on the map.
+                for slot in 0..self.ranks.get(id).len() {
+                    let follower = self.ranks.get(id)[slot].id;
+                    self.forget_general(follower);
+                }
                 self.forget_general(id);
                 self.set_sergeant(id, false);
                 self.economy.generals.manual.insert(id, self.tick.0);

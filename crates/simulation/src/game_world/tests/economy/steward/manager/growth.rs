@@ -93,6 +93,45 @@ fn the_steward_returns_when_the_town_center_finishes_a_villager() {
 }
 
 #[test]
+fn a_steward_leaves_the_streets_of_a_full_town_open() {
+    let (mut w, _, steward) = active();
+    let player = PlayerId(0);
+    training_on(&mut w, steward);
+    for i in 0..25 {
+        let tile = TileCoord::new(120 + 2 * (i % 5), 120 + 2 * (i / 5));
+        w.spawn_villager(player, WorldPosition::from_tile_center(tile).unwrap())
+            .unwrap();
+    }
+    // Barracks two tiles apart wherever nobody stands: a house fits into each
+    // street, but only against the barracks on both sides.
+    for y in (85..150).step_by(5) {
+        for x in (85..150).step_by(5) {
+            let site = aoe_core::TileRect::from_xywh(x, y, 3, 3);
+            if !w.rect_has_unit(site)
+                && w.validate_building_placement(player, BuildingKind::Barracks, site.min)
+                    .is_ok()
+                && !w.closes_street(player, BuildingKind::Barracks, site)
+            {
+                w.insert_building(player, BuildingKind::Barracks, site, true)
+                    .unwrap();
+            }
+        }
+    }
+    pass(&mut w);
+    let houses: Vec<_> = w
+        .player_buildings_of(player, BuildingKind::House)
+        .map(|b| b.footprint)
+        .collect();
+    assert!(!houses.is_empty(), "the town still finds room for a house");
+    for house in houses {
+        assert!(
+            !w.closes_street(player, BuildingKind::House, house),
+            "{house:?} fills a street"
+        );
+    }
+}
+
+#[test]
 fn a_wall_builder_helps_the_house_placed_by_a_steward() {
     let (mut w, _, steward) = active();
     let player = PlayerId(0);

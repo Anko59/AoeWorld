@@ -6,6 +6,11 @@ pub struct GameQueryStats {
 }
 
 impl crate::GameWorld {
+    /// Spatial records in storage order, one per individual or marching file.
+    pub fn units(&self) -> impl ExactSizeIterator<Item = crate::GameUnit> + '_ {
+        self.units.iter().map(|unit| unit.state)
+    }
+
     /// The units stored at positions `range` (clamped to the population), in
     /// storage order; lets a caller split the population across workers.
     pub fn units_range(

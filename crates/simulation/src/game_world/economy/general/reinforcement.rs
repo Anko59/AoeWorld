@@ -1,12 +1,21 @@
 use super::*;
 impl GameWorld {
+    pub(super) fn reinforcement_counts(&self, id: EntityId, army: &Army) -> [usize; 5] {
+        let mut counts = self.general_counts(id, army).map(usize::from);
+        for &kind in army.pending.values() {
+            if let Some(r) = role(kind) {
+                counts[r] += 1;
+            }
+        }
+        counts
+    }
+
     pub(super) fn general_reinforce(
         &mut self,
         id: EntityId,
         player: PlayerId,
         work: &mut GeneralWork,
     ) {
-        let mut counts = [0; 5];
         let Some(a) = self.economy.generals.armies.get(&id) else {
             return;
         };
@@ -16,20 +25,7 @@ impl GameWorld {
         }
         let weights = a.mix;
         let mut cursors = a.production_scan;
-        for &member in &a.members {
-            if let Some(r) = self
-                .unit(member)
-                .filter(|u| u.hp > 0)
-                .and_then(|u| role(u.kind))
-            {
-                counts[r] += 1;
-            }
-        }
-        for &k in a.pending.values() {
-            if let Some(r) = role(k) {
-                counts[r] += 1;
-            }
-        }
+        let mut counts = self.reinforcement_counts(id, a);
         if ![
             UnitKind::Militia,
             UnitKind::Archer,

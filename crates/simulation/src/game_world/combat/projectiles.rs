@@ -11,9 +11,47 @@ pub enum ProjectileKind {
     Bolt,
     /// Fire streams and boarding hooks use the source's melee damage.
     Melee,
+    /// A file sharing an aim point. Store the number of extra shafts
+    /// here, before any losses, deployment or joining another file.
+    Arrows(u8),
+    Javelins(u8),
+    Bolts(u8),
 }
 
 impl ProjectileKind {
+    fn volley(self, extra: u8) -> Self {
+        if extra == 0 {
+            return self;
+        }
+        match self {
+            Self::Arrow => Self::Arrows(extra),
+            Self::Javelin => Self::Javelins(extra),
+            Self::Bolt => Self::Bolts(extra),
+            // Siege deploys before firing. Ships never form a file.
+            _ => self,
+        }
+    }
+
+    pub(super) fn shots(self) -> u16 {
+        match self {
+            Self::Arrows(n) | Self::Javelins(n) | Self::Bolts(n) => 1 + u16::from(n),
+            _ => 1,
+        }
+    }
+
+    pub(super) fn code(self) -> u8 {
+        match self {
+            Self::Arrow => 0,
+            Self::Javelin => 1,
+            Self::Stone => 2,
+            Self::Bolt => 3,
+            Self::Melee => 4,
+            Self::Arrows(_) => 5,
+            Self::Javelins(_) => 6,
+            Self::Bolts(_) => 7,
+        }
+    }
+
     fn damage_kind(self) -> DamageKind {
         if self == Self::Melee {
             DamageKind::Melee
@@ -205,7 +243,7 @@ impl GameWorld {
             to,
             launched: self.tick,
             impact: Tick(self.tick.0.saturating_add(ticks)),
-            kind,
+            kind: kind.volley(self.ranks.count(attacker) as u8),
             attack: damage.0,
             bonus: damage.1,
             secondary,

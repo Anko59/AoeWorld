@@ -236,6 +236,7 @@ impl GameWorld {
             if max_dropoff_distance.is_some_and(|limit| {
                 super::super::dropoff::ring_distance(rect, near) > limit
             }) || !s.home.covers(rect, 0)
+                || self.closes_street(s.player, kind, rect)
                 || self.validate_explored_footprint(s.player, rect).is_err()
                 || self.validate_building_placement(s.player, kind, tile).is_err()
                 // The AI never builds on top of its own people.

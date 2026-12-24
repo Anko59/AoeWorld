@@ -253,6 +253,10 @@ impl Economy {
                 hash.update(b"remote trip\0");
                 hash.update(&trip.due.to_le_bytes());
                 hash.update(&[u8::from(trip.first_delivery)]);
+                if trip.short > 0 {
+                    hash.update(b"short load\0");
+                    hash.update(&trip.short.to_le_bytes());
+                }
             }
             hash.update(&(task.failed_dropoffs.len() as u64).to_le_bytes());
             for tile in &task.failed_dropoffs {

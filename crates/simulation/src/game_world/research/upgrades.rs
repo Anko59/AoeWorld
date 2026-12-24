@@ -168,7 +168,7 @@ impl GameWorld {
         for at in touched {
             let s = &mut self.units[at].state;
             s.kind = to;
-            upgraded += 1;
+            upgraded += 1 + self.ranks.count(s.id);
             if let Some(maximum) = native_hp {
                 crate::civilisation::set_unit_max_hp(s, maximum);
             } else {

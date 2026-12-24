@@ -166,6 +166,7 @@ impl GameWorld {
             || self.units[index].order.is_some()
             || unit.kind.is_trebuchet()
             || now >= self.weapon_ready_tick(index)
+            || (unit.kind.is_siege() && self.ranks.count(id) > 0)
             || (attacker.origin.is_some() && unit.stance != CombatStance::Aggressive)
         {
             return false;
@@ -273,6 +274,14 @@ impl GameWorld {
             self.stop_movement(index);
             self.reset_native_swing(id, before.kind, changed);
             return;
+        }
+        // A battery travels as one. In firing range each machine needs
+        // its own firing arc, minimum range and projectile roll.
+        if before.kind.is_siege()
+            && before.kind != crate::UnitKind::Petard
+            && self.ranks.count(id) > 0
+        {
+            self.deploy_file(id);
         }
         // A legal blow does not wait for a preferred point. Keep approaching
         // it while striking, so the front does not stop and wall off the rear.

@@ -129,10 +129,11 @@ fn armies(world: &GameWorld) -> (Value, Value) {
                 tile.y.div_euclid(FIGHT_TILES),
             );
             let fight = fights.entry(square).or_default();
-            fight.0 += 1;
-            fight.1 += i64::from(unit.position.x);
-            fight.2 += i64::from(unit.position.y);
-            *fight.3.entry(unit.player.0).or_default() += 1;
+            let size = world.file_size(unit.id);
+            fight.0 += size;
+            fight.1 += i64::from(unit.position.x) * size as i64;
+            fight.2 += i64::from(unit.position.y) * size as i64;
+            *fight.3.entry(unit.player.0).or_default() += size;
         }
     }
     armies.sort_by_key(|(size, _)| std::cmp::Reverse(*size));
