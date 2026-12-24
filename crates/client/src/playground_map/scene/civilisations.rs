@@ -55,6 +55,7 @@ fn manager_role(kind: aoe_protocol::UnitKind) -> Option<&'static str> {
         K::General => "General",
         K::Captain => "Captain",
         K::Abbot => "Abbot",
+        K::Ranger => "Ranger",
         K::Merchant => "Merchant",
         K::Pioneer => "Pioneer",
         _ => return None,

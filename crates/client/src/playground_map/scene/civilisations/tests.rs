@@ -86,18 +86,25 @@ fn managers_use_the_art_of_their_civilisation_and_keep_stock_art_without_it() {
     };
     // Civilisation 6 has the Asian king and hero, civilisation 1 only a monk.
     let rows = CivilisationArt {
-        units: vec![row(1, 125, 5), row(6, 434, 10), row(6, 1180, 11)],
+        units: vec![
+            row(1, 125, 5),
+            row(6, 434, 10),
+            row(6, 1180, 11),
+            row(6, 1572, 12),
+            row(6, 1186, 13),
+        ],
         ..Default::default()
     };
     let idle = |civ, kind| manager_art(&rows, civ, kind).map(|art| art.idle);
     assert_eq!(idle(6, UnitKind::Governor), Some(Some(10)));
-    assert_eq!(idle(6, UnitKind::Steward), Some(Some(10)));
+    assert_eq!(idle(6, UnitKind::Steward), Some(Some(12)));
     assert_eq!(idle(6, UnitKind::General), Some(Some(11)));
     assert_eq!(idle(1, UnitKind::Abbot), Some(Some(5)));
     // No art for the role, the civilisation or the kind: the stock pose stays.
     assert_eq!(idle(1, UnitKind::Governor), None);
     assert_eq!(idle(1, UnitKind::General), None);
-    assert_eq!(idle(6, UnitKind::Ranger), None);
+    assert_eq!(idle(1, UnitKind::Ranger), None);
+    assert_eq!(idle(6, UnitKind::Ranger), Some(Some(13)));
     assert_eq!(idle(6, UnitKind::Villager), None);
 }
 
