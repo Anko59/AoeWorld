@@ -188,10 +188,13 @@ pub(super) fn keep_a_way(
             || (w.economy.gate_tiles.contains_key(&t) && own(t).is_some())
     });
     // The ground leading out of the box is one: it meets again further off.
+    // Nothing leads on over the edge of the map.
     let mut outside = BTreeSet::new();
+    let (low_x, high_x) = (center.x - reach, center.x + reach);
+    let (low_y, high_y) = (center.y - reach, center.y + reach);
     for y in area.min.y..area.max.y {
         for x in area.min.x..area.max.x {
-            if x == area.min.x || y == area.min.y || x == area.max.x - 1 || y == area.max.y - 1 {
+            if x == low_x || y == low_y || x == high_x || y == high_y {
                 outside.insert(ground.at(TileCoord::new(x, y)));
             }
         }
@@ -233,11 +236,11 @@ pub(super) fn keep_a_way(
     }
 
     // What has to stay joined: the world outside, and the largest ground
-    // beside each of the realm's buildings inside the ring. A nook with
-    // neither is walled as before.
+    // beside each of the realm's buildings in the box. A nook with neither
+    // is walled as before.
     let mut anchors: BTreeSet<usize> = outside.first().copied().into_iter().collect();
-    let buildings: BTreeSet<EntityId> = (center.y - radius + 1..center.y + radius)
-        .flat_map(|y| (center.x - radius + 1..center.x + radius).map(move |x| TileCoord::new(x, y)))
+    let buildings: BTreeSet<EntityId> = (area.min.y..area.max.y)
+        .flat_map(|y| (area.min.x..area.max.x).map(move |x| TileCoord::new(x, y)))
         .filter_map(|t| w.building_at_for(player, t))
         .collect();
     for b in buildings
