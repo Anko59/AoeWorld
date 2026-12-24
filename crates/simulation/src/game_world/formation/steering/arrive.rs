@@ -10,6 +10,7 @@ impl GameWorld {
         leader: EntityId,
         changed: &mut Vec<EntityId>,
     ) -> bool {
+        self.renew_taken_places(leader);
         let Some(group) = self.formations.get(&leader) else {
             return false;
         };
@@ -107,7 +108,7 @@ impl GameWorld {
         }
         for (_, index, goal) in moves {
             let before = self.units[index].state;
-            self.formations.arrivals += 1;
+            self.formations.arrivals += 1 + u64::from(self.ranks.count(before.id));
             let previous_tile = before.position.tile_floor();
             let stored = &mut self.units[index];
             stored.state.previous_position = before.position;

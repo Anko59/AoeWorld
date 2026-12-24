@@ -40,6 +40,36 @@ export function eachChange(before, after, gone, come) {
   }
 }
 
+// Changes the kept rows in place, telling of each as eachChange() does.
+export function patchRows({ buffer, rows }, changed, ids, gone, come) {
+  let length = rows.length;
+  const copy = (from, at) => { for (let i = 0; i < ROW; i++) buffer[at + i] = changed[from + i]; };
+  const added = [];
+  for (let from = 0; from + ROW <= changed.length; from += ROW) {
+    const at = rowOf(rows, changed[from]);
+    if (at < length && rows[at] === changed[from]) { gone(rows, at); copy(from, at); come(rows, at); } else added.push(from);
+  }
+  const left = [...ids].map(id => [id, rowOf(rows, id)]).filter(([id, at]) => at < length && rows[at] === id)
+    .map(([, at]) => at).sort((a, b) => a - b);
+  for (const at of left) gone(rows, at);
+  left.forEach((at, n) => buffer.copyWithin(at - n * ROW, at + ROW, left[n + 1] ?? length));
+  length -= left.length * ROW;
+  const total = length + added.length * ROW;
+  if (total > buffer.length) {
+    const wider = new Float64Array(Math.ceil(total / ROW * 1.25) * ROW);
+    wider.set(buffer.subarray(0, length)); buffer = wider;
+  }
+  // From the back: every row moves once. New buildings mostly go last.
+  const kept = buffer.subarray(0, length);
+  for (let n = added.length - 1, end = length; n >= 0; n--) {
+    const at = rowOf(kept.subarray(0, end), changed[added[n]]);
+    buffer.copyWithin(at + (n + 1) * ROW, at, end);
+    copy(added[n], at + n * ROW); come(buffer, at + n * ROW);
+    end = at;
+  }
+  return { buffer, rows: buffer.subarray(0, total) };
+}
+
 // Where the row of a building starts, or where it belongs.
 export function rowOf(rows, id) {
   let low = 0, high = rows.length / ROW;

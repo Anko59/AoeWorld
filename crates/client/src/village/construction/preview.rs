@@ -11,52 +11,88 @@ pub(crate) fn show(client: &Client, units: &mut Vec<SceneUnit>) {
         .placement
         .zip(client.pointer.and_then(|p| origin(client, p)))
     else {
-        super::super::building_panel::placement_update(&[]);
+        super::super::building_panel::placement_update(&[], "");
         return;
     };
+    if client.village.compound.is_some() {
+        return camp(client, at, units);
+    }
     let tiles = tiles(client, at).unwrap_or_default();
     let span = Span::new(client, kind, &tiles);
     let joined = wall_neighbours(client, kind, &tiles, &span);
-    let player = owner(client);
-    let age = client
-        .village
-        .players
-        .iter()
-        .find(|p| p.player == player)
-        .map_or(aoe_protocol::Age::Dark, |p| p.age);
     for (index, &tile) in tiles.iter().enumerate() {
         let rect = footprint(client, kind, tile);
-        let position = [
-            f64::from(rect.min.x + rect.max.x) / 2.0,
-            f64::from(rect.min.y + rect.max.y) / 2.0,
-        ];
-        let body = SceneUnit {
-            kind: if kind == BuildingKind::Bridge {
-                building_ui::bridge_piece(&tiles, index)
-            } else {
-                SceneUnitKind::building(building_ui::age_sprite_slot(kind, 1000, false, age) as u8)
-            },
-            id: EntityId((1 << 31) + index as u32),
-            position,
-            visual: SceneUnitVisual::new(false)
-                .with_player(Some(player), player, client.team_colour, false)
-                .with_ghost(span.affordable && span.fits[index]),
-            facing: building_ui::building_facing(kind, 1000, rect, |t| joined.contains(&t)),
-            elevation_meters: map::elevation_at_world(client, position) as f32,
-        };
-        units.push(map::scene::preview_building(client, player, kind, body).unwrap_or(body));
+        let bridge = kind == BuildingKind::Bridge;
+        let piece = bridge.then(|| building_ui::bridge_piece(&tiles, index));
+        let legal = span.affordable && span.fits[index];
+        units.push(ghost(client, (kind, rect, piece), index, legal, &joined));
     }
     let red = if span.affordable {
         tiles.len() - span.laid()
     } else {
         tiles.len()
     };
-    super::super::building_panel::placement_update(&[
-        f64::from(u8::from(span.valid())),
-        tiles.len() as f64,
-        red as f64,
-        f64::from(reason(client, kind, &tiles, &span)),
-    ]);
+    super::super::building_panel::placement_update(
+        &[
+            f64::from(u8::from(span.valid())),
+            tiles.len() as f64,
+            red as f64,
+            f64::from(reason(client, kind, &tiles, &span)),
+        ],
+        "",
+    );
+}
+
+/// The camp as a click would build it; what does not fit is red.
+fn camp(client: &Client, at: TileCoord, units: &mut Vec<SceneUnit>) {
+    let plan = compound::plan(client, at);
+    let sites = plan.sites.iter().map(|&site| (site, true));
+    let blocked = plan.blocked.iter().map(|&site| (site, false));
+    for (index, ((kind, tile), legal)) in sites.chain(blocked).enumerate() {
+        let rect = footprint(client, kind, tile);
+        let site = (kind, rect, None);
+        units.push(ghost(client, site, index, legal, &BTreeSet::new()));
+    }
+    let state = [
+        f64::from(u8::from(!plan.sites.is_empty())),
+        (plan.sites.len() + plan.blocked.len()) as f64,
+        plan.blocked.len() as f64,
+        0.0,
+    ];
+    super::super::building_panel::placement_update(&state, &compound::describe(&plan));
+}
+
+/// A building of `kind` on `rect`, its walls joined up with those on `joined`.
+fn ghost(
+    client: &Client,
+    (kind, rect, bridge): (BuildingKind, TileRect, Option<SceneUnitKind>),
+    index: usize,
+    legal: bool,
+    joined: &BTreeSet<TileCoord>,
+) -> SceneUnit {
+    let player = owner(client);
+    let players = &client.village.players;
+    let age = players
+        .iter()
+        .find(|p| p.player == player)
+        .map_or(aoe_protocol::Age::Dark, |p| p.age);
+    let position = [
+        f64::from(rect.min.x + rect.max.x) / 2.0,
+        f64::from(rect.min.y + rect.max.y) / 2.0,
+    ];
+    let body = SceneUnit {
+        kind: bridge.unwrap_or_else(|| {
+            SceneUnitKind::building(building_ui::age_sprite_slot(kind, 1000, false, age) as u8)
+        }),
+        id: EntityId((1 << 31) + index as u32),
+        position,
+        visual: SceneUnitVisual::new(false)
+            .with_player(Some(player), player, client.team_colour, false)
+            .with_ghost(legal),
+        facing: building_ui::building_facing(kind, 1000, rect, |t| joined.contains(&t)),
+        elevation_meters: map::elevation_at_world(client, position) as f32,
+    };
+    map::scene::preview_building(client, player, kind, body).unwrap_or(body)
 }
 
 /// Index of the hint in `web/interface/buildings.js`; 0 is the general one.

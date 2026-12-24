@@ -309,18 +309,28 @@ test("towns and provinces follow the buildings that changed and leave the others
       return Math.floor((seed / 2147483648) * n);
     };
     const rows = [...west, ...east, ...rival];
+    // A second layer only hears of the building that changed.
+    const patched = initSettlements(() => null);
+    patched.update(rows.flat());
     let differing = 0;
     const plain = (value: unknown) =>
       JSON.stringify(value, (key, v) =>
         key === "cells" ? undefined : v instanceof Map ? [...v].sort() : v,
       );
     for (let step = 0; step < 200; step++) {
-      if (random(3) === 0) rows.splice(random(rows.length), 1);
-      else rows.push(house(100 + step, random(1590), 1 + random(3), random(5)));
+      if (random(3) === 0) {
+        const [gone] = rows.splice(random(rows.length), 1);
+        patched.patch([], gone?.slice(0, 1) ?? []);
+      } else {
+        const built = house(100 + step, random(1590), 1 + random(3), random(5));
+        rows.push(built);
+        patched.patch(built, []);
+      }
       const list = towns(rows),
         again = rows.flat(),
         mine = new Set([3]);
       if (plain(list) !== plain(groupBases(again))) differing++;
+      if (plain(list) !== plain(patched.places())) differing++;
       if (
         plain(holdersOf(counts, mine)) !==
         plain(holders(again, grid, 16, 1600, mine))

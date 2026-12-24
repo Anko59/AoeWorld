@@ -3,7 +3,7 @@ use aoe_core::{Seed, TileCoord, WorldConfig, WorldPosition};
 
 #[test]
 fn minimap_counts_every_actor_independent_of_order() {
-    let actors = (0..70000).map(|i| (42, PlayerId((i % 3) as u16)));
+    let actors = (0..70000).map(|i| (42, PlayerId((i % 3) as u16), 1));
     let expected = vec![
         (42, PlayerId(0), 23334),
         (42, PlayerId(1), 23333),
@@ -11,6 +11,19 @@ fn minimap_counts_every_actor_independent_of_order() {
     ];
     assert_eq!(layers(actors.clone(), std::iter::empty())[0], expected);
     assert_eq!(layers(actors.rev(), std::iter::empty())[0], expected);
+}
+
+#[test]
+fn a_marching_file_counts_as_many_soldiers_on_the_minimap() {
+    let actors = [
+        (25, PlayerId(0), 8),
+        (25, PlayerId(1), 5),
+        (25, PlayerId(0), 2),
+    ];
+    let buildings = [(25, PlayerId(0), 1)];
+    let [units, sites] = layers(actors.into_iter(), buildings.into_iter());
+    assert_eq!(units, [(25, PlayerId(0), 10), (25, PlayerId(1), 5)]);
+    assert_eq!(sites, buildings);
 }
 
 #[test]
@@ -62,8 +75,11 @@ fn minimap_does_not_make_one_town_from_two_players() {
 
 #[test]
 fn minimap_overflow_keeps_both_owners_in_every_coarse_cell() {
-    let actors = (0..=u16::MAX).flat_map(|cell| [(cell, PlayerId(0)), (cell, PlayerId(1))]);
-    let [entries, buildings] = layers(actors, [(0, PlayerId(0)), (257, PlayerId(0))].into_iter());
+    let actors = (0..=u16::MAX).flat_map(|cell| [(cell, PlayerId(0), 1), (cell, PlayerId(1), 1)]);
+    let [entries, buildings] = layers(
+        actors,
+        [(0, PlayerId(0), 1), (257, PlayerId(0), 1)].into_iter(),
+    );
     assert_eq!(buildings, [(257, PlayerId(0), 2)]);
     assert_eq!(entries.len(), 128 * 128 * 2);
     for pair in entries.as_chunks::<2>().0 {
@@ -89,8 +105,12 @@ fn forces_report_the_commonest_kind_and_keep_civilians_apart() {
         (7, them, UnitKind::Militia, 1),
         (9, us, UnitKind::Villager, 1),
     ];
+    let men = men.map(|(cell, owner, kind)| (cell, owner, kind, 1));
     assert_eq!(forces(&men), expected);
     let mut reversed = men;
     reversed.reverse();
     assert_eq!(forces(&reversed), expected);
+    let mut file = men;
+    file[2].3 = 10;
+    assert_eq!(forces(&file)[0], (7, us, UnitKind::Militia, 12));
 }

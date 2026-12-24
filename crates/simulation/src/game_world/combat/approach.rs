@@ -7,6 +7,7 @@ mod crowd;
 use crate::{GameUnit, GameWorld, GameWorldError};
 use aoe_core::{EntityId, TileCoord, TileRect, WorldPosition};
 pub(crate) use crowd::Crowd;
+pub(crate) use refused::Refused;
 pub(crate) use sealed::{GroundChanges, Sealed};
 use std::{
     cmp::Reverse,
@@ -395,6 +396,30 @@ impl GameWorld {
             Goal::Building(rect) => rect.width().max(rect.height()),
         };
         let radius = reach + span;
+        let near = (i64::from(origin.x) - i64::from(centre.x))
+            .abs()
+            .max((i64::from(origin.y) - i64::from(centre.y)).abs())
+            <= REGION_PROOF_TILES;
+        let acquiring = mode == FiringArea::Acquisition;
+        let bucket = aoe_map::LandBucket::for_radius(kind.collision_radius()).filter(|_| {
+            !kind.is_naval()
+                && (if acquiring {
+                    self.has_route_navigation()
+                } else {
+                    near
+                })
+        });
+        let reachable = |tile| {
+            bucket.is_none_or(|bucket| {
+                !matches!(
+                    self.land_reachable(unit.player, bucket, origin, tile),
+                    Ok(false)
+                )
+            })
+        };
+        if acquiring && self.area_refused(unit, goal, (min, range), reachable) {
+            return Ok(None);
+        }
         let mut candidates = Vec::new();
         for dy in -radius..=radius {
             for dx in -radius..=radius {
@@ -411,20 +436,8 @@ impl GameWorld {
             }
         }
         candidates.sort_unstable_by_key(|&(distance, y, x, _)| (distance, y, x));
-        let near = (i64::from(origin.x) - i64::from(centre.x))
-            .abs()
-            .max((i64::from(origin.y) - i64::from(centre.y)).abs())
-            <= REGION_PROOF_TILES;
-        let acquiring = mode == FiringArea::Acquisition;
-        let bucket = aoe_map::LandBucket::for_radius(kind.collision_radius()).filter(|_| {
-            !kind.is_naval()
-                && (if acquiring {
-                    self.has_route_navigation()
-                } else {
-                    near
-                })
-        });
-        pick_firing_tile(
+        let mut refused = Vec::new();
+        let answer = pick_firing_tile(
             candidates,
             (bucket.is_some(), mode),
             |tile| {
@@ -438,15 +451,15 @@ impl GameWorld {
                     && self.unit_step_clear(kind, to, from).unwrap_or(false))
             },
             |at| !acquiring || self.interaction_point_free(unit.id, at),
-            |tile| {
-                bucket.is_none_or(|bucket| {
-                    !matches!(
-                        self.land_reachable(unit.player, bucket, origin, tile),
-                        Ok(false)
-                    )
-                })
-            },
-        )
+            reachable,
+            &mut refused,
+        )?;
+        if acquiring && !refused.is_empty() {
+            let corner = |by: i32| TileCoord::new(centre.x + by, centre.y + by);
+            let window = TileRect::new(corner(-radius), corner(radius));
+            self.keep_refused(unit, goal, (min, range), refused, window);
+        }
+        Ok(answer)
     }
 }
 
@@ -454,6 +467,7 @@ mod firing;
 use firing::pick_firing_tile;
 mod breach;
 mod prefetch;
+mod refused;
 mod sealed;
 #[cfg(test)]
 mod tests;

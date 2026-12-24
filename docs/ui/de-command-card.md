@@ -70,7 +70,7 @@ cell when they replace a predecessor.
 
 | Context | AoeWorld additions |
 | --- | --- |
-| Villager | E Move, V switches build pages, B or Escape returns, economic C Bridge and military T Road |
+| Villager | A War camp (a group of buildings with one click), E Move, V switches build pages, B or Escape returns, economic C Bridge and military T Road |
 | Military | W Move, E General-only Move or Auto-scout, G Stop, B Delete. A mixed group keeps villager and combat commands reachable across pages. |
 | Fishing and transport | Move uses an adjacent cell while the supported ship action keeps Q |
 | Town Center and Castle | Steward W at Town Center, Vassal Q and General R at Castle |

@@ -19,7 +19,7 @@ impl GameWorld {
     }
 
     /// Orders units back to what they were doing, through the ordinary order
-    /// paths; a refused order leaves the unit idle.
+    /// paths. Invalid targets can still leave a delivery or march to finish.
     pub(super) fn resume_jobs(&mut self, snapshot: &WorldSnapshot, report: &mut RestoreReport) {
         let mut grouped = std::collections::BTreeSet::new();
         let mut failed_moves = IdList::new();
@@ -85,6 +85,8 @@ impl GameWorld {
                 continue;
             }
             let supplied = self.use_saved_route(id, record.route.as_ref(), None);
+            self.order_diagnostics.restoring_trip =
+                record.gather.trip().map(|(_, short)| (id, short));
             let result = if let Some(building) = record.garrison_order {
                 let result = self.issue_garrison(player, id, building);
                 if result.is_ok() && record.shelter_intent != Default::default() {
@@ -93,13 +95,22 @@ impl GameWorld {
                         .insert(id, record.shelter_intent);
                 }
                 result
-            } else if let Some((_, Some(farm))) = record.gather {
+            } else if let Some((_, Some(farm))) = record.gather.site() {
                 self.issue_farm(player, id, farm)
-            } else if let Some((node, None)) = record.gather {
+            } else if let Some((node, None)) = record.gather.site() {
                 if node == super::super::economy::DELIVERY_ONLY {
                     self.issue_cargo_return(id)
                 } else {
-                    self.issue_gather(player, id, node)
+                    let job = self.issue_gather(player, id, node);
+                    // The last load can be en route after the tree, mine
+                    // or food source is exhausted. Preserve the refusal
+                    // and let this villager finish the paid-for trip home.
+                    if matches!(&job, Err(crate::EconomyError::InvalidResource))
+                        && record.unit.carried.is_some()
+                    {
+                        let _ = self.issue_cargo_return(id);
+                    }
+                    job
                 }
             } else if let Some((building, works_repair)) = record.build {
                 let result = self.issue_construct(player, &[id], building);
@@ -114,14 +125,28 @@ impl GameWorld {
                 self.issue_hunt(player, &[id], animal)
             } else if let Some(target) = record.unit.attack_target {
                 let result = self.issue_attack_in_combat_phase(player, id, target);
-                if let Some(attack) = self.combat.attackers.get_mut(&id) {
-                    attack.resume = record.scalar_attack_move.map(|at| {
+                if result.is_ok() && !grouped.contains(&id) {
+                    self.resume_pursuit(record, target);
+                }
+                let resume = record
+                    .scalar_attack_move
+                    .filter(|&at| self.config.valid_map_position(at))
+                    .map(|at| {
                         super::super::formation::Resume::new(
                             at,
                             crate::MovementWaypoint::individual(at, true),
                         )
                     });
+                if let Some(attack) = self.combat.attackers.get_mut(&id) {
+                    attack.resume = resume;
                     attack.swing_started = record.swing_started.unwrap_or(0).min(self.tick.0);
+                } else if matches!(&result, Err(crate::EconomyError::InvalidTarget))
+                    && let Some(resume) = resume
+                    && !grouped.contains(&id)
+                {
+                    // Same hand-off as end_attack. A dead, allied or hidden
+                    // target cannot be pursued. The original march survives.
+                    self.combat.resuming.insert(id, resume);
                 }
                 result
             } else if let Some(at) = record.scalar_attack_move {
@@ -146,13 +171,22 @@ impl GameWorld {
                 }
                 result
             } else {
+                self.order_diagnostics.restoring_trip = None;
                 self.finish_saved_route(id, supplied);
                 continue;
             };
+            self.order_diagnostics.restoring_trip = None;
+            if result.is_ok()
+                && let Some((load, _)) = record.gather.trip()
+            {
+                self.resume_timed_load(id, load);
+            }
             self.finish_saved_route(id, supplied);
             match result {
                 Ok(()) => report.jobs_resumed += 1,
-                Err(_) => report.jobs_lost += 1,
+                Err(_) => {
+                    report.jobs_lost += 1;
+                }
             }
         }
         self.restore_player_queues(&snapshot.units, &failed_moves);
@@ -169,6 +203,48 @@ impl GameWorld {
             record.unit.kind == crate::UnitKind::Villager && record.general_order_tick.is_some()
         });
         self.recall_restored_villagers(posted.map(|record| record.unit.id));
+    }
+
+    /// An accepted attack which was still closing when the game was saved.
+    /// Keep a committed leg if it still leads into weapon range. Recover
+    /// the asynchronous search clocks of field troops instead of making
+    /// every army in the world solve for a firing tile on the first tick.
+    fn resume_pursuit(&mut self, record: &UnitRecord, target: EntityId) -> Option<()> {
+        let id = record.unit.id;
+        let now = self.tick.0;
+        if self.combat.attackers.get(&id)?.repath_tick > now {
+            return None;
+        }
+        let unit = self.unit(id)?;
+        let player = unit.player;
+        let goal = self.attack_goal(target, player)?;
+        let (min, range) = self.native_attack_ranges(player, &self.unit_state_stats(&unit));
+        if goal.distance_squared(unit.position) <= range * range {
+            return Some(());
+        }
+        let walked = self.saved_route_for(id, false).is_some_and(|route| {
+            route.origin == unit.position
+                && Some(route.destination) == record.move_to
+                && (min * min..=range * range).contains(&goal.distance_squared(route.destination))
+        }) && record
+            .move_to
+            .is_some_and(|at| self.issue_task_move(id, at).is_ok());
+        // A person keeps immediate control. Field troops without a leg get
+        // a turn within one normal repath period. Only a retained approach
+        // to an immobile building can use a longer offscreen cycle.
+        if !self.vision.human_seats.is_empty()
+            && !self.vision.human_seats.contains(&player)
+            && !self.watched_tile(unit.position.tile_floor())
+        {
+            let period = if walked {
+                self.approach_period(player, unit.position, goal)
+            } else {
+                self.repath_ticks().max(1)
+            };
+            let phase = (u64::from(id.0.wrapping_mul(2654435761)) * period) >> 32;
+            self.combat.attackers.get_mut(&id)?.repath_tick = now + 1 + phase;
+        }
+        Some(())
     }
 
     pub(super) fn restore_player_queues(&mut self, records: &[UnitRecord], failed_moves: &IdList) {
@@ -224,5 +300,67 @@ impl GameWorld {
                 self.resume_queued_moves(&mut [id]);
             }
         }
+    }
+}
+
+impl GameWorld {
+    /// An impact can refer directly to the ID of an individual soldier.
+    /// Keep these checks and the installation of the files together.
+    pub(super) fn restore_combatants(
+        &mut self,
+        snapshot: &mut WorldSnapshot,
+        report: &mut RestoreReport,
+    ) -> Result<(), super::SnapshotError> {
+        use super::{Management, SnapshotError};
+        use std::mem::take;
+        self.combat.hp_quarters = take(&mut snapshot.hp_quarters);
+        self.combat.next_projectile = snapshot.next_projectile;
+        for &p in &snapshot.projectiles {
+            self.combat.impacts.insert((p.impact, p.id));
+            self.combat.projectiles.insert(p.id, p);
+        }
+        if report.units_lost + report.buildings_lost > 0 {
+            return Err(SnapshotError::Unplaced {
+                units: report.units_lost,
+                buildings: report.buildings_lost,
+            });
+        }
+        let mut used = vec![false; self.next_entity_id as usize];
+        for record in &mut snapshot.units {
+            if let Some(Management::Ranks { size, soldiers }) = &mut record.management {
+                let u = record.unit;
+                if !(2..=256).contains(size)
+                    || soldiers.len() >= 256
+                    || self.ranks.size > 0 && self.ranks.size != *size
+                    || !self.ranks_eligible(&u)
+                    || self.ranks.count(u.id) > 0
+                    || soldiers.iter().any(|s| {
+                        u64::from(s.id.0) >= self.next_entity_id
+                            || self.combat.hp_quarters[s.id.0 as usize] >= 4
+                            || std::mem::replace(&mut used[s.id.0 as usize], true)
+                            || self.lookup.contains_key(&s.id)
+                            || self.economy.buildings.contains_key(&s.id)
+                            || self.animal(s.id).is_some()
+                    })
+                {
+                    return Err(SnapshotError::Soldiers);
+                }
+                self.ranks.size = *size;
+                report.units += soldiers.len();
+                self.change_unit_census(u.player, None, Some(u.kind), soldiers.len() as u32);
+                // The validated followers occupy squad places even before
+                // anyone looks at this file and it deploys.
+                if let Some(general) = self.general_controller(u.id) {
+                    for soldier in soldiers.iter() {
+                        self.claim_general_unit(general, soldier.project(u));
+                    }
+                }
+                self.ranks.put(u.id, take(soldiers));
+                if self.ranks.injured(u.id) {
+                    self.note_wounded(u.player, u.id);
+                }
+            }
+        }
+        Ok(())
     }
 }

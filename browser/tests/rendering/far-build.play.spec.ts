@@ -130,3 +130,36 @@ test("a villager selected before zooming out is the one sent to a far foundation
   await page.mouse.click(700, 340);
   await expect.poll(() => crews).toEqual([1]);
 });
+
+test("one click lays out a war camp of ordinary building orders and pays its shown price", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  expect(
+    (await request.post("/maps/reset?scenario=feudal-military")).status(),
+  ).toBe(204);
+  await forceWebGl(page);
+  await gameAssets(page);
+  await page.goto("/?play=1#x=128&y=128&zoom=.04");
+  await expect(page.locator("#connection")).toHaveText("connected");
+  await openTab(page, "build");
+  const wood = page.locator("#stockpile-wood");
+  await expect(wood).toHaveText("10000");
+  await page.locator('[aria-label="War camp size"] button').first().click();
+  await page.locator('[aria-label="War camp"] [data-id="0"]').click();
+  await page.mouse.move(650, 380);
+  await expect(page.locator("#far-footprint")).toHaveAttribute(
+    "data-valid",
+    "true",
+  );
+  const status = page.locator("#far-building p");
+  await expect(status).toContainText("military buildings");
+  const plan = (await status.textContent()) ?? "";
+  const price = Number(/(\d+) wood/.exec(plan)?.[1]);
+  const sites = await page.locator("#far-footprint polygon").count();
+  expect(sites, plan).toBeGreaterThan(1);
+  await page.mouse.click(650, 380);
+  await expect(status).toContainText(`Accepted ${sites} building orders`);
+  await expect(wood).toHaveText(String(10000 - price));
+});

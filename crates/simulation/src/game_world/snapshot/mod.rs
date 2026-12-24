@@ -6,6 +6,7 @@
 //! ordinary placement and order paths (derived indexes rebuilt, identities
 //! kept); search frontiers, trade runs and carcasses restart (`RestoreReport`).
 mod capture;
+pub use capture::Captured;
 mod civilisation_balances;
 mod cut;
 mod general;
@@ -18,9 +19,8 @@ mod records;
 mod routes;
 mod stage;
 mod unit;
-use super::{BuildingKind, ConstructionState, GameWorld, GameWorldError};
+use super::{BuildingKind, ConstructionState, GameUnit, GameWorld, GameWorldError};
 use aoe_core::{EntityId, REFERENCE_HZ};
-pub use capture::Captured;
 pub use phase::RestorePhase;
 pub use records::*;
 pub(crate) use routes::{RestoringRoute, RoutePoints, SavedFormationRoute, SavedRoute};
@@ -124,6 +124,7 @@ impl GameWorld {
         for player in &snapshot.players {
             self.refresh_team_bonuses(player.player);
         }
+        snapshot.assemble_campaign(self);
         self.diplomacy.history = take(&mut snapshot.diplomacy_history);
         self.diplomacy.chat = take(&mut snapshot.chat);
         self.diplomacy.conquests = take(&mut snapshot.conquests);
@@ -193,18 +194,7 @@ impl GameWorld {
         self.wildlife.graze_steps = snapshot.graze_steps;
         self.next_entity_id = snapshot.next_entity_id;
         self.restore_relics(take(&mut snapshot.relics))?;
-        self.combat.hp_quarters = take(&mut snapshot.hp_quarters);
-        self.combat.next_projectile = snapshot.next_projectile;
-        for &p in &snapshot.projectiles {
-            self.combat.impacts.insert((p.impact, p.id));
-            self.combat.projectiles.insert(p.id, p);
-        }
-        if report.units_lost + report.buildings_lost > 0 {
-            return Err(SnapshotError::Unplaced {
-                units: report.units_lost,
-                buildings: report.buildings_lost,
-            });
-        }
+        self.restore_combatants(&mut snapshot, &mut report)?;
         self.restore_general_recruits(&snapshot.buildings, &snapshot.units);
         probe(RestorePhase::Rest);
         self.restore_building_memory(&snapshot.building_memory);
@@ -212,6 +202,7 @@ impl GameWorld {
         self.set_fog_disabled(snapshot.fog_disabled);
         probe(RestorePhase::FogAndVision);
         // The original job issuer is absent from the save.
+        self.order_diagnostics.restored_at = Some(self.tick.0);
         self.order_diagnostics.restoring_jobs = true;
         self.resume_jobs(&snapshot, &mut report);
         self.resume_relic_orders(&mut report);
@@ -221,6 +212,7 @@ impl GameWorld {
             return Err(SnapshotError::Offices);
         }
         self.order_diagnostics.restoring_jobs = false;
+        self.resume_engagements(&snapshot.units);
         self.stagger_restored_routes();
         self.rebind_trade_units();
         self.combat
@@ -230,6 +222,10 @@ impl GameWorld {
         for player in &snapshot.players {
             if let Some(slot) = self.economy.players.get_mut(&player.player) {
                 *slot = *player;
+            }
+            if self.ranks.alive > 0 {
+                // The number of records standing for the army cannot create housing.
+                self.refresh_population_cap(player.player);
             }
         }
         self.mark_all_buildings_changed();
@@ -243,94 +239,7 @@ impl GameWorld {
         self.waste.reset_observations(self.tick().0);
         Ok(self.refreshed_diffusion(report))
     }
-
-    fn saved_projectiles_valid(&self, snapshot: &WorldSnapshot) -> bool {
-        snapshot.projectiles.len() <= self.economy.limits.projectiles
-            && snapshot
-                .projectiles
-                .windows(2)
-                .all(|pair| pair[0].id < pair[1].id)
-            && snapshot.projectiles.iter().all(|p| {
-                p.id < snapshot.next_projectile
-                    && p.launched.0 <= snapshot.tick
-                    && snapshot.tick < p.impact.0
-                    && self.config.valid_ground_position(p.from)
-                    && self.config.valid_ground_position(p.to)
-            })
-    }
-
-    /// The next allocation hands out `id`.
-    fn expect_id(&mut self, id: EntityId) {
-        self.next_entity_id = u64::from(id.0);
-        self.combat.hp_quarters.resize(id.0 as usize, 0);
-    }
-
-    fn restore_building(&mut self, record: &BuildingRecord, report: &mut RestoreReport) {
-        let complete = record.state == ConstructionState::Complete;
-        let placed = self.insert_building_shape(
-            record.player,
-            record.kind,
-            record.footprint,
-            complete && record.kind != BuildingKind::Bridge,
-            record.bridge_span,
-        );
-        let Ok(id) = placed else {
-            report.buildings_lost += 1;
-            return;
-        };
-        if id != record.id {
-            report.buildings_lost += 1;
-            return;
-        }
-        if record.state != ConstructionState::Planned && self.start_foundation(id).is_err() {
-            self.remove_building(id);
-            if record.kind == BuildingKind::Bridge && complete {
-                report.bridges_dropped += 1;
-                return;
-            }
-            report.buildings_lost += 1;
-            return;
-        }
-        let Some(building) = self.building_mut(id) else {
-            return;
-        };
-        building.age = record.age;
-        building.production_queue = record.production_queue.iter().copied().collect();
-        building.last_production_id = record.last_production_id;
-        building.last_hit = record.last_hit;
-        building.work_done = record.work_done;
-        building.work_total = record.work_total;
-        building.construction_paid = record.construction_paid;
-        building.hp = record.hp;
-        building.max_hp = record.max_hp;
-        // Outpost sight comes from the shared rule and the restored owner's research
-        // applied by insert_building_shape.
-        if record.kind != BuildingKind::Outpost {
-            building.los = record.los;
-        }
-        building.food_remaining = record.food_remaining;
-        building.gate_open = record.gate_open;
-        building.gate_locked = record.gate_locked;
-        building.rally_point = record.rally_point;
-        building.farm_reseeds = record.farm_reseeds;
-        for entry in &record.production_queue {
-            if let Some(tech) = entry.kind.technology() {
-                self.economy
-                    .queued_technologies
-                    .insert((record.player, tech as u8));
-            }
-        }
-        self.start_production_head(id);
-        if complete && record.kind.is_gate() {
-            self.restore_gate(id, record.gate_open);
-        }
-        if complete && let Some(span) = record.bridge_span {
-            if let Some(bridge) = self.building_mut(id) {
-                bridge.state = ConstructionState::Complete;
-            }
-            self.unindex_foundation(id, record.player, record.footprint);
-            self.restore_bridge_deck(span);
-        }
-        report.buildings += 1;
-    }
 }
+
+#[path = "restore.rs"]
+mod restore;

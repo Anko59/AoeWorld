@@ -115,7 +115,7 @@ impl GameWorld {
             elevation: true,
             weapon: Some(Weapon::Unit(kind, researched)),
             area_hundredths: None,
-            blows: 1,
+            blows: p.kind.shots(),
             held: false,
         };
         let source = (p.attacker, p.player);

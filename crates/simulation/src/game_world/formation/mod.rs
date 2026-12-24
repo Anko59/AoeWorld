@@ -75,7 +75,7 @@ pub(crate) fn matched_speed(pace: (u64, u64), own: (u64, u64)) -> u64 {
     catch_up.min(cap) as u64
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Member {
     id: EntityId,
     offset: WorldPosition,

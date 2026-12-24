@@ -2,6 +2,7 @@
 use super::{Client, orders::send, owner};
 use crate::{building_ui, playground::game::map};
 use aoe_core::{EntityId, ScreenPoint, TileCoord, TileRect};
+pub(crate) mod compound;
 pub(crate) mod preview;
 pub(crate) mod strategic;
 
@@ -75,6 +76,7 @@ pub(super) fn arm(client: &mut Client, kind: BuildingKind) {
     client.village.garrison_cursor = false;
     client.village.far_placement = crate::playground::game::strategic::active(client);
     client.village.placement = Some(kind);
+    client.village.compound = None;
     client.village.repeat_placement = false;
     client.village.wall_start = None;
     client.village.clear_move_cursor();
@@ -90,6 +92,7 @@ pub(in super::super) fn cancel(client: &mut Client) {
     client.village.unload_cursor = false;
     client.village.far_placement = false;
     client.village.placement = None;
+    client.village.compound = None;
     client.village.repeat_placement = false;
     client.village.wall_start = None;
     let _ = client.canvas.set_attribute("data-order-mode", "");
@@ -131,6 +134,22 @@ pub(super) fn footprint(client: &Client, kind: BuildingKind, origin: TileCoord) 
 #[inline(never)]
 pub(super) fn valid(client: &Client, kind: BuildingKind, origin: TileCoord) -> bool {
     let footprint = footprint(client, kind, origin);
+    fits(client, kind, footprint, &standing(client, footprint))
+}
+
+/// The known buildings that reach into `area`.
+fn standing(client: &Client, area: TileRect) -> Vec<&aoe_protocol::GameplayBuildingState> {
+    let buildings = client.village.buildings.iter();
+    buildings.filter(|b| meets(b.footprint, area)).collect()
+}
+
+/// `valid` for an exact `footprint`, where the caller looked up what is `near`.
+fn fits(
+    client: &Client,
+    kind: BuildingKind,
+    footprint: TileRect,
+    near: &[&aoe_protocol::GameplayBuildingState],
+) -> bool {
     let shoreline = kind == BuildingKind::Dock
         || (kind.is_imported()
             && building_ui::content::native_roster().is_some_and(|native| {
@@ -185,18 +204,13 @@ pub(super) fn valid(client: &Client, kind: BuildingKind, origin: TileCoord) -> b
                         .values()
                         .any(|u| u.hp > 0 && u.position.tile_floor() == tile))
                 // Own walls make way for a gate, and palisade for stone.
-                && client
-                    .village
-                    .buildings
-                    .iter()
-                    .filter(|b| b.contains_tile(tile))
-                    .all(|b| {
-                        b.player == owner(client)
-                            && building_ui::replaces(kind, b.kind)
-                            && footprint.contains(b.footprint.min)
-                            && b.footprint.max.x <= footprint.max.x
-                            && b.footprint.max.y <= footprint.max.y
-                    })
+                && near.iter().filter(|b| b.contains_tile(tile)).all(|b| {
+                    b.player == owner(client)
+                        && building_ui::replaces(kind, b.kind)
+                        && footprint.contains(b.footprint.min)
+                        && b.footprint.max.x <= footprint.max.x
+                        && b.footprint.max.y <= footprint.max.y
+                })
         },
     );
     valid && (!shoreline || land && water)
@@ -313,6 +327,9 @@ pub(in super::super) fn place(client: &mut Client, point: ScreenPoint, release: 
     let Some(at) = origin(client, point) else {
         return;
     };
+    if client.village.compound.is_some() {
+        return compound::place(client, at, shift);
+    }
     if kind.is_line() || kind == BuildingKind::Bridge {
         if !release && client.village.wall_start.is_none() {
             client.village.wall_start = Some(at);

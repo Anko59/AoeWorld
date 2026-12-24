@@ -221,3 +221,28 @@ test("a Governor wears a card with the province's Stewards and income, on foot t
   );
   expect(ids).toEqual([-7, 13]);
 });
+
+test("a Steward on foot wears a card and is counted with the managers beside him", async ({
+  page,
+}) => {
+  const seats = [
+    ...[0, -1, 14, 4000, 4000, -1, 0, 0, 0, 0],
+    ...[2, -1, 13, 4100, 4000, -1, 0, 0, 0, 0],
+  ];
+  const look = await board(page, { seats });
+  expect(of(await look({ zoom: 0.05 }), "managers")).toHaveLength(2);
+  const card = page.locator(".steward-card", { hasText: "Steward" });
+  await expect(card).toHaveText("Stewardon the way");
+  const id = await card.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    return (window as unknown as { board: Board }).board.entity(
+      box.x + box.width / 2,
+      box.y + box.height / 2,
+    );
+  });
+  expect(id).toBe(14);
+  await look({ zoom: 0.004 });
+  await expect(page.locator(".manager-group")).toContainText(
+    "1 Governor1 Steward",
+  );
+});

@@ -35,6 +35,7 @@ fn a_clear_first_shot_does_not_inspect_the_rest_of_the_window() {
         |_, _| panic!("the first reachable tile needs no flood"),
         |_| true,
         |_| true,
+        &mut Vec::new(),
     )
     .unwrap();
     assert_eq!(found, Some(first));
@@ -43,6 +44,7 @@ fn a_clear_first_shot_does_not_inspect_the_rest_of_the_window() {
 
 #[test]
 fn a_pocket_whose_tiles_are_all_unreachable_is_still_rejected_cheaply() {
+    let mut refused = Vec::new();
     let proofs = Cell::new(0);
     let found = pick_firing_tile(
         window(),
@@ -54,10 +56,12 @@ fn a_pocket_whose_tiles_are_all_unreachable_is_still_rejected_cheaply() {
             proofs.set(proofs.get() + 1);
             false
         },
+        &mut refused,
     )
     .expect("search");
     assert!(found.is_none());
     assert_eq!(proofs.get(), 1);
+    assert_eq!(refused.len(), 1);
 }
 
 #[test]

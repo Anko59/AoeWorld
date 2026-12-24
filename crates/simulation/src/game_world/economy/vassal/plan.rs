@@ -214,6 +214,7 @@ pub(super) fn spot(
             .find(|t| {
                 !refused.contains_key(t)
                     && w.works_footprint(province, footprint(kind, *t))
+                    && !w.closes_street(player, kind, footprint(kind, *t))
                     && w.validate_building_placement(player, kind, *t).is_ok()
                     && w.validate_explored_footprint(player, footprint(kind, *t))
                         .is_ok()
@@ -253,7 +254,8 @@ pub(super) fn threat_vector(
     }
 }
 
-/// Find the tower already serving a work point or crossing.
+/// Find the tower already serving a work point or crossing: one that stands where `spot` with
+/// the same reach could have set it.
 pub(super) fn standing_tower(
     w: &GameWorld,
     player: PlayerId,
@@ -268,10 +270,7 @@ pub(super) fn standing_tower(
             // Owner, kind and place on the stored copy; project only a tower.
             let id = w.building_at_for(player, tile)?;
             let stored = w.economy.buildings.get(&id)?;
-            if stored.player != player
-                || !stored.kind.is_tower()
-                || center_of(stored.footprint) != tile
-            {
+            if stored.player != player || !stored.kind.is_tower() || stored.footprint.min != tile {
                 return None;
             }
             let b = w.building(id)?;
@@ -297,31 +296,35 @@ pub(super) fn sites(
     let province = w.economy.provinces.at(center);
     let toward = threat_vector(w, center, player, hot);
     let add = |sites: &mut Vec<Site>, kind: BuildingKind, at: TileCoord, near: i32, tier: u8| {
-        let existing = if kind == BuildingKind::WatchTower {
-            standing_tower(w, player, at, near, refused, province)
-        } else {
+        let far = near * 3 + 3;
+        let standing = |around: i32| {
+            if kind == BuildingKind::WatchTower {
+                return standing_tower(w, player, at, around, refused, province);
+            }
             // Existing production in the inner domain serves the plan.
             w.player_buildings_of(player, kind)
                 .filter(|b| {
+                    let (x, y) = (b.footprint.min.x - at.x, b.footprint.min.y - at.y);
                     b.hp > 0
-                        && within(center, b.footprint, reach / 2)
+                        && (within(center, b.footprint, reach / 2)
+                            || x.abs().max(y.abs()) <= around)
                         && w.works_footprint(province, b.footprint)
                         && (b.is_complete() || !refused.contains_key(&b.footprint.min))
                 })
                 .map(|b| (b.id, b.footprint.min))
                 .min()
         };
-        if let Some((_, tile)) = existing {
-            sites.push(Site::new(kind, tile, tier));
-        } else if let Some(tile) = spot(w, player, kind, at, near, refused, province)
-            .or_else(|| spot(w, player, kind, at, near * 3 + 3, refused, province))
-        {
-            sites.push(Site::new(kind, tile, tier));
-        } else {
-            // Nothing placeable nearby: the deficit stays (the domain is
-            // blocked, not developed) until ground or a refusal clears.
-            sites.push(Site::new(kind, at, tier));
-        }
+        let free = |around| spot(w, player, kind, at, around, refused, province);
+        // In a full town a building stands further off. The next plan must find it there, or it
+        // would order one more each time.
+        let tile = standing(near)
+            .map(|(_, tile)| tile)
+            .or_else(|| free(near))
+            .or_else(|| standing(far).map(|(_, tile)| tile))
+            .or_else(|| free(far));
+        // Nothing placeable nearby: the deficit stays (the domain is
+        // blocked, not developed) until ground or a refusal clears.
+        sites.push(Site::new(kind, tile.unwrap_or(at), tier));
     };
     if age >= Age::Feudal && settings.fortification > 0 {
         // Two towers by the castle come first.

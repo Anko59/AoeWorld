@@ -30,6 +30,12 @@ impl Resume {
 }
 
 impl GameWorld {
+    /// Keep a coordinated march together when a file enters a detailed view.
+    pub(crate) fn file_pace(&self, id: EntityId) -> Option<(u64, u64)> {
+        let leader = self.units[*self.lookup.get(&id)?].formation?;
+        self.formations.get(&leader)?.speed_limit
+    }
+
     /// The shared FIFO precedes any waypoints later appended to this member.
     pub(crate) fn detached_waypoints(&self, id: EntityId) -> PlayerMoveQueue {
         let group = self.units[self.lookup[&id]]
@@ -137,7 +143,10 @@ impl GameWorld {
 
     fn resume_one(&mut self, id: EntityId, resume: Resume) {
         let queue = self.move_queues.remove(&id);
-        if self.resume_attack_move(id, resume.slot) {
+        self.formations.returning = Some(resume.slot);
+        let moving = self.resume_attack_move(id, resume.slot);
+        self.formations.returning = None;
+        if moving {
             self.set_formation_marker(id, resume.marker);
             if resume.after_building {
                 self.continue_formation_after_building(id);

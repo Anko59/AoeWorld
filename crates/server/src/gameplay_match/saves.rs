@@ -102,7 +102,7 @@ impl GameplayService {
         tokio::task::spawn_blocking(move || {
             let world = world.finish();
             let tick = world.tick;
-            let (units, buildings) = (world.units.len(), world.buildings.len());
+            let (units, buildings) = (world.all_unit_count(), world.buildings.len());
             let opponents = seats.iter().filter(|seat| !seat.human).count();
             let bytes = postcard::to_allocvec(&SaveFile {
                 version: SAVE_VERSION,
@@ -340,14 +340,15 @@ fn resume_with<R>(
         .filter_map(|(i, seat)| seat.human.then_some(PlayerId(i as u16)))
         .collect();
     world.set_human_seats(&humans);
-    let saved = loaded.file.world;
-    let report = restore(&mut world, saved, content_hash, cancelled).map_err(|error| {
-        MatchError::Navigation(format!("the saved game cannot be restored: {error}"))
-    })?;
     let starts: Vec<aoe_core::EntityId> = seats
         .iter()
         .map(|seat| aoe_core::EntityId(seat.primary_unit_id))
         .collect();
+    world.preserve_campaign_primaries(starts.iter().copied());
+    let saved = loaded.file.world;
+    let report = restore(&mut world, saved, content_hash, cancelled).map_err(|error| {
+        MatchError::Navigation(format!("the saved game cannot be restored: {error}"))
+    })?;
     let humans: Vec<bool> = seats.iter().map(|seat| seat.human).collect();
     let terrain = warmup::camera(&world, &starts, &humans, &content_hash_hex, cancelled)?;
     warmup::prepare(&world, &starts, cancelled)?;

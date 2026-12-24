@@ -128,3 +128,30 @@ fn vassal_works_never_take_a_villager_a_steward_owns_or_may_adopt() {
         }
     }
 }
+
+/// Villagers answer a site their owner placed only from close by. One laid out
+/// where nobody is near used to wait for ever.
+#[test]
+fn a_site_nobody_is_near_is_built_by_the_vassal_of_its_land() {
+    let (mut w, vassal, _) = setup();
+    let player = PlayerId(0);
+    w.set_fog_disabled(true);
+    for i in 0..4 {
+        w.spawn_villager(player, at(76 + i, 92)).unwrap();
+    }
+    let sites = [TileCoord::new(102, 92), TileCoord::new(102, 97)].map(|origin| {
+        w.issue_build(player, &[], BuildingKind::House, origin, false)
+            .unwrap()
+    });
+    let holder = |w: &GameWorld, site| w.economy.dispatch.sites.get(&site).copied();
+    assert_eq!(holder(&w, sites[0]), Some(None));
+    let tick_hz = w.config.tick_hz;
+    advance(&mut w, 3 * tick_hz);
+    assert_eq!(sites.map(|site| holder(&w, site)), [Some(Some(vassal)); 2]);
+    advance(&mut w, 150 * tick_hz);
+    assert!(
+        sites
+            .iter()
+            .all(|&site| w.building(site).unwrap().is_complete())
+    );
+}

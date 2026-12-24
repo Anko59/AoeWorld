@@ -199,6 +199,7 @@ impl GameWorld {
 
     pub(in crate::game_world) fn kill_unit_with_cause(&mut self, index: usize, cause: Death) {
         let unit = self.units[index].state;
+        self.deploy_file(unit.id);
         if unit.kind == crate::UnitKind::Monk {
             self.drop_monks_relic(unit);
         }
@@ -327,6 +328,7 @@ impl GameWorld {
     }
 
     pub(in crate::game_world) fn detach_map_unit(&mut self, id: EntityId) {
+        self.deploy_file(id);
         self.clear_scalar_march(id);
         self.cancel_patrol(id);
         self.combat.trebuchets_transforming.remove(&id);

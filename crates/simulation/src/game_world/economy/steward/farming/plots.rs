@@ -149,6 +149,7 @@ impl GameWorld {
             || self.building_at_for(s.player, farm_centre(rect)).is_some()
             || !s.home.covers(rect, 0)
             || !self.steward_site_walkable(worker, rect, s)
+            || self.closes_street(s.player, kind, rect)
             || self.validate_explored_footprint(s.player, rect).is_err()
             || self
                 .validate_building_placement(s.player, kind, tile)

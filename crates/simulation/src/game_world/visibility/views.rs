@@ -149,6 +149,8 @@ impl GameWorld {
         let old = std::mem::replace(&mut self.vision.watched_views, watched);
         for index in 0..self.vision.watched_views.len() {
             let view = self.vision.watched_views[index];
+            // A file can enter the watch margin on a stationary camera.
+            self.deploy_view(with_margin(view.region));
             if old.contains(&view) {
                 continue;
             }

@@ -97,7 +97,16 @@ fn a_persons_saved_farmer_keeps_its_physical_approach() {
 #[test]
 fn the_departure_delay_is_paid_only_on_the_first_trip() {
     let (mut game, worker) = saved_field(104, PlayerId(1));
-    let delay = u64::from(worker.0) % u64::from(game.config.tick_hz);
+    // The first delivery is phased over the time to gather one piece, at
+    // least one second. A farmer earns 53 hundredths a second before bonuses.
+    let farmer = game.unit(worker).unwrap();
+    let load = u64::from(game.gather_capacity(&farmer, true));
+    let hz = u64::from(game.config.tick_hz);
+    let multiplier =
+        game.civilisation_gather_multiplier(farmer.player, crate::civilisation::GatherSource::Farm);
+    let work = (load * hz * 1_000_000).div_ceil(53 * u64::from(multiplier));
+    let phase = u64::from(worker.0).wrapping_mul(0xD6E8_FEB8_6659_FD93) >> 32;
+    let delay = phase % (work / load).max(hz);
     assert_eq!(game.route_metrics.departure_delay, delay);
     let food = stock(&game).0;
     advance(&mut game, 4000);
