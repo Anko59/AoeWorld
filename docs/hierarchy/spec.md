@@ -139,13 +139,14 @@ reads the same file (`civ-titles.js`). A civilisation or role the table does not
 name. The selection card, the selected unit's name and the alerts use the owner's title; the role line of the
 card keeps the generic role.
 
-Art is the DE DAT's own per-civilisation records, never new pictures (`aoe_core::manager_titles::art`), so that no
-two managers look alike: the King (unit 434) draws the Governor, the Merchant (1572) the Steward, the Monk (125) the
-Abbot, the mounted envoy (1186) the Ranger, and three of the DE heroes a civilisation's General, Captain and Vassal,
-its own where the DAT has them and else its region's (Mesoamerica borrows the Andes'). The server's art import
-streams these units for each civilisation and the client draws them where the art category has them, else the stock
-pose. Gaps: the Captain, Merchant and Pioneer cannot be trained yet (the Merchant shares the Steward's figure and the
-Pioneer the Governor's), and the council seats have no units.
+Art is the DE DAT's own per-civilisation records, never new pictures (`aoe_core::manager_titles::art`): the King
+(unit 434) draws the Governor, Captain and Pioneer in the civilisation's region, the Merchant (1572) the Steward and the
+Merchant, the Monk (125) the Abbot and the mounted envoy (1186) the Ranger. The Vassal is one of three mounted DE heroes
+shared by region (1687, 702, 1036); the generic Asian and African hero cavalry (1180, 1035) draw the General of East and
+Southeast Asian and African civilisations. The server's art import streams these units for each civilisation and the
+client draws them where the art category has them, else the stock pose. Gaps: a hero of each civilisation does not fit
+the art pack's frame limit, the General of other groups keeps the Frankish Paladin, the Captain cannot be trained yet
+and the council seats have no units.
 
 ## 4. Intents and reports
 

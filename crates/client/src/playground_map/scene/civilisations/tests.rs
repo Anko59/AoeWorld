@@ -84,7 +84,7 @@ fn managers_use_the_art_of_their_civilisation_and_keep_stock_art_without_it() {
         death: None,
         decay: None,
     };
-    // Civilisation 6 has its king, merchant, envoy and hero, civilisation 1 only a monk.
+    // Civilisation 6 has the Asian king and hero, civilisation 1 only a monk.
     let rows = CivilisationArt {
         units: vec![
             row(1, 125, 5),
