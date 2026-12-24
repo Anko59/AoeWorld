@@ -33,6 +33,13 @@ export function nextFight(fights, current) {
   return near && near.fighters * 2 > largest.fighters ? near : largest;
 }
 
+/** Whose own view shows this fight: the side already watched, else the one with the most fighters there. */
+export function sideOf(fight, watched) {
+  const sides = Object.entries(fight.players);
+  if (sides.some(([id]) => Number(id) === watched)) return watched;
+  return Number(sides.sort((a, b) => b[1] - a[1])[0][0]);
+}
+
 /** A camera path `minute,x,y;…` as [{ minute, x, y }], in time order. */
 export function cameraPath(text) {
   const points = (text || '').split(';').map(part => part.split(',').map(Number))
@@ -66,6 +73,10 @@ export function initSpectator() {
   let state = null, seats = new Map(), following = null, fight = null;
 
   const tell = () => root.dispatchEvent(new Event('watch'));
+  /** In one player's view the camera goes nowhere that player cannot see: the view changes with it. */
+  const show = id => {
+    if (document.getElementById('see-everything')?.getAttribute('aria-pressed') === 'false') attribute(root, 'data-player', id);
+  };
   const look = (x, y, unit) => {
     attribute(root, 'data-x', x); attribute(root, 'data-y', y);
     if (unit == null) root.removeAttribute('data-unit'); else attribute(root, 'data-unit', unit);
@@ -98,12 +109,18 @@ export function initSpectator() {
     }
     if (following.kind === 'fights') {
       fight = nextFight(state.fights, fight);
-      if (fight) look(fight.x, fight.y);
+      if (fight) {
+        show(sideOf(fight, Number(root.dataset.player)));
+        look(fight.x, fight.y);
+      }
       return;
     }
     if (following.kind === 'army') {
       const army = state.armies.find(value => value.general === following.id);
-      if (army) look(army.x, army.y, army.general); else stopFollowing();
+      if (army) {
+        show(army.player);
+        look(army.x, army.y, army.general);
+      } else stopFollowing();
       return;
     }
     const army = largestArmy(following.id);

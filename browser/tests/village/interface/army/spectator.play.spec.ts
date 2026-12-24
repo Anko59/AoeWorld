@@ -1,0 +1,74 @@
+import { expect } from "@playwright/test";
+import { test } from "../../../../server.js";
+
+const table = {
+  tick: 600,
+  tick_hz: 10,
+  paused: false,
+  speed_percent: 100,
+  human: true,
+  players: [1, 2, 3].map((id) => ({
+    id,
+    name: `Realm ${id}`,
+    status: "active",
+    score: [100 - id],
+    age: "Castle",
+    population: 10,
+    army: { size: 5 },
+    resources: { food: 1, wood: 1, gold: 1 },
+  })),
+  armies: [{ general: 40, player: 2, size: 5, x: 300, y: 310 }],
+  fights: [{ fighters: 9, x: 500, y: 510, players: { "2": 3, "3": 6 } }],
+};
+
+test("a followed army or fight is shown through the eyes of a player who sees it", async ({
+  page,
+}) => {
+  await page.route("**/spectate-test**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<button id="see-everything" aria-pressed="false"></button>
+        <aside id="spectator" hidden data-player="1">
+          ${["pause", "slower", "faster", "fights"].map((name) => `<button data-part="${name}"></button>`).join("")}
+          ${["time", "speed", "clock", "note"].map((name) => `<span data-part="${name}"></span>`).join("")}
+          <select data-part="army"></select>
+          <form data-part="seek"><input data-part="minutes"></form>
+          <table><tbody data-part="players"></tbody></table>
+        </aside>`,
+    }),
+  );
+  await page.route("**/spectate", (route) => route.fulfill({ json: table }));
+  await page.goto("/spectate-test?spectate=1");
+  await page.evaluate(async () => {
+    // @ts-expect-error Served browser module.
+    const { initSpectator } = await import("/interface/spectate/panel.js");
+    initSpectator();
+  });
+  const panel = page.locator("#spectator");
+  await expect(panel.locator("tbody tr")).toHaveCount(3);
+
+  await panel.locator('[data-part="army"]').selectOption("40");
+  await expect(panel).toHaveAttribute("data-x", "300");
+  await expect(panel).toHaveAttribute("data-player", "2");
+
+  // Realm 2 fights there too, so its view stays although realm 3 has more men.
+  await panel.locator('[data-part="fights"]').click();
+  await expect(panel).toHaveAttribute("data-x", "500");
+  await expect(panel).toHaveAttribute("data-player", "2");
+
+  await panel.evaluate((node) => node.setAttribute("data-player", "1"));
+  await panel.locator('[data-part="fights"]').click();
+  await panel.locator('[data-part="fights"]').click();
+  await expect(panel).toHaveAttribute("data-player", "3");
+
+  // The whole map shows every place, so the chosen player stays.
+  await page.evaluate(() => {
+    document
+      .getElementById("see-everything")
+      ?.setAttribute("aria-pressed", "true");
+    document.getElementById("spectator")?.setAttribute("data-player", "1");
+  });
+  await panel.locator('[data-part="army"]').selectOption("40");
+  await expect(panel).toHaveAttribute("data-x", "300");
+  await expect(panel).toHaveAttribute("data-player", "1");
+});
