@@ -212,9 +212,7 @@ pub(in super::super) fn buildings_changed(
     after: &[aoe_protocol::GameplayBuildingState],
 ) {
     client.presentation.invalidate_sites(before, after);
-    if super::super::strategic::sites_changed(before, after) {
-        client.village.sites_revision += 1;
-    }
+    super::super::strategic::note_sites(&client.village, before, after);
     let row = |b: &aoe_protocol::GameplayBuildingState| (b.id, b.player);
     if !before.iter().map(row).eq(after.iter().map(row)) {
         *client.village.own_rows.get_mut() = None;
