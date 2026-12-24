@@ -1,11 +1,14 @@
 name: AoeWorld site
 
 # The public site (docs/site.md). One collector job adds what GitHub knows now to the history on the
-# orphan branch `site-data`, after a run of ci.yml on dev ends, after the nightly, and once a day; the
+# orphan branch `site-data`, after each push to dev (the merged pull requests), after a run of ci.yml on
+# dev ends, after the nightly, and once a day; the
 # `pages` job then builds the pages from that history and deploys them. The workflow file and the harness
 # come from `dev` (`workflow_run` and `schedule` run the default branch's file); nothing of a pull
 # request runs here, and no pull request event starts it.
 on:
+  push:
+    branches: [dev]
   workflow_run:
     workflows: [AoeWorld validation, AoeWorld nightly validation]
     types: [completed]
@@ -17,7 +20,7 @@ permissions:
   contents: read
 
 # One run at a time, never cancelled halfway: each run reads what GitHub keeps and merges it into the
-# branch, so a run that waits loses nothing.
+# branch, so a run that waits loses nothing, and one that gives way to a newer one neither.
 concurrency:
   group: site
   cancel-in-progress: false

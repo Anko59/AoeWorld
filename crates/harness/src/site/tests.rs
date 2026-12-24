@@ -194,6 +194,8 @@ fn the_build_writes_every_page_and_the_history_and_passes_its_own_guard() {
         client: vec![],
         daily: vec![],
         pulls: vec![],
+        notes: vec![],
+        stills: Default::default(),
         unseen: vec![],
     };
     super::write(&site, &data, &out).unwrap();

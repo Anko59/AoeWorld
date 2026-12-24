@@ -90,6 +90,7 @@
     "tests/tooling/admin-summary.play.spec.ts",
     "tests/tooling/ai-page.spec.ts",
     "tests/tooling/site-charts.spec.ts",
+    "tests/tooling/changes-page.spec.ts",
     "tests/camera.play.spec.ts",
     "tests/camera/alerts/live.play.spec.ts",
     "tests/camera/alerts/look.play.spec.ts",
