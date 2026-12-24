@@ -59,14 +59,11 @@ export function councilSeats(send) {
   const host = mountPanel('council-seats');
   const rule = document.createElement('p');
   rule.className = 'seat-rule';
-  // The seats are all there is of the council so far: the card says so (#2026).
-  const now = document.createElement('p');
-  now.className = 'seat-rule';
   const list = document.createElement('div');
   list.className = 'seat-list';
   list.setAttribute('role', 'list');
   list.setAttribute('aria-label', 'Council seats');
-  host.append(rule, list, now);
+  host.append(rule, list);
   let shown = '', notes = [];
   return (card, progress, seated, queue) => {
     const palace = card.owned && card.count === 1 && card.kind === 'Wonder' && progress >= 1000;
@@ -80,12 +77,11 @@ export function councilSeats(send) {
     if (key !== shown) {
       shown = key;
       const filled = seats.filter(seat => seat.state === 'seated').length;
-      const next = filled === SEATS.length ? 'nothing left to do here'
-        : seats.some(({ state }) => state === 'vacant') ? 'click a vacant seat to train it' : 'wait for the training';
-      rule.textContent = `${filled} of ${SEATS.length} seats filled here · ${next}`;
-      now.textContent = 'Councillors cannot talk or take orders yet: the council is still being built.';
-      rule.title = `${rule.textContent} · the council dies with the Palace`;
-      now.title = now.textContent;
+      const next = filled === SEATS.length ? 'all here'
+        : seats.some(({ state }) => state === 'vacant') ? 'click a vacant one to train' : 'training';
+      // The seats are all there is of the council so far: the card says so (#2026).
+      rule.textContent = `${filled} of ${SEATS.length} seats filled · ${next} · they take no orders yet`;
+      rule.title = 'Councillors cannot talk or take orders yet: the council is still being built. It dies with the Palace.';
       const tiles = seats.map(seat => tile(seat, building, send));
       notes = tiles.map(node => node.querySelector('small'));
       list.replaceChildren(...tiles);
