@@ -9,4 +9,4 @@ description = "Native Rust against WASM for AI candidates: identical decisions, 
 [dependencies]
 aoe-ai-decide = { path = "../ai-decide" }
 serde_json = "1.0"
-wasmtime = { version = "51.0.2", default-features = false, features = ["std", "runtime", "cranelift"] }
+wasmtime = { version = "52.0.0", default-features = false, features = ["std", "runtime", "cranelift"] }
