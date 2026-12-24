@@ -25,7 +25,8 @@ impl GameWorld {
                 }
             })
     }
-    /// The managing Steward's unit ID, only while this worker is in its active domain.
+    /// The managing Steward's unit ID, only while this worker is in its active
+    /// domain or builds beyond it and comes back (`steward_takes_back`).
     pub fn steward_controller(&self, id: EntityId) -> Option<EntityId> {
         // Frame construction asks for every visible unit. Most have no manager:
         // reject those before another world-unit lookup or shelter inspection.
@@ -41,7 +42,11 @@ impl GameWorld {
             .stewards
             .visiting
             .filter(|(visited, _)| *visited == steward);
-        (home.owns_resident(unit.kind, unit.position)
+        let loaned = || {
+            self.economy.dispatch.loaned.get(&id) == Some(&steward)
+                && self.economy.builders.contains_key(&id)
+        };
+        ((home.owns_resident(unit.kind, unit.position) || loaned())
             && match visiting {
                 Some((_, owner)) => owner == unit.player,
                 None => {

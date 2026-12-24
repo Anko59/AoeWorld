@@ -138,6 +138,37 @@ impl GameWorld {
         true
     }
 
+    /// A Steward's builder that finished outside its domain walks back to it,
+    /// or to the nearest Steward with room when it cannot. Its place was kept,
+    /// so it is claimed again even above the limit. False when it was on no
+    /// loan or stands in the domain, where the job pass finds it.
+    pub(crate) fn steward_takes_back(&mut self, worker: EntityId) -> bool {
+        let Some(steward) = self.economy.dispatch.loaned.remove(&worker) else {
+            return false;
+        };
+        let Some(unit) = self.unit(worker) else {
+            return false;
+        };
+        let (player, at) = (unit.player, unit.position);
+        let home = self.economy.steward_homes.get(&steward);
+        if home.is_some_and(|home| home.owns(at)) {
+            return false;
+        }
+        self.release_steward_worker(worker);
+        let towns = self.economy.stewards.by_player.get(&player);
+        let own = towns.and_then(|towns| towns.get(&steward).map(|&center| (steward, center)));
+        if let Some((dest, to)) = self.nearest_walkable_steward(player, at, own.into_iter())
+            && self.walk_to_steward_domain(worker, to)
+        {
+            self.economy.stewards.manual.insert(worker);
+            self.economy.stewards.transfers.insert(worker, dest);
+            self.economy.steward_idle_since.remove(&(player, worker));
+            self.route_metrics.loaned_builders_returned += 1;
+            return true;
+        }
+        self.steward_take_in_released(worker)
+    }
+
     /// Sends every due stray to its nearest Steward with room. Each realm
     /// looks once in `full_visit_ticks`, in its own turn: one look at its idle
     /// villagers, not one by each of its Stewards at the same ones.

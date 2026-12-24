@@ -115,6 +115,10 @@ impl GameWorld {
         counters.insert("crew_searches".to_owned(), routes.crew_searches);
         counters.insert("builders_carried_on".to_owned(), routes.builders_carried_on);
         counters.insert("idle_hands_sent".to_owned(), routes.idle_hands_sent);
+        counters.insert(
+            "loaned_builders_returned".to_owned(),
+            routes.loaned_builders_returned,
+        );
         counters.insert("sites_to_vassal".to_owned(), routes.sites_to_vassal);
         counters.insert("column_proposals".to_owned(), routes.column_proposals);
         counters.insert("formation_landings".to_owned(), self.formations.arrivals);

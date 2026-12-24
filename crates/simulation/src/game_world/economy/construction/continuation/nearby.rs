@@ -133,7 +133,11 @@ impl GameWorld {
         // beside its site and inside its Steward's realm.
         let lent =
             self.steward_has_held_job(builder) || self.economy.dispatch.lent.contains_key(&builder);
-        let steward = self.steward_controller(builder);
+        // One already outside its Steward's domain is still that Steward's.
+        let steward = self.steward_controller(builder).or_else(|| {
+            let loaned = self.economy.dispatch.loaned.get(&builder).copied();
+            loaned.filter(|id| self.economy.steward_homes.contains_key(id))
+        });
         // An office's builder goes back to it for work: its crews keep their
         // limits and stay near. Only once it stands idle does it look further.
         // One its owner sent works for the owner, whoever took it on since.
@@ -195,6 +199,13 @@ impl GameWorld {
             }
             if self.follow_build_order(builder, target, footprint, &[]) {
                 self.route_metrics.builders_carried_on += 1;
+                self.economy.dispatch.loaned.remove(&builder);
+                if let Some(id) = steward
+                    && !self.sent_by_owner(builder)
+                    && !self.economy.steward_homes[&id].covers(footprint, 0)
+                {
+                    self.economy.dispatch.loaned.insert(builder, id);
+                }
                 return true;
             }
         }

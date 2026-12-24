@@ -32,6 +32,10 @@ pub(crate) struct ConstructionDispatch {
     /// job ends they return to an office instead of idling where they stand.
     /// Transient like `lent`: a restore drops it.
     pub(crate) hired: IdTree,
+    /// A Steward's villagers that went on to a foundation outside its domain,
+    /// and that Steward: they stay on its roster and walk back to it when
+    /// nothing is left to build near them. Transient like `lent`.
+    pub(crate) loaned: IdMap<EntityId>,
     pub(crate) hands: super::continuation::hands::IdleHands,
 }
 
@@ -106,6 +110,13 @@ impl GameWorld {
                 .dispatch
                 .hired
                 .retain(|id| working.contains_key(id));
+        }
+        if !self.economy.dispatch.loaned.is_empty() {
+            let working = &self.economy.builders;
+            self.economy
+                .dispatch
+                .loaned
+                .retain(|id, _| working.contains_key(id));
         }
         let automatic = std::mem::replace(&mut self.economy.stewards.automatic, true);
         let mut rosters = self.hiring_rosters(&sites);
