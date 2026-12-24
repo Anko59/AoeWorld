@@ -40,6 +40,7 @@ pub(crate) type FishReachKey = (PlayerId, u64, (i32, i32));
 
 #[derive(Debug, Default)]
 pub(crate) struct Economy {
+    pub(crate) camps: super::SavedCamps,
     pub(crate) warship_purchases: u64,
     pub(crate) start_landmasses: u64,
     /// Independent movement domains. Water retains its navigation edges,

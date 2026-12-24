@@ -1,5 +1,5 @@
 import { buildableKinds, buildingKinds, id, names, nativeEntry, price, techKinds, techName, trainingKinds } from './catalog.js';
-import { camp, campPrice, campTitle } from './camp.js';
+import { camp, campPrice, campTitle, ownPrice, ownTitle } from './camp.js';
 import { buildSlots, gridKeys, researchCells, trainingCells } from './layout.js';
 
 const disabledReasons = ['Unavailable', '', 'requires Feudal Age', 'Already researched',
@@ -62,9 +62,13 @@ export function describeCommands(card, state, shelter, rules, { page, stance, fo
   };
   const general = card.commands.flatMap(key => controls[key]);
   if (card.villagers) {
-    const cost = campPrice(0, rules.buildings, state.build);
-    general.unshift(...buildTabs, command('war-camp', 'War camp · ' + campTitle(0), ['military', 'soldier'], [32, 0, camp.size],
-      second ? '1A' : 'A', { cost, disabled: !cost, reason: cost ? '' : 'needs a military building you can build' }));
+    const own = camp.chosen;
+    const cost = own < 0 ? campPrice(0, rules.buildings, state.build) : ownPrice(own, rules.buildings, state.build);
+    general.unshift(...buildTabs, command('war-camp', 'War camp · ' + (own < 0 ? campTitle(0) : ownTitle(own)), ['military', 'soldier'],
+      own < 0 ? [32, 0, camp.size] : [33, own],
+      second ? '1A' : 'A', { cost, disabled: !cost, reason: cost ? '' : 'needs a building of it that you can build' }),
+    command('edit-camp', 'Edit war camp · choose its buildings and where they stand', ['build', 'soldier'],
+      () => window.aoeCamps?.open(), second ? '1S' : 'S'));
   }
   if (card.ships) general.push(construction('FishTrap', buildableKinds.indexOf('FishTrap') - 1, state, rules,
     second ? (card.villagers && patrol ? '1W' : '1Q') : 'Q'));
