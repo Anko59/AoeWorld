@@ -77,6 +77,8 @@ export function initInterface() {
       const income = state.income?.[resource];
       const parts = [`${name}: ${amount(state.stockpile[index])}`, `${amount(state.workers[index])} ${gathererWord(resource)}`];
       if (income !== undefined) parts.push(`+${amount(income)}/min`);
+      if (resource === 'wood' && state.woodUpkeep) parts.push(`Upkeep of buildings older than an hour −${amount(state.woodUpkeep)}/min`);
+      if (resource === 'wood' && state.woodUpkeepShortage) parts.push('No wood for upkeep: these buildings train and research at half speed');
       if (resource === 'food') parts.push(`Army upkeep −${amount(state.foodUpkeep)}/min`);
       if (resource === 'food' && state.foodUpkeepShortage) parts.push('Army food shortage: recruitment blocked, army attacks half as often');
       const counter = byId(`counter-${resource}`);
@@ -84,6 +86,9 @@ export function initInterface() {
     });
     text('food-upkeep',`−${state.foodUpkeep}/min`);
     set(byId('food-upkeep-shortage'), 'hidden', !state.foodUpkeepShortage);
+    text('wood-upkeep',`−${state.woodUpkeep}/min`);
+    set(byId('wood-upkeep'), 'hidden', !state.woodUpkeep);
+    set(byId('wood-upkeep-shortage'), 'hidden', !state.woodUpkeepShortage);
     text('population',state.population.join('/'));
     const population = byId('counter-population');
     if (population) updateButtonTooltip(population, `Population: ${amount(state.population[0])}/${amount(state.population[1])} · ${amount(state.population[1] - state.population[0])} free`, 'Population');
@@ -121,8 +126,11 @@ export function initInterface() {
     state.foodUpkeepShortage=values[16]===1;
     // Income per minute: wood, food, gold, stone (the owner's last twelve five-second buckets).
     state.income={wood:values[17],food:values[18],gold:values[19],stone:values[20]};
-    const headerLength = 33;
-    const [speed,tickHz,baseAttack,reload,sight,...bonuses]=Array.from(values.subarray(21,headerLength));
+    [state.woodUpkeep, state.woodUpkeepShortage] = [values[33], values[34] === 1];
+    // The selected building's own: minutes it is still free, then wood a minute (0 = never costs).
+    state.upkeep = { free: values[35], wood: values[36] };
+    const headerLength = 37;
+    const [speed,tickHz,baseAttack,reload,sight,...bonuses]=Array.from(values.subarray(21,33));
     const details={speed,tickHz,baseAttack,reload,sight,bonuses};
     let at=headerLength;
     for (let index=0;index<values[12];index++,at+=19) {

@@ -25,10 +25,16 @@ test("the food HUD shows the upkeep bill, deduction and shortage in a live match
   const drainMs = Math.ceil((startingFood * 60_000) / rate);
   await expect(upkeep).toHaveText(`−${rate}/min`);
   await expect(shortage).toBeHidden();
+  await expect(page.locator("#wood-upkeep-shortage")).toBeHidden();
   await expect(food).toHaveText(String(startingFood));
   await page.getByRole("button", { name: "Resume game" }).click();
   await expect(food).toHaveText(/^(?:[1-9]|1[01])$/, { timeout: 8_000 });
   await expect(food).toHaveText("0", { timeout: drainMs + 4_000 });
   await expect(shortage).toBeVisible({ timeout: 4_000 });
   await expect(shortage).toHaveText("Army food shortage");
+
+  // The village is past its free hour and holds one wood.
+  await expect(page.locator("#wood-upkeep")).toHaveText(/^−[1-9]\d*\/min$/);
+  await expect(page.locator("#wood-upkeep-shortage")).toBeVisible();
+  await expect(page.locator("#stockpile-wood")).toHaveText("0");
 });

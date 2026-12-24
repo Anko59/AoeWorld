@@ -32,6 +32,7 @@ fn producer(id: u32, queue: &[UnitKind]) -> GameplayBuildingState {
         flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
+        upkeep: None,
         garrison: Vec::new(),
         bridge_span: None,
     }

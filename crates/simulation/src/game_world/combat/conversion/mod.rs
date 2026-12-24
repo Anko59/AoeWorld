@@ -210,16 +210,19 @@ impl GameWorld {
     /// Hands a finished building to `to`: it is rebuilt under the new owner on
     /// the same footprint with its hit points (garrison ejected, queues lost).
     pub(crate) fn convert_building(&mut self, id: EntityId, to: PlayerId) -> bool {
-        let Some((kind, footprint, span, hp, owner, complete)) = self.building(id).map(|b| {
-            (
-                b.kind,
-                b.footprint,
-                b.bridge_span,
-                b.hp,
-                b.player,
-                b.is_complete(),
-            )
-        }) else {
+        let Some((kind, footprint, span, hp, owner, complete, upkeep)) =
+            self.building(id).map(|b| {
+                (
+                    b.kind,
+                    b.footprint,
+                    b.bridge_span,
+                    b.hp,
+                    b.player,
+                    b.is_complete(),
+                    b.upkeep_from,
+                )
+            })
+        else {
             return false;
         };
         self.remove_building(id);
@@ -231,6 +234,9 @@ impl GameWorld {
         };
         if let Some(b) = self.building_mut(new) {
             b.hp = hp.min(b.max_hp).max(1);
+        }
+        if let Some(from) = upkeep {
+            self.upkeep_starts_at(new, from);
         }
         self.note_works_damage(new);
         self.mark_building_changed(new);

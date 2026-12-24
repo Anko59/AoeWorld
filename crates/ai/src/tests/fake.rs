@@ -166,6 +166,7 @@ pub fn economy() -> Economy {
         food: 200,
         food_upkeep_per_minute: 0,
         food_upkeep_shortage: false,
+        wood_upkeep_per_minute: 0,
         wood: 200,
         gold: 100,
         stone: 200,

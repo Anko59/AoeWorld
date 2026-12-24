@@ -56,6 +56,7 @@ export function productionBuilding(b: ProductionBuilding) {
     0,
     0,
     0,
+    0, // Wood upkeep.
     // No bridge span.
     0,
   ];

@@ -101,6 +101,7 @@ impl GameWorld {
         }
         probe(TickPhase::Wildlife);
         self.charge_food_upkeep();
+        self.charge_wood_upkeep();
         if self.economy.gatherers.is_empty()
             && !self.has_pending_conquest()
             && self.combat.is_idle()

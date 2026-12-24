@@ -67,6 +67,7 @@ impl GameWorld {
         if building.hp < building.max_hp {
             self.note_works_damage(id);
         }
+        self.begin_upkeep(id);
         self.land_building_changed(id);
         self.unindex_foundation(id, player, footprint);
         if kind.is_gate() {

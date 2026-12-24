@@ -328,7 +328,8 @@ impl GameWorld {
         Ok((world, primary))
     }
 
-    /// A supplied company exhausts its small reserve in a few seconds of play.
+    /// A supplied company and buildings past their free hour exhaust a small
+    /// reserve of food and wood in a few seconds of play.
     pub fn food_upkeep_demo(seed: Seed) -> Result<(Self, EntityId), EconomyError> {
         let (mut world, primary) = Self::military_demo(seed)?;
         world.isolate_economy_demo(primary);
@@ -339,6 +340,11 @@ impl GameWorld {
             .get_mut(&owner)
             .ok_or(EconomyError::NotOwner)?;
         state.stockpile.food = 12;
+        state.stockpile.wood = 1;
+        let old: Vec<EntityId> = world.economy.buildings.keys().copied().collect();
+        for id in old {
+            world.upkeep_starts_at(id, 0);
+        }
         for row in 0..5 {
             for col in 0..6 {
                 let position =

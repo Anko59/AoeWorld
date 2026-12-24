@@ -58,7 +58,11 @@ pub use training::production::{ProductionEntry, ProductionKind};
 pub(crate) mod training;
 #[path = "economy/state/upkeep.rs"]
 mod upkeep;
+#[path = "economy/state/wood.rs"]
+mod wood;
 pub use training::rally::{RallyPoint, RallyTarget};
+pub(crate) use wood::WoodUpkeep;
+pub use wood::{WOOD_UPKEEP_FREE_MINUTES, WOOD_UPKEEP_PRICE_MINUTES};
 mod abbot;
 #[path = "economy/construction/bridge.rs"]
 pub(crate) mod bridge;
@@ -172,6 +176,10 @@ pub struct PlayerEconomy {
     pub(crate) upkeep_remainder: u32,
     pub(crate) upkeep_shortage: bool,
     pub(crate) upkeep_slow_ticks: u64,
+    /// Part of a wood of building upkeep carried to the next second.
+    pub(crate) wood_remainder: u32,
+    /// Seconds to pay in full before the buildings work at full speed; 0 when paid.
+    pub(crate) wood_short_seconds: u8,
     /// Space provided by completed owned buildings; no gameplay maximum.
     pub population_cap: u32,
     pub age: super::Age,

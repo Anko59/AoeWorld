@@ -150,6 +150,24 @@ queues continue. Attack cooldowns progress at half speed during a shortage
 and resume normal speed when food is credited. Missed whole-food payments
 are forgiven.
 
+## Wood upkeep of buildings
+
+A building is free for 60 minutes of game time after its completion. From then
+on it costs 2 % of its own wood price a minute (#2586), taken once a game second
+in whole wood, with the rest carried over. Farms and fish traps (paid for again
+whenever they are renewed), walls, gates, roads, bridges, foundations and
+buildings without a wood price are free. A captured or upgraded building keeps
+its age.
+
+Without wood nothing is damaged and the missing wood is forgiven. The buildings
+that cost upkeep train and research at half speed until the bill has been paid
+in full for ten seconds. Newer buildings keep their speed.
+
+The bill is one sum a player (`economy/state/wood.rs`), changed when a building
+falls due, is lost, or changes owner or kind. Stewards subtract a minute of it
+from the wood they compare with the other resources, and the AI players put
+more villagers on wood for it.
+
 ## Dark Age buildings
 
 Every building value lives in one table,

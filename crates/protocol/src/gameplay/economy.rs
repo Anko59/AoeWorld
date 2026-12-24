@@ -144,6 +144,10 @@ pub struct GameplayPlayerState {
     pub food_upkeep_per_minute: u32,
     /// A missed payment with no food left in the stockpile.
     pub food_upkeep_shortage: bool,
+    /// What the buildings older than an hour cost per game minute, rounded up.
+    pub wood_upkeep_per_minute: u32,
+    /// That wood goes unpaid: those buildings train and research at half speed.
+    pub wood_upkeep_shortage: bool,
     /// Cards of the player's field heroes, in id order.
     #[serde(deserialize_with = "super::heroes::bounded_heroes")]
     pub field_heroes: Vec<super::heroes::FieldHero>,
@@ -224,6 +228,15 @@ impl From<BuildingFlags> for u8 {
     }
 }
 
+/// What a building costs its owner in wood, sent to the owner only.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct BuildingUpkeep {
+    /// Free until this tick.
+    pub from: aoe_core::Tick,
+    /// The wood price it costs a share of each minute.
+    pub price: u32,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct GameplayBuildingState {
     pub id: EntityId,
@@ -249,6 +262,7 @@ pub struct GameplayBuildingState {
     pub flags: BuildingFlags,
     pub rally_point: Option<super::RallyPoint>,
     pub farm_reseeds: u8,
+    pub upkeep: Option<BuildingUpkeep>,
     #[serde(deserialize_with = "super::garrison::bounded_garrison")]
     pub garrison: Vec<super::GarrisonUnitState>,
     /// Canonical endpoints of the raster span; absent for ordinary buildings.

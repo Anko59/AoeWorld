@@ -161,6 +161,7 @@ fn browser_building_combat_fragment_matches_the_current_codec() {
         flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
+        upkeep: None,
         garrison: Vec::new(),
         bridge_span: None,
         construction: ConstructionState::Complete,
@@ -185,6 +186,7 @@ fn browser_dock_fragment_matches_current_codec() {
         flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
+        upkeep: None,
         garrison: Vec::new(),
         bridge_span: None,
         footprint: TileRect::new(TileCoord::new(5, 5), TileCoord::new(8, 8)),
@@ -221,6 +223,7 @@ fn upgraded_tower_kinds_have_current_wire_encodings() {
             flags: Default::default(),
             rally_point: None,
             farm_reseeds: 0,
+            upkeep: None,
             garrison: vec![],
             bridge_span: None,
             food_remaining: None,
@@ -255,6 +258,8 @@ fn snapshot() -> GameplayServerMessage {
             held_share_ppm: 0,
             food_upkeep_per_minute: 0,
             food_upkeep_shortage: false,
+            wood_upkeep_per_minute: 0,
+            wood_upkeep_shortage: false,
             field_heroes: Vec::new(),
             research_discounts: Vec::new(),
             market_prices: aoe_protocol::MarketPrices::default(),
@@ -277,6 +282,7 @@ fn snapshot() -> GameplayServerMessage {
             flags: Default::default(),
             rally_point: None,
             farm_reseeds: 0,
+            upkeep: None,
             garrison: Vec::new(),
             bridge_span: None,
         }],
@@ -330,6 +336,8 @@ fn the_upkeep_rate_and_shortage_have_a_pinned_wire_form() {
     players[0].unit_counts[UnitKind::Scout as usize] = 100;
     players[0].food_upkeep_per_minute = 300;
     players[0].food_upkeep_shortage = true;
+    players[0].wood_upkeep_per_minute = 400;
+    players[0].wood_upkeep_shortage = true;
     let mut expected = browser_bytes();
     expected[13] = 100;
     // The census follows three market prices and four delivery counters.
@@ -340,7 +348,7 @@ fn the_upkeep_rate_and_shortage_have_a_pinned_wire_form() {
         ))
         .len();
     // The last two bytes are field heroes and research discounts, both empty.
-    expected.splice(economy_end - 4..economy_end - 2, [172, 2, 1]);
+    expected.splice(economy_end - 6..economy_end - 2, [172, 2, 1, 144, 3, 1]);
     assert_wire(message, expected);
 }
 

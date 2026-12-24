@@ -86,6 +86,8 @@ impl GameWorld {
             upkeep_remainder: 0,
             upkeep_shortage: false,
             upkeep_slow_ticks: 0,
+            wood_remainder: 0,
+            wood_short_seconds: 0,
             population_cap: 0,
             age: crate::Age::Dark,
             researched: 0,
@@ -156,8 +158,11 @@ impl GameWorld {
                 farm_reseeds: 0,
                 garrison: Vec::new(),
                 bridge_span,
+                upkeep_from: None,
+                upkeep_price: 0,
             },
         );
+        self.begin_upkeep(id);
         if !complete {
             self.index_foundation(id, player, footprint);
             self.foundation_placed(player, id);

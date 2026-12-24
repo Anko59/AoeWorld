@@ -1,11 +1,14 @@
 //! The header of the HUD wire: stockpiles, population, the clock, idle counts,
-//! food upkeep and the owner's income per minute. The HUD adds the worker counts
-//! and the actor count while it walks the actors.
+//! food and wood upkeep, the selected building's own, and the owner's income per
+//! minute. The HUD adds the worker counts and the actor count while it walks
+//! the actors.
 use super::super::{Client, owner};
 use super::flag;
 
 /// Header slots; actor records start after them.
-pub(crate) const LEN: usize = 33;
+pub(crate) const LEN: usize = 37;
+/// End of the combat details, which start at slot 21.
+const COMBAT_END: usize = 33;
 
 /// Single-unit details, once per snapshot. Bonus targets represent the
 /// common armour classes in the same order as the HUD labels.
@@ -17,7 +20,7 @@ pub(super) fn combat(values: &mut [f64], base: u16, stats: aoe_simulation::UnitC
     values[23] = f64::from(base);
     values[24] = f64::from(stats.attack_period_centiseconds) / 100.0;
     values[25] = f64::from(stats.los);
-    values[26..LEN].copy_from_slice(
+    values[26..COMBAT_END].copy_from_slice(
         &[
             class_bonus(stats.kind, UnitKind::Knight),
             class_bonus(stats.kind, UnitKind::Archer),
@@ -41,6 +44,12 @@ pub(super) fn values(client: &Client) -> Vec<f64> {
         values[21] = crate::unit_visuals::native_walk_speed(unit.kind);
     }
     values[22] = f64::from(client.config.tick_hz.max(1));
+    if let Some(upkeep) = super::super::production::selected(client).and_then(|b| b.upkeep) {
+        let minute = 60 * u64::from(client.config.tick_hz.max(1));
+        let left = upkeep.from.0.saturating_sub(client.village.tick);
+        values[35] = left.div_ceil(minute) as f64;
+        values[36] = f64::from(upkeep.price) / f64::from(aoe_simulation::WOOD_UPKEEP_PRICE_MINUTES);
+    }
     values[13] = client.village.idle_villagers.len() as f64;
     values[14] = client.village.idle_military.len() as f64;
     values[10] = (client.village.tick / u64::from(client.config.tick_hz.max(1))) as f64;
@@ -49,6 +58,8 @@ pub(super) fn values(client: &Client) -> Vec<f64> {
         let s = player.stockpile;
         values[15] = f64::from(player.food_upkeep_per_minute);
         values[16] = flag(player.food_upkeep_shortage);
+        values[33] = f64::from(player.wood_upkeep_per_minute);
+        values[34] = flag(player.wood_upkeep_shortage);
         values[..6].copy_from_slice(&[
             f64::from(s.wood),
             f64::from(s.food),
