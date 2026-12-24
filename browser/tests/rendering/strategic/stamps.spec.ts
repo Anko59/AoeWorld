@@ -209,13 +209,14 @@ test("a new road is painted into the kept picture, which stays the same canvas",
       roads.draw(context, matrix);
       return context.getImageData(0, 0, 400, 300).data;
     };
+    // Three tiles wide: one alone is thinner than a pixel here, and an own
+    // road, drawn faintly, would come and go within the tolerance below.
     const line = (y: number, from: number, to: number) =>
-      Array.from({ length: to - from }, (_, at) => [
-        from + at,
-        y,
-        from + at + 1,
-        y + 1,
-      ]).flat();
+      Array.from({ length: (to - from) * 3 }, (_, at) => {
+        const x = from + Math.floor(at / 3);
+        const row = y + (at % 3);
+        return [x, row, x + 1, row + 1];
+      }).flat();
     // Clipping rounds the smooth edge of a line a little differently.
     const apart = (a: Uint8ClampedArray, b: Uint8ClampedArray) =>
       a.filter((value, at) => Math.abs(value - (b[at] ?? 0)) > 30).length;
