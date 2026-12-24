@@ -148,7 +148,7 @@ impl RoutePlanner {
         hash.update(&[
             u8::from(self.marching),
             u8::from(self.corridor_used),
-            u8::from(self.scout),
+            self.look as u8,
         ]);
         if self.road_pending {
             hash.update(b"corridor-pending");

@@ -10,7 +10,7 @@ fn same_component_pair_keeps_both_goals_and_reuses_the_proof_after_a_distant_edi
     let from = TileCoord::new(4, 17);
     let goal = TileCoord::new(52, 18);
     let (first, limited) = answers
-        .corridor(&terrain, &overlay, from, goal, (1, false), &|| false)
+        .corridor(&terrain, &overlay, from, goal, (1, Look::March), &|| false)
         .unwrap()
         .expect("a short road settles immediately");
     assert!(!limited);
@@ -32,7 +32,7 @@ fn same_component_pair_keeps_both_goals_and_reuses_the_proof_after_a_distant_edi
             &overlay,
             TileCoord::new(7, 29),
             next,
-            (2, false),
+            (2, Look::March),
             &|| false,
         )
         .unwrap()
@@ -56,7 +56,7 @@ fn closing_the_only_gap_recomputes_each_nearest_tile_even_with_a_shared_target_c
                 map,
                 from,
                 TileCoord::new(52, y),
-                (1, false),
+                (1, Look::March),
                 &|| false,
             )
             .unwrap()
@@ -88,9 +88,9 @@ fn a_scout_without_enough_ground_never_claims_a_blocked_goal() {
     assert!(prefix.end.is_none());
     assert!(prefix.via.is_empty());
     let answers = PortalAnswers::default();
-    for scout in [true, false] {
+    for look in [Look::Scout, Look::March] {
         let (walk, limited) = answers
-            .corridor(&terrain, &overlay, from, goal, (1, scout), &|| false)
+            .corridor(&terrain, &overlay, from, goal, (1, look), &|| false)
             .unwrap()
             .expect("a short road settles immediately");
         assert!(!limited);
@@ -150,10 +150,14 @@ fn a_crossing_closed_during_a_search_is_rechecked_before_anyone_uses_it() {
     let (_, destination) = component(goal);
     let slot = answers
         .corridors
-        .slot((here, destination, false), 1)
+        .slot((here, destination, Look::March), 1)
         .unwrap();
     let mut work = Work::new(&terrain, &overlay, origin, destination, &|| false).unwrap();
-    assert!(work.advance(&terrain, 1, &|| false).unwrap().is_none());
+    assert!(
+        work.advance(&terrain, 1, Look::March, &|| false)
+            .unwrap()
+            .is_none()
+    );
     work.tick = 1;
     *slot.lock().unwrap() = Some(Held::Work(Box::new(work)));
     overlay
@@ -161,7 +165,9 @@ fn a_crossing_closed_during_a_search_is_rechecked_before_anyone_uses_it() {
         .unwrap();
     let ask = |tick| {
         answers
-            .corridor(&terrain, &overlay, from, goal, (tick, false), &|| false)
+            .corridor(&terrain, &overlay, from, goal, (tick, Look::March), &|| {
+                false
+            })
             .unwrap()
     };
     assert!(ask(2).is_none());
@@ -174,7 +180,7 @@ fn a_crossing_closed_during_a_search_is_rechecked_before_anyone_uses_it() {
     let mut reopened = overlay.clone();
     reopened.remove_footprint(TileRect::from_xywh(32, 24, 1, 1));
     let (route, partial) = answers
-        .corridor(&terrain, &reopened, from, goal, (3, false), &|| false)
+        .corridor(&terrain, &reopened, from, goal, (3, Look::March), &|| false)
         .unwrap()
         .expect("settles on the current terrain despite edits on consecutive ticks");
     assert!(!partial);
@@ -186,7 +192,12 @@ fn a_crossing_closed_during_a_search_is_rechecked_before_anyone_uses_it() {
     // The route quality probe has no game clock. Even when a live
     // frontier on earlier ground exists, it must settle in this call.
     let mut stale = Work::new(&terrain, &reopened, origin, destination, &|| false).unwrap();
-    assert!(stale.advance(&terrain, 1, &|| false).unwrap().is_none());
+    assert!(
+        stale
+            .advance(&terrain, 1, Look::March, &|| false)
+            .unwrap()
+            .is_none()
+    );
     stale.tick = 5;
     *slot.lock().unwrap() = Some(Held::Work(Box::new(stale)));
     assert_eq!(ask(0), Some((route, false)));
@@ -200,7 +211,9 @@ fn a_march_hands_the_rest_of_its_road_to_the_next_component_between_ticks() {
     let goal = TileCoord::new(116, 18);
     let ask = |from, tick| {
         answers
-            .corridor(&terrain, &overlay, from, goal, (tick, false), &|| false)
+            .corridor(&terrain, &overlay, from, goal, (tick, Look::March), &|| {
+                false
+            })
             .unwrap()
             .unwrap()
     };
@@ -268,7 +281,7 @@ fn more_armies_this_tick_do_not_advance_the_same_long_proof() {
                 &overlay,
                 TileCoord::new(x, 16),
                 goal,
-                (tick, false),
+                (tick, Look::March),
                 &|| false,
             )
             .unwrap()
@@ -282,4 +295,43 @@ fn more_armies_this_tick_do_not_advance_the_same_long_proof() {
         .expect("the same frontier continues across ticks");
     assert!(!partial);
     assert_eq!(road.last(), Some(&TileCoord::new(542, 16)));
+}
+
+/// A long wall with its only gap far to the side: the stretch nearest the
+/// goal ends in front of the wall.
+#[test]
+fn a_march_past_a_dead_end_waits_for_the_whole_road() {
+    let terrain = flat_terrain_with_water_wall(2_048, -1, 0);
+    let mut overlay = ResourceOverlay::default();
+    overlay
+        .add_footprint(TileRect::from_xywh(1_024, 0, 1, 1_900))
+        .unwrap();
+    overlay
+        .add_footprint(TileRect::from_xywh(1_024, 1_901, 1, 147))
+        .unwrap();
+    let answers = PortalAnswers::default();
+    let goal = TileCoord::new(1_100, 65);
+    let ask = |look| {
+        (1..200)
+            .find_map(|tick| {
+                answers
+                    .corridor(
+                        &terrain,
+                        &overlay,
+                        TileCoord::new(600, 65),
+                        goal,
+                        (tick, look),
+                        &|| false,
+                    )
+                    .unwrap()
+            })
+            .expect("settles within the ticks")
+    };
+    let (first, partial) = ask(Look::March);
+    assert!(partial);
+    assert!(first.last().unwrap().x < 1_024);
+    let (road, partial) = ask(Look::Whole);
+    assert!(!partial);
+    assert!(road.contains(&TileCoord::new(1_024, 1_900)));
+    assert_eq!(road.last(), Some(&goal));
 }

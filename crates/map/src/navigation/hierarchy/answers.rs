@@ -28,6 +28,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 #[path = "answers/corridor.rs"]
 mod corridor;
+pub(crate) use corridor::Look;
 #[path = "answers/legs.rs"]
 mod legs;
 pub(crate) use legs::{LegKey, SharedLeg};

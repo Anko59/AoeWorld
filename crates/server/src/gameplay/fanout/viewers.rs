@@ -42,7 +42,7 @@ pub(super) fn viewer_states(
             }
             Arc::new(public)
         });
-    let land_tick = |viewer: PlayerId| minimap::due(world.tick(), viewer);
+    let land_tick = |viewer: PlayerId| minimap::holdings_due(world.tick(), viewer);
     let rebuild = rebuild.into_iter().collect::<Vec<_>>();
     // Each viewer's state reads only the world, so viewers are built in
     // parallel.
@@ -60,7 +60,7 @@ pub(super) fn viewer_states(
                 private.get(&viewer),
                 !seats.get(&sight).copied().unwrap_or(false) && (land_tick(viewer) || rebuild),
             );
-            if land_tick(viewer) && humans.contains(&sight) {
+            if humans.contains(&sight) && minimap::map_due(world.tick(), viewer) {
                 state.minimap = Some(minimap::overview(world, sight));
             }
             (sight, state)

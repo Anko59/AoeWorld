@@ -87,7 +87,7 @@ pub(super) struct SessionBuild {
     pub relics: Option<aoe_protocol::RelicView>,
     pub diplomacy: Option<Option<aoe_protocol::DiplomacyView>>,
     pub projectiles: Vec<ProjectileState>,
-    pub move_queues: Vec<aoe_protocol::MoveQueue>,
+    pub move_queues: Arc<Vec<aoe_protocol::MoveQueue>>,
     pub office_zones: super::deliver::OfficeZones,
     pub alerts: Option<super::deliver::Alerts>,
 }
@@ -151,14 +151,19 @@ fn build_session(
     // The frame already holds each unit's owner and health this tick, so
     // only the viewer's living units are looked up in the world.
     let move_queues = if waypoints {
-        queues::destinations(
-            world,
-            slots
+        let part = |slots: &[u32]| {
+            let ids = slots
                 .iter()
-                .map(|slot| frame.state(*slot))
-                .filter(|state| state.player == view.viewer && state.hp > 0)
-                .map(|state| state.id),
-        )
+                .map(|&s| frame.state(s))
+                .filter(|u| u.player == view.viewer && u.hp > 0)
+                .map(|u| u.id);
+            queues::destinations(world, ids)
+        };
+        if slots.len() < 1024 {
+            part(&slots)
+        } else {
+            slots.par_chunks(384).flat_map_iter(part).collect()
+        }
     } else {
         Vec::new()
     };
@@ -188,7 +193,7 @@ fn build_session(
             let candidates = nearby.projectiles(region, near);
             super::wildlife::projectiles_from(world, candidates, region, sight)
         },
-        move_queues,
+        move_queues: Arc::new(move_queues),
         office_zones: super::deliver::office_zone_view(world, view.viewer, view.ai),
         alerts: super::deliver::alerts_view(world, view.viewer, view.ai),
     })

@@ -279,6 +279,8 @@ fn an_unseen_army_passes_a_long_wall_instead_of_walking_to_and_fro() {
         .unwrap();
     let mut walked = 0;
     let mut last = world.unit(ids[0]).unwrap().position;
+    let mut dead_end: Option<TileCoord> = None;
+    let mut left = false;
     for tick in 0..20_000 {
         world.advance();
         let unit = world.unit(ids[0]).unwrap();
@@ -286,6 +288,17 @@ fn an_unseen_army_passes_a_long_wall_instead_of_walking_to_and_fro() {
             let (x, y) = (unit.position.x - last.x, unit.position.y - last.y);
             walked += i64::from(x.abs().max(y.abs())) / 1024;
             last = unit.position;
+        }
+        // Once it knows the dead end and has turned back, it stays away.
+        let tile = unit.position.tile_floor();
+        if world.route_metrics.whole_road_columns > 0 {
+            let end = *dead_end.get_or_insert(tile);
+            let away = (tile.x - end.x).abs().max((tile.y - end.y).abs());
+            left |= away >= 8 && tile.x < 512;
+            assert!(
+                !left || tile.x > 512 || away >= 4,
+                "back at {end:?}, tick {tick}"
+            );
         }
         if !unit.moving && unit.position.tile_floor().x > 512 {
             break;
@@ -304,4 +317,100 @@ fn an_unseen_army_passes_a_long_wall_instead_of_walking_to_and_fro() {
     }
     // To the wall, down to the gap and back up: one visit to the dead end.
     assert!(walked < 1_500, "walked {walked} tiles");
+}
+
+/// World12: thousands of one realm's soldiers, sent to a point across the
+/// sea, walked for ever between two points of their own shore, each search
+/// naming the other one as the nearest.
+#[test]
+fn an_unseen_army_halts_where_no_way_leads_nearer_its_goal() {
+    let mut world = wide_world();
+    world.set_human_seats(&[PlayerId(2)]);
+    forest(&mut world, (0..4_096).map(|y| TileCoord::new(512, y)));
+    let ids = (0..12)
+        .map(|n| {
+            let at = center(440 + n % 4, 200 + n / 4);
+            world.spawn_kind(PlayerId(0), UnitKind::Knight, at).unwrap()
+        })
+        .collect::<Vec<_>>();
+    let line = aoe_core::Formation::Line;
+    // The same order again must not set the walk off anew.
+    for _ in 0..3 {
+        world
+            .issue_formation_move(PlayerId(0), &ids, line, center(700, 230), false, true)
+            .unwrap();
+        for _ in 0..4_000 {
+            world.advance();
+        }
+        let before: Vec<_> = ids.iter().map(|&id| world.unit(id).unwrap()).collect();
+        for _ in 0..1_000 {
+            world.advance();
+        }
+        for unit in before {
+            let now = world.unit(unit.id).unwrap();
+            assert!(!now.moving, "{unit:?} walks on");
+            assert_eq!(now.position, unit.position);
+            assert!((500..512).contains(&now.position.tile_floor().x), "{now:?}");
+        }
+    }
+}
+
+/// World12: an AI ordered its army over the sea again and again. The army
+/// stood on the nearest shore, and formed up anew for each order.
+#[test]
+fn an_unseen_army_on_the_nearest_shore_stands_still_when_ordered_over_the_water_again() {
+    let mut world = wide_world();
+    let Terrain::Map { generator, .. } = &world.terrain else {
+        panic!("map fixture")
+    };
+    let side = 4_096 / aoe_map::CHUNK_TILES;
+    let chunks = (0..side)
+        .flat_map(|y| (0..side).map(move |x| (x, y)))
+        .map(|(x, y)| generator.prepare_static_navigation_chunk(x, y, &|| false))
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    generator.install_static_navigation(chunks).unwrap();
+    world.set_human_seats(&[PlayerId(2)]);
+    forest(&mut world, (0..4_096).map(|y| TileCoord::new(512, y)));
+    let ids = (0..12)
+        .map(|n| {
+            let at = center(440 + n % 4, 200 + n / 4);
+            world.spawn_kind(PlayerId(0), UnitKind::Knight, at).unwrap()
+        })
+        .collect::<Vec<_>>();
+    let order = |world: &mut GameWorld, goal| {
+        let line = aoe_core::Formation::Line;
+        world
+            .issue_formation_move(PlayerId(0), &ids, line, goal, false, true)
+            .unwrap();
+    };
+    order(&mut world, center(700, 230));
+    let walks = |world: &GameWorld| ids.iter().any(|&id| world.unit(id).unwrap().moving);
+    for _ in 0..4_000 {
+        world.advance();
+        if !walks(&world) {
+            break;
+        }
+    }
+    assert!(!walks(&world));
+    let places = |world: &GameWorld| {
+        let at = ids.iter().map(|&id| world.unit(id).unwrap().position);
+        at.collect::<Vec<_>>()
+    };
+    let shore = places(&world);
+    assert!(shore.iter().all(|p| (490..512).contains(&p.tile_floor().x)));
+    for goal in [center(700, 230), center(720, 234)] {
+        order(&mut world, goal);
+        for _ in 0..200 {
+            world.advance();
+            assert_eq!(places(&world), shore);
+        }
+    }
+    assert_eq!(world.route_metrics.kept_at_shore, 24);
+    // Ground it can reach is an order like any other.
+    order(&mut world, center(440, 300));
+    for _ in 0..4_000 {
+        world.advance();
+    }
+    assert!(places(&world).iter().all(|p| p.tile_floor().x < 470));
 }

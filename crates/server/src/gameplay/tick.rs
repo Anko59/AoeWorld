@@ -232,7 +232,7 @@ impl GameplayService {
                 .filter_map(|(id, session)| {
                     let now = world.tick();
                     // The minimap waits for room by itself.
-                    let map = super::minimap::due(now, session.viewer);
+                    let map = super::minimap::map_due(now, session.viewer);
                     (session.ai || self.catch_up(&world, *id, session, true) || map)
                         .then_some((id, &*session))
                 })

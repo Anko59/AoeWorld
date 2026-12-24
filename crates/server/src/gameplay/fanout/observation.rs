@@ -73,7 +73,7 @@ fn from_build<'a>(
         buildings_full,
         building_removals,
         players: viewer.players.values().cloned().collect(),
-        move_queues: build.move_queues,
+        move_queues: std::sync::Arc::unwrap_or_clone(build.move_queues),
         animals: build.animals,
         projectiles: build.projectiles,
         relics: build.relics,

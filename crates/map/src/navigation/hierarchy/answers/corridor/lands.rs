@@ -318,7 +318,45 @@ impl Kept {
     }
 }
 
+impl PortalAnswers {
+    /// The nearest tile to `goal` that a march in `from` can come to, when a
+    /// kept land shows that the goal itself is out of reach.
+    pub fn shore(
+        &self,
+        generator: &MapChunkGenerator,
+        overlay: &ResourceOverlay,
+        (from, goal): (TileCoord, TileCoord),
+        tick: u64,
+    ) -> Option<TileCoord> {
+        self.corridors
+            .lands
+            .shore(
+                &Ground::new(generator, overlay, &|| false),
+                from,
+                goal,
+                tick,
+            )
+            .ok()?
+    }
+}
+
 impl Lands {
+    pub(super) fn shore(
+        &self,
+        ground: &Ground<'_>,
+        from: TileCoord,
+        goal: TileCoord,
+        tick: u64,
+    ) -> Result<Option<TileCoord>> {
+        let Some(from) = place(ground, from)? else {
+            return Ok(None);
+        };
+        Ok(match self.reach(ground, from, goal, tick)? {
+            Reach::Shore(tile) => Some(tile),
+            Reach::Unknown | Reach::Open => None,
+        })
+    }
+
     /// Between two ticks: drops the lands nobody asked for since `oldest`
     /// and hands over what the last tick found out.
     pub(super) fn publish(&self, oldest: u64) {

@@ -281,7 +281,7 @@ fn deliver_session(
         let message = GameplayServerMessage::MoveQueues {
             revision: build.revision,
             tick: built.tick,
-            queues: build.move_queues.clone(),
+            queues: (*build.move_queues).clone(),
         };
         if send(session, message, &mut failed, id) {
             session.resident_move_queues = build.move_queues.clone();
