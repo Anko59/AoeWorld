@@ -381,7 +381,7 @@ for (const [width, height] of [
   }) => {
     await page.setViewportSize({ width, height });
     await stub(page, true);
-    await setup(page, "#renderer=webgl2");
+    await setup(page, "webgl2");
     await page.getByRole("button", { name: /Your civilisation/ }).click();
     await page
       .getByRole("dialog", { name: "Choose civilisation" })

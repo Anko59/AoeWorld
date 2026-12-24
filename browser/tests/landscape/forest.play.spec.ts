@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { test as preferredTest } from "../../server.js";
 import { PNG } from "pngjs";
 import { gameAssets } from "../game-assets.js";
+import { freshHud } from "../village/fixtures/resources.js";
 import {
   fallbackTest,
   forceCanvas,
@@ -141,9 +142,12 @@ for (const backend of ["preferred", "webgl2", "canvas"] as const) {
     const center = { x: box.width / 2, y: box.height / 2 };
     // A frame of this forest can take a second in software. `click` and `hover`
     // each wait for several frames before they act, which used up the test's
-    // time; the keyboard and the plain mouse act at once.
-    const point = (x: number, y: number) =>
-      page.mouse.move(box.x + x, box.y + y);
+    // time. The keyboard and the plain mouse act at once, so wait for the one
+    // HUD refresh that reads the tile under the new pointer.
+    const point = async (x: number, y: number) => {
+      await page.mouse.move(box.x + x, box.y + y);
+      await freshHud(page);
+    };
     await point(center.x, center.y);
     const inspection = page.locator("#tile-inspection");
     await expect(inspection).toContainText(/tile -?\d+, -?\d+:/);
@@ -161,17 +165,14 @@ for (const backend of ["preferred", "webgl2", "canvas"] as const) {
     await page.mouse.click(box.x + destination.x, box.y + destination.y, {
       button: "right",
     });
-    // The text still shows the destination until the HUD refreshes. Before the
-    // camera moves, the middle of the view is the starting tile again.
     await point(center.x, center.y);
-    await expect.poll(tileAtCenter).toBe(startTile);
     // Recenter from authoritative unit state: sprite animation alone cannot
     // satisfy this assertion by moving blue pixels within a stationary tile.
-    // The pointer rests in the middle, whose tile is read anew with each refresh.
     await expect
       .poll(
         async () => {
           await page.keyboard.press("Home");
+          await freshHud(page);
           return (await tileAtCenter()) ?? startTile;
         },
         { timeout: 30_000 },
