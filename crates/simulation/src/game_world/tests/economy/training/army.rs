@@ -291,3 +291,34 @@ fn impossible_orders_are_refused_and_change_nothing() {
     assert!(world.issue_raise_army(PlayerId(9), place, &mix).is_err());
     assert!(world.army_orders(PLAYER).0.is_empty());
 }
+
+/// Every man stands in a queue already when raiders burn the houses.
+#[test]
+fn an_order_whose_last_men_lost_their_houses_says_so() {
+    let (mut world, start, _) = town(2);
+    let place = at(start.x + 14, start.y + 14);
+    let mix = ArmyMix(vec![(MILITIA, 4)]);
+    world.issue_raise_army(PLAYER, place, &mix).unwrap();
+    let report = world.army_orders(PLAYER).0.remove(0);
+    assert_eq!(
+        (report.lines[0].queued, report.waits),
+        (4, ArmyWait::Nothing)
+    );
+    let buildings = &world.economy.buildings;
+    let houses: Vec<EntityId> = buildings
+        .iter()
+        .filter(|(_, b)| matches!(b.kind, BuildingKind::House | BuildingKind::TownCenter))
+        .map(|(id, _)| *id)
+        .collect();
+    for id in houses {
+        world.destroy_building(id);
+    }
+    advance(&mut world, 40);
+    assert_eq!(world.army_orders(PLAYER).0[0].waits, ArmyWait::Houses);
+    for house in 0..2 {
+        let x = start.x + 3 * house;
+        build(&mut world, BuildingKind::House, x, start.y - 14);
+    }
+    finish(&mut world);
+    assert_eq!(soldiers(&world, UnitKind::Militia).len(), 4);
+}

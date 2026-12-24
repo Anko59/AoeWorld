@@ -316,6 +316,10 @@ impl GameWorld {
                 }
             }
         }
+        // Houses may burn while the last men stand in the queues.
+        if order.waits == ArmyWait::Nothing && order.entries.len() > homes {
+            order.waits = ArmyWait::Houses;
+        }
         let done = |line: &ArmyLine| line.trained >= line.wanted;
         if !order.lines.iter().all(done) {
             self.economy.army_orders.open.insert(id, order);
