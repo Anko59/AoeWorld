@@ -15,6 +15,7 @@ pub(crate) fn allowed(relative: &str) -> bool {
     if super::pages::layout::NAV
         .iter()
         .any(|(page, _)| *page == relative)
+        || super::look::FILES.iter().any(|(file, _)| *file == relative)
         || super::tournament::FILES
             .iter()
             .any(|(file, _)| *file == relative)

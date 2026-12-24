@@ -2,11 +2,12 @@
 //! A pull request row holds what GitHub says of it and what `make ship`
 //! recorded: the delivery line of its review marker and the trailers of its
 //! merge commit (docs/post-push.md, written by #1545).
-use super::layout::{Point, chart, section, show, table};
-use crate::ci_report::{chart::Axis, format::escape};
+use super::layout::{Point, chart, folded, moment, pull, section, show, table};
+use crate::ci_report::format::escape;
 use crate::site::{
     Site,
     game::{number, text},
+    look::{Sheet, settings},
     store::Row,
 };
 use std::collections::BTreeMap;
@@ -60,7 +61,7 @@ pub(crate) fn unknown_models(pulls: &[Row]) -> (usize, usize) {
     (unknown, tagged.len())
 }
 
-pub(crate) fn delivery(site: &Site) -> String {
+pub(crate) fn delivery(site: &Site, sheet: &mut Sheet) -> String {
     let pulls = &site.pulls;
     if pulls.is_empty() {
         return r#"<p class="empty">No merged pull request collected yet.</p>"#.into();
@@ -75,7 +76,6 @@ pub(crate) fn delivery(site: &Site) -> String {
     }
     let point = |day: &str, value: f64, tip: String| Point {
         at: format!("{day}T00:00:00Z"),
-        stretch: 0,
         value,
         tip,
     };
@@ -89,32 +89,28 @@ pub(crate) fn delivery(site: &Site) -> String {
             median(e.1.clone()).map(|h| point(d, h, format!("{d} · median {h:.1} h to merge")))
         })
         .collect();
-    let mut html = String::new();
-    section(
-        &mut html,
-        "merged",
-        "Pull requests merged per day",
+    let mut html = settings(false);
+    let merged = chart(
+        sheet,
+        "merged-chart",
+        "Pull requests merged a day",
         "",
-        &chart(
-            "merged",
-            "merged",
-            Axis::Count,
-            vec![("merged".into(), merged)],
-        ),
-    );
-    section(
-        &mut html,
-        "time",
-        "Hours from opening to merge, median per day",
         "",
-        &chart(
-            "to-merge",
-            "hours",
-            // Minutes' axis writes plain values: no rounding that repeats a tick.
-            Axis::Minutes,
-            vec![("hours".into(), time)],
-        ),
+        None,
+        vec![("merged".into(), merged)],
     );
+    let time = chart(
+        sheet,
+        "to-merge",
+        "From opening to merge",
+        "the middle of each day's pull requests",
+        "hours",
+        Some("lower"),
+        vec![("hours".into(), time)],
+    );
+    html.push_str(&format!(
+        r#"<section class="graphs large">{merged}{time}</section>"#
+    ));
     // Merged, hours to merge, and the rounds and reships of those with delivery data.
     type Lane = (u32, Vec<f64>, Vec<f64>, Vec<f64>);
     let mut lanes: BTreeMap<String, Lane> = BTreeMap::new();
@@ -158,8 +154,8 @@ pub(crate) fn delivery(site: &Site) -> String {
         .take(80)
         .map(|r| {
             vec![
-                format!("#{}", show(number(r, "number"), "")),
-                escape(text(r, "merged_at").get(..16).unwrap_or("")),
+                pull(number(r, "number").unwrap_or(0.0)),
+                moment(text(r, "merged_at"), true),
                 escape(text(r, "title")),
                 escape(text(r, "lane")),
                 escape(text(r, "tier")),
@@ -175,11 +171,9 @@ pub(crate) fn delivery(site: &Site) -> String {
             ]
         })
         .collect();
-    section(
-        &mut html,
-        "recent",
+    html.push_str(&folded(
         "Merged lately",
-        "",
+        recent.len(),
         &table(
             &[
                 "PR", "Merged", "Title", "Lane", "Tier", "Grade", "Rounds", "Hours", "Lines",
@@ -190,7 +184,7 @@ pub(crate) fn delivery(site: &Site) -> String {
             ],
             &recent,
         ),
-    );
+    ));
     html
 }
 

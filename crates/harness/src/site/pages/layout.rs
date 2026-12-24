@@ -1,11 +1,11 @@
-//! The frame every page shares: the report's style and pointer script
-//! (`ci_report/shell.html`), a title, and the navigation between pages.
-use crate::ci_report::{
-    chart::{self, Axis, Chart, Line},
-    format::escape,
+//! The frame every page shares: the look of `site.css`, a title, and the
+//! navigation, a few groups with their pages under them.
+use crate::ci_report::format::escape;
+use crate::site::{
+    Site,
+    look::{Graph, Run, Sheet},
 };
-use crate::site::Site;
-use std::fmt::Write;
+use std::{collections::BTreeMap, fmt::Write};
 
 /// The page of `site/unseen`, linked and written once it has a measurement.
 pub(crate) const UNSEEN: &str = "unseen.html";
@@ -13,63 +13,87 @@ pub(crate) const UNSEEN: &str = "unseen.html";
 /// Page file, navigation label.
 pub(crate) const NAV: [(&str, &str); 11] = [
     ("index.html", "Today"),
-    ("stage-early.html", "Early stage"),
-    ("stage-middle.html", "Middle stage"),
-    ("stage-late.html", "Late stage"),
-    ("cost.html", "Cost by part"),
+    ("stage-early.html", "Early"),
+    ("stage-middle.html", "Middle"),
+    ("stage-late.html", "Late"),
+    ("cost.html", "Cost"),
+    (UNSEEN, "Unseen land"),
     ("browser.html", "Browser"),
     ("ci.html", "CI health"),
     ("delivery.html", "Delivery"),
     ("contributors.html", "Contributors"),
-    (UNSEEN, "Unseen land"),
-    (super::super::tournament::NAME, "AI tournament"),
+    (super::super::tournament::NAME, "Tournament"),
 ];
 
-const SHELL: &str = include_str!("../../ci_report/shell.html");
+/// The groups of the navigation: label and how many pages of [`NAV`] each holds.
+const GROUPS: [(&str, usize); 5] = [
+    ("Today", 1),
+    ("Game", 5),
+    ("Browser", 1),
+    ("Work", 3),
+    ("Tournament", 1),
+];
 
-const STYLE: &str = r#"<style>
-nav.site { display: flex; flex-wrap: wrap; gap: 6px; }
-nav.site a { padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; text-decoration: none; font-size: 13px; }
-nav.site a[aria-current] { background: var(--panel); font-weight: 600; }
-.good { color: var(--ok); } .bad { color: var(--bad); }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 24px; }
-.cards h3 { margin: 0; font-size: 14px; }
-</style>
-</head>"#;
+fn link(href: &str, label: &str, current: bool) -> String {
+    let current = if current {
+        r#" aria-current="page""#
+    } else {
+        ""
+    };
+    format!(r#"<li><a href="{href}"{current}>{label}</a></li>"#)
+}
 
 /// The links between the pages, `file` being the current one.
 pub(crate) fn nav(file: &str, site: &Site) -> String {
-    let mut nav = String::from(r#"<nav class="site" aria-label="Pages">"#);
-    for (href, label) in NAV {
-        if href == UNSEEN && site.unseen.is_empty() {
-            continue;
+    let (mut groups, mut pages, mut from) = (String::new(), String::new(), 0);
+    for (label, count) in GROUPS {
+        let mine = &NAV[from..from + count];
+        from += count;
+        let here = mine.iter().any(|(page, _)| *page == file);
+        groups.push_str(&link(mine[0].0, label, here));
+        if here && count > 1 {
+            pages = mine
+                .iter()
+                .filter(|(page, _)| *page != UNSEEN || !site.unseen.is_empty())
+                .map(|(page, label)| link(page, label, *page == file))
+                .collect();
         }
-        let current = if href == file {
-            r#" aria-current="page""#
-        } else {
-            ""
-        };
-        let _ = write!(nav, r#"<a href="{href}"{current}>{label}</a>"#);
     }
-    nav.push_str("</nav>");
-    nav
+    if !pages.is_empty() {
+        pages = format!(r#"<ul class="pages">{pages}</ul>"#);
+    }
+    format!(r#"<nav class="site" aria-label="Pages"><ul class="groups">{groups}</ul>{pages}</nav>"#)
 }
 
 /// A whole page: `body` under the title and the navigation.
 pub(crate) fn page(file: &str, title: &str, site: &Site, body: &str) -> String {
-    let nav = nav(file, site);
-    let head = format!(
-        r#"<header><h1>{}</h1>{nav}<p class="note">AoeWorld, built by coding agents. Data collected from CI on <code>dev</code>; built {}.</p></header>"#,
-        escape(title),
-        escape(&site.generated_at)
-    );
-    SHELL
-        .replace(
-            "<title>AoeWorld CI report</title>",
-            &format!("<title>{} · AoeWorld</title>", escape(title)),
-        )
-        .replace("</head>", STYLE)
-        .replace("{{BODY}}", &format!("{head}{body}"))
+    format!(
+        r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{title} · AoeWorld</title>
+<link rel="stylesheet" href="site.css">
+<script defer src="site.js"></script>
+</head>
+<body>
+<main>
+<header>
+{nav}
+<h1>{title}</h1>
+</header>
+{body}
+<p class="built">AoeWorld, built by coding agents. Measured by CI on <code>dev</code>; page built {built}. The numbers as files: <a href="data/stage_rows.jsonl">stages</a>, <a href="data/daily_counts.jsonl">daily counts</a>, <a href="data/client_rows.jsonl">browser</a>, <a href="data/ci_runs.jsonl">CI</a>, <a href="data/pulls.jsonl">pull requests</a>.</p>
+</main>
+</body>
+</html>
+"#,
+        title = escape(title),
+        nav = nav(file, site),
+        built = escape(&site.generated_at)
+    )
 }
 
 pub(crate) fn section(html: &mut String, id: &str, title: &str, note: &str, inner: &str) {
@@ -81,68 +105,88 @@ pub(crate) fn section(html: &mut String, id: &str, title: &str, note: &str, inne
     html.push_str("</section>");
 }
 
-/// One point of a series: ISO time, stretch (a new stretch breaks the line), value, tip.
+/// One point of a series: ISO time, value, and more words for its tip.
 pub(crate) struct Point {
     pub(crate) at: String,
-    pub(crate) stretch: usize,
     pub(crate) value: f64,
     pub(crate) tip: String,
 }
 
-fn seconds(at: &str) -> f64 {
-    crate::perf_comment::epoch_seconds(at).unwrap_or(0) as f64
-}
-
-/// A chart of named series, each broken where its stretch changes.
+/// A chart of named series that share no runs with other charts.
 pub(crate) fn chart(
+    sheet: &mut Sheet,
     id: &str,
-    about: &str,
-    axis: Axis,
+    name: &str,
+    note: &str,
+    unit: &str,
+    better: Option<&str>,
     series: Vec<(String, Vec<Point>)>,
 ) -> String {
-    let mut tips = Vec::new();
-    let lines = series
-        .into_iter()
-        .map(|(label, points)| {
-            let mut segments: Vec<Vec<(f64, f64)>> = Vec::new();
-            let mut current = None;
-            for point in points {
-                let x = seconds(&point.at);
-                if current != Some(point.stretch) || segments.is_empty() {
-                    segments.push(Vec::new());
-                    current = Some(point.stretch);
-                }
-                if let Some(segment) = segments.last_mut() {
-                    segment.push((x, point.value));
-                }
-                tips.push((x, point.tip));
-            }
-            Line { label, segments }
-        })
-        .collect();
-    tips.sort_by(|a, b| a.0.total_cmp(&b.0));
-    // Series measured at the same moment share one tip.
-    let mut merged: Vec<(f64, String)> = Vec::new();
-    for (x, text) in tips {
-        match merged.last_mut() {
-            Some(last) if last.0 == x => {
-                last.1.push('\n');
-                last.1.push_str(&text);
-            }
-            _ => merged.push((x, text)),
+    let mut runs: BTreeMap<&str, String> = BTreeMap::new();
+    for point in series.iter().flat_map(|(_, points)| points) {
+        let note = runs.entry(&point.at).or_default();
+        if !point.tip.is_empty() && !note.contains(&point.tip) {
+            let gap = if note.is_empty() { "" } else { "; " };
+            let _ = write!(note, "{gap}{}", point.tip);
         }
     }
-    let tips = merged;
-    chart::render(&Chart {
+    let lines = series
+        .iter()
+        .map(|(label, points)| {
+            let mine: BTreeMap<&str, f64> =
+                points.iter().map(|p| (p.at.as_str(), p.value)).collect();
+            let values = runs.keys().map(|at| mine.get(at).copied()).collect();
+            (label.clone(), values)
+        })
+        .collect();
+    let runs = runs
+        .into_iter()
+        .map(|(at, note)| Run {
+            at: at.to_owned(),
+            note,
+            ..Run::default()
+        })
+        .collect();
+    sheet.runs(id, runs);
+    sheet.figure(Graph {
         id: id.to_owned(),
-        about: about.to_owned(),
-        axis,
-        step: false,
+        name,
+        technical: note,
+        unit,
+        better,
+        runs: id,
         lines,
-        marks: vec![],
-        guides: vec![],
-        tips,
+        ..Graph::default()
     })
+}
+
+/// `24 Dec`, or `24 Dec 15:09` for a time with its hour.
+pub(crate) fn moment(at: &str, hour: bool) -> String {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let part = |range: std::ops::Range<usize>| at.get(range)?.parse::<usize>().ok();
+    let month = part(5..7).and_then(|m| MONTHS.get(m.checked_sub(1)?));
+    let (Some(day), Some(month)) = (part(8..10), month) else {
+        return escape(at);
+    };
+    match at.get(11..16).filter(|_| hour) {
+        Some(time) => format!("{day} {month} {}", escape(time)),
+        None => format!("{day} {month}"),
+    }
+}
+
+/// The link to a pull request.
+pub(crate) fn pull(number: f64) -> String {
+    format!(r#"<a href="https://github.com/Anko59/AoeWorld/pull/{number}">#{number}</a>"#)
+}
+
+/// A long table or list, folded under its title and count.
+pub(crate) fn folded(title: &str, count: usize, inner: &str) -> String {
+    format!(
+        r#"<details class="theme"><summary>{}<small>{count}</small></summary>{inner}</details>"#,
+        escape(title)
+    )
 }
 
 /// A table from a header and rows of cells already escaped; `numeric` marks right-aligned columns.
