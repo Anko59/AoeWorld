@@ -332,3 +332,34 @@ fn tower_plan_reaches_every_work_point_beyond_the_first_eight() {
         11
     );
 }
+
+#[test]
+fn a_vassal_lays_its_gate_on_its_own_wall_and_the_wall_stays_up() {
+    let (mut w, v, _, _) = pending_domain();
+    let player = PlayerId(0);
+    let walls: Vec<_> = (96..=101)
+        .map(|y| {
+            let rect = TileRect::from_xywh(98, y, 1, 1);
+            w.insert_building(player, BuildingKind::PalisadeWall, rect, true)
+                .unwrap()
+        })
+        .collect();
+    let site = Site {
+        vertical: true,
+        ..Site::new(BuildingKind::PalisadeGate, TileCoord::new(98, 97), 0)
+    };
+    w.economy.vassals.domains.get_mut(&v).unwrap().plan = vec![site];
+    w.vassal_develop(v, None);
+    let gate = w.planned_at(player, site.tile).expect("the gate is laid");
+    assert_eq!(
+        w.building(gate).unwrap().footprint,
+        TileRect::from_xywh(98, 97, 1, 4)
+    );
+    assert!(walls.iter().all(|id| w.building(*id).is_some()));
+    let paid = w.economy.players[&player].stockpile;
+    w.vassal_develop(v, None);
+    assert_eq!(
+        w.economy.players[&player].stockpile, paid,
+        "the same gate is not laid twice"
+    );
+}

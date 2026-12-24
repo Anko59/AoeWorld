@@ -412,7 +412,7 @@ pub(in super::super::super) fn gather(
     }
     order(&mut units);
     projectiles::append(client, scene, &mut units);
-    super::super::super::village::building_panel::preview(client, &mut units);
+    super::super::super::village::construction::preview::show(client, &mut units);
     (units, ahead)
 }
 

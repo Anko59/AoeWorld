@@ -1,4 +1,4 @@
-//! Shared raster geometry for wall and road orders and their previews.
+//! Shared geometry of walls, roads and gates for the orders and their previews.
 use crate::{MAX_WORLD_DIMENSION_TILES, TileCoord, TileRect};
 
 #[derive(Clone, Copy)]
@@ -55,4 +55,43 @@ impl TileLine {
         } as usize;
         (index <= self.steps && self.tile(index) == tile).then_some(index)
     }
+}
+
+/// Does a gate of `length` tiles placed at `origin` run along y? It follows the
+/// wall it covers, else the gap it closes between two wall ends, else the wall
+/// around it; with no wall near it runs along x.
+pub fn gate_follows_y(origin: TileCoord, length: i32, barrier: impl Fn(TileCoord) -> bool) -> bool {
+    let at = |x: i32, y: i32| {
+        barrier(TileCoord::new(
+            origin.x.saturating_add(x),
+            origin.y.saturating_add(y),
+        ))
+    };
+    let count = |tiles: &mut dyn Iterator<Item = bool>| tiles.filter(|found| *found).count();
+    // Pairs of neighbouring wall tiles give a wall's course: one tile alone
+    // may be a wall the gate would only cross.
+    let covered = [
+        count(&mut (1..length).map(|i| at(i - 1, 0) && at(i, 0))),
+        count(&mut (1..length).map(|i| at(0, i - 1) && at(0, i))),
+    ];
+    if covered[0] != covered[1] {
+        return covered[1] > covered[0];
+    }
+    let ends = [
+        count(&mut [at(-1, 0), at(length, 0)].into_iter()),
+        count(&mut [at(0, -1), at(0, length)].into_iter()),
+    ];
+    // A corner beside a gap has as much wall across the gap as along it.
+    if (ends[0] == 2) != (ends[1] == 2) {
+        return ends[1] == 2;
+    }
+    let near = || (-2..=2).flat_map(|a| (-2..2).map(move |b| (a, b)));
+    let course = [
+        count(&mut near().map(|(a, b)| at(b, a) && at(b + 1, a))),
+        count(&mut near().map(|(a, b)| at(a, b) && at(a, b + 1))),
+    ];
+    if course[0] != course[1] {
+        return course[1] > course[0];
+    }
+    ends[1] > ends[0]
 }

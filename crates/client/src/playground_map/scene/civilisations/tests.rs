@@ -214,7 +214,7 @@ async fn placement_uses_the_players_age_and_architecture() {
         for kind in [BuildingKind::House, BuildingKind::Road] {
             client.village.placement = Some(kind);
             let mut units = Vec::new();
-            crate::playground::game::village::building_panel::preview(&client, &mut units);
+            crate::playground::game::village::construction::preview::show(&client, &mut units);
             previews.push(units.into_iter().map(|u| u.kind).collect::<Vec<_>>());
         }
     }
@@ -380,6 +380,12 @@ async fn wall_segments_keep_their_native_direction_with_a_civilisation_roster() 
     client.canvas.remove();
 
     for (kind, direction, actual, expected) in observed {
-        assert_eq!(actual, [expected; 3], "{kind:?} in direction {direction:?}");
+        // The piece in the middle follows the line; both ends are corner posts.
+        let post = (expected.0, 2);
+        assert_eq!(
+            actual,
+            [post, expected, post],
+            "{kind:?} in direction {direction:?}"
+        );
     }
 }

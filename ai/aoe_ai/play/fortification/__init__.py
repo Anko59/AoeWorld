@@ -176,9 +176,11 @@ class FortificationManager:
     def wall(self, ctx, center, lane):
         """One exact footprint at a time, gate first, preserving worker access.
 
-        The ordinary Build command makes a horizontal four-tile gate. For an
-        east/west threat its wings turn north/south at opposite gate ends,
-        making a stepped line across the approach without a closed opening.
+        The ordinary Build command makes a horizontal four-tile gate where no
+        own wall stands. For an east/west threat its wings turn north/south at
+        opposite gate ends, making a stepped line across the approach without a
+        closed opening. A gate rebuilt beside a standing wing follows it, and
+        the wings run straight on from it.
         """
         x, y = lane
         origin = (x - 2, y)
@@ -197,7 +199,8 @@ class FortificationManager:
         vertical = abs(lane[0] - center[0]) > abs(lane[1] - center[1])
         length = ctx.config.fort_wall_wing
         tiles = ([(x - 2, y - i) for i in range(1, length + 1)]
-                 + [(x + 1, y + i) for i in range(1, length + 1)] if vertical else
+                 + [(x - 2, y + 3 + i) if gate.height > gate.width else (x + 1, y + i)
+                    for i in range(1, length + 1)] if vertical or gate.height > gate.width else
                  [(x - 2 - i, y) for i in range(1, length + 1)]
                  + [(x + 1 + i, y) for i in range(1, length + 1)])
         occupied = {(b.x, b.y) for b in ctx.buildings if b.kind in (
