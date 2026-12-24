@@ -99,15 +99,23 @@ minutes old.
 - A game with `purpose` `trial` is listed but counts nowhere; the ranking and the results against others use ranked games.
 - `status.json` also carries who is at work, games under way, waiting and postponed jobs, spending and `limits`
   (`tournament/live.rs`); an entry of an unexpected shape is left out alone.
-- `final-round-<n>.json` (`tournament/finals.rs`) is the settled result of a round's final: the newest stands on top of the
-  ranking, and an AI of a final is never shown as out, also when the league keeps another one that plays alike.
+- `final-round-<n>.json` (`tournament/finals.rs`) is the settled result of a round's final: the newest stands under the
+  leader of the live rating, and an AI of a final is never shown as out, also when the league keeps another one that plays alike.
+- `final` in `status.json` (`round`, `result_by`, `ais`, `games`, `of_games`) announces a final being played; its result replaces it.
+- The live rating is ordered by the lower end of each range, so one lucky game never leads.
+- `cost.server_load` and `cost.server_load_per_unit` compare with the game's own AI, which is 1; an AI without them shows "not measured yet".
+- A figure that no AI has (server load before it is measured, games won outright) is not shown at all.
 - Tokens leave out cached ones, which only repeat what the agent had already read.
 - Coding agents are ordered by the median rating of their AIs; the gain is the median difference to the
   best rated parent, so being given a strong AI to start from is no merit.
 - Only listed fields are published. A word of free text that looks like a path, an address, a token or
   this machine's user is replaced by `[…]`. Candidate sources are never published.
-- A video is a link to a GitHub attachment (`gh issue comment <issue> --attach <file>`); others are left out.
+- A video is a link to a GitHub attachment (`gh issue comment <issue> --attach <file>`); others are left out. One with
+  a `game` also stands in that game's own row, where it loads when it is opened.
   The two newest stand on top of the ranking and load only their first picture until somebody plays them.
+
+`browser/tests/tooling/ai-page.spec.ts` opens every view of the page at 375, 768 and 1440 px with long names and
+a deep descent, and fails when two texts overlap or one is cut off. A pull request that changes the page runs it.
 
 ## Deployment
 

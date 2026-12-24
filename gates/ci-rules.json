@@ -113,6 +113,7 @@
       ],
       "jobs": ["browser", "e2e"]
     },
+    { "globs": ["crates/harness/src/site/tournament/page/**"], "jobs": ["e2e"] },
     { "globs": ["crates/harness/src/wasm_test/**"], "jobs": ["browser"] },
     {
       "globs": ["crates/harness/src/perf_comment/**"],
