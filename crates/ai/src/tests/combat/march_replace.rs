@@ -1,6 +1,6 @@
 //! A Recall or Counter replaces the order of soldiers sent elsewhere or idle,
 //! not of soldiers still walking an order to the same goal (#2246).
-use aoe_sdk::Visibility;
+use aoe_sdk::{EntityId, Order, TileCoord, Visibility};
 
 use super::spearmen;
 use crate::blackboard::Blackboard;
@@ -144,6 +144,35 @@ fn a_recalled_army_is_turned_when_it_is_needed_elsewhere() {
     assert_eq!(recalled_again((70, 70), (200, 20)), 1, "far to one side");
 }
 
+/// A recalled soldier stood idle at home and was sent away to muster: the
+/// recall it once followed says nothing about where it walks now.
+#[test]
+fn a_soldier_sent_away_by_another_order_is_called_back_by_a_new_raid() {
+    let mut board = Blackboard::default();
+    let idle = spearmen(300, 14, (60, 60));
+    new_event(Purpose::Recall, 100, &mut board);
+    march_at(110, &idle, GOAL, Purpose::Recall, &mut board);
+    let world = FakeWorld::new(walking(300, (190, 190)), Vec::new());
+    with_context(&world, &[], &mut board, &Config::default(), |ctx| {
+        ctx.order(
+            "muster",
+            Order::FormationMove {
+                units: (300..314).map(EntityId).collect(),
+                formation: ctx.config.army_formation,
+                to: TileCoord::new(60, 60),
+                queued: false,
+                attack_move: true,
+            },
+        )
+    });
+    new_event(Purpose::Recall, 900, &mut board);
+    let army = walking(300, (150, 150));
+    assert_eq!(
+        march_at(910, &army, (205, 205), Purpose::Recall, &mut board),
+        1
+    );
+}
+
 /// The walkers' next recall is measured from the order they hold, so a point
 /// that creeps away a few tiles at a time still turns them in the end.
 #[test]
@@ -183,8 +212,10 @@ fn a_counter_attack_still_follows_its_exact_goal() {
 /// the server refuses, decision after decision.
 fn refused_marches(purpose: Purpose, edge: Option<(i32, i32)>) -> Vec<(i32, i32)> {
     let army = spearmen(300, 14, (60, 60));
-    let mut board = Blackboard::default();
-    board.raid_started = 50;
+    let mut board = Blackboard {
+        raid_started: 50,
+        ..Default::default()
+    };
     let mut asked = Vec::new();
     for decision in 0..6 {
         let mut world = FakeWorld::new(army.clone(), Vec::new());
