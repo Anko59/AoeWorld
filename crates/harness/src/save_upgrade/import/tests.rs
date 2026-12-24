@@ -32,12 +32,13 @@ fn export_with_history_requires_its_original_statistics_segment() {
 }
 
 #[test]
-fn only_snapshot_82_is_raised_to_the_current_version() {
+fn an_older_snapshot_is_raised_to_the_current_version() {
     let mut game = GameWorld::new(WorldConfig::new(64, 64, Seed(7)).unwrap()).unwrap();
     game.spawn_unit(PlayerId(1), WorldPosition::new(1024, 1024))
         .unwrap();
     let mut world = game.snapshot([0; 32]).unwrap();
-    world.version = 82;
+    // Between 87 and today only unit codes moved, and none of these is one.
+    world.version = 87;
     let converted = super::convert(&encode(&world)).unwrap();
     world.version = WORLD_SNAPSHOT_VERSION;
     assert_eq!(postcard::to_allocvec(&converted).unwrap(), encode(&world));
@@ -50,7 +51,13 @@ fn only_snapshot_82_is_raised_to_the_current_version() {
 #[test]
 fn the_saved_envelope_decides_whether_a_save_is_converted() {
     let mut world = small_world(5);
-    for (version, expected) in [(81, false), (82, true), (WORLD_SNAPSHOT_VERSION, false)] {
+    for (version, expected) in [
+        (81, false),
+        (82, true),
+        (83, true),
+        (87, true),
+        (WORLD_SNAPSHOT_VERSION, false),
+    ] {
         world.version = version;
         assert_eq!(is_source(&encode(&world)), expected);
     }
@@ -91,7 +98,11 @@ fn unsupported_envelopes_publish_nothing() {
         )
         .unwrap();
         let error = super::upgrade(&source, &output).unwrap_err();
-        assert!(error.to_string().contains("expected save 62 / snapshot 82"));
+        assert!(
+            error
+                .to_string()
+                .contains("expected save 62 / snapshot 82..=87")
+        );
         assert!(!output.exists());
     }
 }
@@ -106,7 +117,7 @@ fn converted_world_and_statistics_are_only_published_with_matching_counts() {
     fs::write(archive.join("history"), b"last game's history").unwrap();
     let mut world = small_world(3);
     world.tick = 123;
-    world.version = 82;
+    world.version = 87;
     let bytes = encode(&world);
     fs::write(&source, &bytes).unwrap();
     let listing = card(bytes.len() as u64);
@@ -137,4 +148,88 @@ fn converted_world_and_statistics_are_only_published_with_matching_counts() {
     assert!(super::write_current(&source, &output, card, converted()).is_err());
     assert_eq!(fs::read(&source).unwrap(), bytes);
     assert_eq!(fs::read(source.with_extension("json")).unwrap(), json);
+}
+
+/// The shapes that changed since snapshot 82, before and after.
+mod shapes {
+    use serde::{Deserialize, Serialize};
+    use std::collections::BTreeMap;
+
+    #[derive(Serialize)]
+    pub struct Old {
+        pub kinds: Vec<u16>,
+        pub rules: (u8, Vec<Option<u8>>),
+        pub building: (u8, Option<u8>),
+        pub conquests: u8,
+        pub offers: u16,
+    }
+    /// Named as in the save: its fields are found by this name.
+    #[derive(Debug, Deserialize, PartialEq, Serialize)]
+    pub struct WorldSnapshot {
+        pub kinds: Vec<aoe_core::UnitKind>,
+        pub rules: CivilisationRules,
+        pub building: BuildingRecord,
+        pub conquests: u8,
+        pub camps: BTreeMap<u8, u8>,
+        pub army_orders: (u32, BTreeMap<u32, u8>),
+        pub offers: u16,
+    }
+    #[derive(Debug, Deserialize, PartialEq, Serialize)]
+    pub struct CivilisationRules {
+        pub id: u8,
+        pub units: Vec<Option<u8>>,
+    }
+    #[derive(Debug, Deserialize, PartialEq, Serialize)]
+    pub struct BuildingRecord {
+        pub farm_reseeds: u8,
+        pub rally: Option<u8>,
+        pub upkeep_from: Option<u64>,
+    }
+}
+
+#[test]
+fn an_older_save_gets_the_new_fields_and_its_imported_units_keep_their_kind() {
+    use super::older::{Changes, Older};
+    use aoe_core::UnitKind;
+    use serde::Deserialize;
+    // 72 is the last built-in kind of snapshot 82; imported land units follow.
+    let old = postcard::to_allocvec(&shapes::Old {
+        kinds: vec![0, 72, 73, 127, 392],
+        rules: (9, vec![Some(4); 73]),
+        building: (5, Some(7)),
+        conquests: 6,
+        offers: 300,
+    })
+    .unwrap();
+    let changes = Changes::since(82);
+    let mut reader = postcard::Deserializer::from_bytes(&old);
+    let new = shapes::WorldSnapshot::deserialize(Older::new(&mut reader, &changes)).unwrap();
+    assert!(reader.finalize().unwrap().is_empty());
+    let mut units = vec![Some(4); 73];
+    units.push(None);
+    let expected = shapes::WorldSnapshot {
+        kinds: vec![
+            UnitKind::Villager,
+            UnitKind::MasterOfCoin,
+            UnitKind::from_imported_land(0).unwrap(),
+            UnitKind::from_imported_land(54).unwrap(),
+            UnitKind::from_imported_land(319).unwrap(),
+        ],
+        rules: shapes::CivilisationRules { id: 9, units },
+        building: shapes::BuildingRecord {
+            farm_reseeds: 5,
+            rally: Some(7),
+            upkeep_from: None,
+        },
+        conquests: 6,
+        camps: Default::default(),
+        army_orders: Default::default(),
+        offers: 300,
+    };
+    assert_eq!(new, expected);
+    // 127 needs a second byte as 128; the new row takes one, the camps one, the
+    // army orders two and the wood bill one.
+    let current = postcard::to_allocvec(&new).unwrap();
+    assert_eq!(changes.added(), 6);
+    assert_eq!(current.len(), old.len() + 6);
 }

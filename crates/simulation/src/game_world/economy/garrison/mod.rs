@@ -51,6 +51,7 @@ impl BuildingKind {
                 || matches!(
                     unit,
                     UnitKind::Villager
+                        | UnitKind::Engineer
                         | UnitKind::Steward
                         | UnitKind::Governor
                         | UnitKind::Militia

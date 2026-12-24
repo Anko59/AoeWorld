@@ -7,7 +7,8 @@ mod buildings;
 mod units;
 
 // The command slot is a fixed-width integer. Use the discriminant directly in binary
-// formats and retain the named kind for human-readable formats.
+// formats and retain the named kind for human-readable formats. The newtype
+// adds no byte; it lets a save conversion tell a kind from any other number.
 #[doc(hidden)]
 #[macro_export]
 macro_rules! serialise_economy_kind {
@@ -20,7 +21,7 @@ macro_rules! serialise_economy_kind {
                     };
                     serializer.serialize_str(name)
                 } else {
-                    <$repr as serde::Serialize>::serialize(&(*self as $repr), serializer)
+                    serializer.serialize_newtype_struct(stringify!($kind), &(*self as $repr))
                 }
             }
         }
@@ -33,7 +34,20 @@ macro_rules! serialise_economy_kind {
                         _ => Err(serde::de::Error::custom("unknown economy kind")),
                     }
                 } else {
-                    let code = <$repr as serde::Deserialize>::deserialize(decoder)?;
+                    struct Code;
+                    impl<'de> serde::de::Visitor<'de> for Code {
+                        type Value = $repr;
+                        fn expecting(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                            f.write_str(stringify!($kind))
+                        }
+                        fn visit_newtype_struct<D: serde::Deserializer<'de>>(
+                            self,
+                            decoder: D,
+                        ) -> Result<$repr, D::Error> {
+                            serde::Deserialize::deserialize(decoder)
+                        }
+                    }
+                    let code = decoder.deserialize_newtype_struct(stringify!($kind), Code)?;
                     Self::from_code(code)
                         .ok_or_else(|| serde::de::Error::custom("unknown economy kind"))
                 }

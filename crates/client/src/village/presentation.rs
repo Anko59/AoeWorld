@@ -171,7 +171,7 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
         } else if actor.is_some_and(|(id, _, _)| super::relics::pickup_monk(client, id).is_some()) {
             values[3] = 13.0;
         } else if actor.is_some_and(|a| a.1) {
-            values[3] = if !super::construction::builders(client).is_empty() {
+            values[3] = if !super::construction::villagers(client).is_empty() {
                 5.0
             } else {
                 4.0

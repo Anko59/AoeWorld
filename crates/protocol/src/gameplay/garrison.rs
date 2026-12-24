@@ -153,6 +153,7 @@ impl BuildingKind {
                 || matches!(
                     kind,
                     UnitKind::Villager
+                        | UnitKind::Engineer
                         | UnitKind::Steward
                         | UnitKind::Governor
                         | UnitKind::Militia

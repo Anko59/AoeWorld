@@ -2,6 +2,7 @@
 //! and the outpost.
 use super::*;
 
+mod engineer;
 mod finalization;
 use crate::ConstructionState;
 

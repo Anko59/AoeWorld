@@ -5,6 +5,7 @@ use aoe_server::{
 };
 use aoe_simulation::WORLD_SNAPSHOT_VERSION;
 use ciborium::value::Value;
+use serde::Deserialize;
 use std::{
     error::Error,
     fs,
@@ -12,16 +13,15 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod older;
 #[cfg(test)]
 mod tests;
 
 type UpgradeResult<T> = Result<T, Box<dyn Error>>;
 
-/// The snapshot version this conversion reads. Snapshot 83 only added cases to
-/// what a snapshot 82 save already holds: "no work" and "assigned to a site"
-/// keep their bytes, and the soldiers of a file are a new last kind of
-/// management record. The current types therefore read an 82 save as it is.
-const SOURCE: u16 = 82;
+/// The snapshot versions this conversion reads. What each later version added
+/// is listed in `older.rs`.
+const SOURCES: std::ops::RangeInclusive<u16> = 82..=87;
 
 fn validate_source(source: &Path, card: &SaveCard) -> UpgradeResult<()> {
     if !valid_id(&card.id)
@@ -34,12 +34,12 @@ fn validate_source(source: &Path, card: &SaveCard) -> UpgradeResult<()> {
     Ok(())
 }
 
-/// Whether this is a snapshot 82 save in the current envelope. The envelope
+/// Whether this is a save to convert in the current envelope. The envelope
 /// starts with its version, the seats, then the world, whose first field is its
 /// own version.
 fn is_source(bytes: &[u8]) -> bool {
     postcard::take_from_bytes::<(u16, Vec<SaveSeat>, u16)>(bytes).is_ok_and(
-        |((envelope, _seats, snapshot), _)| envelope == SAVE_VERSION && snapshot == SOURCE,
+        |((envelope, _seats, snapshot), _)| envelope == SAVE_VERSION && SOURCES.contains(&snapshot),
     )
 }
 
@@ -51,17 +51,23 @@ pub(super) fn upgrade(source: &Path, destination: &Path) -> UpgradeResult<PathBu
     write_current(source, destination, card, save)
 }
 
-/// Reads the save under the current types and requires that they write back
-/// exactly the bytes they read, so nothing was taken for something else.
+/// Reads the save as its version wrote it. The current format must need exactly
+/// the bytes the reader accounted for beyond the original's, so nothing was
+/// taken for something else.
 fn convert(bytes: &[u8]) -> UpgradeResult<SaveFile> {
     if !is_source(bytes) {
-        return Err(format!("expected save {SAVE_VERSION} / snapshot {SOURCE}").into());
+        return Err(format!("expected save {SAVE_VERSION} / snapshot {SOURCES:?}").into());
     }
-    let (mut save, trailing) = postcard::take_from_bytes::<SaveFile>(bytes)?;
-    if !trailing.is_empty() || postcard::to_allocvec(&save)? != bytes {
+    let (_, _, version) = postcard::from_bytes::<(u16, Vec<SaveSeat>, u16)>(bytes)?;
+    let changes = older::Changes::since(version);
+    let mut reader = postcard::Deserializer::from_bytes(bytes);
+    let mut save = SaveFile::deserialize(older::Older::new(&mut reader, &changes))?;
+    let trailing = reader.finalize()?;
+    save.world.version = WORLD_SNAPSHOT_VERSION;
+    let current = postcard::to_allocvec(&save)?;
+    if !trailing.is_empty() || current.len() != bytes.len() + changes.added() {
         return Err("the save failed its binary round trip".into());
     }
-    save.world.version = WORLD_SNAPSHOT_VERSION;
     Ok(save)
 }
 
