@@ -35,6 +35,40 @@ impl RouteTerrain for PlayerMap<'_> {
     fn route_generator(&self) -> Option<&MapChunkGenerator> {
         Some(self.generator)
     }
+
+    fn roads_near(&self, from: TileCoord, to: TileCoord) -> bool {
+        // Round water or a wood the way without a road is longer.
+        super::roads::roads_near(&self.world.economy.roads, from, to, 2)
+    }
+
+    fn road_tile(&self, tile: TileCoord) -> bool {
+        self.world.economy.roads.contains(&tile)
+    }
+
+    fn road_way(
+        &self,
+        overlay: &ResourceOverlay,
+        from: TileCoord,
+        to: TileCoord,
+        walk: u64,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Option<aoe_map::RoadWay> {
+        super::roads::RoadSearch {
+            roads: &self.world.economy.roads,
+            from,
+            to,
+            clear: &|at, next| {
+                let offset = (next.x - at.x, next.y - at.y);
+                aoe_map::route_neighbor_clear(self, overlay, at, offset, cancelled).unwrap_or(false)
+            },
+        }
+        .way(walk)
+        .inspect(|way| {
+            self.world
+                .passes
+                .record(crate::game_world::Pass::RoadsOffered, way.turns.len());
+        })
+    }
     fn shared_portal_answers(&self) -> Option<(&aoe_map::PortalAnswers, u64)> {
         self.shared
             .then_some((&self.world.portal_answers, self.world.tick.0))

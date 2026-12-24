@@ -70,9 +70,11 @@ pub(crate) enum Pass {
     RiderGroupsPlacedPlain,
     /// An attack-move riding group placed on its slots on its turn.
     RiderGroupsPlacedAttack,
+    /// A stretch of road offered to a march; visits its turns.
+    RoadsOffered,
 }
 
-pub const PASS_NAMES: [&str; 25] = [
+pub const PASS_NAMES: [&str; 26] = [
     "collision_opened",
     "collision_closed",
     "remember_visible_buildings",
@@ -98,6 +100,7 @@ pub const PASS_NAMES: [&str; 25] = [
     "lone_ride_visits",
     "rider_groups_placed_plain",
     "rider_groups_placed_attack",
+    "roads_offered",
 ];
 
 /// What one pass has done since the world was made.

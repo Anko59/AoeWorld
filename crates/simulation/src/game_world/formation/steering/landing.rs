@@ -204,6 +204,7 @@ impl GameWorld {
         g: &Group,
         at: WorldPosition,
         elapsed: u64,
+        (walked, paid): (i64, i64),
     ) -> Option<Vec<super::group_ride::RideMove>> {
         let mut moves: Vec<super::group_ride::RideMove> = Vec::with_capacity(g.members.len());
         let mut speeds = self.member_speeds();
@@ -216,9 +217,10 @@ impl GameWorld {
                 at.x.saturating_add(m.goal.x - g.destination.x),
                 at.y.saturating_add(m.goal.y - g.destination.y),
             );
-            let own = self.road_speed(u.kind, u.position, speeds(u.kind, u.player));
-            let speed = matched_speed(g.speed, own);
+            let speed = matched_speed(g.speed, speeds(u.kind, u.player));
             let reach = (u128::from(elapsed) * u128::from(speed) / u128::from(FRACTION)) as i64;
+            // The body comes as much farther as the road brought its column.
+            let reach = reach * walked.max(paid) / paid.max(1);
             let to = if u.position == target {
                 target
             } else {

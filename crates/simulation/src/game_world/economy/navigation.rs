@@ -7,6 +7,8 @@ use aoe_map::{
 
 #[path = "navigation/preparation.rs"]
 mod preparation;
+#[path = "navigation/roads.rs"]
+mod roads;
 #[path = "navigation/tests.rs"]
 #[cfg(test)]
 mod tests;
@@ -205,6 +207,11 @@ impl GameWorld {
             || self.gate_allows_approach(player, tile)
     }
 
+    /// Whether a road could beat the straight line between two tiles.
+    pub(crate) fn roads_near(&self, from: TileCoord, to: TileCoord) -> bool {
+        roads::roads_near(&self.economy.roads, from, to, 1)
+    }
+
     pub(crate) fn has_route_navigation(&self) -> bool {
         self.terrain.has_map_navigation()
             || !self.economy.blocked_tiles.is_empty()
@@ -311,10 +318,10 @@ impl GameWorld {
             // Use the short bend and the corridor up to the last two tiles.
             return distance >= 3;
         }
-        // A civilian crossing a province can follow the same portals as
-        // a soldier. Keep close work on the local planner, including the
-        // precise approach between a villager and a nearby job.
-        if kind == crate::UnitKind::Villager {
+        // A civilian crossing a province can follow the same portals and
+        // roads as a soldier. Keep close work on the local planner, including
+        // the precise approach between a villager and a nearby job.
+        if kind == crate::UnitKind::Villager || kind.is_trader() {
             return distance > 12;
         }
         !self.vision.human_seats.contains(&player) && !self.local_approach(planner)

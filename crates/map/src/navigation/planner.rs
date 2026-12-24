@@ -10,6 +10,7 @@ mod hash;
 mod legs;
 #[path = "planner/march.rs"]
 mod march;
+pub use march::RoadWay;
 #[path = "planner/memo.rs"]
 mod memo;
 #[path = "planner/pocket.rs"]

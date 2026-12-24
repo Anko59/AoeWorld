@@ -61,6 +61,31 @@ pub trait RouteTerrain {
         cancelled: &dyn Fn() -> bool,
     ) -> Result<bool, EnvironmentPageError>;
 
+    /// Whether a finished road lies near enough to the way between two tiles
+    /// to be worth asking `road_way`.
+    fn roads_near(&self, _from: TileCoord, _to: TileCoord) -> bool {
+        false
+    }
+
+    /// Whether `tile` carries a finished road.
+    fn road_tile(&self, _tile: TileCoord) -> bool {
+        false
+    }
+
+    /// The stretch of road that brings a walker from `from` to `to` for the
+    /// least cost, with straight lines to it and from it, when the whole
+    /// costs less than `walk`.
+    fn road_way(
+        &self,
+        _overlay: &ResourceOverlay,
+        _from: TileCoord,
+        _to: TileCoord,
+        _walk: u64,
+        _cancelled: &dyn Fn() -> bool,
+    ) -> Option<super::RoadWay> {
+        None
+    }
+
     /// A kept answer for the step a search takes from `from` by `offset`
     /// on `overlay`, exactly as `route_neighbor_clear` would read it; `None`
     /// reads the ground.

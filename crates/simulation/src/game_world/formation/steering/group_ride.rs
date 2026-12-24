@@ -321,7 +321,7 @@ impl GameWorld {
             // What it may catch up between two placements, as steering lets
             // it (`matched_speed`): up to 1.5 times the group's pace, never
             // faster than it walks. So a trailing file closes up.
-            let own = speeds(unit.kind, unit.player);
+            let own = self.member_pace(group, &unit, speeds(unit.kind, unit.player));
             let reach =
                 (ticks * u128::from(matched_speed(group.pace, own)) / u128::from(FRACTION)) as i64;
             // The slot steering aims at: a file slot, blended while forming.

@@ -1,5 +1,6 @@
 //! Physical pace and conservative movement certificates for ordinary groups.
 use super::*;
+use crate::game_world::economy::road_pace;
 
 impl GameWorld {
     /// Every member's earned distance is at most ceil(1.5 * pace), capped
@@ -29,7 +30,7 @@ impl GameWorld {
                     // Members can stand on different tiles: cover the fastest
                     // possible road step, even if the first member is on grass.
                     if !self.economy.roads.is_empty() && !unit.kind.is_naval() {
-                        speed += speed / 4;
+                        speed = road_pace((speed, denominator), true).0;
                     }
                     bound = bound.min(u128::from(speed.div_ceil(denominator)));
                 }
@@ -62,11 +63,8 @@ impl GameWorld {
         } else {
             own
         };
-        let credit = member.carry
-            + matched_speed(
-                group.pace,
-                self.road_speed(unit.state.kind, unit.state.position, own),
-            );
+        let credit =
+            member.carry + matched_speed(group.pace, self.member_pace(group, &unit.state, own));
         Some(Motion {
             target: member.target,
             center: member.center,

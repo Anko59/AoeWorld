@@ -65,7 +65,7 @@ impl GameWorld {
         if at == g.anchor || self.watched_tile(at.tile_floor()) {
             return None;
         }
-        step.moves = self.column_landings(g, at, elapsed)?;
+        step.moves = self.column_landings(g, at, elapsed, step.walked)?;
         Some(at)
     }
 
@@ -88,14 +88,20 @@ impl GameWorld {
         let route = &mut step.route;
         route.clone_from(&self.units[index].route);
         step.reused = !route.is_empty();
+        let roads = !self.economy.roads.is_empty();
         loop {
             if route.is_empty() {
                 let direct = path::step(at, goal, left as i32);
                 if !step.planned
                     && !g.follow_corridor
+                    && !self.roads_near(at.tile_floor(), goal.tile_floor())
                     && self.ride_segment_clear(u.kind, at, direct)
                     && self.building_step_clear(at.tile_floor(), direct.tile_floor())
                 {
+                    // No road is near: the way costs its own length.
+                    let last = path::distance(at, direct);
+                    step.walked.0 += last;
+                    step.walked.1 += last;
                     return Some(direct);
                 }
                 // Keep the pieces of the same road until it brings the
@@ -152,16 +158,39 @@ impl GameWorld {
             while left > 0
                 && let Some(&next) = route.front()
             {
-                let to = path::step(at, next, left as i32);
+                // One tile at a time, each at the pace of its own ground.
+                let on = roads && self.on_road(u.kind, at);
+                let far = if on {
+                    road_reach(left as u64) as i64
+                } else {
+                    left
+                };
+                let far = if roads { far.min(1024) } else { far };
+                let to = path::step(at, next, far as i32);
                 if !self.ride_segment_clear(u.kind, at, to)
                     || !self.building_step_clear(at.tile_floor(), to.tile_floor())
                 {
                     blocked = true;
                     break;
                 }
-                left -= path::distance(at, to);
+                let walked = path::distance(at, to);
+                let paid = if on {
+                    // Never free: a last crumb of reach would go on for ever.
+                    (road_cost(walked as u64) as i64).max(walked.min(1))
+                } else {
+                    walked
+                };
+                step.walked.0 += walked;
+                step.walked.1 += paid;
+                left -= paid;
+                if to == at && to != next {
+                    break;
+                }
                 at = to;
                 if to != next {
+                    if roads {
+                        continue;
+                    }
                     break;
                 }
                 route.pop_front();
