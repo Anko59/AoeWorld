@@ -54,7 +54,7 @@ fn farm(construction: ConstructionState, permille: u16) -> GameplayBuildingState
     GameplayBuildingState {
         id: EntityId(9),
         kind: BuildingKind::Farm,
-        footprint: TileRect::new(TileCoord::new(20, 20), TileCoord::new(24, 24)),
+        footprint: TileRect::new(TileCoord::new(20, 20), TileCoord::new(25, 25)),
         construction,
         progress_permille: permille,
         hp: 480,
@@ -245,7 +245,7 @@ fn restored_and_new_plots_share_the_same_snapshot_and_tick() {
     plot.food_remaining = Some(321);
     let next = GameplayBuildingState {
         id: EntityId(10),
-        footprint: TileRect::from_xywh(23, 20, 4, 4),
+        footprint: TileRect::from_xywh(23, 20, 5, 5),
         ..farm(ConstructionState::Complete, 1000)
     };
     let snapshot = GameplayServerMessage::Snapshot {

@@ -246,7 +246,7 @@ fn remote_income_world(kind: ResourceKind, stalled: bool) -> RemoteIncome {
     } else {
         place_near(&mut w, BuildingKind::LumberCamp, source.tile)
     };
-    // Twelve 4x4 farms fit inside the Steward's zone; twenty do not.
+    // Twelve 5x5 farms fit inside the Steward's zone; twenty do not.
     let remote_workers = workers_near(&mut w, source.tile, 12);
     assert!(
         remote_workers.iter().all(|id| {

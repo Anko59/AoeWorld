@@ -6,21 +6,21 @@ fn queued_group_farms_leave_one_farmer_on_each_completed_farm() {
         let (mut world, first, _, farm) = mill_and_farm();
         let workers = [
             first,
-            villager_at(&mut world, 106, 104),
-            villager_at(&mut world, 107, 104),
+            villager_at(&mut world, 106, 105),
+            villager_at(&mut world, 107, 105),
         ];
         world.issue_construct(PlayerId(0), &workers, farm).unwrap();
         let mut farms = vec![farm];
-        // The first farm spans x 103..=106, so the next two start at 107 and 111.
-        for x in [107, 111] {
-            fixture::survey(&mut world, PlayerId(0), at(x + 1, 101), 3);
+        // The first farm spans x 103..=107, so the next two start at 108 and 113.
+        for x in [108, 113] {
+            fixture::survey(&mut world, PlayerId(0), at(x + 2, 102), 3);
             farms.push(
                 world
                     .issue_build(PlayerId(0), &workers, BuildingKind::Farm, at(x, 100), true)
                     .unwrap(),
             );
         }
-        // Three 4x4 fields in a row: the farmers walk further around them.
+        // Three 5x5 fields in a row: the farmers walk further around them.
         advance(&mut world, 6000);
         for farm in farms {
             let footprint = world.building(farm).unwrap().footprint;
@@ -59,9 +59,9 @@ fn queued_mixed_farmer_and_idle_orders_include_every_selected_worker() {
         finish(&mut world, farm, 700);
         advance(&mut world, 100);
         assert_eq!(world.unit(farmer).unwrap().task, UnitTask::Farming);
-        let idle = villager_at(&mut world, 107, 104);
+        let idle = villager_at(&mut world, 107, 105);
         assert_eq!(world.unit(idle).unwrap().task, UnitTask::Idle);
-        fixture::survey(&mut world, PlayerId(0), at(110, 101), 4);
+        fixture::survey(&mut world, PlayerId(0), at(111, 102), 4);
         let target = world
             .issue_build(PlayerId(0), &[farmer, idle], kind, at(109, 100), true)
             .unwrap();
