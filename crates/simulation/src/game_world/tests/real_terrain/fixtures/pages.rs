@@ -2,6 +2,13 @@
 use aoe_map::*;
 
 pub(crate) fn flat_fixture(ocean: bool) -> (MapPackage, Vec<ElevationPage>, Vec<WaterPage>) {
+    flat_fixture_seeded(ocean, MapRequest::default().seed)
+}
+
+pub(crate) fn flat_fixture_seeded(
+    ocean: bool,
+    seed: u64,
+) -> (MapPackage, Vec<ElevationPage>, Vec<WaterPage>) {
     let zero = ElevationPage {
         level: 0,
         x: 0,
@@ -74,7 +81,10 @@ pub(crate) fn flat_fixture(ocean: bool) -> (MapPackage, Vec<ElevationPage>, Vec<
     };
     let package = MapPackage::with_prepared_environment(
         1,
-        MapRequest::default(),
+        MapRequest {
+            seed,
+            ..MapRequest::default()
+        },
         Vec::new(),
         ProjectionMetadata::default(),
         EnvironmentalProvenance::default(),

@@ -88,6 +88,23 @@ export async function scoutVillage(page: Page, dx: number, dy: number) {
   await centerVillage(page);
 }
 
+/** The kit lies within 15 tiles, in a direction the landscape decides: scout one
+ * side after another until every kind has been seen. All but the last side
+ * leave the scout where it can be clicked, above the command panel. */
+export async function scoutAround(page: Page, kinds: number[]) {
+  for (const [dx, dy] of [
+    [-7, -5],
+    [9, -9],
+    [-9, 9],
+    [5, 7],
+  ] as const) {
+    await scoutVillage(page, dx, dy);
+    await freshHud(page);
+    const seen = new Set((await resourceTargets(page)).map((r) => r.kind));
+    if (kinds.every((kind) => seen.has(kind))) return;
+  }
+}
+
 /** Start with the Town Center centered; keep the real villager order selected. */
 export async function frameResource(
   page: Page,
