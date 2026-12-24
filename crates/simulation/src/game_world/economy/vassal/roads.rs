@@ -6,6 +6,7 @@ use super::plan::Site;
 use super::road_cache::{Memo, Store};
 use super::road_job::Network;
 use super::*;
+use aoe_core::BridgeSpan;
 use std::ops::{Deref, DerefMut};
 pub(super) const TIER_GATE_ROAD: u8 = 5;
 const BRIDGE_SPACING: i32 = 30;
@@ -19,6 +20,43 @@ pub(super) fn footprint_of(site: &Site) -> TileRect {
         (r.side, r.depth)
     };
     TileRect::from_xywh(site.tile.x, site.tile.y, w, h)
+}
+
+/// Two banks this close belong to one crossing: a second span there is never
+/// wanted.
+fn banks_crowd(a: TileCoord, b: TileCoord) -> bool {
+    a.x.abs_diff(b.x) <= BRIDGE_SPACING as u32 && a.y.abs_diff(b.y) <= BRIDGE_SPACING as u32
+}
+
+impl GameWorld {
+    /// Whether an own bridge (a foundation too) already serves the crossing
+    /// `span` is planned for. The bridges of `planned` were drawn together with
+    /// it, so a route over two channels may lay both; one laid from the plan
+    /// may start a tile beside its site, so they are told by their ground.
+    pub(super) fn bridge_crowded(
+        &self,
+        player: PlayerId,
+        span: BridgeSpan,
+        planned: &[Site],
+    ) -> bool {
+        let planned: Vec<_> = planned
+            .iter()
+            .filter_map(|s| BridgeSpan::new(s.tile, s.end?))
+            .map(|s| s.footprint())
+            .collect();
+        self.player_buildings_of(player, BuildingKind::Bridge)
+            .filter(|b| b.hp > 0)
+            .filter_map(|b| b.bridge_span)
+            .filter(|other| {
+                let tiles = other.tiles();
+                !planned.iter().any(|p| tiles.iter().any(|&t| p.contains(t)))
+            })
+            .any(|other| {
+                [span.from, span.to]
+                    .into_iter()
+                    .any(|a| banks_crowd(a, other.from) || banks_crowd(a, other.to))
+            })
+    }
 }
 
 pub(super) fn center_of(r: TileRect) -> TileCoord {
@@ -191,14 +229,15 @@ impl<'a> View<'a> {
                     TileCoord::new(tile.x - BRIDGE_SPACING, i32::MIN)
                         ..=TileCoord::new(tile.x + BRIDGE_SPACING, i32::MAX),
                 )
-                .any(|(bank, _)| tile.y.abs_diff(bank.y) <= BRIDGE_SPACING as u32)
+                .any(|(&bank, _)| banks_crowd(tile, bank))
+                || self.unroutable.iter().any(|&bank| banks_crowd(tile, bank))
         };
         if self.roads.contains(&a) || self.roads.contains(&b) || near(a) || near(b) {
             return false;
         }
         let (w, player, province) = (self.w, self.player, self.province);
         *self.bridge_ok.entry((a, b)).or_insert_with(|| {
-            aoe_core::BridgeSpan::new(a, b).is_some_and(|span| w.works_bridge(province, span))
+            BridgeSpan::new(a, b).is_some_and(|span| w.works_bridge(province, span))
                 && w.bridge_site_valid(player, a, b)
         })
     }

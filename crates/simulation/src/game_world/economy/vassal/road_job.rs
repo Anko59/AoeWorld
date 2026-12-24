@@ -19,6 +19,9 @@ pub(super) struct Network {
     /// Own bridges already laid (even as foundations), by bank: the route
     /// uses them as they are instead of planning a parallel span.
     pub(super) fixed: BTreeMap<TileCoord, (TileCoord, u32)>,
+    /// Banks of own bridges the routes may not use (not wholly in the
+    /// province): no second span goes up beside those either.
+    pub(super) unroutable: Vec<TileCoord>,
     /// Spans already included in this plan, keyed by canonical bank order.
     pub(super) planned_spans: BTreeSet<(TileCoord, TileCoord)>,
     /// Ground a finished search flooded without reaching the network: no
@@ -169,6 +172,11 @@ impl Planner {
                     .flat_map(move |y| (r.min.x..r.max.x).map(move |x| TileCoord::new(x, y)))
             })
             .collect();
+        let (routable, unroutable): (Vec<_>, Vec<_>) = w
+            .player_buildings_of(player, BuildingKind::Bridge)
+            .filter(|b| b.hp > 0)
+            .filter_map(|b| b.bridge_span)
+            .partition(|&span| w.works_bridge(province, span));
         let net = Network {
             planned_spans: BTreeSet::new(),
             dead: BTreeSet::new(),
@@ -180,15 +188,16 @@ impl Planner {
             rooted: false,
             out: Vec::new(),
             roads: BTreeSet::new(),
-            fixed: w
-                .player_buildings_of(player, BuildingKind::Bridge)
-                .filter(|b| b.hp > 0)
-                .filter_map(|b| b.bridge_span)
-                .filter(|&span| w.works_bridge(province, span))
+            fixed: routable
+                .into_iter()
                 .flat_map(|span| {
                     let len = span.tiles().len() as u32;
                     [(span.from, (span.to, len)), (span.to, (span.from, len))]
                 })
+                .collect(),
+            unroutable: unroutable
+                .into_iter()
+                .flat_map(|span| [span.from, span.to])
                 .collect(),
         };
         let unfinished: Vec<_> = w

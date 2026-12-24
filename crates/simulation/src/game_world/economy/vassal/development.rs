@@ -1,5 +1,6 @@
 use super::*;
 use crate::Stockpile;
+use aoe_core::BridgeSpan;
 use std::collections::BinaryHeap;
 
 #[derive(Debug)]
@@ -120,6 +121,26 @@ impl GameWorld {
             self.vassal_build(id, &sites, &work, march_goals);
         }
         self.publish_vassal_work(id, work);
+    }
+
+    /// Drops a running road survey and asks for one that reads the world
+    /// as it is now.
+    fn resurvey_vassal_roads(&mut self, id: EntityId) {
+        let tick = self.tick.0;
+        let Some(d) = self.economy.vassals.domains.get_mut(&id) else {
+            return;
+        };
+        d.network_dirty = true;
+        d.request_replan(tick);
+        d.pending = None;
+        self.economy.vassals.planning.remove(&id);
+    }
+
+    /// Starts a new road survey at once.
+    #[cfg(test)]
+    pub(crate) fn start_vassal_survey(&mut self, id: EntityId) {
+        self.resurvey_vassal_roads(id);
+        self.vassal_plan(id);
     }
 
     fn observe_vassal_progress(&mut self, id: EntityId, work: &super::work::Workload) {
@@ -295,6 +316,19 @@ impl GameWorld {
                 if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
                     d.refuse(tile, self.tick.0);
                 }
+                continue;
+            }
+            // A bridge can have gone up beside this one since the survey
+            // looked. Survey again, so the roads join the standing one.
+            if let Some(span) = site.end.and_then(|end| BridgeSpan::new(tile, end))
+                && self.bridge_crowded(player, span, sites)
+            {
+                if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
+                    d.plan
+                        .retain(|s| s.kind != BuildingKind::Bridge || s.tile != tile);
+                }
+                self.route_metrics.bridges_reused += 1;
+                self.resurvey_vassal_roads(id);
                 continue;
             }
             // A wall extends along its side over the following deficits, as
