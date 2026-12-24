@@ -210,9 +210,15 @@ impl GameWorld {
         }
     }
 
-    /// The tiles of a field; its farmer works anywhere on them.
-    pub(super) fn farm_field(&self, farm: EntityId) -> Option<TileRect> {
-        Some(self.building(farm)?.footprint)
+    /// The tiles a worker of `farm` may stand on: a farmer anywhere on its field,
+    /// a Fishing Ship beside the trap, whose footprint it cannot enter.
+    pub(super) fn farm_work_tiles(&self, farm: EntityId, tile: TileCoord) -> TileRect {
+        self.building(farm)
+            .filter(|building| building.kind == BuildingKind::Farm)
+            .map_or_else(
+                || TileRect::from_xywh(tile.x - 1, tile.y - 1, 3, 3),
+                |field| field.footprint,
+            )
     }
 
     pub(super) fn farm_remaining(&self, farm: EntityId) -> Option<u16> {

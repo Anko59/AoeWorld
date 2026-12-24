@@ -151,9 +151,7 @@ impl GameWorld {
         if let Some(farm) = task.farm {
             // Keep the whole body on this walkable field, so stopping early
             // cannot obstruct a neighboring plot's entrance.
-            let Some(field) = self.farm_field(farm) else {
-                return false;
-            };
+            let field = self.farm_work_tiles(farm, task.tile);
             let scale = i64::from(FIXED_SUBUNITS_PER_TILE);
             let radius = i64::from(unit.kind.collision_radius());
             let (x, y) = (i64::from(unit.position.x), i64::from(unit.position.y));

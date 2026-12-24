@@ -388,9 +388,7 @@ impl GameWorld {
         }
         let tile = self.units[index].state.position.tile_floor();
         let at_work = match task.farm {
-            Some(farm) => self
-                .farm_field(farm)
-                .is_some_and(|field| field.contains(tile)),
+            Some(farm) => self.farm_work_tiles(farm, task.tile).contains(tile),
             None => self.at_work_position(id, task.tile),
         };
         if !at_work {
