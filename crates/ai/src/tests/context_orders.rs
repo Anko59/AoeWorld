@@ -2,7 +2,7 @@
 use aoe_sdk::{BuildingKind, EntityId, Order, TileCoord, UnitKind};
 
 use super::fake::{FakeWorld, base, with_context};
-use crate::blackboard::Blackboard;
+use crate::blackboard::{Blackboard, Plan};
 use crate::config::Config;
 use crate::context::OrderBudgetExhausted;
 
@@ -171,4 +171,22 @@ fn the_oldest_tracked_orders_are_dropped_when_too_many_await_a_verdict() {
     assert_eq!(board.tracked.len(), 4100 - 1024);
     assert_eq!(board.tracked.keys().next().copied(), Some(1025));
     assert!(board.tracked.contains_key(&4100));
+}
+
+#[test]
+fn a_site_keeps_a_street_to_a_building_ordered_a_moment_ago() {
+    let world = world();
+    let mut board = Blackboard::default();
+    for (kind, at) in [(BuildingKind::House, 13), (BuildingKind::Farm, 40)] {
+        board.plans.push(Plan {
+            kind,
+            tile: (at, at),
+            tick: 0,
+        });
+    }
+    // The fake world offers the tile three beside the one asked for.
+    let (sites, _) = with_context(&world, &[], &mut board, &Config::default(), |ctx| {
+        [10, 37].map(|near| ctx.find_build_site(BuildingKind::House, (near, near), 5, 0))
+    });
+    assert_eq!(sites, [Some((16, 13)), Some((40, 40))]);
 }

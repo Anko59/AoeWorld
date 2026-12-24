@@ -437,4 +437,5 @@ impl GameWorld {
 
 mod geometry;
 mod spawns;
+mod streets;
 pub(crate) use geometry::{adjacent, distance_squared, perimeter, position};
