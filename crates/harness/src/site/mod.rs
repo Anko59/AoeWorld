@@ -6,6 +6,7 @@
 //! ([`guard`]). `site backfill` seeds the history from the files behind the
 //! owner's first metrics page.
 mod backfill;
+mod changes;
 mod collect;
 pub(crate) mod game;
 mod guard;
@@ -41,6 +42,9 @@ pub(crate) struct Site {
     pub(crate) client: Vec<Row>,
     pub(crate) daily: Vec<Row>,
     pub(crate) pulls: Vec<Row>,
+    /// Every merged pull request in time order, and the videos with a still picture.
+    pub(crate) notes: Vec<Row>,
+    pub(crate) stills: std::collections::BTreeSet<String>,
     pub(crate) unseen: Vec<Row>,
 }
 
@@ -135,6 +139,8 @@ pub(crate) fn load(root: &Path, data: &Path, now: String) -> Result<Site> {
         client: read(data, "client_rows")?,
         daily: read(data, "daily_counts")?,
         pulls: read(data, "pulls")?,
+        notes: read(data, "notes")?,
+        stills: changes::stored(data),
         unseen: read(data, "unseen")?,
     })
 }
@@ -180,6 +186,7 @@ pub(crate) fn write(site: &Site, data: &Path, out: &Path) -> Result<()> {
         fs::write(out.join(file), html)?;
     }
     look::write(out)?;
+    changes::write(&site.notes, &site.stills, data, out)?;
     fs::create_dir_all(out.join("ai"))?;
     fs::write(
         out.join(tournament::NAME),

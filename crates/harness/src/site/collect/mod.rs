@@ -15,7 +15,10 @@ mod stages;
 mod tests;
 mod unseen;
 
-use super::store::{self, Row};
+use super::{
+    changes::{notes, stills},
+    store::{self, Row},
+};
 use std::{io::Read, path::Path};
 
 pub(crate) type Result<T> = std::result::Result<T, String>;
@@ -176,9 +179,17 @@ pub(crate) fn run(root: &Path, data: &Path, reader: &Reader) -> Result<()> {
         pulls::rows(reader, &store::read(data, store::PULLS)?),
     );
     save(
+        store::NOTES,
+        notes::rows(reader, &store::read(data, store::NOTES)?),
+    );
+    save(
         store::UNSEEN,
         unseen::rows(reader, &store::read(data, store::UNSEEN)?, &commits),
     );
+    if let Err(error) = stills::make(&store::read(data, store::NOTES)?, data) {
+        eprintln!("site collect: stills: {error}");
+        failed.push("stills");
+    }
     if failed.is_empty() {
         Ok(())
     } else {
