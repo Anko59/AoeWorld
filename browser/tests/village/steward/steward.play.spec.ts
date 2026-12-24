@@ -290,7 +290,7 @@ test("train one Steward per Town Center and activate its visible economic domain
   );
   await page.locator("#train-villager").click();
   await expect(production).toBeVisible();
-  let dismissedId = -1;
+  let recruitId = -1;
   await expect(async () => {
     const roster = await actors(page);
     // The last prepaid villager can appear in the HUD after the queue
@@ -304,28 +304,46 @@ test("train one Steward per Town Center and activate its visible economic domain
       }
       throw new Error("Manual villager is still in training");
     }
-    const idle = roster.find(
+    const recruit = roster.find(
       (a) =>
         a.owned &&
         a.kind === "Villager" &&
         !beforeTraining.has(a.id) &&
-        a.task === "Idle" &&
         a.hp > 0,
     );
-    if (!idle) throw new Error("New idle villager has not finished training");
-    dismissedId = idle.id;
+    if (!recruit) throw new Error("New villager has not left the Town Center");
+    recruitId = recruit.id;
   }).toPass({ timeout: 20_000 });
-  await centerTownCenter(page);
-  await select(page, "Town Center");
-  const recruit = (await actors(page)).find((a) => a.id === dismissedId);
-  expect(recruit?.hp).toBeGreaterThan(0);
-  expect(recruit?.task).toBe("Idle");
+  // An unmanaged villager still answers a foundation nearby, and the Steward
+  // places Mills of his own, so the recruit may build before he stands idle.
+  // Dismiss takes only a villager who is idle when the order arrives: press it
+  // in the page on the very snapshot that shows him idle, once each time he
+  // comes to rest.
   await page
     .getByRole("button", { name: "Dismiss idle villagers", exact: true })
-    .click();
+    .evaluate((button, id) => {
+      const scene = document.getElementById("scene");
+      if (!scene) throw new Error("Missing scene");
+      let resting = false;
+      const look = () => {
+        const roster = JSON.parse(scene.dataset["actors"] ?? "[]") as Actor[];
+        const recruit = roster.find((a) => a.id === id);
+        if (!recruit) return;
+        const idle = recruit.task === "Idle" && recruit.hp > 0;
+        if (idle && !resting) (button as HTMLButtonElement).click();
+        resting = idle;
+      };
+      new MutationObserver(look).observe(scene, {
+        attributeFilter: ["data-actors"],
+      });
+      look();
+    }, recruitId);
   await expect
     .poll(
-      async () => (await actors(page)).find((a) => a.id === dismissedId)?.hp,
+      async () => (await actors(page)).find((a) => a.id === recruitId)?.hp,
+      {
+        timeout: 20_000,
+      },
     )
     .toBe(0);
   await expect(page.locator("#connection")).toHaveText("connected");

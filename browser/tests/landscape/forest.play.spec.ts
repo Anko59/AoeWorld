@@ -139,31 +139,36 @@ for (const backend of ["preferred", "webgl2", "canvas"] as const) {
     const box = await canvas.boundingBox();
     if (!box) throw new Error("Missing composed map canvas");
     const center = { x: box.width / 2, y: box.height / 2 };
-    await canvas.hover({ position: center });
+    // A frame of this forest can take a second in software. `click` and `hover`
+    // each wait for several frames before they act, which used up the test's
+    // time; the keyboard and the plain mouse act at once.
+    const point = (x: number, y: number) =>
+      page.mouse.move(box.x + x, box.y + y);
+    await point(center.x, center.y);
     const inspection = page.locator("#tile-inspection");
     await expect(inspection).toContainText(/tile -?\d+, -?\d+:/);
     const tileAtCenter = async () =>
       (await inspection.textContent())?.match(/tile (-?\d+), (-?\d+)/)?.[0];
     const startTile = await tileAtCenter();
     expect(startTile).toBeDefined();
-    await canvas.click({ position: center });
+    await page.mouse.click(box.x + center.x, box.y + center.y);
     // Cross a real tile boundary at the ordinary zoom while staying within the
     // certified clear footprint. A 35px shift is still inside the starting tile.
     const destination = { x: center.x + 128, y: center.y };
-    await canvas.hover({ position: destination });
+    await point(destination.x, destination.y);
     await expect(inspection).toContainText("passable");
     await expect.poll(tileAtCenter).not.toBe(startTile);
-    await canvas.click({ position: destination, button: "right" });
+    await page.mouse.click(box.x + destination.x, box.y + destination.y, {
+      button: "right",
+    });
     // Recenter from authoritative unit state: sprite animation alone cannot
     // satisfy this assertion by moving blue pixels within a stationary tile.
     await expect
       .poll(
         async () => {
-          await page
-            .getByRole("button", { name: "Center on primary unit" })
-            .click();
-          await canvas.hover({ position: { x: center.x + 1, y: center.y } });
-          await canvas.hover({ position: center });
+          await page.keyboard.press("Home");
+          await point(center.x + 1, center.y);
+          await point(center.x, center.y);
           return (await tileAtCenter()) ?? startTile;
         },
         { timeout: 30_000 },

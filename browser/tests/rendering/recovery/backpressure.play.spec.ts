@@ -27,6 +27,16 @@ test("WebGL2 bounds unfinished frames before uploading and resumes on completion
         let uploads = 0;
         let submissions = 0;
         let polls = 0;
+        const fences: WebGLSync[] = [];
+        // The renderer deletes a fence once it saw its frame completed.
+        Reflect.set(window, "frame-completed", (index: number) => {
+          const fence = fences[index];
+          if (!fence) return false;
+          return (
+            !gl.isSync(fence) ||
+            gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED
+          );
+        });
         gl.bufferSubData = ((...values: Parameters<typeof upload>) => {
           Reflect.set(window, "frame-uploads", ++uploads);
           return upload(...values);
@@ -34,7 +44,10 @@ test("WebGL2 bounds unfinished frames before uploading and resumes on completion
         // A frame can upload both world instances and contours before its fence.
         gl.fenceSync = (...values) => {
           const fence = submit(...values);
-          if (fence) Reflect.set(window, "frame-submissions", ++submissions);
+          if (fence) {
+            fences.push(fence);
+            Reflect.set(window, "frame-submissions", ++submissions);
+          }
           return fence;
         };
         // The renderer polls its oldest fence once per draw attempt, so this
@@ -105,6 +118,7 @@ test("WebGL2 bounds unfinished frames before uploading and resumes on completion
   });
   expect(await submissions()).toBeLessThanOrEqual(2);
   const beforeCompletion = await uploads();
+  const held = await submissions();
   if (queuedUploads !== null) expect(beforeCompletion).toBe(queuedUploads);
   await page.evaluate(() => Reflect.set(window, "complete-frames", true));
   await page.keyboard.press("Home");
@@ -113,6 +127,16 @@ test("WebGL2 bounds unfinished frames before uploading and resumes on completion
   await expect(scene).toBeVisible();
   await expect(scene).toHaveCSS("opacity", "1");
   await expect(page.locator("#strategic-scene")).toBeHidden();
+  // Reading pixels blocks the page until the GPU has drawn what is queued. Wait
+  // for the first frame after the release to complete, then read it.
+  await page.waitForFunction(
+    (index) =>
+      (Reflect.get(window, "frame-completed") as (index: number) => boolean)(
+        index,
+      ),
+    held,
+    { polling: 100 },
+  );
   await expect.poll(() => retainedBluePixels(scene)).toBeGreaterThan(10);
 });
 

@@ -5,8 +5,13 @@ import { expect, type Page, type Route } from "@playwright/test";
 // wait stay real.
 export type Status = Record<string, unknown>;
 
-export async function setup(page: Page) {
-  await page.goto("/?skipIntro=1");
+/**
+ * Opens the game setup. A page whose WebGPU draws nothing for five seconds
+ * restarts itself with WebGL2: a test that edits the page passes
+ * `#renderer=webgl2`, so that no restart undoes its edits.
+ */
+export async function setup(page: Page, hash = "") {
+  await page.goto(`/?skipIntro=1${hash}`);
   await page
     .getByRole("button", { name: "Single Player", exact: true })
     .click();
