@@ -79,7 +79,7 @@ export function profileView(data) {
   const videos = data.videos.filter((video) => video.ais.includes(ai.id) || games.some((game) => game.id === video.game));
   // The latest games, and every filmed one whatever its age.
   const listed = games.filter((game, i) => i < 15 || filmOf(game, data));
-  const made = [ai.family, isGameAi(ai) ? 'the game’s own AI, the yardstick' : KINDS[ai.kind], ai.agent && `by ${ai.agent}${ai.effort ? `, ${ai.effort} effort` : ''}`, ai.created && when(seconds(ai.created))];
+  const made = [ai.family, isGameAi(ai) ? 'the game’s own AI, the yardstick' : KINDS[ai.kind], ai.agent && `by ${ai.by ? `${ai.by} with ` : ''}${ai.agent}${ai.effort ? `, ${ai.effort} effort` : ''}`, ai.created && when(seconds(ai.created))];
   return {
     title: ai.name,
     nodes: [
