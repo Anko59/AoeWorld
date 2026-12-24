@@ -309,18 +309,28 @@ test("towns and provinces follow the buildings that changed and leave the others
       return Math.floor((seed / 2147483648) * n);
     };
     const rows = [...west, ...east, ...rival];
+    // A second layer only hears of the building that changed.
+    const patched = initSettlements(() => null);
+    patched.update(rows.flat());
     let differing = 0;
     const plain = (value: unknown) =>
       JSON.stringify(value, (key, v) =>
         key === "cells" ? undefined : v instanceof Map ? [...v].sort() : v,
       );
     for (let step = 0; step < 200; step++) {
-      if (random(3) === 0) rows.splice(random(rows.length), 1);
-      else rows.push(house(100 + step, random(1590), 1 + random(3), random(5)));
+      if (random(3) === 0) {
+        const [gone] = rows.splice(random(rows.length), 1);
+        patched.patch([], gone?.slice(0, 1) ?? []);
+      } else {
+        const built = house(100 + step, random(1590), 1 + random(3), random(5));
+        rows.push(built);
+        patched.patch(built, []);
+      }
       const list = towns(rows),
         again = rows.flat(),
         mine = new Set([3]);
       if (plain(list) !== plain(groupBases(again))) differing++;
+      if (plain(list) !== plain(patched.places())) differing++;
       if (
         plain(holdersOf(counts, mine)) !==
         plain(holders(again, grid, 16, 1600, mine))
@@ -431,4 +441,54 @@ test("a pan leaves every symbol on its ground, except where a building needs the
   expect(read.fresh.slice(1)).not.toEqual(read.start);
   expect(read.aside[0]).not.toEqual([115, 58]);
   expect(read.back[0]).toEqual([115, 58]);
+});
+
+test("men are counted afresh although every count uses the same memory", async ({
+  page,
+}) => {
+  await page.goto("/diagnostics.html");
+  const read = await page.evaluate(async () => {
+    const { initUnits, unitRule } = await import(
+      "/navigation/landscape/groups.js" as string
+    );
+    const { groupItems } = await import(
+      "/navigation/landscape/layout/group.js" as string
+    );
+    type Group = {
+      side: number;
+      count: number;
+      shares: { owner: number; kinds: Map<number, number> | null }[];
+    };
+    const squad = (owner: number, x: number, count: number, kind: number) =>
+      Array.from({ length: count }, () => [
+        ...[(kind + 1) << 4, x, 50, owner, owner * 99],
+      ]).flat();
+    // A crowd first, so that the later, smaller counts find old men in memory.
+    const crowd = Array.from({ length: 400 }, (_, i) =>
+      squad(2 + (i % 3), 10 + i * 9, 3, i % 5),
+    ).flat();
+    const units = initUnits();
+    const said = (groups: Group[]) =>
+      groups.map(({ count, shares }) => [
+        count,
+        ...shares.map(({ owner, kinds }) => [owner, ...(kinds ?? [])]),
+      ]);
+    const look = (records: number[], revision: number): Group[] => {
+      units.update(records, revision, revision * 1000);
+      return groupItems(units.soldiers(), 96, 1, unitRule);
+    };
+    const men = look(crowd, 1).reduce((sum, { count }) => sum + count, 0);
+    const mixed = look([...squad(2, 50, 4, 1), ...squad(2, 50, 3, 7)], 2);
+    const before = said(mixed);
+    const next = said(look([...squad(5, 50, 2, 3), ...squad(5, 50, 6, 4)], 3));
+    // What the view still shows of the last count stays as it was.
+    return { men, before, next, kept: said(mixed), none: look([], 4).length };
+  });
+  expect(read.men).toBe(1200);
+  expect(read.before).toHaveLength(1);
+  expect(read.before[0]?.[0]).toBe(7);
+  expect(read.kept).toEqual(read.before);
+  expect(read.next[0]?.[0]).toBe(8);
+  expect((read.next[0]?.[1] as unknown[])[0]).toBe(5);
+  expect(read.none).toBe(0);
 });

@@ -240,7 +240,8 @@ frontier settlement; without a known enemy they retain settlement placement.
 At sixty villagers, a known approach can receive a Stone Gate and two short
 wall wings. The gate is paid first and must finish before the wings start.
 The four-tile opening remains clear; east/west approaches use stepped wings
-around the ordinary horizontal gate. Exact wall sites cannot drift into the
+around the ordinary horizontal gate, or straight ones when the gate was rebuilt
+beside a standing wing and turned to follow it. Exact wall sites cannot drift into the
 gate opening when a site search encounters an obstruction. Lost wall segments
 can be rebuilt, and paid foundations/plans count toward coverage.
 

@@ -116,6 +116,7 @@ impl GameWorld {
         counters.insert("builders_carried_on".to_owned(), routes.builders_carried_on);
         counters.insert("idle_hands_sent".to_owned(), routes.idle_hands_sent);
         counters.insert("steward_places_kept".to_owned(), routes.steward_places_kept);
+        counters.insert("sites_to_vassal".to_owned(), routes.sites_to_vassal);
         counters.insert("column_proposals".to_owned(), routes.column_proposals);
         counters.insert("formation_landings".to_owned(), self.formations.arrivals);
         counters.insert("radial_visits".to_owned(), routes.radial_visits);
@@ -134,6 +135,11 @@ impl GameWorld {
         counters.insert("office_sorties".to_owned(), routes.office_sorties);
         counters.insert("labour_waits".to_owned(), routes.labour_waits);
         counters.insert("paused_sites".to_owned(), routes.paused_sites);
+        counters.insert(
+            "sites_without_street".to_owned(),
+            routes.sites_without_street,
+        );
+        counters.insert("wall_tiles_skipped".to_owned(), routes.wall_tiles_skipped);
         counters.insert("paused_plans".to_owned(), routes.paused_plans);
         counters.insert("deferred_musters".to_owned(), routes.deferred_musters);
         counters.insert("first_surveys".to_owned(), routes.first_surveys);
@@ -182,6 +188,7 @@ impl GameWorld {
             self.governor_training_stopped(),
         );
         counters.insert("abbot_work".to_owned(), self.abbot_work());
+        counters.insert("ranger_work".to_owned(), self.ranger_work());
         counters.insert("castle_rolls".to_owned(), routes.castle_rolls);
         counters.insert("escort_turns".to_owned(), routes.escort_turns);
         counters.insert("survey_legs".to_owned(), routes.survey_legs);

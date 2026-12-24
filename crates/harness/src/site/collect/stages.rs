@@ -23,7 +23,7 @@ fn artifacts(reader: &Reader, run: u64, prefix: &str) -> Result<Vec<(u64, String
 /// The JSON file of an artifact whose name ends with `suffix`. A failed
 /// download is an error; an archive without that file, or a file that is not
 /// JSON, holds nothing to collect (`None`), and is said on standard error.
-fn file(reader: &Reader, id: u64, suffix: &str) -> Result<Option<Value>> {
+pub(super) fn file(reader: &Reader, id: u64, suffix: &str) -> Result<Option<Value>> {
     let bytes = (reader.bytes)(&format!(
         "repos/{}/actions/artifacts/{id}/zip",
         reader.repository

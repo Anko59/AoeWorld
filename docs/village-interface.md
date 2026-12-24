@@ -183,8 +183,11 @@ The [DE command grid](ui/de-command-card.md) lists the fixed cells. Commands
 show their costs and availability. Feudal entries are grey with a "requires
 Feudal Age" tooltip in Dark Age. Farms require a completed Mill.
 Choose a building and click a green footprint to place it. Drag a palisade or stone wall
-line from its first to last tile (or click its two endpoints); red previews
-are refused locally. Escape or
+line from its first to last tile (or click its two endpoints): every piece that
+fits is laid and paid for, the red ones are skipped. A gate goes on open ground or
+on an own wall, standing or planned, and turns to follow it; the pieces under it
+stay up until a builder starts the gate. Stone replaces palisade the same way. A
+building with red ground under it is refused locally. Escape or
 right-click cancels placement. Right-click a foundation to resume construction,
 or a completed Farm to assign its first selected villager as farmer.
 

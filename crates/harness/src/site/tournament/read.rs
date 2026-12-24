@@ -27,8 +27,10 @@ pub(crate) struct Author {
 #[serde(default)]
 pub(crate) struct Cost {
     pub(crate) cpu_us_per_decision: Option<f64>,
-    /// Server work its play causes; 1 is the average AI.
+    /// Server work its play causes; 1 is the game's own AI.
     pub(crate) server_load: Option<f64>,
+    /// The same for each unit it has: a stronger AI has more of them.
+    pub(crate) server_load_per_unit: Option<f64>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -154,6 +156,8 @@ pub(crate) struct Status {
 pub(crate) struct Video {
     pub(crate) game: String,
     pub(crate) url: String,
+    /// A still of the film, shown until it is played.
+    pub(crate) picture: String,
     pub(crate) title: String,
     pub(crate) ais: Vec<String>,
     pub(crate) added: String,
@@ -315,6 +319,9 @@ pub(crate) fn read(from: &Path, user: &str) -> std::io::Result<Records> {
             && (video.game.is_empty() || valid_id(&video.game))
     });
     for video in &mut videos {
+        if !video.picture.strip_prefix(VIDEO_HOST).is_some_and(valid_id) {
+            video.picture.clear();
+        }
         video.ais.retain(|id| valid_id(id));
         video.title = clean(&video.title, user);
         video.added = utc(&clean(&video.added, user));

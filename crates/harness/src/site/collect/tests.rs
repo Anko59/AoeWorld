@@ -423,3 +423,36 @@ fn only_an_absent_branch_that_origin_confirms_starts_empty_and_only_for_the_coll
     );
     assert!(super::branch::checkout(&root, &data, true).is_err());
 }
+
+#[test]
+fn unseen_play_is_read_from_artifacts_of_dev_only() {
+    let sha = "200b5a49aaaabbbbccccddddeeeeffff00001111";
+    let artifact = |id: u64, branch: &str, head: u64, day: &str| {
+        json!({"id": id, "name": "fidelity", "expired": false, "created_at": format!("{day}T03:00:00Z"),
+            "workflow_run": {"head_branch": branch, "head_sha": sha, "repository_id": 1, "head_repository_id": head}})
+    };
+    let answers = HashMap::from([(
+        "repos/o/r/actions/artifacts?name=fidelity".to_owned(),
+        json!({"artifacts": [
+            artifact(1, "dev", 1, "2026-12-25"),
+            artifact(2, "claude/other", 1, "2026-12-25"),
+            artifact(3, "dev", 9, "2026-12-25"),
+            artifact(4, "dev", 1, "2026-12-01"),
+        ]}),
+    )]);
+    let git = HashMap::new();
+    let read = std::cell::RefCell::new(Vec::new());
+    let mut reader = reader(&answers, &git);
+    reader.bytes = Box::new(|path| {
+        read.borrow_mut().push(path.to_owned());
+        Ok(Vec::new())
+    });
+    let commits = HashMap::from([(sha.to_owned(), "2026-12-24T12:00:00Z".to_owned())]);
+    // The archive is empty: nothing to store, and no failure.
+    assert!(
+        super::unseen::rows(&reader, &[], &commits)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(*read.borrow(), ["repos/o/r/actions/artifacts/1/zip"]);
+}

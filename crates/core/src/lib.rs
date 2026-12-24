@@ -39,7 +39,7 @@ pub use projection::{
     Camera, ISO_TILE_HEIGHT, ISO_TILE_WIDTH, MIN_CAMERA_ZOOM, ScreenPoint, inverse_project, project,
 };
 use serde::{Deserialize, Serialize};
-pub use tile_line::TileLine;
+pub use tile_line::{TileLine, gate_follows_y};
 
 pub const CHUNK_SIZE: i32 = 64;
 pub const WORLD_LIMIT: i32 = 16_384;

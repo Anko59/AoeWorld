@@ -109,13 +109,17 @@ impl GameWorld {
         origin: TileCoord,
     ) -> Result<(), EconomyError> {
         let [side, depth] = self.building_footprint(player, kind);
-        let footprint = TileRect::new(
-            origin,
-            TileCoord::new(
-                origin.x.saturating_add(side),
-                origin.y.saturating_add(depth),
-            ),
-        );
+        let footprint = if kind.is_gate() {
+            self.gate_footprint(kind, origin, self.gate_vertical(player, kind, origin))
+        } else {
+            TileRect::new(
+                origin,
+                TileCoord::new(
+                    origin.x.saturating_add(side),
+                    origin.y.saturating_add(depth),
+                ),
+            )
+        };
         if kind == BuildingKind::Bridge {
             return Err(EconomyError::InvalidFootprint);
         }
@@ -135,7 +139,7 @@ impl GameWorld {
             return self.validate_fish_trap_placement(player, footprint);
         }
         if !shore {
-            self.validate_footprint_ground(player, footprint)?;
+            self.validate_footprint_ground(player, kind, footprint)?;
             // Gates cross fords like the walls they sit in, either orientation.
             if kind.is_gate() {
                 return Ok(());

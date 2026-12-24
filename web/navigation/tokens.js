@@ -23,9 +23,9 @@ export const managerRule = {
 };
 const CARDS = { Governor: [118, 34], Steward: [118, 34], General: [84, 38], Vassal: [92, 34] };
 const rolesOf = group => Object.keys(CARDS).map(role => [role, group.members.filter(m => m.role === role).length]).filter(([, n]) => n);
-// What the Stewards of a group look after together: men, idle men and their jobs.
+// What the seated Stewards of a group look after together: men, idle men and their jobs.
 export function crewOf(group) {
-  const rows = group.members.filter(m => m.role === 'Steward').map(m => m.row);
+  const rows = group.members.filter(m => m.role === 'Steward' && m.row[0] >= 0).map(m => m.row);
   const sum = at => rows.reduce((n, row) => n + Math.max(0, row[at]), 0);
   return rows.length ? { men: sum(5), idle: sum(12), jobs: [8, 9, 10, 11, 12].map(sum), unknown: rows.some(row => row[5] < 0) } : null;
 }
@@ -46,7 +46,7 @@ export function initTokens() {
   (document.getElementById('playground') ?? document.body).append(layer);
   initManagerHover(layer);
   const nodes = new Map();
-  let armies = [], economy = [], seats = [], version = 0, bridges = [], portraits = new Map(), hits = [];
+  let armies = [], economy = [], seats = [], afoot = [], version = 0, bridges = [], portraits = new Map(), hits = [];
   let crossings = new Float64Array(0), roster = '';
   const roads = createRoads();
   // Roads change independently of moving armies. Keep our own copy of
@@ -63,7 +63,7 @@ export function initTokens() {
       const x0 = crossings[at], y0 = crossings[at + 1], x1 = crossings[at + 2], y1 = crossings[at + 3];
       if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) continue;
       const kind = crossings[at + 4];
-      if ((kind & 255) === 23) tiles[(kind >> 8) & 1].push([x0, y0, x1, y1]);
+      if ((kind & 255) === 23) tiles[(kind >> 8) & 1].push(x0, y0, x1, y1);
       else bridges.push([x0, y0, x1, y1]);
     }
     roads.set(tiles);
@@ -129,20 +129,20 @@ export function initTokens() {
   }
   function drawSteward(key, symbol, r, scale) {
     const [id, steward, , , selected, managed, residents, wait, f, w, g, s, idle] = r;
-    const node = button(key, 'steward-card');
+    const node = button(key, 'steward-card'), walks = id < 0;
     const label = waits[wait] ?? (wait === -1 ? 'Inactive · garrison in Town Center' : 'Evaluating');
-    const signature = [managed, residents, f, w, g, s, idle, wait].join(',');
+    const signature = [walks, managed, residents, f, w, g, s, idle, wait].join(',');
     if (node.dataset.signature !== signature) {
       node.dataset.signature = signature; node.dataset.reports = '1';
-      node.innerHTML = `<span class="sc-art">${entityIcon('Steward')}</span><span class="sc-body"><b>Steward</b>${managed < 0 ? '' : `<small>${managed} workers, ${idle} idle</small>`}</span>`
+      node.innerHTML = `<span class="sc-art">${entityIcon('Steward')}</span><span class="sc-body"><b>Steward</b>${managed < 0 ? '' : `<small>${walks ? 'on the way' : `${managed} workers, ${idle} idle`}</small>`}</span>`
         + mixBar([f, w, g, s, idle]);
       node.managerData = stewardTokenManager(r); node.dataset.manager = 'Steward';
       node.dataset.state = wait === -1 ? 'inactive' : wait >= 0 && wait !== 0 ? 'waiting' : 'working';
-      node.ariaLabel = `Steward #${steward} · ${managed < 0 ? '?' : managed} managed / ${residents < 0 ? '?' : residents} residents\nObserved jobs: food ${f} · wood ${w} · gold ${g} · stone ${s} · ${idle} idle\n${label}\nClick to select the Town Center and open Steward controls`;
+      node.ariaLabel = walks ? `Steward #${steward} · on the way\nClick to select the Steward` : `Steward #${steward} · ${managed < 0 ? '?' : managed} managed / ${residents < 0 ? '?' : residents} residents\nObserved jobs: food ${f} · wood ${w} · gold ${g} · stone ${s} · ${idle} idle\n${label}\nClick to select the Town Center and open Steward controls`;
     }
     node.dataset.castle = String(id); node.dataset.steward = String(steward);
     node.setAttribute('aria-pressed', String(!!selected));
-    place(node, symbol, -id - 1, scale);
+    place(node, symbol, walks ? steward : -id - 1, scale);
   }
   function drawVassal(key, symbol, { building, work }, scale) {
     const node = button(key, 'steward-card'), label = work ? workLabel(work.kind) : 'no work';
@@ -226,15 +226,21 @@ export function initTokens() {
       version++;
       return true;
     },
-    // Your seated Vassals and your Governors, as parseSeats reads them. Stewards
-    // come with their crews through update().
-    seated(rows) { seats = rows.filter(row => row.role === 'Vassal' || row.role === 'Governor'); version++; },
+    // Your seated Vassals, your Governors and your Stewards on foot, as parseSeats
+    // reads them. Seated Stewards come with their crews through update().
+    seated(rows) {
+      seats = rows.filter(row => row.role === 'Vassal' || row.role === 'Governor');
+      afoot = rows.filter(row => row.role === 'Steward' && row.building < 0)
+        .map(({ unit, x, y }) => [-1, unit, x, y, 0, 0, -1, -1, 0, 0, 0, 0, 0]);
+      version++;
+    },
     get version() { return version; },
     // Your managers as items of the grouping rule.
     managers(options) {
       const item = (role, id, x, y, selected, row, seat = -1) => ({ role, id, x, y, selected: !!selected, row, seat, side: OWN, weight: 1 });
       return [
         ...options.economy ? economy.map(r => item('Steward', r[0], r[2], r[3], r[4], r, r[0])) : [],
+        ...options.economy ? afoot.map(r => item('Steward', r[1], r[2], r[3], false, r)) : [],
         ...options.economy ? seats.map(v => item(v.role, v.role === 'Vassal' ? v.building : v.unit, v.x, v.y, false, v, v.building)) : [],
         ...options.armies ? armies.filter(r => r[3]).map(r => item('General', r[0], r[1], r[2], r[4], r)) : [],
       ];

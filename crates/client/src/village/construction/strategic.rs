@@ -1,4 +1,4 @@
-//! Far-view construction uses the ordinary placement and one grouped build order.
+//! Far-view construction uses the ordinary placement and ordinary build orders.
 use super::*;
 use aoe_protocol::CommandResult;
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -16,20 +16,38 @@ pub(crate) fn acknowledge(client: &mut Client, sequence: u64, result: CommandRes
     let Some(crew) = client.village.pending_far_builds.remove(&sequence) else {
         return;
     };
-    far_build_result(match (result, crew) {
-        (CommandResult::Accepted, 0) => {
-            "Accepted 1 building order. Queued for nearby villagers. Select villagers first to send them."
-        }
-        (CommandResult::Accepted, _) => {
-            "Accepted 1 building order. The selected villagers are on their way."
-        }
-        _ => map::feedback::order_message(result, None),
-    });
+    let answered = &mut client.village.far_builds_answered;
+    answered[usize::from(result != CommandResult::Accepted)] += 1;
+    // A compound is many orders: report them once the last one is answered.
+    if client.village.pending_far_builds.is_empty() {
+        let [accepted, refused] = std::mem::take(answered);
+        let refusal = map::feedback::order_message(result, None);
+        far_build_result(&answer(accepted, refused, crew > 0, refusal));
+    }
+}
+
+/// What became of the last orders. `refusal` explains the one answered last.
+fn answer(accepted: usize, refused: usize, crewed: bool, refusal: &str) -> String {
+    if accepted == 0 {
+        return refusal.to_owned();
+    }
+    let orders = if accepted == 1 { "order" } else { "orders" };
+    let refused = match refused {
+        0 => String::new(),
+        n => format!(" {n} refused."),
+    };
+    let crew = if crewed {
+        "The selected builders are on their way."
+    } else {
+        "Nearby villagers or the province's Vassal build. Select villagers first to send them."
+    };
+    format!("Accepted {accepted} building {orders}.{refused} {crew}")
 }
 
 pub(crate) fn connection_reset(client: &mut Client) {
     if !client.village.pending_far_builds.is_empty() {
         client.village.pending_far_builds.clear();
+        client.village.far_builds_answered = [0; 2];
         far_build_result(
             "Connection reset; the previous building order was not confirmed. Check the site before trying again.",
         );
@@ -44,9 +62,21 @@ pub(crate) fn preview(client: &Client) {
     let Some(at) = client.pointer.and_then(|p| origin(client, p)) else {
         return;
     };
+    if client.village.compound.is_some() {
+        let plan = compound::plan(client, at);
+        let valid = !plan.sites.is_empty();
+        let footprints = plan.sites.iter();
+        let footprints = footprints.map(|&(kind, tile)| footprint(client, kind, tile));
+        draw(client, valid, footprints, &compound::describe(&plan));
+        return;
+    }
     let tiles = tiles(client, at).unwrap_or_default();
-    let valid = span_valid(client, kind, &tiles);
-    let reason = if valid {
+    let span = Span::new(client, kind, &tiles);
+    let valid = span.valid();
+    let skipping = valid && span.laid() < tiles.len();
+    let reason = if skipping {
+        "Click to place the pieces shown · blocked tiles are skipped · Esc cancels"
+    } else if valid {
         "Click to place a foundation · Esc cancels"
     } else if !enabled(client, kind, 1) {
         "Insufficient resources, age or required buildings"
@@ -59,18 +89,23 @@ pub(crate) fn preview(client: &Client) {
     } else {
         "Site blocked, unexplored or outside the map · check the full footprint and banks"
     };
+    // For the pieces of a line that will be laid.
+    let shown = tiles.iter().zip(&span.fits);
+    let shown = shown.filter(|(_, fits)| !skipping || **fits);
+    let footprints = shown.map(|(&tile, _)| footprint(client, kind, tile));
+    draw(client, valid, footprints, reason);
+}
+
+/// One diamond for each footprint.
+fn draw(client: &Client, valid: bool, footprints: impl Iterator<Item = TileRect>, reason: &str) {
     let scale = f64::from(client.canvas.client_width()) / f64::from(client.canvas.width());
     let mut values = vec![f64::from(u8::from(valid))];
-    // One diamond per footprint. Walls/bridges retain their ordinary span rules.
-    for tile in &tiles {
+    for r in footprints {
         for [x, y] in [
-            [tile.x, tile.y],
-            [tile.x.saturating_add(kind.side()), tile.y],
-            [
-                tile.x.saturating_add(kind.side()),
-                tile.y.saturating_add(kind.depth()),
-            ],
-            [tile.x, tile.y.saturating_add(kind.depth())],
+            [r.min.x, r.min.y],
+            [r.max.x, r.min.y],
+            [r.max.x, r.max.y],
+            [r.min.x, r.max.y],
         ] {
             let p = crate::playground::game::strategic::screen_position(
                 client,
@@ -90,10 +125,17 @@ pub(crate) fn chunks(client: &Client) -> Vec<(i32, i32)> {
     let Some(at) = client.pointer.and_then(|p| origin(client, p)) else {
         return Vec::new();
     };
+    let sites = if client.village.compound.is_some() {
+        compound::sites(client, at)
+    } else {
+        let tiles = tiles(client, at).unwrap_or_default();
+        tiles.into_iter().map(|tile| (kind, tile)).collect()
+    };
     let mut chunks = std::collections::BTreeSet::new();
-    for tile in tiles(client, at).unwrap_or_default() {
-        for x in tile.x..tile.x.saturating_add(kind.side()) {
-            for y in tile.y..tile.y.saturating_add(kind.depth()) {
+    for (kind, tile) in sites {
+        let r = footprint(client, kind, tile);
+        for x in r.min.x..r.max.x {
+            for y in r.min.y..r.max.y {
                 if x >= 0
                     && y >= 0
                     && x < client.config.width_tiles

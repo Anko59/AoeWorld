@@ -1,12 +1,8 @@
 //! The verdict lines of the section: which case it is (the same game, or a different one), then
 //! determinism and crash, then the judged numbers that moved beyond their usual spread.
-//! The PR join checks the live description against the key regressions.
-//!
-//! When every `service` number is the merge base's, it is the same game and there is nothing to
-//! judge but the cost per unit of service, which is exact (instruction counts, once a run has
-//! them). When the game differs, any change of behaviour perturbs every number a little, one seed
-//! is one sample, so a judged number gets a line only when it moved beyond what it does across
-//! seeds on the same code (`spread`); everything else stays in the table.
+//! When every `service` number is the merge base's, it is the same game: only the exact cost per
+//! unit of service is judged. Otherwise any change perturbs every number a little, so a number gets
+//! a line only when it moved beyond what it does across seeds on the same code (`spread`).
 use super::{
     compare::{Direction, Row, ScenarioDiff, Status, WindowDiff},
     declare::Declaration,
@@ -69,6 +65,8 @@ pub(super) struct Facts<'a> {
     pub declarations: &'a [Declaration],
     pub unreadable: &'a [String],
     pub spread: &'a Spread,
+    /// What the numbers were compared at, in words: `one seed`.
+    pub seeds: &'a str,
 }
 
 fn workers(count: u64) -> String {
@@ -137,7 +135,7 @@ fn determinism(branch: &Value) -> (Vec<String>, bool) {
     (lines, holds)
 }
 
-/// The change of `row` in words: a percent, `new` from zero, `-` when a side holds no value.
+/// The change of `row`: a percent, `new` from zero, `-` when a side holds no value.
 pub(super) fn change(row: &Row) -> String {
     match (row.base, row.branch, row.percent()) {
         (_, _, Some(percent)) => format!("{percent:+.1}%"),
@@ -162,7 +160,8 @@ fn suggested(row: &Row) -> String {
     format!("{:+.0}%", row.percent().unwrap_or(100.0))
 }
 
-struct Tally {
+struct Tally<'a> {
+    seeds: &'a str,
     worse: usize,
     explained: usize,
     improved: Vec<String>,
@@ -173,7 +172,7 @@ struct Tally {
     example: Option<String>,
 }
 
-impl Tally {
+impl Tally<'_> {
     /// The declaration of `declare` for this window, marked used, with how it compares.
     fn explain(
         &mut self,
@@ -217,7 +216,10 @@ impl Tally {
         };
         let rule = match tolerance {
             Some(percent) => {
-                format!("moved beyond its usual spread (one seed; usually within {percent:.0}%)")
+                format!(
+                    "moved beyond its usual spread ({}; usually within {percent:.0}%)",
+                    self.seeds
+                )
             }
             None => "same game, so exact".to_owned(),
         };
@@ -268,7 +270,7 @@ fn is_efficiency(row: &Row) -> bool {
     row.path.starts_with("efficiency.")
 }
 
-fn judge(facts: &Facts<'_>, same_game: bool, tally: &mut Tally) {
+fn judge(facts: &Facts<'_>, same_game: bool, tally: &mut Tally<'_>) {
     for diff in facts
         .diffs
         .iter()
@@ -393,6 +395,7 @@ pub(super) fn verdicts(facts: &Facts<'_>) -> Verdicts {
     }
     v.same_game = v.compared && v.moved == 0;
     let mut tally = Tally {
+        seeds: facts.seeds,
         worse: 0,
         explained: 0,
         improved: Vec::new(),
@@ -416,8 +419,8 @@ pub(super) fn verdicts(facts: &Facts<'_>) -> Verdicts {
     } else if v.compared {
         let beyond = v.worse + v.improved;
         v.lines.push(format!(
-            "**different game**: {} numbers moved{added}, {beyond} beyond their usual spread (one seed per scenario; the spread is measured across seeds on `dev`, docs/scale/game-score.md)",
-            v.moved
+            "**different game**: {} numbers moved{added}, {beyond} beyond their usual spread ({} per scenario; the spread is measured across seeds on `dev`, docs/scale/game-score.md)",
+            v.moved, facts.seeds
         ));
     }
     if v.compared {
@@ -452,15 +455,12 @@ pub(super) fn verdicts(facts: &Facts<'_>) -> Verdicts {
     if !tally.improved.is_empty() {
         let shown: Vec<&str> = tally.improved.iter().take(6).map(String::as_str).collect();
         let more = tally.improved.len().saturating_sub(shown.len());
-        let more = if more > 0 {
-            format!(" and {more} more")
-        } else {
-            String::new()
+        let more = match more {
+            0 => String::new(),
+            more => format!(" and {more} more"),
         };
-        let line = format!(
-            "better, beyond its usual spread: {}{more}",
-            shown.join("; ")
-        );
+        let shown = shown.join("; ");
+        let line = format!("better, beyond its usual spread: {shown}{more}");
         v.moves.push(line.clone());
         v.lines.push(line);
     }

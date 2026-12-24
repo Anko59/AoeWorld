@@ -20,7 +20,7 @@ background service uses:
 | `probe` | records the fixed games, an hour of play each, that tell whether two AIs give the same orders; the league does it itself when there are none |
 | `start` | runs it in the background, also after a crash or the next login |
 | `status`, `table` | every mutator, candidate, game and cost now; all rated AIs, best first, with their best, typical and worst start |
-| `final N` | the N best AIs and today's play all ranked games, until `final.json` is taken away; fix its end before it starts |
+| `final N [games] [until]` | the N best AIs and today's play all ranked games, until `final.json` is taken away; fix its end before it starts, the page shows it (`final 4 75 2026-12-25T05:00:00Z`) |
 | `pause`, `resume` | ends all games at once and starts nothing; goes on |
 | `stop` | ends it for good |
 | `set leave=7500` | somebody needs that many MB: all games and builds are given up as soon as less is free, and nothing starts until `leave=0` |
@@ -134,6 +134,7 @@ Computing per decision sorts AIs into light (up to 3 ms), middle (10 ms) and hea
 
 `candidates/<id>/` holds the source, program and `candidate.json` of an AI (mutator, effort, tokens, cost, parents,
 idea, state and why), `games/<id>.json.gz` the full record of a game, `games.jsonl` one summary per game,
+`recordings/<revision>/<id>/` a game of a final, to [watch or film](spectator.md) with a build of that revision,
 `notebook.md` what the mutators wrote down for each other, `spent.json` the money by roster entry, `limits.json` (a list of
 sentences, if you write one) what the page should say is wrong in this round,
 `results/` what the public page reads (`status.json`: everything at work now), `log.txt` what happened.

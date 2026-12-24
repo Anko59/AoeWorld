@@ -373,6 +373,7 @@ impl GameWorld {
             for u in units.iter().filter(|u| u.player == player) {
                 if self.vassal_controller(u.id).is_some()
                     || self.general_controller(u.id).is_some()
+                    || self.ranger_of(u.id).is_some()
                     || self.economy.vassals.manual.contains(&u.id)
                     || self.embarked(u.id)
                     || u.moving

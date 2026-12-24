@@ -84,6 +84,35 @@ fn a_tree_blocks_a_site_up_to_the_gap_including_across_a_chunk_edge() {
 }
 
 #[test]
+fn a_town_without_room_for_gaps_still_keeps_a_street_between_its_buildings() {
+    let mut world = flat_with_tree(TileCoord::new(90, 90));
+    let mut house = building(41, ME, ConstructionState::Complete);
+    house.footprint = TileRect::from_xywh(80, 80, 2, 2);
+    world.buildings.insert(EntityId(41), house);
+    let place = |world: &World, kind, x, y| {
+        let at = TileCoord::new(x, y);
+        world.find_build_site(kind, at, 0, 0, &[]) == Some(at)
+    };
+    for (x, y) in [(82, 80), (78, 80), (80, 82), (82, 82), (78, 78)] {
+        assert!(
+            !place(&world, BuildingKind::House, x, y),
+            "touches at {x},{y}"
+        );
+    }
+    for (x, y) in [(83, 80), (77, 80), (80, 83), (83, 83), (77, 77)] {
+        assert!(
+            place(&world, BuildingKind::House, x, y),
+            "street at {x},{y}"
+        );
+    }
+    // Fields are walked over, and walls close a line: both may touch.
+    assert!(place(&world, BuildingKind::Farm, 82, 80));
+    assert!(place(&world, BuildingKind::PalisadeWall, 82, 80));
+    // A camp still stands right against its trees.
+    assert!(place(&world, BuildingKind::LumberCamp, 91, 90));
+}
+
+#[test]
 fn a_cut_tree_no_longer_blocks_a_site() {
     let kind = BuildingKind::House;
     let tree = TileCoord::new(80, 80);
@@ -205,16 +234,20 @@ fn the_site_search_blocks_the_sites_a_scan_of_every_obstacle_blocked() {
                 for dx in -r..=r {
                     let rect =
                         TileRect::from_xywh(near.x + dx, near.y + dy, kind.side(), kind.depth());
-                    let grown = TileRect::new(
-                        TileCoord::new(rect.min.x - gap, rect.min.y - gap),
-                        TileCoord::new(rect.max.x + gap, rect.max.y + gap),
-                    );
+                    // Trees are one tile; a street stays free beside a house.
+                    let grown = |other: &TileRect| {
+                        let gap = gap.max(i32::from(other.width() > 1));
+                        TileRect::new(
+                            TileCoord::new(rect.min.x - gap, rect.min.y - gap),
+                            TileCoord::new(rect.max.x + gap, rect.max.y + gap),
+                        )
+                    };
                     // The two chunks are flat and explored; nothing else is known.
                     let known = rect.min.x >= 64 && rect.min.y >= 64 && rect.max.x <= 128;
                     if dx.abs().max(dy.abs()) == r
                         && known
                         && rect.max.y <= 96
-                        && !blocked.iter().any(|other| overlaps(*other, grown))
+                        && !blocked.iter().any(|other| overlaps(*other, grown(other)))
                     {
                         return Some(rect.min);
                     }

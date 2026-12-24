@@ -14,17 +14,15 @@ use std::hash::BuildHasherDefault;
 pub(in crate::game_world::combat) struct Blocked(HashMap<u64, i32, BuildHasherDefault<CellHasher>>);
 
 impl GameWorld {
-    /// The caller passes only tile centres. Ship spacing and attacks that
-    /// share a footprint have additional exceptions, so always query those
-    /// individually.
+    /// The caller passes only tile centres. Ship spacing has additional
+    /// exceptions, so always query those individually.
     pub(super) fn firing_check<'a>(
         &'a self,
         unit: &'a GameUnit,
         batch: Option<&'a mut Blocked>,
     ) -> impl FnMut(WorldPosition) -> bool + 'a {
         let id = unit.id;
-        let mut batch =
-            batch.filter(|_| !unit.kind.is_naval() && self.melee_building_assault(unit).is_none());
+        let mut batch = batch.filter(|_| !unit.kind.is_naval());
         let positions = batch
             .as_ref()
             .map(|_| self.reserved_positions(id))

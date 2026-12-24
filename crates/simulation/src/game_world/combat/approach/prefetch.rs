@@ -116,9 +116,7 @@ impl GameWorld {
         let distance = goal.distance_squared(unit.position);
         // In reach, it searches only while it drifts to a free melee slot;
         // those searches were half the serial ones of a large melee.
-        if distance <= range * range
-            && (self.shares_building_contact(&unit, &goal) || !self.approaching_melee_slot(index))
-        {
+        if distance <= range * range && !self.approaching_melee_slot(index) {
             return None;
         }
         let order = self.units[index].order;

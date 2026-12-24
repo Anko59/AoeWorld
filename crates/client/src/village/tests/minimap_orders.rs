@@ -415,6 +415,8 @@ async fn a_refused_point_names_only_an_obstacle_the_client_knows() {
     client.canvas.remove();
 }
 
+#[path = "minimap/construction.rs"]
+mod construction;
 #[path = "minimap/presses.rs"]
 mod presses;
 

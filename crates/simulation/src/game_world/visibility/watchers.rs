@@ -109,12 +109,16 @@ impl GameWorld {
     }
 
     pub(crate) fn building_at_for(&self, player: PlayerId, tile: TileCoord) -> Option<EntityId> {
-        self.building_at(tile).or_else(|| {
-            self.vision
-                .private_foundations
-                .get(&(tile, player))
-                .copied()
-        })
+        self.building_at(tile)
+            .or_else(|| self.planned_at(player, tile))
+    }
+
+    /// The player's own site on `tile` that no builder has started yet.
+    pub(crate) fn planned_at(&self, player: PlayerId, tile: TileCoord) -> Option<EntityId> {
+        self.vision
+            .private_foundations
+            .get(&(tile, player))
+            .copied()
     }
 
     fn foundations_at(&self, tile: TileCoord) -> impl Iterator<Item = EntityId> + '_ {

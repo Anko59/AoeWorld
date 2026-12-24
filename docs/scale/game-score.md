@@ -336,11 +336,11 @@ make game-score-pr          # by hand: the same table, played on this machine (n
      villagers, resources delivered; in the staged scenarios units across the line, the crossing
      rate, standing still in the neck, units waiting, first blow, units that only queued)
      gets a row of the second table only when it moved beyond what it does across
-     seeds on the same code ([the usual spread](#the-usual-spread)): by more than twice its
-     measured spread, never under 5 percent, and by more than a minimum absolute move (the
-     range it showed across the seeds, and for a small count 10, for a delay 3 ticks), so that
-     a count of 2 that becomes 7 is not a finding. Every other move is in the full table only.
-     Better moves are held to the same tolerance.
+     seeds on the same code ([the usual spread](#the-usual-spread)): by more than twice its measured
+     spread, never under 5 percent, and by more than a minimum absolute move (the range it showed across
+     the seeds, and for a small count 10, for a delay 3 ticks). Better moves are held to the same tolerance.
+   - **A red stage is played again**: when a key effect of a nightly stage is worse beyond its spread,
+     both sides play seeds 2 to 5 too and the middle values are compared, at the same tolerance (`ci/seeds.rs`).
    - Determinism (the same at 1 and 4 workers) and crash lines follow either way.
 7. **What fails the job.** A crash, worker disagreement, a breached limit, a missing stage outcome
    or a worse key row beyond its tolerance without a PR explanation. A failed PR read blocks a flagged run.
@@ -400,7 +400,7 @@ scenario (`whole` is shown but not judged). The names: `arrived`, `arrival-p95`,
 `still-inside`, `at-goal`, `first-blow`, `queued`,
 `cost.counted.per_tick_per_unit`, `cost-per-arrival`, `cost-per-resources`, `cost-per-hit`, `cost-per-unit`. A move with such a
 line is shown as explained, with the reason; one without says "moved beyond its usual spread
-(one seed)" and the line it would take. A line that understates the move says so, one that
+(one seed)", or "(the middle of five seeds)" after a replay, and the line it would take. A line that understates the move says so, one that
 matches no move beyond its spread is listed, and so is one whose name is unknown. The job reads
 the description of the pull request from GitHub when it runs, so a line added later counts at
 the next run.

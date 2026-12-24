@@ -157,3 +157,45 @@ test("the far view's ground gains detail step by step, and a felled wood shows a
     .locator("canvas")
     .screenshot({ path: testInfo.outputPath("far-view-ground.png") });
 });
+
+test("the ground of a map that is not square takes its colours from its own rows", async ({
+  page,
+}) => {
+  await page.route("**/ground-test", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<body></body>" }),
+  );
+  await page.goto("/ground-test");
+  const colours = await page.evaluate(async (stride) => {
+    // @ts-expect-error Served browser module.
+    const g = await import("/navigation/landscape/ground/paint.js");
+    // The northern half of the picture is grass, the southern half sand.
+    const cells = new Uint8Array(16).fill(0x80).fill(0x84, 8);
+    const land = g.openLand({ samples: 4, cells });
+    // One square of four tiles a sample, and its colour at a tile.
+    const at = (height: number, tile: number) => {
+      const square = {
+        level: 2,
+        x: 0,
+        y: 0,
+        tiles: false,
+        sides: [512, height],
+        data: new Uint8Array(stride * stride * 3),
+      };
+      const none = new Uint16Array(stride * stride);
+      const canvas = g.paintSquare(square, land, none) as HTMLCanvasElement;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("no context");
+      const pixel = context.getImageData(26, Math.floor(tile / 4) + 1, 1, 1);
+      return [...pixel.data];
+    };
+    return {
+      grass: at(512, 20),
+      sand: at(512, 480),
+      north: at(256, 20),
+      south: at(256, 236),
+    };
+  }, STRIDE);
+  expect(colours.grass).not.toEqual(colours.sand);
+  expect(colours.north).toEqual(colours.grass);
+  expect(colours.south).toEqual(colours.sand);
+});

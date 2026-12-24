@@ -1,5 +1,6 @@
 //! Which cells of a chunk hold enemy buildings, read once per combat step and
 //! shared by every look there.
+use super::refusals::Refusals;
 use super::*;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -26,17 +27,34 @@ pub(crate) struct ContactCache {
     live: bool,
     /// Per chunk, the cells holding each owner's building tiles.
     buildings: BTreeMap<ChunkCoord, BuildingCells>,
+    /// Lent to one look at a time.
+    refusals: Refusals,
 }
 
 impl ContactCache {
     pub(crate) fn open(&mut self) {
         self.live = true;
         self.buildings.clear();
+        self.refusals = Refusals::default();
     }
 
     pub(crate) fn close(&mut self) {
         self.live = false;
         self.buildings.clear();
+        self.refusals = Refusals::default();
+    }
+
+    /// A look that knows what the step's earlier looks were refused.
+    pub(super) fn look(&mut self) -> Look {
+        Look {
+            refusals: std::mem::take(&mut self.refusals),
+            ..Look::default()
+        }
+    }
+
+    /// A building fell: the ground round it is joined anew.
+    pub(crate) fn forget_refusals(&mut self) {
+        self.refusals = Refusals::default();
     }
 }
 
@@ -53,6 +71,7 @@ pub(crate) struct Look {
     in_place: bool,
     scanned: u32,
     buildings: Vec<(ChunkCoord, BuildingCells)>,
+    pub(super) refusals: Refusals,
 }
 
 impl Look {
@@ -87,6 +106,7 @@ impl GameWorld {
         if !self.combat.contacts.live {
             return;
         }
+        self.combat.contacts.refusals = look.refusals;
         for (chunk, cells) in look.buildings {
             self.combat.contacts.buildings.entry(chunk).or_insert(cells);
         }

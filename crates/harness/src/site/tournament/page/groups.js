@@ -18,9 +18,11 @@ function lineage(data) {
     else roots.push(ai);
   }
   const drawn = new Set();
-  const branch = (ai) => {
+  let deepest = 1;
+  const branch = (ai, depth) => {
     if (drawn.has(ai.id)) return null;
     drawn.add(ai.id);
+    deepest = Math.max(deepest, depth);
     const others = ai.parents.slice(1).map((id) => data.byId.get(id)?.name ?? id);
     const kids = children.get(ai.id) ?? [];
     return h(
@@ -33,10 +35,12 @@ function lineage(data) {
         h('b', {}, known(ai.rating) ? number(ai.rating) : ''),
         h('small', {}, [stateName(ai), others.length && `also from ${others.join(', ')}`].filter(Boolean).join(' · ')),
       ),
-      kids.length > 0 && h('ul', {}, kids.map(branch)),
+      kids.length > 0 && h('ul', {}, kids.map((kid) => branch(kid, depth + 1))),
     );
   };
-  return h('ul', { class: 'tree' }, roots.map(branch));
+  const trees = roots.map((ai) => branch(ai, 0));
+  // The deeper the descent, the smaller its steps, so that the last name still has room.
+  return h('ul', { class: 'tree', style: `--deepest: ${deepest}` }, trees);
 }
 
 export function familiesView(data) {
@@ -64,7 +68,7 @@ export function familiesView(data) {
         lines.length ? [legend(lines.map((line) => line.name)), timeChart('Best rating of each family over time', lines)] : empty('No family has a settled rating yet.'),
       ),
       section('Families', 'A family is a style of play; its coat of arms stands beside each of its AIs.', table(columns, ranked)),
-      section('Who descends from whom', 'An AI stands under the one it was rewritten from.', h('div', { class: 'scroll' }, lineage(data))),
+      section('Who descends from whom', 'An AI stands under the one it was rewritten from.', lineage(data)),
     ],
   };
 }

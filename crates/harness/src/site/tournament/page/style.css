@@ -91,7 +91,9 @@ td { padding: 9px 14px 9px 0; border-bottom: 1px solid var(--hair); vertical-ali
 th:last-child, td:last-child { padding-right: 0; }
 .n { text-align: right; }
 td.n { white-space: nowrap; }
+td.who { overflow-wrap: anywhere; }
 td.who small { display: block; }
+.agents th { white-space: normal; }
 td.who .ai { font-weight: 600; }
 td.place { width: 34px; color: var(--soft); }
 td.range { width: 30%; min-width: 130px; }
@@ -111,18 +113,20 @@ tbody tr:hover { background: var(--wash); }
 .seats .focus { font-weight: 600; }
 .medal { min-width: 1.6em; text-align: right; color: var(--soft); }
 details { font-size: 13px; padding-top: 4px; }
+.film video { display: block; width: min(440px, 100vw - 32px); margin-top: 6px; aspect-ratio: 16 / 9; background: #000; border-radius: 6px; }
+.film p { max-width: 440px; }
 summary { cursor: pointer; color: var(--soft); padding: 4px 0; }
 
-.videos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 24px; }
+.videos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 24px; }
 .videos article { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .videos video { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 6px; }
 
 .tree, .tree ul { list-style: none; }
-.tree ul { margin-left: 9px; padding-left: 17px; border-left: 1px solid var(--rule); }
+.tree { --step: min(26px, 420px / var(--deepest)); }
+.tree ul { margin-left: calc(var(--step) * 0.35); padding-left: calc(var(--step) * 0.65); border-left: 1px solid var(--rule); }
 .tree > li + li { margin-top: 12px; }
-.kin { display: flex; align-items: center; gap: 4px 12px; padding: 4px 0; white-space: nowrap; }
+.kin { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 4px 0; }
 .kin b { font-variant-numeric: tabular-nums; }
-.scroll { overflow-x: auto; }
 
 .profile h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 27px; }
 .profile h2 em { font-size: 14px; color: var(--soft); }
@@ -149,6 +153,10 @@ summary { cursor: pointer; color: var(--soft); padding: 4px 0; }
 
 @media (max-width: 720px) {
   .headline { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .tree { --step: min(16px, 110px / var(--deepest)); }
+  .kin .ai { flex: 1 1 60%; }
+  .kin small { flex: 1 0 100%; padding-left: 28px; }
+  .kin small:empty { display: none; }
   h1, .leader-card strong { font-size: 26px; }
   thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   table, tbody { display: block; }

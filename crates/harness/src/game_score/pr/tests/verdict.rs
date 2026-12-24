@@ -23,6 +23,7 @@ pub(super) fn judged_with(
         declarations,
         unreadable: &[],
         spread,
+        seeds: "one seed",
     })
 }
 

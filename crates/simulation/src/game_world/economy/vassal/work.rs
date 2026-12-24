@@ -46,8 +46,11 @@ impl GameWorld {
         };
         let mut counted = BTreeSet::new();
         for (index, &site) in sites.iter().enumerate() {
+            // A site laid over an own wall is the work; the wall under it is not.
             let building = self
-                .building_at_for(d.player, site.tile)
+                .planned_at(d.player, site.tile)
+                .filter(|_| self.own_or_open(d.player, site.tile))
+                .or_else(|| self.building_at_for(d.player, site.tile))
                 .and_then(|id| self.building(id))
                 .filter(|b| {
                     b.player == d.player
@@ -86,6 +89,12 @@ impl GameWorld {
             }
         }
         work
+    }
+
+    fn own_or_open(&self, player: PlayerId, tile: TileCoord) -> bool {
+        self.building_at(tile)
+            .and_then(|id| self.building(id))
+            .is_none_or(|b| b.player == player)
     }
 
     pub(super) fn publish_vassal_work(&mut self, id: EntityId, work: Workload) {

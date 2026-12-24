@@ -41,11 +41,45 @@ function results(title, rows, data) {
   return rows.length > 0 && [h('h3', {}, `${title}: ${starts} for each AI`), table(columns, rows)];
 }
 
-export function finalView(final, data) {
+const day = (iso) =>
+  seconds(iso) && new Date(seconds(iso) * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'long' });
+
+/** Why the live rating names others: how many of its first three did not exist yet. */
+function since(final, leaders) {
+  const ended = seconds(final.ended);
+  if (!ended || !leaders.length) return null;
+  const newer = leaders.filter((ai) => seconds(ai.created) > ended).length;
+  if (!newer) return null;
+  return h(
+    'p',
+    {},
+    leaders.length === 1
+      ? 'The AI that leads the live rating now was written after this final.'
+      : `Of the ${number(leaders.length)} AIs that lead the live rating now, ${newer === leaders.length ? 'all ' : ''}${number(newer)} ${newer === 1 ? 'was' : 'were'} written after this final.`,
+  );
+}
+
+/** The final of this moment, until its result is there. */
+export function runningFinal(data) {
+  const { final } = data.status;
+  if (!final?.round || data.finals.some((one) => one.round >= final.round)) return null;
+  const due = seconds(final.result_by);
+  const played = final.of_games ? `${number(final.games ?? 0)} of ${number(final.of_games)} games played` : null;
   return section(
-    `Final of round ${final.round}`,
-    [plural(final.games, 'game'), seconds(final.ended) && `ended ${when(seconds(final.ended))}`].filter(Boolean).join(', '),
+    `Final of round ${final.round}: being played now`,
+    [due && (due > Date.now() / 1000 ? `Result by ${when(due)}` : 'The result is due'), played].filter(Boolean).join(', '),
+    final.ais.length > 0 && h('div', { class: 'cast' }, final.ais.map((id) => aiLink(data.byId.get(id), id))),
+  );
+}
+
+/** `leaders`: the first AIs of the live rating, for the newest final only. */
+export function finalView(final, data, leaders = []) {
+  const won = final.all_starts.some((row) => row.stronger_than_today);
+  return section(
+    [`${won ? 'Winners' : 'Final'} of round ${final.round}`, day(final.ended) && ` (${day(final.ended)})`],
+    plural(final.games, 'game'),
     verdict(final),
+    since(final, leaders),
     results('All starting places', final.all_starts, data),
     results('The poorest third of them', final.worst_third_of_starts, data),
     h(

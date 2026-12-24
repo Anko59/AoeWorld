@@ -14,6 +14,7 @@ pub(crate) mod store;
 #[cfg(test)]
 mod tests;
 mod tournament;
+pub(crate) mod unseen;
 
 use std::{
     fs,
@@ -37,6 +38,7 @@ pub(crate) struct Site {
     pub(crate) client: Vec<Row>,
     pub(crate) daily: Vec<Row>,
     pub(crate) pulls: Vec<Row>,
+    pub(crate) unseen: Vec<Row>,
 }
 
 #[derive(clap::Subcommand)]
@@ -130,6 +132,7 @@ pub(crate) fn load(root: &Path, data: &Path, now: String) -> Result<Site> {
         client: read(data, "client_rows")?,
         daily: read(data, "daily_counts")?,
         pulls: read(data, "pulls")?,
+        unseen: read(data, "unseen")?,
     })
 }
 
@@ -176,7 +179,7 @@ pub(crate) fn write(site: &Site, data: &Path, out: &Path) -> Result<()> {
     fs::create_dir_all(out.join("ai"))?;
     fs::write(
         out.join(tournament::NAME),
-        tournament::page(&pages::layout::nav(tournament::NAME)),
+        tournament::page(&pages::layout::nav(tournament::NAME, site)),
     )?;
     for (file, text) in tournament::FILES {
         fs::write(out.join(file), text)?;

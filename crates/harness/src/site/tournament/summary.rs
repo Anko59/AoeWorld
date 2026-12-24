@@ -69,6 +69,7 @@ pub(crate) struct Ai {
     why: Option<String>,
     cost_us: Option<f64>,
     server_load: Option<f64>,
+    server_load_per_unit: Option<f64>,
     originality: Option<f64>,
     pub(crate) rating: Option<f64>,
     error: Option<f64>,
@@ -109,6 +110,7 @@ pub(crate) struct PlayedGame {
 pub(crate) struct Video {
     game: String,
     url: String,
+    picture: String,
     title: String,
     ais: Vec<String>,
     added: String,
@@ -290,6 +292,7 @@ fn ais(records: &Records) -> Vec<Ai> {
                 why: one.why.clone(),
                 cost_us: cost.cpu_us_per_decision,
                 server_load: cost.server_load,
+                server_load_per_unit: cost.server_load_per_unit,
                 originality: one.originality,
                 rating: rated.map(|row| row.rating),
                 error: rated.map(|row| row.error),
@@ -324,6 +327,7 @@ pub(crate) fn summarise(records: &Records, now: &str) -> Results {
         .map(|v| Video {
             game: v.game.clone(),
             url: v.url.clone(),
+            picture: v.picture.clone(),
             title: v.title.clone(),
             ais: v.ais.clone(),
             added: v.added.clone(),

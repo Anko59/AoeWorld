@@ -17,6 +17,7 @@ pub(crate) mod ci;
 mod compare;
 mod declare;
 pub(crate) mod home;
+pub(crate) use home::stale_schema;
 mod key;
 use key::{git, merge_base};
 mod launch;
@@ -141,6 +142,10 @@ pub(super) trait Runner {
     fn play_branch(&self, run: &Run) -> Result<BranchPlayed, BoxError>;
     /// Builds and plays the merge base at one worker, the scenarios of `scenarios`.
     fn play_base(&self, run: &Run, scenarios: &[String]) -> Result<BasePlayed, BoxError>;
+    /// Plays the stage of `run` at `seeds`, on the branch and on the merge base.
+    fn play_seeds(&self, _: &Run, _: &[u64]) -> Result<ci::seeds::Played, BoxError> {
+        Err("this runner plays one seed".into())
+    }
 }
 
 /// What to run on: the branch is HEAD, `base` the ref whose merge base with HEAD it is compared
@@ -397,20 +402,33 @@ fn execute(run: &Run, runner: &dyn Runner, spread: &spread::Spread) -> Result<Ou
             render::Source::Unavailable("the branch crashed".to_owned()),
         ),
     };
-    let diffs = match &branch {
-        Some(branch) => compare::compare(base.as_ref(), branch),
-        None => Vec::new(),
-    };
     notes.push(rows::counted_note(base.as_ref(), branch.as_ref()));
     let (declarations, unreadable) = declare::parse(&run.description);
-    let verdicts = verdict::verdicts(&verdict::Facts {
-        branch: branch.as_ref(),
-        crash: crash.as_deref(),
-        diffs: &diffs,
-        declarations: &declarations,
-        unreadable: &unreadable,
-        spread,
-    });
+    let judge = |base: Option<&Value>, played: Option<&Value>, seeds: &str| {
+        let diffs = played.map_or_else(Vec::new, |played| compare::compare(base, played));
+        let verdicts = verdict::verdicts(&verdict::Facts {
+            branch: played,
+            crash: crash.as_deref(),
+            diffs: &diffs,
+            declarations: &declarations,
+            unreadable: &unreadable,
+            spread,
+            seeds,
+        });
+        (diffs, verdicts)
+    };
+    let (mut diffs, mut verdicts) = judge(base.as_ref(), branch.as_ref(), "one seed");
+    if let (Some(first_base), Some(first)) = (&base, &branch)
+        && ci::seeds::wanted(run, &verdicts)
+    {
+        match ci::seeds::replay(run, runner, (first_base, first)) {
+            Ok((base, branch)) => {
+                notes.push(ci::seeds::note(&verdicts));
+                (diffs, verdicts) = judge(Some(&base), Some(&branch), ci::seeds::PLAYED);
+            }
+            Err(error) => notes.push(format!("judged at one seed: no other was played ({error})")),
+        }
+    }
     let page = render::Page {
         head: &run.head,
         base: run.base.as_deref(),
@@ -470,26 +488,6 @@ pub fn run(options: Options) -> Result<(), BoxError> {
     }
     eprintln!("game score: {}", outcome.summary);
     Ok(())
-}
-
-/// Why a stored package cannot be played by this code: another package schema wrote it. Only the
-/// owner's Mac makes the pool again (`make benchmark-pool`, docs/scale/benchmark-locations.md).
-/// A missing or unreadable file is left to the game itself.
-pub(crate) fn stale_schema(package: &Path) -> Option<String> {
-    #[derive(serde::Deserialize)]
-    struct Header {
-        schema_version: u16,
-    }
-    let file = fs::File::open(package).ok()?;
-    let header: Header = serde_json::from_reader(std::io::BufReader::new(file)).ok()?;
-    (header.schema_version != aoe_map::MAP_SCHEMA_VERSION).then(|| {
-        format!(
-            "the stored map is package schema {}, this code reads {}; the benchmark pool must be \
-             made again (make benchmark-pool, docs/scale/benchmark-locations.md)",
-            header.schema_version,
-            aoe_map::MAP_SCHEMA_VERSION
-        )
-    })
 }
 
 #[cfg(test)]

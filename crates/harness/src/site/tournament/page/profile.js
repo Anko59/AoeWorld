@@ -1,8 +1,8 @@
 // One AI: its idea, where it comes from, how it does and whom it beats.
 import { timeChart } from './charts.js';
-import { compact, dollars, empty, h, isGameAi, known, load, margin, micros, number, plural, seconds, section, share, signed, table, when } from './dom.js';
-import { gameTable, videoCards } from './games.js';
-import { gone, stateName } from './ranking.js';
+import { anyone, compact, dollars, empty, h, isGameAi, known, load, margin, micros, number, plural, seconds, section, share, signed, table, when } from './dom.js';
+import { filmOf, gameTable, newestFilms, videoCards } from './games.js';
+import { ranked, stateName } from './ranking.js';
 import { aiLink, colour, shield } from './shields.js';
 
 const KINDS = {
@@ -18,16 +18,16 @@ const kin = (title, ids, data) =>
   ids.length > 0 &&
   h('p', { class: 'cast' }, h('span', { class: 'quiet' }, title), ids.map((id) => aiLink(data.byId.get(id), id)));
 
-function facts(ai, place) {
+function facts(ai, place, data) {
   const rows = [
     ['Rating', known(ai.rating) ? `${number(ai.rating)} ± ${number(margin(ai))}` : 'none yet'],
     ['Place', place ? `${place}` : '–'],
     ['Games', number(ai.games)],
-    ['Won', share(ai.wins, ai.games)],
-    ['Per decision', micros(ai.cost_us)],
-    ['Server load', load(ai.server_load)],
-    ['Originality', known(ai.originality) ? `${number(100 * ai.originality)}%` : '–'],
-    ['Tokens to write', compact(ai.tokens)],
+    data.ais.some((one) => one.wins > 0) && ['Won', share(ai.wins, ai.games)],
+    anyone(data.ais, 'cost_us') && ['Per decision', micros(ai.cost_us)],
+    anyone(data.ais, 'server_load') && ['Server load', load(ai)],
+    anyone(data.ais, 'originality') && ['Originality', known(ai.originality) ? `${number(100 * ai.originality)}%` : '–'],
+    known(ai.tokens) && ['Tokens to write', compact(ai.tokens)],
     ai.usd > 0 && ['Cost to write', dollars(ai.usd)],
   ].filter(Boolean);
   return h('dl', { class: 'tiles' }, rows.map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', {}, value))));
@@ -73,10 +73,12 @@ function results(ai, data) {
 export function profileView(data) {
   const ai = data.byId.get(data.id);
   if (!ai) return { title: 'Unknown AI', nodes: [empty('No AI has this address. It may have been renamed.')] };
-  const place = data.ais.filter((one) => known(one.rating) && !gone(one, data)).indexOf(ai) + 1;
+  const place = ranked(data).indexOf(ai) + 1;
   const children = data.ais.filter((one) => one.parents.includes(ai.id)).map((one) => one.id);
   const games = data.games.filter((game) => game.places.some(([id]) => id === ai.id));
   const videos = data.videos.filter((video) => video.ais.includes(ai.id) || games.some((game) => game.id === video.game));
+  // The latest games, and every filmed one whatever its age.
+  const listed = games.filter((game, i) => i < 15 || filmOf(game, data));
   const made = [ai.family, isGameAi(ai) ? 'the game’s own AI, the yardstick' : KINDS[ai.kind], ai.agent && `by ${ai.agent}${ai.effort ? `, ${ai.effort} effort` : ''}`, ai.created && when(seconds(ai.created))];
   return {
     title: ai.name,
@@ -90,8 +92,8 @@ export function profileView(data) {
         ai.state !== 'duplicate' && ai.why && h('p', { class: 'why' }, ai.why),
         kin('Rewritten from', ai.parents, data),
         kin('Its descendants', children, data),
-        facts(ai, place),
-        h('p', { class: 'note' }, 'Originality: 0% plays like another AI, 100% has nothing in common with any. Tokens leave out the cached ones.'),
+        facts(ai, place, data),
+        h('p', { class: 'note' }, `Originality: 0% plays like another AI, 100% has nothing in common with any. Tokens leave out the cached ones.${anyone(data.ais, 'server_load') ? ' Server load: the work its play causes on the server; 1 is today’s AI.' : ''}`),
       ),
       ai.curve.length > 1
         ? section(
@@ -101,13 +103,13 @@ export function profileView(data) {
           )
         : null,
       places(ai),
-      videos.length ? section('Videos', null, videoCards(videos, data)) : null,
+      videos.length ? section('Videos', null, videoCards(newestFilms(videos, 4, data), data)) : null,
       section(
         'Against the others',
         'How often it placed ahead in the ranked games they shared.',
         ai.against.length ? results(ai, data) : empty('It has not finished a ranked game yet.'),
       ),
-      games.length ? section('Its latest games', plural(Math.min(games.length, 15), 'game'), gameTable(games.slice(0, 15), data, ai.id)) : null,
+      games.length ? section('Its latest games', plural(listed.length, 'game'), gameTable(listed, data, ai.id)) : null,
     ].filter(Boolean),
   };
 }

@@ -258,6 +258,7 @@ test("the far-view hover shows the compact card", async ({ page }) => {
   );
   await expect(card.locator(".mc-report")).toContainText("At capacity");
   await expect(card.locator(".mc-go, .mc-sub")).toHaveCount(0);
+  await expect(card.locator(".portrait-badge")).toHaveCount(0);
 });
 
 test("a crew hero shows its chain, order and report once, in the card", async ({

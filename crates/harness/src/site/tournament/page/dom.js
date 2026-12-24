@@ -45,7 +45,12 @@ export const dollars = (value) => {
   if (!known(value)) return NONE;
   return value > 0 && value < 0.01 ? 'under $0.01' : `$${value.toFixed(2)}`;
 };
-export const load = (value) => (known(value) ? `${value.toFixed(2)}×` : NONE);
+const times = (value) => `${value.toFixed(2)}×`;
+/** Work on the server against today's AI, whole and for each unit. */
+export const load = (ai) => {
+  if (!known(ai.server_load)) return 'not measured yet';
+  return `${times(ai.server_load)}${known(ai.server_load_per_unit) ? `, ${times(ai.server_load_per_unit)} per unit` : ''}`;
+};
 export const plural = (count, one, many = `${one}s`) => `${number(count)} ${count === 1 ? one : many}`;
 
 /** The AI the game ships with. The tournament has other built-in ones, such as its example. */
@@ -53,6 +58,12 @@ export const isGameAi = (ai) => ai.id === 'reference';
 
 /** Nineteen times in twenty the true rating is within this much. */
 export const margin = (ai) => 1.96 * (ai.error ?? 0);
+
+/** The lower end of that range: a new AI with one lucky game does not lead by it. */
+export const sure = (ai) => ai.rating - margin(ai);
+
+/** Whether any row has a figure for `key`: one that nobody has is not shown at all. */
+export const anyone = (rows, key) => rows.some((row) => known(row[key]));
 
 export const seconds = (iso) => {
   const at = Date.parse(iso ?? '');

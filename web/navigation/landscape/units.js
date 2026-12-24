@@ -17,11 +17,12 @@ export function drawPortraitToken(context, x, y, size, type, colour, art) {
   context.fillStyle = art ? colour : '#211b16'; context.strokeStyle = '#17130f';
   context.lineWidth = size * .16; context.stroke(rim); context.fill(rim);
   if (art) {
-    const draw = Math.min(w * 1.72 / art.width, h * 1.8 / art.height);
+    // Cover the shield, from its top to its point: crop, never leave a gap.
+    const draw = Math.max(w * 2 / art.width, h * 2.2 / art.height);
     const wide = art.width * draw, high = art.height * draw;
     context.save(); context.clip(rim);
     context.imageSmoothingQuality = 'high';
-    context.drawImage(art, x - wide / 2, y - high / 2, wide, high);
+    context.drawImage(art, x - wide / 2, y + h * .1 - high / 2, wide, high);
     context.restore();
   }
   context.lineWidth = size * .07; context.strokeStyle = colour; context.stroke(rim);

@@ -70,6 +70,9 @@ impl GameWorld {
         self.combat.stats.roaming_rehomed = rehomed;
         self.combat.stats.roaming_woken = woken;
         self.combat.contacts.open();
+        if self.tick.0.is_multiple_of(256) {
+            self.combat.refused.forget();
+        }
         self.advance_projectiles(changed);
         let now = self.tick.0;
         while let Some(&(due, id)) = self.combat.dying.first() {
@@ -191,7 +194,7 @@ impl GameWorld {
         faced == unit
             && distance >= min * min
             && distance <= range * range
-            && (self.shares_building_contact(&unit, &goal) || !self.approaching_melee_slot(index))
+            && !self.approaching_melee_slot(index)
             && ((stats.attack_kind != super::DamageKind::Pierce
                 && !unit.kind.is_imported()
                 && !unit.kind.is_artillery()
@@ -255,9 +258,7 @@ impl GameWorld {
         let (min, range) = self.native_attack_ranges(before.player, &stats);
         let distance = goal.distance_squared(before.position);
         // Outside reach this branch must approach regardless of endpoint space.
-        let approaching_slot = distance <= range * range
-            && !self.shares_building_contact(&before, &goal)
-            && self.approaching_melee_slot(index);
+        let approaching_slot = distance <= range * range && self.approaching_melee_slot(index);
         if distance > range * range || approaching_slot {
             self.approach(id, index, attacker, goal, now, changed);
             if !self.can_strike_on_approach(id, &goal, distance, range) {
