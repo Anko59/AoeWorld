@@ -221,6 +221,9 @@ impl Sampler<'_> {
         y: usize,
     ) -> Result<Sample, MinimapError> {
         let tile = TileCoord::new(self.tile(x)?, self.tile(y)?);
+        if generator.beside_the_part(tile) {
+            return Ok((MinimapClass::Ocean, 0));
+        }
         let surface = self
             .surface(generator, tile)?
             .ok_or(MinimapError::OutsideMap)?;

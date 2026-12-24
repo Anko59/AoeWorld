@@ -1,3 +1,4 @@
+use super::request_cancellation;
 use crate::{
     AppState,
     gameplay_match::{MapCoordinates, name_provinces},
@@ -10,7 +11,7 @@ use axum::{
     http::{StatusCode, header},
     response::IntoResponse,
 };
-use std::path::Path as FsPath;
+use std::{path::Path as FsPath, sync::atomic::Ordering};
 
 pub(super) mod resources;
 
@@ -49,10 +50,11 @@ fn part_view(
     package: &MapPackage,
     part: TileRect,
     local: &MapChunkGenerator,
+    cancelled: &dyn Fn() -> bool,
 ) -> Result<Vec<u8>, String> {
     let side = package.estimate.tiles_per_side as i32;
     let atlas = map_store::provinces::read_atlas(directory, package.content_hash, side)?
-        .clip(part, local, &|| false)
+        .clip(part, local, cancelled)
         .map_err(|error| error.to_string())?;
     serde_json::to_vec(&atlas.view()).map_err(|error| error.to_string())
 }
@@ -80,10 +82,21 @@ pub(super) async fn provinces(
         },
         None => None,
     };
+    // Which part it is depends on the game shown, not on the address.
+    let kept = if part.is_some() {
+        "no-store"
+    } else {
+        "public, max-age=86400, immutable"
+    };
+    let (_cancellation_guard, cancelled) = request_cancellation();
     let bytes = game
         .prepare_terrain(false, move || {
+            let cancelled = || cancelled.load(Ordering::Acquire);
             let (bytes, origin) = match part {
-                Some((rect, local)) => (part_view(&directory, &package, rect, &local)?, rect.min),
+                Some((rect, local)) => {
+                    let bytes = part_view(&directory, &package, rect, &local, &cancelled)?;
+                    (bytes, rect.min)
+                }
                 None => (
                     map_store::provinces::view(&directory, &package)
                         .map_err(|error| error.to_string())?,
@@ -98,7 +111,7 @@ pub(super) async fn provinces(
     Ok((
         [
             (header::CONTENT_TYPE, "application/json"),
-            (header::CACHE_CONTROL, "public, max-age=86400, immutable"),
+            (header::CACHE_CONTROL, kept),
         ],
         bytes,
     ))

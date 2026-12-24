@@ -4,7 +4,7 @@ use super::super::minimap::{
     minimap_samples, minimap_tile, package_minimap,
 };
 use super::MemoryPageProvider;
-use aoe_core::TileCoord;
+use aoe_core::{TileCoord, TileRect};
 use aoe_map::{
     ElevationPage, EnvironmentPage, EnvironmentPageError, EnvironmentalProvenance, FieldPyramid,
     MAP_GENERATOR_VERSION, MapChunkGenerator, MapPackage, MapRequest, PotentialBiomePage,
@@ -155,6 +155,27 @@ fn raster_is_deterministic_and_agrees_with_the_composed_world() {
         let cell =
             raster[MINIMAP_HEADER_BYTES + usize::from(y) * usize::from(samples) + usize::from(x)];
         assert_eq!(cell & 0x0f, classify(&point) as u8, "sample {x},{y}");
+    }
+}
+
+/// The picture is square. Beside a part that is not, there is no ground.
+#[test]
+fn a_part_that_is_not_square_has_its_own_ground_and_sea_beside_it() {
+    let package = small_fallback_package();
+    let part = TileRect::from_xywh(32, 32, 96, 64);
+    let raster = package_minimap(&package, None, Some(part), &|| false).expect("raster");
+    assert_eq!(raster.len(), MINIMAP_HEADER_BYTES + 96 * 96);
+    let whole = package.generator();
+    for (at, cell) in raster[MINIMAP_HEADER_BYTES..].iter().enumerate() {
+        let (x, y) = ((at % 96) as i32, (at / 96) as i32);
+        let class = if y < 64 {
+            let tile = TileCoord::new(part.min.x + x, part.min.y + y);
+            let point = whole.landscape_point_with_cancel(tile, &|| false);
+            classify(&point.expect("point").expect("inside"))
+        } else {
+            MinimapClass::Ocean
+        };
+        assert_eq!(cell & 0x0f, class as u8, "sample {x},{y}");
     }
 }
 
