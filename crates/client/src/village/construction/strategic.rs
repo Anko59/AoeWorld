@@ -13,13 +13,17 @@ extern "C" {
 }
 
 pub(crate) fn acknowledge(client: &mut Client, sequence: u64, result: CommandResult) {
-    if !client.village.pending_far_builds.remove(&sequence) {
+    let Some(crew) = client.village.pending_far_builds.remove(&sequence) else {
         return;
-    }
-    far_build_result(if result == CommandResult::Accepted {
-        "Accepted 1 building order. Queued for nearby villagers."
-    } else {
-        map::feedback::order_message(result, None)
+    };
+    far_build_result(match (result, crew) {
+        (CommandResult::Accepted, 0) => {
+            "Accepted 1 building order. Queued for nearby villagers. Select villagers first to send them."
+        }
+        (CommandResult::Accepted, _) => {
+            "Accepted 1 building order. The selected villagers are on their way."
+        }
+        _ => map::feedback::order_message(result, None),
     });
 }
 
