@@ -65,7 +65,7 @@ test("men who moved cost the far view one redraw, when they are counted", async 
     const state = [1024, 1024, 500, 500, 1280, 720, 0.05, 1, 1];
     const frames = async (ms: number) => {
       let drawn = 0;
-      for (const end = performance.now() + ms; performance.now() < end; ) {
+      for (const end = performance.now() + ms; performance.now() < end;) {
         if (strategic.frame(state)) drawn++;
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
