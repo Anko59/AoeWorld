@@ -148,3 +148,30 @@ fn the_other_seeds_play_one_worker_and_count_nothing() {
     );
     assert!(!flags.contains("--count"), "{flags}");
 }
+
+#[test]
+fn each_side_keeps_its_own_program_and_a_rebuild_sees_its_own_files() {
+    use super::super::super::real::{freshen, kept};
+    use std::{fs, time::SystemTime};
+    let run = run_for(std::path::Path::new("/h"));
+    let base_key = run.base_key.as_deref().expect("a base");
+    assert_ne!(kept(&run, &run.branch_key), kept(&run, base_key));
+
+    // Files older than the other side's build are what Cargo would take for built.
+    let root = tempfile::tempdir().expect("root");
+    let sources = ["core/build.rs", "core/src/lib.rs", "harness/src/main.rs"];
+    for source in sources {
+        let path = root.path().join("crates").join(source);
+        fs::create_dir_all(path.parent().expect("parent")).expect("folder");
+        let file = fs::File::create(&path).expect("source");
+        file.set_modified(SystemTime::UNIX_EPOCH).expect("old");
+    }
+    let other_build = SystemTime::now();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    freshen(root.path()).expect("freshened");
+    for source in sources {
+        let path = root.path().join("crates").join(source);
+        let modified = fs::metadata(&path).and_then(|meta| meta.modified());
+        assert!(modified.expect("time") > other_build, "{source}");
+    }
+}

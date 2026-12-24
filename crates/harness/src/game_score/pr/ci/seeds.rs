@@ -45,7 +45,7 @@ pub(in crate::game_score::pr) fn wanted(run: &Run, verdicts: &Verdicts) -> bool 
 pub(in crate::game_score::pr) fn note(first: &Verdicts) -> String {
     format!(
         "played again at seeds 2 to 5 on both sides, because at seed 1 these moved beyond their \
-         spread: {}; every effect below is the middle value of the five seeds",
+         spread: {}; every judged effect below is the middle value of the five seeds",
         red(first).join(", ")
     )
 }
