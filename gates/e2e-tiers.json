@@ -89,6 +89,7 @@
     "tests/landscape/medallions/far-view-medallions.play.spec.ts",
     "tests/tooling/admin-summary.play.spec.ts",
     "tests/tooling/ai-page.spec.ts",
+    "tests/tooling/site-charts.spec.ts",
     "tests/camera.play.spec.ts",
     "tests/camera/alerts/live.play.spec.ts",
     "tests/camera/alerts/look.play.spec.ts",

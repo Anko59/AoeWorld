@@ -57,14 +57,13 @@ fn solve(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Vec<f64> {
             .unwrap_or(c);
         a.swap(c, pivot);
         b.swap(c, pivot);
+        let row = a[c].clone();
         for r in (0..n).filter(|r| *r != c) {
-            let f = a[r][c] / a[c][c];
-            if f != 0.0 {
-                for k in c..n {
-                    a[r][k] -= f * a[c][k];
-                }
-                b[r] -= f * b[c];
+            let f = a[r][c] / row[c];
+            for (cell, above) in a[r].iter_mut().zip(&row) {
+                *cell -= f * above;
             }
+            b[r] -= f * b[c];
         }
     }
     (0..n).map(|i| b[i] / a[i][i]).collect()
