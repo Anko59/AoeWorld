@@ -77,6 +77,7 @@ export async function bundleProof(page: Page, url: string, film = false) {
     0,
     0,
     0,
+    0, // Wood upkeep
     garrison.length,
     ...garrison.flat(),
     ...(kind === 20

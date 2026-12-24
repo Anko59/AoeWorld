@@ -34,6 +34,10 @@ pub struct GameBuilding {
     pub farm_reseeds: u8,
     pub garrison: Vec<GarrisonedUnit>,
     pub bridge_span: Option<aoe_core::BridgeSpan>,
+    /// Tick from which a finished building costs wood upkeep; `None`: never.
+    pub upkeep_from: Option<u64>,
+    /// The wood price its upkeep is a share of; 0 without upkeep. Derived.
+    pub upkeep_price: u32,
 }
 impl GameBuilding {
     pub(crate) fn training_head(&self) -> Option<&ProductionEntry> {
@@ -79,6 +83,10 @@ impl GameBuilding {
         }
         (self.work_done.saturating_mul(1000) / self.work_total).min(1000) as u16
     }
+    pub(crate) fn costs_upkeep(&self, tick: u64) -> bool {
+        self.upkeep_from.is_some_and(|from| from <= tick)
+    }
+
     pub fn is_unstarted(&self) -> bool {
         self.state == ConstructionState::Planned
     }

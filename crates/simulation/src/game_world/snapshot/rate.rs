@@ -71,6 +71,7 @@ impl WorldSnapshot {
             // Construction and repair work is priced in the world's ticks.
             record.work_done = at(record.work_done);
             record.work_total = at(record.work_total).max(1);
+            record.upkeep_from = record.upkeep_from.map(at);
             for entry in &mut record.production_queue {
                 entry.progress_ticks = at(entry.progress_ticks);
                 entry.total_ticks = at(entry.total_ticks).max(1);

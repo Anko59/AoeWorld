@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 83;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 85;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -198,6 +198,8 @@ pub struct BuildingRecord {
     pub gate_locked: bool,
     pub rally_point: Option<RallyPoint>,
     pub farm_reseeds: u8,
+    /// Tick from which it costs wood; a finished building without one counts as new.
+    pub upkeep_from: Option<u64>,
 }
 
 impl From<&GameBuilding> for BuildingRecord {
@@ -225,6 +227,7 @@ impl From<&GameBuilding> for BuildingRecord {
             gate_locked: building.gate_locked,
             rally_point: building.rally_point,
             farm_reseeds: building.farm_reseeds,
+            upkeep_from: building.upkeep_from,
         }
     }
 }
@@ -253,6 +256,8 @@ impl BuildingRecord {
             gate_locked: self.gate_locked,
             rally_point: self.rally_point,
             farm_reseeds: self.farm_reseeds,
+            upkeep_from: self.upkeep_from,
+            upkeep_price: 0,
             garrison: Vec::new(),
         }
     }

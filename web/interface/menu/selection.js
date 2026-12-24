@@ -17,8 +17,9 @@ const orderHints = {
   Sheep: 'Right-click: herd owned sheep',
 };
 
-export function describeBuilding(card, rule, tower) {
-  if (!rule) return '';
+// A civilisation's own building has no row in the rules; its upkeep is still named.
+export function describeBuilding(card, rule, tower, upkeep) {
+  rule ??= {};
   const fields = [];
   const accepted = ['food', 'wood', 'gold', 'stone'].filter((_, index) => rule.dropOff & (1 << index));
   if (card.owned && accepted.length) {
@@ -28,6 +29,10 @@ export function describeBuilding(card, rule, tower) {
   if (rule.population) fields.push((fields.length ? 'supports ' : 'Supports ') + rule.population + ' population');
   if (rule.attack) fields.push(`Base pierce attack ${rule.attack} · range ${rule.minRange}–${rule.range}`);
   if (tower.length) fields.push(`${tower[1]}/${tower[2]} melee/pierce armour`);
+  if (card.owned && upkeep?.wood) {
+    const wood = Number(upkeep.wood.toFixed(1)) + ' wood a minute';
+    fields.push(upkeep.free ? `Free for another ${upkeep.free} min, then ${wood}` : 'Costs ' + wood);
+  }
   return fields.join(' · ');
 }
 

@@ -120,6 +120,7 @@ fn building(id: u32, player: PlayerId, state: ConstructionState) -> GameplayBuil
         flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
+        upkeep: None,
         garrison: Vec::new(),
         bridge_span: None,
     }
@@ -144,6 +145,8 @@ fn player(researched: u128, age: aoe_protocol::Age) -> GameplayPlayerState {
         held_share_ppm: 0,
         food_upkeep_per_minute: 0,
         food_upkeep_shortage: false,
+        wood_upkeep_per_minute: 0,
+        wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
         research_discounts: Vec::new(),
         market_prices: MarketPrices::default(),

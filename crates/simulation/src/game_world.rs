@@ -78,7 +78,8 @@ pub use economy::{
     STEWARD_STALL_SECONDS, SquadKind, SquadStatus, StewardRules, StewardSettings, StewardStatus,
     StewardWait, StewardWork, Stockpile, TickPhase, UnitKind, UnitTask, VASSAL_LIMIT,
     VASSAL_RADIUS, VILLAGE_RULES, VassalEffects, VassalJob, VassalJobs, VassalSettings,
-    VassalSquad, VassalStatus, VassalWait, VillageRules, WorldLimits, trainable_units,
+    VassalSquad, VassalStatus, VassalWait, VillageRules, WOOD_UPKEEP_FREE_MINUTES,
+    WOOD_UPKEEP_LEAVES, WOOD_UPKEEP_PRICE_MINUTES, WorldLimits, trainable_units,
 };
 pub use facing::{Facing, facing_for};
 pub use formation::{FormationMoveRequest, GroupProbe, PreparedFormationMove};

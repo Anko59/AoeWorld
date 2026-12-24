@@ -34,6 +34,10 @@ fn scout_line_details_include_monk_bonus() {
         let stats = *unit_combat(kind);
         let mut header = [0.0; super::LEN];
         super::combat(&mut header, stats.attack, stats);
-        assert_eq!(header[26..].last(), Some(&bonus), "{kind:?}");
+        assert_eq!(
+            header[26..super::COMBAT_END].last(),
+            Some(&bonus),
+            "{kind:?}"
+        );
     }
 }

@@ -126,6 +126,7 @@ impl GameWorld {
         for id in centers {
             self.economy.queues.cursor = Some(id);
             self.mark_building_changed(id);
+            let step = self.queue_step(id);
             let Some(building) = self.economy.buildings.get_mut(&id) else {
                 continue;
             };
@@ -147,7 +148,7 @@ impl GameWorld {
             };
             entry.progress_ticks = entry
                 .progress_ticks
-                .saturating_add(1)
+                .saturating_add(step)
                 .min(entry.total_ticks);
             if entry.progress_ticks != entry.total_ticks {
                 self.sleep_training(id, false);

@@ -21,6 +21,7 @@ fn bridge_snapshots_accept_only_bounded_single_lane_footprints() {
         flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
+        upkeep: None,
         garrison: Vec::new(),
         bridge_span: None,
     };
