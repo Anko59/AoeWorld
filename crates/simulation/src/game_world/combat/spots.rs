@@ -24,6 +24,7 @@ impl GameWorld {
         if d <= (range + 3 * i64::from(FIXED_SUBUNITS_PER_TILE)).pow(2)
             || unit.kind.is_naval()
             || self.vision.human_seats.is_empty()
+            || self.vision.human_seats.contains(&unit.player)
             // A legal endpoint can be retained for the whole march. Player
             // and watched orders must consider a breach on the first search.
             || !self.holdable(unit.id)

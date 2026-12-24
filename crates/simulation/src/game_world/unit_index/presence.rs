@@ -68,6 +68,17 @@ fn remove(counts: &mut Counts, totals: &mut [u32], chunk: ChunkCoord, player: Pl
 }
 
 impl ChunkPresence {
+    /// Enumeration order is immaterial to the minimap's per-cell sums.
+    pub(crate) fn occupied(&self) -> impl Iterator<Item = (ChunkCoord, &[(PlayerId, u32)])> {
+        self.chunks.iter().map(|(&key, owners)| {
+            let chunk = ChunkCoord {
+                x: key as i32,
+                y: (key >> 32) as i32,
+            };
+            (chunk, owners.as_slice())
+        })
+    }
+
     pub(crate) fn add(&mut self, chunk: ChunkCoord, player: PlayerId) {
         add(&mut self.chunks, &mut self.totals, chunk, player);
     }

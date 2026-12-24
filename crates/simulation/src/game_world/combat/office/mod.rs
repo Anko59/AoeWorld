@@ -26,6 +26,7 @@ mod clash;
 mod field;
 mod members;
 mod round;
+mod snapshot;
 use members::held_weapon;
 pub(crate) use members::plain_weapon;
 #[cfg(test)]
@@ -85,6 +86,8 @@ impl Held {
 
 #[derive(Debug)]
 struct Battle {
+    /// Tick modulo the battle period. Restoring should preserve the first volley.
+    phase: u64,
     members: BTreeMap<EntityId, Member>,
     /// The tiles of its members, for the watch test.
     bounds: TileRect,
@@ -237,6 +240,10 @@ impl GameWorld {
                 held.battles.insert(
                     id,
                     Battle {
+                        phase: {
+                            let period = self.config.ticks(ROUND_TICKS);
+                            (period - id % period) % period
+                        },
                         members: BTreeMap::new(),
                         bounds: TileRect::from_xywh(at.x, at.y, 1, 1),
                         places: Vec::new(),

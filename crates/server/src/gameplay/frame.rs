@@ -252,7 +252,7 @@ impl UnitFrame {
     }
 
     fn initial(world: &GameWorld, threads: usize, generation: u64) -> Option<Self> {
-        let count = world.unit_count();
+        let count = world.units().len();
         let wanted = count.div_ceil(PART);
         let part = |at: usize| {
             world

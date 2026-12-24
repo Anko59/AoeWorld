@@ -216,8 +216,14 @@ async fn scheduler(
         .map(|s| s.player)
         .collect();
     let mut answer = scheduler_json(&world.route_scheduler_stats(), world.tick().0);
-    answer["units"] = json!(world.units().count());
-    answer["movers"] = json!(world.units().filter(|u| u.moving || u.planning).count());
+    answer["units"] = json!(world.unit_count());
+    answer["movers"] = json!(
+        world
+            .units()
+            .filter(|u| u.moving || u.planning)
+            .map(|u| world.file_size(u.id))
+            .sum::<usize>()
+    );
     answer["order_demand"] = json!({
         "reassignment_seconds": 10,
         "sources": world.order_redundancy_sources(),

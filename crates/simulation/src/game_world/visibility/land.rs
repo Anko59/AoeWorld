@@ -1,6 +1,7 @@
-//! Clip known holding runs using sparse exploration words, not a viewer-wide scan.
+//! Visible land and armies on the strategic map. Holdings use sparse exploration words.
+use super::{UnitKind, state};
 use crate::{GameWorld, HoldingSpan};
-use aoe_core::PlayerId;
+use aoe_core::{PlayerId, TileCoord, TileRect};
 impl GameWorld {
     /// Last sightings only; no live-world scan or visibility probes per viewer.
     pub(crate) fn remembered_land_buildings(
@@ -102,5 +103,112 @@ impl GameWorld {
                         })
                 })
             })
+    }
+}
+
+impl GameWorld {
+    /// The strategic view counts all troops at their file's anchor. A
+    /// contact never reveals an individual fogged file or hidden spy.
+    /// `cell` places a tile on the map drawn. Chunks are read side by side, and
+    /// each gives one row per cell, owner and kind, including the whole file.
+    pub fn minimap_units(
+        &self,
+        player: PlayerId,
+        everything: bool,
+        cell: impl Fn(TileCoord) -> u16 + Sync + Send,
+    ) -> Vec<(u16, PlayerId, UnitKind, u32)> {
+        let vision = self.vision.players.get(&player);
+        let disabled = everything || self.vision.disabled;
+        let chunks: Vec<_> = self
+            .chunks
+            .presence
+            .occupied()
+            .filter_map(|(chunk, owners)| {
+                let sight = vision.and_then(|v| v.visible.get(&(chunk.x, chunk.y)));
+                if !disabled && sight.is_none() && !owners.iter().any(|&(p, _)| p == player) {
+                    return None;
+                }
+                Some((&self.chunks.get(&chunk)?[..], sight))
+            })
+            .collect();
+        let shown = |id: aoe_core::EntityId, sight: Option<&_>| {
+            let u = &self.units[*self.lookup.get(&id)?].state;
+            let tile = u.position.tile_floor();
+            if u.hp == 0 {
+                return None;
+            }
+            if u.player != player {
+                let sight: Option<&state::VisibleChunk> = sight;
+                if !disabled && sight?.counts[state::counter_index(tile).1] == 0 {
+                    return None;
+                }
+                if !everything
+                    && u.kind == UnitKind::Spy
+                    && self.is_enemy(player, u.player)
+                    && self.spy_hidden(id)
+                {
+                    return None;
+                }
+            }
+            if self.embarked(id) {
+                return None;
+            }
+            Some((cell(tile), u.player, u.kind, 1 + self.ranks.count(id)))
+        };
+        let rows = crate::game_world::parallel::par_map_each(&chunks, |&(ids, sight)| {
+            let mut rows: Vec<(u16, PlayerId, UnitKind, u32)> = Vec::new();
+            for &id in ids {
+                let Some((cell, owner, kind, n)) = shown(id, sight) else {
+                    continue;
+                };
+                match rows
+                    .iter_mut()
+                    .rev()
+                    .find(|r| r.0 == cell && r.1 == owner && r.2 == kind)
+                {
+                    Some(row) => row.3 += n,
+                    None => rows.push((cell, owner, kind, n)),
+                }
+            }
+            rows
+        });
+        rows.concat()
+    }
+
+    /// The memory journal already tracks own buildings, visible buildings
+    /// and ghosts. Read footprints in place instead of probing every visible
+    /// tile again and copying personnel, queues and garrisons for the map.
+    pub fn minimap_buildings(
+        &self,
+        player: PlayerId,
+        everything: bool,
+    ) -> impl Iterator<Item = (TileRect, PlayerId)> + '_ {
+        let live = (everything || self.vision.disabled).then_some(&self.economy.buildings);
+        let known = self.vision.players.get(&player).map(|p| &p.remembered);
+        let dirty = &self.vision.dirty_buildings;
+        let pending = live.is_none() && !dirty.is_empty();
+        let latest = move |id| {
+            self.current_sighting(player, id)
+                .map(|b| (b.footprint, b.player))
+        };
+        let sites = live
+            .or(known)
+            .into_iter()
+            .flat_map(|m| m.values())
+            .filter(move |b| b.player == player || !b.is_unstarted())
+            .map(move |b| {
+                if pending && dirty.contains(&b.id) {
+                    return latest(b.id).unwrap_or((b.footprint, b.player));
+                }
+                (b.footprint, b.player)
+            });
+        // A newly watched site may not yet have a row in memory.
+        let new_sites = pending
+            .then_some(dirty)
+            .into_iter()
+            .flatten()
+            .filter(move |id| known.is_none_or(|sites| !sites.contains_key(id)))
+            .filter_map(move |&id| latest(id));
+        sites.chain(new_sites)
     }
 }

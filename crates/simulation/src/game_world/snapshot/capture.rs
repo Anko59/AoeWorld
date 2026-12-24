@@ -2,7 +2,7 @@
 //!
 //! The match stands still while its world is read, so only what needs the
 //! world happens here; `Captured::finish` does the rest while the game goes on.
-use super::{SavedRoute, UnitRecord, WORLD_SNAPSHOT_VERSION, WorldSnapshot};
+use super::{SavedRoute, SavedWork, UnitRecord, WORLD_SNAPSHOT_VERSION, WorldSnapshot};
 use crate::game_world::{GameUnit, GameWorld, IdMap, StoredUnit, parallel::par_map_each};
 use aoe_core::{EntityId, REFERENCE_HZ};
 
@@ -56,7 +56,7 @@ impl GameWorld {
                     swing_started: None,
                     scalar_attack_move: None,
                     patrol: None,
-                    gather: None,
+                    gather: SavedWork::Idle,
                     build: None,
                     garrison_in: Some(building.id),
                     move_to: None,
@@ -172,9 +172,17 @@ impl GameWorld {
             } else {
                 None
             },
-            scalar_attack_move: self.scalar_march_destination(stored.state.id),
+            // A soldier detached from a march to fight has no formation
+            // record. Preserve its own slot even if the target has died.
+            scalar_attack_move: self
+                .offensive_resume(stored.state.id)
+                .map(|resume| resume.slot)
+                .or_else(|| self.scalar_march_destination(stored.state.id)),
             patrol: self.combat.patrols.get(&stored.state.id).copied(),
-            gather: assignments.get(&stored.state.id).copied(),
+            gather: assignments.get(&stored.state.id).map_or_else(
+                || self.saved_engagement(stored.state.id),
+                |&site| self.snapshot_work(stored.state.id, site),
+            ),
             build: self
                 .economy
                 .builders

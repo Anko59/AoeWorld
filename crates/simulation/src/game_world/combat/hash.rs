@@ -47,7 +47,10 @@ impl Combat {
             for v in [p.from.x, p.from.y, p.to.x, p.to.y] {
                 hash.update(&v.to_le_bytes());
             }
-            hash.update(&[p.kind as u8]);
+            hash.update(&[p.kind.code()]);
+            if p.kind.code() >= 5 {
+                hash.update(&p.kind.shots().to_le_bytes());
+            }
             hash.update(&p.attack.to_le_bytes());
             hash.update(&p.bonus.to_le_bytes());
             hash.update(&[u8::from(p.secondary)]);
