@@ -35,10 +35,22 @@ pub(crate) struct Alerts {
     pending: Vec<Raised>,
 }
 
+#[cfg(test)]
+impl Alerts {
+    /// Reports taken in for an alert and not yet raised.
+    pub(super) fn waiting(&self) -> usize {
+        self.pending.len()
+    }
+}
+
 impl Offices {
     /// Called as a report is filed; keeps only what an alert can be made from.
     pub(super) fn queue_alert(&mut self, id: OfficeId, report: &OfficeReport) {
         let Some(alert) = report.alert() else { return };
+        // A Castellan's blocked works are not an order without a way.
+        if id.rank == OfficeRank::Castellan && alert == OfficeAlert::IntentImpossible {
+            return;
+        }
         if !matches!(
             id.rank,
             OfficeRank::Centurion
