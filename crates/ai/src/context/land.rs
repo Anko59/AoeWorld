@@ -215,12 +215,22 @@ impl Context<'_> {
         // Only this kind's refusals: a range of the ordered set, not a scan.
         let first = (name.clone(), i32::MIN, i32::MIN);
         let last = (name, i32::MAX, i32::MAX);
-        let avoid: Vec<Tile> = self
+        let mut avoid: Vec<Tile> = self
             .board
             .bad_sites
             .range(first..=last)
             .map(|&(_, x, y)| (x, y))
             .collect();
+        // The street rule cannot see a building ordered a moment ago.
+        for plan in &self.board.plans {
+            if kind.keeps_street() && plan.kind.keeps_street() {
+                let (x, y) = plan.tile;
+                let (right, down) = (x + plan.kind.side(), y + plan.kind.depth());
+                for y in y - kind.depth()..=down {
+                    avoid.extend((x - kind.side()..=right).map(|x| (x, y)));
+                }
+            }
+        }
         self.world
             .find_build_site(kind, near, max_radius, gap, &avoid)
     }

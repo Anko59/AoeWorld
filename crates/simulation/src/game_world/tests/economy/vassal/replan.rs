@@ -156,6 +156,21 @@ fn occupied_paid_foundation_does_not_hide_a_disconnected_paid_foundation() {
 }
 
 #[test]
+fn a_tower_is_not_founded_against_a_house_built_since_the_plan() {
+    for (left, touching) in [(3, false), (2, true)] {
+        let (mut w, v, tower, _) = pending_domain();
+        let house = TileRect::from_xywh(tower.tile.x - left, tower.tile.y, 2, 2);
+        w.insert_building(PlayerId(0), BuildingKind::House, house, true)
+            .unwrap();
+        w.economy.vassals.domains.get_mut(&v).unwrap().plan = vec![tower];
+        w.vassal_develop(v, None);
+        assert_eq!(w.building_at(tower.tile).is_none(), touching);
+        let refused = &w.economy.vassals.domains[&v].refused;
+        assert_eq!(refused.contains_key(&tower.tile), touching);
+    }
+}
+
+#[test]
 fn completed_gate_satisfies_wall_sites_even_when_damaged() {
     let (mut w, v, _, _) = pending_domain();
     let gate = w
