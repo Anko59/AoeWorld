@@ -21,8 +21,8 @@ use std::{
 const SECOND: u64 = 10;
 const MINUTE: u64 = 600;
 /// The hit that razes a building takes it out of the world at once, so only the one before is seen:
-/// longer than the slowest siege engine reloads (a Trebuchet, ten seconds) and its shot flies.
-const SIEGE_PAUSE: u64 = 150;
+/// more seconds than the slowest siege engine reloads (a Trebuchet, ten) and its shot flies.
+const SIEGE_PAUSE: u64 = 15;
 
 type Out = BufWriter<GzEncoder<File>>;
 
@@ -235,8 +235,9 @@ impl EventLog {
         for (owner, what, kind, which, by) in told {
             self.event(tick, owner, what, &kind, Some(which), by)?;
         }
+        let pause = SIEGE_PAUSE * u64::from(world.config().tick_hz);
         for (id, gone) in std::mem::replace(&mut self.standing, now) {
-            let by = gone.hit_by.filter(|_| gone.hit_at + SIEGE_PAUSE >= tick);
+            let by = gone.hit_by.filter(|_| gone.hit_at + pause >= tick);
             // One that nobody hit was deleted, or its foundation was given up.
             let (what, by) = by.map_or(("removed", By::Nobody), |by| ("lost", By::Attacker(by)));
             self.event(tick, gone.owner, what, &gone.kind, Some((id, gone.at)), by)?;
