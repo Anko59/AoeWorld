@@ -1,5 +1,51 @@
 use super::{ReconstructionPhase, ReconstructionState, RoutePlanner, SearchState, Terminal};
 use crate::{EnvironmentPageError, RegionReachability};
+use aoe_core::TileCoord;
+
+/// A digest of a set that does not depend on the order it is read in, so a
+/// hash table or a heap is hashed as it lies, without sorting it (#1286).
+/// Every entry is scrambled into 128 bits and the results are added up. The
+/// caller hashes the number of entries too. Blake3 still hashes the sum, so a
+/// divergence goes unseen only if two sums of 128 bits happen to be equal.
+#[derive(Default)]
+pub(super) struct SetDigest(u128);
+
+impl SetDigest {
+    /// Adds an entry of 192 bits: two that differ in `last` only, or only
+    /// before it, are never scrambled alike.
+    pub(super) fn add(&mut self, tile: TileCoord, value: u64, last: u64) {
+        let first = scramble(u128::from(packed(tile)) | (u128::from(value) << 64));
+        self.0 = self.0.wrapping_add(scramble(first ^ u128::from(last)));
+    }
+
+    /// Adds an entry of 128 bits: no two are scrambled alike.
+    pub(super) fn add_pair(&mut self, tile: TileCoord, value: u64) {
+        self.0 = self.0.wrapping_add(scramble(
+            u128::from(packed(tile)) | (u128::from(value) << 64),
+        ));
+    }
+
+    pub(super) fn update_hash(&self, hash: &mut blake3::Hasher) {
+        hash.update(&self.0.to_le_bytes());
+    }
+}
+
+fn packed(tile: TileCoord) -> u64 {
+    u64::from(tile.x as u32) | (u64::from(tile.y as u32) << 32)
+}
+
+/// Adding a constant, multiplying by an odd number and folding the high half
+/// onto the low one can each be undone, so this is a bijection.
+fn scramble(entry: u128) -> u128 {
+    const START: u128 = 0x9e37_79b9_7f4a_7c15_f39c_c060_5ced_c835;
+    const ODD: u128 = 0x2360_ed05_1fc6_5da4_4385_df64_9fcc_f645;
+    let mut mixed = entry.wrapping_add(START);
+    for _ in 0..3 {
+        mixed = mixed.wrapping_mul(ODD);
+        mixed ^= mixed >> 64;
+    }
+    mixed
+}
 
 fn environment_error_tag(error: EnvironmentPageError) -> u8 {
     match error {
@@ -237,30 +283,17 @@ fn hash_reconstruction(reconstruction: &ReconstructionState, hash: &mut blake3::
 
 fn hash_search(search: &SearchState, hash: &mut blake3::Hasher) {
     hash.update(&(search.open.len() as u64).to_le_bytes());
-    for node in search.open.ordered() {
-        hash.update(&node.total.to_le_bytes());
-        hash.update(&node.cost.to_le_bytes());
-        hash.update(&node.tile.x.to_le_bytes());
-        hash.update(&node.tile.y.to_le_bytes());
+    let mut open = SetDigest::default();
+    for node in search.open.iter() {
+        open.add(node.tile, node.total, node.cost);
     }
+    open.update_hash(hash);
     hash.update(&(search.records.len() as u64).to_le_bytes());
-    let mut records = search.records.iter().collect::<Vec<_>>();
-    records.sort_unstable_by_key(|(tile, _)| *tile);
-    for (tile, record) in records {
-        hash.update(&tile.x.to_le_bytes());
-        hash.update(&tile.y.to_le_bytes());
-        hash.update(&record.cost().to_le_bytes());
-        match record.parent(tile) {
-            None => {
-                hash.update(&[0]);
-            }
-            Some(parent) => {
-                hash.update(&[1]);
-                hash.update(&parent.x.to_le_bytes());
-                hash.update(&parent.y.to_le_bytes());
-            }
-        };
+    let mut records = SetDigest::default();
+    for (tile, record) in search.records.iter() {
+        records.add_pair(tile, record.bits());
     }
+    records.update_hash(hash);
     match search.active {
         None => {
             hash.update(&[0]);
@@ -276,7 +309,84 @@ fn hash_search(search: &SearchState, hash: &mut blake3::Hasher) {
 
 #[cfg(test)]
 mod tests {
-    use super::hash_usize;
+    use super::{SetDigest, hash_usize};
+    use aoe_core::TileCoord;
+    use std::collections::HashSet;
+
+    type Entry = (TileCoord, u64, u64);
+
+    fn digest(entries: &[Entry]) -> u128 {
+        let mut digest = SetDigest::default();
+        for &(tile, value, last) in entries {
+            digest.add(tile, value, last);
+        }
+        digest.0
+    }
+
+    /// What a search retains: neighbouring tiles with small, similar numbers.
+    fn neighbours() -> Vec<Entry> {
+        (0..1_024_i32)
+            .map(|n| (TileCoord::new(n % 32, n / 32), n as u64 / 7, n as u64 / 5))
+            .collect()
+    }
+
+    #[test]
+    fn a_set_has_one_digest_in_any_order() {
+        let entries = neighbours();
+        let expected = digest(&entries);
+        let mut other = entries.clone();
+        other.reverse();
+        assert_eq!(digest(&other), expected);
+        other.rotate_left(333);
+        assert_eq!(digest(&other), expected);
+    }
+
+    #[test]
+    fn every_single_bit_and_every_exchange_changes_the_digest() {
+        let entries = neighbours();
+        let mut seen = HashSet::from([digest(&entries)]);
+        let mut fresh = |changed: &[Entry], what: String| {
+            assert!(seen.insert(digest(changed)), "{what}");
+        };
+        for at in [0, 1, 32, 500, 1_023] {
+            for bit in 0..32 {
+                let mut changed = entries.clone();
+                changed[at].0.x ^= 1 << bit;
+                fresh(&changed, format!("bit {bit} of x of entry {at}"));
+                let mut changed = entries.clone();
+                changed[at].0.y ^= 1 << bit;
+                fresh(&changed, format!("bit {bit} of y of entry {at}"));
+            }
+            for bit in 0..64 {
+                let mut changed = entries.clone();
+                changed[at].1 ^= 1 << bit;
+                fresh(&changed, format!("bit {bit} of the value of entry {at}"));
+                let mut changed = entries.clone();
+                changed[at].2 ^= 1 << bit;
+                fresh(&changed, format!("bit {bit} of the last of entry {at}"));
+            }
+        }
+        // The sums of the parts stay the same: only the pairing changes.
+        for step in [7, 32, 64, 100] {
+            for at in 0..200 {
+                let mut changed = entries.clone();
+                let (a, b) = (changed[at].1, changed[at + step].1);
+                changed[at].1 = b;
+                changed[at + step].1 = a;
+                fresh(
+                    &changed,
+                    format!("the values of {at} and {} exchanged", at + step),
+                );
+            }
+        }
+        // One up, one down.
+        for at in 0..200 {
+            let mut changed = entries.clone();
+            changed[at].1 += 1;
+            changed[at + 300].1 -= 1;
+            fresh(&changed, format!("{at} up, {} down", at + 300));
+        }
+    }
 
     #[test]
     fn usize_hash_encoding_has_a_fixed_u64_width() {
