@@ -24,11 +24,11 @@ impl GameWorld {
         };
         let here = home.members.iter().filter(|worker| {
             !offices.transfers.contains_key(worker)
-                && offices.controlled.get(*worker).is_none_or(|c| c.0 == id)
+                && offices.controlled.get(worker).is_none_or(|c| c.0 == id)
                 && villager(**worker)
         });
         let away = home.workers.iter().filter(|worker| {
-            !home.members.contains(*worker)
+            !home.members.contains(worker)
                 && !offices.transfers.contains_key(worker)
                 && villager(**worker)
         });
@@ -309,7 +309,7 @@ impl GameWorld {
             let mut beyond = home
                 .members
                 .iter()
-                .filter(|id| !home.workers.contains(*id))
+                .filter(|id| !home.workers.contains(id))
                 .filter_map(|&id| self.unit(id))
                 .filter(|u| u.kind == UnitKind::Villager && u.hp > 0);
             if people > cap
