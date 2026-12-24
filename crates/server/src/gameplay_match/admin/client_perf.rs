@@ -31,7 +31,7 @@ pub struct Report {
     draw_calls: Quantiles,
     renderer: String,
     /// The graphics card's name as the browser gives it, and the time of the far
-    /// view's 40 land squares: a browser without a card needs above 20 ms.
+    /// view's 40 land squares: under 1 ms on a card, 11 to 22 ms without.
     card: String,
     square_ms: f64,
     contour: Contour,

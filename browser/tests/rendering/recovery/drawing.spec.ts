@@ -6,6 +6,8 @@ for (const [title, card, squareMs, said] of [
   ["a card draws: nothing is said", "GeForce GTX 1660", 0, false],
   ["the card's name is a program's", "ANGLE (SwiftShader Device)", 0, true],
   ["flat drawing alone misses the card", "GeForce GTX 1660", 20, true],
+  ["no WebGL2 and no WebGPU", "none", 0, true],
+  ["no WebGL2, but WebGPU has a card", "WebGPU", 0, false],
 ] as const)
   test(`the page says when it draws without the graphics card: ${title}`, async ({
     page,
@@ -27,7 +29,15 @@ for (const [title, card, squareMs, said] of [
       async ({ card, squareMs }) => {
         let now = 1;
         performance.now = () => now;
+        Object.defineProperty(navigator, "gpu", {
+          value: {
+            requestAdapter: async () =>
+              card === "WebGPU" ? { info: { isFallbackAdapter: false } } : null,
+          },
+        });
         HTMLCanvasElement.prototype.getContext = function (kind: string) {
+          if (kind === "webgl2" && (card === "none" || card === "WebGPU"))
+            return null;
           return kind === "2d"
             ? {
                 fillRect() {},
@@ -44,7 +54,7 @@ for (const [title, card, squareMs, said] of [
         } as unknown as typeof HTMLCanvasElement.prototype.getContext;
         // @ts-expect-error Served browser module.
         const { checkDrawing } = await import("/health/drawing.js");
-        checkDrawing(document.getElementById("drawing-notice"));
+        await checkDrawing(document.getElementById("drawing-notice"));
         // The next minute report carries what was found.
         // @ts-expect-error Served browser module.
         const { initFrameTelemetry } = await import("/dev/frame-telemetry.js");

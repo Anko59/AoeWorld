@@ -1,20 +1,23 @@
 // Whether the browser draws with a graphics card. The game runs without one,
 // but slowly, and the page's own frame times do not say why.
 const SLOW_MS = 6;
-const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render/i;
+const NONE = 'none', SOFTWARE = /^none$|swiftshader|llvmpipe|softpipe|software|basic render/i;
 // What was found, for the minute reports: the card's name and the time of one drawing.
 export const drawing = { card: '', ms: 0 };
 
-function cardName() {
+async function cardName() {
   const gl = document.createElement('canvas').getContext('webgl2');
-  if (!gl) return '';
+  if (!gl) { // Only WebGPU can still reach a card.
+    const adapter = await navigator.gpu?.requestAdapter();
+    return adapter && !(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter) ? 'WebGPU' : NONE;
+  }
   const named = gl.getExtension('WEBGL_debug_renderer_info');
   const name = gl.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
   gl.getExtension('WEBGL_lose_context')?.loseContext();
   return String(name ?? '').replace(/[^\x20-\x7e]/g, '').slice(0, 120);
 }
 
-// The far view's land, 40 slanted squares: under 1 ms on a card, above 20 ms
+// The far view's land, 40 slanted squares: under 1 ms on a card, 11 to 22 ms
 // without. The best of three leaves out a first upload and a busy moment.
 function squares() {
   const canvas = document.createElement('canvas'), square = document.createElement('canvas');
@@ -33,8 +36,8 @@ function squares() {
   return best;
 }
 
-export function checkDrawing(notice) {
-  try { drawing.card = cardName(); drawing.ms = squares(); } catch { return; /* The game tells of its own failures. */ }
+export async function checkDrawing(notice) {
+  try { drawing.ms = squares(); drawing.card = await cardName(); } catch { return; /* The game tells of its own failures. */ }
   if (drawing.ms <= SLOW_MS && !SOFTWARE.test(drawing.card)) return;
   notice.hidden = false;
   setTimeout(() => { notice.hidden = true; }, 20_000);
