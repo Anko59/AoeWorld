@@ -158,25 +158,25 @@ fn raster_is_deterministic_and_agrees_with_the_composed_world() {
     }
 }
 
-/// The picture is square. Beside a part that is not, there is no ground.
+/// The picture is square and is laid over the whole part, so on a part that
+/// is not square each axis runs from its first tile to its last.
 #[test]
-fn a_part_that_is_not_square_has_its_own_ground_and_sea_beside_it() {
+fn the_picture_of_a_part_that_is_not_square_covers_all_of_its_ground() {
     let package = small_fallback_package();
     let part = TileRect::from_xywh(32, 32, 96, 64);
     let raster = package_minimap(&package, None, Some(part), &|| false).expect("raster");
     assert_eq!(raster.len(), MINIMAP_HEADER_BYTES + 96 * 96);
     let whole = package.generator();
     for (at, cell) in raster[MINIMAP_HEADER_BYTES..].iter().enumerate() {
-        let (x, y) = ((at % 96) as i32, (at / 96) as i32);
-        let class = if y < 64 {
-            let tile = TileCoord::new(part.min.x + x, part.min.y + y);
-            let point = whole.landscape_point_with_cancel(tile, &|| false);
-            classify(&point.expect("point").expect("inside"))
-        } else {
-            MinimapClass::Ocean
-        };
+        let (x, y) = (at % 96, at / 96);
+        let local = |side, index| minimap_tile(side, 96, index as u16).expect("inside");
+        let tile = TileCoord::new(part.min.x + local(96, x), part.min.y + local(64, y));
+        let point = whole.landscape_point_with_cancel(tile, &|| false);
+        let class = classify(&point.expect("point").expect("inside"));
         assert_eq!(cell & 0x0f, class as u8, "sample {x},{y}");
     }
+    let last = minimap_tile(64, 96, 95);
+    assert_eq!(last, Some(63), "the last row is the part's last row");
 }
 
 #[test]
@@ -295,7 +295,7 @@ fn coarse_raster_uses_the_same_land_query_at_bounded_sample_centres() {
     let generator = package.generator();
     let raster = super::super::minimap::minimap_raster_at_samples(
         &generator,
-        package.estimate.tiles_per_side,
+        [package.estimate.tiles_per_side; 2],
         package.estimate.geographic_millimeters_per_tile,
         0,
         16,

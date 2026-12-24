@@ -28,14 +28,6 @@ impl MapChunkGenerator {
         }));
         Ok(local)
     }
-
-    /// Whether `tile` lies in this map's square but beside the part it was
-    /// cut to: a part that is not square leaves a strip without any ground.
-    pub fn beside_the_part(&self, tile: TileCoord) -> bool {
-        let square = TileRect::from_xywh(0, 0, self.width_tiles, self.width_tiles);
-        let cut = self.cut.as_ref();
-        square.contains(tile) && cut.is_some_and(|cut| cut.global(tile).is_none())
-    }
 }
 
 impl Cut {
