@@ -107,6 +107,27 @@ fn an_agent_is_judged_by_its_typical_ai_and_by_the_gain_on_the_parent() {
 }
 
 #[test]
+fn the_ai_of_a_guest_names_him_and_his_commit() {
+    let dir = tempfile::tempdir().unwrap();
+    candidate(
+        dir.path(),
+        "g_ann",
+        json!({"author": {"cli": "guest", "model": "GPT-6", "by": "ann"}, "commit": "5874691b"}),
+    );
+    candidate(dir.path(), "ours", json!({}));
+    let shown = serde_json::to_value(results(dir.path())).unwrap();
+    let of = |id: &str| {
+        let mut ais = shown["ais"].as_array().unwrap().iter();
+        ais.find(|ai| ai["id"] == id).unwrap().clone()
+    };
+    assert_eq!(
+        (&of("g_ann")["by"], &of("g_ann")["commit"]),
+        (&json!("ann"), &json!("5874691b"))
+    );
+    assert!(of("ours").get("by").is_none());
+}
+
+#[test]
 fn places_against_each_opponent_are_counted_from_the_games() {
     let dir = tempfile::tempdir().unwrap();
     tournament(dir.path());
