@@ -8,7 +8,7 @@
 use super::{FAR_REUSE_TILES, SPARE_SPOTS};
 use crate::GameWorld;
 use crate::game_world::combat::tick::Goal;
-use aoe_core::{EntityId, WorldPosition};
+use aoe_core::{EntityId, TileCoord, TileRect, WorldPosition};
 
 /// A smaller fight spends more on looking for searches to prefetch than the
 /// few it has would save, so it runs inline.
@@ -18,15 +18,57 @@ const MIN_ATTACKERS: usize = 256;
 /// look at each attacker would cost more than the searches save.
 const MIN_PREFETCH: usize = 4;
 
+/// An opening this near the straight way may shorten a detour: the local
+/// search reads about 18 tiles round the attacker on open ground.
+const OPENING_REACH: i32 = 32;
+
 impl GameWorld {
-    /// An earlier blow may have opened a wall since the workers looked.
-    /// Drop both the proposed places and the routes to them together.
+    /// Ground closed, or the attackers have all acted.
     pub(crate) fn discard_attack_plans(&mut self) {
         if !self.combat.prefetched.is_empty() {
             self.combat.prefetched.clear();
         }
         self.combat.planned_routes.clear();
         self.combat.planned_issue = None;
+        self.combat.reopened.clear();
+    }
+
+    /// An earlier blow opened `area` since the workers looked. A place found
+    /// by a short way is still there and the way to it still open, so only
+    /// attackers that met closed ground near the opening search again, and
+    /// `search_reopened` lets them do it together. Dropping every plan in the
+    /// world left all later attackers to search one after another whenever a
+    /// building fell anywhere (#2436).
+    pub(crate) fn reopen_attack_plans(&mut self, area: TileRect) {
+        if self.combat.prefetched.is_empty() && self.combat.planned_routes.is_empty() {
+            return;
+        }
+        let mut kept = std::mem::take(&mut self.combat.prefetched);
+        let mut reopened = std::mem::take(&mut self.combat.reopened);
+        kept.retain(|&id, (goal, search)| {
+            let stale = search.may_need_breach()
+                && self.unit(id).is_none_or(|unit| {
+                    let from = unit.position.tile_floor();
+                    near_the_way(from, goal.centre().tile_floor(), area)
+                });
+            if stale {
+                reopened.push(id);
+            }
+            !stale
+        });
+        self.combat.prefetched = kept;
+        self.combat.reopened = reopened;
+        self.combat
+            .planned_routes
+            .retain(|_, (_, plan)| plan.survives_opening(area));
+    }
+
+    /// The searches `reopen_attack_plans` dropped, again side by side.
+    pub(in crate::game_world::combat) fn search_reopened(&mut self, now: u64) {
+        if !self.combat.reopened.is_empty() {
+            let ids = std::mem::take(&mut self.combat.reopened);
+            self.prefetch_attack_searches(&ids, now);
+        }
     }
 
     pub(in crate::game_world::combat) fn prefetch_attack_searches(
@@ -172,6 +214,14 @@ impl GameWorld {
         }
         spares
     }
+}
+
+fn near_the_way(from: TileCoord, to: TileCoord, area: TileRect) -> bool {
+    let meets = |a: i32, b: i32, min: i32, max: i32| {
+        a.min(b).saturating_sub(OPENING_REACH) < max
+            && min <= a.max(b).saturating_add(OPENING_REACH)
+    };
+    meets(from.x, to.x, area.min.x, area.max.x) && meets(from.y, to.y, area.min.y, area.max.y)
 }
 
 #[cfg(test)]

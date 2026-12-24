@@ -37,6 +37,18 @@ pub(crate) struct PlannedIssue {
     result: Option<RoutePlannerPoll>,
 }
 
+impl PlannedIssue {
+    /// Opened ground blocks no way already found, but may end a refusal.
+    pub(crate) fn survives_opening(&self, area: aoe_core::TileRect) -> bool {
+        matches!(
+            self.result,
+            Some(
+                RoutePlannerPoll::Pending | RoutePlannerPoll::Path(_) | RoutePlannerPoll::Complete
+            )
+        ) && !self.planner.opening_invalidates_proof(area)
+    }
+}
+
 impl GameWorld {
     /// What `next_map_route` would find for a contact order of `id` to
     /// `destination`, or `None` when it would not search.

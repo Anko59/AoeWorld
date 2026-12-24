@@ -193,6 +193,8 @@ pub(crate) struct Combat {
     /// And the routes to the places those searches found.
     pub(crate) planned_routes:
         aoe_map::FastMap<EntityId, (aoe_core::WorldPosition, Box<PlannedIssue>)>,
+    /// Attackers whose search met ground that opened since.
+    pub(crate) reopened: Vec<EntityId>,
     /// Only present during the serial issue of this attacker's order.
     pub(crate) planned_issue: Option<Box<PlannedIssue>>,
     pub(crate) crowds: IdMap<approach::Crowd>,
