@@ -4,6 +4,7 @@ import { id, names, unitKind } from '/interface/menu/catalog.js';
 import { portraitArt } from '/interface/ui-art.js';
 import { updateButtonTooltip } from '/interface/controls/tooltip.js';
 import { portrait } from './portrait.js';
+import { palaceScreen } from './palace.js';
 
 export const SEATS = ['Chancellor', 'Marshal', 'Admiral', 'Spymaster', 'HighChaplain', 'MasterOfCoin'];
 
@@ -63,14 +64,26 @@ export function councilSeats(send) {
   list.className = 'seat-list';
   list.setAttribute('role', 'list');
   list.setAttribute('aria-label', 'Council seats');
-  host.append(rule, list);
-  let shown = '', notes = [];
+  const open = document.createElement('button');
+  open.type = 'button';
+  open.className = 'seat-open';
+  open.textContent = 'Open the Palace';
+  const head = document.createElement('div');
+  head.className = 'seat-head';
+  head.append(rule, open);
+  host.append(head, list);
+  let shown = '', notes = [], palaceId;
+  // The screen presses the same commands as the tiles.
+  const grid = seat => document.getElementById('train-' + id(seat));
+  const screen = palaceScreen(({ seat, entry }) =>
+    entry ? send(25, entry.low, palaceId, entry.high, 0) : grid(seat)?.click());
+  open.addEventListener('click', () => screen.open());
   return (card, progress, seated, queue) => {
     const palace = card.owned && card.count === 1 && card.kind === 'Wonder' && progress >= 1000;
     host.hidden = !palace;
     document.getElementById('selection-content').toggleAttribute('data-council', Boolean(palace));
-    if (!palace) { shown = ''; return; }
-    const building = card.first.id;
+    if (!palace) { shown = ''; screen.update(null); return; }
+    const building = palaceId = card.first.id;
     const seats = seatStates(seated, queue?.id === building ? queue : null, card.task === 'Waiting for housing');
     // Tiles are rebuilt only when a seat changes hands, so a click or focus survives the progress.
     const key = JSON.stringify([building, seats.map(({ state, entry }) => [state, entry?.low, entry?.high])]);
@@ -87,5 +100,9 @@ export function councilSeats(send) {
       list.replaceChildren(...tiles);
     }
     seats.forEach(({ note }, i) => { if (notes[i].textContent !== note) notes[i].textContent = note; });
+    screen.update(seats.map(seat => {
+      const command = seat.state === 'vacant' ? grid(seat.seat) : null;
+      return command?.disabled ? { ...seat, blocked: command.title || 'It cannot be trained now.' } : seat;
+    }));
   };
 }

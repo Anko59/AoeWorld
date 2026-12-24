@@ -73,6 +73,23 @@ test("a Castle Age village with a Palace shows the six council seats at 1000 gol
   await expect(
     page.locator('#council-seats .seat-tile[data-state="vacant"]'),
   ).toHaveCount(6);
+  // The Palace screen (#2027) shows each seat, the truth about it and the button to fill it.
+  await page.getByRole("button", { name: "Open the Palace" }).click();
+  const screen = page.locator("#palace-screen");
+  await expect(screen).toBeVisible();
+  await expect(screen).toContainText("The council gives no orders yet");
+  await expect(screen.locator(".palace-seat")).toHaveCount(6);
+  await expect(
+    screen.getByRole("button", { name: "Appoint · 1000 gold" }),
+  ).toHaveCount(6);
+  await expect(screen.locator('[data-seat="Marshal"]')).toContainText(
+    "(Castle)",
+  );
+  await expect(screen.locator('[data-seat="Admiral"]')).toContainText(
+    "cannot be trained yet",
+  );
+  await screen.getByRole("button", { name: "Close" }).click();
+  await expect(screen).toBeHidden();
   // Dark Age cannot train them.
   update(playerState(0));
   await expect(page.locator("#train-chancellor")).toBeDisabled();

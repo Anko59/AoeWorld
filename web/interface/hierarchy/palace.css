@@ -1,0 +1,21 @@
+/* The Palace screen (#2027). With the pack's theme art, theme/windows.css gives the dialog its
+   parchment frame; without it the dialog is plain parchment. */
+#palace-screen { width:min(980px, 96vw); max-height:96vh; padding:16px; background:#e9dcbd; color:var(--ink); overflow:auto; }
+html[data-theme-art=original] #palace-screen { background:none; }
+#palace-screen h2 { margin:0; text-align:center; color:var(--ink); }
+#palace-screen .palace-rule { margin:6px 0 10px; text-align:center; font-size:var(--size-body); }
+#palace-screen .palace-seats { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; margin:0; padding:0; list-style:none; }
+#palace-screen .palace-seat { display:flex; gap:10px; min-width:0; padding:8px; border:1px solid var(--rule-faint); background:#8c735014; }
+#palace-screen .palace-seat[data-state=vacant] { border-style:dashed; }
+#palace-screen .palace-seat[data-state=seated] { border-bottom:3px solid var(--accent); }
+#palace-screen .portrait { --portrait-size:72px !important; flex:none; }
+/* The state line beside it already says it. */
+#palace-screen .portrait-note { display:none; }
+#palace-screen .palace-words { min-width:0; overflow-wrap:anywhere; }
+#palace-screen h3 { margin:0; font:600 15px var(--font-heading); letter-spacing:var(--heading-spacing); }
+#palace-screen .palace-words p { margin:2px 0 0; font-size:var(--size-secondary); line-height:1.25; }
+#palace-screen .palace-state, #palace-screen .palace-words .palace-own { color:var(--ink-soft); }
+#palace-screen .palace-words .palace-blocked { color:var(--urgent); }
+#palace-screen .palace-act { margin-top:5px; }
+#palace-screen .palace-close { display:flex; justify-content:center; margin-top:10px; }
+@media (max-width:760px) { #palace-screen .palace-seats { grid-template-columns:minmax(0, 1fr); } }
