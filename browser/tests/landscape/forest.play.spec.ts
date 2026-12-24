@@ -161,14 +161,17 @@ for (const backend of ["preferred", "webgl2", "canvas"] as const) {
     await page.mouse.click(box.x + destination.x, box.y + destination.y, {
       button: "right",
     });
+    // The text still shows the destination until the HUD refreshes. Before the
+    // camera moves, the middle of the view is the starting tile again.
+    await point(center.x, center.y);
+    await expect.poll(tileAtCenter).toBe(startTile);
     // Recenter from authoritative unit state: sprite animation alone cannot
     // satisfy this assertion by moving blue pixels within a stationary tile.
+    // The pointer rests in the middle, whose tile is read anew with each refresh.
     await expect
       .poll(
         async () => {
           await page.keyboard.press("Home");
-          await point(center.x + 1, center.y);
-          await point(center.x, center.y);
           return (await tileAtCenter()) ?? startTile;
         },
         { timeout: 30_000 },

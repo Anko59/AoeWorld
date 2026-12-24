@@ -319,25 +319,29 @@ test("train one Steward per Town Center and activate its visible economic domain
   // Dismiss takes only a villager who is idle when the order arrives: press it
   // in the page on the very snapshot that shows him idle, once each time he
   // comes to rest.
-  await page
-    .getByRole("button", { name: "Dismiss idle villagers", exact: true })
-    .evaluate((button, id) => {
-      const scene = document.getElementById("scene");
-      if (!scene) throw new Error("Missing scene");
-      let resting = false;
-      const look = () => {
-        const roster = JSON.parse(scene.dataset["actors"] ?? "[]") as Actor[];
-        const recruit = roster.find((a) => a.id === id);
-        if (!recruit) return;
-        const idle = recruit.task === "Idle" && recruit.hp > 0;
-        if (idle && !resting) (button as HTMLButtonElement).click();
-        resting = idle;
-      };
-      new MutationObserver(look).observe(scene, {
-        attributeFilter: ["data-actors"],
-      });
-      look();
-    }, recruitId);
+  const dismiss = page.getByRole("button", {
+    name: "Dismiss idle villagers",
+    exact: true,
+  });
+  await expect(dismiss).toBeInViewport();
+  await expect(dismiss).toBeEnabled();
+  await dismiss.evaluate((button, id) => {
+    const scene = document.getElementById("scene");
+    if (!scene) throw new Error("Missing scene");
+    let resting = false;
+    const look = () => {
+      const roster = JSON.parse(scene.dataset["actors"] ?? "[]") as Actor[];
+      const recruit = roster.find((a) => a.id === id);
+      if (!recruit) return;
+      const idle = recruit.task === "Idle" && recruit.hp > 0;
+      if (idle && !resting) (button as HTMLButtonElement).click();
+      resting = idle;
+    };
+    new MutationObserver(look).observe(scene, {
+      attributeFilter: ["data-actors"],
+    });
+    look();
+  }, recruitId);
   await expect
     .poll(
       async () => (await actors(page)).find((a) => a.id === recruitId)?.hp,
