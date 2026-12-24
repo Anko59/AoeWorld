@@ -183,9 +183,9 @@ test("the ground of a map that is not square takes its colours from its own rows
       };
       const none = new Uint16Array(stride * stride);
       const canvas = g.paintSquare(square, land, none) as HTMLCanvasElement;
-      const pixel = canvas
-        .getContext("2d")!
-        .getImageData(26, Math.floor(tile / 4) + 1, 1, 1);
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("no context");
+      const pixel = context.getImageData(26, Math.floor(tile / 4) + 1, 1, 1);
       return [...pixel.data];
     };
     return {
