@@ -1,6 +1,7 @@
 //! One bounded strategic raster per map package, sampled from the same
 //! composed landscape query that produces terrain chunks. It is presentation
 //! data for the minimap and whole-map overview, never a gameplay input.
+use aoe_core::TileRect;
 use aoe_map::{
     EnvironmentPageError, GroundMaterial, MapChunkGenerator, MapPackage, RasterSurface, WaterKind,
 };
@@ -147,7 +148,7 @@ pub(crate) fn minimap_raster(
 ) -> Result<Vec<u8>, MinimapError> {
     minimap_raster_at_samples(
         generator,
-        tiles_per_side,
+        [tiles_per_side; 2],
         geographic_millimeters_per_tile,
         elevation_samples_per_axis,
         minimap_samples(tiles_per_side),
@@ -157,12 +158,13 @@ pub(crate) fn minimap_raster(
 
 pub(crate) fn minimap_raster_at_samples(
     generator: &MapChunkGenerator,
-    tiles_per_side: u64,
+    sides: [u64; 2],
     geographic_millimeters_per_tile: u64,
     elevation_samples_per_axis: u16,
     samples: u16,
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<Vec<u8>, MinimapError> {
+    let tiles_per_side = sides[0].max(sides[1]);
     let samples = samples.min(minimap_samples(tiles_per_side));
     if samples == 0 {
         return Err(MinimapError::EmptyMap);
@@ -170,7 +172,7 @@ pub(crate) fn minimap_raster_at_samples(
     let side = usize::from(samples);
     let points = blocks::Sampler {
         generator,
-        tiles_per_side,
+        sides,
         samples,
         cancelled,
     }
@@ -215,12 +217,14 @@ pub(crate) fn minimap_raster_at_samples(
 pub(crate) fn package_minimap(
     package: &MapPackage,
     provider: Option<Arc<crate::map_store::PageResidency>>,
+    part: Option<TileRect>,
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<Vec<u8>, MinimapError> {
     package_raster(
         package,
         provider,
-        minimap_samples(package.estimate.tiles_per_side),
+        part,
+        MAX_MINIMAP_SAMPLES_PER_AXIS,
         cancelled,
     )
 }
@@ -228,6 +232,7 @@ pub(crate) fn package_minimap(
 fn package_raster(
     package: &MapPackage,
     provider: Option<Arc<crate::map_store::PageResidency>>,
+    part: Option<TileRect>,
     samples: u16,
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<Vec<u8>, MinimapError> {
@@ -240,9 +245,13 @@ fn package_raster(
             )
             .map_err(|_| MinimapError::Page(EnvironmentPageError::Invalid))?
     };
+    let generator = super::chunks::part_of(generator, part).map_err(MinimapError::Page)?;
+    let sides = part.map_or([package.estimate.tiles_per_side; 2], |rect| {
+        [rect.width() as u64, rect.height() as u64]
+    });
     minimap_raster_at_samples(
         &generator,
-        package.estimate.tiles_per_side,
+        sides,
         package.estimate.geographic_millimeters_per_tile,
         package.environment.samples_per_axis,
         samples,

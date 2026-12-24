@@ -2,7 +2,7 @@
 use super::*;
 use crate::{
     AppState,
-    maps::{page_residency, request_cancellation},
+    maps::{chunks::part_key, page_residency, request_cancellation},
 };
 use axum::{
     extract::{Path, State},
@@ -83,14 +83,15 @@ async fn serve_minimap(
         .get(&content_hash)
         .cloned()
         .ok_or(StatusCode::NOT_FOUND)?;
-    let key = if coarse {
-        format!("{content_hash}:coarse")
-    } else {
-        content_hash
-    };
+    let game = state.gameplay.read().await.clone();
+    let part = game.recorded_part(&package.content_hash);
+    let mut key = part_key(&content_hash, part);
+    if coarse {
+        key.push_str(":coarse");
+    }
     let raster = match state.minimaps.ready(&key) {
         Some(raster) => raster,
-        None => computed(&state, key, package, coarse).await?,
+        None => computed(&state, key, (package, part), coarse).await?,
     };
     Ok((
         [(header::CONTENT_TYPE, "application/octet-stream")],
@@ -105,7 +106,7 @@ async fn serve_minimap(
 async fn computed(
     state: &AppState,
     key: String,
-    package: MapPackage,
+    (package, part): (MapPackage, Option<TileRect>),
     coarse: bool,
 ) -> Result<Arc<[u8]>, StatusCode> {
     let mut cache = state.minimaps.lock().await;
@@ -121,11 +122,13 @@ async fn computed(
         .map_err(|_| StatusCode::NOT_FOUND)?;
     let task = tokio::task::spawn_blocking(move || {
         if coarse {
-            package_raster(&package, provider, 64, &|| {
+            package_raster(&package, provider, part, 64, &|| {
                 cancelled.load(Ordering::Acquire)
             })
         } else {
-            package_minimap(&package, provider, &|| cancelled.load(Ordering::Acquire))
+            package_minimap(&package, provider, part, &|| {
+                cancelled.load(Ordering::Acquire)
+            })
         }
     });
     finish(

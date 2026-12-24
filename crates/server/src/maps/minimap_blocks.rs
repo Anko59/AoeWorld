@@ -136,7 +136,9 @@ impl Drop for StopOnLeave<'_> {
 /// The point queries of one raster.
 pub(super) struct Sampler<'a> {
     pub(super) generator: &'a MapChunkGenerator,
-    pub(super) tiles_per_side: u64,
+    /// Tiles along x and y. The picture is square; whoever draws it lays it
+    /// over the whole map, so each axis is sampled along its own length.
+    pub(super) sides: [u64; 2],
     pub(super) samples: u16,
     pub(super) cancelled: &'a (dyn Fn() -> bool + Sync),
 }
@@ -220,7 +222,7 @@ impl Sampler<'_> {
         x: usize,
         y: usize,
     ) -> Result<Sample, MinimapError> {
-        let tile = TileCoord::new(self.tile(x)?, self.tile(y)?);
+        let tile = TileCoord::new(self.tile(0, x)?, self.tile(1, y)?);
         let surface = self
             .surface(generator, tile)?
             .ok_or(MinimapError::OutsideMap)?;
@@ -228,9 +230,8 @@ impl Sampler<'_> {
         Ok((class, surface.geographic_height_centimeters))
     }
 
-    fn tile(&self, index: usize) -> Result<i32, MinimapError> {
-        minimap_tile(self.tiles_per_side, self.samples, index as u16)
-            .ok_or(MinimapError::OutsideMap)
+    fn tile(&self, axis: usize, index: usize) -> Result<i32, MinimapError> {
+        minimap_tile(self.sides[axis], self.samples, index as u16).ok_or(MinimapError::OutsideMap)
     }
 
     fn surface(
@@ -255,7 +256,9 @@ impl Sampler<'_> {
         if class != MinimapClass::River || !generator.has_river_geometry() {
             return Ok(class);
         }
-        let spacing = self.tiles_per_side.div_ceil(u64::from(self.samples));
+        let spacing = self.sides[0]
+            .max(self.sides[1])
+            .div_ceil(u64::from(self.samples));
         let footprint = (spacing * 181).div_ceil(256) as i32;
         let reach = footprint + MINIMAP_WARP_MARGIN_TILES;
         if self.drawn_river_within(generator, tile, reach)? {

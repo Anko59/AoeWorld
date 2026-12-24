@@ -17,7 +17,7 @@ pub(super) fn raster_at(
     samples: u16,
 ) -> Vec<u8> {
     let millimeters = MILLIMETERS_PER_TILE;
-    minimap_raster_at_samples(generator, tiles, millimeters, axis, samples, &|| false)
+    minimap_raster_at_samples(generator, [tiles; 2], millimeters, axis, samples, &|| false)
         .expect("raster")
 }
 

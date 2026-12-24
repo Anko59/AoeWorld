@@ -40,9 +40,10 @@ export function openLand({ samples, cells }) {
 }
 
 // Red, green, blue and light at a tile position, between four raster samples.
-function landAt({ samples, values }, side, x, y, out) {
-  const u = Math.max(0, Math.min(samples - 1, x / side * samples - .5));
-  const v = Math.max(0, Math.min(samples - 1, y / side * samples - .5));
+// The square raster lies over a map of `width` by `height` tiles.
+function landAt({ samples, values }, [width, height], x, y, out) {
+  const u = Math.max(0, Math.min(samples - 1, x / width * samples - .5));
+  const v = Math.max(0, Math.min(samples - 1, y / height * samples - .5));
   const x0 = Math.floor(u), y0 = Math.floor(v), fx = u - x0, fy = v - y0;
   const a = (y0 * samples + x0) * 4, b = a + (x0 + 1 < samples ? 4 : 0);
   const down = y0 + 1 < samples ? samples * 4 : 0;
@@ -67,12 +68,12 @@ function rockAt(data, at) {
 
 // One texel per sample, the border included.
 function paintSamples(square, land, felled, pixels) {
-  const { level, x, y, data, side } = square, size = 2 ** level, out = [0, 0, 0, 0];
+  const { level, x, y, data, sides } = square, size = 2 ** level, out = [0, 0, 0, 0];
   for (let at = 0; at < CELLS; at++) {
     const share = data[at];
     if (share === 255) continue;
     const sx = at % STRIDE - 1, sy = Math.floor(at / STRIDE) - 1;
-    landAt(land, side, (x * SIDE + sx + .5) * size, (y * SIDE + sy + .5) * size, out);
+    landAt(land, sides, (x * SIDE + sx + .5) * size, (y * SIDE + sy + .5) * size, out);
     const trees = share / 254, gone = Math.min(trees, felled[at] / (size * size));
     mix(out, palette[ROCK], rockAt(data, at) * .8);
     mix(out, CLEARED, Math.min(1, gone * 1.4) * .9);
@@ -87,7 +88,7 @@ function paintSamples(square, land, felled, pixels) {
 
 // `TEXELS` texels per tile: round shores and single crowns or stumps.
 function paintTiles(square, land, felled, pixels) {
-  const { x, y, data, side } = square, wide = STRIDE * TEXELS, out = [0, 0, 0, 0];
+  const { x, y, data, sides } = square, wide = STRIDE * TEXELS, out = [0, 0, 0, 0];
   const share = (sx, sy) => {
     const at = Math.max(0, Math.min(STRIDE - 1, sy)) * STRIDE + Math.max(0, Math.min(STRIDE - 1, sx));
     return (data[CELLS + at] & 63) / 63;
@@ -98,7 +99,7 @@ function paintTiles(square, land, felled, pixels) {
     if (data[at] === 255) continue;
     const u = (tx + .5) / TEXELS - .5, v = (ty + .5) / TEXELS - .5;
     const x0 = Math.floor(u), y0 = Math.floor(v), fx = u - x0, fy = v - y0;
-    landAt(land, side, x * SIDE + u - .5, y * SIDE + v - .5, out);
+    landAt(land, sides, x * SIDE + u - .5, y * SIDE + v - .5, out);
     const rock = rockAt(data, at);
     if (rock > .5) mix(out, palette[ROCK], rock * .85);
     if (felled[at] && data[at]) mix(out, CLEARED, .8);

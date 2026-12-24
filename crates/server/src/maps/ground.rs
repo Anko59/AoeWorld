@@ -2,6 +2,7 @@
 //! trees, water and rock in each sample, counted from the prepared map. The
 //! minimap raster has one sample per some twenty tiles of a large map; these
 //! squares go from sixteen tiles per sample down to every single tile.
+use super::chunks::browser_keeps;
 use crate::AppState;
 use aoe_map::{CHUNK_TILES, NavigationSnapshot, NavigationTarget, ResourceKind, WaterKind};
 use axum::{
@@ -169,6 +170,8 @@ pub(super) async fn ground(
         .await
         .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
     let game = state.gameplay.read().await.clone();
+    let shown = state.map_packages.read().await.get(&hash).cloned();
+    let kept = browser_keeps(shown.and_then(|map| game.recorded_part(&map.content_hash)));
     let (_guard, cancelled) = super::request_cancellation();
     let bytes = game
         .prepare_terrain(false, move || {
@@ -182,7 +185,7 @@ pub(super) async fn ground(
     Ok((
         [
             (header::CONTENT_TYPE, "application/octet-stream"),
-            (header::CACHE_CONTROL, "public, max-age=86400, immutable"),
+            (header::CACHE_CONTROL, kept),
         ],
         bytes,
     ))

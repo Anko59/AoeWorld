@@ -148,6 +148,9 @@ test("your province is a paler tint of your colour and says so while it has no G
     Object.assign(window, {
       drawTwo: () =>
         strategic.frame([1000, 1000, 500, 500, 1280, 720, 0.018, 2]),
+      // A map half as wide as it is tall, under the same square grid.
+      drawTall: () =>
+        strategic.frame([500, 1000, 500, 500, 1280, 720, 0.018, 2]),
     });
   });
   const scene = page.locator("#strategic-scene");
@@ -161,22 +164,22 @@ test("your province is a paler tint of your colour and says so while it has no G
     .toBe("2");
   await expect(scene).toHaveAttribute("data-province-labels", "2");
   await expect(scene).toHaveAttribute("data-province-vacancies", "1");
-  const [west = 0, east = 0] = await scene.evaluate(
-    (canvas: HTMLCanvasElement) =>
-      [
-        [400, 700],
-        [600, 700],
-      ].map(([x = 0, y = 0]) => {
-        const at = canvas
-          .getContext("2d")
-          ?.getImageData(
-            Math.round(640 + (x - y) * 1.152),
-            Math.round(360 + (x + y - 1000) * 0.576),
-            1,
-            1,
-          ).data;
+  const tints = () =>
+    scene.evaluate((canvas: HTMLCanvasElement) => {
+      const tint = (x: number, y: number) => {
+        const left = Math.round(640 + (x - y) * 1.152);
+        const top = Math.round(360 + (x + y - 1000) * 0.576);
+        const at = canvas.getContext("2d")?.getImageData(left, top, 1, 1).data;
         return (at?.[2] ?? 0) - (at?.[0] ?? 0);
-      }),
-  );
+      };
+      return [tint(400, 700), tint(600, 700)];
+    });
+  const [west = 0, east = 0] = await tints();
   expect(west).toBeGreaterThan(east + 5);
+  await page.evaluate(() =>
+    (window as unknown as { drawTall(): void }).drawTall(),
+  );
+  await expect(scene).toHaveAttribute("data-province-vacancies", "1");
+  // Seen from the west half, where the narrow map lies.
+  expect((await tints())[0]).toBe(west);
 });

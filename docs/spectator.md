@@ -29,8 +29,9 @@ line names.
 
 - Record a game between AIs: `make ai-games AI_GAMES_ARGS="--games 1 --record
   <new folder> …"`, on a real map with `--source-package` and `--cut`. In Rust:
-  `HeadlessMatch::start_recorded(plan, candidates, cut, to)`, then
-  `finish_recording`. A match a person starts in the browser is not recorded yet.
+  `HeadlessMatch::start_recorded(plan, candidates, cut, civilisations, to)`,
+  then `finish_recording`. The save keeps the civilisations of `--civilisations`,
+  so a watcher needs no catalogue. A match a person starts in the browser is not recorded yet.
 - Watch: start the server with `AOE_WATCH_GAME=<folder>` and
   `AOE_MAP_PACKAGE_DIRECTORY` holding the game's map, then open the address
   above. The game may still be running: the server follows the file.

@@ -2,8 +2,37 @@ use super::super::Marks;
 use super::*;
 use crate::gameplay::Access;
 use crate::{HeadlessMatch, HeadlessPlan};
+use aoe_core::PlayerId;
+use aoe_simulation::GameWorld;
 
-/// Two AIs play a recorded game; its folder alone gives the same game again.
+/// A catalogue of two invented civilisations whose Scouts differ.
+fn catalogue(folder: &Path) -> PathBuf {
+    let civ = |id: u16, name: &str, hp: u16| {
+        serde_json::json!({
+            "id": id, "name": name, "era": "base", "emblem": format!("{}.png", "a".repeat(64)),
+            "description": "Invented bonus", "starting_scout_id": null,
+            "passive": [], "team": [], "age_passive": [[], [], []],
+            "tree": [{"id": 448, "name": "Scout", "kind": "unit", "available": true}],
+            "objects": {"448": {
+                "unit_class": 12, "hp": hp, "los_hundredths": 600, "footprint_hundredths": [50, 50],
+                "garrison": 0, "housing": 0, "enabled": true, "death_millis": null, "speed_hundredths": 134,
+                "cost": {"food": 80, "wood": 0, "stone": 0, "gold": 0},
+                "locations": [], "required_tech": null, "combat": null
+            }},
+            "research": {}
+        })
+    };
+    let pack = serde_json::json!({
+        "dat_blake3": "b".repeat(64),
+        "civilisations": [civ(2, "Northlanders", 61), civ(4, "Riverfolk", 47)]
+    });
+    let path = folder.join("civilisations.json");
+    std::fs::write(&path, pack.to_string()).unwrap();
+    path
+}
+
+/// Two AIs play a recorded game, each with a civilisation; its folder alone
+/// gives the same game again, civilisations included.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_recorded_ai_game_plays_again_tick_for_tick() {
     let maps = tempfile::tempdir().unwrap();
@@ -28,7 +57,8 @@ async fn a_recorded_ai_game_plays_again_tick_for_tick() {
         marks,
     };
     let cut = Some(TileRect::from_xywh(32, 32, 128, 128));
-    let game = HeadlessMatch::start_recorded(&plan, None, cut, &to)
+    let drawn = catalogue(games.path());
+    let game = HeadlessMatch::start_recorded(&plan, None, cut, Some(&drawn), &to)
         .await
         .unwrap();
     for _ in 0..300 {
@@ -36,10 +66,13 @@ async fn a_recorded_ai_game_plays_again_tick_for_tick() {
     }
     let service = game.gameplay();
     service.finish_recording().await.unwrap();
-    let (tick, hash) = {
+    let civilisations =
+        |world: &GameWorld| [0, 1].map(|seat| world.civilisation_rules(PlayerId(seat)).cloned());
+    let (tick, hash, played_with) = {
         let world = service.world.read().await;
-        (world.tick(), world.canonical_hash())
+        (world.tick(), world.canonical_hash(), civilisations(&world))
     };
+    assert!(played_with.iter().all(Option::is_some));
     let rows = std::fs::read_to_string(folder.join("orders.jsonl")).unwrap();
     assert!(rows.contains("orders"), "the AIs gave orders");
 
@@ -57,6 +90,7 @@ async fn a_recorded_ai_game_plays_again_tick_for_tick() {
     assert_eq!(state.differs_at, None);
     let world = played.world.read().await;
     assert_eq!((world.tick(), world.canonical_hash()), (tick, hash));
+    assert_eq!(civilisations(&world), played_with);
 }
 
 /// Nobody plays in a recording, so whoever watches it holds the clock, also
@@ -80,7 +114,7 @@ async fn the_clock_of_a_persons_recorded_game_belongs_to_its_watchers() {
         revision: "test".to_owned(),
         marks: Marks::default(),
     };
-    let game = HeadlessMatch::start_recorded(&plan, None, None, &to)
+    let game = HeadlessMatch::start_recorded(&plan, None, None, None, &to)
         .await
         .unwrap();
     let service = game.gameplay();
@@ -107,4 +141,72 @@ async fn the_clock_of_a_persons_recorded_game_belongs_to_its_watchers() {
         restart.is_some() && played.restart().is_none(),
         "one at a time"
     );
+}
+
+/// A game played on a part of a map lies on that part's ground: whoever asks
+/// this server for the map while it plays gets the part, in the game's tiles.
+#[tokio::test(flavor = "multi_thread")]
+async fn watchers_of_a_game_on_a_part_of_a_map_get_the_ground_of_that_part() {
+    let maps = tempfile::tempdir().unwrap();
+    let games = tempfile::tempdir().unwrap();
+    let folder = games.path().join("game");
+    let hash = HeadlessMatch::store_square_package(maps.path(), 192, 5).unwrap();
+    let plan = HeadlessPlan {
+        package_directory: maps.path().to_owned(),
+        map_hash: hash.clone(),
+        seats: 2,
+        seed: 5,
+        late_game_percent: None,
+        record_orders: false,
+        human: false,
+    };
+    let to = RecordTo {
+        folder: folder.clone(),
+        revision: "test".to_owned(),
+        marks: Marks::default(),
+    };
+    let cut = TileRect::from_xywh(32, 32, 128, 128);
+    let game = HeadlessMatch::start_recorded(&plan, None, Some(cut), None, &to)
+        .await
+        .unwrap();
+    game.gameplay().finish_recording().await.unwrap();
+
+    let state = crate::AppState::new(
+        &crate::Config {
+            bind: "127.0.0.1:0".parse().unwrap(),
+            scenario: aoe_scenario::SMOKE,
+            tick_hz: 20,
+            asset_pack: None,
+            map_package_directory: Some(maps.path().to_owned()),
+            open_map_package: None,
+            map_worker: None,
+            geodata_cache_directory: ".cache/geodata".into(),
+        },
+        "recorded-part-test",
+    )
+    .unwrap();
+    let served = async |x: i32, y: i32| {
+        let key = crate::terrain_cache::Key {
+            content_hash: hash.clone(),
+            x,
+            y,
+        };
+        crate::maps::terrain_chunk(&state, key, true).await.unwrap()
+    };
+    // The far corner of the part: no village's first look fetched it.
+    let whole = served(3, 3).await;
+    state.play_recorded_game(&folder, 0).await.unwrap();
+    let part = served(3, 3).await;
+
+    let played = state.gameplay.read().await.clone();
+    let world = played.world.read().await;
+    let aoe_simulation::Terrain::Map { generator, .. } = world.terrain() else {
+        panic!("the game has a map");
+    };
+    let ground = generator
+        .landscape_chunk_with_cancel(3, 3, &|| false)
+        .unwrap();
+    assert_eq!(part, aoe_map::CompactChunk::encode(&ground).unwrap());
+    assert_ne!(part, whole, "a chunk kept for the whole map is not reused");
+    assert_eq!(played.recorded_part(&[0; 32]), None, "another map is whole");
 }
