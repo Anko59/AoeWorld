@@ -172,29 +172,41 @@ fn a_scout_the_player_sends_far_away_leaves_the_crew() {
     advance(&mut w, 3);
     assert_eq!(w.ranger_status(ranger).unwrap().crew, 3);
     w.issue_move(crew[0], at(110, 110)).unwrap();
+    w.release_ranger_scouts(P0, &crew[..1]);
     advance(&mut w, 60);
     assert_eq!(w.ranger_of(crew[0]), None);
     assert_eq!(w.ranger_status(ranger).unwrap().crew, 2);
 }
 
+/// A Ranger at (20, 20) under fog, and three scouts that have explored far from it.
+fn explored_far() -> (GameWorld, EntityId, Vec<EntityId>) {
+    let mut w = world();
+    w.set_fog_disabled(false);
+    let ranger = w.spawn_kind(P0, UnitKind::Ranger, at(20, 20)).unwrap();
+    let crew = scouts(&mut w, 3, 21, 21);
+    advance(&mut w, 60);
+    let far = |&id: &EntityId| {
+        let tile = tile_of(&w, id);
+        (tile.x - 20).abs().max((tile.y - 20).abs()) > 38
+    };
+    assert!(crew.iter().any(far), "no scout went far");
+    (w, ranger, crew)
+}
+
 #[test]
 fn an_order_brings_back_a_crew_that_explored_far() {
-    let mut w = world();
-    let ranger = w.spawn_kind(P0, UnitKind::Ranger, at(20, 20)).unwrap();
-    scouts(&mut w, 3, 21, 21);
-    advance(&mut w, 90);
-    w.issue_ranger_order(P0, ranger, RangerOrder::Watch(TileCoord::new(30, 30)))
-        .unwrap();
-    advance(&mut w, 90);
-    assert_eq!(w.ranger_status(ranger).unwrap().crew, 3);
+    let (mut w, ranger, _) = explored_far();
+    for place in [TileCoord::new(30, 30), TileCoord::new(20, 30)] {
+        w.issue_ranger_order(P0, ranger, RangerOrder::Watch(place))
+            .unwrap();
+        advance(&mut w, 4);
+        assert_eq!(w.ranger_status(ranger).unwrap().crew, 3);
+    }
 }
 
 #[test]
 fn a_loaded_game_keeps_the_exploring_crew() {
-    let mut w = world();
-    let ranger = w.spawn_kind(P0, UnitKind::Ranger, at(50, 50)).unwrap();
-    scouts(&mut w, 3, 51, 51);
-    advance(&mut w, 8);
+    let (w, ranger, _) = explored_far();
     let snapshot = w.snapshot([0; 32]).unwrap();
     let mut restored = world();
     restored

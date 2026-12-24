@@ -3,8 +3,8 @@
 //! enemies the crew sees. It trains what the crew lacks at a Stable nearby. Every order is one
 //! the player could give: a move, auto-scout or training.
 use super::{
-    ADOPT_TILES, KEEP_TILES, LEASH_TILES, PERIOD_SECONDS, RANGER_CREW, RangerGoal, SIGHT_TILES,
-    SWEEP_TILES, WATCH_TILES, distance,
+    ADOPT_TILES, KEEP_TILES, PERIOD_SECONDS, RANGER_CREW, RangerGoal, SIGHT_TILES, SWEEP_TILES,
+    WATCH_TILES, distance,
 };
 use crate::game_world::IdList;
 use crate::{
@@ -65,7 +65,7 @@ impl GameWorld {
         let (player, goal, crew) = (record.player, record.goal, record.crew.clone());
         let here = unit.position.tile_floor();
         let mut work = 1u64;
-        let mut crew = self.tidy_scouts(id, player, here, crew);
+        let mut crew = self.tidy_scouts(id, player, crew);
         work += crew.len() as u64;
         let room = RANGER_CREW.saturating_sub(crew.len());
         // A loaded game has the scouts still exploring but not whose they were.
@@ -181,10 +181,9 @@ impl GameWorld {
                 continue;
             }
             // A scout already on the way fills the next place.
-            if b.production_queue
-                .iter()
-                .any(|entry| entry.kind == ProductionKind::Unit(scout))
-            {
+            if b.production_queue.iter().any(|entry| {
+                matches!(entry.kind, ProductionKind::Unit(kind) if self.is_ranger_scout(player, kind))
+            }) {
                 return;
             }
             let stays = b
@@ -209,19 +208,7 @@ impl GameWorld {
     }
 
     /// The crew without the dead, the departed and the scouts the player took away.
-    fn tidy_scouts(
-        &mut self,
-        ranger: EntityId,
-        player: PlayerId,
-        here: TileCoord,
-        crew: IdList,
-    ) -> IdList {
-        let goal = self
-            .economy
-            .rangers
-            .records
-            .get(&ranger)
-            .and_then(|record| record.goal.map(RangerGoal::place));
+    fn tidy_scouts(&mut self, ranger: EntityId, player: PlayerId, crew: IdList) -> IdList {
         let mut kept = IdList::new();
         for scout in crew {
             let stays = self.unit(scout).is_some_and(|u| {
@@ -229,7 +216,6 @@ impl GameWorld {
                     && self.is_ranger_scout(player, u.kind)
                     && u.player == player
                     && !self.commanded(scout)
-                    && (u.auto_scout || !self.sent_away(scout, here, goal))
             }) && self.ranger_of(scout) == Some(ranger);
             if stays {
                 kept.insert(scout);
@@ -243,16 +229,6 @@ impl GameWorld {
     /// A General or a Vassal leads it.
     fn commanded(&self, scout: EntityId) -> bool {
         self.general_controller(scout).is_some() || self.vassal_controller(scout).is_some()
-    }
-
-    /// Walking somewhere off the leash of both the Ranger and its order: the
-    /// player sent it there.
-    fn sent_away(&self, scout: EntityId, here: TileCoord, goal: Option<TileCoord>) -> bool {
-        self.movement_order(scout).is_some_and(|order| {
-            let to = order.destination.tile_floor();
-            distance(to, here) > LEASH_TILES
-                && goal.is_none_or(|place| distance(to, place) > LEASH_TILES)
-        })
     }
 
     /// The nearest scouts of the player that no one leads yet: idle ones, or

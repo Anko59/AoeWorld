@@ -28,8 +28,6 @@ const KEEP_TILES: i32 = 6;
 const SWEEP_TILES: i32 = 18;
 /// Radius of the posts the crew stands on while watching.
 const WATCH_TILES: i32 = 5;
-/// Scouts farther than this from their Ranger were taken away by the player.
-const LEASH_TILES: i32 = SWEEP_TILES + 2 * KEEP_TILES + 8;
 /// How far a crew member sees for the card's sightings.
 const SIGHT_TILES: i32 = 10;
 
@@ -112,6 +110,21 @@ impl GameWorld {
             }
             for scout in ranger.crew {
                 self.economy.rangers.crewed.remove(&scout);
+            }
+        }
+    }
+
+    /// The player ordered these units themselves: the scouts among them leave their crews.
+    pub fn release_ranger_scouts(&mut self, player: PlayerId, ids: &[EntityId]) {
+        for &id in ids {
+            let Some(ranger) = self.ranger_of(id) else {
+                continue;
+            };
+            if let Some(record) = self.economy.rangers.records.get_mut(&ranger)
+                && record.player == player
+            {
+                record.crew.remove(&id);
+                self.economy.rangers.crewed.remove(&id);
             }
         }
     }
