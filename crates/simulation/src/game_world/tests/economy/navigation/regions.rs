@@ -146,7 +146,8 @@ fn an_enemy_formation_enters_a_gate_held_open_by_a_defender() {
     assert_eq!(run(1), run(4));
 }
 
-/// The enemy army of the walled-base scenario after 30 s: members inside the
+/// The enemy army of the walled-base scenario after 60 s, when every soldier
+/// has found a piece of wall with room beside it: members inside the
 /// fort, members still moving (pressers), and the state hash.
 fn enemy_into_walled_base() -> (usize, usize, [u8; 32]) {
     let (mut world, _, _) = village();
@@ -159,7 +160,7 @@ fn enemy_into_walled_base() -> (usize, usize, [u8; 32]) {
     world
         .issue_formation_move(PlayerId(1), &army, Formation::Line, inside, false, false)
         .unwrap();
-    advance(&mut world, 600);
+    advance(&mut world, 1200);
     let rect = aoe_core::TileRect::from_xywh(o.x, o.y, 11, 9);
     let units: Vec<_> = army.iter().map(|&id| world.unit(id).unwrap()).collect();
     for u in units.iter().filter(|u| u.moving) {
@@ -188,10 +189,40 @@ fn enemy_into_walled_base() -> (usize, usize, [u8; 32]) {
 #[test]
 fn an_enemy_army_ordered_into_a_walled_base_settles_outside_with_no_pressers() {
     let (inside, pressers, hash) = enemy_into_walled_base();
-    eprintln!("walled base after 30 s: inside={inside} pressers={pressers}");
+    eprintln!("walled base after 60 s: inside={inside} pressers={pressers}");
     assert_eq!(inside, 0, "nobody entered through the closed gates");
     assert_eq!(pressers, 0, "the army settled at its frontier");
     assert_eq!(hash, enemy_into_walled_base().2, "deterministic");
+}
+
+/// The inside of a wall is no free place for the soldiers before it: they
+/// were all sent to the one point nearest to it.
+#[test]
+fn attackers_of_a_wall_are_never_sent_to_its_closed_side() {
+    let (mut world, _, _) = village();
+    world.set_fog_disabled(true);
+    let o = TileCoord::new(100, 100);
+    fort(&mut world, o, true);
+    advance(&mut world, 2);
+    let army = militia(&mut world, 1, &block(o.x + 5, o.y + 12, 8));
+    let wall = world
+        .building_at_tile(TileCoord::new(o.x + 7, o.y + 8))
+        .unwrap();
+    for &id in &army {
+        world.issue_attack(PlayerId(1), id, wall).unwrap();
+    }
+    for _ in 0..400 {
+        world.advance();
+        let goals: Vec<_> = army
+            .iter()
+            .filter_map(|&id| world.movement_order(id))
+            .map(|order| order.destination)
+            .collect();
+        for (n, at) in goals.iter().enumerate() {
+            assert!(at.tile_floor().y > o.y + 8, "{at:?}");
+            assert!(!goals[..n].contains(at), "two on one point {at:?}");
+        }
+    }
 }
 
 #[test]
