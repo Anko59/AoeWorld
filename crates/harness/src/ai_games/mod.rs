@@ -96,11 +96,11 @@ pub struct Options {
     #[arg(long, conflicts_with_all = ["save", "stage_list", "corpus", "rotate"])]
     record: Option<PathBuf>,
     /// Write every order, event and minute of the game to this file (docs/ai-league.md).
-    #[arg(long, conflicts_with_all = ["save", "stage_list", "corpus", "rotate"])]
+    #[arg(long, conflicts_with_all = ["save", "stage_list", "corpus", "rotate", "cost", "budgets"])]
     events: Option<PathBuf>,
     /// Play as if a person were in the game and looked at nothing: all land by the simpler rules of
     /// unwatched land, as most of it is in a real match. Without it every unit is played in full.
-    #[arg(long, conflicts_with_all = ["record", "save", "stage_list", "corpus"])]
+    #[arg(long, conflicts_with_all = ["record", "save", "stage_list", "corpus", "cost", "budgets"])]
     unwatched: bool,
     /// Directory for the tiny map packages (and the map of --save or --stage-list).
     #[arg(long, default_value = ".cache/ai-games/packages")]

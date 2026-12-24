@@ -397,6 +397,7 @@ impl GameWorld {
                     let rect = footprint;
                     changed.extend(self.query(rect).0.into_iter().map(|u| u.id));
                 }
+                self.note_razed(target, attacker_id);
                 self.destroy_building(target);
                 if completed_center {
                     self.alert_town_lost(target, player, footprint.min, false);

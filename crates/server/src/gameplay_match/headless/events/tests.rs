@@ -93,7 +93,13 @@ fn an_order_says_who_where_and_why_not() {
         r#"{"Formation":{"unit_ids":[7,8,9,10,11,12,13,14],"destination":{"x":2048,"y":5000}}}"#;
     let site = r#"{"Build":{"builder_ids":[4],"kind":"Dock","origin":{"x":176,"y":340}}}"#;
     let hit = r#"{"Attack":{"entity_id":715,"target_id":189}}"#;
-    for text in [march, site, hit] {
+    let gather = r#"{"Each":[{"Gather":{"entity_id":5,"resource_id":90}},{"Gather":{"entity_id":6,"resource_id":90}}]}"#;
+    let patrol = r#"{"PatrolSelection":[[7,8,9],{"x":2048,"y":5000}]}"#;
+    let stop = r#"{"StopSelection":[7,8,9]}"#;
+    let trade = r#"{"Trade":[7,9]}"#;
+    let land = r#"{"Unload":{"transport_id":12,"destination":{"x":176,"y":340}}}"#;
+    let bell = r#"{"TownBell":3}"#;
+    for text in [march, site, hit, gather, patrol, stop, trade, land, bell] {
         let order = AppliedOrder {
             tick: 42,
             player: PlayerId(3),
@@ -119,6 +125,19 @@ fn an_order_says_who_where_and_why_not() {
         head(&rows[2]),
         "orders 42 3 Attack RejectedNotOwner 1 715 189  "
     );
+    let short: Vec<_> = rows[3..]
+        .iter()
+        .map(|r| format!("{} {}", r[3], r[5..10].join(" ")))
+        .collect();
+    let told = [
+        "Gather 2 5 90  ",
+        "PatrolSelection 3 7  2 4",
+        "StopSelection 3 7   ",
+        "Trade 1 7 9  ",
+        "Unload 1 12  176 340",
+        "TownBell 1  3  ",
+    ];
+    assert_eq!(short, told);
 }
 
 #[tokio::test]
@@ -189,9 +208,11 @@ fn slow_siege_is_named_and_a_conquered_realm_is_told_what_was_taken() {
         .collect();
     let has = |line: String| assert!(told.contains(&line), "{line}: {told:?}");
     has(format!(
-        "1 lost TownCenter {} 0 {} Trebuchet",
+        "1 lost TownCenter {} 0 {} TrebuchetUnpacked",
         center.0, siege.0
     ));
     has(format!("0 converted Villager {} 1  ", villager.0));
     has(format!("1 taken Villager {} 0  ", villager.0));
+    let seen = |row: &Vec<String>| row[0] == "seen" && row[2] == "0" && row[4] == "TownCenter";
+    assert!(rows(&path).iter().any(seen), "the siege sees what it razes");
 }

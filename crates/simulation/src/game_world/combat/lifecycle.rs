@@ -393,6 +393,19 @@ impl GameWorld {
         }
     }
 
+    pub(super) fn note_razed(&mut self, building: EntityId, attacker: EntityId) {
+        let (now, kept) = (self.tick, 10 * u64::from(self.config.tick_hz));
+        self.combat.razed.retain(|(at, ..)| at.0 + kept >= now.0);
+        self.combat.razed.push((now, building, attacker));
+    }
+
+    /// Who razed this building, told for ten seconds; nobody razed one that was
+    /// deleted, given up or captured.
+    pub fn razed_by(&self, building: EntityId) -> Option<EntityId> {
+        let of = |&&(_, razed, _): &&(Tick, EntityId, EntityId)| razed == building;
+        self.combat.razed.iter().find(of).map(|&(.., by)| by)
+    }
+
     /// A building at 0 HP disappears; its tiles become walkable and the
     /// population it supported goes away. Queued training is lost unrefunded.
     pub(crate) fn destroy_building(&mut self, id: EntityId) {

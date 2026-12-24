@@ -8,7 +8,7 @@ mod tests;
 use super::{HeadlessError, HeadlessMatch};
 use crate::gameplay_match::AppliedOrder;
 use aoe_core::{EntityId, PlayerId, TileCoord};
-use aoe_simulation::{GameBuilding, GameUnit, GameWorld, UnitKind, UnitTask};
+use aoe_simulation::{BuildingKind, GameBuilding, GameUnit, GameWorld, UnitKind, UnitTask};
 use flate2::{Compression, write::GzEncoder};
 use std::{
     collections::BTreeMap,
@@ -20,11 +20,23 @@ use std::{
 /// A second, and a minute, of the ten ticks a headless match runs.
 const SECOND: u64 = 10;
 const MINUTE: u64 = 600;
-/// The hit that razes a building takes it out of the world at once, so only the one before is seen:
-/// more seconds than the slowest siege engine reloads (a Trebuchet, ten) and its shot flies.
-const SIEGE_PAUSE: u64 = 15;
 
 type Out = BufWriter<GzEncoder<File>>;
+
+#[derive(Clone, Copy)]
+enum Kind {
+    Unit(UnitKind),
+    Building(BuildingKind),
+}
+
+impl std::fmt::Display for Kind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unit(kind) => write!(f, "{kind:?}"),
+            Self::Building(kind) => write!(f, "{kind:?}"),
+        }
+    }
+}
 
 /// A building as it was a second ago: a razed one leaves nothing behind to read.
 struct Standing {
@@ -32,8 +44,6 @@ struct Standing {
     kind: String,
     at: TileCoord,
     complete: bool,
-    hit_by: Option<EntityId>,
-    hit_at: u64,
 }
 
 #[derive(Default)]
@@ -50,7 +60,7 @@ pub struct EventLog {
     out: Out,
     players: Vec<PlayerId>,
     /// Kind and owner of every unit and building there ever was, to name an attacker that is gone.
-    known: BTreeMap<EntityId, (PlayerId, String)>,
+    known: BTreeMap<EntityId, (PlayerId, Kind)>,
     fallen: std::collections::BTreeSet<EntityId>,
     standing: BTreeMap<EntityId, Standing>,
     realms: BTreeMap<PlayerId, Realm>,
@@ -115,6 +125,7 @@ impl EventLog {
         if self.last.is_some_and(|last| tick < last + SECOND) {
             return Ok(());
         }
+        self.refresh(world);
         self.units(world, tick)?;
         self.buildings(world, tick)?;
         self.realms(world, tick)?;
@@ -123,6 +134,18 @@ impl EventLog {
         }
         self.last = Some(tick);
         Ok(())
+    }
+
+    /// An upgrade, or a Trebuchet set up, changes the kind of what is known already: a kill is
+    /// told with the kind the attacker has now.
+    fn refresh(&mut self, world: &GameWorld) {
+        let units = units(world).map(|(unit, _)| (unit.id, Kind::Unit(unit.kind)));
+        let buildings = world.buildings().map(|b| (b.id, Kind::Building(b.kind)));
+        for (id, now) in units.chain(buildings) {
+            if let Some((_, kind)) = self.known.get_mut(&id) {
+                *kind = now;
+            }
+        }
     }
 
     /// One row of `events`: what happened to `which` of `player`, and who did it.
@@ -167,7 +190,8 @@ impl EventLog {
             let before = self.known.get(&unit.id).map(|(owner, _)| *owner);
             if before != Some(unit.player) {
                 let kind = format!("{:?}", unit.kind);
-                self.known.insert(unit.id, (unit.player, kind.clone()));
+                self.known
+                    .insert(unit.id, (unit.player, Kind::Unit(unit.kind)));
                 let (what, by) = match before {
                     Some(owner) => ("converted", By::Realm(owner)),
                     None if self.last.is_none() => ("start", By::Nobody),
@@ -218,7 +242,7 @@ impl EventLog {
             };
             if let Some(what) = what {
                 self.known
-                    .insert(building.id, (standing.owner, standing.kind.clone()));
+                    .insert(building.id, (standing.owner, Kind::Building(building.kind)));
                 let which = (building.id, standing.at);
                 let by = match before.filter(|b| b.owner != standing.owner) {
                     Some(b) => {
@@ -235,11 +259,11 @@ impl EventLog {
         for (owner, what, kind, which, by) in told {
             self.event(tick, owner, what, &kind, Some(which), by)?;
         }
-        let pause = SIEGE_PAUSE * u64::from(world.config().tick_hz);
         for (id, gone) in std::mem::replace(&mut self.standing, now) {
-            let by = gone.hit_by.filter(|_| gone.hit_at + pause >= tick);
-            // One that nobody hit was deleted, or its foundation was given up.
-            let (what, by) = by.map_or(("removed", By::Nobody), |by| ("lost", By::Attacker(by)));
+            // One that nobody razed was deleted, or its foundation was given up.
+            let (what, by) = world
+                .razed_by(id)
+                .map_or(("removed", By::Nobody), |by| ("lost", By::Attacker(by)));
             self.event(tick, gone.owner, what, &gone.kind, Some((id, gone.at)), by)?;
         }
         Ok(())
@@ -375,6 +399,10 @@ impl EventLog {
     }
 
     fn seen(&mut self, world: &GameWorld, minute: u64, all: &[GameUnit]) -> std::io::Result<()> {
+        let buildings: Vec<_> = world
+            .buildings()
+            .filter(|b| b.hp > 0 && self.players.contains(&b.player))
+            .collect();
         for &player in &self.players {
             if !self.realms.get(&player).is_some_and(|realm| realm.alive) {
                 continue;
@@ -382,16 +410,18 @@ impl EventLog {
             // Of one owner and kind in one area of 16 tiles: how many, and where the first is.
             let mut groups: BTreeMap<(PlayerId, String, i32, i32), (u32, TileCoord)> =
                 BTreeMap::new();
+            let mut see = |owner, kind: Kind, at: TileCoord| {
+                let key = (owner, kind.to_string(), at.x / 16, at.y / 16);
+                groups.entry(key).or_insert((0, at)).0 += 1;
+            };
             for unit in all.iter().filter(|unit| unit.player != player) {
                 if world.unit_visible_to(player, unit.id) {
-                    let at = tile(unit);
-                    let key = (
-                        unit.player,
-                        format!("{:?}", unit.kind),
-                        at.x / 16,
-                        at.y / 16,
-                    );
-                    groups.entry(key).or_insert((0, at)).0 += 1;
+                    see(unit.player, Kind::Unit(unit.kind), tile(unit));
+                }
+            }
+            for b in buildings.iter().filter(|b| b.player != player) {
+                if world.building_entity_visible_to(player, b.id) {
+                    see(b.player, Kind::Building(b.kind), b.footprint.min);
                 }
             }
             for ((owner, kind, _, _), (count, at)) in groups {
@@ -421,8 +451,6 @@ impl Standing {
             kind: format!("{:?}", building.kind),
             at: building.footprint.min,
             complete: building.is_complete(),
-            hit_by: building.last_hit.map(|hit| hit.attacker),
-            hit_at: building.last_hit.map_or(0, |hit| hit.tick.0),
         }
     }
 }
