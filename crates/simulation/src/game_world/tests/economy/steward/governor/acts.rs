@@ -156,6 +156,12 @@ fn a_governor_gives_the_villagers_without_a_place_another_steward() {
         w.insert_building(P0, BuildingKind::TownCenter, ground, true)
             .unwrap();
         let steward = seated_steward(&mut w, first);
+        let governor = governor_at(&mut w, first);
+        for x in 0..12 {
+            let ground = TileRect::from_xywh(24 + 3 * x, 154, 2, 2);
+            w.insert_building(P0, BuildingKind::House, ground, true)
+                .unwrap();
+        }
         for i in 0..villagers {
             let tile = TileCoord::new(100 + i % 10, 104 + i / 10);
             w.spawn_villager(P0, WorldPosition::from_tile_center(tile).unwrap())
@@ -163,11 +169,11 @@ fn a_governor_gives_the_villagers_without_a_place_another_steward() {
         }
         let settings = crate::StewardSettings {
             cap: 10,
+            training: false,
             ..crate::StewardSettings::default()
         };
         w.issue_steward_settings(P0, steward, settings).unwrap();
         let towns = towns_in_first_province(&w);
-        let governor = governor_at(&mut w, first);
         let ticks = 90 * tick_hz(&w);
         advance(&mut w, ticks);
         let card = w.governor_card(governor).unwrap();
