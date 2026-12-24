@@ -4,7 +4,7 @@ import { drawTethers, initBoard } from '/navigation/landscape/layout/board.js';
 import { createLane, FOE, REACH, SEEN } from '/navigation/landscape/layout/group.js';
 import { createStamps } from '/navigation/landscape/layout/stamps.js';
 import { baseBox, baseItems, baseRule, nameBases } from '/navigation/landscape/bases.js';
-import { drawFight, fightBadge, fightRule, findFights } from '/navigation/landscape/fights.js';
+import { drawFight, fightBadge, fightRule, findFights, NEAR } from '/navigation/landscape/fights.js';
 import { initUnits, lastSeen, leadShare, unitRule } from '/navigation/landscape/groups.js';
 import { drawResource, initResources, resourceArt, resourceBox, resourceRule } from '/navigation/landscape/resources.js';
 import { armyBox, drawArmy, drawWorkers, homeIndex, nameArmies, workerBox } from '/navigation/landscape/units.js';
@@ -24,7 +24,7 @@ export function initSymbols({ fog, actors, settlements, tokens, contacts, standi
     workers: createLane(REACH.worker, unitRule), resources: createLane(REACH.resource, resourceRule),
   };
   // The men lost in the fog, as of the same moment as the men in sight.
-  let lost = [], picks = [], represented = 0;
+  let lost = [], sightings, picks = [], represented = 0;
   // All that a bubble shows: the men of each owner and the unit on its face.
   function bubble(group) {
     const lead = leadShare(group);
@@ -38,13 +38,13 @@ export function initSymbols({ fog, actors, settlements, tokens, contacts, standi
       tiered && options.buildings && { name: 'bases', version: `${settlements.version},${markers}`,
         source: () => baseItems(settlements.places(), markers), box: baseBox },
       options.armies && { name: 'fights', version: `${units.version},${standing.revision}`,
-        source: () => findFights(units.soldiers(), standing.teamOf), box: group => fightBadge(group).box },
+        source: () => findFights(units.brawlers(NEAR), standing.teamOf), box: group => fightBadge(group).box },
       (options.armies || options.threats) && { name: 'armies', version: `${units.version},${options.armies},${options.threats}`,
-        source: () => [...options.armies ? units.soldiers() : [], ...options.threats ? lost : []], box: armyBox },
+        source: near => [...options.armies ? units.soldiers(near) : [], ...options.threats ? lost : []], box: armyBox },
       { name: 'managers', version: `${tokens.version},${options.armies},${options.economy}`,
         source: () => tokens.managers(options), box: managerBox },
       options.economy && { name: 'workers', version: units.version, source: units.workers, box: workerBox },
-      options.resources && { name: 'resources', version: resources.version, source: () => resources.items(unit), box: resourceBox },
+      options.resources && { name: 'resources', version: resources.version, source: near => resources.items(unit, near), box: resourceBox },
     ].filter(Boolean).map(layer => ({ ...layer, lane: lanes[layer.name] }));
   }
   return {
@@ -52,9 +52,13 @@ export function initSymbols({ fog, actors, settlements, tokens, contacts, standi
     refresh(revision, now, options, worldWidth, worldHeight) {
       resources.world(worldWidth, worldHeight);
       const counted = options.resources && resources.refresh(now);
-      const next = `${revision},${contacts.revision()}`;
-      const moved = (options.armies || options.economy || options.threats) && units.ready(next, now);
+      const seen = contacts.revision(), next = `${revision},${seen}`;
+      // The list of the last seen is written at each draw: when it changed, all are
+      // counted at once, so that one draw shows it with the men it belongs to.
+      const moved = (options.armies || options.economy || options.threats) && units.ready(next, now)
+        || options.threats && seen !== sightings;
       if (moved) {
+        sightings = seen;
         units.update(actors.records(), next, now);
         lost = lastSeen(contacts.seen());
       }

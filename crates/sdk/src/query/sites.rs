@@ -7,7 +7,9 @@ impl World {
     /// A tile for a new `kind` building near `near`, or `None`: every footprint
     /// tile explored exactly (not inferred from the overview), walkable and
     /// free of resources and known buildings, with
-    /// `gap` free tiles around so villagers can still pass. A top-left tile in
+    /// `gap` free tiles around so villagers can still pass. Even with no gap
+    /// one tile stays free to a building that blocks the way too: a town that
+    /// fills its streets shuts in the soldiers standing there. A top-left tile in
     /// `avoid` is never returned: a caller whose nearest site was refused asks
     /// again without it and gets the next one, not the same one forever.
     pub fn find_build_site(
@@ -41,7 +43,7 @@ impl World {
         if origins.width() <= 0 || origins.height() <= 0 {
             return None;
         }
-        let mut blocked = self.blocked_origins(origins, area, side, depth, gap);
+        let mut blocked = self.blocked_origins(origins, area, kind, gap);
         for &tile in avoid {
             if origins.contains(tile) {
                 blocked.mark(TileRect::from_xywh(tile.x, tile.y, 1, 1));
@@ -80,15 +82,16 @@ impl World {
         &self,
         origins: TileRect,
         area: TileRect,
-        side: i32,
-        depth: i32,
+        kind: BuildingKind,
         gap: i32,
     ) -> BlockedOrigins {
+        let (side, depth) = (kind.side(), kind.depth());
         let mut blocked = BlockedOrigins::new(origins);
-        let mut obstacle = |rect| blocked.obstacle(rect, side, depth, gap);
         for building in self.buildings.values() {
-            obstacle(building.footprint);
+            let street = i32::from(kind.keeps_street() && building.kind.keeps_street());
+            blocked.obstacle(building.footprint, side, depth, gap.max(street));
         }
+        let mut obstacle = |rect| blocked.obstacle(rect, side, depth, gap);
         for node in self.nodes(None, Some(area)) {
             if self.amounts.get(&node.id).copied().unwrap_or(node.initial) > 0 {
                 obstacle(TileRect::from_xywh(node.tile.x, node.tile.y, 1, 1));

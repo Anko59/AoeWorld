@@ -140,7 +140,7 @@ impl GameplayService {
         Self::from_world_slots(world, setups, None, None)
     }
 
-    /// Units alive in the world, and what the last tick spent where.
+    /// Current tick and the number of units on the field.
     pub(crate) async fn tick_and_units(&self) -> (u64, usize) {
         let world = self.world.read().await;
         (world.tick().0, world.unit_count())
@@ -275,6 +275,11 @@ impl GameplayService {
             let _ = sender.send(rejection).await;
             return;
         };
+        // A camera move keeps the resource amounts. An explicit recovery
+        // also repairs a lost resource baseline.
+        if whole {
+            session.resource_revision = None;
+        }
         self.person_sees(session_id, session, subscription);
         let failed = !fanout::subscription::Delivery::offer(
             &mut session.subscription_delivery,
@@ -319,13 +324,10 @@ impl GameplayService {
             .into_iter()
             .map(|state| (state.player, state))
             .collect::<BTreeMap<_, _>>();
-        let camera = (unit_zoom || session.ai).then_some(region);
-        let all_buildings = economy::subscription_buildings(world, sight, camera);
-        let more_buildings = all_buildings.len() > aoe_protocol::MAX_ECONOMY_BUILDINGS;
-        let buildings = all_buildings
-            .into_iter()
-            .take(aoe_protocol::MAX_ECONOMY_BUILDINGS)
-            .collect::<BTreeMap<_, _>>();
+        let close = unit_zoom || session.ai;
+        let limit = aoe_protocol::MAX_ECONOMY_BUILDINGS;
+        let (buildings, more_buildings) =
+            economy::first_buildings(world, sight, region, close, limit);
         let units = units
             .iter()
             .map(|unit| economy::unit_state(world, unit).for_viewer(player))
@@ -368,8 +370,8 @@ impl GameplayService {
         session.resident_buildings = buildings;
         session.resident_animals = animals;
         session.resident_projectiles = projectiles;
-        session.resident_move_queues =
-            fanout::move_queues(world, player, units.iter().map(|u| u.id));
+        let ids = units.iter().map(|u| u.id);
+        session.resident_move_queues = Arc::new(fanout::move_queues(world, player, ids));
         session.vision_revision = Some(vision_revision);
         let land = world.land_control_seen(player, sight.all);
         let holding_message = economy::holdings::message(&land, revision, world.tick());
@@ -410,21 +412,24 @@ impl GameplayService {
             initial.push(GameplayServerMessage::MoveQueues {
                 revision,
                 tick: world.tick(),
-                queues: session.resident_move_queues.clone(),
+                queues: (*session.resident_move_queues).clone(),
             });
         }
-        let zones = session.office_zones.initial(world, player, session.ai);
+        let pending = session.behind();
+        let zones = session
+            .office_zones
+            .initial(world, player, session.ai, pending);
         Some(Box::new(initial.into_iter().chain(zones)))
     }
 
     /// What a person's camera shows is an input of the next tick. A
     /// spectator's changes nothing in the game.
-    fn person_sees(&self, id: u64, session: &Session, seen: Subscription) {
+    pub(crate) fn person_sees(&self, id: u64, session: &Session, seen: Subscription) {
         if session.ai || session.slot.is_none() {
             return;
         }
         let view = aoe_simulation::HumanView {
-            player: session.viewer,
+            player: session.eyes(),
             region: seen.region,
             unit_zoom: seen.unit_zoom,
         };

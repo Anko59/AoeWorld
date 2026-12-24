@@ -1,6 +1,6 @@
 use super::*;
-use aoe_core::TileCoord;
-use aoe_protocol::{Age, GOVERNOR_TOWNS, GarrisonUnitState, GovernorReport};
+use aoe_core::{TileCoord, WorldPosition};
+use aoe_protocol::{Age, GOVERNOR_TOWNS, GarrisonUnitState, GovernorReport, UnitTask};
 use wasm_bindgen_test::wasm_bindgen_test;
 
 fn occupant(id: u32, kind: UnitKind) -> GarrisonUnitState {
@@ -55,16 +55,63 @@ fn a_town_center_reports_its_steward_and_its_governor() {
         age: Age::Castle,
     };
     let [x, y] = village::building_center(&town);
-    let rows = records(std::slice::from_ref(&town), &[], PlayerId(0));
+    let rows = records(std::slice::from_ref(&town), &[], PlayerId(0), Some(town.id));
     assert_eq!(
         rows,
         [
-            [0.0, 5.0, 8.0, x, y, -1.0, 100.0, 0.0, 0.0, 0.0],
+            // The selected building marks its manager; a Governor's last
+            // number stays the stone.
+            [0.0, 5.0, 8.0, x, y, -1.0, 100.0, 0.0, 0.0, 1.0],
             [2.0, 5.0, 9.0, x, y, 4.0, 90.0, 80.0, 70.0, 60.0],
         ]
         .concat()
     );
-    assert!(records(&[town], &[], PlayerId(1)).is_empty());
+    assert!(records(&[town], &[], PlayerId(1), None).is_empty());
+}
+
+fn walker(id: u32, kind: UnitKind) -> GameplayUnitState {
+    GameplayUnitState {
+        id: EntityId(id),
+        player: PlayerId(0),
+        position: WorldPosition::new(2048, 1024),
+        moving: false,
+        planning: false,
+        facing: 0,
+        kind,
+        task: UnitTask::Idle,
+        carried: None,
+        gathering: None,
+        hp: 25,
+        max_hp: 25,
+        attack_target: None,
+        last_hit: None,
+        death_tick: None,
+        hunt_target: None,
+        death_hunt: None,
+        auto_scout: false,
+        can_auto_scout: false,
+        sergeant: false,
+        cargo_count: 0,
+        native_action: None,
+        home_castle: None,
+        managed_by: None,
+        commanded_by: None,
+        general: None,
+        stance: Default::default(),
+    }
+}
+
+#[wasm_bindgen_test]
+fn a_steward_and_a_governor_on_foot_report_where_they_walk() {
+    let (steward, governor) = (walker(8, UnitKind::Steward), walker(9, UnitKind::Governor));
+    assert_eq!(
+        records([], &[&steward, &governor], PlayerId(0), None),
+        [
+            [0.0, -1.0, 8.0, 2.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0],
+            [2.0, -1.0, 9.0, 2.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0],
+        ]
+        .concat()
+    );
 }
 
 #[wasm_bindgen_test]

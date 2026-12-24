@@ -204,6 +204,7 @@ impl GameWorld {
                 };
                 ranger.goal = goal;
                 ranger.held_by_king = held_by_king && goal.is_some();
+                self.economy.rangers.restored.insert(id);
                 true
             }
             Some(Management::Spy { reveal_left }) => {

@@ -64,6 +64,7 @@ fn apply_with_slots(
         return CommandResult::RejectedNotOwner;
     }
     let commanded = commanded_units(&action);
+    let ordered = selections::ordered_units(&action);
     let result = match action {
         PendingAction::Diplomacy {
             player: other,
@@ -416,6 +417,9 @@ fn apply_with_slots(
             .map(|_| ()),
     };
     use aoe_simulation::{EconomyError as E, GameWorldError as W};
+    if result.is_ok() {
+        world.release_ranger_scouts(player, &ordered);
+    }
     if result.is_ok()
         && let Some((ids, march)) = commanded
     {

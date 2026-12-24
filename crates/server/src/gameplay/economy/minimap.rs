@@ -5,9 +5,15 @@ use aoe_protocol::{GameplayServerMessage, UnitKind};
 use aoe_simulation::GameWorld;
 use std::collections::BTreeMap;
 
-/// Stagger alongside holdings, on even ticks for seats seen every other tick.
-pub(crate) fn due(tick: aoe_core::Tick, viewer: PlayerId) -> bool {
-    (tick.0 + 2 * u64::from(viewer.0)).is_multiple_of(20)
+/// Holdings use even ticks for seats seen every other tick.
+pub(crate) fn holdings_due(tick: aoe_core::Tick, viewer: PlayerId) -> bool {
+    (tick.0 + 2 * u64::from(viewer.0)) % 20 == 4
+}
+
+/// Only humans receive this layer. Avoid the common land, holdings
+/// and AI fog updates while maintaining one report every two seconds.
+pub(crate) fn map_due(tick: aoe_core::Tick, viewer: PlayerId) -> bool {
+    (tick.0 + 2 * u64::from(viewer.0)) % 20 == 7
 }
 
 pub(crate) fn overview(world: &GameWorld, sight: impl Into<Sight>) -> GameplayServerMessage {

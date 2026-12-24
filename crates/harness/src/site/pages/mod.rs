@@ -4,15 +4,12 @@ mod game;
 pub(crate) mod layout;
 mod ops;
 
-use super::Site;
+use super::{Site, unseen};
 
 /// Every page: file name and HTML.
 pub(crate) fn render(site: &Site) -> Vec<(String, String)> {
     let page = |file: &str, title: &str, body: String| {
-        (
-            file.to_owned(),
-            layout::page(file, title, &site.generated_at, &body),
-        )
+        (file.to_owned(), layout::page(file, title, site, &body))
     };
     let mut today = String::new();
     game::today(site, &mut today);
@@ -38,5 +35,12 @@ pub(crate) fn render(site: &Site) -> Vec<(String, String)> {
         "Contributors",
         delivery::contributors(site),
     ));
+    if !site.unseen.is_empty() {
+        pages.push(page(
+            layout::UNSEEN,
+            "What unseen land costs us",
+            unseen::page::body(&site.unseen),
+        ));
+    }
     pages
 }

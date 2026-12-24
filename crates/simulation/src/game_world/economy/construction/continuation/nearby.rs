@@ -112,6 +112,7 @@ impl GameWorld {
         {
             self.resume_trade(builder);
         }
+        self.rest_after_building(builder);
     }
 
     /// Send a free builder to the nearest foundation of its owner it can walk

@@ -75,12 +75,44 @@ fn destroyed_claims_expire_at_the_next_second_without_scanning_units() {
         .place_town_center(PlayerId(0), TileCoord::new(30, 30))
         .unwrap();
     let old = world.land_control(PlayerId(0));
+    assert!(old.tiles > 0);
+    // Let destruction retire the source in the spatial index as it does in play.
     world.remove_building(tc);
+    assert!(world.building(tc).is_none());
     world.tick = aoe_core::Tick(19);
     assert_eq!(world.land_control(PlayerId(0)), old);
     world.tick = aoe_core::Tick(20);
     assert_eq!(world.land_control(PlayerId(0)).tiles, 0);
     assert_eq!(world.land_control_rebuilds(), 2);
+}
+
+#[test]
+fn reading_the_land_panel_does_not_hide_a_loss_at_the_statistics_boundary() {
+    let player = PlayerId(0);
+    for watching in [false, true] {
+        let mut config = WorldConfig::new(128, 128, Seed(7)).unwrap();
+        config.tick_hz = 20;
+        let mut world = GameWorld::new(config).unwrap();
+        let at = TileCoord::new(30, 30);
+        world
+            .spawn_unit(
+                player,
+                WorldPosition::from_tile_center(TileCoord::new(8, 8)).unwrap(),
+            )
+            .unwrap();
+        let tc = world.place_town_center(player, at).unwrap();
+        world.start_match_statistics(None);
+        world.tick = aoe_core::Tick(81);
+        if watching {
+            assert!(world.held_land(player).0 > 0);
+        }
+        world.tick = aoe_core::Tick(99);
+        world.remove_building(tc);
+        world.tick = aoe_core::Tick(100);
+        let sample = world.take_match_statistics();
+        let realm = sample.realms.iter().find(|r| r.player == player).unwrap();
+        assert_eq!((realm.tiles, realm.share_ppm), (0, 0));
+    }
 }
 
 #[test]
@@ -117,4 +149,25 @@ fn hidden_enemy_construction_destruction_and_domains_do_not_change_remembered_la
         w.advance();
     }
     assert_ne!(w.land_control(PlayerId(0)).shapes, before);
+}
+
+#[test]
+fn a_seated_steward_adds_no_land_beyond_what_buildings_hold() {
+    let mut w = world();
+    // The Steward explores on his way in, which alone shows more of the land.
+    w.set_fog_disabled(true);
+    let tc = w
+        .place_town_center(PlayerId(0), TileCoord::new(64, 64))
+        .unwrap();
+    w.advance();
+    let before = w.land_control(PlayerId(0));
+    let gate = WorldPosition::from_tile_center(TileCoord::new(62, 64)).unwrap();
+    let steward = w.spawn_kind(PlayerId(0), UnitKind::Steward, gate).unwrap();
+    w.issue_garrison(PlayerId(0), steward, tc).unwrap();
+    for _ in 0..40 {
+        w.advance();
+    }
+    let seats = &w.building(tc).unwrap().garrison;
+    assert!(seats.iter().any(|seat| seat.unit.id == steward));
+    assert_eq!(w.land_control(PlayerId(0)), before);
 }

@@ -51,6 +51,8 @@ pub struct RouteMetrics {
     pub(crate) crew_searches: u64,
     pub(crate) builders_carried_on: u64,
     pub(crate) idle_hands_sent: u64,
+    /// Sites with nobody free near them that the Vassal of the land took over.
+    pub(crate) sites_to_vassal: u64,
     pub(crate) column_proposals: u64,
     pub(crate) radial_visits: u64,
     pub(crate) field_rallies: u64,
@@ -65,6 +67,10 @@ pub struct RouteMetrics {
     pub(crate) office_sorties: u64,
     pub(crate) labour_waits: u64,
     pub(crate) paused_sites: u64,
+    /// Foundations ordered against another building that blocks the way.
+    pub(crate) sites_without_street: u64,
+    /// Tiles of accepted wall lines where no piece fitted.
+    pub(crate) wall_tiles_skipped: u64,
     pub(crate) paused_plans: u64,
     pub(crate) deferred_musters: u64,
     pub(crate) first_surveys: u64,
@@ -76,6 +82,8 @@ pub struct RouteMetrics {
     pub(crate) cancelled_relocations: u64,
     pub(crate) rejoined_columns: u64,
     pub(crate) whole_road_columns: u64,
+    /// Soldiers left where they stood: nearer their goal is no ground.
+    pub(crate) kept_at_shore: u64,
     pub(crate) shared_retries: u64,
     pub(crate) posted_transfers: u64,
     pub(crate) awaiting_post: u64,

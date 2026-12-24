@@ -44,7 +44,19 @@ impl Guide {
 }
 
 type Slot = Arc<Mutex<Option<Held>>>;
-type Query = (Component, TileCoord, bool);
+type Query = (Component, TileCoord, Look);
+
+/// How much of a road a march waits for.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub(crate) enum Look {
+    /// The first stretch, proved or not: a march sets out on it.
+    March,
+    /// Whatever a short look finds.
+    Scout,
+    /// The whole road. A march that met a dead end would only be led from
+    /// one to the next by stretches that end nearest its goal.
+    Whole,
+}
 
 #[derive(Debug, Default)]
 pub(super) struct Corridors {
@@ -172,7 +184,7 @@ impl PortalAnswers {
         overlay: &ResourceOverlay,
         start: TileCoord,
         asked: TileCoord,
-        (tick, scout): (u64, bool),
+        (tick, look): (u64, Look),
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Option<(Vec<TileCoord>, bool)>> {
         let _span = generator.measure_navigation(crate::NavigationPhase::Hierarchy);
@@ -212,7 +224,7 @@ impl PortalAnswers {
         loop {
             let slot = self
                 .corridors
-                .slot(((key, label), destination, scout), tick)?;
+                .slot(((key, label), destination, look), tick)?;
             let mut cached = slot.lock().map_err(|_| EnvironmentPageError::Unavailable)?;
             let known = matches!(&*cached, Some(Held::Guide(g)) if g.valid(overlay));
             if !known {
@@ -235,7 +247,7 @@ impl PortalAnswers {
                         )?)
                     }
                 };
-                let found = if scout {
+                let found = if look == Look::Scout {
                     Some(work.scout(generator, 48 * grid::CELLS as u32, cancelled)?)
                 } else {
                     // Carried on already this tick, and still not settled.
@@ -247,12 +259,14 @@ impl PortalAnswers {
                         // Do not let repeated edits starve a long detour or a
                         // negative proof. This overlay stands until we finish.
                         loop {
-                            if let Some(guide) = work.advance(generator, u32::MAX, cancelled)? {
+                            if let Some(guide) =
+                                work.advance(generator, u32::MAX, look, cancelled)?
+                            {
                                 break Some(guide);
                             }
                         }
                     } else {
-                        work.advance(generator, SLICE, cancelled)?
+                        work.advance(generator, SLICE, look, cancelled)?
                     };
                     if found.is_none() {
                         *cached = Some(Held::Work(work));
@@ -286,12 +300,8 @@ impl PortalAnswers {
                     *cached = Some(Held::Retry(tick));
                     return Ok(None);
                 }
-                self.corridors.hand_on(
-                    &ground,
-                    ((key, label), destination, scout),
-                    tick,
-                    &guide,
-                )?;
+                self.corridors
+                    .hand_on(&ground, ((key, label), destination, look), tick, &guide)?;
                 *cached = Some(Held::Guide(guide));
             }
             let Some(Held::Guide(guide)) = &mut *cached else {
@@ -373,6 +383,7 @@ impl Work {
         &mut self,
         generator: &MapChunkGenerator,
         mut slice: u32,
+        look: Look,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Option<Guide>> {
         loop {
@@ -390,7 +401,9 @@ impl Work {
                 None => {}
             }
             if self.left == 0 {
-                if let Some(tile) = self.proof.staging_tile(generator, cancelled)? {
+                if look != Look::Whole
+                    && let Some(tile) = self.proof.staging_tile(generator, cancelled)?
+                {
                     return self.guide(generator, Some(tile), true, cancelled).map(Some);
                 }
                 // A river bend can initially put every useful step farther

@@ -13,7 +13,6 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) mod acquisition;
 mod approach;
 mod attackers;
-pub(crate) use approach::building::in_building_contact;
 #[path = "combat/castle/mod.rs"]
 mod castle;
 #[path = "combat/classes/mod.rs"]
@@ -36,7 +35,7 @@ pub use siege::{
 };
 mod spots;
 mod table;
-mod targeting;
+pub(in crate::game_world) mod targeting;
 mod telemetry;
 pub(super) mod tick;
 pub use telemetry::{CombatTelemetry, DamageObservation, OwnerLoad};
@@ -199,6 +198,8 @@ pub(crate) struct Combat {
     pub(crate) crowds: IdMap<approach::Crowd>,
     /// Collision ground changes, for the answers sealed searches keep.
     pub(crate) ground: approach::GroundChanges,
+    /// Firing areas found closed, for the next look at the same foe.
+    pub(crate) refused: approach::Refused,
     /// Each attacker's last sealed search: its target tile and its answer.
     pub(crate) sealed: IdMap<(TileCoord, approach::AttackSearch)>,
     /// Unwatched fights played as held battles (`office`).
@@ -318,9 +319,7 @@ impl GameWorld {
         let replaces_offensive = self.offensive_resume(id).is_some();
         let mut initial_far = None;
         if goal.distance_squared(unit.position) <= range * range
-            && (self.shares_building_contact(&unit, &goal)
-                || !self.melee_attack_positions(&unit)
-                || self.arrival_position_free(index))
+            && (!self.melee_attack_positions(&unit) || self.arrival_position_free(index))
         {
             self.stop_movement(index);
         } else if !search_now {

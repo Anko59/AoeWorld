@@ -48,13 +48,59 @@ pub struct HumanView {
     pub unit_zoom: bool,
 }
 
+impl HumanView {
+    /// Whose camera it is when a person has switched the fog off: nobody's
+    /// sight limits it, so whatever it shows runs the full model.
+    pub const SEES_ALL: PlayerId = PlayerId(u16::MAX);
+}
+
+/// A view and the tiles around it that are watched too.
+fn with_margin(TileRect { min, max }: TileRect) -> TileRect {
+    const M: i32 = WATCH_MARGIN_TILES;
+    TileRect::new(
+        TileCoord::new(min.x - M, min.y - M),
+        TileCoord::new(max.x + M, max.y + M),
+    )
+}
+
+/// What is left of `parts` outside `hole`, as rectangles that do not overlap.
+pub(super) fn without(parts: &[TileRect], hole: TileRect) -> Vec<TileRect> {
+    let mut left = Vec::new();
+    for &TileRect { min, max } in parts {
+        let (x0, x1) = (
+            hole.min.x.clamp(min.x, max.x),
+            hole.max.x.clamp(min.x, max.x),
+        );
+        let (y0, y1) = (
+            hole.min.y.clamp(min.y, max.y),
+            hole.max.y.clamp(min.y, max.y),
+        );
+        if x0 >= x1 || y0 >= y1 {
+            left.push(TileRect::new(min, max));
+            continue;
+        }
+        let rect = |ax, ay, bx, by| TileRect::new(TileCoord::new(ax, ay), TileCoord::new(bx, by));
+        left.extend(
+            [
+                rect(min.x, min.y, max.x, y0),
+                rect(min.x, y1, max.x, max.y),
+                rect(min.x, y0, x0, y1),
+                rect(x1, y0, max.x, y1),
+            ]
+            .into_iter()
+            .filter(|r| r.width() > 0 && r.height() > 0),
+        );
+    }
+    left
+}
+
 impl GameWorld {
     /// Never discard part of a view. One sight page (including allied
     /// sight) or one of the viewer's own units in the margin keeps it all
     /// awake. The last loss of sight removes the page from `visible`.
     fn needs_detail(&self, view: &HumanView) -> bool {
         let rect = view.region;
-        // Keep full detail for observers without a sight map and for
+        // Keep full detail for observers without a sight map (`SEES_ALL`) and for
         // oversized regions outside the bounds of client subscriptions.
         let Some(sight) = self.vision.players.get(&view.player) else {
             return true;
@@ -103,22 +149,21 @@ impl GameWorld {
         let old = std::mem::replace(&mut self.vision.watched_views, watched);
         for index in 0..self.vision.watched_views.len() {
             let view = self.vision.watched_views[index];
-            let margin = WATCH_MARGIN_TILES;
-            let min = view.region.min;
-            let max = view.region.max;
-            let watched = TileRect::from_xywh(
-                min.x - margin,
-                min.y - margin,
-                max.x - min.x + 2 * margin,
-                max.y - min.y + 2 * margin,
-            );
             // A file can enter the watch margin on a stationary camera.
-            self.deploy_view(watched);
+            self.deploy_view(with_margin(view.region));
             if old.contains(&view) {
                 continue;
             }
-            self.wake_formations_in_view(watched);
-            self.wake_trips_in_view(&[watched]);
+            // What was watched already is awake: a camera that slides wakes
+            // only the strips it uncovers.
+            let mut fresh = vec![with_margin(view.region)];
+            for before in &old {
+                fresh = without(&fresh, with_margin(before.region));
+            }
+            for &strip in &fresh {
+                self.wake_formations_in_view(strip);
+            }
+            self.wake_trips_in_view(&fresh);
             self.reveal_commutes();
         }
         for view in old {

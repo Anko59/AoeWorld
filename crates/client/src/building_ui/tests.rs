@@ -107,26 +107,49 @@ fn menu_uses_costs_and_completed_mill_requirement() {
 fn preview_checks_every_footprint_tile_and_map_bounds() {
     let origin = TileCoord::new(3, 4);
     let mut visited = Vec::new();
-    assert!(footprint_valid(B::House, origin, [8, 8], |tile| {
-        visited.push(tile);
-        true
-    }));
+    assert!(footprint_valid(
+        footprint(B::House, origin, false),
+        [8, 8],
+        |tile| {
+            visited.push(tile);
+            true
+        }
+    ));
     assert_eq!(visited.len(), 4);
     for blocked in visited {
-        assert!(!footprint_valid(B::House, origin, [8, 8], |tile| tile != blocked));
+        assert!(!footprint_valid(
+            footprint(B::House, origin, false),
+            [8, 8],
+            |tile| tile != blocked
+        ));
     }
     assert!(!footprint_valid(
-        B::Farm,
-        TileCoord::new(6, 6),
+        footprint(B::Farm, TileCoord::new(6, 6), false),
         [8, 8],
         |_| true
     ));
     assert!(!footprint_valid(
-        B::House,
-        TileCoord::new(-1, 0),
+        footprint(B::House, TileCoord::new(-1, 0), false),
         [8, 8],
         |_| true
     ));
+}
+
+#[wasm_bindgen_test::wasm_bindgen_test]
+fn a_turned_gate_checks_its_own_tiles() {
+    let origin = TileCoord::new(3, 4);
+    let rect = footprint(B::StoneGate, origin, true);
+    assert_eq!((rect.width(), rect.height()), (1, 4));
+    assert!(footprint_valid(rect, [4, 8], |tile| tile.x == 3));
+    assert!(!footprint_valid(
+        footprint(B::StoneGate, origin, false),
+        [8, 8],
+        |tile| tile.x == 3
+    ));
+    assert!(replaces(B::PalisadeGate, B::StoneWall));
+    assert!(replaces(B::StoneWall, B::PalisadeWall));
+    assert!(!replaces(B::StoneWall, B::StoneGate));
+    assert!(!replaces(B::House, B::PalisadeWall));
 }
 
 #[wasm_bindgen_test::wasm_bindgen_test]
@@ -265,10 +288,14 @@ fn walls_include_both_endpoints_across_the_old_segment_cap() {
 #[wasm_bindgen_test::wasm_bindgen_test]
 fn palisade_frames_follow_the_projected_line_and_junctions() {
     let at = TileCoord::new(4, 4);
-    for (offset, frame) in [((1, 0), 1), ((0, 1), 0), ((1, 1), 4), ((1, -1), 3)] {
+    for (x, y, frame) in [(1, 0, 1), (0, 1, 0), (1, 1, 4), (1, -1, 3)] {
+        let next = TileCoord::new(4 + x, 4 + y);
+        let last = TileCoord::new(4 - x, 4 - y);
+        assert_eq!(wall_frame(at, |t| t == next || t == last), frame);
         assert_eq!(
-            wall_frame(at, |t| t == TileCoord::new(4 + offset.0, 4 + offset.1)),
-            frame
+            wall_frame(at, |t| t == next),
+            2,
+            "a wall ends in its corner post"
         );
     }
     assert_eq!(

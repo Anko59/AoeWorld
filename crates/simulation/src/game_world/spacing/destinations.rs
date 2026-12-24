@@ -50,9 +50,7 @@ impl GameWorld {
         [
             self.lookup.get(&id).and_then(|&index| {
                 let unit = &self.units[index];
-                unit.order
-                    .filter(|_| self.melee_building_assault(&unit.state).is_none())
-                    .map(|order| order.destination)
+                unit.order.map(|order| order.destination)
             }),
             self.economy
                 .gatherers
@@ -112,14 +110,15 @@ impl GameWorld {
                     let overlaps = |position| {
                         super::super::movement_step::slots::squared(at, position) < r * r
                     };
-                    if stored.order.is_some_and(|order| {
-                        overlaps(order.destination) && self.melee_building_assault(other).is_none()
-                    }) || self
-                        .economy
-                        .gatherers
-                        .get(&id)
-                        .and_then(|task| task.work_position)
-                        .is_some_and(overlaps)
+                    if stored
+                        .order
+                        .is_some_and(|order| overlaps(order.destination))
+                        || self
+                            .economy
+                            .gatherers
+                            .get(&id)
+                            .and_then(|task| task.work_position)
+                            .is_some_and(overlaps)
                     {
                         return true;
                     }

@@ -373,6 +373,7 @@ impl GameWorld {
             for u in units.iter().filter(|u| u.player == player) {
                 if self.vassal_controller(u.id).is_some()
                     || self.general_controller(u.id).is_some()
+                    || self.ranger_of(u.id).is_some()
                     || self.economy.vassals.manual.contains(&u.id)
                     || self.embarked(u.id)
                     || u.moving
@@ -481,15 +482,6 @@ impl GameWorld {
             }
             self.economy.walking.vassals.publish(key, walking, false);
         }
-    }
-
-    pub(super) fn vassal_land_sources(&self) -> Vec<(PlayerId, TileCoord, i32)> {
-        self.economy
-            .vassals
-            .domains
-            .values()
-            .map(|d| (d.player, d.center, VASSAL_RADIUS))
-            .collect()
     }
 }
 

@@ -1,21 +1,26 @@
 //! Project only boundary segments from the last complete walking shape.
 use super::{BuildingKind, Client, ConstructionState, UnitKind, owner};
 use crate::playground::game::map;
+use crate::strategic::areas;
 use aoe_core::{EntityId, TileCoord};
 use aoe_protocol::OfficeZoneChunk;
 use std::collections::BTreeMap;
+
+/// Half-open runs of the far view's grid, by row.
+type Rows = BTreeMap<i32, Vec<(i32, i32)>>;
 use wasm_bindgen::prelude::wasm_bindgen;
 
 #[wasm_bindgen(
-    inline_js = "export function strategic_zone(id, vassal, edges) { window.aoeNavigation?.strategic?.zone(id, vassal, edges); }"
+    inline_js = "export function strategic_zone(id, edges) { window.aoeNavigation?.strategic?.zone(id, edges); }"
 )]
 extern "C" {
-    fn strategic_zone(id: u32, vassal: bool, edges: &[i32]);
+    fn strategic_zone(id: u32, edges: &[i32]);
 }
 
 #[derive(Default)]
 pub(crate) struct Zones {
     pending: BTreeMap<EntityId, Vec<OfficeZoneChunk>>,
+    rows: BTreeMap<EntityId, Rows>,
     edges: BTreeMap<EntityId, Vec<[i32; 4]>>,
 }
 
@@ -29,6 +34,7 @@ impl Zones {
     ) -> bool {
         if start && complete && chunks.is_empty() {
             self.pending.remove(&id);
+            self.rows.remove(&id);
             self.edges.remove(&id);
             return true;
         }
@@ -49,23 +55,50 @@ impl Zones {
         pending.extend(chunks);
         if complete && let Some(chunks) = self.pending.remove(&id) {
             self.edges.insert(id, outline(&chunks));
+            self.rows.insert(id, coarse(&chunks));
         }
         complete
     }
+
+    /// Every manager's walking zone on the far view's grid, as one.
+    pub(crate) fn managed(&self) -> Rows {
+        let mut all = Rows::new();
+        for (&y, runs) in self.rows.values().flatten() {
+            all.entry(y).or_default().extend(runs);
+        }
+        all
+    }
+}
+
+fn coarse(chunks: &[OfficeZoneChunk]) -> Rows {
+    let mut rows = Rows::new();
+    for (chunk, bits) in chunks {
+        for (y, &row) in (chunk.y * 32..).zip(bits) {
+            let mut mask = row;
+            while mask != 0 {
+                let first = mask.trailing_zeros();
+                let last = first + (mask >> first).trailing_ones();
+                let x = chunk.x * 32;
+                areas::add(&mut rows, x + first as i32, y, x + last as i32, y + 1);
+                mask &= u32::MAX.checked_shl(last).unwrap_or(0);
+            }
+        }
+    }
+    rows
 }
 
 pub(in super::super::super) fn receive(
     client: &mut Client,
     id: EntityId,
-    vassal: bool,
     start: bool,
     complete: bool,
     chunks: Vec<OfficeZoneChunk>,
 ) {
     let zones = &mut client.village.zones;
     if zones.receive(id, start, complete, chunks) {
+        client.village.areas_due = true;
         let edges = zones.edges.get(&id).map_or(&[][..], Vec::as_slice);
-        strategic_zone(id.0, vassal, edges.as_flattened());
+        strategic_zone(id.0, edges.as_flattened());
     }
 }
 

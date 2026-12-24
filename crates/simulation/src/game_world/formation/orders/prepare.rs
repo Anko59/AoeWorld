@@ -121,7 +121,8 @@ impl GameWorld {
             let saved = self
                 .saved_route_for(ids[0], true)
                 .and_then(|route| route.formation_marker);
-            let destination = if saved == Some(destination) {
+            let returning = self.formations.returning;
+            let destination = if [saved, returning].contains(&Some(destination)) {
                 destination
             } else {
                 self.config.snap_ground_position(destination)
@@ -253,6 +254,13 @@ impl GameWorld {
                     group.whole_road && path::distance(group.destination, destination) <= SAME_GOAL
                 })
         })
+    }
+
+    /// The carrier of an army that met a dead end on the way to its goal.
+    pub(crate) fn takes_whole_road(&self, carrier: EntityId) -> bool {
+        self.formations
+            .get(&carrier)
+            .is_some_and(|group| group.whole_road)
     }
 
     pub(super) fn layout_formation_leg(&self, ids: &[EntityId], group: &mut Group) {

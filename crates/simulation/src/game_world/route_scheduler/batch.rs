@@ -126,9 +126,13 @@ impl GameWorld {
         if !fast && allowance == 0 {
             return None;
         }
-        let planner = self
-            .take_planner(index)
-            .unwrap_or_else(|| super::order_planner(&order));
+        let planner = self.take_planner(index).unwrap_or_else(|| {
+            let mut planner = super::order_planner(&order);
+            if self.takes_whole_road(id) {
+                planner.whole_road();
+            }
+            planner
+        });
         let fresh = planner.work() == 0;
         let class = far_planner(&planner);
         self.hold_search_slot(player, class, true);

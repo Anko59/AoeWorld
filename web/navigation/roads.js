@@ -18,29 +18,50 @@ function joined(rects) {
   return runs;
 }
 
-function blocks(rects) {
+// The road tiles by block, as flat rows of x0, y0, x1, y1.
+function sorted(values) {
   const found = new Map();
-  for (const rect of rects) {
-    const at = `${Math.floor(rect[0] / BLOCK)},${Math.floor(rect[1] / BLOCK)}`;
-    const list = found.get(at); if (list) list.push(rect); else found.set(at, [rect]);
+  for (let at = 0; at + 4 <= values.length; at += 4) {
+    const key = `${Math.floor(values[at] / BLOCK)},${Math.floor(values[at + 1] / BLOCK)}`;
+    let row = found.get(key); if (!row) found.set(key, row = []);
+    row.push(values[at], values[at + 1], values[at + 2], values[at + 3]);
   }
-  return [...found.values()].map(list => {
-    const path = new Path2D(), box = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const [x0, y0, x1, y1] of joined(list)) {
-      path.rect(x0, y0, x1 - x0, y1 - y0);
-      box[0] = Math.min(box[0], x0); box[1] = Math.min(box[1], y0); box[2] = Math.max(box[2], x1); box[3] = Math.max(box[3], y1);
-    }
-    return { path, box };
-  });
+  return found;
 }
+
+function block(row) {
+  const path = new Path2D(), box = [Infinity, Infinity, -Infinity, -Infinity], rects = [];
+  for (let at = 0; at < row.length; at += 4) rects.push(row.slice(at, at + 4));
+  for (const [x0, y0, x1, y1] of joined(rects)) {
+    path.rect(x0, y0, x1 - x0, y1 - y0);
+    box[0] = Math.min(box[0], x0); box[1] = Math.min(box[1], y0); box[2] = Math.max(box[2], x1); box[3] = Math.max(box[3], y1);
+  }
+  return { row, path, box };
+}
+
+const same = (a, b) => a.length === b.length && a.every((value, at) => value === b[at]);
 
 export function createRoads() {
   const picture = createPicture();
-  let owners = [], revision = 0;
+  let owners = [new Map(), new Map()];
+  // Builds anew only the blocks whose roads changed: in a late game some road
+  // of the map is laid or lost every second or so.
+  function change(held, values) {
+    const next = new Map(), changed = [];
+    for (const [key, row] of sorted(values)) {
+      const old = held.get(key);
+      if (old && same(old.row, row)) { next.set(key, old); continue; }
+      const made = block(row);
+      next.set(key, made); changed.push(made.box); if (old) changed.push(old.box);
+    }
+    for (const [key, old] of held) if (!next.has(key)) changed.push(old.box);
+    picture.spoil(changed);
+    return next;
+  }
   function paint(context, matrix) {
     owners.forEach((parts, own) => {
       // One fill for all: blocks filled apart would show a seam between them.
-      const path = new Path2D(), shown = parts.filter(({ box }) => touches(matrix, box, context.canvas));
+      const path = new Path2D(), shown = [...parts.values()].filter(({ box }) => touches(matrix, box, context.canvas));
       if (!shown.length) return;
       for (const part of shown) path.addPath(part.path);
       context.save();
@@ -52,9 +73,9 @@ export function createRoads() {
     });
   }
   return {
-    // Rectangles [x0, y0, x1, y1] in tiles: another realm's, then your own.
-    set(rects) { owners = rects.map(blocks); revision++; if (!rects.some(list => list.length)) picture.clear(); },
+    // Flat rows of x0, y0, x1, y1 in tiles: another realm's, then your own.
+    set(rows) { owners = owners.map((held, own) => change(held, rows[own])); if (!owners.some(parts => parts.size)) picture.clear(); },
     release: picture.clear,
-    draw(context, matrix) { if (owners.some(parts => parts.length)) picture.draw(context, matrix, revision, paint); },
+    draw(context, matrix) { if (owners.some(parts => parts.size)) picture.draw(context, matrix, 0, paint); },
   };
 }

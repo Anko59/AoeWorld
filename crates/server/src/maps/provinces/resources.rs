@@ -1,7 +1,10 @@
 //! The far view's resource chart: where the wood, gold, stone, food and fish of
 //! a map lie. The client counts them wherever the player has explored, so a
 //! forest stands for the same amount whatever the camera shows.
-use crate::{AppState, maps::request_cancellation};
+use crate::{
+    AppState,
+    maps::{chunks::browser_keeps, request_cancellation},
+};
 use aoe_map::{CHUNK_TILES, NavigationSnapshot, ObjectKind, ResourceKind};
 use axum::{
     extract::{Path, State},
@@ -69,6 +72,7 @@ pub(in crate::maps) async fn resources(
     if game.map_hash() != Some(package.content_hash) {
         return Err(StatusCode::NOT_FOUND);
     }
+    let kept = browser_keeps(game.recorded_part(&package.content_hash));
     let (target, chunks) = {
         let world = game.world.read().await;
         let aoe_simulation::Terrain::Map { generator, .. } = world.terrain() else {
@@ -93,7 +97,7 @@ pub(in crate::maps) async fn resources(
     Ok((
         [
             (header::CONTENT_TYPE, "application/octet-stream"),
-            (header::CACHE_CONTROL, "public, max-age=86400, immutable"),
+            (header::CACHE_CONTROL, kept),
         ],
         bytes,
     ))

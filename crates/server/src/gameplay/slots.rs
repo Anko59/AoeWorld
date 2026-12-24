@@ -344,7 +344,7 @@ impl GameplayService {
                 alerts_sent: 0,
                 resident_diplomacy: None,
                 resident_projectiles: Vec::new(),
-                resident_move_queues: Vec::new(),
+                resident_move_queues: Default::default(),
                 pending_minimap: None,
                 resident_land: None,
                 office_zones: Default::default(),

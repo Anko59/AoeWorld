@@ -1,6 +1,7 @@
 //! March on clear ground, or take an entrance from the shared component
 //! corridor. Only the next chunk needs a tile walk, never an expanding
 //! whole-map tile frontier. Every emitted step reads the player's own ground.
+use super::super::hierarchy::Look;
 use super::{RoutePlanner, RouteTerrain, Terminal, heuristic, search};
 use crate::{CHUNK_TILES, MapChunkGenerator, PortalAnswers, ResourceOverlay};
 use aoe_core::TileCoord;
@@ -205,7 +206,14 @@ impl RoutePlanner {
     /// A column takes only the first safe leg. Do not spend a whole tick
     /// finding the nearest reachable point on another continent.
     pub fn scout_first_leg(&mut self) {
-        self.scout = true;
+        self.look = Look::Scout;
+    }
+
+    /// Straight ahead is known to end at a wall or a shore: wait for the
+    /// whole road around it before the first step.
+    pub fn whole_road(&mut self) {
+        self.look = Look::Whole;
+        self.road_pending = true;
     }
 
     /// True for a scout that settled the forward tree only in part.
@@ -318,7 +326,7 @@ impl RoutePlanner {
                     overlay,
                     from,
                     self.destination,
-                    (tick, self.scout),
+                    (tick, self.look),
                     cancelled,
                 )?
                 else {
@@ -334,7 +342,8 @@ impl RoutePlanner {
                 // Keep the true destination after a provisional leg. Only
                 // a completed proof can certify a different final tile.
                 self.resolved_destination =
-                    (!limited && !self.scout && end != self.destination).then_some(end);
+                    (!limited && self.look != Look::Scout && end != self.destination)
+                        .then_some(end);
                 self.resolved_disconnection = self
                     .resolved_destination
                     .map(|_| Box::new((from, overlay.navigation_stamp())));

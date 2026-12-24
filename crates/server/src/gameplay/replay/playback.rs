@@ -222,6 +222,15 @@ impl GameplayService {
             .map(|playback| playback.folder.clone())
     }
 
+    /// The part of map `hash` the played game lies on, when it is not all of
+    /// it: whoever serves that map to a watcher serves this part.
+    pub(crate) fn recorded_part(&self, hash: &[u8; 32]) -> Option<TileRect> {
+        if self.map_hash() != Some(*hash) {
+            return None;
+        }
+        held(&self.tape.playback).as_ref()?.reader.header.cut
+    }
+
     /// Runs on to `tick` as fast as the server can.
     pub(crate) fn play_to(&self, tick: u64) {
         if let Some(playback) = held(&self.tape.playback).as_mut() {

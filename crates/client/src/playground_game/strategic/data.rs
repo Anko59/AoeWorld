@@ -4,13 +4,17 @@ use super::super::{Client, village};
 use crate::strategic::ArmyKinds;
 use aoe_core::{EntityId, PlayerId};
 use aoe_protocol::{BuildingKind, GameplayBuildingState, GameplayUnitState, UnitKind};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use wasm_bindgen::prelude::wasm_bindgen;
 
 #[wasm_bindgen(
-    inline_js = "export function strategic_update(a, e, b, c, w, o, s, counts, sites, fresh, land, commerce, cell, seats, governed, watched) { const v = window.aoeNavigation?.strategic; v?.receive(a, e, fresh ? b : null, c, w, o, watched); v?.seats?.(seats); v?.cockpit?.(s, counts); v?.settlements?.(fresh ? sites : null, governed); v?.holdings?.(land, cell); v?.commerce?.(commerce); }"
+    inline_js = "export function strategic_update(a, e, b, c, w, o, s, counts, sites, all, gone, crossings, commerce, seats, governed, watched) { const v = window.aoeNavigation?.strategic; v?.receive(a, e, crossings ? b : null, c, w, o, watched); v?.seats?.(seats); v?.cockpit?.(s, counts); v?.settlements?.(all ? sites : null, governed, all ? null : sites, gone); v?.commerce?.(commerce); }
+export function strategic_felled(felled, standing) { window.aoeNavigation?.strategic?.felled?.(felled, standing); }
+export function strategic_land(land, cell) { const v = window.aoeNavigation?.strategic; v?.holdings?.(land, cell); return !!v; }"
 )]
 extern "C" {
+    fn strategic_felled(felled: &[i32], standing: &[i32]);
+    fn strategic_land(land: &[f64], cell: f64) -> bool;
     fn strategic_update(
         armies: &[f64],
         economy: &[f64],
@@ -21,10 +25,10 @@ extern "C" {
         summary: &[f64],
         counts: &[u32],
         sites: &[f64],
-        sites_fresh: bool,
-        land: &[f64],
+        all_sites: bool,
+        gone: &[f64],
+        crossings: bool,
         commerce: &[f64],
-        cell: f64,
         seats: &[f64],
         governed: &[f64],
         watched: &[f64],
@@ -32,38 +36,61 @@ extern "C" {
 }
 
 /// Living, authorized sites. Completed crossings are carried by their own layer.
-pub(in super::super) fn site_buildings(
-    buildings: &[GameplayBuildingState],
-) -> impl Iterator<Item = &GameplayBuildingState> {
+pub(in super::super) fn site_buildings<'a>(
+    buildings: impl IntoIterator<Item = &'a GameplayBuildingState>,
+) -> impl Iterator<Item = &'a GameplayBuildingState> {
     // Delivery already checked what the viewer knows, including remembered
     // buildings outside the detailed fog subscription.
-    buildings.iter().filter(|b| {
+    buildings.into_iter().filter(|b| {
         !(matches!(b.kind, BuildingKind::Bridge | BuildingKind::Road)
             && crate::strategic::far_crossing_visible(b.hp, b.construction))
             && crate::strategic::far_building_visible(b.hp, b.construction)
     })
 }
 
-/// Unchanged sites are sent again after this long.
+/// All sites are sent again after this long, in between only changed ones.
 const SITES_REFRESH_MS: f64 = 2000.0;
 
-/// Whether the far view draws `after` otherwise than `before`. Damage,
-/// production and garrisons don't show there.
-pub(in super::super) fn sites_changed(
+/// The buildings the far view draws otherwise in `after` than in `before`.
+/// Damage, production and garrisons don't show there.
+pub(in super::super) fn changed_sites(
     before: &[GameplayBuildingState],
     after: &[GameplayBuildingState],
-) -> bool {
-    let drawn = |buildings: &[GameplayBuildingState]| -> Vec<_> {
+) -> BTreeSet<EntityId> {
+    let drawn = |buildings: &[GameplayBuildingState]| -> BTreeMap<_, _> {
         buildings
             .iter()
             .filter(|b| crate::strategic::far_building_visible(b.hp, b.construction))
             .map(|b| {
                 let crossing = crate::strategic::far_crossing_visible(b.hp, b.construction);
-                (b.id, b.player, b.kind, b.age, b.footprint, crossing)
+                (b.id, (b.player, b.kind, b.age, b.footprint, crossing))
             })
             .collect()
     };
-    drawn(before) != drawn(after)
+    let (mut before, after) = (drawn(before), drawn(after));
+    let mut changed: BTreeSet<_> = after
+        .into_iter()
+        .filter(|(id, site)| before.remove(id).as_ref() != Some(site))
+        .map(|(id, _)| id)
+        .collect();
+    changed.extend(before.into_keys());
+    changed
+}
+
+/// Keeps for the next update which of these buildings the far view must hear of.
+pub(in super::super) fn note_sites(
+    village: &village::Village,
+    before: &[GameplayBuildingState],
+    after: &[GameplayBuildingState],
+) {
+    let changed = changed_sites(before, after);
+    let crossing = |b: &GameplayBuildingState| {
+        matches!(b.kind, BuildingKind::Bridge | BuildingKind::Road) && changed.contains(&b.id)
+    };
+    if before.iter().chain(after).any(crossing) {
+        village.crossings_due.set(true);
+    }
+    village.sites_due.borrow_mut().extend(changed);
 }
 
 pub(in super::super) fn site_record(
@@ -138,6 +165,50 @@ pub(in super::super) fn army_record(
     Some(v)
 }
 
+/// Joins what each realm holds into the area the far view draws, while it is on
+/// screen, and tells it which trees are gone. Land goes out only when it or its
+/// colours changed: a large world has tens of thousands of runs.
+pub(in super::super) fn refresh_ground(client: &mut Client) {
+    if let Some(change) = client.resources.felled_change() {
+        strategic_felled(&change.felled, &change.standing);
+    }
+    if !super::active(client) && !client.landscape_cover.visible() {
+        return;
+    }
+    let owner = village::owner(client);
+    let village = &mut client.village;
+    if std::mem::take(&mut village.areas_due) {
+        village.land = village.areas.refresh(
+            &village.holdings,
+            i32::from(village.holdings_cell.max(1)),
+            owner,
+            village.zones.managed(),
+        );
+        village.land_sent = None;
+    }
+    let colours = (owner, client.team_colour);
+    if village.land_sent == Some(colours) {
+        return;
+    }
+    let land: Vec<f64> = village
+        .land
+        .iter()
+        .flat_map(|s| {
+            // Keep distinct land colours even when several seats share a stance.
+            let colour = aoe_rendering::player_colour(s.player, owner, client.team_colour);
+            [
+                f64::from(s.x0),
+                f64::from(s.y),
+                f64::from(s.x1),
+                crate::strategic::holding_key(s.player, colour),
+            ]
+        })
+        .collect();
+    if strategic_land(&land, f64::from(crate::strategic::areas::CELL)) {
+        village.land_sent = Some(colours);
+    }
+}
+
 pub(in super::super) fn update(client: &Client) {
     let owner = village::owner(client);
     let mut generals = Vec::new();
@@ -191,7 +262,10 @@ pub(in super::super) fn update(client: &Client) {
         if u.kind == UnitKind::General {
             generals.push(u);
         }
-        if own && u.kind == UnitKind::Governor {
+        if own
+            && (u.kind == UnitKind::Governor
+                || u.kind == UnitKind::Steward && u.home_castle.is_none())
+        {
             walking.push(u);
         }
         if own && let Some(id) = u.commanded_by {
@@ -227,27 +301,39 @@ pub(in super::super) fn update(client: &Client) {
     let mut economy = Vec::new();
     let mut bridges = Vec::new();
     let now = super::super::now();
-    let revision = client.village.sites_revision;
     // Colours and pictures follow alliances and the art still loading.
-    let fresh = client
+    let all = client
         .village
         .sites_sent
         .get()
-        .is_none_or(|(sent, at)| sent != revision || now - at >= SITES_REFRESH_MS);
-    if fresh {
-        client.village.sites_sent.set(Some((revision, now)));
+        .is_none_or(|at| now - at >= SITES_REFRESH_MS);
+    if all {
+        client.village.sites_sent.set(Some(now));
     }
-    let known = if fresh {
-        client.village.buildings.as_slice()
+    let crossings = client.village.crossings_due.replace(false) || all;
+    let due = client.village.sites_due.take();
+    let buildings = client.village.buildings.as_slice();
+    let mut gone = Vec::new();
+    let sent: Vec<_> = if all {
+        site_buildings(buildings).collect()
     } else {
-        &[]
+        due.iter()
+            .filter_map(|id| {
+                let row = buildings.binary_search_by_key(id, |b| b.id).ok();
+                let site = row.and_then(|row| site_buildings(&buildings[row..=row]).next());
+                if site.is_none() {
+                    gone.push(f64::from(id.0));
+                }
+                site
+            })
+            .collect()
     };
     // Thousands of known sites share the same few art bindings. Player,
     // type, age and gate orientation determine both art and team colour
     // within this call. No cache crosses a change in roster or diplomacy.
-    let mut art = vec![None; if known.is_empty() { 0 } else { 1024 }];
-    let mut sites = Vec::with_capacity(10 * known.len());
-    for b in site_buildings(known) {
+    let mut art = vec![None; if sent.is_empty() { 0 } else { 1024 }];
+    let mut sites = Vec::with_capacity(10 * sent.len());
+    for b in sent {
         let vertical = b.kind.is_gate() && b.footprint.height() > b.footprint.width();
         let key = (b.player, b.kind, b.age, vertical);
         let index = (usize::from(b.player.0) * 257 + b.kind as usize * 17 + b.age as usize) & 1023;
@@ -263,6 +349,7 @@ pub(in super::super) fn update(client: &Client) {
         };
         sites.extend_from_slice(&row);
     }
+    let known = if crossings { buildings } else { &[] };
     for b in known {
         if !crate::strategic::far_crossing_visible(b.hp, b.construction) {
             continue;
@@ -321,21 +408,6 @@ pub(in super::super) fn update(client: &Client) {
             orders.extend([f64::from(q.entity_id.0), p[0], p[1]]);
         }
     }
-    let land: Vec<f64> = client
-        .village
-        .holdings
-        .iter()
-        .flat_map(|s| {
-            // Keep distinct land colours even when several seats share a stance.
-            let colour = aoe_rendering::player_colour(s.player, owner, client.team_colour);
-            [
-                f64::from(s.x0),
-                f64::from(s.y),
-                f64::from(s.x1),
-                crate::strategic::holding_key(s.player, colour),
-            ]
-        })
-        .collect();
     strategic_update(
         &armies,
         &economy,
@@ -346,11 +418,16 @@ pub(in super::super) fn update(client: &Client) {
         &summary,
         player.map_or(&[], |p| p.unit_counts.as_slice()),
         &sites,
-        fresh,
-        &land,
+        all,
+        &gone,
+        crossings,
         &village::commerce::commerce(client),
-        f64::from(client.village.holdings_cell.max(1)),
-        &super::seats::records(own.iter().copied(), &walking, owner),
+        &super::seats::records(
+            own.iter().copied(),
+            &walking,
+            owner,
+            client.selected.building_id,
+        ),
         &super::seats::governed(own.iter().copied(), owner),
         &super::seats::watched(
             client.streamed_region,

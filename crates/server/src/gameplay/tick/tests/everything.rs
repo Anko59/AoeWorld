@@ -1,5 +1,6 @@
-//! One person sees the whole live world; the game and every other seat go on
-//! exactly as if nobody had looked (#2433).
+//! One person sees the whole live world; no other seat learns of it (#2433),
+//! and the game goes on as if the person's own units saw what the camera
+//! shows (#2529).
 use super::scenario::{Fixture, start_with};
 use aoe_core::{EntityId, PlayerId, Seed, TileCoord, TileRect, WorldConfig, WorldPosition};
 use aoe_protocol::{GameplayServerMessage as M, MAX_ECONOMY_BUILDINGS};
@@ -11,9 +12,10 @@ fn arrived(fixture: &mut Fixture, index: usize) -> Vec<M> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn no_other_seat_and_no_simulation_state_notices_a_person_who_sees_everything() {
+async fn seeing_everything_from_home_changes_nothing_for_the_game_or_another_seat() {
     // Slot 0 is the one person, the others are AI seats; the last session is
-    // a second page of the person that keeps its own view.
+    // a second page of the person that keeps its own view. The person's camera
+    // is over the own village, which runs in full detail either way.
     let mut plain = start_with(false).await;
     let mut watched = start_with(false).await;
     watched.service.see_everything(watched.ids[0], true).await;
@@ -101,6 +103,33 @@ async fn the_map_counts_follow_the_view_at_once_when_it_changes() {
     );
 }
 
+/// The simulation learns of the switch at once, also while the camera stands
+/// still: it decides whether the place is played in full detail (#2529).
+#[tokio::test]
+async fn the_simulation_is_told_whether_the_camera_sees_through_the_fog() {
+    use aoe_simulation::HumanView;
+    let fixture = start_with(false).await;
+    let id = fixture.ids[0];
+    let enemy = fixture.placed[1];
+    let region = TileRect::from_xywh(enemy.x - 20, enemy.y - 20, 40, 40);
+    fixture.service.subscribe(id, 2, region, true).await;
+    for (everything, player) in [
+        (false, PlayerId(0)),
+        (true, HumanView::SEES_ALL),
+        (false, PlayerId(0)),
+    ] {
+        fixture.service.see_everything(id, everything).await;
+        fixture.service.tick().await;
+        let world = fixture.service.world.read().await;
+        let mut views = world.human_views().iter();
+        assert!(
+            views.any(|view| view.player == player && view.region == region),
+            "everything {everything}: {:?}",
+            world.human_views()
+        );
+    }
+}
+
 #[tokio::test]
 async fn only_the_one_person_of_a_match_may_see_everything() {
     let shared = start_with(true).await;
@@ -161,4 +190,47 @@ async fn a_paused_match_still_sends_every_building_of_the_whole_map() {
     // Nothing is left to send, so a paused match is quiet.
     service.settle_paused().await;
     assert!(receiver.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn what_the_camera_shows_comes_before_a_large_realms_other_buildings() {
+    let mut world = GameWorld::new(WorldConfig::new(1024, 1024, Seed(7)).unwrap()).unwrap();
+    world.set_limits(WorldLimits::for_match(100));
+    let mut seed = |player, center, count, radius| {
+        let farms = LateGameSeat {
+            buildings: vec![(BuildingKind::Farm, count)],
+            radius,
+            ..LateGameSeat::default()
+        };
+        world.seed_late_game(player, center, &farms).unwrap()
+    };
+    // His own farms are older and more than one message holds.
+    let own = seed(
+        PlayerId(0),
+        TileCoord::new(400, 400),
+        MAX_ECONOMY_BUILDINGS as u32 + 100,
+        380,
+    );
+    assert!(own.buildings > MAX_ECONOMY_BUILDINGS as u64);
+    let theirs = seed(PlayerId(1), TileCoord::new(930, 930), 50, 60);
+    let at = WorldPosition::from_tile_center(TileCoord::new(2, 2)).unwrap();
+    let primary = world.spawn_unit(PlayerId(0), at).unwrap();
+    let service = crate::GameplayService::from_scale_world(world, primary);
+    let (sender, mut receiver) = tokio::sync::mpsc::channel(64);
+    let (id, _) = service.register(None, sender).await;
+    service.tick().await;
+    service.see_everything(id, true).await;
+    let region = TileRect::from_xywh(840, 840, 184, 184);
+    for (revision, close) in [(1, true), (2, false), (3, true)] {
+        service.subscribe(id, revision, region, close).await;
+        tokio::task::yield_now().await;
+        let mut shown = None;
+        while let Ok(message) = receiver.try_recv() {
+            if let M::Snapshot { buildings, .. } = message {
+                assert_eq!(buildings.len(), MAX_ECONOMY_BUILDINGS);
+                shown = Some(buildings.iter().filter(|b| b.player == PlayerId(1)).count());
+            }
+        }
+        assert_eq!(shown, Some(theirs.buildings as usize), "view {revision}");
+    }
 }

@@ -105,7 +105,9 @@ export function stewardManager(label, settings = [], crews = []) {
 
 // Far-view token rows (web/navigation/tokens.js).
 export function stewardTokenManager(row) {
-  const [castle, , , , , managed, residents, wait, food, wood, gold, stone, idle] = row;
+  const [castle, steward, , , , managed, residents, wait, food, wood, gold, stone, idle] = row;
+  // On foot he has neither a Town Center nor a crew.
+  if (castle < 0) return { role: 'Steward', seat: 'on the way', report: null, go: { unit: steward } };
   return {
     role: 'Steward', seat: `seated in Town Center ${castle}`,
     area: `${residents < 0 ? '?' : residents} residents`, headcount: managed >= 0 ? plural(managed, 'villager') : 'villagers unknown',

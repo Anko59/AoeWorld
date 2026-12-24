@@ -7,6 +7,7 @@ mod crowd;
 use crate::{GameUnit, GameWorld, GameWorldError};
 use aoe_core::{EntityId, TileCoord, TileRect, WorldPosition};
 pub(crate) use crowd::Crowd;
+pub(crate) use refused::Refused;
 pub(crate) use sealed::{GroundChanges, Sealed};
 use std::{
     cmp::Reverse,
@@ -189,14 +190,10 @@ impl GameWorld {
             });
         }
         let origin = unit.position.tile_floor();
-        let shared = self.shares_building_contact(&unit, goal);
-        if shared && let Some(point) = self.building_contact_point(&unit, goal, (min, range)) {
-            return Ok(AttackSearch::to(Some(point), false));
-        }
-        let mut spots = (!shared && self.melee_attack_positions(&unit))
+        let mut spots = self
+            .melee_attack_positions(&unit)
             .then(|| self.melee_positions(&unit, range, goal));
         if spots.is_none()
-            && !shared
             && let Some(at) = self.direct_firing_place(&unit, goal, min, range)
         {
             return Ok(AttackSearch::to(Some(at), true));
@@ -261,7 +258,6 @@ impl GameWorld {
             .and_then(|p| p.movement_span("attack_position_search"));
         let mut free_tile = self.firing_check(&unit, batch);
         if melee.is_none()
-            && !shared
             && let Some(previous) = self.combat.crowds.get(&id)
             && previous.still_full(self, &unit, goal, (min, range), &mut free_tile)
         {
@@ -304,7 +300,7 @@ impl GameWorld {
                 met_range = true;
                 let destination = if let Some(points) = &melee {
                     points.iter().copied().find(|p| p.tile_floor() == tile)
-                } else if shared || free_tile(at) {
+                } else if free_tile(at) {
                     Some(at)
                 } else {
                     None
@@ -312,7 +308,7 @@ impl GameWorld {
                 if let Some(destination) = destination {
                     return Ok(AttackSearch {
                         detour: cost > detour_limit,
-                        ..AttackSearch::to(Some(destination), !shared)
+                        ..AttackSearch::to(Some(destination), true)
                     });
                 }
                 if melee.is_none() && !unit.kind.is_naval() {
@@ -358,7 +354,7 @@ impl GameWorld {
         }
         if capped {
             let ground = || self.combat.ground.seal(origin, range, area);
-            let ranged = melee.is_none() && !shared && !unit.kind.is_naval();
+            let ranged = melee.is_none() && !unit.kind.is_naval();
             if met_range && ranged {
                 *crowd = Some(Crowd::new(ground(), unit.kind, *goal, min, occupied));
             }
@@ -400,6 +396,30 @@ impl GameWorld {
             Goal::Building(rect) => rect.width().max(rect.height()),
         };
         let radius = reach + span;
+        let near = (i64::from(origin.x) - i64::from(centre.x))
+            .abs()
+            .max((i64::from(origin.y) - i64::from(centre.y)).abs())
+            <= REGION_PROOF_TILES;
+        let acquiring = mode == FiringArea::Acquisition;
+        let bucket = aoe_map::LandBucket::for_radius(kind.collision_radius()).filter(|_| {
+            !kind.is_naval()
+                && (if acquiring {
+                    self.has_route_navigation()
+                } else {
+                    near
+                })
+        });
+        let reachable = |tile| {
+            bucket.is_none_or(|bucket| {
+                !matches!(
+                    self.land_reachable(unit.player, bucket, origin, tile),
+                    Ok(false)
+                )
+            })
+        };
+        if acquiring && self.area_refused(unit, goal, (min, range), reachable) {
+            return Ok(None);
+        }
         let mut candidates = Vec::new();
         for dy in -radius..=radius {
             for dx in -radius..=radius {
@@ -416,20 +436,8 @@ impl GameWorld {
             }
         }
         candidates.sort_unstable_by_key(|&(distance, y, x, _)| (distance, y, x));
-        let near = (i64::from(origin.x) - i64::from(centre.x))
-            .abs()
-            .max((i64::from(origin.y) - i64::from(centre.y)).abs())
-            <= REGION_PROOF_TILES;
-        let acquiring = mode == FiringArea::Acquisition;
-        let bucket = aoe_map::LandBucket::for_radius(kind.collision_radius()).filter(|_| {
-            !kind.is_naval()
-                && (if acquiring {
-                    self.has_route_navigation()
-                } else {
-                    near
-                })
-        });
-        pick_firing_tile(
+        let mut refused = Vec::new();
+        let answer = pick_firing_tile(
             candidates,
             (bucket.is_some(), mode),
             |tile| {
@@ -443,23 +451,23 @@ impl GameWorld {
                     && self.unit_step_clear(kind, to, from).unwrap_or(false))
             },
             |at| !acquiring || self.interaction_point_free(unit.id, at),
-            |tile| {
-                bucket.is_none_or(|bucket| {
-                    !matches!(
-                        self.land_reachable(unit.player, bucket, origin, tile),
-                        Ok(false)
-                    )
-                })
-            },
-        )
+            reachable,
+            &mut refused,
+        )?;
+        if acquiring && !refused.is_empty() {
+            let corner = |by: i32| TileCoord::new(centre.x + by, centre.y + by);
+            let window = TileRect::new(corner(-radius), corner(radius));
+            self.keep_refused(unit, goal, (min, range), refused, window);
+        }
+        Ok(answer)
     }
 }
 
 mod firing;
 use firing::pick_firing_tile;
 mod breach;
-pub(super) mod building;
 mod prefetch;
+mod refused;
 mod sealed;
 #[cfg(test)]
 mod tests;

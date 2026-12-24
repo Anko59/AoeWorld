@@ -91,12 +91,14 @@ fn building_deltas_keep_the_list_ordered_whatever_changes() {
 
 #[wasm_bindgen_test]
 fn only_what_the_far_view_draws_of_a_building_changes_its_sites() {
-    use crate::playground::game::strategic::sites_changed;
+    use crate::playground::game::strategic::changed_sites;
     let before = vec![building(1), building(2)];
     let changed = |edit: fn(&mut GameplayBuildingState)| {
         let mut after = before.clone();
         edit(&mut after[1]);
-        sites_changed(&before, &after)
+        let changed = changed_sites(&before, &after);
+        assert!(changed.iter().all(|id| *id == EntityId(2)));
+        !changed.is_empty()
     };
     assert!(!changed(|_| {}));
     assert!(!changed(|b| b.hp -= 1));
@@ -106,13 +108,14 @@ fn only_what_the_far_view_draws_of_a_building_changes_its_sites() {
     assert!(changed(|b| b.kind = BuildingKind::Castle));
     assert!(changed(|b| b.age = aoe_protocol::Age::Castle));
     assert!(changed(|b| b.footprint.max.x += 1));
-    assert!(sites_changed(&before, &before[..1]));
+    let ids = |after: &[GameplayBuildingState]| Vec::from_iter(changed_sites(&before, after));
+    assert_eq!(ids(&before[..1]), [EntityId(2)]);
     // A finished road is no site, but the far view draws it.
     let mut road = building(3);
     road.kind = BuildingKind::Road;
     let mut laid = before.clone();
     laid.push(road);
-    assert!(sites_changed(&before, &laid));
+    assert_eq!(ids(&laid), [EntityId(3)]);
 }
 
 #[wasm_bindgen_test]

@@ -28,7 +28,7 @@ export const views = {
     { key: 'army', title: 'Army by type', series: collection(forces, forceColours, gauges(0)) },
   ],
   territory: [
-    { key: 'tiles', title: 'Land held', hint: 'Tiles held by completed buildings and active domains. Nearest source wins an overlap. The full map includes water.',
+    { key: 'tiles', title: 'Land held', hint: 'Tiles held by completed buildings. Nearest source wins an overlap. The full map includes water.',
       series: collection(['Tiles'], ['#35704a'], gauges(0)) },
     { key: 'share', title: 'Share of map', percent: true,
       series: [{ name: '% of map', colour: '#2b6494', source: row => row.gauges[1].map(([tick, ppm]) => [tick, ppm / 10000]) }] },

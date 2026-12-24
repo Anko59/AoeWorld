@@ -1,0 +1,190 @@
+import { readFile } from "node:fs/promises";
+import { expect, type Page } from "@playwright/test";
+import { test } from "../../server.js";
+import { awkwardResults } from "./ai-page-results.js";
+
+// The AI tournament's page (docs/site.md), from its sources and without a
+// server: on a phone no text may lie on another or leave the screen.
+const files = new URL(
+  "../../../crates/harness/src/site/tournament/page/",
+  import.meta.url,
+);
+const site = "http://localhost:4173/";
+const types: Record<string, string> = {
+  html: "text/html",
+  js: "text/javascript",
+  css: "text/css",
+};
+
+type Results = ReturnType<typeof awkwardResults>;
+
+async function open(page: Page, results: Results) {
+  await page.route("**/*", async (route) => {
+    const url = route.request().url();
+    if (!url.startsWith(site)) return route.abort();
+    const name = url.slice(site.length).replace(/#.*$/, "").replace("ai/", "");
+    if (name === "results.json") return route.fulfill({ json: results });
+    const contentType = types[name.split(".").at(-1) ?? ""];
+    if (!contentType) return route.abort();
+    const text = await readFile(new URL(name, files), "utf8");
+    return route.fulfill({
+      contentType,
+      body: text.replace(
+        "{{NAV}}",
+        '<nav class="site"><a href="./">Delivery</a><a href="ai.html">AI tournament</a></nav>',
+      ),
+    });
+  });
+  await page.goto(`${site}ai.html`);
+  await expect(page.locator("#tabs a")).toHaveCount(5);
+}
+
+/** Pairs of texts that overlap, and texts that leave the screen or their drawing. */
+const faults = (page: Page) =>
+  page.evaluate(() => {
+    type Box = {
+      node: Node;
+      text: string;
+      l: number;
+      t: number;
+      r: number;
+      b: number;
+    };
+    const boxes: Box[] = [];
+    const found: string[] = [];
+    const walker = document.createTreeWalker(
+      document.body,
+      NodeFilter.SHOW_TEXT,
+    );
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const parent = node.parentElement;
+      const text = node.textContent?.trim();
+      if (!parent || !text) continue;
+      if (!parent.checkVisibility({ visibilityProperty: true })) continue;
+      // The headings a phone hides stay for screen readers; tabs scroll sideways.
+      if (parent.closest("title, option, script, noscript")) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const rect of range.getClientRects()) {
+        const box = {
+          node,
+          text,
+          l: rect.left,
+          t: rect.top,
+          r: rect.right,
+          b: rect.bottom,
+        };
+        const edge = parent.closest("svg")?.getBoundingClientRect();
+        const right = edge?.right ?? document.documentElement.clientWidth;
+        for (let up: Element | null = parent; up; up = up.parentElement) {
+          if (
+            getComputedStyle(up).overflow === "visible" ||
+            up.tagName === "svg"
+          )
+            continue;
+          const clip = up.getBoundingClientRect();
+          // A box may shorten a text on purpose only where it says so (.clamp).
+          const hides =
+            rect.left < clip.left - 1 || rect.right > clip.right + 1;
+          if (hides && !parent.closest(".tabs, .clamp, thead"))
+            found.push(`cut off: ${text.slice(0, 50)}`);
+          box.l = Math.max(box.l, clip.left);
+          box.t = Math.max(box.t, clip.top);
+          box.r = Math.min(box.r, clip.right);
+          box.b = Math.min(box.b, clip.bottom);
+        }
+        if (box.r - box.l < 2 || box.b - box.t < 2) continue;
+        if (!parent.closest(".tabs") && (box.r > right + 1 || box.l < -1))
+          found.push(`cut off: ${text.slice(0, 50)}`);
+        boxes.push(box);
+      }
+    }
+    boxes.forEach((a, i) => {
+      for (const b of boxes.slice(i + 1)) {
+        // A shortened paragraph reports its last line twice.
+        if (a.node === b.node) continue;
+        const wide = Math.min(a.r, b.r) - Math.max(a.l, b.l);
+        const high = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+        // Line boxes touch: only a real overlap counts.
+        if (wide > 2 && high > 4)
+          found.push(`${a.text.slice(0, 50)} | ${b.text.slice(0, 50)}`);
+      }
+    });
+    if (document.documentElement.scrollWidth > innerWidth)
+      found.push("the page is wider than the screen");
+    return found;
+  });
+
+const views = ["", "workshop", "families", "agents", "games", "ai/r1_1"];
+
+for (const width of [375, 768, 1440])
+  test(`no text of the AI tournament page overlaps or is cut off at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const results = awkwardResults();
+    // Some are measured and some not: the widest the ranking gets.
+    for (const one of results.ais.slice(0, 3))
+      Object.assign(one, { server_load: 1.3, server_load_per_unit: 1.12 });
+    await open(page, results);
+    const found: Record<string, string[]> = {};
+    for (const view of views) {
+      await page.evaluate((to) => {
+        location.hash = `#/${to}`;
+      }, view);
+      await expect(page.locator("#view section").first()).toBeVisible();
+      // Charts are drawn once they know their width.
+      for (const plot of await page.locator(".plot").all())
+        await expect(plot.locator("svg")).toBeAttached();
+      await page.evaluate(() => {
+        for (const box of document.querySelectorAll("details")) box.open = true;
+      });
+      const wrong = await faults(page);
+      if (wrong.length > 0) found[view || "ranking"] = wrong;
+    }
+    expect(found).toEqual({});
+  });
+
+test("the AI tournament page leaves out what nobody has and tells a final from the live rating", async ({
+  page,
+}) => {
+  const results = awkwardResults();
+  const filmed = results.videos[1];
+  if (!filmed) throw new Error("the results have no films");
+  results.videos.push({ ...filmed, title: "An older one" });
+  // With a still, nothing of a film loads until it is played.
+  const still = "https://github.com/user-attachments/assets/still";
+  Object.assign(filmed, { picture: still });
+  await open(page, results);
+  const view = page.locator("#view");
+  await expect(view).toContainText("Winners of round 1 (23 December)");
+  await expect(view).toContainText("Final of round 2: being played now");
+  await expect(view).toContainText("Result by 25 Dec");
+  await expect(view).not.toContainText("Server load");
+  await expect(view.locator("option", { hasText: "server" })).toHaveCount(0);
+
+  // One lucky game does not lead; a first measured load brings its column back.
+  const [first, second] = results.ais;
+  if (!first || !second) throw new Error("the results have no AIs");
+  Object.assign(second, { rating: 1900, error: 200, games: 1 });
+  Object.assign(first, { server_load: 1.2, server_load_per_unit: 1.1 });
+  await page.reload();
+  await expect(view.locator(".leader-card strong")).toContainText(first.name);
+  await expect(view.locator(".ranking tbody tr").first()).toContainText(
+    first.name,
+  );
+  await expect(
+    view.locator(".ranking th", { hasText: "Server load" }),
+  ).toHaveCount(1);
+
+  // A film stands in its game's own row and loads when it is opened.
+  await page.locator("#tabs a", { hasText: "Games" }).click();
+  // An older film of the same game has no row, so it stays among the cards.
+  await expect(view.locator(".videos article")).toHaveCount(7);
+  const film = view.locator(".games details.film").first();
+  await expect(film.locator("video")).toHaveCount(0);
+  await film.locator("summary").click();
+  const player = film.locator("video");
+  await expect(player).toHaveAttribute("poster", still);
+  await expect(player).toHaveAttribute("preload", "none");
+});

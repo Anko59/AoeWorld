@@ -176,6 +176,7 @@ impl GameWorld {
                     self.after_building(builder, player, building, kind, footprint);
                 }
             }
+            self.rest_after_building(builder);
             touched.push(builder);
         }
     }

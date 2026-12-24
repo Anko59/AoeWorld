@@ -6,6 +6,7 @@ import { REACH } from '/navigation/landscape/layout/group.js';
 import { countText } from '/navigation/landscape/fights.js';
 import { plate } from '/navigation/landscape/units.js';
 import { resourceSprite } from '/interface/ui-art.js';
+import { mapRequest } from '/interface/spectate/request.js';
 
 const KINDS = 5, WOOD = 1, FISH = 4, ART = ['food', 'wood', 'gold', 'stone'];
 // Nodes are counted in cells of 8 tiles; wide views group cells of 32.
@@ -179,7 +180,11 @@ export function initResources(fog, changed = () => {}) {
     // Living nodes, explored or not.
     get size() { return book.living; },
     // Wide views read the coarse cells: they are finer than a quarter of the reach.
-    items: unit => [...book.cells[REACH.resource / 4 / unit >= COARSE ? 1 : 0].values()],
+    items(unit, near = () => true) {
+      const found = [];
+      for (const cell of book.cells[REACH.resource / 4 / unit >= COARSE ? 1 : 0].values()) if (near(cell.x, cell.y)) found.push(cell);
+      return found;
+    },
     map: chart.map,
     world(w, h) { width = w; height = h; },
     // True when the counts moved since the last time it said so.
@@ -216,7 +221,7 @@ function initChart(changed) {
       if (!hash || pending) return;
       pending = true;
       const asked = hash;
-      const response = await fetch(`/maps/${asked}/resources`).catch(() => null);
+      const response = await fetch(`/maps/${asked}/resources`, mapRequest()).catch(() => null);
       const bytes = response?.ok ? await response.arrayBuffer().catch(() => null) : null;
       if (hash !== asked) return;
       if (bytes && bytes.byteLength % 8 === 0) { apply(new Uint32Array(bytes)); return; }

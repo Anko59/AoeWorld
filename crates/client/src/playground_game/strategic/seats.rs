@@ -6,16 +6,18 @@ use aoe_protocol::{
 };
 
 /// One record per seated Steward, Vassal and Governor of the own, complete
-/// buildings, and per own Governor who walks the map. A Steward row is
-/// `[0, building, unit, x, y, residents (-1 unknown), headcount cap, 0, 0, 0]`;
+/// buildings, and per own Governor or Steward without a seat who walks the map.
+/// A Steward row is `[0, building (-1 walking), unit, x, y, residents (-1
+/// unknown), headcount cap, 0, 0, selected]`;
 /// a Vassal row is `[1, building, unit, x, y, current work kind (-1 none),
-/// work tile x, work tile y, jobs in progress, 0]`; a Governor row is
+/// work tile x, work tile y, jobs in progress, selected]`; a Governor row is
 /// `[2, building (-1 walking), unit, x, y, Stewards (-1 unknown), food, wood,
 /// gold and stone the province brought in over the last minute]`.
 pub(super) fn records<'a>(
     buildings: impl IntoIterator<Item = &'a GameplayBuildingState>,
     walking: &[&GameplayUnitState],
     owner: PlayerId,
+    selected: Option<EntityId>,
 ) -> Vec<f64> {
     let mut values = Vec::new();
     let mut push = |role: f64, building: f64, unit: EntityId, at: [f64; 2], rest: [f64; 5]| {
@@ -28,12 +30,13 @@ pub(super) fn records<'a>(
         }
         let seat = f64::from(b.id.0);
         let at = village::building_center(b);
+        let chosen = f64::from(u8::from(selected == Some(b.id)));
         for g in b.garrison.iter().filter(|g| g.hp > 0) {
             match (g.kind, b.kind) {
                 (UnitKind::Steward, BuildingKind::TownCenter) => {
                     let residents = g.steward.map_or(-1.0, |r| f64::from(r.residents));
                     let cap = g.steward.map_or(100.0, |r| f64::from(r.cap));
-                    push(0.0, seat, g.id, at, [residents, cap, 0.0, 0.0, 0.0]);
+                    push(0.0, seat, g.id, at, [residents, cap, 0.0, 0.0, chosen]);
                 }
                 (UnitKind::Vassal, BuildingKind::Castle) => {
                     let work = g.vassal.map(|r| r.current);
@@ -43,7 +46,7 @@ pub(super) fn records<'a>(
                         job.map_or(0.0, |j| f64::from(j.tile.x)),
                         job.map_or(0.0, |j| f64::from(j.tile.y)),
                         work.map_or(0.0, |w| f64::from(w.count)),
-                        0.0,
+                        chosen,
                     ];
                     push(1.0, seat, g.id, at, rest);
                 }
@@ -59,7 +62,12 @@ pub(super) fn records<'a>(
     }
     for u in walking {
         let at = u.position.as_tiles();
-        push(2.0, -1.0, u.id, [at[0], at[1]], [-1.0, 0.0, 0.0, 0.0, 0.0]);
+        let role = if u.kind == UnitKind::Steward {
+            0.0
+        } else {
+            2.0
+        };
+        push(role, -1.0, u.id, at, [-1.0, 0.0, 0.0, 0.0, 0.0]);
     }
     values
 }

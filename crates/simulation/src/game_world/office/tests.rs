@@ -463,3 +463,25 @@ fn a_decision_applies_when_every_worker_is_busy() {
     };
     pool.install(|| rayon::join(work, work));
 }
+
+#[test]
+fn a_castellan_reports_a_raid_but_not_blocked_works() {
+    let mut offices = Offices::default();
+    let castellan = seat(OfficeRank::Castellan, 3);
+    offices.found(
+        castellan,
+        PlayerId(0),
+        Territory::site(at(4)),
+        Some(castellan.anchor),
+        10,
+    );
+    for (cause, raised) in [
+        (OfficeAlert::IntentImpossible, 0),
+        (OfficeAlert::Attacked, 1),
+    ] {
+        let mut report = OfficeReport::default();
+        report.set_alert(Some(cause));
+        offices.report(castellan, report);
+        assert_eq!(offices.alerts.waiting(), raised);
+    }
+}

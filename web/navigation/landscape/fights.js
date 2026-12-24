@@ -5,7 +5,7 @@ import { actorColour } from '/minimap.js';
 // two realms that merely stand close, show no badge. The client marks each
 // soldier that is hitting a foe. A skirmish of two men gets a small marker, a
 // battle the full badge with both sides.
-const NEAR = 24;
+export const NEAR = 24;
 const MIN_MEN = 2;
 export const BATTLE_MEN = 15;
 

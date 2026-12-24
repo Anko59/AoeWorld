@@ -1,0 +1,36 @@
+.scenes { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.scene { border-bottom: 1px solid var(--line); color: var(--fg); font-size: 14px; }
+.scene > summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 12px; padding: 14px 0; list-style: none; }
+.scene > summary::-webkit-details-marker { display: none; }
+.scene .name { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
+.scene .name b { font-size: 16px; }
+.scene .name b::before { content: "▸ "; color: var(--muted); }
+.scene[open] .name b::before { content: "▾ "; }
+.scene dl { display: contents; }
+.scene .cell { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.scene .cell i, .scene small, .key { font-style: normal; font-size: 12px; line-height: 1.35; color: var(--muted); }
+.scene .cell b { font-size: 19px; font-variant-numeric: tabular-nums; }
+.open { display: flex; flex-direction: column; gap: 14px; padding: 2px 0 24px; }
+.open h3 { margin: 6px 0 0; }
+.figure { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
+.figure > * { min-width: 0; }
+.figure svg { grid-column: 1 / -1; display: block; width: 100%; height: 30px; }
+.figure .gap { text-align: right; font-variant-numeric: tabular-nums; }
+.key { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.key span { display: inline-flex; align-items: center; gap: 6px; }
+.key svg { width: 10px; height: 10px; }
+.watched { fill: var(--fg); stroke: var(--fg); fill-opacity: 0.55; }
+.unwatched { fill: none; stroke: var(--fg); stroke-width: 1.5; }
+.mean { stroke: var(--fg); stroke-width: 2; }
+.lane { stroke: var(--line); }
+.maps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.maps figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.maps svg { display: block; width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
+.maps rect { stroke: none; fill-opacity: 0.75; }
+@media (min-width: 640px) {
+  .scene > summary { grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); }
+  .scene .name { grid-column: 1; flex-direction: column; justify-content: flex-start; }
+  .maps { max-width: 640px; }
+}
+.scene small.good { color: var(--ok); }
+.scene small.bad { color: var(--bad); }

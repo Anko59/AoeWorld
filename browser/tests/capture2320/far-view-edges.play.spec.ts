@@ -119,9 +119,9 @@ test("a hostile lower rim matches the same edge inside a strip", async ({
         1,
         new Map([[0, { hostile: true }]]),
       );
-      return ctx.getImageData(150, 99, 1, 1).data[1];
+      return Array.from(ctx.getImageData(150, 99, 1, 1).data);
     });
   });
-  expect(rims[0]).toBeGreaterThan(60);
+  expect(rims[0]?.[0], "the rim wears the realm's red").toBeGreaterThan(120);
   expect(rims[1]).toEqual(rims[0]);
 });

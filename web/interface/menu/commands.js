@@ -1,4 +1,5 @@
 import { buildableKinds, buildingKinds, id, names, nativeEntry, price, techKinds, techName, trainingKinds } from './catalog.js';
+import { camp, campPrice, campTitle } from './camp.js';
 import { buildSlots, gridKeys, researchCells, trainingCells } from './layout.js';
 
 const disabledReasons = ['Unavailable', '', 'requires Feudal Age', 'Already researched',
@@ -60,7 +61,11 @@ export function describeCommands(card, state, shelter, rules, { page, stance, fo
         [7, index], 'ASDF'[index], { pressed: String(String(index) === stance) })),
   };
   const general = card.commands.flatMap(key => controls[key]);
-  if (card.villagers) general.unshift(...buildTabs);
+  if (card.villagers) {
+    const cost = campPrice(0, rules.buildings, state.build);
+    general.unshift(...buildTabs, command('war-camp', 'War camp · ' + campTitle(0), ['military', 'soldier'], [32, 0, camp.size],
+      second ? '1A' : 'A', { cost, disabled: !cost, reason: cost ? '' : 'needs a military building you can build' }));
+  }
   if (card.ships) general.push(construction('FishTrap', buildableKinds.indexOf('FishTrap') - 1, state, rules,
     second ? (card.villagers && patrol ? '1W' : '1Q') : 'Q'));
   if (shelter.enter) general.push(command('garrison', 'Garrison · choose a friendly shelter', ['garrison', 'towncenter'], [15, 0], 'T'));

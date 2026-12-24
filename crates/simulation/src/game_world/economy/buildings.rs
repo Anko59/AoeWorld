@@ -448,6 +448,14 @@ impl BuildingKind {
     pub const fn is_barrier(self) -> bool {
         self.is_wall() || self.is_gate()
     }
+    /// A gate takes the place of the wall under it, and stone that of palisade.
+    pub const fn replaces(self, old: Self) -> bool {
+        self.is_gate() && old.is_wall()
+            || matches!(
+                (self, old),
+                (Self::StoneWall, Self::PalisadeWall) | (Self::StoneGate, Self::PalisadeGate)
+            )
+    }
     pub(crate) const fn is_obstacle_target(self) -> bool {
         self.is_barrier() || matches!(self, Self::Road)
     }

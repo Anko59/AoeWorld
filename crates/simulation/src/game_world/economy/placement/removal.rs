@@ -4,6 +4,7 @@ use super::*;
 impl GameWorld {
     /// Delete a building and its collision (cancelled foundation, spent farm).
     pub(crate) fn remove_building(&mut self, id: EntityId) {
+        self.combat.contacts.forget_refusals();
         self.forget_works_damage(id);
         self.retire_construction_site(id);
         self.economy.town_bells.remove(&id);

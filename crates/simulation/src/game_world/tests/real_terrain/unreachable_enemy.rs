@@ -245,3 +245,34 @@ fn an_archer_looks_past_an_enemy_whose_reachable_firing_tile_is_occupied() {
     w.engage_formations(&mut Vec::new());
     assert_eq!(w.unit(archer).unwrap().attack_target, Some(open));
 }
+
+#[test]
+fn soldiers_on_one_ground_share_a_refusal_and_nobody_else_hears_it() {
+    let mut f = build("forest");
+    let w = &mut f.world;
+    enclose_forest_pocket(w);
+    let (own, foe) = (PlayerId(0), PlayerId(1));
+    let mut archers = Vec::new();
+    // Three on one tile, two beside them, one outside, one swordsman inside.
+    for (x, y) in [(69, 48), (69, 48), (69, 48), (69, 47), (70, 49), (67, 52)] {
+        archers.push(w.spawn_kind(own, UnitKind::Archer, center(x, y)).unwrap());
+    }
+    archers.push(w.spawn_militia(own, center(70, 47)).unwrap());
+    let enemies = [(64, 47), (64, 48), (64, 49), (63, 48)]
+        .map(|(x, y)| w.spawn_militia(foe, center(x, y)).unwrap());
+    let mut refusals = crate::game_world::combat::targeting::refusals::Refusals::default();
+    let mut refused = 0;
+    for &archer in &archers {
+        refusals.next_asker();
+        for enemy in enemies {
+            let alone = w.attack_spot_free(archer, enemy);
+            assert_eq!(w.attack_spot_among(&mut refusals, archer, enemy), alone);
+            refused += usize::from(!alone);
+        }
+    }
+    assert!(!w.attack_spot_free(archers[0], enemies[0]));
+    assert!(w.attack_spot_free(archers[5], enemies[0]));
+    // Five archers were refused at four enemies: four searches, not twenty.
+    assert!(refused >= 20, "{refused}");
+    assert_eq!(refusals.len(), enemies.len());
+}

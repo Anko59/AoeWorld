@@ -143,7 +143,10 @@ impl GameWorld {
 
     fn resume_one(&mut self, id: EntityId, resume: Resume) {
         let queue = self.move_queues.remove(&id);
-        if self.resume_attack_move(id, resume.slot) {
+        self.formations.returning = Some(resume.slot);
+        let moving = self.resume_attack_move(id, resume.slot);
+        self.formations.returning = None;
+        if moving {
             self.set_formation_marker(id, resume.marker);
             if resume.after_building {
                 self.continue_formation_after_building(id);

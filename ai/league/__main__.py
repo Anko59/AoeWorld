@@ -5,7 +5,8 @@ install <aoe-harness>  copy this harness, its source and the league into the lea
 probe    record the fixed games that show whether two AIs give the same orders (`start` does it when needed)
 allow "<model>" <usd>  let a model that costs money spend this much in all, from the next job on; 0 ends it at once
 compare  each AI against today's AI from the very same starts, with uncertainty
-final N  from now on only the N best AIs and today's play ranked games, to prove who is stronger
+final N [games] [until]  from now on only the N best AIs and today's play ranked games, to prove who is stronger;
+         its fixed end, such as 75 2026-12-25T05:00:00Z, is for the page: pause it yourself then
 pause    end all running games at once and start nothing until `resume`"""
 
 import os
@@ -136,7 +137,7 @@ def main():
     elif words[0] == "final":
         from .league import League
 
-        print(League().final(int(words[1])))
+        print(League().final(int(words[1]), int(words[2]) if len(words) > 2 else None, words[3] if len(words) > 3 else None))
     elif words[0] == "compare":
         compare()
     elif words[0] == "status":

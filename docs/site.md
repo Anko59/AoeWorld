@@ -25,6 +25,7 @@ nothing from the network (but the AI tournament's, which reads its results), fol
 | Browser | the client bundle and the browser counters on `dev` |
 | CI health | how pushes to `dev` ended, minutes per run and per job |
 | Delivery | pull requests merged per day, hours from opening to merge, by lane, review grades, rounds and reships |
+| Unseen land | what simplified play of land nobody looks at costs ([below](#unseen-land)); written and linked from the first measurement on |
 | AI tournament | the AIs that coding agents write and how they fare ([below](#the-ai-tournament)) |
 | Contributors | per agent runtime and model, and per human: merged pull requests, sessions, lines, grades, reverts; the share of merges whose trailer says `Agent-Model: unknown` |
 
@@ -38,8 +39,8 @@ for counts, under 20.
 The `site-data` branch holds one JSON-lines file per source under `data/`,
 one row per line, each with a key: `stage_rows` (`id`: commit and stage),
 `ci_runs` (`run`), `ci_jobs` (`id`: day and job), `client_rows` (`id`: commit
-and metric), `daily_counts` (`id`: day, stage and part) and `pulls`
-(`number`). A new row replaces the stored row with the same key; rows are
+and metric), `daily_counts` (`id`: day, stage and part), `pulls`
+(`number`) and `unseen` (`id`: commit and scenario). A new row replaces the stored row with the same key; rows are
 kept in time order. The tracked rows and the places are derived at build time
 from `gates/benchmark/rows.json` and `gates/benchmark/pool.json`.
 
@@ -65,6 +66,7 @@ token can write contents (to push `site-data`) and read the rest.
 | `daily_counts` | the `game-stage-<stage>` artifacts (`outcome.json`) of new scheduled runs | 7-day retention |
 | `client_rows` | CI's performance comments edited since two days before the newest row | `dev`'s commit must be on `origin/dev` |
 | `pulls` | pull requests into `dev` merged since a day before the newest row; their merge commit's lines and trailers from `git`; the delivery line of their trusted review-marker comment | one comments call per new pull request |
+| `unseen` | the artifacts named `fidelity` (`fidelity.json`) of any workflow's run on `dev`, never of a pull request or a fork | created since a day before the newest row; a scenario that breaks a bound is said and left out |
 
 An empty history is seeded once from the assets of the draft release
 `site-backfill` (the first metrics page's files); a published release of that
@@ -72,6 +74,27 @@ name is refused, and without it the history starts from what GitHub still
 keeps. A failed read fails its source, which stores nothing, so the next
 collection reads it again; new runs are stored only once their artifacts were
 read. The other sources are still written, and the job then fails.
+
+## Unseen land
+
+What simplified play costs ([#2578](https://github.com/Anko59/AoeWorld/issues/2578)):
+each scenario is played many times watched and many times unwatched. The
+runner (`make fidelity`) measures and judges, the page only shows. Its file,
+`fidelity.json`:
+
+| Field | Holds |
+|---|---|
+| `schema`, `revision`, `when`, `tick_hz` | 1, the full commit, the UTC time, ticks per second |
+| `scenarios[]` | `id` (kept for good: letter and number of the issue, then the size, `f1-200`; its letter is its group on the page), `name`, `what` |
+| `.figures[]` | `id`, `label`, `unit` (`won` for 1 or 0), `main` for the one to three it is judged by (all when none is marked), `watched` and `unwatched` with `mean` and `spread` (between runs of the same start), `gap_percent` (`null` when the watched mean is 0), `real` (more than chance; `null` when played once) |
+| `.price` | per unit and tick, `watched` and `unwatched`: `instructions`, or `cpu_ns` where nothing was counted |
+| `.ends` | where everybody stands after one run: `from`, `size`, and `[x, y, side]` per man, `watched` and `unwatched` |
+| `.runs[]` | every run: `watched`, `figures`, `ticks`, `unit_ticks` |
+
+Only what the page shows is kept. The men are counted in a grid of at most 24
+by 24 cells; their places, the scene's corner and the map's hash are dropped,
+since maps stay private. A scenario's newest row holds every run; when a newer
+one arrives, the older keeps its gaps and means for the chart over time.
 
 ## The AI tournament
 
@@ -99,14 +122,25 @@ minutes old.
 - A game with `purpose` `trial` is listed but counts nowhere; the ranking and the results against others use ranked games.
 - `status.json` also carries who is at work, games under way, waiting and postponed jobs, spending and `limits`
   (`tournament/live.rs`); an entry of an unexpected shape is left out alone.
-- `final-round-<n>.json` (`tournament/finals.rs`) is the settled result of a round's final: the newest stands on top of the
-  ranking, and an AI of a final is never shown as out, also when the league keeps another one that plays alike.
+- `final-round-<n>.json` (`tournament/finals.rs`) is the settled result of a round's final: the newest stands under the
+  leader of the live rating, and an AI of a final is never shown as out, also when the league keeps another one that plays alike.
+- `final` in `status.json` (`round`, `result_by`, `ais`, `games`, `of_games`) announces a final being played; its result replaces it.
+- The live rating is ordered by the lower end of each range, so one lucky game never leads.
+- `cost.server_load` and `cost.server_load_per_unit` compare with the game's own AI, which is 1; an AI without them shows "not measured yet".
+- A figure that no AI has (server load before it is measured, games won outright) is not shown at all.
 - Tokens leave out cached ones, which only repeat what the agent had already read.
 - Coding agents are ordered by the median rating of their AIs; the gain is the median difference to the
   best rated parent, so being given a strong AI to start from is no merit.
 - Only listed fields are published. A word of free text that looks like a path, an address, a token or
   this machine's user is replaced by `[…]`. Candidate sources are never published.
-- A video is a link to a GitHub attachment (`gh issue comment <issue> --attach <file>`); others are left out.
+- A video is a link to a GitHub attachment (`gh issue comment <issue> --attach <file>`); others are left out. One with
+  a `game` also stands in that game's own row, where it loads when it is opened.
+  The two newest stand on top of the ranking. A film with a `picture` (its still, also an attachment) loads nothing until
+  it is played; one without loads its first picture. Films are never on GitHub Pages, whose size and traffic are limited.
+
+`browser/tests/tooling/ai-page.spec.ts` opens every view of the page at 375, 768 and 1440 px with long names and
+a deep descent, and fails when two texts overlap or one is cut off. It runs on
+every push to `dev` and on a pull request that changes the test: change both when the page gets a new view.
 
 ## Deployment
 

@@ -23,11 +23,11 @@ thread_local! {
 }
 
 #[wasm_bindgen(
-    inline_js = "export function buildings_update(v, tower) { window.aoeBuildings?.update(v, tower); } export function placement_update(v) { window.aoeBuildings?.preview(v); } export function age_progress_update(age, fraction) { window.aoeBuildings?.ageProgress(age, fraction); } export function buildings_bind(callback, catalog) { window.aoeBuildings.catalog(catalog); window.aoeBuildings.bind(callback); } export function buildings_catalog(catalog) { window.aoeBuildings?.catalog(catalog); }"
+    inline_js = "export function buildings_update(v, tower) { window.aoeBuildings?.update(v, tower); } export function placement_update(v, plan) { window.aoeBuildings?.preview(v, plan); } export function age_progress_update(age, fraction) { window.aoeBuildings?.ageProgress(age, fraction); } export function buildings_bind(callback, catalog) { window.aoeBuildings.catalog(catalog); window.aoeBuildings.bind(callback); } export function buildings_catalog(catalog) { window.aoeBuildings?.catalog(catalog); }"
 )]
 extern "C" {
     fn buildings_update(v: &[f64], tower: &[f64]);
-    fn placement_update(v: &[f64]);
+    pub(super) fn placement_update(v: &[f64], plan: &str);
     fn age_progress_update(age: f64, fraction: f64);
     fn buildings_catalog(catalog: &[f64]);
     #[wasm_bindgen(catch)]
@@ -251,94 +251,6 @@ pub(super) const KINDS: &[BuildingKind] = BuildingKind::ALL
     .split_at(BuildingKind::GuardTower as usize)
     .0;
 
-#[inline(never)]
-pub(in super::super) fn preview(client: &Client, units: &mut Vec<aoe_rendering::SceneUnit>) {
-    let mut state = Vec::new();
-    if let Some(kind) = client.village.placement
-        && let Some(at) = client.pointer.and_then(|p| construction::origin(client, p))
-    {
-        let tiles = construction::tiles(client, at).unwrap_or_default();
-        let bridge = kind == aoe_protocol::BuildingKind::Bridge;
-        let count = if bridge {
-            tiles.len().saturating_sub(2)
-        } else {
-            tiles.len()
-        };
-        let geometry = !bridge
-            || tiles
-                .first()
-                .zip(tiles.last())
-                .is_some_and(|(&a, &b)| aoe_core::BridgeSpan::new(a, b).is_some());
-        let available = geometry && construction::enabled(client, kind, count as u32);
-        let footprint = building_ui::rules(kind);
-        let mut invalid = 0;
-        let player = owner(client);
-        let age = client
-            .village
-            .players
-            .iter()
-            .find(|p| p.player == player)
-            .map_or(aoe_protocol::Age::Dark, |p| p.age);
-        for (index, t) in tiles.iter().enumerate() {
-            let legal = available && construction::tile_valid(client, kind, &tiles, index);
-            invalid += usize::from(!legal);
-            let position = [
-                f64::from(t.x) + f64::from(footprint.side) / 2.0,
-                f64::from(t.y) + f64::from(footprint.depth) / 2.0,
-            ];
-            let body = aoe_rendering::SceneUnit {
-                kind: if bridge {
-                    building_ui::bridge_piece(&tiles, index)
-                } else {
-                    aoe_rendering::SceneUnitKind::building(building_ui::age_sprite_slot(
-                        kind, 1000, false, age,
-                    ) as u8)
-                },
-                id: aoe_core::EntityId((1 << 31) + index as u32),
-                position,
-                visual: aoe_rendering::SceneUnitVisual::new(false)
-                    .with_player(Some(player), player, client.team_colour, false)
-                    .with_ghost(legal),
-                facing: if kind.is_wall() {
-                    building_ui::wall_frame(*t, |p| {
-                        index.checked_sub(1).and_then(|i| tiles.get(i)) == Some(&p)
-                            || tiles.get(index + 1) == Some(&p)
-                    })
-                } else {
-                    0
-                },
-                elevation_meters: map::elevation_at_world(client, position) as f32,
-            };
-            units.push(map::scene::preview_building(client, player, kind, body).unwrap_or(body));
-        }
-        let valid = count > 0 && invalid == 0;
-        state.push(f64::from(u8::from(valid)));
-        let reason = if !bridge || valid {
-            0
-        } else if tiles.len() < 2 {
-            1
-        } else if !geometry {
-            2
-        } else if tiles.first().is_some_and(|tile| {
-            map::terrain_tile(client, tile.x, tile.y)
-                .is_some_and(|ground| ground.water != aoe_map::WaterKind::None)
-        }) {
-            3
-        } else if tiles.last().is_some_and(|tile| {
-            map::terrain_tile(client, tile.x, tile.y)
-                .is_some_and(|ground| ground.water != aoe_map::WaterKind::None)
-        }) {
-            4
-        } else if !available {
-            5
-        } else {
-            6
-        };
-        state.extend([tiles.len() as f64, invalid as f64, f64::from(reason)]);
-    }
-    placement_update(&state);
-}
-
 // All menu controls, portraits and idle buttons enter through this callback.
 #[inline(never)]
 pub(in super::super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
@@ -435,6 +347,7 @@ fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u3
         (18, 0..=14) => super::steward::menu_order(client, code, target, None),
         (30, _) => super::steward::targeting::retreat(client),
         (31, _) => super::steward::targeting::arm(client, code),
+        (32, _) => construction::compound::arm_compound(client, code as usize, lots as usize),
         _ => (),
     }
 }

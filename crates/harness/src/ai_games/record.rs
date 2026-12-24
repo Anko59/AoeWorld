@@ -16,9 +16,6 @@ pub(super) fn check(options: &Options) -> Result<(), BoxError> {
     if options.games != 1 || options.rotate || options.corpus.is_some() {
         return Err("--record takes one game: --games 1, no --rotate, no --corpus".into());
     }
-    if options.civilisations.is_some() {
-        return Err("--record keeps no civilisations: leave out --civilisations".into());
-    }
     if folder.join("orders.jsonl").exists() {
         return Err(format!("{} already holds a recorded game", folder.display()).into());
     }
@@ -32,8 +29,8 @@ pub(super) async fn start(
     configs: &[Config],
     cut: Option<TileRect>,
 ) -> Result<HeadlessMatch, BoxError> {
+    let drawn = options.civilisations.as_deref();
     let Some(folder) = &options.record else {
-        let drawn = options.civilisations.as_deref();
         return Ok(HeadlessMatch::start_on_region_with(plan, Some(configs), cut, drawn).await?);
     };
     let to = RecordTo {
@@ -41,7 +38,7 @@ pub(super) async fn start(
         revision: revision(),
         marks: Marks::default(),
     };
-    Ok(HeadlessMatch::start_recorded(plan, Some(configs), cut, &to).await?)
+    Ok(HeadlessMatch::start_recorded(plan, Some(configs), cut, drawn, &to).await?)
 }
 
 /// The checked out revision: only its simulation plays the recording again.

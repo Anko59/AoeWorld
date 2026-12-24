@@ -217,7 +217,7 @@ pub(super) fn wide_raster(
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<Vec<u8>, MinimapError> {
     let generator = generator_over(source.clone(), TILES, wide_environment());
-    minimap_raster_at_samples(&generator, TILES, 60_000, AXIS, samples, cancelled)
+    minimap_raster_at_samples(&generator, [TILES; 2], 60_000, AXIS, samples, cancelled)
 }
 
 #[test]

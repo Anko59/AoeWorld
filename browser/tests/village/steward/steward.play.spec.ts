@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { mkdir, readFile } from "node:fs/promises";
 import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
+import { foodBeforeScoutUpkeep, scoutUpkeep } from "../fixtures/food.js";
 import { centerVillage, freshHud } from "../fixtures/resources.js";
 import { forceCanvas, forceWebGl } from "../../rendering/backends.js";
 
@@ -125,10 +126,12 @@ test("train one Steward per Town Center and activate its visible economic domain
   const train = page.locator("#train-steward");
   await expect(train).toBeEnabled();
   await expect(train).toHaveAttribute("title", /1000 food.*1000 gold/);
-  const food = Number(await page.locator("#stockpile-food").textContent());
+  // The starting scout can eat between the balance read and the order.
+  await expect(page.locator("#food-upkeep")).toHaveText(`−${scoutUpkeep}/min`);
+  const food = await foodBeforeScoutUpkeep(page);
   const gold = Number(await page.locator("#stockpile-gold").textContent());
   await train.click();
-  await expect(page.locator("#stockpile-food")).toHaveText(String(food - 1000));
+  await expect.poll(() => foodBeforeScoutUpkeep(page)).toBe(food - 1000);
   await expect(page.locator("#stockpile-gold")).toHaveText(String(gold - 1000));
   await expect(train).toBeDisabled();
   await expect

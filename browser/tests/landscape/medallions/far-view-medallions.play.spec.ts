@@ -64,3 +64,34 @@ test("a portrait wears its role's tier, and tokens up to 40px use the small art"
   ]);
   expect(rule.hairlines).toEqual([1, 2]);
 });
+
+test("a General's picture fills his shield from edge to point", async ({
+  page,
+}) => {
+  await page.goto("/dev/portraits.html?size=64");
+  const seen = await page.evaluate(async () => {
+    const { drawPortraitToken } = await import(
+      "/navigation/landscape/units.js" as string
+    );
+    const art = document.createElement("canvas");
+    art.width = art.height = 48;
+    const paint = art.getContext("2d");
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 100;
+    const context = canvas.getContext("2d");
+    if (!paint || !context) throw new Error("no canvas");
+    paint.fillStyle = "#00ff00";
+    paint.fillRect(0, 0, 48, 48);
+    drawPortraitToken(context, 50, 50, 60, 0, "#ff0000", art);
+    // Just inside the rim: top corner, side, and the point below.
+    return [
+      [24, 28],
+      [76, 28],
+      [24, 50],
+      [50, 76],
+    ].map(([x = 0, y = 0]) =>
+      Array.from(context.getImageData(x, y, 1, 1).data),
+    );
+  });
+  for (const pixel of seen) expect(pixel).toEqual([0, 255, 0, 255]);
+});

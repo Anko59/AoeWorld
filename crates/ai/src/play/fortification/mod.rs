@@ -352,9 +352,11 @@ impl FortificationManager {
 
     /// One exact footprint at a time, gate first, preserving worker access.
     ///
-    /// The ordinary Build command makes a horizontal four-tile gate. For an
-    /// east/west threat its wings turn north/south at opposite gate ends,
-    /// making a stepped line across the approach without a closed opening.
+    /// The ordinary Build command makes a horizontal four-tile gate where no
+    /// own wall stands. For an east/west threat its wings turn north/south at
+    /// opposite gate ends, making a stepped line across the approach without a
+    /// closed opening. A gate rebuilt beside a standing wing follows it, and
+    /// the wings run straight on from it.
     fn wall(&mut self, ctx: &mut Context<'_>, center: Tile, lane: Tile) -> Done {
         let (x, y) = lane;
         let origin = (x - 2, y);
@@ -362,14 +364,14 @@ impl FortificationManager {
             .buildings
             .iter()
             .find(|b| b.kind == BuildingKind::StoneGate && (b.x, b.y) == origin)
-            .map(|b| b.complete);
+            .map(|b| (b.complete, b.height > b.width));
         let planned = |ctx: &Context<'_>, kind: BuildingKind, tile: Tile| {
             ctx.board
                 .plans
                 .iter()
                 .any(|p| p.kind == kind && p.tile == tile)
         };
-        let Some(complete) = gate else {
+        let Some((complete, turned)) = gate else {
             if !planned(ctx, BuildingKind::StoneGate, origin) {
                 let placed = self.place(ctx, BuildingKind::StoneGate, origin, true, None)?;
                 if !placed && self.refused {
@@ -390,7 +392,10 @@ impl FortificationManager {
         let vertical = (lane.0 - center.0).abs() > (lane.1 - center.1).abs();
         let length = ctx.config.fort_wall_wing;
         let mut tiles: Vec<Tile> = Vec::new();
-        if vertical {
+        if turned {
+            tiles.extend((1..=length).map(|i| (x - 2, y - i)));
+            tiles.extend((1..=length).map(|i| (x - 2, y + 3 + i)));
+        } else if vertical {
             tiles.extend((1..=length).map(|i| (x - 2, y - i)));
             tiles.extend((1..=length).map(|i| (x + 1, y + i)));
         } else {

@@ -4,10 +4,14 @@ use crate::ci_report::{
     chart::{self, Axis, Chart, Line},
     format::escape,
 };
+use crate::site::Site;
 use std::fmt::Write;
 
+/// The page of `site/unseen`, linked and written once it has a measurement.
+pub(crate) const UNSEEN: &str = "unseen.html";
+
 /// Page file, navigation label.
-pub(crate) const NAV: [(&str, &str); 10] = [
+pub(crate) const NAV: [(&str, &str); 11] = [
     ("index.html", "Today"),
     ("stage-early.html", "Early stage"),
     ("stage-middle.html", "Middle stage"),
@@ -17,6 +21,7 @@ pub(crate) const NAV: [(&str, &str); 10] = [
     ("ci.html", "CI health"),
     ("delivery.html", "Delivery"),
     ("contributors.html", "Contributors"),
+    (UNSEEN, "Unseen land"),
     (super::super::tournament::NAME, "AI tournament"),
 ];
 
@@ -33,9 +38,12 @@ nav.site a[aria-current] { background: var(--panel); font-weight: 600; }
 </head>"#;
 
 /// The links between the pages, `file` being the current one.
-pub(crate) fn nav(file: &str) -> String {
+pub(crate) fn nav(file: &str, site: &Site) -> String {
     let mut nav = String::from(r#"<nav class="site" aria-label="Pages">"#);
     for (href, label) in NAV {
+        if href == UNSEEN && site.unseen.is_empty() {
+            continue;
+        }
         let current = if href == file {
             r#" aria-current="page""#
         } else {
@@ -48,12 +56,12 @@ pub(crate) fn nav(file: &str) -> String {
 }
 
 /// A whole page: `body` under the title and the navigation.
-pub(crate) fn page(file: &str, title: &str, generated: &str, body: &str) -> String {
-    let nav = nav(file);
+pub(crate) fn page(file: &str, title: &str, site: &Site, body: &str) -> String {
+    let nav = nav(file, site);
     let head = format!(
         r#"<header><h1>{}</h1>{nav}<p class="note">AoeWorld, built by coding agents. Data collected from CI on <code>dev</code>; built {}.</p></header>"#,
         escape(title),
-        escape(generated)
+        escape(&site.generated_at)
     );
     SHELL
         .replace(

@@ -12,6 +12,7 @@ use axum::http::StatusCode;
 use std::{collections::BTreeMap, sync::Arc};
 
 mod bounds;
+mod ground;
 mod landscape;
 mod minimap;
 mod minimap_waiting;
