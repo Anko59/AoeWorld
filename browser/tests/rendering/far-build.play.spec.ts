@@ -189,7 +189,8 @@ test("a camp the player laid out is kept by the match and stands as it was drawn
     "Siege Workshop (Castle Age",
   );
   const ground = editor.locator("canvas");
-  const box = (await ground.boundingBox())!;
+  const box = await ground.boundingBox();
+  if (!box) throw new Error("the ground plan is not on the page");
   const far = { x: box.width / 2, y: box.height - 6 };
   await editor.locator('[data-kind="1"]').click();
   await ground.click({ position: far });
