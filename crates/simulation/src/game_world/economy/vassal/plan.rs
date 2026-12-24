@@ -214,6 +214,7 @@ pub(super) fn spot(
             .find(|t| {
                 !refused.contains_key(t)
                     && w.works_footprint(province, footprint(kind, *t))
+                    && !w.closes_street(player, kind, footprint(kind, *t))
                     && w.validate_building_placement(player, kind, *t).is_ok()
                     && w.validate_explored_footprint(player, footprint(kind, *t))
                         .is_ok()

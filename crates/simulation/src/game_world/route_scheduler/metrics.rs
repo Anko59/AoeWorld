@@ -65,6 +65,8 @@ pub struct RouteMetrics {
     pub(crate) office_sorties: u64,
     pub(crate) labour_waits: u64,
     pub(crate) paused_sites: u64,
+    /// Foundations ordered against another building that blocks the way.
+    pub(crate) sites_without_street: u64,
     pub(crate) paused_plans: u64,
     pub(crate) deferred_musters: u64,
     pub(crate) first_surveys: u64,
