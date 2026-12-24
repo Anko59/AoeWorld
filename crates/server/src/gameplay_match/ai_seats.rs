@@ -145,6 +145,11 @@ impl AiSeats {
         self.record_orders.store(on, Ordering::Relaxed);
     }
 
+    /// The orders applied since the last call.
+    pub(super) fn take_orders(&self) -> Vec<AppliedOrder> {
+        std::mem::take(&mut *self.log.lock().unwrap_or_else(|error| error.into_inner()))
+    }
+
     pub(super) fn counter_attacks(&self) -> u64 {
         use aoe_ai::play::combat::COUNTER_ATTACKS_LAUNCHED;
         self.stats
