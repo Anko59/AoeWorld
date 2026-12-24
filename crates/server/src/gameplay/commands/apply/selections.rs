@@ -2,6 +2,27 @@ use super::*;
 use aoe_core::PlayerId;
 use aoe_simulation::{EconomyError, GameWorld, TileVisibility, UnitKind};
 
+/// Every unit the player's order names: a Ranger's scout among them is the
+/// player's from then on. Grouped orders name theirs through their members.
+pub(super) fn ordered_units(action: &PendingAction) -> Vec<EntityId> {
+    match action {
+        PendingAction::Formation { unit_ids, .. }
+        | PendingAction::Load { unit_ids, .. }
+        | PendingAction::Hunt { unit_ids, .. } => unit_ids.clone(),
+        PendingAction::MoveSelection(order) => order.unit_ids.clone(),
+        PendingAction::StopSelection(ids) | PendingAction::PatrolSelection(ids, _) => ids.clone(),
+        PendingAction::AttackSelection { entity_ids, .. } => entity_ids.clone(),
+        PendingAction::Attack { entity_id, .. }
+        | PendingAction::AutoScout { entity_id, .. }
+        | PendingAction::Gather { entity_id, .. }
+        | PendingAction::Move { entity_id, .. }
+        | PendingAction::Stop { entity_id }
+        | PendingAction::Garrison { entity_id, .. }
+        | PendingAction::Patrol(entity_id, _) => vec![*entity_id],
+        _ => Vec::new(),
+    }
+}
+
 pub(super) fn attack_selection(
     world: &mut GameWorld,
     player: PlayerId,
