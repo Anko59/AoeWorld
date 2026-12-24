@@ -63,7 +63,7 @@ export function initTokens() {
       const x0 = crossings[at], y0 = crossings[at + 1], x1 = crossings[at + 2], y1 = crossings[at + 3];
       if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) continue;
       const kind = crossings[at + 4];
-      if ((kind & 255) === 23) tiles[(kind >> 8) & 1].push([x0, y0, x1, y1]);
+      if ((kind & 255) === 23) tiles[(kind >> 8) & 1].push(x0, y0, x1, y1);
       else bridges.push([x0, y0, x1, y1]);
     }
     roads.set(tiles);
