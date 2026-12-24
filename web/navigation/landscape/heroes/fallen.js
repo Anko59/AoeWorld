@@ -12,7 +12,10 @@ export function initFallen(changed) {
   return {
     add(x, y) {
       if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-      graves.push({ x, y, until: performance.now() + FALLEN_MS });
+      const now = performance.now();
+      // The close view draws no graves: old ones go here as well.
+      graves = graves.filter(grave => grave.until > now);
+      graves.push({ x, y, until: now + FALLEN_MS });
       changed();
       setTimeout(changed, FALLEN_MS + 50);
     },
