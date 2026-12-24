@@ -1,6 +1,6 @@
 // The workshop: which coding agent works on what, what is being tested, what
 // no longer plays and why, and the dollars spent against each limit.
-import { ago, dollars, empty, h, known, number, plural, section, table } from './dom.js';
+import { ago, anyone, dollars, empty, h, known, number, plural, section, table } from './dom.js';
 import { stageName } from './games.js';
 import { gone, stateName } from './ranking.js';
 import { aiLink } from './shields.js';
@@ -43,8 +43,8 @@ function working(data) {
       as: 'fact',
       cell: (one) => `${number(one.minutes)}${known(one.of_minutes) ? ` of ${number(one.of_minutes)}` : ''}`,
     },
-    { title: 'Practice games', n: true, as: 'fact', cell: (one) => number(one.practice_games) },
-  ];
+    anyone(mutators, 'practice_games') && { title: 'Practice games', n: true, as: 'fact', cell: (one) => number(one.practice_games) },
+  ].filter(Boolean);
   return section(
     'At work now',
     null,

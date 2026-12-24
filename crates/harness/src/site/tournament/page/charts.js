@@ -49,6 +49,18 @@ function figure(label, draw) {
   return h('figure', { class: 'chart', role: 'group', 'aria-label': label }, plot);
 }
 
+const ruler = document.createElement('canvas').getContext('2d');
+
+/** `text`, cut with an ellipsis when it is wider than `room`. */
+function fitted(text, room) {
+  ruler.font = `13px ${getComputedStyle(document.body).fontFamily}`;
+  const wide = (part) => ruler.measureText(part).width;
+  if (wide(text) <= room) return text;
+  let end = text.length;
+  while (end > 1 && wide(`${text.slice(0, end).trimEnd()}…`) > room) end -= 1;
+  return `${text.slice(0, end).trimEnd()}…`;
+}
+
 function placeTip(tip, x, y, width) {
   tip.hidden = false;
   const left = x + 12 + tip.offsetWidth > width ? x - 12 - tip.offsetWidth : x + 12;
@@ -57,11 +69,13 @@ function placeTip(tip, x, y, width) {
 }
 
 /** End labels of the named lines, pushed apart; a leader joins a moved label to its line. */
-function endLabels(lines, x, y, height) {
+function endLabels(lines, x, y, height, room) {
   const labels = lines
     .filter((line) => line.label && line.points.length)
     .map((line) => ({ line, end: y(line.points.at(-1)[1]), at: 0 }))
-    .sort((a, b) => a.end - b.end);
+    .sort((a, b) => a.end - b.end)
+    // The highest ones, as many as there is room for; the pointer names the others.
+    .slice(0, Math.floor((height - PAD.top - PAD.bottom) / 16));
   let next = PAD.top + 4;
   for (const label of labels) {
     label.at = Math.max(label.end, next);
@@ -71,7 +85,7 @@ function endLabels(lines, x, y, height) {
   if (over > 0) for (const label of labels) label.at -= over;
   return labels.map(({ line, end, at }) => [
     s('path', { class: 'leader', d: `M${x(line.points.at(-1)[0]) + 6} ${end}L${x.end + 14} ${at}` }),
-    s('text', { class: 'end', x: x.end + 18, y: at + 4 }, line.label),
+    s('text', { class: 'end', x: x.end + 18, y: at + 4 }, fitted(line.label, room)),
   ]);
 }
 
@@ -84,7 +98,7 @@ export function timeChart(label, lines, { band = false } = {}) {
   return figure(label, (width) => {
     const height = width < 520 ? 240 : 320;
     const named = drawn.some((line) => line.label) && width >= 520;
-    const right = named ? 170 : PAD.right + 4;
+    const right = named ? 190 : PAD.right + 4;
     const every = drawn.flatMap((line) => line.points);
     let [from, to] = [Math.min(...every.map((p) => p[0])), Math.max(...every.map((p) => p[0]))];
     if (to - from < 1800) [from, to] = [from - 900, to + 900];
@@ -147,7 +161,7 @@ export function timeChart(label, lines, { band = false } = {}) {
         !line.quiet &&
           s('circle', { class: 'dot', r: 4, fill: line.colour, cx: x(line.points.at(-1)[0]), cy: y(line.points.at(-1)[1]) }),
       ]),
-      named && endLabels(drawn, x, y, height),
+      named && endLabels(drawn, x, y, height, right - 22),
       ring,
     );
     return [svg, tip];
@@ -198,7 +212,7 @@ export function dotRows(label, rows) {
       rows.map((row, i) => {
         const y = i * lane + 36;
         return [
-          s('text', { class: 'end', x: 0, y: i * lane + 16 }, row.name),
+          s('text', { class: 'end', x: 0, y: i * lane + 16 }, fitted(row.name, width - 4)),
           row.dots.map((dot) =>
             s(
               'a',
@@ -237,13 +251,15 @@ export function costChart(label, dots, formatX) {
     };
     const taken = [];
     const name = (dot) => {
-      const wide = dot.name.length * 6.6;
+      const text = fitted(dot.name, width / 3);
+      ruler.font = `13px ${getComputedStyle(document.body).fontFamily}`;
+      const wide = ruler.measureText(text).width;
       const end = x(dot.x) + 10 + wide > width;
       const box = { x: end ? x(dot.x) - 10 - wide : x(dot.x) + 10, y: y(dot.y) + 4 };
       // A name that would cover another stays in the tooltip and the ranking.
       if (taken.some((t) => Math.abs(t.y - box.y) < 14 && box.x < t.x + t.wide && t.x < box.x + wide)) return null;
       taken.push({ ...box, wide });
-      return s('text', { class: 'end', x: box.x, y: box.y }, dot.name);
+      return s('text', { class: 'end', x: box.x, y: box.y }, text);
     };
     const svg = s(
       'svg',
