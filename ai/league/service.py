@@ -9,7 +9,7 @@ import time
 import traceback
 from concurrent import futures
 
-from . import build, dashboard, engine, finals, games, store
+from . import build, dashboard, engine, finals, games, guests, store
 from .authors import desk, events, mutators
 from .league import BUILT_IN, HEAVY, League
 from .store import free_memory, guest
@@ -86,6 +86,7 @@ class Service:
         else:
             self.width(settings)
             self.collect()
+            guests.look(self)
             self.admit_new()
             self.serve()
             self.launch(settings)
@@ -94,6 +95,7 @@ class Service:
             events.keep()
             if said := finals.settle(self.league):
                 self.note(said)
+                guests.share(self)
         if time.time() - self.reported > 10:
             self.reported = time.time()
             dashboard.report(self, settings)

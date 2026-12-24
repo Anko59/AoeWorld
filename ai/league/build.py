@@ -12,6 +12,7 @@ from pathlib import Path
 from . import store
 
 TEMPLATE = Path(__file__).parent / "template"
+LIMIT = 2400 if store.ALONE else 600  # seconds for a build; a guest's computer may be slow
 IMAGE = "aoeworld/rust-tools:1.99.1-sccache0.19.0-wasm0.2.128-p1"
 MAX_SOURCE = 400_000
 STOPPED = "stopped from outside"  # not the source's fault: the build runs again
@@ -88,33 +89,42 @@ class Build:
         cache = store.ENGINE / "target-0"
         cache.mkdir(parents=True, exist_ok=True)
         self.name = f"aoe-league-{name}"
+        environment = {"CARGO_HOME": "/tmp/cargo", "CARGO_TARGET_DIR": str(cache), "CARGO_TERM_COLOR": "never"}
         command = ["docker", "run", "--rm", "--init", "--name", self.name, "--network", "none"]
         command += ["--memory=3g", "--memory-swap=3g", "--cpus=3", "--cpu-shares=256"]
         command += ["--user", f"{os.getuid()}:{os.getgid()}", "--cap-drop", "ALL"]
         command += ["-v", f"{engine}:{engine}:ro", "-v", f"{self.home}:{self.home}"]
         command += ["-v", f"{cache}:{cache}", "-v", f"{store.ENGINE}/cargo:/cargo:ro"]
-        command += ["-e", "CARGO_HOME=/tmp/cargo", "-e", f"CARGO_TARGET_DIR={cache}"]
-        command += ["-e", "CARGO_TERM_COLOR=never", "-w", str(self.home), IMAGE, "sh", "-c"]
+        command += [word for item in environment.items() for word in ("-e", "=".join(item))]
+        command += ["-w", str(self.home), IMAGE]
+        crates = "mkdir -p /tmp/cargo && ln -sfn /cargo/registry /tmp/cargo/registry"
+        if store.ALONE:  # this is a container without network already
+            # Cargo builds everything again when its home is not the one the image was built with.
+            command, crates, environment["CARGO_HOME"] = [], "true", f"{store.ENGINE}/cargo"
         command += [
+            "sh", "-c",
             # All AIs are the package `bot` in one cache: one at a time, and nothing of the last one stays.
-            f"mkdir -p /tmp/cargo && ln -s /cargo/registry /tmp/cargo/registry && exec 9>{cache}/lock && flock 9 && "
+            f"{crates} && exec 9>{cache}/lock && flock 9 && "
             f"rm -rf {cache}/release/bot {cache}/release/deps/bot-* {cache}/release/.fingerprint/bot-* && "
             f"cargo build --release --offline -j 3 2>&1 && cp {cache}/release/bot {self.home}/bot"
         ]
         self.log = open(self.home / "log", "wb")
-        self.process = subprocess.Popen(command, stdout=self.log, stderr=self.log)
+        self.process = subprocess.Popen(command, stdout=self.log, stderr=self.log, cwd=self.home, env={**os.environ, **environment})
 
     def done(self):
         if self.process.poll() is not None:
             return True
-        if time.time() - self.started > 600:
+        if time.time() - self.started > LIMIT:
             self.late = True
             self.kill()
             return True
         return False
 
     def kill(self):
-        subprocess.run(["docker", "rm", "-f", self.name], capture_output=True)
+        if store.ALONE:
+            self.process.kill()
+        else:
+            subprocess.run(["docker", "rm", "-f", self.name], capture_output=True)
         self.process.wait()
 
     def finish(self):
@@ -130,4 +140,4 @@ class Build:
         first = re.search(r"^error(\[|:)", text, re.M)
         if first:
             return text[first.start() :][:6000]
-        return "the build took over ten minutes" if self.late else STOPPED
+        return f"the build took over {LIMIT // 60} minutes" if self.late else STOPPED
