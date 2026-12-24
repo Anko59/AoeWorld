@@ -145,7 +145,8 @@ impl GameWorld {
             w.apply_army_turns(&mut changed, army_turns)
         });
         self.with_order_issuer(crate::OrderIssuer::Steward, |w| {
-            w.advance_stewards(&mut changed)
+            w.advance_stewards(&mut changed);
+            w.advance_main_roads(&mut changed);
         });
         self.advance_province_stewards();
         self.advance_governors();

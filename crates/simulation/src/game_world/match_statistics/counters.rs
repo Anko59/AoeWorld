@@ -216,6 +216,7 @@ impl GameWorld {
         counters.insert("hired_workers".to_owned(), routes.hired_workers);
         counters.insert("hiring_visits".to_owned(), routes.hiring_visits);
         counters.insert("ai_road_sites".to_owned(), routes.ai_road_sites);
+        counters.insert("main_road_tiles".to_owned(), routes.main_road_tiles);
         counters.insert("restored_trips".to_owned(), routes.restored_trips);
         counters.insert("town_recalls".to_owned(), routes.town_recalls);
         counters.insert("ai_plans".to_owned(), routes.ai_plans);

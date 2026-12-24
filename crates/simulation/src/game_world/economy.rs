@@ -34,6 +34,7 @@ pub(crate) use gathering::{HarvestProgress, WorkTarget};
 mod hash;
 mod land;
 mod limits;
+mod main_roads;
 pub(crate) use land::walking::RouteGuide;
 pub use land::{HoldingSpan, LandControl};
 mod market;
