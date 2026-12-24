@@ -28,16 +28,16 @@ fn queued_group_farms_leave_one_farmer_on_each_completed_farm() {
                 footprint.min.x + footprint.width() / 2,
                 footprint.min.y + footprint.height() / 2,
             );
-            assert_eq!(
-                workers
-                    .iter()
-                    .filter(|id| world
-                        .unit(**id)
-                        .is_some_and(|u| u.task == UnitTask::Farming)
-                        && world.gather_tile(**id) == Some(centre))
-                    .count(),
-                1,
-                "farm {farm:?} must have one farmer"
+            // On its field or on the way to the Mill with a load: the third
+            // field lies 13 tiles from it, so its farmer is often on the road.
+            let farmers: Vec<_> = workers
+                .iter()
+                .filter(|id| world.gather_tile(**id) == Some(centre))
+                .map(|id| world.unit(*id).unwrap().task)
+                .collect();
+            assert!(
+                matches!(farmers[..], [UnitTask::Farming | UnitTask::Returning]),
+                "farm {farm:?} must have one farmer at work, not {farmers:?}"
             );
         }
         assert_eq!(

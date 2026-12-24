@@ -100,7 +100,7 @@ export async function bundleProof(page: Page, url: string, film = false) {
     ]),
     building(31, 1, 8186, 8187, 2, 2, 900),
     building(32, 4, 8186, 8196, 2, 2, 1000),
-    building(33, 5, 8189, 8196, 3, 3, 480),
+    building(33, 5, 8189, 8196, 5, 5, 480),
     building(34, 11, 8191, 8187, 3, 3, 1800),
     building(35, 16, 8199, 8187, 4, 4, 4800),
     building(36, 20, 8195, 8191, 5, 1, 1200),
