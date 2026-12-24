@@ -36,7 +36,7 @@ pub use siege::{
 };
 mod spots;
 mod table;
-mod targeting;
+pub(in crate::game_world) mod targeting;
 mod telemetry;
 pub(super) mod tick;
 pub use telemetry::{CombatTelemetry, DamageObservation, OwnerLoad};
