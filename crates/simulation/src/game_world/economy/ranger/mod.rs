@@ -3,7 +3,8 @@
 //! is a set of ids the Ranger adopts from idle scouts near it. It sweeps a region (the scouts
 //! walk a ring around it) or watches a place (the scouts stand posts around it) and reports
 //! the enemy units its crew sees on its card. A player's order replaces its intent and is held
-//! by the King until released. Its death leaves the scouts where they stand.
+//! by the King until released. Its death frees its scouts; one that is exploring carries on. A
+//! scout the player orders leaves the crew and is not adopted again.
 use crate::GameWorld;
 use crate::game_world::{IdList, IdMap};
 use aoe_core::{EntityId, PlayerId, TileCoord};
@@ -28,8 +29,6 @@ const KEEP_TILES: i32 = 6;
 const SWEEP_TILES: i32 = 18;
 /// Radius of the posts the crew stands on while watching.
 const WATCH_TILES: i32 = 5;
-/// Scouts farther than this from their Ranger were taken away by the player.
-const LEASH_TILES: i32 = SWEEP_TILES + 2 * KEEP_TILES + 8;
 /// How far a crew member sees for the card's sightings.
 const SIGHT_TILES: i32 = 10;
 
@@ -69,6 +68,12 @@ pub(crate) struct Manager {
     pub(crate) crewed: IdMap<EntityId>,
     /// Each player's Rangers, so a card list does not scan every seat's.
     pub(crate) by_player: BTreeMap<PlayerId, IdList>,
+    /// Rangers just restored from a save: their next turn takes back the
+    /// scouts near them that are still walking or exploring.
+    pub(crate) restored: std::collections::BTreeSet<EntityId>,
+    /// Crew scouts the player ordered away: no Ranger takes them again. Not
+    /// saved, like the crews themselves.
+    pub(crate) released: std::collections::BTreeSet<EntityId>,
     /// Items the Rangers' decisions looked at, cumulative (benchmark row).
     pub(crate) work: u64,
 }
@@ -113,9 +118,38 @@ impl GameWorld {
         }
     }
 
+    /// The player ordered these units themselves: the scouts among them leave their crews.
+    pub fn release_ranger_scouts(&mut self, player: PlayerId, ids: &[EntityId]) {
+        for &id in ids {
+            let Some(ranger) = self.ranger_of(id) else {
+                continue;
+            };
+            if let Some(record) = self.economy.rangers.records.get_mut(&ranger)
+                && record.player == player
+            {
+                record.crew.remove(&id);
+                self.economy.rangers.crewed.remove(&id);
+                self.economy.rangers.released.insert(id);
+            }
+        }
+    }
+
     /// The Ranger a scout serves, if any.
     pub fn ranger_of(&self, scout: EntityId) -> Option<EntityId> {
         self.economy.rangers.crewed.get(&scout).copied()
+    }
+
+    /// Where a crew member explores: its place in the crew gives it a compass
+    /// direction from its Ranger.
+    pub(in crate::game_world) fn ranger_side(
+        &self,
+        scout: EntityId,
+    ) -> Option<(TileCoord, (i32, i32))> {
+        let ranger = self.ranger_of(scout)?;
+        let crew = &self.economy.rangers.records.get(&ranger)?.crew;
+        let index = crew.iter().position(|&member| member == scout)?;
+        let from = self.unit(ranger)?.position.tile_floor();
+        Some((from, decide::RING[index % decide::RING.len()]))
     }
 
     /// Items the Rangers' decisions looked at, cumulative.

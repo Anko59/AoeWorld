@@ -35,6 +35,8 @@ pub(crate) struct AutoScout {
 struct Search {
     origin: TileCoord,
     salt: u64,
+    /// The nearest unexplored border off a Ranger's scout's own side.
+    aside: Option<(u64, TileCoord)>,
     open: BinaryHeap<Reverse<(u64, u64, TileCoord)>>,
     // Distances exist only for the pending frontier. Settled tiles need one
     // bit each, rather than a permanent distance-map entry and a tile cap.
@@ -49,6 +51,7 @@ impl Search {
             open: BinaryHeap::from([Reverse((0, 0, origin))]),
             costs: BTreeMap::from([(origin, 0)]),
             settled: BTreeMap::new(),
+            aside: None,
         }
     }
 
@@ -240,7 +243,8 @@ impl GameWorld {
             }
             let outcome = match job.search.as_mut() {
                 Some(search) if !self.fog_disabled() => {
-                    self.poll_frontier(unit.player, unit.kind, search, &job.refused)
+                    let side = self.ranger_side(id);
+                    self.poll_frontier(unit.player, unit.kind, search, &job.refused, side)
                 }
                 _ => Poll::Exhausted,
             };
@@ -280,10 +284,14 @@ impl GameWorld {
         kind: UnitKind,
         search: &mut Search,
         refused: &BTreeSet<TileCoord>,
+        side: Option<(TileCoord, (i32, i32))>,
     ) -> Poll {
         for _ in 0..SEARCH_WORK {
             let Some(Reverse((cost, _, tile))) = search.open.pop() else {
-                return Poll::Exhausted;
+                // Nothing left on its side: the nearest of the others.
+                return search
+                    .aside
+                    .map_or(Poll::Exhausted, |(_, tile)| Poll::Frontier(tile));
             };
             let TileCoord { x, y } = tile;
             if search.costs.get(&tile) != Some(&cost) {
@@ -302,6 +310,17 @@ impl GameWorld {
                     let next = TileCoord::new(x + dx, y + dy);
                     valid(next) && self.visibility(player, next) == TileVisibility::Unexplored
                 })
+            {
+                let on_side =
+                    side.is_none_or(|(from, (sx, sy))| (x - from.x) * sx + (y - from.y) * sy > 0);
+                if on_side {
+                    return Poll::Frontier(tile);
+                }
+                search.aside.get_or_insert((cost, tile));
+            }
+            // Its own side is not worth a walk twice as long as the nearest way on.
+            if let Some((near, tile)) = search.aside
+                && cost > 2 * near + 32 * 1024
             {
                 return Poll::Frontier(tile);
             }
@@ -357,6 +376,10 @@ impl AutoScout {
         hash.update(&[u8::from(self.search.is_some())]);
         if let Some(search) = &self.search {
             tile(hash, search.origin);
+            if let Some((cost, point)) = search.aside {
+                hash.update(&cost.to_le_bytes());
+                tile(hash, point);
+            }
             hash.update(&search.salt.to_le_bytes());
             hash.update(&(search.costs.len() as u64).to_le_bytes());
             for (&t, cost) in &search.costs {

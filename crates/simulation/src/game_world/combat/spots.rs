@@ -116,7 +116,7 @@ impl GameWorld {
         goal: Goal,
         destination: WorldPosition,
     ) -> bool {
-        if self.melee_attack_positions(&unit) && !self.shares_building_contact(&unit, &goal) {
+        if self.melee_attack_positions(&unit) {
             return attacker.goal_tile == Some(goal.centre().tile_floor())
                 && self.interaction_point_free(unit.id, destination);
         }
@@ -230,9 +230,8 @@ impl GameWorld {
             let at = *at;
             goal.distance_squared(at) <= range * range
                 && self.interaction_static_clear(unit.kind, at)
-                && self.ring_point_reachable(unit, at, &vouched)
+                && self.ring_point_reachable(unit, goal, at, &vouched)
         };
-        // Nearest first, so a perimeter's certificate is the nearest point's.
         let found = std::rc::Rc::new(std::cell::Cell::new(false));
         let seen = found.clone();
         let reach = match goal {
@@ -280,10 +279,15 @@ impl GameWorld {
         {
             return false;
         }
-        // Buildings share contact. Pick from sight and stance here; the
-        // attack order itself finds a path to the footprint if one is needed.
-        if distance <= range * range || matches!(goal, Goal::Building(_)) {
+        if distance <= range * range {
             return true;
+        }
+        // Pick a building from sight and stance; the attack order itself finds
+        // a path to it if one is needed. Only a wall full of comrades has no
+        // room for one more melee attacker.
+        if matches!(goal, Goal::Building(_)) {
+            return !self.melee_attack_positions(&unit)
+                || self.melee_position_free(&unit, range, &goal);
         }
         if self.melee_attack_positions(&unit) {
             return approach(range, true) && self.melee_position_free(&unit, range, &goal);
@@ -329,7 +333,7 @@ impl GameWorld {
                     .unit_tile_passable(unit.kind, at.tile_floor(), &|| false)
                     .unwrap_or(false)
                 && self.body_position_clear(unit.kind, at)
-                && self.ring_point_reachable(unit, at, &vouched)
+                && self.ring_point_reachable(unit, goal, at, &vouched)
         };
         // Some(true): a free spot; Some(false): legal spots, all taken.
         let scan = |points: Vec<WorldPosition>| {
@@ -340,7 +344,7 @@ impl GameWorld {
                 // needs the separate legality check.
                 if goal.distance_squared(at) <= range * range {
                     if self.interaction_point_free(id, at)
-                        && self.ring_point_reachable(unit, at, &vouched)
+                        && self.ring_point_reachable(unit, goal, at, &vouched)
                     {
                         return Some(true);
                     }
@@ -361,14 +365,16 @@ impl GameWorld {
             (Some(false), _) => self.crowded_melee_contact(id, goal),
             (None, Goal::Unit(at, _)) => scan(circle_positions(*at, range as i32))
                 .is_some_and(|free| free || self.crowded_melee_contact(id, goal)),
-            (None, _) => false,
+            // No side in reach yet: the order looks for a way in, or a breach.
+            (None, Goal::Building(_)) => true,
         }
     }
 
     /// An attack the unit chose itself (acquisition, or an attack-move
     /// member) gives up a target whose every spot is taken (`wait` is
     /// `Crowded`) while it stands, with no route, out of reach: it looks for another enemy or marches on rather than
-    /// wait there. An explicit order keeps waiting.
+    /// wait there. An explicit order keeps waiting, and so does a soldier
+    /// whose way on is closed by that building.
     pub(super) fn gives_up_ringed_target(
         &self,
         id: EntityId,
@@ -377,10 +383,10 @@ impl GameWorld {
         wait: Option<super::SearchWait>,
         standing: bool,
     ) -> bool {
-        matches!(goal, Goal::Unit(..))
-            && wait == Some(super::SearchWait::Crowded)
+        wait == Some(super::SearchWait::Crowded)
             && standing
             && (attacker.origin.is_some() || attacker.resume.is_some())
+            && !self.bars_the_march(id, attacker)
             && self
                 .unit(id)
                 .zip(self.unit_stats(id))
@@ -390,13 +396,30 @@ impl GameWorld {
                 })
     }
 
-    /// Points of one contact ring or perimeter are proven in turn until one
-    /// is reachable; that one vouches for the rest, whose routes still prove
-    /// every step. One certificate per point cost 132M instructions a tick on
-    /// the Anatolia scoreboard (`docs/scale/scoreboard.md`).
+    /// Whether the building attacked stands between the soldier and the place
+    /// it marches to: giving it up would lead straight back to it.
+    fn bars_the_march(&self, id: EntityId, attacker: &super::Attacker) -> bool {
+        self.building(attacker.target).is_some()
+            && attacker
+                .resume
+                .as_ref()
+                .zip(self.unit(id))
+                .is_some_and(|(leg, unit)| {
+                    self.direct_blocker(unit.player, unit.position, leg.slot)
+                        .is_some_and(|(_, first)| first == attacker.target)
+                })
+    }
+
+    /// Points of one contact ring are proven in turn until one is reachable;
+    /// that one vouches for the rest, whose routes still prove every step. A
+    /// building can have a side nobody gets to, such as the inside of a wall:
+    /// every point round it is proven. One certificate per point round units
+    /// cost 132M instructions a tick on the Anatolia scoreboard
+    /// (`docs/scale/scoreboard.md`).
     fn ring_point_reachable(
         &self,
         unit: &crate::GameUnit,
+        goal: &Goal,
         at: WorldPosition,
         vouched: &std::cell::Cell<bool>,
     ) -> bool {
@@ -404,7 +427,7 @@ impl GameWorld {
             return true;
         }
         let reachable = self.melee_point_reachable(unit, at);
-        vouched.set(reachable);
+        vouched.set(reachable && matches!(goal, Goal::Unit(..)));
         reachable
     }
 

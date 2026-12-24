@@ -124,7 +124,6 @@ impl GameWorld {
             || self.units[index].formation.is_some()
             || u64::from(unit.id.0) % 4 != self.tick.0 % 4
             || self.trebuchet_anchored(&unit)
-            || self.melee_building_assault(&unit).is_some()
         {
             return None;
         }
