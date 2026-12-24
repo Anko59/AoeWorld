@@ -1,7 +1,7 @@
 //! The runner that builds and plays for real: the branch with its own release binary, the merge
 //! base with the release binary of the scratch worktree (`base`). Run by hand on an agent's
 //! machine (`LOCAL`) and by the `game-score` job of CI (`CI`).
-use super::{BasePlayed, BoxError, BranchPlayed, Run, Runner, base, launch};
+use super::{BasePlayed, BoxError, BranchPlayed, Run, Runner, base, ci::seeds::Played, launch};
 use serde_json::{Value, json};
 use std::{fs, path::Path, thread, time::Instant};
 
@@ -59,8 +59,8 @@ fn line_tables(run: &Run) -> bool {
     run.stage.as_ref().is_some_and(|stage| stage.asked)
 }
 
-/// The flags every game score child takes to find the map, and to count instructions where `binary` can: every stage, since #1109 step 12c.
-fn map_flags(run: &Run, binary: &Path) -> Vec<String> {
+/// The flags every game score child takes to find the map.
+fn map_flags(run: &Run) -> Vec<String> {
     let mut flags = vec![
         "--package-directory".to_owned(),
         run.package_directory.display().to_string(),
@@ -73,7 +73,6 @@ fn map_flags(run: &Run, binary: &Path) -> Vec<String> {
             stage.directory.display().to_string(),
         ]);
     }
-    flags.extend(count_flags(binary));
     flags
 }
 
@@ -82,7 +81,8 @@ fn map_flags(run: &Run, binary: &Path) -> Vec<String> {
 /// Not `--parallel`: the late stage's children each peak at about 1.8 GiB, and two of them with
 /// the harness do not fit the job's 4 GiB cap (#1408).
 pub(super) fn branch_flags(run: &Run, binary: &Path, out: &Path, workers: &str) -> Vec<String> {
-    let mut flags = map_flags(run, binary);
+    let mut flags = map_flags(run);
+    flags.extend(count_flags(binary));
     flags.extend(["--workers".to_owned(), workers.to_owned()]);
     if let Some(stage) = &run.stage {
         flags.extend(["--scenario".to_owned(), stage.scenario.clone()]);
@@ -102,6 +102,47 @@ fn scratch(run: &Run, name: &str) -> Result<std::path::PathBuf, BoxError> {
     let _ = fs::remove_dir_all(&directory);
     fs::create_dir_all(&directory)?;
     Ok(directory)
+}
+
+/// Plays the stage of `run` at each of `seeds` with the release binary of the checkout at `root`,
+/// built into `target`: one worker, only the numbers of the game, no count, one after the other.
+fn play_side(
+    run: &Run,
+    (side, root, target): (&str, &Path, &Path),
+    seeds: &[u64],
+) -> Result<Vec<Value>, BoxError> {
+    let built = launch::build(root, target, line_tables(run))?;
+    if !built.success {
+        return Err(format!("the release build of the {side}: {}", built.tail_text()).into());
+    }
+    let binary = launch::binary(target);
+    let play = |seed: &u64| {
+        let out = scratch(run, &format!("{side}-seed-{seed}"))?.join("game-score.json");
+        let flags = seed_flags(run, *seed, &out);
+        let command = launch::game_score(&binary, root, target, &flags);
+        let played = launch::run(command, launch::deadline(&flags))?;
+        read(&out).ok_or_else(|| {
+            format!(
+                "the {side} at seed {seed} did not finish: {}",
+                played.fault_text()
+            )
+            .into()
+        })
+    };
+    seeds.iter().map(play).collect()
+}
+
+/// The flags of a game that is only compared by its numbers, at `seed`.
+pub(super) fn seed_flags(run: &Run, seed: u64, out: &Path) -> Vec<String> {
+    let mut flags = map_flags(run);
+    if let Some(stage) = &run.stage {
+        flags.extend(["--scenario".to_owned(), stage.scenario.clone()]);
+    }
+    flags.extend(["--seed".to_owned(), seed.to_string()]);
+    flags.extend(["--workers", "1", "--no-orders", "--hash-every"].map(str::to_owned));
+    flags.extend([u64::MAX.to_string(), "--out".to_owned()]);
+    flags.push(out.display().to_string());
+    flags
 }
 
 impl Runner for Real {
@@ -168,7 +209,8 @@ impl Runner for Real {
                 .iter()
                 .map(|id| {
                     let out = directory.join(format!("{id}.json"));
-                    let mut flags = map_flags(run, &binary);
+                    let mut flags = map_flags(run);
+                    flags.extend(count_flags(&binary));
                     flags.extend(["--scenario".to_owned(), id.clone()]);
                     flags.extend(["--workers".to_owned(), "1".to_owned(), "--out".to_owned()]);
                     flags.push(out.display().to_string());
@@ -217,6 +259,21 @@ impl Runner for Real {
             build_seconds: built.seconds,
             play_seconds: started.elapsed().as_secs_f64(),
         })
+    }
+
+    /// The branch first: its build is still in `target/` unless the merge base was just played.
+    fn play_seeds(&self, run: &Run, seeds: &[u64]) -> Result<Played, BoxError> {
+        let base = run.base.as_deref().ok_or("there is no merge base")?;
+        let own = launch::target(&run.root);
+        let branch = play_side(run, ("branch", &run.root, &own), seeds)?;
+        let checkout = base::prepare(&run.root, &run.home, base)?;
+        let target = if self.shared_target {
+            own
+        } else {
+            launch::target(&checkout)
+        };
+        let base = play_side(run, ("merge base", &checkout, &target), seeds)?;
+        Ok(Played { branch, base })
     }
 }
 

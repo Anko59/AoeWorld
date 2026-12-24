@@ -62,6 +62,26 @@ fn packages_default(home: Option<PathBuf>) -> PathBuf {
     )
 }
 
+/// Why a stored package cannot be played by this code: another package schema wrote it. Only the
+/// owner's Mac makes the pool again (`make benchmark-pool`, docs/scale/benchmark-locations.md).
+/// A missing or unreadable file is left to the game itself.
+pub(crate) fn stale_schema(package: &Path) -> Option<String> {
+    #[derive(serde::Deserialize)]
+    struct Header {
+        schema_version: u16,
+    }
+    let file = fs::File::open(package).ok()?;
+    let header: Header = serde_json::from_reader(std::io::BufReader::new(file)).ok()?;
+    (header.schema_version != aoe_map::MAP_SCHEMA_VERSION).then(|| {
+        format!(
+            "the stored map is package schema {}, this code reads {}; the benchmark pool must be \
+             made again (make benchmark-pool, docs/scale/benchmark-locations.md)",
+            header.schema_version,
+            aoe_map::MAP_SCHEMA_VERSION
+        )
+    })
+}
+
 #[cfg(test)]
 #[path = "tests/home.rs"]
 mod tests;
