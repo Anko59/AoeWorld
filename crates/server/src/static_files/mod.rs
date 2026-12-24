@@ -307,9 +307,12 @@ fn encodable(response: &Response, path: &str) -> Option<Version> {
 /// extension tells the shader text apart.
 fn compressible(kind: &str, path: &str) -> bool {
     match kind.split(';').next().unwrap_or(kind).trim() {
-        "application/wasm" | "application/javascript" | "application/json" | "image/svg+xml" => {
-            true
-        }
+        "application/wasm"
+        | "application/javascript"
+        | "application/json"
+        | "image/svg+xml"
+        | "font/otf"
+        | "font/ttf" => true,
         "application/octet-stream" => path
             .rsplit_once('.')
             .is_some_and(|(_, extension)| extension.eq_ignore_ascii_case("wgsl")),

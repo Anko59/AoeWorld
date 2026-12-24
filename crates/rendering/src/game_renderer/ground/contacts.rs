@@ -4,7 +4,6 @@ use super::{SceneGround, SceneTerrain, SceneUnit, foundation_bucket};
 use crate::WorldKeyIndex;
 use crate::game_renderer::world_sprites::bounds::building_half_extent;
 use aoe_core::EntityId;
-use std::collections::BTreeMap;
 
 struct Footprint {
     id: EntityId,
@@ -13,12 +12,21 @@ struct Footprint {
     depth: f64,
 }
 
-pub(in crate::game_renderer) fn depths(
-    units: &[SceneUnit],
-    terrain: SceneGround<'_>,
-) -> BTreeMap<EntityId, f64> {
+/// The highest ground depth under each foundation, by building.
+#[derive(Debug, Default, PartialEq)]
+pub(in crate::game_renderer) struct Depths(Vec<(EntityId, f64)>);
+
+impl Depths {
+    /// `depth`, or the ground under the building's foundation if that is higher.
+    pub(in crate::game_renderer) fn raise(&self, id: EntityId, depth: f64) -> f64 {
+        let row = self.0.binary_search_by_key(&id, |row| row.0);
+        row.map_or(depth, |index| depth.max(self.0[index].1))
+    }
+}
+
+pub(in crate::game_renderer) fn depths(units: &[SceneUnit], terrain: SceneGround<'_>) -> Depths {
     if terrain.is_empty() {
-        return BTreeMap::new();
+        return Depths::default();
     }
     let mut keys = WorldKeyIndex::default();
     let mut buckets = Vec::<Vec<usize>>::new();
@@ -54,7 +62,7 @@ pub(in crate::game_renderer) fn depths(
         });
     }
     if sites.is_empty() {
-        return BTreeMap::new();
+        return Depths::default();
     }
     match terrain {
         SceneGround::Tiles(tiles) => raise(&mut sites, &keys, &buckets, tiles),
@@ -67,10 +75,9 @@ pub(in crate::game_renderer) fn depths(
             }
         }
     }
-    sites
-        .into_iter()
-        .map(|site| (site.id, site.depth))
-        .collect()
+    let mut depths: Vec<_> = sites.iter().map(|site| (site.id, site.depth)).collect();
+    aoe_core::sort_by_u64(&mut depths, |row| u64::from(row.0.0));
+    Depths(depths)
 }
 
 fn raise(
