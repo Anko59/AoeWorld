@@ -139,7 +139,8 @@ Synthetic evidence does not qualify finished RTS performance or hardware.
 
 ## Military food upkeep
 
-Each living military unit uses one food per game minute. Scouts, Monks,
+Each living military unit eats by its price, from one food per game minute up
+(`food_upkeep_weight`). Scouts, Monks,
 Generals and warships count, including troops in shelters or transports.
 Civilian and management units are exempt. Fractional food accrues each tick,
 carries through save and load, and is deducted when it reaches a whole food.
