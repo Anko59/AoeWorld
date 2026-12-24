@@ -77,6 +77,14 @@ impl GameWorld {
                 let wake = self.rides.wake_of(id);
                 let wake = wake.unwrap_or_else(|| self.sit_out_until_turn(id));
                 self.agenda.schedule(Phase::Mover, id, wake);
+                if !rides
+                    && self
+                        .lookup
+                        .get(&id)
+                        .is_some_and(|&index| self.waiting_for_route(index))
+                {
+                    self.route_sleepers.insert(id);
+                }
             }
             !park
         });
