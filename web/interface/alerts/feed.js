@@ -1,5 +1,6 @@
 // Herald slips, the chronicle and its bell (#2025). The client hands each new alert of the
 // viewer's hierarchy to window.aoeAlerts; Go moves the camera to its place.
+import { provinceNamesVersion, provinceWords } from '/navigation/landscape/provinces/names.js';
 import { SLIPS, age, createAlerts, title } from './model.js';
 import { entityIcon } from '/interface/ui-art.js';
 import { ownTitle } from '/interface/hierarchy/civ-titles.js';
@@ -60,7 +61,8 @@ export function initAlerts(go) {
     const node = element(tag, { onclick: () => jump(alert) },
       portrait(alert),
       element('span', { className: 'alert-words' },
-        element('b', { textContent: heading(alert) }), element('small', { textContent: alert.text })),
+        element('b', { textContent: heading(alert) }), element('small', { textContent: provinceWords(alert.text, alert.place.tile,
+          Number(document.querySelector('[data-world-width]')?.dataset.worldWidth)) })),
       element('time'), goButton(alert));
     node.dataset.urgency = alert.urgency;
     node.dataset.alert = String(alert.id);
@@ -72,7 +74,7 @@ export function initAlerts(go) {
     if (!chronicle.hidden) model.seeAll();
     const up = chronicle.hidden ? model.slips(now) : [];
     const listed = chronicle.hidden ? [] : model.all(filter);
-    const key = `${up.map(a => a.id)}|${up.length}|${filter}|${listed.map(a => a.id)}|${chronicle.hidden}`;
+    const key = `${up.map(a => a.id)}|${up.length}|${filter}|${listed.map(a => a.id)}|${chronicle.hidden}|${provinceNamesVersion()}`;
     if (key !== shown) {
       shown = key;
       slips.replaceChildren(...up.slice(0, SLIPS).map(alert => card(alert, 'div')),
