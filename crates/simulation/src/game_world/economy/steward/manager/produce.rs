@@ -31,7 +31,6 @@ impl GameWorld {
             .get(&s.steward)
             .map_or(TOWN_CENTER_QUEUE, |home| self.steward_training_pace(home));
         if pace == 0 {
-            self.route_metrics.steward_places_kept += 1;
             return StewardWait::Paused;
         }
         let mut wait = StewardWait::NoTownCenter;
@@ -66,7 +65,9 @@ impl GameWorld {
                 if !budget.support_available() {
                     return wait;
                 }
-                if *wanted.get_or_insert_with(|| self.steward_place_wanted(s.player, s.steward)) {
+                if !s.home.realm_office
+                    && *wanted.get_or_insert_with(|| self.steward_place_wanted(s.player, s.steward))
+                {
                     self.route_metrics.steward_places_kept += 1;
                     return StewardWait::Paused;
                 }

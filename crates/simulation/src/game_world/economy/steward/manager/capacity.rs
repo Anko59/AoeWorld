@@ -161,14 +161,14 @@ impl GameWorld {
         })
     }
 
-    /// Whether a domain cannot employ the villagers it has: no more Farm fits,
-    /// somebody there finds nothing to do, or it is sending its own away. A free
-    /// place there is no work, and whoever came would only be sent on.
+    /// Whether a domain cannot employ the villagers it has: somebody there finds
+    /// nothing to do, or it is sending its own away. A free place there is no
+    /// work, and whoever came would only be sent on. One without room for
+    /// another Farm can still have wood or gold to gather, and trains for it.
     fn steward_lacks_work(&self, id: EntityId) -> bool {
         let offices = &self.economy.stewards;
         self.economy.steward_homes.get(&id).is_none_or(|home| {
-            home.farms_full.is_some()
-                || self.steward_looks_in_vain(home, 1)
+            self.steward_looks_in_vain(home, 1)
                 || home.members.iter().any(|worker| {
                     offices.relocated.contains(worker) && offices.transfers.contains_key(worker)
                 })

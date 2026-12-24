@@ -404,10 +404,16 @@ fn a_free_place_without_work_calls_no_one() {
     let worker = w.spawn_villager(PlayerId(0), at).unwrap();
     w.steward_track_members();
     assert!(w.steward_place_wanted(PlayerId(0), b));
-    // Visited first, B would survey its land anew and clear the flag.
-    let home = w.economy.steward_homes.get_mut(&b).unwrap();
-    home.farms_full = Some(0);
-    home.visit_by = u64::MAX;
+    // No room for a Farm alone does not turn anybody away: B has wood to cut.
+    w.economy.steward_homes.get_mut(&b).unwrap().farms_full = Some(0);
+    assert!(w.steward_place_wanted(PlayerId(0), b));
+    let at = w.economy.steward_homes[&b].center.tile_floor();
+    let at = WorldPosition::from_tile_center(TileCoord::new(at.x + 6, at.y)).unwrap();
+    let idle = w.spawn_villager(PlayerId(0), at).unwrap();
+    w.steward_track_members();
+    w.steward_note_search_in_vain(b, idle);
+    // Visited first, B would find that one a job.
+    w.economy.steward_homes.get_mut(&b).unwrap().visit_by = u64::MAX;
     assert!(!w.steward_place_wanted(PlayerId(0), b));
     pass(&mut w);
     assert!(!w.economy.stewards.transfers.contains_key(&worker));

@@ -119,6 +119,13 @@ impl GameWorld {
         }
     }
 
+    /// The villager looked for work in this domain once and found none.
+    #[cfg(test)]
+    pub(crate) fn steward_note_search_in_vain(&mut self, id: EntityId, worker: EntityId) {
+        let home = self.economy.steward_homes.get_mut(&id).unwrap();
+        home.unemployed.entry(worker).or_default().tries = 1;
+    }
+
     #[cfg(test)]
     pub(crate) fn steward_wants_visit(&self, id: EntityId) -> bool {
         let office = crate::OfficeId::new(id, crate::OfficeRank::Prefect);

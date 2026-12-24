@@ -226,7 +226,7 @@ impl GameWorld {
     /// again and the office waits for the next holder.
     pub(in crate::game_world) fn unseat_governor(&mut self, unit: EntityId) {
         if let Some(office) = self.economy.offices.held_by(OfficeRank::Governor, unit) {
-            self.notify_holder_lost(office);
+            self.governor_lost(office);
         }
     }
 
@@ -461,7 +461,7 @@ impl GameWorld {
             self.economy.offices.governor_work += plan.work;
             let id = plan.id;
             if plan.vacate {
-                self.notify_holder_lost(id);
+                self.governor_lost(id);
                 continue;
             }
             let Some((player, province)) =

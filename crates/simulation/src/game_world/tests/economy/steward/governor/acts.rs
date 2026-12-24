@@ -123,6 +123,22 @@ fn a_governor_stops_training_where_the_places_are_taken_and_resumes_when_one_ope
     assert_eq!(w.steward_places(steward), places + 1);
 }
 
+/// The switch was the Governor's: without one nobody would turn it on again.
+#[test]
+fn a_province_that_loses_its_governor_trains_villagers_again() {
+    let (mut w, first) = province_one_with_resources(2_000);
+    let steward = seated_steward(&mut w, first);
+    let governor = governor_at(&mut w, first);
+    let off = crate::StewardSettings {
+        training: false,
+        ..crate::StewardSettings::default()
+    };
+    w.issue_steward_settings(P0, steward, off).unwrap();
+    w.issue_ungarrison(P0, first, Some(governor)).unwrap();
+    assert!(w.province_governor(P0, 1).is_none());
+    assert_eq!(w.steward_settings(steward).map(|s| s.training), Some(true));
+}
+
 /// Without a Governor villagers are passed on next door only; under one, to any
 /// domain of its province.
 #[test]
