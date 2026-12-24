@@ -58,6 +58,16 @@ impl Regions {
         }
     }
 
+    /// The chunk and connected ground of `tile`: its tiles share every
+    /// `reachable` answer of one player.
+    pub fn local_ground(
+        &mut self,
+        ground: &dyn RegionGround,
+        tile: TileCoord,
+    ) -> Option<(u32, u16)> {
+        self.lazy_node(ground, tile)
+    }
+
     pub(super) fn lazy_node(&mut self, ground: &dyn RegionGround, tile: TileCoord) -> Option<Node> {
         let chunk = self.chunk_of(tile)?;
         self.load(ground, chunk);

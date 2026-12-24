@@ -253,6 +253,14 @@ impl GameWorld {
         })
     }
 
+    /// The connected ground of its chunk that `tile` lies on. Two tiles of one
+    /// ground reach the same places.
+    pub(crate) fn land_ground(&self, bucket: LandBucket, tile: TileCoord) -> Option<(u32, u16)> {
+        self.with_regions(bucket, |regions, ground| regions.local_ground(ground, tile))
+            .ok()
+            .flatten()
+    }
+
     /// True when `player`'s land units can walk from `from` to `to`.
     pub(crate) fn land_reachable(
         &self,

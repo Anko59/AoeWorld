@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 from test_league import card, entry, minute, root  # noqa: F401 (a fixture)
 
-from league import league, mutators, pick, rating, service, store, style
+from league import games, league, mutators, pick, rating, service, store, style
 
 
 def at_work(job, budget=None):
@@ -221,6 +221,24 @@ def test_a_weak_ai_goes_and_its_new_style_stays_as_a_parent(root):
     models = {"name": "m"}
     kids = {"parents": {"m": [n for n in judge.cards if n != "weak"]}}
     assert judge.choose("improve", models, kids)[1][0]["id"] == "weak", "an author may still start from it"
+
+
+def test_the_games_of_a_final_are_recorded_and_a_game_played_again_starts_a_new_recording(root, monkeypatch):
+    judge, started = league.League(), []
+    judge.cards.update({name: card(name) for name in "ab"})
+    assert not judge.next_game([])["record"], "a ranked game is not"
+    store.write(root / "final.json", {"ais": ["a", "b", "reference"], "since": ""})
+    spec = judge.next_game([])
+    store.write(store.ENGINE / "engine.json", {"commit": "0123456789abcdef"})
+    monkeypatch.setattr(games, "seat", lambda one: {})
+    monkeypatch.setattr(games.subprocess, "Popen", lambda command, **_: started.append(command))
+    place = root / "recordings" / "0123456789ab" / spec["id"]
+    place.mkdir(parents=True)
+    (place / "orders.jsonl").write_text("the half of a game that a pause ended")
+    games.Game(spec, judge.cards)
+    assert started[0][started[0].index("--record") + 1] == str(place) and not place.exists()
+    games.Game({**spec, "record": False}, judge.cards)
+    assert "--record" not in started[1]
 
 
 def test_a_final_also_takes_an_ai_that_still_gains_when_ranked_games_stop(root, monkeypatch):

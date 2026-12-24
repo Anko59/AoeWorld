@@ -134,6 +134,7 @@ Computing per decision sorts AIs into light (up to 3 ms), middle (10 ms) and hea
 
 `candidates/<id>/` holds the source, program and `candidate.json` of an AI (mutator, effort, tokens, cost, parents,
 idea, state and why), `games/<id>.json.gz` the full record of a game, `games.jsonl` one summary per game,
+`recordings/<revision>/<id>/` a game of a final, to [watch or film](spectator.md) with a build of that revision,
 `notebook.md` what the mutators wrote down for each other, `spent.json` the money by roster entry, `limits.json` (a list of
 sentences, if you write one) what the page should say is wrong in this round,
 `results/` what the public page reads (`status.json`: everything at work now), `log.txt` what happened.

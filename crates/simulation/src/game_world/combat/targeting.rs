@@ -11,6 +11,7 @@ use std::{cmp::Reverse, collections::BinaryHeap};
 
 pub(crate) mod contacts;
 pub(crate) use contacts::Look;
+pub(crate) mod refusals;
 #[cfg(test)]
 mod tests;
 
@@ -218,6 +219,11 @@ impl GameWorld {
         matches!(area.source, Goal::Building(_)) || self.attack_spot_free(area.actor, target)
     }
 
+    fn fits_among(&self, look: &mut Look, area: &TargetArea, target: EntityId) -> bool {
+        matches!(area.source, Goal::Building(_))
+            || self.attack_spot_among(&mut look.refusals, area.actor, target)
+    }
+
     /// Units precede structures, in stable (class, distance, id) order.
     /// Rank alternatives only when the preferred target cannot be reached.
     pub(super) fn acquire_target(
@@ -225,7 +231,7 @@ impl GameWorld {
         area: &TargetArea,
         buildings: BuildingTargets,
     ) -> TargetProbe {
-        let mut look = Look::default();
+        let mut look = self.combat.contacts.look();
         let probe = self.acquire_target_in(&mut look, area, buildings);
         self.absorb_look(look);
         probe
@@ -239,6 +245,7 @@ impl GameWorld {
         buildings: BuildingTargets,
     ) -> TargetProbe {
         let bounds = area.bounds(self);
+        look.refusals.next_asker();
         let mut nearest = None;
         let sampled_hostile = self.visit_unit_targets(look, area, bounds, |key| {
             nearest = Some(nearest.map_or(key, |old| std::cmp::min(old, key)));
@@ -248,7 +255,7 @@ impl GameWorld {
             ..Default::default()
         };
         let unit_target = nearest.and_then(|key @ (_, _, target)| {
-            if self.target_fits_actor(area, target) {
+            if self.fits_among(look, area, target) {
                 return Some(target);
             }
             // Only a rejected first choice needs the alternative list.
@@ -262,7 +269,7 @@ impl GameWorld {
             let mut alternatives = BinaryHeap::from(alternatives);
             std::iter::from_fn(|| alternatives.pop())
                 .map(|Reverse((_, _, id))| id)
-                .find(|&id| self.target_fits_actor(area, id))
+                .find(|&id| self.fits_among(look, area, id))
         });
         if let Some(id) = unit_target {
             result.target = Some(id);
