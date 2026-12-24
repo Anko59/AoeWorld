@@ -10,6 +10,9 @@ use aoe_server::{
 
 /// A recording is one game in one folder.
 pub(super) fn check(options: &Options) -> Result<(), BoxError> {
+    if options.events.is_some() && options.games != 1 {
+        return Err("--events takes one game: --games 1".into());
+    }
     let Some(folder) = &options.record else {
         return Ok(());
     };

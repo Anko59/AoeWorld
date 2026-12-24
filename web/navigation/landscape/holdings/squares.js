@@ -125,6 +125,6 @@ export function createSquares() {
         for (const [at, old] of [...squares].sort((p, q) => p[1].turn - q[1].turn).slice(0, squares.size - room)) release(at, old);
       }
     },
-    clear() { style = ''; clear(); whole.width = 0; },
+    clear() { style = ''; clear(); if (whole.width) whole.width = 0; },
   };
 }

@@ -73,6 +73,10 @@ nonsense or needs more than `--answer-seconds` forfeits: its realm gets no more 
 The match ends when one contender is left. `ai-games --unwatched` plays all land by the simpler rules of land that no
 person watches, as most of a real match is; the result line says so. `aoe-harness ai-seat [config.json]` is today's AI as such a program.
 
+`ai-games --events <file>` writes what happens in a game, gzipped, columns by tabs, the table's name first: each order with its
+verdict, each unit and building won or lost with the one who did it, and every minute all units, buildings, stocks and what each
+realm sees of the others. Writing it changes nothing in the game.
+
 The league puts every seat in a sandbox (`bwrap`: no network, no files but the program, no other process,
 1 GB of memory) and builds candidates in a container without network. The source may not use files,
 processes, threads, clocks or `unsafe`. A mutator may write only in its own directory; its one tool, which

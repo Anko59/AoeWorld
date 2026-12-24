@@ -168,6 +168,11 @@ pub(crate) struct Combat {
     pub(crate) attackers: attackers::Attackers,
     /// Hostile hits this combat step, drained before the next tick.
     ally_attacks: Vec<(PlayerId, TileCoord, EntityId)>,
+    /// For observers, never hashed or saved: the buildings razed in the last
+    /// seconds with who struck the last blow, and the units and buildings that
+    /// changed sides with the identity they had before.
+    razed: lifecycle::Recent,
+    converted: lifecycle::Recent,
     /// Targets at movement start keep the full model like their pursuers.
     pub(crate) chased: acquisition::marks::Marks,
     /// End ticks of stationary transitions, keyed by unit in its destination form.
