@@ -67,14 +67,15 @@ pub fn gate_follows_y(origin: TileCoord, length: i32, barrier: impl Fn(TileCoord
         ))
     };
     let count = |tiles: &mut dyn Iterator<Item = bool>| tiles.filter(|found| *found).count();
+    // Pairs of neighbouring wall tiles give a wall's course: one tile alone
+    // may be a wall the gate would only cross.
     let covered = [
-        count(&mut (0..length).map(|i| at(i, 0))),
-        count(&mut (0..length).map(|i| at(0, i))),
+        count(&mut (1..length).map(|i| at(i - 1, 0) && at(i, 0))),
+        count(&mut (1..length).map(|i| at(0, i - 1) && at(0, i))),
     ];
     if covered[0] != covered[1] {
         return covered[1] > covered[0];
     }
-    // Pairs of neighbouring wall tiles around the cursor give the wall's course.
     let near = || (-2..=2).flat_map(|a| (-2..2).map(move |b| (a, b)));
     let course = [
         count(&mut near().map(|(a, b)| at(b, a) && at(b + 1, a))),
