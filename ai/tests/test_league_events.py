@@ -2,6 +2,7 @@
 
 import gzip
 import json
+import sqlite3
 
 import pytest
 from test_league import card, game, root  # noqa: F401 (a fixture)
@@ -35,8 +36,8 @@ def told(root, monkeypatch):  # noqa: F811
 
 
 def test_an_author_can_ask_a_game_anything(told):
-    said = events.ask("g1", "SELECT minute, kinds, by, lost FROM fights")
-    assert said.splitlines()[:2] == ["minute | kinds | by | lost", "2 | Villager | 1 | 1"]
+    said = events.ask("g1", "SELECT start, end, x, y, player, soldiers, lost, kinds FROM fights")
+    assert said.splitlines()[1:3] == ["1250 | 1250 | 30 | 31 | 0 | 0 | 1 | Villager", "1250 | 1250 | 30 | 31 | 1 | 0 | 0 | "]
     assert "0 | Build | RejectedInvalidPlacement | 2 | 1 | 1" in events.ask("g1", "SELECT * FROM refused")
     assert "mine | 1 | 0.7071" in events.ask("g1", "SELECT ai, place, fitness FROM realm_of WHERE player = 0")
     shown = events.state("g1", "2", "0")
@@ -56,6 +57,19 @@ def test_a_question_without_end_is_stopped_and_a_long_answer_is_cut(told, monkey
     endless = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT "
     assert "does not work" in events.ask("g1", endless + "count(*) FROM n")
     assert "cut: at most 200 rows" in events.ask("g1", endless + "i FROM n LIMIT 500")
+
+
+def test_losses_near_in_place_and_time_are_one_fight():
+    base = sqlite3.connect(":memory:")
+    base.execute("CREATE TABLE events (tick, player, what, kind, id, x, y, by, by_id, by_kind)")
+    base.execute("CREATE TABLE units (minute, player, id, kind, task, x, y, hp, max_hp, target, inside)")
+    losses = [(1000, 0, 10, 1), (1100, 0, 50, 1), (1200, 1, 30, 0), (1250, 0, 400, 2), (1900, 0, 30, 1)]
+    base.executemany("INSERT INTO events VALUES (?, ?, 'lost', 'Archer', 1, ?, 5, ?, 2, 'Knight')", losses)
+    base.executemany("INSERT INTO units VALUES (1, 0, ?, ?, 'Idle', ?, 5, 1, 1, NULL, 0)", [(1, "Archer", 12), (2, "Villager", 12), (3, "Archer", 300)])
+    events.fights(base)
+    told = base.execute("SELECT fight, start, end, x, reach, player, soldiers, lost FROM fights").fetchall()
+    assert told[:2] == [(0, 1000, 1200, 30, 20, 0, 1, 2), (0, 1000, 1200, 30, 20, 1, 0, 1)], "the third loss joins the first two"
+    assert [row[0] for row in told[2:]] == [1, 1, 2, 2], "far away, and half a minute later"
 
 
 def test_no_file_outside_can_be_named(told):

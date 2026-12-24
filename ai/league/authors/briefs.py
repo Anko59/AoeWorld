@@ -110,7 +110,8 @@ is then refused, which says nothing about the tool; look at files with your read
   removed, converted, captured, age, researched or out, and `by` who did it; every minute `realms` (minute, player, alive, age, food, wood, gold, stone,
   population, housing, villagers, idle, idle_seconds, soldiers, income), `units` (minute, player, id, kind, task, x, y, hp, max_hp, target, inside),
   `buildings` (minute, player, id, kind, x, y, hp, max_hp, done, garrison, queue) and `seen` (minute, player, owner, kind, count, x, y), what a realm sees of
-  others; `fights` (minute, x, y, player, by, lost, kinds), losses by place, one row a side; `refused` (player, name, result, orders, first_minute, last_minute).
+  others; `fights` (fight, start, end, x, y, reach, player, soldiers, lost, kinds): losses near each other in place and time are one fight, with a row for each side, its first and last
+  tick and the soldiers it had there at the full minute before; `refused` (player, name, result, orders, first_minute, last_minute).
 - `{tool} state <game> <minute> <realm>` shows one realm at one minute: stock, units and what they do, buildings, what it sees, its orders and losses.
 - `{tool} losses [id]` tells the last lost games of any AI.
 - `{tool} notes` prints the shared notebook as it is now; `{tool} note "..."` adds to it: what worked, what failed

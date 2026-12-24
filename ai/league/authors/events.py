@@ -22,13 +22,12 @@ TABLES = {
 MADE = """
 CREATE INDEX orders_ ON orders(player, tick); CREATE INDEX events_ ON events(player, tick);
 CREATE INDEX units_ ON units(minute, player); CREATE INDEX buildings_ ON buildings(minute, player); CREATE INDEX ids_ ON units(id);
-CREATE VIEW fights AS SELECT tick / 600 AS minute, x / 24 * 24 AS x, y / 24 * 24 AS y, player, by, count(*) AS lost,
-  group_concat(DISTINCT kind) AS kinds FROM events WHERE what = 'lost' GROUP BY 1, 2, 3, 4, 5;
 CREATE VIEW refused AS SELECT player, name, result, count(*) AS orders, min(tick) / 600 AS first_minute, max(tick) / 600 AS last_minute
   FROM orders WHERE result <> 'Accepted' GROUP BY 1, 2, 3 ORDER BY 4 DESC;
 """
 ROWS, CELL, TEXT = 200, 300, 24_000  # of one answer
 SECONDS = 20  # of one question
+NEAR, PAUSE = 20, 300  # tiles and ticks between two losses of one fight
 OPEN = 6  # databases that are kept
 MOST_BYTES = 3 << 30  # of all event logs together
 ALLOWED = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION, sqlite3.SQLITE_RECURSIVE}
@@ -80,10 +79,45 @@ def made(game):
     seats = zip(range(line["seats"]), line["spec"]["seats"], games.places(line), games.fitness(line))
     base.executemany("INSERT INTO realm_of VALUES (?, ?, ?, ?)", seats)
     base.executescript(MADE)
+    fights(base)
     base.commit()
     base.close()
     fresh.rename(path)
     return path
+
+
+def fights(base):
+    """Losses close in place and time are one fight. A row for each side: its number, first and last tick, the middle of its
+    losses, how far they lay from it, the realm, its soldiers within that reach at the full minute before, what it lost."""
+    base.execute("CREATE TABLE fights (fight INTEGER, start INTEGER, end INTEGER, x INTEGER, y INTEGER, reach INTEGER, player INTEGER, "
+                 "soldiers INTEGER, lost INTEGER, kinds TEXT)")
+    found, going = [], []
+    for loss in base.execute("SELECT tick, x, y, player, by, kind FROM events WHERE what = 'lost' AND x IS NOT NULL ORDER BY tick").fetchall():
+        tick, x, y = loss[:3]
+        going = [f for f in going if tick - f[-1][0] <= PAUSE]
+        mine = [f for f in going if any(abs(x - o[1]) <= NEAR and abs(y - o[2]) <= NEAR for o in f if tick - o[0] <= PAUSE)]
+        if not mine:
+            found.append([loss])
+            going.append(found[-1])
+            continue
+        mine[0].append(loss)
+        for other in mine[1:]:  # it joins two that were apart
+            mine[0].extend(other)
+            other.clear()
+            going = [f for f in going if f is not other]
+        mine[0].sort(key=lambda o: o[0])
+    number = 0
+    for fight in filter(None, found):
+        x, y = (round(sum(o[i] for o in fight) / len(fight)) for i in (1, 2))
+        reach = max(max(abs(o[1] - x), abs(o[2] - y)) for o in fight)
+        start, near = fight[0][0], reach + NEAR
+        for player in sorted({o[3] for o in fight} | {o[4] for o in fight if o[4] is not None}):
+            there = base.execute("SELECT count(*) FROM units WHERE minute = ? AND player = ? AND kind <> 'Villager' AND abs(x - ?) <= ? AND abs(y - ?) <= ?",
+                                 (start // 600, player, x, near, y, near)).fetchone()[0]
+            lost = [o[5] for o in fight if o[3] == player]
+            base.execute("INSERT INTO fights VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                         (number, start, fight[-1][0], x, y, reach, player, there, len(lost), ", ".join(sorted(set(lost)))))
+        number += 1
 
 
 def ask(game, question):
