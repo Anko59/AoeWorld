@@ -47,6 +47,12 @@ impl GameWorld {
             self.formations_parked_total(),
         );
         counters.insert("movers_visited".to_owned(), self.movement_visits());
+        for (key, count) in ["turns", "outside", "still", "blocked", "stepped", "partial"]
+            .iter()
+            .zip(self.idle_spacing.census)
+        {
+            counters.insert(format!("spacing_{key}"), count);
+        }
         counters.insert("groups_visited".to_owned(), self.group_visits());
         counters.insert(
             "traders_visited".to_owned(),

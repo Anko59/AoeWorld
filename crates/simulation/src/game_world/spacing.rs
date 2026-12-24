@@ -60,6 +60,17 @@ impl GameWorld {
         for round in self.spacing_rounds(turns) {
             let world = &*self;
             let decided = super::parallel::par_map_each(&round, |&n| world.spacing_turn(n));
+            for turn in &decided {
+                let census = &mut self.idle_spacing.census;
+                census[0] += 1;
+                census[match turn {
+                    None => 1,
+                    Some((Separation::Still, _)) => 2,
+                    Some((Separation::Blocked, _)) => 3,
+                    Some((Separation::Step(..), _)) => 4,
+                }] += 1;
+                census[5] += u64::from(matches!(turn, Some((_, false))));
+            }
             for (index, turn) in round.into_iter().zip(decided) {
                 if turn.is_some_and(|turn| self.take_spacing_turn(index, turn)) {
                     stepped.push(index);

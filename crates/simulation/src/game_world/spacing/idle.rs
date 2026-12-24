@@ -18,6 +18,8 @@ pub(crate) struct IdleSpacing {
     /// never has a lower-numbered idle body inside its radius that it can leave.
     // Phase supplies the low two bits, so all four sets together take one bit per id.
     dirty: [IdSet; 4],
+    /// Turns taken, then: outside, still, blocked, stepped, partly seen.
+    pub(crate) census: [u64; 6],
     #[cfg(test)]
     pub(crate) inspected_units: usize,
     #[cfg(test)]
