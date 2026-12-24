@@ -166,3 +166,17 @@ fn one_soldier_cannot_occupy_two_places_in_the_same_save() {
         Err(SnapshotError::Soldiers)
     ));
 }
+
+/// The offline upgrade reads a snapshot 82 save under the current types. The
+/// site it wrote for a worker must be the same bytes today, or none.
+#[test]
+fn a_worker_of_snapshot_82_keeps_its_site() {
+    use crate::game_world::snapshot::SavedWork;
+    let farm: Option<(u64, Option<EntityId>)> = Some((7, Some(EntityId(9))));
+    for old in [farm, Some((300, None)), None] {
+        let bytes = postcard::to_allocvec(&old).unwrap();
+        let work: SavedWork = postcard::from_bytes(&bytes).unwrap();
+        assert_eq!(work.site(), old);
+        assert_eq!(postcard::to_allocvec(&work).unwrap(), bytes);
+    }
+}
