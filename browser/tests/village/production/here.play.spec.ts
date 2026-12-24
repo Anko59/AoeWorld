@@ -4,25 +4,26 @@ import { playerState, productionFixture } from "./fixture.js";
 import { gameAssets } from "../../game-assets.js";
 import { fallbackTest, forceWebGl } from "../../rendering/backends.js";
 import { openTab } from "../../rendering/fixtures/cockpit-tabs.js";
+import { sint, uint } from "../input/fixture.js";
 
-const destination = (page: Page) =>
-  page.getByRole("button", { name: "Set destination" });
-const recruit = (page: Page, kind: string) =>
+const unit = (page: Page, kind: string) =>
   page
     .getByRole("group", { name: "Unit type" })
     .getByRole("button", { name: kind, exact: true });
-async function setDestination(page: Page, y = 345) {
-  await destination(page).click();
+const men = (page: Page) => page.getByLabel("Number of men", { exact: true });
+const raise = (page: Page) =>
+  page.getByRole("button", { name: "Raise the army" });
+const status = (page: Page) => page.locator("#units-here-status");
+async function setPlace(page: Page, y = 345) {
+  await page.getByRole("button", { name: "Set the place" }).click();
   await page.mouse.click(635, y);
-  await expect(page.locator("#units-here-status")).toContainText(
-    "Destination set",
-  );
+  await expect(status(page)).toContainText("gather at the flag");
 }
 
 fallbackTest(
-  "Units here charges real resources, trains a soldier and persists its rally on the real server",
+  "Units here shows the price it then pays, and the army gathers without touching the rally point",
   async ({ page, request }) => {
-    fallbackTest.setTimeout(90_000);
+    fallbackTest.setTimeout(120_000);
     expect(
       (await request.post("/maps/reset?scenario=feudal-military")).status(),
     ).toBe(204);
@@ -36,25 +37,29 @@ fallbackTest(
     );
     await expect(page.locator("#connection")).toHaveText("connected");
     await openTab(page, "train");
-    await setDestination(page, 374);
-    await page.getByLabel("Unit count").fill("3");
-    await recruit(page, "Militia").click();
-    await expect(page.locator("#units-here-status")).toContainText(
-      "Accepted 3",
-    );
+    await unit(page, "Militia").click();
+    await men(page).fill("3");
     // The current authoritative Militia table charges 50 food and 20 gold.
+    const price = page.locator("#army-price");
+    await expect(price.getByTitle("food")).toHaveText("150");
+    await expect(price.getByTitle("gold")).toHaveText("60");
+    await expect(price).toContainText(/a minute · food lasts/);
+    await setPlace(page, 374);
+    await raise(page).click();
     await expect(page.locator("#stockpile-food")).toHaveText("9850");
     await expect(page.locator("#stockpile-gold")).toHaveText("9940");
-    await expect(page.locator(".cockpit-army")).toContainText(
-      /Militia: [1-9]/,
-      {
-        timeout: 40_000,
-      },
+    await expect(page.locator("#army-orders li")).toContainText(
+      "0 of 3 trained",
     );
-    await page.reload();
-    await expect(page.locator("#connection")).toHaveText("connected", {
-      timeout: 30_000,
+    await expect(page.locator("#strategic-scene")).toHaveAttribute(
+      "data-army-places",
+      "1",
+    );
+    await expect(status(page)).toHaveText("The army of 3 is complete.", {
+      timeout: 80_000,
     });
+    await expect(page.locator("#army-orders")).toBeHidden();
+    await expect(page.locator(".cockpit-army")).toContainText("Militia: 3");
     await page.evaluate(() => {
       location.hash = "x=122&y=131&zoom=.6";
     });
@@ -70,67 +75,67 @@ fallbackTest(
         return page.locator("#selection").getAttribute("data-kind");
       })
       .toBe("Barracks");
-    await expect(page.locator("#scene")).toHaveAttribute(
+    await expect(page.locator("#scene")).not.toHaveAttribute(
       "data-rally-point",
       /.+/,
     );
-    const encoded = await page
-      .locator("#scene")
-      .getAttribute("data-rally-point");
-    if (!encoded) throw new Error("Authoritative rally missing");
-    const [rx, ry] = encoded
-      .split(",")
-      .map(Number)
-      .map((n) => n / 1024);
-    if (rx === undefined || ry === undefined)
-      throw new Error("Rally position incomplete");
-    expect(Math.abs(rx - 132.5)).toBeLessThan(1);
-    expect(Math.abs(ry - 134.5)).toBeLessThan(1);
   },
 );
 
-test("Units here sends no training when the server rejects its rally", async ({
+test("Units here orders any number of a kept mix and shows and cancels what is under way", async ({
   page,
 }) => {
-  const { commands, update } = await productionFixture(
-    page,
-    [{ id: 1, kind: 6, x: 8191, y: 8186 }],
-    0,
-    0,
-    { rallyResult: 4 },
-  );
-  update(playerState(0, 0, 4, 100));
-  await page.evaluate(() => {
-    location.hash = "x=8192.5&y=8192.5&zoom=.04";
-  });
-  await expect(page.locator("#scene")).toHaveAttribute("data-lod", "markers");
-  await openTab(page, "train");
-  await setDestination(page);
-  await page.getByLabel("Unit count").fill("3");
-  await recruit(page, "Militia").click();
-  await expect(page.locator("#units-here-status")).toHaveText(
-    "Accepted 0 of 3 Militia.",
-  );
-  expect(commands.filter((c) => c[0] === 5)).toHaveLength(0);
-});
-
-test("Units here prioritizes the closest occupied queue over a farther idle producer", async ({
-  page,
-}) => {
-  const { commands, update } = await productionFixture(page, [
-    { id: 1, kind: 6, x: 8191, y: 8186, queue: [2] },
-    { id: 2, kind: 6, x: 8300, y: 8300 },
+  const { commands, update, send } = await productionFixture(page, [
+    { id: 1, kind: 6, x: 8191, y: 8186 },
+    { id: 2, kind: 10, x: 8197, y: 8186 },
   ]);
-  update(playerState(0, 0, 4, 100));
+  update(playerState(1, 0, 4, 100));
   await page.evaluate(() => {
     location.hash = "x=8192.5&y=8192.5&zoom=.04";
   });
   await expect(page.locator("#scene")).toHaveAttribute("data-lod", "markers");
   await openTab(page, "train");
-  await setDestination(page);
-  await page.getByLabel("Unit count").fill("1");
-  await recruit(page, "Militia").click();
-  await expect(page.locator("#units-here-status")).toContainText("Accepted 1");
-  expect(commands.filter((c) => c[0] === 5).map((c) => c[2])).toEqual([1]);
-  expect(commands.filter((c) => c[0] === 20).map((c) => c[2])).toEqual([1]);
+  await unit(page, "Militia").click();
+  await unit(page, "Archer").click();
+  await page.getByRole("button", { name: "More Militia" }).click();
+  await men(page).fill("1500");
+  const mix = page.locator("#army-mix li");
+  await expect(mix).toHaveText([/1,000 Militia/, /500 Archer/]);
+  await expect(raise(page)).toBeDisabled();
+  await setPlace(page);
+  await raise(page).click();
+  await expect(status(page)).toHaveText("The army of 1,500 is being raised.");
+  const orders = commands.filter((c) => c[0] === 64);
+  expect(orders).toHaveLength(1);
+  const [militia, archer] = await mix.evaluateAll((rows) =>
+    rows.map((row) => row.getAttribute("data-kind")),
+  );
+  expect([militia, archer]).toEqual(["Militia", "Archer"]);
+  const tail = [...(orders[0] ?? [])].slice(-6);
+  expect([tail[1], tail[2], tail[4], tail[5]]).toEqual([
+    ...uint(1000),
+    ...uint(500),
+  ]);
+  // No producer is told to rally or to train: the server does it.
+  expect(commands.some((c) => c[0] === 20 || c[0] === 5)).toBe(false);
+
+  const place = [...sint(8_390_000), ...sint(8_390_000)];
+  const line = [tail[0] ?? 0, ...uint(1000), ...uint(120), 10];
+  send([21, 1, 4, ...place, 1, ...line, 3, 1]);
+  const row = page.locator("#army-orders li");
+  await expect(row).toContainText("120 of 1,000 trained");
+  await expect(row).toContainText(
+    "10 in training · waits for gold · under a General",
+  );
+  await row.getByRole("button", { name: "Cancel" }).click();
+  await expect
+    .poll(() => commands.filter((c) => c[0] === 65).map((c) => c[2]))
+    .toEqual([4]);
+  send([21, 0]);
+  await expect(status(page)).toHaveText("The order is cancelled.");
+
+  await page.reload();
+  await openTab(page, "train");
+  await expect(men(page)).toHaveValue("1500");
+  await expect(mix).toHaveCount(2);
 });

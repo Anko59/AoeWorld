@@ -194,6 +194,11 @@ pub(super) enum PendingAction {
         index: u8,
         camp: Option<aoe_core::Camp>,
     },
+    RaiseArmy {
+        place: WorldPosition,
+        mix: aoe_core::ArmyMix,
+    },
+    CancelArmy(u32),
     BuildGate {
         builder_ids: Vec<EntityId>,
         kind: aoe_protocol::BuildingKind,

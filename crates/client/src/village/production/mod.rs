@@ -7,7 +7,7 @@ use aoe_protocol::{
     Stockpile, UnitKind,
 };
 
-pub(crate) mod here;
+pub(crate) mod army;
 
 #[derive(Clone, Default)]
 pub(crate) struct PendingTraining {

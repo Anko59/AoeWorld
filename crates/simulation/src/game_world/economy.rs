@@ -55,6 +55,7 @@ mod tick;
 pub use gathering::GatherWork;
 pub(crate) use state::Economy;
 pub use tick::TickPhase;
+pub(crate) use training::army::ArmyOrders;
 pub use training::production::{ProductionEntry, ProductionKind};
 pub(crate) mod training;
 #[path = "economy/state/upkeep.rs"]

@@ -5,6 +5,7 @@ use super::{
 use crate::GameWorld;
 use aoe_core::{ChunkCoord, EntityId, PlayerId, SPATIAL_CHUNK_TILES};
 
+pub(crate) mod army;
 pub(crate) mod production;
 pub(crate) mod rally;
 pub(crate) mod timers;
@@ -153,13 +154,17 @@ impl GameWorld {
                 self.sleep_training(id, false);
                 continue;
             }
+            let entry = entry.id;
             let rally = building.rally_point;
             let footprint = building.footprint;
             let player = building.player;
+            let army = self.army_place(player, id, entry);
             // The isometric screen's bottom tip is max/max (screen y grows
             // with world x+y). A rally point takes priority over that exit.
             let front = footprint.max;
-            let toward = rally.map_or(front, |rally| rally.position.tile_floor());
+            let toward = army
+                .or(rally.map(|rally| rally.position))
+                .map_or(front, |at| at.tile_floor());
             let mut exits = perimeter(footprint);
             exits.sort_by_key(|tile| {
                 (
@@ -236,8 +241,11 @@ impl GameWorld {
                 if kind.is_councillor() {
                     self.seat_councillor(unit, id);
                 }
+                let joined = self.join_army(id, entry, unit);
                 if kind.is_trader() {
                     self.begin_trade(unit, id);
+                } else if joined {
+                    // He walks to his army, wherever this building rallies.
                 } else if let Some(rally) = rally {
                     self.apply_rally(unit, rally);
                 }

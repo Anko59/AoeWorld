@@ -33,7 +33,7 @@ export function initCockpit(changed = () => {}) {
   document.body.append(panel);
   const details = panel.querySelector('#cockpit-details');
   const body = id => panel.querySelector(`[data-body="${id}"]`);
-  const production = initProduction();
+  const production = initProduction(changed);
   body('train').append(production.form);
   const building = initFarBuilding(body('build'));
   const research = initResearch(body('research'));
@@ -155,7 +155,7 @@ export function initCockpit(changed = () => {}) {
     show(value) { if (value) void restore(); panel.hidden = !value; statistics.show(value && !collapsed && active === 'stats'); if (this.dock) this.dock.hidden = !value; production.show(value); building.show(value); },
     reset() {
       session = null; touched = false; identity = '';
-      select('build', false); signature = ''; statistics.reset(); production.reset(); building.reset(); update();
+      select('build', false); signature = ''; statistics.reset(); production.reset(true); building.reset(); update();
       // A paused reconnect may not produce another frame to call show().
       if (!panel.hidden) void restore();
     } };

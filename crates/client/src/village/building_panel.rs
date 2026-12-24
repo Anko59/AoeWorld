@@ -327,7 +327,6 @@ fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u3
         (21..=24 | super::diplomacy::ALLIED_VICTORY_ACTION, _) => {
             super::diplomacy::command(client, action, code, target, lots);
         }
-        (19, _) => super::production::here::order(client, code as usize, lots),
         (14, _) => {
             if let Some((id, position)) = client
                 .village

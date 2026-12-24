@@ -256,6 +256,7 @@ export function initStrategic(fog, actors) {
         canvas.dataset.rallyFlagY = String(Math.round(py));
       }
     }
+    canvas.dataset.armyPlaces = String(cockpit.production.draw(context, project, scale));
     // Every symbol's screen disc (CSS px), by layer: the far view's layout contract.
     canvas.symbolLayout = { zoom, width: width * scale, boxes: space.boxes, failed: space.failed };
     window.aoeTelemetry?.mark(18);

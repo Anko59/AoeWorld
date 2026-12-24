@@ -55,6 +55,14 @@ pub(super) async fn dispatch(
             index,
             camp,
         } => (sequence, PendingAction::Camp { index, camp }),
+        GameplayClientMessage::RaiseArmyOrder {
+            sequence,
+            place,
+            mix,
+        } => (sequence, PendingAction::RaiseArmy { place, mix }),
+        GameplayClientMessage::CancelArmyOrder { sequence, order } => {
+            (sequence, PendingAction::CancelArmy(order))
+        }
         GameplayClientMessage::BuildGateOrder {
             sequence,
             builder_ids,

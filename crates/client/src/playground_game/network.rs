@@ -93,7 +93,6 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
         lifecycle::set_controller_ready(&client, false);
         client.order_feedback.clear();
         client.village.pending_training.clear();
-        client.village.here_orders = Default::default();
         village::construction::strategic::connection_reset(&mut client);
         subscription::reset(&mut client);
         client.connection_id
@@ -386,6 +385,9 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             Ok(GameplayServerMessage::Camps(camps)) => {
                 village::construction::editor::sync(&mut client, camps);
             }
+            Ok(GameplayServerMessage::Armies(armies)) => {
+                village::production::army::sync(&armies);
+            }
             Ok(GameplayServerMessage::HierarchyAlerts {
                 revision, alerts, ..
             }) => alerts::hierarchy(&mut client, revision, &alerts),
@@ -400,7 +402,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 controls::navigation::navigation_alerts_world("");
                 client.order_feedback.clear();
                 client.village.pending_training.clear();
-                client.village.here_orders = Default::default();
+                village::production::army::sync(&Default::default());
                 clear_world(&mut client);
                 client.primary = None;
                 if !client.surface_fixture {
@@ -418,7 +420,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 applied_tick,
             }) => {
                 village::construction::strategic::acknowledge(&mut client, sequence, result);
-                village::production::here::acknowledge(&mut client, sequence, result);
+                village::production::army::acknowledge(sequence, result);
                 village::diplomacy::acknowledge(&mut client, sequence, result);
                 let observed = client.village.tick;
                 client.village.pending_training.acknowledge(
