@@ -1,17 +1,18 @@
 //! A Ranger's turn: tidy the crew, adopt idle scouts, walk the Ranger to its place, give each
-//! idle scout one move (a sweep point, a post or back to the Ranger) and count the enemies the
-//! crew sees. Every order is one the player could give: a move.
+//! idle scout one move (a sweep point, a post, or unexplored ground of its own) and count the
+//! enemies the crew sees. It trains what the crew lacks at a Stable nearby. Every order is one
+//! the player could give: a move, auto-scout or training.
 use super::{
     ADOPT_TILES, KEEP_TILES, LEASH_TILES, PERIOD_SECONDS, RANGER_CREW, RangerGoal, SIGHT_TILES,
     SWEEP_TILES, WATCH_TILES, distance,
 };
 use crate::game_world::IdList;
-use crate::{GameUnit, GameWorld, TileVisibility, UnitKind, UnitTask};
+use crate::{BuildingKind, GameUnit, GameWorld, TileVisibility, UnitKind, UnitTask};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect, WorldPosition};
 use std::collections::BTreeSet;
 
 /// The eight compass directions a ring of points is laid on.
-const RING: [(i32, i32); 8] = [
+pub(super) const RING: [(i32, i32); 8] = [
     (1, 0),
     (1, 1),
     (0, 1),
@@ -64,12 +65,20 @@ impl GameWorld {
         let mut work = 1u64;
         let mut crew = self.tidy_scouts(id, player, here, crew);
         work += crew.len() as u64;
-        let fresh = self.adoptable_scouts(player, here, RANGER_CREW.saturating_sub(crew.len()));
+        let room = RANGER_CREW.saturating_sub(crew.len());
+        let fresh = self.adoptable_scouts(player, here, room);
         work += fresh.len() as u64;
         for &scout in &fresh {
             crew.insert(scout);
             self.economy.rangers.crewed.insert(scout, id);
         }
+        if fresh.len() < room {
+            self.train_scout(player, here);
+        }
+        // With the whole map in view there is nothing to explore: the crew stays by it.
+        let explore = goal.is_none() && !self.fog_disabled();
+        let mut explorers: Vec<EntityId> = Vec::new();
+        let mut recalled: Vec<EntityId> = Vec::new();
         let place = goal.map(RangerGoal::place);
         let mut acts: Vec<(EntityId, TileCoord)> = Vec::new();
         if let Some(place) = place {
@@ -83,9 +92,23 @@ impl GameWorld {
         }
         let leg = self.tick.0 / (u64::from(self.config.tick_hz) * PERIOD_SECONDS);
         for (index, &scout) in crew.iter().enumerate() {
-            let Some(s) = self.unit(scout).filter(idle) else {
+            let Some(s) = self.unit(scout) else {
                 continue;
             };
+            if s.auto_scout {
+                // An order replaces its own exploring: the move follows next turn.
+                if !explore {
+                    recalled.push(scout);
+                }
+                continue;
+            }
+            if !idle(&s) {
+                continue;
+            }
+            if explore {
+                explorers.push(scout);
+                continue;
+            }
             let at = s.position.tile_floor();
             let wanted = match goal {
                 Some(RangerGoal::Sweep(center)) => {
@@ -107,6 +130,13 @@ impl GameWorld {
         let (sighted, nearest) = self.sightings(player, here, &crew, id);
         work += u64::from(sighted);
         self.economy.rangers.work += work;
+        for scout in explorers {
+            self.economy.scouts.insert(scout, Default::default());
+            self.units[self.lookup[&scout]].state.auto_scout = true;
+        }
+        for scout in recalled {
+            self.cancel_auto_scout(scout);
+        }
         for (unit, tile) in acts {
             if let Ok(at) = WorldPosition::from_tile_center(tile) {
                 let _ = self.issue_task_move(unit, at);
@@ -125,6 +155,38 @@ impl GameWorld {
         }
     }
 
+    /// Every scout-line unit: the Scout and what research makes of it, and the
+    /// scout a civilisation starts with.
+    fn is_ranger_scout(&self, player: PlayerId, kind: UnitKind) -> bool {
+        matches!(
+            kind,
+            UnitKind::Scout | UnitKind::LightCavalry | UnitKind::Hussar
+        ) || self
+            .civilisation_rules(player)
+            .is_some_and(|rules| rules.starting_scout() == kind)
+    }
+
+    /// One scout at a time, paid like any other, at the first free Stable in reach.
+    fn train_scout(&mut self, player: PlayerId, here: TileCoord) {
+        let stables: Vec<(EntityId, bool)> = self
+            .player_buildings_of(player, BuildingKind::Stable)
+            .filter(|b| b.is_complete() && distance(b.footprint.min, here) <= ADOPT_TILES)
+            .map(|b| (b.id, b.production_queue.is_empty()))
+            .collect();
+        // A scout already on the way fills the next place.
+        if stables.iter().any(|&(_, free)| !free) {
+            return;
+        }
+        let scout = self
+            .civilisation_rules(player)
+            .map_or(UnitKind::Scout, |rules| rules.starting_scout());
+        for (stable, _) in stables {
+            if self.issue_train(player, stable, scout).is_ok() {
+                break;
+            }
+        }
+    }
+
     /// The crew without the dead, the departed and the scouts the player took away.
     fn tidy_scouts(
         &mut self,
@@ -137,9 +199,9 @@ impl GameWorld {
         for scout in crew {
             let stays = self.unit(scout).is_some_and(|u| {
                 u.hp > 0
-                    && u.kind == UnitKind::Scout
+                    && self.is_ranger_scout(player, u.kind)
                     && u.player == player
-                    && distance(u.position.tile_floor(), here) <= LEASH_TILES
+                    && (u.auto_scout || distance(u.position.tile_floor(), here) <= LEASH_TILES)
             }) && self.ranger_of(scout) == Some(ranger);
             if stays {
                 kept.insert(scout);
@@ -164,7 +226,7 @@ impl GameWorld {
         .clamp(self.config.width_tiles, self.config.height_tiles);
         let mut found = Vec::new();
         self.visit_units_in_rect(rect, |u| {
-            if u.kind == UnitKind::Scout
+            if self.is_ranger_scout(player, u.kind)
                 && u.player == player
                 && idle(u)
                 && !u.auto_scout

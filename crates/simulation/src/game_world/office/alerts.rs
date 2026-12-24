@@ -41,7 +41,10 @@ impl Offices {
         let Some(alert) = report.alert() else { return };
         if !matches!(
             id.rank,
-            OfficeRank::Centurion | OfficeRank::Captain | OfficeRank::Governor
+            OfficeRank::Centurion
+                | OfficeRank::Captain
+                | OfficeRank::Governor
+                | OfficeRank::Castellan
         ) {
             return;
         }
@@ -77,6 +80,7 @@ fn role_of(rank: OfficeRank) -> Option<AlertRole> {
         OfficeRank::Centurion => Some(AlertRole::General),
         OfficeRank::Captain => Some(AlertRole::Captain),
         OfficeRank::Governor => Some(AlertRole::Governor),
+        OfficeRank::Castellan => Some(AlertRole::Vassal),
         _ => None,
     }
 }
@@ -143,7 +147,9 @@ impl GameWorld {
             }
             let province = self.economy.provinces.at(tile).or(raised.province);
             let place = where_is(province);
-            let text = if kind == AlertKind::ManagerAttacked {
+            let text = if kind == AlertKind::ManagerAttacked && role == AlertRole::Vassal {
+                format!("Your {title}'s domain is attacked in {place}.")
+            } else if kind == AlertKind::ManagerAttacked {
                 format!("Your {title} is engaged in {place}.")
             } else {
                 format!("Your {title} cannot carry out your order: no way there.")
@@ -218,6 +224,7 @@ impl GameWorld {
             UnitKind::General => AlertRole::General,
             UnitKind::Captain => AlertRole::Captain,
             UnitKind::Governor => AlertRole::Governor,
+            UnitKind::Vassal => AlertRole::Vassal,
             UnitKind::Abbot => AlertRole::Abbot,
             UnitKind::Ranger => AlertRole::Ranger,
             UnitKind::Merchant => AlertRole::Merchant,

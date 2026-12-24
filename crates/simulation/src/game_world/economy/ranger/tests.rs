@@ -1,7 +1,7 @@
 //! The Ranger (#1972): its crew of scouts, sweeping and watching, its sightings, the King's
 //! orders, training, saves and determinism.
 use super::*;
-use crate::{Age, BuildingKind, EconomyError, GameWorld, Stockpile, UnitKind};
+use crate::{Age, BuildingKind, EconomyError, GameWorld, Stockpile, TileVisibility, UnitKind};
 use aoe_core::{EntityId, PlayerId, Seed, TileCoord, TileRect, WorldConfig, WorldPosition};
 
 const P0: PlayerId = PlayerId(0);
@@ -282,4 +282,61 @@ fn decisions_replay_identically_on_one_and_four_workers() {
             })
     }
     assert_eq!(run(1), run(4));
+}
+
+#[test]
+fn upgraded_scouts_stay_in_the_crew_and_new_ones_join() {
+    let mut w = world();
+    let ranger = w.spawn_kind(P0, UnitKind::Ranger, at(50, 50)).unwrap();
+    let light = w
+        .spawn_kind(P0, UnitKind::LightCavalry, at(51, 51))
+        .unwrap();
+    let hussar = w.spawn_kind(P0, UnitKind::Hussar, at(53, 51)).unwrap();
+    let knight = w.spawn_kind(P0, UnitKind::Knight, at(55, 51)).unwrap();
+    advance(&mut w, 3);
+    assert_eq!(w.ranger_of(light), Some(ranger));
+    assert_eq!(w.ranger_of(hussar), Some(ranger));
+    assert_eq!(w.ranger_of(knight), None);
+}
+
+#[test]
+fn a_ranger_trains_the_scouts_it_lacks_at_a_stable_nearby() {
+    let mut w = world();
+    for (kind, x) in [(BuildingKind::Stable, 56), (BuildingKind::TownCenter, 20)] {
+        w.insert_building(P0, kind, TileRect::from_xywh(x, 56, 4, 4), true)
+            .unwrap();
+    }
+    let player = w.economy.players.get_mut(&P0).unwrap();
+    player.age = Age::Feudal;
+    player.stockpile = Stockpile {
+        food: 2000,
+        wood: 0,
+        gold: 0,
+        stone: 0,
+    };
+    let ranger = w.spawn_kind(P0, UnitKind::Ranger, at(50, 50)).unwrap();
+    advance(&mut w, 240);
+    assert!(w.ranger_status(ranger).unwrap().crew >= 2);
+    assert!(w.player_economy(P0).unwrap().stockpile.food < 2000);
+}
+
+#[test]
+fn a_crew_finds_more_of_the_map_than_one_auto_scout() {
+    fn explored(crew: i32, ranger: bool) -> usize {
+        let mut w = GameWorld::new(WorldConfig::new(160, 160, Seed(58)).unwrap()).unwrap();
+        if ranger {
+            w.spawn_kind(P0, UnitKind::Ranger, at(80, 80)).unwrap();
+        }
+        let horses = scouts(&mut w, crew, 79, 81);
+        if !ranger {
+            w.issue_auto_scout(P0, horses[0], true).unwrap();
+        }
+        advance(&mut w, 45);
+        (0..160)
+            .flat_map(|x| (0..160).map(move |y| TileCoord::new(x, y)))
+            .filter(|&tile| w.visibility(P0, tile) != TileVisibility::Unexplored)
+            .count()
+    }
+    let (alone, led) = (explored(1, false), explored(8, true));
+    assert!(led > alone * 2, "one scout {alone}, a crew {led}");
 }

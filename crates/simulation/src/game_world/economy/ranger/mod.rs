@@ -118,6 +118,19 @@ impl GameWorld {
         self.economy.rangers.crewed.get(&scout).copied()
     }
 
+    /// Where a crew member explores: its place in the crew gives it a compass
+    /// direction from its Ranger.
+    pub(in crate::game_world) fn ranger_side(
+        &self,
+        scout: EntityId,
+    ) -> Option<(TileCoord, (i32, i32))> {
+        let ranger = self.ranger_of(scout)?;
+        let crew = &self.economy.rangers.records.get(&ranger)?.crew;
+        let index = crew.iter().position(|&member| member == scout)?;
+        let from = self.unit(ranger)?.position.tile_floor();
+        Some((from, decide::RING[index % decide::RING.len()]))
+    }
+
     /// Items the Rangers' decisions looked at, cumulative.
     pub fn ranger_work(&self) -> u64 {
         self.economy.rangers.work
