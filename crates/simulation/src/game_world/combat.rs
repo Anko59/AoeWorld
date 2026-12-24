@@ -13,7 +13,6 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) mod acquisition;
 mod approach;
 mod attackers;
-pub(crate) use approach::building::in_building_contact;
 #[path = "combat/castle/mod.rs"]
 mod castle;
 #[path = "combat/classes/mod.rs"]
@@ -318,9 +317,7 @@ impl GameWorld {
         let replaces_offensive = self.offensive_resume(id).is_some();
         let mut initial_far = None;
         if goal.distance_squared(unit.position) <= range * range
-            && (self.shares_building_contact(&unit, &goal)
-                || !self.melee_attack_positions(&unit)
-                || self.arrival_position_free(index))
+            && (!self.melee_attack_positions(&unit) || self.arrival_position_free(index))
         {
             self.stop_movement(index);
         } else if !search_now {

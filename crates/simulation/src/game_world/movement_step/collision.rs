@@ -1,6 +1,5 @@
 //! Fine collision cells complement the wildlife index. Normal cells are exact;
 //! overfull spawn cells admit outward escape, but never new arrivals.
-use crate::game_world::combat::in_building_contact;
 use crate::{GameWorld, UnitKind, UnitTask};
 use aoe_core::WorldPosition;
 
@@ -97,12 +96,6 @@ impl GameWorld {
         stationary: bool,
     ) -> bool {
         let unit = &self.units[index].state;
-        let assault = self.melee_building_assault(unit);
-        if assault.is_some_and(|goal| {
-            in_building_contact(goal, unit.position) && in_building_contact(goal, at)
-        }) {
-            return false;
-        }
         self.collisions.blocked(
             (at, unit.kind.collision_radius() + 512),
             unit.kind.is_naval(),
@@ -113,12 +106,6 @@ impl GameWorld {
                     return false;
                 }
                 let other = &self.units[self.collisions.unit_index(id)].state;
-                if assault.is_some()
-                    && unit.player == other.player
-                    && unit.attack_target == other.attack_target
-                {
-                    return false;
-                }
                 let r = self.naval_worker_distance(unit, other).unwrap_or_else(|| {
                     i64::from(unit.kind.collision_radius() + other.kind.collision_radius())
                 });
@@ -126,7 +113,7 @@ impl GameWorld {
                 let y = i64::from(at.y) - i64::from(other.position.y);
                 other.hp > 0 && (!stationary || !other.moving) && x * x + y * y < r * r
             },
-            |_| assault.is_none(),
+            |_| true,
         )
     }
 
@@ -177,14 +164,6 @@ impl GameWorld {
     ) -> bool {
         let SweepContext { bounds, neighbors } = context;
         let unit = &self.units[index].state;
-        let assault = self.melee_building_assault(unit);
-        // A shared contact can hold more bodies than a collision cell samples.
-        // Footprint and terrain checks still govern entry to that contact.
-        if assault
-            .is_some_and(|goal| in_building_contact(goal, from) && in_building_contact(goal, to))
-        {
-            return true;
-        }
         let dx = i64::from(to.x) - i64::from(from.x);
         let dy = i64::from(to.y) - i64::from(from.y);
         let length = dx * dx + dy * dy;
@@ -247,12 +226,7 @@ impl GameWorld {
                 }
                 let record = &self.units[self.collisions.unit_index(id)];
                 let other = &record.state;
-                if other.hp == 0
-                    || (stationary && other.moving)
-                    || (assault.is_some()
-                        && unit.player == other.player
-                        && unit.attack_target == other.attack_target)
-                {
+                if other.hp == 0 || (stationary && other.moving) {
                     return false;
                 }
                 let SweepPolicy {
@@ -321,11 +295,6 @@ impl GameWorld {
                     && self.passing_lane(self.collisions.unit_index(id), other.position, u16::MAX))
             },
             |tile| {
-                if assault.is_some() {
-                    // The members of a shared assault may fill a whole cell.
-                    // Keep the body checks and drop the blanket crowd veto.
-                    return false;
-                }
                 // More than 32 centres in one tile cannot form a separated packing
                 // even for infantry. Treat it as a compressed spawn region: an
                 // actor inside may escape radially; external traffic must route round.

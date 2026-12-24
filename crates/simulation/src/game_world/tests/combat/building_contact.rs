@@ -36,80 +36,94 @@ fn imported_melee(w: &mut GameWorld, player: PlayerId, range: u16) -> UnitKind {
     kind
 }
 
-#[test]
-fn melee_building_attackers_share_the_contact_in_a_one_tile_lane() {
-    let mut w = world();
-    w.set_fog_disabled(true);
-    let [own, enemy] = [PlayerId(0), PlayerId(1)];
-    let elephant = imported_melee(&mut w, own, 0);
-    for x in 83..110 {
-        for y in [99, 101] {
-            w.insert_building(
-                own,
-                BuildingKind::StoneWall,
-                TileRect::from_xywh(x, y, 1, 1),
-                true,
-            )
-            .unwrap();
+/// Attackers of one building closer than half the distance at which their
+/// bodies touch: a blocked soldier may squeeze that far, never into a comrade.
+fn standing_in_each_other(w: &GameWorld, troops: &[EntityId]) -> usize {
+    let units: Vec<_> = troops.iter().map(|&id| w.unit(id).unwrap()).collect();
+    let mut pairs = 0;
+    for (n, a) in units.iter().enumerate() {
+        for b in &units[n + 1..] {
+            let touch = a.kind.collision_radius() + b.kind.collision_radius();
+            let reach = i64::from(touch) / 2 - 8;
+            let (x, y) = (a.position.x - b.position.x, a.position.y - b.position.y);
+            pairs += usize::from(i64::from(x).pow(2) + i64::from(y).pow(2) < reach * reach);
         }
     }
+    pairs
+}
+
+/// The attackers that hit the house within `ticks`.
+fn strikers(
+    w: &mut GameWorld,
+    house: EntityId,
+    ticks: u64,
+) -> std::collections::BTreeSet<EntityId> {
+    w.set_damage_observation(true);
+    let mut struck = std::collections::BTreeSet::new();
+    for _ in 0..ticks {
+        w.advance();
+        let hits = w.take_damage_observations().into_iter();
+        struck.extend(
+            hits.filter(|hit| hit.target == house)
+                .map(|hit| hit.attacker),
+        );
+    }
+    struck
+}
+
+fn sturdy_house(w: &mut GameWorld, owner: PlayerId, at: TileRect) -> EntityId {
     let house = w
-        .insert_building(
-            enemy,
-            BuildingKind::House,
-            TileRect::from_xywh(110, 100, 2, 2),
-            true,
-        )
+        .insert_building(owner, BuildingKind::House, at, true)
         .unwrap();
     let target = w.building_mut(house).unwrap();
     target.max_hp = 50_000;
     target.hp = target.max_hp;
-    let troops: Vec<_> = (0..40)
+    house
+}
+
+#[test]
+fn melee_attackers_stand_around_a_building_not_in_each_other() {
+    let mut w = world();
+    w.set_fog_disabled(true);
+    let [own, enemy] = [PlayerId(0), PlayerId(1)];
+    let elephant = imported_melee(&mut w, own, 0);
+    let house = sturdy_house(&mut w, enemy, TileRect::from_xywh(110, 100, 2, 2));
+    let troops: Vec<_> = (0..12)
         .map(|i| {
-            let kind = [UnitKind::Militia, elephant, UnitKind::BatteringRam][i % 3];
-            w.spawn_kind(own, kind, at(105 - (i / 9) as i32, 100))
+            let kind = [UnitKind::Militia, UnitKind::Knight, elephant][i % 3];
+            let at = at(100 + (i / 4) as i32, 99 + (i % 4) as i32);
+            w.spawn_kind(own, kind, at).unwrap()
+        })
+        .collect();
+    w.issue_player_attack(own, &troops, house).unwrap();
+    let struck = strikers(&mut w, house, 600);
+    assert_eq!(struck.len(), troops.len(), "everybody finds a side to hit");
+    assert_eq!(standing_in_each_other(&w, &troops), 0);
+}
+
+#[test]
+fn attackers_in_a_one_tile_lane_queue_instead_of_piling_up() {
+    let mut w = world();
+    w.set_fog_disabled(true);
+    let [own, enemy] = [PlayerId(0), PlayerId(1)];
+    for x in 83..110 {
+        for y in [99, 101] {
+            let wall = TileRect::from_xywh(x, y, 1, 1);
+            w.insert_building(own, BuildingKind::StoneWall, wall, true)
+                .unwrap();
+        }
+    }
+    let house = sturdy_house(&mut w, enemy, TileRect::from_xywh(110, 100, 2, 2));
+    let troops: Vec<_> = (0..16)
+        .map(|i| {
+            w.spawn_kind(own, UnitKind::Militia, at(105 - i, 100))
                 .unwrap()
         })
         .collect();
     w.issue_player_attack(own, &troops, house).unwrap();
-    w.set_damage_observation(true);
-    let mut struck = std::collections::BTreeSet::new();
-    for _ in 0..360 {
-        w.advance();
-        for hit in w.take_damage_observations() {
-            if hit.target == house {
-                struck.insert(hit.attacker);
-            }
-        }
-        if struck.len() == troops.len() {
-            break;
-        }
-    }
-    assert_eq!(
-        struck.len(),
-        troops.len(),
-        "all infantry, elephants and rams must hit from the same lane; missing: {:?}",
-        troops
-            .iter()
-            .filter(|&&id| !struck.contains(&id))
-            .map(|&id| {
-                let unit = w.unit(id).unwrap();
-                (id, unit.kind, unit.position, unit.attack_target)
-            })
-            .collect::<Vec<_>>()
-    );
-    let contact_positions = troops
-        .iter()
-        .map(|&id| {
-            let position = w.unit(id).unwrap().position;
-            assert_eq!(position.tile_floor(), TileCoord::new(109, 100));
-            position
-        })
-        .collect::<std::collections::BTreeSet<_>>();
-    assert!(
-        contact_positions.len() < troops.len(),
-        "friendly attackers may stack at the edge"
-    );
+    let struck = strikers(&mut w, house, 600);
+    assert!(!struck.is_empty(), "the first in the lane strike");
+    assert_eq!(standing_in_each_other(&w, &troops), 0);
 }
 
 #[test]
@@ -137,7 +151,10 @@ fn elephants_acquire_visible_buildings_without_an_attack_order() {
                 w.issue_stance(enemy, &[guard], CombatStance::NoAttack)
                     .unwrap();
                 let troops: Vec<_> = (0..8)
-                    .map(|_| w.spawn_kind(own, kind, at(100, 100)).unwrap())
+                    .map(|i| {
+                        let at = at(99 + i / 4, 98 + i % 4);
+                        w.spawn_kind(own, kind, at).unwrap()
+                    })
                     .collect();
                 w.issue_stance(own, &troops, stance).unwrap();
                 if march {
@@ -154,7 +171,8 @@ fn elephants_acquire_visible_buildings_without_an_attack_order() {
                 }
                 w.set_damage_observation(true);
                 let mut struck = std::collections::BTreeSet::new();
-                for _ in 0..80 {
+                // Each needs a place of its own: the last walk round the wall.
+                for _ in 0..400 {
                     w.advance();
                     for hit in w.take_damage_observations() {
                         if hit.target == target {
@@ -176,10 +194,10 @@ fn elephants_acquire_visible_buildings_without_an_attack_order() {
 }
 
 #[test]
-fn an_imported_melee_approach_leaves_its_building_edge_unreserved() {
+fn an_imported_melee_attacker_reserves_its_place_at_the_building() {
     let [own, enemy] = [PlayerId(0), PlayerId(1)];
     // Both zero-range Battle Elephants and projectile-free melee with a
-    // longer reach can share the footprint.
+    // longer reach.
     for range in [0, 180] {
         let mut w = world();
         let kind = imported_melee(&mut w, own, range);
@@ -194,7 +212,7 @@ fn an_imported_melee_approach_leaves_its_building_edge_unreserved() {
             .unwrap();
         w.issue_attack(own, soldier, house).unwrap();
         let approach = w.movement_order(soldier).unwrap().target_tile;
-        assert!(!w.destination_tile_reserved(approach), "range {range}");
+        assert!(w.destination_tile_reserved(approach), "range {range}");
 
         w.issue_move(soldier, at(95, 100)).unwrap();
         let destination = w.movement_order(soldier).unwrap().target_tile;

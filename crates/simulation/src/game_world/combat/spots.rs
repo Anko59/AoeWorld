@@ -116,7 +116,7 @@ impl GameWorld {
         goal: Goal,
         destination: WorldPosition,
     ) -> bool {
-        if self.melee_attack_positions(&unit) && !self.shares_building_contact(&unit, &goal) {
+        if self.melee_attack_positions(&unit) {
             return attacker.goal_tile == Some(goal.centre().tile_floor())
                 && self.interaction_point_free(unit.id, destination);
         }
