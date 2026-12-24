@@ -173,7 +173,9 @@ quarter, and about 18 % of the largest person's income.
 
 The bill is one sum a player (`economy/state/wood.rs`), changed when a building
 falls due, is lost, or changes owner or kind. Stewards subtract a minute of it
-from the wood they compare with the other resources.
+from the wood they compare with the other resources, and the AI players put
+more villagers on wood for it: one for each 14 wood a minute, which is what a
+woodcutter brought in there.
 
 ## Dark Age buildings
 

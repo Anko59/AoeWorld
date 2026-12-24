@@ -121,6 +121,8 @@ html[data-theme-art=original] #top-bar #counter-food > :nth-child(-n+2),
 html[data-theme-art=original] #top-bar #counter-wood > :nth-child(-n+2) { grid-row: 1 / 3; }
 html[data-theme-art=original] #top-bar #counter-food .worker-count,
 html[data-theme-art=original] #top-bar #counter-wood .worker-count { grid-area: 1 / 3; }
+/* No bill yet: the count stands level with those of gold and stone. */
+html[data-theme-art=original] #top-bar #counter-wood:has(#wood-upkeep[hidden]) .worker-count { grid-row: 1 / 3; }
 html[data-theme-art=original] #top-bar #food-upkeep,
 html[data-theme-art=original] #top-bar #wood-upkeep {
   grid-area: 2 / 3;

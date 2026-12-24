@@ -251,3 +251,37 @@ fn a_save_keeps_the_free_time_the_bill_and_the_shortage() {
     }
     assert_eq!(wood(&restored), wood(&world));
 }
+
+#[test]
+fn an_upgraded_building_keeps_its_age_and_its_bill() {
+    let (mut world, _) = quiet_village();
+    let [old, young] = [82, 90].map(|x| insert(&mut world, BuildingKind::WatchTower, x));
+    world.upkeep_starts_at(old, 0);
+    let state = |world: &GameWorld| {
+        [old, young].map(|id| {
+            let building = world.building(id).unwrap();
+            (building.upkeep_from, building.upkeep_price)
+        })
+    };
+    let (before, bill) = (state(&world), world.wood_upkeep(PLAYER));
+    assert!(bill.0 > 0);
+    world.complete_research(PLAYER, crate::Tech::GuardTower, &mut Vec::new());
+    for id in [old, young] {
+        assert_eq!(world.building(id).unwrap().kind, BuildingKind::GuardTower);
+    }
+    // Both towers have the same price.
+    assert_eq!((state(&world), world.wood_upkeep(PLAYER)), (before, bill));
+}
+
+/// A village is laid before the server gives a fresh world its pace.
+#[test]
+fn the_free_hour_is_an_hour_at_whatever_pace_the_game_starts() {
+    let (mut world, _, center) = village();
+    for hz in [HZ, 20, 5] {
+        world.set_tick_hz(hz);
+        assert_eq!(
+            world.building(center).unwrap().upkeep_from,
+            Some(WOOD_UPKEEP_FREE_MINUTES * 60 * u64::from(hz))
+        );
+    }
+}
