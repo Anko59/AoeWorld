@@ -2,7 +2,7 @@ mod dispatch;
 
 use crate::{
     agents, ai_games, assets, e2e, game_map, game_score, gates, jobs, ledger, native, perf_scale,
-    qa, review, ship,
+    review, ship,
 };
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use std::path::PathBuf;
@@ -251,11 +251,6 @@ enum Command {
         samples: PathBuf,
         #[arg(long, default_value = "baselines/perf/hardware.json")]
         baseline: PathBuf,
-    },
-    QaValidate(qa::Options),
-    QaServe {
-        #[arg(long, default_value = "fast")]
-        budget: String,
     },
     GateRun(gates::runner::Options),
     ReviewSubject(gates::review::Options),
