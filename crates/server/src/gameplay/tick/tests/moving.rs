@@ -450,5 +450,7 @@ async fn a_moved_camera_does_not_send_the_known_resources_again() {
     assert_eq!(sessions[&id].resource_revision, held);
 }
 
+#[path = "camera_locks.rs"]
+mod camera_locks;
 #[path = "world_pan.rs"]
 mod world_pan;
