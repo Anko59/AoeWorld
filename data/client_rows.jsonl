@@ -5667,3 +5667,5 @@
 {"id":"14615365|texture bytes uploaded over the script","metric":"texture bytes uploaded over the script","sha":"14615365","value":0,"when":"2026-12-24T16:58:36Z"}
 {"id":"14615365|texture uploads over the script","metric":"texture uploads over the script","sha":"14615365","value":0,"when":"2026-12-24T16:58:36Z"}
 {"id":"14615365|tiles in the guarded camera request summed over the script","metric":"tiles in the guarded camera request summed over the script","sha":"14615365","value":383536,"when":"2026-12-24T16:58:36Z"}
+{"id":"b0666a0a|Optimized WASM gzip (bytes)","metric":"Optimized WASM gzip (bytes)","sha":"b0666a0a","value":676607,"when":"2026-12-24T18:37:45Z"}
+{"id":"b0666a0a|Optimized WASM raw (bytes)","metric":"Optimized WASM raw (bytes)","sha":"b0666a0a","value":1558254,"when":"2026-12-24T18:37:45Z"}
