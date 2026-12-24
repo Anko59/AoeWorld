@@ -66,9 +66,7 @@ test("a followed army or fight is shown through the eyes of a player who sees it
     document
       .getElementById("see-everything")
       ?.setAttribute("aria-pressed", "true");
-    document
-      .getElementById("spectator")
-      ?.setAttribute("data-player", "1");
+    document.getElementById("spectator")?.setAttribute("data-player", "1");
   });
   await panel.locator('[data-part="army"]').selectOption("40");
   await expect(panel).toHaveAttribute("data-x", "300");
