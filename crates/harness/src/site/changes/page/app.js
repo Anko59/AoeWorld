@@ -12,14 +12,24 @@ const form = document.getElementById('find');
 const total = state.textContent;
 
 const known = new Map();
-let parts = Number(list.dataset.parts), shown = STEP, turn = 0, failed = false;
+let parts = Number(list.dataset.parts), shown = STEP, turn = 0, failed = false, newest = null;
+
+// What a search looks through: the entry without its own labels and time.
+function said(entry) {
+  const copy = entry.cloneNode(true);
+  copy.querySelector(':scope > small')?.replaceChildren(entry.querySelector(':scope > small > a')?.textContent ?? '');
+  for (const label of copy.querySelectorAll('p > b:first-child')) if (/^(Why|What)$/.test(label.textContent)) label.remove();
+  return copy.textContent.toLowerCase();
+}
 
 function keep(root) {
   for (const entry of root.querySelectorAll('article')) {
     if (known.has(entry.id)) continue;
     const time = entry.querySelector('time'), at = new Date(time.dateTime);
+    // Merged after this page was opened: shown when it is opened again.
+    if (at > (newest ??= at)) continue;
     time.textContent = at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-    known.set(entry.id, { entry, text: entry.textContent.toLowerCase(),
+    known.set(entry.id, { entry, text: said(entry),
       day: at.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) });
   }
 }

@@ -159,7 +159,7 @@ fn first(rows: &[Row], stills: &BTreeSet<String>) -> String {
     html
 }
 
-/// The body of the page. Fragments count from the oldest entry, so a full one never changes.
+/// The body of the page. Fragments count from the oldest entry, so a merge changes the newest one only.
 pub(crate) fn body(rows: &[Row], stills: &BTreeSet<String>) -> String {
     format!(
         r#"<link rel="stylesheet" href="changes/style.css">

@@ -291,6 +291,10 @@ pub(crate) fn inline(text: &str) -> String {
             let end = rest
                 .find(|c: char| c.is_whitespace() || ")>]\"'".contains(c))
                 .unwrap_or(rest.len());
+            // The full stop or comma of the sentence is not part of the address.
+            let end = rest[..end]
+                .trim_end_matches(['.', ',', ';', ':', '!', '?'])
+                .len();
             html.push_str(&escape(&spoken(&rest[..end])));
             rest = &rest[end..];
         } else {

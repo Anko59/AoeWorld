@@ -19,7 +19,8 @@ const entry = (n: number) => `<article class="entry" id="pr-${n}"
   ${n % 10 ? "" : `<div class="film"><video controls preload="none" src="${store}${n}"></video></div>`}
   <p><b>Why</b> ${"averyveryverylongword".repeat(4)}</p>
   <small><a href="https://github.com/">#${n}</a>
-  <time datetime="2026-12-${String(1 + Math.floor(n / 6)).padStart(2, "0")}T12:00:00Z">12:00</time></small></article>`;
+  <time datetime="2026-12-${String(1 + Math.floor(n / 6)).padStart(2, "0")}T12:00:00Z">12:00</time>
+  ${n % 2 ? "Game" : "Tools and tests"}</small></article>`;
 const entries = (from: number, to: number) =>
   Array.from({ length: from - to + 1 }, (_, i) => entry(from - i)).join("");
 
@@ -50,7 +51,8 @@ async function open(page: Page) {
           <button id="more" type="button">Show more</button>
           <script type="module" src="changes/app.js"></script></main>`
         : name === "changes/1.html"
-          ? entries(total, 101)
+          ? // One was merged after the page was opened.
+            entry(total + 6) + entries(total, 101)
           : name === "changes/0.html"
             ? entries(100, 1)
             : null;
@@ -78,6 +80,10 @@ test("merged pull requests load in portions and are searched to the oldest", asy
   await page.getByRole("searchbox").fill("TREBUCHET change");
   await expect(page.locator("#state")).toHaveText("1 found");
   await expect(shown).toHaveId("pr-3");
+  // The labels of an entry are not its words.
+  await page.getByRole("searchbox").fill("why tools");
+  await expect(page.locator("#state")).toHaveText("Nothing found");
+  await page.getByRole("searchbox").fill("trebuchet");
   await page.getByRole("combobox").selectOption("tools");
   await expect(page.locator("#state")).toHaveText("Nothing found");
   await page.getByRole("searchbox").fill("");

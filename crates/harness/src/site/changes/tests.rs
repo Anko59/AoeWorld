@@ -155,6 +155,10 @@ fn addresses_and_marks_read_as_words() {
         ("see https://github.com/o/r/issues/388 .", "see #388 ."),
         ("[#20](https://github.com/o/r/issues/20): on", "#20: on"),
         ("at https://example.org/a/b)", "at example.org)"),
+        (
+            "Follows https://github.com/o/r/pull/25, part of https://github.com/o/r/issues/4.",
+            "Follows #25, part of #4.",
+        ),
         ("*\"I want it\"* said", "&quot;I want it&quot; said"),
         ("2 * 3 and a ` b", "2 * 3 and a ` b"),
     ] {
@@ -280,7 +284,7 @@ fn the_page_holds_the_newest_and_fragments_the_rest_and_all_may_be_published() {
     assert_eq!(stills.len(), 1);
     super::write(&rows, &stills, &data, &out).unwrap();
     let page = super::body(&rows, &stills);
-    assert!(page.contains("data-parts=\"3\"") && page.contains("205 changes"));
+    assert!(page.contains("data-parts=\"3\"") && page.contains("205 merged pull requests"));
     assert!(page.contains("id=\"pr-205\"") && page.contains("id=\"pr-194\""));
     assert!(!page.contains("id=\"pr-193\""));
     let part = |n: u32| fs::read_to_string(out.join(format!("changes/{n}.html"))).unwrap();

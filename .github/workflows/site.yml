@@ -20,9 +20,11 @@ permissions:
   contents: read
 
 # One run at a time, never cancelled halfway: each run reads what GitHub keeps and merges it into the
-# branch, so a run that waits loses nothing, and one that gives way to a newer one neither.
+# branch, so a run that waits loses nothing, and one that gives way to a newer one neither. A run that
+# skips every job (the end of a pull request's CI) stands in a group of its own: it must not take the
+# place of a waiting run.
 concurrency:
-  group: site
+  group: ${{ github.event_name == 'workflow_run' && (github.event.workflow_run.head_branch != 'dev' || github.event.workflow_run.event == 'pull_request') && format('site-skipped-{0}', github.run_id) || 'site' }}
   cancel-in-progress: false
 
 jobs:

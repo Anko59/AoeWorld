@@ -107,7 +107,7 @@ entry with its title, Why, What and videos, a search and switches for videos and
 The code is `crates/harness/src/site/changes/`.
 
 - The page itself holds the newest 12 entries. The others are files of 100 entries (`changes/<n>.html`, counted from the
-  oldest, so a full one never changes) that the script loads for "Show more" or while a search has too few matches.
+  oldest, so a merge changes the newest one only) that the script loads for "Show more" or while a search has too few matches.
 - A description without the template's parts shows what it has: a section with a similar name, else its first section, cut
   after about 700 characters. What follows the How, a rule or the part for agents is never read.
 - All HTML is made and escaped at build time (`changes/text.rs`). Links in descriptions become words. Media addresses are

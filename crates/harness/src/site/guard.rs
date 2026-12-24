@@ -76,6 +76,13 @@ pub(crate) fn check(out: &Path) -> Vec<String> {
                 }
             } else {
                 let text = fs::read_to_string(&path).unwrap_or_default();
+                // Descriptions may quote anything. A quotation mark inside their
+                // prose is stored escaped; those of a package or list are not.
+                let text = if relative == "data/notes.jsonl" {
+                    text.replace("\\\"", "")
+                } else {
+                    text
+                };
                 let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
                 for marker in FORBIDDEN {
                     if compact.contains(marker) {
