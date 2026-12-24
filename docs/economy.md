@@ -150,6 +150,11 @@ queues continue. Attack cooldowns progress at half speed during a shortage
 and resume normal speed when food is credited. Missed whole-food payments
 are forgiven.
 
+A training button says what one unit eats a minute, and what the five of a
+Shift click eat. While the army eats more than came in during the last minute,
+the food in the top bar says how long the stock lasts (`food_lasts` in the
+client's `hud/header.rs`); it says nothing when that is a day or more.
+
 ## Dark Age buildings
 
 Every building value lives in one table,

@@ -1,11 +1,13 @@
 //! The header of the HUD wire: stockpiles, population, the clock, idle counts,
-//! food upkeep and the owner's income per minute. The HUD adds the worker counts
+//! food upkeep, how long the food lasts and the owner's income per minute. The HUD adds the worker counts
 //! and the actor count while it walks the actors.
 use super::super::{Client, owner};
 use super::flag;
 
 /// Header slots; actor records start after them.
-pub(crate) const LEN: usize = 33;
+pub(crate) const LEN: usize = 34;
+/// End of the combat details, which start at slot 21.
+const COMBAT_END: usize = 33;
 
 /// Single-unit details, once per snapshot. Bonus targets represent the
 /// common armour classes in the same order as the HUD labels.
@@ -17,7 +19,7 @@ pub(super) fn combat(values: &mut [f64], base: u16, stats: aoe_simulation::UnitC
     values[23] = f64::from(base);
     values[24] = f64::from(stats.attack_period_centiseconds) / 100.0;
     values[25] = f64::from(stats.los);
-    values[26..LEN].copy_from_slice(
+    values[26..COMBAT_END].copy_from_slice(
         &[
             class_bonus(stats.kind, UnitKind::Knight),
             class_bonus(stats.kind, UnitKind::Archer),
@@ -58,8 +60,20 @@ pub(super) fn values(client: &Client) -> Vec<f64> {
             f64::from(player.population_cap),
         ]);
         values[17..21].copy_from_slice(&income(player.recent_deliveries));
+        let eaten = f64::from(player.food_upkeep_per_minute);
+        values[33] = food_lasts(f64::from(s.food), eaten, values[18]).unwrap_or(-1.0);
     }
     values
+}
+
+/// Minutes until `stock` is eaten, when the army eats `eaten` a minute and
+/// `arrives` came in during the last one. None while the stock does not fall,
+/// or so slowly that it lasts for a day.
+pub(super) fn food_lasts(stock: f64, eaten: f64, arrives: f64) -> Option<f64> {
+    let falls = eaten - arrives;
+    (falls > 0.0)
+        .then(|| stock / falls)
+        .filter(|minutes| *minutes < 24.0 * 60.0)
 }
 
 /// Twelve live five-second buckets already sum to one minute. The protocol

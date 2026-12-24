@@ -114,10 +114,10 @@ function buildingCommands(card, state, shelter, rules) {
   const train = state.training.flatMap((code, index) => {
     if (!code) return [];
     const kind = trainingKinds[index];
-    const { cost } = rules.units[index];
+    const { cost, eats } = rules.units[index];
     return [entity(state.primary === index ? 'train-villager' : 'train-' + id(kind),
       'Train ' + names[kind], kind, [1, index], trainingCells[kind],
-      { cost: price(cost), costData: cost, batch: !singles.includes(kind), ...withCode(code) })];
+      { cost: price(cost), costData: cost, eats, batch: !singles.includes(kind), ...withCode(code) })];
   });
   const research = state.researchAvailability.flatMap((code, index) => {
     const rule = rules.techs[index], kind = techKinds[index];
@@ -145,7 +145,7 @@ function nativeCommands(state, category, page) {
     if (!row || (group === 1 && page !== (row.flag ? 'military' : 'economy'))) continue;
     const prefix = ['Train ', '', 'Research '][group];
     const actionId = ['train-', 'build-', 'research-'][group] + id(row.name) + '-' + code;
-    const props = { ...withCode(availability), cost: price(row.cost), batch: group === 0,
+    const props = { ...withCode(availability), cost: price(row.cost), eats: row.eats, batch: group === 0,
       research: group === 2, className: group === 1 ? 'build-command' : group === 2 ? 'research-command' : '' };
     const order = [[1, code], [27, code], [26, code]][group];
     actions.push(group === 2

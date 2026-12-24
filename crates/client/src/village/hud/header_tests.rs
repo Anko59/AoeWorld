@@ -1,4 +1,4 @@
-use super::income;
+use super::{food_lasts, income};
 use wasm_bindgen_test::wasm_bindgen_test;
 
 #[wasm_bindgen_test]
@@ -24,6 +24,15 @@ fn income_per_minute_is_listed_wood_food_gold_stone() {
 }
 
 #[wasm_bindgen_test]
+fn food_lasts_only_while_the_army_eats_more_than_comes_in() {
+    assert_eq!(food_lasts(600.0, 80.0, 20.0), Some(10.0));
+    assert_eq!(food_lasts(0.0, 80.0, 20.0), Some(0.0));
+    assert_eq!(food_lasts(600.0, 20.0, 20.0), None);
+    assert_eq!(food_lasts(600.0, 0.0, 0.0), None);
+    assert_eq!(food_lasts(1_440.0, 1.0, 0.0), None, "a day is long enough");
+}
+
+#[wasm_bindgen_test]
 fn scout_line_details_include_monk_bonus() {
     use aoe_simulation::{UnitKind, unit_combat};
     for (kind, bonus) in [
@@ -34,6 +43,10 @@ fn scout_line_details_include_monk_bonus() {
         let stats = *unit_combat(kind);
         let mut header = [0.0; super::LEN];
         super::combat(&mut header, stats.attack, stats);
-        assert_eq!(header[26..].last(), Some(&bonus), "{kind:?}");
+        assert_eq!(
+            header[26..super::COMBAT_END].last(),
+            Some(&bonus),
+            "{kind:?}"
+        );
     }
 }

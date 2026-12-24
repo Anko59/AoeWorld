@@ -32,8 +32,8 @@ function readCatalog(values) {
     return { index, label: [techName(kind), price(cost)].filter(Boolean).join(' · '), site, art: techIds[index], cost };
   });
   const units = trainingKinds.map(() => {
-    const [formation, stance, ...cost] = next(6);
-    return { formation: formation === 1, stance: stance === 1, cost };
+    const [formation, stance, ...cost] = next(7), eats = cost.pop();
+    return { formation: formation === 1, stance: stance === 1, cost, eats };
   });
   return { buildings, techs, units, unitRules: Object.fromEntries(trainingKinds.map((kind, index) => [kind, units[index]])) };
 }
