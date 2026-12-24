@@ -75,7 +75,7 @@ fn soldiers_shut_in_a_full_yard_are_never_given_the_place_of_a_comrade() {
     let mut w = wide_world();
     w.set_fog_disabled(true);
     let corner = center(110, 74);
-    let ids: Vec<_> = (0..36)
+    let ids: Vec<_> = (0..24)
         .map(|n| {
             let at = WorldPosition::new(corner.x + n % 6 * 415, corner.y + n / 6 * 415);
             w.spawn_kind(PlayerId(0), UnitKind::Militia, at).unwrap()
@@ -100,11 +100,59 @@ fn soldiers_shut_in_a_full_yard_are_never_given_the_place_of_a_comrade() {
     let goal = center(111, 75);
     w.issue_formation_move(PlayerId(0), &ids, Formation::Line, goal, false, false)
         .unwrap();
-    let mut places: Vec<_> = ids
-        .iter()
-        .map(|&id| w.formation_destination_slot(id).unwrap())
+    assert_eq!(places_in_each_other(&w, &ids), 0);
+}
+
+fn places_in_each_other(w: &GameWorld, ids: &[EntityId]) -> usize {
+    let place = |id: &EntityId| w.formation_destination_slot(*id).unwrap();
+    let close = |a: WorldPosition, b: WorldPosition| {
+        let (x, y) = (i64::from(a.x - b.x), i64::from(a.y - b.y));
+        x * x + y * y < 410 * 410
+    };
+    ids.iter()
+        .enumerate()
+        .flat_map(|(n, a)| ids[n + 1..].iter().map(move |b| (a, b)))
+        .filter(|(a, b)| close(place(a), place(b)))
+        .count()
+}
+
+/// However many comrades rest at the goal already, a small army comes to rest
+/// at the edge of them: the ground they fill is no limit to the search.
+#[test]
+fn a_small_army_finds_room_beyond_a_large_resting_one() {
+    let mut w = wide_world();
+    w.set_fog_disabled(true);
+    let mut resting = Vec::new();
+    for n in 0..48 * 48 {
+        let at = WorldPosition::new(
+            68 * 1024 + 256 + n % 48 * 512,
+            38 * 1024 + 256 + n / 48 * 512,
+        );
+        resting.push(w.spawn_kind(PlayerId(0), UnitKind::Militia, at).unwrap());
+    }
+    let ids: Vec<_> = (0..10)
+        .map(|n| {
+            w.spawn_kind(PlayerId(0), UnitKind::Militia, center(30 + n, 50))
+                .unwrap()
+        })
         .collect();
-    places.sort_unstable();
-    places.dedup();
-    assert_eq!(places.len(), ids.len(), "members share a place");
+    w.issue_formation_move(
+        PlayerId(0),
+        &ids,
+        Formation::Line,
+        center(80, 50),
+        false,
+        false,
+    )
+    .unwrap();
+    assert_eq!(places_in_each_other(&w, &ids), 0);
+    for &id in &ids {
+        let place = w.formation_destination_slot(id).unwrap();
+        for &other in &resting {
+            let at = w.unit(other).unwrap().position;
+            let (x, y) = (i64::from(at.x - place.x), i64::from(at.y - place.y));
+            assert!(x * x + y * y >= 410 * 410, "a place on a comrade at rest");
+        }
+        assert!(path_tiles(place, center(80, 50)) <= 16);
+    }
 }

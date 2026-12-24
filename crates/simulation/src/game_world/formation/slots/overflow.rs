@@ -31,12 +31,11 @@ impl Overflow {
         self.seen.contains(&tile)
     }
 
-    /// The next place that is `free`; none once the joined ground, or a wide
-    /// disc around the goal with room for every member (`count`), is used up.
+    /// The next place that is `free`; none once the joined ground is used up.
+    /// Ground that other armies fill is passed over, however much there is.
     pub(super) fn next(
         &mut self,
         world: &GameWorld,
-        count: usize,
         free: impl Fn(WorldPosition) -> bool,
     ) -> Option<WorldPosition> {
         loop {
@@ -44,9 +43,6 @@ impl Overflow {
                 if free(place) {
                     return Some(place);
                 }
-            }
-            if self.seen.len() > 64 + count * 16 {
-                return None;
             }
             let tile = self.tiles.pop_front()?;
             world.group_work.collision(1);

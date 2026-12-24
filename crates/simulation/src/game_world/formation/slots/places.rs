@@ -1,5 +1,6 @@
 //! Turns the slots of a laid out block into places on the actual ground.
 use super::*;
+use crate::game_world::movement_step::settling::GIVE_UP_AFTER_TICKS;
 
 /// Places already given, by tile.
 pub(super) type Given = BTreeMap<TileCoord, Vec<(WorldPosition, i32)>>;
@@ -15,7 +16,6 @@ impl GameWorld {
         largest: UnitKind,
         mut given: Given,
     ) {
-        let count = group.members.len();
         let goal_at = group.destination;
         let mut displaced = Vec::new();
         for (at, offset) in assignments {
@@ -46,21 +46,22 @@ impl GameWorld {
                 })
                 .or_else(|| {
                     let free = |point| self.place_free(group, kind, point, &given);
-                    let mut place = grounds[0].next(self, count, free);
+                    let mut place = grounds[0].next(self, free);
                     if place.is_none() && kind != largest {
                         let own = grounds.iter().position(|ground| ground.serves(kind));
                         let own = own.unwrap_or_else(|| {
                             grounds.push(overflow::Overflow::new(kind, goal_at.tile_floor()));
                             grounds.len() - 1
                         });
-                        place = grounds[own].next(self, count, free);
+                        place = grounds[own].next(self, free);
                     }
                     self.group_work.overflow(u64::from(place.is_some()));
                     place
                 })
                 .unwrap_or_else(|| {
-                    // Every place on this ground is taken. A soldier already
-                    // on it stays where it stands, never in a comrade's place.
+                    // No room is left on the ground around the goal: a soldier
+                    // on it stays where it stands. One who cannot walk to that
+                    // ground heads for the goal, as far as it gets.
                     let stands = self.units[self.lookup[&group.members[at].id]]
                         .state
                         .position;
@@ -131,7 +132,7 @@ impl GameWorld {
             .members
             .iter()
             .enumerate()
-            .filter(|(_, m)| !m.arrived && !m.detached)
+            .filter(|(_, m)| !m.arrived && !m.detached && m.stalled < GIVE_UP_AFTER_TICKS)
             .filter(|(_, m)| self.held_by_a_friend(group, kind(m), m.goal))
             .map(|(at, m)| (at, m.offset))
             .collect::<Vec<_>>();
@@ -154,7 +155,20 @@ impl GameWorld {
             .max_by_key(|kind| kind.collision_radius())
             .unwrap_or(UnitKind::Militia);
         if let Some(mut group) = self.formations.remove(&leader) {
+            let before: Vec<_> = taken
+                .iter()
+                .map(|t| (t.0, group.members[t.0].clone()))
+                .collect();
             self.give_places(&mut group, taken, largest, given);
+            // Without a better place it goes on waiting where it was: its
+            // counters must run, so that it comes to rest.
+            for (at, old) in before {
+                let member = &group.members[at];
+                let kind = self.units[self.lookup[&member.id]].state.kind;
+                if self.held_by_a_friend(&group, kind, member.goal) {
+                    group.members[at] = old;
+                }
+            }
             self.formations.insert(leader, group);
         }
     }
