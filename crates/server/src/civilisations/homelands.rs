@@ -1,6 +1,7 @@
-//! Where each imported civilisation comes from. A seat without an explicit
-//! choice plays the civilisation whose homeland lies nearest its start on the
-//! real map, by great-circle distance, so neighbours often share one.
+//! Where each imported civilisation comes from. Seats without an explicit
+//! choice share out the civilisations by the great-circle distance between
+//! their starts and the homelands on the real map: each civilisation appears
+//! when there are seats enough, and none takes much more than its share.
 use aoe_simulation::civilisation::CivilisationRules;
 
 /// Latitude and longitude in degrees of a historical seat of power.
@@ -161,29 +162,46 @@ fn direction((latitude, longitude): Anchor) -> [f64; 3] {
     [lat.cos() * lon.cos(), lat.cos() * lon.sin(), lat.sin()]
 }
 
-/// The civilisation of `roster` whose homeland is nearest `at`, a unit
-/// direction on the Earth sphere. Ties go to the lower civilisation id.
-pub(crate) fn nearest(roster: &[CivilisationRules], at: [f64; 3]) -> Option<&CivilisationRules> {
-    roster
+/// How near `at`, a unit direction on the Earth sphere, lies to the closest of
+/// the anchors: the cosine of the angle between them.
+fn closeness(anchors: &[Anchor], at: [f64; 3]) -> f64 {
+    anchors
         .iter()
-        .filter_map(|rules| {
-            let closeness = homeland(rules.name()?)?
-                .iter()
-                .map(|anchor| {
-                    let d = direction(*anchor);
-                    at[0] * d[0] + at[1] * d[1] + at[2] * d[2]
-                })
-                .fold(f64::NEG_INFINITY, f64::max);
-            Some((closeness, rules))
+        .map(|anchor| {
+            let d = direction(*anchor);
+            at[0] * d[0] + at[1] * d[1] + at[2] * d[2]
         })
-        .max_by(|(a, a_rules), (b, b_rules)| {
-            a.total_cmp(b).then_with(|| b_rules.id().cmp(&a_rules.id()))
-        })
-        .map(|(_, rules)| rules)
+        .fold(f64::NEG_INFINITY, f64::max)
+}
+
+/// No civilisation takes more seats than this by nearness, unless the match has
+/// more seats than the whole roster can fill.
+const SEATS_PER_CIVILISATION: usize = 6;
+
+/// Swaps the holders of two `free` seats, or moves one to an empty seat, while
+/// that lowers their summed `cost`. The cost grows with the square of a short
+/// distance, so many small steps from home are preferred to one long one.
+fn trade_places(held: &mut [Option<usize>], free: &[usize], cost: impl Fn(usize, usize) -> f64) {
+    let at = |holder: Option<usize>, seat| holder.map_or(0.0, |holder| cost(holder, seat));
+    loop {
+        let mut traded = false;
+        for (index, &a) in free.iter().enumerate() {
+            for &b in &free[index + 1..] {
+                let now = at(held[a], a) + at(held[b], b);
+                if at(held[b], a) + at(held[a], b) < now - 1e-9 {
+                    held.swap(a, b);
+                    traded = true;
+                }
+            }
+        }
+        if !traded {
+            return;
+        }
+    }
 }
 
 /// The civilisation of every seat: an explicit choice where the player made
-/// one, else the nearest homeland among the match's ruleset.
+/// one, else a homeland near its start among the match's ruleset.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct SeatCivilisations {
     pub(crate) chosen: Vec<Option<CivilisationRules>>,
@@ -191,19 +209,74 @@ pub(crate) struct SeatCivilisations {
 }
 
 impl SeatCivilisations {
-    /// Seat `seat` starting at `at` (computed only when needed). A roster
+    /// The civilisation of each seat, in seat order, `places` being where they
+    /// start. Explicit choices stand. Then every civilisation still missing
+    /// takes the free seat nearest its homeland, closest pair first; they trade
+    /// places so that a crowded continent sends nobody far away; and the seats
+    /// left go to the nearest homeland that is not full yet. A roster
     /// without any known homeland deals its civilisations in seat order.
-    pub(crate) fn for_seat(
-        &self,
-        seat: usize,
-        at: impl FnOnce() -> [f64; 3],
-    ) -> Option<&CivilisationRules> {
-        match self.chosen.get(seat) {
-            Some(Some(rules)) => Some(rules),
-            _ if self.roster.is_empty() => None,
-            _ => nearest(&self.roster, at()).or(self.roster.get(seat % self.roster.len())),
+    pub(crate) fn shared_out(&self, places: &[[f64; 3]]) -> Vec<Option<CivilisationRules>> {
+        let mut seats: Vec<Option<&CivilisationRules>> = (0..places.len())
+            .map(|seat| self.chosen.get(seat).and_then(Option::as_ref))
+            .collect();
+        let homelands: Vec<_> = self
+            .roster
+            .iter()
+            .filter_map(|rules| Some((rules, homeland(rules.name()?)?)))
+            .collect();
+        let mut taken: Vec<usize> = homelands
+            .iter()
+            .map(|(rules, _)| {
+                let same = |seat: &&Option<&CivilisationRules>| {
+                    seat.is_some_and(|chosen| chosen.id() == rules.id())
+                };
+                seats.iter().filter(same).count()
+            })
+            .collect();
+        let mut pairs = Vec::new();
+        for (seat, _) in seats.iter().enumerate().filter(|(_, seat)| seat.is_none()) {
+            for (civilisation, (_, anchors)) in homelands.iter().enumerate() {
+                pairs.push((closeness(anchors, places[seat]), seat, civilisation));
+            }
         }
+        // Ties go to the lower seat, then to the earlier civilisation.
+        pairs.sort_by(|a, b| b.0.total_cmp(&a.0).then((a.1, a.2).cmp(&(b.1, b.2))));
+        let full = places
+            .len()
+            .div_ceil(homelands.len().max(1))
+            .max(SEATS_PER_CIVILISATION);
+        let mut first: Vec<Option<usize>> = vec![None; places.len()];
+        for &(_, seat, civilisation) in &pairs {
+            if first[seat].is_none() && taken[civilisation] == 0 {
+                first[seat] = Some(civilisation);
+                taken[civilisation] = 1;
+            }
+        }
+        let free: Vec<usize> = (0..seats.len())
+            .filter(|&seat| seats[seat].is_none())
+            .collect();
+        trade_places(&mut first, &free, |civilisation, seat| {
+            1.0 - closeness(homelands[civilisation].1, places[seat])
+        });
+        for (seat, civilisation) in first.into_iter().enumerate() {
+            if let Some(civilisation) = civilisation {
+                seats[seat] = Some(homelands[civilisation].0);
+            }
+        }
+        for &(_, seat, civilisation) in &pairs {
+            if seats[seat].is_none() && taken[civilisation] < full {
+                seats[seat] = Some(homelands[civilisation].0);
+                taken[civilisation] += 1;
+            }
+        }
+        let dealt = |seat: usize| self.roster.get(seat % self.roster.len().max(1));
+        seats
+            .into_iter()
+            .enumerate()
+            .map(|(seat, rules)| rules.or_else(|| dealt(seat)).cloned())
+            .collect()
     }
+
     /// Every seat gets one of the roster, drawn from the seed: any civilisation on any start.
     pub(crate) fn dealt(mut self, seed: u64) -> Self {
         let count = self.roster.len().max(1) as u64;

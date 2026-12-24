@@ -131,7 +131,8 @@ is proposed in issue #274), so one function, `warmest_month_millicelsius`,
 estimates it from latitude and elevation: 22 °C at sea level at 46°, 0.65 °C
 colder per degree toward the pole, 6.5 °C colder per kilometre. Latitude comes
 from the package's centre and the tile's north-south position; a map without
-a geographic request uses 46°. A real climate field can replace that function.
+a geographic request uses 46°, and the whole-world map its own equal-area rows
+(`MapRequest::world_latitude`). A real climate field can replace that function.
 
 - Snow lies on walkable ground where the estimate is at most 4 °C: a snow
   line of about 2,770 m at 46°, 100 m lower per degree toward the pole, 5,200 m
@@ -171,11 +172,12 @@ the mean of four probes 48 tiles around the cell centre:
 
 - the potential-natural-vegetation biome says whether forest can grow
   (temperate, boreal and tropical 100%, Mediterranean woodland 55%, savanna
-  for its scattered trees, treeless biomes 0);
+  for its scattered trees, steppe 30%, which is groves and no forest, treeless
+  biomes 0);
 - HYDE crop plus grazing percent, plus a quarter of the population per square
   kilometre, is the cleared share. It maps piecewise-linearly to wildness:
-  0 → 1000, 2 → 860, 5 → 680, 8 → 540, 12 → 420, 20 → 260, 35 → 120,
-  60 → 40, 100 → 0;
+  0 → 1000, 2 → 860, 5 → 680, 8 → 540, 12 → 420, 20 → 300, 35 → 220,
+  60 → 160, 100 → 120, 200 and more → 0: farmland keeps copses for its players;
 - without a historical observation the biome default applies (temperate 500,
   boreal 750, tropical 850) with a seeded ±300 variation per cell, so maps
   without history still have more and less forested regions.
@@ -194,18 +196,17 @@ cell, chunk or source-sample boundary:
 | Large forest | — | Main radius ≥ 48 tiles: about 9,000 tiles, 100 tiles across | Only from about wildness 600 |
 
 Glades and paths exist only in large forests: a hub glade at the cell's trail
-node, one to three interior glades linked to the hub, and trails about five
+node, one to three interior glades linked to the hub, clearings of 14–18 tiles on a
+40-tile lattice joined by paths three tiles wide (behind a solid rim of 6
+tiles, so the forest keeps its outline), and trails about five
 tiles wide from the node to the four neighboring nodes. They are cleared only inside
 the large-forest domain (its lobes plus an 8-tile apron), so groves and
 smaller forests are solid and every large forest is crossed. Blocking
 resources are not placed on glades or trails.
 
-Measured on 768-tile uniform fixtures over 16 seeds (canopy share, largest
-forest including its own glades and paths): wildness 60 about 1% and under
-900 tiles; 450 about 8–17%; 700 about 25–35% and 12,000–25,000 tiles; 1000
-about 43–51% and 34,000–88,000 tiles, with at least 98% of the open ground
-outside stands in one four-connected region. The remainder is small pockets
-sealed between overlapping lobes.
+On 768-tile uniform fixtures the tests hold the canopy share of wildness 60
+under 3%, 450 within 7–22%, 700 within 18–38% and 1000 within 25–42%. A little
+open ground stays sealed in small pockets between overlapping lobes.
 
 A vegetation sample without a usable class (source nodata, typically beside
 lakes and coasts) takes the nearest usable class within 32 samples and keeps
@@ -348,6 +349,16 @@ duplicate or unsorted cells, and resources or decorations without a present
 tile. The client cache holds only composed chunks.
 
 ## Starts and navigation
+
+Where the seats of a match start is drawn from how well the land receives
+people (`welcome.rs`): 0 on ice, desert, tundra, land above 4,200 m and
+rainforest nobody lived in; elsewhere a base by biome (temperate and woodland
+800, savanna 500, tropical 350, boreal 300, steppe 250, a fifth of it where
+HYDE has no people) plus up to 600 for the population of the year 600, 1000 at
+most. Land masses get seats by their summed welcome, from half a seat's worth
+up; within one, each seat is the best of 32 samples drawn by welcome, by
+distance to the nearest rival times welcome. Maps without a vegetation source
+share seats by area.
 
 `search_start_checked(config, max_chunks, cancelled)` is the only start search.
 Every start needs a clear 5×5 footprint, at least 256 reachable tiles, and a

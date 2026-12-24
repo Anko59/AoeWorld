@@ -166,39 +166,50 @@ impl GameplayService {
                 content_hash,
             );
         }
-        // A seat's civilisation is its choice, or its homeland's: installed
-        // at its selected Town Center, before it owns any unit.
+        // A seat's civilisation is its choice, or that of a homeland near the
+        // place meant for it: installed at its Town Center, before any unit.
         let map = seats::cities::MapCoordinates::new(request, estimate);
         let origin = rules.cut.map_or(TileCoord::new(0, 0), |rect| rect.min);
+        let plan = match &rules.start_tiles {
+            Some(_) => None,
+            None => Some(seats::Plan::new(
+                &world,
+                humans.len(),
+                rules.seed,
+                cancelled,
+            )?),
+        };
+        let meant = match (&plan, &rules.start_tiles) {
+            (Some(plan), _) => &plan.ideals,
+            (None, Some(tiles)) => tiles,
+            (None, None) => return Err(MatchError::NoStart(0)),
+        };
+        let places: Vec<_> = meant
+            .iter()
+            .map(|tile| map.location(f64::from(tile.x + origin.x), f64::from(tile.y + origin.y)))
+            .collect();
+        let civilisations = rules.civilisations.shared_out(&places);
         let mut install =
-            |world: &mut GameWorld, player: PlayerId, tile: TileCoord| -> Result<(), MatchError> {
+            |world: &mut GameWorld, player: PlayerId, _: TileCoord| -> Result<(), MatchError> {
                 if world.civilisation_rules(player).is_none()
-                    && let Some(civilisation) =
-                        rules.civilisations.for_seat(usize::from(player.0), || {
-                            map.location(f64::from(tile.x + origin.x), f64::from(tile.y + origin.y))
-                        })
+                    && let Some(civilisation) = civilisations
+                        .get(usize::from(player.0))
+                        .and_then(Option::as_ref)
                 {
                     world.set_civilisation_rules(player, civilisation.clone())?;
                 }
                 Ok(())
             };
-        let starts = match &rules.start_tiles {
-            Some(tiles) => seats::place_explicit(
+        let starts = match &plan {
+            None => seats::place_explicit(
                 &mut world,
                 humans.len(),
-                tiles,
+                meant,
                 placed,
                 cancelled,
                 &mut install,
             )?,
-            None => place_villages(
-                &mut world,
-                humans.len(),
-                rules.seed,
-                placed,
-                cancelled,
-                &mut install,
-            )?,
+            Some(plan) => place_villages(&mut world, plan, placed, cancelled, &mut install)?,
         };
         let names = seats::cities::names(&world, request, estimate, humans, &paths.geodata, origin);
         let terrain = warmup::camera(&world, &starts, humans, &content_hash_hex, cancelled)?;

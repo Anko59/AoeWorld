@@ -118,10 +118,10 @@ fn seats_follow_area_avoid_shores_and_repeat_across_workers() {
                 let mut world = continents();
                 world.set_limits(MatchRules::default().limits(30));
                 let mut centers = Vec::new();
+                let plan = seats::Plan::new(&world, 30, Some(2164), &|| false).unwrap();
                 seats::place_villages(
                     &mut world,
-                    30,
-                    Some(2164),
+                    &plan,
                     &AtomicUsize::new(0),
                     &|| false,
                     &mut |_, _, center| {
@@ -159,7 +159,7 @@ fn seats_follow_area_avoid_shores_and_repeat_across_workers() {
     assert_eq!(single, run(4));
     assert_eq!(
         single.1,
-        "20aca2f8b1b1511470dd0a8f5a9775c1150cda6467002a27ca9506d69088f64c"
+        "779069eda1da69b1e4b415f6cfd6926ffde484eb785c7b8a653c0907ba83a35c"
     );
 }
 
@@ -170,7 +170,7 @@ fn every_eligible_continent_gets_a_start_before_area_sharing() {
             (x < large && y < large) || (x > large && y < small)
         })
         .unwrap();
-        let starts = ideals(&map, &map.regions(), large + small + 1, seats, None).unwrap();
+        let starts = ideals(&map, &map.regions(), None, large + small + 1, seats, None).unwrap();
         assert_eq!(starts.len(), seats);
         assert_eq!(starts.iter().filter(|p| p.x > large).count(), 1);
     }
@@ -181,7 +181,53 @@ fn offshore_anchors_keep_the_single_continent_ring() {
     let map = LandMasses::from_cells(1024, |x, _| x < 736).unwrap();
     let ring = seats::match_ideals(1024, 4, None);
     assert_eq!(ring.iter().filter(|p| p.x == 758).count(), 2);
-    assert_eq!(ideals(&map, &map.regions(), 1024, 4, None).unwrap(), ring);
+    assert_eq!(
+        ideals(&map, &map.regions(), None, 1024, 4, None).unwrap(),
+        ring
+    );
+}
+
+/// A mild west, a thin middle and a desert east on one continent, and an island
+/// worth less than half a seat: the west takes most seats, the thin land some,
+/// the desert and the island none, and the seats still keep apart.
+#[test]
+fn welcoming_land_takes_most_seats_and_hostile_land_none() {
+    let side = 400;
+    let map = LandMasses::from_cells(side, |x, y| x < 300 || (x > 380 && y < 18)).unwrap();
+    let regions = map.regions();
+    assert_eq!(regions.len(), 2);
+    let welcome: Vec<Vec<u64>> = regions
+        .iter()
+        .map(|region| {
+            let of = |tile: &TileCoord| match tile.x {
+                0..100 => 1000,
+                100..200 => 250,
+                200..300 => 0,
+                _ => 60,
+            };
+            region.iter().map(of).collect()
+        })
+        .collect();
+    for seed in 0..8 {
+        let starts = ideals(&map, &regions, Some(&welcome), side, 40, Some(seed)).unwrap();
+        assert_eq!(starts.len(), 40);
+        let within = |low, high| starts.iter().filter(|p| (low..high).contains(&p.x)).count();
+        let counts = [
+            within(0, 100),
+            within(100, 200),
+            within(200, 300),
+            within(300, side),
+        ];
+        assert_eq!(counts[2..], [0, 0], "seed={seed} {counts:?}");
+        assert!(counts[0] >= 22 && counts[1] >= 5, "seed={seed} {counts:?}");
+        let nearest = starts
+            .iter()
+            .flat_map(|a| starts.iter().map(move |b| (a, b)))
+            .filter(|(a, b)| a != b)
+            .map(|(a, b)| f64::from(a.x - b.x).hypot(f64::from(a.y - b.y)))
+            .fold(f64::INFINITY, f64::min);
+        assert!(nearest >= 14.0, "seed={seed} nearest rival {nearest}");
+    }
 }
 
 type Rect = (i32, i32, i32, i32);
@@ -202,10 +248,10 @@ fn reserved(side: i32, seed: u64, rects: &[Rect], blocked: fn(TileCoord) -> bool
                 let mut world = islands(side, (side / 2) as u16, |x, y| region(x, y).is_some());
                 world.set_limits(MatchRules::default().limits(rects.len()));
                 let mut starts = Vec::new();
+                let plan = seats::Plan::new(&world, rects.len(), Some(seed), &|| false).unwrap();
                 seats::place_villages_observed(
                     &mut world,
-                    rects.len(),
-                    Some(seed),
+                    &plan,
                     &AtomicUsize::new(0),
                     &|| false,
                     &mut |_, _, center| {
@@ -261,4 +307,25 @@ fn close_islands_keep_both_reservations_beside_a_mainland() {
         ],
         |_| false,
     );
+}
+
+/// Row-major order sent every start with blocked ground to the northernmost
+/// cell of its continent: an Arctic island, for one in Siberia.
+#[test]
+fn a_blocked_start_looks_for_the_nearest_land_of_its_region() {
+    let cells = |x0: i32| -> Vec<TileCoord> {
+        (0..30)
+            .flat_map(|y| (0..10).map(move |x| TileCoord::new(x0 + x * 20 + 10, y * 20 + 10)))
+            .collect()
+    };
+    let regions = vec![cells(0), cells(400)];
+    let ideal = TileCoord::new(510, 410);
+    let region = Reservation::find(&regions, 20, ideal).expect("the second region");
+    let distance = |p: &TileCoord| (p.x - ideal.x).pow(2) + (p.y - ideal.y).pow(2);
+    let sites: Vec<_> = region.sites(ideal).take(300).collect();
+    assert_eq!(sites[0], ideal);
+    assert!(sites.is_sorted_by_key(distance));
+    let mut all = sites;
+    all.sort_by_key(|p| (p.y, p.x));
+    assert_eq!(all, regions[1], "every cell once, before any gap");
 }

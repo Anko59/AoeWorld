@@ -327,12 +327,15 @@ impl MapPackage {
             &self.environment,
             HashMode::Geography,
         );
-        MapChunkGenerator::new(
+        let generator = MapChunkGenerator::new(
             geography_key,
             self.request.seed,
             self.estimate.tiles_per_side as i32,
-        )
-        .with_latitude(
+        );
+        if self.request.is_whole_world() {
+            return generator.with_world_latitudes();
+        }
+        generator.with_latitude(
             self.request.center_latitude_e7,
             self.estimate.geographic_millimeters_per_tile,
         )

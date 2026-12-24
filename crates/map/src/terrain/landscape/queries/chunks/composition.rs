@@ -18,7 +18,7 @@ impl<const N: usize, const W: usize> Composition<'_, N, W> {
         if policy.support_per_thousand <= 1000
             && matches!(
                 base.biome,
-                Biome::Temperate | Biome::Boreal | Biome::Woodland
+                Biome::Temperate | Biome::Boreal | Biome::Woodland | Biome::Steppe
             )
             && base.geographic_height_centimeters >= 230_000
         {

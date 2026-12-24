@@ -3,6 +3,8 @@
 use super::{LandscapePoint, MapChunkGenerator, Tile, provider};
 #[path = "queries/chunks.rs"]
 mod chunks;
+#[path = "welcome.rs"]
+mod welcome;
 #[path = "wildness.rs"]
 mod wildness;
 use crate::historical_parcels::{LandUse, Parcels, SourceFractions};

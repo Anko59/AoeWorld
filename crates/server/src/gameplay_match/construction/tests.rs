@@ -16,7 +16,7 @@ fn city(id: u32, name: &str, latitude: f64, longitude: f64, population: u64) -> 
 }
 
 /// A new match near Paris: seats keep an explicit civilisation, the others
-/// take the nearest homeland's, and every seat is named after a real city.
+/// take the nearest homelands', and every seat is named after a real city.
 #[test]
 fn a_new_match_gives_seats_their_homeland_civilisation_and_a_real_city() {
     let geodata = tempfile::tempdir().unwrap();
@@ -64,8 +64,9 @@ fn a_new_match_gives_seats_their_homeland_civilisation_and_a_real_city() {
     let world = service.world.try_read().unwrap();
     let civ = |seat: u16| world.civilisation_rules(PlayerId(seat)).unwrap().name();
     assert_eq!(civ(0), Some("Japanese"));
-    assert_eq!(civ(1), Some("Franks"));
-    assert_eq!(civ(2), Some("Franks"));
+    let mut others = [civ(1), civ(2)];
+    others.sort_unstable();
+    assert_eq!(others, [Some("Britons"), Some("Franks")]);
     let names: Vec<_> = service
         .slots
         .iter()

@@ -1,4 +1,5 @@
-use super::{GameWorld, GameWorldError, MatchError, Terrain, TileCoord};
+use super::{GameWorld, GameWorldError, MatchError, TileCoord};
+use aoe_simulation::Terrain;
 /// Immutable natural wood in the 65-by-65 tile square around a start. Standard
 /// kit resources are simulation records and never enter this source count.
 pub(in crate::gameplay_match) fn natural_wood_near(

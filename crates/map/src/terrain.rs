@@ -165,8 +165,7 @@ pub struct MapChunkGenerator {
     water: Option<Arc<PreparedWater>>,
     biome: Option<Arc<PreparedBiome>>,
     historical_land_use: Option<Arc<HistoricalLandUse>>,
-    /// Centre latitude (1e-7 degrees) and ground millimetres per tile.
-    latitude: Option<(i32, u64)>,
+    latitude: Option<relief::Latitudes>,
     provider: Option<Arc<dyn EnvironmentPageProvider>>,
     provider_environment: Option<Arc<PreparedEnvironment>>,
     provider_compression: Option<Ratio>,

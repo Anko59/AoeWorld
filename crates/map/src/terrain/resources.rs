@@ -208,8 +208,7 @@ fn candidate_cells(
     (axis(tile.x, columns), axis(tile.y, rows))
 }
 
-/// Gold patch domain. Gold never runs out (#2112), so a gold patch holds 2–4
-/// tiles; forage and stone patches hold 4–8.
+/// Gold patch domain.
 const GOLD_DOMAIN: &[u8] = b"gold-patch-v2";
 const DOMAINS: [&[u8]; 3] = [b"forage-patch", GOLD_DOMAIN, b"stone-patch-v2"];
 
@@ -288,10 +287,15 @@ pub(super) fn patch_origin(
 }
 
 /// Tiles in a patch: gold never runs out (#2112), so a gold patch holds 2–4
-/// tiles; forage and stone patches hold 4–8.
+/// tiles and a quarter of the gold cells hold none; forage and stone patches
+/// hold 4–8.
 fn patch_count(domain: &[u8], value: u64) -> usize {
     if domain == GOLD_DOMAIN {
-        2 + (value % 3) as usize
+        if (value >> 10).is_multiple_of(4) {
+            0
+        } else {
+            2 + (value % 3) as usize
+        }
     } else {
         4 + (value % 5) as usize
     }
