@@ -4,7 +4,7 @@
 //! the choke against the map it is played on, puts the units on the open ground around each
 //! anchor, in an order the seed shuffles, and sends every army across to the other side as one
 //! formation move, the order a player gives. The orders it gave are the staging's order log.
-mod place;
+pub(super) mod place;
 #[cfg(test)]
 mod tests;
 

@@ -495,4 +495,4 @@ impl GameWorld {
 
 #[path = "hash.rs"]
 mod hash;
-mod resources;
+pub(super) mod resources;

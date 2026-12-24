@@ -22,7 +22,8 @@ pub(super) fn value(world: &GameWorld, counts: &[u32], row: &mut RealmStatistics
     }
 }
 
-pub(super) fn class(kind: UnitKind) -> Option<usize> {
+/// Foot, archers, horse, siege or others; none for those who do not fight.
+pub fn class(kind: UnitKind) -> Option<usize> {
     use UnitKind::*;
     Some(match kind {
         Villager | FishingShip | TradeCart | TradeCog | Steward | Vassal | TransportShip => {

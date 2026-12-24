@@ -98,6 +98,10 @@ impl OfficeId {
         }
     }
 
+    pub(crate) const fn is_district(self) -> bool {
+        self.district.is_some()
+    }
+
     const fn steward(player: PlayerId, district: economy::District) -> Self {
         Self {
             anchor: EntityId(0),

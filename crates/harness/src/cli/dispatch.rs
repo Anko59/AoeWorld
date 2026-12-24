@@ -158,6 +158,7 @@ pub(super) fn run(
         Command::QualityMetrics(options) => crate::quality_metrics::run(options)?,
         Command::MatchBench(options) => perf_scale::match_bench::run(options)?,
         Command::GameScore(options) => game_score::run(options)?,
+        Command::Fidelity(options) => game_score::fidelity::run(options)?,
         Command::AiGames(options) => ai_games::run(options)?,
         Command::AiSeat { config } => ai_games::play_seat(config.as_deref())?,
         Command::BalanceMatch(options) => game_score::balance::run(options)?,
