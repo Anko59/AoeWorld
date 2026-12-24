@@ -49,6 +49,7 @@ pub use office::{
 mod orders;
 pub use orders::{ISSUER_SPANS, OrderDemand, OrderIssuer, OrderRedundancy};
 pub mod parallel;
+mod ranks;
 #[path = "game_world/relics/mod.rs"]
 pub(crate) mod relics;
 mod research;
@@ -193,6 +194,7 @@ pub struct GameWorld {
     pub(crate) relics: relics::Relics,
     pub(crate) vision: visibility::Vision,
     pub(crate) tick: Tick,
+    pub(crate) ranks: ranks::Ranks,
     pub(crate) units: changes::Units,
     pub(crate) unit_changes: Vec<EntityId>,
     pub(crate) lookup: UnitIndex,
@@ -265,6 +267,7 @@ impl GameWorld {
             wildlife: Default::default(),
             relics: Default::default(),
             vision: Default::default(),
+            ranks: Default::default(),
             units: Default::default(),
             unit_changes: Vec::new(),
             lookup: UnitIndex::new(),
@@ -400,10 +403,6 @@ impl GameWorld {
     pub fn terrain(&self) -> &Terrain {
         &self.terrain
     }
-    pub fn unit_count(&self) -> usize {
-        self.units.len()
-    }
-
     pub fn unit_exists(&self, id: EntityId) -> bool {
         self.lookup.contains_key(&id)
     }
@@ -417,10 +416,6 @@ impl GameWorld {
             + self.formations.waiting.len()
             + self.formations.sleeping_carriers
             + self.agenda.pending(agenda::Phase::Mover)
-    }
-
-    pub fn units(&self) -> impl Iterator<Item = GameUnit> + '_ {
-        self.units.iter().map(|unit| unit.state)
     }
 
     pub fn unit(&self, id: EntityId) -> Option<GameUnit> {

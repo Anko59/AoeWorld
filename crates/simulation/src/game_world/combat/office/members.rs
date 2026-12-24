@@ -46,7 +46,21 @@ impl GameWorld {
             .get(id.0 as usize)
             .copied()
             .unwrap_or(0);
-        u64::from(hp) * 4 + u64::from(quarter)
+        let body = u64::from(hp) * 4 + u64::from(quarter);
+        let file = self.ranks.get(id);
+        if file.is_empty() {
+            return body;
+        }
+        let Some(head) = self.unit(id) else {
+            return body;
+        };
+        body + file
+            .iter()
+            .map(|s| {
+                u64::from(head.max_hp.saturating_sub(s.wounds).max(1)) * 4
+                    + u64::from(self.combat.hp_quarters[s.id.0 as usize])
+            })
+            .sum::<u64>()
     }
 
     /// An attack is folded once it is a fight, not a chase: the target
@@ -173,8 +187,8 @@ impl GameWorld {
                 .is_some_and(|a| self.holdable(a.target))
     }
 
-    /// Alive, not carried, not a human's, not watched; an attacker must
-    /// strike with an ordinary blow (`held_weapon`).
+    /// A player's own file can fight as a group until watched. Ordinary
+    /// player units and buildings keep resolving individual encounters.
     pub(crate) fn holdable(&self, id: EntityId) -> bool {
         let Some(&index) = self.lookup.get(&id) else {
             return self.building(id).is_some_and(|b| {
@@ -186,7 +200,7 @@ impl GameWorld {
         };
         let unit = &self.units[index].state;
         unit.hp > 0
-            && !self.vision.human_seats.contains(&unit.player)
+            && (!self.vision.human_seats.contains(&unit.player) || self.ranks.count(id) > 0)
             && !self.embarked(id)
             && !self.watched_tile(unit.position.tile_floor())
             && self.combat.attackers.get(&id).is_none_or(|a| {

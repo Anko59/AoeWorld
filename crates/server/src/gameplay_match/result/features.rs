@@ -204,7 +204,8 @@ struct Tally {
 pub(crate) fn read(world: &GameWorld, players: &[PlayerId], tick_hz: u32) -> Vec<Seat> {
     let mut tallies: BTreeMap<PlayerId, Tally> =
         players.iter().map(|&p| (p, Tally::default())).collect();
-    for unit in world.units().filter(|u| u.hp > 0) {
+    // The value of a wounded soldier depends on its own remaining health.
+    for unit in world.field_units().filter(|u| u.hp > 0) {
         if let Some(t) = tallies.get_mut(&unit.player) {
             t.able |= keeps_alive(unit.kind);
             add_unit(&mut t.features, &unit);
@@ -266,22 +267,27 @@ pub(crate) fn read(world: &GameWorld, players: &[PlayerId], tick_hz: u32) -> Vec
 pub(crate) fn census(world: &GameWorld, players: &[PlayerId]) -> Vec<BTreeMap<String, u32>> {
     let mut seats: BTreeMap<PlayerId, BTreeMap<String, u32>> =
         players.iter().map(|&p| (p, BTreeMap::new())).collect();
-    let mut count = |player: PlayerId, kind: String| {
+    let mut count = |player: PlayerId, kind: String, n: u32| {
         if let Some(seat) = seats.get_mut(&player) {
-            *seat.entry(kind).or_default() += 1;
+            *seat.entry(kind).or_default() += n;
         }
     };
     for unit in world.units().filter(|u| u.hp > 0) {
-        count(unit.player, format!("{:?}", unit.kind));
+        count(
+            unit.player,
+            format!("{:?}", unit.kind),
+            world.file_size(unit.id) as u32,
+        );
     }
     for building in world.buildings().filter(|b| b.hp > 0) {
         if building.is_complete() {
-            count(building.player, format!("{:?}", building.kind));
+            count(building.player, format!("{:?}", building.kind), 1);
         }
         for garrisoned in building.garrison.iter().filter(|g| g.unit.hp > 0) {
             count(
                 garrisoned.unit.player,
                 format!("{:?}", garrisoned.unit.kind),
+                1,
             );
         }
     }

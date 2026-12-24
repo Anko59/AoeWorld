@@ -20,9 +20,9 @@ impl GameWorld {
         if !grants {
             return;
         }
-        let wounded = self
-            .units
-            .matching(player, |unit| unit.hp > 0 && unit.hp < unit.max_hp);
+        let wounded = self.units.matching(player, |unit| {
+            unit.hp > 0 && (unit.hp < unit.max_hp || self.ranks.injured(unit.id))
+        });
         for at in wounded {
             let id = self.units[at].state.id;
             self.combat.regenerating.insert(id);
@@ -52,7 +52,10 @@ impl GameWorld {
                 continue;
             };
             let unit = self.units[index].state;
-            if unit.hp == 0 || unit.hp >= unit.max_hp || self.embarked(id) {
+            if unit.hp == 0
+                || self.embarked(id)
+                || (unit.hp >= unit.max_hp && !self.ranks.injured(id))
+            {
                 self.combat.regenerating.remove(&id);
                 continue;
             }
@@ -67,6 +70,15 @@ impl GameWorld {
             if gain == 0 {
                 continue;
             }
+            let injured = self
+                .ranks
+                .regenerate(id, &mut self.combat.hp_quarters, gain);
+            if unit.hp >= unit.max_hp {
+                if !injured {
+                    self.combat.regenerating.remove(&id);
+                }
+                continue;
+            }
             let fraction = &mut self.combat.hp_quarters[id.0 as usize];
             let total = (u64::from(unit.hp) * 4 + u64::from(*fraction) + gain)
                 .min(u64::from(unit.max_hp) * 4);
@@ -75,7 +87,9 @@ impl GameWorld {
             state.hp = (total / 4) as u16;
             if state.hp >= state.max_hp {
                 self.combat.hp_quarters[id.0 as usize] = 0;
-                self.combat.regenerating.remove(&id);
+                if !injured {
+                    self.combat.regenerating.remove(&id);
+                }
             }
             self.units.report(id);
             changed.push(id);

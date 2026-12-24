@@ -44,10 +44,14 @@ pub(super) fn projectiles_from<'a>(
                         aoe_simulation::ProjectileKind::Stone => {
                             aoe_protocol::ProjectileKind::Stone
                         }
-                        aoe_simulation::ProjectileKind::Javelin => {
+                        aoe_simulation::ProjectileKind::Javelin
+                        | aoe_simulation::ProjectileKind::Javelins(_) => {
                             aoe_protocol::ProjectileKind::Javelin
                         }
-                        aoe_simulation::ProjectileKind::Bolt => aoe_protocol::ProjectileKind::Bolt,
+                        aoe_simulation::ProjectileKind::Bolt
+                        | aoe_simulation::ProjectileKind::Bolts(_) => {
+                            aoe_protocol::ProjectileKind::Bolt
+                        }
                         _ => aoe_protocol::ProjectileKind::Arrow,
                     },
                     aoe_protocol::ProjectileKind::Native,

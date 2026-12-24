@@ -41,6 +41,16 @@ impl WorldSnapshot {
             if let Some(Management::Spy { reveal_left }) = &mut record.management {
                 *reveal_left = at(*reveal_left);
             }
+            if let super::SavedWork::InTransit(load) | super::SavedWork::ShortLoad(load, _) =
+                &mut record.gather
+            {
+                load.due = at(load.due);
+            }
+            if let super::SavedWork::Engaged(clock) = &mut record.gather {
+                clock.from = at(clock.from);
+                clock.charge = at(clock.charge);
+                clock.round = at(clock.round);
+            }
             record.next_hit_tick = at(record.next_hit_tick);
             record.transform_until = record.transform_until.map(at);
             record.swing_started = record.swing_started.map(at);
