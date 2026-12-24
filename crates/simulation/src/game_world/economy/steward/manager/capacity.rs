@@ -60,6 +60,20 @@ impl GameWorld {
                 .sum::<usize>()
     }
 
+    /// How many villagers these Stewards have between them beyond their limits,
+    /// once every free place of theirs is filled. An AI realm's has no limit.
+    pub(in crate::game_world) fn steward_surplus(
+        &self,
+        stewards: impl Iterator<Item = EntityId>,
+    ) -> usize {
+        let homes = stewards.filter_map(|id| self.economy.steward_homes.get(&id));
+        let (taken, places) = homes
+            .filter(|home| !home.realm_office)
+            .map(|home| (self.steward_places(home.id), home.cap()))
+            .fold((0, 0), |sum, home| (sum.0 + home.0, sum.1 + home.1));
+        taken.saturating_sub(places)
+    }
+
     /// Whether one more villager may set out for this domain. `reserved` holds
     /// the departures of the running pass.
     pub(super) fn steward_can_receive(&self, id: EntityId, reserved: usize) -> bool {

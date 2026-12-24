@@ -145,3 +145,33 @@ fn a_governor_joins_the_domains_of_its_whole_province() {
     governor_at(&mut w, first);
     assert!(w.steward_neighbours(a, b));
 }
+
+/// Land and resources ask for one Steward here. The villagers it has no place
+/// for call for another at the Town Center that has none; a few do not.
+#[test]
+fn a_governor_gives_the_villagers_without_a_place_another_steward() {
+    for (villagers, stewards) in [(8, 1), (45, 2)] {
+        let (mut w, first) = province_one_with_resources(2_000);
+        let ground = TileRect::from_xywh(25, 180, 4, 4);
+        w.insert_building(P0, BuildingKind::TownCenter, ground, true)
+            .unwrap();
+        let steward = seated_steward(&mut w, first);
+        for i in 0..villagers {
+            let tile = TileCoord::new(100 + i % 10, 104 + i / 10);
+            w.spawn_villager(P0, WorldPosition::from_tile_center(tile).unwrap())
+                .unwrap();
+        }
+        let settings = crate::StewardSettings {
+            cap: 10,
+            ..crate::StewardSettings::default()
+        };
+        w.issue_steward_settings(P0, steward, settings).unwrap();
+        let towns = towns_in_first_province(&w);
+        let governor = governor_at(&mut w, first);
+        let ticks = 90 * tick_hz(&w);
+        advance(&mut w, ticks);
+        let card = w.governor_card(governor).unwrap();
+        assert_eq!(card.stewards, stewards, "{villagers} villagers");
+        assert_eq!(towns_in_first_province(&w), towns, "no town is founded");
+    }
+}
