@@ -91,7 +91,7 @@ impl GameWorld {
             .is_reachable()
     }
 
-    fn steward_walk_reachability(
+    pub(super) fn steward_walk_reachability(
         &self,
         player: PlayerId,
         kind: UnitKind,
@@ -215,7 +215,7 @@ impl GameWorld {
             u64::from(from.x.abs_diff(at.x)),
             u64::from(from.y.abs_diff(at.y)),
         );
-        let due = self.tick.0 + self.office_walk_ticks(&unit, (dx * dx + dy * dy).isqrt());
+        let due = self.tick.0 + self.office_journey_ticks(&unit, (dx * dx + dy * dy).isqrt());
         self.units[index].state.task = crate::UnitTask::Moving;
         self.economy
             .stewards

@@ -75,9 +75,11 @@ impl GameWorld {
     pub(super) fn steward_adopt(&mut self, s: &Snapshot) {
         // Clean only entries seen by this bounded census, even at the cap.
         // A manual worker's load may remain, but no active owner job may remain.
+        // One this very visit sent to another domain still reads as idle here.
         if !self.economy.stewards.manual.is_empty() {
             for u in &s.units {
                 if self.economy.stewards.manual.contains(&u.id)
+                    && !self.economy.stewards.transfers.contains_key(&u.id)
                     && !u.moving
                     && !u.planning
                     && matches!(u.task, crate::UnitTask::Idle | crate::UnitTask::Carrying)

@@ -156,3 +156,22 @@ fn a_worker_crossing_the_neighbours_ground_keeps_its_steward() {
     w.economy.builders.remove(&worker);
     assert_eq!(w.steward_controller(worker), None);
 }
+
+/// The one beyond A's limit still works at a job of its own. It needs B's only
+/// place the day that ends; with places to spare B grows.
+#[test]
+fn a_free_place_waits_for_a_villager_who_still_works_next_door() {
+    use super::settings::{settings, transfer_fixture};
+    let (mut w, a, b, before) = transfer_fixture();
+    let limit = settings([45, 30, 15, 10], before as u8, false);
+    w.issue_steward_settings(PlayerId(0), a, limit).unwrap();
+    super::adoption::farmers(&mut w, 1);
+    pass(&mut w);
+    assert_eq!(w.steward_places(a), before + 1);
+    for (places, waits) in [(1, true), (3, false)] {
+        let limit = settings([45, 30, 15, 10], places, false);
+        w.issue_steward_settings(PlayerId(0), b, limit).unwrap();
+        let wanted = w.steward_place_wanted(PlayerId(0), b);
+        assert_eq!(wanted, waits, "{places} places");
+    }
+}

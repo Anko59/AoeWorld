@@ -4,6 +4,7 @@
 use super::*;
 use crate::STEWARD_RULES;
 use crate::game_world::IdMap;
+use aoe_map::RegionReachability;
 
 /// Fields that fit round a new Mill, camp or Town Center.
 const DROP_OFF_PLACES: usize = 8;
@@ -201,6 +202,20 @@ impl GameWorld {
         self.steward_jobless(home, tries).next().is_some()
     }
 
+    /// Whether no road leads this villager to its Steward's Town Center: neither
+    /// the near corner nor the far one can be reached.
+    pub(super) fn steward_closed_in(&self, id: EntityId, worker: EntityId) -> bool {
+        let home = &self.economy.steward_homes[&id];
+        self.unit(worker).is_some_and(|u| {
+            let near = arrival_point(home.center, u.position);
+            let far = WorldPosition::new(2 * home.center.x - near.x, 2 * home.center.y - near.y);
+            [near, far].into_iter().all(|to| {
+                self.steward_walk_reachability(u.player, u.kind, u.position, to)
+                    == RegionReachability::Unreachable
+            })
+        })
+    }
+
     fn steward_jobless<'a>(
         &'a self,
         home: &'a super::super::Home,
@@ -271,6 +286,47 @@ impl GameWorld {
         })
     }
 
+    /// Whether those the full domains next door have beyond their limits would
+    /// fill every free place around here. Most still work at a job of their
+    /// own, and need a place the day it ends. Those who cannot walk here do
+    /// not count.
+    fn steward_places_spoken_for(
+        &self,
+        player: PlayerId,
+        here: (EntityId, WorldPosition),
+        near: &[&super::super::Home],
+    ) -> bool {
+        let count = |home: &super::super::Home| (self.steward_places(home.id), home.cap());
+        let Some(own) = self.economy.steward_homes.get(&here.0) else {
+            return false;
+        };
+        let (mut taken, mut places) = count(own);
+        if taken >= places {
+            return false;
+        }
+        for home in near.iter().filter(|home| !home.realm_office) {
+            let (people, cap) = count(home);
+            let mut beyond = home
+                .members
+                .iter()
+                .filter(|id| !home.workers.contains(*id))
+                .filter_map(|&id| self.unit(id))
+                .filter(|u| u.kind == UnitKind::Villager && u.hp > 0);
+            if people > cap
+                && !beyond.next().is_some_and(|u| {
+                    let town = std::iter::once(here);
+                    self.nearest_walkable_steward(player, u.position, town, |_| true)
+                        .is_some()
+                })
+            {
+                continue;
+            }
+            taken += people;
+            places += cap;
+        }
+        taken >= places
+    }
+
     /// Whether an unplaced villager of a neighbouring domain can walk here. Its own
     /// Steward sends it on its next visit; training now would take its place.
     pub(in crate::game_world) fn steward_place_wanted(
@@ -287,12 +343,17 @@ impl GameWorld {
         if self.steward_lacks_work(here) {
             return false;
         }
-        towns
+        let near: Vec<_> = towns
             .keys()
             .filter(|&&id| {
                 id != here && self.active_steward(id) && self.steward_neighbours(id, here)
             })
             .filter_map(|id| self.economy.steward_homes.get(id))
+            .collect();
+        if self.steward_places_spoken_for(player, (here, center), &near) {
+            return true;
+        }
+        near.iter()
             .flat_map(|home| self.steward_unplaced(home))
             .filter_map(|worker| self.unit(worker))
             .any(|u| {

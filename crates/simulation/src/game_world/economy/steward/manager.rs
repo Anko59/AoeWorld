@@ -288,9 +288,10 @@ impl GameWorld {
                         && !relocated.contains(worker)
                 })
                 .collect();
-            let vacancies = leaving
-                .first()
-                .and_then(|&worker| self.steward_vacancies(id, worker));
+            let vacancies = leaving.first().and_then(|&worker| {
+                let coming = |town| incoming.get(&town).copied().unwrap_or(0);
+                self.steward_vacancies(id, worker, |town| coming(town) + leaving.len())
+            });
             let sent = self.steward_send_away(
                 id,
                 &leaving,

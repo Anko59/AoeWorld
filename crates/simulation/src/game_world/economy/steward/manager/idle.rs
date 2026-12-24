@@ -413,8 +413,11 @@ impl GameWorld {
                 self.claim_steward_worker(id, worker, kind);
                 changed.push(worker);
             } else {
+                let closed_in =
+                    self.realm_knows_map(s.player) && self.steward_closed_in(id, worker);
                 if let Some(home) = self.economy.steward_homes.get_mut(&id) {
                     let entry = home.unemployed.entry(worker).or_default();
+                    entry.closed_in = closed_in;
                     entry.tries = entry.tries.saturating_add(1);
                     if clearing && block.is_some() {
                         entry.retry_at = retry_at;

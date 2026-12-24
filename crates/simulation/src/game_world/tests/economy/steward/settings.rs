@@ -52,7 +52,7 @@ fn two_stewards(world: GameWorld) -> (GameWorld, EntityId, EntityId) {
     advance(&mut w, 2);
     (w, a, b)
 }
-fn settings(weights: [u8; 4], cap: u8, training: bool) -> StewardSettings {
+pub(super) fn settings(weights: [u8; 4], cap: u8, training: bool) -> StewardSettings {
     StewardSettings {
         weights,
         cap,
@@ -146,7 +146,7 @@ fn dismiss_includes_stopped_unmanaged_workers_carrying_a_load() {
     );
 }
 
-fn transfer_fixture() -> (GameWorld, EntityId, EntityId, usize) {
+pub(super) fn transfer_fixture() -> (GameWorld, EntityId, EntityId, usize) {
     transfer_in(village().0)
 }
 
