@@ -95,6 +95,9 @@ pub struct Options {
     /// Record the game into this new folder, to watch it later (docs/spectator.md).
     #[arg(long, conflicts_with_all = ["save", "stage_list", "corpus", "rotate"])]
     record: Option<PathBuf>,
+    /// Write every order, event and minute of the game to this file (docs/ai-league.md).
+    #[arg(long, conflicts_with_all = ["save", "stage_list", "corpus", "rotate", "cost", "budgets"])]
+    events: Option<PathBuf>,
     /// Play as if a person were in the game and looked at nothing: all land by the simpler rules of
     /// unwatched land, as most of it is in a real match. Without it every unit is played in full.
     #[arg(long, conflicts_with_all = ["record", "save", "stage_list", "corpus", "cost", "budgets"])]
@@ -282,6 +285,9 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
                 if let Some(seats) = &programs {
                     headless.run_seat_programs(&seats.programs).await?;
                 }
+                if let Some(path) = &options.events {
+                    headless.log_events(path).await?;
+                }
                 budgets::probe::begin(options.budgets.probing());
                 let played = headless
                     .play_to_result(
@@ -294,6 +300,7 @@ async fn play_all(options: &Options) -> Result<Vec<String>, BoxError> {
                     )
                     .await?;
                 budgets::probe::end(options.budgets.probing(), options.ticks);
+                headless.finish_events().await?;
                 let recorded = headless.gameplay().finish_recording().await;
                 recorded.map_err(|error| error.to_string())?;
                 let result = serde_json::to_value(played)?;

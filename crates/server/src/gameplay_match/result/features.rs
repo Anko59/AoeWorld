@@ -185,7 +185,7 @@ fn add_unit(features: &mut Features, unit: &GameUnit) {
 }
 
 /// Whether a realm holding this unit is still in the game.
-pub(super) fn keeps_alive(kind: UnitKind) -> bool {
+pub(crate) fn keeps_alive(kind: UnitKind) -> bool {
     kind == UnitKind::Villager || !(civilian(kind) || kind == UnitKind::Scout)
 }
 
