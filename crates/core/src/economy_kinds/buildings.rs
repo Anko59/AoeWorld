@@ -78,6 +78,24 @@ macro_rules! define_building_kinds {
                 self as usize >= Self::ALL.len()
             }
 
+            /// Whether a free tile stays between this building and the next of its
+            /// sort when nobody chose the site by hand. Farms and roads are walked
+            /// over; walls, gates, bridges, docks and traps have to touch.
+            pub const fn keeps_street(self) -> bool {
+                !matches!(
+                    self,
+                    Self::Farm
+                        | Self::Road
+                        | Self::Bridge
+                        | Self::PalisadeWall
+                        | Self::StoneWall
+                        | Self::PalisadeGate
+                        | Self::StoneGate
+                        | Self::Dock
+                        | Self::FishTrap
+                )
+            }
+
             pub fn from_code(code: u8) -> Option<Self> {
                 Self::CODES.get(usize::from(code)).copied()
             }

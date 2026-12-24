@@ -96,6 +96,8 @@ fn tile_by_tile(
                         }
                     }
                 }
+                // A dock may touch a house; other buildings leave a street.
+                let gap = gap.max(i32::from(kind != BuildingKind::Dock));
                 let grown = TileRect::new(
                     TileCoord::new(rect.min.x - gap, rect.min.y - gap),
                     TileCoord::new(rect.max.x + gap, rect.max.y + gap),

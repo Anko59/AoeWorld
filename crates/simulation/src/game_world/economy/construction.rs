@@ -192,8 +192,7 @@ impl GameWorld {
                 self.validate_builders_reach(player, &builders, footprint)?;
             }
         }
-        let id = self.insert_building(player, kind, footprint, false)?;
-        self.charge(player, cost);
+        let id = self.found_building(player, kind, footprint, cost)?;
         self.step_builders_aside(&builders, id);
         if builders.is_empty() || self.foreign_foundation_blocker(id) {
             self.queue_foundations(&[id], None);
