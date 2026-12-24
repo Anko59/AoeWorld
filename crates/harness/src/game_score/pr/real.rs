@@ -116,7 +116,7 @@ fn play_side(
         return Err(format!("the release build of the {side}: {}", built.tail_text()).into());
     }
     let binary = launch::binary(target);
-    let play = |seed: &u64| {
+    let play = |seed: &u64| -> Result<Value, BoxError> {
         let out = scratch(run, &format!("{side}-seed-{seed}"))?.join("game-score.json");
         let flags = seed_flags(run, *seed, &out);
         let command = launch::game_score(&binary, root, target, &flags);

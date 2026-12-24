@@ -13,7 +13,7 @@ pub(in crate::game_score::pr) const SEEDS: [u64; 4] = [2, 3, 4, 5];
 pub(in crate::game_score::pr) const PLAYED: &str = "the middle of five seeds";
 
 /// The reports of the seeds, in their order.
-pub(in crate::game_score::pr) struct Played {
+pub(in crate::game_score) struct Played {
     pub branch: Vec<Value>,
     pub base: Vec<Value>,
 }
