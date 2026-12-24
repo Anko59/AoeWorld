@@ -1,9 +1,8 @@
 //! Fallback separation and convoy spacing; movement does the primary avoidance.
 use super::{GameWorld, GameWorldError};
-use aoe_core::{ChunkCoord, EntityId, TileCoord, TileRect, WorldPosition};
+use aoe_core::{ChunkCoord, EntityId, TileCoord, WorldPosition};
 
 mod cells;
-mod piles;
 mod selection;
 pub use selection::SelectionSlots;
 mod destinations;
@@ -38,32 +37,6 @@ impl GameWorld {
             .collect::<Vec<_>>();
         turns.sort_unstable();
         self.advance_spacing_turns(changed, &turns);
-    }
-
-    /// A view opened over `area`: the idle bodies in it separate from now on.
-    pub(crate) fn wake_spacing_in_view(&mut self, area: TileRect) {
-        let chunk = |v: i32| v.div_euclid(aoe_core::SPATIAL_CHUNK_TILES);
-        for y in chunk(area.min.y)..=chunk(area.max.y - 1) {
-            for x in chunk(area.min.x)..=chunk(area.max.x - 1) {
-                for &id in self.chunks.get(&ChunkCoord { x, y }).into_iter().flatten() {
-                    // A pan can uncover just a few columns of a chunk.
-                    if self.idle_spacing.contains(id)
-                        && area.contains(self.units[self.lookup[&id]].state.position.tile_floor())
-                    {
-                        self.idle_spacing.wake(id);
-                    }
-                }
-            }
-        }
-    }
-
-    /// Every idle body separates again: no seat is left to see by.
-    pub(crate) fn wake_all_spacing(&mut self) {
-        for unit in self.units.iter() {
-            if self.idle_spacing.contains(unit.state.id) {
-                self.idle_spacing.wake(unit.state.id);
-            }
-        }
     }
 
     #[cfg(test)]
@@ -140,8 +113,7 @@ impl GameWorld {
     }
 
     /// What the body at `index` does about the ones it overlaps, and whether it
-    /// saw all of them. Nothing for a body that takes no part: bodies nobody
-    /// sees may overlap until a view opens on them.
+    /// saw all of them. Nothing for a body that takes no part.
     fn spacing_turn(&self, index: usize) -> Option<(Separation, bool)> {
         let unit = self.units[index].state;
         // Working villagers keep their gentle legacy nudge: the work
@@ -151,8 +123,6 @@ impl GameWorld {
             || self.units[index].order.is_some()
             || self.units[index].formation.is_some()
             || u64::from(unit.id.0) % 4 != self.tick.0 % 4
-            || !(self.vision.human_seats.is_empty()
-                || self.watched_tile(unit.position.tile_floor()))
             || self.trebuchet_anchored(&unit)
             || self.melee_building_assault(&unit).is_some()
         {

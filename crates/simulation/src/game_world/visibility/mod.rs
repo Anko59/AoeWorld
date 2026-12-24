@@ -96,7 +96,6 @@ mod batch;
 mod explored;
 mod views;
 pub(crate) use explored::ExploredChunks;
-pub(crate) use views::WATCH_MARGIN_TILES;
 pub use views::{HumanView, UnwatchedProbe};
 mod census;
 pub use census::StateCensus;
@@ -172,7 +171,6 @@ impl GameWorld {
         }
         if players.is_empty() {
             self.wake_parked_formations(None);
-            self.wake_all_spacing();
         }
     }
 

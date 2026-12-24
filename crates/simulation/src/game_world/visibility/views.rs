@@ -154,16 +154,10 @@ impl GameWorld {
             }
             for &strip in &fresh {
                 self.wake_formations_in_view(strip);
-                self.wake_spacing_in_view(strip);
             }
             self.wake_trips_in_view(&fresh);
             self.reveal_commutes();
-            for strip in fresh {
-                self.spread_piles(strip, &old);
-            }
         }
-        let seen = self.vision.watched_views.clone();
-        self.spread_arriving_piles(&seen);
         for view in old {
             if self.vision.watched_views.contains(&view) {
                 continue;
