@@ -13,10 +13,10 @@ pub(crate) const UNSEEN: &str = "unseen.html";
 /// Page file, navigation label.
 pub(crate) const NAV: [(&str, &str); 11] = [
     ("index.html", "Today"),
-    ("stage-early.html", "Early game"),
-    ("stage-middle.html", "Middle game"),
-    ("stage-late.html", "Late game"),
-    ("cost.html", "Cost by part"),
+    ("stage-early.html", "Early"),
+    ("stage-middle.html", "Middle"),
+    ("stage-late.html", "Late"),
+    ("cost.html", "Cost"),
     (UNSEEN, "Unseen land"),
     ("browser.html", "Browser"),
     ("ci.html", "CI health"),
@@ -117,7 +117,9 @@ pub(crate) fn chart(
     sheet: &mut Sheet,
     id: &str,
     name: &str,
+    note: &str,
     unit: &str,
+    better: Option<&str>,
     series: Vec<(String, Vec<Point>)>,
 ) -> String {
     let mut runs: BTreeMap<&str, String> = BTreeMap::new();
@@ -149,11 +151,42 @@ pub(crate) fn chart(
     sheet.figure(Graph {
         id: id.to_owned(),
         name,
+        technical: note,
         unit,
+        better,
         runs: id,
         lines,
         ..Graph::default()
     })
+}
+
+/// `24 Dec`, or `24 Dec 15:09` for a time with its hour.
+pub(crate) fn moment(at: &str, hour: bool) -> String {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let part = |range: std::ops::Range<usize>| at.get(range)?.parse::<usize>().ok();
+    let month = part(5..7).and_then(|m| MONTHS.get(m.checked_sub(1)?));
+    let (Some(day), Some(month)) = (part(8..10), month) else {
+        return escape(at);
+    };
+    match at.get(11..16).filter(|_| hour) {
+        Some(time) => format!("{day} {month} {}", escape(time)),
+        None => format!("{day} {month}"),
+    }
+}
+
+/// The link to a pull request.
+pub(crate) fn pull(number: f64) -> String {
+    format!(r#"<a href="https://github.com/Anko59/AoeWorld/pull/{number}">#{number}</a>"#)
+}
+
+/// A long table or list, folded under its title and count.
+pub(crate) fn folded(title: &str, count: usize, inner: &str) -> String {
+    format!(
+        r#"<details class="theme"><summary>{}<small>{count}</small></summary>{inner}</details>"#,
+        escape(title)
+    )
 }
 
 /// A table from a header and rows of cells already escaped; `numeric` marks right-aligned columns.

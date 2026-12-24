@@ -143,9 +143,9 @@ pub(crate) fn factors(points: &[Point]) -> Option<BTreeMap<usize, Factor>> {
     )
 }
 
-/// The change in percent over the points of the latest group on one scale: the
-/// middle of the last [`EDGE`] games against the middle of the first ones.
-pub(crate) fn change(points: &[Point]) -> Option<f64> {
+/// Where the points of the latest group start and end on one scale: the middle
+/// of the first [`EDGE`] games and of the last ones.
+pub(crate) fn ends(points: &[Point]) -> Option<(f64, f64)> {
     let factors = factors(points)?;
     let scaled: Vec<f64> = points
         .iter()
@@ -156,7 +156,12 @@ pub(crate) fn change(points: &[Point]) -> Option<f64> {
     let edge = EDGE.min(scaled.len());
     let first = median(scaled[..edge].to_vec());
     let last = median(scaled[scaled.len() - edge..].to_vec());
-    (first > 0.0).then(|| (last / first - 1.0) * 100.0)
+    (first > 0.0).then_some((first, last))
+}
+
+/// The change between [`ends`] in percent.
+pub(crate) fn change(points: &[Point]) -> Option<f64> {
+    ends(points).map(|(first, last)| (last / first - 1.0) * 100.0)
 }
 
 #[cfg(test)]

@@ -2,7 +2,7 @@
 //! A pull request row holds what GitHub says of it and what `make ship`
 //! recorded: the delivery line of its review marker and the trailers of its
 //! merge commit (docs/post-push.md, written by #1545).
-use super::layout::{Point, chart, section, show, table};
+use super::layout::{Point, chart, folded, moment, pull, section, show, table};
 use crate::ci_report::format::escape;
 use crate::site::{
     Site,
@@ -90,32 +90,27 @@ pub(crate) fn delivery(site: &Site, sheet: &mut Sheet) -> String {
         })
         .collect();
     let mut html = settings(false);
-    section(
-        &mut html,
-        "merged",
-        "Pull requests merged per day",
+    let merged = chart(
+        sheet,
+        "merged-chart",
+        "Pull requests merged a day",
         "",
-        &chart(
-            sheet,
-            "merged-chart",
-            "Merged a day",
-            "pull requests",
-            vec![("merged".into(), merged)],
-        ),
-    );
-    section(
-        &mut html,
-        "time",
-        "Hours from opening to merge, median per day",
         "",
-        &chart(
-            sheet,
-            "to-merge",
-            "From opening to merge",
-            "hours",
-            vec![("hours".into(), time)],
-        ),
+        None,
+        vec![("merged".into(), merged)],
     );
+    let time = chart(
+        sheet,
+        "to-merge",
+        "From opening to merge",
+        "the middle of each day's pull requests",
+        "hours",
+        Some("lower"),
+        vec![("hours".into(), time)],
+    );
+    html.push_str(&format!(
+        r#"<section class="graphs large">{merged}{time}</section>"#
+    ));
     // Merged, hours to merge, and the rounds and reships of those with delivery data.
     type Lane = (u32, Vec<f64>, Vec<f64>, Vec<f64>);
     let mut lanes: BTreeMap<String, Lane> = BTreeMap::new();
@@ -159,8 +154,8 @@ pub(crate) fn delivery(site: &Site, sheet: &mut Sheet) -> String {
         .take(80)
         .map(|r| {
             vec![
-                format!("#{}", show(number(r, "number"), "")),
-                escape(text(r, "merged_at").get(..16).unwrap_or("")),
+                pull(number(r, "number").unwrap_or(0.0)),
+                moment(text(r, "merged_at"), true),
                 escape(text(r, "title")),
                 escape(text(r, "lane")),
                 escape(text(r, "tier")),
@@ -176,11 +171,9 @@ pub(crate) fn delivery(site: &Site, sheet: &mut Sheet) -> String {
             ]
         })
         .collect();
-    section(
-        &mut html,
-        "recent",
+    html.push_str(&folded(
         "Merged lately",
-        "",
+        recent.len(),
         &table(
             &[
                 "PR", "Merged", "Title", "Lane", "Tier", "Grade", "Rounds", "Hours", "Lines",
@@ -191,7 +184,7 @@ pub(crate) fn delivery(site: &Site, sheet: &mut Sheet) -> String {
             ],
             &recent,
         ),
-    );
+    ));
     html
 }
 

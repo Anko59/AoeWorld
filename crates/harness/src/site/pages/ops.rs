@@ -1,10 +1,11 @@
 //! Cost by part of the tick, the browser numbers and CI health.
-use super::layout::{Point, chart, section, show, table};
+use super::layout::{Point, chart, folded, moment, section, show, table};
 use crate::ci_report::format::escape;
 use crate::site::{
     Site,
-    game::{STAGES, number, text},
+    game::{STAGES, display, number, text},
     look::{Graph, Run, Sheet, settings},
+    store::Row,
 };
 use std::collections::BTreeMap;
 
@@ -27,8 +28,11 @@ pub(crate) fn cost(site: &Site, sheet: &mut Sheet) -> String {
         days.sort_unstable();
         days.dedup();
         let shown_days: Vec<&str> = days.iter().rev().take(6).rev().copied().collect();
-        let mut head = vec!["Part".to_owned(), format!("Share on {latest}")];
-        head.extend(shown_days.iter().map(|d| (*d).to_owned()));
+        let mut head = vec![
+            "Part".to_owned(),
+            format!("Share on {}", moment(latest, false)),
+        ];
+        head.extend(shown_days.iter().map(|d| moment(d, false)));
         let mut table_rows: Vec<(f64, Vec<String>)> = parts
             .iter()
             .map(|part| {
@@ -53,31 +57,36 @@ pub(crate) fn cost(site: &Site, sheet: &mut Sheet) -> String {
         table_rows.sort_by(|a, b| b.0.total_cmp(&a.0));
         let head: Vec<&str> = head.iter().map(String::as_str).collect();
         let numeric: Vec<bool> = (0..head.len()).map(|i| i > 0).collect();
-        let all: Vec<Point> = rows
+        let whole: Vec<&&Row> = rows
             .iter()
             .filter(|r| text(r, "part") == "all parts")
-            .filter_map(|r| {
-                Some(Point {
-                    at: format!("{}T00:00:00Z", text(r, "day")),
-                    value: number(r, "millions_per_tick")?,
-                    tip: format!(
-                        "{} · {} · {} units",
-                        text(r, "day"),
-                        text(r, "place"),
-                        show(number(r, "units"), "")
-                    ),
-                })
-            })
             .collect();
+        let runs = whole.iter().map(|r| Run {
+            at: format!("{}T00:00:00Z", text(r, "day")),
+            place: sheet
+                .places
+                .iter()
+                .position(|p| *p == display(text(r, "place"))),
+            sha: text(r, "sha").to_owned(),
+            units: number(r, "units"),
+            note: String::new(),
+        });
+        let runs: Vec<Run> = runs.collect();
+        sheet.runs(stage, runs);
+        let values = whole.iter().map(|r| number(r, "millions_per_tick"));
+        let values: Vec<Option<f64>> = values.collect();
         let inner = format!(
             "{}{}",
-            chart(
-                sheet,
-                &format!("cost-chart-{stage}"),
-                "All parts together",
-                "million instructions a tick",
-                vec![("all parts".into(), all)]
-            ),
+            sheet.figure(Graph {
+                id: format!("cost-chart-{stage}"),
+                name: "All parts together",
+                unit: "million instructions a tick",
+                better: Some("lower"),
+                runs: stage,
+                lines: vec![("all parts".into(), values)],
+                per_unit: true,
+                ..Graph::default()
+            }),
             table(
                 &head,
                 &numeric,
@@ -97,7 +106,7 @@ pub(crate) fn cost(site: &Site, sheet: &mut Sheet) -> String {
     }
     format!(
         r#"<p class="note">Once a day CI counts instructions on all three stages, on every thread, over the first 20 ticks of the measured window, and splits them by part of the tick. Millions of instructions per tick; the share is of the latest day. A day on another place is a different game.</p>{}{html}"#,
-        settings(false)
+        settings(true)
     )
 }
 
@@ -168,6 +177,8 @@ pub(crate) fn browser(site: &Site, sheet: &mut Sheet) -> String {
             technical: metric,
             unit,
             better: Some("lower"),
+            // What the test scene holds changes with the art, not with our work.
+            quiet: metric.contains("script"),
             runs: &id,
             lines: vec![(name.to_owned(), values)],
             ..Graph::default()
@@ -209,6 +220,7 @@ pub(crate) fn ci(site: &Site, sheet: &mut Sheet) -> String {
     html.push_str(&settings(false));
     let minutes: Vec<Point> = pushes
         .iter()
+        .filter(|r| matches!(text(r, "result"), "success" | "failure"))
         .filter_map(|r| {
             Some(Point {
                 at: text(r, "when").to_owned(),
@@ -222,19 +234,18 @@ pub(crate) fn ci(site: &Site, sheet: &mut Sheet) -> String {
             })
         })
         .collect();
-    section(
-        &mut html,
-        "minutes",
-        "Minutes per run on a push to dev",
-        "From the first job's start to the last job's end.",
-        &chart(
-            sheet,
-            "run-minutes",
-            "Minutes per run",
-            "min",
-            vec![("minutes".into(), minutes)],
-        ),
+    let whole = chart(
+        sheet,
+        "run-minutes",
+        "Minutes for a whole run",
+        "from the first job's start to the last job's end, runs that passed or failed",
+        "min",
+        Some("lower"),
+        vec![("minutes".into(), minutes)],
     );
+    html.push_str(&format!(
+        r#"<section class="graphs large">{whole}</section>"#
+    ));
     let mut jobs: BTreeMap<&str, Vec<Point>> = BTreeMap::new();
     for r in &site.ci_jobs {
         let Some(value) = number(r, "median_minutes") else {
@@ -264,7 +275,9 @@ pub(crate) fn ci(site: &Site, sheet: &mut Sheet) -> String {
                 sheet,
                 &format!("job-{index}"),
                 job,
+                "",
                 "min",
+                Some("lower"),
                 vec![(job.to_owned(), points)],
             )
         })
@@ -283,7 +296,7 @@ pub(crate) fn ci(site: &Site, sheet: &mut Sheet) -> String {
         .take(60)
         .map(|r| {
             vec![
-                escape(text(r, "when")),
+                moment(text(r, "when"), true),
                 escape(text(r, "event")),
                 escape(text(r, "result")),
                 show(number(r, "minutes"), ""),
@@ -293,11 +306,9 @@ pub(crate) fn ci(site: &Site, sheet: &mut Sheet) -> String {
             ]
         })
         .collect();
-    section(
-        &mut html,
-        "runs",
+    html.push_str(&folded(
         "The latest runs",
-        "",
+        recent.len(),
         &table(
             &[
                 "When",
@@ -311,6 +322,6 @@ pub(crate) fn ci(site: &Site, sheet: &mut Sheet) -> String {
             &[false, false, false, true, false, false, false],
             &recent,
         ),
-    );
+    ));
     html
 }

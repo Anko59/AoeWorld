@@ -2,11 +2,10 @@
 //! what moved them, and the numbers behind.
 use super::{
     game::{places_list, runs, scoreboard},
-    layout::{Point, chart, section, show, table},
-    pulls,
+    layout::{Point, chart, moment, pull, section, show},
 };
 use crate::{
-    ci_report::format::{escape, signed},
+    ci_report::format::escape,
     perf_comment::epoch_seconds,
     site::{
         Site,
@@ -80,44 +79,35 @@ fn between(site: &Site, before: &str, after: &str) -> String {
     let mine = site.pulls.get(from + 1..=to).unwrap_or_default();
     let link = |row: &Row| {
         let number = number(row, "number").unwrap_or(0.0);
-        format!(
-            r#"<a href="https://github.com/Anko59/AoeWorld/pull/{number}">#{number}</a> {}"#,
-            escape(text(row, "title"))
-        )
+        format!("{} {}", pull(number), escape(text(row, "title")))
     };
     match mine {
         [] => escape(after),
         [one] => link(one),
-        [first, second] => format!("{}<br>{}", link(first), link(second)),
-        [first, rest @ ..] => format!("{}<br>and {} more merged with it", link(first), rest.len()),
+        _ => {
+            let all: String = mine
+                .iter()
+                .map(|p| format!("<li>{}</li>", link(p)))
+                .collect();
+            format!(
+                "<details><summary>{} pull requests; which of them did it is not measured</summary><ul>{all}</ul></details>",
+                mine.len()
+            )
+        }
     }
 }
 
-/// `9 December` of a run's time.
 fn since(run: Option<&Run>) -> String {
-    const MONTHS: [&str; 12] = [
-        "January",
-        "February",
-        "March",
-        "April",
-        "May",
-        "June",
-        "July",
-        "August",
-        "September",
-        "October",
-        "November",
-        "December",
-    ];
-    let at = run.map_or("", |r| r.at.as_str());
-    let part = |range: std::ops::Range<usize>| at.get(range)?.parse::<usize>().ok();
-    match (
-        part(8..10),
-        part(5..7).and_then(|m| MONTHS.get(m.checked_sub(1)?)),
-    ) {
-        (Some(day), Some(month)) => format!("{day} {month}"),
-        _ => String::new(),
+    run.map_or(String::new(), |r| moment(&r.at, false))
+}
+
+/// A change as people say it: `−26%`, or `113 times` where percents say nothing.
+fn said(percent: f64) -> String {
+    if percent >= 300.0 {
+        return format!("{:.0} times", percent / 100.0 + 1.0);
     }
+    let sign = if percent < 0.0 { "−" } else { "+" };
+    format!("{sign}{:.0}%", percent.abs())
 }
 
 /// Runs and values of one browser number.
@@ -183,7 +173,7 @@ fn passed(site: &Site) -> Vec<Point> {
 /// What moved most on the late game in the last week, on one scale.
 fn movers(site: &Site, runs: &[Run], rows: &[&Row]) -> String {
     let newest = runs.last().and_then(|r| epoch_seconds(&r.at)).unwrap_or(0);
-    let mut moved: Vec<(f64, bool, String)> = Vec::new();
+    let mut moved: Vec<(f64, bool, String, String)> = Vec::new();
     for t in &site.tracked {
         let Some(good) = t
             .better
@@ -197,23 +187,36 @@ fn movers(site: &Site, runs: &[Run], rows: &[&Row]) -> String {
             .into_iter()
             .filter(|p| p.at >= newest - 7 * DAY)
             .collect();
-        let Some(change) = scale::change(&week).filter(|c| c.abs() >= 5.0 && week.len() >= 6)
-        else {
+        let Some((first, last)) = scale::ends(&week).filter(|_| week.len() >= 6) else {
             continue;
         };
-        let words = plain(t);
-        moved.push((change, (change < 0.0) == (good == "lower"), words.name));
+        let change = (last / first - 1.0) * 100.0;
+        if change.abs() < 5.0 {
+            continue;
+        }
+        let words = if t.path.ends_with("_permille") {
+            let sign = if last < first { "−" } else { "+" };
+            format!("{sign}{:.0} points", (last - first).abs() / 10.0)
+        } else {
+            said(change)
+        };
+        moved.push((
+            change,
+            (change < 0.0) == (good == "lower"),
+            plain(t).name,
+            words,
+        ));
     }
     moved.sort_by(|a, b| b.0.abs().total_cmp(&a.0.abs()));
     let list = |title: &str, wanted: bool| {
         let mut html = format!("<div><h3>{title}</h3><ul>");
         let tone = if wanted { "good" } else { "bad" };
-        for (change, _, name) in moved.iter().filter(|m| m.1 == wanted).take(6) {
+        for (_, _, name, words) in moved.iter().filter(|m| m.1 == wanted).take(6) {
             let _ = write!(
                 html,
                 r#"<li><span>{}</span><b class="{tone}">{}</b></li>"#,
                 escape(name),
-                signed(*change)
+                words
             );
         }
         html + "</ul></div>"
@@ -307,7 +310,9 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> String {
         sheet,
         "health",
         "CI: pushes to dev that pass",
-        "% of a day's finished runs",
+        "of the runs that finished; a newer push cancels the others",
+        "% on the last day",
+        Some("higher"),
         vec![("passed".into(), share)],
     ));
     html.push_str("</section>");
@@ -328,28 +333,23 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> String {
     found.sort_by(|a, b| b.2.abs().total_cmp(&a.2.abs()));
     found.truncate(10);
     found.sort_by(|a, b| b.0.cmp(&a.0));
-    let rows: Vec<Vec<String>> = found
+    let list: String = found
         .into_iter()
         .map(|(at, what, percent, why)| {
             let tone = if percent < 0.0 { "good" } else { "bad" };
-            vec![
-                escape(at.get(..10).unwrap_or("")),
-                what,
-                format!(r#"<b class="{tone}">{}</b>"#, signed(percent)),
-                why,
-            ]
+            format!(
+                r#"<li><span>{}, {what}</span><b class="{tone}">{}</b><div>{why}</div></li>"#,
+                moment(&at, false),
+                said(percent)
+            )
         })
         .collect();
     section(
         &mut html,
         "why",
         "What moved them",
-        "The largest steps of the last three weeks between two measured commits on the same place, with what was merged between them.",
-        &table(
-            &["Day", "What", "Change", "Merged"],
-            &[false, false, true, false],
-            &rows,
-        ),
+        "The largest steps of the last three weeks between two measured commits on the same place, with what was merged between them. One game differs from the next by some percent on its own.",
+        &format!(r#"<ul class="steps">{list}</ul>"#),
     );
     section(
         &mut html,
@@ -368,11 +368,10 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> String {
         places_list(site),
     );
     let last = late.last().map(|r| show(number(r, "size.units"), ""));
-    let commits = pulls(site).len();
     if let Some(units) = last {
         let _ = write!(
             html,
-            r#"<p class="note">The latest late game has <b>{units}</b> units at its end. {commits} merged pull requests are named under the charts.</p>"#
+            r#"<p class="note">The latest late game has <b>{units}</b> units at its end.</p>"#
         );
     }
     html

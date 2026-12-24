@@ -269,7 +269,9 @@ fn over_time(all: &[Measured], scenario: &Scenario, sheet: &mut Sheet) -> String
             sheet,
             &format!("gap-{}", scenario.id),
             "Unseen against full play",
+            "",
             "%",
+            None,
             series
         )
     )
