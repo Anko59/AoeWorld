@@ -1,7 +1,7 @@
 import { actorColour } from '/minimap.js';
 import { createPicture } from '/navigation/landscape/layout/picture.js';
 import { borderBlocks, paintBorders } from '/navigation/landscape/provinces/borders.js';
-import { classPaths, decodeCells, holders } from '/navigation/landscape/provinces/fills.js';
+import { classPaths, countBuildings, decodeCells, holdersOf, sameHolders, tally } from '/navigation/landscape/provinces/fills.js';
 
 const MAX_BYTES = 24 * 1024 * 1024;
 const MAX_AXIS = 768;
@@ -32,7 +32,9 @@ export function initProvinces(changed) {
   let retryAt = 0, retryDelay = FIRST_RETRY_MS;
   const fillPicture = createPicture(), borderPicture = createPicture();
   let governed = new Set(), governedKey = '';
-  let rows = new Float64Array(0), rowsRevision = 0, classKey = '', classes = null, held = new Map(), vacancies = 0;
+  let rows = new Float64Array(0), classes = null, classRevision = 0, held = new Map(), vacancies = 0;
+  // Buildings per province and realm on a map of `countedSide` tiles; `stale` until the holders follow them.
+  let counts = null, countedSide = 0, stale = true;
   function resetRetry() {
     retryAt = 0;
     retryDelay = FIRST_RETRY_MS;
@@ -44,8 +46,7 @@ export function initProvinces(changed) {
     hash = next;
     data = null;
     release();
-    classKey = '';
-    classes = null;
+    counts = classes = null;
     held = new Map();
   }
 
@@ -84,28 +85,34 @@ export function initProvinces(changed) {
   }
 
   // Changed buildings in rows of ten, null when they are the same, and the ids of the provinces with your Governor;
-  // true when either changed.
-  function buildings(values, seated = []) {
+  // true when either changed. `told`: add() and remove() heard of each change.
+  function buildings(values, seated = [], told = false) {
     const key = seated.join();
     if (key === governedKey && !values) return false;
     governedKey = key;
     governed = new Set(seated);
     rows = values ?? rows;
-    rowsRevision++;
+    if (values && !told) counts = null;
+    stale = true;
     return true;
   }
+  const count = n => (values, at) => { if (counts) tally(counts, values, at, data.grid, data.samples, countedSide, n); };
 
   // Owned, ungoverned and enemy provinces under everything else; water stays bare.
   // Yours are in your colour, paler while no Governor sits in them.
   function fills(context, state) {
     if (!data) return 0;
-    const holding = `${rowsRevision},${state[0]}`;
-    if (classKey !== holding) {
-      held = holders(rows, data.grid, data.samples, state[0], governed);
-      classes = classPaths(data.grid, data.samples, held);
-      classKey = holding;
+    if (!counts || countedSide !== state[0]) {
+      countedSide = state[0]; stale = true;
+      counts = countBuildings(rows, data.grid, data.samples, countedSide);
     }
-    if (classes.length) fillPicture.draw(context, gridMatrix(state, data.samples), holding, paintFills);
+    if (stale) {
+      const next = holdersOf(counts, governed);
+      // One more house rarely changes who holds a province.
+      if (!classes || !sameHolders(held, next)) { classes = classPaths(data.grid, data.samples, next); classRevision++; }
+      held = next; stale = false;
+    }
+    if (classes.length) fillPicture.draw(context, gridMatrix(state, data.samples), classRevision, paintFills);
     return classes.length;
   }
 
@@ -179,5 +186,5 @@ export function initProvinces(changed) {
   // Frees the pictures; the next frame paints them again.
   const release = () => { fillPicture.clear(); borderPicture.clear(); };
 
-  return { get vacancies() { return vacancies; }, reset, release, load, retry, buildings, fills, borders, labels };
+  return { get vacancies() { return vacancies; }, reset, release, load, retry, buildings, add: count(1), remove: count(-1), fills, borders, labels };
 }

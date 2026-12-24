@@ -1,95 +1,23 @@
-import { buildingKind, buildingKinds, names, nativeEntry } from '/interface/menu/catalog.js';
+import { buildingKind, names } from '/interface/menu/catalog.js';
 import { actorColour } from '/minimap.js';
 import { buildingSprite } from '/navigation/landscape/sprites.js';
-import { drawBases, drawChips, groupBases } from '/navigation/landscape/bases.js';
+import { drawBases, drawChips } from '/navigation/landscape/bases.js';
+import { createBases } from '/navigation/landscape/places/bases.js';
+import { createPlots, prepare, symbolsOf } from '/navigation/landscape/places/plots.js';
+import { eachChange, sortedRows } from '/navigation/landscape/places/rows.js';
 
 // Minimum on-screen width (CSS px) per building kind; true size takes over when zoomed in.
 const MIN = { 0: 84, 16: 88, 17: 56, 18: 56, 19: 56, 1: 30, 2: 34, 3: 34, 4: 40, 8: 28, 14: 30 };
-const RANK = { 0: 9, 16: 8, 17: 6, 18: 5, 19: 5, 6: 4, 13: 4, 10: 4, 11: 4, 9: 4, 12: 3, 8: 3, 14: 3, 4: 2, 2: 2, 3: 2, 1: 1 };
-
-// Batch footprints in world tiles so a regional redraw only submits the
-// geometry that can intersect the camera. The symbol layer folds overlaps.
-const STRIDE = 10, GROUP_TILES = 128;
-const rankOf = row => (RANK[row[5]] ?? 1) * 2 + row[7];
-
-function groupSites(values) {
-  const groups = [], columns = new Map();
-  for (let at = 0; at + STRIDE <= values.length; at += STRIDE) {
-    let end = at;
-    while (end < at + STRIDE && Number.isFinite(values[end])) end++;
-    if (end !== at + STRIDE) continue;
-    const x0 = values[at + 1], y0 = values[at + 2], x1 = values[at + 3], y1 = values[at + 4];
-    const kind = values[at + 5], owned = values[at + 7];
-    if ((owned !== 0 && owned !== 1)
-      || !(buildingKinds[kind] || nativeEntry(1, kind)) || x1 <= x0 || y1 <= y0) continue;
-    const x = Math.floor(x0 / GROUP_TILES), y = Math.floor(y0 / GROUP_TILES);
-    let column = columns.get(x);
-    if (!column) { column = new Map(); columns.set(x, column); }
-    let group = column.get(y);
-    if (!group) {
-      group = { bounds: [x0, y0, x1, y1], pending: [], plots: new Map(), walls: new Map(), farms: null, furrows: null,
-        fields: 0, borders: 0, symbols: [] };
-      column.set(y, group);
-      groups.push(group); // Keep first-seen order for equal-ranked symbols.
-    }
-    const box = group.bounds;
-    box[0] = Math.min(box[0], x0); box[1] = Math.min(box[1], y0);
-    box[2] = Math.max(box[2], x1); box[3] = Math.max(box[3], y1);
-    group.pending.push(at);
-  }
-  return groups;
-}
-
-// Each group is built at most once, when a footprint or sprite can overlap
-// the camera. Offscreen groups only need bounds and offsets into the snapshot.
-function prepareGroup(group, values) {
-  for (const at of group.pending) {
-    const x0 = values[at + 1], y0 = values[at + 2], x1 = values[at + 3], y1 = values[at + 4];
-    const kind = values[at + 5], colour = values[at + 6];
-    if ([7, 15, 20, 21, 22, 23].includes(kind)) {
-      // Walls, gates and crossing foundations belong to the road switch.
-      const key = colour + values[at + 7] * 0x1000000;
-      let path = group.walls.get(key);
-      if (!path) { path = new Path2D(); group.walls.set(key, path); }
-      path.rect(x0, y0, x1 - x0, y1 - y0);
-      continue;
-    }
-    if (kind === 5) {
-      group.fields++;
-      group.farms ??= new Path2D();
-      group.furrows ??= new Path2D();
-      group.farms.rect(x0, y0, x1 - x0, y1 - y0);
-      for (let n = 1; n < 4; n++) {
-        const x = x0 + (x1 - x0) * n / 4;
-        group.furrows.moveTo(x, y0); group.furrows.lineTo(x, y1);
-      }
-    } else {
-      group.borders++;
-      let path = group.plots.get(colour);
-      if (!path) { path = new Path2D(); group.plots.set(colour, path); }
-      path.rect(x0, y0, x1 - x0, y1 - y0);
-      const row = values.subarray(at, at + STRIDE);
-      const rank = rankOf(row);
-      (group.symbols[rank] ??= []).push(row);
-    }
-  }
-  group.pending = null;
-}
-
-function* visibleSymbols(groups) {
-  for (let rank = RANK[0] * 2 + 1; rank >= 0; rank--) {
-    for (const group of groups) {
-      if (group.symbols[rank]) yield* group.symbols[rank];
-    }
-  }
-}
 
 export function initSettlements(portraitFor) {
   const layer = document.createElement('div');
   layer.id = 'strategic-settlements'; layer.hidden = true;
   document.body.append(layer);
   const nodes = new Map();
-  let placed = [], hits = [], snapshot = new Float64Array(), groups = [], bases = null, version = 0;
+  let placed = [], hits = [], version = 0;
+  // The rows as last sent, and the buffer for the next ones.
+  let snapshot = new Float64Array(), buffer = snapshot, spare = new Float64Array();
+  let bases = createBases(), plots = createPlots();
   let live = new Set();
   // Accessible label of every drawn place.
   function touch(id, kind, native, owned) {
@@ -104,10 +32,11 @@ export function initSettlements(portraitFor) {
     live.add(id);
   }
   let homeCircles = null;
-  const places = () => bases ??= groupBases(snapshot);
+  const places = () => bases.list(snapshot);
   const prune = () => { for (const [id,node] of nodes) if (!live.has(id)) { node.remove(); nodes.delete(id); } };
   return {
-    update(values) {
+    // `others` also hears of every building that is gone, new or different.
+    update(values, others) {
       if (values.length === snapshot.length) {
         let at = 0;
         while (at < values.length && snapshot[at] === values[at]) at++;
@@ -115,8 +44,11 @@ export function initSettlements(portraitFor) {
       }
       // The input can alias WASM memory. Own the latest sites immediately,
       // but build paths and symbol rows only when the map draws them.
-      snapshot = new Float64Array(values);
-      groups = null; bases = null; homeCircles = null; version++;
+      const next = sortedRows(values, spare), all = [bases, plots, ...others ? [others] : []];
+      eachChange(snapshot, next.rows, (rows, at) => { for (const one of all) one.remove(rows, at); },
+        (rows, at) => { for (const one of all) one.add(rows, at); });
+      spare = buffer; buffer = next.buffer; snapshot = next.rows;
+      homeCircles = null; version++;
       return true;
     },
     get version() { return version; },
@@ -125,18 +57,17 @@ export function initSettlements(portraitFor) {
     show(value) { layer.hidden = !value; },
     // The outer marker range and map zoom draw bases by tier instead of building symbols; see bases().
     draw(context, project, ownership, width, height, scale, plane, zoom, space, tiered = false, { buildings = true, roads = true } = {}) {
-      groups ??= groupSites(snapshot);
       const visible = [];
       let fields = 0, borders = 0;
       const margin = Math.max(176 / scale, 256 * zoom);
       plane(); context.lineWidth = 1 / (64 * zoom);
-      for (const group of groups) {
+      for (const group of plots.squares(snapshot)) {
         const [x0, y0, x1, y1] = group.bounds;
         const [left] = project([x0, y1]), [right] = project([x1, y0]);
         const [, top] = project([x0, y0]), [, bottom] = project([x1, y1]);
         // Sprites can extend beyond their footprint, including just outside the view.
         if (left > width + margin || right < -margin || top > height + margin || bottom < -margin) continue;
-        if (group.pending) prepareGroup(group, snapshot);
+        prepare(group, snapshot);
         visible.push(group);
         if (left <= width && right >= 0 && top <= height && bottom >= 0) {
           if (roads) for (const [key, path] of group.walls) {
@@ -166,7 +97,7 @@ export function initSettlements(portraitFor) {
       let sprites = 0;
       if (!buildings) prune();
       if (!buildings || tiered) return { fields, borders, icons: 0, sprites };
-      for (const row of visibleSymbols(visible)) {
+      for (const row of symbolsOf(visible)) {
         // Avoid allocating a typed-array iterator for every house in a city.
         const x0 = row[1], y0 = row[2], x1 = row[3], y1 = row[4];
         const [x,y] = project([(x0+x1)/2,(y0+y1)/2]);
@@ -221,6 +152,9 @@ export function initSettlements(portraitFor) {
     // Building counts of each place; armies are never folded into them.
     chips(context, scale) { drawChips(context, placed, scale); },
     pick(x,y) { return hits.find(p => Math.abs(x-p.x)<=p.w/2 && Math.abs(y-p.y)<=p.h/2)?.world ?? null; },
-    reset() { groups = []; hits = []; placed = []; bases = null; homeCircles = null; version++; snapshot = new Float64Array(); layer.replaceChildren(); nodes.clear(); },
+    reset() {
+      hits = []; placed = []; bases = createBases(); plots = createPlots(); homeCircles = null; version++;
+      snapshot = buffer = spare = new Float64Array(); layer.replaceChildren(); nodes.clear();
+    },
   };
 }

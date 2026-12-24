@@ -48,6 +48,12 @@ pub struct HumanView {
     pub unit_zoom: bool,
 }
 
+impl HumanView {
+    /// Whose camera it is when a person has switched the fog off: nobody's
+    /// sight limits it, so whatever it shows runs the full model.
+    pub const SEES_ALL: PlayerId = PlayerId(u16::MAX);
+}
+
 /// A view and the tiles around it that are watched too.
 fn with_margin(TileRect { min, max }: TileRect) -> TileRect {
     const M: i32 = WATCH_MARGIN_TILES;
@@ -94,7 +100,7 @@ impl GameWorld {
     /// awake. The last loss of sight removes the page from `visible`.
     fn needs_detail(&self, view: &HumanView) -> bool {
         let rect = view.region;
-        // Keep full detail for observers without a sight map and for
+        // Keep full detail for observers without a sight map (`SEES_ALL`) and for
         // oversized regions outside the bounds of client subscriptions.
         let Some(sight) = self.vision.players.get(&view.player) else {
             return true;

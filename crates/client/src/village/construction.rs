@@ -265,9 +265,9 @@ pub(in super::super) fn place(client: &mut Client, point: ScreenPoint, release: 
     }
     let far = crate::playground::game::strategic::active(client);
     let sequence = client.next_sequence;
-    let builder_ids = if far {
-        Vec::new()
-    } else if kind == BuildingKind::FishTrap {
+    // The selection outlives the zoom: its villagers build from afar too.
+    // Without one, a far order goes to whoever is free near the site.
+    let builder_ids = if kind == BuildingKind::FishTrap {
         ship_builders(client)
     } else {
         builders(client)
@@ -275,6 +275,7 @@ pub(in super::super) fn place(client: &mut Client, point: ScreenPoint, release: 
     if !builder_group_fits(client, builder_ids.len()) {
         return;
     }
+    let crew = builder_ids.len();
     let message = if kind == BuildingKind::Bridge {
         Message::BuildBridgeOrder {
             sequence,
@@ -302,7 +303,7 @@ pub(in super::super) fn place(client: &mut Client, point: ScreenPoint, release: 
         }
     };
     if send(client, message) && far {
-        client.village.pending_far_builds.insert(sequence);
+        client.village.pending_far_builds.insert(sequence, crew);
         strategic::submitting();
     }
     if shift {

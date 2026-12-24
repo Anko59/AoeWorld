@@ -427,12 +427,12 @@ impl GameplayService {
 
     /// What a person's camera shows is an input of the next tick. A
     /// spectator's changes nothing in the game.
-    fn person_sees(&self, id: u64, session: &Session, seen: Subscription) {
+    pub(crate) fn person_sees(&self, id: u64, session: &Session, seen: Subscription) {
         if session.ai || session.slot.is_none() {
             return;
         }
         let view = aoe_simulation::HumanView {
-            player: session.viewer,
+            player: session.eyes(),
             region: seen.region,
             unit_zoom: seen.unit_zoom,
         };
