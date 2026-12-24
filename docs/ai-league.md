@@ -21,7 +21,7 @@ background service uses:
 | `start` | runs it in the background, also after a crash or the next login |
 | `status`, `table` | every mutator, candidate, game and cost now; all rated AIs, best first, with their best, typical and worst start |
 | `final N` | the N best AIs and today's play every second ranked game, until it is clear who is the strongest |
-| `pause`, `resume` | ends all games at once and starts nothing; goes on |
+| `pause`, `resume` | freezes the league games at once, ends all else and starts nothing; goes on. While less than 5 GB of memory is free in a pause, the frozen games are given up one by one |
 | `stop` | ends it for good |
 | `set leave=7500` | somebody needs that many MB: all games and builds are given up as soon as less is free, and nothing starts until `leave=0` |
 | `set workers=6 beside=2 mutators=3 minutes=60 plays=12` | games at once, games at once while a game server runs on the machine, mutators at once, their time and practice games |
@@ -71,7 +71,7 @@ Every game writes its events (`ai-games --events`, `events/<id>.tsv.gz`): each o
 lost with the one who did it, and every minute all units, buildings, stocks and what each realm sees of the others. Writing them
 changes nothing in the game. `games` lists the games, `query <game> "SELECT ..."` asks one anything in SQLite, and
 `state <game> <minute> <realm>` shows a realm at one moment. A question can only read, for 20 seconds and 200 rows. The first
-question makes the database; the six used last are kept, and 5 GB of event files, the oldest go. The tables are in
+question makes the database; the six used last are kept, and 3 GB of event files; the oldest go. The tables are in
 `authors/briefs.py`, as the mutators read them.
 
 ## An AI is a program
@@ -123,8 +123,8 @@ With all 36 AIs handed in at once the formula threw out the best in 2 of 51.
 
 Ranked games stop after 90 minutes of game time. Such picking favours lucky AIs, so that one is the strongest is proven only in a
 **final** (`finals.py`): fixed AIs, 150 minutes, maps of its own (`final` in `arenas.json`; without them the ranked ones), and
-series in which every AI plays every start in turn. It has at most every second ranked game, so the league goes on. After each full turn of its starts it
-looks at its own games only and ends when one AI is the strongest with a chance of 95 %, or after 75 games; the result is
+series in which every AI plays every start in turn. Its maps must have relief. It has at most every second ranked game, so the league goes on. After each full turn of its starts it
+looks at its own games only and, once each of its maps was played, ends when one AI is the strongest with a chance of 95 %, or after 75 games; the result is
 `results/final-round-N.json`. Looking often makes a wrong end a little likelier than 5 %. An AI proven better than today's over 200
 starts always competes for a place, also when it left as a near-copy.
 

@@ -67,7 +67,7 @@ def limits(league):
                 "Finals are played on the same maps as the ranked games, so they do not show how an AI does on a map it was not bred on.")
     if not games.CIVILISATIONS.exists():
         said.append("Every realm plays the same civilization.")
-    said.append(f"Ranked games stop after {games.STAGES[RANKED]['minutes']} minutes of game time, those of a final after {games.FINAL_MINUTES}; realms still standing share the place.")
+    said.append(f"Ranked games stop after {games.STAGES[RANKED]['minutes']} minutes of game time, those of a final after {games.FINAL_MINUTES}. Realms still standing then are told apart by their strength.")
     return said + store.read(store.ROOT / "limits.json", [])  # what is known to be wrong in this round
 
 

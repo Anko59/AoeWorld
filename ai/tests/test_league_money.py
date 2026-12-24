@@ -82,7 +82,7 @@ def test_the_league_gives_all_up_when_somebody_needs_the_memory(root, monkeypatc
     monkeypatch.setattr(service, "free_memory", lambda: free[0])
     for name in ("width", "collect", "admit_new", "serve", "launch"):
         monkeypatch.setattr(work, name, lambda *_: None)
-    monkeypatch.setattr(work, "halt", lambda: halted.append(1))
+    monkeypatch.setattr(work, "halt", lambda keep: halted.append(1))
     for leave, megabytes, count in ((0, 100, 0), (7500, 9000, 0), (7500, 7000, 1), (7500, 9000, 2), (0, 9000, 2)):
         store.set_control(leave=leave)
         free[0] = megabytes
@@ -101,3 +101,53 @@ def test_a_trial_starts_from_todays_ai_and_one_that_does_not_compile_gets_a_seco
         if told == "due":
             first = judge.next_job([new], [new])[0]
             assert first["trial"] and first["id"].endswith("_again")
+
+
+def test_beside_a_game_server_league_games_freeze_and_go_on_later(monkeypatch):
+    class Game:
+        def __init__(self, purpose):
+            self.spec, self.frozen = {"id": purpose, "purpose": purpose}, None
+            self.freeze, self.thaw = lambda: setattr(self, "frozen", 1.0), lambda: setattr(self, "frozen", None)
+
+    room, dropped = service.Service.__new__(service.Service), []
+    one, two, check = Game("league"), Game("league"), Game("practice")
+    room.games, room.drop = [(one, None), (check, None), (two, None)], dropped.append
+    room.guest, room.seen, room.looked, room.note = False, 0.0, 0.0, lambda text: None
+    server, free = [True], [9000]
+    monkeypatch.setattr(service, "guest", lambda: server[0])
+    monkeypatch.setattr(service, "free_memory", lambda: free[0])
+
+    def later(seconds=0):
+        room.looked, room.seen = 0.0, room.seen - seconds
+        room.width({"workers": 3, "beside": 0})
+
+    later()
+    assert one.frozen and two.frozen and dropped == [check] and len(room.games) == 2
+    free[0] = 2000  # the owner's game needs the memory
+    later()
+    assert dropped == [check, two] and [g for g, _ in room.games] == [one]
+    free[0], server[0] = 9000, False
+    later()
+    assert one.frozen, "it may only restart"
+    later(400)
+    assert not one.frozen and dropped == [check, two]
+
+
+def test_a_pause_freezes_league_games_and_gives_them_up_only_for_memory(monkeypatch):
+    class Work:
+        def __init__(self, purpose):
+            self.spec, self.frozen = {"id": purpose, "purpose": purpose}, None
+            self.freeze = lambda: setattr(self, "frozen", 1.0)
+
+    room, dropped, free = service.Service.__new__(service.Service), [], [9000]
+    one, two, check, made = Work("league"), Work("league"), Work("practice"), Work("build")
+    room.games, room.builds, room.mutators = [(one, None), (check, None), (two, None)], [(made, None)], []
+    room.drop, room.note = dropped.append, lambda text: None
+    monkeypatch.setattr(service, "free_memory", lambda: free[0])
+    room.halt(keep=True)
+    assert one.frozen and two.frozen and dropped == [check, made] and not room.builds
+    free[0] = 4000
+    room.halt(keep=True)
+    assert dropped[2:] == [two] and [game for game, _ in room.games] == [one], "the youngest first"
+    room.halt()
+    assert not room.games and dropped[3:] == [one], "a stop ends all"

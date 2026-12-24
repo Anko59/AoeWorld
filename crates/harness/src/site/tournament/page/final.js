@@ -67,7 +67,7 @@ export function runningFinal(data) {
   const due = seconds(final.result_by);
   const played = final.of_games ? `${number(final.games ?? 0)} of at most ${number(final.of_games)} games played` : null;
   return section(
-    `Final of round ${final.round}: being played now`,
+    'A final is being played now',
     [due && (due > Date.now() / 1000 ? `Result by ${when(due)}` : 'The result is due'), played].filter(Boolean).join(', '),
     final.ais.length > 0 && h('div', { class: 'cast' }, final.ais.map((id) => aiLink(data.byId.get(id), id))),
   );

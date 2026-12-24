@@ -53,6 +53,9 @@ def settle(league):
     broken = sum(len(s["broken"]) for s in league.open_series() if s["id"] in row["series"])
     if not rows or (len(rows) + broken) % turns or row.get("looked") == len(rows):
         return None
+    maps = {arena["name"] for arena in league.arenas.get("final") or league.arenas["ffa20"]}
+    if maps - {g["arena"] for g in rows}:
+        return None  # one map can suit one AI
     found = standing(league, row, rows)
     first = max(found, key=lambda n: found[n][0])
     store.write(store.ROOT / "final.json", {**row, "looked": len(rows)})
@@ -75,7 +78,7 @@ def result(league, row, rows, found):
         "title": f"Final of round {row['round']}", "since": row["since"], "ended": store.now(), "games": len(rows),
         "measure": "Fitness",
         "chosen": f"The {len(ids)} best rated of the {row['chosen_from']} AIs that could play then; only games after that choice count.",
-        "rule": f"It ends when one AI is the strongest with a chance of {SURE:.0%}, looked at after every {len(row['ais'])} games, or after "
+        "rule": f"It ends when one AI is the strongest with a chance of {SURE:.0%}, looked at after every {len(row['ais'])} games once each map was played, or after "
                 f"{row['of_games']} games. Fitness: the conqueror of all has 1; at the time limit it is the square root of a realm's "
                 "share of the strength of all realms, 0 for one that is out. Ranges hold for all its AIs together 95 times in 100.",
         "changes": row.get("changes", []),

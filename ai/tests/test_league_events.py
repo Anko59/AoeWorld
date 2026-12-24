@@ -91,7 +91,7 @@ def turns(judge, count, edge):
         spec = judge.in_series([], finals.running())
         fitness = [0.2 + edge * (n == "x") + 0.02 * ((i + number) % 3) for i, n in enumerate(spec["seats"])]
         row = game(spec["seats"], [1] * 20, "ffa20")
-        judge.games.append({**row, "fitness": fitness, "series": spec["series"], "turn": spec["turn"]})
+        judge.games.append({**row, "fitness": fitness, "series": spec["series"], "turn": spec["turn"], "arena": spec["arena"]["name"]})
 
 
 def test_a_final_plays_beside_the_other_games_and_only_with_its_own_ais(root):  # noqa: F811
@@ -118,6 +118,16 @@ def test_a_final_ends_when_its_first_place_is_clear(root):  # noqa: F811
     told = store.read(store.RESULTS / "final-round-1.json")
     assert told["all_starts"][0]["id"] == "x" and told["all_starts"][0]["stronger_than_today"] and told["games"] == 3
     assert not told["all_starts"][1]["stronger_than_today"] and dashboard.final_at_work(judge) == {}
+
+
+def test_a_final_does_not_end_before_each_of_its_maps_was_played(root):  # noqa: F811
+    judge = league.League()
+    final_of(judge, "xyz")
+    judge.arenas["final"] = [{"name": name, "package": "p", "cut": [0, 0, 480, 480]} for name in ("Hills", "Coast")]
+    turns(judge, 3, 0.3)
+    assert finals.settle(judge) is None and finals.running()
+    turns(judge, 3, 0.3)
+    assert "it is over" in finals.settle(judge)
 
 
 def test_a_final_without_a_clear_first_goes_on_to_its_last_game(root):  # noqa: F811

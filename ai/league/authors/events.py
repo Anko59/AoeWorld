@@ -30,7 +30,7 @@ CREATE VIEW refused AS SELECT player, name, result, count(*) AS orders, min(tick
 ROWS, CELL, TEXT = 200, 300, 24_000  # of one answer
 SECONDS = 20  # of one question
 OPEN = 6  # databases that are kept
-MOST_BYTES = 5 << 30  # of all event logs together
+MOST_BYTES = 3 << 30  # of all event logs together
 ALLOWED = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION, sqlite3.SQLITE_RECURSIVE}
 MAKING = threading.Lock()  # two authors may ask about the same game at once
 

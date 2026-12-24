@@ -428,33 +428,3 @@ def test_a_game_stopped_from_outside_is_played_again_and_charged_to_nobody(root)
     assert work.games == [] and "played again" in (root / "log.txt").read_text()
     game.process.returncode = -9
     assert not game.interrupted()
-
-
-def test_beside_a_game_server_league_games_freeze_and_go_on_later(monkeypatch):
-    class Game:
-        def __init__(self, purpose):
-            self.spec, self.frozen = {"id": purpose, "purpose": purpose}, None
-            self.freeze, self.thaw = lambda: setattr(self, "frozen", 1.0), lambda: setattr(self, "frozen", None)
-
-    room, dropped = service.Service.__new__(service.Service), []
-    one, two, check = Game("league"), Game("league"), Game("practice")
-    room.games, room.drop = [(one, None), (check, None), (two, None)], dropped.append
-    room.guest, room.seen, room.looked, room.note = False, 0.0, 0.0, lambda text: None
-    server, free = [True], [9000]
-    monkeypatch.setattr(service, "guest", lambda: server[0])
-    monkeypatch.setattr(service, "free_memory", lambda: free[0])
-
-    def later(seconds=0):
-        room.looked, room.seen = 0.0, room.seen - seconds
-        room.width({"workers": 3, "beside": 0})
-
-    later()
-    assert one.frozen and two.frozen and dropped == [check] and len(room.games) == 2
-    free[0] = 2000  # the owner's game needs the memory
-    later()
-    assert dropped == [check, two] and [g for g, _ in room.games] == [one]
-    free[0], server[0] = 9000, False
-    later()
-    assert one.frozen, "it may only restart"
-    later(400)
-    assert not one.frozen and dropped == [check, two]

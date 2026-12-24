@@ -81,7 +81,7 @@ class Service:
         # Room for somebody else: all is given up when less than `leave` MB is free, and nothing starts until that is taken back.
         self.short = settings["leave"] > 0 and (self.short or free_memory() < settings["leave"])
         if settings["state"] != "run" or self.short:
-            self.halt()
+            self.halt(settings["state"] == "pause" and not self.short)
             self.collect()  # a spending limit and the owner's switch hold in a pause too
         else:
             self.width(settings)
@@ -146,12 +146,20 @@ class Service:
         if card and card["state"] == "building":
             self.league.set(card, "new", "waiting for its first test")
 
-    def halt(self):
-        """Give the machine back at once. Games are played again later; mutators keep thinking but
-        get no games, and their clock stops."""
-        for work, _ in self.games + self.builds:
-            self.drop(work)
-        self.games, self.builds = [], []
+    def halt(self, keep=False):
+        """Give the processors back at once. In a pause, `keep`, league games freeze and go on after it; the youngest is given
+        up, one a step, while others have less than 5 GB of memory. All else is played again later; mutators keep
+        thinking but get no games, and their clock stops."""
+        kept = [entry for entry in self.games if keep and entry[0].spec["purpose"] == "league"]
+        if kept and free_memory() < MIN_FREE_MB["extra"]:
+            self.note(f"memory is short in the pause: {kept.pop()[0].spec['id']} is given up, it is played again later")
+        for entry in self.games + self.builds:
+            if entry not in kept:
+                self.drop(entry[0])
+        self.games, self.builds = kept, []
+        for game, _ in kept:
+            if not game.frozen:
+                game.freeze()
         for mutator in self.mutators:
             mutator.waited += 1
 
