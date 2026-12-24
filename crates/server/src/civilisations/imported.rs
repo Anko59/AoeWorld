@@ -394,12 +394,12 @@ fn nonnegative(value: i16) -> u16 {
 }
 
 /// The DE units whose record in this civilisation draws its managers (#1977): its king,
-/// monk, merchant and, for some groups, a hero. The art importer streams them with the roster.
+/// monk, merchant, the mounted envoy and its heroes. The art importer streams them with
+/// the roster.
 pub(super) fn manager_art_units(name: &str) -> std::collections::BTreeSet<u16> {
-    let group = aoe_core::civilisation_group(name).unwrap_or("");
     aoe_core::TITLE_ROLES
         .iter()
-        .filter_map(|role| aoe_core::manager_art_unit(group, role))
+        .filter_map(|role| aoe_core::manager_art_unit(name, role))
         .collect()
 }
 

@@ -1,7 +1,15 @@
 //! The DAT units that draw the managers of every civilisation (#1977). Ids and file stems are
 //! pinned by `aoe_core::manager_art` (which this crate cannot read): KING 434, MONK 125,
-//! MERCHANT 1572, HERO_ASIAN 1180 and HERO_AFRICAN 1035.
+//! MERCHANT 1572, ENVOY 1186 and the heroes.
 use std::{collections::BTreeSet, fs, path::Path};
+
+/// Every hero `aoe_core::manager_art` names, the envoy with them.
+const HEROES: [usize; 60] = [
+    1186, 632, 1669, 629, 1675, 1677, 1727, 223, 1715, 1713, 1725, 2724, 2721, 1265, 1822, 2398,
+    943, 1275, 777, 1267, 437, 1764, 1180, 1954, 2034, 2042, 1035, 1074, 2637, 1671, 1673, 1679,
+    1718, 2722, 1266, 1821, 2403, 1815, 698, 1766, 1165, 2040, 2038, 1080, 2640, 1687, 1681, 1721,
+    2723, 193, 932, 2401, 1036, 702, 1268, 1769, 1160, 1978, 1066, 2643,
+];
 
 #[test]
 fn real_all_unit_manager_art_follows_the_civilisation_records() {
@@ -21,13 +29,11 @@ fn real_all_unit_manager_art_follows_the_civilisation_records() {
     // Icons differ per region (the art importer ignores them for these ids).
     let mut regions = BTreeSet::new();
     for (index, civ) in dat.civs.iter().enumerate().skip(1) {
-        for (id, stem) in [
-            (434, "king"),
-            (125, "monk"),
-            (1572, "merchant"),
-            (1180, "hero"),
-            (1035, "hero"),
-        ] {
+        let heroes = HEROES.map(|id| (id, "hero"));
+        for (id, stem) in [(434, "king"), (125, "monk"), (1572, "merchant")]
+            .into_iter()
+            .chain(heroes)
+        {
             let unit = dat
                 .unit(index, id)
                 .unwrap()
@@ -47,11 +53,4 @@ fn real_all_unit_manager_art_follows_the_civilisation_records() {
     // meso and the antiquity king.
     println!("MANAGER_KINGS {regions:?}");
     assert!(regions.len() >= 9, "{regions:?}");
-    let hero = |id: usize| file(dat.unit(0, id).unwrap().unwrap().standing[0]);
-    assert!(hero(1180).starts_with("u_cav_hero_asian"), "{}", hero(1180));
-    assert!(
-        hero(1035).starts_with("u_cav_hero_african"),
-        "{}",
-        hero(1035)
-    );
 }

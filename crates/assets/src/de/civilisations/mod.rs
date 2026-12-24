@@ -34,7 +34,14 @@ pub struct ArtReport {
 }
 
 /// DAT units drawn for managers (`aoe_core::manager_art`, pinned by `real_all_unit_manager_art_*`).
-const MANAGER_ART_UNITS: [i16; 5] = [434, 125, 1572, 1180, 1035];
+const MANAGER_ART_UNITS: [i16; 63] = [
+    434, 125, 1572, 1186, // king, monk, merchant, envoy
+    // Heroes, as General, Captain and Vassal.
+    632, 1669, 629, 1675, 1677, 1727, 223, 1715, 1713, 1725, 2724, 2721, 1265, 1822, 2398, 943,
+    1275, 777, 1267, 437, 1764, 1180, 1954, 2034, 2042, 1035, 1074, 2637, 1671, 1673, 1679, 1718,
+    2722, 1266, 1821, 2403, 1815, 698, 1766, 1165, 2040, 2038, 1080, 2640, 1687, 1681, 1721, 2723,
+    193, 932, 2401, 1036, 702, 1268, 1769, 1160, 1978, 1066, 2643,
+];
 
 pub fn import(
     install: &Path,
