@@ -35,8 +35,9 @@ impl GameWorld {
 
     /// An earlier blow opened `area` since the workers looked. A place found
     /// by a short way is still there and the way to it still open, so only
-    /// attackers that met closed ground near the opening search again, and
-    /// `search_reopened` lets them do it together. Dropping every plan in the
+    /// attackers near the opening that met closed ground, or found every
+    /// place round their enemy taken, search again, and `search_reopened`
+    /// lets them do it together. Dropping every plan in the
     /// world left all later attackers to search one after another whenever a
     /// building fell anywhere (#2436).
     pub(crate) fn reopen_attack_plans(&mut self, area: TileRect) {
@@ -46,7 +47,7 @@ impl GameWorld {
         let mut kept = std::mem::take(&mut self.combat.prefetched);
         let mut reopened = std::mem::take(&mut self.combat.reopened);
         kept.retain(|&id, (goal, search)| {
-            let stale = search.may_need_breach()
+            let stale = (search.may_need_breach() || search.wait.is_some())
                 && self.unit(id).is_none_or(|unit| {
                     let from = unit.position.tile_floor();
                     near_the_way(from, goal.centre().tile_floor(), area)

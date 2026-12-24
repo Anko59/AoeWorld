@@ -86,6 +86,20 @@ fn a_fallen_building_costs_only_the_searches_it_may_change() {
     assert_eq!(world.combat.prefetched.len(), planned);
     assert!(world.combat.reopened.is_empty());
 
+    // Who found every place round his enemy taken may find one on the ground
+    // the building leaves.
+    let mut own = sides[0].iter().copied();
+    let waiting = own.find(|id| world.combat.prefetched.contains_key(id));
+    let waiting = waiting.unwrap();
+    let crowded = Some(crate::game_world::combat::SearchWait::Crowded);
+    world.combat.prefetched.get_mut(&waiting).unwrap().1.wait = crowded;
+    world.reopen_attack_plans(opened(20, 20));
+    assert!(world.combat.reopened.is_empty(), "too far off to matter");
+    world.reopen_attack_plans(opened(100, 100));
+    assert_eq!(world.combat.reopened, [waiting]);
+    world.combat.reopened.clear();
+    let planned = planned - 1;
+
     // The house that shuts the archer in falls: he alone looks again.
     let gap = TileCoord::new(203, 200);
     world.economy.blocked_tiles.remove(&gap);
