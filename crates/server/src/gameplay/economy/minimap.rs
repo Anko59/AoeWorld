@@ -3,7 +3,7 @@ use crate::gameplay::sight::Sight;
 use aoe_core::PlayerId;
 use aoe_protocol::{GameplayServerMessage, UnitKind};
 use aoe_simulation::GameWorld;
-use std::collections::BTreeMap;
+use rayon::prelude::*;
 
 /// Holdings use even ticks for seats seen every other tick.
 pub(crate) fn holdings_due(tick: aoe_core::Tick, viewer: PlayerId) -> bool {
@@ -33,8 +33,11 @@ pub(crate) fn overview(world: &GameWorld, sight: impl Into<Sight>) -> GameplaySe
             (at, player, n)
         });
     let buildings = world
-        .minimap_buildings(sight.player, sight.all)
-        .map(|(f, owner)| (cell(f.min.x + f.max.x, f.min.y + f.max.y), owner, 1));
+        .minimap_buildings(sight.player, sight.all, |f| {
+            cell(f.min.x + f.max.x, f.min.y + f.max.y)
+        })
+        .into_iter()
+        .map(|(at, owner)| (at, owner, 1));
     let [units, buildings] = layers(units, buildings);
     GameplayServerMessage::Minimap {
         units,
@@ -45,27 +48,29 @@ pub(crate) fn overview(world: &GameWorld, sight: impl Into<Sight>) -> GameplaySe
 
 /// Men per cell and owner, civilians apart, each with its commonest unit kind.
 fn forces(men: &[(u16, PlayerId, UnitKind, u32)]) -> Vec<(u16, PlayerId, UnitKind, u32)> {
+    let force = |r: &(u16, PlayerId, UnitKind, u32)| (r.0, r.1, r.2.is_civilian());
+    let mut rows = men.to_vec();
     let mut side = 1u16;
     loop {
-        let mut counts = BTreeMap::<_, BTreeMap<u16, (UnitKind, u32)>>::new();
-        for &(cell, owner, kind, n) in men {
-            counts
-                .entry((center(cell, side), owner, kind.is_civilian()))
-                .or_default()
-                .entry(kind as u16)
-                .or_insert((kind, 0))
-                .1 += n;
+        for row in &mut rows {
+            row.0 = center(row.0, side);
         }
-        if GameplayServerMessage::minimap_layer_fits(counts.len()) {
-            let most = |kinds: BTreeMap<u16, (UnitKind, u32)>| {
-                let total = kinds.values().map(|kind| kind.1).sum();
-                let lead = kinds.into_values().rev().max_by_key(|kind| kind.1);
-                lead.map(|(kind, _)| (kind, total))
-            };
-            return counts
-                .into_iter()
-                .filter_map(|((cell, owner, _), kinds)| {
-                    most(kinds).map(|(kind, total)| (cell, owner, kind, total))
+        rows.par_sort_unstable_by_key(|r| (force(r), r.2 as u16));
+        rows.dedup_by(|next, kept| {
+            let same = (next.0, next.1, next.2) == (kept.0, kept.1, kept.2);
+            if same {
+                kept.3 += next.3;
+            }
+            same
+        });
+        let forces = || rows.chunk_by(|a, b| force(a) == force(b));
+        if GameplayServerMessage::minimap_layer_fits(forces().count()) {
+            return forces()
+                .filter_map(|kinds| {
+                    // Of equal kinds the first in the list of kinds leads.
+                    let lead = kinds.iter().rev().max_by_key(|r| r.3)?;
+                    let total = kinds.iter().map(|r| r.3).sum();
+                    Some((lead.0, lead.1, lead.2, total))
                 })
                 .collect();
         }
@@ -79,32 +84,37 @@ fn layers(
     units: impl Iterator<Item = (u16, PlayerId, u32)>,
     buildings: impl Iterator<Item = (u16, PlayerId, u32)>,
 ) -> [Layer; 2] {
-    let mut counts = [BTreeMap::new(), BTreeMap::new()];
+    let mut layers = [units.collect::<Layer>(), buildings.collect()].map(merged);
     let mut side = 1u16;
-    let actors = units
-        .map(|actor| (0, actor))
-        .chain(buildings.map(|actor| (1, actor)));
-    for (index, (cell, owner, n)) in actors {
-        *counts[index]
-            .entry((center(cell, side), owner))
-            .or_insert(0) += n;
-        // Bound scratch space as we go. At side 256 even every possible
-        // PlayerId fits in one cell. Both layers always use the same grid.
-        while !GameplayServerMessage::minimap_layer_fits(counts[index].len()) {
-            side *= 2;
-            for layer in &mut counts {
-                for ((cell, owner), count) in std::mem::take(layer) {
-                    *layer.entry((center(cell, side), owner)).or_insert(0) += count;
-                }
+    // At side 256 even every possible PlayerId fits in one cell. Both layers
+    // always use the same grid.
+    while !layers
+        .iter()
+        .all(|layer| GameplayServerMessage::minimap_layer_fits(layer.len()))
+    {
+        side *= 2;
+        layers = layers.map(|mut layer| {
+            for row in &mut layer {
+                row.0 = center(row.0, side);
             }
-        }
+            merged(layer)
+        });
     }
-    counts.map(|layer| {
-        layer
-            .into_iter()
-            .map(|((cell, owner), count)| (cell, owner, count))
-            .collect()
-    })
+    layers
+}
+
+/// One row for each cell and owner, in their order. Sorting the whole list
+/// once costs a small part of a tree with one look-up for each building.
+fn merged(mut layer: Layer) -> Layer {
+    layer.par_sort_unstable_by_key(|r| (r.0, r.1));
+    layer.dedup_by(|next, kept| {
+        let same = (next.0, next.1) == (kept.0, kept.1);
+        if same {
+            kept.2 += next.2;
+        }
+        same
+    });
+    layer
 }
 
 /// Snap both bytes (x and y) to the middle of their power-of-two block.
