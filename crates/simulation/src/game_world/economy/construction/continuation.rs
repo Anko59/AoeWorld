@@ -129,7 +129,10 @@ impl GameWorld {
             // The villager its owner sent to lay this farm works it, not a
             // helper, even while that one still has other orders to finish.
             let kept = farm && self.farm_kept(building, builder);
-            if own || kept {
+            // A Steward's builder outside the domain goes back to it instead
+            // of working a farm the Steward does not reach.
+            let abroad = self.builds_abroad(builder);
+            if own || kept || abroad {
                 left.insert(building);
             }
             // Staff only when helpers retain every queued order. A builder
@@ -137,6 +140,7 @@ impl GameWorld {
             if farm
                 && !own
                 && !kept
+                && !abroad
                 && (*helpers > 0
                     || left.contains(&building)
                     || resown.contains(&building)
@@ -164,7 +168,7 @@ impl GameWorld {
                 // A foundation in reach comes before the borrowed job, and
                 // before the farm this villager just laid: it comes back to
                 // that one. A Steward staffs its own farms.
-                if !(kind == BuildingKind::Farm && self.steward_controller(builder).is_some())
+                if !(farm && !abroad && self.steward_controller(builder).is_some())
                     && self.continue_foundation(builder, Some(kind), None)
                 {
                     if !own {

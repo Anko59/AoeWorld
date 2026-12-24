@@ -200,9 +200,11 @@ impl GameWorld {
             if self.follow_build_order(builder, target, footprint, &[]) {
                 self.route_metrics.builders_carried_on += 1;
                 self.economy.dispatch.loaned.remove(&builder);
+                // Also one still outside on its way to a site in the domain.
                 if let Some(id) = steward
                     && !self.sent_by_owner(builder)
-                    && !self.economy.steward_homes[&id].covers(footprint, 0)
+                    && let home = &self.economy.steward_homes[&id]
+                    && !(home.covers(footprint, 0) && home.owns(unit.position))
                 {
                     self.economy.dispatch.loaned.insert(builder, id);
                 }

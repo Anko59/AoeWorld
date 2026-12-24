@@ -76,7 +76,7 @@ impl GameWorld {
             .is_reachable()
     }
 
-    fn steward_walk_reachability(
+    pub(super) fn steward_walk_reachability(
         &self,
         player: PlayerId,
         kind: UnitKind,

@@ -71,6 +71,10 @@ impl GameWorld {
     pub(in super::super) fn dispatch_construction(&mut self, changed: &mut Vec<EntityId>) {
         let dispatch = &self.economy.dispatch;
         let period = self.config.ticks(4);
+        if !dispatch.loaned.is_empty() && self.tick.0.is_multiple_of(period) {
+            self.loaned_builders_return();
+        }
+        let dispatch = &self.economy.dispatch;
         if dispatch.sites.is_empty() || !self.tick.0.is_multiple_of(period) {
             return;
         }
@@ -110,13 +114,6 @@ impl GameWorld {
                 .dispatch
                 .hired
                 .retain(|id| working.contains_key(id));
-        }
-        if !self.economy.dispatch.loaned.is_empty() {
-            let working = &self.economy.builders;
-            self.economy
-                .dispatch
-                .loaned
-                .retain(|id, _| working.contains_key(id));
         }
         let automatic = std::mem::replace(&mut self.economy.stewards.automatic, true);
         let mut rosters = self.hiring_rosters(&sites);
