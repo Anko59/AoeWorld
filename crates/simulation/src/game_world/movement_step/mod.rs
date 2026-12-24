@@ -24,7 +24,7 @@ mod contact;
 mod fast_paths;
 mod group;
 mod static_collision;
-pub(crate) use collision::{CellHasher, CollisionIndex, key as tile_key};
+pub(crate) use collision::{CellHasher, CollisionIndex, Neighborhood, key as tile_key};
 mod lookahead;
 mod refinement;
 pub(crate) mod settling;

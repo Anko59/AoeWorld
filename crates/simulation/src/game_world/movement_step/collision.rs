@@ -205,7 +205,7 @@ impl GameWorld {
         // Overflow keeps whole-tile bounds; otherwise use the half-step swept AABB.
         let swept = maximum_radius + padding + ((dx.abs().max(dy.abs()) + 1) / 2) as i32;
         let reach = own_radius
-            + if self.collisions.has_overfull_cells() {
+            + if self.collisions.overfull_near(from, to) {
                 768 + padding
             } else if bounds.is_some() {
                 swept

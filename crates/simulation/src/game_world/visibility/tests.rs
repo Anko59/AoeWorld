@@ -377,3 +377,21 @@ fn one_report_per_sector_but_actual_discs_for_the_owning_person() {
     w.update_observer(v, None);
     assert_eq!(w.vision_storage(a).1, 0);
 }
+
+#[test]
+fn a_hole_cut_from_a_view_leaves_each_other_tile_once() {
+    let view = TileRect::from_xywh(4, 4, 8, 6);
+    for y in 0..14 {
+        for x in 0..16 {
+            for (width, height) in [(1, 1), (3, 9), (8, 6), (12, 2)] {
+                let hole = TileRect::from_xywh(x, y, width, height);
+                let left = super::views::without(&[view], hole);
+                for tile in (0..320).map(|n| TileCoord::new(n % 20, n / 20)) {
+                    let times = left.iter().filter(|part| part.contains(tile)).count();
+                    let kept = view.contains(tile) && !hole.contains(tile);
+                    assert_eq!(times, usize::from(kept), "{hole:?} at {tile:?}");
+                }
+            }
+        }
+    }
+}
