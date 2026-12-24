@@ -62,13 +62,17 @@ function points(graph, line, scaled) {
 /** The middle of the last games against the middle of the first, on one scale. */
 function moved(graph) {
   const hasPlaces = (data.runs[graph.r] ?? []).some((run) => run[1] !== null);
-  if (hasPlaces && !(choice.unit && graph.d ? graph.g : graph.f)) return null;
+  if (graph.q || (hasPlaces && !(choice.unit && graph.d ? graph.g : graph.f))) return null;
   const list = points(graph, graph.l[0], true).filter((point) => point.group === 0);
   if (list.length < 2) return null;
   const edge = Math.min(EDGE, list.length >> 1);
   const first = median(list.slice(0, edge).map((p) => p.value));
   const last = median(list.slice(-edge).map((p) => p.value));
-  return first > 0 ? { percent: (last / first - 1) * 100, since: list[0].run.time } : null;
+  const since = date(list[0].run.time);
+  // A share moves by points: from 50% to 60% is 10 points, not 20%.
+  const points100 = graph.s ? (last - first) / 10 : graph.u.startsWith('%') ? last - first : null;
+  if (points100 !== null) return { amount: points100, unit: ' points', since };
+  return first > 0 ? { amount: (last / first - 1) * 100, unit: '%', since } : null;
 }
 
 function steps(low, high) {
@@ -96,10 +100,11 @@ function draw(figure) {
     now.querySelector('b').textContent = show(all.at(-1).measured, graph.s);
     const change = moved(graph);
     const words = now.querySelector('.moved');
-    const side = change && Math.abs(change.percent) >= 1 && graph.b && graph.b !== 'neither' ? (change.percent < 0 === (graph.b === 'lower') ? 'good' : 'bad') : '';
+    const size = Math.abs(change?.amount ?? 0).toFixed(0);
+    const side = size === '0' || !graph.b || graph.b === 'neither' ? '' : change.amount < 0 === (graph.b === 'lower') ? 'good' : 'bad';
     words.className = `moved ${side}`;
-    const amount = change && Math.abs(change.percent) >= 0.5 ? `${change.percent > 0 ? '+' : '−'}${Math.abs(change.percent).toFixed(0)}%` : 'no change';
-    words.textContent = change ? `${amount} since ${date(change.since)}${side ? `, ${side === 'good' ? 'better' : 'worse'}` : ''}` : '';
+    const amount = size === '0' ? 'no change' : `${change?.amount > 0 ? '+' : '−'}${size}${change?.unit}`;
+    words.textContent = change ? `${amount} since ${change.since}${side ? `, ${side === 'good' ? 'better' : 'worse'}` : ''}` : '';
   }
   const placed = all.some((point) => point.run[1] !== null);
   const remarks = [];
@@ -116,7 +121,7 @@ function draw(figure) {
   const pad = (max - min) * 0.05;
   const ticks = steps(min >= 0 && min < max * 0.6 ? 0 : min - pad, max === min ? max + 1 : max);
   const [low, high] = [ticks[0], ticks.at(-1)];
-  const labels = ticks.map((tick) => show(tick, graph.s));
+  const labels = ticks.map((tick) => show(tick, graph.s).replace(/\.0+(?=\D|$)/, ''));
   const left = Math.max(...labels.map((label) => label.length)) * 6.4 + 8;
   const times = all.map((point) => point.run.time);
   const [start, end] = [Math.min(...times), Math.max(...times)];
@@ -142,12 +147,13 @@ function draw(figure) {
       if (visits.at(-1)?.place !== point.run[1]) visits.push({ place: point.run[1], from: point.run.time });
       visits.at(-1).to = point.run.time;
     }
+    const next = (index) => (visits[index + 1] ? x(visits[index + 1].from) : width);
+    const fits = visits.map((visit, index) => next(index) - x(visit.from) > data.places[visit.place].length * 6 + 6);
+    const named = fits.filter(Boolean).length * 2 > visits.length;
     visits.forEach((visit, index) => {
       const at = x(visit.from);
-      const next = visits[index + 1] ? x(visits[index + 1].from) : width;
       if (index) svg.append(make('line', { class: 'move', x1: at, x2: at, y1: 14, y2: height - 22 }));
-      const name = data.places[visit.place];
-      if (next - at > name.length * 6 + 6) svg.append(make('text', { class: 'place', x: at + 3, y: 10 }, name));
+      if (named && fits[index]) svg.append(make('text', { class: 'place', x: at + 3, y: 10 }, data.places[visit.place]));
     });
   }
   lines.forEach((line, index) => {

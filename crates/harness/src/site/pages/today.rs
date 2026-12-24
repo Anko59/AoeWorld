@@ -10,9 +10,9 @@ use crate::{
     perf_comment::epoch_seconds,
     site::{
         Site,
-        game::{number, text},
+        game::{self, number, text},
         look::{Graph, Run, SCALE_NOTE, Sheet, points, settings},
-        plain::plain,
+        plain::{caution, plain},
         scale::{self, Point as Placed},
         store::Row,
     },
@@ -93,8 +93,31 @@ fn between(site: &Site, before: &str, after: &str) -> String {
     }
 }
 
-fn since(run: Option<&Run>) -> &str {
-    run.and_then(|r| r.at.get(..10)).unwrap_or("")
+/// `9 December` of a run's time.
+fn since(run: Option<&Run>) -> String {
+    const MONTHS: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    let at = run.map_or("", |r| r.at.as_str());
+    let part = |range: std::ops::Range<usize>| at.get(range)?.parse::<usize>().ok();
+    match (
+        part(8..10),
+        part(5..7).and_then(|m| MONTHS.get(m.checked_sub(1)?)),
+    ) {
+        (Some(day), Some(month)) => format!("{day} {month}"),
+        _ => String::new(),
+    }
 }
 
 /// Runs and values of one browser number.
@@ -120,7 +143,7 @@ fn plain_change(values: &[Option<f64>]) -> Option<f64> {
     (first > 0.0).then(|| (last / first - 1.0) * 100.0)
 }
 
-fn better(what: &str, change: Option<f64>, from: &str) -> Option<String> {
+fn better(what: &str, change: Option<f64>, from: String) -> Option<String> {
     let change = change.filter(|c| c.abs() >= 1.0)?;
     let (word, tone) = if change < 0.0 {
         ("down", "good")
@@ -130,7 +153,7 @@ fn better(what: &str, change: Option<f64>, from: &str) -> Option<String> {
     Some(format!(
         r#"{what} is <b class="{tone}">{word} {:.0}%</b> since {}"#,
         change.abs(),
-        escape(from)
+        escape(&from)
     ))
 }
 
@@ -162,7 +185,11 @@ fn movers(site: &Site, runs: &[Run], rows: &[&Row]) -> String {
     let newest = runs.last().and_then(|r| epoch_seconds(&r.at)).unwrap_or(0);
     let mut moved: Vec<(f64, bool, String)> = Vec::new();
     for t in &site.tracked {
-        let Some(good) = t.better.as_deref().filter(|b| *b != "neither") else {
+        let Some(good) = t
+            .better
+            .as_deref()
+            .filter(|b| *b != "neither" && caution(&t.path).is_empty())
+        else {
             continue;
         };
         let values: Vec<_> = rows.iter().map(|r| number(r, &t.path)).collect();
@@ -265,15 +292,17 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> String {
         "download",
         bytes.clone(),
     )));
-    html.push_str(&sheet.figure(hero(
+    let mut size = hero(
         "size",
         "Size: units alive in the late game",
-        "all places on one scale; more is not better by itself",
+        "as measured; it follows the place that is played",
         "units",
         None,
         "late",
         units,
-    )));
+    );
+    (size.scaled, size.quiet) = (false, true);
+    html.push_str(&sheet.figure(size));
     html.push_str(&chart(
         sheet,
         "health",
@@ -331,10 +360,11 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> String {
     );
     let _ = write!(
         html,
-        r#"<div class="group"><details class="theme" id="key"><summary>The metrics that decide "no worse"<small>{} metrics, three stages</small></summary><p class="note">Latest value on the newest commit, then the change inside each visit to a place, multiplied over the visits since the first measured commit. A dash means the numbers are too small to compare.</p>{}</details><details class="theme" id="places"><summary>Where the nightly game was played<small>{} places</small></summary>{}</details><details class="theme"><summary>How places are brought to one scale</summary><p class="note">{SCALE_NOTE}</p></details></div>"#,
+        r#"<div class="group"><details class="theme" id="key"><summary>The metrics that decide "no worse"<small>{} metrics, three stages</small></summary><p class="note">Latest value on the newest commit, then the change inside each visit to a place, multiplied over the visits since the first measured commit. A dash means the numbers are too small to compare.</p>{}</details><details class="theme" id="places"><summary>Where the nightly game was played<small>{} places, {} moves</small></summary>{}</details><details class="theme"><summary>How places are brought to one scale</summary><p class="note">{SCALE_NOTE}</p></details></div>"#,
         site.tracked.iter().filter(|t| t.key).count(),
         scoreboard(site),
         site.stretches.len(),
+        game::moves(&site.stage_rows),
         places_list(site),
     );
     let last = late.last().map(|r| show(number(r, "size.units"), ""));

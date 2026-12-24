@@ -50,6 +50,10 @@ pub(crate) struct Graph<'a> {
     pub(crate) per_unit: bool,
     /// Always on one scale for all places, whatever the switch says.
     pub(crate) scaled: bool,
+    /// Its movement says nothing by itself, so none stands beside it.
+    pub(crate) quiet: bool,
+    /// What to know before reading its movement.
+    pub(crate) caution: &'a str,
 }
 
 /// The charts of one page and the block that holds their points.
@@ -111,7 +115,6 @@ impl Sheet {
         let first = graph.lines.first().map_or(&[][..], |l| l.1.as_slice());
         let last = first.iter().rev().flatten().next().copied();
         let whole = points(runs, first, false);
-        let change = scale::change(&whole);
         let places = self.places.len();
         let lines: Vec<Value> = graph
             .lines
@@ -128,7 +131,7 @@ impl Sheet {
         };
         let value = json!({
             "r": graph.runs, "l": lines, "b": graph.better, "u": graph.unit,
-            "s": graph.share, "d": graph.per_unit, "a": graph.scaled,
+            "s": graph.share, "d": graph.per_unit, "a": graph.scaled, "q": graph.quiet,
             "f": factors(&whole, places), "g": per_unit,
         });
         self.graphs.insert(graph.id.clone(), value);
@@ -140,7 +143,7 @@ impl Sheet {
             escape(graph.name),
             escape(graph.name)
         );
-        if !graph.technical.is_empty() && graph.technical != graph.name {
+        if !graph.technical.is_empty() && !graph.technical.eq_ignore_ascii_case(graph.name) {
             let _ = write!(html, "<small>{}</small>", escape(graph.technical));
         }
         html.push_str("</div>");
@@ -152,12 +155,15 @@ impl Sheet {
             };
             let _ = write!(
                 html,
-                r#"<div class="now"><b>{}</b>{unit}<small class="moved">{}</small></div>"#,
-                show(last, path),
-                change.map_or(String::new(), crate::ci_report::format::signed)
+                r#"<div class="now"><b>{}</b>{unit}<small class="moved"></small></div>"#,
+                show(last, path)
             );
         }
-        html.push_str(r#"</figcaption><div class="plot"></div><small class="remark"></small>"#);
+        html.push_str(r#"</figcaption><div class="plot"></div>"#);
+        if !graph.caution.is_empty() {
+            let _ = write!(html, "<small>{}</small>", escape(graph.caution));
+        }
+        html.push_str(r#"<small class="remark"></small>"#);
         if !one {
             html.push_str(r#"<ul class="series"></ul>"#);
         }

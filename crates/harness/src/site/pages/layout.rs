@@ -22,7 +22,7 @@ pub(crate) const NAV: [(&str, &str); 11] = [
     ("ci.html", "CI health"),
     ("delivery.html", "Delivery"),
     ("contributors.html", "Contributors"),
-    (super::super::tournament::NAME, "AI tournament"),
+    (super::super::tournament::NAME, "Tournament"),
 ];
 
 /// The groups of the navigation: label and how many pages of [`NAV`] each holds.
@@ -31,7 +31,7 @@ const GROUPS: [(&str, usize); 5] = [
     ("Game", 5),
     ("Browser", 1),
     ("Work", 3),
-    ("AI tournament", 1),
+    ("Tournament", 1),
 ];
 
 fn link(href: &str, label: &str, current: bool) -> String {

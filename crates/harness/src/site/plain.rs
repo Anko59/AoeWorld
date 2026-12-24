@@ -133,7 +133,7 @@ const NAMES: [(&str, &str, &str); 47] = [
     ("fights.kills", "Kills", ""),
     ("fights.losses", "Units and buildings lost", ""),
 ];
-const IMPORTANT: usize = 8;
+pub(crate) const IMPORTANT: usize = 8;
 
 /// The themes of a stage page, in their order.
 pub(crate) const THEMES: [&str; 10] = [
@@ -211,11 +211,29 @@ const COUNTERS: [(&str, usize); 58] = [
     ("upkeep", 4),
 ];
 
+/// Rows that also move when the game gives fewer short orders (#2398): neither
+/// side is better until their counter is replaced.
+const MIXED: [&str; 2] = [
+    "arrival.arrived_permille",
+    "arrival.order_to_arrival_ticks.p95",
+];
+const MIXED_NOTE: &str = "Also moves when the game gives fewer short orders, so a rise or fall is not better or worse by itself.";
+
+/// What to know before reading a row's movement; such a row has no better side.
+pub(crate) fn caution(path: &str) -> &'static str {
+    if MIXED.contains(&path) {
+        MIXED_NOTE
+    } else {
+        ""
+    }
+}
+
 /// A row in plain words.
 pub(crate) struct Plain {
     pub(crate) name: String,
     pub(crate) unit: &'static str,
-    pub(crate) important: bool,
+    /// Its turn among the important rows.
+    pub(crate) important: Option<usize>,
     pub(crate) theme: usize,
 }
 
@@ -253,7 +271,7 @@ pub(crate) fn plain(row: &Tracked) -> Plain {
     Plain {
         name: known.map_or_else(|| short(&row.label), |at| NAMES[at].1.to_owned()),
         unit: known.map_or("", |at| NAMES[at].2),
-        important: known.is_some_and(|at| at < IMPORTANT),
+        important: known.filter(|at| *at < IMPORTANT),
         theme: theme(&row.path, row.kind.as_deref()),
     }
 }
@@ -273,7 +291,7 @@ pub(crate) fn per_unit(path: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Plain, per_unit, plain};
+    use super::{Plain, caution, per_unit, plain};
     use crate::site::game::tracked;
 
     fn row(path: &str, label: &str) -> Plain {
@@ -289,7 +307,7 @@ mod tests {
         );
         assert_eq!(
             (known.name.as_str(), known.important),
-            ("Server work for one unit", true)
+            ("Server work for one unit", Some(0))
         );
         let other = row(
             "counters.column_turns",
@@ -297,10 +315,16 @@ mod tests {
         );
         assert_eq!(
             (other.name.as_str(), other.important, other.theme),
-            ("Unwatched column turns", false, 6)
+            ("Unwatched column turns", None, 6)
         );
         assert_eq!(row("counters.labour_rounds", "x").theme, 5);
         assert_eq!(row("unheard.of", "x").theme, 9);
+    }
+
+    #[test]
+    fn the_arrival_rows_carry_their_caution() {
+        assert!(caution("arrival.arrived_permille").contains("fewer short orders"));
+        assert_eq!(caution("cost.tick_ms.p95"), "");
     }
 
     #[test]

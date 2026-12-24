@@ -141,7 +141,8 @@ fn the_newest_measurement_is_shown_and_the_older_ones_make_the_chart() {
     assert_eq!(old.figures[0].watched, vec![40.0]);
     assert_eq!(old.figures[0].gap_pct, Some(10.0));
     stored = kept;
-    let html = page::body(&stored, &mut Sheet::default());
+    let mut sheet = Sheet::default();
+    let html = page::body(&stored, &mut sheet) + &sheet.block(&Default::default());
     assert_eq!(html.matches("<details").count(), 1);
     assert!(html.contains("The gap over time") && html.contains("300b5a49"));
     assert!(html.contains("+7.0%") && html.contains("200b5a49 · Men lost, side A: +10.0%"));

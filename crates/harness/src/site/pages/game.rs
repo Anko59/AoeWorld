@@ -5,7 +5,7 @@ use crate::site::{
     Site,
     game::{self, STAGES, number, text},
     look::{Graph, Run, SCALE_NOTE, Sheet, settings},
-    plain::{THEMES, per_unit, plain},
+    plain::{IMPORTANT, THEMES, caution, per_unit, plain},
     store::Row,
 };
 use std::fmt::Write;
@@ -50,7 +50,8 @@ pub(crate) fn scoreboard(site: &Site) -> String {
                 let c = game::change(&site.stage_rows, stage, &t.path);
                 cells.push(show(c.as_ref().map(|c| c.latest), &t.path));
                 let change = c.and_then(|c| c.change);
-                cells.push(change_cell(change, game::tone(change, t.better.as_deref())));
+                let side = t.better.as_deref().filter(|_| caution(&t.path).is_empty());
+                cells.push(change_cell(change, game::tone(change, side)));
             }
             cells
         })
@@ -103,7 +104,7 @@ pub(crate) fn stage(site: &Site, index: usize, sheet: &mut Sheet) -> String {
         .filter(|r| text(r, "stage") == stage)
         .collect();
     sheet.runs(stage, runs(&rows));
-    let mut large = String::new();
+    let mut large = vec![String::new(); IMPORTANT];
     let mut themes = vec![(0, String::new()); THEMES.len()];
     let (mut still, mut missing) = (Vec::new(), Vec::new());
     for t in &site.tracked {
@@ -118,7 +119,7 @@ pub(crate) fn stage(site: &Site, index: usize, sheet: &mut Sheet) -> String {
             ]);
             continue;
         };
-        if !words.important && known.all(|v| v == first) {
+        if words.important.is_none() && known.all(|v| v == first) {
             still.push(vec![
                 escape(&words.name),
                 escape(&t.label),
@@ -132,25 +133,29 @@ pub(crate) fn stage(site: &Site, index: usize, sheet: &mut Sheet) -> String {
             name: &words.name,
             technical: &t.label,
             unit: words.unit,
-            better: t.better.as_deref(),
+            better: t.better.as_deref().filter(|_| caution(&t.path).is_empty()),
+            caution: caution(&t.path),
             runs: stage,
             lines: vec![(words.name.clone(), values)],
             share: t.path.ends_with("_permille"),
             per_unit: per_unit(&t.path),
-            scaled: false,
+            // How many units live follows the place, not our work.
+            quiet: t.path == "size.units",
+            ..Graph::default()
         });
-        if words.important {
-            large.push_str(&html);
+        if let Some(at) = words.important {
+            large[at] = html;
         } else {
             themes[words.theme].0 += 1;
             themes[words.theme].1.push_str(&html);
         }
     }
     let mut html = format!(
-        r#"<p class="lede">{}, measured after every push to <code>dev</code>.</p>{}<details class="fold"><summary>What "same scale" does, and what is counted here</summary><p class="note">{SCALE_NOTE}</p><p class="note">{}</p></details><section><h2>The important ones</h2><div class="graphs large">{large}</div></section><section><h2>Everything else, by theme</h2><input type="search" placeholder="Find a metric" aria-label="Find a metric"><div>"#,
+        r#"<p class="lede">{}, measured after every push to <code>dev</code>.</p>{}<details class="fold"><summary>What "same scale" does, and what is counted here</summary><p class="note">{SCALE_NOTE}</p><p class="note">{}</p></details><section><h2>The important ones</h2><div class="graphs large">{}</div></section><section><h2>Everything else, by theme</h2><input type="search" placeholder="Find a metric" aria-label="Find a metric"><div>"#,
         escape(&format!("{}{}", tick[..1].to_uppercase(), &tick[1..])),
         settings(true),
         escape(note),
+        large.concat(),
     );
     for (name, (count, charts)) in THEMES.iter().zip(themes) {
         if count > 0 {
