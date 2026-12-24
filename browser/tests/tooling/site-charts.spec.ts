@@ -9,10 +9,13 @@ const site = "http://localhost:4173/";
 
 const hour = (n: number) =>
   new Date(Date.UTC(2026, 11, 1, n)).toISOString().slice(0, 19) + "Z";
-const runs = Array.from({ length: 40 }, (_, n) => {
-  const place = Math.floor(n / 10) % 2;
-  return [hour(n * 12), place, `sha${n}`, place ? 2000 : 1000, ""];
-});
+const runs: (string | number | null)[][] = Array.from(
+  { length: 40 },
+  (_, n) => {
+    const place = Math.floor(n / 10) % 2;
+    return [hour(n * 12), place, `sha${n}`, place ? 2000 : 1000, ""];
+  },
+);
 const cost = runs.map(
   ([, place], n) => (place ? 1000 : 100) * (n < 25 ? 1 : 0.5),
 );
@@ -40,7 +43,7 @@ const block = {
     },
   },
 };
-const body = `<main><form class="settings">
+const body = (data: unknown) => `<main><form class="settings">
   <label><input type="radio" name="period" value="7">Week</label>
   <label><input type="radio" name="period" value="0" checked>All</label>
   <label><input type="checkbox" name="scale">Same scale</label>
@@ -48,15 +51,15 @@ const body = `<main><form class="settings">
   <figure class="graph" id="work" tabindex="0"><figcaption><h3>Work</h3>
   <div class="now"><b></b><small class="moved"></small></div></figcaption>
   <div class="plot"></div><small class="remark"></small></figure></main>
-  <script type="application/json" id="points">${JSON.stringify(block).replaceAll("<", "\\u003c")}</script>`;
+  <script type="application/json" id="points">${JSON.stringify(data).replaceAll("<", "\\u003c")}</script>`;
 
-async function open(page: Page) {
+async function open(page: Page, data: unknown = block) {
   await page.route("**/*", async (route) => {
     const name = route.request().url().slice(site.length);
     if (name === "page.html")
       return route.fulfill({
         contentType: "text/html",
-        body: `<!doctype html><link rel="stylesheet" href="site.css"><script type="module" src="site.js"></script>${body}`,
+        body: `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="site.css"><script defer src="site.js"></script>${body(data)}`,
       });
     if (name !== "site.css" && name !== "site.js") return route.abort();
     return route.fulfill({
@@ -108,4 +111,35 @@ test("the keys and a touch show value, date, place and pull request", async ({
   if (!box) throw new Error("no chart");
   await page.mouse.click(box.x + 60, box.y + 60);
   await expect(tip).toContainText("Aland");
+});
+
+test("the words stay after a press until their link is followed", async ({
+  page,
+}) => {
+  await open(page);
+  const box = await page.locator(".plot").boundingBox();
+  if (!box) throw new Error("no chart");
+  await page.mouse.click(box.x + box.width - 9, box.y + 60);
+  const link = page.locator(".tip").getByRole("link");
+  await expect(link).toHaveText(/^#7/);
+  const asked = page.waitForRequest(/\/pull\/7$/);
+  await link.click();
+  await asked;
+});
+
+test("a run without a place is drawn, and close lines have labels of their own", async ({
+  page,
+}) => {
+  const odd = structuredClone(block);
+  odd.runs.late = runs.map((run, n) =>
+    n === 0 ? [run[0], null, ...run.slice(2)] : run,
+  );
+  odd.graphs.work.l = [
+    { n: "Work", v: cost.map((_, n) => 148334 + (n % 5) * 25) },
+  ];
+  await open(page, odd);
+  const axis = await page.locator('.axis[text-anchor="end"]').allTextContents();
+  const values = axis.filter((label) => /^[\d,.k]+$/.test(label));
+  expect(values.length).toBeGreaterThan(2);
+  expect(new Set(values).size).toBe(values.length);
 });

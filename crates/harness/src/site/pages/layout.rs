@@ -76,7 +76,7 @@ pub(crate) fn page(file: &str, title: &str, site: &Site, body: &str) -> String {
 <meta name="referrer" content="no-referrer">
 <title>{title} · AoeWorld</title>
 <link rel="stylesheet" href="site.css">
-<script type="module" src="site.js"></script>
+<script defer src="site.js"></script>
 </head>
 <body>
 <main>

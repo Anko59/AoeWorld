@@ -106,7 +106,7 @@ pub(crate) fn stage(site: &Site, index: usize, sheet: &mut Sheet) -> String {
     sheet.runs(stage, runs(&rows));
     let mut large = vec![String::new(); IMPORTANT];
     let mut themes = vec![(0, String::new()); THEMES.len()];
-    let (mut still, mut missing) = (Vec::new(), Vec::new());
+    let (mut still, mut missing, mut inside) = (Vec::new(), Vec::new(), Vec::new());
     for t in &site.tracked {
         let words = plain(t);
         let values: Vec<Option<f64>> = rows.iter().map(|r| number(r, &t.path)).collect();
@@ -119,6 +119,13 @@ pub(crate) fn stage(site: &Site, index: usize, sheet: &mut Sheet) -> String {
             ]);
             continue;
         };
+        let change = game::change(&site.stage_rows, stage, &t.path).and_then(|c| c.change);
+        let side = t.better.as_deref().filter(|_| caution(&t.path).is_empty());
+        inside.push(vec![
+            escape(&words.name),
+            escape(&t.label),
+            change_cell(change, game::tone(change, side)),
+        ]);
         if words.important.is_none() && known.all(|v| v == first) {
             still.push(vec![
                 escape(&words.name),
@@ -173,6 +180,15 @@ pub(crate) fn stage(site: &Site, index: usize, sheet: &mut Sheet) -> String {
                 &["Metric", "In the code", "Theme", "Value"],
                 &[false, false, false, true],
                 &still,
+            ),
+        ),
+        (
+            "Like for like: the change inside each visit to a place, multiplied",
+            inside.len(),
+            table(
+                &["Metric", "In the code", "Change"],
+                &[false, false, true],
+                &inside,
             ),
         ),
         (

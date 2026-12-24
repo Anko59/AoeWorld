@@ -124,7 +124,8 @@ impl Sheet {
                 json!({"n": label, "v": values})
             })
             .collect();
-        let per_unit = if graph.per_unit {
+        // Too small to scale as measured is too small to scale divided.
+        let per_unit = if graph.per_unit && scale::factors(&whole).is_some() {
             factors(&points(runs, first, true), places)
         } else {
             Value::Null

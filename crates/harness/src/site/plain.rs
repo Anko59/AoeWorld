@@ -297,7 +297,8 @@ pub(crate) fn per_unit(path: &str) -> bool {
         || path.contains("p95_")
         || path.contains("per_unit")
         || path.starts_with("efficiency.")
-        || path.ends_with("slice_ticks")
+        || path.contains("per_minute")
+        || (path.contains("_ticks") && !path.starts_with("counters."))
         || path == "size.units")
 }
 
@@ -347,6 +348,8 @@ mod tests {
             "arrival.arrived_permille",
             "cost.tick_ms.p95",
             "planning.wait_p95_ticks_peak",
+            "necks.standing_still_inside_ticks",
+            "necks.crossed_per_minute_peak",
         ] {
             assert!(!per_unit(path), "{path}");
         }

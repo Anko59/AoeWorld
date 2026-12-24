@@ -159,6 +159,13 @@ pub(crate) fn ends(points: &[Point]) -> Option<(f64, f64)> {
     (first > 0.0).then_some((first, last))
 }
 
+/// When the latest group starts: what [`change`] covers.
+pub(crate) fn start(points: &[Point]) -> Option<i64> {
+    let factors = factors(points)?;
+    let linked = |p: &&Point| factors.get(&p.place).is_some_and(|f| f.group == 0);
+    points.iter().find(linked).map(|p| p.at)
+}
+
 /// The change between [`ends`] in percent.
 pub(crate) fn change(points: &[Point]) -> Option<f64> {
     ends(points).map(|(first, last)| (last / first - 1.0) * 100.0)
@@ -166,7 +173,7 @@ pub(crate) fn change(points: &[Point]) -> Option<f64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Point, change, factors};
+    use super::{Point, change, factors, start};
 
     const HOUR: i64 = 3600;
     const DAY: i64 = 24 * HOUR;
@@ -254,6 +261,7 @@ mod tests {
         );
         let factors = factors(&points).unwrap();
         assert_eq!([0, 1, 2, 3].map(|p| factors[&p].group), [1, 1, 0, 0]);
+        assert_eq!(start(&points), Some(9 * DAY));
         // Each group is on the scale of its own latest place.
         assert!(near(factors[&3].by, 1.0) && near(factors[&2].by, 2.0));
         assert!(near(factors[&1].by, 1.0) && near(factors[&0].by, 2.05));

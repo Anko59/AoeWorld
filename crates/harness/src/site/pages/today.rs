@@ -249,12 +249,13 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> String {
     sheet.runs("late", games.clone());
     sheet.runs("download", downloads.clone());
 
-    let counted = games.iter().zip(&work).find(|(_, v)| v.is_some());
+    let placed = points(&games, &work, false);
+    let counted = scale::start(&placed).map(crate::ci_report::calendar::iso);
     let verdicts: Vec<String> = [
         better(
             "The server's work for one unit",
-            scale::change(&points(&games, &work, false)),
-            since(counted.map(|(run, _)| run)),
+            scale::change(&placed),
+            moment(counted.as_deref().unwrap_or(""), false),
         ),
         better(
             "What the browser downloads",
@@ -317,8 +318,8 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> String {
         sheet,
         "health",
         "CI: pushes to dev that pass",
-        "of the runs that finished; a newer push cancels the others",
-        "% on the last day",
+        "of a day's finished runs; a newer push cancels the others",
+        "%",
         Some("higher"),
         vec![("passed".into(), share)],
     ));
@@ -376,9 +377,17 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> String {
     );
     let last = late.last().map(|r| show(number(r, "size.units"), ""));
     if let Some(units) = last {
+        let mut shas: Vec<&str> = site.stage_rows.iter().map(|r| text(r, "sha")).collect();
+        shas.sort_unstable();
+        shas.dedup();
+        let unseen = late.last().and_then(|r| {
+            Some(number(r, "size.units_as_groups")? / number(r, "size.units")? * 100.0)
+        });
+        let unseen = unseen.map_or("—".to_owned(), |p| format!("{p:.0}"));
         let _ = write!(
             html,
-            r#"<p class="note">The latest late game has <b>{units}</b> units at its end.</p>"#
+            r#"<p class="note">CI has measured <b>{}</b> commits of <code>dev</code>, each on three stages of a nightly game. The latest late game has <b>{units}</b> units at its end, <b>{unseen}</b>% of them on land nobody watches.</p>"#,
+            shas.len()
         );
     }
     html

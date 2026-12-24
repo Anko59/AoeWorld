@@ -121,7 +121,11 @@ function draw(figure) {
   const pad = (max - min) * 0.05;
   const ticks = steps(min >= 0 && min < max * 0.6 ? 0 : min - pad, max === min ? max + 1 : max);
   const [low, high] = [ticks[0], ticks.at(-1)];
-  const labels = ticks.map((tick) => show(tick, graph.s).replace(/\.0+(?=\D|$)/, ''));
+  const sign = graph.u === '%' ? '%' : '';
+  const brief = ticks.map((tick) => show(tick, graph.s).replace(/\.0+(?=\D|$)/, '') + sign);
+  // Lines close together need all their digits to differ.
+  const full = (tick) => (graph.s ? `${tick / 10}%` : tick.toLocaleString('en-GB', { maximumFractionDigits: 6 }) + sign);
+  const labels = new Set(brief).size === ticks.length ? brief : ticks.map(full);
   const left = Math.max(...labels.map((label) => label.length)) * 6.4 + 8;
   const times = all.map((point) => point.run.time);
   const [start, end] = [Math.min(...times), Math.max(...times)];
@@ -148,7 +152,7 @@ function draw(figure) {
       visits.at(-1).to = point.run.time;
     }
     const next = (index) => (visits[index + 1] ? x(visits[index + 1].from) : width);
-    const fits = visits.map((visit, index) => next(index) - x(visit.from) > data.places[visit.place].length * 6 + 6);
+    const fits = visits.map((visit, index) => next(index) - x(visit.from) > (data.places[visit.place]?.length ?? Infinity) * 6 + 6);
     const named = fits.filter(Boolean).length * 2 > visits.length;
     visits.forEach((visit, index) => {
       const at = x(visit.from);
@@ -180,7 +184,7 @@ function draw(figure) {
       .map((line) => {
         const swatch = make('i');
         swatch.style.background = COLOURS[lines.indexOf(line) % COLOURS.length];
-        return make('li', {}, swatch, `${line.name} ${show(line.points.at(-1).value, graph.s)}`);
+        return make('li', {}, swatch, `${line.name} ${show(line.points.at(-1).value, graph.s)}${sign}`);
       }),
   );
   const cross = make('line', { class: 'cross', y1: 14, y2: height - 22, visibility: 'hidden' });
@@ -197,11 +201,11 @@ function draw(figure) {
     const here = lines.map((line, i) => ({ line, i, point: line.points.find((p) => p.run.time === time) })).filter((h) => h.point);
     const { run } = here[0].point;
     const rows = here.map(({ line, point }) => {
-      const value = `${show(point.value, graph.s)}${graph.u && lines.length === 1 ? ` ${graph.u}` : ''}`;
+      const value = `${show(point.value, graph.s)}${sign || (graph.u && lines.length === 1 ? ` ${graph.u}` : '')}`;
       return make('span', {}, make('b', {}, value), lines.length > 1 ? ` ${line.name}` : '');
     });
     if (scaled && here[0].point.value !== here[0].point.measured) rows.push(make('span', {}, `measured: ${show(here[0].point.measured, graph.s)}`));
-    rows.push(make('span', {}, [date(time, !run[0].endsWith('T00:00:00Z')), run[1] === null ? '' : data.places[run[1]]].filter(Boolean).join(', ')));
+    rows.push(make('span', {}, [date(time, !run[0].endsWith('T00:00:00Z')), data.places[run[1]]].filter(Boolean).join(', ')));
     if (run[4]) rows.push(make('span', {}, run[4]));
     const pull = data.pulls[run[2]];
     if (pull) rows.push(make('a', { href: `https://github.com/Anko59/AoeWorld/pull/${pull[0]}` }, `#${pull[0]} ${pull[1]}`));
@@ -220,12 +224,16 @@ function draw(figure) {
     dot.setAttribute('fill', COLOURS[here[0].i % COLOURS.length]);
     dot.setAttribute('visibility', 'visible');
   };
+  // A press keeps the words where they are, so that their link can be reached.
+  let pinned = false;
   const hide = () => {
+    pinned = false;
     tip.hidden = true;
     for (const mark of [cross, dot]) mark.setAttribute('visibility', 'hidden');
   };
   const near = (event) => {
-    if (tip.contains(event.target)) return;
+    if (tip.contains(event.target) || (pinned && event.type === 'pointermove')) return;
+    pinned = event.type === 'pointerdown';
     const px = event.clientX - svg.getBoundingClientRect().left;
     let best = 0;
     moments.forEach((time, index) => {
@@ -235,9 +243,12 @@ function draw(figure) {
   };
   plot.onpointermove = near;
   plot.onpointerdown = near;
-  // After a touch the words stay, so that their link can be pressed.
-  plot.onpointerleave = (event) => event.pointerType === 'mouse' && hide();
-  figure.onblur = hide;
+  plot.onpointerleave = (event) => event.pointerType === 'mouse' && !pinned && hide();
+  const away = (event) => figure.contains(event.relatedTarget) || hide();
+  figure.onblur = away;
+  tip.addEventListener('focusout', away);
+  // Pressing the link must not take the focus first: that would close the words.
+  tip.onmousedown = (event) => event.preventDefault();
   figure.onkeydown = (event) => {
     const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
     if (by) {
