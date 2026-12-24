@@ -46,6 +46,7 @@ fn general_summary_and_commander_follow_authoritative_updates() {
                 state: crate::GeneralState::Retreating,
             })
         }),
+        crossing: None,
     });
     let mut soldier = unit(4, ME, UnitKind::Knight);
     soldier.commanded_by = Some(general.id);

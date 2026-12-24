@@ -87,6 +87,7 @@
   {"path": "counters.governor_centres_funded", "label": "Town Center foundations a Governor paid for and started", "kind": "effect", "better": "neither"},
   {"path": "counters.governor_vassals_garrisoned", "label": "Vassals a Governor sent into a Castle of its province", "kind": "effect", "better": "neither"},
   {"path": "counters.governor_training_enabled", "label": "Stewards whose villager training a Governor switched on", "kind": "effect", "better": "neither"},
+  {"path": "counters.army_bridges", "label": "bridges an army's Engineers laid on its way (#1642)", "kind": "effect", "better": "neither"},
   {"path": "counters.general_retreats", "label": "armies a General sent home (a led army fights as one and leaves only when beaten; #1934)", "kind": "effect", "better": "neither"},
   {"path": "counters.ai_march_reversals", "label": "moves reversing more than half a march", "kind": "effect", "better": "neither"},
   {"path": "counters.ai_army_idle_minutes", "label": "idle military unit minutes with a known enemy", "kind": "effect", "better": "neither"},

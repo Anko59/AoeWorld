@@ -115,6 +115,7 @@ fn civilian(kind: UnitKind) -> bool {
             | UnitKind::Spymaster
             | UnitKind::HighChaplain
             | UnitKind::MasterOfCoin
+            | UnitKind::Engineer
             | UnitKind::Spy
             | UnitKind::FishingShip
             | UnitKind::TransportShip

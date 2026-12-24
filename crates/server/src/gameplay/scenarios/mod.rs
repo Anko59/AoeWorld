@@ -62,13 +62,16 @@ impl GameplayService {
     }
     /// Seed the existing geographic world off the async runtime. Its package,
     /// page provider and immutable navigation remain the source for the film.
-    pub(crate) async fn prepare_general_river_demo(&self) -> Result<Self, String> {
+    pub(crate) async fn prepare_general_river_demo(
+        &self,
+        engineers: usize,
+    ) -> Result<Self, String> {
         if self.map_content_hash.is_none() {
             return Err("activate a source map first".to_owned());
         }
         let mut world = self.world.clone().write_owned().await;
         let (general, span, goal) =
-            tokio::task::spawn_blocking(move || world.prepare_general_river_demo())
+            tokio::task::spawn_blocking(move || world.prepare_general_river_demo(engineers))
                 .await
                 .map_err(|e| e.to_string())?
                 .map_err(|e| e.to_string())?;

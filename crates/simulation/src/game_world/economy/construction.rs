@@ -73,13 +73,14 @@ impl GameWorld {
             if unit.player != player {
                 return Err(EconomyError::NotOwner);
             }
-            // Only Fishing Ships build Fish Traps; only villagers build the rest.
-            let expected = if trap {
-                UnitKind::FishingShip
+            // Only Fishing Ships build Fish Traps; villagers and Engineers
+            // build the rest.
+            let able = if trap {
+                unit.kind == UnitKind::FishingShip
             } else {
-                UnitKind::Villager
+                unit.kind.builds()
             };
-            if unit.kind != expected {
+            if !able {
                 return Err(EconomyError::WrongUnitKind);
             }
         }
@@ -417,7 +418,8 @@ impl GameWorld {
                 } else {
                     UnitTask::Building
                 };
-                *working.entry(target).or_insert(0) += 1;
+                *working.entry(target).or_insert(0) +=
+                    self.units[index].state.kind.building_hands();
                 // Reaching the site is progress: reset the refusal count.
                 if attempts != 0
                     && let Some(task) = self.economy.builders.get_mut(&id)

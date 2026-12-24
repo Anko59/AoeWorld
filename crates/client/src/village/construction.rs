@@ -10,16 +10,22 @@ use aoe_protocol::{BuildingKind, ConstructionState, GameplayClientMessage as Mes
 
 #[inline(never)]
 pub(super) fn builders(client: &Client) -> Vec<EntityId> {
-    selected_of(client, UnitKind::Villager)
+    selected_of(client, UnitKind::builds)
+}
+
+/// Selected own villagers, who also hunt and farm.
+#[inline(never)]
+pub(super) fn villagers(client: &Client) -> Vec<EntityId> {
+    selected_of(client, |kind| kind == UnitKind::Villager)
 }
 
 /// Selected own Fishing Ships, the builders of Fish Traps.
 #[inline(never)]
 pub(super) fn ship_builders(client: &Client) -> Vec<EntityId> {
-    selected_of(client, UnitKind::FishingShip)
+    selected_of(client, |kind| kind == UnitKind::FishingShip)
 }
 
-fn selected_of(client: &Client, kind: UnitKind) -> Vec<EntityId> {
+fn selected_of(client: &Client, fits: fn(UnitKind) -> bool) -> Vec<EntityId> {
     client
         .selected
         .units
@@ -29,7 +35,7 @@ fn selected_of(client: &Client, kind: UnitKind) -> Vec<EntityId> {
             client
                 .units
                 .get(id)
-                .is_some_and(|u| u.player == owner(client) && u.hp > 0 && u.kind == kind)
+                .is_some_and(|u| u.player == owner(client) && u.hp > 0 && fits(u.kind))
         })
         .collect()
 }
@@ -48,7 +54,7 @@ pub(super) fn allows_land_placement(client: &Client) -> bool {
             client
                 .units
                 .get(id)
-                .is_some_and(|u| u.player == owner(client) && u.kind == UnitKind::Villager)
+                .is_some_and(|u| u.player == owner(client) && u.kind.builds())
         })
 }
 
@@ -434,12 +440,12 @@ pub(super) fn interact(client: &mut Client, point: ScreenPoint) -> bool {
     let Some(b) = target(client, point) else {
         return false;
     };
-    let worker = if b.kind == BuildingKind::FishTrap {
-        UnitKind::FishingShip
-    } else {
-        UnitKind::Villager
-    };
-    if client.units.get(&ids[0]).is_none_or(|u| u.kind != worker) {
+    let trap = b.kind == BuildingKind::FishTrap;
+    if client
+        .units
+        .get(&ids[0])
+        .is_none_or(|u| u.kind.builds() == trap)
+    {
         return false;
     }
     let (id, unfinished, farm) = (
@@ -461,12 +467,17 @@ pub(super) fn interact(client: &mut Client, point: ScreenPoint) -> bool {
             },
         );
     } else if farm {
+        // An Engineer lays and repairs a farm; only a villager works it.
+        let crew = if trap { ids } else { villagers(client) };
+        let Some(&worker) = crew.first() else {
+            return false;
+        };
         let sequence = client.next_sequence;
         send(
             client,
             Message::FarmOrder {
                 sequence,
-                entity_id: ids[0],
+                entity_id: worker,
                 farm_id: id,
             },
         );

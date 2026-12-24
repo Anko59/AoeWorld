@@ -28,7 +28,8 @@ extern "C" {
     fn general_update(v: &[f64]);
 }
 
-/// `[id, army, state, training, queued, mix * 5, counts * 5]`; the panel in
+/// `[id, army, state, training, queued, mix * 5, counts * 5, squads,
+/// (leader, kind, size, state) * squads, crossing]`; the panel in
 /// `web/interface/general-panel.js` reads exactly this layout.
 pub(super) fn panel_values(id: EntityId, g: aoe_protocol::GeneralStatus) -> Vec<f64> {
     let state = match g.state {
@@ -55,6 +56,8 @@ pub(super) fn panel_values(id: EntityId, g: aoe_protocol::GeneralStatus) -> Vec<
             squad.state as u8 as f64,
         ]);
     }
+    // Zero: no water stops him.
+    values.push(g.crossing.map_or(0.0, |c| f64::from(c as u8 + 1)));
     values
 }
 

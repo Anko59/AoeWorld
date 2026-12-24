@@ -7,6 +7,7 @@ pub enum SquadKind {
     Archers,
     Cavalry,
     Siege,
+    Engineers,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -26,6 +27,7 @@ pub struct GeneralStatus {
     pub mix: [u8; 5],
     pub counts: [u16; 5],
     pub squads: [Option<SquadStatus>; 10],
+    pub crossing: Option<aoe_core::Crossing>,
 }
 
 impl GameWorld {
@@ -78,6 +80,7 @@ impl GameWorld {
                     SquadKind::Archers,
                     SquadKind::Cavalry,
                     SquadKind::Siege,
+                    SquadKind::Engineers,
                 ][squad.arm],
                 size: squad.members.len() as u8,
                 state,
@@ -91,6 +94,7 @@ impl GameWorld {
             mix: army.mix,
             counts,
             squads,
+            crossing: army.crossing,
         })
     }
 

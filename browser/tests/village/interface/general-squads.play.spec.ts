@@ -40,6 +40,26 @@ test("General roster and trainer state follow the selected commander", async ({
   await expect(panel.locator("#general-squads")).toContainText("Infantry");
   await expect(panel.locator("#general-squads")).toContainText("20/20");
   await expect(panel.locator("#general-squads")).toContainText("marching");
+  await expect(panel.locator("#general-crossing")).toBeHidden();
+  // Ten Engineers wait at a river for wood and stone.
+  await update([
+    ...infantry.slice(0, 15),
+    2,
+    ...infantry.slice(16),
+    102,
+    4,
+    10,
+    0,
+    4,
+  ]);
+  await expect(panel.locator("#general-squads li")).toHaveCount(2);
+  await expect(panel.locator("#general-squads")).toContainText("Engineers");
+  await expect(panel.locator("#general-squads")).toContainText("10/10");
+  await expect(panel.locator("#general-crossing")).toHaveText(
+    "Waiting at the river for wood and stone",
+  );
+  await update(infantry);
+  await expect(panel.locator("#general-crossing")).toBeHidden();
   await expect(panel.locator('[data-ui-id="432"]')).toHaveAttribute(
     "data-native-only",
     "true",

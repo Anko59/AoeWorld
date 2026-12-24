@@ -364,7 +364,7 @@ async fn fishing_showcase_streams_valid_managed_ships_and_a_completed_dock() {
 async fn river_recording_rejects_uniform_world_without_replacing_it() {
     let service = GameplayService::general_demo(Seed(7)).unwrap();
     let before = service.world.read().await.canonical_hash();
-    assert!(service.prepare_general_river_demo().await.is_err());
+    assert!(service.prepare_general_river_demo(0).await.is_err());
     assert_eq!(service.world.read().await.canonical_hash(), before);
     assert!(service.map_content_hash.is_none());
 }

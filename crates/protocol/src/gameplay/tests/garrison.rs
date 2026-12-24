@@ -102,6 +102,7 @@ fn general_summary_and_command_tags_are_bounded_owner_only_state() {
                 state: crate::GeneralState::Retreating,
             })
         }),
+        crossing: None,
     });
     assert_eq!(u.for_viewer(PlayerId(0)), u);
     let foreign = u.for_viewer(PlayerId(1));

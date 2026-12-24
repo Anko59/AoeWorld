@@ -1,11 +1,14 @@
 //! Optional local crossing heuristic, using only explored public terrain
 //! (`ai/aoe_ai/play/bridges.py`).
-use aoe_sdk::{BuildingKind, EntityId, Order, TileCoord, UnitTask};
+use aoe_sdk::{BuildingKind, EntityId, Order, TileCoord, UnitKind, UnitTask};
 
 use crate::blackboard::Plan;
 use crate::context::{Context, OrderBudgetExhausted};
 use crate::geometry::{centroid, dist, nearest};
 use crate::view::Unit;
+
+/// Engineers a realm keeps once water stops its army.
+const ENGINEERS: usize = 2;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct BridgeManager {
@@ -75,11 +78,23 @@ impl BridgeManager {
             })
             .cloned()
             .collect();
-        let Some(worker) = nearest(&workers, start, Unit::tile) else {
-            return Ok(());
-        };
-        if !ctx.land_reachable(worker.tile(), start) {
-            return Ok(());
+        // Engineers go first: they build faster and leave the villagers at work.
+        let mut crew: Vec<Unit> = ctx
+            .units
+            .iter()
+            .filter(|u| u.kind == UnitKind::Engineer && u.alive && !ctx.busy.contains(&u.id))
+            .cloned()
+            .collect();
+        crew.retain(|u| ctx.land_reachable(u.tile(), start));
+        if crew.is_empty() {
+            train_engineer(ctx)?;
+            let Some(worker) = nearest(&workers, start, Unit::tile) else {
+                return Ok(());
+            };
+            if !ctx.land_reachable(worker.tile(), start) {
+                return Ok(());
+            }
+            crew.push(worker.clone());
         }
         let count = (end.0 - start.0).abs().max((end.1 - start.1).abs()) - 1;
         let cost = ctx
@@ -90,22 +105,59 @@ impl BridgeManager {
         }
         ctx.spend(cost)?;
         let order = Order::BuildBridge {
-            builders: vec![EntityId(worker.id)],
+            builders: crew.iter().map(|u| EntityId(u.id)).collect(),
             from: TileCoord::new(start.0, start.1),
             to: TileCoord::new(end.0, end.1),
         };
         ctx.order_or_stop("build_bridge", order)?;
-        let (tick, id) = (ctx.tick, worker.id);
+        let tick = ctx.tick;
         let board = &mut *ctx.board;
         board.plans.push(Plan {
             kind: BuildingKind::Bridge,
             tile: (start.0.min(end.0), start.1.min(end.1)),
             tick,
         });
-        board
-            .builders
-            .insert(id, (format!("{:?}", BuildingKind::Bridge), start));
+        for unit in crew {
+            board
+                .builders
+                .insert(unit.id, (format!("{:?}", BuildingKind::Bridge), start));
+        }
         board.bump("bridges");
         Ok(())
     }
+}
+
+/// Water lies between the army and its target: the next bridge has a crew of
+/// its own.
+fn train_engineer(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
+    let kind = UnitKind::Engineer;
+    let fielded = ctx.units.iter().filter(|u| u.kind == kind).count();
+    let coming = ctx
+        .buildings
+        .iter()
+        .flat_map(|b| &b.queued_units)
+        .filter(|&&queued| queued == kind)
+        .count();
+    if !ctx.castle() || fielded + coming >= ENGINEERS || ctx.free_population() <= 0 {
+        return Ok(());
+    }
+    let Some(workshop) = ctx
+        .buildings
+        .iter()
+        .find(|b| b.kind == BuildingKind::SiegeWorkshop && b.complete && b.queue_length == 0)
+        .map(|b| b.id)
+    else {
+        return Ok(());
+    };
+    let cost = ctx.unit_price(kind);
+    if crate::roster::can_recruit(ctx, kind) && ctx.try_spend(cost)? {
+        let order = Order::Train {
+            building: EntityId(workshop),
+            kind,
+        };
+        ctx.order_or_stop("train", order)?;
+        ctx.queued += 1;
+        ctx.board.bump("engineer_trained");
+    }
+    Ok(())
 }

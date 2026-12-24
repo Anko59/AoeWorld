@@ -10,7 +10,7 @@ pub use manager_titles::{
     CIV_TITLES, GENERIC_TITLES, TITLE_ROLES, civilisation_group, manager_title,
 };
 mod bridge;
-pub use bridge::{BridgeSpan, raster_bridge_line, snap_bridge_start};
+pub use bridge::{BridgeSpan, Crossing, raster_bridge_line, snap_bridge_start};
 #[cfg(test)]
 mod chat_tests;
 mod clamp;

@@ -23,7 +23,7 @@ pub use gameplay::{ProjectileKind, ProjectileState};
 use aoe_core::{EntityId, PlayerId, Position, Region, Tick};
 pub use gameplay::{
     AbbotCommand, AbbotIntent, AbbotStatus, Age, BuildingFlags, BuildingKind, CarriedResource,
-    ClientMessage as GameplayClientMessage, CommandResult, ConstructionState,
+    ClientMessage as GameplayClientMessage, CommandResult, ConstructionState, Crossing,
     Error as GameplayError, FieldHero, GOVERNOR_TOWNS, GameplayBuildingState, GameplayPlayerState,
     GarrisonUnitState, GeneralCommand, GeneralState, GeneralStatus, GovernorCommand,
     GovernorIntent, GovernorReport, HeroCard, HitState, MARKET_MAX_LOTS, MARKET_MAX_PRICE,

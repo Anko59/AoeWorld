@@ -36,6 +36,7 @@ impl GameWorld {
             army.waypoints.push_back((destination, attack_move));
             return Ok(());
         }
+        self.enlist_engineers(id);
         self.start_owner_general_move(id, destination, attack_move)?;
         self.economy
             .generals
@@ -47,7 +48,7 @@ impl GameWorld {
         Ok(())
     }
 
-    fn start_owner_general_move(
+    pub(super) fn start_owner_general_move(
         &mut self,
         id: EntityId,
         destination: WorldPosition,
@@ -78,8 +79,21 @@ impl GameWorld {
                 }
                 issued?;
                 self.cancel_transport_journey(id);
-            } else {
-                self.issue_move(id, destination)?;
+            } else if let Err(error) = self.issue_move(id, destination) {
+                let commander = self.unit(id).ok_or(GameWorldError::UnknownEntity)?;
+                if error != GameWorldError::Unreachable {
+                    return Err(error.into());
+                }
+                // No way over land: he leads the army to the bank, where it
+                // has a bridge laid or his card says why not.
+                self.issue_formation_move(
+                    commander.player,
+                    &[id],
+                    aoe_core::Formation::Line,
+                    destination,
+                    false,
+                    false,
+                )?;
             }
             self.move_queues.remove(&id);
             self.restore_general_stances(id);
@@ -106,6 +120,8 @@ impl GameWorld {
             .get_mut(&id)
             .ok_or(GameWorldError::UnknownEntity)?;
         army.owner_march = Some(attack_move);
+        army.crossing = None;
+        army.crossing_after = 0;
         army.solo = false;
         army.state = GeneralState::Marching;
         army.retreat_until = 0;
@@ -146,6 +162,7 @@ impl GameWorld {
             .iter()
             .filter_map(|&id| self.unit(id))
             .filter(|u| u.hp > 0 && !self.embarked(u.id))
+            .filter(|u| !self.economy.builders.contains_key(&u.id))
             .collect();
         available.push(general);
         let reached_or_failed = |id| {
@@ -160,6 +177,9 @@ impl GameWorld {
             && available.iter().all(|u| !self.general_unit_busy(u));
         if !finished {
             self.march_squads(id, &available, goal, false, changed, work);
+            return;
+        }
+        if self.bridge_the_way(general, goal, changed, work) {
             return;
         }
         let Some(army) = self.economy.generals.armies.get_mut(&id) else {

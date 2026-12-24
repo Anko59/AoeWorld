@@ -113,6 +113,7 @@ impl UnitKind {
                 | Self::Spymaster
                 | Self::HighChaplain
                 | Self::MasterOfCoin
+                | Self::Engineer
                 | Self::Spy
                 | Self::CavalryArcher
                 | Self::CamelRider

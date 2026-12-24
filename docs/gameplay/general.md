@@ -71,6 +71,33 @@ until the next army march or Stop, and the General is no longer in the shared
 block. He uses the same offensive movement and friendly collision recovery as any
 other single-unit group.
 
+## Engineers and rivers
+
+An Engineer (Siege Workshop, Castle Age, 60 food and 40 gold, 25 seconds) is a
+soldier without a weapon who builds. He builds and repairs all a villager may,
+as fast as three villagers, and never gathers, farms or fights. Up to ten walk
+with a General in a squad of their own behind the archers. A General takes idle
+Engineers within 24 tiles along at each march order; one his owner sent
+somewhere stays there until he is ordered together with a General.
+
+Ordered over water, an army walks to the bank and its Engineers lay a bridge at
+a known site within 24 tiles that shortens the way (25 wood and 5 stone a tile,
+the ordinary price). The army then goes on, and does the same at the next river.
+`GeneralStatus.crossing` and his panel say what happens or why it does not:
+
+| State | Meaning |
+| --- | --- |
+| Laying | The Engineers are at work |
+| NoEngineer | No Engineer in this army; the march ends at the bank |
+| NoPlace | No known site near the bank; the march ends there |
+| NoMaterials | He waits and looks again every three seconds |
+| Enemies | Visible enemies within eight tiles of the far bank; he waits too |
+
+A new order or Stop ends the wait. `economy/general/crossing.rs` holds the rule,
+and the counter `army_bridges` counts the bridges laid this way. An AI realm
+whose army finds water in its way trains two Engineers and sends them to the
+bridge; without them it sends a villager, as before.
+
 ## March and combat
 
 Right-clicking ground with a General selected sends an ordinary move order.

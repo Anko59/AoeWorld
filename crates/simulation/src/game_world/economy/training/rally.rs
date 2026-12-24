@@ -122,12 +122,15 @@ impl GameWorld {
             RallyTarget::Animal(animal) if unit.kind == UnitKind::Villager => {
                 self.hunt_at_rally(id, animal, rally)
             }
-            RallyTarget::Building(target) if unit.kind == UnitKind::Villager => {
+            RallyTarget::Building(target) if unit.kind.builds() => {
                 match self.building(target).filter(|b| b.player == unit.player) {
                     Some(b) if !b.is_complete() => {
                         self.issue_construct(unit.player, &[id], target).is_ok()
                     }
-                    Some(b) if b.kind == super::super::BuildingKind::Farm => {
+                    Some(b)
+                        if b.kind == super::super::BuildingKind::Farm
+                            && unit.kind == UnitKind::Villager =>
+                    {
                         self.issue_farm(unit.player, id, target).is_ok()
                     }
                     _ => false,

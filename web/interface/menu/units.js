@@ -78,5 +78,6 @@ export default [
   [69, "Admiral", "Admiral", 632, null, null, [["Wonder", 2]], "Melee", [75, 0, 0, 0], [200, 100], [0, 0, 6], [0, 0, 1000, 0, 60], ["KingStand", "KingWalk", "KingStand", "KingDie"]],
   [70, "Spymaster", "Spymaster", 632, null, null, [["Wonder", 3]], "Melee", [75, 0, 0, 0], [200, 100], [0, 0, 6], [0, 0, 1000, 0, 60], ["KingStand", "KingWalk", "KingStand", "KingDie"]],
   [71, "HighChaplain", "High Chaplain", 632, null, null, [["Wonder", 4]], "Melee", [75, 0, 0, 0], [200, 100], [0, 0, 6], [0, 0, 1000, 0, 60], ["KingStand", "KingWalk", "KingStand", "KingDie"]],
-  [72, "MasterOfCoin", "Master of Coin", 632, null, null, [["Wonder", 5]], "Melee", [75, 0, 0, 0], [200, 100], [0, 0, 6], [0, 0, 1000, 0, 60], ["KingStand", "KingWalk", "KingStand", "KingDie"]]
+  [72, "MasterOfCoin", "Master of Coin", 632, null, null, [["Wonder", 5]], "Melee", [75, 0, 0, 0], [200, 100], [0, 0, 6], [0, 0, 1000, 0, 60], ["KingStand", "KingWalk", "KingStand", "KingDie"]],
+  [73, "Engineer", "Engineer", 83, null, null, [["SiegeWorkshop", 9]], "Melee", [45, 0, 0, 0], [200, 96], [0, 0, 12], [60, 0, 40, 0, 25], ["VillagerStand", "CarryWood", "VillagerStand", "VillagerDie"]]
 ];

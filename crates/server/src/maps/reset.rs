@@ -212,9 +212,10 @@ pub(crate) async fn reset(
                 }
             }
         }
-        Some("general-river") => {
+        Some(name @ ("general-river" | "engineers-river")) => {
+            let engineers = if name == "general-river" { 0 } else { 3 };
             let active = state.gameplay.read().await.clone();
-            match active.prepare_general_river_demo().await {
+            match active.prepare_general_river_demo(engineers).await {
                 Ok(service) => service,
                 Err(reason) => {
                     tracing::warn!(%reason, "source river recording setup failed");

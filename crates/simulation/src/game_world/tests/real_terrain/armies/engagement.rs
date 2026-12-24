@@ -67,7 +67,7 @@ fn fight() -> ([u8; 32], BTreeSet<EntityId>) {
     // CI uses prepared river pages. The private match uses the same orders on
     // the source map, with its existing forest determining the flank's heading.
     let mut w = crate::game_world::terrain_fixtures::build("river").world;
-    let (general, _, goal) = w.prepare_general_river_demo().unwrap();
+    let (general, _, goal) = w.prepare_general_river_demo(0).unwrap();
     w.set_tick_hz(20);
     w.set_fog_disabled(false);
     for _ in 0..24 {

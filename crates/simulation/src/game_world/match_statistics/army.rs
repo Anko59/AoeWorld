@@ -25,9 +25,8 @@ pub(super) fn value(world: &GameWorld, counts: &[u32], row: &mut RealmStatistics
 pub(super) fn class(kind: UnitKind) -> Option<usize> {
     use UnitKind::*;
     Some(match kind {
-        Villager | FishingShip | TradeCart | TradeCog | Steward | Vassal | TransportShip => {
-            return None;
-        }
+        Villager | Engineer | FishingShip | TradeCart | TradeCog | Steward | Vassal
+        | TransportShip => return None,
         Militia | ManAtArms | Spearman | LongSwordsman | Pikeman | TwoHandedSwordsman
         | Champion | Halberdier => 0,
         Archer | Skirmisher | Crossbowman | EliteSkirmisher | Arbalester | CavalryArcher

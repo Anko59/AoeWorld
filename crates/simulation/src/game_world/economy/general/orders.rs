@@ -38,7 +38,7 @@ impl GameWorld {
                 self.economy.generals.manual.insert(id, self.tick.0);
             } else if self
                 .unit(id)
-                .is_some_and(|u| u.hp > 0 && role(u.kind).is_some())
+                .is_some_and(|u| u.hp > 0 && squads::arm(u.kind).is_some())
                 && self.vassal_controller(id).is_none()
             {
                 // Never in an army: it is detached all the same, so a General
@@ -107,6 +107,7 @@ impl GameWorld {
             return Ok(());
         }
         let (ids, _) = self.formation_members(player, ids)?;
+        self.engineers_follow_order(player, &ids);
         let mut independent = Vec::new();
         let mut commanders = Vec::new();
         for &id in &ids {
@@ -344,6 +345,7 @@ impl GameWorld {
         a.destination = None;
         a.owner_march = None;
         a.waypoints.clear();
+        a.crossing = None;
         a.routed = None;
         a.layout = None;
         a.commander_march = None;

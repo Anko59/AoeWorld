@@ -7,7 +7,10 @@ use super::*;
 mod march_churn_tests;
 
 pub(super) const SQUAD_LIMIT: usize = 10;
-const CAPACITY: [usize; 4] = [20, 15, 10, 5];
+const CAPACITY: [usize; 5] = [20, 15, 10, 5, 10];
+/// The one squad that builds: Engineers fill no fighting role, so an army
+/// neither buys them nor counts them in its mix.
+pub(super) const ENGINEERS: usize = 4;
 
 #[derive(Debug)]
 pub(crate) struct Squad {
@@ -19,6 +22,9 @@ pub(crate) struct Squad {
 }
 
 pub(super) fn arm(kind: UnitKind) -> Option<usize> {
+    if kind == UnitKind::Engineer {
+        return Some(ENGINEERS);
+    }
     role(kind).map(|role| if role == 4 { 2 } else { role })
 }
 
@@ -38,7 +44,9 @@ impl Army {
                 .find(|(a, size)| *a == arm && *size < CAPACITY[arm])
             {
                 *size += 1;
-            } else if offices.len() < SQUAD_LIMIT {
+            } else if offices.len() < SQUAD_LIMIT
+                && (arm != ENGINEERS || offices.iter().all(|&(a, _)| a != ENGINEERS))
+            {
                 offices.push((arm, 1));
             } else {
                 return false;

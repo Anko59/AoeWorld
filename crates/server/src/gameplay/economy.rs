@@ -95,6 +95,7 @@ pub(super) fn wire_general(g: aoe_simulation::GeneralStatus) -> aoe_protocol::Ge
                     aoe_simulation::SquadKind::Archers => aoe_protocol::SquadKind::Archers,
                     aoe_simulation::SquadKind::Cavalry => aoe_protocol::SquadKind::Cavalry,
                     aoe_simulation::SquadKind::Siege => aoe_protocol::SquadKind::Siege,
+                    aoe_simulation::SquadKind::Engineers => aoe_protocol::SquadKind::Engineers,
                 },
                 size: s.size,
                 state: match s.state {
@@ -107,6 +108,7 @@ pub(super) fn wire_general(g: aoe_simulation::GeneralStatus) -> aoe_protocol::Ge
                 },
             })
         }),
+        crossing: g.crossing,
     }
 }
 pub(super) fn unit_state(world: &GameWorld, unit: &GameUnit) -> GameplayUnitState {

@@ -1,4 +1,5 @@
-//! Original map terrain with a local recording army and a completed bridge.
+//! Original map terrain with a local recording army at a river: over a
+//! completed bridge, or with Engineers who have yet to lay it.
 use crate::{BuildingKind, EconomyError, GameWorld, Terrain, UnitKind};
 use aoe_core::{BridgeSpan, EntityId, PlayerId, TileCoord, WorldPosition};
 use aoe_map::WaterKind;
@@ -13,6 +14,7 @@ impl GameWorld {
     /// At most 16,384 sample origins, two diagonal axes and 24 tiles per half-span.
     pub fn prepare_general_river_demo(
         &mut self,
+        engineers: usize,
     ) -> Result<(EntityId, BridgeSpan, WorldPosition), EconomyError> {
         let side = self.config.width_tiles.min(self.config.height_tiles);
         let low = (side / 2 - 256).max(8);
@@ -99,25 +101,15 @@ impl GameWorld {
         }
         self.config.tick_hz = 5; // Four-times showcase clock, same movement rules.
         self.set_fog_disabled(true);
-        self.insert_building_shape(
-            PlayerId(0),
-            BuildingKind::Bridge,
-            span.footprint(),
-            true,
-            Some(span),
-        )?;
-        if let Terrain::Map { overlay, .. } = &mut self.terrain {
-            overlay
-                .add_bridge(span)
-                .map_err(|_| EconomyError::Capacity)?;
+        if engineers == 0 {
+            self.place_finished_bridge(span)?;
+        } else if let Some(player) = self.economy.players.get_mut(&PlayerId(0)) {
+            player.stockpile.wood = 2_000;
+            player.stockpile.stone = 1_000;
         }
-        for tile in span.tiles() {
-            self.economy.blocked_tiles.remove(&tile);
-        }
-        self.management_ground_changed(span.footprint());
-        self.collision_opened(span.footprint());
         for (n, tile) in soldiers.into_iter().enumerate() {
             let kind = match n {
+                _ if n < engineers => UnitKind::Engineer,
                 0..40 => UnitKind::Militia,
                 40..70 => UnitKind::Archer,
                 70..90 => UnitKind::Knight,

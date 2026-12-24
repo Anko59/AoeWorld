@@ -3,6 +3,7 @@ use crate::game_world::{IdList, IdMap, IdTree};
 use crate::{GameUnit, GameWorld, UnitKind};
 use aoe_core::{EntityId, PlayerId, WorldPosition};
 use std::collections::{BTreeSet, VecDeque};
+mod crossing;
 mod decisions;
 mod fight;
 mod hash;
@@ -66,6 +67,9 @@ pub(crate) struct Army {
     pub follow: Option<WorldPosition>,
     /// The player is moving the General alone; the army holds and is not led.
     pub solo: bool,
+    /// The water ahead and what is done about it, and when to look again.
+    pub crossing: Option<aoe_core::Crossing>,
+    pub crossing_after: u64,
     /// The player pressed Train: recruits are bought until the army is full.
     pub training: bool,
     /// Unit-mix sliders per role; a role at zero is never bought.
@@ -84,6 +88,8 @@ pub(crate) struct Manager {
     pub work: GeneralWork,
     /// Armies a General has sent home (cumulative); the benchmark counter.
     pub retreats: u64,
+    /// Bridges armies laid on their way (cumulative); the benchmark counter.
+    pub bridges: u64,
     pub appearance_changes: IdTree,
 }
 pub(super) fn role(kind: UnitKind) -> Option<usize> {
@@ -162,6 +168,8 @@ impl GameWorld {
                 commander_march: None,
                 follow: None,
                 solo: false,
+                crossing: None,
+                crossing_after: 0,
                 training: false,
                 mix: DEFAULT_MIX,
                 stances: [None; GENERAL_ARMY_LIMIT + 1],
@@ -244,6 +252,7 @@ impl GameWorld {
         a.destination = None;
         a.owner_march = None;
         a.waypoints.clear();
+        a.crossing = None;
         a.routed = None;
         a.layout = None;
         a.commander_march = None;
@@ -276,6 +285,7 @@ impl GameWorld {
                 return;
             }
             a.destination = Some(destination);
+            a.crossing = None;
             a.routed = None;
             a.layout = None;
             a.commander_march = None;
@@ -286,7 +296,7 @@ impl GameWorld {
     }
     pub(crate) fn claim_general_unit(&mut self, g: EntityId, u: GameUnit) {
         if self.vassal_controller(u.id).is_some()
-            || role(u.kind).is_none()
+            || squads::arm(u.kind).is_none()
             || u.hp == 0
             || self.embarked(u.id)
             || self.economy.generals.controlled.contains_key(&u.id)

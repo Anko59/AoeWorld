@@ -67,6 +67,11 @@ impl Economy {
                     h.update(&[u8::from(attack_move)]);
                 }
             }
+            if let Some(crossing) = a.crossing {
+                h.update(b"crossing");
+                h.update(&[crossing as u8]);
+                h.update(&a.crossing_after.to_le_bytes());
+            }
             h.update(&(a.squads.len() as u64).to_le_bytes());
             for squad in &a.squads {
                 h.update(&[squad.arm as u8, u8::from(squad.final_leg)]);

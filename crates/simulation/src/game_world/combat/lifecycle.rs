@@ -288,7 +288,7 @@ impl GameWorld {
                 .imported_unit_stats(player, kind)
                 .and_then(|row| row.death_millis)
                 .map_or(1000, u64::from),
-            crate::UnitKind::Villager => 1500_u64,
+            crate::UnitKind::Villager | crate::UnitKind::Engineer => 1500_u64,
             crate::UnitKind::Scout => 1900,
             crate::UnitKind::Militia => 1000,
             crate::UnitKind::ManAtArms => 1100,

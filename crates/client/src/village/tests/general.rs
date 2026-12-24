@@ -12,6 +12,7 @@ fn status() -> GeneralStatus {
         mix: [35, 30, 20, 10, 5],
         counts: [20, 10, 6, 4, 2],
         squads: [None; 10],
+        crossing: None,
     }
 }
 
@@ -20,7 +21,8 @@ fn the_panel_receives_state_training_mix_and_counts_in_a_fixed_layout() {
     assert_eq!(
         panel_values(EntityId(9), status()),
         [
-            9.0, 42.0, 2.0, 1.0, 3.0, 35.0, 30.0, 20.0, 10.0, 5.0, 20.0, 10.0, 6.0, 4.0, 2.0, 0.0
+            9.0, 42.0, 2.0, 1.0, 3.0, 35.0, 30.0, 20.0, 10.0, 5.0, 20.0, 10.0, 6.0, 4.0, 2.0, 0.0,
+            0.0
         ]
     );
 }
@@ -36,7 +38,23 @@ fn the_panel_receives_authoritative_squad_leaders_sizes_and_states() {
     });
     assert_eq!(
         &panel_values(EntityId(9), g)[15..],
-        &[1.0, 101.0, 0.0, 20.0, 1.0]
+        &[1.0, 101.0, 0.0, 20.0, 1.0, 0.0]
+    );
+}
+
+#[wasm_bindgen_test]
+fn the_panel_receives_the_engineers_and_what_stops_the_army_at_a_river() {
+    let mut g = status();
+    g.squads[0] = Some(aoe_protocol::SquadStatus {
+        leader: EntityId(102),
+        kind: aoe_protocol::SquadKind::Engineers,
+        size: 2,
+        state: GeneralState::Idle,
+    });
+    g.crossing = Some(aoe_protocol::Crossing::NoMaterials);
+    assert_eq!(
+        &panel_values(EntityId(9), g)[15..],
+        &[1.0, 102.0, 4.0, 2.0, 0.0, 4.0]
     );
 }
 

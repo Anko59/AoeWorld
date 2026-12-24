@@ -31,6 +31,17 @@ pub(in crate::game_world::tests::economy) fn river_sized(
     cross: Option<usize>,
     side_meters: u64,
 ) -> GameWorld {
+    rivers_sized(horizontal, &[span], coverage, cross, side_meters)
+}
+
+/// Rivers side by side, each across the whole map.
+pub(super) fn rivers_sized(
+    horizontal: bool,
+    spans: &[std::ops::Range<usize>],
+    coverage: u8,
+    cross: Option<usize>,
+    side_meters: u64,
+) -> GameWorld {
     let (mut package, _, _) = fixture::flat_fixture(true);
     let mut elevation = Vec::new();
     let mut water = Vec::new();
@@ -68,13 +79,15 @@ pub(in crate::game_world::tests::economy) fn river_sized(
                                 i % usize::from(axis)
                             }
                         })
-                        && span.contains(
-                            &(if horizontal {
-                                i % usize::from(axis)
-                            } else {
-                                i / usize::from(axis)
-                            }),
-                        )
+                        && spans.iter().any(|span| {
+                            span.contains(
+                                &(if horizontal {
+                                    i % usize::from(axis)
+                                } else {
+                                    i / usize::from(axis)
+                                }),
+                            )
+                        })
                     {
                         coverage
                     } else {

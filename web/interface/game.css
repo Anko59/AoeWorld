@@ -236,6 +236,7 @@ html[data-lod="map"] #steward-domain, html[data-lod="markers"] #steward-domain {
 .submode { flex:1; text-align:center; padding:2px 0; border:1px solid #5d6350; color:#9b9f8e; }
 .submode[aria-current=true] { color:#f5e1a5; border-color:#d9bd7d; background:#4c563e; }
 #general-army { color:#f0d48c; margin:2px 0 4px; }
+#general-crossing { color:#ffd27a; margin:0 0 4px; }
 .menu-slider { display:grid; grid-template-columns:minmax(0,100px) minmax(0,1fr) 4ch; align-items:center; gap:6px; }
 .office-sliders { display:grid; align-content:start; gap:3px; min-width:0; }
 .menu-slider input { width:100%; }

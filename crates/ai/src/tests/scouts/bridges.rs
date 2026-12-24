@@ -1,12 +1,12 @@
 //! `ai/tests/test_bridges.py`: the optional local crossing heuristic.
-use aoe_sdk::{Age, BuildingKind, CommandResult, UnitKind};
+use aoe_sdk::{Age, BuildingKind, CommandResult, Order, UnitKind};
 
 use crate::blackboard::Blackboard;
 use crate::brain;
 use crate::config::Config;
 use crate::play::bridges::BridgeManager;
 use crate::tests::fake::{
-    FakeWorld, Recorder, base, economy, foreign_building, unit_of, with_context,
+    FakeWorld, Recorder, base, building, economy, foreign_building, unit_of, with_context,
 };
 use crate::view::Economy;
 
@@ -142,4 +142,55 @@ fn test_a_bridge_that_leads_away_from_the_target_is_not_built() {
     let mut world = setup(200);
     world.bridge_site_fn = Some(Box::new(|_, _| Some(((65, 50), (55, 50)))));
     assert!(bridges_of(&world, &enabled()).bridges().is_empty());
+}
+
+#[test]
+fn test_engineers_lay_the_bridge_and_leave_the_villagers_at_work() {
+    let mut world = castle(setup(200));
+    for id in [300, 301] {
+        world.units.push(unit_of(id, UnitKind::Engineer, (60, 48)));
+    }
+    let seat = bridges_of(&world, &enabled());
+    assert_eq!(seat.bridges().len(), 1);
+    assert_eq!(seat.bridges()[0].0, [300, 301]);
+}
+
+#[test]
+fn test_water_before_the_army_trains_engineers_up_to_two() {
+    let trained = |engineers: u32| {
+        let mut world = castle(setup(200));
+        world
+            .buildings
+            .push(building(510, BuildingKind::SiegeWorkshop, (54, 54)));
+        world.economy = world.economy.map(|e| Economy {
+            food: 500,
+            gold: 500,
+            population_cap: 50,
+            ..e
+        });
+        // Out of reach of the bank, so the villager still builds.
+        for id in 0..engineers {
+            world
+                .units
+                .push(unit_of(300 + id, UnitKind::Engineer, (80, 50)));
+        }
+        world.route_fn = Some(Box::new(|from, to| {
+            (to.0 <= 65 && from.0 <= 65).then(|| vec![from, to])
+        }));
+        let seat = bridges_of(&world, &enabled());
+        assert_eq!(seat.bridges().len(), 1);
+        seat.orders
+            .iter()
+            .filter(|order| {
+                matches!(
+                    order,
+                    Order::Train {
+                        kind: UnitKind::Engineer,
+                        ..
+                    }
+                )
+            })
+            .count()
+    };
+    assert_eq!([trained(0), trained(1), trained(2)], [1, 1, 0]);
 }

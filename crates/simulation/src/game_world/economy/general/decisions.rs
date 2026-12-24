@@ -114,6 +114,7 @@ impl GameWorld {
             .iter()
             .filter_map(|&id| self.unit(id))
             .filter(|unit| unit.hp > 0 && !self.embarked(unit.id))
+            .filter(|unit| !self.economy.builders.contains_key(&unit.id))
             .collect();
         units.push(commander);
         units
@@ -152,6 +153,7 @@ impl DecisionView {
                     && !v.moving
                     && !v.planning
                     && v.attack_target.is_none()
+                    && v.kind != UnitKind::Engineer
                     && objective
                         .is_none_or(|goal| distance(v.position, goal) <= (24 * 1024_i64).pow(2))
                     && contact(v.position)
@@ -276,7 +278,10 @@ impl GameWorld {
             let healthy: Vec<_> = army
                 .iter()
                 .copied()
-                .filter(|v| state != GeneralState::Fighting || v.hp * 3 >= v.max_hp)
+                .filter(|v| {
+                    state != GeneralState::Fighting
+                        || (v.hp * 3 >= v.max_hp && v.kind != UnitKind::Engineer)
+                })
                 .collect();
             self.march_squads(
                 u.id,

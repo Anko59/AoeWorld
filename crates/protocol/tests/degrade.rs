@@ -100,6 +100,7 @@ fn a_unit_that_breaks_a_rule_is_named_repaired_and_the_rest_arrive() {
                 mix: [0; 5],
                 counts: [0; 5],
                 squads: [None; 10],
+                crossing: None,
             });
         }),
         ("unit.general", |u| {
@@ -112,6 +113,7 @@ fn a_unit_that_breaks_a_rule_is_named_repaired_and_the_rest_arrive() {
                 mix: [0; 5],
                 counts: [100, 101, 0, 0, 0],
                 squads: [None; 10],
+                crossing: None,
             });
         }),
         ("unit.facing", |u| u.facing = 8),

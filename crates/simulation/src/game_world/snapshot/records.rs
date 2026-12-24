@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 83;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 87;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -122,6 +122,10 @@ pub enum Management {
         destination: Option<WorldPosition>,
         /// Presence marks an owner march, and the flag records attack-move.
         owner_march: Option<bool>,
+        /// What the army does about the water ahead of it.
+        crossing: Option<aoe_core::Crossing>,
+        /// The tick a waiting army looks again.
+        crossing_after: u64,
     },
     Vassal(VassalSettings),
     Abbot {
