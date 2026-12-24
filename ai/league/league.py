@@ -255,6 +255,7 @@ class League:
         return {
             "id": f"{series['id']}-{turn:02}", "round": store.control()["round"], "stage": RANKED, "purpose": "league",
             "arena": series["arena"], "seed": series["seed"], "series": series["id"], "turn": turn, "seats": seats, "minutes": series["minutes"],
+            "record": bool(final),  # to be watched and filmed later
         }
 
     def final(self, count):
