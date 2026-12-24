@@ -195,3 +195,51 @@ fn a_loaded_walk_does_not_count_as_the_owners_order() {
     assert_eq!(restored.villager_post_tick(walker), None);
     assert!(restored.villager_post_tick(sent).is_some());
 }
+
+/// A villager whose House is finished, and nothing else is left to build.
+fn builder_at_rest() -> (GameWorld, EntityId) {
+    let mut world = seated();
+    let builder = villager_at(&mut world, 99, 100);
+    let site = house(&mut world, 101);
+    world
+        .issue_construct(PlayerId(0), &[builder], site)
+        .unwrap();
+    for _ in 0..4_000 {
+        world.advance();
+        if world.building(site).unwrap().is_complete() {
+            break;
+        }
+    }
+    advance(&mut world, 5);
+    assert_eq!(job(&world, builder), None);
+    (world, builder)
+}
+
+/// Seen in the owner's game: three builders finished a mill, and the farm
+/// placed beside them seconds later waited for its sower from far away.
+#[test]
+fn a_builder_at_rest_joins_a_new_foundation_whose_own_builder_is_far_away() {
+    let (mut world, builder) = builder_at_rest();
+    let stander = villager_at(&mut world, 99, 104);
+    advance(&mut world, 200);
+    assert_eq!((job(&world, builder), job(&world, stander)), (None, None));
+    let far = villager_at(&mut world, 150, 100);
+    let near = house(&mut world, 112);
+    world.issue_construct(PlayerId(0), &[far], near).unwrap();
+    advance(&mut world, 5);
+    assert_eq!(job(&world, far), Some(near));
+    assert_eq!(job(&world, builder), Some(near));
+    assert_eq!(job(&world, stander), None, "it was not building before");
+}
+
+/// Stopped by its owner after the work, it stays.
+#[test]
+fn a_builder_its_owner_stopped_after_the_work_does_not_join() {
+    let (mut world, builder) = builder_at_rest();
+    world.issue_stop(PlayerId(0), builder).unwrap();
+    let far = villager_at(&mut world, 150, 100);
+    let near = house(&mut world, 112);
+    world.issue_construct(PlayerId(0), &[far], near).unwrap();
+    advance(&mut world, 5);
+    assert_eq!(job(&world, builder), None);
+}

@@ -1,7 +1,8 @@
 //! Idle hands and lone sites find each other: a person's villager that falls
-//! idle looks for an unfinished foundation, and a foundation whose last builder
-//! left calls the idle villagers near it (#2363). Both are events, so a world
-//! where nothing changed looks at nothing.
+//! idle looks for an unfinished foundation, a foundation whose last builder
+//! left calls the idle villagers near it, and a new one calls the builders
+//! resting near it (#2363). All are events, so a world where nothing changed
+//! looks at nothing.
 use super::nearby::CARRY_ON_TILES;
 use super::*;
 use std::collections::BTreeSet;
@@ -27,7 +28,17 @@ pub(crate) struct IdleHands {
     trades: BTreeMap<EntityId, EntityId>,
     /// The other way round: who comes back to a Farm.
     keepers: BTreeMap<EntityId, EntityId>,
+    /// Villagers of a person whose last job was building and who have none now.
+    resting: BTreeSet<EntityId>,
+    /// A person's foundations placed since the last look.
+    placed: Vec<EntityId>,
     opened: bool,
+}
+
+/// No walk is shorter than the straight line, so this misses no site.
+fn in_reach(from: TileCoord, footprint: TileRect) -> bool {
+    let near = u64::from(CARRY_ON_TILES.unsigned_abs() + 1).pow(2);
+    foundations::footprint_gap(from, footprint) <= near
 }
 
 impl IdleHands {
@@ -93,6 +104,52 @@ impl GameWorld {
 
     pub(in crate::game_world) fn villager_took_job(&mut self, id: EntityId) {
         self.economy.dispatch.hands.posted.remove(&id);
+        self.economy.dispatch.hands.resting.remove(&id);
+    }
+
+    /// Its site is done: a builder left without a job answers the next
+    /// foundation placed near it, whoever else is on the way there.
+    pub(super) fn rest_after_building(&mut self, builder: EntityId) {
+        if !self.economy.builders.contains_key(&builder)
+            && !self.economy.gatherers.contains_key(&builder)
+            && self
+                .unit(builder)
+                .is_some_and(|u| self.vision.human_seats.contains(&u.player))
+        {
+            self.economy.dispatch.hands.resting.insert(builder);
+        }
+    }
+
+    pub(in crate::game_world) fn foundation_placed(&mut self, player: PlayerId, site: EntityId) {
+        if self.vision.human_seats.contains(&player)
+            && !self.economy.dispatch.hands.resting.is_empty()
+        {
+            self.economy.dispatch.hands.placed.push(site);
+        }
+    }
+
+    /// The builders without a job near the foundations placed since.
+    fn resting_beside_new_sites(&mut self) -> BTreeSet<EntityId> {
+        let placed = std::mem::take(&mut self.economy.dispatch.hands.placed);
+        let mut called = BTreeSet::new();
+        if placed.is_empty() {
+            return called;
+        }
+        let mut resting = std::mem::take(&mut self.economy.dispatch.hands.resting);
+        resting.retain(|id| self.unit(*id).is_some_and(|u| u.hp > 0));
+        for site in placed {
+            let Some(b) = self.economy.buildings.get(&site) else {
+                continue;
+            };
+            called.extend(resting.iter().copied().filter(|id| {
+                self.lookup.get(id).is_some_and(|&index| {
+                    let state = &self.units[index].state;
+                    state.player == b.player && in_reach(state.position.tile_floor(), b.footprint)
+                })
+            }));
+        }
+        self.economy.dispatch.hands.resting = resting;
+        called
     }
 
     pub(in crate::game_world) fn villager_fell_idle(&mut self, unit: &crate::GameUnit) {
@@ -236,6 +293,7 @@ impl GameWorld {
         for site in sites {
             hands.extend(self.idle_beside(site));
         }
+        hands.extend(self.resting_beside_new_sites());
         for id in hands {
             if !self.free_hand(id) {
                 continue;
@@ -266,7 +324,6 @@ impl GameWorld {
         {
             return Vec::new();
         }
-        let near = u64::from(CARRY_ON_TILES.unsigned_abs() + 1).pow(2);
         self.economy
             .villagers
             .get(&b.player)
@@ -275,8 +332,7 @@ impl GameWorld {
             .copied()
             .filter(|id| {
                 self.lookup.get(id).is_some_and(|&index| {
-                    let at = self.units[index].state.position.tile_floor();
-                    foundations::footprint_gap(at, b.footprint) <= near
+                    in_reach(self.units[index].state.position.tile_floor(), b.footprint)
                 })
             })
             .collect()
