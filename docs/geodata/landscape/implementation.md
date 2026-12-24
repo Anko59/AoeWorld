@@ -358,7 +358,8 @@ HYDE has no people) plus up to 600 for the population of the year 600, 1000 at
 most. Land masses get seats by their summed welcome, from half a seat's worth
 up; within one, each seat is the best of 32 samples drawn by welcome, by
 distance to the nearest rival times welcome. Maps without a vegetation source
-share seats by area.
+share seats by area. Up to 8 seats on a single land mass stand on a ring
+instead, at equal distances from their rivals whatever the land.
 
 `search_start_checked(config, max_chunks, cancelled)` is the only start search.
 Every start needs a clear 5×5 footprint, at least 256 reachable tiles, and a

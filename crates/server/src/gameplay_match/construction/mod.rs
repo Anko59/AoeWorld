@@ -141,6 +141,10 @@ impl GameplayService {
         if !valid_slot_count(humans.len()) {
             return Err(MatchError::SlotCount);
         }
+        // Before the civilisations are shared out over the tiles.
+        if (rules.start_tiles.as_ref()).is_some_and(|tiles| tiles.len() != humans.len()) {
+            return Err(MatchError::SlotCount);
+        }
         let directory = paths.packages.as_deref();
         let (request, estimate) = (package.request, package.estimate);
         let content_hash = package.content_hash;

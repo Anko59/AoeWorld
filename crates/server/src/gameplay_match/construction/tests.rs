@@ -82,6 +82,43 @@ fn a_new_match_gives_seats_their_homeland_civilisation_and_a_real_city() {
     }
 }
 
+/// A wrong number of start tiles is refused at once, before the seats share out
+/// their civilisations over them.
+#[test]
+fn a_wrong_number_of_start_tiles_is_refused_before_the_civilisations() {
+    let request = MapRequest {
+        requested_side_meters: 1_000,
+        compression: Ratio::new(1, 1).unwrap(),
+        ..MapRequest::default()
+    };
+    for tiles in [1, 200_000] {
+        let package = MapPackage::new(MAP_GENERATOR_VERSION, request, Vec::new()).unwrap();
+        let rules = MatchRules {
+            start_tiles: Some(vec![TileCoord::new(500, 500); tiles]),
+            civilisations: SeatCivilisations {
+                chosen: vec![None; 2],
+                roster: vec![civilisation(1, "Britons")],
+            },
+            ..MatchRules::default()
+        };
+        let paths = MatchPaths {
+            packages: None,
+            geodata: std::path::PathBuf::new(),
+        };
+        let placed = AtomicUsize::new(0);
+        let result = GameplayService::from_match_rules_stored(
+            package,
+            None,
+            &[true, false],
+            &rules,
+            &placed,
+            &|| false,
+            &paths,
+        );
+        assert!(matches!(result, Err(MatchError::SlotCount)));
+    }
+}
+
 #[tokio::test]
 async fn a_missing_gazetteer_without_a_worker_is_reported() {
     let geodata = tempfile::tempdir().unwrap();

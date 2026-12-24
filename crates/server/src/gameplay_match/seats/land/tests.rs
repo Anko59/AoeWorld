@@ -187,6 +187,27 @@ fn offshore_anchors_keep_the_single_continent_ring() {
     );
 }
 
+/// No island is worth half a seat, but every seat still gets a start, on one of
+/// the best islands.
+#[test]
+fn many_small_lands_still_seat_everyone() {
+    let map = LandMasses::from_cells(200, |x, y| x % 40 < 30 && y < 30).unwrap();
+    let regions = map.regions();
+    assert_eq!(regions.len(), 5);
+    let welcome: Vec<Vec<u64>> = regions
+        .iter()
+        .map(|region| {
+            let of = |tile: &TileCoord| if tile.x >= 160 { 0 } else { 500 };
+            region.iter().map(of).collect()
+        })
+        .collect();
+    for count in 1..=3 {
+        let starts = ideals(&map, &regions, Some(&welcome), 200, count, Some(1)).unwrap();
+        assert_eq!(starts.len(), count);
+        assert!(starts.iter().all(|p| p.x < 160), "{starts:?}");
+    }
+}
+
 /// A mild west, a thin middle and a desert east on one continent, and an island
 /// worth less than half a seat: the west takes most seats, the thin land some,
 /// the desert and the island none, and the seats still keep apart.

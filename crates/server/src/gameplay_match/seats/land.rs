@@ -84,9 +84,12 @@ pub(super) fn ideals(
     };
     let mut weights: Vec<usize> = regions.iter().map(|region| sum(region)).collect();
     if welcome.is_some() {
-        // Land worth less than half a seat stays empty.
+        // Land worth less than half a seat stays empty, unless every land is:
+        // then the most welcoming ones share the seats.
         let all: usize = weights.iter().sum();
-        let kept = |weight: usize| weight * count * 2 >= all;
+        let worth = |weight: usize| weight * count * 2 >= all;
+        let any = weights.iter().any(|&weight| worth(weight));
+        let kept = |weight: usize| if any { worth(weight) } else { weight > 0 };
         regions.retain(|region| kept(sum(region)));
         weights.retain(|&weight| kept(weight));
     }
