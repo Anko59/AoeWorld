@@ -7,6 +7,7 @@
 //! kept); search frontiers, trade runs and carcasses restart (`RestoreReport`).
 mod capture;
 mod civilisation_balances;
+mod cut;
 mod general;
 mod harvest;
 mod orders;

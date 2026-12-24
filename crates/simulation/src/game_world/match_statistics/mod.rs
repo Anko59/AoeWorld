@@ -12,6 +12,7 @@ mod records;
 mod score;
 mod tally;
 mod waste;
+pub use army::class as army_class;
 pub(crate) use battles::{BattleImpact, Battles};
 pub use battles::{BattleSide, BattleStatistics};
 pub(crate) use records::{CombatCheckpoint, CombatRecords, Credit};

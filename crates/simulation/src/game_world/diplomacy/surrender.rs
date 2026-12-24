@@ -32,6 +32,11 @@ impl Conquests {
             })
     }
 
+    /// Realms about to give up no longer are.
+    pub(crate) fn forget_pending(&mut self) {
+        self.candidates.clear();
+    }
+
     pub(super) fn hash(&self, hash: &mut blake3::Hasher) {
         if !self.candidates.is_empty() || !self.surrendered.is_empty() {
             hash.update(b"diplomacy conquests\0");

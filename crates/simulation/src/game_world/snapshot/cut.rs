@@ -1,0 +1,136 @@
+//! A moment cut out of a saved game: one place with everybody in it, their orders, their wounds and
+//! their managers. The map, the realms, their techs and their stores stay whole. Used to play one
+//! place of a real game again without the rest of the world (`make fidelity`, #2578).
+use super::WorldSnapshot;
+use crate::game_world::visibility::resources::resource_tile;
+use aoe_core::{DiplomaticStance, EntityId, PlayerId, TileRect, WorldPosition};
+use std::collections::BTreeSet;
+
+impl WorldSnapshot {
+    /// What stands inside `place`; everything else is gone as if it had never stood there. A
+    /// realm keeps the room for more people it had. Fleet orders and the realms' memory of what
+    /// they once saw are not kept.
+    pub fn cut(mut self, place: TileRect) -> Self {
+        let inside = |at: WorldPosition| place.contains(at.tile_floor());
+        self.buildings.retain(|building| {
+            let ground = building.footprint;
+            ground.min.x >= place.min.x
+                && ground.min.y >= place.min.y
+                && ground.max.x <= place.max.x
+                && ground.max.y <= place.max.y
+        });
+        let buildings: BTreeSet<EntityId> = self.buildings.iter().map(|b| b.id).collect();
+        let outdoors: BTreeSet<EntityId> = self
+            .units
+            .iter()
+            .filter(|u| u.garrison_in.is_none() && u.embarked_in.is_none())
+            .filter(|u| inside(u.unit.position))
+            .map(|u| u.unit.id)
+            .collect();
+        self.units.retain(|u| match (u.garrison_in, u.embarked_in) {
+            (Some(shelter), _) => buildings.contains(&shelter),
+            (None, Some(ship)) => outdoors.contains(&ship),
+            (None, None) => outdoors.contains(&u.unit.id),
+        });
+        let units: BTreeSet<EntityId> = self.units.iter().map(|u| u.unit.id).collect();
+        let here = |id: &EntityId| units.contains(id) || buildings.contains(id);
+
+        for player in &mut self.players {
+            let left = self.units.iter().filter(|u| u.unit.player == player.player);
+            let left = u32::try_from(left.count()).unwrap_or(u32::MAX);
+            let room = player.population_cap.saturating_sub(player.population_used);
+            player.population_used = left;
+            player.population_cap = left.saturating_add(room);
+        }
+        self.farm_progress.retain(|id, _| buildings.contains(id));
+        for group in &mut self.formations {
+            group.members.retain(|id| units.contains(id));
+        }
+        self.formations.retain(|group| !group.members.is_empty());
+
+        // A Steward's district hangs on no building or man, only on its ground.
+        self.offices.retain(|office| {
+            let stands = if office.id.is_district() {
+                place.contains(office.territory.seat)
+            } else {
+                here(&office.id.anchor)
+            };
+            stands && office.holder.is_none_or(|holder| here(&holder))
+        });
+        let offices: BTreeSet<_> = self.offices.iter().map(|office| office.id).collect();
+        for office in &mut self.offices {
+            office.parent = office.parent.filter(|parent| offices.contains(parent));
+        }
+        self.dispatch_sites
+            .retain(|(site, vassal)| here(site) && vassal.as_ref().is_none_or(here));
+        self.dispatch_cursor = self.dispatch_cursor.filter(here);
+        self.shelters.bells.retain(|id| buildings.contains(id));
+        self.steward_idle_since
+            .retain(|(_, id, ..)| units.contains(id));
+        self.navy = Default::default();
+        self.conquests.forget_pending();
+        self.relics.cut(&units, &buildings);
+
+        if let Some(resources) = &mut self.resources {
+            let near = |id: u64| place.contains(resource_tile(id));
+            resources.changes.retain(|change| near(change.id));
+            resources.recovery.retain(|&(_, id)| near(id));
+            // Counters of a match that only ever took from these.
+            resources.replenished = resources.changes.len() as u64;
+            resources.revision = 2 * resources.replenished;
+        }
+
+        self.animals.retain(|animal| inside(animal.position));
+        let animals: BTreeSet<EntityId> = self.animals.iter().map(|animal| animal.id).collect();
+        // A herd that lost members to the cut would breed new ones.
+        self.herd_recovery
+            .retain(|herd| herd.members.iter().all(|id| animals.contains(id)));
+        self.projectiles
+            .retain(|shot| inside(shot.from) && inside(shot.to));
+
+        let realms: BTreeSet<PlayerId> = self
+            .units
+            .iter()
+            .map(|u| u.unit.player)
+            .chain(self.buildings.iter().map(|b| b.player))
+            .collect();
+        self.explored.retain(|(player, _)| realms.contains(player));
+        self.building_memory.clear();
+        self.resource_memory.clear();
+        self
+    }
+
+    /// The same moment, hardly different: everybody outdoors stands up to an eighth of a tile
+    /// elsewhere on the same tile, as `draw` says, and plans the way again from there. Two games
+    /// that start so differ by chance alone.
+    pub fn nudge(&mut self, mut draw: impl FnMut() -> [i32; 2]) {
+        const FARTHEST: i32 = aoe_core::FIXED_SUBUNITS_PER_TILE / 8;
+        for record in &mut self.units {
+            if record.garrison_in.is_some() || record.embarked_in.is_some() {
+                continue;
+            }
+            let [dx, dy] = draw().map(|n| n.rem_euclid(2 * FARTHEST + 1) - FARTHEST);
+            let at = record.unit.position;
+            let moved = WorldPosition::new(at.x + dx, at.y + dy);
+            if moved.tile_floor() == at.tile_floor() {
+                record.unit.position = moved;
+                record.unit.previous_position = moved;
+            }
+            record.route = None;
+        }
+        for group in &mut self.formations {
+            group.route = None;
+        }
+    }
+
+    /// Whether `a` and `b` are at war: one of them calls the other an enemy.
+    pub fn at_war(&self, a: PlayerId, b: PlayerId) -> bool {
+        let calls = |from, to| {
+            self.stances
+                .iter()
+                .find(|&&(one, other, _)| (one, other) == (from, to))
+                .is_none_or(|&(.., stance)| stance == DiplomaticStance::Enemy)
+        };
+        a != b && (calls(a, b) || calls(b, a))
+    }
+}

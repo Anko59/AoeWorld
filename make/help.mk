@@ -121,6 +121,7 @@ help:
 	@echo '  make match-bench     In-process closed-loop late-game match with Rust bots (docs/scale/match-bench.md)'
 	@echo '  make game-score      Real games (natural, late) on a real map played by the Rust AI, measured per window, checked at 1 and N workers (docs/scale/game-score.md)'
 	@echo '  make ai-cost         Replay three AI decision probes under Callgrind (AI_CANDIDATE, AI_GAMES_ARGS); ai-cost-test checks counting'
+	@echo '  make fidelity        What simplified play of land nobody looks at costs: moments of real games watched and unwatched (FIDELITY_ARGS, docs/scale/fidelity.md)'
 	@echo '  make ai-games        Small headless games played by the Rust AI, one result line per game with closeness (AI_GAMES_ARGS, #2316)'
 	@echo '  make ai-budgets      Cost of one game of each start: wall, peak memory, Callgrind multiplier, games in parallel (AI_BUDGETS_ARGS, #2408)'
 	@echo '  make ai-runtime-bench Native Rust against WASM for AI candidates: compile latency, decision overhead, memory, isolation (#2384)'
