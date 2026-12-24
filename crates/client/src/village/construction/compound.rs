@@ -209,7 +209,7 @@ pub(in super::super) fn describe(plan: &Plan) -> String {
 
 /// Arms the compound of a panel icon; its first buildable kind stands for it
 /// wherever one armed building is asked for.
-pub(in super::super) fn arm_compound(client: &mut Client, choice: usize, count: usize) {
+pub(crate) fn arm_compound(client: &mut Client, choice: usize, count: usize) {
     let Some(&kinds) = CHOICES.get(choice) else {
         return;
     };
