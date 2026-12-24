@@ -135,6 +135,8 @@ impl GameWorld {
         for scout in explorers {
             self.economy.scouts.insert(scout, Default::default());
             self.units[self.lookup[&scout]].state.auto_scout = true;
+            // An explorer picks no fights: a target search asleep on it is over.
+            self.combat.quiet.wake(scout);
         }
         for scout in recalled {
             self.cancel_auto_scout(scout);
