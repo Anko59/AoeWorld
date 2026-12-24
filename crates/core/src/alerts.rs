@@ -49,6 +49,7 @@ pub enum AlertRole {
     General,
     Captain,
     Governor,
+    Vassal,
     Abbot,
     Ranger,
     Merchant,
@@ -66,6 +67,7 @@ impl AlertRole {
             Self::General => "General",
             Self::Captain => "Captain",
             Self::Governor => "Governor",
+            Self::Vassal => "Vassal",
             Self::Abbot => "Abbot",
             Self::Ranger => "Ranger",
             Self::Merchant => "Merchant",
@@ -86,7 +88,7 @@ impl AlertRole {
     /// Where a dead manager of this role is trained again.
     pub const fn retrained_at(self) -> &'static str {
         match self {
-            Self::General | Self::Governor => "a Castle",
+            Self::General | Self::Governor | Self::Vassal => "a Castle",
             Self::Captain => "a Dock",
             Self::Abbot => "a Monastery",
             Self::Ranger => "a Stable",

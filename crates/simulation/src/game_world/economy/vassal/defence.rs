@@ -50,25 +50,33 @@ impl GameWorld {
             return;
         };
         let (player, center) = (d.player, d.center);
+        // The enemy nearest the Castle: an ally or a herd in the domain is no raid.
         let threat = units
             .iter()
             .filter(|u| {
                 // `units` holds only the domain's ground (see the visit).
-                u.player != player && self.unit_visible_to(player, u.id)
+                u.hp > 0
+                    && self.is_enemy(player, u.player)
+                    && self.unit_visible_to(player, u.id)
+                    && !self.spy_hidden(u.id)
             })
-            .min_by_key(|u| u.id)
+            .min_by_key(|u| {
+                let at = u.position.tile_floor();
+                (super::super::placement::distance_squared(at, center), u.id)
+            })
             .map(|u| (u.id, u.position))
             .or_else(|| self.vassal_recent_attacker(id, units));
         let soldiers: Vec<_> = d.soldiers.iter().copied().collect();
         if let Some((_, at)) = threat {
             // The raiders' side is walled first: re-plan when it changes.
             let tile = at.tile_floor();
-            if let Some(d) = self.economy.vassals.domains.get_mut(&id)
-                && d.hot.is_none_or(|h| {
+            if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
+                if d.hot.is_none_or(|h| {
                     super::ring::side_of(d.center, h) != super::ring::side_of(d.center, tile)
-                })
-            {
-                d.request_replan(self.tick.0);
+                }) {
+                    d.request_replan(self.tick.0);
+                }
+                // Where this raid is now, for the report.
                 d.hot = Some(tile);
             }
         }
