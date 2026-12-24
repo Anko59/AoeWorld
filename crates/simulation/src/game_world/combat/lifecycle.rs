@@ -1,7 +1,23 @@
 //! Death, removal and building destruction.
 use crate::game_world::match_statistics::Death;
 use crate::{GameWorld, UnitTask};
-use aoe_core::EntityId;
+use aoe_core::{EntityId, Tick};
+
+/// What befell an entity in the last ten seconds, and the other one in it.
+#[derive(Debug, Default)]
+pub(super) struct Recent(Vec<(Tick, EntityId, EntityId)>);
+
+impl Recent {
+    fn note(&mut self, (now, hz): (Tick, u32), id: EntityId, other: EntityId) {
+        self.0.retain(|(at, ..)| at.0 + 10 * u64::from(hz) >= now.0);
+        self.0.push((now, id, other));
+    }
+
+    fn of(&self, id: EntityId) -> Option<EntityId> {
+        let found = self.0.iter().find(|entry| entry.1 == id);
+        found.map(|entry| entry.2)
+    }
+}
 
 impl GameWorld {
     /// A move, gather or stop order replaces any attack order, and with it an
@@ -393,6 +409,28 @@ impl GameWorld {
                 .insert(moved.state.id, index, moved.state.player);
             self.collisions.reindex(moved.state.id, index);
         }
+    }
+
+    pub(super) fn note_razed(&mut self, building: EntityId, attacker: EntityId) {
+        let clock = (self.tick, self.config.tick_hz);
+        self.combat.razed.note(clock, building, attacker);
+    }
+
+    pub(super) fn note_converted(&mut self, new: EntityId, old: EntityId) {
+        let clock = (self.tick, self.config.tick_hz);
+        self.combat.converted.note(clock, new, old);
+    }
+
+    /// Who razed this building, told for ten seconds; nobody razed one that was
+    /// deleted, given up or captured.
+    pub fn razed_by(&self, building: EntityId) -> Option<EntityId> {
+        self.combat.razed.of(building)
+    }
+
+    /// The identity a unit or building had before a Monk won it over, told for
+    /// ten seconds.
+    pub fn converted_from(&self, id: EntityId) -> Option<EntityId> {
+        self.combat.converted.of(id)
     }
 
     /// A building at 0 HP disappears; its tiles become walkable and the
