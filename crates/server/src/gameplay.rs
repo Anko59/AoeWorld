@@ -324,13 +324,10 @@ impl GameplayService {
             .into_iter()
             .map(|state| (state.player, state))
             .collect::<BTreeMap<_, _>>();
-        let camera = (unit_zoom || session.ai).then_some(region);
-        let all_buildings = economy::subscription_buildings(world, sight, camera);
-        let more_buildings = all_buildings.len() > aoe_protocol::MAX_ECONOMY_BUILDINGS;
-        let buildings = all_buildings
-            .into_iter()
-            .take(aoe_protocol::MAX_ECONOMY_BUILDINGS)
-            .collect::<BTreeMap<_, _>>();
+        let close = unit_zoom || session.ai;
+        let limit = aoe_protocol::MAX_ECONOMY_BUILDINGS;
+        let (buildings, more_buildings) =
+            economy::first_buildings(world, sight, region, close, limit);
         let units = units
             .iter()
             .map(|unit| economy::unit_state(world, unit).for_viewer(player))

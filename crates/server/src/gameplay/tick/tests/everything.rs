@@ -162,3 +162,46 @@ async fn a_paused_match_still_sends_every_building_of_the_whole_map() {
     service.settle_paused().await;
     assert!(receiver.try_recv().is_err());
 }
+
+#[tokio::test]
+async fn what_the_camera_shows_comes_before_a_large_realms_other_buildings() {
+    let mut world = GameWorld::new(WorldConfig::new(1024, 1024, Seed(7)).unwrap()).unwrap();
+    world.set_limits(WorldLimits::for_match(100));
+    let mut seed = |player, center, count, radius| {
+        let farms = LateGameSeat {
+            buildings: vec![(BuildingKind::Farm, count)],
+            radius,
+            ..LateGameSeat::default()
+        };
+        world.seed_late_game(player, center, &farms).unwrap()
+    };
+    // His own farms are older and more than one message holds.
+    let own = seed(
+        PlayerId(0),
+        TileCoord::new(400, 400),
+        MAX_ECONOMY_BUILDINGS as u32 + 100,
+        380,
+    );
+    assert!(own.buildings > MAX_ECONOMY_BUILDINGS as u64);
+    let theirs = seed(PlayerId(1), TileCoord::new(930, 930), 50, 60);
+    let at = WorldPosition::from_tile_center(TileCoord::new(2, 2)).unwrap();
+    let primary = world.spawn_unit(PlayerId(0), at).unwrap();
+    let service = crate::GameplayService::from_scale_world(world, primary);
+    let (sender, mut receiver) = tokio::sync::mpsc::channel(64);
+    let (id, _) = service.register(None, sender).await;
+    service.tick().await;
+    service.see_everything(id, true).await;
+    let region = TileRect::from_xywh(840, 840, 184, 184);
+    for (revision, close) in [(1, true), (2, false), (3, true)] {
+        service.subscribe(id, revision, region, close).await;
+        tokio::task::yield_now().await;
+        let mut shown = None;
+        while let Ok(message) = receiver.try_recv() {
+            if let M::Snapshot { buildings, .. } = message {
+                assert_eq!(buildings.len(), MAX_ECONOMY_BUILDINGS);
+                shown = Some(buildings.iter().filter(|b| b.player == PlayerId(1)).count());
+            }
+        }
+        assert_eq!(shown, Some(theirs.buildings as usize), "view {revision}");
+    }
+}
