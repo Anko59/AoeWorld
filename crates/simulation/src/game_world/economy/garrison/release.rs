@@ -1,4 +1,13 @@
 use super::*;
+use std::collections::BTreeSet;
+
+/// How far round a building its occupants look for a free tile.
+const EXIT_RINGS: i32 = 4;
+
+/// The tiles round one building where somebody stands. They are read once for
+/// everybody who leaves together: in a crowd each reading is long.
+#[derive(Default)]
+struct Exits(Option<BTreeSet<aoe_core::TileCoord>>);
 
 impl GameWorld {
     /// `None` ejects all; `Some(id)` ejects one of this building's occupants.
@@ -38,11 +47,11 @@ impl GameWorld {
         };
         let footprint = shelter.footprint;
         let occupants = std::mem::take(&mut shelter.garrison);
-        let mut retained = Vec::new();
+        let (mut retained, mut exits) = (Vec::new(), Exits::default());
         for occupant in occupants {
             if occupant.unit.kind.is_councillor()
                 || !matches(&occupant)
-                || !self.eject_occupant(footprint, &occupant, false)
+                || !self.eject_occupant(footprint, &occupant, false, &mut exits)
             {
                 retained.push(occupant);
             } else if resume {
@@ -63,26 +72,32 @@ impl GameWorld {
         footprint: TileRect,
         occupant: &GarrisonedUnit,
         forced: bool,
+        exits: &mut Exits,
     ) -> bool {
-        // Local, canonical rings; queries visit occupied spatial buckets only.
-        // Expanding four rings leaves room even when the first exit is busy.
-        let tile = (0..4)
-            .flat_map(|margin| {
-                perimeter(TileRect::from_xywh(
-                    footprint.min.x - margin,
-                    footprint.min.y - margin,
-                    footprint.width() + 2 * margin,
-                    footprint.height() + 2 * margin,
-                ))
-            })
+        let grown = |margin| {
+            TileRect::from_xywh(
+                footprint.min.x - margin,
+                footprint.min.y - margin,
+                footprint.width() + 2 * margin,
+                footprint.height() + 2 * margin,
+            )
+        };
+        let taken = exits.0.get_or_insert_with(|| {
+            let mut taken = BTreeSet::new();
+            self.visit_units_in_rect(grown(EXIT_RINGS), |unit| {
+                taken.insert(unit.position.tile_floor());
+            });
+            taken
+        });
+        // Local, canonical rings. Expanding four rings leaves room even when
+        // the first exit is busy.
+        let tile = (0..EXIT_RINGS)
+            .flat_map(|margin| perimeter(grown(margin)))
             .find(|tile| {
                 self.unit_tile_passable(occupant.unit.kind, *tile, &|| false)
                     .unwrap_or(false)
                     && !self.economy.blocked_tiles.contains(tile)
-                    && self
-                        .query(TileRect::from_xywh(tile.x, tile.y, 1, 1))
-                        .0
-                        .is_empty()
+                    && !taken.contains(tile)
             })
             .or_else(|| {
                 // Destruction may stack survivors on its newly opened footprint
@@ -102,6 +117,7 @@ impl GameWorld {
         let Some(at) = tile.and_then(|tile| position(tile).ok()) else {
             return false;
         };
+        taken.insert(at.tile_floor());
         let mut state = occupant.unit;
         state.position = at;
         state.previous_position = at;
@@ -127,7 +143,7 @@ impl GameWorld {
     ) {
         self.economy.occupied_garrisons.remove(&id);
         self.economy.garrison_timers.remove(id);
-        let mut retained = Vec::new();
+        let (mut retained, mut exits) = (Vec::new(), Exits::default());
         for occupant in occupants {
             if occupant.unit.kind == UnitKind::Governor {
                 self.unseat_governor(occupant.unit.id);
@@ -135,7 +151,7 @@ impl GameWorld {
             if occupant.unit.kind == UnitKind::Steward {
                 self.set_steward_town_center(occupant.unit.id, None);
             }
-            if self.eject_occupant(footprint, &occupant, true) {
+            if self.eject_occupant(footprint, &occupant, true, &mut exits) {
                 if occupant.unit.kind.is_councillor() {
                     self.councillor_dies(&occupant);
                 }
@@ -160,8 +176,9 @@ impl GameWorld {
             .into_iter()
             .partition(|occupant| occupant.unit.kind.is_councillor());
         building.garrison = rest;
+        let mut exits = Exits::default();
         for seat in seats {
-            if self.eject_occupant(footprint, &seat, true) {
+            if self.eject_occupant(footprint, &seat, true, &mut exits) {
                 self.councillor_dies(&seat);
             }
         }

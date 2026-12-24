@@ -208,6 +208,40 @@ fn garrison_destruction_ejects_every_occupant_and_replay_is_deterministic() {
     assert_eq!(run(), run());
 }
 
+/// Everybody who leaves takes a tile of their own, also from the crowd that
+/// already stands round the building; with every tile taken they still come out.
+#[test]
+fn a_garrison_leaves_through_a_crowd_onto_free_tiles_first() {
+    let (mut w, building) = shelter(BuildingKind::TownCenter);
+    let inside: Vec<_> = (0..5)
+        .map(|_| enter(&mut w, building, UnitKind::Militia))
+        .collect();
+    let side = BuildingKind::TownCenter.rules().side;
+    let near = TileRect::from_xywh(96, 96, side + 8, side + 8);
+    let shut = TileRect::from_xywh(100, 100, side, side);
+    let free = [TileCoord::new(97, 101), TileCoord::new(98, 103)];
+    for y in near.min.y..near.max.y {
+        for x in near.min.x..near.max.x {
+            let tile = TileCoord::new(x, y);
+            if !shut.contains(tile) && !free.contains(&tile) {
+                w.spawn_kind(PlayerId(0), UnitKind::Militia, at(x, y))
+                    .unwrap();
+            }
+        }
+    }
+    w.destroy_building(building);
+    let stood: Vec<_> = inside
+        .iter()
+        .map(|&id| w.unit(id).unwrap().position.tile_floor())
+        .collect();
+    for tile in free {
+        assert_eq!(stood.iter().filter(|&&at| at == tile).count(), 1);
+    }
+    let left = stood.iter().filter(|&&at| shut.contains(at)).count();
+    // The others stand where the building was.
+    assert_eq!(left, 3, "{stood:?}");
+}
+
 #[test]
 fn garrison_arrows_use_projectiles_and_castles_and_tcs_count_every_occupant() {
     for (kind, base) in [
