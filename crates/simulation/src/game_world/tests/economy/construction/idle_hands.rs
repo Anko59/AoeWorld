@@ -195,3 +195,107 @@ fn a_loaded_walk_does_not_count_as_the_owners_order() {
     assert_eq!(restored.villager_post_tick(walker), None);
     assert!(restored.villager_post_tick(sent).is_some());
 }
+
+/// A villager whose House is finished, and nothing else is left to build.
+fn builder_at_rest() -> (GameWorld, EntityId) {
+    let mut world = seated();
+    let builder = villager_at(&mut world, 99, 100);
+    let site = house(&mut world, 101);
+    world
+        .issue_construct(PlayerId(0), &[builder], site)
+        .unwrap();
+    for _ in 0..4_000 {
+        world.advance();
+        if world.building(site).unwrap().is_complete() {
+            break;
+        }
+    }
+    advance(&mut world, 5);
+    assert_eq!(job(&world, builder), None);
+    (world, builder)
+}
+
+/// Seen in the owner's game: three builders finished a mill, and the farm
+/// placed beside them seconds later waited for its sower from far away.
+#[test]
+fn a_builder_at_rest_joins_a_new_foundation_whose_own_builder_is_far_away() {
+    let (mut world, builder) = builder_at_rest();
+    let stander = villager_at(&mut world, 99, 104);
+    advance(&mut world, 200);
+    assert_eq!((job(&world, builder), job(&world, stander)), (None, None));
+    let far = villager_at(&mut world, 150, 100);
+    let near = house(&mut world, 112);
+    world.issue_construct(PlayerId(0), &[far], near).unwrap();
+    advance(&mut world, 5);
+    assert_eq!(job(&world, far), Some(near));
+    assert_eq!(job(&world, builder), Some(near));
+    assert_eq!(job(&world, stander), None, "it was not building before");
+}
+
+/// It chopped wood before the House and still carries it: it builds all the same.
+#[test]
+fn a_builder_at_rest_with_a_load_joins_a_new_foundation() {
+    let (mut world, builder) = builder_at_rest();
+    let index = world.lookup[&builder];
+    world.units[index].state.carried = Some(crate::CarriedResource {
+        kind: ResourceKind::Wood,
+        amount: 4,
+    });
+    world.units[index].state.task = UnitTask::Carrying;
+    let near = house(&mut world, 112);
+    advance(&mut world, 5);
+    assert_eq!(job(&world, builder), Some(near));
+}
+
+/// Its owner cancels the House and places another one later, or while the
+/// builder still walks to the first with wood in hand.
+#[test]
+fn a_builder_whose_foundation_was_cancelled_joins_the_next_one() {
+    for (load, before, after) in [(None, 150, 5), (Some(4), 1, 150)] {
+        let mut world = seated();
+        let builder = villager_at(&mut world, 99, 100);
+        let index = world.lookup[&builder];
+        world.units[index].state.carried = load.map(|amount| crate::CarriedResource {
+            kind: ResourceKind::Wood,
+            amount,
+        });
+        let site = house(&mut world, 104);
+        world
+            .issue_construct(PlayerId(0), &[builder], site)
+            .unwrap();
+        advance(&mut world, 5);
+        world.issue_cancel_construction(PlayerId(0), site).unwrap();
+        advance(&mut world, before);
+        assert_eq!(job(&world, builder), None);
+        let far = villager_at(&mut world, 150, 100);
+        let near = house(&mut world, 112);
+        world.issue_construct(PlayerId(0), &[far], near).unwrap();
+        advance(&mut world, after);
+        assert_eq!(job(&world, builder), Some(near), "load {load:?}");
+    }
+}
+
+/// A Vassal staffs what it places: the owner's builder stays where it is.
+#[test]
+fn a_builder_at_rest_leaves_an_offices_foundation_to_its_crew() {
+    let (mut world, builder) = builder_at_rest();
+    let far = villager_at(&mut world, 150, 100);
+    let near = house(&mut world, 112);
+    world.issue_construct(PlayerId(0), &[far], near).unwrap();
+    let office = Some(EntityId(999_999));
+    world.economy.dispatch.sites.insert(near, office);
+    advance(&mut world, 5);
+    assert_eq!(job(&world, builder), None);
+}
+
+/// Stopped by its owner after the work, it stays.
+#[test]
+fn a_builder_its_owner_stopped_after_the_work_does_not_join() {
+    let (mut world, builder) = builder_at_rest();
+    world.issue_stop(PlayerId(0), builder).unwrap();
+    let far = villager_at(&mut world, 150, 100);
+    let near = house(&mut world, 112);
+    world.issue_construct(PlayerId(0), &[far], near).unwrap();
+    advance(&mut world, 5);
+    assert_eq!(job(&world, builder), None);
+}
