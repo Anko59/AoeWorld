@@ -44,8 +44,11 @@ impl GameWorld {
             .map(|t| t.at)
             .collect();
         // The villagers its Stewards have no place for get another one, at a
-        // Town Center that stands already: no town is founded for them. One in
-        // training or walking in takes up its share before the next is asked.
+        // Town Center that stands already, however near: the ground is split by
+        // the walk, so it takes over those around it. No town is founded for
+        // them, and only the Town Centers there are limit how many Stewards
+        // they get. One in training or walking in takes up its share before
+        // the next is asked.
         let stewards = sites.towns.iter().filter_map(|t| t.steward);
         let coming = sites
             .towns
@@ -55,8 +58,9 @@ impl GameWorld {
         let surplus = self
             .steward_surplus(stewards)
             .saturating_sub(coming.count() * most);
-        let staff = if surplus >= SURPLUS {
-            (seats.len() + surplus.div_ceil(most)).clamp(target, GOVERNOR_STEWARDS)
+        let crowded = surplus >= SURPLUS;
+        let staff = if crowded {
+            target.max(seats.len() + surplus.div_ceil(most))
         } else {
             target
         };
@@ -69,7 +73,7 @@ impl GameWorld {
                 .iter()
                 .filter(|t| !t.reserved)
                 .map(|t| (separation(t.at, &seats), t))
-                .filter(|(gap, _)| *gap >= SPACING * SPACING)
+                .filter(|(gap, t)| *gap >= SPACING * SPACING || (crowded && t.complete))
                 .max_by_key(|&(gap, t)| {
                     (
                         gap,

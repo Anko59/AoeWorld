@@ -146,33 +146,45 @@ fn a_governor_joins_the_domains_of_its_whole_province() {
     assert!(w.steward_neighbours(a, b));
 }
 
+/// Villagers without a job around the first Town Center, houses for them, and
+/// Stewards that take ten each.
+fn crowd(w: &mut GameWorld, villagers: i32, stewards: &[EntityId]) {
+    for x in 0..24 {
+        let ground = TileRect::from_xywh(24 + 3 * (x % 12), 154 + 3 * (x / 12), 2, 2);
+        w.insert_building(P0, BuildingKind::House, ground, true)
+            .unwrap();
+    }
+    for i in 0..villagers {
+        let tile = TileCoord::new(100 + i % 10, 104 + i / 10);
+        w.spawn_villager(P0, WorldPosition::from_tile_center(tile).unwrap())
+            .unwrap();
+    }
+    let settings = crate::StewardSettings {
+        cap: 10,
+        training: false,
+        ..crate::StewardSettings::default()
+    };
+    for &steward in stewards {
+        w.issue_steward_settings(P0, steward, settings).unwrap();
+    }
+}
+
+fn town_center_at(w: &mut GameWorld, x: i32, y: i32) -> EntityId {
+    let ground = TileRect::from_xywh(x, y, 4, 4);
+    w.insert_building(P0, BuildingKind::TownCenter, ground, true)
+        .unwrap()
+}
+
 /// Land and resources ask for one Steward here. The villagers it has no place
-/// for call for another at the Town Center that has none; a few do not.
+/// for call for another at the Town Center next door; a few do not.
 #[test]
 fn a_governor_gives_the_villagers_without_a_place_another_steward() {
     for (villagers, stewards) in [(8, 1), (45, 2)] {
         let (mut w, first) = province_one_with_resources(2_000);
-        let ground = TileRect::from_xywh(25, 180, 4, 4);
-        w.insert_building(P0, BuildingKind::TownCenter, ground, true)
-            .unwrap();
+        town_center_at(&mut w, 60, 90);
         let steward = seated_steward(&mut w, first);
         let governor = governor_at(&mut w, first);
-        for x in 0..12 {
-            let ground = TileRect::from_xywh(24 + 3 * x, 154, 2, 2);
-            w.insert_building(P0, BuildingKind::House, ground, true)
-                .unwrap();
-        }
-        for i in 0..villagers {
-            let tile = TileCoord::new(100 + i % 10, 104 + i / 10);
-            w.spawn_villager(P0, WorldPosition::from_tile_center(tile).unwrap())
-                .unwrap();
-        }
-        let settings = crate::StewardSettings {
-            cap: 10,
-            training: false,
-            ..crate::StewardSettings::default()
-        };
-        w.issue_steward_settings(P0, steward, settings).unwrap();
+        crowd(&mut w, villagers, &[steward]);
         let towns = towns_in_first_province(&w);
         let ticks = 90 * tick_hz(&w);
         advance(&mut w, ticks);
@@ -180,4 +192,24 @@ fn a_governor_gives_the_villagers_without_a_place_another_steward() {
         assert_eq!(card.stewards, stewards, "{villagers} villagers");
         assert_eq!(towns_in_first_province(&w), towns, "no town is founded");
     }
+}
+
+/// Six Stewards are what a Governor plans a province with. They do not keep it
+/// from staffing a seventh Town Center for villagers nobody has a place for.
+#[test]
+fn a_governor_with_six_full_stewards_appoints_another() {
+    let (mut w, first) = province_one_with_resources(2_000);
+    let mut stewards = vec![seated_steward(&mut w, first)];
+    for (x, y) in [(25, 180), (25, 100), (60, 130), (60, 40), (100, 30)] {
+        let town = town_center_at(&mut w, x, y);
+        stewards.push(seated_steward(&mut w, town));
+    }
+    assert_eq!(stewards.len(), GOVERNOR_STEWARDS);
+    let spare = town_center_at(&mut w, 100, 180);
+    let governor = governor_at(&mut w, first);
+    crowd(&mut w, 100, &stewards);
+    let ticks = 90 * tick_hz(&w);
+    advance(&mut w, ticks);
+    assert!(sitting(&w, spare, UnitKind::Steward).is_some());
+    assert_eq!(w.governor_card(governor).unwrap().stewards, 7);
 }
