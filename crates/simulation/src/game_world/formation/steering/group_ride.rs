@@ -2,6 +2,7 @@
 //! on its turn every member is set on its slot instead of steering. A
 //! contact (`contact`) ends the ride. A refused slot lands as near as it can.
 use super::contact::{BUILDING_REACH_TILES, Contact};
+use super::landing::Taken;
 use super::*;
 use crate::game_world::formation::detach::DETACH_AFTER;
 use crate::game_world::formation::layout::Rotation;
@@ -144,8 +145,9 @@ impl GameWorld {
         // An unwatched army that meets an enemy fights as a held battle.
         self.hold_group_clashes(&clashes);
         // An arrived group steers no member: each stands on its final slot.
+        let mut grounds = slots::Grounds::default();
         for leader in arriving {
-            self.place_arrived_group(leader, changed);
+            self.place_arrived_on(leader, changed, &mut grounds);
         }
         riding
     }
@@ -308,6 +310,7 @@ impl GameWorld {
         let ticks = u128::from(self.config.ticks(GROUP_RIDE_TICKS));
         let mut speeds = self.member_speeds();
         let mut moves: Vec<RideMove> = Vec::with_capacity(group.members.len());
+        let mut taken = Taken::default();
         for member in &group.members {
             let index = self
                 .lookup
@@ -339,15 +342,14 @@ impl GameWorld {
             // every member steer for a turn, and failed again on the next.
             // One walled in re-forms on the path's side once it waited as
             // long as steering lets a blocked member try.
-            let taken = moves.iter().map(|&(_, to, ..)| to);
             let (to, progress, cursor, stuck) = if self.slot_landing_clear(unit, slot, reach) {
                 (slot, progress, cursor, false)
             } else if let Some((to, progress, cursor)) =
-                self.short_landing(group, member, (slot, point, progress), reach, taken.clone())
+                self.short_landing(group, member, (slot, point, progress), reach, &taken)
             {
                 (to, progress, cursor, false)
             } else if let Some(to) = (member.blocked >= DETACH_AFTER)
-                .then(|| self.rejoin_landing(unit.kind, slot, point, taken))
+                .then(|| self.rejoin_landing(unit.kind, slot, point, &taken))
                 .flatten()
             {
                 (to, progress, cursor, false)
@@ -357,6 +359,7 @@ impl GameWorld {
             if group.attack_move && self.watched_tile(to.tile_floor()) {
                 return Err(Refusal::LandingWatched);
             }
+            taken.push(to);
             moves.push((index, to, progress, cursor, stuck));
         }
         Ok(moves)
