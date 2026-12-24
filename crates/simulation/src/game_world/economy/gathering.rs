@@ -387,10 +387,13 @@ impl GameWorld {
             return self.resume_resource(id, task);
         }
         let tile = self.units[index].state.position.tile_floor();
-        if (task.farm.is_none() && !self.at_work_position(id, task.tile))
-            || (task.farm.is_some()
-                && (tile.x.abs_diff(task.tile.x) > 1 || tile.y.abs_diff(task.tile.y) > 1))
-        {
+        let at_work = match task.farm {
+            Some(farm) => self
+                .farm_field(farm)
+                .is_some_and(|field| field.contains(tile)),
+            None => self.at_work_position(id, task.tile),
+        };
+        if !at_work {
             // A finished/cancelled approach is never proof of work contact.
             return self.resume_resource(id, task);
         }

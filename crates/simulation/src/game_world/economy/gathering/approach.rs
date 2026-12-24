@@ -148,17 +148,19 @@ impl GameWorld {
         {
             return false;
         }
-        if task.farm.is_some() {
-            // Keep the whole body on this walkable 3-by-3 crop, so stopping
-            // early cannot obstruct a neighboring plot's entrance.
+        if let Some(farm) = task.farm {
+            // Keep the whole body on this walkable field, so stopping early
+            // cannot obstruct a neighboring plot's entrance.
+            let Some(field) = self.farm_field(farm) else {
+                return false;
+            };
             let scale = i64::from(FIXED_SUBUNITS_PER_TILE);
             let radius = i64::from(unit.kind.collision_radius());
             let (x, y) = (i64::from(unit.position.x), i64::from(unit.position.y));
-            let (cx, cy) = (i64::from(task.tile.x), i64::from(task.tile.y));
-            x - radius >= (cx - 1) * scale
-                && x + radius <= (cx + 2) * scale
-                && y - radius >= (cy - 1) * scale
-                && y + radius <= (cy + 2) * scale
+            x - radius >= i64::from(field.min.x) * scale
+                && x + radius <= i64::from(field.max.x) * scale
+                && y - radius >= i64::from(field.min.y) * scale
+                && y + radius <= i64::from(field.max.y) * scale
         } else {
             within_work_reach(unit.kind, unit.position, task.tile)
         }
