@@ -30,6 +30,10 @@ pub struct Report {
     stages_ms: Stages,
     draw_calls: Quantiles,
     renderer: String,
+    /// The graphics card's name as the browser gives it, and the time of the far
+    /// view's 40 land squares: a browser without a card needs above 20 ms.
+    card: String,
+    square_ms: f64,
     contour: Contour,
 }
 /// Sparse frame-interval histogram. Bins 0–100 have 1 ms resolution,
@@ -124,6 +128,9 @@ impl Report {
             && self.frame_ms[1] <= self.frame_ms[2]
             && self.frame_ms[2] == self.still.max_ms.max(self.panning.max_ms)
             && matches!(self.renderer.as_str(), "webgl2" | "webgpu" | "canvas2d")
+            && self.card.len() <= 120
+            && !self.card.contains(char::is_control)
+            && (0.0..=600_000.0).contains(&self.square_ms)
             && self.contour.depth_span.is_finite()
             && self.contour.depth_span >= 0.0
             && [
@@ -242,6 +249,7 @@ impl Reports {
         tracing::info!(tick, frames = report.frames, frame_ms = ?report.frame_ms,
             stages_ms = ?serde_json::to_value(&report.stages_ms).ok(),
             draw_calls = ?report.draw_calls, renderer = %report.renderer,
+            card = %report.card, square_ms = report.square_ms,
             contour = ?serde_json::to_value(&report.contour).ok(), "client frame summary");
         if seat.latest.as_ref().is_none_or(|entry| entry.at <= now) {
             seat.latest = Some(Entry { at: now, report });
