@@ -11,6 +11,7 @@ use aoe_core::PlayerId;
 use aoe_simulation::{GameWorld, RelicVictory};
 use closeness::{Outcome, closeness};
 use features::Seat;
+pub(crate) use features::keeps_alive;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
