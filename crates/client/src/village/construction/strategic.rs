@@ -45,8 +45,12 @@ pub(crate) fn preview(client: &Client) {
         return;
     };
     let tiles = tiles(client, at).unwrap_or_default();
-    let valid = span_valid(client, kind, &tiles);
-    let reason = if valid {
+    let span = Span::new(client, kind, &tiles);
+    let valid = span.valid();
+    let skipping = valid && span.laid() < tiles.len();
+    let reason = if skipping {
+        "Click to place the pieces shown · blocked tiles are skipped · Esc cancels"
+    } else if valid {
         "Click to place a foundation · Esc cancels"
     } else if !enabled(client, kind, 1) {
         "Insufficient resources, age or required buildings"
@@ -61,16 +65,17 @@ pub(crate) fn preview(client: &Client) {
     };
     let scale = f64::from(client.canvas.client_width()) / f64::from(client.canvas.width());
     let mut values = vec![f64::from(u8::from(valid))];
-    // One diamond per footprint. Walls/bridges retain their ordinary span rules.
-    for tile in &tiles {
+    // One diamond per footprint, for the pieces of a line that will be laid.
+    for (&tile, fits) in tiles.iter().zip(&span.fits) {
+        if skipping && !fits {
+            continue;
+        }
+        let r = footprint(client, kind, tile);
         for [x, y] in [
-            [tile.x, tile.y],
-            [tile.x.saturating_add(kind.side()), tile.y],
-            [
-                tile.x.saturating_add(kind.side()),
-                tile.y.saturating_add(kind.depth()),
-            ],
-            [tile.x, tile.y.saturating_add(kind.depth())],
+            [r.min.x, r.min.y],
+            [r.max.x, r.min.y],
+            [r.max.x, r.max.y],
+            [r.min.x, r.max.y],
         ] {
             let p = crate::playground::game::strategic::screen_position(
                 client,
@@ -92,8 +97,9 @@ pub(crate) fn chunks(client: &Client) -> Vec<(i32, i32)> {
     };
     let mut chunks = std::collections::BTreeSet::new();
     for tile in tiles(client, at).unwrap_or_default() {
-        for x in tile.x..tile.x.saturating_add(kind.side()) {
-            for y in tile.y..tile.y.saturating_add(kind.depth()) {
+        let r = footprint(client, kind, tile);
+        for x in r.min.x..r.max.x {
+            for y in r.min.y..r.max.y {
                 if x >= 0
                     && y >= 0
                     && x < client.config.width_tiles

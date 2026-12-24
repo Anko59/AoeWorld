@@ -1,4 +1,4 @@
-//! Shared raster geometry for wall and road orders and their previews.
+//! Shared geometry of walls, roads and gates for the orders and their previews.
 use crate::{MAX_WORLD_DIMENSION_TILES, TileCoord, TileRect};
 
 #[derive(Clone, Copy)]
@@ -55,4 +55,37 @@ impl TileLine {
         } as usize;
         (index <= self.steps && self.tile(index) == tile).then_some(index)
     }
+}
+
+/// Does a gate of `length` tiles placed at `origin` run along y? It follows the
+/// wall it covers, else the wall around it; with no wall near it runs along x.
+pub fn gate_follows_y(origin: TileCoord, length: i32, barrier: impl Fn(TileCoord) -> bool) -> bool {
+    let at = |x: i32, y: i32| {
+        barrier(TileCoord::new(
+            origin.x.saturating_add(x),
+            origin.y.saturating_add(y),
+        ))
+    };
+    let count = |tiles: &mut dyn Iterator<Item = bool>| tiles.filter(|found| *found).count();
+    let covered = [
+        count(&mut (0..length).map(|i| at(i, 0))),
+        count(&mut (0..length).map(|i| at(0, i))),
+    ];
+    if covered[0] != covered[1] {
+        return covered[1] > covered[0];
+    }
+    // Pairs of neighbouring wall tiles around the cursor give the wall's course.
+    let near = || (-2..=2).flat_map(|a| (-2..2).map(move |b| (a, b)));
+    let course = [
+        count(&mut near().map(|(a, b)| at(b, a) && at(b + 1, a))),
+        count(&mut near().map(|(a, b)| at(a, b) && at(a, b + 1))),
+    ];
+    if course[0] != course[1] {
+        return course[1] > course[0];
+    }
+    let ends = [
+        count(&mut [at(-1, 0), at(length, 0)].into_iter()),
+        count(&mut [at(0, -1), at(0, length)].into_iter()),
+    ];
+    ends[1] > ends[0]
 }

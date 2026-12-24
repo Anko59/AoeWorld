@@ -74,7 +74,7 @@ fn every_footprint_tile_must_be_explored_by_the_ordering_player() {
             &[builder],
             BuildingKind::PalisadeWall,
             origin,
-            TileCoord::new(101, 100),
+            origin,
             false
         ),
         Err(crate::EconomyError::UnexploredFootprint)
