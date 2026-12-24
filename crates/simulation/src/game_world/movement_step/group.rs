@@ -117,7 +117,7 @@ impl GameWorld {
             // Overflow samples only 32 bodies. Even if an earlier ordered
             // step later removes the overflow, that snapshot proves nothing
             // about the omitted bodies: retain the ordinary ordered recheck.
-            motion.certified = !self.collisions.has_overfull_cells()
+            motion.certified = !self.collisions.overfull_near(from, position)
                 && self.group_sweep_clear(
                     index,
                     from,
@@ -152,7 +152,8 @@ impl GameWorld {
         if !motion.done
             && !motion.unseen
             && ((step.state.position == from && from != motion.target)
-                || ((!motion.certified || self.collisions.has_overfull_cells())
+                || ((!motion.certified
+                    || self.collisions.overfull_near(from, step.state.position))
                     && !self.group_sweep_clear(
                         index,
                         from,

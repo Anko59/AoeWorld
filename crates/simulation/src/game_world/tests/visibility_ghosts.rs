@@ -80,3 +80,38 @@ fn re_enabling_fog_does_not_keep_players_who_lost_sight_as_watchers() {
     let after = w.known_buildings(PlayerId(0));
     assert_eq!(after[0].hp, before[0].hp, "unseen damage stays unseen");
 }
+
+#[test]
+fn many_changes_at_once_reach_every_player_that_sees_them() {
+    let mut w = world();
+    let mut houses = Vec::new();
+    for tile in (0..100).map(|n| TileCoord::new(40 + 3 * (n % 10), 40 + 3 * (n / 10))) {
+        let footprint = aoe_core::TileRect::from_xywh(tile.x, tile.y, 2, 2);
+        houses.push(
+            w.insert_building(PlayerId(1), crate::BuildingKind::House, footprint, true)
+                .unwrap(),
+        );
+    }
+    // The first player walks the lanes between the houses, the third is away.
+    for lane in (0..25).map(|n| at(42 + 6 * (n % 5), 42 + 6 * (n / 5))) {
+        w.spawn_unit(PlayerId(0), lane).unwrap();
+    }
+    w.spawn_unit(PlayerId(2), at(100, 100)).unwrap();
+    w.advance();
+    w.take_remembered_building_changes();
+    for (n, &id) in houses.iter().enumerate() {
+        // All are touched, every third one is really different.
+        w.building_mut(id).unwrap().hp -= u16::from(n % 3 == 0);
+    }
+    assert_eq!(w.remember_changed_buildings(), houses.len());
+    let changes = w.take_remembered_building_changes();
+    let different: Vec<_> = houses.iter().copied().step_by(3).collect();
+    for player in [PlayerId(0), PlayerId(1)] {
+        assert!(changes[&player].iter().eq(&different), "{player:?}");
+        for &id in &houses {
+            let known = w.remembered_building(player, id);
+            assert_eq!(known, w.building(id).as_deref(), "{player:?} {id:?}");
+        }
+    }
+    assert!(!changes.contains_key(&PlayerId(2)));
+}
