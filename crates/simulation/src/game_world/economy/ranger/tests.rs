@@ -217,6 +217,19 @@ fn a_loaded_game_keeps_the_exploring_crew() {
 }
 
 #[test]
+fn a_released_scout_beside_its_ranger_stays_the_players() {
+    let mut w = world();
+    let ranger = w.spawn_kind(P0, UnitKind::Ranger, at(40, 40)).unwrap();
+    let crew = scouts(&mut w, 2, 41, 41);
+    advance(&mut w, 5);
+    assert_eq!(w.ranger_of(crew[0]), Some(ranger));
+    w.release_ranger_scouts(P0, &crew[..1]);
+    advance(&mut w, 10);
+    assert_eq!(w.ranger_of(crew[0]), None);
+    assert_eq!(w.ranger_of(crew[1]), Some(ranger));
+}
+
+#[test]
 fn the_rangers_death_frees_its_scouts() {
     let mut w = world();
     let ranger = w.spawn_kind(P0, UnitKind::Ranger, at(50, 50)).unwrap();

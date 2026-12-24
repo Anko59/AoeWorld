@@ -11,6 +11,8 @@ mod construction;
 mod garrison_controls;
 #[path = "tests/navy.rs"]
 mod navy;
+#[path = "tests/ranger.rs"]
+mod ranger;
 
 #[test]
 fn formation_commands_validate_ownership_and_share_the_queued_route() {

@@ -64,11 +64,7 @@ fn apply_with_slots(
         return CommandResult::RejectedNotOwner;
     }
     let commanded = commanded_units(&action);
-    // A march is resolved in the simulation for Generals, but takes a Ranger's scouts too.
-    let marched = match &action {
-        PendingAction::Formation { unit_ids, .. } => Some(unit_ids.clone()),
-        _ => None,
-    };
+    let ordered = selections::ordered_units(&action);
     let result = match action {
         PendingAction::Diplomacy {
             player: other,
@@ -421,10 +417,8 @@ fn apply_with_slots(
             .map(|_| ()),
     };
     use aoe_simulation::{EconomyError as E, GameWorldError as W};
-    if result.is_ok()
-        && let Some(ids) = marched.or_else(|| commanded.as_ref().map(|(ids, _)| ids.clone()))
-    {
-        world.release_ranger_scouts(player, &ids);
+    if result.is_ok() {
+        world.release_ranger_scouts(player, &ordered);
     }
     if result.is_ok()
         && let Some((ids, march)) = commanded

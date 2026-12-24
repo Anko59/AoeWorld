@@ -3,7 +3,8 @@
 //! is a set of ids the Ranger adopts from idle scouts near it. It sweeps a region (the scouts
 //! walk a ring around it) or watches a place (the scouts stand posts around it) and reports
 //! the enemy units its crew sees on its card. A player's order replaces its intent and is held
-//! by the King until released. Its death leaves the scouts where they stand.
+//! by the King until released. Its death frees its scouts; one that is exploring carries on. A
+//! scout the player orders leaves the crew and is not adopted again.
 use crate::GameWorld;
 use crate::game_world::{IdList, IdMap};
 use aoe_core::{EntityId, PlayerId, TileCoord};
@@ -70,6 +71,9 @@ pub(crate) struct Manager {
     /// Rangers just restored from a save: their next turn takes back the
     /// scouts near them that are still walking or exploring.
     pub(crate) restored: std::collections::BTreeSet<EntityId>,
+    /// Crew scouts the player ordered away: no Ranger takes them again. Not
+    /// saved, like the crews themselves.
+    pub(crate) released: std::collections::BTreeSet<EntityId>,
     /// Items the Rangers' decisions looked at, cumulative (benchmark row).
     pub(crate) work: u64,
 }
@@ -125,6 +129,7 @@ impl GameWorld {
             {
                 record.crew.remove(&id);
                 self.economy.rangers.crewed.remove(&id);
+                self.economy.rangers.released.insert(id);
             }
         }
     }
