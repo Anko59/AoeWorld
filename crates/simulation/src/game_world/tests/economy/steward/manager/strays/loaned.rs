@@ -71,7 +71,8 @@ fn walks_back(w: &mut GameWorld, worker: EntityId, steward: EntityId) {
             .any(|id| id == worker),
         "nobody sent it back"
     );
-    let back = (0..60 * w.config().tick_hz).any(|_| {
+    // About a hundred tiles to the Town Center, over two minutes on foot.
+    let back = (0..4 * 60 * w.config().tick_hz).any(|_| {
         w.advance();
         w.steward_controller(worker) == Some(steward)
     });
@@ -109,7 +110,7 @@ fn a_stewards_builder_does_not_stay_on_a_farm_beyond_the_domain() {
 #[test]
 fn a_stewards_builder_coming_back_to_a_site_inside_keeps_its_place() {
     let (mut w, steward, worker, y, edge) = builder_at_the_edge();
-    let beyond = house(&mut w, edge + 4, y);
+    let beyond = house(&mut w, edge + 2, y);
     goes_on_to(&mut w, worker, beyond);
     let inside = house(&mut w, edge - 4, y + 3);
     goes_on_to(&mut w, worker, inside);
