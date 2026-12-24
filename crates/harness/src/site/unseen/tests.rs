@@ -1,5 +1,6 @@
 //! Made-up numbers live here only, never on the public site.
 use super::{Row, measured, page, rows, with_older_slim};
+use crate::site::look::Sheet;
 use serde_json::{Value, json};
 
 const NAME: &str = "Open battle, 200 a side, mixed kinds";
@@ -89,7 +90,7 @@ fn a_fight_played_once_is_shown_without_a_judgement_and_with_processor_time() {
         one["figures"][at]["watched"]["spread"] = Value::Null;
     }
     one["price"]["watched"]["instructions"] = Value::Null;
-    let html = page::body(&rows(&file));
+    let html = page::body(&rows(&file), &mut Sheet::default());
     assert!(html.contains("too few runs to judge") && html.contains("In <b>0</b> of"));
     assert!(html.contains("Fights of a played game"));
     assert!(html.contains("1,800 nanoseconds of processor time"));
@@ -107,7 +108,7 @@ fn scenes_stand_in_the_order_of_the_issue_and_by_size() {
         })
         .to_vec()
         .into();
-    let html = page::body(&rows(&file));
+    let html = page::body(&rows(&file), &mut Sheet::default());
     let ids: Vec<&str> = html
         .split(r#"<details class="scene" id=""#)
         .skip(1)
@@ -118,7 +119,7 @@ fn scenes_stand_in_the_order_of_the_issue_and_by_size() {
 
 #[test]
 fn the_row_shows_the_judged_gap_and_the_price_not_a_larger_gap_within_chance() {
-    let html = page::body(&day("200b5a49", 25, 10.0));
+    let html = page::body(&day("200b5a49", 25, 10.0), &mut Sheet::default());
     let row = html.split("<summary>").nth(1).unwrap();
     let row = row.split("</summary>").next().unwrap();
     assert!(row.contains(NAME) && row.contains("Men lost, side A"));
@@ -140,7 +141,8 @@ fn the_newest_measurement_is_shown_and_the_older_ones_make_the_chart() {
     assert_eq!(old.figures[0].watched, vec![40.0]);
     assert_eq!(old.figures[0].gap_pct, Some(10.0));
     stored = kept;
-    let html = page::body(&stored);
+    let mut sheet = Sheet::default();
+    let html = page::body(&stored, &mut sheet) + &sheet.block(&Default::default());
     assert_eq!(html.matches("<details").count(), 1);
     assert!(html.contains("The gap over time") && html.contains("300b5a49"));
     assert!(html.contains("+7.0%") && html.contains("200b5a49 · Men lost, side A: +10.0%"));
@@ -154,6 +156,6 @@ fn names_of_a_file_are_text_on_the_page() {
     let mut file = file("200b5a49", "2026-12-25T03:00:00Z", 10.0);
     file["scenarios"][0]["name"] = json!("<script>x</script>");
     file["scenarios"][0]["ends"]["watched"][0][2] = json!("<b>A");
-    let html = page::body(&rows(&file));
+    let html = page::body(&rows(&file), &mut Sheet::default());
     assert!(!html.contains("<script>x") && !html.contains("<b>A"));
 }
