@@ -4,7 +4,7 @@ import { buildingSprite } from '/navigation/landscape/sprites.js';
 import { drawBases, drawChips } from '/navigation/landscape/bases.js';
 import { createBases } from '/navigation/landscape/places/bases.js';
 import { createPlots, prepare, symbolsOf } from '/navigation/landscape/places/plots.js';
-import { eachChange, sortedRows } from '/navigation/landscape/places/rows.js';
+import { eachChange, patchRows, sortedRows } from '/navigation/landscape/places/rows.js';
 
 // Minimum on-screen width (CSS px) per building kind; true size takes over when zoomed in.
 const MIN = { 0: 84, 16: 88, 17: 56, 18: 56, 19: 56, 1: 30, 2: 34, 3: 34, 4: 40, 8: 28, 14: 30 };
@@ -48,6 +48,16 @@ export function initSettlements(portraitFor) {
       eachChange(snapshot, next.rows, (rows, at) => { for (const one of all) one.remove(rows, at); },
         (rows, at) => { for (const one of all) one.add(rows, at); });
       spare = buffer; buffer = next.buffer; snapshot = next.rows;
+      homeCircles = null; version++;
+      return true;
+    },
+    // The rows that changed, in id order, and the ids of buildings that are gone.
+    patch(rows, gone, others) {
+      if (!rows.length && !gone.length) return false;
+      const all = [bases, plots, ...others ? [others] : []];
+      const next = patchRows({ buffer, rows: snapshot }, rows, gone, (rows, at) => { for (const one of all) one.remove(rows, at); },
+        (rows, at) => { for (const one of all) one.add(rows, at); });
+      buffer = next.buffer; snapshot = next.rows;
       homeCircles = null; version++;
       return true;
     },

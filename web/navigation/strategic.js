@@ -347,9 +347,9 @@ export function initStrategic(fog, actors) {
     },
     felled: groundLayer.felled,
     holdings(values, cell) { if (holdingsLayer.update(values, cell)) { modelRevision++; previous = ''; } },
-    settlements(values, governed) {
-      // No rows: the sites are those of the last update.
-      const sites = !!values && settlements.update(values, provinces);
+    // All sites, or none and only the rows that `changed` and the ids that are `gone`.
+    settlements(values, governed, changed = [], gone = []) {
+      const sites = values ? settlements.update(values, provinces) : settlements.patch(changed, gone, provinces);
       const held = provinces.buildings(sites ? settlements.rows() : null, governed, true);
       if (sites || held) { modelRevision++; previous = ''; }
     },
