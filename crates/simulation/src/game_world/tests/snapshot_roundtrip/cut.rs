@@ -93,7 +93,7 @@ fn a_nudge_moves_everybody_by_a_hair_and_keeps_their_orders() {
         assert_eq!(a.tile_floor(), b.tile_floor());
         assert!((a.x - b.x).abs() <= 128 && (a.y - b.y).abs() <= 128);
         moved += usize::from(a != b);
-        assert_eq!((one.gather, one.move_to), (two.gather, two.move_to));
+        assert_eq!((&one.gather, one.move_to), (&two.gather, two.move_to));
     }
     assert!(moved > 2);
     let (mut again, _) = flat();

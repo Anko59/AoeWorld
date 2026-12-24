@@ -1,10 +1,18 @@
 //! A moment cut out of a saved game: one place with everybody in it, their orders, their wounds and
 //! their managers. The map, the realms, their techs and their stores stay whole. Used to play one
 //! place of a real game again without the rest of the world (`make fidelity`, #2578).
-use super::WorldSnapshot;
+use super::{Management, UnitRecord, WorldSnapshot};
 use crate::game_world::visibility::resources::resource_tile;
 use aoe_core::{DiplomaticStance, EntityId, PlayerId, TileRect, WorldPosition};
 use std::collections::BTreeSet;
+
+/// How many a record stands for: a file of soldiers is one record.
+fn people(record: &UnitRecord) -> usize {
+    match &record.management {
+        Some(Management::Ranks { soldiers, .. }) => 1 + soldiers.len(),
+        _ => 1,
+    }
+}
 
 impl WorldSnapshot {
     /// What stands inside `place`; everything else is gone as if it had never stood there. A
@@ -37,7 +45,8 @@ impl WorldSnapshot {
 
         for player in &mut self.players {
             let left = self.units.iter().filter(|u| u.unit.player == player.player);
-            let left = u32::try_from(left.count()).unwrap_or(u32::MAX);
+            let left = left.map(people).sum::<usize>();
+            let left = u32::try_from(left).unwrap_or(u32::MAX);
             let room = player.population_cap.saturating_sub(player.population_used);
             player.population_used = left;
             player.population_cap = left.saturating_add(room);
