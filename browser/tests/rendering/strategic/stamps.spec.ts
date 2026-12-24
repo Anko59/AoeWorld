@@ -163,3 +163,101 @@ test("province borders leave out blocks off the screen and nothing on it", async
   const outside = { same: true, drawn: false };
   expect(result.seen).toEqual([shown, shown, shown, shown, outside]);
 });
+
+test("a new road is painted into the kept picture, which stays the same canvas", async ({
+  page,
+}) => {
+  await page.route("**/roads-test", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<body></body>" }),
+  );
+  await page.goto("/roads-test");
+  const seen = await page.evaluate(async () => {
+    const module = "/navigation/roads.js";
+    const { createRoads } = await import(module);
+    const size = Object.getOwnPropertyDescriptor(
+      HTMLCanvasElement.prototype,
+      "width",
+    );
+    if (!size?.set) throw new Error("Missing canvas width");
+    let sized = 0;
+    let built = 0;
+    const set = size.set;
+    Object.defineProperty(HTMLCanvasElement.prototype, "width", {
+      ...size,
+      set(value) {
+        sized++;
+        set.call(this, value);
+      },
+    });
+    const NativePath = Path2D;
+    window.Path2D = class extends NativePath {
+      constructor() {
+        super();
+        built++;
+      }
+    } as typeof Path2D;
+    const canvas = document.createElement("canvas");
+    canvas.width = 400;
+    canvas.height = 300;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Missing test context");
+    // The plane of the far view: a turned and flattened grid of tiles.
+    const matrix = new DOMMatrix([0.7, 0.35, -0.7, 0.35, 200.3, 20.6]);
+    const pixels = (roads: ReturnType<typeof createRoads>) => {
+      context.resetTransform();
+      context.fillRect(0, 0, 400, 300);
+      roads.draw(context, matrix);
+      return context.getImageData(0, 0, 400, 300).data;
+    };
+    const line = (y: number, from: number, to: number) =>
+      Array.from({ length: to - from }, (_, at) => [
+        from + at,
+        y,
+        from + at + 1,
+        y + 1,
+      ]).flat();
+    // Clipping rounds the smooth edge of a line a little differently.
+    const apart = (a: Uint8ClampedArray, b: Uint8ClampedArray) =>
+      a.filter((value, at) => Math.abs(value - (b[at] ?? 0)) > 30).length;
+    const theirs = [...line(40, 0, 600), ...line(300, 0, 600)];
+    const own = line(120, 0, 500);
+    const roads = createRoads();
+    const steps = [
+      [theirs, own],
+      [[...theirs, ...line(200, 240, 270)], own],
+      [theirs, own],
+      [theirs, line(120, 0, 300)],
+      // Far from the screen: nothing to paint.
+      [[...theirs, ...line(9000, 9000, 9001)], line(120, 0, 300)],
+    ];
+    const out = [];
+    let before = new Uint8ClampedArray(400 * 300 * 4);
+    for (const rows of steps) {
+      built = sized = 0;
+      roads.set(rows);
+      const blocks = built;
+      if (rows === steps[0]) pixels(roads);
+      const mended = pixels(roads);
+      const canvases = sized;
+      const fresh = createRoads();
+      fresh.set(rows);
+      pixels(fresh);
+      const whole = pixels(fresh);
+      out.push({
+        blocks,
+        canvases,
+        changed: apart(before, whole) > 0,
+        wrong: apart(mended, whole),
+      });
+      before = whole;
+    }
+    return out;
+  });
+  expect(seen).toEqual([
+    { blocks: 8, canvases: 1, changed: true, wrong: 0 },
+    { blocks: 2, canvases: 0, changed: true, wrong: 0 },
+    { blocks: 2, canvases: 0, changed: true, wrong: 0 },
+    { blocks: 1, canvases: 0, changed: true, wrong: 0 },
+    { blocks: 1, canvases: 0, changed: false, wrong: 0 },
+  ]);
+});
