@@ -252,6 +252,8 @@ export function initProduction(changed = () => {}) {
         status.textContent = order.ended ? 'The order is cancelled.' : `The army of ${number(sum(order, 'wanted'))} is complete.`;
       }
       drawOrders(); changed();
+      // The orders stand above the form: a new one comes into view.
+      if (open.some(({ id }) => !before.some(old => old.id === id))) form.parentElement.scrollTop = 0;
     },
     // Marks the chosen place and those of the open orders on the far view.
     draw: (context, project, scale) => drawPlaces(context, project, scale, place, open.map(order =>

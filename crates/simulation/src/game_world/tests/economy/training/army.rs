@@ -234,6 +234,8 @@ fn a_free_general_leads_the_army() {
     let (mut world, start, _) = town(10);
     let home = at(start.x + 4, start.y + 12);
     let general = world.spawn_kind(PLAYER, UnitKind::General, home).unwrap();
+    let adopted = world.economy.generals.controlled.len();
+    assert!(adopted <= 1, "the scout of the village at most");
     let place = at(start.x + 16, start.y + 16);
     let mix = ArmyMix(vec![(MILITIA, 12)]);
     world.issue_raise_army(PLAYER, place, &mix).unwrap();

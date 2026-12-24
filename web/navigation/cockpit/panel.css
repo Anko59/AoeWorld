@@ -107,7 +107,7 @@ html:is([data-lod=map],[data-lod=markers]) #strategic-label { top:66px; left:50%
 #army-price dt { font-weight:700; }
 #army-price dd { margin:0; display:flex; flex-wrap:wrap; gap:2px 9px; }
 #army-price dd span { display:inline-flex; align-items:center; gap:3px; }
-#army-price .icon { width:16px; height:16px; }
+#army-price .art-icon { width:18px; height:18px; }
 #army-orders { display:grid; gap:4px; }
 #units-here #army-orders:not([hidden]) { margin-bottom:6px; }
 #army-orders li { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:2px 5px; align-items:center; padding:5px 7px; background:#e4d3a5; border:1px solid #7a6238; }

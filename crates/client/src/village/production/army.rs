@@ -25,13 +25,7 @@ fn current(kind: UnitKind, researched: u128) -> UnitKind {
     let Some(known) = aoe_simulation::UnitKind::from_code(kind as u16) else {
         return kind;
     };
-    let roster = crate::building_ui::content::native_roster();
-    let seat = roster.as_ref().and_then(|catalog| catalog.owner());
-    let now = seat.map_or_else(
-        || known.upgraded(researched),
-        |seat| seat.upgrade_unit(known, researched),
-    );
-    UnitKind::from_code(now as u16).unwrap_or(kind)
+    UnitKind::from_code(known.upgraded(researched) as u16).unwrap_or(kind)
 }
 
 /// The men of each kind for `total` and the parts the page shows. Two kinds

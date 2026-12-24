@@ -108,13 +108,22 @@ impl GameWorld {
         }
         let armies = self.economy.generals.armies.iter();
         let free = armies.filter(|(id, army)| {
-            army.members.is_empty()
-                && army.pending.is_empty()
+            // He adopts the village's scout when he appears; that is no army.
+            army.members.iter().all(|&id| {
+                self.unit(id)
+                    .is_none_or(|man| self.is_ranger_scout(man.player, man.kind))
+            }) && army.pending.is_empty()
                 && !army.training
                 && army.owner_march.is_none()
                 && army.state == GeneralState::Idle
                 && army.room_for(u.kind)
                 && !order.generals.contains(id)
+                && !self
+                    .economy
+                    .army_orders
+                    .open
+                    .values()
+                    .any(|other| other.generals.contains(id))
                 && self.vassal_controller(**id).is_none()
         });
         let nearest = free

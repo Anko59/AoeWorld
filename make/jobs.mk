@@ -232,7 +232,7 @@ test-geographic-visuals-unit: orchestrator-tools
 test-native-focused:
 	@test -n "$$AOE_NATIVE_TEST_FILTER"
 	@test -n "$$AOE_NATIVE_TEST_PACKAGE"
-	@$(DOCKER_RUN) cargo nextest run --locked -p "$$AOE_NATIVE_TEST_PACKAGE" --build-jobs $(or $(CARGO_BUILD_JOBS),2) --no-tests fail --no-fail-fast -E "$$AOE_NATIVE_TEST_FILTER"
+	@$(DOCKER_RUN) cargo nextest run --locked -p "$$AOE_NATIVE_TEST_PACKAGE" --build-jobs 2 --no-tests fail --no-fail-fast -E "$$AOE_NATIVE_TEST_FILTER"
 
 test-harness-focused:
 	@test -n "$$HARNESS_TEST_FILTER"

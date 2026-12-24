@@ -78,7 +78,10 @@ fn save(client: &mut Client, index: u32, name: String, sites: &[i32]) -> bool {
 /// The player's colour, then for every kind by code: its size, its picture
 /// along x and along y, and whether it can be built already.
 fn kinds(client: &Client) -> Vec<i32> {
-    let mut values = vec![client.team_colour as i32];
+    let own = owner(client);
+    let [red, green, blue] =
+        aoe_rendering::player_colour(own, own, client.team_colour).map(i32::from);
+    let mut values = vec![red << 16 | green << 8 | blue];
     let players = &client.village.players;
     let player = players.iter().find(|p| p.player == owner(client));
     let (age, completed) = (
