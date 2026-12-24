@@ -1,3 +1,5 @@
+import { drawing } from '/health/drawing.js';
+
 // The diagnostic stage ring retains the latest frames. Cadence buckets count
 // every interval in the minute, including intervals overwritten in the ring.
 const stages = ['update', 'interpolation', 'culling', 'terrain', 'sprites', 'ui', 'fog'];
@@ -170,6 +172,7 @@ export function initFrameTelemetry() {
     const report = { ...telemetry.summary(), sequence: [sequence, source],
       units_in_view: window.aoeNavigation?.strategic?.visibleUnits?.() ?? detailedUnits,
       renderer: document.getElementById('playground')?.dataset.renderer,
+      card: drawing.card, square_ms: drawing.ms,
       contour: { effect_frames, plain_frames, eligible_instances, occluder_instances,
         depth_span, context_lost, context_restored } };
     state.latest = report;

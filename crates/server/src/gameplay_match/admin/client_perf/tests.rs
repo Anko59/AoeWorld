@@ -22,6 +22,8 @@ fn report() -> Report {
         },
         draw_calls: q,
         renderer: "webgl2".into(),
+        card: "GeForce GTX 1660".into(),
+        square_ms: 0.7,
         contour: Contour {
             effect_frames: 30,
             plain_frames: 90,
@@ -53,6 +55,19 @@ fn nonfinite_negative_and_unordered_observations_are_rejected() {
     ] {
         let mut sample = report();
         sample.stages_ms.terrain = q;
+        assert!(!sample.valid());
+    }
+    for (card, square_ms) in [
+        ("a\nb".to_owned(), 0.7),
+        ("x".repeat(121), 0.7),
+        (String::new(), f64::NAN),
+        (String::new(), -1.0),
+    ] {
+        let sample = Report {
+            card,
+            square_ms,
+            ..report()
+        };
         assert!(!sample.valid());
     }
     assert!(report().valid());
