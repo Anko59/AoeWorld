@@ -73,6 +73,15 @@ impl Session {
         delivery.is_some_and(|delivery| delivery.pending())
     }
 
+    /// Whose sight its camera has, for the simulation.
+    pub(in crate::gameplay) fn eyes(&self) -> PlayerId {
+        if self.everything {
+            aoe_simulation::HumanView::SEES_ALL
+        } else {
+            self.viewer
+        }
+    }
+
     /// Shows the whole live world, or this session's own view again.
     pub(crate) fn see_everything(&mut self, on: bool) {
         if self.everything != on {
