@@ -133,9 +133,11 @@ impl GameWorld {
     }
 
     /// Buildings that cost upkeep train and research at half speed while their
-    /// owner cannot pay for it.
+    /// owner cannot pay for it. A Town Center keeps its pace: new villagers are
+    /// the way out of the shortage.
     pub(super) fn queue_is_slow(&self, building: &GameBuilding) -> bool {
-        building.costs_upkeep(self.tick.0)
+        building.kind != BuildingKind::TownCenter
+            && building.costs_upkeep(self.tick.0)
             && self
                 .economy
                 .players

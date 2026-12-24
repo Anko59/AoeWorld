@@ -162,7 +162,8 @@ price. A captured or upgraded building keeps its age.
 Upkeep never takes the last 100 wood, so a farm or a camp can always be laid.
 Below that nothing is damaged and the missing wood is forgiven, but the
 buildings that cost upkeep train and research at half speed until the bill has
-been paid in full for ten seconds. Newer buildings keep their speed.
+been paid in full for ten seconds. Newer buildings keep their speed, and so do
+Town Centers: new villagers are the way out of the shortage.
 
 Measured on a game of 72 AI realms and 346,000 units: with houses, mills and
 camps the bill was 136 % of what the AIs bring in, and 46 of the 51 realms

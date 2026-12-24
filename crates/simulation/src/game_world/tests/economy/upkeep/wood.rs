@@ -80,21 +80,18 @@ fn homes_camps_farms_barriers_and_foundations_never_cost_wood() {
 #[test]
 fn without_wood_old_buildings_train_at_half_speed_until_it_returns() {
     for sleeping in [true, false] {
-        let (mut world, center) = quiet_village();
+        let (mut world, _) = quiet_village();
         world.economy.no_sleep = !sleeping;
-        let old = insert(&mut world, BuildingKind::Market, 82);
+        let old = insert(&mut world, BuildingKind::Barracks, 82);
         world.upkeep_starts_at(old, 0);
-        world.upkeep_starts_at(center, 0);
-        set_stock(&mut world, 500, 0, 0, 0);
+        set_stock(&mut world, 500, 0, 500, 0);
         // The first whole wood of the bill cannot be paid.
         while !world.wood_upkeep(PLAYER).1 {
             world.advance();
         }
-        world
-            .issue_train(PLAYER, center, UnitKind::Villager)
-            .unwrap();
+        world.issue_train(PLAYER, old, UnitKind::Militia).unwrap();
         let progress =
-            |world: &GameWorld| world.building(center).unwrap().production_queue[0].progress_ticks;
+            |world: &GameWorld| world.building(old).unwrap().production_queue[0].progress_ticks;
         let start = progress(&world);
         advance(&mut world, 100);
         assert_eq!(progress(&world) - start, 50, "sleeping {sleeping}");
@@ -111,6 +108,23 @@ fn without_wood_old_buildings_train_at_half_speed_until_it_returns() {
 }
 
 /// A realm whose bill is above its income must still be able to lay a farm.
+/// New villagers are the way out of the shortage.
+#[test]
+fn an_old_town_center_keeps_its_pace_without_wood() {
+    let (mut world, center) = quiet_village();
+    world.upkeep_starts_at(center, 0);
+    set_stock(&mut world, 500, 0, 0, 0);
+    while !world.wood_upkeep(PLAYER).1 {
+        world.advance();
+    }
+    world
+        .issue_train(PLAYER, center, UnitKind::Villager)
+        .unwrap();
+    advance(&mut world, 100);
+    let queue = &world.building(center).unwrap().production_queue;
+    assert_eq!(queue[0].progress_ticks, 100);
+}
+
 #[test]
 fn upkeep_leaves_the_wood_for_a_farm_or_a_camp() {
     let (mut world, _) = quiet_village();

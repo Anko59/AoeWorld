@@ -146,7 +146,8 @@ pub struct GameplayPlayerState {
     pub food_upkeep_shortage: bool,
     /// What the buildings older than an hour cost per game minute, rounded up.
     pub wood_upkeep_per_minute: u32,
-    /// That wood goes unpaid: those buildings train and research at half speed.
+    /// That wood goes unpaid: those buildings, except Town Centers, train and
+    /// research at half speed.
     pub wood_upkeep_shortage: bool,
     /// Cards of the player's field heroes, in id order.
     #[serde(deserialize_with = "super::heroes::bounded_heroes")]
