@@ -148,3 +148,44 @@ fn a_hunter_whose_kill_lies_on_an_island_it_cannot_walk_to_gives_it_up() {
     assert_eq!(w.hunting_target(hunter), None);
     assert_eq!(w.unit(hunter).unwrap().task, UnitTask::Idle);
 }
+
+/// Asked again, a foe behind a wall costs one question for each closed part of
+/// the ground round it, and a hole in the wall is seen at once.
+#[test]
+fn a_foe_behind_a_wall_stays_refused_until_the_wall_has_a_hole() {
+    let mut w = water_world(false);
+    w.set_fog_disabled(true);
+    let foe = PlayerId(1);
+    let target = w.spawn_militia(foe, at(80, 80)).unwrap();
+    let archer = |w: &mut GameWorld, x| {
+        w.spawn_kind(PlayerId(0), UnitKind::Archer, at(x, 95))
+            .unwrap()
+    };
+    let (first, second) = (archer(&mut w, 80), archer(&mut w, 84));
+    assert!(w.attack_spot_free(first, target));
+    let mut wall = Vec::new();
+    for y in 70..=90 {
+        for x in 70..=90 {
+            if [70, 90].contains(&x) || [70, 90].contains(&y) {
+                let tile = TileRect::from_xywh(x, y, 1, 1);
+                wall.push(
+                    w.insert_building(foe, crate::BuildingKind::StoneWall, tile, true)
+                        .unwrap(),
+                );
+            }
+        }
+    }
+    assert_eq!(w.combat.refused.kept(), 0);
+    assert!(!w.attack_spot_free(first, target));
+    assert_eq!(w.combat.refused.kept(), 1);
+    assert!(!w.attack_spot_free(first, target));
+    assert!(!w.attack_spot_free(second, target), "shared by comrades");
+    let inside = w
+        .spawn_kind(PlayerId(0), UnitKind::Archer, at(88, 80))
+        .unwrap();
+    assert!(w.attack_spot_free(inside, target), "not cut off");
+    assert_eq!(w.combat.refused.kept(), 1);
+    w.remove_building(wall[0]);
+    w.remove_building(wall[5]);
+    assert!(w.attack_spot_free(first, target));
+}

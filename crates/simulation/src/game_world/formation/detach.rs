@@ -184,6 +184,7 @@ impl GameWorld {
             let unit = &self.units[index];
             unit.state.position == unit.state.previous_position
                 && unit.obstruction.is_some_and(|o| o.blocked >= 32)
+                && !self.beside_slot(member)
                 && self.stationary_external_traffic(index)
         };
         let groups = self.formations.active.values().collect::<Vec<_>>();

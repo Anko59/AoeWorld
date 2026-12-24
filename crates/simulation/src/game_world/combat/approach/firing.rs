@@ -7,6 +7,7 @@ use super::*;
 /// islet with dozens of firing tiles costs one proof, not dozens. Occupied
 /// tiles can connect a region even when they are unavailable as endpoints.
 /// Far approaches may start on incomplete proof and replan as they walk.
+/// When every open tile was condemned, `refused` holds one of each such group.
 pub(super) fn pick_firing_tile(
     candidates: Vec<(i64, i32, i32, WorldPosition)>,
     (prove, mode): (bool, FiringArea),
@@ -14,6 +15,7 @@ pub(super) fn pick_firing_tile(
     linked: impl Fn(TileCoord, TileCoord) -> Result<bool, GameWorldError>,
     can_stop: impl Fn(WorldPosition) -> bool,
     reachable: impl Fn(TileCoord) -> bool,
+    refused: &mut Vec<TileCoord>,
 ) -> Result<Option<WorldPosition>, GameWorldError> {
     // Most candidates succeed on the first terrain proof. The
     // connectivity flood is needed only for a proven rejection.
@@ -45,6 +47,7 @@ pub(super) fn pick_firing_tile(
                         empty.insert(tiles)
                     }
                 };
+                refused.push(tile);
                 let mut pending = vec![tile];
                 condemned.insert(tile);
                 while let Some(from) = pending.pop() {
@@ -59,7 +62,12 @@ pub(super) fn pick_firing_tile(
                 continue;
             }
         }
+        refused.clear();
         return Ok(Some(at));
+    }
+    // An open tile that is only taken may be free at the next look.
+    if usable.is_none_or(|tiles| tiles.len() > condemned.len()) {
+        refused.clear();
     }
     Ok(None)
 }

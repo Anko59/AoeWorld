@@ -22,6 +22,9 @@ pub(crate) struct Formations {
     /// Bodies that have reached a formation landing.
     pub(crate) arrivals: u64,
     pub(crate) assembling: bool,
+    /// The own place of the soldier being sent back to it: its order keeps
+    /// that very point, where a click means the middle of a tile.
+    pub(crate) returning: Option<aoe_core::WorldPosition>,
     pub(in crate::game_world::formation) active: IdMap<Box<Group>>,
     inactive: IdMap<Inactive>,
     by_chunk: Subscriptions,

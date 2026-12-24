@@ -136,6 +136,13 @@ impl GameWorld {
             if !arrived && carrier.order.is_some() {
                 continue;
             }
+            if !arrived && self.local_retry(leader) {
+                self.renew_taken_places(leader);
+            }
+            let Some(group) = self.formations.get(&leader) else {
+                continue;
+            };
+            let carrier = &self.units[index];
             let blocked_breach = group
                 .breach
                 .is_some_and(|id| self.breach_still_blocks(carrier.state.player, id));
