@@ -1,4 +1,4 @@
-use super::request_cancellation;
+use super::{chunks::browser_keeps, request_cancellation};
 use crate::{
     AppState,
     gameplay_match::{MapCoordinates, name_provinces},
@@ -82,12 +82,7 @@ pub(super) async fn provinces(
         },
         None => None,
     };
-    // Which part it is depends on the game shown, not on the address.
-    let kept = if part.is_some() {
-        "no-store"
-    } else {
-        "public, max-age=86400, immutable"
-    };
+    let kept = browser_keeps(part.as_ref().map(|(rect, _)| *rect));
     let (_cancellation_guard, cancelled) = request_cancellation();
     let bytes = game
         .prepare_terrain(false, move || {

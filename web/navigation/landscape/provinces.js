@@ -2,6 +2,7 @@ import { actorColour } from '/minimap.js';
 import { createPicture } from '/navigation/landscape/layout/picture.js';
 import { borderBlocks, paintBorders } from '/navigation/landscape/provinces/borders.js';
 import { classPaths, decodeCells, holders } from '/navigation/landscape/provinces/fills.js';
+import { mapRequest } from '/interface/spectate/request.js';
 
 const MAX_BYTES = 24 * 1024 * 1024;
 const MAX_AXIS = 768;
@@ -19,9 +20,12 @@ function prepare({ samples, borders, labels, cells }) {
   return { samples, lines: borderBlocks(borders), count: borders.length, labels, grid: decodeCells(cells, samples) };
 }
 
+// The grid is square: it covers the longer side of a map that is not.
+const sideOf = ([worldWidth, worldHeight]) => Math.max(worldWidth, worldHeight);
+
 // The sample grid on the screen.
-function gridMatrix([side, , cx, cy, width, height, zoom], samples) {
-  const tile = side / samples;
+function gridMatrix(state, samples) {
+  const [, , cx, cy, width, height, zoom] = state, tile = sideOf(state) / samples;
   return new DOMMatrix([64 * zoom * tile, 32 * zoom * tile, -64 * zoom * tile, 32 * zoom * tile,
     width / 2 - (cx - cy) * 64 * zoom, height / 2 - (cx + cy) * 32 * zoom]);
 }
@@ -62,7 +66,7 @@ export function initProvinces(changed) {
     pending = controller;
     const timeout = setTimeout(() => controller.abort(), 15000);
     try {
-      const response = await fetch(`/maps/${hash}/provinces`, { signal: controller.signal });
+      const response = await fetch(`/maps/${hash}/provinces`, { ...mapRequest(), signal: controller.signal });
       if (pending !== controller) return;
       if (!response.ok) {
         if (response.status === 408 || response.status === 429 || response.status >= 500) scheduleRetry();
@@ -99,9 +103,9 @@ export function initProvinces(changed) {
   // Yours are in your colour, paler while no Governor sits in them.
   function fills(context, state) {
     if (!data) return 0;
-    const holding = `${rowsRevision},${state[0]}`;
+    const holding = `${rowsRevision},${sideOf(state)}`;
     if (classKey !== holding) {
-      held = holders(rows, data.grid, data.samples, state[0], governed);
+      held = holders(rows, data.grid, data.samples, sideOf(state), governed);
       classes = classPaths(data.grid, data.samples, held);
       classKey = holding;
     }

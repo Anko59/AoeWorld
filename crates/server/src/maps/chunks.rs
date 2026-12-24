@@ -56,6 +56,15 @@ pub(super) fn part_key(hash: &str, part: Option<TileRect>) -> String {
     )
 }
 
+/// How long a browser may keep an answer about the ground of `part`. The address
+/// names the whole map, so what it says of a part holds for this game only.
+pub(super) const fn browser_keeps(part: Option<TileRect>) -> &'static str {
+    match part {
+        Some(_) => "no-store",
+        None => "public, max-age=86400, immutable",
+    }
+}
+
 impl ChunkSource {
     fn new(state: &AppState) -> Self {
         Self {

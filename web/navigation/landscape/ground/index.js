@@ -2,6 +2,7 @@
 // map from sixteen tiles per sample down to single trees, each step faded in
 // over the one before. A square is asked for once, when it is first in view.
 import { createFelled } from '/navigation/landscape/ground/felled.js';
+import { mapRequest } from '/interface/spectate/request.js';
 import { SIDE, STRIDE, TEXELS, openLand, paintSquare } from '/navigation/landscape/ground/paint.js';
 
 // Coarse to fine: a sample is `2 ** level` tiles, `tiles` draws every tree.
@@ -53,7 +54,7 @@ export function initGround() {
     const asked = hash;
     loading++;
     try {
-      const response = await fetch(`/maps/${asked}/ground/${square.level}/${square.x}/${square.y}`);
+      const response = await fetch(`/maps/${asked}/ground/${square.level}/${square.x}/${square.y}`, mapRequest());
       const data = response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
       if (asked !== hash) return;
       if (data?.length === STRIDE * STRIDE * 3) square.data = data;

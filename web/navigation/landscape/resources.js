@@ -6,6 +6,7 @@ import { REACH } from '/navigation/landscape/layout/group.js';
 import { countText } from '/navigation/landscape/fights.js';
 import { plate } from '/navigation/landscape/units.js';
 import { resourceSprite } from '/interface/ui-art.js';
+import { mapRequest } from '/interface/spectate/request.js';
 
 const KINDS = 5, WOOD = 1, FISH = 4, ART = ['food', 'wood', 'gold', 'stone'];
 // Nodes are counted in cells of 8 tiles; wide views group cells of 32.
@@ -216,7 +217,7 @@ function initChart(changed) {
       if (!hash || pending) return;
       pending = true;
       const asked = hash;
-      const response = await fetch(`/maps/${asked}/resources`).catch(() => null);
+      const response = await fetch(`/maps/${asked}/resources`, mapRequest()).catch(() => null);
       const bytes = response?.ok ? await response.arrayBuffer().catch(() => null) : null;
       if (hash !== asked) return;
       if (bytes && bytes.byteLength % 8 === 0) { apply(new Uint32Array(bytes)); return; }
