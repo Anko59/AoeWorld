@@ -84,7 +84,9 @@ impl GameWorld {
         };
         let taken = exits.0.get_or_insert_with(|| {
             let mut taken = BTreeSet::new();
-            self.visit_units_in_rect(grown(EXIT_RINGS), |unit| {
+            // A rectangle that leaves the map is refused as a whole.
+            let around = grown(EXIT_RINGS).clamp(self.config.width_tiles, self.config.height_tiles);
+            self.visit_units_in_rect(around, |unit| {
                 taken.insert(unit.position.tile_floor());
             });
             taken
