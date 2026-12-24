@@ -20,7 +20,7 @@ background service uses:
 | `probe` | records the fixed games, an hour of play each, that tell whether two AIs give the same orders; the league does it itself when there are none |
 | `start` | runs it in the background, also after a crash or the next login |
 | `status`, `table` | every mutator, candidate, game and cost now; all rated AIs, best first, with their best, typical and worst start |
-| `final N` | the N best AIs and today's play all ranked games, until `final.json` is taken away; fix its end before it starts |
+| `final N [games] [until]` | the N best AIs and today's play all ranked games, until `final.json` is taken away; fix its end before it starts, the page shows it (`final 4 75 2026-12-25T05:00:00Z`) |
 | `pause`, `resume` | ends all games at once and starts nothing; goes on |
 | `stop` | ends it for good |
 | `set leave=7500` | somebody needs that many MB: all games and builds are given up as soon as less is free, and nothing starts until `leave=0` |

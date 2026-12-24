@@ -157,10 +157,9 @@ impl GameWorld {
         }
     }
 
-    /// Order `builders` to build `kind` with its top-left tile at `origin`.
-    /// The cost is charged when the foundation is placed. Walls use
-    /// [`GameWorld::issue_build_wall`].
-    /// `queued` appends to each builder's active construction order.
+    /// Order `builders` to build `kind` with its top-left tile at `origin`, paid
+    /// when placed; `queued` appends to their work. A gate follows the wall it is
+    /// placed on. Walls use [`GameWorld::issue_build_wall`].
     pub fn issue_build(
         &mut self,
         player: PlayerId,
@@ -172,17 +171,17 @@ impl GameWorld {
         if kind == BuildingKind::Bridge {
             return Err(EconomyError::InvalidFootprint);
         }
+        if kind.is_gate() {
+            let vertical = self.gate_vertical(player, kind, origin);
+            return self.issue_build_gate(player, builders, kind, origin, vertical, queued);
+        }
         let builders = self.placement_builders(player, builders, kind == BuildingKind::FishTrap)?;
         self.validate_build_queue(&builders, 1, queued)?;
         let cost = self.check_buildable(player, kind, 1)?;
         let [side, depth] = self.building_footprint(player, kind);
-        let footprint = TileRect::new(
-            origin,
-            TileCoord::new(
-                origin.x.saturating_add(side),
-                origin.y.saturating_add(depth),
-            ),
-        );
+        let far = |at: i32, size: i32| at.saturating_add(size);
+        let end = TileCoord::new(far(origin.x, side), far(origin.y, depth));
+        let footprint = TileRect::new(origin, end);
         self.validate_explored_footprint(player, footprint)?;
         self.validate_building_placement(player, kind, origin)?;
         if kind != BuildingKind::FishTrap {

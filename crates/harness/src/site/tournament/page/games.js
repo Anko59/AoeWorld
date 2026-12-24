@@ -3,6 +3,8 @@ import { ago, empty, h, number, plural, section, table } from './dom.js';
 import { aiLink } from './shields.js';
 
 const PAGE = 40;
+const FILMS = 6;
+const FILMED = 'film';
 const STAGES = { duel: 'Duel', ffa4: '4 players', ffa8: '8 players', ffa20: '20 players' };
 const ENDS = { last_standing: 'last one standing', relic: 'relic victory', cap: 'time ran out' };
 let stage = '';
@@ -21,6 +23,29 @@ function field(game, data, focus) {
   ];
 }
 
+export const filmOf = (game, data) => data.videos.find((video) => video.game === game.id);
+
+/** The newest films, and those that stand in no game's row. */
+export const newestFilms = (videos, most, data) => {
+  const inRow = new Set(data.games.map((game) => filmOf(game, data)));
+  return videos.filter((video, i) => i < most || !inRow.has(video));
+};
+
+const player = (video, preload) =>
+  // The start time makes phones draw the first picture; the film itself loads on play.
+  h('video', { src: `${video.url}#t=0.001`, controls: true, preload, playsinline: true, 'aria-label': video.title });
+
+/** The film of a game in the game's own row, loaded once it is opened. */
+function film(game, data) {
+  const video = filmOf(game, data);
+  if (!video) return null;
+  const open = (event) => {
+    const box = event.currentTarget;
+    if (box.open && !box.querySelector('video')) box.append(player(video, 'metadata'));
+  };
+  return h('details', { class: 'film', ontoggle: open }, h('summary', {}, 'Watch the film'), video.title && h('p', {}, video.title));
+}
+
 export function gameTable(games, data, focus) {
   const columns = [
     {
@@ -32,6 +57,7 @@ export function gameTable(games, data, focus) {
         game.notable && h('p', { class: 'why' }, game.notable),
         game.broke.length > 0 &&
           h('small', {}, h('em', {}, `Stopped working: ${game.broke.map((id) => data.byId.get(id)?.name ?? id).join(', ')}`)),
+        film(game, data),
       ],
     },
     { title: 'Result', as: 'wide', cell: (game) => field(game, data, focus) },
@@ -54,7 +80,7 @@ export function videoCards(videos, data) {
       return h(
         'article',
         {},
-        h('video', { src: video.url, controls: true, preload: 'metadata', playsinline: true, 'aria-label': video.title }),
+        player(video, 'metadata'),
         h('b', {}, video.title || game?.map),
         h('small', {}, [game?.map, game && stageName(game.stage), video.added && ago(video.added)].filter(Boolean).join(' · ')),
         h('div', { class: 'cast' }, players.map((id) => aiLink(data.byId.get(id), id))),
@@ -66,7 +92,8 @@ export function videoCards(videos, data) {
 export function gamesView(data) {
   const stages = [...new Set(data.games.map((game) => game.stage))];
   const notable = data.games.filter((game) => game.notable).slice(0, 12);
-  const recent = data.games.filter((game) => !stage || game.stage === stage);
+  const filmed = data.games.some((game) => filmOf(game, data));
+  const recent = data.games.filter((game) => !stage || (stage === FILMED ? filmOf(game, data) : game.stage === stage));
   const pick = h(
     'label',
     {},
@@ -81,13 +108,14 @@ export function gamesView(data) {
         },
       },
       h('option', { value: '' }, 'every game'),
+      filmed && h('option', { value: FILMED, selected: stage === FILMED }, 'games with a film'),
       stages.map((name) => h('option', { value: name, selected: name === stage }, stageName(name))),
     ),
   );
   return {
     title: 'Games and videos',
     nodes: [
-      section('Videos', null, data.videos.length ? videoCards(data.videos, data) : empty('No video yet. Important games are filmed in the real game and appear here.')),
+      section('Videos', null, data.videos.length ? videoCards(newestFilms(data.videos, FILMS, data), data) : empty('No video yet. Important games are filmed in the real game and appear here.')),
       notable.length ? section('Games worth a look', null, gameTable(notable, data)) : null,
       section(
         'Latest games',

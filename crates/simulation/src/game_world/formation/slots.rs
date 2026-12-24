@@ -375,7 +375,7 @@ impl GameWorld {
             }
             assignments
         };
-        self.give_places(group, assignments, largest);
+        self.give_places(group, assignments, largest, places::Given::new());
         group.forget_departures();
         group.form_start = group.progress;
         group.form_distance = group

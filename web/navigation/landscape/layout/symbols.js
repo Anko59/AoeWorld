@@ -24,7 +24,7 @@ export function initSymbols({ fog, actors, settlements, tokens, contacts, standi
     workers: createLane(REACH.worker, unitRule), resources: createLane(REACH.resource, resourceRule),
   };
   // The men lost in the fog, as of the same moment as the men in sight.
-  let lost = [], picks = [], represented = 0;
+  let lost = [], sightings, picks = [], represented = 0;
   // All that a bubble shows: the men of each owner and the unit on its face.
   function bubble(group) {
     const lead = leadShare(group);
@@ -52,9 +52,13 @@ export function initSymbols({ fog, actors, settlements, tokens, contacts, standi
     refresh(revision, now, options, worldWidth, worldHeight) {
       resources.world(worldWidth, worldHeight);
       const counted = options.resources && resources.refresh(now);
-      const next = `${revision},${contacts.revision()}`;
-      const moved = (options.armies || options.economy || options.threats) && units.ready(next, now);
+      const seen = contacts.revision(), next = `${revision},${seen}`;
+      // The list of the last seen is written at each draw: when it changed, all are
+      // counted at once, so that one draw shows it with the men it belongs to.
+      const moved = (options.armies || options.economy || options.threats) && units.ready(next, now)
+        || options.threats && seen !== sightings;
       if (moved) {
+        sightings = seen;
         units.update(actors.records(), next, now);
         lost = lastSeen(contacts.seen());
       }

@@ -74,13 +74,20 @@ pub(super) fn clear_world(client: &mut Client) {
     capture::update(client, chunks);
 }
 
-/// What removed buildings leave, from their last known state.
-fn leave_rubble(client: &mut Client, removals: &[EntityId], tick: u64) {
+/// What removed buildings leave, from their last known state. A wall that made
+/// way for a gate or for stone leaves nothing.
+fn leave_rubble(
+    client: &mut Client,
+    removals: &[EntityId],
+    changed: &[GameplayBuildingState],
+    tick: u64,
+) {
     for id in removals {
         let retained = &client.village.buildings;
         if let Ok(index) = retained.binary_search_by_key(id, |b| b.id) {
             let b = &retained[index];
             if client.village.rubble.len() < aoe_protocol::MAX_ECONOMY_BUILDINGS
+                && !crate::alerts::replaced(b, changed)
                 && (b.kind != aoe_protocol::BuildingKind::Farm
                     || b.food_remaining.is_some_and(|food| food > 0))
             {
@@ -133,7 +140,7 @@ pub(super) fn change_buildings(
     let Some(gone) = removed_buildings(&client.village.buildings, &changed, removals) else {
         return false;
     };
-    leave_rubble(client, &gone, tick);
+    leave_rubble(client, &gone, &changed, tick);
     village::production::refresh_changed_queue(client, &changed);
     let rows = &client.village.buildings;
     let old = |id: EntityId| rows.binary_search_by_key(&id, |b| b.id).ok();

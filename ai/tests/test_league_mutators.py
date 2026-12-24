@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 from test_league import card, entry, minute, root  # noqa: F401 (a fixture)
 
-from league import games, league, mutators, pick, rating, service, store, style
+from league import dashboard, games, league, mutators, pick, rating, service, store, style
 
 
 def at_work(job, budget=None):
@@ -136,6 +136,19 @@ def test_the_final_plays_only_the_chosen_and_todays_ai(root):
     spec = judge.next_game([])
     assert set(spec["seats"]) == {"one", "two", "reference"} and spec["series"] != before["series"]
     assert judge.next_game([spec])["series"] == spec["series"]
+
+
+def test_the_page_hears_of_a_final_while_it_is_played(root):
+    judge = league.League()
+    assert dashboard.final_at_work(judge, 2) == {}
+    judge.final(4, 75, "2026-12-25T05:00:00Z")
+    row = {**store.read(root / "final.json"), "since": "2026-12-24T11:03:49Z"}
+    store.write(root / "final.json", row)
+    judge.games = [{"purpose": "league", "began_at": at} for at in ("2026-12-24T11:00:00Z", "2026-12-24T11:09:00Z")]
+    said = dashboard.final_at_work(judge, 2)["final"]
+    assert said == {"round": 2, "ais": row["ais"], "games": 1, "of_games": 75, "result_by": "2026-12-25T05:00:00Z"}
+    store.write(store.RESULTS / "final-round-2.json", {})
+    assert dashboard.final_at_work(judge, 2) == {}
 
 
 def test_a_shared_place_is_split_by_twice_the_soldiers_and_villagers():

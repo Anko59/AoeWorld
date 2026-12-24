@@ -32,7 +32,11 @@ fn tournament(root: &Path) {
         "old",
         json!({"kind": "reference", "family": "reference", "author": null}),
     );
-    candidate(root, "child", json!({"parents": ["old"]}));
+    candidate(
+        root,
+        "child",
+        json!({"parents": ["old"], "cost": {"server_load": 1.3, "server_load_per_unit": 1.1}}),
+    );
     candidate(
         root,
         "strong",
@@ -108,6 +112,14 @@ fn places_against_each_opponent_are_counted_from_the_games() {
     tournament(dir.path());
     let all = results(dir.path());
     let child = all.ais.iter().find(|ai| ai.id == "child").unwrap();
+    let published = serde_json::to_value(child).unwrap();
+    assert_eq!(
+        (
+            &published["server_load"],
+            &published["server_load_per_unit"]
+        ),
+        (&json!(1.3), &json!(1.1))
+    );
     let row = |id: &str, games, ahead, level| summary::Against {
         id: id.into(),
         games,
@@ -276,6 +288,7 @@ fn the_live_state_is_published_clean_and_one_odd_entry_costs_only_itself() {
             {"id": "r1_005", "minutes": "many"}],
         "waiting": [{"id": "child", "state": "new", "why": "waiting for its first test"}],
         "costs": [{"name": "DeepSeek", "on": true, "usd": 0.4, "cap_usd": 4}, {"name": "Codex", "on": true, "usd": 0, "cap_usd": null}],
+        "final": {"round": 2, "result_by": "2026-12-25T05:00:00Z", "ais": ["old", "../old"], "games": 12, "of_games": 75},
         "postponed": "none", "limits": ["Every realm plays the same civilization."]});
     fs::write(dir.path().join("status.json"), status.to_string()).unwrap();
     let published = serde_json::to_value(results(dir.path())).unwrap();
@@ -289,9 +302,19 @@ fn the_live_state_is_published_clean_and_one_odd_entry_costs_only_itself() {
     assert!(live["costs"][1]["cap_usd"].is_null());
     assert_eq!(live["postponed"], json!([]));
     assert_eq!(
+        live["final"],
+        json!({"round": 2, "result_by": "2026-12-25T05:00:00Z", "ais": ["old"], "games": 12, "of_games": 75})
+    );
+    assert_eq!(
         live["limits"][0],
         "Every realm plays the same civilization."
     );
+    // A final of an odd shape costs only itself.
+    let odd = json!({"state": "running", "final": {"round": "two"}});
+    fs::write(dir.path().join("status.json"), odd.to_string()).unwrap();
+    let published = serde_json::to_value(results(dir.path())).unwrap();
+    assert_eq!(published["status"]["state"], "running");
+    assert!(published["status"]["final"].is_null());
 }
 
 #[test]

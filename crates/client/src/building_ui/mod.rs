@@ -155,23 +155,35 @@ pub fn market_panel(
     panel
 }
 
+/// The tiles of `kind` placed at `origin`; a `vertical` gate runs along y.
+#[inline(never)]
+pub fn footprint(kind: BuildingKind, origin: TileCoord, vertical: bool) -> aoe_core::TileRect {
+    let rules = rules(kind);
+    let (width, height) = if vertical {
+        (rules.depth, rules.side)
+    } else {
+        (rules.side, rules.depth)
+    };
+    aoe_core::TileRect::from_xywh(origin.x, origin.y, width, height)
+}
+
 #[inline(never)]
 pub fn footprint_valid(
-    kind: BuildingKind,
-    origin: TileCoord,
+    footprint: aoe_core::TileRect,
     bounds: [i32; 2],
     mut free: impl FnMut(TileCoord) -> bool,
 ) -> bool {
-    let side = rules(kind).side;
-    if origin.x < 0
-        || origin.y < 0
-        || i64::from(origin.x) + i64::from(side) > i64::from(bounds[0])
-        || i64::from(origin.y) + i64::from(rules(kind).depth) > i64::from(bounds[1])
-    {
-        return false;
-    }
-    (origin.y..origin.y + rules(kind).depth)
-        .all(|y| (origin.x..origin.x + side).all(|x| free(TileCoord::new(x, y))))
+    footprint.valid(bounds[0], bounds[1])
+        && (footprint.min.y..footprint.max.y)
+            .all(|y| (footprint.min.x..footprint.max.x).all(|x| free(TileCoord::new(x, y))))
+}
+
+/// The simulation's rule: which own building may `kind` be placed over?
+pub fn replaces(kind: BuildingKind, old: BuildingKind) -> bool {
+    let native = |kind: BuildingKind| aoe_simulation::BuildingKind::from_code(kind as u8);
+    native(kind)
+        .zip(native(old))
+        .is_some_and(|(kind, old)| kind.replaces(old))
 }
 
 /// DE stone wall (71) and gate (72 closed, 73 open). Rubble and foundations
@@ -289,9 +301,11 @@ pub fn wall_tiles(from: TileCoord, to: TileCoord) -> Option<Vec<TileCoord>> {
 mod tests;
 
 /// DE's five palisade silhouettes: /, backslash, junction, horizontal, vertical.
+/// The junction is the corner post; it also closes both ends of a wall.
 #[inline(never)]
 pub fn wall_frame(at: TileCoord, mut occupied: impl FnMut(TileCoord) -> bool) -> u8 {
     let mut frame = None;
+    let mut joined = 0;
     for (dx, dy, next) in [
         (0, 1, 0),
         (0, -1, 0),
@@ -307,9 +321,10 @@ pub fn wall_frame(at: TileCoord, mut occupied: impl FnMut(TileCoord) -> bool) ->
                 return 2;
             }
             frame = Some(next);
+            joined += 1;
         }
     }
-    frame.unwrap_or(2)
+    frame.filter(|_| joined > 1).unwrap_or(2)
 }
 
 /// Gate axis occupies bit 4, leaving construction stages in the low bits.

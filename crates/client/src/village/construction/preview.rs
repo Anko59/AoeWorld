@@ -1,0 +1,114 @@
+//! The ghost of an armed building under the pointer. Pieces of a line that do
+//! not fit are red; the server skips those of a wall and lays the rest.
+use super::*;
+use aoe_rendering::{SceneUnit, SceneUnitKind, SceneUnitVisual};
+use std::collections::BTreeSet;
+
+#[inline(never)]
+pub(crate) fn show(client: &Client, units: &mut Vec<SceneUnit>) {
+    let Some((kind, at)) = client
+        .village
+        .placement
+        .zip(client.pointer.and_then(|p| origin(client, p)))
+    else {
+        super::super::building_panel::placement_update(&[]);
+        return;
+    };
+    let tiles = tiles(client, at).unwrap_or_default();
+    let span = Span::new(client, kind, &tiles);
+    let joined = wall_neighbours(client, kind, &tiles, &span);
+    let player = owner(client);
+    let age = client
+        .village
+        .players
+        .iter()
+        .find(|p| p.player == player)
+        .map_or(aoe_protocol::Age::Dark, |p| p.age);
+    for (index, &tile) in tiles.iter().enumerate() {
+        let rect = footprint(client, kind, tile);
+        let position = [
+            f64::from(rect.min.x + rect.max.x) / 2.0,
+            f64::from(rect.min.y + rect.max.y) / 2.0,
+        ];
+        let body = SceneUnit {
+            kind: if kind == BuildingKind::Bridge {
+                building_ui::bridge_piece(&tiles, index)
+            } else {
+                SceneUnitKind::building(building_ui::age_sprite_slot(kind, 1000, false, age) as u8)
+            },
+            id: EntityId((1 << 31) + index as u32),
+            position,
+            visual: SceneUnitVisual::new(false)
+                .with_player(Some(player), player, client.team_colour, false)
+                .with_ghost(span.affordable && span.fits[index]),
+            facing: building_ui::building_facing(kind, 1000, rect, |t| joined.contains(&t)),
+            elevation_meters: map::elevation_at_world(client, position) as f32,
+        };
+        units.push(map::scene::preview_building(client, player, kind, body).unwrap_or(body));
+    }
+    let red = if span.affordable {
+        tiles.len() - span.laid()
+    } else {
+        tiles.len()
+    };
+    super::super::building_panel::placement_update(&[
+        f64::from(u8::from(span.valid())),
+        tiles.len() as f64,
+        red as f64,
+        f64::from(reason(client, kind, &tiles, &span)),
+    ]);
+}
+
+/// Index of the hint in `web/interface/buildings.js`; 0 is the general one.
+fn reason(client: &Client, kind: BuildingKind, tiles: &[TileCoord], span: &Span) -> u8 {
+    let wet = |tile: Option<&TileCoord>| {
+        tile.and_then(|t| map::terrain_tile(client, t.x, t.y))
+            .is_some_and(|ground| ground.water != aoe_map::WaterKind::None)
+    };
+    if kind.is_wall() && span.valid() && span.laid() < tiles.len() {
+        7
+    } else if kind != BuildingKind::Bridge || span.valid() {
+        0
+    } else if tiles.len() < 2 {
+        1
+    } else if !span.geometry {
+        2
+    } else if wet(tiles.first()) {
+        3
+    } else if wet(tiles.last()) {
+        4
+    } else if !span.affordable {
+        5
+    } else {
+        6
+    }
+}
+
+/// What the ghosts of a wall join up with: the pieces that will be laid, and
+/// the standing walls and gates they meet.
+fn wall_neighbours(
+    client: &Client,
+    kind: BuildingKind,
+    tiles: &[TileCoord],
+    span: &Span,
+) -> BTreeSet<TileCoord> {
+    let (true, Some(&a), Some(&b)) = (kind.is_wall(), tiles.first(), tiles.last()) else {
+        return BTreeSet::new();
+    };
+    let around = TileRect::new(
+        TileCoord::new(a.x.min(b.x) - 1, a.y.min(b.y) - 1),
+        TileCoord::new(a.x.max(b.x) + 2, a.y.max(b.y) + 2),
+    );
+    let standing = client
+        .village
+        .buildings
+        .iter()
+        .filter(|b| (b.kind == kind || b.kind.is_gate()) && meets(b.footprint, around))
+        .flat_map(|b| {
+            let r = b.footprint;
+            (r.min.y..r.max.y)
+                .flat_map(move |y| (r.min.x..r.max.x).map(move |x| TileCoord::new(x, y)))
+        });
+    let laid = tiles.iter().zip(&span.fits).filter(|(_, fits)| **fits);
+    laid.map(|(&tile, _)| tile).chain(standing).collect()
+}

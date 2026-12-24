@@ -81,6 +81,7 @@ fn a_declaration_that_matches_nothing_or_cannot_be_read_is_listed() {
         declarations: &declarations,
         unreadable: &unreadable,
         spread: &spread(1.0),
+        seeds: "one seed",
     });
     assert!(has(
         &verdicts,
@@ -207,6 +208,7 @@ fn a_crash_is_a_line_with_its_cause_and_nothing_is_compared() {
         declarations: &[],
         unreadable: &[],
         spread: &spread(1.0),
+        seeds: "one seed",
     });
     assert!(verdicts.crashed);
     assert!(has(

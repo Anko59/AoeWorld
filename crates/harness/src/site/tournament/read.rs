@@ -27,8 +27,10 @@ pub(crate) struct Author {
 #[serde(default)]
 pub(crate) struct Cost {
     pub(crate) cpu_us_per_decision: Option<f64>,
-    /// Server work its play causes; 1 is the average AI.
+    /// Server work its play causes; 1 is the game's own AI.
     pub(crate) server_load: Option<f64>,
+    /// The same for each unit it has: a stronger AI has more of them.
+    pub(crate) server_load_per_unit: Option<f64>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

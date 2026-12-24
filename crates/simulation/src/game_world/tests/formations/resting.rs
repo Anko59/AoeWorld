@@ -4,6 +4,8 @@
 use super::*;
 use aoe_core::Formation;
 
+mod own_place;
+
 /// Pairs of members closer than half a militia's body width.
 fn stacked_pairs(w: &GameWorld, ids: &[EntityId]) -> usize {
     let positions: Vec<_> = ids.iter().map(|id| w.unit(*id).unwrap().position).collect();

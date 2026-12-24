@@ -199,6 +199,16 @@ impl Sites {
                     .walls
                     .insert((b.footprint.min.x, b.footprint.min.y, b.kind as u8));
             }
+            if b.kind.is_gate() {
+                // Walls run on into a gate: only their free ends get a post.
+                for y in b.footprint.min.y..b.footprint.max.y {
+                    for x in b.footprint.min.x..b.footprint.max.x {
+                        for wall in [BuildingKind::PalisadeWall, BuildingKind::StoneWall] {
+                            sites.walls.insert((x, y, wall as u8));
+                        }
+                    }
+                }
+            }
             let center = super::super::village::building_center(b);
             sites
                 .rows

@@ -9,20 +9,9 @@ pub(super) enum FoundationProgress {
 }
 
 impl GameWorld {
-    /// A finished own palisade wall or gate standing where stone is planned.
-    fn upgradable(
-        &self,
-        player: PlayerId,
-        tile: TileCoord,
-        kind: BuildingKind,
-    ) -> Option<EntityId> {
-        let id = self.building_at(tile)?;
-        let b = self.building(id)?;
-        (b.player == player
-            && b.is_complete()
-            && (kind == BuildingKind::StoneWall && b.kind == BuildingKind::PalisadeWall
-                || kind == BuildingKind::StoneGate && b.kind == BuildingKind::PalisadeGate))
-            .then_some(id)
+    /// Own pieces stand on the site's first tile and `site` replaces them.
+    fn replaces_own(&self, player: PlayerId, site: &plan::Site) -> bool {
+        self.replaces_at(player, site.kind, roads::footprint_of(site), site.tile)
     }
 
     /// Idle domain soldiers crowding a foundation's edge kept its builders
@@ -265,8 +254,7 @@ impl GameWorld {
                     return None;
                 }
                 let occupied = self.building_at_for(player, site.tile).is_some();
-                let replacement =
-                    occupied && self.upgradable(player, site.tile, site.kind).is_some();
+                let replacement = occupied && self.replaces_own(player, &site);
                 let distance = super::super::placement::distance_squared(anchor, site.tile);
                 let near = distance <= (VASSAL_RADIUS as u64 / 2).pow(2);
                 ((!occupied || replacement) && (!survey_pending || near || replacement)).then(
@@ -323,7 +311,7 @@ impl GameWorld {
                             && (t.x - last.x, t.y - last.y)
                                 != (last.x - run[run.len() - 2].x, last.y - run[run.len() - 2].y))
                         || (self.building_at_for(player, *t).is_some()
-                            && self.upgradable(player, *t, kind).is_none())
+                            && !self.replaces_own(player, next))
                         || self.economy.vassals.domains[&id].refused.contains_key(t)
                         || super::office::blocks_march(*next, march_goals)
                     {
@@ -341,18 +329,6 @@ impl GameWorld {
                 wait = VassalWait::Reserve;
                 break;
             }
-            // Stone over palisade: the palisade run comes down as the stone
-            // run goes up, in one step. If the stone run is refused, the
-            // palisade goes back up so the line never opens.
-            let mut replaced = Vec::new();
-            for t in &run {
-                if let Some(old) = self.upgradable(player, *t, kind)
-                    && let Some(b) = self.building(old)
-                {
-                    replaced.push((b.kind, b.footprint));
-                    self.remove_building(old);
-                }
-            }
             self.record_vassal_decision();
             let result = if kind.is_wall() || kind == BuildingKind::Road {
                 self.issue_build_wall(player, &[], kind, tile, run[run.len() - 1], false)
@@ -363,16 +339,21 @@ impl GameWorld {
                 self.issue_build_gate(player, &[], kind, tile, vertical, false)
                     .map(|id| vec![id])
             };
-            if result.is_err() {
-                for &(old, footprint) in &replaced {
-                    let _ = self.insert_building(player, old, footprint, true);
-                }
-            }
             match result {
                 Ok(ids) => {
                     self.queue_foundations(&ids, Some(id));
                     wait = VassalWait::Building;
-                    open += run.len();
+                    open += ids.len();
+                    // Tiles of a run where no segment fits wait for the next plan.
+                    let mut skipped = run.clone();
+                    skipped.retain(|&t| self.planned_at(player, t).is_none());
+                    if !skipped.is_empty()
+                        && let Some(d) = self.economy.vassals.domains.get_mut(&id)
+                    {
+                        let until = self.tick.0 + 600;
+                        d.refused.extend(skipped.into_iter().map(|t| (t, until)));
+                        d.request_replan(self.tick.0 + plan::REFUSED_REPLAN_TICKS);
+                    }
                     placed.extend(run);
                 }
                 Err(error) => {

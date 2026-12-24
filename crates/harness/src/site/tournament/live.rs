@@ -62,6 +62,23 @@ pub(crate) struct Waiting {
     pub(crate) why: String,
 }
 
+/// The final being played; its result comes as `final-round-<n>.json`.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct RunningFinal {
+    round: u64,
+    result_by: String,
+    pub(crate) ais: Vec<String>,
+    games: Option<u64>,
+    of_games: Option<u64>,
+}
+
+/// Nothing for a final of an unexpected shape.
+fn final_or_none<'de, D: Deserializer<'de>>(input: D) -> Result<Option<RunningFinal>, D::Error> {
+    let value = serde_json::Value::deserialize(input)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
 /// What one coding agent has cost; without a limit it runs on a subscription.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
@@ -85,6 +102,8 @@ pub(crate) struct Live {
     pub(crate) postponed: Vec<Waiting>,
     #[serde(deserialize_with = "tolerant")]
     pub(crate) costs: Vec<Spending>,
+    #[serde(rename = "final", deserialize_with = "final_or_none")]
+    pub(crate) playing_final: Option<RunningFinal>,
     /// What the ranking does not cover yet, in the tournament's own words.
     #[serde(deserialize_with = "tolerant")]
     pub(crate) limits: Vec<String>,
@@ -115,6 +134,11 @@ impl Live {
                 &mut one.brief,
                 &mut one.doing,
             ]);
+        }
+        if let Some(one) = &mut self.playing_final {
+            one.ais.retain(|id| valid_id(id));
+            one.ais.truncate(MOST);
+            tidy(&mut [&mut one.result_by]);
         }
         for one in &mut self.running {
             one.ais.retain(|id| valid_id(id));

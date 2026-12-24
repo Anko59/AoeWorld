@@ -1,13 +1,7 @@
 import { aggregateActors, actorColour, minimapOrderPoint, minimapProject, minimapWorldPoint } from '/minimap.js';
+import { createCopy } from '/navigation/landscape/layout/copy.js';
 import { initLocator } from '/navigation/minimap/locator.js';
 import { initMarks } from '/navigation/minimap/marks.js';
-
-// These lists hold a number for every man and building known: no callbacks.
-function same(a, b) {
-  if (a.length !== b.length) return false;
-  for (let at = 0; at < a.length; at++) if (a[at] !== b[at]) return false;
-  return true;
-}
 
 // The drawn map in page px, its letterboxing left out; null while it is hidden.
 function drawnMap(bounds, stretch) {
@@ -28,8 +22,9 @@ export function initMinimapView(svg, panel, jump, order, { alerts, flares, pings
   const entities = document.getElementById('minimap-entities');
   const indicator = document.getElementById('minimap-zoom');
   const nodes = new Map();
-  let world = [1, 1], camera = [0, 0], actors = [], revision = 0;
-  let overview = [], generation = 0;
+  let world = [1, 1], camera = [0, 0], revision = 0, generation = 0;
+  // Numbers for every man and building known.
+  const actors = createCopy(), overview = createCopy();
   let zoom = 1, center = [.5, .5], follow = true, dragging = null;
   let signature = '', side = 1;
   const state = () => ({ zoom, center });
@@ -52,7 +47,7 @@ export function initMinimapView(svg, panel, jump, order, { alerts, flares, pings
     const label = `${Number(zoom.toFixed(1))}×`;
     if (indicator.textContent !== label) indicator.textContent = label;
     const live = new Set();
-    const [dots, stride] = fine() ? [actors, 5] : [overview, 6];
+    const [dots, stride] = fine() ? [actors.values, 5] : [overview.values, 6];
     for (const pixel of aggregateActors(dots, world, state(), side, stride)) {
       live.add(pixel.key);
       let node = nodes.get(pixel.key);
@@ -145,21 +140,18 @@ export function initMinimapView(svg, panel, jump, order, { alerts, flares, pings
   // A CSS zoom of the menu keeps the map's own size, so no observer need fire.
   window.addEventListener('resize', resize);
   resize();
-  return { update, reset, state, records: () => actors, revision: () => revision,
+  return { update, reset, state, records: () => actors.values, revision: () => revision,
     // A complete replacement, including an empty one, survives resubscription.
     minimap(values) {
-      if (same(values, overview)) return;
-      overview = new Float64Array(values);
+      if (!overview.take(values)) return;
       if (!fine()) { generation++; render(); }
     },
     wantsBuildings: () => asked = zoom >= 4,
     actors(values) {
       const arrived = asked && !complete;
       complete = asked;
-      if (!arrived && same(values, actors)) return;
-      // Own a bulk copy: the incoming typed view belongs to WASM and may be
-      // overwritten or detached as soon as this callback returns.
-      actors = new Float64Array(values); revision++;
+      if (!actors.take(values) && !arrived) return;
+      revision++;
       if (fine()) { generation++; render(); }
     } };
 }

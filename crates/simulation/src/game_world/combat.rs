@@ -198,6 +198,8 @@ pub(crate) struct Combat {
     pub(crate) crowds: IdMap<approach::Crowd>,
     /// Collision ground changes, for the answers sealed searches keep.
     pub(crate) ground: approach::GroundChanges,
+    /// Firing areas found closed, for the next look at the same foe.
+    pub(crate) refused: approach::Refused,
     /// Each attacker's last sealed search: its target tile and its answer.
     pub(crate) sealed: IdMap<(TileCoord, approach::AttackSearch)>,
     /// Unwatched fights played as held battles (`office`).

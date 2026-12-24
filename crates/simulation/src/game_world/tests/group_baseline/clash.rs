@@ -157,7 +157,9 @@ fn forty_against_forty_melee_strike_count() {
     // The first blow still lands at tick 129. Without the melee target cap,
     // 47 strike in the first five seconds and all 80 eventually strike.
     assert_eq!(hits, (Some(129), 47, 80));
-    assert_eq!(alive, (0, 21));
+    // 17 instead of 21 since the places soldiers go back to after a fight
+    // are their exact own ones, and only comrades at rest hold a place.
+    assert_eq!(alive, (0, 17));
 }
 
 fn melee_clash(columns: usize) -> ((Option<u32>, usize, usize), (usize, usize)) {

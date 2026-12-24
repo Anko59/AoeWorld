@@ -209,7 +209,7 @@ export function initBuildings() {
       attribute(scene, 'data-placement-invalid', values[2] ?? 0);
       const reasons = ['', 'Drag between two land banks', 'Bridge is too long or has an invalid direction',
         'Bridge start must be on land', 'Bridge end must be on land', 'Not enough resources for this bridge',
-        'Bridge tiles must be clear and cross water'];
+        'Bridge tiles must be clear and cross water', 'Red pieces do not fit and are skipped'];
       set(scene, 'title', reasons[values[3] ?? 0] ?? '');
       if (page !== 'closed' && scene.dataset.orderMode === 'build') text('command-hint', scene.title ||
         'Left-click a green footprint · drag walls or bridges bank to bank · Esc cancels');

@@ -121,7 +121,8 @@ impl GameWorld {
             let saved = self
                 .saved_route_for(ids[0], true)
                 .and_then(|route| route.formation_marker);
-            let destination = if saved == Some(destination) {
+            let returning = self.formations.returning;
+            let destination = if [saved, returning].contains(&Some(destination)) {
                 destination
             } else {
                 self.config.snap_ground_position(destination)

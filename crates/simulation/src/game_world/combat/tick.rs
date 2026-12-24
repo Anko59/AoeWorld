@@ -70,6 +70,9 @@ impl GameWorld {
         self.combat.stats.roaming_rehomed = rehomed;
         self.combat.stats.roaming_woken = woken;
         self.combat.contacts.open();
+        if self.tick.0.is_multiple_of(256) {
+            self.combat.refused.forget();
+        }
         self.advance_projectiles(changed);
         let now = self.tick.0;
         while let Some(&(due, id)) = self.combat.dying.first() {

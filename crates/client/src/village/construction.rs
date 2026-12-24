@@ -2,6 +2,7 @@
 use super::{Client, orders::send, owner};
 use crate::{building_ui, playground::game::map};
 use aoe_core::{EntityId, ScreenPoint, TileCoord, TileRect};
+pub(crate) mod preview;
 pub(crate) mod strategic;
 
 use aoe_protocol::{BuildingKind, ConstructionState, GameplayClientMessage as Message, UnitKind};
@@ -100,10 +101,36 @@ pub(super) fn origin(client: &Client, point: ScreenPoint) -> Option<TileCoord> {
     Some(TileCoord::new(p[0].floor() as i32, p[1].floor() as i32))
 }
 
+fn meets(a: TileRect, b: TileRect) -> bool {
+    a.min.x < b.max.x && b.min.x < a.max.x && a.min.y < b.max.y && b.min.y < a.max.y
+}
+
+/// The tiles `kind` takes at `origin`. A gate turns to follow the own wall
+/// there, by the rule the server applies to the order.
+#[inline(never)]
+pub(super) fn footprint(client: &Client, kind: BuildingKind, origin: TileCoord) -> TileRect {
+    let vertical = kind.is_gate() && {
+        let side = building_ui::rules(kind).side;
+        let around = TileRect::from_xywh(origin.x - 2, origin.y - 2, side + 4, side + 4);
+        let walls: Vec<_> = client
+            .village
+            .buildings
+            .iter()
+            .filter(|b| {
+                b.player == owner(client)
+                    && (b.kind.is_wall() || b.kind.is_gate())
+                    && meets(b.footprint, around)
+            })
+            .map(|b| b.footprint)
+            .collect();
+        aoe_core::gate_follows_y(origin, side, |tile| walls.iter().any(|w| w.contains(tile)))
+    };
+    building_ui::footprint(kind, origin, vertical)
+}
+
 #[inline(never)]
 pub(super) fn valid(client: &Client, kind: BuildingKind, origin: TileCoord) -> bool {
-    let rules = building_ui::rules(kind);
-    let footprint = TileRect::from_xywh(origin.x, origin.y, rules.side, rules.depth);
+    let footprint = footprint(client, kind, origin);
     let shoreline = kind == BuildingKind::Dock
         || (kind.is_imported()
             && building_ui::content::native_roster().is_some_and(|native| {
@@ -119,8 +146,7 @@ pub(super) fn valid(client: &Client, kind: BuildingKind, origin: TileCoord) -> b
     }
     let (mut land, mut water) = (false, false);
     let valid = building_ui::footprint_valid(
-        kind,
-        origin,
+        footprint,
         [client.config.width_tiles, client.config.height_tiles],
         |tile| {
             if client.fog.state([tile.x, tile.y]) == 0 {
@@ -158,7 +184,19 @@ pub(super) fn valid(client: &Client, kind: BuildingKind, origin: TileCoord) -> b
                         .units
                         .values()
                         .any(|u| u.hp > 0 && u.position.tile_floor() == tile))
-                && !client.village.buildings.iter().any(|b| b.contains_tile(tile))
+                // Own walls make way for a gate, and palisade for stone.
+                && client
+                    .village
+                    .buildings
+                    .iter()
+                    .filter(|b| b.contains_tile(tile))
+                    .all(|b| {
+                        b.player == owner(client)
+                            && building_ui::replaces(kind, b.kind)
+                            && footprint.contains(b.footprint.min)
+                            && b.footprint.max.x <= footprint.max.x
+                            && b.footprint.max.y <= footprint.max.y
+                    })
         },
     );
     valid && (!shoreline || land && water)
@@ -183,7 +221,7 @@ pub(super) fn tiles(client: &Client, at: TileCoord) -> Option<Vec<TileCoord>> {
             },
             |span| {
                 let tiles = span.tiles();
-                span_valid(client, BuildingKind::Bridge, &tiles)
+                Span::new(client, BuildingKind::Bridge, &tiles).valid()
             },
         )
         .map(|span| span.tiles())
@@ -214,21 +252,50 @@ pub(super) fn tile_valid(
             }))
 }
 
-pub(super) fn span_valid(client: &Client, kind: BuildingKind, tiles: &[TileCoord]) -> bool {
-    let bridge = kind == BuildingKind::Bridge;
-    let count = if bridge {
-        tiles.len().saturating_sub(2)
-    } else {
-        tiles.len()
-    };
-    count > 0
-        && (!bridge
+/// What an order over `tiles` would do. A wall or road lays the pieces that
+/// fit and skips the rest; anything else needs all of its tiles.
+pub(super) struct Span {
+    kind: BuildingKind,
+    geometry: bool,
+    affordable: bool,
+    fits: Vec<bool>,
+}
+
+impl Span {
+    pub(super) fn new(client: &Client, kind: BuildingKind, tiles: &[TileCoord]) -> Self {
+        let bridge = kind == BuildingKind::Bridge;
+        let fits: Vec<_> = (0..tiles.len())
+            .map(|i| tile_valid(client, kind, tiles, i))
+            .collect();
+        let paid = if bridge {
+            tiles.len().saturating_sub(2)
+        } else if kind.is_wall() {
+            fits.iter().filter(|fits| **fits).count().max(1)
+        } else {
+            tiles.len()
+        };
+        let geometry = !bridge
             || tiles
                 .first()
                 .zip(tiles.last())
-                .is_some_and(|(&from, &to)| aoe_core::BridgeSpan::new(from, to).is_some()))
-        && enabled(client, kind, count as u32)
-        && (0..tiles.len()).all(|i| tile_valid(client, kind, tiles, i))
+                .is_some_and(|(&from, &to)| aoe_core::BridgeSpan::new(from, to).is_some());
+        Self {
+            kind,
+            geometry,
+            affordable: geometry && paid > 0 && enabled(client, kind, paid as u32),
+            fits,
+        }
+    }
+
+    pub(super) fn laid(&self) -> usize {
+        self.fits.iter().filter(|fits| **fits).count()
+    }
+
+    pub(super) fn valid(&self) -> bool {
+        self.affordable
+            && self.laid() > 0
+            && (self.kind.is_wall() || self.laid() == self.fits.len())
+    }
 }
 
 #[inline(never)]
@@ -260,7 +327,7 @@ pub(in super::super) fn place(client: &mut Client, point: ScreenPoint, release: 
     let Some(tiles) = tiles(client, at) else {
         return;
     };
-    if !span_valid(client, kind, &tiles) {
+    if !Span::new(client, kind, &tiles).valid() {
         return;
     }
     let far = crate::playground::game::strategic::active(client);
@@ -328,11 +395,13 @@ pub(super) fn target(
     point: ScreenPoint,
 ) -> Option<&aoe_protocol::GameplayBuildingState> {
     let at = origin(client, point)?;
+    // A site laid over an own wall is meant, not the wall still standing there.
     client
         .village
         .buildings
         .iter()
-        .find(|b| b.player == owner(client) && b.footprint.contains(at))
+        .filter(|b| b.player == owner(client) && b.footprint.contains(at))
+        .min_by_key(|b| b.construction == ConstructionState::Complete)
 }
 
 #[inline(never)]

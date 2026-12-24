@@ -39,7 +39,7 @@ async fn visible_relics_and_monk_carry_art_follow_the_subscription() {
 
 #[wasm_bindgen_test]
 async fn placement_preview_rejects_a_relic_on_the_interior_tile() {
-    use crate::playground::game::village::building_panel;
+    use crate::playground::game::village::construction::preview;
     use aoe_core::{PlayerId, ScreenPoint, Tick, TileCoord, TileRect, WorldPosition};
     use aoe_protocol::{Age, BuildingKind, FogState, GameplayPlayerState, Stockpile};
 
@@ -82,7 +82,7 @@ async fn placement_preview_rejects_a_relic_on_the_interior_tile() {
     client.pointer = Some(ScreenPoint { x: 256.0, y: 256.0 });
 
     let mut ghosts = Vec::new();
-    building_panel::preview(&client, &mut ghosts);
+    preview::show(&client, &mut ghosts);
     assert_eq!(ghosts.len(), 1);
     let clear = ghosts.pop().unwrap();
     assert_eq!(clear.visual, clear.visual.with_ghost(true));
@@ -102,7 +102,7 @@ async fn placement_preview_rejects_a_relic_on_the_interior_tile() {
             ..RelicView::default()
         },
     );
-    building_panel::preview(&client, &mut ghosts);
+    preview::show(&client, &mut ghosts);
     assert_eq!(ghosts.len(), 1);
     assert_eq!(ghosts[0].visual, clear.visual.with_ghost(false));
     client.canvas.remove();
