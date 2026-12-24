@@ -296,6 +296,7 @@ impl GameWorld {
             })
             .collect();
         let mut placed = BTreeSet::new();
+        let mut resurvey = false;
         while open < limit {
             let Some(std::cmp::Reverse(Priority { index: i, .. })) = candidates.pop() else {
                 break;
@@ -307,7 +308,8 @@ impl GameWorld {
                 vertical,
                 ..
             } = site;
-            if placed.contains(&tile) {
+            let network = matches!(kind, BuildingKind::Road | BuildingKind::Bridge);
+            if placed.contains(&tile) || (network && resurvey) {
                 continue;
             }
             // A neighbour may have gone up since the plan was drawn, and a
@@ -319,14 +321,16 @@ impl GameWorld {
                 continue;
             }
             // A bridge can have gone up beside this one since the survey
-            // looked. Survey again, so the roads join the standing one.
+            // looked. Survey again, so the roads join the standing one; those
+            // of the old survey may lead to the crossing given up here.
             if let Some(span) = site.end.and_then(|end| BridgeSpan::new(tile, end))
                 && self.bridge_crowded(player, span, sites)
             {
                 if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
                     d.plan
-                        .retain(|s| s.kind != BuildingKind::Bridge || s.tile != tile);
+                        .retain(|s| !matches!(s.kind, BuildingKind::Road | BuildingKind::Bridge));
                 }
+                resurvey = true;
                 self.route_metrics.bridges_reused += 1;
                 self.resurvey_vassal_roads(id);
                 continue;
