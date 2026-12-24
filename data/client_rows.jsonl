@@ -5617,3 +5617,5 @@
 {"id":"33910ce3|tiles in the guarded camera request summed over the script","metric":"tiles in the guarded camera request summed over the script","sha":"33910ce3","value":383536,"when":"2026-12-24T08:07:10Z"}
 {"id":"5ada7e3a|Optimized WASM gzip (bytes)","metric":"Optimized WASM gzip (bytes)","sha":"5ada7e3a","value":663671,"when":"2026-12-24T09:45:49Z"}
 {"id":"5ada7e3a|Optimized WASM raw (bytes)","metric":"Optimized WASM raw (bytes)","sha":"5ada7e3a","value":1525418,"when":"2026-12-24T09:45:49Z"}
+{"id":"b1e83c98|Optimized WASM gzip (bytes)","metric":"Optimized WASM gzip (bytes)","sha":"b1e83c98","value":663671,"when":"2026-12-24T11:21:29Z"}
+{"id":"b1e83c98|Optimized WASM raw (bytes)","metric":"Optimized WASM raw (bytes)","sha":"b1e83c98","value":1525418,"when":"2026-12-24T11:21:29Z"}
