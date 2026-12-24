@@ -22,6 +22,15 @@ impl Overflow {
         }
     }
 
+    pub(super) fn serves(&self, kind: UnitKind) -> bool {
+        self.kind == kind
+    }
+
+    /// Whether `tile` lies on the ground looked over so far.
+    pub(super) fn holds(&self, tile: TileCoord) -> bool {
+        self.seen.contains(&tile)
+    }
+
     /// The next place that is `free`; none once the joined ground, or a wide
     /// disc around the goal with room for every member (`count`), is used up.
     pub(super) fn next(
