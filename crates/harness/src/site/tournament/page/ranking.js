@@ -194,6 +194,7 @@ export function rankingView(data) {
   return {
     title: 'AI tournament',
     nodes: [
+      newest.length ? section('Newest videos', null, videoCards(newest, data)) : null,
       last,
       headline(data, rated),
       overTime(data, rated),
@@ -201,7 +202,6 @@ export function rankingView(data) {
       cost(data),
       ...earlier,
       rules(data),
-      newest.length ? section('Newest videos', null, videoCards(newest, data)) : null,
     ].filter(Boolean),
   };
 }

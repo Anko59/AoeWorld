@@ -107,6 +107,7 @@ minutes old.
 - Only listed fields are published. A word of free text that looks like a path, an address, a token or
   this machine's user is replaced by `[…]`. Candidate sources are never published.
 - A video is a link to a GitHub attachment (`gh issue comment <issue> --attach <file>`); others are left out.
+  The two newest stand on top of the ranking and load only their first picture until somebody plays them.
 
 ## Deployment
 

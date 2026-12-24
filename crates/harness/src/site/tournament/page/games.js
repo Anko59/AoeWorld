@@ -54,7 +54,8 @@ export function videoCards(videos, data) {
       return h(
         'article',
         {},
-        h('video', { src: video.url, controls: true, preload: 'metadata', playsinline: true, 'aria-label': video.title }),
+        // The start time makes phones draw the first picture; the film itself loads on play.
+        h('video', { src: `${video.url}#t=0.001`, controls: true, preload: 'metadata', playsinline: true, 'aria-label': video.title }),
         h('b', {}, video.title || game?.map),
         h('small', {}, [game?.map, game && stageName(game.stage), video.added && ago(video.added)].filter(Boolean).join(' · ')),
         h('div', { class: 'cast' }, players.map((id) => aiLink(data.byId.get(id), id))),
