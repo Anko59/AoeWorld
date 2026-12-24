@@ -103,4 +103,29 @@ test("a film of a merged pull request loads only when it is played", async ({
     .first()
     .evaluate((film: HTMLVideoElement) => void film.play().catch(() => null));
   await expect.poll(() => asked).toContain(`${store}130`);
+  // One of the oldest entries, which came in a portion.
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Show more" }).click();
+  await expect(page.locator("article")).toHaveCount(13);
+  await page
+    .locator("#pr-10 video")
+    .evaluate((film: HTMLVideoElement) => void film.play().catch(() => null));
+  await expect.poll(() => asked).toContain(`${store}10`);
+});
+
+test("a film that GitHub did not send is asked for again, and can then be played by hand", async ({
+  page,
+}) => {
+  const asked = await open(page);
+  const film = page.locator("video").first();
+  const tries = () => asked.filter((name) => name === `${store}130`).length;
+  const play = () =>
+    film.evaluate((it: HTMLVideoElement) => void it.play().catch(() => null));
+  await play();
+  await expect.poll(tries).toBe(3);
+  await expect(film).not.toHaveAttribute("data-tried");
+  await page.waitForTimeout(500);
+  expect(tries(), "nothing loads by itself after that").toBe(3);
+  await play();
+  await expect.poll(tries).toBe(6);
 });

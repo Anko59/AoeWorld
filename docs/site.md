@@ -112,6 +112,7 @@ The code is `crates/harness/src/site/changes/`.
   after about 700 characters. What follows the How, a rule or the part for agents is never read.
 - All HTML is made and escaped at build time (`changes/text.rs`). Links in descriptions become words. Media addresses are
   built from an attachment's id, so they can only lead to GitHub's attachment store.
+- GitHub's store lets a request fail or hang now and then: a film is asked for again after an error or 5 seconds, twice.
 - Before play a video is a still picture of about 10 KB, made by the collector with the ffmpeg of `make ship-tools`. A
   video without one shows an empty frame; the next collection tries again.
 - A change is in the game when it touches the sources of a game crate, `web/` or `ai/aoe_ai/`; tests, documents and tools are not.

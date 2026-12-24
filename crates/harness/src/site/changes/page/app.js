@@ -33,7 +33,8 @@ function load() {
       if (!answer.ok) throw new Error(answer.status);
       const holder = document.createElement('template');
       holder.innerHTML = await answer.text();
-      keep(holder.content);
+      // Made anew in this document: a film from a template's own never loads.
+      keep(document.importNode(holder.content, true));
       parts--; failed = false;
     } catch { failed = true; }
     loading = null;
@@ -92,6 +93,31 @@ function restart() { shown = STEP; failed = false; show(); }
 form.addEventListener('submit', (event) => { event.preventDefault(); words.blur(); });
 form.addEventListener('input', restart);
 more.addEventListener('click', () => { if (!failed) shown += STEP; failed = false; show(); });
+
+// GitHub's store lets a request fail or hang now and then and answers the next
+// one, so a film is asked for again, twice. After that a new player takes its
+// place: one that was played once would load by itself again, and never stop.
+const TRIES = 2, PATIENCE = 5000;
+function again(film) {
+  const tried = Number(film.dataset.tried ?? 0), at = film.currentTime;
+  if (tried >= TRIES) {
+    delete film.dataset.tried;
+    film.replaceWith(film.cloneNode());
+    return;
+  }
+  film.dataset.tried = tried + 1;
+  film.load();
+  film.currentTime = at;
+  film.play().catch(() => {});
+}
+list.addEventListener('error', ({ target }) => { if (target.tagName === 'VIDEO') again(target); }, true);
+list.addEventListener('play', ({ target: film }) => {
+  const { tried } = film.dataset;
+  if (Number(tried ?? 0) >= TRIES) return; // The last try may take its time.
+  setTimeout(() => {
+    if (film.isConnected && !film.paused && !film.readyState && film.dataset.tried === tried) again(film);
+  }, PATIENCE);
+}, true);
 
 keep(list);
 draw(matches());
