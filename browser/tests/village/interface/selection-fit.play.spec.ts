@@ -345,3 +345,61 @@ for (const [width, height] of [
     );
   });
 }
+
+test("units lost from a selection are reported only over an empty panel", async ({
+  page,
+}) => {
+  await nativeMenu(page);
+  await page.addScriptTag({
+    path: new URL("../fixtures/selection-states.js", import.meta.url).pathname,
+  });
+  await page.waitForFunction(() => "__h" in window);
+  await page.evaluate(() =>
+    (window as unknown as { __h: { unit: () => Promise<void> } }).__h.unit(),
+  );
+  const lost = page.locator("#fallen-record");
+  await lost.evaluate((record: HTMLElement) => {
+    record.textContent = "Militia lost · 4 kills · 0 razes";
+    record.hidden = false;
+  });
+  await expect(page.locator("#selection-name")).toBeVisible();
+  await expect(lost).toBeHidden();
+  await page.locator("#selection").evaluate((panel: HTMLElement) => {
+    panel.dataset.count = "0";
+  });
+  await expect(lost).toBeVisible();
+  await expect(page.locator("#selection-name")).toBeHidden();
+});
+
+test("the chronicle says a province by its name, not its number", async ({
+  page,
+}) => {
+  await nativeMenu(page);
+  const said = await page.evaluate(async () => {
+    const path = "/navigation/landscape/provinces/names.js";
+    const names = (await import(path)) as {
+      setProvinceMap: (map: unknown) => void;
+      provinceWords: (
+        text: string,
+        tile: { x: number; y: number },
+        side: number,
+      ) => string;
+    };
+    // One labelled province, 7, fills a 2 by 2 grid over a map 20 tiles wide.
+    names.setProvinceMap({
+      samples: 2,
+      grid: [7, 7, 7, 7],
+      labels: [{ at: { x: 10, y: 10 }, name: "Ordos" }],
+    });
+    return [
+      "A Town Center in province 7 was destroyed.",
+      "A Town Center in province 9 was destroyed.",
+      "Province 7 is ungoverned.",
+    ].map((text) => names.provinceWords(text, { x: 12, y: 12 }, 20));
+  });
+  expect(said).toEqual([
+    "A Town Center in Ordos was destroyed.",
+    "A Town Center near Ordos was destroyed.",
+    "Ordos is ungoverned.",
+  ]);
+});

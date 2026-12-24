@@ -57,10 +57,20 @@ export function initReportsView(model, go) {
     return node;
   }
 
+  // A marker on a border the right-hand panels cover stands left of them.
+  function clear(x, y, panels) {
+    for (const panel of panels) {
+      if (y > panel.top - 12 && y < panel.bottom + 12 && x > panel.left - 16) x = panel.left - 16;
+    }
+    return x;
+  }
+
   // Pins and edge markers: only those of the newest PINS reports exist.
   function layout(now) {
     const reports = model.all(now).slice(0, PINS);
     const keep = new Set();
+    const panels = Array.from(document.querySelectorAll('#side-rail > *'), node => node.getBoundingClientRect())
+      .filter(box => box.width && box.height);
     reports.forEach((report, index) => {
       keep.add(report.id);
       let holder = pins.get(report.id);
@@ -86,9 +96,11 @@ export function initReportsView(model, go) {
       // On the border, on the line from the middle of the screen to the report.
       const dx = x - width / 2, dy = y - height / 2;
       const reach = Math.min((width / 2 - MARGIN) / Math.abs(dx || 1e-6), (height / 2 - MARGIN) / Math.abs(dy || 1e-6));
-      place(holder.edge, width / 2 + dx * reach, height / 2 + dy * reach);
+      const at = width / 2 + dx * reach, down = height / 2 + dy * reach;
+      const free = clear(at, down, panels);
+      place(holder.edge, free, down);
       holder.edge.querySelector('i').style.transform = `rotate(${Math.atan2(dy, dx).toFixed(3)}rad)`;
-      holder.edge.classList.toggle('left', dx > 0);
+      holder.edge.classList.toggle('left', dx > 0 || free < at);
     });
     for (const [id, holder] of pins) {
       if (keep.has(id)) continue;

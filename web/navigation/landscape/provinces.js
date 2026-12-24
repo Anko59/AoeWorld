@@ -2,6 +2,7 @@ import { actorColour } from '/minimap.js';
 import { createPicture } from '/navigation/landscape/layout/picture.js';
 import { borderBlocks, paintBorders } from '/navigation/landscape/provinces/borders.js';
 import { classPaths, countBuildings, decodeCells, holdersOf, sameHolders, tally } from '/navigation/landscape/provinces/fills.js';
+import { setProvinceMap } from '/navigation/landscape/provinces/names.js';
 
 const MAX_BYTES = 24 * 1024 * 1024;
 const MAX_AXIS = 768;
@@ -48,6 +49,9 @@ export function initProvinces(changed) {
     release();
     counts = classes = null;
     held = new Map();
+    setProvinceMap(null);
+    // The chronicle names provinces too, in the close view as well.
+    load();
   }
 
   function scheduleRetry() {
@@ -74,6 +78,7 @@ export function initProvinces(changed) {
       const view = prepare(await response.json());
       if (pending !== controller) return;
       data = view;
+      setProvinceMap(view);
       changed();
     } catch (error) {
       if (pending === controller) scheduleRetry();

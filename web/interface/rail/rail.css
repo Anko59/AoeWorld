@@ -14,7 +14,7 @@ html:is([data-lod=map],[data-lod=markers]) #side-rail { --rail-top: var(--score-
 #side-rail > #scoreboard[open] { display: flex; flex-direction: column; min-height: 250px; }
 #side-rail > #scoreboard[open]::details-content { display: flex; flex-direction: column; min-height: 0; }
 #side-rail > #scoreboard .scoreboard-scroll { min-height: 0; }
-#side-rail > #chronicle:not([hidden]) { order: 1; flex-shrink: 3; max-height: 420px; min-height: 140px; }
+#side-rail > #chronicle:not([hidden]) { order: 1; flex-shrink: 3; max-height: 420px; min-height: 190px; }
 #side-rail > #reports-feed:not([hidden]) { order: 2; display: flex; flex-direction: column; min-height: 104px; }
 #side-rail > #reports-feed ol { min-height: 0; }
 #side-rail > #kingdom-activity:not([hidden]) { order: 3; min-height: 104px; --activity-top: var(--rail-top); }
