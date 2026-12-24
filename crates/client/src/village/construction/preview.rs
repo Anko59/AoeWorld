@@ -1,5 +1,5 @@
 //! The ghost of an armed building under the pointer. Pieces of a line that do
-//! not fit are red; the server skips them and lays the rest.
+//! not fit are red; the server skips those of a wall and lays the rest.
 use super::*;
 use aoe_rendering::{SceneUnit, SceneUnitKind, SceneUnitVisual};
 use std::collections::BTreeSet;
@@ -65,7 +65,7 @@ fn reason(client: &Client, kind: BuildingKind, tiles: &[TileCoord], span: &Span)
         tile.and_then(|t| map::terrain_tile(client, t.x, t.y))
             .is_some_and(|ground| ground.water != aoe_map::WaterKind::None)
     };
-    if kind.is_line() && span.valid() && span.laid() < tiles.len() {
+    if kind.is_wall() && span.valid() && span.laid() < tiles.len() {
         7
     } else if kind != BuildingKind::Bridge || span.valid() {
         0

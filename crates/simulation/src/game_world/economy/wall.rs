@@ -85,9 +85,10 @@ pub(in crate::game_world) fn all_cut(
 }
 
 impl GameWorld {
-    /// Lay 1x1 wall or road segments along `from..=to` wherever one fits, skip
-    /// the tiles where none does, and send the builders to the nearest segments.
-    /// Only the segments laid are paid for; an order that lays none is refused.
+    /// Lay 1x1 wall or road segments along `from..=to` and send the builders to
+    /// the nearest segments. A wall skips the tiles where no segment fits and
+    /// pays for the others, refused when there are none; a road, which is there
+    /// to join its two ends, is laid whole or not at all.
     /// Returns the segment ids in line order.
     /// With `queued`, builders follow the segments in line order after existing work.
     pub fn issue_build_wall(
@@ -221,7 +222,8 @@ impl GameWorld {
     }
 
     /// Places on the line where a segment fits: explored open ground, or an own
-    /// piece it replaces, that a builder can walk to. Refused when there is none.
+    /// piece it replaces, that a builder can walk to. Refused when there is none,
+    /// and for a road as soon as one tile does not fit.
     fn fitting_segments(
         &self,
         player: PlayerId,
@@ -263,6 +265,7 @@ impl GameWorld {
                     self.validate_build_queue(builders, laid.len(), queued)?;
                     self.check_buildable(player, kind, laid.len() as u32)?;
                 }
+                Err(error) if !kind.is_wall() => return Err(error),
                 Err(
                     error @ (EconomyError::InvalidFootprint
                     | EconomyError::UnexploredFootprint

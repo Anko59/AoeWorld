@@ -269,7 +269,7 @@ impl Span {
             .collect();
         let paid = if bridge {
             tiles.len().saturating_sub(2)
-        } else if kind.is_line() {
+        } else if kind.is_wall() {
             fits.iter().filter(|fits| **fits).count().max(1)
         } else {
             tiles.len()
@@ -294,7 +294,7 @@ impl Span {
     pub(super) fn valid(&self) -> bool {
         self.affordable
             && self.laid() > 0
-            && (self.kind.is_line() || self.laid() == self.fits.len())
+            && (self.kind.is_wall() || self.laid() == self.fits.len())
     }
 }
 

@@ -62,8 +62,8 @@ pub enum ClientMessage {
         queued: bool,
     },
     /// Lay wall or road segments (`kind` is a palisade wall, stone wall or road) from
-    /// `from` to `to`, both included. Tiles where no segment fits are skipped
-    /// and not paid for; the order is refused only when none fits.
+    /// `from` to `to`, both included. A wall skips the tiles where no segment
+    /// fits and does not pay for them; a road is laid whole or refused.
     BuildWallOrder {
         sequence: u64,
         #[serde(deserialize_with = "economy::bounded_builders")]
