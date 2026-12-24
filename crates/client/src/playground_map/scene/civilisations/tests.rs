@@ -90,8 +90,8 @@ fn managers_use_the_art_of_their_civilisation_and_keep_stock_art_without_it() {
             row(1, 125, 5),
             row(6, 434, 10),
             row(6, 1180, 11),
-            row(6, 1572, 12),
             row(6, 1186, 13),
+            row(6, 1572, 12),
         ],
         ..Default::default()
     };
