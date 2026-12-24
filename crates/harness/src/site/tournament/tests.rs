@@ -241,7 +241,7 @@ fn a_family_curve_starts_when_a_rating_has_settled() {
 fn nothing_private_and_no_foreign_link_is_published() {
     let dir = tempfile::tempdir().unwrap();
     tournament(dir.path());
-    let video = |url: &str| json!({"game": "g1", "url": url, "title": "The raid", "ais": ["child"], "added": "2026-12-22T22:00:00Z"});
+    let video = |url: &str| json!({"game": "g1", "url": url, "picture": url, "title": "The raid", "ais": ["child"], "added": "2026-12-22T22:00:00Z"});
     lines(
         dir.path(),
         "videos.jsonl",
@@ -249,10 +249,11 @@ fn nothing_private_and_no_foreign_link_is_published() {
             video("https://github.com/user-attachments/assets/55baf38b-ef82"),
             video("https://example.org/film.webm"),
             video("https://github.com/user-attachments/assets/a/../../x"),
+            json!({"url": "https://github.com/user-attachments/assets/66", "picture": "https://example.org/still.png"}),
         ],
     );
     let all = results(dir.path());
-    assert_eq!(all.videos.len(), 1);
+    assert_eq!(all.videos.len(), 2);
     let text = serde_json::to_string(&all).unwrap();
     for private in ["someone", "/home", "b.org", "example.org", "game.rec"] {
         assert!(!text.contains(private), "{private} in {text}");

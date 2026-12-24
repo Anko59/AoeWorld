@@ -110,6 +110,7 @@ pub(crate) struct PlayedGame {
 pub(crate) struct Video {
     game: String,
     url: String,
+    picture: String,
     title: String,
     ais: Vec<String>,
     added: String,
@@ -326,6 +327,7 @@ pub(crate) fn summarise(records: &Records, now: &str) -> Results {
         .map(|v| Video {
             game: v.game.clone(),
             url: v.url.clone(),
+            picture: v.picture.clone(),
             title: v.title.clone(),
             ais: v.ais.clone(),
             added: v.added.clone(),
