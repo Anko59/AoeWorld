@@ -116,7 +116,7 @@ pub(in crate::game_score) fn efficiency(cost: &Cost, service: &Service) -> Effic
     Efficiency {
         basis: basis.to_owned(),
         unit: unit.to_owned(),
-        per_arrival: per(service.arrival.orders_arrived, 1.0),
+        per_arrival: per(service.arrival.arrived(), 1.0),
         per_thousand_resources_delivered: per(service.economy.delivered_total, 1000.0),
         per_hit: per(service.fights.hits, 1.0),
         per_unit_produced: per(service.size.units_produced, 1.0),

@@ -247,13 +247,13 @@ fn the_build_writes_every_page_and_the_history_and_passes_its_own_guard() {
 fn a_per_mille_row_keeps_its_raw_value_and_reads_as_a_percent() {
     let mut rows = vec![row(
         json!({"when": "2026-12-03T01:00:00Z", "sha": "a", "stage": "late", "map": "m1",
-        "arrival.arrived_permille": 950.0}),
+        "arrival.marches_arrived_permille": 950.0}),
     )];
     game::number_stretches(&mut rows);
-    let change = game::change(&rows, "late", "arrival.arrived_permille").unwrap();
+    let change = game::change(&rows, "late", "arrival.marches_arrived_permille").unwrap();
     assert_eq!(change.latest, 950.0);
     assert_eq!(
-        super::pages::layout::show(Some(change.latest), "arrival.arrived_permille"),
+        super::pages::layout::show(Some(change.latest), "arrival.marches_arrived_permille"),
         "95.0%"
     );
 }

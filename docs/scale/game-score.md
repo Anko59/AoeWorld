@@ -92,7 +92,7 @@ Each is a whole number per window (`service`), the same at any worker count.
 | --- | --- |
 | units alive, buildings standing, villagers, villagers standing idle | the census at the end of the window; idle is a mean of the samples inside |
 | units and buildings produced | ids that showed for the first time (ids only grow, so no count of deaths is needed) |
-| arrival: orders given, arrived, given up, share arrived, order to arrival (p50, p95 in ticks) | the observer watches every unit's `movement_order` after every tick. A unit within two tiles of the goal has arrived. An order is given up when it is replaced or ends far from its goal, or when its unit is lost |
+| arrival: marches given and how they ended, share arrived, march to arrival (p50, p95 in ticks); short orders and chases apart | [marches, short orders and chases](game-score-orders.md) |
 | order to first step (p50, p95 in ticks) | ticks from an order showing to the unit's position changing. An order the engine answers when given steps in the same tick: 0 |
 | movement and planning work | route orders, searches started, answers when given, cache hits, orders stuck, expired and approached (differences of `RouteMetrics`); movers waiting for a route, their wait p95 and the longest wait, at the end and the worst at a sample |
 | management units | the Steward's and the General's `StewardWork` and `GeneralWork`, summed over the ticks; orders by issuer (`OrderDemand`) for the Vassal, the Rust AI, the automations and the others. The Vassal keeps no per-tick work counter: its orders are its work. The Rust AI's applied commands by kind (`ai_commands`) come from the order log, so they are empty with `--no-orders` |
@@ -331,7 +331,7 @@ make game-score-pr          # by hand: the same table, played on this machine (n
      unit of service on instruction counts will be, exactly, once a run has them).
    - **Different game: N numbers moved, M beyond their usual spread.** A deterministic game is
      still chaotic: any change of behaviour perturbs every number a little, and one seed is
-     one sample. So a judged number (share of orders arrived, order to arrival and to first
+     one sample. So a judged number (share of marches arrived, march to arrival and order to first
      step p95, movers waiting, wait for a route, route orders stuck or expired, idle
      villagers, resources delivered; in the staged scenarios units across the line, the crossing
      rate, standing still in the neck, units waiting, first blow, units that only queued)

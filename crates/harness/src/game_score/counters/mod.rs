@@ -11,7 +11,7 @@ mod sample;
 #[cfg(test)]
 mod tests;
 
-pub(super) use row::{Delay, Events, GeneralTotals, StewardTotals, TickRow};
+pub(super) use row::{Delay, Events, GeneralTotals, OrderCounts, StewardTotals, TickRow};
 pub(super) use sample::{ISSUERS, IssuerTotals, RouteTotals, Sample};
 
 use super::choke::{Choke, ChokeWatch, Corridor, Moves, Traffic, Walker};
@@ -192,6 +192,7 @@ impl Recorder {
                 position: (unit.position.x, unit.position.y),
                 stepped: unit.position != unit.previous_position,
                 goal,
+                fighting: unit.attack_target.is_some(),
             };
             self.orders.watch(tick, seen, &mut row, &mut self.events);
         }

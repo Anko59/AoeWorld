@@ -71,6 +71,40 @@ impl AddAssign<&GeneralTotals> for GeneralTotals {
     }
 }
 
+/// Orders of one kind (`arrival`): how many began, got within two tiles of
+/// their goal, and ended without that.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub(in crate::game_score) struct OrderCounts {
+    pub given: u64,
+    pub arrived: u64,
+    /// Another goal took its place.
+    pub replaced: u64,
+    /// Its unit turned to a target; a chase came within reach of its own.
+    pub into_fight: u64,
+    /// The order is gone and its unit stands far from the goal.
+    pub stopped: u64,
+    /// Its unit died or went inside something.
+    pub lost: u64,
+}
+
+impl OrderCounts {
+    /// The orders that are over, or arrived.
+    pub fn ended(&self) -> u64 {
+        self.arrived + self.replaced + self.into_fight + self.stopped + self.lost
+    }
+}
+
+impl AddAssign<&OrderCounts> for OrderCounts {
+    fn add_assign(&mut self, other: &Self) {
+        self.given += other.given;
+        self.arrived += other.arrived;
+        self.replaced += other.replaced;
+        self.into_fight += other.into_fight;
+        self.stopped += other.stopped;
+        self.lost += other.lost;
+    }
+}
+
 /// One played tick. The engine overwrites most of these every tick, so each
 /// is read right after the tick and summed by whoever reads a window.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -91,10 +125,11 @@ pub(in crate::game_score) struct TickRow {
     pub delivered: [u64; 4],
     /// Units whose id showed for the first time this tick.
     pub units_born: u64,
-    /// Movement orders seen starting, reaching their goal and given up.
-    pub orders_given: u64,
-    pub orders_arrived: u64,
-    pub orders_abandoned: u64,
+    /// Movement orders seen: marches, those that begin within eight tiles of
+    /// their goal, and those towards a target to attack.
+    pub marches: OrderCounts,
+    pub short_orders: OrderCounts,
+    pub chases: OrderCounts,
     /// Ticks where the delivery bookkeeping contradicted itself (a negative
     /// amount): 0 when the reading of `recent_deliveries` is sound.
     pub income_faults: u64,
@@ -134,6 +169,6 @@ pub(in crate::game_score) struct Delay {
 pub(in crate::game_score) struct Events {
     /// Ticks between an order showing and the unit stepping.
     pub first_steps: Vec<Delay>,
-    /// Ticks between an order showing and the unit within two tiles of its goal.
+    /// Ticks between a march showing and the unit within two tiles of its goal.
     pub arrivals: Vec<Delay>,
 }

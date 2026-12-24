@@ -242,7 +242,7 @@ fn delays_have_nearest_rank_percentiles_over_the_observations_inside_the_window(
         .collect();
     run.events.first_steps = vec![Delay { tick: 10, ticks: 4 }];
     let found = service(run.record(), 0, 100).expect("a window");
-    let arrival = found.arrival.order_to_arrival_ticks;
+    let arrival = found.arrival.march_ticks;
     assert_eq!(
         (arrival.samples, arrival.p50, arrival.p95),
         (100, Some(50), Some(95))
@@ -250,23 +250,24 @@ fn delays_have_nearest_rank_percentiles_over_the_observations_inside_the_window(
     let steps = found.arrival.order_to_first_step_ticks;
     assert_eq!((steps.samples, steps.p50, steps.p95), (1, Some(4), Some(4)));
     let early = service(run.record(), 0, 50).expect("a window");
-    assert_eq!(early.arrival.order_to_arrival_ticks.samples, 50);
+    assert_eq!(early.arrival.march_ticks.samples, 50);
     let none = service(run.record(), 50, 100).expect("a window");
     assert_eq!(none.arrival.order_to_first_step_ticks, Default::default());
 }
 
 #[test]
-fn the_share_that_arrived_is_of_the_orders_that_ended() {
+fn the_share_that_arrived_is_of_the_marches_that_ended() {
     let run = Run::new(10, 5, |tick, row| {
-        row.orders_given = 10;
-        row.orders_arrived = if tick == 1 { 9 } else { 0 };
-        row.orders_abandoned = if tick == 2 { 3 } else { 0 };
+        row.marches.given = 10;
+        row.marches.arrived = if tick == 1 { 9 } else { 0 };
+        row.marches.stopped = if tick == 2 { 3 } else { 0 };
+        row.chases.into_fight = 1; // no march that failed (#2398)
     });
     let found = service(run.record(), 0, 10).expect("a window");
     assert_eq!(found.arrival.orders_given, 100);
-    assert_eq!(found.arrival.arrived_permille, Some(750));
+    assert_eq!(found.arrival.marches_arrived_permille, Some(750));
     let nothing = service(run.record(), 5, 10).expect("a window");
-    assert_eq!(nothing.arrival.arrived_permille, None, "no order ended");
+    assert_eq!(nothing.arrival.marches_arrived_permille, None);
 }
 
 #[test]
@@ -302,7 +303,7 @@ fn the_cost_of_a_window_is_wall_time_and_memory_and_stays_out_of_the_numbers() {
 fn cost_per_service_uses_wall_time_until_instructions_exist_and_says_which() {
     let run = Run::new(10, 5, |_, row| {
         row.nanos = 2_000_000;
-        row.orders_arrived = 5;
+        row.chases.arrived = 5; // of any kind
         row.hits = 4;
         row.delivered = [100, 0, 0, 0];
     });

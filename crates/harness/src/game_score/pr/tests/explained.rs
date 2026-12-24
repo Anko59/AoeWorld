@@ -50,7 +50,7 @@ fn a_declaration_without_a_window_covers_every_named_window_and_one_with_a_windo
     let (one, _) = parse("game-score: natural/early arrived -7% because only the early game pays");
     let verdicts = judged(&base, &branch, &one);
     assert_eq!((verdicts.worse, verdicts.explained), (2, 1));
-    assert!(has(&verdicts, "natural/middle share of orders arrived"));
+    assert!(has(&verdicts, "natural/middle share of marches arrived"));
 }
 
 #[test]

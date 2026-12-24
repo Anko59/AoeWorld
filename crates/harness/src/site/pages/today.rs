@@ -11,7 +11,7 @@ use crate::{
         Site,
         game::{self, number, text},
         look::{Graph, Run, SCALE_NOTE, Sheet, points, settings},
-        plain::{caution, plain},
+        plain::plain,
         scale::{self, Point as Placed},
         store::Row,
     },
@@ -184,9 +184,11 @@ fn movers(site: &Site, runs: &[Run], rows: &[&Row]) -> String {
     let newest = runs.last().and_then(|r| epoch_seconds(&r.at)).unwrap_or(0);
     let mut moved: Vec<(f64, bool, String, String)> = Vec::new();
     for t in &site.tracked {
-        let Some(good) = t.better.as_deref().filter(|b| {
-            *b != "neither" && caution(&t.path).is_empty() && !t.path.starts_with("necks.")
-        }) else {
+        let Some(good) = t
+            .better
+            .as_deref()
+            .filter(|b| *b != "neither" && !t.path.starts_with("necks."))
+        else {
             continue;
         };
         let values: Vec<_> = rows.iter().map(|r| number(r, &t.path)).collect();

@@ -154,14 +154,8 @@ fn every_row_and_every_hidden_entry_names_a_number_the_game_exposes() {
 #[test]
 fn a_star_stands_for_any_run_of_characters() {
     assert!(matches("management.steward.*", "management.steward.orders"));
-    assert!(matches(
-        "arrival.*.samples",
-        "arrival.order_to_arrival_ticks.samples"
-    ));
-    assert!(!matches(
-        "arrival.*.samples",
-        "arrival.order_to_arrival_ticks.p50"
-    ));
+    assert!(matches("arrival.*.samples", "arrival.march_ticks.samples"));
+    assert!(!matches("arrival.*.samples", "arrival.march_ticks.p50"));
     assert!(matches("cost.instructions", "cost.instructions"));
     assert!(!matches("cost.instructions", "cost.instructions.x"));
 }
@@ -186,17 +180,17 @@ fn a_number_is_found_by_its_declaration_name() {
 
 #[test]
 fn values_read_in_words() {
-    assert_eq!(show("arrival.arrived_permille", Some(971.0)), "97.1%");
+    assert_eq!(
+        show("arrival.marches_arrived_permille", Some(971.0)),
+        "97.1%"
+    );
     assert_eq!(show("size.units", Some(12_345.0)), "12,345");
     assert_eq!(show("size.units", Some(0.0)), "0");
     assert_eq!(show("efficiency.per_arrival", Some(0.57)), "0.57");
     assert_eq!(show("efficiency.per_hit", Some(269.9)), "269.9");
     assert_eq!(show("size.units", None), "none");
     assert_eq!(show("planning.stuck", Some(6383.5)), "6,384");
-    assert_eq!(
-        show("arrival.order_to_arrival_ticks.p95", Some(59.5)),
-        "59.5"
-    );
+    assert_eq!(show("arrival.march_ticks.p95", Some(59.5)), "59.5");
 }
 
 #[test]
@@ -216,7 +210,7 @@ fn grouping_keeps_the_sign() {
 #[test]
 fn the_floor_of_a_move_is_a_few_ticks_for_a_delay_and_ten_for_the_rest() {
     for path in [
-        "arrival.order_to_arrival_ticks.p95",
+        "arrival.march_ticks.p95",
         "arrival.order_to_first_step_ticks.p95",
         "planning.wait_p95_ticks_peak",
     ] {
@@ -226,7 +220,7 @@ fn the_floor_of_a_move_is_a_few_ticks_for_a_delay_and_ten_for_the_rest() {
         "planning.expired",
         "planning.stuck",
         "planning.waiting_peak",
-        "arrival.arrived_permille",
+        "arrival.marches_arrived_permille",
         "size.idle_villagers_permille",
         "economy.delivered_total",
     ] {

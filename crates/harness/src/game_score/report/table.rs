@@ -1,6 +1,7 @@
 //! The terminal table, and the section of the pull request comment: one block
 //! per scenario, one line per number, one column per window, in plain words.
 use super::{Played, staged};
+use crate::game_score::counters::OrderCounts;
 use crate::game_score::judge::Comparison;
 use crate::game_score::measure::Measurement;
 use crate::game_score::windows::{Minute, WindowReport};
@@ -46,7 +47,7 @@ fn issuer(window: &WindowReport, name: &str) -> u64 {
 }
 
 /// What the table shows, in order. Every row is one number of a window.
-const ROWS: [Row; 22] = [
+const ROWS: [Row; 24] = [
     ("units alive at the end", |w| grouped(w.service.size.units)),
     ("units / buildings produced", |w| {
         pair(
@@ -60,13 +61,32 @@ const ROWS: [Row; 22] = [
     ("movement orders given", |w| {
         grouped(w.service.arrival.orders_given)
     }),
-    ("orders arrived (share of orders ended)", |w| {
+    ("marches arrived (share of marches ended)", |w| {
         let arrival = &w.service.arrival;
-        let share = arrival.arrived_permille.map_or("-".to_owned(), percent);
-        format!("{} ({share})", grouped(arrival.orders_arrived))
+        let share = arrival
+            .marches_arrived_permille
+            .map_or("-".to_owned(), percent);
+        format!("{} ({share})", grouped(arrival.marches.arrived))
     }),
-    ("order to arrival, p50 / p95 (ticks)", |w| {
-        let delay = &w.service.arrival.order_to_arrival_ticks;
+    ("marches replaced / into a fight / stopped / lost", |w| {
+        let marches = &w.service.arrival.marches;
+        [
+            marches.replaced,
+            marches.into_fight,
+            marches.stopped,
+            marches.lost,
+        ]
+        .map(grouped)
+        .join(" / ")
+    }),
+    ("short orders / chases, arrived of ended", |w| {
+        let of =
+            |kind: &OrderCounts| format!("{} of {}", grouped(kind.arrived), grouped(kind.ended()));
+        let arrival = &w.service.arrival;
+        format!("{} / {}", of(&arrival.short_orders), of(&arrival.chases))
+    }),
+    ("march to arrival, p50 / p95 (ticks)", |w| {
+        let delay = &w.service.arrival.march_ticks;
         quantiles(delay.p50, delay.p95)
     }),
     ("order to first step, p50 / p95 (ticks)", |w| {

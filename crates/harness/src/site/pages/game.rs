@@ -5,7 +5,7 @@ use crate::site::{
     Site,
     game::{self, STAGES, number, text},
     look::{Graph, Run, SCALE_NOTE, Sheet, settings},
-    plain::{IMPORTANT, THEMES, caution, per_unit, plain},
+    plain::{IMPORTANT, THEMES, per_unit, plain},
     store::Row,
 };
 use std::fmt::Write;
@@ -50,8 +50,7 @@ pub(crate) fn scoreboard(site: &Site) -> String {
                 let c = game::change(&site.stage_rows, stage, &t.path);
                 cells.push(show(c.as_ref().map(|c| c.latest), &t.path));
                 let change = c.and_then(|c| c.change);
-                let side = t.better.as_deref().filter(|_| caution(&t.path).is_empty());
-                cells.push(change_cell(change, game::tone(change, side)));
+                cells.push(change_cell(change, game::tone(change, t.better.as_deref())));
             }
             cells
         })
@@ -120,11 +119,10 @@ pub(crate) fn stage(site: &Site, index: usize, sheet: &mut Sheet) -> String {
             continue;
         };
         let change = game::change(&site.stage_rows, stage, &t.path).and_then(|c| c.change);
-        let side = t.better.as_deref().filter(|_| caution(&t.path).is_empty());
         inside.push(vec![
             escape(&words.name),
             escape(&t.label),
-            change_cell(change, game::tone(change, side)),
+            change_cell(change, game::tone(change, t.better.as_deref())),
         ]);
         if words.important.is_none() && known.all(|v| v == first) {
             still.push(vec![
@@ -140,8 +138,7 @@ pub(crate) fn stage(site: &Site, index: usize, sheet: &mut Sheet) -> String {
             name: &words.name,
             technical: &t.label,
             unit: words.unit,
-            better: t.better.as_deref().filter(|_| caution(&t.path).is_empty()),
-            caution: caution(&t.path),
+            better: t.better.as_deref(),
             runs: stage,
             lines: vec![(words.name.clone(), values)],
             share: t.path.ends_with("_permille"),

@@ -1,6 +1,6 @@
 use super::arrival::{Orders, Point, Seen};
 use super::income::Income;
-use super::row::{Delay, Events, TickRow};
+use super::row::{Delay, Events, OrderCounts, TickRow};
 use std::collections::BTreeMap;
 
 const TILE: i32 = 1024;
@@ -15,6 +15,15 @@ fn unit(id: u32, x: Point, stepped: bool, goal: Option<i32>) -> Seen {
         position: x,
         stepped,
         goal: goal.map(tiles),
+        fighting: false,
+    }
+}
+
+/// The same unit with a target to attack.
+fn fighter(id: u32, x: Point, goal: Option<i32>) -> Seen {
+    Seen {
+        fighting: true,
+        ..unit(id, x, true, goal)
     }
 }
 
@@ -33,16 +42,18 @@ impl Watch {
             self.orders.watch(tick, *seen, &mut row, &mut self.events);
         }
         self.orders.finish(tick, &mut row, &mut self.events);
-        self.total.orders_given += row.orders_given;
-        self.total.orders_arrived += row.orders_arrived;
-        self.total.orders_abandoned += row.orders_abandoned;
+        self.total.marches += &row.marches;
+        self.total.short_orders += &row.short_orders;
+        self.total.chases += &row.chases;
     }
 
+    /// Marches given, arrived and ended without arriving.
     fn counts(&self) -> (u64, u64, u64) {
+        let marches = &self.total.marches;
         (
-            self.total.orders_given,
-            self.total.orders_arrived,
-            self.total.orders_abandoned,
+            marches.given,
+            marches.arrived,
+            marches.ended() - marches.arrived,
         )
     }
 }
@@ -88,11 +99,81 @@ fn a_unit_that_stepped_in_the_tick_its_order_shows_has_a_delay_of_zero() {
 }
 
 #[test]
-fn a_unit_already_at_its_goal_arrives_at_once() {
+fn an_order_that_begins_within_eight_tiles_of_its_goal_is_a_short_one() {
     let mut watch = Watch::default();
-    watch.tick(5, &[unit(1, tiles(29), false, Some(30))]);
-    assert_eq!(watch.counts(), (1, 1, 0));
-    assert_eq!(watch.events.arrivals, delays(&[(5, 0)]));
+    watch.tick(
+        5,
+        &[
+            unit(1, tiles(29), false, Some(30)),
+            unit(2, tiles(23), false, Some(30)),
+            unit(3, tiles(22), false, Some(30)),
+        ],
+    );
+    let short = OrderCounts {
+        given: 2,
+        arrived: 1,
+        ..OrderCounts::default()
+    };
+    assert_eq!(watch.total.short_orders, short, "unit 1 is there at once");
+    assert_eq!(watch.counts(), (1, 0, 0), "eight tiles away is a march");
+    assert!(
+        watch.events.arrivals.is_empty(),
+        "it says nothing of a march"
+    );
+}
+
+#[test]
+fn a_chase_that_ends_in_reach_of_its_target_is_no_march_given_up() {
+    let mut watch = Watch::default();
+    // An archer stops five tiles from its target, a swordsman beside it, and
+    // the target of the third unit walks on.
+    watch.tick(1, &[1, 2, 3].map(|id| fighter(id, tiles(0), Some(20))));
+    watch.tick(
+        9,
+        &[
+            fighter(1, tiles(15), None),
+            fighter(2, tiles(19), None),
+            fighter(3, tiles(9), Some(22)),
+        ],
+    );
+    let chases = OrderCounts {
+        given: 4,
+        arrived: 1,
+        into_fight: 1,
+        replaced: 1,
+        ..OrderCounts::default()
+    };
+    assert_eq!(watch.total.chases, chases);
+    assert_eq!(watch.counts(), (0, 0, 0));
+    assert!(watch.events.arrivals.is_empty());
+}
+
+#[test]
+fn a_march_says_how_it_ended() {
+    let mut watch = Watch::default();
+    watch.tick(
+        1,
+        &[1, 2, 3, 4, 5].map(|id| unit(id, tiles(0), true, Some(20))),
+    );
+    watch.tick(
+        9,
+        &[
+            unit(1, tiles(9), true, Some(40)),
+            fighter(2, tiles(9), Some(12)),
+            fighter(3, tiles(9), None),
+            unit(4, tiles(9), false, None),
+        ],
+    );
+    let marches = OrderCounts {
+        given: 6,
+        arrived: 0,
+        replaced: 1,
+        into_fight: 2,
+        stopped: 1,
+        lost: 1,
+    };
+    assert_eq!(watch.total.marches, marches);
+    assert_eq!(watch.total.chases.given, 1, "unit 2 turned to a target");
 }
 
 #[test]

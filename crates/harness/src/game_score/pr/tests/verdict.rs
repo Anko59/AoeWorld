@@ -36,7 +36,7 @@ pub(super) fn worse(branch: &mut Value, scenario: &str, window: &str) {
         branch,
         scenario,
         window,
-        "service.arrival.arrived_permille",
+        "service.arrival.marches_arrived_permille",
         json!(900),
     );
 }
@@ -127,7 +127,7 @@ fn a_judged_number_beyond_its_spread_gets_a_line_in_the_new_words() {
         .expect("a line");
     assert_eq!(
         line,
-        "late/late share of orders arrived: 97.1% to 90.0% (-7.3%): moved beyond its usual spread (one seed; usually within 5%), worse"
+        "late/late share of marches arrived: 97.1% to 90.0% (-7.3%): moved beyond its usual spread (one seed; usually within 5%), worse"
     );
     assert!(
         has(
@@ -301,7 +301,7 @@ fn a_number_nobody_measured_is_judged_at_twenty_five_percent() {
         &mut branch,
         "late",
         "late",
-        "service.arrival.arrived_permille",
+        "service.arrival.marches_arrived_permille",
         json!(700),
     );
     assert!(has(
@@ -328,7 +328,7 @@ fn a_judged_number_that_improved_beyond_its_spread_is_good_news_in_one_line() {
         &mut branch,
         "late",
         "late",
-        "service.arrival.order_to_arrival_ticks.p95",
+        "service.arrival.march_ticks.p95",
         json!(40),
     );
     let verdicts = judged(&base, &branch, &[]);
@@ -336,7 +336,7 @@ fn a_judged_number_that_improved_beyond_its_spread_is_good_news_in_one_line() {
     assert!(
         has(
             &verdicts,
-            "better, beyond its usual spread: late/late order to arrival, p95 (ticks): 61 to 40 (-34.4%)"
+            "better, beyond its usual spread: late/late march to arrival, p95 (ticks): 61 to 40 (-34.4%)"
         ),
         "{:?}",
         verdicts.lines
@@ -359,7 +359,7 @@ fn each_number_beyond_its_spread_is_a_row_with_its_side_and_its_explanation() {
         &mut branch,
         "natural",
         "early",
-        "service.arrival.order_to_arrival_ticks.p95",
+        "service.arrival.march_ticks.p95",
         json!(40),
     );
     let declared = Declaration {
@@ -385,7 +385,7 @@ fn each_number_beyond_its_spread_is_a_row_with_its_side_and_its_explanation() {
             worse.window.as_str(),
             worse.number.as_str()
         ),
-        ("late", "late", "share of orders arrived")
+        ("late", "late", "share of marches arrived")
     );
     assert_eq!(
         (worse.base.as_str(), worse.branch.as_str()),
@@ -397,7 +397,7 @@ fn each_number_beyond_its_spread_is_a_row_with_its_side_and_its_explanation() {
         Some("explained: the army waits")
     );
     let better = find("natural");
-    assert_eq!(better.number, "order to arrival, p95 (ticks)");
+    assert_eq!(better.number, "march to arrival, p95 (ticks)");
     assert_eq!(better.explanation, None);
     // The lines the table replaces in the comment are the ones `moves` names.
     assert_eq!(verdicts.moves.len(), 2, "{:?}", verdicts.moves);
@@ -417,7 +417,7 @@ fn a_game_with_no_move_beyond_its_spread_has_no_row() {
         &mut branch,
         "late",
         "late",
-        "service.arrival.arrived_permille",
+        "service.arrival.marches_arrived_permille",
         json!(960),
     );
     let verdicts = judged(&base, &branch, &[]);
@@ -436,7 +436,7 @@ fn one_line_says_whether_a_key_row_is_worse_beyond_its_spread() {
     assert!(!same.key_rows_worse);
     let summary = &same.summary;
     assert!(summary.ends_with("; no key row worse"), "{summary}");
-    // The share of orders arrived is a key row: 900 per mille against the fixture's is worse.
+    // The share of marches arrived is a key row: 900 per mille against the fixture's is worse.
     let mut branch = standard();
     worse(&mut branch, "natural", "early");
     let worse = judged(&base, &branch, &[]);
@@ -444,14 +444,14 @@ fn one_line_says_whether_a_key_row_is_worse_beyond_its_spread() {
     assert!(
         has(
             &worse,
-            "**key rows worse or moved** beyond their spread: natural/early share of orders arrived"
+            "**key rows worse or moved** beyond their spread: natural/early share of marches arrived"
         ),
         "{:?}",
         worse.lines
     );
     let summary = &worse.summary;
     assert!(summary.ends_with("; key rows worse or moved"), "{summary}");
-    assert!(numbers::keys().contains(&"arrival.arrived_permille"));
+    assert!(numbers::keys().contains(&"arrival.marches_arrived_permille"));
     // Kills have no better side: a key row that moves either way beyond its spread is flagged.
     for kills in [400, 100] {
         let mut branch = standard();

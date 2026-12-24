@@ -18,13 +18,13 @@
   "scenarios": {
     "battle": {
       "fight": {
-        "arrival.arrived_permille": {
+        "arrival.marches_arrived_permille": {
           "median": 389.5,
           "mad_percent": 5.4,
           "min": 305.0,
           "max": 421.0
         },
-        "arrival.order_to_arrival_ticks.p95": {
+        "arrival.march_ticks.p95": {
           "median": 0.0,
           "mad_percent": 0.0,
           "min": 0.0,
@@ -130,13 +130,13 @@
     },
     "late": {
       "late": {
-        "arrival.arrived_permille": {
+        "arrival.marches_arrived_permille": {
           "median": 664.0,
           "mad_percent": 1.9,
           "min": 621.0,
           "max": 693.0
         },
-        "arrival.order_to_arrival_ticks.p95": {
+        "arrival.march_ticks.p95": {
           "median": 614.5,
           "mad_percent": 4.2,
           "min": 363.0,
@@ -188,13 +188,13 @@
     },
     "march": {
       "crossing": {
-        "arrival.arrived_permille": {
+        "arrival.marches_arrived_permille": {
           "median": 798.5,
           "mad_percent": 2.5,
           "min": 744.0,
           "max": 886.0
         },
-        "arrival.order_to_arrival_ticks.p95": {
+        "arrival.march_ticks.p95": {
           "median": 202.5,
           "mad_percent": 1.2,
           "min": 200.0,
@@ -288,13 +288,13 @@
     },
     "natural": {
       "early": {
-        "arrival.arrived_permille": {
+        "arrival.marches_arrived_permille": {
           "median": 970.0,
           "mad_percent": 0.3,
           "min": 940.0,
           "max": 975.0
         },
-        "arrival.order_to_arrival_ticks.p95": {
+        "arrival.march_ticks.p95": {
           "median": 59.5,
           "mad_percent": 4.2,
           "min": 56.0,
@@ -344,13 +344,13 @@
         }
       },
       "middle": {
-        "arrival.arrived_permille": {
+        "arrival.marches_arrived_permille": {
           "median": 917.0,
           "mad_percent": 0.4,
           "min": 899.0,
           "max": 925.0
         },
-        "arrival.order_to_arrival_ticks.p95": {
+        "arrival.march_ticks.p95": {
           "median": 178.5,
           "mad_percent": 1.1,
           "min": 166.0,

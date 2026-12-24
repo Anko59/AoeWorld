@@ -44,18 +44,18 @@ fn a_changed_service_number_is_listed_with_both_values_and_its_change() {
         &mut branch,
         "natural",
         "early",
-        "service.arrival.arrived_permille",
+        "service.arrival.marches_arrived_permille",
         json!(940),
     );
     let diffs = compare(Some(&base), &branch);
     let early = find(&diffs, "natural", "early");
     assert_eq!(early.changed.len(), 1);
     let row = &early.changed[0];
-    assert_eq!(row.path, "arrival.arrived_permille");
+    assert_eq!(row.path, "arrival.marches_arrived_permille");
     assert_eq!((row.base, row.branch), (Some(971.0), Some(940.0)));
     assert!((row.percent().expect("percent") - -3.19).abs() < 0.01);
     assert_eq!(row.direction(), Direction::Worse);
-    assert_eq!(row.label(), "share of orders arrived");
+    assert_eq!(row.label(), "share of marches arrived");
     let total = numbers_in(&base["scenarios"][0]["windows"][0]);
     assert_eq!(
         early.unchanged,
@@ -238,7 +238,7 @@ fn without_a_merge_base_the_headline_numbers_of_the_branch_stand_alone() {
                 window
                     .changed
                     .iter()
-                    .any(|row| row.path == "arrival.arrived_permille")
+                    .any(|row| row.path == "arrival.marches_arrived_permille")
             );
         }
     }
