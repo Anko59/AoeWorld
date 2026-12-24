@@ -131,7 +131,8 @@ struct Line<'a> {
     start: Option<&'a aoe_server::saved_start::StartRecord>,
     seats: usize,
     cap_ticks: u64,
-    /// Whether all land was played by the rules of unwatched land.
+    /// All land was played by the rules of unwatched land.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     unwatched: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     programs: Option<programs::Outcome>,

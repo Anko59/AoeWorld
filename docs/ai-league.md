@@ -124,9 +124,9 @@ With all 36 AIs handed in at once the formula threw out the best in 2 of 51.
 
 Ranked games stop after 90 minutes of game time. Such picking favours lucky AIs, so that one is the strongest is proven only in a
 **final** (`finals.py`): fixed AIs, 150 minutes, maps of its own (`final` in `arenas.json`; without them the ranked ones), and
-series in which every AI plays every start in turn. Its maps must have relief. It has at most every second ranked game, so the league goes on. After each full turn of its starts it
-looks at its own games only and, once each of its maps was played, ends when one AI is the strongest with a chance of 95 %, or after 75 games; the result is
-`results/final-round-N.json`. Looking often makes a wrong end a little likelier than 5 %. An AI proven better than today's over 200
+series in which every AI plays every start in turn. Its maps must have relief. It has at most half of the ranked games, so the league goes on. After each whole series it
+looks at the games of whole series only and, once each of its maps was played, ends when one AI is the strongest with a chance of 95 %, or after 75 games; the result is
+`results/final-round-N.json`, finals being counted on. Looking often makes a wrong end a little likelier than 5 %. An AI proven better than today's over 200
 starts always competes for a place, also when it left as a near-copy.
 
 The rating is the same strength in points: today's AI stays at 1500, 100 points are 0.1 more fitness, and each has its uncertainty.

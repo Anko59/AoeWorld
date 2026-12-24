@@ -142,6 +142,7 @@ class Service:
             if name == mutator.job["id"] or name.startswith(mutator.job["id"] + "-"):
                 mutator.serving = None
                 mutator.plays -= name != mutator.job["id"] and not name.endswith("-check")
+                mutator.large -= isinstance(work, games.Game) and work.spec["stage"] == "ffa20"
         card = self.league.cards.get(name)
         if card and card["state"] == "building":
             self.league.set(card, "new", "waiting for its first test")
@@ -280,7 +281,7 @@ class Service:
             return
         if words[0] in ("query", "state"):
             mutator.serving = "asking"
-            asked = (events.ask if words[0] == "query" else events.state, *map(str, words[1:]))
+            asked = (events.answer, *map(str, words))
 
             def told(text):
                 mutator.serving = None

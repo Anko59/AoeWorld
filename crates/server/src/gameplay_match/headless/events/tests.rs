@@ -1,7 +1,8 @@
-use super::{super::HeadlessPlan, HeadlessMatch, order};
+use super::{super::HeadlessPlan, EventLog, HeadlessMatch, order};
 use crate::gameplay_match::AppliedOrder;
-use aoe_core::PlayerId;
+use aoe_core::{PlayerId, Seed, TileCoord, WorldConfig, WorldPosition};
 use aoe_protocol::CommandResult;
+use aoe_simulation::{GameWorld, UnitKind};
 use flate2::{Compression, read::GzDecoder, write::GzEncoder};
 use std::{fs::File, io::Read, path::Path, time::Duration};
 
@@ -149,4 +150,48 @@ async fn a_game_nobody_watches_has_no_person_in_it_and_repeats_exactly() {
     let last = results[1].series.last().unwrap();
     assert_eq!(last.seats.len(), 2);
     assert!(last.seats.iter().all(|seat| seat.census["Villager"] > 3));
+}
+
+#[test]
+fn slow_siege_is_named_and_a_conquered_realm_is_told_what_was_taken() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("siege.gz");
+    let mut world = GameWorld::new(WorldConfig::new(128, 128, Seed(7)).unwrap()).unwrap();
+    let (own, foe) = (PlayerId(0), PlayerId(1));
+    let home = TileCoord::new(80, 80);
+    world
+        .place_town_center(own, TileCoord::new(20, 20))
+        .unwrap();
+    let center = world.place_town_center(foe, home).unwrap();
+    world.set_diplomacy_ai_seats(&[own, foe]);
+    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+    let siege = world
+        .spawn_kind(own, UnitKind::Trebuchet, at(70, 82))
+        .unwrap();
+    let villager = world.spawn_villager(foe, at(100, 100)).unwrap();
+    world.issue_attack(own, siege, center).unwrap();
+    let mut log = EventLog::create(&path, vec![own, foe]).unwrap();
+    log.observe(&world, Vec::new()).unwrap();
+    while world.surrendered_to(foe).is_none() {
+        assert!(world.tick().0 < 6000, "the Town Center still stands");
+        world.advance();
+        log.observe(&world, Vec::new()).unwrap();
+    }
+    for _ in 0..20 {
+        world.advance();
+        log.observe(&world, Vec::new()).unwrap();
+    }
+    log.out.into_inner().unwrap().finish().unwrap();
+    let told: Vec<_> = rows(&path)
+        .into_iter()
+        .filter(|row| row[0] == "events" && row[3] != "start")
+        .map(|row| [&row[2..6], &row[8..]].concat().join(" "))
+        .collect();
+    let has = |line: String| assert!(told.contains(&line), "{line}: {told:?}");
+    has(format!(
+        "1 lost TownCenter {} 0 {} Trebuchet",
+        center.0, siege.0
+    ));
+    has(format!("0 converted Villager {} 1  ", villager.0));
+    has(format!("1 taken Villager {} 0  ", villager.0));
 }

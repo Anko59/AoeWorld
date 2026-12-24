@@ -227,7 +227,7 @@ def test_every_ai_plays_every_start_of_a_final_once(root):
     judge = league.League()
     for name in "abcd":
         judge.cards[name] = card(name)
-    store.write(root / "final.json", {"ais": [*"abcd", "reference"], "series": []})
+    store.write(root / "final.json", {"ais": [*"abcd", "reference"], "series": [], "of_games": 75, "since": ""})
     specs = []
     for _ in range(5):  # four and today's AI
         specs.append(judge.next_game(specs + [{"purpose": "league", "series": "other"}] * 9))
@@ -238,7 +238,7 @@ def test_every_ai_plays_every_start_of_a_final_once(root):
     assert judge.next_game(specs + [{"purpose": "league", "series": "other"}] * 9)["arena"]["name"] == "Unseen", "the next series, on a map of its own"
     judge.broke(specs[2], "it took too long")
     judge.add({**game(specs[0]["seats"], [1] * 20, "ffa20"), "series": specs[0]["series"], "turn": 0})
-    assert judge.next_game([])["turn"] == 1, "a game a pause ended is played again, a broken one is not"
+    assert judge.next_game([{"purpose": "league", "series": "other"}])["turn"] == 1, "a game a pause ended is played again, a broken one is not"
     assert 2 in judge.open_series()[0]["broken"]
 
 

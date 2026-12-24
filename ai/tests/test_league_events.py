@@ -2,6 +2,7 @@
 
 import gzip
 import json
+import os
 import sqlite3
 
 import pytest
@@ -164,3 +165,46 @@ def test_an_author_asks_beside_the_loop(told):
     (work, then), = desk.looks
     then(work.result(10))
     assert answers[0].startswith("n\n1") and mutator.serving is None
+
+
+def test_a_question_is_answered_from_the_last_game_of_that_name(told):
+    assert events.ask("g1", "SELECT count(*) FROM units").startswith("count(*)\n1")
+    path = store.EVENTS / "g1.tsv.gz"
+    with gzip.open(path, "wt") as out:
+        out.write("units\t1\t0\t7\tVillager\tIdle\t1\t1\t25\t25\t\t\n" * 5)
+    os.utime(path, (1, 1))
+    assert events.ask("g1", "SELECT count(*) FROM units").startswith("count(*)\n5")
+
+
+def test_a_question_with_too_few_words_or_too_much_to_say_is_answered(told):
+    assert "did not work" in events.answer("query", "g1") and "did not work" in events.answer("state", "g1", "1")
+    wide = ", ".join(["zeroblob(900000)"] * 99)
+    many = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n LIMIT 300) SELECT i FROM n"
+    assert "(cut:" in events.ask("g1", f"SELECT {wide}") and "(cut:" in events.ask("g1", many)
+    assert "too many columns" in events.ask("g1", f"SELECT {wide}, 1, 2")
+
+
+def test_a_final_has_half_of_the_ranked_games_also_with_one_place(root):  # noqa: F811
+    judge = league.League()
+    row = final_of(judge, "xyz")
+    shares = []
+    for _ in range(8):
+        spec = judge.next_game([])
+        shares.append(spec["series"] in finals.running()["series"])
+        judge.games.append({**game(spec["seats"], [1] * 20, "ffa20"), "purpose": "league", "finished_at": "9", "fitness": [0.2] * 20,
+                            "series": spec["series"], "turn": spec["turn"], "arena": spec["arena"]["name"]})
+    assert shares == [True, False] * 4 and row["round"] == 1
+
+
+def test_a_broken_game_leaves_the_starts_equal_and_the_final_ends_at_its_number(root):  # noqa: F811
+    judge = league.League()
+    final_of(judge, "xyz")
+    store.write(root / "final.json", {**finals.running(), "of_games": 6})
+    judge.broke(judge.next_game([]), "out of memory")
+    turns(judge, 2, 0)
+    assert "after 2 games" in finals.settle(judge) and finals.settle(judge) is None
+    turns(judge, 1, 0)
+    assert finals.settle(judge) is None, "a series that has begun does not count yet"
+    turns(judge, 2, 0)
+    assert "after 5 games" in finals.settle(judge) and finals.running() is None
+    assert finals.start(judge, 2)["round"] == 2, "the first result stays"

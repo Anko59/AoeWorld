@@ -77,7 +77,7 @@ export function runningFinal(data) {
 export function finalView(final, data, leaders = []) {
   const won = final.all_starts.some((row) => row.stronger_than_today);
   return section(
-    [`${won ? 'Winners' : 'Final'} of round ${final.round}`, day(final.ended) && ` (${day(final.ended)})`],
+    [won ? `Winners of final ${final.round}` : `Final ${final.round}`, day(final.ended) && ` (${day(final.ended)})`],
     plural(final.games, 'game'),
     verdict(final),
     since(final, leaders),

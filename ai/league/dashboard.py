@@ -83,11 +83,14 @@ def postponed(league):
     return [{"name": job["model"]["name"], "brief": job["title"], "why": why} for job, why in rows]
 
 
+KNOWN = 40  # points of error; one of whom nothing is known has about 70
+
+
 def champion(league):
     """The best AI that is not today's, once its rating is known well enough to say so."""
     sure = [
         c for c in league.cards.values()
-        if c["state"] == "active" and c["kind"] != "reference" and league.rated(c["id"])[1] < 90
+        if c["state"] == "active" and c["kind"] != "reference" and league.rated(c["id"])[1] < KNOWN
     ]
     best = max(sure, key=lambda c: league.rated(c["id"])[0], default=None)
     return best["id"] if best and league.rated(best["id"])[0] > 1500 else None

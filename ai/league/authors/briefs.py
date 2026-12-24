@@ -107,7 +107,7 @@ is then refused, which says nothing about the tool; look at files with your read
   do it after every game. A tick is a tenth of a second, a minute 600 ticks; `player` is the realm's number; x and y are tiles. Tables:
   `realm_of` (player, ai, place, fitness); `orders` (tick, player, name, result, units, unit, target, x, y, body): every order, for how many
   units, and `Accepted` or why not; `events` (tick, player, what, kind, id, x, y, by, by_id, by_kind), `what` being start, trained, founded, built, lost,
-  removed, converted, captured, age, researched or out, and `by` who did it; every minute `realms` (minute, player, alive, age, food, wood, gold, stone,
+  removed, converted, captured, taken, age, researched or out, and `by` who did it (for converted and captured whose it was; its old realm has `taken`); every minute `realms` (minute, player, alive, age, food, wood, gold, stone,
   population, housing, villagers, idle, idle_seconds, soldiers, income), `units` (minute, player, id, kind, task, x, y, hp, max_hp, target, inside),
   `buildings` (minute, player, id, kind, x, y, hp, max_hp, done, garrison, queue) and `seen` (minute, player, owner, kind, count, x, y), what a realm sees of
   others; `fights` (fight, start, end, x, y, reach, player, soldiers, lost, kinds): losses near each other in place and time are one fight, with a row for each side, its first and last

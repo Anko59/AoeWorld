@@ -10,12 +10,13 @@ from pathlib import Path
 # The tool itself lies outside the directory its mutator may write to, and the mutator may be elsewhere.
 HERE = Path(os.environ.get("LEAGUE_JOB") or Path.cwd())
 REQUEST, ANSWER = HERE / "request.json", HERE / "answer.txt"
+EXACT = {"query", "state", "note"}
 WORDS = {"check": 0, "play": 2, "losses": 1, "games": 1, "query": 2, "state": 3, "notes": 0, "note": 1, "wait": 0}
 
 
 def main():
     words = sys.argv[1:]
-    if not words or words[0] not in WORDS or len(words) - 1 > WORDS[words[0]]:
+    if not words or words[0] not in WORDS or len(words) - 1 > WORDS[words[0]] or (words[0] in EXACT and len(words) - 1 < WORDS[words[0]]):
         sys.exit("usage: tool check | play [opponent] [duel|ffa4|ffa8|ffa20] | losses [id] | games [id] | query <game> \"SELECT ...\" | state <game> <minute> <realm> | notes | note \"text\" | wait")
     if words[0] != "wait":
         if REQUEST.exists():

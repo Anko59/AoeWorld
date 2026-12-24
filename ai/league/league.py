@@ -87,6 +87,7 @@ class League:
             if series["id"] == spec.get("series"):
                 series["broken"].append(spec["turn"])
                 store.write(store.ROOT / "series.json", rows)
+        self.dirty = True  # it may have been the last game of a series
         trial = [self.cards[n] for n in spec["seats"] if self.cards[n]["state"] == "trial"]
         others = [self.cards[n] for n in set(spec["seats"]) if n not in BUILT_IN and self.cards[n]["state"] == "active"]
         for card in trial or others:
@@ -240,12 +241,11 @@ class League:
         return store.read(store.ROOT / "series.json", [])
 
     def next_game(self, running):
-        """The next ranked game. A final, while there is one, has every second of them."""
+        """The next ranked game. A final, while there is one, has up to half of them."""
         if len(self.living()) < 2 or not self.arenas.get(RANKED):
             return None
         final = finals.running()
-        mine = sum(spec["purpose"] == "league" and spec["series"] in final["series"] for spec in running) if final else 0
-        return self.in_series(running, final if final and 2 * mine <= len(running) else None)
+        return self.in_series(running, final if final and finals.due(self, final, running) else None)
 
     def in_series(self, running, final):
         """A game on the map in use, or on a new one: with those in its seats of whom the league most needs to know

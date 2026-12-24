@@ -6,7 +6,7 @@ probe    record the fixed games that show whether two AIs give the same orders (
 allow "<model>" <usd>  let a model that costs money spend this much in all, from the next job on; 0 ends it at once
 compare  each AI against today's AI from the very same starts, with uncertainty
 final N  the N best AIs and today's play every second ranked game, until it is clear who is the strongest
-pause    end all running games at once and start nothing until `resume`"""
+pause    freeze the league's games, end all others and start nothing until `resume`; frozen ones are given up only when memory is short"""
 
 import os
 import subprocess

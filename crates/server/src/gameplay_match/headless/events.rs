@@ -20,6 +20,9 @@ use std::{
 /// A second, and a minute, of the ten ticks a headless match runs.
 const SECOND: u64 = 10;
 const MINUTE: u64 = 600;
+/// The hit that razes a building takes it out of the world at once, so only the one before is seen:
+/// longer than the slowest siege engine reloads (a Trebuchet, ten seconds) and its shot flies.
+const SIEGE_PAUSE: u64 = 150;
 
 type Out = BufWriter<GzEncoder<File>>;
 
@@ -77,6 +80,14 @@ fn units(world: &GameWorld) -> impl Iterator<Item = (GameUnit, Option<EntityId>)
     world.units().map(|unit| (unit, None)).chain(sheltered)
 }
 
+/// Who did it, or whom it was taken from.
+#[derive(Clone, Copy)]
+enum By {
+    Nobody,
+    Realm(PlayerId),
+    Attacker(EntityId),
+}
+
 impl EventLog {
     pub fn create(path: &Path, players: Vec<PlayerId>) -> std::io::Result<Self> {
         let file = GzEncoder::new(File::create(path)?, Compression::fast());
@@ -114,27 +125,31 @@ impl EventLog {
         Ok(())
     }
 
-    /// One row of `events`: what happened to `id` of `player`, and who did it.
+    /// One row of `events`: what happened to `which` of `player`, and who did it.
     fn event(
         &mut self,
         tick: u64,
         player: PlayerId,
         what: &str,
         kind: &str,
-        id: Option<EntityId>,
-        at: Option<TileCoord>,
-        by: Option<EntityId>,
+        which: Option<(EntityId, TileCoord)>,
+        by: By,
     ) -> std::io::Result<()> {
-        let id = id.map_or(String::new(), |id| id.0.to_string());
-        let at = at.map_or("\t".to_owned(), |at| format!("{}\t{}", at.x, at.y));
-        let by = by.map_or("\t\t".to_owned(), |by| match self.known.get(&by) {
-            Some((owner, kind)) => format!("{}\t{}\t{kind}", owner.0, by.0),
-            None => format!("\t{}\t", by.0),
+        let which = which.map_or("\t\t".to_owned(), |(id, at)| {
+            format!("{}\t{}\t{}", id.0, at.x, at.y)
         });
+        let by = match by {
+            By::Nobody => "\t\t".to_owned(),
+            By::Realm(player) => format!("{}\t\t", player.0),
+            By::Attacker(by) => match self.known.get(&by) {
+                Some((owner, kind)) => format!("{}\t{}\t{kind}", owner.0, by.0),
+                None => format!("\t{}\t", by.0),
+            },
+        };
         write(
             &mut self.out,
             format_args!(
-                "events\t{tick}\t{}\t{what}\t{kind}\t{id}\t{at}\t{by}",
+                "events\t{tick}\t{}\t{what}\t{kind}\t{which}\t{by}",
                 player.0
             ),
         )
@@ -154,19 +169,16 @@ impl EventLog {
                 let kind = format!("{:?}", unit.kind);
                 self.known.insert(unit.id, (unit.player, kind.clone()));
                 let (what, by) = match before {
-                    Some(_) => ("converted", None),
-                    None if self.last.is_none() => ("start", None),
-                    None => ("trained", None),
+                    Some(owner) => ("converted", By::Realm(owner)),
+                    None if self.last.is_none() => ("start", By::Nobody),
+                    None => ("trained", By::Nobody),
                 };
-                self.event(
-                    tick,
-                    unit.player,
-                    what,
-                    &kind,
-                    Some(unit.id),
-                    Some(tile(&unit)),
-                    by,
-                )?;
+                let which = Some((unit.id, tile(&unit)));
+                self.event(tick, unit.player, what, &kind, which, by)?;
+                if let Some(owner) = before {
+                    let to = By::Realm(unit.player);
+                    self.event(tick, owner, "taken", &kind, which, to)?;
+                }
             }
             if unit.death_tick.is_some() && self.fallen.insert(unit.id) {
                 died.push(unit);
@@ -177,16 +189,9 @@ impl EventLog {
             let died_at = unit.death_tick.map_or(tick, |at| at.0);
             let by = unit.last_hit.filter(|hit| hit.tick.0 + SECOND >= died_at);
             let kind = format!("{:?}", unit.kind);
-            let by = by.map(|hit| hit.attacker);
-            self.event(
-                died_at,
-                unit.player,
-                "lost",
-                &kind,
-                Some(unit.id),
-                Some(tile(&unit)),
-                by,
-            )?;
+            let by = by.map_or(By::Nobody, |hit| By::Attacker(hit.attacker));
+            let which = Some((unit.id, tile(&unit)));
+            self.event(died_at, unit.player, "lost", &kind, which, by)?;
         }
         Ok(())
     }
@@ -214,32 +219,27 @@ impl EventLog {
             if let Some(what) = what {
                 self.known
                     .insert(building.id, (standing.owner, standing.kind.clone()));
-                told.push((
-                    standing.owner,
-                    what,
-                    standing.kind.clone(),
-                    building.id,
-                    standing.at,
-                ));
+                let which = (building.id, standing.at);
+                let by = match before.filter(|b| b.owner != standing.owner) {
+                    Some(b) => {
+                        let to = By::Realm(standing.owner);
+                        told.push((b.owner, "taken", standing.kind.clone(), which, to));
+                        By::Realm(b.owner)
+                    }
+                    None => By::Nobody,
+                };
+                told.push((standing.owner, what, standing.kind.clone(), which, by));
             }
             now.insert(building.id, standing);
         }
-        for (owner, what, kind, id, at) in told {
-            self.event(tick, owner, what, &kind, Some(id), Some(at), None)?;
+        for (owner, what, kind, which, by) in told {
+            self.event(tick, owner, what, &kind, Some(which), by)?;
         }
         for (id, gone) in std::mem::replace(&mut self.standing, now) {
-            let by = gone.hit_by.filter(|_| gone.hit_at + 3 * SECOND >= tick);
+            let by = gone.hit_by.filter(|_| gone.hit_at + SIEGE_PAUSE >= tick);
             // One that nobody hit was deleted, or its foundation was given up.
-            let what = if by.is_some() { "lost" } else { "removed" };
-            self.event(
-                tick,
-                gone.owner,
-                what,
-                &gone.kind,
-                Some(id),
-                Some(gone.at),
-                by,
-            )?;
+            let (what, by) = by.map_or(("removed", By::Nobody), |by| ("lost", By::Attacker(by)));
+            self.event(tick, gone.owner, what, &gone.kind, Some((id, gone.at)), by)?;
         }
         Ok(())
     }
@@ -262,7 +262,7 @@ impl EventLog {
             }
         }
         for (player, what, kind) in told {
-            self.event(tick, player, what, &kind, None, None, None)?;
+            self.event(tick, player, what, &kind, None, By::Nobody)?;
         }
         Ok(())
     }
@@ -281,7 +281,7 @@ impl EventLog {
             realm.alive = alive;
         }
         for player in out {
-            self.event(world.tick().0, player, "out", "", None, None, None)?;
+            self.event(world.tick().0, player, "out", "", None, By::Nobody)?;
         }
         let mut counts: BTreeMap<PlayerId, [u32; 3]> = BTreeMap::new();
         let mut all = Vec::new();

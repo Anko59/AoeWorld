@@ -204,7 +204,7 @@ def test_the_games_of_a_final_are_recorded_and_a_game_played_again_starts_a_new_
     judge, started = league.League(), []
     judge.cards.update({name: card(name) for name in "ab"})
     assert not judge.next_game([])["record"], "a ranked game is not"
-    store.write(root / "final.json", {"ais": ["a", "b", "reference"], "series": []})
+    store.write(root / "final.json", {"ais": ["a", "b", "reference"], "series": [], "of_games": 75, "since": ""})
     spec = judge.next_game([])
     store.write(store.ENGINE / "engine.json", {"commit": "0123456789abcdef"})
     monkeypatch.setattr(games, "seat", lambda one: {})

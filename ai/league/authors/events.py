@@ -28,6 +28,9 @@ CREATE VIEW refused AS SELECT player, name, result, count(*) AS orders, min(tick
 ROWS, CELL, TEXT = 200, 300, 24_000  # of one answer
 SECONDS = 20  # of one question
 NEAR, PAUSE = 20, 300  # tiles and ticks between two losses of one fight
+CIVILIANS = ", ".join(f"'{kind}'" for kind in (  # as the game counts soldiers (`keeps_alive`)
+    "Villager Scout Steward Vassal Governor Abbot Ranger Captain Merchant Pioneer Chancellor Marshal Admiral Spymaster "
+    "HighChaplain MasterOfCoin Spy FishingShip TransportShip TradeCart TradeCog").split())
 OPEN = 6  # databases that are kept
 MOST_BYTES = 3 << 30  # of all event logs together
 ALLOWED = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION, sqlite3.SQLITE_RECURSIVE}
@@ -48,7 +51,8 @@ def database(game):
 
 def made(game):
     folder = store.EVENTS / "databases"
-    path = folder / f"{game}.db"
+    source = log(game)
+    path = folder / f"{game}-{source.stat().st_mtime_ns}.db"  # a job's checks all have one name
     if path.exists():
         path.touch()
         return path
@@ -65,7 +69,7 @@ def made(game):
         base.execute(f"CREATE TABLE {name} ({', '.join(f'{c} NUMERIC' for c in columns.split())})")
         marks[name] = f"INSERT INTO {name} VALUES ({', '.join('?' * len(columns.split()))})"
     waiting = {name: [] for name in TABLES}
-    with gzip.open(log(game), "rt") as text:
+    with gzip.open(source, "rt") as text:
         for row in csv.reader(text, delimiter="\t", quoting=csv.QUOTE_NONE):
             rows = waiting[row[0]]
             rows.append([cell or None for cell in row[1:]])
@@ -112,7 +116,7 @@ def fights(base):
         reach = max(max(abs(o[1] - x), abs(o[2] - y)) for o in fight)
         start, near = fight[0][0], reach + NEAR
         for player in sorted({o[3] for o in fight} | {o[4] for o in fight if o[4] is not None}):
-            there = base.execute("SELECT count(*) FROM units WHERE minute = ? AND player = ? AND kind <> 'Villager' AND abs(x - ?) <= ? AND abs(y - ?) <= ?",
+            there = base.execute(f"SELECT count(*) FROM units WHERE minute = ? AND player = ? AND kind NOT IN ({CIVILIANS}) AND abs(x - ?) <= ? AND abs(y - ?) <= ?",
                                  (start // 600, player, x, near, y, near)).fetchone()[0]
             lost = [o[5] for o in fight if o[3] == player]
             base.execute("INSERT INTO fights VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -127,20 +131,33 @@ def ask(game, question):
     base = sqlite3.connect(f"file:{database(game)}?mode=ro", uri=True)
     try:
         base.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 1_000_000)
+        base.setlimit(sqlite3.SQLITE_LIMIT_COLUMN, 100)
         base.set_authorizer(lambda what, *_: sqlite3.SQLITE_OK if what in ALLOWED else sqlite3.SQLITE_DENY)
         end = time.time() + SECONDS
         base.set_progress_handler(lambda: time.time() > end, 100_000)
         found = base.execute(question)
-        rows = found.fetchmany(ROWS + 1)
-        names = [column[0] for column in found.description or ()]
+        lines = [" | ".join(column[0] for column in found.description or ())]
+        size = 0
+        for row in found:  # one at a time: a row may be large
+            lines.append(" | ".join("" if c is None else str(c)[:CELL] for c in row))
+            size += len(lines[-1]) + 1
+            if len(lines) > ROWS + 1 or size > TEXT:
+                break
     except (sqlite3.Error, sqlite3.Warning) as error:
         return f"The question does not work: {error}"
     finally:
         base.close()
-    lines = [" | ".join(names)] + [" | ".join("" if c is None else str(c)[:CELL] for c in row) for row in rows[:ROWS]]
-    said = "\n".join(lines)
-    more = len(rows) > ROWS or len(said) > TEXT
-    return said[:TEXT] + (f"\n(cut: at most {ROWS} rows and {TEXT} characters; ask more precisely)" if more else f"\n({len(rows)} rows)")
+    said = "\n".join(lines[: ROWS + 1])
+    more = len(lines) > ROWS + 1 or len(said) > TEXT
+    return said[:TEXT] + (f"\n(cut: at most {ROWS} rows and {TEXT} characters; ask more precisely)" if more else f"\n({len(lines) - 1} rows)")
+
+
+def answer(what, *words):
+    """The answer to an author's `query` or `state`, whatever is wrong with it: the author waits for one."""
+    try:
+        return (ask if what == "query" else state)(*words)
+    except Exception as error:  # noqa: BLE001
+        return f"That did not work: {error}"
 
 
 def state(game, minute, player):
