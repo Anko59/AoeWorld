@@ -31,9 +31,16 @@ export const newestFilms = (videos, most, data) => {
   return videos.filter((video, i) => i < most || !inRow.has(video));
 };
 
-const player = (video, preload) =>
-  // The start time makes phones draw the first picture; the film itself loads on play.
-  h('video', { src: `${video.url}#t=0.001`, controls: true, preload, playsinline: true, 'aria-label': video.title });
+/** With a still nothing of the film loads until it is played; without one the start time makes phones draw its first picture. */
+const player = (video) =>
+  h('video', {
+    src: video.picture ? video.url : `${video.url}#t=0.001`,
+    ...(video.picture && { poster: video.picture }),
+    controls: true,
+    preload: video.picture ? 'none' : 'metadata',
+    playsinline: true,
+    'aria-label': video.title,
+  });
 
 /** The film of a game in the game's own row, loaded once it is opened. */
 function film(game, data) {
@@ -41,7 +48,7 @@ function film(game, data) {
   if (!video) return null;
   const open = (event) => {
     const box = event.currentTarget;
-    if (box.open && !box.querySelector('video')) box.append(player(video, 'metadata'));
+    if (box.open && !box.querySelector('video')) box.append(player(video));
   };
   return h('details', { class: 'film', ontoggle: open }, h('summary', {}, 'Watch the film'), video.title && h('p', {}, video.title));
 }
@@ -80,7 +87,7 @@ export function videoCards(videos, data) {
       return h(
         'article',
         {},
-        player(video, 'metadata'),
+        player(video),
         h('b', {}, video.title || game?.map),
         h('small', {}, [game?.map, game && stageName(game.stage), video.added && ago(video.added)].filter(Boolean).join(' · ')),
         h('div', { class: 'cast' }, players.map((id) => aiLink(data.byId.get(id), id))),
