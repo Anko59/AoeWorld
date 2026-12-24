@@ -126,6 +126,37 @@ fn attackers_in_a_one_tile_lane_queue_instead_of_piling_up() {
     assert_eq!(standing_in_each_other(&w, &troops), 0);
 }
 
+/// Soldiers who chose the house themselves go to the next one when every side
+/// of the first is taken, instead of waiting behind it until it falls.
+#[test]
+fn attack_moving_soldiers_take_the_next_house_when_one_is_full() {
+    let mut w = world();
+    w.set_fog_disabled(true);
+    let [own, enemy] = [PlayerId(0), PlayerId(1)];
+    let houses =
+        [98, 102, 106].map(|y| sturdy_house(&mut w, enemy, TileRect::from_xywh(110, y, 2, 2)));
+    let troops: Vec<_> = (0..48)
+        .map(|i| {
+            let at = at(98 + i / 8, 99 + i % 8);
+            w.spawn_kind(own, UnitKind::Militia, at).unwrap()
+        })
+        .collect();
+    w.issue_player_formation_move(own, &troops, Formation::Line, at(112, 103), false, true)
+        .unwrap();
+    w.set_damage_observation(true);
+    let mut struck = std::collections::BTreeMap::<_, std::collections::BTreeSet<_>>::new();
+    for _ in 0..900 {
+        w.advance();
+        for hit in w.take_damage_observations() {
+            struck.entry(hit.target).or_default().insert(hit.attacker);
+        }
+    }
+    let hit = houses.iter().filter(|h| struck.contains_key(h)).count();
+    assert!(hit >= 2, "only {hit} of the houses were attacked");
+    let fighters: std::collections::BTreeSet<_> = struck.values().flatten().collect();
+    assert!(fighters.len() >= 40, "{} of 48 fought", fighters.len());
+}
+
 #[test]
 fn elephants_acquire_visible_buildings_without_an_attack_order() {
     let [own, enemy] = [PlayerId(0), PlayerId(1)];

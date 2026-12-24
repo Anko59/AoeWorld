@@ -280,10 +280,15 @@ impl GameWorld {
         {
             return false;
         }
-        // Buildings share contact. Pick from sight and stance here; the
-        // attack order itself finds a path to the footprint if one is needed.
-        if distance <= range * range || matches!(goal, Goal::Building(_)) {
+        if distance <= range * range {
             return true;
+        }
+        // Pick a building from sight and stance; the attack order itself finds
+        // a path to it if one is needed. Only a wall full of comrades has no
+        // room for one more melee attacker.
+        if matches!(goal, Goal::Building(_)) {
+            return !self.melee_attack_positions(&unit)
+                || self.melee_position_free(&unit, range, &goal);
         }
         if self.melee_attack_positions(&unit) {
             return approach(range, true) && self.melee_position_free(&unit, range, &goal);
@@ -361,14 +366,16 @@ impl GameWorld {
             (Some(false), _) => self.crowded_melee_contact(id, goal),
             (None, Goal::Unit(at, _)) => scan(circle_positions(*at, range as i32))
                 .is_some_and(|free| free || self.crowded_melee_contact(id, goal)),
-            (None, _) => false,
+            // No side in reach yet: the order looks for a way in, or a breach.
+            (None, Goal::Building(_)) => true,
         }
     }
 
     /// An attack the unit chose itself (acquisition, or an attack-move
     /// member) gives up a target whose every spot is taken (`wait` is
     /// `Crowded`) while it stands, with no route, out of reach: it looks for another enemy or marches on rather than
-    /// wait there. An explicit order keeps waiting.
+    /// wait there. An explicit order keeps waiting, and so does a soldier
+    /// whose way on is closed by that building.
     pub(super) fn gives_up_ringed_target(
         &self,
         id: EntityId,
@@ -377,16 +384,30 @@ impl GameWorld {
         wait: Option<super::SearchWait>,
         standing: bool,
     ) -> bool {
-        matches!(goal, Goal::Unit(..))
-            && wait == Some(super::SearchWait::Crowded)
+        wait == Some(super::SearchWait::Crowded)
             && standing
             && (attacker.origin.is_some() || attacker.resume.is_some())
+            && !self.bars_the_march(id, attacker)
             && self
                 .unit(id)
                 .zip(self.unit_stats(id))
                 .is_some_and(|(u, stats)| {
                     let range = self.native_attack_ranges(u.player, &stats).1;
                     goal.distance_squared(u.position) > range * range
+                })
+    }
+
+    /// Whether the building attacked stands between the soldier and the place
+    /// it marches to: giving it up would lead straight back to it.
+    fn bars_the_march(&self, id: EntityId, attacker: &super::Attacker) -> bool {
+        self.building(attacker.target).is_some()
+            && attacker
+                .resume
+                .as_ref()
+                .zip(self.unit(id))
+                .is_some_and(|(leg, unit)| {
+                    self.direct_blocker(unit.player, unit.position, leg.slot)
+                        .is_some_and(|(_, first)| first == attacker.target)
                 })
     }
 
