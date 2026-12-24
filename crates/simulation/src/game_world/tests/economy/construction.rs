@@ -11,6 +11,7 @@ mod next_foundation;
 mod orders;
 mod over_walls;
 mod own_farm;
+mod parked;
 mod placement_groups;
 mod streets;
 mod timers;
