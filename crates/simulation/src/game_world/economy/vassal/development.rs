@@ -301,6 +301,14 @@ impl GameWorld {
             if placed.contains(&tile) {
                 continue;
             }
+            // A neighbour may have gone up since the plan was drawn, and a
+            // site without any room nearby stays in the plan.
+            if self.closes_street(player, kind, super::roads::footprint_of(&site)) {
+                if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
+                    d.refuse(tile, self.tick.0);
+                }
+                continue;
+            }
             // A wall extends along its side over the following deficits, as
             // far as the line runs straight and the paid sites in flight allow.
             let mut run = vec![tile];
@@ -376,8 +384,7 @@ impl GameWorld {
                     ) {
                         wait = VassalWait::Age;
                     } else if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
-                        d.refused.insert(tile, self.tick.0 + 600);
-                        d.request_replan(self.tick.0 + plan::REFUSED_REPLAN_TICKS);
+                        d.refuse(tile, self.tick.0);
                     }
                 }
             }
@@ -389,6 +396,12 @@ impl GameWorld {
 }
 
 impl Domain {
+    /// Leaves the site alone for a while and asks for another place.
+    fn refuse(&mut self, tile: TileCoord, tick: u64) {
+        self.refused.insert(tile, tick + 600);
+        self.request_replan(tick + plan::REFUSED_REPLAN_TICKS);
+    }
+
     fn watch_foundation(&mut self, building: &crate::GameBuilding, tick: u64, timeout: u64) {
         let progress = self
             .progress

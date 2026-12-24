@@ -54,6 +54,30 @@ fn a_farm_fits_beside_a_depot_whose_regular_plots_are_all_cut() {
 }
 
 #[test]
+fn a_new_mill_keeps_a_street_to_the_houses_around_it() {
+    let player = PlayerId(0);
+    let mut houses = Vec::new();
+    // Each time a house stands wall to wall with the place chosen last.
+    for _ in 0..3 {
+        let (mut w, _, workers) = cut_up();
+        for &house in &houses {
+            w.insert_building(player, BuildingKind::House, house, true)
+                .unwrap();
+        }
+        let stock = &mut w.economy.players.get_mut(&player).unwrap().stockpile;
+        stock.wood = BuildingKind::Mill.rules().cost.wood;
+        super::super::manager::pass(&mut w);
+        let mill = w
+            .player_buildings_of(player, BuildingKind::Mill)
+            .find(|b| !b.is_complete())
+            .unwrap_or_else(|| panic!("{}", farming_diagnostics(&w, &workers)))
+            .footprint;
+        assert!(!w.closes_street(player, BuildingKind::Mill, mill));
+        houses.push(aoe_core::TileRect::from_xywh(mill.max.x, mill.min.y, 2, 2));
+    }
+}
+
+#[test]
 fn a_field_may_be_sown_where_its_owners_soldiers_stand() {
     let (mut w, _, workers) = cut_up();
     // Room for a hundred soldiers: a full town builds a House first.
