@@ -253,7 +253,6 @@ enum Command {
         baseline: PathBuf,
     },
     GateRun(gates::runner::Options),
-    ReviewSubject(gates::review::Options),
     PreCommit,
     /// The static checks, the unit tests, or (default) both; CI runs the two parts in parallel.
     Preflight {

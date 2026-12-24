@@ -239,20 +239,6 @@ include make/agents.mk make/ship.mk make/qualification.mk make/jobs.mk make/phon
 fmt fmt-check structure-check architecture-check docs-check hooks-install hooks-check pre-commit:
 	@$(LIGHT_GATE) $@
 
-.PHONY: review-subject
-
-REVIEW_QUOTE = '$(subst ','"'"',$(1))'
-REVIEW_COMMA := ,
-# Quote complete CSV fields for Docker binds; colons stay ordinary path data.
-MOUNT_QUOTE = '$(subst ','"'"',$(1))'
-MOUNT_FIELD = "$(subst ","",$(1))"
-BIND_MOUNT = --mount $(call MOUNT_QUOTE,type=bind$(COMMA)$(call MOUNT_FIELD,source=$(1))$(COMMA)$(call MOUNT_FIELD,target=$(2))$(if $(3),$(COMMA)readonly))
-REVIEW_RUN = $(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e GIT_INDEX_FILE $(ROOT_MOUNTS) --mount $(call REVIEW_QUOTE,type=bind$(REVIEW_COMMA)source=$(REVIEW_OUTPUT)$(REVIEW_COMMA)target=$(REVIEW_OUTPUT)) $(if $(REVIEW_INPUT),--mount $(call REVIEW_QUOTE,type=bind$(REVIEW_COMMA)source=$(REVIEW_INPUT)$(REVIEW_COMMA)target=$(REVIEW_INPUT)$(REVIEW_COMMA)readonly)) -w $(ROOT) $(TOOL_IMAGE)
-review-subject: tools
-	@$(if $(filter undefined,$(origin GIT_INDEX_FILE)),:,$(error review-subject Make wrapper does not support defined GIT_INDEX_FILE; use the CLI with an explicitly mounted intentional index))
-	@$(if $(findstring $(REVIEW_COMMA),$(REVIEW_OUTPUT)$(REVIEW_INPUT)),$(error review-subject Docker mount paths must not contain CSV commas),:)
-	@$(REVIEW_RUN) cargo run --locked -p aoe-harness -- review-subject --base $(call REVIEW_QUOTE,$(REVIEW_BASE)) $(if $(REVIEW_INDEX),--index) $(if $(REVIEW_CANDIDATE),--candidate $(call REVIEW_QUOTE,$(REVIEW_CANDIDATE))) --output $(call REVIEW_QUOTE,$(REVIEW_OUTPUT)) $(if $(REVIEW_INPUT),--review $(call REVIEW_QUOTE,$(REVIEW_INPUT)))
-
 .PHONY: workflow-lint
 workflow-lint: resource-bootstrap
 	@$(RESOURCE_RUN) docker run $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) $(call BIND_MOUNT,$(ROOT),/repo,ro) -w /repo $(ACTIONLINT_IMAGE) -shellcheck= -pyflakes=
