@@ -140,7 +140,8 @@ Synthetic evidence does not qualify finished RTS performance or hardware.
 ## Military food upkeep
 
 Each living military unit eats by its price, from one food per game minute up
-(`food_upkeep_weight`). Scouts, Monks,
+(`food_upkeep_weight`). A civilisation's own units eat like a Militia, its own
+ships like a Galley. Scouts, Monks,
 Generals and warships count, including troops in shelters or transports.
 Civilian and management units are exempt. Fractional food accrues each tick,
 carries through save and load, and is deducted when it reaches a whole food.

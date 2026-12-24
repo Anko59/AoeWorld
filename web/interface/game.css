@@ -28,7 +28,7 @@ summary:focus-visible { outline:2px solid #efd18d; outline-offset:3px; }
 .food-counter { position:relative; }
 #food-upkeep-shortage,#food-lasts { position:absolute; top:calc(100% + 12px); left:0; padding:4px 8px; border:1px solid #99845b; background:#242a23; font-size:11px; color:#ffb18a; white-space:nowrap; }
 #food-lasts { color:#e1c994; }
-#food-lasts.soon { color:#ffb18a; }
+#food-lasts.soon { color:#ff7a66; }
 #idle-villagers,#idle-military { display:flex; align-items:center; gap:4px; white-space:nowrap; }
 #idle-villagers .icon,#idle-military .icon { width:20px; height:20px; }
 .population { margin-left:3px; border-left:1px solid #77745a; padding-left:13px; min-width:91px; }

@@ -7,8 +7,8 @@
   const unitStart = buildingKinds.length * 12 + techKinds.length * 5;
   for (const kind of ["Militia", "Archer", "Knight", "Paladin"]) {
     catalog.set(
-      [1, 1, 60, 0, 75, 0],
-      unitStart + trainingKinds.indexOf(kind) * 6,
+      [1, 1, 60, 0, 75, 0, 5],
+      unitStart + trainingKinds.indexOf(kind) * 7,
     );
   }
   catalog.set([0, 175, 0, 0], buildingKinds.indexOf("Stable") * 12 + 5);
