@@ -166,8 +166,8 @@ export function initStrategic(fog, actors) {
     layout.sample(scene, now);
     const scale = layout.scale(width);
     const moved = symbols.refresh(actors.revision(), now, layers.enabled, worldWidth, worldHeight);
-    // The men and the contacts show as they were counted last: that they moved is
-    // no reason to draw before the next count, which is one (`moved`).
+    // The men show as they were counted last: that they moved is no reason to draw
+    // before the next count, which is one (`moved`), as are new last sightings.
     const key = [...state, terrainRevision, groundLayer.revision, fog.revision, modelRevision,
       scene.dataset.rallyPoint ?? ''].join(',');
     if (key === previous && !moved) return false;
