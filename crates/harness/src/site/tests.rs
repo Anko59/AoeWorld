@@ -194,9 +194,15 @@ fn the_build_writes_every_page_and_the_history_and_passes_its_own_guard() {
         client: vec![],
         daily: vec![],
         pulls: vec![],
+        unseen: vec![],
     };
     super::write(&site, &data, &out).unwrap();
     for (page, _) in super::pages::layout::NAV {
+        if page == super::pages::layout::UNSEEN {
+            // No page and no link before the first real table.
+            assert!(!out.join(page).exists());
+            continue;
+        }
         let html = fs::read_to_string(out.join(page)).unwrap();
         assert!(html.contains("<nav class=\"site\""), "{page}");
     }

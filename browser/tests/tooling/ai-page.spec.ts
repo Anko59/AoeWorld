@@ -152,6 +152,9 @@ test("the AI tournament page leaves out what nobody has and tells a final from t
   const filmed = results.videos[1];
   if (!filmed) throw new Error("the results have no films");
   results.videos.push({ ...filmed, title: "An older one" });
+  // With a still, nothing of a film loads until it is played.
+  const still = "https://github.com/user-attachments/assets/still";
+  Object.assign(filmed, { picture: still });
   await open(page, results);
   const view = page.locator("#view");
   await expect(view).toContainText("Winners of round 1 (23 December)");
@@ -181,5 +184,7 @@ test("the AI tournament page leaves out what nobody has and tells a final from t
   const film = view.locator(".games details.film").first();
   await expect(film.locator("video")).toHaveCount(0);
   await film.locator("summary").click();
-  await expect(film.locator("video")).toHaveCount(1);
+  const player = film.locator("video");
+  await expect(player).toHaveAttribute("poster", still);
+  await expect(player).toHaveAttribute("preload", "none");
 });

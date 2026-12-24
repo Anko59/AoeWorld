@@ -13,6 +13,7 @@ mod runs;
 mod stages;
 #[cfg(test)]
 mod tests;
+mod unseen;
 
 use super::store::{self, Row};
 use std::{io::Read, path::Path};
@@ -173,6 +174,10 @@ pub(crate) fn run(root: &Path, data: &Path, reader: &Reader) -> Result<()> {
     save(
         store::PULLS,
         pulls::rows(reader, &store::read(data, store::PULLS)?),
+    );
+    save(
+        store::UNSEEN,
+        unseen::rows(reader, &store::read(data, store::UNSEEN)?, &commits),
     );
     if failed.is_empty() {
         Ok(())
