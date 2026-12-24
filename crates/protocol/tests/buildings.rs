@@ -182,6 +182,24 @@ fn prepaid_reseeds_are_bounded_and_belong_only_to_completed_mills() {
 }
 
 #[test]
+fn a_farm_has_one_size() {
+    for side in 3..=6 {
+        let mut field = farm(ConstructionState::Complete, 1000);
+        let min = field.footprint.min;
+        field.footprint = TileRect::new(min, TileCoord::new(min.x + side, min.y + side));
+        let message = GameplayServerMessage::Snapshot {
+            revision: 3,
+            tick: Tick(5),
+            units: vec![],
+            players: vec![],
+            buildings: vec![field],
+        };
+        let bytes = postcard::to_allocvec(&message).unwrap();
+        assert_eq!(decode_gameplay_server(&bytes).is_ok(), side == 5, "{side}");
+    }
+}
+
+#[test]
 fn every_building_kind_round_trips_with_its_construction_state() {
     let kinds = [
         BuildingKind::TownCenter,

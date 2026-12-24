@@ -146,10 +146,8 @@ pub(crate) fn building_rule(building: &GameplayBuildingState) -> Option<&'static
             && if building.kind.is_imported() {
                 (1..=8).contains(&w) && (1..=8).contains(&h)
             } else {
-                // A restored game keeps the smaller fields it was saved with.
-                // New farms are 5×5. DAT 199 is a one-tile trap.
+                // DAT 199 is a one-tile trap.
                 (w == side && h == depth)
-                    || (building.kind == BuildingKind::Farm && w == h && (3..5).contains(&w))
                     || (building.kind == BuildingKind::FishTrap && (w, h) == (1, 1))
                     || (building.kind.is_gate() && w == depth && h == side)
             }
