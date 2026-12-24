@@ -138,3 +138,63 @@ fn autonomous_combat_looks_follow_each_units_own_cadence() {
         assert_eq!(idle.combat_stats().targeting_scanned, 0);
     }
 }
+
+#[test]
+fn a_lethal_hit_on_a_file_kills_one_soldier_and_frees_one_place() {
+    let (mut w, attacker, _) = kill_scenario();
+    let owner = PlayerId(1);
+    // A newly spawned General deploys nearby idle files when recruiting.
+    // Form this file under an existing commander so the hit lands on it.
+    let general = w
+        .spawn_kind(owner, crate::UnitKind::General, at(99, 99))
+        .unwrap();
+    let head = w.spawn_militia(owner, at(100, 101)).unwrap();
+    let hp = w.unit(head).unwrap().hp;
+    w.ranks.size = 10;
+    w.enlist(head, 3).unwrap();
+    let unit = w.unit(head).unwrap();
+    w.claim_general_unit(general, unit);
+    let members = w.ranks.get(head).to_vec();
+    for &soldier in &members {
+        w.claim_general_unit(general, soldier.project(unit));
+    }
+    assert_eq!(w.ranks.count(attacker), 0);
+    assert_eq!(w.ranks.count(head), 3);
+    assert_eq!(w.general_status(general).unwrap().army_size, 4);
+    let ids: Vec<_> = members.iter().map(|s| s.id).collect();
+    let population = w.player_economy(owner).unwrap().population_used;
+    let soldiers = w.unit_census()[&owner][crate::UnitKind::Militia as usize];
+    let bodies = w.unit_count();
+    w.resolve_hit(
+        (attacker, PlayerId(0)),
+        head,
+        1_000,
+        0,
+        crate::DamageKind::Melee,
+        &mut Vec::new(),
+    );
+    assert_eq!(w.ranks.count(head), 2);
+    let status = w.general_status(general).unwrap();
+    assert_eq!(status.army_size, 3);
+    assert_eq!(status.counts, [3, 0, 0, 0, 0]);
+    assert_eq!(status.squads[0].unwrap().size, 3);
+    for &id in &ids {
+        let alive = w.ranks.get(head).iter().any(|s| s.id == id);
+        assert_eq!(w.general_controller(id), alive.then_some(general));
+    }
+    assert_eq!(w.unit(head).unwrap().hp, hp);
+    assert_eq!(w.unit_count(), bodies - 1);
+    assert_eq!(
+        w.player_economy(owner).unwrap().population_used,
+        population - 1
+    );
+    assert_eq!(
+        w.unit_census()[&owner][crate::UnitKind::Militia as usize],
+        soldiers - 1
+    );
+    w.deploy_file(head);
+    let survivors: Vec<_> = ids.iter().filter_map(|&id| w.unit(id)).collect();
+    assert_eq!(survivors.len(), 2);
+    assert!(survivors.iter().all(|u| u.hp == hp));
+    assert_eq!(w.unit_count(), bodies - 1);
+}

@@ -17,7 +17,7 @@ pub(super) fn route_scheduler(world: &aoe_simulation::GameWorld) {
         orphan_planners = stats.orphan_planners,
         oldest_waiting = stats.oldest_waiting.as_deref().unwrap_or("none"),
         cache_entries = world.navigation_cache_usage().entries,
-        units = world.units().count(),
+        units = world.unit_count(),
         metrics = %stats.metrics,
         attribution = %crate::gameplay_match::routes::attribution_json(&stats.metrics.attribution),
         "route scheduler"

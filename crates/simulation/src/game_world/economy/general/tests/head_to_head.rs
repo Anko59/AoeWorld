@@ -175,3 +175,102 @@ fn a_led_army_fights_at_least_as_well_as_the_same_army_on_attack_move() {
         );
     }
 }
+
+#[test]
+fn the_general_compares_whole_files_and_their_wounds_but_orders_only_heads() {
+    fn choose(wound_friends: bool, wound_enemies: bool, close_enemy: bool) -> GeneralState {
+        let mut w = GameWorld::new(WorldConfig::new(128, 128, Seed(2133)).unwrap()).unwrap();
+        let us = PlayerId(0);
+        let them = PlayerId(1);
+        let g = w.spawn_kind(us, UnitKind::General, at(55, 60)).unwrap();
+        let head = w.spawn_kind(us, UnitKind::Knight, at(56, 60)).unwrap();
+        w.claim_general_unit(g, w.unit(head).unwrap());
+        w.ranks.size = 60;
+        w.enlist(head, 29).unwrap();
+        for (i, s) in w.ranks.get(head).to_vec().iter().enumerate() {
+            let unit = s.project(w.unit(head).unwrap());
+            w.claim_general_unit(g, unit);
+            if wound_friends {
+                w.ranks.wound(head, i, unit.max_hp - 20, false);
+            }
+        }
+        let mut enemies = Vec::new();
+        if close_enemy {
+            let enemy = w.spawn_kind(them, UnitKind::Knight, at(60, 60)).unwrap();
+            w.enlist(enemy, 59).unwrap();
+            let unit = w.unit(enemy).unwrap();
+            if wound_enemies {
+                for i in 0..59 {
+                    w.ranks.wound(enemy, i, unit.max_hp - 1, false);
+                }
+            }
+            enemies.push(unit);
+        } else {
+            for i in 0..12 {
+                let enemy = w
+                    .spawn_kind(them, UnitKind::Knight, at(60 + i % 4, 58 + i / 4))
+                    .unwrap();
+                enemies.push(w.unit(enemy).unwrap());
+            }
+        }
+        let army = &w.economy.generals.armies[&g];
+        assert_eq!(w.reinforcement_counts(g, army), [0, 0, 30, 0, 0]);
+        let commander = w.unit(g).unwrap();
+        let survey = survey::Survey {
+            enemies,
+            buildings: Vec::new(),
+        };
+        let decision = w.general_decision_view(commander, survey).unwrap().decide();
+        w.apply_general_decision(
+            commander,
+            decision,
+            &mut Vec::new(),
+            &mut GeneralWork::default(),
+        );
+        let status = w.general_status(g).unwrap();
+        assert_eq!(status.army_size, 30);
+        assert_eq!(w.file_size(head), 30);
+        status.state
+    }
+    // With full health the General is worth just under eight knights.
+    // Thirty plus the General can face 12 individual knights but not 60.
+    // At 20 HP per follower the whole army falls below one third health.
+    // It still has more power than 12 knights, but should now withdraw.
+    assert_eq!(choose(false, false, false), GeneralState::Fighting);
+    assert_eq!(choose(true, false, false), GeneralState::Retreating);
+    assert_eq!(choose(false, false, true), GeneralState::Retreating);
+    assert_eq!(choose(false, true, true), GeneralState::Fighting);
+}
+
+#[test]
+fn recruitment_includes_both_the_infantry_in_a_file_and_prepaid_archers() {
+    let mut w = GameWorld::new(WorldConfig::new(128, 128, Seed(2133)).unwrap()).unwrap();
+    let us = PlayerId(0);
+    let g = w.spawn_kind(us, UnitKind::General, at(60, 60)).unwrap();
+    let head = w.spawn_militia(us, at(61, 60)).unwrap();
+    w.claim_general_unit(g, w.unit(head).unwrap());
+    w.ranks.size = 10;
+    w.enlist(head, 9).unwrap();
+    for s in w.ranks.get(head).to_vec() {
+        w.claim_general_unit(g, s.project(w.unit(head).unwrap()));
+    }
+    for i in 0..4 {
+        let id = w.spawn_kind(us, UnitKind::Archer, at(63, 60 + i)).unwrap();
+        w.claim_general_unit(g, w.unit(id).unwrap());
+    }
+    w.economy
+        .generals
+        .armies
+        .get_mut(&g)
+        .unwrap()
+        .pending
+        .insert(EntityId(500), UnitKind::Archer);
+    for deploy in [false, true] {
+        if deploy {
+            w.deploy_file(head);
+        }
+        let army = &w.economy.generals.armies[&g];
+        assert_eq!(w.general_status(g).unwrap().counts, [10, 4, 0, 0, 0]);
+        assert_eq!(w.reinforcement_counts(g, army), [10, 5, 0, 0, 0]);
+    }
+}

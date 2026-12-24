@@ -115,6 +115,7 @@ impl GameWorld {
         }
         self.navy_player_override(transport);
         for (id, index, at) in passengers {
+            self.deploy_file(id);
             if !self.navy_ferry_boards(transport, id) {
                 self.stop_general(id);
             }

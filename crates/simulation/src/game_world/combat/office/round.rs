@@ -14,9 +14,8 @@ impl GameWorld {
             .combat
             .held
             .battles
-            .keys()
-            .copied()
-            .filter(|&battle| (now + battle).is_multiple_of(period))
+            .iter()
+            .filter_map(|(&battle, entry)| (now % period == entry.phase).then_some(battle))
             .collect();
         for battle in due {
             self.resolve_round(battle, changed);
@@ -105,7 +104,7 @@ impl GameWorld {
             }
             if now < member.from {
                 // Still walking into reach: its banked time waits.
-                strikes.push((id, target, 0, member));
+                strikes.push((id, target, 0, 0, member));
                 continue;
             }
             member.charge += now - member.from;
@@ -120,13 +119,16 @@ impl GameWorld {
             if let Some(entry) = self.combat.held.battles.get_mut(&battle) {
                 entry.members.insert(id, member);
             }
-            strikes.push((id, target, blows, member));
+            // Record the strength of the file when its turn starts. A
+            // casualty later in this round already earned the same blows.
+            let strength = 1 + u64::from(self.ranks.count(id));
+            strikes.push((id, target, blows, strength, member));
         }
         if strikes.is_empty() {
             self.dissolve_battle(battle, changed);
             return;
         }
-        for (id, mut target, mut blows, mut member) in strikes {
+        for (id, mut target, mut blows, strength, mut member) in strikes {
             while blows > 0 {
                 if self.spot(target).is_none() {
                     let field = field.get_or_insert_with(|| self.battle_field(battle));
@@ -152,11 +154,12 @@ impl GameWorld {
                     };
                     let left = self.quarters_left(target);
                     blows
-                        .min(left.div_ceil(quarters))
-                        .clamp(1, u64::from(u16::MAX))
+                        .min(left.div_ceil(quarters * strength))
+                        .clamp(1, u64::from(u16::MAX) / strength)
                 };
-                self.held_strike(id, target, dealt as u16, changed);
-                self.combat.held.blows += dealt;
+                let strikes = dealt * strength;
+                self.held_strike(id, target, strikes as u16, changed);
+                self.combat.held.blows += strikes;
                 blows -= dealt;
             }
         }

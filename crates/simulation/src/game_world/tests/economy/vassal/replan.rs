@@ -156,6 +156,22 @@ fn occupied_paid_foundation_does_not_hide_a_disconnected_paid_foundation() {
 }
 
 #[test]
+fn a_tower_is_not_founded_against_a_house_built_since_the_plan() {
+    for (left, touching) in [(3, false), (2, true)] {
+        let (mut w, v, tower, _) = pending_domain();
+        let house = TileRect::from_xywh(tower.tile.x - left, tower.tile.y, 2, 2);
+        w.insert_building(PlayerId(0), BuildingKind::House, house, true)
+            .unwrap();
+        w.economy.vassals.domains.get_mut(&v).unwrap().plan = vec![tower];
+        w.vassal_develop(v, None);
+        let founded = w.building_at_for(PlayerId(0), tower.tile);
+        assert_eq!(founded.is_none(), touching);
+        let refused = &w.economy.vassals.domains[&v].refused;
+        assert_eq!(refused.contains_key(&tower.tile), touching);
+    }
+}
+
+#[test]
 fn completed_gate_satisfies_wall_sites_even_when_damaged() {
     let (mut w, v, _, _) = pending_domain();
     let gate = w
@@ -331,6 +347,58 @@ fn tower_plan_reaches_every_work_point_beyond_the_first_eight() {
         plan.iter().filter(|s| s.tier == TIER_WORK_TOWER).count(),
         11
     );
+}
+
+/// A full town has room for a tower or Barracks only further off. The next plan finds the one that
+/// was built there and orders no second.
+#[test]
+fn a_building_set_further_off_still_serves_its_point() {
+    for (kind, tier, near, packed) in [
+        (BuildingKind::WatchTower, TIER_WORK_TOWER, 3, 6),
+        (BuildingKind::Barracks, TIER_PRODUCTION, 6, 14),
+    ] {
+        let (mut w, v, _, _) = pending_domain();
+        let player = PlayerId(0);
+        let center = w.economy.vassals.domains[&v].center;
+        let planned = |w: &GameWorld| {
+            let settings = VassalSettings::default();
+            let plan = sites(
+                w,
+                center,
+                player,
+                Age::Castle,
+                &BTreeMap::new(),
+                None,
+                settings,
+            );
+            let mut of = plan.iter().filter(|s| s.kind == kind && s.tier == tier);
+            let site = of.next().unwrap().tile;
+            assert!(of.next().is_none());
+            site
+        };
+        let at = planned(&w);
+        // Houses two tiles apart: a tower would fit between them, but close the street.
+        for (dx, dy) in (-packed..=packed)
+            .step_by(4)
+            .flat_map(|dy| (-packed..=packed).step_by(4).map(move |dx| (dx, dy)))
+        {
+            let house = TileRect::from_xywh(at.x + dx, at.y + dy, 2, 2);
+            let taken = (house.min.y..house.max.y)
+                .flat_map(|y| (house.min.x..house.max.x).map(move |x| TileCoord::new(x, y)))
+                .any(|tile| w.building_at_for(player, tile).is_some());
+            if !taken {
+                w.insert_building(player, BuildingKind::House, house, true)
+                    .unwrap();
+            }
+        }
+        let set = planned(&w);
+        let off = (set.x - at.x).abs().max((set.y - at.y).abs());
+        assert!(off > near, "{kind:?} stands {off} tiles off");
+        let side = kind.rules().side;
+        let ground = TileRect::from_xywh(set.x, set.y, side, side);
+        w.insert_building(player, kind, ground, true).unwrap();
+        assert_eq!(planned(&w), set, "a second {kind:?} is ordered");
+    }
 }
 
 #[test]

@@ -191,7 +191,7 @@ impl GameWorld {
                                     .filter_map(|id| self.unit(*id))
                                     .filter(|u| {
                                         u.hp > 0
-                                            && u.hp < u.max_hp
+                                            && (u.hp < u.max_hp || self.ranks.injured(u.id))
                                             && !self.embarked(u.id)
                                             && !u.kind.is_naval()
                                             && !u.kind.is_siege()
@@ -203,7 +203,10 @@ impl GameWorld {
                     for &candidate in candidates.iter() {
                         // Earlier Monks can fill a target's HP during this same tick.
                         let Some(u) = self.unit(candidate).filter(|u| {
-                            u.player == m.player && u.hp > 0 && u.hp < u.max_hp && u.id != id
+                            u.player == m.player
+                                && u.hp > 0
+                                && (u.hp < u.max_hp || self.ranks.injured(u.id))
+                                && u.id != id
                         }) else {
                             continue;
                         };
@@ -221,9 +224,15 @@ impl GameWorld {
             if let Some((_, target)) = target
                 && let Some(&i) = self.lookup.get(&target)
             {
-                self.units[i].state.hp += 1;
-                if self.units[i].state.hp == self.units[i].state.max_hp {
-                    self.combat.hp_quarters[target.0 as usize] = 0;
+                if self.units[i].state.hp < self.units[i].state.max_hp {
+                    self.units[i].state.hp += 1;
+                    if self.units[i].state.hp == self.units[i].state.max_hp {
+                        self.combat.hp_quarters[target.0 as usize] = 0;
+                    }
+                } else if let Some(patient) = self.ranks.tend(target)
+                    && patient.wounds == 0
+                {
+                    self.combat.hp_quarters[patient.id.0 as usize] = 0;
                 }
                 changed.push(target);
             } else if !self.economy.no_sleep {

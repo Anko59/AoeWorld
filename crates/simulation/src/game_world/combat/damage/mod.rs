@@ -6,6 +6,7 @@ mod blast;
 mod held;
 mod held_stone;
 mod native;
+mod ranks;
 mod reflect;
 use aoe_core::{EntityId, PlayerId, Tick};
 use blast::BlastImpact;
@@ -19,8 +20,7 @@ struct HitPower {
     elevation: bool,
     weapon: Option<Weapon>,
     area_hundredths: Option<i32>,
-    /// Blows folded into this one by a held battle (`combat/office`): its
-    /// damage counts this many times. One for every other hit.
+    /// Number of individual swings, stones or shafts at launch.
     blows: u16,
     /// A held battle's blow: the battle, not the hit, picks the next target.
     held: bool,
@@ -46,7 +46,7 @@ impl GameWorld {
                 elevation: true,
                 weapon: None,
                 area_hundredths: None,
-                blows: 1,
+                blows: 1 + self.ranks.count(source.0) as u16,
                 held: false,
             },
             changed,
@@ -69,7 +69,7 @@ impl GameWorld {
             elevation: true,
             weapon: Some(Weapon::Unit(stats.kind, researched)),
             area_hundredths: None,
-            blows: 1,
+            blows: 1 + self.ranks.count(source.0) as u16,
             held: false,
         };
         let splash = self
@@ -106,7 +106,7 @@ impl GameWorld {
                     .map(|kind| Weapon::Unit(kind, p.native.map_or(0, |(_, _, techs)| techs)))
                     .or_else(|| p.building.map(|kind| Weapon::Building(kind, p.secondary))),
                 area_hundredths: None,
-                blows: 1,
+                blows: p.kind.shots(),
                 held: false,
             },
             changed,
@@ -225,6 +225,7 @@ impl GameWorld {
         changed: &mut Vec<EntityId>,
     ) {
         let (attacker_id, attacker_player) = source;
+        let mut power = power;
         let HitPower {
             attack,
             bonus,
@@ -240,7 +241,7 @@ impl GameWorld {
         // A hit is contact: a dozing rider that is hit wakes next tick.
         self.wake_formation_of(target);
         if let Some(&victim_index) = self.lookup.get(&target) {
-            let victim = &self.units[victim_index].state;
+            let victim = self.units[victim_index].state;
             let allied = self.allied_seats(attacker_player, victim.player);
             if victim.hp == 0
                 || (allied && power.area_hundredths.is_none())
@@ -262,6 +263,32 @@ impl GameWorld {
                     super::table::damage_components(attack, kind, melee, pierce, bonus)
                 });
             let (victim_kind, victim_hp) = (victim.kind, victim.hp);
+            let mut file_damage = 0;
+            if self.ranks.count(target) > 0 {
+                file_damage = self.strike_file(source, victim, &mut power, raw, hit, allied);
+                if power.blows == 0 {
+                    changed.push(target);
+                    if !allied {
+                        if self.lookup.contains_key(&attacker_id) {
+                            self.combat.ally_attacks.push((
+                                victim.player,
+                                victim.position.tile_floor(),
+                                attacker_id,
+                            ));
+                        }
+                        self.retaliate(victim_index, attacker_id, changed);
+                        if kind == DamageKind::Melee && power.area_hundredths.is_none() {
+                            self.reflect_damage(
+                                attacker_id,
+                                (target, victim.player, victim_kind),
+                                file_damage,
+                                changed,
+                            );
+                        }
+                    }
+                    return;
+                }
+            }
             let quarters = |world: &Self, hp: u16| {
                 u32::from(hp) * 4 + u32::from(world.combat.hp_quarters[target.0 as usize])
             };
@@ -274,7 +301,7 @@ impl GameWorld {
                 raw,
                 &power,
             );
-            let dealt = before - quarters(self, hp);
+            let dealt = (before - quarters(self, hp)).saturating_add(file_damage);
             let victim = &mut self.units[victim_index].state;
             victim.hp = hp;
             if !allied {
