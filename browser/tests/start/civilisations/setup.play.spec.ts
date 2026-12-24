@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 import { PNG } from "pngjs";
 import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
-import { stub } from "./theme-stub.js";
+import { hideFoodNotes, stub } from "./theme-stub.js";
 import { completedJob, setup, skirmish } from "../skirmish.js";
 
 test("compares the two chosen civilisations", async ({ page, request }) => {
@@ -372,10 +372,8 @@ test("without a pack nothing is set and nothing is logged", async ({
 // Painted recesses measured in half-size panel pixels at 1920.
 type Box = { name: string; x: number; y: number; w: number; h: number };
 
-for (const [width, height] of [
-  [1920, 1080],
-  [1366, 768],
-] as [number, number][]) {
+for (const width of [1920, 1366]) {
+  const height = Math.round((width * 9) / 16);
   test(`top bar items sit inside their frame slots at ${width}x${height}`, async ({
     page,
   }) => {
@@ -391,6 +389,7 @@ for (const [width, height] of [
       "data-theme-art",
       "original",
     );
+    await hideFoodNotes(page);
     await page.locator("#top-bar").evaluate((bar) => {
       const get = (selector: string) => {
         const el = bar.querySelector<HTMLElement>(selector);
