@@ -67,6 +67,10 @@ pub(crate) struct Ai {
     created: String,
     state: String,
     why: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    by: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    commit: Option<String>,
     cost_us: Option<f64>,
     server_load: Option<f64>,
     server_load_per_unit: Option<f64>,
@@ -289,6 +293,8 @@ fn ais(records: &Records) -> Vec<Ai> {
                 usd: one.author.as_ref().and_then(|a| a.usd),
                 created: one.created.clone(),
                 state: one.state.clone(),
+                by: one.author.as_ref().and_then(|a| a.by.clone()),
+                commit: one.commit.clone(),
                 why: one.why.clone(),
                 cost_us: cost.cpu_us_per_decision,
                 server_load: cost.server_load,
