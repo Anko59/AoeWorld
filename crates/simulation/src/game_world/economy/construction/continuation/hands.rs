@@ -107,8 +107,8 @@ impl GameWorld {
         self.economy.dispatch.hands.resting.remove(&id);
     }
 
-    /// Its site is done: a builder left without a job answers the next
-    /// foundation placed near it, whoever else is on the way there.
+    /// Its site is done or gone: a builder left without a job answers the
+    /// next foundation placed near it, whoever else is on the way there.
     pub(super) fn rest_after_building(&mut self, builder: EntityId) {
         if !self.economy.builders.contains_key(&builder)
             && !self.economy.gatherers.contains_key(&builder)
@@ -128,7 +128,8 @@ impl GameWorld {
         }
     }
 
-    /// The builders without a job near the foundations placed since.
+    /// The builders without a job near the foundations placed since. An office
+    /// staffs its own works.
     fn resting_beside_new_sites(&mut self) -> BTreeSet<EntityId> {
         let placed = std::mem::take(&mut self.economy.dispatch.hands.placed);
         let mut called = BTreeSet::new();
@@ -138,6 +139,9 @@ impl GameWorld {
         let mut resting = std::mem::take(&mut self.economy.dispatch.hands.resting);
         resting.retain(|id| self.unit(*id).is_some_and(|u| u.hp > 0));
         for site in placed {
+            if matches!(self.economy.dispatch.sites.get(&site), Some(Some(_))) {
+                continue;
+            }
             let Some(b) = self.economy.buildings.get(&site) else {
                 continue;
             };
@@ -293,7 +297,10 @@ impl GameWorld {
         for site in sites {
             hands.extend(self.idle_beside(site));
         }
-        hands.extend(self.resting_beside_new_sites());
+        // A builder keeps the load it had before: the next site takes it too.
+        let resting = self.resting_beside_new_sites();
+        hands.retain(|id| self.unit(*id).is_some_and(|u| u.carried.is_none()));
+        hands.extend(resting);
         for id in hands {
             if !self.free_hand(id) {
                 continue;
@@ -341,8 +348,7 @@ impl GameWorld {
     /// Idle, and neither its owner nor a Steward has other plans for it.
     fn free_hand(&self, id: EntityId) -> bool {
         let offices = &self.economy.stewards;
-        self.unit(id)
-            .is_some_and(|u| self.is_stray_idle(&u) && u.carried.is_none())
+        self.unit(id).is_some_and(|u| self.is_stray_idle(&u))
             && !self.embarked(id)
             && !self.economy.dispatch.hands.posted.contains(&id)
             && !offices.manual.contains(&id)
