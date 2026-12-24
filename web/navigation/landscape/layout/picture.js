@@ -59,6 +59,6 @@ export function createPicture() {
     },
     // What lies in these boxes of the plane changed; the rest is as painted.
     spoil(boxes) { if (painted) spoiled.push(...boxes); },
-    clear() { style = ''; painted = null; spoiled = []; if (canvas) canvas.width = canvas.height = 0; },
+    clear() { style = ''; painted = null; spoiled = []; if (canvas?.width) canvas.width = canvas.height = 0; },
   };
 }

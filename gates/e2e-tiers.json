@@ -167,6 +167,7 @@
     "tests/rendering/strategic.play.spec.ts",
     "tests/rendering/strategic/redraws.spec.ts",
     "tests/rendering/strategic/hud-style.spec.ts",
+    "tests/rendering/strategic/letting-go.spec.ts",
     "tests/rendering/strategic/overlays.spec.ts",
     "tests/rendering/strategic/provinces.play.spec.ts",
     "tests/rendering/strategic/stamps.spec.ts",

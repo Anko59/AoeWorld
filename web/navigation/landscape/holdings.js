@@ -64,7 +64,7 @@ export function initHoldings() {
       return true;
     },
     draw(context, plane, zoom, enabled, level = 1, scale = 1, land = null) {
-      if (!enabled || !count) return 0;
+      if (!enabled || !count) { squares.clear(); return 0; }
       plane();
       if (seats?.land !== land) {
         seats = { land }; revision++;
