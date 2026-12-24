@@ -1,7 +1,7 @@
 //! The war camp: one click lays out a group of ordinary buildings, each with
 //! its own building order. By default it mixes the military buildings.
 use super::*;
-use aoe_protocol::{GameplayBuildingState, Stockpile};
+use aoe_protocol::Stockpile;
 
 /// Free tiles between two buildings, so that armies walk out between them.
 const STREET: i32 = 2;
@@ -96,10 +96,6 @@ fn size(kind: BuildingKind) -> [i32; 2] {
     [rules.side, rules.depth]
 }
 
-fn overlaps(a: TileRect, b: TileRect) -> bool {
-    a.min.x < b.max.x && b.min.x < a.max.x && a.min.y < b.max.y && b.min.y < a.max.y
-}
-
 /// Every site of the armed compound around `at`, whatever stands there.
 pub(super) fn sites(client: &Client, at: TileCoord) -> Vec<(BuildingKind, TileCoord)> {
     let Some(compound) = client.village.compound else {
@@ -125,27 +121,19 @@ pub(in super::super) fn plan(client: &Client, at: TileCoord) -> Plan {
         return Plan::default();
     };
     // A late match knows 180,000 buildings: look once for those in the block.
-    let block = sites.iter().fold(None, |block: Option<TileRect>, site| {
-        let [side, depth] = size(site.0);
-        let own = TileRect::from_xywh(site.1.x, site.1.y, side, depth);
-        Some(block.map_or(own, |block| {
-            TileRect::new(
-                TileCoord::new(block.min.x.min(own.min.x), block.min.y.min(own.min.y)),
-                TileCoord::new(block.max.x.max(own.max.x), block.max.y.max(own.max.y)),
-            )
-        }))
-    });
-    let near: Vec<&GameplayBuildingState> = client
-        .village
-        .buildings
+    let block = sites
         .iter()
-        .filter(|b| block.is_some_and(|block| overlaps(b.footprint, block)))
-        .collect();
-    let (free, blocked): (Vec<_>, Vec<_>) = sites.into_iter().partition(|&(kind, origin)| {
-        valid_among(client, kind, origin, |tile| {
-            near.iter().any(|b| b.contains_tile(tile))
-        })
-    });
+        .map(|&(kind, origin)| footprint(client, kind, origin))
+        .reduce(|a, b| {
+            TileRect::new(
+                TileCoord::new(a.min.x.min(b.min.x), a.min.y.min(b.min.y)),
+                TileCoord::new(a.max.x.max(b.max.x), a.max.y.max(b.max.y)),
+            )
+        });
+    let near = block.map_or_else(Vec::new, |block| standing(client, block));
+    let (free, blocked): (Vec<_>, Vec<_>) = sites
+        .into_iter()
+        .partition(|&(kind, origin)| fits(client, kind, footprint(client, kind, origin), &near));
     let plan = pay(free, player.stockpile, |kind| {
         building_ui::availability::price(kind, player.researched)
     });

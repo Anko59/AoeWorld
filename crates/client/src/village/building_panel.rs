@@ -15,8 +15,6 @@ use wasm_bindgen::{JsCast, JsValue, closure::Closure, prelude::wasm_bindgen};
 
 mod catalog;
 mod imported;
-mod preview;
-pub(in super::super) use preview::preview;
 
 thread_local! {
     static PRICE_RESEARCH: Cell<u128> = const { Cell::new(0) };
@@ -29,7 +27,7 @@ thread_local! {
 )]
 extern "C" {
     fn buildings_update(v: &[f64], tower: &[f64]);
-    fn placement_update(v: &[f64], plan: &str);
+    pub(super) fn placement_update(v: &[f64], plan: &str);
     fn age_progress_update(age: f64, fraction: f64);
     fn buildings_catalog(catalog: &[f64]);
     #[wasm_bindgen(catch)]

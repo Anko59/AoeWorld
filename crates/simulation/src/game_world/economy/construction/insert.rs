@@ -30,7 +30,7 @@ impl GameWorld {
         } else {
             None
         };
-        if !complete && self.site_has_building(footprint, span, Some(player)) {
+        if !complete && self.site_taken(player, kind, footprint, span) {
             return Err(EconomyError::InvalidFootprint);
         }
         self.insert_building_shape(player, kind, footprint, complete, span)
@@ -192,6 +192,7 @@ impl GameWorld {
     }
 
     /// Publish the site and install movement collision when work first begins.
+    /// The own wall it replaces comes down in the same step, so the line never opens.
     pub(in crate::game_world) fn start_foundation(
         &mut self,
         id: EntityId,
@@ -205,6 +206,7 @@ impl GameWorld {
             return Ok(());
         }
         let (player, kind, footprint, span) = (b.player, b.kind, b.footprint, b.bridge_span);
+        self.clear_replaced(player, kind, footprint);
         if self.site_has_building(footprint, span, None) {
             return Err(EconomyError::InvalidFootprint);
         }

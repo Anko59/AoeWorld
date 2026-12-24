@@ -2,8 +2,9 @@
 //! through a living unit. It is four by one tiles along a wall line in either axis.
 //! Planning admits an unlocked owner gate, or an unlocked currently open enemy
 //! gate. Collision opens on approach, and never closes through a living unit.
-use crate::{GameWorld, Terrain};
-use aoe_core::{TileCoord, TileRect};
+use crate::{BuildingKind, EconomyError, GameWorld, Terrain};
+use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
+use std::collections::BTreeSet;
 
 impl GameWorld {
     /// Locking changes planning admission immediately. Physical closing waits
@@ -126,29 +127,176 @@ impl GameWorld {
     }
 }
 
+/// Building over own walls: a gate takes the place of the wall pieces under it,
+/// stone that of palisade.
 impl GameWorld {
+    /// Does `kind` on `footprint` replace everything the player sees on `tile`?
+    /// A piece reaching outside the footprint would leave a gap, so it stays.
+    pub(in super::super) fn replaces_at(
+        &self,
+        player: PlayerId,
+        kind: BuildingKind,
+        footprint: TileRect,
+        tile: TileCoord,
+    ) -> bool {
+        if !kind.is_barrier() {
+            return false;
+        }
+        let mut found = [self.building_at(tile), self.planned_at(player, tile)]
+            .into_iter()
+            .flatten()
+            .peekable();
+        found.peek().is_some() && found.all(|id| self.replaces_piece(player, kind, footprint, id))
+    }
+
+    fn replaces_piece(
+        &self,
+        player: PlayerId,
+        kind: BuildingKind,
+        footprint: TileRect,
+        id: EntityId,
+    ) -> bool {
+        self.economy.buildings.get(&id).is_some_and(|old| {
+            old.player == player
+                && kind.replaces(old.kind)
+                && footprint.contains(old.footprint.min)
+                && old.footprint.max.x <= footprint.max.x
+                && old.footprint.max.y <= footprint.max.y
+        })
+    }
+
+    /// Is any tile of the site held by something `kind` does not replace?
+    pub(super) fn site_taken(
+        &self,
+        player: PlayerId,
+        kind: BuildingKind,
+        footprint: TileRect,
+        span: Option<aoe_core::BridgeSpan>,
+    ) -> bool {
+        if !kind.is_barrier() {
+            return self.site_has_building(footprint, span, Some(player));
+        }
+        tiles_of(footprint).any(|tile| {
+            self.building_at_for(player, tile).is_some()
+                && !self.replaces_at(player, kind, footprint, tile)
+        })
+    }
+
+    /// Takes down the own pieces a starting `kind` replaces. An unfinished
+    /// one gives back what was not yet built.
+    pub(super) fn clear_replaced(
+        &mut self,
+        player: PlayerId,
+        kind: BuildingKind,
+        footprint: TileRect,
+    ) {
+        if !kind.is_barrier() {
+            return;
+        }
+        let old: BTreeSet<EntityId> = tiles_of(footprint)
+            .filter_map(|tile| self.building_at(tile))
+            .collect();
+        // Something else took part of the site: the wall stays where it is.
+        if !old
+            .iter()
+            .all(|&id| self.replaces_piece(player, kind, footprint, id))
+        {
+            return;
+        }
+        for id in old {
+            if self.building(id).is_some_and(|b| b.is_complete()) {
+                self.remove_building(id);
+            } else {
+                let _ = self.issue_cancel_construction(player, id);
+            }
+        }
+    }
+
+    /// The player's own sites under `footprint` that nobody has started.
+    pub(in super::super) fn plans_under(
+        &self,
+        player: PlayerId,
+        footprint: TileRect,
+    ) -> BTreeSet<EntityId> {
+        tiles_of(footprint)
+            .filter_map(|tile| self.planned_at(player, tile))
+            .collect()
+    }
+
+    /// The order that covered these plans stands: they are refunded and go.
+    pub(in super::super) fn drop_plans(&mut self, player: PlayerId, plans: BTreeSet<EntityId>) {
+        for id in plans {
+            let _ = self.issue_cancel_construction(player, id);
+        }
+    }
+
+    /// The order that covered these plans was refused: they hold their tiles again.
+    pub(in super::super) fn keep_plans(&mut self, player: PlayerId, plans: BTreeSet<EntityId>) {
+        for id in plans {
+            if let Some(footprint) = self.building(id).map(|b| b.footprint) {
+                self.index_new_building(id, player, footprint);
+            }
+        }
+    }
+
+    pub(in super::super) fn gate_footprint(
+        &self,
+        kind: BuildingKind,
+        origin: TileCoord,
+        vertical: bool,
+    ) -> TileRect {
+        let r = kind.rules();
+        let (width, height) = if vertical {
+            (r.depth, r.side)
+        } else {
+            (r.side, r.depth)
+        };
+        TileRect::from_xywh(origin.x, origin.y, width, height)
+    }
+
+    /// Does a gate placed at `origin` turn to run along y, with the own wall there?
+    pub(in super::super) fn gate_vertical(
+        &self,
+        player: PlayerId,
+        kind: BuildingKind,
+        origin: TileCoord,
+    ) -> bool {
+        aoe_core::gate_follows_y(origin, kind.rules().side, |tile| {
+            [self.building_at(tile), self.planned_at(player, tile)]
+                .into_iter()
+                .flatten()
+                .filter_map(|id| self.economy.buildings.get(&id))
+                .any(|b| b.player == player && b.kind.is_barrier())
+        })
+    }
+
     /// Build a gate whose four tiles run along `y` when `vertical` (in a wall
-    /// line of constant x), else along `x`, like [`GameWorld::issue_build`].
+    /// line of constant x), else along `x`. Walls under it stay up until a
+    /// builder starts the gate.
     pub fn issue_build_gate(
         &mut self,
-        player: aoe_core::PlayerId,
-        builders: &[aoe_core::EntityId],
-        kind: crate::BuildingKind,
+        player: PlayerId,
+        builders: &[EntityId],
+        kind: BuildingKind,
         origin: TileCoord,
         vertical: bool,
         queued: bool,
-    ) -> Result<aoe_core::EntityId, crate::EconomyError> {
-        if !kind.is_gate() || !vertical {
+    ) -> Result<EntityId, EconomyError> {
+        if !kind.is_gate() {
             return self.issue_build(player, builders, kind, origin, queued);
         }
         let builders = self.placement_builders(player, builders, false)?;
         self.validate_build_queue(&builders, 1, queued)?;
         let cost = self.check_buildable(player, kind, 1)?;
-        let r = kind.rules();
-        let footprint = TileRect::from_xywh(origin.x, origin.y, r.depth, r.side);
+        let footprint = self.gate_footprint(kind, origin, vertical);
         self.validate_explored_footprint(player, footprint)?;
-        self.validate_footprint_ground(player, footprint)?;
-        self.validate_foundation_reach(player, &builders, footprint)?;
+        self.validate_footprint_ground(player, kind, footprint)?;
+        if builders.is_empty() {
+            self.validate_foundation_reach(player, &builders, footprint)?;
+        } else {
+            self.validate_builders_reach(player, &builders, footprint)?;
+        }
+        let plans = self.plans_under(player, footprint);
         let id = self.insert_building(player, kind, footprint, false)?;
         self.charge(player, cost);
         self.step_builders_aside(&builders, id);
@@ -156,9 +304,16 @@ impl GameWorld {
             self.queue_foundations(&[id], None);
         } else if !self.assign_build_orders(&builders, &[id], queued) {
             let _ = self.issue_cancel_construction(player, id);
+            self.keep_plans(player, plans);
             return Err(crate::GameWorldError::Unreachable.into());
         }
+        self.drop_plans(player, plans);
         self.remember_changed_buildings();
         Ok(id)
     }
+}
+
+fn tiles_of(rect: TileRect) -> impl Iterator<Item = TileCoord> {
+    (rect.min.y..rect.max.y)
+        .flat_map(move |y| (rect.min.x..rect.max.x).map(move |x| TileCoord::new(x, y)))
 }

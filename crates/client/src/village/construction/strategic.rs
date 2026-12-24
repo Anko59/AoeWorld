@@ -65,12 +65,18 @@ pub(crate) fn preview(client: &Client) {
     if client.village.compound.is_some() {
         let plan = compound::plan(client, at);
         let valid = !plan.sites.is_empty();
-        draw(client, valid, &plan.sites, &compound::describe(&plan));
+        let footprints = plan.sites.iter();
+        let footprints = footprints.map(|&(kind, tile)| footprint(client, kind, tile));
+        draw(client, valid, footprints, &compound::describe(&plan));
         return;
     }
     let tiles = tiles(client, at).unwrap_or_default();
-    let valid = span_valid(client, kind, &tiles);
-    let reason = if valid {
+    let span = Span::new(client, kind, &tiles);
+    let valid = span.valid();
+    let skipping = valid && span.laid() < tiles.len();
+    let reason = if skipping {
+        "Click to place the pieces shown · blocked tiles are skipped · Esc cancels"
+    } else if valid {
         "Click to place a foundation · Esc cancels"
     } else if !enabled(client, kind, 1) {
         "Insufficient resources, age or required buildings"
@@ -83,23 +89,23 @@ pub(crate) fn preview(client: &Client) {
     } else {
         "Site blocked, unexplored or outside the map · check the full footprint and banks"
     };
-    let sites: Vec<_> = tiles.into_iter().map(|tile| (kind, tile)).collect();
-    draw(client, valid, &sites, reason);
+    // For the pieces of a line that will be laid.
+    let shown = tiles.iter().zip(&span.fits);
+    let shown = shown.filter(|(_, fits)| !skipping || **fits);
+    let footprints = shown.map(|(&tile, _)| footprint(client, kind, tile));
+    draw(client, valid, footprints, reason);
 }
 
-/// One diamond for each footprint. Walls and bridges keep their span rules.
-fn draw(client: &Client, valid: bool, sites: &[(BuildingKind, TileCoord)], reason: &str) {
+/// One diamond for each footprint.
+fn draw(client: &Client, valid: bool, footprints: impl Iterator<Item = TileRect>, reason: &str) {
     let scale = f64::from(client.canvas.client_width()) / f64::from(client.canvas.width());
     let mut values = vec![f64::from(u8::from(valid))];
-    for (kind, tile) in sites {
+    for r in footprints {
         for [x, y] in [
-            [tile.x, tile.y],
-            [tile.x.saturating_add(kind.side()), tile.y],
-            [
-                tile.x.saturating_add(kind.side()),
-                tile.y.saturating_add(kind.depth()),
-            ],
-            [tile.x, tile.y.saturating_add(kind.depth())],
+            [r.min.x, r.min.y],
+            [r.max.x, r.min.y],
+            [r.max.x, r.max.y],
+            [r.min.x, r.max.y],
         ] {
             let p = crate::playground::game::strategic::screen_position(
                 client,
@@ -127,8 +133,9 @@ pub(crate) fn chunks(client: &Client) -> Vec<(i32, i32)> {
     };
     let mut chunks = std::collections::BTreeSet::new();
     for (kind, tile) in sites {
-        for x in tile.x..tile.x.saturating_add(kind.side()) {
-            for y in tile.y..tile.y.saturating_add(kind.depth()) {
+        let r = footprint(client, kind, tile);
+        for x in r.min.x..r.max.x {
+            for y in r.min.y..r.max.y {
                 if x >= 0
                     && y >= 0
                     && x < client.config.width_tiles

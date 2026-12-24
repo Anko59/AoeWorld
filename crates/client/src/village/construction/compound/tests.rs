@@ -25,7 +25,7 @@ fn every_group_is_a_block_around_the_click_with_streets_between_its_buildings() 
                 for &b in &sites[index + 1..] {
                     let house = a.0 == BuildingKind::House && b.0 == BuildingKind::House;
                     let gap = if house { HOUSE_GAP } else { 1 };
-                    assert!(!overlaps(rect(a, gap), rect(b, gap)), "{a:?} touches {b:?}");
+                    assert!(!meets(rect(a, gap), rect(b, gap)), "{a:?} touches {b:?}");
                 }
                 assert!((a.1.x - at.x).abs() < 40 && (a.1.y - at.y).abs() < 40);
             }

@@ -138,6 +138,7 @@ impl GameWorld {
             "sites_without_street".to_owned(),
             routes.sites_without_street,
         );
+        counters.insert("wall_tiles_skipped".to_owned(), routes.wall_tiles_skipped);
         counters.insert("paused_plans".to_owned(), routes.paused_plans);
         counters.insert("deferred_musters".to_owned(), routes.deferred_musters);
         counters.insert("first_surveys".to_owned(), routes.first_surveys);

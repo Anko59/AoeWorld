@@ -91,7 +91,7 @@ impl GameWorld {
         if self.rect_has_unit(footprint) {
             return Err(EconomyError::InvalidFootprint);
         }
-        self.validate_footprint_ground(player, footprint)?;
+        self.validate_footprint_ground(player, BuildingKind::TownCenter, footprint)?;
         self.validate_dry_footprint(footprint)
     }
 
@@ -118,10 +118,12 @@ impl GameWorld {
     }
 
     /// Terrain, resource, relic and building checks only: ordered foundations may
-    /// stand on units, which step aside (see `construction::clearance`).
+    /// stand on units, which step aside (see `construction::clearance`), and on
+    /// the own pieces they replace.
     pub(super) fn validate_footprint_ground(
         &self,
         player: PlayerId,
+        kind: BuildingKind,
         footprint: TileRect,
     ) -> Result<(), EconomyError> {
         if !footprint.valid(self.config.width_tiles, self.config.height_tiles)
@@ -136,6 +138,9 @@ impl GameWorld {
         for y in footprint.min.y..footprint.max.y {
             for x in footprint.min.x..footprint.max.x {
                 let tile = TileCoord::new(x, y);
+                if self.replaces_at(player, kind, footprint, tile) {
+                    continue;
+                }
                 if self.building_at_for(player, tile).is_some()
                     || self.economy.blocked_tiles.contains(&tile)
                     || !self
