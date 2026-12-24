@@ -33,13 +33,13 @@ impl GameWorld {
         self.combat.reopened.clear();
     }
 
-    /// An earlier blow opened `area` since the workers looked. A place found
-    /// by a short way is still there and the way to it still open, so only
-    /// attackers near the opening that met closed ground, or found every
+    /// An earlier blow opened `area` since the workers looked. A free place
+    /// found by a short way is still there and the way to it still open, so
+    /// only attackers near the opening that met closed ground, or found every
     /// place round their enemy taken, search again, and `search_reopened`
-    /// lets them do it together. Dropping every plan in the
-    /// world left all later attackers to search one after another whenever a
-    /// building fell anywhere (#2436).
+    /// lets them do it together. Dropping every plan in the world left all
+    /// later attackers to search one after another whenever a building fell
+    /// anywhere (#2436).
     pub(crate) fn reopen_attack_plans(&mut self, area: TileRect) {
         if self.combat.prefetched.is_empty() && self.combat.planned_routes.is_empty() {
             return;
@@ -47,7 +47,7 @@ impl GameWorld {
         let mut kept = std::mem::take(&mut self.combat.prefetched);
         let mut reopened = std::mem::take(&mut self.combat.reopened);
         kept.retain(|&id, (goal, search)| {
-            let stale = (search.may_need_breach() || search.wait.is_some())
+            let stale = !search.outlives_opening()
                 && self.unit(id).is_none_or(|unit| {
                     let from = unit.position.tile_floor();
                     near_the_way(from, goal.centre().tile_floor(), area)
@@ -64,11 +64,12 @@ impl GameWorld {
             .retain(|_, (_, plan)| plan.survives_opening(area));
     }
 
-    /// The searches `reopen_attack_plans` dropped, again side by side.
+    /// The searches `reopen_attack_plans` dropped, again side by side. The
+    /// fight is a large one already, so also when only a few were dropped.
     pub(in crate::game_world::combat) fn search_reopened(&mut self, now: u64) {
         if !self.combat.reopened.is_empty() {
             let ids = std::mem::take(&mut self.combat.reopened);
-            self.prefetch_attack_searches(&ids, now);
+            self.search_side_by_side(&ids, now);
         }
     }
 
@@ -78,9 +79,12 @@ impl GameWorld {
         now: u64,
     ) {
         // Fewer than `MIN_ATTACKERS` fighters: no entry at the last index.
-        if fighters.get(MIN_ATTACKERS - 1).is_none() {
-            return;
+        if fighters.get(MIN_ATTACKERS - 1).is_some() {
+            self.search_side_by_side(fighters, now);
         }
+    }
+
+    fn search_side_by_side(&mut self, fighters: &[EntityId], now: u64) {
         let mut picked = fighters
             .iter()
             .filter_map(|&id| Some((id, self.search_goal(id, now)?, None)))
@@ -90,7 +94,7 @@ impl GameWorld {
         }
         let world = &*self;
         // A fixed split preserves task order and diagnostics at every
-        // worker count. Like the fighter check above, look for a full
+        // worker count. Like the check for a large fight, look for a full
         // group before batching. Every selected search runs in either case.
         let width = if picked.get(MIN_ATTACKERS - 1).is_some() {
             6
