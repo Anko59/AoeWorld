@@ -21,6 +21,8 @@ pub(crate) struct Author {
     pub(crate) seconds: Option<f64>,
     /// Paid for by use; nothing for an agent on a subscription.
     pub(crate) usd: Option<f64>,
+    /// The GitHub name of the guest whose assistant this was.
+    pub(crate) by: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -49,6 +51,8 @@ pub(crate) struct Candidate {
     pub(crate) cost: Option<Cost>,
     /// 0 plays like another AI, about 1 has nothing in common with any.
     pub(crate) originality: Option<f64>,
+    /// The commit a guest sent.
+    pub(crate) commit: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

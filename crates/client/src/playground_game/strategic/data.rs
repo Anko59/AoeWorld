@@ -51,6 +51,11 @@ pub(in super::super) fn site_buildings<'a>(
 /// All sites are sent again after this long, in between only changed ones.
 const SITES_REFRESH_MS: f64 = 2000.0;
 
+fn all_due(village: &village::Village, now: f64) -> bool {
+    let sent = village.sites_sent.get();
+    sent.is_none_or(|at| now - at >= SITES_REFRESH_MS)
+}
+
 /// The buildings the far view draws otherwise in `after` than in `before`.
 /// Damage, production and garrisons don't show there.
 pub(in super::super) fn changed_sites(
@@ -90,7 +95,14 @@ pub(in super::super) fn note_sites(
     if before.iter().chain(after).any(crossing) {
         village.crossings_due.set(true);
     }
-    village.sites_due.borrow_mut().extend(changed);
+    // Once all sites are due anyway no change is worth keeping: a page that
+    // nobody looks at takes no update, and would keep them for hours.
+    let mut due = village.sites_due.borrow_mut();
+    if all_due(village, super::super::now()) {
+        due.clear();
+    } else {
+        due.extend(changed);
+    }
 }
 
 pub(in super::super) fn site_record(
@@ -302,11 +314,7 @@ pub(in super::super) fn update(client: &Client) {
     let mut bridges = Vec::new();
     let now = super::super::now();
     // Colours and pictures follow alliances and the art still loading.
-    let all = client
-        .village
-        .sites_sent
-        .get()
-        .is_none_or(|at| now - at >= SITES_REFRESH_MS);
+    let all = all_due(&client.village, now);
     if all {
         client.village.sites_sent.set(Some(now));
     }

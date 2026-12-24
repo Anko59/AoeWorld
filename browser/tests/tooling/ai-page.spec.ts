@@ -26,7 +26,8 @@ async function open(page: Page, results: Results) {
     if (name === "results.json") return route.fulfill({ json: results });
     const contentType = types[name.split(".").at(-1) ?? ""];
     if (!contentType) return route.abort();
-    const text = await readFile(new URL(name, files), "utf8");
+    const from = name === "site.css" ? "../../look/site.css" : name;
+    const text = await readFile(new URL(from, files), "utf8");
     return route.fulfill({
       contentType,
       body: text.replace(
