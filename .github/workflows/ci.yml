@@ -45,8 +45,8 @@ jobs:
         env:
           AOE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: make ci-select
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: { name: ci-selection, path: reports/gates/selection.json, retention-days: 7 }
+      - { uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: ci-selection, path: reports/gates/selection.json, retention-days: 7 } }
+      - uses: ./.github/actions/harness-share
 
   static:
     # `make preflight` in the parallel legs `select` chose: checks and unit, or light for a change without Rust code (docs/ci-selection.md).

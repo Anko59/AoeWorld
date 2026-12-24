@@ -87,6 +87,31 @@ fn debug_harness_jobs_read_the_checks_cache_without_saving_it() {
 }
 
 #[test]
+fn the_run_shares_the_harness_build_of_select_only_for_the_same_tree() {
+    let workflow = read(".github/workflows/ci.yml");
+    let select = job(&workflow, "select");
+    let share = select.find("actions/harness-share").expect("select shares");
+    assert!(select.find("run: make ci-select").unwrap() < share);
+    assert_eq!(workflow.matches("actions/harness-share").count(), 1);
+
+    let restore = read(".github/actions/rust-cache-restore/action.yml");
+    // `required` checks the selection with a harness it compiled itself.
+    assert!(restore.contains(r#"["select","required","game-stage"]"#));
+    // Sources get an old date only once the build is known to be of this very tree, and no
+    // workspace artifact of another tree is left beside them.
+    let prune = restore.find("-name 'aoe_*'").expect("prune");
+    let unpack = restore.find("tar --extract").expect("unpack");
+    let tree = restore
+        .find(r#""$(git rev-parse 'HEAD^{tree}')" ]"#)
+        .expect("tree check");
+    let date = restore.find("touch --no-dereference").expect("dates");
+    assert!(prune < unpack && unpack < tree && tree < date);
+    let share = read(".github/actions/harness-share/action.yml");
+    assert!(share.contains("git rev-parse 'HEAD^{tree}' > target/debug/aoe-harness-tree"));
+    assert!(share.contains("retention-days: 1"));
+}
+
+#[test]
 fn the_save_keeps_dependencies_only() {
     let save = read(".github/actions/rust-cache-save/action.yml");
     let prune = save
