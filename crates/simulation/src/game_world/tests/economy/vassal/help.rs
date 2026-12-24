@@ -47,3 +47,36 @@ fn distant_castle_calls_a_live_roll_and_recruits_the_new_guard() {
     assert!(w.route_metrics.castle_rolls > 0);
     assert!(!w.tracks_castle_steps());
 }
+
+#[test]
+fn raiders_are_picked_over_herds_and_the_owner_is_told() {
+    let (mut w, v, _) = setup();
+    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+    let soldier = w
+        .spawn_kind(PlayerId(0), UnitKind::Militia, at(100, 92))
+        .unwrap();
+    // A sheep has the lower id: it must not stand for the raid.
+    w.spawn_animal(crate::AnimalKind::Sheep, at(100, 96))
+        .unwrap();
+    w.insert_building(
+        PlayerId(1),
+        BuildingKind::House,
+        TileRect::from_xywh(30, 30, 2, 2),
+        true,
+    )
+    .unwrap();
+    let raider = w
+        .spawn_kind(PlayerId(1), UnitKind::Militia, at(104, 92))
+        .unwrap();
+    advance(&mut w, 60);
+    assert!(w.vassal_status(v).unwrap().alert);
+    assert!(
+        w.unit(soldier)
+            .is_some_and(|u| u.attack_target == Some(raider) || u.last_hit.is_some())
+            || w.unit(raider).is_none_or(|u| u.hp < u.max_hp)
+    );
+    assert!(w.hierarchy_alerts(PlayerId(0)).is_some_and(|log| {
+        log.iter()
+            .any(|alert| alert.role == Some(aoe_core::AlertRole::Vassal))
+    }));
+}
