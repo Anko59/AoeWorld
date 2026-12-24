@@ -69,7 +69,7 @@ impl GameWorld {
     /// Everyone who may wait for a route, in id order: the movers awake, the
     /// groups parked for a route, and the movers asleep. A unit nobody
     /// watches sleeps between its steps; its search goes on every tick.
-    pub(crate) fn route_waiters(&self) -> Vec<EntityId> {
+    pub(crate) fn route_waiters(&self) -> Vec<aoe_core::EntityId> {
         let mut ids: Vec<_> = self.active_movers.union(&self.formations.waiting).collect();
         if !self.route_sleepers.is_empty() {
             ids.extend(&self.route_sleepers);

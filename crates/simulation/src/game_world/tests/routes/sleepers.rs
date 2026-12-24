@@ -24,16 +24,19 @@ fn wait_for_route(watched: bool) -> u64 {
         .spawn_unit(walker, tile_position(512, 480))
         .expect("unit");
     assert_eq!(world.issue_move(id, tile_position(512, 520)), Ok(true));
+    // A unit on the first piece of its route plans on; it does not wait.
+    let waits = |world: &GameWorld| world.waiting_for_route(world.lookup[&id]);
     let mut longest = 0;
     for tick in 0..5_000 {
-        let waiting = world.unit(id).expect("unit").planning;
-        if !waiting && tick > 0 {
+        if !waits(&world) && tick > 0 {
             assert_eq!(world.movement_failure(id), None);
             return longest;
         }
+        // A busy tick: a slice of the work this route needs.
+        world.planning_budget = Some(super::fairness::FAIR_ROUTE_WORK_RESERVE);
         world.advance();
         longest = tick;
-        if world.unit(id).expect("unit").planning {
+        if waits(&world) {
             let stats = world.route_scheduler_stats();
             assert_eq!(stats.waiting_units, 1, "the report sees it wait");
         }
