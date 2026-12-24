@@ -3,9 +3,8 @@ use aoe_server::{
     SAVE_VERSION,
     save_upgrade::{MAX_SAVE_BYTES, SaveCard, SaveFile, SaveSeat, valid_id},
 };
-use aoe_simulation::{WORLD_SNAPSHOT_VERSION, WorldSnapshot};
+use aoe_simulation::{UnitKind, WORLD_SNAPSHOT_VERSION, WorldSnapshot};
 use ciborium::value::Value;
-use serde::de::{Deserialize, Deserializer, Error as _, Visitor};
 use std::{
     error::Error,
     fs,
@@ -18,12 +17,10 @@ mod tests;
 
 type UpgradeResult<T> = Result<T, Box<dyn Error>>;
 
-/// The snapshot version this conversion reads. Snapshot 84 added the war camps
-/// players laid out, a field of its own (`CAMPS`), empty in every older save.
-const SOURCE: u16 = 82;
-const CAMPS: &str = "camps";
-/// An empty map as postcard writes it: its length.
-const NO_CAMPS: u8 = 0;
+/// The snapshot versions this conversion reads. The exporter built from the
+/// current checkout moves every unit code, per-kind table row and victim tally
+/// by the six council seats and writes the current snapshot.
+const SOURCES: [u16; 2] = [78, 81];
 
 fn validate_source(source: &Path, card: &SaveCard) -> UpgradeResult<()> {
     if !valid_id(&card.id)
@@ -36,95 +33,98 @@ fn validate_source(source: &Path, card: &SaveCard) -> UpgradeResult<()> {
     Ok(())
 }
 
-/// Whether this is a save to convert in the current envelope. The envelope
-/// starts with its version, the seats, then the world, whose first field is its
-/// own version.
-fn is_source(bytes: &[u8]) -> bool {
-    postcard::take_from_bytes::<(u16, Vec<SaveSeat>, u16)>(bytes).is_ok_and(
-        |((envelope, _seats, snapshot), _)| envelope == SAVE_VERSION && snapshot == SOURCE,
-    )
+/// The snapshot version of a save in the current envelope, when it is one this
+/// conversion reads. The envelope starts with its version, the seats, then the
+/// world, whose first field is its own version.
+fn source_snapshot(bytes: &[u8]) -> Option<u16> {
+    let ((envelope, _seats, snapshot), _) =
+        postcard::take_from_bytes::<(u16, Vec<SaveSeat>, u16)>(bytes).ok()?;
+    (envelope == SAVE_VERSION && SOURCES.contains(&snapshot)).then_some(snapshot)
 }
 
-pub(super) fn upgrade(source: &Path, destination: &Path) -> UpgradeResult<PathBuf> {
+// The old layout is read only by the temporary exporter; this side checks the
+// converted bytes under the current types before anything is published.
+pub(super) fn upgrade(
+    source: &Path,
+    destination: &Path,
+    pack: Option<&Path>,
+) -> UpgradeResult<PathBuf> {
     let card: SaveCard = serde_json::from_slice(&fs::read(source.with_extension("json"))?)?;
     validate_source(source, &card)?;
-    let save = convert(&fs::read(source)?)?;
+    let original = fs::read(source)?;
+    let Some(snapshot) = source_snapshot(&original) else {
+        return Err(format!(
+            "expected save {SAVE_VERSION} / snapshot {} or {}",
+            SOURCES[0], SOURCES[1]
+        )
+        .into());
+    };
+    if snapshot == 78 && pack.is_none() {
+        return Err("a snapshot 78 save needs --pack".into());
+    }
+    let stage = tempfile::tempdir()?;
+    let converted = stage.path().join("converted.save");
+    super::export(source, &converted, pack, snapshot)?;
+    let save = read_converted(&fs::read(converted)?)?;
+    if snapshot == 81 {
+        // Only the numbers differ from the current layout: the current types
+        // read the original, so every moved code can be checked against it.
+        let (old, _) = postcard::take_from_bytes::<SaveFile>(&original)?;
+        check_codes(&old.world, &save.world)?;
+    }
     check_archive(source, &mut Value::serialized(&save.saved_history())?)?;
     write_current(source, destination, card, save)
 }
 
-/// Puts in the empty camps, reads the save under the current types and requires
-/// that they write back exactly the bytes they read, so nothing was taken for
-/// something else.
-fn convert(bytes: &[u8]) -> UpgradeResult<SaveFile> {
-    if !is_source(bytes) {
-        return Err(format!("expected save {SAVE_VERSION} / snapshot {SOURCE}").into());
+fn read_converted(bytes: &[u8]) -> UpgradeResult<SaveFile> {
+    let (mut save, trailing) = postcard::take_from_bytes::<SaveFile>(bytes)?;
+    if !trailing.is_empty() || postcard::to_allocvec(&save)? != bytes {
+        return Err("converted save failed its binary round trip".into());
     }
-    let at = camps_offset(bytes)?;
-    let mut current = Vec::with_capacity(bytes.len() + 1);
-    current.extend_from_slice(&bytes[..at]);
-    current.push(NO_CAMPS);
-    current.extend_from_slice(&bytes[at..]);
-    let (mut save, trailing) = postcard::take_from_bytes::<SaveFile>(&current)?;
-    if !trailing.is_empty() || postcard::to_allocvec(&save)? != current {
-        return Err("the save failed its binary round trip".into());
+    if save.version != SAVE_VERSION || !SOURCES.contains(&save.world.version) {
+        return Err(format!(
+            "expected a converted save {SAVE_VERSION} / snapshot {} or {}",
+            SOURCES[0], SOURCES[1]
+        )
+        .into());
     }
     save.world.version = WORLD_SNAPSHOT_VERSION;
     Ok(save)
 }
 
-/// Where the camps belong: the world is read up to that field, whatever stands
-/// before it.
-fn camps_offset(bytes: &[u8]) -> UpgradeResult<usize> {
-    let mut reader = postcard::Deserializer::from_bytes(bytes);
-    <(u16, Vec<SaveSeat>)>::deserialize(&mut reader)?;
-    let mut reached = false;
-    let read = WorldSnapshot::deserialize(FieldsBefore {
-        reader: &mut reader,
-        field: CAMPS,
-        reached: &mut reached,
-    });
-    // The world is incomplete without its later fields, so reading it fails
-    // where it stops: a full world means that no field was left out.
-    if !reached || read.is_ok() {
-        return Err("the world has no camps field to fill".into());
+/// `old` is a snapshot 81 world read under the current types, so its unit
+/// codes are still the old numbers. Every unit and every queued unit of the
+/// converted world must be the same unit at its new code, and no imported unit
+/// may have turned into a council seat.
+fn check_codes(old: &WorldSnapshot, new: &WorldSnapshot) -> UpgradeResult<()> {
+    let moved = |old: Option<UnitKind>, new: Option<UnitKind>| match (old, new) {
+        (Some(old), Some(new)) => new as u16 == super::shift::unit_code(old as u16),
+        (None, None) => true,
+        _ => false,
+    };
+    if old.units.len() != new.units.len() || old.buildings.len() != new.buildings.len() {
+        return Err("the converted world lost units or buildings".into());
     }
-    Ok(bytes.len() - reader.finalize()?.len())
-}
-
-/// Reads only the fields of a struct that come before `field`.
-struct FieldsBefore<'a, D> {
-    reader: D,
-    field: &'static str,
-    reached: &'a mut bool,
-}
-
-impl<'de, D: Deserializer<'de>> Deserializer<'de> for FieldsBefore<'_, D> {
-    type Error = D::Error;
-
-    fn deserialize_struct<V: Visitor<'de>>(
-        self,
-        _name: &'static str,
-        fields: &'static [&'static str],
-        visitor: V,
-    ) -> Result<V::Value, D::Error> {
-        let count = fields
-            .iter()
-            .position(|name| *name == self.field)
-            .ok_or_else(|| D::Error::custom("no such field"))?;
-        *self.reached = true;
-        self.reader.deserialize_tuple(count, visitor)
+    for (at, (before, after)) in old.units.iter().zip(&new.units).enumerate() {
+        if !moved(Some(before.unit.kind), Some(after.unit.kind)) {
+            return Err(format!(
+                "unit {at} changed from code {} to {}",
+                before.unit.kind as u16, after.unit.kind as u16
+            )
+            .into());
+        }
     }
-
-    fn deserialize_any<V: Visitor<'de>>(self, _visitor: V) -> Result<V::Value, D::Error> {
-        Err(D::Error::custom("only a struct can be read up to a field"))
+    for (at, (before, after)) in old.buildings.iter().zip(&new.buildings).enumerate() {
+        if before.production_queue.len() != after.production_queue.len() {
+            return Err("the converted world lost queued production".into());
+        }
+        for (queued, converted) in before.production_queue.iter().zip(&after.production_queue) {
+            if !moved(queued.kind.unit(), converted.kind.unit()) {
+                return Err(format!("the queue of building {at} changed kinds").into());
+            }
+        }
     }
-
-    serde::forward_to_deserialize_any! {
-        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
-        bytes byte_buf option unit unit_struct newtype_struct seq tuple
-        tuple_struct map enum identifier ignored_any
-    }
+    Ok(())
 }
 
 fn write_current(
