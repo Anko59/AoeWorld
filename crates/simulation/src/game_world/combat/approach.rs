@@ -189,14 +189,10 @@ impl GameWorld {
             });
         }
         let origin = unit.position.tile_floor();
-        let shared = self.shares_building_contact(&unit, goal);
-        if shared && let Some(point) = self.building_contact_point(&unit, goal, (min, range)) {
-            return Ok(AttackSearch::to(Some(point), false));
-        }
-        let mut spots = (!shared && self.melee_attack_positions(&unit))
+        let mut spots = self
+            .melee_attack_positions(&unit)
             .then(|| self.melee_positions(&unit, range, goal));
         if spots.is_none()
-            && !shared
             && let Some(at) = self.direct_firing_place(&unit, goal, min, range)
         {
             return Ok(AttackSearch::to(Some(at), true));
@@ -261,7 +257,6 @@ impl GameWorld {
             .and_then(|p| p.movement_span("attack_position_search"));
         let mut free_tile = self.firing_check(&unit, batch);
         if melee.is_none()
-            && !shared
             && let Some(previous) = self.combat.crowds.get(&id)
             && previous.still_full(self, &unit, goal, (min, range), &mut free_tile)
         {
@@ -304,7 +299,7 @@ impl GameWorld {
                 met_range = true;
                 let destination = if let Some(points) = &melee {
                     points.iter().copied().find(|p| p.tile_floor() == tile)
-                } else if shared || free_tile(at) {
+                } else if free_tile(at) {
                     Some(at)
                 } else {
                     None
@@ -312,7 +307,7 @@ impl GameWorld {
                 if let Some(destination) = destination {
                     return Ok(AttackSearch {
                         detour: cost > detour_limit,
-                        ..AttackSearch::to(Some(destination), !shared)
+                        ..AttackSearch::to(Some(destination), true)
                     });
                 }
                 if melee.is_none() && !unit.kind.is_naval() {
@@ -358,7 +353,7 @@ impl GameWorld {
         }
         if capped {
             let ground = || self.combat.ground.seal(origin, range, area);
-            let ranged = melee.is_none() && !shared && !unit.kind.is_naval();
+            let ranged = melee.is_none() && !unit.kind.is_naval();
             if met_range && ranged {
                 *crowd = Some(Crowd::new(ground(), unit.kind, *goal, min, occupied));
             }
@@ -458,7 +453,6 @@ impl GameWorld {
 mod firing;
 use firing::pick_firing_tile;
 mod breach;
-pub(super) mod building;
 mod prefetch;
 mod sealed;
 #[cfg(test)]
