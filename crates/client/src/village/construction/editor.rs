@@ -50,6 +50,11 @@ pub(crate) fn sync(client: &mut Client, camps: Camps) {
     update_camps(&names, &sites);
 }
 
+/// A new world: the page forgets the camps of the last one.
+pub(crate) fn clear() {
+    update_camps(&js_sys::Array::new(), &js_sys::Array::new());
+}
+
 /// Saves the camp at `index`, or takes it away when it has no name. The camps
 /// come back from the server once it kept them.
 fn save(client: &mut Client, index: u32, name: String, sites: &[i32]) -> bool {

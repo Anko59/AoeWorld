@@ -203,6 +203,9 @@ test("a camp the player laid out is kept by the match and stands as it was drawn
   await editor.locator("input").fill("Front");
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(editor.locator(".camp-status")).toContainText("Saved as");
+  await editor.getByRole("button", { name: "Save and place" }).click();
+  await expect(editor).toBeHidden();
+  await expect(page.locator("#scene")).toHaveAttribute("data-camp", "armed");
 
   // Another visit finds the camp with the match, not in the browser.
   await page.evaluate(() => localStorage.clear());
@@ -224,4 +227,12 @@ test("a camp the player laid out is kept by the match and stands as it was drawn
   const sites = await page.locator("#far-footprint polygon").count();
   await page.mouse.click(650, 380);
   await expect(status).toContainText(`Accepted ${sites} building orders`);
+
+  // The camps belong to that match: the next one starts without them.
+  expect(
+    (await request.post("/maps/reset?scenario=feudal-military")).status(),
+  ).toBe(204);
+  await expect(
+    page.getByRole("button", { name: "Front", includeHidden: true }),
+  ).toHaveCount(0);
 });

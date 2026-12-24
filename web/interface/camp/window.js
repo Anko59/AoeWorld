@@ -7,6 +7,8 @@ import { campPlan } from '/interface/camp/plan.js';
 // x, y and turned; Rust checks each step on it and the server keeps it.
 const REFUSED = ['', 'This building has no place in a camp', 'Something stands there already', 'Too far from the middle of the camp',
   'The camp cannot hold more buildings', 'Nothing stands there'];
+// What a name may take in the save, where an accented letter counts twice.
+const NAME_BYTES = 48;
 const ages = ['Dark Age', 'Feudal Age', 'Castle Age', 'Imperial Age'];
 const resources = ['food', 'wood', 'gold', 'stone'];
 // The buildings an army needs come first.
@@ -103,6 +105,7 @@ export function initCamps() {
   function keep(then) {
     const name = find('input').value.trim();
     if (!name) { say('Give the camp a name first', true); find('input').focus(); return; }
+    if (new TextEncoder().encode(name).length > NAME_BYTES) { say('This name is too long. Try a shorter one.', true); find('input').focus(); return; }
     if (!save(index, name, Int32Array.from(sites))) { say('This camp could not be sent', true); return; }
     waiting = { index, then, late: setTimeout(() => { waiting = null; say('The game did not confirm the camp. Try again.', true); describe(); }, 5000) };
     say('Saving…'); describe();
@@ -179,9 +182,13 @@ export function initCamps() {
       if (!dialog?.open) return;
       const { index: saved, then, late } = waiting ?? {};
       clearTimeout(late); waiting = null;
-      if (saved === -1) index = camp.own.length;
+      if (saved === -1 || index > camp.own.length) index = camp.own.length;
       tabs(); describe();
-      if (saved >= 0) { past = []; say(`Saved as “${camp.own[saved]?.name}”`); then?.(); }
+      if (saved === undefined || saved < 0) return;
+      if (!camp.own[saved]) { say(''); return; }
+      past = []; say(`Saved as “${camp.own[saved].name}”`);
+      // Rust still holds the game while it calls this: whatever asks it for more waits until it is done.
+      if (then) queueMicrotask(then);
     },
     async open() {
       if (!save) return;
