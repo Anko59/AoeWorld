@@ -50,8 +50,9 @@ impl GameplayService {
     }
 
     /// Shows one session the whole live world, or its player's view again.
-    /// Nothing else changes: no other seat, no AI, no simulation state. An
-    /// AI seat never sees everything, nor a person in a match with others.
+    /// No other seat and no AI notices. What the camera shows runs in full
+    /// detail from now on, as where the player's own units see. An AI seat
+    /// never sees everything, nor a person in a match with others.
     pub async fn see_everything(&self, session_id: u64, on: bool) {
         let alone = self.people() == 1;
         let refused = {
@@ -62,6 +63,9 @@ impl GameplayService {
             let refused = on && session.slot.is_some() && (session.ai || !alone);
             if !refused {
                 session.see_everything(on);
+                if let Some(seen) = session.asked.or(session.subscription) {
+                    self.person_sees(session_id, session, seen);
+                }
             }
             refused
         };

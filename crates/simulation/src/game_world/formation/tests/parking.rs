@@ -151,6 +151,35 @@ fn a_fixed_fogged_camera_wakes_a_parked_group_on_the_viewers_own_sight() {
     assert_eq!(w.counters()["hidden_cameras"], 3);
 }
 
+/// The same camera with the fog switched off by its person (#2529): what it
+/// shows is really looked at, wherever the player's units stand.
+#[test]
+fn a_camera_that_sees_everything_wakes_a_parked_group_no_unit_of_the_viewer_sees() {
+    let (mut w, _, leader) = awaiting_route();
+    let viewer = PlayerId(1);
+    w.spawn_militia(viewer, at(220, 220)).expect("far scout");
+    let fogged = crate::HumanView {
+        player: viewer,
+        region: TileRect::from_xywh(65, 65, 15, 15),
+        unit_zoom: true,
+    };
+    let tile = TileCoord::new(70, 70);
+    w.set_human_views(&[fogged]);
+    assert!(!w.watched_tile(tile));
+    assert!(!w.active_movers.contains(leader));
+    let everything = crate::HumanView {
+        player: crate::HumanView::SEES_ALL,
+        ..fogged
+    };
+    w.set_human_views(&[everything]);
+    assert!(w.watched_tile(tile));
+    assert!(w.active_movers.contains(leader));
+    w.set_human_views(&[fogged]);
+    w.tick.0 += w.config.ticks(40);
+    w.set_human_views(&[fogged]);
+    assert!(!w.watched_tile(tile), "the fog is back");
+}
+
 #[test]
 fn a_parked_formation_wakes_on_a_queued_order() {
     let (mut w, ids, leader) = awaiting_route();
