@@ -142,7 +142,10 @@ impl EventLog {
 
     fn units(&mut self, world: &GameWorld, tick: u64) -> std::io::Result<()> {
         let mut died = Vec::new();
-        for (unit, _) in units(world).filter(|(u, _)| self.players.contains(&u.player)) {
+        for (unit, _) in units(world) {
+            if !self.players.contains(&unit.player) {
+                continue;
+            }
             if unit.kind == UnitKind::Villager && unit.task == UnitTask::Idle && unit.hp > 0 {
                 self.realms.entry(unit.player).or_default().idle += 1;
             }
