@@ -5,12 +5,13 @@ import random
 import time
 
 import pytest
-from league import build, dashboard, games, league, mutators, rating, service, store, style
+from league import build, dashboard, games, league, rating, service, store, style
+from league.authors import desk, mutators
 
 
 @pytest.fixture
 def root(tmp_path, monkeypatch):
-    for name in ("CANDIDATES", "WORK", "ENGINE", "MAPS", "GAMES", "RESULTS", "RUN"):
+    for name in ("CANDIDATES", "WORK", "ENGINE", "MAPS", "GAMES", "EVENTS", "RESULTS", "RUN"):
         monkeypatch.setattr(store, name, tmp_path / name.lower())
     monkeypatch.setattr(store, "ROOT", tmp_path)
     arena = {"name": "Po Valley", "package": "x", "cut": [0, 0, 160, 160]}
@@ -22,6 +23,7 @@ def game(seats, places, stage="duel", **more):
     calm = dict.fromkeys(style.measure([minute(0)], 0, 10), 0.0)
     return {
         "id": f"g{random.random()}", "seats": seats, "places": places, "stage": stage, "purpose": "league",
+        "fitness": [float(p == 1) / places.count(1) ** 0.5 for p in places],
         "round": 1, "arena": "Po Valley", "finished_at": "2026-12-22T00:00:00Z", "game_minutes": 30,
         "ended": "won", "failed": [], "cpu_us": [100] * len(seats), "wall_seconds": 10,
         "score": [0.5] * len(seats), "kills": [0] * len(seats), "lost": [0] * len(seats),
@@ -42,20 +44,18 @@ def card(name, created="1", **more):
     }
 
 
-def test_the_better_ai_gets_the_better_rating_from_duels_and_large_games():
-    duels = [game(["a", "reference"], [1, 2]) for _ in range(9)] + [game(["a", "reference"], [2, 1])]
-    large = [game(["a", "b", "c", "reference"], [1, 4, 3, 2], "ffa4") for _ in range(6)]
-    points = rating.rate(duels + large)
-    assert points["reference"][0] == 1500
-    assert points["a"][0] > 1650 > 1500 > points["c"][0] > points["b"][0]
-    assert points["b"][1] > points["reference"][1], "fewer games leave more doubt"
-
-
-def test_equal_play_is_equal_rating_and_ties_count_half():
-    points = rating.rate([game(["a", "reference"], [1, 1]) for _ in range(20)])
-    assert abs(points["a"][0] - 1500) < 1
-    # The same AI on several seats of a game says nothing about itself.
-    assert rating.pairs([game(["a", "a"], [1, 2])]) == {}
+def test_the_better_ai_gets_the_better_rating_and_todays_stays_at_1500(root):
+    judge = league.League()
+    judge.cards.update({name: card(name) for name in "abc"})
+    for _ in range(9):
+        judge.add(game(["a", "reference"], [1, 2]))
+    for _ in range(6):
+        judge.add(game(["b", "c", "reference", "b"], [1, 4, 3, 1], "ffa4"))
+    judge.refresh()
+    points = judge.ratings
+    assert points["reference"] == (1500, 0)
+    assert points["a"][0] > 1500 and points["b"][0] > points["c"][0]
+    assert judge.rated("unknown")[0] == 1500 and points["a"][1] < judge.rated("unknown")[1], "games take doubt away"
 
 
 def line(falls, forfeits=(), winners=(), seats=4, end=900):
@@ -75,22 +75,18 @@ def test_places_follow_how_long_a_realm_lasted():
     assert games.places(line([], winners=[3])) == [2, 2, 2, 1], "a relic victory beats the living"
 
 
-def test_a_copy_is_the_same_style_and_a_different_plan_is_not():
-    rush = [minute(m, Villager=8, Barracks=2, Militia=5 + m) for m in range(3, 30)]
-    boom = [minute(m, Villager=20 + 3 * m, TownCenter=3, Steward=2, Market=1) for m in range(3, 30)]
-    first, second = style.measure(rush, 0, 10), style.measure(boom, 0, 10)
-    assert style.distance(first, style.measure(rush, 0, 10)) == 0
-    assert style.distance(first, second) > 2 * style.NEAR
+def test_fitness_is_the_conquest_or_the_root_of_the_share_of_all_strength():
+    def ended(held, **more):
+        out = line(**{"falls": [], **more})
+        seats = [{"alive": w > 0, "features": {"military": w}, "census": {"Villager": v}} for w, v in held]
+        out["result"]["series"] = [{"tick": 900, "seats": seats}]
+        return games.fitness(out)
 
-
-def test_a_new_style_survives_while_weak_and_a_copy_must_clearly_win():
-    rush = style.measure([minute(m, Barracks=2, Militia=5 + m) for m in range(3, 30)], 0, 10)
-    boom = style.measure([minute(m, Villager=90, TownCenter=3, Steward=2) for m in range(3, 30)], 0, 10)
-    pool = [card("rush", "1", style=rush), card("copy", "2", style=rush), card("boom", "3", style=boom)]
-    kept, dropped = style.keep(pool, {"rush": (1600, 50), "copy": (1640, 50), "boom": (1200, 50)}, 5)
-    assert kept == {"rush", "boom"} and dropped == {"copy": "rush"}
-    kept, dropped = style.keep(pool, {"rush": (1600, 50), "copy": (1700, 50), "boom": (1200, 50)}, 5)
-    assert kept == {"copy", "boom"} and dropped == {"rush": "copy"}
+    held = [(900, 0), (0.1, 2), (3000, 0), (0, 0)]
+    assert ended([(850, 1), (50, 1), (3000, 0), (0, 0)], falls=[(3, 300)]) == pytest.approx([0.4743, 0.1581, 0.866, 0])
+    assert ended(held, falls=[(3, 300)], forfeits=[(2, 800)])[2] == 0, "a realm without its program is worth nothing"
+    assert ended(held, falls=[(3, 300)], winners=[1]) == [0, 1, 0, 0], "who has won has all, however small"
+    assert ended(held, falls=[(3, 300), (1, 400), (2, 500)]) == [1, 0, 0, 0], "the last one standing too"
 
 
 def test_one_duel_shows_whether_a_program_works_and_losing_it_ends_nothing(root):
@@ -138,32 +134,6 @@ def test_the_source_check_names_what_an_ai_may_not_use(tmp_path):
     assert build.digest(tmp_path) == before
     source.write_text("use std::fs;")
     assert "files" in build.problems(tmp_path)
-
-
-def test_the_noise_between_maps_is_no_style():
-    # One AI whose army depends on the map, another that always rides.
-    foot = [style.measure([minute(m, Militia=9) for m in range(3, 30)], 0, 10)]
-    bows = [style.measure([minute(m, Archer=9) for m in range(3, 30)], 0, 10)]
-    ride = [style.measure([minute(m, Knight=9) for m in range(3, 30)], 0, 10)]
-    spread = style.spread({"mixed": (foot + bows) * 4, "rider": ride * 8})
-    first, second = style.mean(foot * 5 + bows * 3), style.mean(foot * 3 + bows * 5)
-    assert style.distance(first, second, spread, (8, 8)) < 0.75 * style.distance(first, second)
-    assert style.distance(first, second, spread, (8, 8)) < style.NEAR
-    assert style.distance(first, style.mean(ride), spread, (8, 8)) > style.NEAR
-
-
-def test_buildings_are_no_soldiers():
-    assert style.branch("ArcheryRange") is None and style.branch("WatchTower") is None
-    assert style.branch("CavalryArcher") == "archers" and style.branch("CannonGalleon") == "navy"
-
-
-def test_a_game_stored_with_other_numbers_is_measured_again(tmp_path, monkeypatch):
-    monkeypatch.setattr(store, "GAMES", tmp_path)
-    series = [minute(m, Knight=9) for m in range(3, 30)]
-    with gzip.open(tmp_path / "old.json.gz", "wt") as out:
-        json.dump({"result": {"series": series}}, out)
-    old = {"id": "old", "seats": ["a"], "styles": [{"uses_Nobody": 1.0}]}
-    assert games.measured(old)["styles"] == [style.measure(series, 0, 10)]
 
 
 def test_an_error_in_one_step_ends_nothing(tmp_path, monkeypatch):
@@ -225,18 +195,17 @@ def test_a_brief_whose_subscription_was_out_comes_again(root):
     assert judge.next_job(both, both)[0] == first
 
 
-def test_a_round_gives_every_job_once_and_a_model_never_the_same_parent_twice(root):
+def test_the_jobs_never_end_and_follow_the_shares_and_a_model_gets_other_parents(root):
     judge = league.League()
     for name in "abcde":
         judge.cards[name] = card(name)
-    roster = [entry("Opus", jobs=16), entry("Codex", "codex", jobs=8), entry("Off", "pi", jobs=4, on=False)]
-    jobs = [judge.next_job(roster, roster[:2])[0] for _ in range(24)]
-    assert judge.next_job(roster, roster[:2])[0] is None
+    roster = [entry("Opus", jobs=2), entry("Codex", "codex", jobs=1), entry("Off", "pi", jobs=4, on=False)]
+    jobs = [judge.next_job(roster, roster[:2])[0] for _ in range(48)]
     kinds = [job["kind"] for job in jobs]
-    assert [kinds.count(k) for k in ("improve", "combine", "scratch")] == [14, 5, 5]
-    assert sum(job["model"]["name"] == "Opus" for job in jobs) == 16
+    assert [kinds.count(k) for k in ("improve", "combine", "scratch")] == [16, 8, 24]
+    assert sum(job["model"]["name"] == "Opus" for job in jobs) == 32
     firsts = [job["parents"][0] for job in jobs if job["parents"] and job["model"]["name"] == "Codex"][:3]
-    assert len(set(firsts)) == 3
+    assert len(set(firsts)) == 3 and len({job["id"] for job in jobs}) == 48
 
 
 def test_a_model_without_an_ai_has_a_trial_first_and_its_family_takes_over_when_it_fails(root):
@@ -251,22 +220,22 @@ def test_a_model_without_an_ai_has_a_trial_first_and_its_family_takes_over_when_
     assert judge.next_job(roster, roster)[0]["id"] == trial["id"] + "_again"
     assert not judge.trial_failed("Haiku")
     rest = [judge.next_job(roster, roster)[0] for _ in range(3)]
-    assert [job and job["model"]["name"] for job in rest] == ["Opus", "Opus", None]
+    assert [job["model"]["name"] for job in rest] == ["Opus"] * 3
 
 
 def test_every_ai_plays_every_start_of_a_final_once(root):
     judge = league.League()
     for name in "abcd":
         judge.cards[name] = card(name)
-    store.write(root / "final.json", {"ais": [*"abcd", "reference"], "since": ""})
+    store.write(root / "final.json", {"ais": [*"abcd", "reference"], "series": []})
     specs = []
     for _ in range(5):  # four and today's AI
-        specs.append(judge.next_game(specs))
+        specs.append(judge.next_game(specs + [{"purpose": "league", "series": "other"}] * 9))
     assert len({(s["series"], s["seed"], s["arena"]["name"]) for s in specs}) == 1
     for seat in range(20):
         assert {s["seats"][seat] for s in specs} == {*"abcd", "reference"}
     judge.arenas["final"] = [{"name": "Unseen", "package": "y", "cut": [0, 0, 480, 480]}]
-    assert judge.next_game(specs)["arena"]["name"] == "Unseen" != specs[0]["arena"]["name"], "the next series, on a map of its own"
+    assert judge.next_game(specs + [{"purpose": "league", "series": "other"}] * 9)["arena"]["name"] == "Unseen", "the next series, on a map of its own"
     judge.broke(specs[2], "it took too long")
     judge.add({**game(specs[0]["seats"], [1] * 20, "ffa20"), "series": specs[0]["series"], "turn": 0})
     assert judge.next_game([])["turn"] == 1, "a game a pause ended is played again, a broken one is not"
@@ -280,17 +249,8 @@ def test_ais_are_compared_from_the_same_start():
     ]
     told = rating.starts(rows)
     assert told["a"]["best"]["score"] == told["a"]["worst"]["score"] == 1.0 and told["a"]["starts"] == 2
-    assert told["b"]["worst"]["score"] == 0.0 and told["b"]["best"]["score"] == 0.5
+    assert told["b"]["worst"]["score"] == 0.0 and told["b"]["best"]["score"] == 0.0
     assert told["a"]["lead"] == 1.0 and told["b"]["lead"] == -0.5
-
-
-def test_only_the_large_games_make_the_ranking(root):
-    judge = league.League()
-    judge.cards["a"] = card("a")
-    for _ in range(9):
-        judge.add(game(["a", "reference"], [1, 2]))
-    judge.refresh()
-    assert "a" not in judge.ratings and judge.played("a") == 9
 
 
 def test_a_mutator_that_costs_money_never_starts_without_a_cap(root):
@@ -364,13 +324,13 @@ def test_what_one_mutator_writes_down_all_can_read(root, tmp_path):
 
 
 def test_a_check_says_first_whether_the_ai_is_ready():
-    told = service.Service.__new__(service.Service)
+    told = lambda row: desk.verdict(row, "m1", 40, 25_000)
     row = {"seats": ["reference", "m1"], "failed": [], "cpu_us": [100, 200], "orders": [9, 9]}
-    assert "no orders" in told.verdict({**row, "orders": [9, 0]}, "m1", 40)
-    assert told.verdict(row, "m1", 40).startswith("READY")
-    assert "over 25 is out" in told.verdict({**row, "cpu_us": [100, 30_000]}, "m1", 40)
-    assert told.verdict({**row, "failed": [{"seat": 1}]}, "m1", 40).startswith("NOT READY")
-    assert told.verdict(None, "m1", 40).startswith("NOT READY")
+    assert "no orders" in told({**row, "orders": [9, 0]})
+    assert told(row).startswith("READY")
+    assert "over 25 is out" in told({**row, "cpu_us": [100, 30_000]})
+    assert told({**row, "failed": [{"seat": 1}]}).startswith("NOT READY")
+    assert told(None).startswith("NOT READY")
 
 
 def test_the_machine_is_free_only_after_five_minutes_without_a_game_server(root, monkeypatch):

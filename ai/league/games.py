@@ -2,6 +2,7 @@
 
 import gzip
 import json
+import math
 import os
 import shutil
 import signal
@@ -97,6 +98,8 @@ class Game:
         command += ["--answer-seconds", "36000" if spec["purpose"] == "league" else "30", "--programs", str(self.dir / "seats.json"), "--out", str(self.dir / "game.json")]
         if CIVILISATIONS.exists():
             command += ["--civilisations", str(CIVILISATIONS)]
+        store.EVENTS.mkdir(parents=True, exist_ok=True)
+        command += ["--events", str(self.dir / "events.tsv.gz")]
         if spec.get("record"):
             command += ["--record", str(recording(spec["id"]))]
         self.log = open(self.dir / "log", "ab")
@@ -159,6 +162,8 @@ class Game:
         store.GAMES.mkdir(parents=True, exist_ok=True)
         with gzip.open(store.GAMES / f"{self.spec['id']}.json.gz", "wt") as out:
             json.dump({"spec": self.spec, **line}, out)
+        if (told := self.dir / "events.tsv.gz").exists():
+            shutil.move(told, store.EVENTS / f"{self.spec['id']}.tsv.gz")
         row = summary(self.spec, line, round(time.time() - self.started, 1), self.began)
         return {**row, "memory_mb": self.memory}
 
@@ -184,6 +189,23 @@ def places(line):
     return [1 + sum(other > mine for other in lasted) for mine in lasted]
 
 
+def strength(seat):
+    """What a realm is worth at one moment: its soldiers by their cost and health, and 50 a Villager."""
+    return seat["features"]["military"] + 50 * seat["census"].get("Villager", 0) if seat.get("alive", True) else 0.0
+
+
+def fitness(line):
+    """How well each realm did, 0 to 1. Who conquers all the others has 1 and they have 0. A game that stopped
+    before that is judged by who would win it: the square root of a realm's share of the strength of all, 0
+    for one that is out or whose program failed. Every place in between follows: it takes from the others to grow."""
+    ranks = places(line)
+    if line["result"]["winners"] or ranks.count(1) == 1:
+        return [float(place == 1) for place in ranks]
+    last = line["result"]["series"][-1]["seats"]
+    held = [strength(seat) if place == 1 else 0.0 for seat, place in zip(last, ranks)]
+    return [round(math.sqrt(h / (sum(held) or 1)), 4) for h in held]
+
+
 def summary(spec, line, wall, began):
     result, programs = line["result"], line["programs"]
     last = result["series"][-1]["seats"]
@@ -205,6 +227,7 @@ def summary(spec, line, wall, began):
         "series": spec.get("series"),
         "turn": spec.get("turn"),
         "places": places(line),
+        "fitness": fitness(line),
         "ended": "won" if standing == 1 else "time_limit",
         "game_minutes": round(result["ended_at_tick"] / TICK_HZ / 60, 1),
         "wall_seconds": wall,

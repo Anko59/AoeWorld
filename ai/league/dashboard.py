@@ -3,7 +3,8 @@
 import calendar
 import time
 
-from . import games, mutators, pick, store
+from . import finals, games, pick, store
+from .authors import mutators
 from .league import RANKED
 
 
@@ -156,18 +157,16 @@ def report(service, settings):
         "postponed": postponed(service.league),
         "costs": [{"name": m["name"], "on": m["on"], "jobs": m["jobs"], "usd": round(spent.get(m["name"], 0), 2), "cap_usd": m.get("cap_usd")}
                   for m in mutators.roster()],
-        **final_at_work(service.league, settings["round"]),
+        **final_at_work(service.league),
     })
 
 
-def final_at_work(league, round_):
-    """The final being played, for the page: nothing without one, or once its result is written."""
-    row = store.read(store.ROOT / "final.json")
-    if not row or (store.RESULTS / f"final-round-{round_}.json").exists():
+def final_at_work(league):
+    """The final being played, for the page: nothing without one."""
+    row = finals.running()
+    if not row:
         return {}
-    played = sum(g["purpose"] == "league" and g["began_at"] >= row["since"] for g in league.games)
-    end = {key: row[key] for key in ("result_by", "of_games") if row.get(key)}
-    return {"final": {"round": round_, "ais": row["ais"], "games": played, **end}}
+    return {"final": {"round": row["round"], "ais": row["ais"], "games": len(finals.played(league, row)), "of_games": row["of_games"]}}
 
 
 def sentence(service, playing):

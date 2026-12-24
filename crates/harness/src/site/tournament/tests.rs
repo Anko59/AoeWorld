@@ -324,10 +324,10 @@ fn the_finals_are_published_clean_and_newest_first() {
     tournament(dir.path());
     assert!(results(dir.path()).finals.is_empty());
     let row = |id: &str, stronger: bool| {
-        json!({"id": id, "name": id.to_uppercase(), "author": "model-a", "outlasts": 0.556,
-        "today_outlasts": 0.443, "lead": 0.113, "range": [0.048, 0.177], "starts": 300, "stronger_than_today": stronger})
+        json!({"id": id, "name": id.to_uppercase(), "author": "model-a", "own": 0.556,
+        "today": 0.443, "chance_first": 0.97, "lead": 0.113, "range": [0.048, 0.177], "starts": 300, "stronger_than_today": stronger})
     };
-    let last = json!({"title": "Final", "ended": "2026-12-23T14:31:07Z", "games": 61, "chosen": "The best, see /home/someone/x",
+    let last = json!({"title": "Final", "ended": "2026-12-23T14:31:07Z", "games": 61, "chosen": "The best, see /home/someone/x", "measure": "Fitness", "changes": ["see /home/someone/x"],
         "all_starts": [row("child", true), row("../old", true), {"id": "strong", "range": "wide"}],
         "worst_third_of_starts": [row("child", false)]});
     let write = |name: &str, text: String| fs::write(dir.path().join(name), text).unwrap();
@@ -340,6 +340,7 @@ fn the_finals_are_published_clean_and_newest_first() {
     let rounds: Vec<_> = finals.iter().map(|f| f["round"].as_u64()).collect();
     assert_eq!(rounds, [Some(10), Some(9)]);
     assert_eq!(finals[0]["chosen"], "The best, see […]");
+    assert_eq!(finals[0]["changes"][0], "see […]");
     let rows = finals[0]["all_starts"].as_array().unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(

@@ -88,7 +88,7 @@ impl Game {
     }
 }
 
-/// The share of the other realms an AI outlasted from one starting place.
+/// The fitness of an AI from one starting place.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub(crate) struct Start {
@@ -104,7 +104,7 @@ pub(crate) struct Starts {
     pub(crate) best: Start,
     typical: f64,
     pub(crate) worst: Start,
-    /// Its share less the mean of the other AIs from the same places.
+    /// Its fitness less the mean of the other AIs from the same places.
     lead: f64,
 }
 

@@ -1,6 +1,6 @@
 // The final of a round: its best AIs against today's AI from the very same
 // starting places. The tournament settles who is stronger; this repeats it.
-import { h, number, plural, seconds, section, table, when } from './dom.js';
+import { h, known, number, plural, seconds, section, table, when } from './dom.js';
 import { aiLink } from './shields.js';
 
 const percent = (part) => `${(100 * part).toFixed(1)}%`;
@@ -29,14 +29,15 @@ function verdict(final) {
   );
 }
 
-function results(title, rows, data) {
+function results(title, rows, data, measure) {
   const columns = [
     { title: 'AI', as: 'who', cell: (row) => [aiLink(data.byId.get(row.id) ?? row), h('small', {}, row.author)] },
-    { title: 'Realms outlasted', n: true, as: 'fact', cell: (row) => h('b', {}, percent(row.outlasts)) },
-    { title: 'Today’s AI, same starts', n: true, as: 'fact', cell: (row) => percent(row.today_outlasts) },
+    { title: measure || 'Result', n: true, as: 'fact', cell: (row) => h('b', {}, percent(row.own)) },
+    { title: 'Today’s AI, same starts', n: true, as: 'fact', cell: (row) => percent(row.today) },
     { title: 'Lead in points', n: true, as: 'fact', cell: (row) => [h('b', {}, points(row.lead)), ` (${points(row.range[0])} to ${points(row.range[1])})`] },
+    rows.some((row) => known(row.chance_first)) && { title: 'Chance to be the best', n: true, as: 'fact', cell: (row) => percent(row.chance_first) },
     { title: 'Stronger', as: 'fact', cell: (row) => (row.stronger_than_today ? 'yes' : 'not proven') },
-  ];
+  ].filter(Boolean);
   const starts = [...new Set(rows.map((row) => row.starts))].map(number).join(' or ');
   return rows.length > 0 && [h('h3', {}, `${title}: ${starts} for each AI`), table(columns, rows)];
 }
@@ -64,7 +65,7 @@ export function runningFinal(data) {
   const { final } = data.status;
   if (!final?.round || data.finals.some((one) => one.round >= final.round)) return null;
   const due = seconds(final.result_by);
-  const played = final.of_games ? `${number(final.games ?? 0)} of ${number(final.of_games)} games played` : null;
+  const played = final.of_games ? `${number(final.games ?? 0)} of at most ${number(final.of_games)} games played` : null;
   return section(
     `Final of round ${final.round}: being played now`,
     [due && (due > Date.now() / 1000 ? `Result by ${when(due)}` : 'The result is due'), played].filter(Boolean).join(', '),
@@ -80,14 +81,15 @@ export function finalView(final, data, leaders = []) {
     plural(final.games, 'game'),
     verdict(final),
     since(final, leaders),
-    results('All starting places', final.all_starts, data),
-    results('The poorest third of them', final.worst_third_of_starts, data),
+    results('All starting places', final.all_starts, data, final.measure),
+    results('The poorest third of them', final.worst_third_of_starts, data, final.measure),
     h(
       'dl',
       { class: 'terms' },
       [
         ['Who was in it', final.chosen],
         ['How it was decided', final.rule],
+        ['What was changed on the way', final.changes.join(' ')],
         ['What it does not show', final.limits],
       ]
         .filter(([, text]) => text)

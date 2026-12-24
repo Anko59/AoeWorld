@@ -9,7 +9,8 @@ import pytest
 from test_league import card, entry, root  # noqa: F401 (a fixture)
 from test_league_mutators import at_work, job, said
 
-from league import league, mutators, service, store
+from league import league, service, store
+from league.authors import mutators
 
 
 def test_an_answer_costs_what_the_dearest_provider_takes(monkeypatch):
@@ -37,7 +38,7 @@ def test_a_job_put_off_obeys_the_limit_of_today(root):  # noqa: F811
     judge.postpone(job("m1", before))
     now = {**before, "cap_usd": 1}
     again = judge.next_job([now], [now])[0]
-    assert again["id"] == "m1" and judge.share(again["model"], [now], {"Paid": 0.5}) <= 0.5
+    assert again["id"] == "m1" and judge.allowance(again["model"], {"Paid": 0.5}) <= 0.5
 
 
 def failed(root_, **more):
