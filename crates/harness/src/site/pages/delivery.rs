@@ -3,10 +3,11 @@
 //! recorded: the delivery line of its review marker and the trailers of its
 //! merge commit (docs/post-push.md, written by #1545).
 use super::layout::{Point, chart, section, show, table};
-use crate::ci_report::{chart::Axis, format::escape};
+use crate::ci_report::format::escape;
 use crate::site::{
     Site,
     game::{number, text},
+    look::{Sheet, settings},
     store::Row,
 };
 use std::collections::BTreeMap;
@@ -60,7 +61,7 @@ pub(crate) fn unknown_models(pulls: &[Row]) -> (usize, usize) {
     (unknown, tagged.len())
 }
 
-pub(crate) fn delivery(site: &Site) -> String {
+pub(crate) fn delivery(site: &Site, sheet: &mut Sheet) -> String {
     let pulls = &site.pulls;
     if pulls.is_empty() {
         return r#"<p class="empty">No merged pull request collected yet.</p>"#.into();
@@ -75,7 +76,6 @@ pub(crate) fn delivery(site: &Site) -> String {
     }
     let point = |day: &str, value: f64, tip: String| Point {
         at: format!("{day}T00:00:00Z"),
-        stretch: 0,
         value,
         tip,
     };
@@ -89,16 +89,17 @@ pub(crate) fn delivery(site: &Site) -> String {
             median(e.1.clone()).map(|h| point(d, h, format!("{d} · median {h:.1} h to merge")))
         })
         .collect();
-    let mut html = String::new();
+    let mut html = settings(false);
     section(
         &mut html,
         "merged",
         "Pull requests merged per day",
         "",
         &chart(
-            "merged",
-            "merged",
-            Axis::Count,
+            sheet,
+            "merged-chart",
+            "Merged a day",
+            "pull requests",
             vec![("merged".into(), merged)],
         ),
     );
@@ -108,10 +109,10 @@ pub(crate) fn delivery(site: &Site) -> String {
         "Hours from opening to merge, median per day",
         "",
         &chart(
+            sheet,
             "to-merge",
+            "From opening to merge",
             "hours",
-            // Minutes' axis writes plain values: no rounding that repeats a tick.
-            Axis::Minutes,
             vec![("hours".into(), time)],
         ),
     );

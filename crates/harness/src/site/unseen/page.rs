@@ -2,11 +2,9 @@
 //! price; each opens to its figures, a chart over time and where the men stand.
 use super::{Figure, Measured, Places, Scenario, Side, mean, measured};
 use crate::{
-    ci_report::{
-        chart::Axis,
-        format::{escape, signed},
-    },
+    ci_report::format::{escape, signed},
     site::{
+        look::Sheet,
         pages::layout::{Point, chart, show},
         store::Row,
     },
@@ -236,7 +234,7 @@ fn maps(places: &Places) -> String {
 }
 
 /// The gap of each judged figure, one point per measurement.
-fn over_time(all: &[Measured], scenario: &Scenario) -> String {
+fn over_time(all: &[Measured], scenario: &Scenario, sheet: &mut Sheet) -> String {
     let mine: Vec<&Measured> = all
         .iter()
         .filter(|m| m.scenario.id == scenario.id)
@@ -257,7 +255,6 @@ fn over_time(all: &[Measured], scenario: &Scenario) -> String {
                     let gap = then.gap_pct?;
                     Some(Point {
                         at: m.when.clone(),
-                        stretch: 0,
                         value: gap,
                         tip: format!("{} · {}: {}", m.sha, figure.name, signed(gap)),
                     })
@@ -269,15 +266,16 @@ fn over_time(all: &[Measured], scenario: &Scenario) -> String {
     format!(
         "<h3>The gap over time</h3>{}",
         chart(
-            &format!("gap-{}", escape(&scenario.id)),
-            "gap between unseen and full play in percent",
-            Axis::Percent,
+            sheet,
+            &format!("gap-{}", scenario.id),
+            "Unseen against full play",
+            "%",
             series
         )
     )
 }
 
-fn scene(all: &[Measured], one: &Measured) -> String {
+fn scene(all: &[Measured], one: &Measured, sheet: &mut Sheet) -> String {
     let scenario = &one.scenario;
     let mut facts = vec![match scenario.runs {
         1 => "One run each way".to_owned(),
@@ -313,13 +311,13 @@ fn scene(all: &[Measured], one: &Measured) -> String {
         row(scenario),
         escape(&scenario.what),
         escape(&facts.join(", ")),
-        over_time(all, scenario),
+        over_time(all, scenario, sheet),
         scenario.places.as_ref().map(maps).unwrap_or_default(),
     )
 }
 
 /// The body of the page from the stored rows.
-pub(crate) fn body(rows: &[Row]) -> String {
+pub(crate) fn body(rows: &[Row], sheet: &mut Sheet) -> String {
     let all = measured(rows);
     let latest = latest(&all);
     let differ = latest
@@ -341,7 +339,7 @@ pub(crate) fn body(rows: &[Row]) -> String {
         let scenes: String = latest
             .iter()
             .filter(|m| group(&m.scenario.id).1 == name)
-            .map(|m| scene(&all, m))
+            .map(|m| scene(&all, m, sheet))
             .collect();
         let _ = write!(
             html,

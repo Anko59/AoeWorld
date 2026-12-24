@@ -9,7 +9,10 @@ mod backfill;
 mod collect;
 pub(crate) mod game;
 mod guard;
+mod look;
 mod pages;
+mod plain;
+mod scale;
 pub(crate) mod store;
 #[cfg(test)]
 mod tests;
@@ -176,6 +179,7 @@ pub(crate) fn write(site: &Site, data: &Path, out: &Path) -> Result<()> {
     for (file, html) in pages::render(site) {
         fs::write(out.join(file), html)?;
     }
+    look::write(out)?;
     fs::create_dir_all(out.join("ai"))?;
     fs::write(
         out.join(tournament::NAME),

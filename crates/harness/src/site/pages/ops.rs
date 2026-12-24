@@ -1,14 +1,15 @@
 //! Cost by part of the tick, the browser numbers and CI health.
 use super::layout::{Point, chart, section, show, table};
-use crate::ci_report::{chart::Axis, format::escape};
+use crate::ci_report::format::escape;
 use crate::site::{
     Site,
     game::{STAGES, number, text},
+    look::{Graph, Run, Sheet, settings},
 };
 use std::collections::BTreeMap;
 
 /// Millions of instructions per tick by part, per stage, from the daily run.
-pub(crate) fn cost(site: &Site) -> String {
+pub(crate) fn cost(site: &Site, sheet: &mut Sheet) -> String {
     let mut html = String::new();
     for stage in STAGES {
         let rows: Vec<_> = site
@@ -58,7 +59,6 @@ pub(crate) fn cost(site: &Site) -> String {
             .filter_map(|r| {
                 Some(Point {
                     at: format!("{}T00:00:00Z", text(r, "day")),
-                    stretch: 0,
                     value: number(r, "millions_per_tick")?,
                     tip: format!(
                         "{} · {} · {} units",
@@ -72,10 +72,11 @@ pub(crate) fn cost(site: &Site) -> String {
         let inner = format!(
             "{}{}",
             chart(
+                sheet,
                 &format!("cost-chart-{stage}"),
-                "all parts",
-                Axis::Count,
-                vec![("millions of instructions per tick".into(), all)]
+                "All parts together",
+                "million instructions a tick",
+                vec![("all parts".into(), all)]
             ),
             table(
                 &head,
@@ -86,7 +87,7 @@ pub(crate) fn cost(site: &Site) -> String {
         section(
             &mut html,
             &format!("cost-{stage}"),
-            &format!("{stage} stage"),
+            &format!("{}{} game", stage[..1].to_uppercase(), &stage[1..]),
             "",
             &inner,
         );
@@ -95,49 +96,98 @@ pub(crate) fn cost(site: &Site) -> String {
         html = r#"<p class="empty">No daily count yet.</p>"#.into();
     }
     format!(
-        r#"<p class="note">Once a day CI counts instructions on all three stages, on every thread, over the first 20 ticks of the measured window, and splits them by part of the tick. Millions of instructions per tick; the share is of the latest day. A day on another place is a different game.</p>{html}"#
+        r#"<p class="note">Once a day CI counts instructions on all three stages, on every thread, over the first 20 ticks of the measured window, and splits them by part of the tick. Millions of instructions per tick; the share is of the latest day. A day on another place is a different game.</p>{}{html}"#,
+        settings(false)
     )
 }
 
+/// The browser's numbers that lead the page, with plain names.
+const BROWSER: [(&str, &str, &str); 5] = [
+    (
+        "Optimized WASM gzip (bytes)",
+        "What a player downloads",
+        "bytes",
+    ),
+    (
+        "Pressure snapshot latency p95 (µs)",
+        "Wait for the game's state, slow case",
+        "µs",
+    ),
+    (
+        "sprites submitted over the script",
+        "Pictures drawn over the test scene",
+        "pictures",
+    ),
+    (
+        "WebGL draw calls over the script",
+        "Draw calls over the test scene",
+        "calls",
+    ),
+    (
+        "terrain tiles projected over the script",
+        "Land tiles placed over the test scene",
+        "tiles",
+    ),
+];
+
 /// One chart per browser number, the value of `dev` per commit.
-pub(crate) fn browser(site: &Site) -> String {
-    let mut by_metric: BTreeMap<&str, Vec<Point>> = BTreeMap::new();
+pub(crate) fn browser(site: &Site, sheet: &mut Sheet) -> String {
+    let mut by_metric: BTreeMap<&str, (Vec<Run>, Vec<Option<f64>>)> = BTreeMap::new();
     for r in &site.client {
         let Some(value) = number(r, "value") else {
             continue;
         };
-        by_metric.entry(text(r, "metric")).or_default().push(Point {
+        let (runs, values) = by_metric.entry(text(r, "metric")).or_default();
+        runs.push(Run {
             at: text(r, "when").to_owned(),
-            stretch: 0,
-            value,
-            tip: format!("{} · {}", text(r, "sha"), show(Some(value), "")),
+            sha: text(r, "sha").to_owned(),
+            ..Run::default()
         });
+        values.push(Some(value));
     }
     if by_metric.is_empty() {
         return r#"<p class="empty">No browser numbers yet.</p>"#.into();
     }
-    let mut cards = String::new();
-    for (index, (metric, points)) in by_metric.into_iter().enumerate() {
-        let latest = points.last().map(|p| p.value);
-        cards.push_str(&format!(
-            "<div><h3>{} · {}</h3>{}</div>",
-            escape(metric),
-            show(latest, ""),
-            chart(
-                &format!("client-{index}"),
-                metric,
-                Axis::Count,
-                vec![(metric.to_owned(), points)]
-            )
-        ));
+    let (mut large, mut others) = (vec![String::new(); BROWSER.len()], String::new());
+    let mut still = Vec::new();
+    for (index, (metric, (runs, values))) in by_metric.into_iter().enumerate() {
+        let lead = BROWSER.iter().position(|(known, ..)| *known == metric);
+        if lead.is_none() && values.windows(2).all(|pair| pair[0] == pair[1]) {
+            still.push(vec![
+                escape(metric),
+                show(values.first().copied().flatten(), ""),
+            ]);
+            continue;
+        }
+        let id = format!("client-{index}");
+        sheet.runs(&id, runs);
+        let (name, unit) = lead.map_or((metric, ""), |at| (BROWSER[at].1, BROWSER[at].2));
+        let html = sheet.figure(Graph {
+            id: id.clone(),
+            name,
+            technical: metric,
+            unit,
+            better: Some("lower"),
+            runs: &id,
+            lines: vec![(name.to_owned(), values)],
+            ..Graph::default()
+        });
+        match lead {
+            Some(at) => large[at] = html,
+            None => others.push_str(&html),
+        }
     }
+    let count = still.len();
     format!(
-        r#"<p class="note">The client bundle size and what the browser draws, as the CI comment of each pull request gives them for <code>dev</code>.</p><div class="cards">{cards}</div>"#
+        r#"<p class="lede">The size of the game's program and what the browser draws in a fixed test scene, measured on <code>dev</code>.</p>{}<section><div class="graphs large">{}</div></section><div class="group"><details class="theme"><summary>Other numbers</summary><div class="graphs">{others}</div></details><details class="theme"><summary>Unchanged since the first run<small>{count}</small></summary>{}</details></div>"#,
+        settings(false),
+        large.concat(),
+        table(&["Number", "Value"], &[false, true], &still)
     )
 }
 
 /// Runs of ci.yml on dev: how pushes ended, minutes per run and per job.
-pub(crate) fn ci(site: &Site) -> String {
+pub(crate) fn ci(site: &Site, sheet: &mut Sheet) -> String {
     let pushes: Vec<_> = site
         .ci_runs
         .iter()
@@ -156,12 +206,12 @@ pub(crate) fn ci(site: &Site) -> String {
         count("failure"),
         count("cancelled")
     );
+    html.push_str(&settings(false));
     let minutes: Vec<Point> = pushes
         .iter()
         .filter_map(|r| {
             Some(Point {
                 at: text(r, "when").to_owned(),
-                stretch: 0,
                 value: number(r, "minutes")?,
                 tip: format!(
                     "{} · {} · {}",
@@ -178,9 +228,10 @@ pub(crate) fn ci(site: &Site) -> String {
         "Minutes per run on a push to dev",
         "From the first job's start to the last job's end.",
         &chart(
+            sheet,
             "run-minutes",
-            "minutes",
-            Axis::Minutes,
+            "Minutes per run",
+            "min",
             vec![("minutes".into(), minutes)],
         ),
     );
@@ -191,7 +242,6 @@ pub(crate) fn ci(site: &Site) -> String {
         };
         jobs.entry(text(r, "job")).or_default().push(Point {
             at: format!("{}T00:00:00Z", text(r, "day")),
-            stretch: 0,
             value,
             tip: format!(
                 "{} · {} · {value:.1} min over {} jobs",
@@ -201,17 +251,30 @@ pub(crate) fn ci(site: &Site) -> String {
             ),
         });
     }
+    let mut longest: Vec<(&str, Vec<Point>)> = jobs.into_iter().collect();
+    longest.sort_by(|a, b| {
+        let last = |points: &[Point]| points.last().map_or(0.0, |p| p.value);
+        last(&b.1).total_cmp(&last(&a.1))
+    });
+    let charts: String = longest
+        .into_iter()
+        .enumerate()
+        .map(|(index, (job, points))| {
+            chart(
+                sheet,
+                &format!("job-{index}"),
+                job,
+                "min",
+                vec![(job.to_owned(), points)],
+            )
+        })
+        .collect();
     section(
         &mut html,
         "jobs",
-        "Median minutes per job, by day",
-        "Jobs of runs on pushes to dev.",
-        &chart(
-            "job-minutes",
-            "jobs",
-            Axis::Minutes,
-            jobs.into_iter().map(|(k, v)| (k.to_owned(), v)).collect(),
-        ),
+        "Minutes per job",
+        "The middle of each day's runs on pushes to dev, the longest job first.",
+        &format!(r#"<div class="graphs">{charts}</div>"#),
     );
     let recent: Vec<Vec<String>> = site
         .ci_runs

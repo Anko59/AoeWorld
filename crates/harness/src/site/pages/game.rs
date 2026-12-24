@@ -1,9 +1,12 @@
-//! Today's page and the three stage pages: the owner's first metrics page.
-use super::layout::{Point, change_cell, chart, section, show, table};
-use crate::ci_report::{chart::Axis, format::escape};
+//! The three stage pages, and the tables of the owner's first metrics page.
+use super::layout::{change_cell, show, table};
+use crate::ci_report::format::escape;
 use crate::site::{
     Site,
     game::{self, STAGES, number, text},
+    look::{Graph, Run, SCALE_NOTE, Sheet, settings},
+    plain::{THEMES, per_unit, plain},
+    store::Row,
 };
 use std::fmt::Write;
 
@@ -11,40 +14,7 @@ fn day(at: &str) -> &str {
     at.get(..10).unwrap_or(at)
 }
 
-/// The sentence under the title of Today: what has been measured.
-fn lede(site: &Site) -> String {
-    let rows = &site.stage_rows;
-    let Some(first) = rows.first() else {
-        return r#"<p class="lede">No stage game measured yet.</p>"#.into();
-    };
-    let mut shas: Vec<&str> = rows.iter().map(|r| text(r, "sha")).collect();
-    shas.sort_unstable();
-    shas.dedup();
-    let late = rows
-        .iter()
-        .rfind(|r| text(r, "stage") == "late" && number(r, "size.units").is_some());
-    let units = late.and_then(|r| number(r, "size.units"));
-    let unwatched = late
-        .and_then(|r| Some(number(r, "size.units_as_groups")? / units? * 100.0))
-        .map_or("—".to_owned(), |p| format!("{p:.0}"));
-    // The place of the newest game: a return to an earlier map is a move too.
-    let place = site
-        .stage_rows
-        .last()
-        .and_then(|r| number(r, "list"))
-        .and_then(|list| site.stretches.get((list as usize).checked_sub(1)?))
-        .map_or("—", |s| s.place.as_str());
-    format!(
-        r#"<p class="lede">Since <b>{}</b>, CI has measured <b>{}</b> commits of <code>dev</code>, each on three stages of a real nightly game. The game moved to a new place <b>{}</b> times; the latest is <b>{}</b>, with <b>{}</b> units at its late stage, <b>{unwatched}</b>% of them on land nobody watches.</p>"#,
-        day(game::text(first, "when")),
-        shas.len(),
-        game::moves(&site.stage_rows),
-        escape(place),
-        show(units, "size.units"),
-    )
-}
-
-fn places_list(site: &Site) -> String {
+pub(crate) fn places_list(site: &Site) -> String {
     let mut html = String::from(r#"<ul class="events">"#);
     for s in &site.stretches {
         let units = s
@@ -69,7 +39,7 @@ fn places_list(site: &Site) -> String {
 }
 
 /// The key rows on the three stages: latest value and like-for-like change.
-fn scoreboard(site: &Site) -> String {
+pub(crate) fn scoreboard(site: &Site) -> String {
     let rows: Vec<Vec<String>> = site
         .tracked
         .iter()
@@ -94,25 +64,6 @@ fn scoreboard(site: &Site) -> String {
     )
 }
 
-/// The page body of Today, before the CI and delivery parts.
-pub(crate) fn today(site: &Site, html: &mut String) {
-    html.push_str(&lede(site));
-    section(
-        html,
-        "places",
-        "Where the nightly game was played",
-        "A line breaks where the nightly game moved to another place, because a new place is a different game: compare inside a stretch, not across a break. \"Like for like\" is the change inside each stretch, added up over the stretches.",
-        &places_list(site),
-    );
-    section(
-        html,
-        "key",
-        "The metrics that decide \"no worse\", on the three stages",
-        "Latest value on the newest commit, then the like-for-like change since the first measured commit. Green and red say whether the change goes the way the metric should; grey metrics have no better side. A dash means the numbers are too small to compare.",
-        &scoreboard(site),
-    );
-}
-
 const STAGE_NOTES: [(&str, &str); 3] = [
     (
         "the nightly game at tick 18,000",
@@ -128,107 +79,112 @@ const STAGE_NOTES: [(&str, &str); 3] = [
     ),
 ];
 
-/// One stage page: a chart per tracked row, grouped, with its change; then
-/// the rows that have no history on this stage.
-pub(crate) fn stage(site: &Site, index: usize) -> (String, String) {
+/// The games as the charts share them.
+pub(crate) fn runs(rows: &[&Row]) -> Vec<Run> {
+    rows.iter()
+        .map(|r| Run {
+            at: text(r, "when").to_owned(),
+            place: number(r, "list").and_then(|list| (list as usize).checked_sub(1)),
+            sha: text(r, "sha").to_owned(),
+            units: number(r, "size.units"),
+            note: String::new(),
+        })
+        .collect()
+}
+
+/// One stage page: the important rows large, the others folded by theme, then
+/// those that never moved and those without history on this stage.
+pub(crate) fn stage(site: &Site, index: usize, sheet: &mut Sheet) -> String {
     let stage = STAGES[index];
     let (tick, note) = STAGE_NOTES[index];
-    let title = format!("{}{} stage: {tick}", stage[..1].to_uppercase(), &stage[1..]);
-    let mut html = String::new();
-    let _ = write!(html, r#"<p class="note">{}</p>"#, escape(note));
-    let rows: Vec<_> = site
+    let rows: Vec<&Row> = site
         .stage_rows
         .iter()
         .filter(|r| text(r, "stage") == stage)
         .collect();
-    let mut groups: Vec<&str> = Vec::new();
+    sheet.runs(stage, runs(&rows));
+    let mut large = String::new();
+    let mut themes = vec![(0, String::new()); THEMES.len()];
+    let (mut still, mut missing) = (Vec::new(), Vec::new());
     for t in &site.tracked {
-        let group = game::group_of(&t.path, t.kind.as_deref());
-        if !groups.contains(&group) {
-            groups.push(group);
-        }
-    }
-    let mut missing = Vec::new();
-    for group in groups {
-        let mut cards = String::new();
-        for t in site
-            .tracked
-            .iter()
-            .filter(|t| game::group_of(&t.path, t.kind.as_deref()) == group)
-        {
-            let points: Vec<Point> = rows
-                .iter()
-                .filter_map(|r| {
-                    let value = number(r, &t.path)?;
-                    Some(Point {
-                        at: text(r, "when").to_owned(),
-                        stretch: number(r, "list").unwrap_or(0.0) as usize,
-                        value,
-                        tip: format!(
-                            "{} · {} · {}",
-                            text(r, "place"),
-                            text(r, "sha"),
-                            show(Some(value), &t.path)
-                        ),
-                    })
-                })
-                .collect();
-            if points.is_empty() {
-                missing.push(vec![
-                    escape(&t.label),
-                    escape(group),
-                    escape(game::measured(false, &t.path)),
-                ]);
-                continue;
-            }
-            let c = game::change(&site.stage_rows, stage, &t.path);
-            let change = c.as_ref().and_then(|c| c.change);
-            // A per-mille row is drawn in percent, as its heading and tips show it.
-            let points = if t.path.ends_with("_permille") {
-                points
-                    .into_iter()
-                    .map(|p| Point {
-                        value: p.value / 10.0,
-                        ..p
-                    })
-                    .collect()
-            } else {
-                points
-            };
-            let _ = write!(
-                cards,
-                "<div><h3>{} · {} · {}</h3>{}</div>",
+        let words = plain(t);
+        let values: Vec<Option<f64>> = rows.iter().map(|r| number(r, &t.path)).collect();
+        let mut known = values.iter().flatten();
+        let Some(first) = known.next() else {
+            missing.push(vec![
+                escape(&words.name),
                 escape(&t.label),
-                show(c.map(|c| c.latest), &t.path),
-                change_cell(change, game::tone(change, t.better.as_deref())),
-                chart(
-                    &format!("{stage}-{}", t.path.replace('.', "-")),
-                    &t.label,
-                    Axis::Count,
-                    vec![(t.label.clone(), points)]
-                )
-            );
+                escape(game::measured(false, &t.path)),
+            ]);
+            continue;
+        };
+        if !words.important && known.all(|v| v == first) {
+            still.push(vec![
+                escape(&words.name),
+                escape(&t.label),
+                escape(THEMES[words.theme]),
+                show(Some(*first), &t.path),
+            ]);
+            continue;
         }
-        if !cards.is_empty() {
-            section(
-                &mut html,
-                &group.replace(' ', "-"),
-                group,
-                "",
-                &format!(r#"<div class="cards">{cards}</div>"#),
+        let html = sheet.figure(Graph {
+            id: format!("{stage}-{}", t.path.replace('.', "-")),
+            name: &words.name,
+            technical: &t.label,
+            unit: words.unit,
+            better: t.better.as_deref(),
+            runs: stage,
+            lines: vec![(words.name.clone(), values)],
+            share: t.path.ends_with("_permille"),
+            per_unit: per_unit(&t.path),
+            scaled: false,
+        });
+        if words.important {
+            large.push_str(&html);
+        } else {
+            themes[words.theme].0 += 1;
+            themes[words.theme].1.push_str(&html);
+        }
+    }
+    let mut html = format!(
+        r#"<p class="lede">{}, measured after every push to <code>dev</code>.</p>{}<details class="fold"><summary>What "same scale" does, and what is counted here</summary><p class="note">{SCALE_NOTE}</p><p class="note">{}</p></details><section><h2>The important ones</h2><div class="graphs large">{large}</div></section><section><h2>Everything else, by theme</h2><input type="search" placeholder="Find a metric" aria-label="Find a metric"><div>"#,
+        escape(&format!("{}{}", tick[..1].to_uppercase(), &tick[1..])),
+        settings(true),
+        escape(note),
+    );
+    for (name, (count, charts)) in THEMES.iter().zip(themes) {
+        if count > 0 {
+            let _ = write!(
+                html,
+                r#"<details class="theme"><summary>{name}<small>{count}</small></summary><div class="graphs">{charts}</div></details>"#
             );
         }
     }
-    section(
-        &mut html,
-        "not-charted",
-        "Tracked, but with no history on this stage",
-        "Rows of gates/benchmark/rows.json that no stage game of this stage has measured yet.",
-        &table(
-            &["Metric", "Group", "Measured"],
-            &[false, false, false],
-            &missing,
+    for (title, count, table) in [
+        (
+            "Unchanged since the first game",
+            still.len(),
+            table(
+                &["Metric", "In the code", "Theme", "Value"],
+                &[false, false, false, true],
+                &still,
+            ),
         ),
-    );
-    (title, html)
+        (
+            "Tracked, not measured on this stage yet",
+            missing.len(),
+            table(
+                &["Metric", "In the code", "Measured"],
+                &[false, false, false],
+                &missing,
+            ),
+        ),
+    ] {
+        let _ = write!(
+            html,
+            r#"<details class="theme"><summary>{title}<small>{count}</small></summary>{table}</details>"#
+        );
+    }
+    html.push_str("</div></section>");
+    html
 }
