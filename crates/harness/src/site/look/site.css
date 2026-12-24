@@ -20,8 +20,10 @@
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 main { max-width: 1240px; margin: 0 auto; padding: 20px 16px 64px; }
+@font-face { font-family: Cinzel; src: url(cinzel.ttf); font-weight: 400 900; font-display: swap; }
 h1, h2, p, dl, dd, ul, ol, figure { margin: 0; padding: 0; }
-h1 { font-size: 30px; line-height: 1.15; letter-spacing: -0.01em; }
+h1, h2, #champion b { font-family: Cinzel, Georgia, serif; font-weight: 600; }
+h1 { font-size: 30px; line-height: 1.15; text-wrap: balance; }
 h3 { margin: 0; font-size: 15px; line-height: 1.4; }
 h1 a { color: inherit; text-decoration: none; }
 h2 { font-size: 19px; line-height: 1.3; text-wrap: balance; }
@@ -49,7 +51,34 @@ header { display: flex; flex-direction: column; gap: 10px; }
 .tabs a[aria-current] { color: var(--ink); font-weight: 600; border-color: var(--ink); }
 
 
-main > header { margin-bottom: 28px; }
+/* The masthead is the game's start menu: dark in both themes, parchment and gold. */
+.masthead {
+  --page: #15100c; --surface: #251c14; --ink: #f5e9cf; --soft: #c2af91; --hair: #3a2e20; --rule: #503f2a;
+  --good: #7fd07f; --bad: #ff9a8f; --wash: rgba(255, 227, 161, 0.08);
+  background: var(--page); color: var(--ink); border-bottom: 1px solid #8a6f45;
+}
+.masthead > div { display: grid; gap: 14px 48px; width: 100%; max-width: 1240px; margin: 0 auto; padding: 14px 16px 24px; }
+.masthead > div > * { min-width: 0; }
+.masthead .site { margin: 0; }
+.masthead h1 { color: #ffe3a1; }
+.masthead .site .groups a[aria-current], .masthead .tabs a[aria-current] { border-color: #d5b473; }
+.shield { flex: none; }
+.shield .charge { fill: var(--surface); opacity: 0.88; }
+.shield .rim { fill: none; stroke: var(--ink); stroke-opacity: 0.35; }
+.shield .initial { fill: #ffffff; font-size: 11px; font-weight: 700; }
+#champion { display: flex; gap: 14px; align-items: center; min-height: 64px; text-decoration: none; }
+#champion small, #champion b { display: block; }
+#champion b { font-size: 20px; line-height: 1.3; }
+#newest { min-height: 200px; }
+#newest video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border: 1px solid #8a6f45; }
+#newest figcaption { margin-top: 8px; font-size: 13px; color: var(--soft); }
+@media (min-width: 900px) {
+  .masthead > div:has(#newest) { grid-template: auto 1fr auto auto 1fr / minmax(0, 5fr) minmax(0, 7fr); }
+  .masthead > div:has(#newest) .site { grid-column: 1 / -1; }
+  .masthead > div:has(#newest) :is(h1, .lede, #champion) { grid-column: 1; }
+  .masthead > div:has(#newest) h1 { align-self: end; font-size: 44px; }
+  .masthead #newest { grid-area: 2 / 2 / 6 / 3; min-height: 400px; }
+}
 main { display: flex; flex-direction: column; }
 main > section, main > .group { margin-bottom: 44px; }
 section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }

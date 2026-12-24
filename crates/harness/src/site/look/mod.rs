@@ -7,9 +7,19 @@ use serde_json::{Value, json};
 use std::{collections::BTreeMap, fmt::Write, fs, path::Path};
 
 /// The files beside the pages.
-pub(crate) const FILES: [(&str, &str); 2] = [
-    ("site.css", include_str!("site.css")),
-    ("site.js", include_str!("site.js")),
+pub(crate) const FILES: [(&str, &[u8]); 5] = [
+    ("site.css", include_bytes!("site.css")),
+    ("site.js", include_bytes!("site.js")),
+    ("face.js", include_bytes!("face.js")),
+    // The heading letters of the game, free under the licence beside them.
+    (
+        "cinzel.ttf",
+        include_bytes!("../../../../../web/fonts/cinzel.ttf"),
+    ),
+    (
+        "cinzel-licence.txt",
+        include_bytes!("../../../../../web/fonts/FONT-LICENSE.txt"),
+    ),
 ];
 
 pub(crate) fn write(out: &Path) -> Result<()> {

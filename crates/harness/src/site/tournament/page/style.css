@@ -19,10 +19,6 @@
 .terms dd { color: var(--soft); }
 
 .ai { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
-.shield { flex: none; }
-.shield .charge { fill: var(--surface); opacity: 0.88; }
-.shield .rim { fill: none; stroke: var(--ink); stroke-opacity: 0.35; }
-.shield .initial { fill: #ffffff; font-size: 11px; font-weight: 700; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; list-style: none; font-size: 14px; }
 .legend li { display: inline-flex; align-items: center; gap: 6px; }
 .plain { list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
