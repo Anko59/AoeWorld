@@ -115,7 +115,8 @@ minutes old.
   The two newest stand on top of the ranking and load only their first picture until somebody plays them.
 
 `browser/tests/tooling/ai-page.spec.ts` opens every view of the page at 375, 768 and 1440 px with long names and
-a deep descent, and fails when two texts overlap or one is cut off. A pull request that changes the page runs it.
+a deep descent, and fails when two texts overlap or one is cut off. It runs on
+every push to `dev` and on a pull request that changes the test: change both when the page gets a new view.
 
 ## Deployment
 

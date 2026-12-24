@@ -103,7 +103,7 @@ export function profileView(data) {
           )
         : null,
       places(ai),
-      videos.length ? section('Videos', null, videoCards(newestFilms(videos, 4), data)) : null,
+      videos.length ? section('Videos', null, videoCards(newestFilms(videos, 4, data), data)) : null,
       section(
         'Against the others',
         'How often it placed ahead in the ranked games they shared.',

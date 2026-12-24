@@ -25,8 +25,11 @@ function field(game, data, focus) {
 
 export const filmOf = (game, data) => data.videos.find((video) => video.game === game.id);
 
-/** The newest films, and those of no listed game, which have no row to stand in. */
-export const newestFilms = (videos, most) => videos.filter((video, i) => i < most || !video.game);
+/** The newest films, and those that stand in no game's row. */
+export const newestFilms = (videos, most, data) => {
+  const inRow = new Set(data.games.map((game) => filmOf(game, data)));
+  return videos.filter((video, i) => i < most || !inRow.has(video));
+};
 
 const player = (video, preload) =>
   // The start time makes phones draw the first picture; the film itself loads on play.
@@ -112,7 +115,7 @@ export function gamesView(data) {
   return {
     title: 'Games and videos',
     nodes: [
-      section('Videos', null, data.videos.length ? videoCards(newestFilms(data.videos, FILMS), data) : empty('No video yet. Important games are filmed in the real game and appear here.')),
+      section('Videos', null, data.videos.length ? videoCards(newestFilms(data.videos, FILMS, data), data) : empty('No video yet. Important games are filmed in the real game and appear here.')),
       notable.length ? section('Games worth a look', null, gameTable(notable, data)) : null,
       section(
         'Latest games',

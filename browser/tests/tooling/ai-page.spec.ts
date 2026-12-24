@@ -83,6 +83,11 @@ const faults = (page: Page) =>
           )
             continue;
           const clip = up.getBoundingClientRect();
+          // A box may shorten a text on purpose only where it says so (.clamp).
+          const hides =
+            rect.left < clip.left - 1 || rect.right > clip.right + 1;
+          if (hides && !parent.closest(".tabs, .clamp, thead"))
+            found.push(`cut off: ${text.slice(0, 50)}`);
           box.l = Math.max(box.l, clip.left);
           box.t = Math.max(box.t, clip.top);
           box.r = Math.min(box.r, clip.right);
@@ -144,6 +149,9 @@ test("the AI tournament page leaves out what nobody has and tells a final from t
   page,
 }) => {
   const results = awkwardResults();
+  const filmed = results.videos[1];
+  if (!filmed) throw new Error("the results have no films");
+  results.videos.push({ ...filmed, title: "An older one" });
   await open(page, results);
   const view = page.locator("#view");
   await expect(view).toContainText("Winners of round 1 (23 December)");
@@ -168,6 +176,8 @@ test("the AI tournament page leaves out what nobody has and tells a final from t
 
   // A film stands in its game's own row and loads when it is opened.
   await page.locator("#tabs a", { hasText: "Games" }).click();
+  // An older film of the same game has no row, so it stays among the cards.
+  await expect(view.locator(".videos article")).toHaveCount(7);
   const film = view.locator(".games details.film").first();
   await expect(film.locator("video")).toHaveCount(0);
   await film.locator("summary").click();
