@@ -5,7 +5,8 @@ use aoe_core::TileRect;
 const OWNER: PlayerId = PlayerId(0);
 
 /// A village without villagers, a pen of walls holding five of them beside
-/// (100, 100), and one free villager further off who founds a house there.
+/// (100, 100), and one free villager further off, near enough to be hired for the house
+/// founded there.
 fn penned() -> (GameWorld, Vec<EntityId>, EntityId, EntityId) {
     let (mut w, _, _) = village();
     let residents: Vec<_> = w
@@ -33,7 +34,7 @@ fn penned() -> (GameWorld, Vec<EntityId>, EntityId, EntityId) {
     for x in 104..=108 {
         villager_at(&mut w, x, 100);
     }
-    let free = villager_at(&mut w, 100, 112);
+    let free = villager_at(&mut w, 100, 110);
     let house = w
         .issue_build(OWNER, &[], BuildingKind::House, at(100, 100), false)
         .unwrap();

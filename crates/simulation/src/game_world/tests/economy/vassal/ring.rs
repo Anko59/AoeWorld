@@ -86,8 +86,15 @@ fn a_ring_through_forest_with_narrow_openings_leaves_a_way() {
     let w = &mut fixture.world;
     let center = tile(128, 128);
     let (strips, openings) = narrow_sides(center);
+    // The map's own wood stands on a part of the line already.
     for strip in strips {
-        trees(w, strip);
+        for y in strip.min.y..strip.max.y {
+            for x in strip.min.x..strip.max.x {
+                if w.tile_passable(tile(x, y)) {
+                    trees(w, TileRect::from_xywh(x, y, 1, 1));
+                }
+            }
+        }
     }
     w.place_town_center(OWNER, tile(116, 110)).unwrap();
     let p = w.economy.players.get_mut(&OWNER).unwrap();
