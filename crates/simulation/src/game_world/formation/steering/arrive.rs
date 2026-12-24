@@ -10,6 +10,7 @@ impl GameWorld {
         leader: EntityId,
         changed: &mut Vec<EntityId>,
     ) -> bool {
+        self.renew_taken_places(leader);
         let Some(group) = self.formations.get(&leader) else {
             return false;
         };
