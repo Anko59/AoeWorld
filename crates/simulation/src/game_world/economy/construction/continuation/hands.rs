@@ -297,10 +297,7 @@ impl GameWorld {
         for site in sites {
             hands.extend(self.idle_beside(site));
         }
-        // A builder keeps the load it had before: the next site takes it too.
-        let resting = self.resting_beside_new_sites();
-        hands.retain(|id| self.unit(*id).is_some_and(|u| u.carried.is_none()));
-        hands.extend(resting);
+        hands.extend(self.resting_beside_new_sites());
         for id in hands {
             if !self.free_hand(id) {
                 continue;
@@ -345,10 +342,13 @@ impl GameWorld {
             .collect()
     }
 
-    /// Idle, and neither its owner nor a Steward has other plans for it.
+    /// Idle, and neither its owner nor a Steward has other plans for it. A
+    /// load is no reason to stay for one whose last job was building.
     fn free_hand(&self, id: EntityId) -> bool {
+        let builder = self.economy.dispatch.hands.resting.contains(&id);
         let offices = &self.economy.stewards;
-        self.unit(id).is_some_and(|u| self.is_stray_idle(&u))
+        self.unit(id)
+            .is_some_and(|u| self.is_stray_idle(&u) && (builder || u.carried.is_none()))
             && !self.embarked(id)
             && !self.economy.dispatch.hands.posted.contains(&id)
             && !offices.manual.contains(&id)

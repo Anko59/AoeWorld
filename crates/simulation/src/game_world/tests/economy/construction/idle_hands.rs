@@ -247,24 +247,32 @@ fn a_builder_at_rest_with_a_load_joins_a_new_foundation() {
     assert_eq!(job(&world, builder), Some(near));
 }
 
-/// Its owner cancels the House and places another one a little later.
+/// Its owner cancels the House and places another one later, or while the
+/// builder still walks to the first with wood in hand.
 #[test]
 fn a_builder_whose_foundation_was_cancelled_joins_the_next_one() {
-    let mut world = seated();
-    let builder = villager_at(&mut world, 99, 100);
-    let site = house(&mut world, 104);
-    world
-        .issue_construct(PlayerId(0), &[builder], site)
-        .unwrap();
-    advance(&mut world, 5);
-    world.issue_cancel_construction(PlayerId(0), site).unwrap();
-    advance(&mut world, 50);
-    assert_eq!(job(&world, builder), None);
-    let far = villager_at(&mut world, 150, 100);
-    let near = house(&mut world, 112);
-    world.issue_construct(PlayerId(0), &[far], near).unwrap();
-    advance(&mut world, 5);
-    assert_eq!(job(&world, builder), Some(near));
+    for (load, before, after) in [(None, 150, 5), (Some(4), 1, 150)] {
+        let mut world = seated();
+        let builder = villager_at(&mut world, 99, 100);
+        let index = world.lookup[&builder];
+        world.units[index].state.carried = load.map(|amount| crate::CarriedResource {
+            kind: ResourceKind::Wood,
+            amount,
+        });
+        let site = house(&mut world, 104);
+        world
+            .issue_construct(PlayerId(0), &[builder], site)
+            .unwrap();
+        advance(&mut world, 5);
+        world.issue_cancel_construction(PlayerId(0), site).unwrap();
+        advance(&mut world, before);
+        assert_eq!(job(&world, builder), None);
+        let far = villager_at(&mut world, 150, 100);
+        let near = house(&mut world, 112);
+        world.issue_construct(PlayerId(0), &[far], near).unwrap();
+        advance(&mut world, after);
+        assert_eq!(job(&world, builder), Some(near), "load {load:?}");
+    }
 }
 
 /// A Vassal staffs what it places: the owner's builder stays where it is.
