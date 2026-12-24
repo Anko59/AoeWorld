@@ -323,6 +323,15 @@ fn stock_training_cost(
     )))
 }
 
+/// What the owner pays for one building of `kind` with these techs.
+pub(crate) fn price(kind: BuildingKind, researched: u128) -> Stockpile {
+    let cost = rules(kind).cost;
+    stock(
+        sim::BuildingKind::from_code(kind as u8)
+            .map_or(cost, |native| building_price(native, cost, researched)),
+    )
+}
+
 pub(crate) fn building_price(
     kind: sim::BuildingKind,
     base: sim::Stockpile,

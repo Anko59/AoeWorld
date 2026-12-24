@@ -23,11 +23,11 @@ thread_local! {
 }
 
 #[wasm_bindgen(
-    inline_js = "export function buildings_update(v, tower) { window.aoeBuildings?.update(v, tower); } export function placement_update(v) { window.aoeBuildings?.preview(v); } export function age_progress_update(age, fraction) { window.aoeBuildings?.ageProgress(age, fraction); } export function buildings_bind(callback, catalog) { window.aoeBuildings.catalog(catalog); window.aoeBuildings.bind(callback); } export function buildings_catalog(catalog) { window.aoeBuildings?.catalog(catalog); }"
+    inline_js = "export function buildings_update(v, tower) { window.aoeBuildings?.update(v, tower); } export function placement_update(v, plan) { window.aoeBuildings?.preview(v, plan); } export function age_progress_update(age, fraction) { window.aoeBuildings?.ageProgress(age, fraction); } export function buildings_bind(callback, catalog) { window.aoeBuildings.catalog(catalog); window.aoeBuildings.bind(callback); } export function buildings_catalog(catalog) { window.aoeBuildings?.catalog(catalog); }"
 )]
 extern "C" {
     fn buildings_update(v: &[f64], tower: &[f64]);
-    pub(super) fn placement_update(v: &[f64]);
+    pub(super) fn placement_update(v: &[f64], plan: &str);
     fn age_progress_update(age: f64, fraction: f64);
     fn buildings_catalog(catalog: &[f64]);
     #[wasm_bindgen(catch)]
@@ -347,6 +347,7 @@ fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u3
         (18, 0..=14) => super::steward::menu_order(client, code, target, None),
         (30, _) => super::steward::targeting::retreat(client),
         (31, _) => super::steward::targeting::arm(client, code),
+        (32, _) => construction::compound::arm_compound(client, code as usize, lots as usize),
         _ => (),
     }
 }
