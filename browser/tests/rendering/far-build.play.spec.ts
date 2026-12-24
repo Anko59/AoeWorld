@@ -242,10 +242,18 @@ test("a camp the player laid out is kept by the match and stands as it was drawn
   await page.mouse.click(650, 380);
   await expect(status).toContainText(`Accepted ${sites} building orders`);
 
-  // The camps belong to that match: the next one starts without them.
+  // The camps belong to that match: the next one starts without them. This
+  // reset does not tell the pages of the old world, so visit the new one.
   expect(
     (await request.post("/maps/reset?scenario=feudal-military")).status(),
   ).toBe(204);
+  await page.goto("about:blank");
+  await page.goto(url);
+  await expect(page.locator("#connection")).toHaveText("connected");
+  await openTab(page, "build");
+  await expect(
+    page.getByRole("button", { name: "Edit war camp" }),
+  ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Front", includeHidden: true }),
   ).toHaveCount(0);
