@@ -67,6 +67,7 @@ header { display: flex; flex-direction: column; gap: 10px; }
 .shield .rim { fill: none; stroke: var(--ink); stroke-opacity: 0.35; }
 .shield .initial { fill: #ffffff; font-size: 11px; font-weight: 700; }
 #champion { display: flex; gap: 14px; align-items: center; min-height: 64px; text-decoration: none; }
+.masthead .shield .charge { fill: var(--ink); }
 #champion small, #champion b { display: block; }
 #champion b { font-size: 20px; line-height: 1.3; }
 #newest { min-height: 200px; }
