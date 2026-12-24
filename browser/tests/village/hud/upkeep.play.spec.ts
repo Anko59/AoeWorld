@@ -53,6 +53,7 @@ test("the food HUD shows the upkeep bill, deduction and shortage in a live match
   // Both notices can be read at once.
   const above = await shortage.boundingBox();
   const below = await page.locator("#wood-upkeep-shortage").boundingBox();
-  expect(below!.y).toBeGreaterThanOrEqual(above!.y + above!.height);
+  if (!above || !below) throw new Error("Shortage notice missing");
+  expect(below.y).toBeGreaterThanOrEqual(above.y + above.height);
   await expect(page.locator("#stockpile-wood")).toHaveText("100");
 });
