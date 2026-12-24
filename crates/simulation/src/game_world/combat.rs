@@ -216,6 +216,9 @@ pub(crate) struct Combat {
     /// Acquisition looks taken from the workers since the world began.
     #[cfg(test)]
     pub(crate) looks_used: u64,
+    /// Rings round a target checked for a free melee spot.
+    #[cfg(test)]
+    pub(crate) room_scans: std::sync::atomic::AtomicU64,
 }
 
 impl Combat {

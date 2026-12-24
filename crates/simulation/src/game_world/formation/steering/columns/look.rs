@@ -59,6 +59,7 @@ impl GameWorld {
             };
             (detached || contact.is_some()).then_some((detached, contact))
         });
+        let mut lookouts = Vec::new();
         for (leader, look) in leaders.into_iter().zip(looks) {
             let Some((detached, contact)) = look else {
                 continue;
@@ -76,7 +77,8 @@ impl GameWorld {
                     continue;
                 }
             }
-            self.look_on_march(leader, changed);
+            lookouts.push(leader);
         }
+        self.look_on_march(&lookouts, changed);
     }
 }

@@ -321,56 +321,6 @@ impl GameWorld {
                 .is_ok_and(|destination| destination.is_some())
     }
 
-    /// `melee_positions(unit, range, goal).any(interaction_point_free)` without
-    /// building or sorting the list: the first free legal spot ends the scan.
-    fn melee_position_free(&self, unit: &crate::GameUnit, range: i64, goal: &Goal) -> bool {
-        let id = unit.id;
-        let vouched = std::cell::Cell::new(false);
-        let valid = |at: WorldPosition| {
-            goal.distance_squared(at) <= range * range
-                && self.config.valid_ground_position(at)
-                && !self.economy.blocked_tiles.contains(&at.tile_floor())
-                && self
-                    .unit_tile_passable(unit.kind, at.tile_floor(), &|| false)
-                    .unwrap_or(false)
-                && self.body_position_clear(unit.kind, at)
-                && self.ring_point_reachable(unit, goal, at, &vouched)
-        };
-        // Some(true): a free spot; Some(false): legal spots, all taken.
-        let scan = |points: Vec<WorldPosition>| {
-            let mut any_valid = false;
-            for at in points {
-                // A free point is legal by definition (`interaction_point_free`
-                // repeats every other legality test), so only a taken one
-                // needs the separate legality check.
-                if goal.distance_squared(at) <= range * range {
-                    if self.interaction_point_free(id, at)
-                        && self.ring_point_reachable(unit, goal, at, &vouched)
-                    {
-                        return Some(true);
-                    }
-                    any_valid = any_valid || valid(at);
-                }
-            }
-            any_valid.then_some(false)
-        };
-        let ring = match goal {
-            Goal::Building(rect) => perimeter_positions(*rect, unit.kind),
-            Goal::Unit(at, target_radius) => circle_positions(
-                *at,
-                (unit.kind.collision_radius() + target_radius + 8).min(range as i32),
-            ),
-        };
-        match (scan(ring), goal) {
-            (Some(true), _) => true,
-            (Some(false), _) => self.crowded_melee_contact(id, goal),
-            (None, Goal::Unit(at, _)) => scan(circle_positions(*at, range as i32))
-                .is_some_and(|free| free || self.crowded_melee_contact(id, goal)),
-            // No side in reach yet: the order looks for a way in, or a breach.
-            (None, Goal::Building(_)) => true,
-        }
-    }
-
     /// An attack the unit chose itself (acquisition, or an attack-move
     /// member) gives up a target whose every spot is taken (`wait` is
     /// `Crowded`) while it stands, with no route, out of reach: it looks for another enemy or marches on rather than
@@ -485,4 +435,6 @@ impl GameWorld {
 }
 
 mod geometry;
+mod room;
 use geometry::{circle_positions, direct_firing_tile, tile_along_ray};
+pub(super) use room::Room;
