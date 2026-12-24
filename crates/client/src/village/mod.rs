@@ -63,6 +63,8 @@ pub(crate) struct Village {
     pub pending_training: production::PendingTraining,
     /// Far-view build orders not yet acknowledged, with the villagers each names.
     pub pending_far_builds: std::collections::BTreeMap<u64, usize>,
+    /// Far-view build orders accepted and refused since none was pending.
+    pub far_builds_answered: [usize; 2],
     pub here_orders: production::here::Batch,
     /// Where the far view's "Units here" sends every unit it trains.
     pub here_destination: Option<aoe_core::WorldPosition>,
@@ -81,6 +83,8 @@ pub(crate) struct Village {
     pub hovered_resource: std::cell::Cell<Option<u64>>,
     pub focused: bool,
     pub placement: Option<aoe_protocol::BuildingKind>,
+    /// The war camp or other group armed with `placement`, laid out around the click.
+    pub compound: Option<construction::compound::Compound>,
     pub repeat_placement: bool,
     pub far_placement: bool,
     pub wall_start: Option<aoe_core::TileCoord>,

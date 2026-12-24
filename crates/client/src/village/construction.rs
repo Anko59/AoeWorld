@@ -2,6 +2,7 @@
 use super::{Client, orders::send, owner};
 use crate::{building_ui, playground::game::map};
 use aoe_core::{EntityId, ScreenPoint, TileCoord, TileRect};
+pub(crate) mod compound;
 pub(crate) mod strategic;
 
 use aoe_protocol::{BuildingKind, ConstructionState, GameplayClientMessage as Message, UnitKind};
@@ -74,6 +75,7 @@ pub(super) fn arm(client: &mut Client, kind: BuildingKind) {
     client.village.garrison_cursor = false;
     client.village.far_placement = crate::playground::game::strategic::active(client);
     client.village.placement = Some(kind);
+    client.village.compound = None;
     client.village.repeat_placement = false;
     client.village.wall_start = None;
     client.village.clear_move_cursor();
@@ -89,6 +91,7 @@ pub(in super::super) fn cancel(client: &mut Client) {
     client.village.unload_cursor = false;
     client.village.far_placement = false;
     client.village.placement = None;
+    client.village.compound = None;
     client.village.repeat_placement = false;
     client.village.wall_start = None;
     let _ = client.canvas.set_attribute("data-order-mode", "");
@@ -102,6 +105,23 @@ pub(super) fn origin(client: &Client, point: ScreenPoint) -> Option<TileCoord> {
 
 #[inline(never)]
 pub(super) fn valid(client: &Client, kind: BuildingKind, origin: TileCoord) -> bool {
+    let built = |tile| {
+        client
+            .village
+            .buildings
+            .iter()
+            .any(|b| b.contains_tile(tile))
+    };
+    valid_among(client, kind, origin, built)
+}
+
+/// `valid`, where the caller knows which tiles are `built` on.
+fn valid_among(
+    client: &Client,
+    kind: BuildingKind,
+    origin: TileCoord,
+    built: impl Fn(TileCoord) -> bool,
+) -> bool {
     let rules = building_ui::rules(kind);
     let footprint = TileRect::from_xywh(origin.x, origin.y, rules.side, rules.depth);
     let shoreline = kind == BuildingKind::Dock
@@ -158,7 +178,7 @@ pub(super) fn valid(client: &Client, kind: BuildingKind, origin: TileCoord) -> b
                         .units
                         .values()
                         .any(|u| u.hp > 0 && u.position.tile_floor() == tile))
-                && !client.village.buildings.iter().any(|b| b.contains_tile(tile))
+                && !built(tile)
         },
     );
     valid && (!shoreline || land && water)
@@ -246,6 +266,9 @@ pub(in super::super) fn place(client: &mut Client, point: ScreenPoint, release: 
     let Some(at) = origin(client, point) else {
         return;
     };
+    if client.village.compound.is_some() {
+        return compound::place(client, at, shift);
+    }
     if kind.is_line() || kind == BuildingKind::Bridge {
         if !release && client.village.wall_start.is_none() {
             client.village.wall_start = Some(at);

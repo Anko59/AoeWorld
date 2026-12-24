@@ -228,6 +228,21 @@ impl GameWorld {
                 jobless_only,
             },
         );
+        // Nobody free is near a site its owner placed outside any Steward's
+        // domain: the Vassal of the land takes it over and sends a crew from
+        // farther away.
+        if candidates.is_empty()
+            && !works
+            && !jobless_only
+            && assigned == 0
+            && WorldPosition::from_tile_center(footprint.min)
+                .is_ok_and(|at| !self.steward_claims(player, id, at))
+            && let Some(holder) = self.vassal_over(player, footprint)
+        {
+            self.route_metrics.sites_to_vassal += 1;
+            self.queue_foundations(&[id], Some(holder));
+            return (0, 0);
+        }
         let wanted = if jobless_only {
             need - assigned
         } else {

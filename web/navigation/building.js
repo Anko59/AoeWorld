@@ -1,10 +1,11 @@
+import { camp, camps, campPrice, campSizes, campTitle } from '/interface/menu/camp.js';
 import { buildableKinds, names } from '/interface/menu/catalog.js';
-import { entityIcon } from '/interface/ui-art.js';
+import { entityIcon, icon } from '/interface/ui-art.js';
 import { iconGrid } from '/navigation/cockpit/grid.js';
 
 // Build from far zoom: one click on a building icon arms its footprint, the
 // next click on the map places it. No drop-down; availability is Rust's.
-const prompt = 'Choose a building, then place its foundation. Nearby villagers build as capacity opens.';
+const prompt = 'Choose a building, then place its foundation. The selected villagers build it, or else nearby ones.';
 export function initFarBuilding(panel) {
   const form = document.createElement('section');
   form.id = 'far-building';
@@ -16,17 +17,50 @@ export function initFarBuilding(panel) {
   const grid = iconGrid('Building type', buildable.map((kind, id) => ({ id, label: names[kind], art: entityIcon(kind) })), id => {
     window.aoeNavigation?.production?.reset();
     window.aoeBuildings?.command(0, (id + count - 1) % count);
-    chosen = id; mark();
-    status.textContent = 'Click a clear site · nearby villagers build when available · Esc or right-click cancels.';
+    chosen = id; group = -1; mark();
+    status.textContent = 'Click a clear site · the selected villagers build, or else nearby ones · Esc or right-click cancels.';
     document.getElementById('scene')?.focus();
   });
-  form.querySelector('.far-slot').append(grid.grid);
+  const campGrid = iconGrid('War camp', camps.map(([label, kinds], id) =>
+    ({ id, label, art: id === 0 ? icon('commands', 'military', 'soldier') : entityIcon(kinds[0]) })), id => {
+    window.aoeNavigation?.production?.reset();
+    window.aoeBuildings?.command(32, id, 0, camp.size);
+    chosen = -1; group = id; mark();
+    status.textContent = 'Click where it should stand · select villagers first to send them · Esc cancels.';
+    document.getElementById('scene')?.focus();
+  });
+  const sizes = document.createElement('div');
+  sizes.className = 'far-row'; sizes.setAttribute('role', 'group'); sizes.setAttribute('aria-label', 'War camp size');
+  sizes.append('War camp', ...campSizes.map(count => {
+    const chip = document.createElement('button');
+    chip.type = 'button'; chip.className = 'far-chip'; chip.textContent = String(count);
+    chip.title = `${count} buildings, each with a house`;
+    chip.addEventListener('click', () => {
+      camp.size = count; mark(); priceCamps();
+      if (group >= 0 && document.getElementById('scene')?.dataset.orderMode === 'build') window.aoeBuildings?.command(32, group, 0, camp.size);
+    });
+    return chip;
+  }));
+  form.querySelector('.far-slot').append(grid.grid, sizes, campGrid.grid);
   const status = form.querySelector('p');
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.id = 'far-footprint'; svg.setAttribute('hidden', ''); svg.setAttribute('aria-hidden', 'true');
   document.body.append(svg);
-  let visible = false, state = [], signature = '', chosen = -1;
-  const mark = () => buildable.forEach((_, id) => grid.set(id, { selected: id === chosen }));
+  let visible = false, state = [], signature = '', chosen = -1, group = -1;
+  const mark = () => {
+    buildable.forEach((_, id) => grid.set(id, { selected: id === chosen }));
+    camps.forEach((_, id) => campGrid.set(id, { selected: id === group }));
+    sizes.querySelectorAll('button').forEach(chip => chip.setAttribute('aria-pressed', String(Number(chip.textContent) === camp.size)));
+  };
+  function priceCamps() {
+    const rules = window.aoeBuildings?.buildings;
+    camps.forEach((_, id) => {
+      const cost = campPrice(id, rules, state);
+      campGrid.set(id, { enabled: cost !== '',
+        title: `${campTitle(id)} · ${cost || 'needs resources, the required age and prerequisite buildings'}` });
+    });
+  }
+  mark();
   return {
     ready(values) {
       state = Array.from(values);
@@ -34,6 +68,7 @@ export function initFarBuilding(panel) {
         const ok = state[(id + count - 1) % count] === 1;
         grid.set(id, { enabled: ok, title: `${names[kind]}${ok ? '' : ' · needs resources, the required age and prerequisite buildings'}` });
       });
+      priceCamps();
     },
     show(value) { visible = value; if (!value) svg.setAttribute('hidden', ''); },
     preview(values, reason) {
@@ -53,6 +88,6 @@ export function initFarBuilding(panel) {
       if (values.length && status.textContent !== reason) status.textContent = reason;
     },
     result(message) { status.dataset.invalid = String(!message.startsWith('Accepted') && !message.startsWith('Submitting')); status.textContent = message; },
-    reset() { svg.setAttribute('hidden', ''); signature = ''; chosen = -1; mark(); status.textContent = prompt; },
+    reset() { svg.setAttribute('hidden', ''); signature = ''; chosen = -1; group = -1; mark(); status.textContent = prompt; },
   };
 }

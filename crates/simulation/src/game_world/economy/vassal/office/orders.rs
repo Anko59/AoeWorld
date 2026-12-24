@@ -1,3 +1,4 @@
+use super::super::super::placement::distance_squared;
 use super::*;
 use crate::{Territory, WorksGoal};
 use aoe_core::{BridgeSpan, TileLine};
@@ -93,6 +94,29 @@ impl GameWorld {
                 .and_then(|id| self.building(id))
                 .is_some_and(|b| b.player == player && self.works_building(territory.province, &b)),
         }
+    }
+
+    /// The Vassal of `player` at work whose land holds all of `rect`, the
+    /// nearest one first.
+    pub(in super::super::super) fn vassal_over(
+        &self,
+        player: PlayerId,
+        rect: TileRect,
+    ) -> Option<EntityId> {
+        self.economy
+            .vassals
+            .domains
+            .iter()
+            .filter(|(_, domain)| domain.player == player && domain.status.settings.speed > 0)
+            .filter_map(|(&holder, _)| {
+                let office = self.office_held_by(OfficeRank::Castellan, holder)?;
+                let territory = office.territory;
+                (self.castellan_covers(territory, rect.min)
+                    && self.works_footprint(territory.province, rect))
+                .then(|| (distance_squared(territory.seat, rect.min), holder))
+            })
+            .min()
+            .map(|(_, holder)| holder)
     }
 
     pub(in super::super) fn castellan_covers(&self, territory: Territory, tile: TileCoord) -> bool {

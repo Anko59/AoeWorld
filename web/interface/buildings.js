@@ -80,12 +80,12 @@ export function initBuildings() {
   }
   let page = 'closed', commandPage = 0, formation = 0, selectionKey = '';
   let selection = { selected: [], queue: null, trainingRows: [] }, resource = null;
-  let state, rules, previewScene, lastPreview, rendered = '', callback, native = [];
+  let state, rules, previewScene, lastPreview, rendered = '', callback, native = [], plan = '';
   const dispatch = (order, shift) => {
     if (Array.isArray(order)) {
-      const [action, code] = order;
+      const [action, code, lots] = order;
       if (action === 5) formation = code;
-      callback?.(action, code, 0, shift ? 5 : 1);
+      callback?.(action, code, 0, lots ?? (shift ? 5 : 1));
     } else if (typeof order === 'function') {
       order();
       page = 'closed';
@@ -126,7 +126,7 @@ export function initBuildings() {
     const garrison = shelter(), stance = scene.dataset.selectedStance;
     const view = shownCard();
     const signature = JSON.stringify([selected, queue, trainingRows, resource, state,
-      garrison, stance, page, commandPage, formation, scene.dataset.orderMode, view, roleSignature()]);
+      garrison, stance, page, commandPage, formation, scene.dataset.orderMode, view, plan, roleSignature()]);
     if (signature === rendered) return;
     rendered = signature;
     combatStatistics.select(selected);
@@ -136,10 +136,10 @@ export function initBuildings() {
     const open = page !== 'closed' && page !== 'focus';
     text('command-context', open ? (page === 'military' ? 'Military buildings' : 'Economic buildings')
       : card.name || 'Select a unit');
-    text('command-hint', open && scene.dataset.orderMode === 'build'
+    text('command-hint', plan || (open && scene.dataset.orderMode === 'build'
       ? scene.title || 'Left-click a green footprint · drag walls or bridges bank to bank · Esc cancels'
       : scene.dataset.orderMode === 'role' ? 'Click the place on the map · right-click or Esc cancels'
-      : open ? 'Choose a building · Esc closes the menu' : card.hint || '');
+      : open ? 'Choose a building · Esc closes the menu' : card.hint || ''));
   }
   // The Vassal switch is remembered between Castles, but it only counts where a Vassal is.
   function shownCard() {
@@ -159,6 +159,7 @@ export function initBuildings() {
     catalog(values) {
       rules = readCatalog(values);
       this.techs = rules.techs;
+      this.buildings = rules.buildings;
       this.setResearchTooltips(tooltips);
       rendered = '';
     },
@@ -198,9 +199,10 @@ export function initBuildings() {
       transportLoads(transport);
       render();
     },
-    preview(values) {
+    // `camp` says what a war camp would lay out and cost at the pointer.
+    preview(values, camp = '') {
       const scene = byId('scene');
-      const signature = values.join(',');
+      const signature = values.join(',') + camp;
       if (scene === previewScene && signature === lastPreview) return;
       previewScene = scene;
       lastPreview = signature;
@@ -211,7 +213,8 @@ export function initBuildings() {
         'Bridge start must be on land', 'Bridge end must be on land', 'Not enough resources for this bridge',
         'Bridge tiles must be clear and cross water'];
       set(scene, 'title', reasons[values[3] ?? 0] ?? '');
-      if (page !== 'closed' && scene.dataset.orderMode === 'build') text('command-hint', scene.title ||
+      if (camp !== plan) { plan = camp; if (plan) text('command-hint', plan); else render(); }
+      if (!plan && page !== 'closed' && scene.dataset.orderMode === 'build') text('command-hint', scene.title ||
         'Left-click a green footprint · drag walls or bridges bank to bank · Esc cancels');
     },
   };
