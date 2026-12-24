@@ -62,7 +62,12 @@ impl GameWorld {
     }
 
     pub(crate) fn upkeep_price(&self, player: PlayerId, kind: BuildingKind) -> u32 {
-        if kind.is_free_of_upkeep() {
+        // An imported drop-off (Folwark, Mule Cart, Settlement) stands in for
+        // the mill or camp its civilisation lacks.
+        let imported_dropoff = self
+            .imported_building_stats(player, kind)
+            .is_some_and(|building| building.accepts.contains(&true));
+        if kind.is_free_of_upkeep() || imported_dropoff {
             return 0;
         }
         self.building_baseline(player, kind)

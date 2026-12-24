@@ -17,8 +17,9 @@ const orderHints = {
   Sheep: 'Right-click: herd owned sheep',
 };
 
+// A civilisation's own building has no row in the rules; its upkeep is still named.
 export function describeBuilding(card, rule, tower, upkeep) {
-  if (!rule) return '';
+  rule ??= {};
   const fields = [];
   const accepted = ['food', 'wood', 'gold', 'stone'].filter((_, index) => rule.dropOff & (1 << index));
   if (card.owned && accepted.length) {

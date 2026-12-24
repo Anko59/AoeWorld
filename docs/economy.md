@@ -155,9 +155,10 @@ are forgiven.
 A building is free for 60 minutes of game time after its completion. From then
 on it costs 2 % of its own wood price a minute (#2586), taken once a game second
 in whole wood, with the rest carried over. Free for ever are houses, mills,
-lumber and mining camps, farms and fish traps (paid for again whenever they are
-renewed), walls, gates, roads, bridges, foundations and buildings without a wood
-price. A captured or upgraded building keeps its age.
+lumber and mining camps, a civilisation's own drop-off in their place, farms and
+fish traps (paid for again whenever they are renewed), walls, gates, roads,
+bridges, foundations and buildings without a wood price. A captured or upgraded
+building keeps its age.
 
 Upkeep never takes the last 100 wood, so a farm or a camp can always be laid.
 Below that nothing is damaged and the missing wood is forgiven, but the

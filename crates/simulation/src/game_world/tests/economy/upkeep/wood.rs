@@ -1,6 +1,9 @@
 //! Buildings older than an hour cost wood (#2586).
 use super::*;
-use crate::{WOOD_UPKEEP_FREE_MINUTES, WOOD_UPKEEP_LEAVES, WOOD_UPKEEP_PRICE_MINUTES};
+use crate::civilisation::{BuildingBaseline, CivilisationRules, ImportedBuilding};
+use crate::{
+    Age, Stockpile, WOOD_UPKEEP_FREE_MINUTES, WOOD_UPKEEP_LEAVES, WOOD_UPKEEP_PRICE_MINUTES,
+};
 
 const HZ: u32 = 10;
 const MINUTE: u32 = 60 * HZ;
@@ -75,6 +78,46 @@ fn homes_camps_farms_barriers_and_foundations_never_cost_wood() {
         .insert_building(PLAYER, BuildingKind::Barracks, site, false)
         .unwrap();
     assert_eq!(world.building(foundation).unwrap().upkeep_from, None);
+}
+
+/// The Folwark, Mule Cart and Settlement replace the mill or camp their
+/// civilisation lacks.
+#[test]
+fn an_imported_drop_off_is_as_free_as_a_mill_and_other_imported_buildings_pay() {
+    let (mut world, _) = quiet_village();
+    let kinds = [0, 1].map(|slot| BuildingKind::from_imported_slot(slot).unwrap());
+    let mut rules = CivilisationRules::new(1);
+    for (kind, takes_food) in kinds.into_iter().zip([true, false]) {
+        rules.add_imported_building(
+            kind,
+            ImportedBuilding {
+                native_id: 3200,
+                name: "Storehouse".into(),
+                age: Age::Dark,
+                baseline: BuildingBaseline {
+                    cost: Stockpile {
+                        wood: 100,
+                        ..Default::default()
+                    },
+                    seconds: 1,
+                    hp: 100,
+                    los: 4,
+                    footprint: [2, 2],
+                    melee_armour: 0,
+                    pierce_armour: 0,
+                    attack: None,
+                },
+                required: None,
+                population_support: 0,
+                garrison: 0,
+                accepts: [takes_food, false, false, false],
+                shoreline: false,
+                projectile: None,
+            },
+        );
+    }
+    world.set_civilisation_rules(PLAYER, rules).unwrap();
+    assert_eq!(kinds.map(|kind| world.upkeep_price(PLAYER, kind)), [0, 100]);
 }
 
 #[test]
