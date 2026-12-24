@@ -43,6 +43,7 @@ fn pages_of(
         declarations: &[],
         unreadable: &[],
         spread: &spread(1.0),
+        seeds: "one seed",
     });
     let page = Page {
         head: HEAD,
@@ -216,6 +217,7 @@ fn folded(base: &Value, branch: &Value, fold: Fold) -> String {
         declarations: &[],
         unreadable: &[],
         spread: &spread(1.0),
+        seeds: "one seed",
     });
     body(
         &Page {

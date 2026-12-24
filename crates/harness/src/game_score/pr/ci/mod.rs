@@ -11,6 +11,7 @@
 pub(crate) mod join;
 mod limits;
 mod reference;
+pub(super) mod seeds;
 pub(crate) mod staged;
 
 use super::{
