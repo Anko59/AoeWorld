@@ -76,6 +76,24 @@ def test_known_enemy_lane_gets_gate_before_walls_and_keeps_its_opening():
     assert len(ctx.client.named('build')) == 2
 
 
+def test_wings_run_straight_on_from_a_gate_that_turned_with_a_wall():
+    ctx = kingdom(villagers=60, centers=1)
+    enemy(ctx)
+    exact_sites(ctx)
+    manager = FortificationManager(Constructor())
+    x, y = lane = manager.lane(ctx, ctx.home)
+    ctx.buildings.append(building(900, BuildingKind.WATCH_TOWER, tile=lane))
+    gate = building(901, BuildingKind.STONE_GATE, tile=(x - 2, y))
+    gate.width, gate.height = gate.height, gate.width
+    ctx.buildings.append(gate)
+    wing = ctx.config.fort_wall_wing
+    ctx.buildings += [building(910 + i, BuildingKind.STONE_WALL, tile=(x - 2, y - i))
+                      for i in range(1, wing + 1)]
+    manager.step(ctx)
+    assert [order[1:] for order in ctx.client.named('build')] == [
+        (BuildingKind.STONE_WALL, x - 2, y + 4)]
+
+
 def test_unknown_enemy_does_not_get_invented_approach_walls():
     ctx = kingdom(villagers=60, centers=1)
     FortificationManager(Constructor()).step(ctx)

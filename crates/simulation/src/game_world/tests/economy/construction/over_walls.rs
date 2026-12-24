@@ -51,10 +51,34 @@ fn a_dragged_wall_lays_what_fits_and_charges_only_that() {
         .collect();
     assert_eq!(laid, [101, 102, 103, 106, 107, 108, 109]);
     assert_eq!(stock(&world).1, wood - 2 * 7);
+    assert_eq!(world.counters()["wall_tiles_skipped"], 2);
     assert_eq!(world.economy.builders[&worker].building, ids[0]);
     for id in ids {
         finish(&mut world, id, 4_000);
     }
+}
+
+#[test]
+fn a_line_that_outgrows_the_stock_is_refused_and_changes_nothing() {
+    let (mut world, worker) = castle_village();
+    set_stock(&mut world, 0, 6, 0, 0);
+    let before = world.canonical_hash();
+    let mut order = |last: i32| {
+        let (from, to) = (at(101, 100), at(last, 100));
+        world.issue_build_wall(ME, &[worker], BuildingKind::PalisadeWall, from, to, false)
+    };
+    assert_eq!(order(104), Err(EconomyError::InsufficientResources));
+    assert_eq!(world.canonical_hash(), before);
+}
+
+#[test]
+fn ground_beyond_a_cliff_is_not_taken_for_cut_off() {
+    use crate::game_world::economy::wall::all_cut;
+    let cut = [at(5, 5), at(6, 5)].into_iter().collect();
+    let beside = [at(6, 5), at(7, 5)];
+    assert!(all_cut(&beside, &cut, |_, _| true));
+    assert!(!all_cut(&beside, &cut, |from, to| from.x < 7 && to.x < 7));
+    assert!(!all_cut(&[at(8, 5)], &cut, |_, _| true));
 }
 
 #[test]

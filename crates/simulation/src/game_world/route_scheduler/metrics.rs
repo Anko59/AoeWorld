@@ -67,6 +67,8 @@ pub struct RouteMetrics {
     pub(crate) paused_sites: u64,
     /// Foundations ordered against another building that blocks the way.
     pub(crate) sites_without_street: u64,
+    /// Tiles of accepted wall and road lines where no piece fitted.
+    pub(crate) wall_tiles_skipped: u64,
     pub(crate) paused_plans: u64,
     pub(crate) deferred_musters: u64,
     pub(crate) first_surveys: u64,

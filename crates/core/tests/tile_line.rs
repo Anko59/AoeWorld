@@ -51,3 +51,17 @@ fn a_gate_follows_the_wall_under_or_beside_it() {
     assert!(gate_follows_y(at(5, 5), 4, |tile| tile == at(5, 4)));
     assert!(!gate_follows_y(at(5, 5), 4, |tile| tile == at(4, 5)));
 }
+
+#[test]
+fn a_gate_in_a_gap_beside_a_corner_closes_the_gap() {
+    // A wall along y = 10 with a gap at x = 6..=9, and one from its corner up.
+    for corner in [4, 5, 10, 11] {
+        let wall = |tile: TileCoord| {
+            (tile.y == 10 && (4..20).contains(&tile.x) && !(6..10).contains(&tile.x))
+                || (tile.x == corner && (0..=10).contains(&tile.y))
+        };
+        assert!(!gate_follows_y(TileCoord::new(6, 10), 4, wall), "{corner}");
+        let turned = |tile: TileCoord| wall(TileCoord::new(tile.y, tile.x));
+        assert!(gate_follows_y(TileCoord::new(10, 6), 4, turned), "{corner}");
+    }
+}

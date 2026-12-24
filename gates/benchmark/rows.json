@@ -134,6 +134,7 @@
   {"path": "counters.labour_waits", "label": "Workers sharing a town retry after failed searches", "kind": "effect", "better": "neither"},
   {"path": "counters.paused_sites", "label": "Paid sites recovered on a transition to paused AI planning", "kind": "effect", "better": "neither"},
   {"path": "counters.sites_without_street", "label": "foundations ordered against another building, no street between", "kind": "effect", "better": "neither"},
+  {"path": "counters.wall_tiles_skipped", "label": "tiles of wall and road lines skipped because no piece fitted", "kind": "effect", "better": "neither"},
   {"path": "counters.paused_plans", "label": "Castle visits deferring an unpaid survey while AI building is paused", "kind": "effect", "better": "neither"},
   {"path": "counters.deferred_musters", "label": "AI groups deferring a new route when regrouping to an existing objective", "kind": "effect", "better": "neither"},
   {"path": "counters.first_surveys", "label": "Idle AI neighbours sharing an empty first survey within eight tiles", "kind": "effect", "better": "neither"},

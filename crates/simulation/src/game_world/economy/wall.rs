@@ -68,6 +68,22 @@ fn nearest_segment(tiles: &[TileCoord], tile: TileCoord, open: &[usize]) -> usiz
     best.1
 }
 
+/// Is every tile `around` a site on ground already found cut off: one of its
+/// tiles, or one step away from it? A cliff between two tiles joins nothing.
+pub(in crate::game_world) fn all_cut(
+    around: &[TileCoord],
+    cut: &BTreeSet<TileCoord>,
+    crossable: impl Fn(TileCoord, TileCoord) -> bool,
+) -> bool {
+    around.iter().all(|&near| {
+        cut.contains(&near)
+            || [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(x, y)| {
+                let beside = TileCoord::new(near.x + x, near.y + y);
+                cut.contains(&beside) && crossable(near, beside)
+            })
+    })
+}
+
 impl GameWorld {
     /// Lay 1x1 wall or road segments along `from..=to` wherever one fits, skip
     /// the tiles where none does, and send the builders to the nearest segments.
@@ -96,9 +112,8 @@ impl GameWorld {
         }
         let line = TileLine::new(from, to).ok_or(EconomyError::InvalidFootprint)?;
         self.check_buildable(player, kind, 1)?;
-        let laid = self.fitting_segments(player, &builders, kind, line)?;
+        let laid = self.fitting_segments(player, &builders, kind, line, queued)?;
         let tiles = laid.iter().map(|&i| line.tile(i)).collect::<Vec<_>>();
-        self.validate_build_queue(&builders, tiles.len(), queued)?;
         let cost = self.check_buildable(player, kind, tiles.len() as u32)?;
         if self.next_entity_id.saturating_add(tiles.len() as u64) > u64::from(u32::MAX) + 1 {
             return Err(GameWorldError::EntityIdExhausted.into());
@@ -129,6 +144,7 @@ impl GameWorld {
                 return Err(error);
             }
         };
+        self.route_metrics.wall_tiles_skipped += (line.count() - ids.len()) as u64;
         self.charge(player, cost);
         if builders.is_empty() {
             self.queue_foundations(&ids, None);
@@ -212,6 +228,7 @@ impl GameWorld {
         builders: &[EntityId],
         kind: BuildingKind,
         line: TileLine,
+        queued: bool,
     ) -> Result<Vec<usize>, EconomyError> {
         let mut laid = Vec::with_capacity(line.count());
         let mut refusal = EconomyError::InvalidFootprint;
@@ -226,10 +243,8 @@ impl GameWorld {
                 .and_then(|()| {
                     let mut around = perimeter(footprint);
                     around.retain(|&near| self.tile_passable(near));
-                    let known = around.iter().all(|near| {
-                        [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)]
-                            .iter()
-                            .any(|(x, y)| cut.contains(&TileCoord::new(near.x + x, near.y + y)))
+                    let known = all_cut(&around, &cut, |from, to| {
+                        self.terrain.crossable(from, to, self.config)
                     });
                     let reach = if known {
                         Err(GameWorldError::Unreachable.into())
@@ -242,7 +257,12 @@ impl GameWorld {
                     reach
                 });
             match fits {
-                Ok(()) => laid.push(index),
+                Ok(()) => {
+                    laid.push(index);
+                    // Refused as soon as the line outgrows the order or the stock.
+                    self.validate_build_queue(builders, laid.len(), queued)?;
+                    self.check_buildable(player, kind, laid.len() as u32)?;
+                }
                 Err(
                     error @ (EconomyError::InvalidFootprint
                     | EconomyError::UnexploredFootprint

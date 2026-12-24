@@ -76,7 +76,7 @@ pub use steward::{
     StewardStatus, StewardWait, StewardWork,
 };
 mod vassal;
-mod wall;
+pub(in crate::game_world) mod wall;
 pub use vassal::{
     VASSAL_LIMIT, VASSAL_RADIUS, VassalEffects, VassalJob, VassalJobs, VassalSettings, VassalSquad,
     VassalStatus, VassalWait,
