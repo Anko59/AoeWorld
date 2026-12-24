@@ -4,7 +4,7 @@
 use super::game::{Tracked, group_of};
 
 /// Path, name, unit. The first eight are the ones that say how the game does.
-const NAMES: [(&str, &str, &str); 47] = [
+const NAMES: [(&str, &str, &str); 51] = [
     (
         "cost.counted.per_tick_per_unit",
         "Server work for one unit",
@@ -132,6 +132,18 @@ const NAMES: [(&str, &str, &str); 47] = [
     ("fights.hits", "Hits landed", "hits"),
     ("fights.kills", "Kills", ""),
     ("fights.losses", "Units and buildings lost", ""),
+    ("necks.watched", "Narrow passages on the map", "passages"),
+    ("necks.crossed", "Units through narrow passages", "units"),
+    (
+        "necks.crossed_per_minute_peak",
+        "Units through narrow passages, busiest minute",
+        "units",
+    ),
+    (
+        "necks.standing_still_inside_ticks",
+        "Longest stand inside a narrow passage",
+        "ticks",
+    ),
 ];
 pub(crate) const IMPORTANT: usize = 8;
 

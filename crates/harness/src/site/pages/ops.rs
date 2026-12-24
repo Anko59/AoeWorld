@@ -115,7 +115,7 @@ const BROWSER: [(&str, &str, &str); 5] = [
     (
         "Optimized WASM gzip (bytes)",
         "What a player downloads",
-        "bytes",
+        "kB",
     ),
     (
         "Pressure snapshot latency p95 (µs)",
@@ -146,6 +146,9 @@ pub(crate) fn browser(site: &Site, sheet: &mut Sheet) -> String {
         let Some(value) = number(r, "value") else {
             continue;
         };
+        // Sizes of files read as kB.
+        let file = text(r, "metric").ends_with("(bytes)");
+        let value = if file { value / 1000.0 } else { value };
         let (runs, values) = by_metric.entry(text(r, "metric")).or_default();
         runs.push(Run {
             at: text(r, "when").to_owned(),
@@ -170,7 +173,12 @@ pub(crate) fn browser(site: &Site, sheet: &mut Sheet) -> String {
         }
         let id = format!("client-{index}");
         sheet.runs(&id, runs);
-        let (name, unit) = lead.map_or((metric, ""), |at| (BROWSER[at].1, BROWSER[at].2));
+        let size = if metric.ends_with("(bytes)") {
+            "kB"
+        } else {
+            ""
+        };
+        let (name, unit) = lead.map_or((metric, size), |at| (BROWSER[at].1, BROWSER[at].2));
         let html = sheet.figure(Graph {
             id: id.clone(),
             name,

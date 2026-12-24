@@ -139,7 +139,7 @@ input[type="search"] { font: inherit; min-height: 40px; padding: 6px 12px; color
 .steps li > :last-child { grid-column: 1 / -1; font-size: 14px; color: var(--soft); }
 .steps details { padding: 0; }
 .steps summary { min-height: 32px; }
-.steps ul { display: flex; flex-direction: column; gap: 6px; padding: 4px 0 6px; list-style: none; }
+.steps ul { max-width: 90ch; display: flex; flex-direction: column; gap: 6px; padding: 4px 0 6px; list-style: none; }
 .steps ul li { display: block; padding: 0; border: 0; }
 .series { display: flex; flex-wrap: wrap; gap: 2px 16px; list-style: none; font-size: 13px; color: var(--soft); }
 .series li { display: inline-flex; align-items: center; gap: 6px; }

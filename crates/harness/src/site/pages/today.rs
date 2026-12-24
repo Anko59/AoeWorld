@@ -29,6 +29,12 @@ fn median(mut values: Vec<f64>) -> f64 {
     values.get(values.len() / 2).copied().unwrap_or(0.0)
 }
 
+/// How many steps the page shows, and how many pull requests of one stand open.
+const STEPS: usize = 5;
+const OPEN: usize = 3;
+/// A row that starts below this can grow many times over and still mean little.
+const EMPTY: f64 = 20.0;
+
 /// The jumps of a line between two commits that ran on the same place: where,
 /// and by how many percent. Only the largest of neighbouring ones counts.
 pub(crate) fn steps(runs: &[Run], values: &[Option<f64>], least: f64) -> Vec<(usize, usize, f64)> {
@@ -89,8 +95,11 @@ fn between(site: &Site, before: &str, after: &str) -> String {
                 .iter()
                 .map(|p| format!("<li>{}</li>", link(p)))
                 .collect();
+            if mine.len() <= OPEN {
+                return format!("One or more of these:<ul>{all}</ul>");
+            }
             format!(
-                "<details><summary>{} pull requests; which of them did it is not measured</summary><ul>{all}</ul></details>",
+                "<details><summary>One or more of {} pull requests</summary><ul>{all}</ul></details>",
                 mine.len()
             )
         }
@@ -101,16 +110,16 @@ fn since(run: Option<&Run>) -> String {
     run.map_or(String::new(), |r| moment(&r.at, false))
 }
 
-/// A change as people say it: `−26%`, or `113 times` where percents say nothing.
+/// A change as people say it: `−26%`, or `5 times as much` where percents say nothing.
 fn said(percent: f64) -> String {
     if percent >= 300.0 {
-        return format!("{:.0} times", percent / 100.0 + 1.0);
+        return format!("{:.0} times as much", percent / 100.0 + 1.0);
     }
     let sign = if percent < 0.0 { "−" } else { "+" };
     format!("{sign}{:.0}%", percent.abs())
 }
 
-/// Runs and values of one browser number.
+/// Runs and values of one browser size, in kB.
 fn client(site: &Site, metric: &str) -> (Vec<Run>, Vec<Option<f64>>) {
     let mine = site.client.iter().filter(|r| text(r, "metric") == metric);
     mine.map(|r| {
@@ -119,7 +128,7 @@ fn client(site: &Site, metric: &str) -> (Vec<Run>, Vec<Option<f64>>) {
             sha: text(r, "sha").to_owned(),
             ..Run::default()
         };
-        (run, number(r, "value"))
+        (run, number(r, "value").map(|bytes| bytes / 1000.0))
     })
     .unzip()
 }
@@ -175,11 +184,9 @@ fn movers(site: &Site, runs: &[Run], rows: &[&Row]) -> String {
     let newest = runs.last().and_then(|r| epoch_seconds(&r.at)).unwrap_or(0);
     let mut moved: Vec<(f64, bool, String, String)> = Vec::new();
     for t in &site.tracked {
-        let Some(good) = t
-            .better
-            .as_deref()
-            .filter(|b| *b != "neither" && caution(&t.path).is_empty())
-        else {
+        let Some(good) = t.better.as_deref().filter(|b| {
+            *b != "neither" && caution(&t.path).is_empty() && !t.path.starts_with("necks.")
+        }) else {
             continue;
         };
         let values: Vec<_> = rows.iter().map(|r| number(r, &t.path)).collect();
@@ -191,7 +198,7 @@ fn movers(site: &Site, runs: &[Run], rows: &[&Row]) -> String {
             continue;
         };
         let change = (last / first - 1.0) * 100.0;
-        if change.abs() < 5.0 {
+        if change.abs() < 5.0 || (change >= 300.0 && first < EMPTY) {
             continue;
         }
         let words = if t.path.ends_with("_permille") {
@@ -290,7 +297,7 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> String {
         "client",
         "Browser: what a player downloads",
         "the game's program, compressed",
-        "bytes",
+        "kB",
         Some("lower"),
         "download",
         bytes.clone(),
@@ -331,7 +338,7 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> String {
     look("Server work, late game", &games, &work, 4.0);
     look("Browser download", &downloads, &bytes, 2.0);
     found.sort_by(|a, b| b.2.abs().total_cmp(&a.2.abs()));
-    found.truncate(10);
+    found.truncate(STEPS);
     found.sort_by(|a, b| b.0.cmp(&a.0));
     let list: String = found
         .into_iter()
@@ -348,7 +355,7 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> String {
         &mut html,
         "why",
         "What moved them",
-        "The largest steps of the last three weeks between two measured commits on the same place, with what was merged between them. One game differs from the next by some percent on its own.",
+        "The largest steps of the last three weeks between two measured commits on the same place, with what was merged between them. Which of several did it is not measured, and one game differs from the next by some percent on its own.",
         &format!(r#"<ul class="steps">{list}</ul>"#),
     );
     section(
