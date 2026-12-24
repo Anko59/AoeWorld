@@ -80,15 +80,16 @@ impl GameWorld {
         self.economy.dispatch.hands.sent.contains(&id)
     }
 
+    /// Whether its owner stopped this villager or sent it somewhere, and gave
+    /// it no work since.
+    pub(in crate::game_world) fn villager_posted(&self, id: EntityId) -> bool {
+        self.economy.dispatch.hands.posted.contains(&id)
+    }
+
     /// When the owner told this villager to stay, as its record keeps it: only
     /// that it stands since then matters, so the tick of the save will do.
     pub(in crate::game_world) fn villager_post_tick(&self, id: EntityId) -> Option<u64> {
-        self.economy
-            .dispatch
-            .hands
-            .posted
-            .contains(&id)
-            .then_some(self.tick.0)
+        self.villager_posted(id).then_some(self.tick.0)
     }
 
     pub(in crate::game_world) fn villager_took_job(&mut self, id: EntityId) {

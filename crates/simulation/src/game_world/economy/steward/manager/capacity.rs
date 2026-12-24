@@ -1,0 +1,232 @@
+//! A place in a domain belongs to whoever lives there, managed or not, a
+//! villager in training, or one on its way. The roster alone misses those the
+//! Steward has not been able to take on.
+use super::*;
+use crate::STEWARD_RULES;
+
+impl GameWorld {
+    /// Places taken in the domain now, each villager counted once. One that
+    /// works for a neighbour counts there, wherever it stands. The live world
+    /// is read: visits apply in order, and one may just have filled a place.
+    pub(in crate::game_world) fn steward_places(&self, id: EntityId) -> usize {
+        let Some(home) = self.economy.steward_homes.get(&id) else {
+            return 0;
+        };
+        let offices = &self.economy.stewards;
+        let villager = |worker: EntityId| {
+            self.unit(worker)
+                .is_some_and(|u| u.kind == UnitKind::Villager && u.hp > 0)
+        };
+        let here = home.members.iter().filter(|worker| {
+            !offices.transfers.contains_key(worker)
+                && offices.controlled.get(*worker).is_none_or(|c| c.0 == id)
+                && villager(**worker)
+        });
+        let away = home.workers.iter().filter(|worker| {
+            !home.members.contains(*worker)
+                && !offices.transfers.contains_key(worker)
+                && villager(**worker)
+        });
+        let sites = home.building_scan.known.iter();
+        // Towers and Castles are not among the sites a pass reads, but
+        // whoever shelters there comes back out to this domain.
+        let shelters = self.economy.occupied_garrisons.iter().filter(|&site| {
+            !home.building_scan.known.contains(site)
+                && self
+                    .economy
+                    .buildings
+                    .get(site)
+                    .is_some_and(|b| b.player == home.player && home.covers(b.footprint, 0))
+        });
+        let inside = sites
+            .chain(shelters)
+            .filter_map(|site| self.economy.buildings.get(site));
+        here.count()
+            + away.count()
+            + offices.transfers.to(id).count()
+            + inside
+                .map(|b| {
+                    let queued = b.queued_units().filter(|&k| k == UnitKind::Villager);
+                    let sheltered = b.garrison.iter().map(|g| g.unit);
+                    queued.count()
+                        + sheltered
+                            .filter(|u| u.kind == UnitKind::Villager && u.hp > 0)
+                            .count()
+                })
+                .sum::<usize>()
+    }
+
+    /// Whether one more villager may set out for this domain. `reserved` holds
+    /// the departures of the running pass.
+    pub(super) fn steward_can_receive(&self, id: EntityId, reserved: usize) -> bool {
+        self.economy.steward_homes.get(&id).is_some_and(|home| {
+            home.workers.len() + reserved < home.cap()
+                && (home.realm_office || self.steward_places(id) < home.cap())
+        })
+    }
+
+    /// Idle residents a full roster can never take on: they stand in the
+    /// domain without a manager until a place opens elsewhere. One its owner
+    /// stopped or sent there stays.
+    fn steward_unplaced<'a>(
+        &'a self,
+        home: &'a super::super::Home,
+    ) -> impl Iterator<Item = EntityId> + 'a {
+        let offices = &self.economy.stewards;
+        // An AI realm's office has no limit, so nobody there lacks a place.
+        let looked_at = if home.workers.len() >= home.cap() {
+            home.members.len()
+        } else {
+            0
+        };
+        let residents = home.members.iter().copied().take(looked_at);
+        residents.filter(move |id| {
+            !offices.controlled.contains_key(id)
+                && !offices.manual.contains(id)
+                && !self.villager_posted(*id)
+                && !offices.transfers.contains_key(id)
+                && self.unit(*id).is_some_and(|u| {
+                    self.is_stray_idle(&u)
+                        && !self.office_danger_at(u.player, u.position.tile_floor())
+                })
+        })
+    }
+
+    /// Sends the villagers without a place to the nearest neighbouring domain
+    /// that has one and that they can walk to: next door or, under a Governor,
+    /// anywhere in its province, never across the map. Returns those who stay.
+    pub(super) fn steward_place_next_door(
+        &mut self,
+        from: EntityId,
+        player: PlayerId,
+        work: &mut StewardWork,
+        incoming: &mut BTreeMap<EntityId, usize>,
+        changed: &mut Vec<EntityId>,
+    ) -> Vec<EntityId> {
+        let mut waiting: Vec<_> = self
+            .steward_unplaced(&self.economy.steward_homes[&from])
+            .collect();
+        waiting.retain(|&worker| {
+            let Some((dest, center)) = self.steward_place_for(player, from, worker, incoming)
+            else {
+                return true;
+            };
+            work.orders += 1;
+            let sent = self.steward_start_transfer(worker, dest, center, incoming, changed);
+            if sent {
+                // Moved once: it is not passed on again until it has worked.
+                self.economy.stewards.relocated.insert(worker);
+            }
+            !sent
+        });
+        waiting
+    }
+
+    fn steward_place_for(
+        &self,
+        player: PlayerId,
+        from: EntityId,
+        worker: EntityId,
+        incoming: &BTreeMap<EntityId, usize>,
+    ) -> Option<(EntityId, WorldPosition)> {
+        let at = self.unit(worker)?.position;
+        let towns = self.economy.stewards.by_player.get(&player)?;
+        let near = towns
+            .iter()
+            .map(|(&id, &center)| (id, center))
+            .filter(|&(id, _)| {
+                id != from && self.steward_neighbours(from, id) && !self.steward_lacks_work(id)
+            });
+        self.nearest_walkable_steward(player, at, near, |id| {
+            self.steward_can_receive(id, incoming.get(&id).copied().unwrap_or(0))
+        })
+    }
+
+    /// Whether a domain cannot employ the villagers it has: no more Farm fits,
+    /// somebody there finds nothing to do, or it is sending its own away. A free
+    /// place there is no work, and whoever came would only be sent on.
+    fn steward_lacks_work(&self, id: EntityId) -> bool {
+        let offices = &self.economy.stewards;
+        self.economy.steward_homes.get(&id).is_none_or(|home| {
+            home.farms_full.is_some()
+                || self.steward_looks_in_vain(home, 1)
+                || home.members.iter().any(|worker| {
+                    offices.relocated.contains(worker) && offices.transfers.contains_key(worker)
+                })
+        })
+    }
+
+    /// Whether two domains pass villagers on to each other: their radii meet,
+    /// or one Governor rules the province both seats stand in.
+    pub(in crate::game_world) fn steward_neighbours(&self, a: EntityId, b: EntityId) -> bool {
+        let homes = &self.economy.steward_homes;
+        let governed = |id: &EntityId| {
+            let home = homes.get(id)?;
+            let province = self.economy.provinces.at(home.center.tile_floor())?;
+            self.province_governor(home.player, province)?;
+            Some((home.player, province))
+        };
+        if governed(&a).is_some_and(|province| governed(&b) == Some(province)) {
+            return true;
+        }
+        let reach = i64::from(2 * STEWARD_RULES.radius_tiles * aoe_core::FIXED_SUBUNITS_PER_TILE);
+        homes
+            .get(&a)
+            .zip(homes.get(&b))
+            .is_some_and(|(a, b)| dist2(a.center, b.center) <= reach * reach)
+    }
+
+    /// Whether somebody standing idle in the domain has looked for work that
+    /// many times and found none. The list keeps those who have left since.
+    pub(super) fn steward_looks_in_vain(&self, home: &super::super::Home, tries: u8) -> bool {
+        home.unemployed.iter().any(|(worker, u)| {
+            u.tries >= tries
+                && home.members.contains(worker)
+                && self.unit(*worker).is_some_and(|u| self.is_stray_idle(&u))
+        })
+    }
+
+    /// Whether one more villager trained for this domain would have a place and
+    /// work: nobody here has looked for work twice in vain, and no villager
+    /// without a place could walk here instead. An AI realm sets its own
+    /// numbers.
+    pub(in crate::game_world) fn steward_may_train(&self, player: PlayerId, id: EntityId) -> bool {
+        self.economy.steward_homes.get(&id).is_some_and(|home| {
+            home.realm_office
+                || (!self.steward_looks_in_vain(home, 2)
+                    && self.steward_places(id) < home.cap()
+                    && !self.steward_place_wanted(player, id))
+        })
+    }
+
+    /// Whether an unplaced villager of a neighbouring domain can walk here. Its own
+    /// Steward sends it on its next visit; training now would take its place.
+    pub(in crate::game_world) fn steward_place_wanted(
+        &self,
+        player: PlayerId,
+        here: EntityId,
+    ) -> bool {
+        let Some(towns) = self.economy.stewards.by_player.get(&player) else {
+            return false;
+        };
+        let Some(&center) = towns.get(&here) else {
+            return false;
+        };
+        if self.steward_lacks_work(here) {
+            return false;
+        }
+        towns
+            .keys()
+            .filter(|&&id| {
+                id != here && self.active_steward(id) && self.steward_neighbours(id, here)
+            })
+            .filter_map(|id| self.economy.steward_homes.get(id))
+            .flat_map(|home| self.steward_unplaced(home))
+            .filter_map(|worker| self.unit(worker))
+            .any(|u| {
+                let town = std::iter::once((here, center));
+                self.nearest_walkable_steward(player, u.position, town, |_| true)
+                    .is_some()
+            })
+    }
+}

@@ -115,6 +115,7 @@ impl GameWorld {
         counters.insert("crew_searches".to_owned(), routes.crew_searches);
         counters.insert("builders_carried_on".to_owned(), routes.builders_carried_on);
         counters.insert("idle_hands_sent".to_owned(), routes.idle_hands_sent);
+        counters.insert("steward_places_kept".to_owned(), routes.steward_places_kept);
         counters.insert("column_proposals".to_owned(), routes.column_proposals);
         counters.insert("formation_landings".to_owned(), self.formations.arrivals);
         counters.insert("radial_visits".to_owned(), routes.radial_visits);
@@ -175,6 +176,10 @@ impl GameWorld {
         counters.insert(
             "governor_training_enabled".to_owned(),
             self.governor_training_enabled(),
+        );
+        counters.insert(
+            "governor_training_stopped".to_owned(),
+            self.governor_training_stopped(),
         );
         counters.insert("abbot_work".to_owned(), self.abbot_work());
         counters.insert("castle_rolls".to_owned(), routes.castle_rolls);

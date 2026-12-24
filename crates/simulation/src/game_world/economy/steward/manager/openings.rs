@@ -38,7 +38,8 @@ impl GameWorld {
             let Some(home) = self.economy.steward_homes.get(&id) else {
                 continue;
             };
-            if !home.census_done || !home.unemployed.is_empty() || !self.active_steward(id) {
+            if !home.census_done || self.steward_looks_in_vain(home, 1) || !self.active_steward(id)
+            {
                 continue;
             }
             let mut vacant = 0;

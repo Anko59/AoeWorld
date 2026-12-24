@@ -120,6 +120,7 @@ enum GovernorAct {
     CentreFunded,
     VassalGarrisoned,
     TrainingEnabled,
+    TrainingStopped,
 }
 
 enum Action {
@@ -130,8 +131,8 @@ enum Action {
     Finish,
     /// Send the Vassal into the Castle.
     Garrison(EntityId, EntityId),
-    /// Switch villager training on for this Steward.
-    Grow(EntityId),
+    /// Switch villager training on or off for this Steward.
+    Training(EntityId, bool),
 }
 
 struct Plan {
@@ -176,6 +177,11 @@ impl GameWorld {
     /// Stewards whose villager training a Governor switched on (benchmark row).
     pub fn governor_training_enabled(&self) -> u64 {
         self.economy.offices.governor_acts[GovernorAct::TrainingEnabled as usize]
+    }
+
+    /// Stewards whose villager training a Governor switched off (benchmark row).
+    pub fn governor_training_stopped(&self) -> u64 {
+        self.economy.offices.governor_acts[GovernorAct::TrainingStopped as usize]
     }
 
     pub fn province_rule(&self, province: u64) -> ProvinceRule {
@@ -424,12 +430,13 @@ impl GameWorld {
             }
             None => {}
         }
-        // A Steward under its headcount target grows: its Governor switches training on.
+        // A Steward grows while the province has a place and work for one more
+        // villager, and stops while it has not (#2195).
         for town in &sites.towns {
             if let Some(steward) = town.steward
-                && self.steward_wants_training(steward)
+                && let Some(train) = self.steward_training_change(steward)
             {
-                plan.actions.push(Action::Grow(steward));
+                plan.actions.push(Action::Training(steward, train));
             }
         }
         plan.report.progress = sites.towns.iter().filter(|t| t.steward.is_some()).count() as u32;

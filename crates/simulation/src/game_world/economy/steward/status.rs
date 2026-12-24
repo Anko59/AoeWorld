@@ -19,7 +19,8 @@ pub enum StewardWait {
     Population,
     /// Not enough food for the next villager.
     Food,
-    /// The owner has switched villager training off for this Steward.
+    /// Training is off for this Steward, or waits while villagers who already
+    /// live here or next door have no work or no place.
     Paused,
 }
 
@@ -34,12 +35,13 @@ pub struct StewardStatus {
 }
 
 impl crate::GameWorld {
-    /// A Steward with villager training off that manages fewer villagers than its cap.
-    pub(crate) fn steward_wants_training(&self, id: aoe_core::EntityId) -> bool {
-        self.economy.steward_homes.get(&id).is_some_and(|home| {
-            !home.settings.training
-                && !home.realm_office
-                && usize::from(home.status.managed) < home.cap()
-        })
+    /// The switch its Governor should set for this Steward's villager training:
+    /// on while its domain has a place and work for one more, off while it has
+    /// none or a villager elsewhere in the province waits for one. `None` when
+    /// it stands right already, or an AI realm sets it.
+    pub(crate) fn steward_training_change(&self, id: aoe_core::EntityId) -> Option<bool> {
+        let home = self.economy.steward_homes.get(&id)?;
+        let train = !home.realm_office && self.steward_may_train(home.player, id);
+        (!home.realm_office && home.settings.training != train).then_some(train)
     }
 }

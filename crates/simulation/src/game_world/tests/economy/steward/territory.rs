@@ -120,3 +120,37 @@ fn a_deactivated_neighbour_releases_its_half_to_the_other_town_center() {
         "inside A's radius, now A's"
     );
 }
+
+/// On its way to work a villager may cross the neighbour's ground. It stays
+/// with its Steward there, and takes no place of the neighbour's (#2195).
+#[test]
+fn a_worker_crossing_the_neighbours_ground_keeps_its_steward() {
+    let (mut w, _, _, a, b) = two_stewards();
+    let farm = w
+        .insert_building(
+            PlayerId(0),
+            BuildingKind::Farm,
+            aoe_core::TileRect::from_xywh(112, 104, 3, 3),
+            true,
+        )
+        .unwrap();
+    let worker = at(&mut w, 111, 105);
+    w.issue_farm(PlayerId(0), worker, farm).unwrap();
+    pass(&mut w);
+    pass(&mut w);
+    assert_eq!(w.steward_controller(worker), Some(a));
+    let beyond = WorldPosition::from_tile_center(TileCoord::new(130, 105)).unwrap();
+    assert!(w.economy.steward_homes[&b].owns(beyond));
+    // No place opens at home, where one more would be trained for it, and
+    // none is taken next door.
+    let places = (w.steward_places(a), w.steward_places(b));
+    let index = w.lookup[&worker];
+    w.units[index].state.position = beyond;
+    w.economy.walking.moved.push(worker);
+    w.steward_track_members();
+    assert!(w.economy.steward_homes[&b].members.contains(&worker));
+    assert_eq!(w.steward_controller(worker), Some(a));
+    assert_eq!((w.steward_places(a), w.steward_places(b)), places);
+    w.economy.gatherers.remove(&worker);
+    assert_eq!(w.steward_controller(worker), None);
+}

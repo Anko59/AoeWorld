@@ -47,21 +47,36 @@ impl GameWorld {
                 continue;
             };
             budget.order(work);
-            if !self.walk_to_steward_domain(worker, center) {
+            if !self.steward_start_transfer(worker, dest, center, incoming, changed) {
                 continue;
             }
-            self.release_steward_worker(worker);
-            // Manual: the source domain must not re-adopt it while it walks there.
-            self.economy.stewards.manual.insert(worker);
-            self.economy.stewards.transfers.insert(worker, dest);
-            *incoming.entry(dest).or_default() += 1;
-            changed.push(worker);
             if openings.is_some() {
                 self.route_metrics.posted_transfers += 1;
             }
             sent.push(worker);
         }
         sent
+    }
+    /// Sets `worker` walking to `dest`, where a place is kept for it from now
+    /// on. False when no walk started.
+    pub(super) fn steward_start_transfer(
+        &mut self,
+        worker: EntityId,
+        dest: EntityId,
+        center: WorldPosition,
+        incoming: &mut BTreeMap<EntityId, usize>,
+        changed: &mut Vec<EntityId>,
+    ) -> bool {
+        if !self.walk_to_steward_domain(worker, center) {
+            return false;
+        }
+        self.release_steward_worker(worker);
+        // Manual: the source domain must not re-adopt it while it walks there.
+        self.economy.stewards.manual.insert(worker);
+        self.economy.stewards.transfers.insert(worker, dest);
+        *incoming.entry(dest).or_default() += 1;
+        changed.push(worker);
+        true
     }
     /// Require a witness to the exact arrival tile. An unknown result
     /// leaves the worker eligible for a later management pass.
@@ -119,41 +134,42 @@ impl GameWorld {
         openings: Option<&IdMap<usize>>,
     ) -> Option<(EntityId, WorldPosition)> {
         let towns = self.economy.stewards.by_player.get(&player)?;
+        let reserved = |id: EntityId| incoming.get(&id).copied().unwrap_or(0);
         let candidate = |id: EntityId, center: WorldPosition, vacant: Option<usize>| {
-            let home = self.economy.steward_homes.get(&id)?;
-            let reserved = incoming.get(&id).copied().unwrap_or(0);
-            if id == from
-                || vacant.is_some_and(|n| reserved >= n)
-                || home.workers.len() + reserved >= home.cap()
-            {
-                return None;
-            }
-            Some((id, center))
+            let taken = vacant.is_some_and(|n| reserved(id) >= n);
+            (id != from && !taken).then_some((id, center))
         };
+        let room = |id| self.steward_can_receive(id, reserved(id));
         if let Some(offers) = openings {
             let available = offers
                 .iter()
                 .filter_map(|(&id, &n)| candidate(id, *towns.get(&id)?, Some(n)));
-            self.nearest_walkable_steward(player, at, available)
+            self.nearest_walkable_steward(player, at, available, room)
         } else {
             let available = towns
                 .iter()
                 .filter_map(|(&id, &center)| candidate(id, center, None));
-            self.nearest_walkable_steward(player, at, available)
+            self.nearest_walkable_steward(player, at, available, room)
         }
     }
 
     /// Probe in distance and identifier order. A pending search gets its
     /// next slice on a later visit before any farther town can claim the worker.
+    /// `room` counts a town's places, so only the nearest ones are asked, up to
+    /// the first that will do.
     pub(super) fn nearest_walkable_steward(
         &self,
         player: PlayerId,
         at: WorldPosition,
         candidates: impl Iterator<Item = (EntityId, WorldPosition)>,
+        room: impl Fn(EntityId) -> bool,
     ) -> Option<(EntityId, WorldPosition)> {
         let mut ranked: Vec<_> = candidates.collect();
         ranked.sort_unstable_by_key(|&(id, center)| (dist2(center, at), id));
         for (id, center) in ranked {
+            if !room(id) {
+                continue;
+            }
             let preferred = arrival_point(center, at);
             // A blocked corner does not rule out the town. The entry ring
             // is generated only if the preferred approach is unreachable.

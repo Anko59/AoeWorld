@@ -72,3 +72,76 @@ fn a_governor_turns_training_on_for_a_steward_under_its_headcount_target() {
     assert_eq!(w.steward_settings(steward).map(|s| s.training), Some(true));
     assert!(w.governor_training_enabled() >= 1);
 }
+
+/// A villager on a Farm of its own west of the province border.
+fn farmer(w: &mut GameWorld, x: i32) -> EntityId {
+    let farm = w
+        .insert_building(
+            P0,
+            BuildingKind::Farm,
+            TileRect::from_xywh(x, 110, 3, 3),
+            true,
+        )
+        .unwrap();
+    let at = WorldPosition::from_tile_center(TileCoord::new(x + 3, 110)).unwrap();
+    let worker = w.spawn_villager(P0, at).unwrap();
+    w.issue_farm(P0, worker, farm).unwrap();
+    worker
+}
+
+#[test]
+fn a_governor_stops_training_where_the_places_are_taken_and_resumes_when_one_opens() {
+    let (mut w, first) = province_one_with_resources(2_000);
+    let steward = seated_steward(&mut w, first);
+    governor_at(&mut w, first);
+    farmer(&mut w, 96);
+    farmer(&mut w, 100);
+    let visit = 12 * tick_hz(&w);
+    advance(&mut w, visit);
+    let set = |w: &mut GameWorld, cap: usize, training| {
+        let settings = crate::StewardSettings {
+            cap: u8::try_from(cap).unwrap(),
+            training,
+            ..crate::StewardSettings::default()
+        };
+        w.issue_steward_settings(P0, steward, settings).unwrap();
+    };
+    let places = w.steward_places(steward);
+    assert!(places >= 2);
+    set(&mut w, places, true);
+    let (on, off) = (w.governor_training_enabled(), w.governor_training_stopped());
+    advance(&mut w, visit);
+    assert_eq!(w.steward_settings(steward).map(|s| s.training), Some(false));
+    assert_eq!(w.governor_training_enabled(), on);
+    assert_eq!(w.governor_training_stopped(), off + 1);
+    assert_eq!(w.steward_places(steward), places);
+    // The limit rises by one: the Governor resumes, one villager fills it.
+    set(&mut w, places + 1, false);
+    advance(&mut w, visit);
+    assert_eq!(w.governor_training_enabled(), on + 1);
+    advance(&mut w, 5 * visit);
+    assert_eq!(w.steward_places(steward), places + 1);
+}
+
+/// Without a Governor villagers are passed on next door only; under one, to any
+/// domain of its province.
+#[test]
+fn a_governor_joins_the_domains_of_its_whole_province() {
+    let (mut w, first) = setup();
+    w.install_provinces(atlas_split([1, 2], 7));
+    fixture::survey(&mut w, P0, TileCoord::new(200, 230), 150);
+    let far = w
+        .insert_building(
+            P0,
+            BuildingKind::TownCenter,
+            TileRect::from_xywh(218, 248, 4, 4),
+            true,
+        )
+        .unwrap();
+    let a = seated_steward(&mut w, first);
+    let b = seated_steward(&mut w, far);
+    pass(&mut w);
+    assert!(!w.steward_neighbours(a, b));
+    governor_at(&mut w, first);
+    assert!(w.steward_neighbours(a, b));
+}

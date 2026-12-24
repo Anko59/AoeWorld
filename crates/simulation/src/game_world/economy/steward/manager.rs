@@ -1,4 +1,5 @@
 mod bulk;
+mod capacity;
 mod claims;
 mod idle;
 mod market;
@@ -215,6 +216,8 @@ impl GameWorld {
                 changed,
                 None,
             );
+            let owner = snapshot.player;
+            self.steward_place_next_door(id, owner, &mut work, &mut incoming, changed);
             drop(span);
             let span = self.steward_span("steward_adopt");
             self.steward_adopt(&snapshot);

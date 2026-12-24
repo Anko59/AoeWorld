@@ -298,3 +298,168 @@ fn cold_steward_transfer_stays_local() {
     assert_eq!(stats.global_rebuilds, 0, "{stats:?}");
     assert!(stats.searched <= 8, "{stats:?}");
 }
+
+#[test]
+fn an_incoming_villager_reserves_the_last_training_place() {
+    let (mut w, _, b, _) = transfer_fixture();
+    houses(&mut w, 14);
+    pass(&mut w);
+    assert_eq!(w.economy.stewards.transfers.to(b).count(), 1);
+    w.issue_steward_settings(PlayerId(0), b, settings([45, 30, 15, 10], 1, true))
+        .unwrap();
+    pass(&mut w);
+    assert_eq!(w.economy.stewards.transfers.to(b).count(), 1);
+    assert_eq!(villager_orders(&w), 0);
+    assert_eq!(w.steward_status(b).unwrap().wait, StewardWait::Full);
+}
+
+#[test]
+fn a_queued_villager_reserves_the_last_transfer_place() {
+    let (mut w, a, b, before) = transfer_fixture();
+    houses(&mut w, 14);
+    let center = w.economy.steward_homes[&b].town_center.unwrap();
+    w.issue_train(PlayerId(0), center, UnitKind::Villager)
+        .unwrap();
+    pass(&mut w);
+    assert_eq!(villager_orders(&w), 1);
+    assert_eq!(managed(&w, a), before);
+    assert_eq!(w.economy.stewards.transfers.to(b).count(), 0);
+}
+
+#[test]
+fn a_full_roster_sends_an_idle_unmanaged_resident_to_the_free_place() {
+    let (mut w, a, b, before) = transfer_fixture();
+    w.issue_steward_settings(
+        PlayerId(0),
+        a,
+        settings([45, 30, 15, 10], before as u8, false),
+    )
+    .unwrap();
+    let at = WorldPosition::from_tile_center(TileCoord::new(102, 106)).unwrap();
+    let worker = w.spawn_villager(PlayerId(0), at).unwrap();
+    pass(&mut w);
+    assert_eq!(managed(&w, a), before);
+    assert_eq!(w.economy.stewards.transfers.to(b).next(), Some(worker));
+    // Its owner stopped this one: it stays, though more places are free.
+    w.issue_steward_settings(PlayerId(0), b, settings([45, 30, 15, 10], 3, false))
+        .unwrap();
+    let stopped = w.spawn_villager(PlayerId(0), at).unwrap();
+    w.issue_stop(PlayerId(0), stopped).unwrap();
+    pass(&mut w);
+    assert!(!w.economy.stewards.transfers.contains_key(&stopped));
+}
+
+/// A, visited first, has one place and could train; next door B is full and
+/// has an idle villager without one. The place waits for that villager.
+#[test]
+fn a_free_place_goes_to_an_unplaced_villager_before_one_is_trained() {
+    let (mut w, a, b, before) = transfer_fixture();
+    assert!(a < b);
+    houses(&mut w, 14);
+    let tile = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+    w.issue_steward_settings(
+        PlayerId(0),
+        a,
+        settings([45, 30, 15, 10], before as u8, false),
+    )
+    .unwrap();
+    let farm = w
+        .insert_building(
+            PlayerId(0),
+            BuildingKind::Farm,
+            aoe_core::TileRect::from_xywh(156, 100, 3, 3),
+            true,
+        )
+        .unwrap();
+    let farmer = w.spawn_villager(PlayerId(0), tile(159, 100)).unwrap();
+    w.issue_farm(PlayerId(0), farmer, farm).unwrap();
+    pass(&mut w);
+    assert_eq!((managed(&w, a), managed(&w, b)), (before, 1));
+    let worker = w.spawn_villager(PlayerId(0), tile(158, 106)).unwrap();
+    w.issue_steward_settings(
+        PlayerId(0),
+        a,
+        settings([45, 30, 15, 10], before as u8 + 1, true),
+    )
+    .unwrap();
+    w.steward_track_members();
+    assert!(w.steward_place_wanted(PlayerId(0), a));
+    pass(&mut w);
+    assert_eq!(villager_orders(&w), 0);
+    assert_eq!(w.economy.stewards.transfers.to(a).next(), Some(worker));
+    assert!(!w.steward_place_wanted(PlayerId(0), a));
+}
+
+/// B has the free place but no work: whoever came would only be sent on.
+#[test]
+fn a_free_place_without_work_calls_no_one() {
+    let (mut w, a, b, before) = transfer_fixture();
+    w.issue_steward_settings(
+        PlayerId(0),
+        a,
+        settings([45, 30, 15, 10], before as u8, false),
+    )
+    .unwrap();
+    let at = WorldPosition::from_tile_center(TileCoord::new(102, 106)).unwrap();
+    let worker = w.spawn_villager(PlayerId(0), at).unwrap();
+    w.steward_track_members();
+    assert!(w.steward_place_wanted(PlayerId(0), b));
+    // Visited first, B would survey its land anew and clear the flag.
+    let home = w.economy.steward_homes.get_mut(&b).unwrap();
+    home.farms_full = Some(0);
+    home.visit_by = u64::MAX;
+    assert!(!w.steward_place_wanted(PlayerId(0), b));
+    pass(&mut w);
+    assert!(!w.economy.stewards.transfers.contains_key(&worker));
+}
+
+/// Two radii apart the domains no longer touch: nobody is called across the map.
+#[test]
+fn a_free_place_beyond_the_next_domain_waits_for_no_one() {
+    let (mut w, a, b, before) = transfer_fixture();
+    w.issue_steward_settings(
+        PlayerId(0),
+        a,
+        settings([45, 30, 15, 10], before as u8, false),
+    )
+    .unwrap();
+    let at = WorldPosition::from_tile_center(TileCoord::new(102, 106)).unwrap();
+    w.spawn_villager(PlayerId(0), at).unwrap();
+    w.steward_track_members();
+    assert!(w.steward_place_wanted(PlayerId(0), b));
+    let far = WorldPosition::from_tile_center(TileCoord::new(92, 293)).unwrap();
+    w.economy.steward_homes.get_mut(&b).unwrap().center = far;
+    assert!(!w.steward_place_wanted(PlayerId(0), b));
+}
+
+/// Walled in, a villager looks for work in vain. No other is trained to stand
+/// beside it; without the wall it works and the town grows.
+#[test]
+fn nobody_is_trained_while_a_villager_here_finds_no_work() {
+    let orders = |walled: bool| {
+        let (mut w, _, steward) = active();
+        houses(&mut w, 14);
+        let at = TileCoord::new(104, 104);
+        w.spawn_villager(PlayerId(0), WorldPosition::from_tile_center(at).unwrap())
+            .unwrap();
+        for (x, y) in (-1..2).flat_map(|x| (-1..2).map(move |y| (x, y))) {
+            if walled && (x, y) != (0, 0) {
+                w.insert_building(
+                    PlayerId(0),
+                    BuildingKind::PalisadeWall,
+                    aoe_core::TileRect::from_xywh(at.x + x, at.y + y, 1, 1),
+                    true,
+                )
+                .unwrap();
+            }
+        }
+        for _ in 0..6 {
+            pass(&mut w);
+        }
+        super::manager::training_on(&mut w, steward);
+        pass(&mut w);
+        villager_orders(&w)
+    };
+    assert_eq!(orders(true), 0);
+    assert!(orders(false) >= 1);
+}

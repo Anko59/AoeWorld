@@ -37,22 +37,24 @@ impl GameWorld {
                         .governor_acted(GovernorAct::VassalGarrisoned);
                 }
             }
-            Action::Grow(steward) => {
+            Action::Training(steward, training) => {
                 if let Some(settings) = self.steward_settings(steward)
                     && self
                         .issue_steward_settings(
                             player,
                             steward,
                             StewardSettings {
-                                training: true,
+                                training,
                                 ..settings
                             },
                         )
                         .is_ok()
                 {
-                    self.economy
-                        .offices
-                        .governor_acted(GovernorAct::TrainingEnabled);
+                    self.economy.offices.governor_acted(if training {
+                        GovernorAct::TrainingEnabled
+                    } else {
+                        GovernorAct::TrainingStopped
+                    });
                 }
             }
             Action::Focus(steward, weights) => {
