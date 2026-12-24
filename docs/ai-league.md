@@ -98,7 +98,7 @@ hands requests to the league, lies outside it.
 1. Source and orders: the same code, or the same orders on the recorded games, as an earlier AI ends it.
 2. Trial: one duel against today's AI, which only shows that the program works; losing it ends nothing. Two failed games, two
    games over their time or memory limit, or more than 25 ms of computing per decision end an AI.
-3. Ranked games: all against all, 20 realms on the largest cuts. Nothing else counts for the ranking.
+3. Ranked games: all against all, 20 realms on the largest cuts. The ranking rests on them; the duel of the trial counts a little.
 
 **Fitness** is what a game gives an AI. Who conquers all the others has 1 and they have 0. In a game that ends before that, it is the
 square root of a realm's share of the strength of all realms: its soldiers by cost and health, and 50 for a Villager. A realm that

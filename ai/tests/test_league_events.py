@@ -145,6 +145,26 @@ def test_a_final_does_not_end_before_each_of_its_maps_was_played(root):  # noqa:
     assert "it is over" in finals.settle(judge)
 
 
+def test_a_final_goes_through_all_its_maps_whatever_lies_between(root):  # noqa: F811
+    judge = league.League()
+    final_of(judge, "xyz")
+    judge.arenas["final"] = [{"name": name, "package": "p", "cut": [0, 0, 480, 480]} for name in ("Hills", "Coast", "Lakes")]
+    for others in (2, 1, 4):  # series of the ranking that begin between two of the final
+        turns(judge, 3, 0)
+        jobs = store.read(root / "jobs.json")
+        store.write(root / "jobs.json", {**jobs, "series": jobs["series"] + others})
+    assert {g["arena"] for g in judge.games if g.get("series")} == {"Hills", "Coast", "Lakes"}
+
+
+def test_a_final_ends_at_its_number_also_when_a_map_was_never_played(root):  # noqa: F811
+    judge = league.League()
+    final_of(judge, "xyz")
+    judge.arenas["final"] = [{"name": name, "package": "p", "cut": [0, 0, 480, 480]} for name in ("Hills", "Coast")]
+    store.write(root / "final.json", {**finals.running(), "of_games": 3})
+    turns(judge, 3, 0)
+    assert "it is over" in finals.settle(judge)
+
+
 def test_a_final_without_a_clear_first_goes_on_to_its_last_game(root):  # noqa: F811
     judge = league.League()
     row = final_of(judge, "xyz")

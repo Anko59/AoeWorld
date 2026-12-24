@@ -67,13 +67,14 @@ def settle(league):
     if not rows or row.get("looked") == whole:
         return None
     maps = {arena["name"] for arena in league.arenas.get("final") or league.arenas["ffa20"]}
-    if maps - {g["arena"] for g in rows}:
+    last = len(whole) * len(row["ais"]) >= row["of_games"]
+    if maps - {g["arena"] for g in rows} and not last:
         return None  # one map can suit one AI
     found = standing(league, row, rows)
     first = max(found, key=lambda n: found[n][0])
     store.write(store.ROOT / "final.json", {**row, "looked": whole})
     said = f"final after {len(rows)} games: {league.cards[first]['name']} is the first with {found[first][0]:.0%}"
-    if found[first][0] < SURE and len(whole) * len(row["ais"]) < row["of_games"]:
+    if found[first][0] < SURE and not last:
         return said
     store.write(store.RESULTS / f"final-round-{row['round']}.json", result(league, row, rows, found))
     (store.ROOT / "final.json").rename(store.ROOT / f"final-{row['round']}.json")

@@ -172,7 +172,7 @@ function rules(data) {
   const { limits } = data.status;
   return section(
     'What the ranking counts',
-    'Only the large games count, where every realm plays against all others. An AI gets more points the larger its share of all realms’ strength is at the end, and all of them when it conquers the others; the AIs swap starting places. The game’s own AI stays at 1500. Ratings start anew on 24 December 2026, when this measure replaced the number of realms outlasted. Short duels only sort out new AIs that do not work.',
+    'The large games count, where every realm plays against all others. An AI gets more points the larger its share of all realms’ strength is at the end, and all of them when it conquers the others; the AIs swap starting places. The game’s own AI stays at 1500. Ratings start anew on 24 December 2026, when this measure replaced the number of realms outlasted. The one short duel of a new AI shows that it works, and counts only a little.',
     limits.length > 0 && [h('p', { class: 'note' }, 'What it does not show yet:'), h('ul', { class: 'limits' }, limits.map((text) => h('li', {}, text)))],
   );
 }
