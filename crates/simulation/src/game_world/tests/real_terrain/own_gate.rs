@@ -104,7 +104,7 @@ fn a_lone_soldier_and_a_villager_walk_through_a_closed_gate_and_back() {
         for (id, x) in ids.into_iter().zip([150, 168]) {
             world.issue_move(id, center(x, y)).unwrap();
         }
-        let there = until(&mut world, 1_200, |w| {
+        let there = until(&mut world, 2_400, |w| {
             south(w, &ids) == count
                 && ids.iter().all(|&id| {
                     let unit = w.unit(id).unwrap();

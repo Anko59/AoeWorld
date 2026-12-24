@@ -3,6 +3,32 @@ mod parking;
 mod places;
 mod wood_slot;
 
+/// The anchor's first small steps leave many short pieces behind (#999).
+#[test]
+fn a_member_who_stood_through_the_first_small_steps_is_found_on_the_road() {
+    let small = (0..10).map(|n| WorldPosition::new(160_000 - 30 * n, 124_000));
+    let far = WorldPosition::new(159_730, 154_000);
+    let turn = WorldPosition::new(140_000, 154_000);
+    let path = path::Path::new(small.chain([far, turn]), Default::default());
+    let mut cursor = 0;
+    let along = path.project(WorldPosition::new(160_500, 144_000), &mut cursor);
+    assert_eq!((along, cursor), (270 + 20_000, 9));
+    // From the long piece the next one counts, as before.
+    let along = path.project(WorldPosition::new(150_000, 154_100), &mut cursor);
+    assert_eq!((along, cursor), (270 + 30_000 + 9_730, 10));
+}
+
+/// A road that comes back past itself must not be cut short.
+#[test]
+fn a_member_never_jumps_to_a_far_leg_that_passes_beside_him() {
+    let points = [(0, 0), (8, 0), (8, 8), (0, 8), (0, 1)];
+    let points = points.map(|(x, y)| WorldPosition::new(x * 1024, y * 1024));
+    let path = path::Path::new(points, Default::default());
+    let mut cursor = 0;
+    path.project(WorldPosition::new(100, 900), &mut cursor);
+    assert_eq!(cursor, 0);
+}
+
 #[test]
 fn slot_shifts_cover_the_square_in_nearest_first_tie_order() {
     let mut shifts = (-2..=2)
