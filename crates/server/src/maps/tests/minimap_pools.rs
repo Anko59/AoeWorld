@@ -93,7 +93,7 @@ fn stoppable(
     samples: u16,
     stopped: &(dyn Fn() -> bool + Sync),
 ) -> Result<Vec<u8>, MinimapError> {
-    minimap_raster_at_samples(generator, TILES, 60_000, AXIS, samples, stopped)
+    minimap_raster_at_samples(generator, [TILES; 2], 60_000, AXIS, samples, stopped)
 }
 
 struct Job<'a> {

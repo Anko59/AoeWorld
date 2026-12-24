@@ -4,7 +4,7 @@ use super::super::minimap::{
     minimap_samples, minimap_tile, package_minimap,
 };
 use super::MemoryPageProvider;
-use aoe_core::TileCoord;
+use aoe_core::{TileCoord, TileRect};
 use aoe_map::{
     ElevationPage, EnvironmentPage, EnvironmentPageError, EnvironmentalProvenance, FieldPyramid,
     MAP_GENERATOR_VERSION, MapChunkGenerator, MapPackage, MapRequest, PotentialBiomePage,
@@ -158,6 +158,32 @@ fn raster_is_deterministic_and_agrees_with_the_composed_world() {
     }
 }
 
+/// The picture is square and is laid over the whole part, so on a part that
+/// is not square each axis runs from its first tile to its last.
+#[test]
+fn the_picture_of_a_part_that_is_not_square_covers_all_of_its_ground() {
+    let package = small_fallback_package();
+    let whole = package.generator();
+    let side = package.estimate.tiles_per_side as i32;
+    let part = TileRect::from_xywh(side / 4, side / 4, side / 2, side / 3);
+    let raster = package_minimap(&package, None, Some(part), &|| false).expect("raster");
+    let samples = part.width() as u16;
+    let count = usize::from(samples);
+    assert_eq!(raster.len(), MINIMAP_HEADER_BYTES + count * count);
+    let local = |length: i32, index: usize| {
+        minimap_tile(length as u64, samples, index as u16).expect("inside")
+    };
+    for (at, cell) in raster[MINIMAP_HEADER_BYTES..].iter().enumerate() {
+        let x = local(part.width(), at % count);
+        let y = local(part.height(), at / count);
+        let tile = TileCoord::new(part.min.x + x, part.min.y + y);
+        let point = whole.landscape_point_with_cancel(tile, &|| false);
+        let class = classify(&point.expect("point").expect("inside"));
+        assert_eq!(cell & 0x0f, class as u8, "tile {x},{y}");
+    }
+    assert_eq!(local(part.height(), count - 1), part.height() - 1);
+}
+
 #[test]
 fn cancellation_and_missing_pages_fail_without_a_partial_raster() {
     let (package, generator) = coast_forest_mountain();
@@ -185,7 +211,7 @@ fn cancellation_and_missing_pages_fail_without_a_partial_raster() {
         Err(MinimapError::Page(EnvironmentPageError::Missing))
     );
     assert_eq!(
-        package_minimap(&package, None, &|| false),
+        package_minimap(&package, None, None, &|| false),
         Err(MinimapError::Page(EnvironmentPageError::Missing))
     );
 }
@@ -274,7 +300,7 @@ fn coarse_raster_uses_the_same_land_query_at_bounded_sample_centres() {
     let generator = package.generator();
     let raster = super::super::minimap::minimap_raster_at_samples(
         &generator,
-        package.estimate.tiles_per_side,
+        [package.estimate.tiles_per_side; 2],
         package.estimate.geographic_millimeters_per_tile,
         0,
         16,

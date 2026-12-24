@@ -44,7 +44,7 @@ export function inView([worldWidth, worldHeight, cx, cy, width, height, zoom], {
 
 export function initGround() {
   const squares = new Map(), felled = createFelled();
-  let hash = null, land = null, side = 0, loading = 0, quiet = 0, revision = 0, published = 0, unpublished = false, turn = 0;
+  let hash = null, land = null, sides = [0, 0], loading = 0, quiet = 0, revision = 0, published = 0, unpublished = false, turn = 0;
   const wait = ({ level, changed }) => REPAINT_MS * Math.max(1, Math.min(2 ** level, 4 ** level / Math.max(1, changed)));
   const weight = square => (square.canvas ? square.canvas.width ** 2 * 4 : 0) + (square.data?.length ?? 0);
   function forget(key, square) { squares.delete(key); if (square.canvas) square.canvas.width = 0; }
@@ -62,7 +62,7 @@ export function initGround() {
     } catch { quiet = performance.now() + RETRY_MS; } finally { loading--; square.asked = false; }
   }
   function paint(square, now) {
-    square.side = side;
+    square.sides = sides;
     square.canvas = paintSquare(square, land, felled.counts(square));
     square.due = false; square.painted = now; square.changed = 0;
     unpublished = true;
@@ -93,7 +93,7 @@ export function initGround() {
     // few milliseconds per frame.
     prepare(state, now) {
       if (!hash || !land) return;
-      side = state[0]; turn++;
+      sides = [state[0], state[1]]; turn++;
       const { step, share } = detail(state[6]);
       // Far out a sample is less than a pixel: the raster says as much.
       if (share === 0 && step === 0) return;

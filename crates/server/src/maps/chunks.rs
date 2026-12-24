@@ -1,7 +1,9 @@
 use super::request_cancellation;
 use crate::{AppState, GameplayService, map_store, terrain_cache};
+use aoe_core::TileRect;
 use aoe_map::{
-    CompactChunk, EnvironmentPageProvider, LandscapeChunk, MapChunkGenerator, MapPackage,
+    CompactChunk, EnvironmentPageError, EnvironmentPageProvider, LandscapeChunk, MapChunkGenerator,
+    MapPackage,
 };
 use aoe_sdk::TerrainObservation;
 use axum::http::StatusCode;
@@ -38,6 +40,22 @@ pub(super) fn landscape_worker(
     Ok(source.navigation_preparation_worker())
 }
 
+/// The terrain of `part` of a map in its own tiles, or of the whole map.
+pub(super) fn part_of(
+    generator: MapChunkGenerator,
+    part: Option<TileRect>,
+) -> Result<MapChunkGenerator, EnvironmentPageError> {
+    part.map_or(Ok(generator.clone()), |rect| generator.cut(rect))
+}
+
+/// What the caches keep `part` of map `hash` under.
+pub(super) fn part_key(hash: &str, part: Option<TileRect>) -> String {
+    part.map_or_else(
+        || hash.to_owned(),
+        |TileRect { min, max }| format!("{hash}:{},{}-{},{}", min.x, min.y, max.x, max.y),
+    )
+}
+
 impl ChunkSource {
     fn new(state: &AppState) -> Self {
         Self {
@@ -54,7 +72,13 @@ impl ChunkSource {
         key: terrain_cache::Key,
         human: bool,
     ) -> Result<CompactChunk, StatusCode> {
-        if let Some(chunk) = self.cache.lock().await.get(&key) {
+        let package = self.packages.read().await.get(&key.content_hash).cloned();
+        let part = package.and_then(|package| game.recorded_part(&package.content_hash));
+        let kept = terrain_cache::Key {
+            content_hash: part_key(&key.content_hash, part),
+            ..key
+        };
+        if let Some(chunk) = self.cache.lock().await.get(&kept) {
             return Ok(chunk);
         }
         if let Some(chunk) = game.initial_terrain_chunk(&key) {
@@ -65,7 +89,7 @@ impl ChunkSource {
                 CompactChunk::encode(scene).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
             })
             .await?;
-        self.cache.lock().await.insert(key, chunk.clone());
+        self.cache.lock().await.insert(kept, chunk.clone());
         Ok(chunk)
     }
 
@@ -95,12 +119,14 @@ impl ChunkSource {
             .residency(&package, cancelled.clone())
             .await
             .map_err(|_| StatusCode::NOT_FOUND)?;
+        let part = game.recorded_part(&package.content_hash);
         let work = move || {
             let generator = if let Some(provider) = provider {
                 landscape_worker(&package, provider)?
             } else {
                 package.generator()
             };
+            let generator = part_of(generator, part).map_err(|_| StatusCode::NOT_FOUND)?;
             let scene = generator
                 .landscape_chunk_with_cancel(x, y, &|| cancelled.load(Ordering::Acquire))
                 .map_err(|_| StatusCode::NOT_FOUND)?;
