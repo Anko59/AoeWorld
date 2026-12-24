@@ -131,29 +131,49 @@ fn a_melee_fight_ends_without_overlaps() {
     );
 }
 
-/// Workers decide for all bodies at once; what they do together must stay what
-/// they did when each decided after the steps of those before it.
-#[test]
-fn a_pile_spreads_as_if_one_body_decided_after_the_other() {
-    let pile = || {
+/// Workers decide for many bodies at once; what they do together must stay
+/// what they did when each decided after the steps of those before it.
+fn spreads_as_if_in_turn(gathering: bool) {
+    let piles = || {
         let mut w = world();
         w.set_fog_disabled(true);
         mixed(&mut w, 0, 60, (30, 30), 0);
         mixed(&mut w, 1, 30, (32, 30), 1);
+        for n in 0..25 {
+            mixed(&mut w, 0, 12, (20 + n % 5 * 9, 50 + n / 5 * 9), 0);
+        }
+        for index in 0..w.units.len() {
+            if gathering && w.units[index].state.kind == UnitKind::Villager {
+                w.units[index].state.task = crate::UnitTask::Gathering;
+            }
+        }
         w
     };
     let places = |w: &GameWorld| w.units().map(|u| u.position).collect::<Vec<_>>();
-    let (mut together, mut in_turn) = (pile(), pile());
+    let (mut together, mut in_turn) = (piles(), piles());
     let before = places(&together);
     for tick in 1..=80 {
         together.tick = aoe_core::Tick(tick);
         in_turn.tick = aoe_core::Tick(tick);
         let bodies = 0..together.units.len();
-        together.advance_spacing_indices(&mut Vec::new(), bodies.clone());
+        let (mut stepped, mut one_by_one) = (Vec::new(), Vec::new());
+        together.advance_spacing_indices(&mut stepped, bodies.clone());
         for index in bodies {
-            in_turn.advance_spacing_indices(&mut Vec::new(), [index]);
+            in_turn.advance_spacing_indices(&mut one_by_one, [index]);
         }
+        assert_eq!(stepped, one_by_one, "tick {tick}");
         assert_eq!(places(&together), places(&in_turn), "tick {tick}");
     }
     assert_ne!(places(&together), before);
+}
+
+#[test]
+fn piles_spread_as_if_one_body_decided_after_the_other() {
+    spreads_as_if_in_turn(false);
+}
+
+/// Gatherers sample crowd cells of eight tiles, a wider look than a soldier's.
+#[test]
+fn piles_with_gatherers_spread_as_if_one_body_decided_after_the_other() {
+    spreads_as_if_in_turn(true);
 }

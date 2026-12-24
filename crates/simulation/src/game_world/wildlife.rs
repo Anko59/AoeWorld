@@ -31,7 +31,7 @@ pub const ANIMALS_PER_PLAYER: usize = 32;
 pub(crate) const HERD_RECRUIT_ID_START: u32 = 1 << 31;
 /// The animal capacity of a world with every seat of the default limits.
 pub const MAX_ANIMALS: usize = super::economy::MAX_ECONOMY_PLAYERS * ANIMALS_PER_PLAYER;
-const CELL_TILES: i32 = 8;
+pub(super) const CELL_TILES: i32 = 8;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]

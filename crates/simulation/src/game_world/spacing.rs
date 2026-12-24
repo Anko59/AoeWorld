@@ -6,6 +6,7 @@ mod cells;
 mod selection;
 pub use selection::SelectionSlots;
 mod destinations;
+mod rounds;
 pub(crate) use destinations::Destinations;
 mod idle;
 pub(crate) use idle::IdleSpacing;
@@ -48,50 +49,49 @@ impl GameWorld {
         self.advance_spacing_turns(changed, &indices.into_iter().collect::<Vec<_>>());
     }
 
-    /// Every body decides from where all stand now, on the workers. The steps
-    /// are taken in order: who stands near a step already taken decides again,
-    /// so idle bodies end where they would if each had waited for the last.
+    /// Bodies decide on the workers, a round at a time (`spacing_rounds`), and
+    /// step in order: each ends where it would if all took turns.
     fn advance_spacing_turns(&mut self, changed: &mut Vec<EntityId>, turns: &[usize]) {
         #[cfg(test)]
         {
             self.idle_spacing.inspected_units = turns.len();
         }
-        let world = &*self;
-        let decided = super::parallel::par_map_each(turns, |&index| world.spacing_turn(index));
-        let mut stepped = Stepped::default();
-        for (&index, turn) in turns.iter().zip(decided) {
-            let Some(planned) = turn else {
-                continue;
-            };
-            let unit = self.units[index].state;
-            let decided = if stepped.near(unit.position.tile_floor()) {
-                self.spacing_turn(index)
-            } else {
-                Some(planned)
-            };
-            let Some((decision, complete)) = decided else {
-                continue;
-            };
-            if !complete {
-                // A stack is only partly seen: stay awake until a whole look.
-                self.idle_spacing.wake(unit.id);
+        let mut stepped = Vec::new();
+        for round in self.spacing_rounds(turns) {
+            let world = &*self;
+            let decided = super::parallel::par_map_each(&round, |&n| world.spacing_turn(n));
+            for (index, turn) in round.into_iter().zip(decided) {
+                if turn.is_some_and(|turn| self.take_spacing_turn(index, turn)) {
+                    stepped.push(index);
+                }
             }
-            match decision {
-                Separation::Step(dx, dy) => {
-                    // Still beside its neighbours, who may now overlap it.
-                    self.idle_spacing.wake(unit.id);
-                    let at = WorldPosition::new(unit.position.x + dx, unit.position.y + dy);
-                    self.take_spacing_step(index, at);
-                    stepped.add(unit.position.tile_floor());
-                    stepped.add(at.tile_floor());
-                    changed.push(unit.id);
-                }
-                Separation::Still => {}
-                Separation::Blocked => {
-                    // Blocked for now: it stays awake until the way opens, so a
-                    // restored save (which wakes every unit once) plays the same.
-                    self.idle_spacing.wake(unit.id);
-                }
+        }
+        stepped.sort_unstable();
+        changed.extend(stepped.into_iter().map(|index| self.units[index].state.id));
+    }
+
+    /// Whether the body stepped.
+    fn take_spacing_turn(&mut self, index: usize, turn: (Separation, bool)) -> bool {
+        let (decision, complete) = turn;
+        let unit = self.units[index].state;
+        if !complete {
+            // A stack is only partly seen: stay awake until a whole look.
+            self.idle_spacing.wake(unit.id);
+        }
+        match decision {
+            Separation::Step(dx, dy) => {
+                let at = WorldPosition::new(unit.position.x + dx, unit.position.y + dy);
+                self.take_spacing_step(index, at);
+                // Still beside its neighbours, who may now overlap it.
+                self.idle_spacing.wake(unit.id);
+                true
+            }
+            Separation::Still => false,
+            Separation::Blocked => {
+                // Blocked for now: it stays awake until the way opens, so a
+                // restored save (which wakes every unit once) plays the same.
+                self.idle_spacing.wake(unit.id);
+                false
             }
         }
     }
@@ -272,29 +272,6 @@ enum Separation {
     Blocked,
     /// By this much.
     Step(i32, i32),
-}
-
-/// Where bodies stepped in one spacing pass, by blocks of four tiles.
-#[derive(Default)]
-struct Stepped(std::collections::BTreeSet<(i32, i32)>);
-
-impl Stepped {
-    /// Nobody looks further than two tiles about (`Neighborhood`).
-    const SIGHT: i32 = 2;
-
-    fn add(&mut self, tile: TileCoord) {
-        for x in [tile.x - Self::SIGHT, tile.x + Self::SIGHT] {
-            for y in [tile.y - Self::SIGHT, tile.y + Self::SIGHT] {
-                self.0.insert((x.div_euclid(4), y.div_euclid(4)));
-            }
-        }
-    }
-
-    /// Whether a body on `tile` may see somebody who stepped.
-    fn near(&self, tile: TileCoord) -> bool {
-        self.0
-            .contains(&(tile.x.div_euclid(4), tile.y.div_euclid(4)))
-    }
 }
 
 /// Where an idle unit may step to be less deep inside the bodies it gives way
