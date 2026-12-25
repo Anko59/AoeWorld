@@ -133,7 +133,6 @@ fn formations_reject_invalid_groups_atomically_and_release_only_the_attacker() {
             .all(|&id| w.formation(id) == Some(Formation::Flank))
     );
     assert_eq!(w.unit(ids[1]).unwrap().attack_target, Some(enemy));
-    assert_eq!(w.route_accounting_error(), None);
 }
 
 #[test]

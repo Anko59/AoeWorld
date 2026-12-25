@@ -169,7 +169,7 @@ pub(crate) struct StoredUnit {
     /// Tick it last started waiting for a route (the fair pass serves first).
     pub(crate) planning_since: u64,
     /// The route it waits for had its whole fast attempt (see
-    /// `route_scheduler::issue`); it now needs a search slot.
+    /// `route_scheduler::issue`); the fair pass answers it.
     pub(crate) fast_route_tried: bool,
     /// Last order refused as unreachable: from, to, tick (`route_scheduler::order`).
     pub(crate) unreachable_memo: Option<(TileCoord, TileCoord, u64)>,
@@ -234,10 +234,7 @@ pub struct GameWorld {
     /// for ships (`route_scheduler::naval`): a cache, never hashed.
     pub(crate) regions: Mutex<[Option<aoe_map::Regions>; 4]>,
     pub(crate) planning_cursor: usize,
-    pub(crate) active_planner_count: usize,
-    pub(crate) active_route_searches: usize,
     pub(crate) partial_kits: u64,
-    pub(crate) route_slots: BTreeMap<PlayerId, route_scheduler::RouteSlots>,
     pub(crate) group_work: std::sync::Arc<route_scheduler::GroupWork>,
     pub(crate) order_diagnostics: orders::diagnostics::OrderDiagnostics,
     pub(crate) route_metrics: route_scheduler::RouteMetrics,
@@ -298,10 +295,7 @@ impl GameWorld {
             regions: Mutex::new(std::array::from_fn(|_| None)),
             resource_chunks: Mutex::new(Default::default()),
             planning_cursor: 0,
-            active_planner_count: 0,
-            active_route_searches: 0,
             partial_kits: 0,
-            route_slots: BTreeMap::new(),
             group_work: Default::default(),
             order_diagnostics: Default::default(),
             route_metrics: Default::default(),

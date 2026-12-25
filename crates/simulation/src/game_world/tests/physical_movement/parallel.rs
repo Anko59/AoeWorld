@@ -150,5 +150,5 @@ fn proposal_defers_search_to_the_fair_pass_even_with_budget_and_slots() {
     assert!(world.apply_step(proposal, &mut Vec::new(), &mut Vec::new()));
     assert!(world.unit(id).unwrap().planning);
     assert_eq!(world.units[world.lookup[&id]].planning_since, 17);
-    assert_eq!(world.active_route_searches, 0);
+    assert_eq!(world.route_scheduler_stats().searches, 0);
 }

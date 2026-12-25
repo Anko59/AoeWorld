@@ -118,7 +118,6 @@ fn hopeless_near_searches_do_not_starve_the_routes_of_their_player() {
         assert!(!unit.planning && !unit.moving);
     }
     assert_eq!(world.route_scheduler_stats().searches, 0);
-    assert_eq!(world.route_accounting_error(), None);
 }
 
 /// The match's pattern: the oldest waiter's work fell from 1.1 million back
@@ -198,7 +197,6 @@ fn frontier_group_settles(distance: i32, ticks: usize) {
             "outside the sealed ring"
         );
     }
-    assert_eq!(world.route_accounting_error(), None);
 }
 
 #[test]

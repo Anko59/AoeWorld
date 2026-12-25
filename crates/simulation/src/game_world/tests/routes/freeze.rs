@@ -61,8 +61,7 @@ fn a_refused_order_keeps_the_route_search_already_spent() {
     let unit = &world.units[world.lookup[&id]];
     assert_eq!(unit.planner.as_deref().map(|p| p.work()), Some(work));
     assert_eq!(world.movement_order(id), order);
-    assert_eq!(world.route_slots[&PlayerId(1)].searches, 1);
-    assert_eq!(world.route_accounting_error(), None);
+    assert_eq!(world.route_scheduler_stats().searches, 1);
 }
 
 /// Two explorers sent into sealed-off ground, re-ordered every second with
@@ -120,8 +119,8 @@ fn refused_orders_to_sealed_off_explorers_never_freeze_a_players_army() {
         .count();
     assert!(
         arrived_by.is_some(),
-        "{waiting} of 20 soldiers still wait for a route; slots {:?}",
-        world.route_slots.get(&player)
+        "{waiting} of 20 soldiers still wait for a route: {:?}",
+        world.route_scheduler_stats()
     );
 }
 
@@ -182,7 +181,6 @@ fn cancelling_a_proven_sealed_entrance_allows_a_fresh_move() {
         .expect("cancel entrance");
     assert!(world.tile_passable(TileCoord::new(199, 200)));
     assert_eq!(world.issue_task_move(id, destination), Ok(true));
-    assert_eq!(world.route_accounting_error(), None);
     // Only route planning matters here; remove the background pressure
     // before checking that the original unit actually crosses the opening.
     // They are removed rather than stopped: stopped, they would stand idle in
@@ -198,7 +196,6 @@ fn cancelling_a_proven_sealed_entrance_allows_a_fresh_move() {
         }
     }
     assert_eq!(world.unit(id).expect("unit").position, destination);
-    assert_eq!(world.route_accounting_error(), None);
 }
 
 #[test]

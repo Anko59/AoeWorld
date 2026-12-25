@@ -423,8 +423,7 @@ pub(super) fn phase_minute(perf: Option<Value>, routes: Option<Value>, seconds: 
         row[name] = json!([ms("p50_us"), ms("p95_us")]);
     }
     if let Some(r) = routes {
-        // The scheduler's queue now, and its cumulative ends (expiries and
-        // declined detours) for deltas between samples.
+        // The scheduler's queue now, and its cumulative expiries, for deltas between samples.
         let a = &r["attribution"];
         row["routes"] = json!({
             "waiting": r["waiting"], "waiting_without_planner": r["waiting_without_planner"],
@@ -434,7 +433,6 @@ pub(super) fn phase_minute(perf: Option<Value>, routes: Option<Value>, seconds: 
             "expired": r["expired"],
             "single_expired": a["single_expired"], "group_orders_expired": a["group_orders_expired"],
             "group_members_expired": a["group_members_expired"],
-            "detours_declined": a["detours_declined"],
             "queue": r["queue"],
             "order_demand": r["order_demand"],
             "units": r["units"], "movers": r["movers"],

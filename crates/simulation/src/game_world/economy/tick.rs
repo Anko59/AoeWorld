@@ -60,12 +60,6 @@ impl GameWorld {
             self.sample_waste();
         }
         self.economy.stewards.automatic = false;
-        // Every test tick checks that the route scheduler's counters equal
-        // a recount: a drifted counter can block a player's routes for good.
-        #[cfg(test)]
-        if let Some(error) = self.route_accounting_error() {
-            panic!("{error}");
-        }
         // Sweeps reject by the index's copy of each centre, not the unit's.
         #[cfg(test)]
         self.collisions
