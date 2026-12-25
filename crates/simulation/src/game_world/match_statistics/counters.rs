@@ -125,6 +125,8 @@ impl GameWorld {
             routes.loaned_builders_returned,
         );
         counters.insert("steward_places_kept".to_owned(), routes.steward_places_kept);
+        let farther = self.gather_work().farther_trees;
+        counters.insert("farther_trees".to_owned(), farther);
         counters.insert("sites_to_vassal".to_owned(), routes.sites_to_vassal);
         counters.insert("bridges_reused".to_owned(), routes.bridges_reused);
         let camps = self.economy.camps.values();

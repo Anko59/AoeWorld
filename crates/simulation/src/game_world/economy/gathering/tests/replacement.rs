@@ -195,3 +195,53 @@ fn queued_land_work_waits_for_movers_without_targeting_a_settled_body() {
     }
     panic!("queued work must finish its approach and collect");
 }
+
+/// The last tree of a spent wood, and one more of the kind 15 tiles away.
+fn spent_worksite(kind: ResourceKind) -> (GameWorld, EntityId, GatherTask) {
+    let (mut world, old) = cleared_work_area(kind);
+    let from = TileCoord::new(old.tile.x - 2, old.tile.y);
+    let worker = world
+        .spawn_villager(PlayerId(0), position(from).unwrap())
+        .unwrap();
+    let away = |t: TileCoord| distance_squared(t, old.tile);
+    let next = (-18..=18)
+        .flat_map(|dy| (-18..=18).map(move |dx| (dx, dy)))
+        .map(|(dx, dy)| TileCoord::new(old.tile.x + dx, old.tile.y + dy))
+        .filter(|&t| away(t) > 12 * 12 && away(t) <= 18 * 18)
+        .find(|&t| world.tile_passable(t) && world.walking_resource_reachable(worker, t))
+        .expect("open ground 15 tiles away");
+    let Terrain::Map { generator, overlay } = &mut world.terrain else {
+        unreachable!()
+    };
+    let next = ResourceNode::starting(next, kind).unwrap();
+    overlay.insert_starting_resource(generator, next).unwrap();
+    while let Some(near) = world.nearest_resource(old.tile, kind, 10, None) {
+        let Terrain::Map { generator, overlay } = &mut world.terrain else {
+            unreachable!()
+        };
+        overlay
+            .deplete(generator, near.id, near.initial_amount)
+            .unwrap();
+    }
+    let mut task = fresh_task();
+    task.node = old.id;
+    task.tile = old.tile;
+    task.kind = kind;
+    (world, worker, task)
+}
+
+#[test]
+fn a_woodcutter_goes_on_to_the_next_trees_of_a_spent_wood() {
+    let (mut world, worker, mut task) = spent_worksite(ResourceKind::Wood);
+    let old = task.tile;
+    assert!(world.resume_resource(worker, &mut task));
+    let far = distance_squared(task.tile, old);
+    assert!((101..=400).contains(&far), "{far}");
+    assert_eq!(world.gather_work().farther_trees, 1);
+}
+
+#[test]
+fn a_miner_does_not_walk_off_to_another_field() {
+    let (mut world, worker, mut task) = spent_worksite(ResourceKind::Gold);
+    assert!(!world.resume_resource(worker, &mut task));
+}

@@ -5,6 +5,10 @@ use aoe_map::ResourceNode;
 
 /// Gatherers on one tree beyond which automatic retargeting avoids it.
 pub(crate) const AUTO_TREE_CUTTERS: usize = 2;
+/// A woodcutter who finds no tree in the usual radius looks this many times as
+/// far from the last one: a wood's edge moves away as it is cut.
+/// A Steward sends its own to their next work itself.
+const FARTHER_TREES: i32 = 2;
 
 impl GameWorld {
     /// Whether an automatic pick should skip this tree for a freer one.
@@ -86,6 +90,37 @@ impl GameWorld {
         center: TileCoord,
         nearby: bool,
     ) -> bool {
+        let radius = VILLAGE_RULES.replacement_radius_tiles;
+        if self.replacement_between(id, task, direct, center, nearby, (-1, radius)) {
+            return true;
+        }
+        let farther = !direct
+            && !nearby
+            && task.kind == ResourceKind::Wood
+            && self.steward_controller(id).is_none()
+            && self.replacement_between(
+                id,
+                task,
+                direct,
+                center,
+                nearby,
+                (radius, FARTHER_TREES * radius),
+            );
+        self.count_gather(Count::FartherTrees, u64::from(farther));
+        farther
+    }
+
+    /// The best node farther from the centre than the first radius and no
+    /// farther than the second.
+    fn replacement_between(
+        &mut self,
+        id: EntityId,
+        task: &mut GatherTask,
+        direct: bool,
+        center: TileCoord,
+        nearby: bool,
+        (beyond, radius): (i32, i32),
+    ) -> bool {
         let Some(unit) = self.unit(id) else {
             return false;
         };
@@ -101,8 +136,9 @@ impl GameWorld {
                     && self.accepts_delivery(b.player, b.kind, task.kind)
             })
             .map(|b| b.footprint);
-        let radius = VILLAGE_RULES.replacement_radius_tiles;
         let radius_squared = (radius as u64).pow(2);
+        let searched =
+            |tile| u64::try_from(beyond).is_ok_and(|r| distance_squared(tile, center) <= r.pow(2));
         // Probe one work area at a time, even when the drop-off is far away. At
         // most (2r+1)^2 tiles and their cached resource blocks are inspected.
         let mut candidates: Vec<ResourceNode> = Vec::new();
@@ -124,6 +160,7 @@ impl GameWorld {
                                     && (n.kind != ResourceKind::Food
                                         || n.object == aoe_map::ObjectKind::ForageBush)
                                     && distance_squared(n.tile, center) <= radius_squared
+                                    && !searched(n.tile)
                                     && (!nearby || distance_squared(n.tile, from) <= radius_squared)
                                     && overlay.resource_available(*n)
                                     && (self.economy.gatherers.count_target(WorkTarget::Node(n.id))
@@ -160,7 +197,6 @@ impl GameWorld {
         let mut choices = candidates
             .into_iter()
             .filter(|node| self.walking_resource_reachable(id, node.tile))
-            .take(8)
             .filter_map(|node| {
                 self.resource_work_spot(id, node.tile).map(|at| {
                     let key = (
@@ -175,6 +211,8 @@ impl GameWorld {
                     (key, node)
                 })
             })
+            // Counted after the free place: in a crowd the first trees have none.
+            .take(8)
             .collect::<Vec<_>>();
         choices.sort_unstable_by_key(|(key, _)| *key);
         for (key, node) in choices {
