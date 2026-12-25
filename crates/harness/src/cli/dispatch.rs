@@ -78,11 +78,6 @@ pub(super) fn run(
         Command::ScopeCheck { revision } => {
             gates::scopes::inspect(Path::new("."), revision.as_deref())?
         }
-        Command::GatePlan {
-            cadence,
-            base,
-            paths,
-        } => gates::plan(cadence, base.as_deref(), paths)?,
         Command::CoverageCheck { file } => {
             coverage::check(&file.unwrap_or_else(|| PathBuf::from("reports/coverage/native.lcov")))?
         }
@@ -176,8 +171,6 @@ pub(super) fn run(
             samples,
             baseline,
         } => perf_hardware::check(&environment, &samples, &baseline)?,
-        Command::GateRun(options) => gates::runner::execute(Path::new("."), options, slots)?,
-        Command::ReviewSubject(options) => gates::review::execute(Path::new("."), options)?,
         Command::PreCommit => gates::scopes::pre_commit(Path::new("."))?,
         Command::Preflight { part } => {
             if part.runs_checks() {

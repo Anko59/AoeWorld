@@ -1,7 +1,9 @@
 //! The runner that builds and plays for real: the branch with its own release binary, the merge
 //! base with the release binary of the scratch worktree (`base`). Run by hand on an agent's
 //! machine (`LOCAL`) and by the `game-score` job of CI (`CI`).
-use super::{BasePlayed, BoxError, BranchPlayed, Run, Runner, base, ci::seeds::Played, launch};
+use super::{
+    BasePlayed, BoxError, BranchPlayed, Run, Runner, base, ci, ci::seeds::Played, home, launch,
+};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -17,6 +19,8 @@ pub(super) struct Real {
     /// and the runner is gone after the job) and not into one of its own that outlives the run
     /// (the scratch worktree of an agent's machine keeps its build for the next merge base).
     pub shared_target: bool,
+    /// The GitHub repository whose `dev` leaves references (`ci::reference`); `None`: not looked for.
+    pub repository: Option<String>,
 }
 
 impl Real {
@@ -25,11 +29,13 @@ impl Real {
     pub const LOCAL: Self = Self {
         workers: "1,4",
         shared_target: false,
+        repository: None,
     };
     /// A runner of four cores that plays one run at a time.
     pub const CI: Self = Self {
         workers: "1,4",
         shared_target: true,
+        repository: None,
     };
 }
 
@@ -255,6 +261,13 @@ impl Runner for Real {
             build_seconds: built.seconds,
             play_seconds: played.seconds,
         })
+    }
+
+    fn look_again(&self, run: &Run, base: &str, key: &str) -> bool {
+        let results = home::results(&run.home);
+        self.repository
+            .as_deref()
+            .is_some_and(|repository| ci::find(&run.root, repository, (key, Some(base)), &results))
     }
 
     /// Moves the scratch worktree to the merge base, builds it, and plays each scenario of the

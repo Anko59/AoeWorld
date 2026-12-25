@@ -1,8 +1,8 @@
 mod dispatch;
 
 use crate::{
-    agents, ai_games, assets, e2e, game_map, game_score, gates, jobs, ledger, native, perf_scale,
-    review, ship,
+    agents, ai_games, assets, e2e, game_map, game_score, jobs, ledger, native, perf_scale, review,
+    ship,
 };
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use std::path::PathBuf;
@@ -85,13 +85,6 @@ enum Command {
     ScopeCheck {
         #[arg(long)]
         revision: Option<String>,
-    },
-    GatePlan {
-        #[arg(value_enum)]
-        cadence: gates::registry::Cadence,
-        #[arg(long)]
-        base: Option<String>,
-        paths: Vec<String>,
     },
     CoverageCheck {
         file: Option<PathBuf>,
@@ -252,8 +245,6 @@ enum Command {
         #[arg(long, default_value = "baselines/perf/hardware.json")]
         baseline: PathBuf,
     },
-    GateRun(gates::runner::Options),
-    ReviewSubject(gates::review::Options),
     PreCommit,
     /// The static checks, the unit tests, or (default) both; CI runs the two parts in parallel.
     Preflight {

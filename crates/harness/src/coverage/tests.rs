@@ -37,13 +37,13 @@ fn coverage_report_inventories_sources_and_rejects_duplicate_records() {
         .expect("git init");
     assert!(status.success());
     let names = [
-        "crates/harness/src/qa.rs",
+        "crates/harness/src/policy.rs",
         "crates/protocol/src/lib.rs",
         "crates/assets/src/drs.rs",
         "crates/core/src/lib.rs",
     ];
     fs::create_dir_all(root.join("crates/harness/src")).expect("harness directory");
-    fs::write(root.join("crates/harness/src/main.rs"), "mod qa;\n").expect("harness root");
+    fs::write(root.join("crates/harness/src/main.rs"), "mod policy;\n").expect("harness root");
     fs::create_dir_all(root.join("crates/assets/src")).expect("assets directory");
     fs::write(root.join("crates/assets/src/lib.rs"), "pub mod drs;\n").expect("assets root");
     let mut lcov = String::new();
