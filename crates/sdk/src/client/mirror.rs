@@ -189,52 +189,50 @@ pub(crate) fn desired_region(world: &World, policy: ViewPolicy) -> Option<TileRe
     match policy {
         ViewPolicy::Fixed(region) => Some(region.clamp(world.width, world.height)),
         ViewPolicy::Follow { padding, max_side } => {
-            let mut points = world
-                .units
-                .values()
-                .filter(|u| Some(u.player) == world.me && u.hp > 0 && u.kind != UnitKind::Scout)
-                .map(|u| u.position.tile_floor())
-                .chain(
-                    world
-                        .buildings
-                        .values()
-                        .filter(|b| Some(b.player) == world.me)
-                        .map(|b| TileCoord::new(b.footprint.min.x, b.footprint.min.y)),
-                )
-                .peekable();
-            points.peek()?;
             let (mut min_x, mut min_y, mut max_x, mut max_y) =
                 (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
-            for point in points {
+            let mut cover = |point: TileCoord| {
                 min_x = min_x.min(point.x);
                 min_y = min_y.min(point.y);
                 max_x = max_x.max(point.x);
                 max_y = max_y.max(point.y);
+            };
+            // The living army's tiles, summed in the same walk: each of its
+            // soldiers is one of the units the box covers.
+            let (mut x, mut y, mut count) = (0_i64, 0_i64, 0_i64);
+            for u in world.units.values() {
+                if Some(u.player) != world.me || u.hp == 0 || u.kind == UnitKind::Scout {
+                    continue;
+                }
+                let tile = u.position.tile_floor();
+                cover(tile);
+                let unit = world.wrap_unit(*u);
+                if unit.is_military() && unit.alive() {
+                    x += i64::from(tile.x);
+                    y += i64::from(tile.y);
+                    count += 1;
+                }
+            }
+            for building in world.buildings.values() {
+                if Some(building.player) == world.me {
+                    cover(building.footprint.min);
+                }
+            }
+            if min_x > max_x {
+                return None; // nothing of ours to follow
             }
             let max_side = max_side.clamp(16, aoe_protocol::MAX_SUBSCRIPTION_TILES);
             let width = (max_x - min_x + 1 + 2 * padding).min(max_side);
             let height = (max_y - min_y + 1 + 2 * padding).min(max_side);
             let mut center = ((min_x + max_x) / 2, (min_y + max_y) / 2);
-            if max_x - min_x + 1 + 2 * padding > max_side
-                || max_y - min_y + 1 + 2 * padding > max_side
-            {
+            let capped = max_x - min_x + 1 + 2 * padding > max_side
+                || max_y - min_y + 1 + 2 * padding > max_side;
+            if capped && count > 0 {
                 // Centering between a distant army and home describes empty
                 // ground: even buildings beside our soldiers appear fogged.
                 // Use the army's mean rather than its bounding box so fresh
                 // reinforcements at home do not pull the view off the front.
-                // Read in place: no list of every own unit is made for it.
-                let (x, y, count) = world
-                    .units
-                    .values()
-                    .map(|state| world.wrap_unit(*state))
-                    .filter(|u| u.mine && u.is_military() && u.alive())
-                    .fold((0_i64, 0_i64, 0_i64), |(x, y, n), u| {
-                        let tile = u.tile();
-                        (x + i64::from(tile.x), y + i64::from(tile.y), n + 1)
-                    });
-                if count > 0 {
-                    center = ((x / count) as i32, (y / count) as i32);
-                }
+                center = ((x / count) as i32, (y / count) as i32);
             }
             Some(
                 TileRect::from_xywh(center.0 - width / 2, center.1 - height / 2, width, height)

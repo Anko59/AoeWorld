@@ -7,7 +7,7 @@ use aoe_sdk::{Age, BuildingKind, CommandResult, EntityId, Event, Order};
 
 use crate::blackboard::{Blackboard, Tracked};
 use crate::config::Config;
-use crate::context::{Context, OrderBudgetExhausted};
+use crate::context::{Context, Lines, OrderBudgetExhausted};
 use crate::geometry::dist;
 use crate::play::combat::CombatManager;
 use crate::play::economy::unemployed;
@@ -52,13 +52,16 @@ impl Brain {
         absorb(&mut ctx);
         note_damage(&mut ctx);
         if ctx.castle() {
-            let castle_units = ctx
-                .army
+            let mut kinds = Lines::default();
+            for soldier in ctx.army.iter().chain(&ctx.led).filter(|u| u.alive) {
+                kinds.add(soldier.kind, 1);
+            }
+            let castle_units: u32 = kinds
                 .iter()
-                .chain(&ctx.led)
-                .filter(|u| u.alive && ctx.unit_profile(u.kind).age == Age::Castle)
-                .count();
-            peak(ctx.board, "castle_units_peak", castle_units);
+                .filter(|(kind, _)| ctx.unit_profile(*kind).age == Age::Castle)
+                .map(|(_, count)| count)
+                .sum();
+            peak(ctx.board, "castle_units_peak", castle_units as usize);
         }
         let army = ctx.army.len() + ctx.led.len();
         peak(ctx.board, "army_peak", army);

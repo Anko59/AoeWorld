@@ -6,6 +6,7 @@ use aoe_sdk::{BuildingKind, EntityId, Order, RallyTarget, TileCoord, UnitKind, W
 
 use super::buildorder;
 use super::combat::march::{Purpose, march};
+use super::combat::memory::{Cursor, membership};
 use crate::context::{Context, OrderBudgetExhausted};
 use crate::geometry::{clamp_tile, dist, nearest};
 use crate::roster::{best_recruit, has_army_supplies, profile, visible_composition};
@@ -351,40 +352,42 @@ pub fn rally(ctx: &mut Context<'_>) -> Done {
     if ctx.board.attacking && ctx.board.attack_members.is_empty() {
         return Ok(());
     }
-    let slot = |id: u32| points[id as usize % points.len()];
     let stall = ctx.config.march_stall_seconds * ctx.hz();
     let tick = ctx.tick;
-    let mut troops: Vec<_> = Vec::new();
-    let mut watched = BTreeMap::new();
-    for unit in ctx.army.iter().filter(|u| u.alive) {
+    let mut groups = vec![Vec::new(); points.len()];
+    let mut watched = Vec::new();
+    let mut settled = 0;
+    let mut mustered = Cursor::new(&ctx.board.mustered, 0);
+    let mut stuck = Cursor::new(&ctx.board.rally_stuck, 0);
+    for (unit, member) in membership(&ctx.army, &ctx.board.attack_members) {
+        let slot = unit.id as usize % points.len();
         // A soldier mustered to an army stays there: rally would walk it home.
-        if ctx.board.attack_members.contains(&unit.id)
-            || ctx.board.mustered.contains_key(&unit.id)
-            || dist(unit.tile(), slot(unit.id)) <= 5.0
+        if !unit.alive
+            || member
+            || mustered.get(unit.id).is_some()
+            || dist(unit.tile(), points[slot]) <= 5.0
         {
             continue;
         }
         // Idle on the same tile for the whole stall interval, near the point
         // or not: the way is jammed, and more orders will not clear it.
-        let since = match ctx.board.rally_stuck.get(&unit.id) {
+        let since = match stuck.get(unit.id) {
             Some(&(tile, since)) if tile == unit.tile() && unit.idle => since,
             _ => tick,
         };
-        watched.insert(unit.id, (unit.tile(), since));
+        watched.push((unit.id, (unit.tile(), since)));
         if tick.saturating_sub(since) >= stall {
-            ctx.board.bump("rally_settled");
-            continue;
+            settled += 1;
+        } else {
+            groups[slot].push(unit.clone());
         }
-        troops.push(unit.clone());
     }
-    ctx.board.rally_stuck = watched;
-    for (index, point) in points.iter().enumerate() {
-        let group: Vec<_> = troops
-            .iter()
-            .filter(|u| u.id as usize % points.len() == index)
-            .cloned()
-            .collect();
-        march(ctx, &group, home, *point, Purpose::Rally)?;
+    ctx.board.rally_stuck = watched.into_iter().collect();
+    if settled > 0 {
+        ctx.board.bump_by("rally_settled", settled);
+    }
+    for (group, point) in groups.iter().zip(&points) {
+        march(ctx, group, home, *point, Purpose::Rally)?;
     }
     Ok(())
 }

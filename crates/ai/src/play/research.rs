@@ -141,6 +141,14 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
             pending_buildings.insert(building.0);
         }
     }
+    // Most buildings are houses, farms and walls, which research nothing: only
+    // the kinds a technology is researched at are kept as sites.
+    let mut schools: Vec<BuildingKind> = Vec::new();
+    for row in ctx.technologies() {
+        if !schools.contains(&row.building) {
+            schools.push(row.building);
+        }
+    }
     let mut sites: Sites = Vec::new();
     let mut complete: Vec<BuildingKind> = Vec::new();
     let mut researching_kinds: Vec<BuildingKind> = Vec::new();
@@ -149,6 +157,9 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
             complete.push(building.kind);
         }
         if building.queued_technologies.is_empty() && !pending_buildings.contains(&building.id) {
+            if !schools.contains(&building.kind) {
+                continue;
+            }
             match available(&mut sites, building.kind) {
                 Some(list) => list.push(building.clone()),
                 None => sites.push((building.kind, vec![building.clone()])),

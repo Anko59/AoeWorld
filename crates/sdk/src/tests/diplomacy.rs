@@ -50,6 +50,39 @@ fn diplomacy_filters_combat_queries_without_hiding_the_allied_unit() {
 }
 
 #[test]
+fn own_and_hostile_units_are_read_by_id_without_the_dying_and_the_allied() {
+    let mut world = started();
+    let me = world.me().unwrap();
+    let (foe, ally) = (PlayerId(4), PlayerId(5));
+    for (id, player) in [(60, foe), (31, me), (50, ally), (40, foe)] {
+        let state = unit(id, player, UnitKind::Militia);
+        world.units.insert(state.id, state);
+    }
+    for (id, player) in [(30, me), (41, foe)] {
+        let mut state = unit(id, player, UnitKind::Militia);
+        state.task = crate::UnitTask::Dying;
+        world.units.insert(state.id, state);
+    }
+    world.apply(S::Diplomacy(DiplomacyView {
+        revision: world.subscription,
+        viewer: me,
+        seats: vec![DiplomacySeat {
+            player: ally,
+            name: None,
+            stance: DiplomaticStance::Ally,
+            offer: AllianceOffer::None,
+        }],
+        ..Default::default()
+    }));
+    let own = |kind| world.own_units(kind).map(|u| u.id().0).collect::<Vec<_>>();
+    assert_eq!(own(None), [1, 2, 31]);
+    assert_eq!(own(Some(UnitKind::Militia)), [31]);
+    assert!(world.own_units(None).all(|u| u.mine));
+    let hostile: Vec<_> = world.enemy_units().map(|u| (u.id().0, u.mine)).collect();
+    assert_eq!(hostile, [(40, false), (60, false)]);
+}
+
+#[test]
 fn diplomacy_resubscribe_empty_view_clears_the_previous_offer() {
     let mut world = started();
     let me = world.me().unwrap();

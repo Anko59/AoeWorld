@@ -85,22 +85,17 @@ impl<T: Access> View for T {
         World::relics(self.query())
     }
     fn my_units(&self) -> Vec<Unit> {
-        World::my_units(self.query(), None)
-            .into_iter()
+        World::own_units(self.query(), None)
             .map(Unit::from)
             .collect()
     }
     fn my_buildings(&self) -> Vec<Building> {
-        World::my_buildings(self.query(), None)
-            .into_iter()
+        World::own_buildings(self.query(), None)
             .map(Building::from)
             .collect()
     }
     fn visible_enemies(&self) -> Vec<Unit> {
-        World::visible_enemies(self.query())
-            .into_iter()
-            .map(Unit::from)
-            .collect()
+        World::enemy_units(self.query()).map(Unit::from).collect()
     }
     fn visible_neutrals(&self) -> Vec<Unit> {
         World::visible_neutrals(self.query())
@@ -109,8 +104,7 @@ impl<T: Access> View for T {
             .collect()
     }
     fn known_enemy_buildings(&self) -> Vec<Building> {
-        World::known_enemy_buildings(self.query())
-            .into_iter()
+        World::enemy_buildings(self.query())
             .map(Building::from)
             .collect()
     }
