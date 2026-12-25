@@ -5,9 +5,10 @@
 //! in `gates/issues.json`: red with the failed jobs, their first failed step, the failing
 //! lines of their log and the commits since the last green run, or green with the run that
 //! cleared it. It reads the state from GitHub rather than from the event that woke it, so a
-//! replaced or out-of-order job writes the same issue. It never adds a comment.
+//! replaced or out-of-order job writes the same issue. It never adds a comment. The static checks
+//! of each merge ([`super::dev_checks`]) have their own part, and turn the issue red as well.
 use super::{
-    Result, Target,
+    Result, Target, dev_checks,
     routing::Config,
     triage::{self, RunJob},
 };
@@ -27,19 +28,22 @@ const MARKER: &str = "<!-- aoe-dev-ci: ";
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub(super) struct Run {
-    id: u64,
-    run_number: u64,
+    pub(super) id: u64,
+    pub(super) run_number: u64,
     event: String,
     #[serde(default)]
-    conclusion: Option<String>,
+    pub(super) conclusion: Option<String>,
     head_sha: String,
     created_at: String,
     html_url: String,
+    /// The subject of the pushed commit.
+    #[serde(default)]
+    pub(super) display_title: String,
 }
 
 #[derive(Deserialize)]
-struct Runs {
-    workflow_runs: Vec<Run>,
+pub(super) struct Runs {
+    pub(super) workflow_runs: Vec<Run>,
 }
 
 /// What the latest completed run says, with the run on the other side of the last change.
@@ -155,7 +159,7 @@ struct Login {
     login: String,
 }
 
-fn plain(text: &str, limit: usize) -> String {
+pub(super) fn plain(text: &str, limit: usize) -> String {
     text.chars()
         .filter(|c| !c.is_control() && *c != '`')
         .take(limit)
@@ -187,7 +191,7 @@ pub(super) fn commits(raw: &str) -> Result<(Vec<Commit>, usize)> {
     Ok((listed, total))
 }
 
-fn run_line(run: &Run) -> String {
+pub(super) fn run_line(run: &Run) -> String {
     let when = run
         .created_at
         .get(..16)
@@ -228,7 +232,7 @@ pub(super) fn red_body(
     complete: bool,
 ) -> String {
     let mut body = format!(
-        "### CI on dev is red\n\nLatest failed run: {}\n",
+        "### The latest run of `ci.yml` is red\n\nLatest failed run: {}\n",
         run_line(latest)
     );
     match green {
@@ -266,7 +270,7 @@ pub(super) fn red_body(
 /// The green issue: the run that cleared it, and the last red one.
 pub(super) fn green_body(latest: &Run, red: Option<&Run>) -> String {
     let mut body = format!(
-        "### CI on dev is green\n\nLatest run: {}\n",
+        "### The latest run of `ci.yml` is green\n\nLatest run: {}\n",
         run_line(latest)
     );
     if let Some(red) = red {
@@ -287,7 +291,7 @@ struct Snapshot {
 /// job only when nothing else failed, since it fails with every other job. A jobs list GitHub
 /// cannot give is an error (the job fails and a retry fills it in); a run that lists no failed
 /// job gets a placeholder and `false`, so the issue is not marked as written for it.
-fn failed_jobs(root: &Path, target: &Target, run: &Run) -> Result<(String, bool)> {
+pub(super) fn failed_jobs(root: &Path, target: &Target, run: &Run) -> Result<(String, bool)> {
     let jobs: Vec<RunJob> = triage::fetch_jobs(root, target, &run.id.to_string())?
         .into_iter()
         .filter(RunJob::failed)
@@ -392,20 +396,30 @@ pub(in crate::ship) fn execute(root: &Path) -> Result<()> {
             )
         }
     };
+    let merges = dev_checks::fetch(root, &target)?;
+    let checks = dev_checks::checks(&merges);
+    let red = state == "red" || checks.is_red();
+    let title = if red {
+        crate::planning::next::DEV_RED
+    } else {
+        title
+    };
     let number_text = number.to_string();
     let issue: Snapshot = serde_json::from_str(&target.gh(
         root,
         &["issue", "view", &number_text, "--json", "state,body"],
         None,
     )?)?;
-    let current = issue.body.as_deref().and_then(written_for);
-    if current == Some((latest.id, state)) && (state == "green" || issue.state == "OPEN") {
+    let written = issue.body.as_deref().unwrap_or_default();
+    let told = written_for(written) == Some((latest.id, state)) && checks.told_by(written);
+    if told && (!red || issue.state == "OPEN") {
         println!(
             "dev-ci-status: #{number} already says {state} for run {}",
             latest.run_number
         );
         return Ok(());
     }
+    let body = checks.section(root, &target)? + &body;
     target.gh(
         root,
         &[
@@ -420,12 +434,13 @@ pub(in crate::ship) fn execute(root: &Path) -> Result<()> {
         Some(body.as_bytes()),
     )?;
     // A red dev reopens a closed tracking issue, which notifies its subscribers.
-    if state == "red" && issue.state != "OPEN" {
+    if red && issue.state != "OPEN" {
         target.gh(root, &["issue", "reopen", &number_text], None)?;
     }
     println!(
-        "dev-ci-status: #{number} now says {state} for run {} (edited in place)",
-        latest.run_number
+        "dev-ci-status: #{number} now says {state} for run {}, static checks {} (edited in place)",
+        latest.run_number,
+        if checks.is_red() { "red" } else { "not red" }
     );
     Ok(())
 }

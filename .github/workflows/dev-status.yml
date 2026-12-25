@@ -1,11 +1,11 @@
 name: AoeWorld dev status
 
-# After a push to dev or the daily full run of ci.yml ends, `make dev-ci-status` rewrites the one
+# After a push to dev, the daily full run of ci.yml or the static checks of a merge (dev-checks.yml) end, `make dev-ci-status` rewrites the one
 # tracking issue of CI on dev, in place (docs/issues.md). The workflow file and the harness come
 # from `dev` (`workflow_run` runs the default branch's file); nothing of a pull request runs here.
 on:
   workflow_run:
-    workflows: [AoeWorld validation]
+    workflows: [AoeWorld validation, AoeWorld dev checks]
     types: [completed]
 
 permissions:
@@ -14,7 +14,7 @@ permissions:
 jobs:
   dev-ci-status:
     # Pushes and the scheduled run only: a cancelled run, a dispatch and a pull request say nothing about dev.
-    if: ${{ github.event.workflow_run.head_branch == 'dev' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule') && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure') }}
+    if: ${{ github.event.workflow_run.head_branch == 'dev' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule') && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'timed_out') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

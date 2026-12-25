@@ -128,6 +128,11 @@ impl Skirmish {
             .map(|path| crate::civilisations::Catalog::load(&path))
             .transpose()
             .map_err(crate::AppStateError::Civilisations)?;
+        if skirmish.catalog.is_none() {
+            tracing::warn!(
+                "no civilisations: local-assets/civilisations.json is missing or AOE_CIVILISATIONS=0"
+            );
+        }
         Ok(skirmish)
     }
 
