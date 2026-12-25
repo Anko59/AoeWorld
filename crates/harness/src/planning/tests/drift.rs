@@ -30,11 +30,13 @@ fn only_finished_issues_are_closed_by_the_merge() {
     assert!(ship_issue::finishes(&facts("Story", (3, 3))));
     assert!(!ship_issue::finishes(&facts("Story", (3, 2))));
     assert!(!ship_issue::finishes(&facts("Goal", (0, 0))));
-    let planned = Facts {
-        open_boxes: true,
-        ..facts("Story", (3, 3))
-    };
-    assert!(!ship_issue::finishes(&planned), "a Task never filed");
+    for kind in ["Task", "Bug", "Story"] {
+        let left = Facts {
+            open_boxes: true,
+            ..facts(kind, (3, 3))
+        };
+        assert!(!ship_issue::finishes(&left), "{kind}: an unticked box");
+    }
     assert!(!ship_issue::finishes(&facts("", (5, 0))), "untyped epic");
 }
 
