@@ -121,6 +121,14 @@ fn the_run_shares_the_harness_build_of_select_only_for_the_same_tree() {
     let share = read(".github/actions/harness-share/action.yml");
     assert!(share.contains("git rev-parse 'HEAD^{tree}' > target/debug/aoe-harness-tree"));
     assert!(share.contains("retention-days: 1"));
+    // Its record differs from one cache leg to another: without it the harness compiles again.
+    for part in [
+        ".fingerprint/blake3-*",
+        "build/blake3-*",
+        "deps/libblake3-*",
+    ] {
+        assert!(share.contains(&format!("target/debug/{part}")), "{part}");
+    }
     // One artifact per run, replaced when the run starts again: two archives never land on one file.
     assert!(share.contains("name: harness-build\n") && share.contains("overwrite: true"));
     assert!(restore.contains("name: harness-build,") && !restore.contains("merge-multiple"));
