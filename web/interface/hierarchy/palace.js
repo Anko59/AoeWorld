@@ -48,7 +48,7 @@ function seatCard({ seat, state, note }, act) {
     button.type = 'button';
     button.addEventListener('click', act);
     words.append(button);
-  } else if (state === 'vacant') words.append(element('p', 'palace-opens', 'Opens with the council'));
+  } else if (state === 'vacant') words.append(element('p', 'palace-opens', 'Train from the Palace panel'));
   node.append(face, words);
   return node;
 }
@@ -70,15 +70,22 @@ export function palaceScreen(cancel) {
   dialog.append(title, rule, list, close);
   document.body.append(dialog);
 
-  let seats = null, shown = '';
+  let seats = null, shown = '', notes = [];
   const paint = () => {
     if (!dialog.open || !seats) return;
-    const key = JSON.stringify([ownTitle('Marshal'), seats]);
-    if (key === shown) return;
-    shown = key;
-    const focused = document.activeElement?.closest?.('.palace-seat')?.dataset.seat;
-    list.replaceChildren(...seats.map(seat => seatCard(seat, () => cancel(seat))));
-    if (focused) list.querySelector(`[data-seat="${focused}"] .palace-act`)?.focus();
+    // Cards are rebuilt only when a seat changes hands, so a click or focus survives the progress.
+    const key = JSON.stringify([ownTitle('Marshal'),
+      seats.map(({ state, entry }) => [state, entry?.low, entry?.high])]);
+    if (key !== shown) {
+      shown = key;
+      const focused = document.activeElement?.closest?.('.palace-seat')?.dataset.seat;
+      const cards = seats.map(seat => seatCard(seat, () => cancel(seat)));
+      notes = cards.map(card => card.querySelector('.palace-state'));
+      list.replaceChildren(...cards);
+      // Focus must stay in the dialog when the focused button is gone.
+      if (focused) (list.querySelector(`[data-seat="${focused}"] .palace-act`) ?? close.firstChild).focus();
+    }
+    seats.forEach(({ note }, i) => { if (notes[i].textContent !== note) notes[i].textContent = note; });
   };
   return {
     open() { shown = ''; dialog.showModal(); paint(); },
