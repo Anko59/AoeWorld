@@ -50,9 +50,10 @@ GUIDE = """# Make a better AI for AoeWorld
 AoeWorld is a large real-time strategy game in the style of Age of Empires II. You are a mutator: you make
 the AI of one realm. It is judged by one thing: how it does against many other AIs at once, all against all, on large
 real landscapes with hills, rivers and forests. Every AI plays every start of a map, the poor ones too, so it
-must get something out of a bad place. Short duels only sort out what does not work. A realm is out when it has no
-Villager, no soldier and no building that trains units. Games stop after 90 to 150 minutes of game time;
-realms still standing then share the place, so an AI that never finishes anybody never wins.
+must get something out of a bad place. A realm is out when it has no
+Villager, no soldier and no building that trains units. Its *fitness* counts: who conquers all the others has 1 and they
+have 0. Most games stop before that, after 90 to 150 minutes; then it is the square root of a realm's share of the strength of
+all realms (soldiers by their cost and health, 50 a Villager), 0 for one that is out. So grow, take from others, and be strong at the end.
 
 ## Your brief: {title}
 
@@ -98,13 +99,25 @@ is then refused, which says nothing about the tool; look at files with your read
 
 - `{tool} check` compiles, tries the AI on recorded games and plays ten minutes of a real game. It tells at once
   whether the AI compiles, crashes, is too slow or does nothing. As often as you like; run it before you finish.
-- `{tool} play [opponent] [duel|ffa4]` compiles and plays one real game (default opponent `reference`, today's
-  AI; also `example` or any id from `LESSONS.md`) and prints the story of the game for you and the best
-  other realm. You have {plays} games. Use them: look at where the story goes wrong, fix that, play again.
+- `{tool} play [opponent] [duel|ffa4|ffa8|ffa20]` compiles and plays one real game: without more words one of 8 realms against
+  the strongest AIs of different styles; an opponent is any id from `LESSONS.md`. It prints the story of the game for you and the best
+  other realm. You have {plays} games, three of them may be large (ffa20, 90 minutes, what counts). Look at where it goes wrong, fix that, play again.
+- `{tool} games [id]` lists the games you can ask, of one AI or of all, your own practice games too.
+- `{tool} query <game> "SELECT ..."` asks one of them anything (SQLite, read only, 200 rows an answer). This is how you find out *why*:
+  do it after every game. A tick is a tenth of a second, a minute 600 ticks; `player` is the realm's number; x and y are tiles. Tables:
+  `realm_of` (player, ai, place, fitness); `orders` (tick, player, name, result, units, unit, target, x, y, body): every order, for how many
+  units, and `Accepted` or why not; `events` (tick, player, what, kind, id, x, y, by, by_id, by_kind), `what` being start, trained, founded, built, lost,
+  removed, converted, captured, taken, age, researched or out, and `by` who did it (for converted and captured whose it was; its old realm has `taken`); every minute `realms` (minute, player, alive, age, food, wood, gold, stone,
+  population, housing, villagers, idle, idle_seconds, soldiers, income), `units` (minute, player, id, kind, task, x, y, hp, max_hp, target, inside),
+  `buildings` (minute, player, id, kind, x, y, hp, max_hp, done, garrison, queue) and `seen` (minute, player, owner, kind, count, x, y), what a realm sees of
+  others; `fights` (fight, start, end, x, y, reach, player, soldiers, lost, kinds): losses near each other in place and time are one fight, with a row for each side, its first and last
+  tick and the soldiers it had there at the full minute before; `refused` (player, name, result, orders, first_minute, last_minute).
+- `{tool} state <game> <minute> <realm>` shows one realm at one minute: stock, units and what they do, buildings, what it sees, its orders and losses.
 - `{tool} losses [id]` tells the last lost games of any AI.
 - `{tool} notes` prints the shared notebook as it is now; `{tool} note "..."` adds to it: what worked, what failed
   and why, a piece of code others can reuse and where it is. One fact each, at most 1000 characters.
-- `{tool} wait` when a tool says that it is still waiting.
+- `{tool} wait` when a tool says that it is still waiting; again until it answers. Never finish while a request still runs:
+  an AI whose check you did not see say READY may not even compile, and is thrown out then.
 
 Keep what you build or lay aside in `tmp/` of your directory, never in /tmp: that is memory here. You have about {minutes} minutes. Get a simple version of your whole plan playing early, then improve it. Stop
 when it beats today's AI reliably or when your games are used up. Leave the last version compiling.

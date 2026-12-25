@@ -138,6 +138,8 @@ Only what the page shows is kept. The men are counted in a grid of at most 24
 by 24 cells; their places, the scene's corner and the map's hash are dropped,
 since maps stay private. A scenario's newest row holds every run; when a newer
 one arrives, the older keeps its gaps and means for the chart over time.
+The means shown are the runner's: it compares the pairs of runs where both have a
+number, and the page says when some run has none (men who never arrived, an army without siege).
 
 ## The AI tournament
 
@@ -167,7 +169,7 @@ minutes old.
   (`tournament/live.rs`); an entry of an unexpected shape is left out alone.
 - `final-round-<n>.json` (`tournament/finals.rs`) is the settled result of a round's final: the newest stands under the
   leader of the live rating, and an AI of a final is never shown as out, also when the league keeps another one that plays alike.
-- `final` in `status.json` (`round`, `result_by`, `ais`, `games`, `of_games`) announces a final being played; its result replaces it.
+- `final` in `status.json` (`round`, `ais`, `games`, `of_games`) announces a final being played; its result replaces it.
 - The live rating is ordered by the lower end of each range, so one lucky game never leads.
 - `cost.server_load` and `cost.server_load_per_unit` compare with the game's own AI, which is 1; an AI without them shows "not measured yet".
 - A figure that no AI has (server load before it is measured, games won outright) is not shown at all.

@@ -95,6 +95,25 @@ impl GameWorld {
             })
     }
 
+    /// The blocked tiles round `tile` as `player`'s units meet them on their
+    /// way: a closed gate of their own opens for them (#999).
+    pub(crate) fn blocked_round(&self, player: aoe_core::PlayerId, tile: TileCoord) -> u16 {
+        let mut mask = self.economy.blocked_tiles.neighborhood(tile);
+        if mask == 0 || self.economy.gates.is_empty() {
+            return mask;
+        }
+        for bit in 0..9 {
+            let at = TileCoord::new(tile.x - 1 + bit % 3, tile.y - 1 + bit / 3);
+            if mask & (1 << bit) != 0
+                && self.economy.gate_tiles.contains_key(&at)
+                && self.gate_admits_owner(player, at)
+            {
+                mask &= !(1 << bit);
+            }
+        }
+        mask
+    }
+
     /// Bounded, rotating immutable cache hints for an adapter-owned worker.
     /// Reading hints never changes authoritative scheduling or budgets.
     pub fn navigation_preparation_tiles(&self, limit: usize) -> Vec<TileCoord> {

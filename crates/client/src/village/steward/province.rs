@@ -15,7 +15,7 @@ fn wait(wait: StewardWait) -> &'static str {
         StewardWait::NoTownCenter => "no Town Center",
         StewardWait::Food => "short of food",
         StewardWait::Population => "needs housing",
-        StewardWait::Paused => "training is off",
+        StewardWait::Paused => "training is paused",
     }
 }
 

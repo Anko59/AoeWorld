@@ -13,7 +13,8 @@ import time
 import urllib.request
 from pathlib import Path
 
-from . import briefs, build, store
+from .. import build, store
+from . import briefs
 
 SILENT_SECONDS = 170  # without a first answer
 LIMIT_WORDS = re.compile(r"usage limit|rate.?limit|quota|limit reached|out of (extra )?usage|overloaded|log ?in", re.I)
@@ -24,7 +25,7 @@ MOST_USD = 4  # what the owner allows one model at most
 def roster():
     """Who may write: the league's own `roster.json`, else the one that comes with this code; with
     the money the owner allowed (`allow`)."""
-    rows = store.read(store.ROOT / "roster.json") or store.read(Path(__file__).parent / "template" / "roster.json")
+    rows = store.read(store.ROOT / "roster.json") or store.read(build.TEMPLATE / "roster.json")
     allowed = store.read(store.ROOT / "allowed.json", {})
     return [{**m, "on": allowed[m["name"]] > 0, "cap_usd": allowed[m["name"]]} if m["name"] in allowed else m for m in rows]
 
@@ -156,6 +157,7 @@ class Mutator:
         )
         (self.dir / "BRIEF.md").write_text(self.prompt)
         self.started, self.waited, self.plays, self.checks = time.time(), 0.0, 0, 0
+        self.large, self.practice = 0, []  # games of 20 realms; what its games gave
         store.write(self.dir / "job.json", {**job, "started_at": store.now()})
         self.out = open(self.dir / "agent.out", "wb")
         self.err = open(self.dir / "agent.err", "wb")
@@ -171,6 +173,7 @@ class Mutator:
         """A mutator that a crash or a shutdown ended: what it wrote is still in its directory."""
         self = cls.__new__(cls)
         self.job, self.dir, self.budget = info, store.WORK / info["id"], None
+        self.large, self.practice = 0, []
         self.waited, self.plays, self.checks, self.early = 0.0, info.get("played", 0), info.get("checked", 0), True
         self.started = time.time() - info.get("seconds", 0)
         return self

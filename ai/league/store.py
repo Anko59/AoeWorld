@@ -5,12 +5,14 @@ import json
 import os
 from pathlib import Path
 
-ROOT = Path(os.environ.get("AOE_LEAGUE_ROOT", "/home/anko/Work/evidence/ai-tournament"))
+ROOT = Path(os.environ.get("AOE_LEAGUE_ROOT", Path.home() / "Work/evidence/ai-tournament"))
 CANDIDATES = ROOT / "candidates"
 WORK = ROOT / "work"
 ENGINE = (ROOT / "engine").resolve()
 MAPS = (ROOT / "maps").resolve()
+ALONE = "AOE_LEAGUE_ALONE" in os.environ  # in a guest's container, which is the sandbox and has none of the league's own tools
 GAMES = ROOT / "games"
+EVENTS = ROOT / "events"
 RESULTS = ROOT / "results"
 RUN = ROOT / "run"
 

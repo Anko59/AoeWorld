@@ -105,6 +105,13 @@ impl AttackSearch {
         self.wait.is_none() && (self.detour || self.far || self.destination.is_none())
     }
 
+    /// Whether ground that opens leaves this answer as it is: a free place by
+    /// a short way, or a place to gather. A place that was taken is not: the
+    /// opening may leave a free one.
+    fn outlives_opening(&self) -> bool {
+        (self.free_spot || self.rendezvous) && !self.may_need_breach()
+    }
+
     pub(super) fn may_have_short_detour(&self) -> bool {
         self.destination.is_some()
     }
@@ -320,7 +327,8 @@ impl GameWorld {
                 capped = true;
                 break;
             }
-            let buildings = self.economy.blocked_tiles.neighborhood(tile);
+            // An own gate opens for the attacker, as it does for his route.
+            let buildings = self.blocked_round(unit.player, tile);
             for (dx, dy) in NEIGHBOURS {
                 let next = TileCoord::new(x + dx, y + dy);
                 let next_cost = cost + if dx == 0 || dy == 0 { 1024 } else { 1448 };

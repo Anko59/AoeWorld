@@ -27,6 +27,36 @@ test("WebGL2 bounds unfinished frames before uploading and resumes on completion
         let uploads = 0;
         let submissions = 0;
         let polls = 0;
+        const fences: WebGLSync[] = [];
+        // Unit art enters the atlas in batches, one before each frame, and only
+        // when every earlier frame has completed. Held frames hold the art
+        // back, so the release starts all of it. Two frames without a batch,
+        // or two display frames with nothing unfinished, mean the art is in.
+        let artFrame = 0;
+        const art = gl.texSubImage3D.bind(gl) as (...values: unknown[]) => void;
+        gl.texSubImage3D = ((...values: unknown[]) => {
+          artFrame = fences.length;
+          art(...values);
+        }) as typeof gl.texSubImage3D;
+        const completed = (fence: WebGLSync | undefined) =>
+          fence !== undefined &&
+          (!gl.isSync(fence) ||
+            gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED);
+        Reflect.set(window, "art-drawn", async (held: number) => {
+          let quiet = 0;
+          for (;;) {
+            const before = artFrame;
+            const first = Math.max(held, artFrame);
+            if (completed(fences[first + 2])) return;
+            await new Promise(requestAnimationFrame);
+            // The renderer deletes a fence once it saw its frame completed.
+            const idle =
+              fences.length > first &&
+              !fences.some((fence) => gl.isSync(fence));
+            quiet = idle && artFrame === before ? quiet + 1 : 0;
+            if (quiet === 2) return;
+          }
+        });
         gl.bufferSubData = ((...values: Parameters<typeof upload>) => {
           Reflect.set(window, "frame-uploads", ++uploads);
           return upload(...values);
@@ -34,7 +64,10 @@ test("WebGL2 bounds unfinished frames before uploading and resumes on completion
         // A frame can upload both world instances and contours before its fence.
         gl.fenceSync = (...values) => {
           const fence = submit(...values);
-          if (fence) Reflect.set(window, "frame-submissions", ++submissions);
+          if (fence) {
+            fences.push(fence);
+            Reflect.set(window, "frame-submissions", ++submissions);
+          }
           return fence;
         };
         // The renderer polls its oldest fence once per draw attempt, so this
@@ -105,6 +138,7 @@ test("WebGL2 bounds unfinished frames before uploading and resumes on completion
   });
   expect(await submissions()).toBeLessThanOrEqual(2);
   const beforeCompletion = await uploads();
+  const held = await submissions();
   if (queuedUploads !== null) expect(beforeCompletion).toBe(queuedUploads);
   await page.evaluate(() => Reflect.set(window, "complete-frames", true));
   await page.keyboard.press("Home");
@@ -113,6 +147,15 @@ test("WebGL2 bounds unfinished frames before uploading and resumes on completion
   await expect(scene).toBeVisible();
   await expect(scene).toHaveCSS("opacity", "1");
   await expect(page.locator("#strategic-scene")).toBeHidden();
+  // Reading pixels blocks the page until the GPU has done all queued work. In
+  // software the held art takes over ten seconds, so wait until it is drawn.
+  await page.evaluate(
+    (index) =>
+      (Reflect.get(window, "art-drawn") as (held: number) => Promise<void>)(
+        index,
+      ),
+    held,
+  );
   await expect.poll(() => retainedBluePixels(scene)).toBeGreaterThan(10);
 });
 

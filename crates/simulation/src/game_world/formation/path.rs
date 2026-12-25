@@ -2,6 +2,9 @@
 //! nearby segments only; no breadcrumbs, terrain rays or member route searches.
 use aoe_core::WorldPosition;
 
+/// The least length of road searched on each side of a member's last piece.
+const WINDOW: i64 = 1024;
+
 #[derive(Debug, Default)]
 pub(super) struct Path {
     work: std::sync::Arc<super::super::route_scheduler::GroupWork>,
@@ -136,8 +139,11 @@ impl Path {
         )
     }
 
-    /// Projection onto a fixed local window. A member cannot jump to a distant
-    /// leg at a crossing or cut a bend by selecting a remote route point.
+    /// Projection onto a local window: two pieces of the road each way, and
+    /// more only while they are shorter than a tile together. A member cannot
+    /// jump to a distant leg at a crossing or cut a bend by selecting a remote
+    /// route point. A window of two short pieces alone lost whoever stood while
+    /// the anchor took its first small steps, and sent him back to them later.
     pub(super) fn project(&self, position: WorldPosition, cursor: &mut usize) -> i64 {
         self.work.path(1);
         if self.points.len() < 2 {
@@ -145,7 +151,16 @@ impl Path {
         }
         *cursor = (*cursor).min(self.points.len() - 2);
         let mut best = (i64::MAX, *cursor, 0);
-        for at in cursor.saturating_sub(2)..=(*cursor + 2).min(self.points.len() - 2) {
+        let last = self.points.len() - 2;
+        let mut from = cursor.saturating_sub(2);
+        while from > 0 && self.lengths[*cursor] - self.lengths[from] < WINDOW {
+            from -= 1;
+        }
+        let mut to = (*cursor + 2).min(last);
+        while to < last && self.lengths[to] - self.lengths[*cursor + 1] < WINDOW {
+            to += 1;
+        }
+        for at in from..=to {
             self.work.path(1);
             let a = self.points[at];
             let b = self.points[at + 1];

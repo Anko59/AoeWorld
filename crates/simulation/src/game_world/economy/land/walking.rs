@@ -325,7 +325,7 @@ pub(crate) struct ZoneCache {
     pub(in super::super) vassals: Groups,
     /// Units that stepped onto another tile this tick, while any Steward or
     /// Vassal domain exists: the only input of domain membership.
-    pub(in super::super) moved: Vec<EntityId>,
+    pub(in crate::game_world) moved: Vec<EntityId>,
 }
 
 #[derive(Debug, Default)]

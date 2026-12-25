@@ -108,7 +108,7 @@ fn a_transfer_nobody_sees_is_timed_and_set_down_at_the_destination() {
 #[test]
 fn a_transfer_whose_landing_is_built_over_is_released_not_left_moving() {
     let far = aoe_core::TileRect::from_xywh(2_000, 2_000, 64, 36);
-    let (mut w, _, ids) = scene(far);
+    let (mut w, second, ids) = scene(far);
     let mut held = Vec::new();
     for _ in 0..2_000 {
         w.advance();
@@ -136,17 +136,53 @@ fn a_transfer_whose_landing_is_built_over_is_released_not_left_moving() {
     for _ in 0..4_000 {
         w.advance();
     }
+    // One sent on again is timed again: it is on its way, not left behind.
+    let now = w.tick.0;
     let stuck: Vec<_> = ids
         .iter()
         .filter(|&&id| {
             let index = w.lookup[&id];
             let unit = &w.units[index];
-            unit.state.hp > 0 && unit.order.is_none() && unit.state.task == crate::UnitTask::Moving
+            unit.state.hp > 0
+                && unit.order.is_none()
+                && unit.state.task == crate::UnitTask::Moving
+                && w.economy
+                    .stewards
+                    .office_transfers
+                    .get(&id)
+                    .is_none_or(|&(due, _)| due < now)
         })
         .collect();
     assert!(
         stuck.is_empty(),
         "villagers left Moving with no order: {stuck:?}"
+    );
+    // They are sent on to a spot beside the houses; that walk is timed from the start.
+    for _ in 0..4_000 {
+        w.advance();
+    }
+    let now = w.tick.0;
+    let state: Vec<_> = ids
+        .iter()
+        .map(|&id| {
+            let u = w.unit(id).unwrap();
+            let offices = &w.economy.stewards;
+            (
+                id.0,
+                u.position.tile_floor(),
+                u.task,
+                w.steward_controller(id),
+                offices
+                    .office_transfers
+                    .get(&id)
+                    .map(|&(due, to)| (due, to.tile_floor())),
+            )
+        })
+        .collect();
+    assert!(
+        ids.iter()
+            .any(|&id| w.steward_controller(id) == Some(second)),
+        "nobody arrived by {now}, first held {held:?}: {state:?}"
     );
 }
 
@@ -162,10 +198,10 @@ fn an_empty_town_advertises_its_real_free_plot_before_accepting_migrants() {
         .find(|&id| id != second && w.steward_town_center(id).is_some())
         .unwrap();
     let worker = ids[0];
-    assert!(w.steward_vacancies(first, worker).is_none());
+    assert!(w.steward_vacancies(first, worker, |_| usize::MAX).is_none());
     w.set_diplomacy_ai_seats(&[PlayerId(0)]);
     assert!(
-        !w.steward_vacancies(first, worker)
+        !w.steward_vacancies(first, worker, |_| usize::MAX)
             .unwrap()
             .contains_key(&second)
     );
@@ -177,7 +213,7 @@ fn an_empty_town_advertises_its_real_free_plot_before_accepting_migrants() {
             true,
         )
         .unwrap();
-    let offers = w.steward_vacancies(first, worker).unwrap();
+    let offers = w.steward_vacancies(first, worker, |_| usize::MAX).unwrap();
     assert_eq!(offers.get(&second), Some(&1));
     let at = w.unit(worker).unwrap().position;
     let mut incoming = crate::game_world::IdMap::new();
@@ -200,12 +236,12 @@ fn an_empty_town_advertises_its_real_free_plot_before_accepting_migrants() {
     );
     w.remove_building(farm);
     assert!(
-        !w.steward_vacancies(first, worker)
+        !w.steward_vacancies(first, worker, |_| usize::MAX)
             .unwrap()
             .contains_key(&second)
     );
     w.set_human_seats(&[PlayerId(0)]);
-    assert!(w.steward_vacancies(first, worker).is_none());
+    assert!(w.steward_vacancies(first, worker, |_| usize::MAX).is_none());
 }
 
 #[test]
@@ -254,4 +290,57 @@ fn a_rejected_walk_after_a_blocked_office_arrival_releases_the_worker() {
     assert!(!w.economy.stewards.office_transfers.contains_key(&worker));
     assert!(!w.economy.stewards.transfers.contains_key(&worker));
     assert!(!w.excluded_from_hiring(worker));
+}
+
+/// Six villagers have the first town's six places, so a seventh is sent next
+/// door. Nobody sees the walk, and most of this game's short walks to work are
+/// waiting: the long one takes its own time, not that pace for every tile.
+#[test]
+fn a_villager_sent_next_door_keeps_going_and_arrives_in_a_walk_of_that_length() {
+    let far = aoe_core::TileRect::from_xywh(2_000, 2_000, 64, 36);
+    let (mut w, second, _) = scene(far);
+    let first = w
+        .economy
+        .steward_homes
+        .keys()
+        .copied()
+        .find(|&id| id != second && w.steward_town_center(id).is_some())
+        .unwrap();
+    let six = StewardSettings {
+        cap: 6,
+        training: false,
+        ..StewardSettings::default()
+    };
+    w.issue_steward_settings(PlayerId(0), first, six).unwrap();
+    for _ in 0..64 {
+        w.economy.walk_pace_game.sample(60, 360);
+    }
+    let at = WorldPosition::from_tile_center(TileCoord::new(98, 98)).unwrap();
+    let extra = w.spawn_villager(PlayerId(0), at).unwrap();
+    let held = |w: &GameWorld| w.economy.stewards.office_transfers.get(&extra).copied();
+    for _ in 0..600 {
+        if held(&w).is_some() {
+            break;
+        }
+        w.advance();
+    }
+    let (due, to) = held(&w).expect("the seventh villager was not sent next door");
+    let unit = w.unit(extra).unwrap();
+    let tiles = u64::from(at.tile_floor().x.abs_diff(to.tile_floor().x));
+    let (subunits, ticks) = w.movement_speed(unit.kind, unit.player);
+    let straight = tiles * aoe_core::FIXED_SUBUNITS_PER_TILE as u64 * ticks / subunits;
+    let takes = due - w.tick.0;
+    assert!(
+        (straight - 1..=straight * 5 / 4 + 300).contains(&takes),
+        "{takes} ticks for {tiles} tiles that take {straight}"
+    );
+    while w.tick.0 + 1 < due {
+        w.advance();
+        let unit = w.unit(extra).unwrap();
+        assert_eq!(unit.task, crate::UnitTask::Moving, "stopped on its way");
+        assert_eq!(w.worker_activity(&unit), crate::UnitTask::Moving);
+        assert!(w.excluded_from_hiring(extra), "taken back on its way");
+    }
+    advance(&mut w, 200);
+    assert_eq!(w.steward_controller(extra), Some(second));
 }

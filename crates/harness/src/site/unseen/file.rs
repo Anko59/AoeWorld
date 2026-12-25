@@ -94,6 +94,7 @@ impl Compared {
         Figure {
             watched: of(true, mean),
             unwatched: of(false, self.unwatched.mean),
+            means: [mean, self.unwatched.mean],
             spread_pct: self
                 .watched
                 .spread

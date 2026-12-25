@@ -89,12 +89,11 @@ impl GameWorld {
                     || reached
                         .get(&tile_key(next))
                         .is_some_and(|&old| old <= next_cost)
-                    || self.economy.blocked_tiles.contains(&next)
                     || (dx != 0
                         && dy != 0
                         && [TileCoord::new(x + dx, y), TileCoord::new(x, y + dy)]
                             .iter()
-                            .any(|t| self.economy.blocked_tiles.contains(t)))
+                            .any(|&t| !self.route_tile_admitted(player, t)))
                     || !self.route_tile_admitted(player, next)
                     || !self.unit_step_clear(kind, tile, next).unwrap_or(false)
                 {

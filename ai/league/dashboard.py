@@ -3,7 +3,8 @@
 import calendar
 import time
 
-from . import games, mutators, pick, store
+from . import finals, games, pick, store
+from .authors import mutators
 from .league import RANKED
 
 
@@ -15,13 +16,16 @@ def shown(card, champion):
     author = card["author"]
     if card["kind"] != "reference":
         spent = author.get("tokens", {})
-        row["author"] = {
-            "cli": author["cli"], "model": author["model"], "effort": author["effort"],
-            "input_tokens": spent.get("input", 0) + spent.get("cached", 0),
-            "cached_tokens": spent.get("cached", 0),
-            "output_tokens": spent.get("output", 0), "seconds": author.get("seconds"), "usd": author.get("usd", 0),
-        }
-    for key in ("cost", "originality"):
+        row["author"] = {"cli": author["cli"], "model": author["model"], "effort": author["effort"]}
+        if author.get("by"):  # what a guest's assistant used is his own affair
+            row["author"]["by"] = author["by"]
+        else:
+            row["author"] |= {
+                "input_tokens": spent.get("input", 0) + spent.get("cached", 0),
+                "cached_tokens": spent.get("cached", 0),
+                "output_tokens": spent.get("output", 0), "seconds": author.get("seconds"), "usd": author.get("usd", 0),
+            }
+    for key in ("cost", "originality", "commit"):
         if card.get(key) is not None:
             row[key] = card[key]
     return row
@@ -60,13 +64,13 @@ def limits(league):
             "the AIs are meant for." for side in sides[-1:]]
     said.insert(0, "A formula picks every next game: a seat goes to an AI of whom it is still open whether it is among the best five, or the best "
                 f"of all. An AI whose chance for that falls under {pick.UNLIKELY:.0%} gets no more games. Who is really stronger than today's AI is proven in a final.")
-    said.insert(1, "The one duel of a new AI is only a check that its program works, no judgement: in the same computing time a duel tells about "
-                "a seventeenth of what a game of 20 realms does, and the better AI won only 22 of 38 duels.")
+    said.insert(1, "The one duel of a new AI is a check that its program works. It counts only a little for the ranking: in the same computing time "
+                f"a duel tells about {pick.worth('duel') / pick.worth(RANKED):.0%} of what a game of 20 realms does, and that number is itself uncertain.")
     said.append("From round 2 on, finals are played on maps that no ranked game uses." if league.arenas.get("final") else
                 "Finals are played on the same maps as the ranked games, so they do not show how an AI does on a map it was not bred on.")
     if not games.CIVILISATIONS.exists():
         said.append("Every realm plays the same civilization.")
-    said.append(f"Ranked games stop after {games.STAGES[RANKED]['minutes']} minutes of game time, those of a final after {games.FINAL_MINUTES}; realms still standing share the place.")
+    said.append(f"Ranked games stop after {games.STAGES[RANKED]['minutes']} minutes of game time, those of a final after {games.FINAL_MINUTES}. Realms still standing then are told apart by their strength.")
     return said + store.read(store.ROOT / "limits.json", [])  # what is known to be wrong in this round
 
 
@@ -82,11 +86,14 @@ def postponed(league):
     return [{"name": job["model"]["name"], "brief": job["title"], "why": why} for job, why in rows]
 
 
+KNOWN = 40  # points of error; one of whom nothing is known has about 70
+
+
 def champion(league):
     """The best AI that is not today's, once its rating is known well enough to say so."""
     sure = [
         c for c in league.cards.values()
-        if c["state"] == "active" and c["kind"] != "reference" and league.rated(c["id"])[1] < 90
+        if c["state"] == "active" and c["kind"] != "reference" and league.rated(c["id"])[1] < KNOWN
     ]
     best = max(sure, key=lambda c: league.rated(c["id"])[0], default=None)
     return best["id"] if best and league.rated(best["id"])[0] > 1500 else None
@@ -156,18 +163,16 @@ def report(service, settings):
         "postponed": postponed(service.league),
         "costs": [{"name": m["name"], "on": m["on"], "jobs": m["jobs"], "usd": round(spent.get(m["name"], 0), 2), "cap_usd": m.get("cap_usd")}
                   for m in mutators.roster()],
-        **final_at_work(service.league, settings["round"]),
+        **final_at_work(service.league),
     })
 
 
-def final_at_work(league, round_):
-    """The final being played, for the page: nothing without one, or once its result is written."""
-    row = store.read(store.ROOT / "final.json")
-    if not row or (store.RESULTS / f"final-round-{round_}.json").exists():
+def final_at_work(league):
+    """The final being played, for the page: nothing without one."""
+    row = finals.running()
+    if not row:
         return {}
-    played = sum(g["purpose"] == "league" and g["began_at"] >= row["since"] for g in league.games)
-    end = {key: row[key] for key in ("result_by", "of_games") if row.get(key)}
-    return {"final": {"round": round_, "ais": row["ais"], "games": played, **end}}
+    return {"final": {"round": row["round"], "ais": row["ais"], "games": len(finals.played(league, row)), "of_games": row["of_games"]}}
 
 
 def sentence(service, playing):

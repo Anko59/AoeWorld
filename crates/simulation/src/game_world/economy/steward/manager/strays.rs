@@ -249,9 +249,7 @@ impl GameWorld {
 
     /// Whether the Steward's domain can take one more villager, counting walkers on their way.
     fn steward_has_room(&self, id: EntityId) -> bool {
-        self.economy.steward_homes.get(&id).is_some_and(|home| {
-            home.workers.len() + self.economy.stewards.transfers.to(id).count() < home.cap()
-        })
+        self.steward_can_receive(id, 0)
     }
 
     /// The owner's active Steward with room nearest to `at`, ties by identifier,
@@ -264,10 +262,8 @@ impl GameWorld {
         at: WorldPosition,
     ) -> Option<(EntityId, WorldPosition)> {
         let towns = self.economy.stewards.by_player.get(&player)?;
-        let available = towns
-            .iter()
-            .filter_map(|(&id, &center)| self.steward_has_room(id).then_some((id, center)));
-        self.nearest_walkable_steward(player, at, available)
+        let towns = towns.iter().map(|(&id, &center)| (id, center));
+        self.nearest_walkable_steward(player, at, towns, |id| self.steward_has_room(id))
     }
 
     /// The idle clocks as saved records.
