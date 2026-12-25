@@ -76,7 +76,7 @@ export function initStrategic(fog, actors) {
   artReady.then(changed);
   onSprites(changed);
   const domains = createDomains();
-  const provinces = initProvinces(changed), intelligence = initIntelligence(changed), layers = initLayers(() => { changed(); redraw(); });
+  const provinces = initProvinces(changed, fog), intelligence = initIntelligence(changed), layers = initLayers(() => { changed(); redraw(); });
   cockpit.mount();
   function showControls(value) {
     if (controlsVisible === value) return;
@@ -241,7 +241,7 @@ export function initStrategic(fog, actors) {
     } else canvas.dataset.realmNames = '0';
     settlements.chips(context, scale);
     canvas.dataset.provinceLabels = String(showProvinces
-      ? provinces.labels(context, project, width, height, scale, zoom, space, Math.max(worldWidth, worldHeight)) : 0);
+      ? provinces.labels(context, project, state, scale, space) : 0);
     canvas.dataset.provinceVacancies = String(showProvinces ? provinces.vacancies : 0);
     // Rally flag for the selected production building. Rust publishes it on
     // #scene in fixed-point subunits (1024 per tile), so convert to tiles.

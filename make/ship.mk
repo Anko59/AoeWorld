@@ -126,7 +126,7 @@ roadmap:
 usage:
 	@.agents/hooks/harness.sh exec usage
 
-# The post-push workflow (docs/post-push.md): CARRY_PR names the pull request;
+# After a head changed without a ship (docs/post-push.md): CARRY_PR names the pull request;
 # it reaches the harness through the environment.
 carry-review:
 	@.agents/hooks/harness.sh exec carry-review
@@ -208,7 +208,7 @@ test-showcase: job-bootstrap
 	@$(JOB_RUN) test-harness -- make --no-print-directory test-showcase-steps
 
 test-showcase-steps:
-	@$(DOCKER_RUN) cargo test --locked -p aoe-harness showcase
+	@$(DOCKER_RUN) cargo test --jobs 1 --locked -p aoe-harness showcase
 
 # Classify every worktree; APPLY=1 removes merged clean ones and idle target/ (docs/troubleshooting.md).
 .PHONY: clean-stale

@@ -46,6 +46,12 @@ const ai = (i: number) => {
       worst: { score: 0, map: "Suffolk and Essex" },
       lead: 0.047,
     },
+    kinds: [
+      { kind: "land-20", starts: 443, times: 1.33 },
+      { kind: "water-50", starts: 4, times: 0.66 },
+      { kind: "land-save", starts: 1, times: 20 },
+      { kind: "islands-of-a-kind-nobody-knows", starts: 60, times: 1 },
+    ],
     curve: rated
       ? [0, 6, 12, 40].map((h, n) => [
           START + h * 3600,
@@ -73,6 +79,20 @@ const finalist = (i: number) => ({
   range: [0.048, 0.177],
   starts: 300,
   stronger_than_today: i < 3,
+});
+
+const kind = (
+  realms: number,
+  minutes: number | null,
+  core_seconds: number,
+  games: number,
+) => ({
+  realms,
+  minutes,
+  core_seconds,
+  games,
+  learned: false,
+  from_save: false,
 });
 
 const film = (n: number, game: string) => ({
@@ -135,6 +155,14 @@ export const awkwardResults = () => {
         { name: "Opus 5.6 medium", on: false, usd: 0, cap_usd: null },
       ],
       limits: [LONG, LONG],
+      settings: [
+        kind(2, null, 73, 136),
+        kind(4, null, 199, 0),
+        { ...kind(20, 90, 762, 97), learned: true },
+        kind(20, 150, 1260, 139),
+        kind(50, 150, 7000, 0),
+        { ...kind(50, 60, 4000, 3), from_save: true },
+      ],
     },
     ais,
     families: families.map((name, n) => ({
@@ -173,6 +201,9 @@ export const awkwardResults = () => {
       stage: n % 3 ? "ffa20" : "duel",
       ranked: n % 3 > 0,
       map: "Suffolk and Essex",
+      // The older games do not say.
+      ...(n < 6 && { water: n % 2 === 0 }),
+      ...(n === 2 && { from_minute: 90 }),
       end: "cap",
       minutes: 150,
       places: Array.from({ length: n % 3 ? 20 : 2 }, (_seat, p) => [

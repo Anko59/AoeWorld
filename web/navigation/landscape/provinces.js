@@ -1,6 +1,6 @@
 import { actorColour } from '/minimap.js';
 import { createPicture } from '/navigation/landscape/layout/picture.js';
-import { borderBlocks, paintBorders } from '/navigation/landscape/provinces/borders.js';
+import { borderBlocks, exploreBorders, paintBorders } from '/navigation/landscape/provinces/borders.js';
 import { classPaths, countBuildings, decodeCells, holdersOf, sameHolders, tally } from '/navigation/landscape/provinces/fills.js';
 import { mapRequest } from '/interface/spectate/request.js';
 import { setProvinceMap } from '/navigation/landscape/provinces/names.js';
@@ -18,7 +18,7 @@ function prepare({ samples, borders, labels, cells }) {
       || !Array.isArray(labels) || labels.length > Math.ceil(samples / 8) ** 2) {
     throw new Error('Invalid province map');
   }
-  return { samples, lines: borderBlocks(borders), count: borders.length, labels, grid: decodeCells(cells, samples) };
+  return { samples, lines: borderBlocks(borders), labels, grid: decodeCells(cells, samples) };
 }
 
 // The grid is square: it covers the longer side of a map that is not.
@@ -32,8 +32,8 @@ function gridMatrix(state, samples) {
 }
 const place = (path, matrix) => { const out = new Path2D(); out.addPath(path, matrix); return out; };
 
-export function initProvinces(changed) {
-  let hash = '', data = null, pending = null;
+export function initProvinces(changed, fog) {
+  let hash = '', data = null, pending = null, ground = null;
   let retryAt = 0, retryDelay = FIRST_RETRY_MS;
   const fillPicture = createPicture(), borderPicture = createPicture();
   let governed = new Set(), governedKey = '';
@@ -81,7 +81,7 @@ export function initProvinces(changed) {
       if (!(size > 0) || size > MAX_BYTES) return;
       const view = prepare(await response.json());
       if (pending !== controller) return;
-      data = view;
+      data = view; ground = null;
       setProvinceMap(view);
       changed();
     } catch (error) {
@@ -139,9 +139,22 @@ export function initProvinces(changed) {
 
   function borders(context, state, scale) {
     if (!data) return 0;
-    borderPicture.draw(context, gridMatrix(state, data.samples), scale, (to, matrix) => paintBorders(to, matrix, data.lines, scale));
-    return data.count;
+    const [worldWidth, worldHeight] = state, matrix = gridMatrix(state, data.samples);
+    const now = [fog.disabled, fog.ground, worldWidth, worldHeight].join();
+    if (now !== ground) {
+      ground = now;
+      const tile = sideOf(state) / data.samples, reach = 3 / scale / matrix.b;
+      const boxes = exploreBorders(data.lines, (x, y) => known(x * tile, y * tile, state));
+      // As much wider as the strokes are.
+      borderPicture.spoil(boxes.map(([x0, y0, x1, y1]) => [x0 - reach, y0 - reach, x1 + reach, y1 + reach]));
+    }
+    borderPicture.draw(context, matrix, scale, (to, at) => paintBorders(to, at, data.lines, scale));
+    return data.lines.reduce((sum, { shown }) => sum + shown, 0);
   }
+
+  // Whether you ever saw this place, in tiles. The far edges belong to the last tile.
+  const known = (x, y, [worldWidth, worldHeight]) => fog.disabled
+    || fog.explored(Math.min(x, worldWidth - 1) / worldWidth, Math.min(y, worldHeight - 1) / worldHeight);
 
   // The holder of the province at a place on the map, in tiles.
   function holderAt({ x, y }, side) {
@@ -149,8 +162,9 @@ export function initProvinces(changed) {
     return held.get(data.grid[cell(y) * data.samples + cell(x)]);
   }
 
-  function labels(context, project, width, height, scale, zoom, space, side) {
+  function labels(context, project, state, scale, space) {
     if (!data) return 0;
+    const [, , , , width, height, zoom] = state, side = sideOf(state);
     context.save();
     const named = `bold ${17 / scale}px 'Linux Libertine', serif`, noted = `${12 / scale}px 'Linux Libertine', serif`;
     context.font = named;
@@ -164,7 +178,7 @@ export function initProvinces(changed) {
     vacancies = 0;
     for (const { at, area, name } of data.labels) {
       const [x, y] = project([at.x + 0.5, at.y + 0.5]);
-      if (x < 0 || y < 0 || x >= width || y >= height) continue;
+      if (x < 0 || y < 0 || x >= width || y >= height || !known(at.x + 0.5, at.y + 0.5, state)) continue;
       const half = context.measureText(name).width / 2 + 5 / scale;
       if (Math.sqrt(area) * 85 * zoom < half || x - half < 0 || x + half > width) continue;
       // Yours without a Governor says so, under its name.

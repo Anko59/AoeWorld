@@ -54,7 +54,7 @@ const PERSON_TARGETS: &[&str] = &[
     "ai-dashboard",
     // It rewrites the "Roadmap health" issue, the same way: CI and the main session.
     "roadmap-health",
-    // It posts a status and comments on pull requests: CI and the main session.
+    // It posts a status and comments on pull requests: the main session only.
     "carry-review",
     // They read pull requests through gh and the providers' usage endpoints (usage
     // takes the OpenRouter key from the keyring): the main session only.

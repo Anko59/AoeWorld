@@ -61,6 +61,8 @@ html[data-far-art=original] .far-rail { padding:0; }
 #strategic-views, #strategic-layers { position:static; width:auto; max-width:none; padding:0; background:none; border:0; box-shadow:none; display:flex; flex-wrap:nowrap; gap:3px; }
 #strategic-views[hidden], #strategic-layers[hidden] { display:none; }
 html:is([data-lod=map],[data-lod=markers]) #strategic-label { top:66px; left:50%; right:auto; translate:-50% 0; }
+/* The painted bar hangs the age's name below its shield. */
+html[data-theme-art=original]:is([data-lod=map],[data-lod=markers]) #strategic-label { top:max(66px,min(1px,100vw / 1920) * 84); }
 #far-footprint { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; z-index:2; overflow:visible; }
 #far-footprint polygon { fill:#58ec7966; stroke:#a9ffad; stroke-width:2; vector-effect:non-scaling-stroke; }
 #far-footprint[data-valid=false] polygon { fill:#e8353566; stroke:#ff6b5e; }

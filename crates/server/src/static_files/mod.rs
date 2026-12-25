@@ -31,8 +31,10 @@ use tower_http::services::ServeDir;
 
 /// A smaller file is sent as it is: there is too little to save.
 const MIN_LENGTH: u32 = 1024;
-/// A larger file is streamed as it is rather than held in memory to encode.
-const MAX_LENGTH: u32 = 16 * 1024 * 1024;
+/// A larger file is streamed as it is rather than held in memory to encode. The bound is
+/// the asset manifests' own (`MAX_MANIFEST_BYTES`): the civilisation one is over 60 MB and
+/// gzip makes it about a tenth.
+const MAX_LENGTH: u32 = 128 * 1024 * 1024;
 /// Encoded bytes kept, counted with their keys and bookkeeping.
 const MAX_CACHE_BYTES: usize = 64 * 1024 * 1024;
 /// File bytes held for encoding at once; a request past that gets its file raw.

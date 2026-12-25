@@ -3,9 +3,10 @@
 //! a line cut short is skipped and counted, never an error.
 use super::{
     finals::{self, Final},
-    live::Live,
+    live::{Live, or_none},
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::Value;
 use std::{collections::BTreeMap, fs, path::Path};
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -59,6 +60,9 @@ pub(crate) struct Candidate {
 #[serde(default)]
 pub(crate) struct Map {
     pub(crate) name: String,
+    /// Realms start on both sides of water; older games do not say.
+    #[serde(deserialize_with = "or_none")]
+    pub(crate) water: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -81,6 +85,9 @@ pub(crate) struct Game {
     pub(crate) places: Vec<u32>,
     pub(crate) end: String,
     pub(crate) game_minutes: Option<f64>,
+    /// The minute of the save it started from; 0 or nothing is a new game.
+    #[serde(deserialize_with = "or_none")]
+    pub(crate) from_minute: Option<f64>,
     pub(crate) failed: Vec<Failed>,
     /// Why this game is worth watching, when the tournament says so.
     pub(crate) notable: Option<String>,
@@ -112,6 +119,16 @@ pub(crate) struct Starts {
     lead: f64,
 }
 
+/// How an AI does in one kind of game.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct Kind {
+    /// `land-20`: the ground and the realms, or `save` for games from a save.
+    kind: String,
+    starts: u64,
+    /// Its fitness over the mean fitness of all realms of the same game.
+    times: f64,
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct Rating {
@@ -122,6 +139,10 @@ pub(crate) struct Rating {
     pub(crate) games: u64,
     pub(crate) wins: f64,
     pub(crate) starts: Option<Starts>,
+    /// As the file has it; `kinds` is what could be read of it.
+    by_kind: Value,
+    #[serde(skip)]
+    pub(crate) kinds: Vec<Kind>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -263,6 +284,28 @@ fn lines<T: DeserializeOwned>(path: &Path, skipped: &mut usize) -> Vec<T> {
         .collect()
 }
 
+/// The kinds in `by_kind`, each `[starts, mean fitness, times the mean]`. One of another shape
+/// costs only itself.
+fn kinds(by_kind: &Value, user: &str, skipped: &mut usize) -> Vec<Kind> {
+    let Value::Object(rows) = by_kind else {
+        *skipped += usize::from(!by_kind.is_null());
+        return Vec::new();
+    };
+    let mut kinds = Vec::new();
+    for (kind, row) in rows {
+        match <(u64, f64, f64)>::deserialize(row) {
+            Ok((0, ..)) => {}
+            Ok((starts, _, times)) => kinds.push(Kind {
+                kind: clean(kind, user),
+                starts,
+                times,
+            }),
+            Err(_) => *skipped += 1,
+        }
+    }
+    kinds
+}
+
 /// Reads `from`. A missing file is an empty one: the page then says so.
 pub(crate) fn read(from: &Path, user: &str) -> std::io::Result<Records> {
     let mut skipped = 0;
@@ -338,6 +381,9 @@ pub(crate) fn read(from: &Path, user: &str) -> std::io::Result<Records> {
         for start in [&mut starts.best, &mut starts.worst] {
             start.map = clean(&start.map, user);
         }
+    }
+    for row in &mut ratings.rows {
+        row.kinds = kinds(&row.by_kind, user, &mut skipped);
     }
     ratings.updated = utc(&clean(&ratings.updated, user));
     let mut history: Vec<Past> = lines(&from.join("history.jsonl"), &mut skipped);

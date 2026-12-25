@@ -5,7 +5,7 @@ use super::{
     finals::Final,
     groups::{Agent, Family, Settled, agent, agents, families, thin, tokens},
     live::Live,
-    read::{Game, Records, Starts},
+    read::{Game, Kind, Records, Starts},
 };
 use crate::perf_comment::epoch_seconds;
 use serde::Serialize;
@@ -80,6 +80,7 @@ pub(crate) struct Ai {
     games: u64,
     wins: f64,
     starts: Option<Starts>,
+    kinds: Vec<Kind>,
     /// `[Unix seconds, rating, error]`, oldest first.
     curve: Vec<(i64, f64, f64)>,
     pub(crate) against: Vec<Against>,
@@ -102,6 +103,10 @@ pub(crate) struct PlayedGame {
     stage: String,
     ranked: bool,
     map: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    water: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    from_minute: Option<f64>,
     end: String,
     minutes: Option<f64>,
     /// `[AI, place]`, best first.
@@ -226,6 +231,8 @@ fn games(records: &Records, settled: &Settled) -> Vec<PlayedGame> {
                 stage: game.stage.clone(),
                 ranked: game.ranked(),
                 map: game.map.name.clone(),
+                water: game.map.water,
+                from_minute: game.from_minute.filter(|minute| *minute > 0.0),
                 end: game.end.clone(),
                 minutes: game.game_minutes,
                 places,
@@ -305,6 +312,7 @@ fn ais(records: &Records) -> Vec<Ai> {
                 games: row.map_or(0, |row| row.games),
                 wins: row.map_or(0.0, |row| row.wins),
                 starts: rated.and_then(|row| row.starts.clone()),
+                kinds: rated.map(|row| row.kinds.clone()).unwrap_or_default(),
                 curve: thin(&curve),
                 against,
             }

@@ -39,8 +39,17 @@ test("the province layer shows package borders and names only at far zoom", asyn
   });
 
   const scene = page.locator("#strategic-scene");
-  await expect(scene).toHaveAttribute("data-province-borders", /^[1-9]/);
+  // The player's start is held without a Governor: its province is ungoverned.
+  await expect(scene).toHaveAttribute("data-province-fills", /^[1-9]/);
   expect(provinceRequests).toBeGreaterThanOrEqual(2);
+  // Ground nobody of yours has seen shows no border; without the fog all do.
+  const pieces = async () =>
+    Number(await scene.getAttribute("data-province-borders"));
+  const explored = await pieces();
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.locator("#see-everything").click();
+  await page.keyboard.press("Escape");
+  await expect.poll(pieces).toBeGreaterThan(explored);
   await expect(scene).toHaveAttribute("data-province-labels", /^[1-9]/);
   expect(
     await scene.evaluate((canvas: HTMLCanvasElement) => {
@@ -60,8 +69,6 @@ test("the province layer shows package borders and names only at far zoom", asyn
       return false;
     }),
   ).toBe(true);
-  // The player's start is held without a Governor: its province is ungoverned.
-  await expect(scene).toHaveAttribute("data-province-fills", /^[1-9]/);
   // One switch hides the whole layer: fills, borders and names.
   const layer = page.getByRole("button", { name: /^Provinces/ });
   await expect(layer).toHaveAttribute("aria-pressed", "true");
@@ -182,4 +189,89 @@ test("your province is a paler tint of your colour and says so while it has no G
   await expect(scene).toHaveAttribute("data-province-vacancies", "1");
   // Seen from the west half, where the narrow map lies.
   expect((await tints())[0]).toBe(west);
+});
+
+test("borders and names show on explored ground only and follow the scouts", async ({
+  page,
+}) => {
+  await page.route("**/maps/two/provinces", (route) =>
+    route.fulfill({
+      json: {
+        samples: 16,
+        // Between the two, and along the east and the south edge of the map.
+        borders: [
+          [8, 0, 8, 16],
+          [16, 0, 16, 16],
+          [0, 16, 16, 16],
+        ],
+        cells: Array.from({ length: 32 }, (_, i) => [1 + (i % 2), 8]),
+        labels: [
+          { at: { x: 200, y: 500 }, area: 500000, name: "Westmark" },
+          { at: { x: 800, y: 500 }, area: 500000, name: "Eastmark" },
+        ],
+      },
+    }),
+  );
+  await page.route("**/two-provinces", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<link rel="stylesheet" href="/interface/game.css">
+        <canvas id="scene" style="width:1280px;height:720px"></canvas>
+        <svg id="fog-test"><image id="minimap-terrain"/></svg>`,
+    }),
+  );
+  await page.goto("/two-provinces");
+  await page.evaluate(async () => {
+    const load = (path: string) => import(path);
+    const { initFogMap } = await load("/navigation/fog.js");
+    const { initStrategic } = await load("/navigation/strategic.js");
+    const fog = initFogMap(document.getElementById("fog-test"));
+    const strategic = initStrategic(fog, {
+      records: () => [],
+      revision: () => 1,
+    });
+    strategic.provinceMap("two");
+    const columns = (from: number, to: number, seen: number) =>
+      Array.from({ length: 256 * (to - from) }, (_, i) => {
+        const x = from + (i % (to - from));
+        return (x + 256 * Math.floor(i / (to - from))) | (seen << 16);
+      });
+    Object.assign(window, {
+      explore: (from: number, to: number, seen: number, disabled = false) => {
+        fog(disabled, columns(from, to, seen));
+        strategic.frame([1000, 1000, 500, 500, 1280, 720, 0.018, 2]);
+      },
+    });
+  });
+  const scene = page.locator("#strategic-scene");
+  const show = async (...seen: [number, number, number, boolean?]) => {
+    await page.evaluate((args) => {
+      const { explore } = window as unknown as {
+        explore(...args: unknown[]): void;
+      };
+      explore(...args);
+    }, seen);
+    return [
+      await scene.getAttribute("data-province-borders"),
+      await scene.getAttribute("data-province-labels"),
+      // The border's gold on the line between the two provinces.
+      await scene.evaluate((canvas: HTMLCanvasElement) => {
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Missing far view context");
+        const { data } = context.getImageData(630, 350, 20, 20);
+        let most = 0;
+        for (let at = 0; at < data.length; at += 4)
+          most = Math.max(most, (data[at] ?? 0) - (data[at + 2] ?? 0));
+        return most > 60;
+      }),
+    ];
+  };
+  await expect.poll(() => show(0, 256, 2)).toEqual(["48", "2", true]);
+  expect(await show(0, 0, 2)).toEqual(["0", "0", false]);
+  // The west half alone: its name and its coast, and not yet the border.
+  expect(await show(0, 128, 2)).toEqual(["8", "1", false]);
+  expect(await show(0, 130, 2)).toEqual(["24", "1", true]);
+  // Seen before and out of sight now is still explored.
+  expect(await show(0, 130, 1)).toEqual(["24", "1", true]);
+  expect(await show(0, 0, 2, true)).toEqual(["48", "2", true]);
 });

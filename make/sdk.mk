@@ -14,7 +14,7 @@ SDK_RUN = \
   -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) \
   $(ROOT_MOUNTS) \
   -w $(ROOT) \
-  $(SDK_IMAGE)
+  $(SDK_IMAGE) $(RESOURCE_OBSERVER)
 
 # Builds the aoeworld wheel into target/wheels.
 sdk-python: sdk-python-tools job-bootstrap

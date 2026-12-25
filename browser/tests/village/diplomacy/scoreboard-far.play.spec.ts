@@ -93,6 +93,18 @@ for (const [width, height] of [
     const minimap = await page.locator("#minimap").boundingBox();
     if (!legend || !minimap) throw Error("Missing legend or minimap");
     expect(legend.x + legend.width).toBeLessThanOrEqual(minimap.x);
+    // The scale line keeps to its own row, below the words of the legend.
+    const row = async (part: string) =>
+      page.locator(`#strategic-map-key ${part}`).boundingBox();
+    const words = await row("> div:first-child");
+    const line = await row(".map-scale i");
+    if (!words || !line) throw Error("Missing legend rows");
+    expect(line.y).toBeGreaterThanOrEqual(words.y + words.height);
+    // The zoom label stays clear of the age's name.
+    const age = await page.locator("#age-name").boundingBox();
+    const zoom = await page.locator("#strategic-label").boundingBox();
+    if (!age || !zoom) throw Error("Missing age or zoom label");
+    expect(zoom.y).toBeGreaterThanOrEqual(age.y + age.height);
     for (const open of [false, true]) {
       if (
         (await scoreboard.evaluate((el) => (el as HTMLDetailsElement).open)) !==
