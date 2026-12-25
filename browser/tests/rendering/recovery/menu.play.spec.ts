@@ -97,16 +97,41 @@ test("a renderer restart in the game setup returns to it with its choices", asyn
   await expectNoIntroOrGame(page);
 });
 
-test("a renderer restart keeps the place a shared link names", async ({
+async function expectPlace(page: Page, latitude: string, longitude: string) {
+  await expect
+    .poll(async () => [
+      Number(await page.locator("#start-latitude").inputValue()),
+      Number(await page.locator("#start-longitude").inputValue()),
+    ])
+    .toEqual([Number(latitude), Number(longitude)]);
+}
+
+test("a renderer restart keeps the place of a shared link", async ({
   page,
 }) => {
   await openMenu(page, "#map=48.85,-2.35");
   await restart(page);
   await expect(page.locator("#main-menu")).toBeVisible();
+  await expectPlace(page, "48.85", "-2.35");
+  await expectNoIntroOrGame(page);
+});
+
+test("a renderer restart keeps a place picked after a shared link", async ({
+  page,
+}) => {
+  await openMenu(page, "#map=48.85,-2.35");
   await page
     .getByRole("button", { name: "Single Player", exact: true })
     .click();
-  await expect(page.locator("#start-latitude")).toHaveValue(/^48\.85/);
-  await expect(page.locator("#start-longitude")).toHaveValue(/^-2\.35/);
+  await page.locator("#world-picker").press("ArrowUp");
+  const place = await Promise.all(
+    ["#start-latitude", "#start-longitude"].map((id) =>
+      page.locator(id).inputValue(),
+    ),
+  );
+  expect(Number(place[0])).toBeGreaterThan(48.85);
+  await restart(page);
+  await expect(page.getByRole("heading", { name: "Game Setup" })).toBeVisible();
+  await expectPlace(page, place[0]!, place[1]!);
   await expectNoIntroOrGame(page);
 });
