@@ -92,7 +92,6 @@ fn checkout_policies_execute_through_cli() {
     invoke(&["impact", "crates/protocol/src/lib.rs"], true);
     invoke(&["release-verify"], false);
     invoke(&["release-rehearse"], false);
-    invoke(&["qa-validate", "missing-report.json"], false);
 }
 
 #[test]

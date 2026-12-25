@@ -2,8 +2,8 @@ use super::{Command, DevCommand};
 use crate::{
     agents, ai_games, architecture, assets, coverage, dev, e2e, format_commands, fuzz, game_map,
     game_score, gates, hooks, jobs, ledger, native, perf, perf_comment, perf_hardware,
-    perf_pressure, perf_scale, perf_size, perf_soak, perf_stress, policy, process, qa, qa_mcp,
-    release, release_promotion, release_publish, repo_policy, review, ship, timeline, wasm_test,
+    perf_pressure, perf_scale, perf_size, perf_soak, perf_stress, policy, process, release,
+    release_promotion, release_publish, repo_policy, review, ship, timeline, wasm_test,
 };
 use std::{
     path::{Path, PathBuf},
@@ -176,8 +176,6 @@ pub(super) fn run(
             samples,
             baseline,
         } => perf_hardware::check(&environment, &samples, &baseline)?,
-        Command::QaValidate(options) => qa::execute(options)?,
-        Command::QaServe { budget } => qa_mcp::serve(&budget)?,
         Command::GateRun(options) => gates::runner::execute(Path::new("."), options, slots)?,
         Command::ReviewSubject(options) => gates::review::execute(Path::new("."), options)?,
         Command::PreCommit => gates::scopes::pre_commit(Path::new("."))?,
