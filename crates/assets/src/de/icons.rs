@@ -76,6 +76,15 @@ fn source(icon: i16, technology: bool) -> String {
     )
 }
 
+/// The browser's table of manager and council seat icons: role to DE unit id.
+fn manager_icons() -> Result<BTreeMap<String, i16>, Error> {
+    include_str!("../../../../web/interface/menu/manager-icons.js")
+        .split_once("export default ")
+        .and_then(|(_, data)| data.trim_end().strip_suffix(';'))
+        .and_then(|data| serde_json::from_str(data).ok())
+        .ok_or_else(|| invalid("DE icons", 0, "manager icon table"))
+}
+
 pub(super) fn resolve(
     install: &Path,
     selected: &[unit_catalog::Selected],
@@ -94,11 +103,13 @@ pub(super) fn resolve(
     let files = inventory(&install.join("widgetui/textures/ingame/units"))?;
     let dat = read_bounded(&install.join("resources/_common/dat/empires2_x2_p1.dat"))?;
     let dat = crate::dat::de_survey::inflate(&dat)?;
-    // Squad cards need native hero portraits without loading unused actor timelines.
+    // Squad cards and managers need hero portraits without loading unused actor timelines.
+    let mut heroes = vec![432, 200, 198, 170];
+    heroes.extend(manager_icons()?.into_values());
     units.extend(
-        crate::dat::de_units::find(&dat, &[432, 200, 198, 170])?
+        crate::dat::de_units::find(&dat, &heroes)?
             .into_iter()
-            .filter(|(id, _)| [432, 200, 198, 170].contains(id))
+            .filter(|(id, _)| heroes.contains(id))
             .map(|(id, unit)| (id, unit.icon)),
     );
     let mut technologies = crate::dat::de_survey::technology_icons(&dat)?;

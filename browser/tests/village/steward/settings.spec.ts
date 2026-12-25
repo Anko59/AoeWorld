@@ -135,14 +135,37 @@ test("a late echo of an earlier order does not undo a newer edit", async ({
   await expect(training).toBeChecked();
 });
 
-test("training portraits retain wire slots and append the Steward's real King icon", async ({
+test("training portraits retain wire slots; managers wear the icons of one table", async ({
   page,
 }) => {
   await page.goto("/");
   const art = await page.evaluate(async () => {
     const source = "/interface/ui-art.js";
-    const { trainingKinds, entityIcon } = await import(source);
-    return { names: trainingKinds, steward: entityIcon(trainingKinds[34]) };
+    const { trainingKinds, entityIcon, portraitArt } = await import(source);
+    const [table, card, catalog] = [
+      "/interface/menu/manager-icons.js",
+      "/interface/hierarchy/card.js",
+      "/interface/menu/catalog.js",
+    ];
+    const icons = (await import(table)).default as Record<string, number>;
+    const { managerCard } = await import(card);
+    const { portraitIds } = await import(catalog);
+    const id = (html: string) => Number(/data-ui-id="(\d+)"/.exec(html)?.[1]);
+    // Command button, framed portrait, manager card and far view map.
+    const managers = Object.entries(icons).map(([role, unit]) => ({
+      role,
+      unit,
+      drawn: [
+        id(entityIcon(role)),
+        id(portraitArt(role)),
+        id(managerCard({ role }).innerHTML),
+        portraitIds[role] as number,
+      ],
+      others: (trainingKinds as string[])
+        .filter((kind) => kind !== role)
+        .map((kind) => portraitIds[kind] as number),
+    }));
+    return { names: trainingKinds as string[], managers };
   });
   expect(art.names).toHaveLength(73);
   expect(art.names[66]).toBe("Spy");
@@ -155,5 +178,9 @@ test("training portraits retain wire slots and append the Steward's real King ic
   expect(art.names[23]).toBe("General");
   expect(art.names[33]).toBe("Onager");
   expect(art.names[34]).toBe("Steward");
-  expect(art.steward).toContain('data-ui-id="434"');
+  expect(art.managers).toHaveLength(15);
+  for (const { role, unit, drawn, others } of art.managers) {
+    expect(drawn, role).toEqual([unit, unit, unit, unit]);
+    expect(others, role).not.toContain(unit);
+  }
 });
