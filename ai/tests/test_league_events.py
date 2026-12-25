@@ -46,6 +46,17 @@ def test_an_author_can_ask_a_game_anything(told):
     assert "whole numbers" in events.state("g1", "2; DROP", "0")
 
 
+def test_a_realm_keeps_its_number_in_a_game_that_goes_on(told):
+    with gzip.open(store.GAMES / "g1.json.gz", "rt") as text:
+        line = json.load(text)
+    line["programs"]["seats"] = [{"player": 3}, {"player": 7}]
+    with gzip.open(store.GAMES / "g1.json.gz", "wt") as out:
+        json.dump(line, out)
+    assert "7 | other" in events.ask("g1", "SELECT player, ai FROM realm_of WHERE player = 7")
+    row = {"id": "g1", "stage": "duel", "arena": "m", "seats": ["mine", "other"], "players": [3, 7], "places": [1, 2], "fitness": [1, 0], "game_minutes": 60, "from_minute": 90}
+    assert "3: mine (1, 1.00), 7: other (2, 0.00)" in events.known([row])
+
+
 @pytest.mark.parametrize("bad", ["DELETE FROM orders", "ATTACH '/etc/passwd' AS x", "PRAGMA writable_schema = 1", "SELECT nothing", "SELECT 1; SELECT 2",
                                  "SELECT zeroblob(900000000)", "SELECT load_extension('x')"])
 def test_a_question_can_only_read(told, bad):

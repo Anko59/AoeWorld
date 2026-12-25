@@ -5,12 +5,13 @@ import random
 import pytest
 from test_league import card
 
-from league import dashboard, games, league, pick, store
+from league import dashboard, games, league, pick, store, style
 
 
 @pytest.fixture
 def judge(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "ROOT", tmp_path)
+    monkeypatch.setattr(store, "ENGINE", tmp_path / "engine")
     monkeypatch.setattr(games, "hilly", lambda arena: True)
     monkeypatch.setattr(store, "RESULTS", tmp_path / "results")
     monkeypatch.setattr(store, "CANDIDATES", tmp_path / "candidates")
@@ -137,6 +138,23 @@ def test_a_realm_of_a_game_that_goes_on_is_not_its_seat():
     assert games.places(line([3, 7, 12], [0, 30, 0], 60000, winners=[7])) == [2, 1, 2]
 
 
+def test_a_game_that_goes_on_is_written_down_with_the_numbers_of_its_realms():
+    left = line([3, 7, 12], [30, 0, 10], 90000)  # from minute 90 to 150: not one sample of its first 45 minutes
+    for row in left["result"]["series"][0]["seats"]:
+        row |= {"closeness": 0.5, "features": {"military": 0, "age": 2, "kills": 1, "losses": 0}}
+    for seat in left["programs"]["seats"]:
+        seat |= {"cpu_micros": 900, "decisions": 3}
+    left["programs"] |= {"waste": [], "civilisations": []}
+    arena = {"name": "m", "package": "x", "cut": [0, 0, 480, 480], "save": {"file": "s1.end", "minute": 90, "realms": 3}}
+    spec = {"id": "s2-00", "round": 3, "stage": "ffa20", "arena": arena, "seed": 1, "seats": ["a", "b", "c"], "minutes": 60}
+    row = games.summary(spec, left, 5, "")
+    assert (row["game_minutes"], row["from_minute"], row["players"]) == (60, 90, [3, 7, 12])
+    assert set(row["styles"][0]) == style.NAMES and not style.whole(row), "it is measured, and no AI is compared by it"
+    assert [games.realm(row, seat) for seat in range(3)] == [3, 7, 12]
+    begun = games.summary({**spec, "arena": {"name": "m"}}, left, 5, "")
+    assert "players" not in begun and games.realm(begun, 2) == 2
+
+
 def test_games_go_on_from_the_ends_of_others(judge, tmp_path):
     def end(name, left, minute=90, stage="ffa20"):
         folder = tmp_path / "run"
@@ -165,3 +183,6 @@ def test_games_go_on_from_the_ends_of_others(judge, tmp_path):
     kept = [e["save"]["file"] for e in games.ends("ffa20")]
     assert len(kept) == games.ENDS + 1 and "s0001-01.end" in kept, "a series still plays on the oldest"
     assert all((games.ends_kept() / file).exists() for file in kept)
+    assert [s["arena"]["save"]["file"] for s in judge.open_series()] == ["s0001-01.end"]
+    store.write(store.ENGINE / "engine.json", {"commit": "another engine"})
+    assert judge.open_series() == [], "only the engine that wrote an end goes on from it: the series is over, nobody is blamed"

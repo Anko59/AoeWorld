@@ -246,6 +246,9 @@ def test_ranked_games_are_recorded_and_a_game_played_again_starts_a_new_recordin
     assert "--save-end" not in started[0], "nobody starts from the maps of a final"
     games.Game({**spec, "final": False}, judge.cards)
     assert "--save-end" in started[2] and "--record" in started[2], "any other ranked game is filmed and gone on from"
+    place.mkdir(parents=True)
+    assert games.Game.record(SimpleNamespace(dir=root / "nothing", spec=spec)) is None
+    assert not place.exists(), "the recording of a game that broke goes with it"
 
 
 def test_the_oldest_recordings_go_but_never_those_of_a_final(root, monkeypatch):

@@ -72,7 +72,7 @@ def fine(series, seat, tick_hz):
 def measure(series, seat, tick_hz):
     """The style of one seat in one game: every number in 0..1, but for the fine ones."""
     minutes = [(row["tick"] / tick_hz / 60, row["seats"][seat]) for row in series]
-    minutes = [entry for entry in minutes if entry[0] <= WINDOW]
+    minutes = [entry for entry in minutes if entry[0] <= WINDOW] or minutes  # one that goes on from a save has only later ones
     first, army = {}, dict.fromkeys(ARMY, 0)
     soldiers = villagers = walls = homes = 0
     managers = dict.fromkeys(MANAGERS, 0)

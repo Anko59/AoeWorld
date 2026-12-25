@@ -203,6 +203,8 @@ class Game:
         try:
             line = json.loads((self.dir / "game.json").read_text())
         except (FileNotFoundError, json.JSONDecodeError):
+            if self.spec.get("record"):
+                recording(self.spec["id"])  # nobody films half a game, and no other game would remove it
             return None
         store.GAMES.mkdir(parents=True, exist_ok=True)
         with gzip.open(store.GAMES / f"{self.spec['id']}.json.gz", "wt") as out:
@@ -234,6 +236,11 @@ def place(arena):
 def hilly(arena):
     """Whether the league may play on a map: only where the game itself was seen to have heights, whatever its name says."""
     return store.read(store.ROOT / "heights.json", {}).get(place(arena), 0) >= HEIGHTS
+
+
+def playable(arena):
+    """Whether a series may go on: its map has heights, and the end it starts from is one of the engine in use."""
+    return hilly(arena) and ("save" not in arena or (ends_kept() / arena["save"]["file"]).exists())
 
 
 def maps():
@@ -280,6 +287,11 @@ def ends(stage):
 def begun(game):
     """What to say of a game that did not start from scratch."""
     return f" (on from minute {game['from_minute']} of another game)" if game.get("from_minute") else ""
+
+
+def realm(game, seat):
+    """The number a seat's realm has in everything the game wrote: in one that goes on from another it is not the seat."""
+    return game["players"][seat] if "players" in game else seat
 
 
 def realms(series):
@@ -371,6 +383,7 @@ def summary(spec, line, wall, began):
         "ended": "won" if standing == 1 else "time_limit",
         "game_minutes": round(result["ended_at_tick"] / TICK_HZ / 60 - begun, 1),
         "from_minute": begun,  # 0: from scratch
+        **({"players": [seat["player"] for seat in programs["seats"]]} if begun else {}),
         "planned": spec.get("minutes"),
         "wall_seconds": wall,
         "began_at": began,

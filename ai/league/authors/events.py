@@ -80,7 +80,7 @@ def made(game):
         base.executemany(marks[name], rows)
     base.execute("CREATE TABLE realm_of (player INTEGER, ai TEXT, place INTEGER, fitness REAL)")
     line = games.stored(game)
-    seats = zip(range(line["seats"]), line["spec"]["seats"], games.places(line), games.fitness(line))
+    seats = zip([seat["player"] for seat in line["programs"]["seats"]], line["spec"]["seats"], games.places(line), games.fitness(line))
     base.executemany("INSERT INTO realm_of VALUES (?, ?, ?, ?)", seats)
     base.executescript(MADE)
     fights(base)
@@ -184,7 +184,7 @@ def known(rows, name=None, most=40):
         if (name and name not in game["seats"]) or not log(game["id"]):
             continue
         seats = [(i, ai) for i, ai in enumerate(game["seats"]) if not name or ai == name or len(game["seats"]) <= 4]
-        told = ", ".join(f"{i}: {ai} ({game['places'][i]}, {game['fitness'][i]:.2f})" for i, ai in seats)
+        told = ", ".join(f"{games.realm(game, i)}: {ai} ({game['places'][i]}, {game['fitness'][i]:.2f})" for i, ai in seats)
         out.append(f"{game['id']} | {len(game['seats'])} | {game['game_minutes']:.0f}{games.begun(game)} | {game['arena']} | {told}")
         if len(out) > most:
             break

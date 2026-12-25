@@ -242,7 +242,7 @@ class League:
         return self.ahead.get(name, {"starts": 0})["starts"]
 
     def open_series(self):
-        return [s for s in store.read(store.ROOT / "series.json", []) if games.hilly(s["arena"])]
+        return [s for s in store.read(store.ROOT / "series.json", []) if games.playable(s["arena"])]
 
     def next_game(self, running, big=True):
         """The next ranked game; `big`: there is room for one of fifty. A final, while there is one, has up to half of them."""
