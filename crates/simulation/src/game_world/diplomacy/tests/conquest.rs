@@ -281,3 +281,32 @@ fn losing_an_ai_town_center_transfers_survivors_and_stock_to_its_destroyer() {
         DiplomacyMessage::Surrender
     );
 }
+
+#[test]
+fn a_captured_castles_vassal_serves_the_winner() {
+    let mut world = world();
+    let castle = world
+        .insert_building(
+            SECOND,
+            BuildingKind::Castle,
+            TileRect::from_xywh(200, 60, 4, 4),
+            true,
+        )
+        .unwrap();
+    let vassal = world
+        .spawn_kind(SECOND, UnitKind::Vassal, at(206, 62))
+        .unwrap();
+    world.issue_garrison(SECOND, vassal, castle).unwrap();
+    for _ in 0..200 {
+        world.advance();
+    }
+    assert!(world.vassal_status(vassal).is_some(), "he took his seat");
+    world.transfer_conquered_assets(SECOND, FIRST, &mut Vec::new());
+    assert_eq!(world.building(castle).unwrap().player, FIRST);
+    assert!(
+        world
+            .issue_vassal_settings(FIRST, vassal, crate::VassalSettings::new(60, 40, 50))
+            .is_ok(),
+        "the winner cannot command him"
+    );
+}

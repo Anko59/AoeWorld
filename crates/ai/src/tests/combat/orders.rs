@@ -420,3 +420,30 @@ fn recovery_keeps_the_first_unsent_stop_due() {
         }]
     ));
 }
+
+#[test]
+fn four_near_buildings_over_water_do_not_hide_the_fifth_on_our_side() {
+    let (mut units, buildings) = base(3);
+    units.extend(spearmen(300, 12, (60, 60)));
+    let blocked: Vec<_> = (0..4)
+        .map(|i| house(900 + i, (71, 50 + 3 * i as i32)))
+        .collect();
+    let reachable = house(904, (85, 59));
+    let over_water: Vec<_> = blocked.iter().map(|b| b.center()).collect();
+    let mut world = FakeWorld::new(units, buildings);
+    world.enemy_buildings = blocked;
+    world.enemy_buildings.push(reachable.clone());
+    world.route_fn = Some(Box::new(move |from, to| {
+        (!over_water.contains(&to)).then(|| FakeWorld::straight(from, to))
+    }));
+    let mut board = Blackboard::default();
+    step(&world, &[], &mut board, &Config::default());
+    world.tick += 10;
+    // The army is on its way: what it learnt must not hang on the tile it stood on.
+    for unit in world.units.iter_mut().filter(|unit| unit.id >= 300) {
+        unit.x += 1;
+    }
+    step(&world, &[], &mut board, &Config::default());
+
+    assert_eq!(board.attack_target, Some(reachable.id));
+}

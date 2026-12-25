@@ -126,7 +126,8 @@ enum GovernorAct {
 enum Action {
     /// The flag marks a player's order that this action fulfils.
     Train(EntityId, UnitKind, bool),
-    Build(TileCoord, Option<EntityId>),
+    /// A Town Center, its builder, and whether it carries out the owner's order.
+    Build(TileCoord, Option<EntityId>, bool),
     Focus(EntityId, [u8; 4]),
     Finish,
     /// Send the Vassal into the Castle.
@@ -405,10 +406,10 @@ impl GameWorld {
                     .any(|b| near(b.footprint.min))
                 {
                     plan.actions.push(Action::Finish);
-                } else if let Some(action) =
+                } else if let Some(Action::Build(site, builder, _)) =
                     self.town_site(player, province, [at], None, &mut plan.work)
                 {
-                    plan.actions.push(action);
+                    plan.actions.push(Action::Build(site, builder, true));
                 }
             }
             Some((GovernorGoal::Focus(weights), _)) => {

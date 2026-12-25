@@ -9,6 +9,20 @@ use crate::geometry::dist;
 use crate::play::combat::CombatManager;
 use crate::view::{Tile, Unit};
 
+/// How far from a General the simulation still trains soldiers for him.
+const REFILL_TILES: f64 = 50.0;
+
+fn trains_army(kind: BuildingKind) -> bool {
+    matches!(
+        kind,
+        BuildingKind::Barracks
+            | BuildingKind::ArcheryRange
+            | BuildingKind::Stable
+            | BuildingKind::SiegeWorkshop
+            | BuildingKind::Castle
+    )
+}
+
 fn formation_move(ctx: &mut Context<'_>, general: u32, to: (i32, i32)) -> Done {
     let order = Order::FormationMove {
         units: vec![EntityId(general)],
@@ -124,7 +138,13 @@ impl ManagementManager {
                 if led < cfg.general_retreat_army {
                     ctx.board.generals_marching.remove(&general.id);
                 }
-                if led < cfg.general_retreat_army && dist(at, home) > 14.0 {
+                // Too weak to attack, he can only grow beside a building that trains soldiers:
+                // anywhere else he would stand in enemy land until the next raid at home.
+                let refilled = led >= cfg.general_retreat_army
+                    && ctx.buildings.iter().any(|b| {
+                        b.complete && trains_army(b.kind) && dist(at, b.center()) <= REFILL_TILES
+                    });
+                if !refilled && dist(at, home) > 14.0 {
                     let hop = ctx.land_hop(at, home);
                     let order = Order::Move {
                         unit: EntityId(general.id),

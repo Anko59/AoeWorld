@@ -104,7 +104,7 @@ impl GameWorld {
         let mut wide = 0;
         let enemies = units
             .into_iter()
-            .filter(|v| v.player != u.player && self.unit_visible_to(u.player, v.id))
+            .filter(|v| self.is_enemy(u.player, v.player) && self.unit_visible_to(u.player, v.id))
             .filter(|v| {
                 if distance(u.position, v.position) <= (12 * 1024_i64).pow(2) {
                     return true;
@@ -126,7 +126,7 @@ impl GameWorld {
                 if let Some(b) = self
                     .building_at_tile(TileCoord::new(x, y))
                     .and_then(|id| self.building(id))
-                    && b.player != u.player
+                    && self.is_enemy(u.player, b.player)
                     && b.hp > 0
                     && self.building_visible_to(u.player, b.footprint)
                 {

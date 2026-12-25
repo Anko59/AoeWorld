@@ -159,3 +159,22 @@ fn release_and_general_removal_restore_stances_without_another_adopter() {
         }
     }
 }
+
+#[test]
+fn a_general_beside_an_ally_stays_idle() {
+    let (mut w, g, members) = army();
+    w.initialize_village(PlayerId(1), TileCoord::new(160, 160))
+        .unwrap();
+    w.set_diplomatic_stance(PlayerId(0), PlayerId(1), crate::DiplomaticStance::Ally)
+        .unwrap();
+    w.spawn_kind(PlayerId(1), UnitKind::Militia, at(110, 104))
+        .unwrap();
+    decide(&mut w);
+    assert_eq!(w.general_status(g).unwrap().state, GeneralState::Idle);
+    assert!(
+        members
+            .iter()
+            .all(|&(id, _)| w.movement_order(id).is_none()),
+        "the army marches at its ally"
+    );
+}

@@ -4,7 +4,10 @@ use aoe_sdk::{
 };
 
 pub(super) use crate::blackboard::DiplomacyTopic as Topic;
-use crate::{context::Context, geometry::dist};
+use crate::{
+    context::{Context, Ids},
+    geometry::dist,
+};
 
 pub(super) fn ready(ctx: &Context<'_>, player: PlayerId, topic: Topic) -> bool {
     // A confirmed attack can end neutrality immediately. The resulting notice
@@ -39,12 +42,6 @@ pub(super) fn send(ctx: &mut Context<'_>, player: PlayerId, topic: Topic, order:
     true
 }
 
-pub(super) fn targets_own(ctx: &Context<'_>, unit: &crate::view::Unit) -> bool {
-    unit.attack_target.is_some_and(|id| {
-        ctx.units.iter().any(|unit| unit.id == id) || ctx.buildings.iter().any(|b| b.id == id)
-    })
-}
-
 pub(super) fn speak(ctx: &mut Context<'_>) {
     contact(ctx);
     coordinate_attack(ctx);
@@ -56,13 +53,18 @@ fn contact(ctx: &mut Context<'_>) {
     let view = ctx.world.diplomacy();
     let radius = ctx.config.diplomacy_threat_radius;
     let neutrals = ctx.world.visible_neutrals();
-    let nearby = |unit: &&crate::view::Unit| {
-        unit.alive && unit.military && dist(unit.tile(), home) <= radius
-    };
-    let aggressor = neutrals.iter().filter(nearby).find(|u| {
-        let player = PlayerId(u.owner);
-        ready(ctx, player, Topic::War) && targets_own(ctx, u)
+    // Whoever attacks any town of the realm ends the peace, however far from the first one.
+    let fighting =
+        |unit: &&crate::view::Unit| unit.alive && unit.military && unit.attack_target.is_some();
+    let aggressor = neutrals.iter().any(|unit| fighting(&unit)).then(|| {
+        let units = ctx.units.iter().map(|unit| unit.id);
+        let own = Ids::new(units.chain(ctx.buildings.iter().map(|b| b.id)));
+        neutrals.iter().filter(fighting).find(|u| {
+            ready(ctx, PlayerId(u.owner), Topic::War)
+                && u.attack_target.is_some_and(|id| own.contains(id))
+        })
     });
+    let aggressor = aggressor.flatten();
     if let Some(aggressor) = aggressor {
         let player = PlayerId(aggressor.owner);
         send(
