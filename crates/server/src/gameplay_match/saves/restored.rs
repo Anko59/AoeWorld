@@ -1,8 +1,9 @@
 //! A save restored outside a server: replays, stages and recorded games.
 use super::{read_save, resume_service};
 use crate::GameplayService;
-use aoe_core::TileRect;
+use aoe_core::{PlayerId, TileRect};
 use aoe_map::{EnvironmentPageProvider, MapPackage};
+use aoe_simulation::WorldSnapshot;
 use std::{path::Path as FsPath, sync::Arc};
 
 impl GameplayService {
@@ -65,5 +66,32 @@ impl GameplayService {
             cut,
         )
         .map_err(|e| e.to_string())
+    }
+}
+
+/// A save as it lies on disk, its world not restored: what a moment is cut from (`make fidelity`).
+#[derive(Debug)]
+pub struct ReadSave {
+    /// The map package it was played on.
+    pub map_hash: String,
+    /// The seats people played.
+    pub people: Vec<PlayerId>,
+    pub world: WorldSnapshot,
+}
+
+impl ReadSave {
+    /// Reads `save` and the card beside it (current save format only).
+    pub fn open(save: &FsPath) -> Result<Self, String> {
+        let id = save.file_stem().and_then(|s| s.to_str());
+        let directory = save.parent().ok_or("save has no parent")?;
+        let loaded = read_save(directory, id.ok_or("invalid save path")?).map_err(|(_, e)| e)?;
+        let seats = loaded.file.seats.iter().enumerate();
+        Ok(Self {
+            map_hash: loaded.card.map_hash,
+            people: seats
+                .filter_map(|(slot, seat)| seat.human.then_some(PlayerId(slot as u16)))
+                .collect(),
+            world: loaded.file.world,
+        })
     }
 }

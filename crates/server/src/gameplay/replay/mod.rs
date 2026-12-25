@@ -14,6 +14,7 @@ pub(crate) mod counter;
 mod game;
 pub(crate) mod playback;
 mod timing;
+pub use counter::ThreadInstructions;
 pub use game::{Marks, RecordTo};
 pub use timing::Timing;
 

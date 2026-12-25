@@ -12,6 +12,7 @@ mod children;
 mod choke;
 mod counted;
 mod counters;
+pub(crate) mod fidelity;
 mod judge;
 mod measure;
 mod plan;

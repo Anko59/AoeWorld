@@ -84,13 +84,44 @@ jobs:
       - run: make bootstrap
       - run: make deny
 
+  # What the simpler rules of unwatched play cost in truth (docs/scale/fidelity.md): it reports, no gap fails it.
+  # Moments of two games in turn: the frozen late stage, the same every night, and the newest nightly game.
+  fidelity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    # The frozen game and its map come from a draft release, listed only to a token that can push; nothing is pushed.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: dev, persist-credentials: false }
+      - uses: ./.github/actions/docker-setup
+      - { uses: ./.github/actions/rust-cache-restore, with: { leg: perf } }
+      - run: make benchmark-reference-data
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            .cache/benchmark/stages
+            .cache/benchmark/map
+          key: benchmark-stages-
+          restore-keys: benchmark-stages-
+          fail-on-cache-miss: true
+      - run: cp -rn .cache/benchmark/reference/map/. .cache/benchmark/map/
+      - run: make fidelity FIDELITY_ARGS="--stage .cache/benchmark/reference/stages/late.json --stage .cache/benchmark/stages/late.json --package-directory .cache/benchmark/map"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fidelity
+          path: .cache/fidelity/fidelity.json
+          retention-days: 30
+
   # Pushes to dev and the daily full run (04:13 UTC) of ci.yml already run the functional tiers
   # (coverage, exhaustive, qualification, the Python AI games, the sharded e2e); the nightly
   # keeps what neither runs (the long fuzz, scaling and soak) and the advisory audit.
   # File one comment for the run’s failures.
   triage:
     if: always()
-    needs: [parser-fuzz, target-performance, network-soak, dependency-audit]
+    needs: [parser-fuzz, target-performance, network-soak, dependency-audit, fidelity]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     concurrency:

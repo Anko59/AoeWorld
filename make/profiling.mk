@@ -87,6 +87,15 @@ game-score-admitted: job-bootstrap
 game-score-steps:
 	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- game-score $(GAME_SCORE_ARGS)
 
+# What simplified play costs (docs/scale/fidelity.md): moments of real games watched and unwatched. FIDELITY_ARGS passes
+# flags, e.g. "--save world.save --scenario f1". PERFMON lets each run count its own instructions.
+.PHONY: fidelity fidelity-admitted
+fidelity: resource-bootstrap
+	@$(RESOURCE_LONG) fidelity -- $(MAKE) --no-print-directory fidelity-admitted
+
+fidelity-admitted: job-bootstrap
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --cap-add PERFMON --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT) $(TOOL_IMAGE) $(RESOURCE_OBSERVER) cargo run --release --locked -p aoe-harness -- fidelity $(FIDELITY_ARGS)
+
 # Reuse the isolated analysis build with real Valgrind client requests.
 AI_COST_RUN = $(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e $(call MOUNT_QUOTE,CARGO_TARGET_DIR=$(ROOT)/.cache/match-bench/target) $(CALLGRIND_ENV) $(ROOT_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) $(JOB_CARGO_ENV)
 .PHONY: ai-cost ai-cost-test ai-cost-admitted ai-cost-test-admitted
