@@ -2,6 +2,7 @@
 use super::*;
 use std::io::Cursor;
 
+mod cursor;
 pub(super) mod families;
 mod nine;
 
@@ -11,6 +12,8 @@ pub(super) enum Role {
     Command(&'static str),
     Resource(&'static str),
     Panel(&'static str),
+    /// A mouse cursor, with the size in its file name.
+    Cursor(&'static str, u8),
     /// A theme piece named at import, such as `ASIA-topbar` or `plank-hover`.
     Themed(String),
 }
@@ -98,7 +101,6 @@ pub(super) fn resolve(install: &Path, hash: &mut blake3::Hasher) -> Result<Vec<S
         ("garrison", 69),
         ("back-to-work", 64),
         ("town-bell", 49),
-        ("build-cursor", 30),
         ("formation-line", 35),
         ("formation-box", 43),
         ("formation-staggered", 62),
@@ -115,17 +117,7 @@ pub(super) fn resolve(install: &Path, hash: &mut blake3::Hasher) -> Result<Vec<S
             Role::Command(name),
         );
     }
-    for (name, file) in [
-        ("relic-pickup-cursor", "action32x32.cur"),
-        ("garrison-cursor", "garrison32x32.cur"),
-    ] {
-        add(
-            &mut sources,
-            format!("de/interface/cursors/{file}"),
-            install.join("resources/_common/cursors").join(file),
-            Role::Command(name),
-        );
-    }
+    cursor::add_sources(&mut sources, install);
     for (name, file) in [
         ("food", "resource_food"),
         ("wood", "resource_wood"),
@@ -220,7 +212,7 @@ pub(super) fn frame(source: &Source, bytes: &[u8]) -> Result<Planes, Error> {
     } else if let Some(kind) = nine::Kind::of_id(&source.id) {
         nine::cut(&decode(bytes, true)?, kind)
     } else if source.id.ends_with(".cur") {
-        cursor(bytes)
+        cursor::decode(bytes)
     } else if source.id.ends_with(".sld") {
         flag(bytes, source.id.ends_with("-mask.sld"))
     } else {
@@ -233,45 +225,6 @@ fn flag(bytes: &[u8], mask: bool) -> Result<Planes, Error> {
     let mut planes = super::super::compose::planes(stream.frame(0)?);
     if mask {
         std::mem::swap(&mut planes.color, &mut planes.player);
-    }
-    Ok(planes)
-}
-
-fn cursor(bytes: &[u8]) -> Result<Planes, Error> {
-    const FORMAT: &str = "DE cursor";
-    const SIDE: usize = 32;
-    const ROW_BYTES: usize = SIDE * 4;
-    const PIXELS: usize = ROW_BYTES * SIDE;
-    const MASK: usize = SIDE * SIDE / 8;
-    const DIRECTORY: usize = 22;
-    const DIB: usize = 40;
-    const OFFSET: usize = DIRECTORY + DIB;
-    if bytes.len() != OFFSET + PIXELS + MASK
-        || bytes[..10] != [0, 0, 2, 0, 1, 0, 32, 32, 0, 0]
-        || bytes[10..14] != [0; 4] // These cursors have a top-left hotspot.
-        || crate::u32_at(bytes, 14, FORMAT)? as usize != DIB + PIXELS + MASK
-        || crate::u32_at(bytes, 18, FORMAT)? as usize != DIRECTORY
-        || bytes[22..42] != [40, 0, 0, 0, 32, 0, 0, 0, 64, 0, 0, 0, 1, 0, 32, 0, 0, 0, 0, 0]
-    {
-        return Err(invalid(FORMAT, 0, "expected one 32 × 32 BGRA cursor"));
-    }
-    let mut planes = Planes::blank(SIDE as u16, SIDE as u16, 0, 0);
-    // The alpha plane contains the full antialiased edge. DIB rows are bottom up.
-    for (src, dst) in bytes[OFFSET..OFFSET + PIXELS]
-        .as_chunks::<ROW_BYTES>()
-        .0
-        .iter()
-        .rev()
-        .zip(planes.color.as_chunks_mut::<ROW_BYTES>().0)
-    {
-        for (&[b, g, r, a], pixel) in src
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .zip(dst.as_chunks_mut::<4>().0)
-        {
-            *pixel = [r, g, b, a];
-        }
     }
     Ok(planes)
 }
@@ -423,6 +376,15 @@ pub(super) fn apply(
                 }
                 Role::Command(name) => {
                     out.commands.insert((*name).into(), art.clone());
+                }
+                Role::Cursor(name, variant) => {
+                    out.cursors.insert(
+                        format!("{name}-{variant}"),
+                        crate::catalog::interface::Pointer {
+                            art: art.clone(),
+                            hot: [frame.anchor_x, frame.anchor_y],
+                        },
+                    );
                 }
                 Role::Resource(name) => {
                     out.resources.insert((*name).into(), art.clone());
