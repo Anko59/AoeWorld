@@ -1,4 +1,4 @@
-//! `make carry-review`: on a pull request `synchronize` event, posts
+//! `make carry-review`, run by hand after a head changed without a ship: posts
 //! `harness/review` = success on the new head when its own patch and the
 //! current review policy equal what the marker recorded ([`super::marker`]) and
 //! otherwise posts nothing but one comment saying why. The same rule as the
@@ -82,7 +82,7 @@ pub(super) fn carry(root: &Path, number: u64) -> Result<()> {
     // Data only: the objects are read by Git, no code of the pull request runs.
     if super::fetch(root, &format!("refs/pull/{number}/head"))? != head {
         println!(
-            "carry-review: #{number} moved past {}; its next event decides",
+            "carry-review: #{number} moved past {}; run it again",
             short(&head)
         );
         return Ok(());
