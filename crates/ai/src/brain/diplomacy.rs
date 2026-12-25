@@ -118,7 +118,7 @@ fn can_spare(ctx: &Context<'_>, resource: aoe_sdk::ResourceKind, amount: u32) ->
     };
     let reserves = [
         ctx.config.market_food_reserve,
-        ctx.config.market_wood_reserve,
+        ctx.market_wood_reserve(),
         ctx.config.market_gold_reserve,
         ctx.config.market_stone_reserve,
     ];

@@ -26,7 +26,7 @@ impl ManagementManager {
             return Ok(());
         }
         let cost = ctx.building_price(BuildingKind::TownCenter);
-        if !ctx.can_afford(cost) {
+        if !ctx.can_afford_building(BuildingKind::TownCenter) {
             // Castle Age is bought: keep the wood back for the Town Center, shares lean to wood.
             let wood = ctx.economy.as_ref().map_or(0, |e| i64::from(e.wood));
             let spare = wood - i64::from(ctx.spent[1]) - i64::from(cfg.expansion_wood_float);

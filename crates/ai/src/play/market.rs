@@ -47,7 +47,7 @@ pub fn step(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
     let stocks = [eco.food, eco.wood, eco.gold, eco.stone].map(i64::from);
     let reserves = [
         cfg.market_food_reserve,
-        cfg.market_wood_reserve,
+        ctx.market_wood_reserve(),
         cfg.market_gold_reserve,
         cfg.market_stone_reserve,
     ]

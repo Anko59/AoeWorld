@@ -47,7 +47,7 @@ fn raid_ready(ctx: &Context<'_>) -> bool {
 fn settlers_ready(ctx: &Context<'_>) -> bool {
     ctx.castle()
         && ctx.villagers.len() >= ctx.config.landing_min_villagers
-        && ctx.can_afford(ctx.building_price(TOWN))
+        && ctx.can_afford_building(TOWN)
 }
 
 fn recruit(ctx: &mut Context<'_>, port: Tile, mission: Objective) -> Vec<u32> {

@@ -124,6 +124,8 @@ pub struct Config {
     /// Expected credited wood per minute from one additional woodcutter.
     pub upkeep_wood_per_worker_minute: u32,
     pub upkeep_max_wood_share: f64,
+    /// Minutes of the wood bill left in stock by anything that costs wood.
+    pub upkeep_wood_reserve_minutes: u32,
     pub emergency_army_villagers: u32,
     /// Spearmen : archers : skirmishers, in this order.
     pub army_mix: Vec<(UnitKind, f64)>,
@@ -355,6 +357,7 @@ impl Default for Config {
             upkeep_max_food_share: 0.25,
             upkeep_wood_per_worker_minute: 14,
             upkeep_max_wood_share: 0.25,
+            upkeep_wood_reserve_minutes: 1,
             emergency_army_villagers: 6,
             army_mix: vec![
                 (UnitKind::Spearman, 4.0),

@@ -73,3 +73,37 @@ fn a_wood_bill_puts_the_villagers_that_pay_it_on_wood() {
     let ruinous = shares(100_000);
     assert!((ruinous[1] - free[1] - 0.25).abs() < 0.001, "{ruinous:?}");
 }
+
+/// Whatever takes wood leaves a minute of the bill in stock, so an old realm
+/// does not spend its buildings down to half speed.
+#[test]
+fn a_wood_bill_is_kept_before_wood_is_spent() {
+    let (units, buildings) = base(50);
+    let checks = |wood, wood_upkeep_per_minute, buildings: &[_]| {
+        let mut world = FakeWorld::new(units.clone(), buildings.to_vec());
+        let castle = with_age(eco(900, wood, 500, 51, 140), Age::Castle, &[Tech::Loom]);
+        world.economy = Some(Economy {
+            wood_upkeep_per_minute,
+            ..castle
+        });
+        let mut board = Blackboard::default();
+        let config = Config::default();
+        with_context(&world, &[], &mut board, &config, |ctx| {
+            [
+                ctx.can_afford([60, 25, 0, 0]),
+                ctx.can_afford([60, 0, 20, 0]),
+                ctx.can_afford_building(BuildingKind::House),
+                ctx.can_afford_building(BuildingKind::LumberCamp),
+                ctx.market_wood_reserve() == config.market_wood_reserve + wood_upkeep_per_minute,
+            ]
+        })
+        .0
+    };
+    assert_eq!(checks(100, 0, &buildings), [true; 5]);
+    // A soldier without wood and the camp that pays the bill do not wait.
+    let waits = [false, true, false, true, true];
+    assert_eq!(checks(100, 76, &buildings), waits);
+    assert_eq!(checks(101, 76, &buildings), [true; 5]);
+    // Without a Town Center its buildings come first.
+    assert_eq!(checks(100, 76, &[]), [false, true, true, true, true]);
+}
