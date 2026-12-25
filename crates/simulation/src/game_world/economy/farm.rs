@@ -1,7 +1,7 @@
 //! Farms: a completed farm holds food that one villager works by standing on it.
 use super::{BuildingKind, EconomyError, UnitKind};
 use crate::GameWorld;
-use aoe_core::{EntityId, PlayerId, TileCoord};
+use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use aoe_map::ResourceKind;
 
 // Licensed DE DAT: VMFAR/VFFAR work at .53, FARM produces at .40 food/s.
@@ -208,6 +208,17 @@ impl GameWorld {
         if self.farm_remaining(farm) == Some(0) {
             self.remove_building(farm);
         }
+    }
+
+    /// The tiles a worker of `farm` may stand on: a farmer anywhere on its field,
+    /// a Fishing Ship beside the trap, whose footprint it cannot enter.
+    pub(super) fn farm_work_tiles(&self, farm: EntityId, tile: TileCoord) -> TileRect {
+        self.building(farm)
+            .filter(|building| building.kind == BuildingKind::Farm)
+            .map_or_else(
+                || TileRect::from_xywh(tile.x - 1, tile.y - 1, 3, 3),
+                |field| field.footprint,
+            )
     }
 
     pub(super) fn farm_remaining(&self, farm: EntityId) -> Option<u16> {

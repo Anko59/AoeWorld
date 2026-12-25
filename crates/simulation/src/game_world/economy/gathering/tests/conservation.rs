@@ -68,6 +68,27 @@ fn native_food_capacity_applies_to_new_traps_and_only_the_farm_upgrade_yield() {
 }
 
 #[test]
+fn a_farmer_works_on_the_whole_field_and_a_ship_on_every_side_of_its_trap() {
+    let mut world = GameWorld::new(WorldConfig::new(192, 192, Seed(11)).unwrap()).unwrap();
+    let site = |world: &mut GameWorld, kind: BuildingKind, x| {
+        let rules = kind.rules();
+        let tiles = aoe_core::TileRect::from_xywh(x, 30, rules.side, rules.depth);
+        let id = world
+            .insert_building(PlayerId(0), kind, tiles, true)
+            .unwrap();
+        let target = TileCoord::new(x + rules.side / 2, 30 + rules.depth / 2);
+        (tiles, world.farm_work_tiles(id, target))
+    };
+    let (field, work) = site(&mut world, BuildingKind::Farm, 50);
+    assert_eq!(work, field);
+    // The trap covers x 40 and 41: a ship lies beside it, east as well as west.
+    let (trap, work) = site(&mut world, BuildingKind::FishTrap, 40);
+    assert!(work.contains(TileCoord::new(trap.max.x, 31)));
+    assert!(work.contains(TileCoord::new(41, trap.max.y)));
+    assert!(work.contains(TileCoord::new(trap.min.x, trap.min.y)));
+}
+
+#[test]
 fn harvest_yield_takes_less_from_the_node_and_keeps_fractional_progress_on_restore() {
     let (mut world, node) = resource_mainland();
     let player = PlayerId(0);
