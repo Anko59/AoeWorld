@@ -17,8 +17,9 @@ const SET_DOWN_RINGS: i32 = 4;
 
 impl GameWorld {
     /// Moves villagers to the nearest other active Steward of the same player
-    /// that has room (including reservations for travelling arrivals). A worker that
-    /// cannot be sent stays where it is.
+    /// that has room (including reservations for travelling arrivals). Under an
+    /// owner's limit only a neighbour with work is taken. A worker that cannot be
+    /// sent stays where it is.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn steward_send_away(
         &mut self,
@@ -135,11 +136,17 @@ impl GameWorld {
     ) -> Option<(EntityId, WorldPosition)> {
         let towns = self.economy.stewards.by_player.get(&player)?;
         let reserved = |id: EntityId| incoming.get(&id).copied().unwrap_or(0);
+        // An AI realm moves its villagers as it likes; others stay close.
+        let home = self.economy.steward_homes.get(&from);
+        let local = home.is_some_and(|h| !h.realm_office);
         let candidate = |id: EntityId, center: WorldPosition, vacant: Option<usize>| {
             let taken = vacant.is_some_and(|n| reserved(id) >= n);
-            (id != from && !taken).then_some((id, center))
+            let far = local && !self.steward_neighbours(from, id);
+            (id != from && !taken && !far).then_some((id, center))
         };
-        let room = |id| self.steward_can_receive(id, reserved(id));
+        let room = |id| {
+            self.steward_can_receive(id, reserved(id)) && !(local && self.steward_lacks_work(id))
+        };
         if let Some(offers) = openings {
             let available = offers
                 .iter()

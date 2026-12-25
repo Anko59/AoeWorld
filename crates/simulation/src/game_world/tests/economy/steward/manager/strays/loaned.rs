@@ -105,6 +105,31 @@ fn a_stewards_builder_does_not_stay_on_a_farm_beyond_the_domain() {
     walks_back(&mut w, worker, steward);
 }
 
+/// The farm begins where the domain ends, so its builder lays it from inside.
+/// It used to become that farm's farmer and leave the roster (#2609).
+#[test]
+fn a_farm_just_beyond_the_edge_does_not_take_its_builder_from_the_steward() {
+    let (mut w, steward, worker, y, edge) = builder_at_the_edge();
+    let field = TileRect::from_xywh(edge, y - 2, 5, 5);
+    let farm = w
+        .insert_building(PlayerId(0), BuildingKind::Farm, field, false)
+        .unwrap();
+    goes_on_to(&mut w, worker, farm);
+    finishes_on_the_roster(&mut w, worker, steward);
+    assert!(w.building(farm).unwrap().is_complete());
+    let at = w.unit(worker).unwrap().position;
+    let home = &w.economy.steward_homes[&steward];
+    assert!(home.owns(at), "it laid the farm from outside: {at:?}");
+    let far_side = WorldPosition::from_tile_center(TileCoord::new(edge + 4, y)).unwrap();
+    assert!(!home.owns(far_side));
+    for _ in 0..60 * w.config().tick_hz {
+        w.advance();
+        let farmers = w.economy.gatherers.count_target(WorkTarget::Farm(farm));
+        assert_eq!(farmers, 0, "it farms outside");
+        assert_eq!(w.steward_controller(worker), Some(steward));
+    }
+}
+
 /// Between a site outside and the next one inside it walks through ground its
 /// Steward does not own, and is still that Steward's.
 #[test]

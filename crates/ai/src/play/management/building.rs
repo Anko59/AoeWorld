@@ -227,6 +227,7 @@ impl ManagementManager {
                     )
                     && !farmers.contains(&v.id)
                     && !ctx.reserved_workers.contains(&v.id)
+                    && !ctx.board.builders.contains_key(&v.id)
             })
             .collect();
         free.sort_by_key(|v| dist2(v.tile(), tile));
@@ -313,9 +314,6 @@ impl ManagementManager {
             tile: site,
             tick,
         });
-        for b in builders {
-            ctx.board.builders.insert(b.id, (format!("{kind:?}"), site));
-        }
         Ok(true)
     }
 

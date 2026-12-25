@@ -5,7 +5,7 @@
 //! where a changed unit is already reported, so no pass scans every unit.
 use super::*;
 use crate::STEWARD_RULES;
-use aoe_core::TileCoord;
+use aoe_core::{TileCoord, TileRect};
 use aoe_map::RegionReachability;
 use std::collections::HashMap;
 
@@ -183,16 +183,20 @@ impl GameWorld {
     }
 
     /// Whether `worker` stands outside the domain of the Steward it is on loan
-    /// from.
-    pub(crate) fn builds_abroad(&self, worker: EntityId) -> bool {
+    /// from, or the farm it built does: the Steward gives no work on that one,
+    /// also when its builder stood just inside the edge.
+    pub(crate) fn builds_abroad(&self, worker: EntityId, farm: Option<TileRect>) -> bool {
         self.economy
             .dispatch
             .loaned
             .get(&worker)
             .is_some_and(|steward| {
                 let home = self.economy.steward_homes.get(steward);
-                self.unit(worker)
-                    .is_some_and(|unit| !home.is_some_and(|home| home.owns(unit.position)))
+                self.unit(worker).is_some_and(|unit| {
+                    !home.is_some_and(|home| {
+                        home.owns(unit.position) && farm.is_none_or(|farm| home.covers(farm, 0))
+                    })
+                })
             })
     }
 

@@ -1,5 +1,6 @@
 //! Placing buildings: houses, camps, the mill and farms, and production
 //! (`ai/aoe_ai/play/constructor.py`).
+pub(crate) mod errands;
 mod sites;
 
 use std::collections::BTreeSet;
@@ -34,6 +35,7 @@ pub fn refresh(ctx: &mut Context<'_>) {
         ctx.board.bad_site_expiry.remove(&key);
         ctx.board.bad_sites.remove(&key);
     }
+    errands::refresh(ctx);
     let buildings = &ctx.buildings;
     ctx.board.plans.retain(|plan| {
         let seen = buildings.iter().any(|b| {
@@ -97,9 +99,6 @@ pub fn place(
         tile: site,
         tick,
     });
-    for id in builders {
-        ctx.board.builders.insert(*id, (format!("{kind:?}"), site));
-    }
     ctx.board.bump("build_orders");
     Ok(true)
 }
@@ -111,6 +110,11 @@ pub fn builder_near(ctx: &Context<'_>, tile: Tile) -> Option<Unit> {
 
 /// The `count` villagers closest to `tile` that are not already building.
 pub fn crew_near(ctx: &Context<'_>, tile: Tile, count: usize) -> Vec<Unit> {
+    crew_for(ctx, tile, count, None)
+}
+
+/// `crew_near`, taking those who never reached `site` only when no one else is free.
+fn crew_for(ctx: &Context<'_>, tile: Tile, count: usize, site: Option<TileRect>) -> Vec<Unit> {
     let farmers: BTreeSet<u32> = ctx.board.farmers.values().copied().collect();
     let mut free: Vec<&Unit> = ctx
         .villagers
@@ -122,9 +126,13 @@ pub fn crew_near(ctx: &Context<'_>, tile: Tile, count: usize) -> Vec<Unit> {
             ) && !ctx.busy.contains(&v.id)
                 && !ctx.reserved_workers.contains(&v.id)
                 && !farmers.contains(&v.id)
+                && !ctx.board.builders.contains_key(&v.id)
         })
         .collect();
-    free.sort_by_key(|v| dist2(v.tile(), tile));
+    free.sort_by_key(|v| {
+        let failed = site.is_some_and(|site| errands::failed(ctx.board, v.id, site));
+        (failed, dist2(v.tile(), tile))
+    });
     free.into_iter().take(count).cloned().collect()
 }
 
@@ -207,6 +215,10 @@ fn finish_foundations(ctx: &mut Context<'_>) -> Done {
                 if tick.saturating_sub(last.1) < stall || ctx.board.cooling(&key, tick) {
                     continue;
                 }
+                // Its builder is still on the way.
+                if errands::on_way(ctx.board, footprint) {
+                    continue;
+                }
                 if !matches!(kind, BuildingKind::Farm | BuildingKind::Road) {
                     let occupied = occupied.get_or_insert_with(|| {
                         ctx.units
@@ -228,7 +240,7 @@ fn finish_foundations(ctx: &mut Context<'_>) -> Done {
                 } else {
                     1
                 };
-                let builders = crew_near(ctx, center, crew);
+                let builders = crew_for(ctx, center, crew, Some(footprint));
                 if builders.is_empty() {
                     continue;
                 }
@@ -237,11 +249,6 @@ fn finish_foundations(ctx: &mut Context<'_>) -> Done {
                     building: EntityId(id),
                 };
                 ctx.order_or_stop("construct", order)?;
-                for builder in &builders {
-                    ctx.board
-                        .builders
-                        .insert(builder.id, (format!("{kind:?}"), center));
-                }
                 ctx.board.cool(&key, tick, stall);
                 ctx.board.bump("foundations_resumed");
             }
