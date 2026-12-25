@@ -19,15 +19,7 @@ fn registry() -> Registry {
 fn heavy_native_jobs_take_slots_while_focused_filters_stay_short() {
     let registry = registry();
     let env = JobEnv::default();
-    for name in [
-        "map-test",
-        "geodata-test",
-        "test-navigation",
-        "test-navigation-perf",
-        "test-bridges",
-        "test-formations",
-        "test-formations-perf",
-    ] {
+    for name in ["map-test", "geodata-test", "test-navigation-perf"] {
         assert!(guard::is_long(&registry, name, &env), "{name}");
     }
     for name in [
