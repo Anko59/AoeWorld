@@ -1,7 +1,7 @@
 //! The e2e tiers (`gates/e2e-tiers.json`): the pin that keeps the data in step with the specs on
 //! disk, and what a pull request runs for each kind of change.
 use super::*;
-use crate::gates::select::{E2eScope, E2eTier, e2e::Tiers};
+use crate::gates::select::{E2eScope, E2eTier, e2e::Tiers, rules::any};
 
 fn tiers() -> Tiers {
     rules().e2e
@@ -404,5 +404,48 @@ fn a_map_scene_module_runs_its_rendering_specs_and_not_the_village_ones() {
         "web/index.html",
     ] {
         assert_eq!(e2e(&[path]).0, E2eTier::Full, "{path}");
+    }
+}
+
+/// #2616 moved the starting town and merged without the camera test it broke. Two other server
+/// paths had an area that never ran, because `client_paths` did not name them.
+#[test]
+fn a_server_or_map_path_with_an_area_runs_its_specs() {
+    let hooks = "tests/camera/hooks.play.spec.ts";
+    for (path, spec) in [
+        ("crates/server/src/gameplay_match/seats.rs", hooks),
+        ("crates/server/src/gameplay_match/seats/land.rs", hooks),
+        (
+            "crates/server/src/gameplay_match/construction/mod.rs",
+            hooks,
+        ),
+        ("crates/map/src/terrain.rs", hooks),
+        ("crates/map/src/terrain/landscape/patches.rs", hooks),
+        (
+            "crates/server/src/gameplay_match/admin/summary.rs",
+            "tests/tooling/admin-summary.play.spec.ts",
+        ),
+        (
+            "crates/server/src/gameplay_transport/client_stop.rs",
+            "tests/rendering/recovery/device.play.spec.ts",
+        ),
+    ] {
+        assert!(root().join(path).is_file(), "{path} does not exist");
+        assert!(!tiers().pull_request.iter().any(|s| s == spec), "{spec}");
+        let (tier, count, specs) = e2e(&[path]);
+        assert_eq!((tier, count), (E2eTier::PullRequest, 2), "{path}");
+        assert!(specs.iter().any(|s| s == spec), "{path} runs {spec}");
+    }
+}
+
+#[test]
+fn every_path_of_an_area_is_a_client_path() {
+    let tiers = tiers();
+    for path in tiers.areas.iter().flat_map(|area| &area.paths) {
+        let sample = path.replace("**", "a").replace('*', "a");
+        assert!(
+            any(&tiers.client_paths, &sample),
+            "{path} is in an area of gates/e2e-tiers.json but not in `client_paths`, so it selects nothing: add it there"
+        );
     }
 }

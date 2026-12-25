@@ -1,4 +1,4 @@
-//! The build reports its wall stages, and the split passes build what one pass builds.
+//! The build reports its wall stages, and only a seat's recurring view skips waypoints.
 use super::*;
 use aoe_core::{Seed, TileCoord, TileRect, WorldConfig, WorldPosition};
 use aoe_simulation::GameWorld;
@@ -55,67 +55,6 @@ fn the_build_reports_each_stage_and_the_slowest_join_branch() {
 }
 
 #[test]
-fn the_split_passes_build_the_same_sessions_in_the_same_order() {
-    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
-    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
-    let human = world.spawn_unit(PlayerId(0), at(20, 20)).unwrap();
-    let ai = world.spawn_unit(PlayerId(1), at(60, 20)).unwrap();
-    let seat = world.spawn_unit(PlayerId(2), at(100, 20)).unwrap();
-    let view = |session_id, viewer, primary, ai, watch_towns| View {
-        session_id,
-        subscription: Subscription {
-            revision: 1,
-            region: TileRect::new(TileCoord::new(0, 0), TileCoord::new(256, 256)),
-            unit_zoom: true,
-        },
-        vision: None,
-        fog_disabled: None,
-        everything: false,
-        viewer: PlayerId(viewer),
-        primary,
-        ai,
-        watch_towns,
-        rebuild: true,
-    };
-    let views = [
-        view(1, 0, human, false, false),
-        view(2, 1, ai, true, false),
-        view(3, 2, seat, true, true),
-    ];
-    let changes = Changed::default();
-    let single = build(&world, &[], &views, &changes, (None, 1)).unwrap();
-    let seats = BTreeMap::new();
-    let split =
-        build_passes(&world, &[], &views, &changes, (None, 1), &seats, true).expect("split build");
-
-    let sessions = |built: &Built| {
-        built
-            .sessions
-            .iter()
-            .map(|s| {
-                (
-                    s.session_id,
-                    s.revision,
-                    s.viewer,
-                    s.units.clone(),
-                    s.fog.clone(),
-                )
-            })
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(sessions(&split).len(), 3);
-    assert_eq!(sessions(&split), sessions(&single));
-    // Seat views, human frames, ordinary-AI frames: one session each.
-    assert_eq!(split.kind_counts, [1, 1, 1]);
-    let [_viewers, _frame, _nearby, pass, _observations] = split.phases;
-    let [seat_pass, human_pass, ai_pass] = split.kind_phases;
-    assert!(
-        seat_pass + human_pass + ai_pass <= pass,
-        "sequential kind passes cannot exceed the sessions pass they sit in"
-    );
-}
-
-#[test]
 fn only_recurring_rust_decisions_skip_private_waypoints() {
     let at = |x| WorldPosition::from_tile_center(TileCoord::new(x, 10)).expect("position");
     let config = WorldConfig::new(128, 128, Seed(7)).expect("world config");
@@ -166,16 +105,14 @@ fn only_recurring_rust_decisions_skip_private_waypoints() {
             let opening = &first.sessions[0];
             assert_eq!(opening.move_queues[0].destinations, [at(14), at(18)]);
             assert!(opening.move_queues[0].is_attack_move(1));
-            for split in [true, false] {
-                let built = build_passes(&world, &[], &views, &changes, (None, 1), &seats, split)
-                    .expect("decision");
-                assert_eq!(built.sessions.len(), 3);
-                assert!(built.sessions[0].move_queues.is_empty());
-                for session in &built.sessions[1..] {
-                    assert_eq!(session.move_queues, opening.move_queues);
-                }
-                assert!(built.sessions.iter().all(|s| s.units == opening.units));
+            let built = build_for_seats(&world, &[], &views, &changes, (None, 1), &seats)
+                .expect("decision");
+            assert_eq!(built.sessions.len(), 3);
+            assert!(built.sessions[0].move_queues.is_empty());
+            for session in &built.sessions[1..] {
+                assert_eq!(session.move_queues, opening.move_queues);
             }
+            assert!(built.sessions.iter().all(|s| s.units == opening.units));
         });
     }
 }

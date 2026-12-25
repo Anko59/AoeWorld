@@ -31,7 +31,6 @@ pub struct RouteGroundCache {
     // Only edges evict: at most 4096 * (2056-byte chunk + pointer), excluding
     // allocator metadata. An evicted edge reuses the retained ground bits.
     edges: Vec<Option<Box<EdgeChunk>>>,
-    misses: usize,
 }
 
 #[inline]
@@ -68,27 +67,9 @@ fn direction(from: TileCoord, to: TileCoord) -> Option<u16> {
 }
 
 impl RouteGroundCache {
-    /// Cumulative uncached tile queries; diagnostic only, saturating on overflow.
-    pub fn miss_count(&self) -> usize {
-        self.misses
-    }
-
+    /// A kept tile answer; `None` while the tile is unread.
     #[inline]
-    pub fn get(&mut self, tile: TileCoord) -> Option<bool> {
-        let key = key(tile);
-        let (word, mask) = bit(tile);
-        let answer = self.ground.get(&key).and_then(|chunk| {
-            (chunk.known[word] & mask != 0).then_some(chunk.wet[word] & mask != 0)
-        });
-        if answer.is_none() {
-            self.misses = self.misses.saturating_add(1);
-        }
-        answer
-    }
-
-    /// A kept tile answer, without counting a miss.
-    #[inline]
-    pub fn peek(&self, tile: TileCoord) -> Option<bool> {
+    pub fn get(&self, tile: TileCoord) -> Option<bool> {
         let (word, mask) = bit(tile);
         let chunk = self.ground.get(&key(tile))?;
         (chunk.known[word] & mask != 0).then_some(chunk.wet[word] & mask != 0)

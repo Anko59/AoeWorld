@@ -11,7 +11,7 @@ were excluded. The output reported route requests, actual fresh route searches
 (including scheduler restarts), and movement-phase mean, median and p95.
 The formation tests in `make test-unit` cover one-tile obstruction squeeze/re-form,
 slowest-member speed, deterministic replay, queued turns and combat modes,
-posture changes, fog batching, and 4,096-member local-work bounds.
+posture changes and fog batching.
 
 Members never create route planners. One group leader carries the centroid's
 ordinary scheduler state and portal guidance. Local steering shares at most

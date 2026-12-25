@@ -2,8 +2,7 @@ use aoe_core::{TileCoord, WorldConfig};
 use aoe_map::{
     CHUNK_TILES, EdgePassability, ElevationPage, EnvironmentPageProvider, HistoricalLandUsePage,
     MapChunkGenerator, MapPackage, MovementOutcome, PotentialBiomePage, ResourceOverlay,
-    RoutePlanner, RoutePlannerPoll, WaterPage, find_path_segment_with_overlay,
-    find_path_with_overlay,
+    RoutePlanner, RoutePlannerPoll, WaterPage, find_path_with_overlay,
 };
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::Arc;
@@ -23,16 +22,6 @@ pub struct UniformGrass {
 impl UniformGrass {
     pub const fn new(seed: u64) -> Self {
         Self { seed }
-    }
-
-    pub fn material_at(self, tile: TileCoord, config: WorldConfig) -> Option<u8> {
-        if tile.x < 0 || tile.y < 0 || tile.x >= config.width_tiles || tile.y >= config.height_tiles
-        {
-            return None;
-        }
-        let x = tile.x.rem_euclid(8) as u64;
-        let y = tile.y.rem_euclid(8) as u64;
-        Some(((x.wrapping_mul(37) + y.wrapping_mul(17) + self.seed) % 8) as u8)
     }
 }
 
@@ -236,34 +225,6 @@ impl Terrain {
         ))
     }
 
-    /// Plans the next fine-scale segment of a map order. Uniform worlds keep
-    /// their allocation-free direct stepping and therefore return `None`.
-    pub fn route_segment(
-        &self,
-        origin: TileCoord,
-        destination: TileCoord,
-    ) -> Option<MovementOutcome> {
-        self.route_segment_with_limit(origin, destination, 4_096)
-    }
-
-    pub fn route_segment_with_limit(
-        &self,
-        origin: TileCoord,
-        destination: TileCoord,
-        max_expansions: u32,
-    ) -> Option<MovementOutcome> {
-        let Self::Map { generator, overlay } = self else {
-            return None;
-        };
-        Some(find_path_segment_with_overlay(
-            generator,
-            overlay,
-            origin,
-            destination,
-            max_expansions,
-        ))
-    }
-
     pub fn route_planner(
         &self,
         origin: TileCoord,
@@ -284,19 +245,6 @@ impl Terrain {
             return None;
         };
         Some(planner.poll(generator, overlay, budget, cancelled))
-    }
-
-    /// Spends `budget` on the leg after the planned one; see
-    /// [`RoutePlanner::plan_ahead`]. Uniform worlds have no planner.
-    pub fn plan_route_ahead(
-        &self,
-        planner: &mut RoutePlanner,
-        budget: u32,
-        cancelled: &dyn Fn() -> bool,
-    ) {
-        if let Self::Map { generator, overlay } = self {
-            planner.plan_ahead(generator, overlay, budget, cancelled);
-        }
     }
 
     /// Counts a connected walkable component without allocating map-scale

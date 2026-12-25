@@ -123,7 +123,7 @@ impl GameWorld {
         // The search's own read order, so stopping at a closed tile never
         // skips a read that would have failed first.
         for tile in tiles {
-            if self.economy.blocked_tiles.contains(tile) || !cache.peek(*tile)? {
+            if self.economy.blocked_tiles.contains(tile) || !cache.get(*tile)? {
                 return Some(false);
             }
         }

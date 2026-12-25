@@ -13,18 +13,14 @@ impl Built {
     }
 
     /// Every timed stage by its phase name.
-    pub fn stage_times(&self) -> [(&'static str, Duration); 8] {
+    pub fn stage_times(&self) -> [(&'static str, Duration); 5] {
         let [viewers, frame, nearby, sessions, observations] = self.phases;
-        let [seats, humans, ais] = self.kind_phases;
         [
             ("viewers", viewers),
             ("frame", frame),
             ("nearby", nearby),
             ("session_views", sessions),
             ("observations", observations),
-            ("seat_views", seats),
-            ("human_frames", humans),
-            ("ai_frames", ais),
         ]
     }
 }
