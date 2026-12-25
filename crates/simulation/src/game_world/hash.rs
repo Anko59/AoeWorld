@@ -258,8 +258,6 @@ impl GameWorld {
         checkpoint("civilisation economy balances", &hash);
         hash.update(&(self.planning_cursor as u64).to_le_bytes());
         checkpoint("movement scheduling", &hash);
-        hash.update(&(self.active_planner_count as u64).to_le_bytes());
-        hash.update(&(self.active_route_searches as u64).to_le_bytes());
         for (id, due) in &self.restored_routes {
             hash.update(&id.0.to_le_bytes());
             hash.update(&due.to_le_bytes());

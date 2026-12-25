@@ -3,7 +3,7 @@
 //! chunks it reaches (a chunk's portals depend only on it), so every result is
 //! a function of the world as the batch began and of the batch order, never
 //! of the thread count.
-use super::{attribution, far_planner};
+use super::attribution;
 use crate::game_movement::FAST_ROUTE_WORK;
 use crate::game_world::{MovementOrder, parallel::par_each_mut};
 use crate::{GameWorld, GameWorldError, UnitKind};
@@ -46,19 +46,12 @@ impl Search {
 /// its search, if it got one).
 pub(super) type Batch = (Vec<Search>, Vec<(EntityId, bool, Option<usize>)>);
 
-/// The planners a batch's prepared searches hold until it finishes, as
-/// (player, far class): every planner is taken first, so each search counts
-/// what it would store and the planner and search counts stay exact.
-#[derive(Default)]
-pub(super) struct Reserved(Vec<(PlayerId, bool)>);
-
 impl GameWorld {
     /// Polls `searches` on workers, then finishes them in order; returns the
     /// fair work each spent.
     pub(super) fn run_searches(
         &mut self,
         mut searches: Vec<Search>,
-        reserved: Reserved,
         changed: &mut Vec<EntityId>,
     ) -> Vec<(EntityId, bool, u32, u32)> {
         // (id, far, fair work charged, fair work spent) per search, in order.
@@ -68,7 +61,6 @@ impl GameWorld {
                 search.result = Some(world.poll_search(search));
             });
         }
-        self.release(reserved);
         searches
             .into_iter()
             .map(|search| {
@@ -78,41 +70,12 @@ impl GameWorld {
             .collect()
     }
 
-    /// Counts (or uncounts) a planner holding a search slot of `far`.
-    fn hold_search_slot(&mut self, player: PlayerId, far: bool, add: bool) {
-        let slots = self.route_slots.entry(player).or_default();
-        if add {
-            slots.planners += 1;
-            slots.searches += 1;
-            slots.far_searches += usize::from(far);
-            self.active_planner_count += 1;
-            self.active_route_searches += 1;
-        } else {
-            slots.planners = slots.planners.saturating_sub(1);
-            slots.searches = slots.searches.saturating_sub(1);
-            slots.far_searches = slots.far_searches.saturating_sub(usize::from(far));
-            self.active_planner_count = self.active_planner_count.saturating_sub(1);
-            self.active_route_searches = self.active_route_searches.saturating_sub(1);
-        }
-        if *slots == super::RouteSlots::default() {
-            self.route_slots.remove(&player);
-        }
-    }
-
-    /// Gives back what a batch's searches held, before they finish.
-    fn release(&mut self, reserved: Reserved) {
-        for (player, far) in reserved.0 {
-            self.hold_search_slot(player, far, false);
-        }
-    }
-
     /// Chooses and charges one unit's search; `None` when it gets none.
     pub(super) fn prepare_search(
         &mut self,
         player: PlayerId,
         id: EntityId,
         allowance: u32,
-        reserved: &mut Reserved,
     ) -> Option<Search> {
         let &index = self.lookup.get(&id)?;
         let order = self.units[index].order?;
@@ -134,9 +97,6 @@ impl GameWorld {
             planner
         });
         let fresh = planner.work() == 0;
-        let class = far_planner(&planner);
-        self.hold_search_slot(player, class, true);
-        reserved.0.push((player, class));
         let fast = fast.then(|| {
             self.charge_fast_route(FAST_ROUTE_WORK);
             (FAST_ROUTE_WORK, true)

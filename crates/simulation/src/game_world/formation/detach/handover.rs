@@ -74,7 +74,6 @@ impl GameWorld {
             carrier.leader = replacement;
         }
         let origin = self.units[index].state.position;
-        let fast_left = self.fast_route_allowance() > 0;
         let previous = self.take_planner(index);
         let previous_caller = self.units[index].route_caller;
         let Ok((waypoint, route, planner, planning, fast_tried)) =
@@ -84,21 +83,6 @@ impl GameWorld {
             self.store_planner(index, previous);
             return handed_over;
         };
-        // A detour its fast attempt cannot settle and that gets no slot would
-        // queue behind its player's two near searches: with no AI at all,
-        // 8,288 such detours expired and stopped their members. It keeps
-        // following its group instead and may detach again later.
-        if planning && planner.is_none() {
-            self.units[index].route_caller = previous_caller;
-            self.store_planner(index, previous);
-            let attribution = &mut self.route_metrics.attribution;
-            attribution.detours_declined += 1;
-            attribution.detours_without_fast += u64::from(!fast_left);
-            if let Some(group) = self.formations.get_mut(&carrier.leader) {
-                group.members[at].stalled = 0;
-            }
-            return handed_over;
-        }
         self.install_formation_route(
             index, origin, goal, waypoint, route, planner, planning, fast_tried,
         );

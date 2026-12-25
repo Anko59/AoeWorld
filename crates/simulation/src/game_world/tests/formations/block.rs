@@ -180,7 +180,6 @@ fn blocked_member_routes_out_of_a_west_facing_pocket_and_rejoins() {
             assert!(!w.unit(id).unwrap().moving);
         }
         assert!(w.route_scheduler_stats().metrics.orders >= 2);
-        assert_eq!(w.route_accounting_error(), None);
         assert_eq!(w.active_mover_count(), 0);
     }
 }

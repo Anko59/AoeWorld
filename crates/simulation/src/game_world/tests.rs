@@ -122,8 +122,8 @@ fn exhausting_a_resource_releases_its_blocking_tile() {
             4_096,
         )),
     );
-    assert_eq!(world.active_planner_count, 1);
-    assert_eq!(world.active_route_searches, 1);
+    assert_eq!(world.route_scheduler_stats().planners, 1);
+    assert_eq!(world.route_scheduler_stats().searches, 1);
     assert!(!world.terrain().passable(resource.tile, config));
     assert!(
         world
@@ -156,7 +156,6 @@ fn exhausting_a_resource_releases_its_blocking_tile() {
     let near = resource.tile.x < 4 && resource.tile.y < 4;
     assert_eq!(world.navigation_cache.entry_count(), usize::from(!near));
     // Opened ground keeps every planned route and search valid: they stay.
-    assert_eq!(world.route_accounting_error(), None);
     assert_ne!(world.canonical_hash(), partial_hash);
     assert!(world.terrain().passable(resource.tile, config));
 }

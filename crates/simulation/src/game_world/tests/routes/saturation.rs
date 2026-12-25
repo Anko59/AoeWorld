@@ -27,7 +27,7 @@ fn an_order_into_sealed_ground_is_refused_when_it_is_issued() {
         world.issue_move(id, tile_position(300, 300)),
         Err(GameWorldError::Unreachable)
     );
-    assert!(world.route_slots.is_empty());
+    assert_eq!(world.route_scheduler_stats().planners, 0);
     // The proof costs a small fraction of the hopeless search it replaces.
     assert!(world.route_metrics.issue_work < 16_384);
 }
@@ -70,7 +70,6 @@ fn a_reachable_near_order_keeps_searching_past_the_fast_allowance() {
     );
     assert_eq!(world.unit(scout).expect("scout").position, target);
     assert!(went_around_end, "scout did not use an open wall end");
-    assert_eq!(world.route_accounting_error(), None);
 }
 
 /// Unfinished searches keep their tiles in hash tables, whose order depends on

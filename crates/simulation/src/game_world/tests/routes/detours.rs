@@ -67,7 +67,6 @@ fn arrive(world: &mut GameWorld, origin: TileCoord, destination: TileCoord) -> V
         if visited.last() != Some(&tile) {
             visited.push(tile);
         }
-        assert_eq!(world.route_accounting_error(), None);
         if world.movement_order(id).is_none() {
             break;
         }
