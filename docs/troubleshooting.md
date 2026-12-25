@@ -85,9 +85,9 @@ bootstrap has a 256 MiB cap. Before starting a workload container the host check
 below 3 GiB it refuses immediately with the observed value and floor. This is
 an observation at admission, not a reservation against other processes.
 
-A container OOM kill reports that its memory cap was exceeded, with the observed
-cgroup peak when the observer survives. Reduce concurrent work or investigate the
-workload; do not weaken a gate. A long job started when every slot is held immediately reports all holders
+A program killed for memory in a container is reported with the observed cgroup
+peak when the observer survives. If the container reached its cap, investigate the
+workload; if the machine ran out, run fewer jobs at once. Do not weaken a gate. A long job started when every slot is held immediately reports all holders
 and `retry later` (harness exit 75). Full e2e, coverage, local perf benchmarks and
 aggregates containing them are long; a nonempty `AOE_E2E_SPECS` selection is short.
 Low-memory admission uses exit 76 in the host resource runner; Make reports the

@@ -254,29 +254,57 @@ fn every_make_test_build_of_a_heavy_crate_compiles_one_crate_at_a_time() {
 }
 
 /// Without the observer a build the kernel killed for memory ends in an error that says nothing.
+/// Recipes start most containers through a variable, so each one is read with its variables.
 #[test]
 fn every_container_that_compiles_reports_a_memory_kill() {
-    for (path, text) in files() {
-        let text = text.replace("\\\n", " ");
-        for line in text.lines().filter(|line| line.contains("docker run")) {
+    let texts: Vec<_> = files()
+        .into_iter()
+        .map(|(path, text)| (path, text.replace("\\\n", " ")))
+        .collect();
+    let containers: Vec<(String, &str)> = texts
+        .iter()
+        .flat_map(|(_, text)| text.lines())
+        .filter(|line| !line.starts_with(['\t', '#']))
+        .filter_map(|line| line.split_once('='))
+        .map(|(name, value)| (name.trim_end_matches([' ', ':', '?']), value))
+        .filter(|(name, _)| *name != "RESOURCE_OBSERVER")
+        .map(|(name, value)| (format!("$({name})"), value))
+        .collect();
+    let expand = |line: &str| {
+        let mut line = line.to_owned();
+        // A container is at most a variable of a variable of a variable.
+        for _ in 0..4 {
+            for (name, value) in &containers {
+                if value.contains("docker run")
+                    || value.contains("_RUN)")
+                    || value.contains("_BASE)")
+                {
+                    line = line.replace(name, value);
+                }
+            }
+        }
+        line
+    };
+    let mut through_a_variable = 0;
+    for (path, text) in &texts {
+        for line in text.lines().filter(|line| line.starts_with('\t')) {
             let compiles = [
-                " cargo build ",
-                " cargo run ",
-                " cargo test ",
-                " cargo nextest ",
+                "build", "run", "test", "nextest", "llvm-cov", "clippy", "check",
             ]
             .iter()
-            .any(|cargo| line.contains(cargo));
-            let runs_cargo = ["DOCKER_RUN :=", "GEODATA_RUN :=", "SOURCE_QUAL_RUN :="]
-                .iter()
-                .any(|name| line.starts_with(name));
-            assert!(
-                !(compiles || runs_cargo)
-                    || line.contains("$(RESOURCE_OBSERVER)")
-                    || line.contains("$(DOCKER_RUN)"),
+            .any(|command| line.contains(&format!(" cargo {command} ")));
+            let whole = expand(line);
+            if !compiles || !whole.contains("docker run") {
+                continue;
+            }
+            through_a_variable += usize::from(!line.contains("docker run"));
+            assert_eq!(
+                whole.matches("$(RESOURCE_OBSERVER)").count(),
+                1,
                 "{}: {line}",
                 path.display()
             );
         }
     }
+    assert!(through_a_variable >= 40, "{through_a_variable}");
 }
