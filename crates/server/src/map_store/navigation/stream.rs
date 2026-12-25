@@ -44,7 +44,6 @@ impl Writer {
         side: usize,
         limit: u64,
     ) -> Result<Self, String> {
-        static NEXT: AtomicUsize = AtomicUsize::new(0);
         let count = side
             .checked_mul(side)
             .ok_or("navigation storage budget exceeded")?;
@@ -55,12 +54,14 @@ impl Writer {
         if next > limit {
             return Err("navigation storage budget exceeded".into());
         }
-        let temporary = path.with_extension(format!(
-            "{}-{}.tmp",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
+        // The caller holds the lock of `path`, so a file of this name was left
+        // by a server that was killed while it prepared the same map.
+        let temporary = path.with_extension("tmp");
         let result = (|| {
+            match fs::remove_file(&temporary) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+                _ => {}
+            }
             let mut data = fs::OpenOptions::new()
                 .write(true)
                 .create_new(true)

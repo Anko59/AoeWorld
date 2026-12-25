@@ -201,14 +201,14 @@ fn the_same_state_is_not_written_twice_and_a_closed_issue_reopens_when_red() {
     let mut stub = red_stub();
     stub.set(
         "GH_VIEW_JSON",
-        &serde_json::json!({"state": "OPEN", "body": "x\n<!-- aoe-dev-ci: 42 red -->\n"})
+        &serde_json::json!({"state": "OPEN", "body": "<!-- aoe-dev-checks: none -->\n<!-- aoe-dev-ci: 42 red -->\n"})
             .to_string(),
     );
     execute(&stub.root).unwrap();
     assert!(!stub.calls().contains("<edit>"), "{}", stub.calls());
     stub.set(
         "GH_VIEW_JSON",
-        &serde_json::json!({"state": "CLOSED", "body": "x\n<!-- aoe-dev-ci: 42 red -->\n"})
+        &serde_json::json!({"state": "CLOSED", "body": "<!-- aoe-dev-checks: none -->\n<!-- aoe-dev-ci: 42 red -->\n"})
             .to_string(),
     );
     execute(&stub.root).unwrap();
@@ -258,7 +258,7 @@ fn the_route_make_target_and_workflow_reach_the_status() {
     );
     let job = read(".github/workflows/dev-status.yml");
     for line in [
-        "workflows: [AoeWorld validation]",
+        "workflows: [AoeWorld validation, AoeWorld dev checks]",
         "types: [completed]",
         "group: dev-ci-status\n      cancel-in-progress: false",
         "ref: dev",
