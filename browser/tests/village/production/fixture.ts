@@ -89,7 +89,6 @@ export async function productionFixture(
   age = 0,
   researched = 0,
   verdicts: {
-    rallyResult?: number;
     trainResults?: number[];
     nativeMenu?: boolean;
   } = {},
@@ -138,16 +137,8 @@ export async function productionFixture(
           if (byte < 128) break;
         }
       }
-      if (bytes[0] === 20) {
-        route.send(
-          Buffer.from([
-            3,
-            bytes[1] ?? 0,
-            verdicts.rallyResult ?? 0,
-            ...uint(tick),
-          ]),
-        );
-      }
+      if (bytes[0] === 64 || bytes[0] === 65)
+        route.send(Buffer.from([3, bytes[1] ?? 0, 0, ...uint(tick)]));
       if (bytes[0] === 5 || bytes[0] === 43) {
         const batch = bytes[0] === 43;
         const kind = bytes[batch ? 2 : 3] ?? 0;
@@ -171,5 +162,6 @@ export async function productionFixture(
     },
     { player, originalArt: verdicts.nativeMenu },
   );
-  return { commands, update };
+  const send = (bytes: number[]) => socket?.send(Buffer.from(bytes));
+  return { commands, update, send };
 }
