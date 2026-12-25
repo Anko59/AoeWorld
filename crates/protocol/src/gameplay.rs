@@ -50,7 +50,7 @@ pub use projectiles::{ProjectileKind, ProjectileState};
 pub use resources::{MAX_RESOURCE_CACHE, MAX_RESOURCE_CHANGES, ResourceAmount, ResourceState};
 pub use wildlife::*;
 
-pub const VERSION: u16 = 64;
+pub const VERSION: u16 = 65;
 pub const MAX_OFFICE_ZONE_CHUNKS: usize = 64;
 /// Coordinates in 32-tile chunks, then one row of x bits per local y.
 pub type OfficeZoneChunk = (TileCoord, [u32; 32]);
@@ -394,10 +394,9 @@ pub enum ServerMessage {
     /// Appended variant: what changed in the fog view the client holds for its
     /// subscription since the last fog message it was sent.
     FogDelta(FogDelta),
-    /// Appended variant: the camera moved. `entered` came into view, `left`
-    /// went out of it, the rest of the revision before stays as it is. Fog,
-    /// wildlife, projectiles and relics follow as after a `Snapshot`. Both are
-    /// empty when a client that fell behind has caught up.
+    /// The camera moved: `entered` came into view, `left` went out of it, the
+    /// rest stays. Fog, wildlife, projectiles and relics follow as after a
+    /// `Snapshot`. Both are empty when a client that fell behind caught up.
     ViewMoved {
         revision: u64,
         tick: Tick,
@@ -406,6 +405,7 @@ pub enum ServerMessage {
         #[serde(deserialize_with = "bounded_vec")]
         left: Vec<EntityId>,
     },
+    Camps(aoe_core::Camps),
 }
 
 #[derive(Debug, thiserror::Error)]

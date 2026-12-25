@@ -5,7 +5,7 @@ use aoe_rendering::{ProjectedSurfaceTriangle, SceneCamera};
 mod actors;
 #[path = "scene/civilisations.rs"]
 mod civilisations;
-pub(crate) use civilisations::{far_building_key, preview_building};
+pub(crate) use civilisations::{building_picture, far_building_key, preview_building};
 #[path = "scene/units.rs"]
 mod unit_scene;
 pub(in super::super) use unit_scene::gather;

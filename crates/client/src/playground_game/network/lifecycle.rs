@@ -66,6 +66,7 @@ pub(super) fn clear_world(client: &mut Client) {
     client.streamed_region = None;
     client.village = Default::default();
     village::diplomacy::clear();
+    village::construction::editor::clear();
     client.selected = Default::default();
     let tick_hz = client.config.tick_hz;
     client.presentation.reset(tick_hz);
@@ -199,7 +200,7 @@ pub(in super::super) fn merge_buildings(
     // New buildings mostly have the highest IDs. Those that don't form a second
     // ordered run, which this sort merges in one pass.
     if kept > 0 && rows.get(kept).is_some_and(|b| b.id < rows[kept - 1].id) {
-        rows.sort_by_key(|b| b.id);
+        aoe_core::sort_by_u64(rows, |b| u64::from(b.id.0));
     }
 }
 

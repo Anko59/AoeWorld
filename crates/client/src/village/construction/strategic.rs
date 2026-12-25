@@ -19,7 +19,7 @@ pub(crate) fn acknowledge(client: &mut Client, sequence: u64, result: CommandRes
     let answered = &mut client.village.far_builds_answered;
     answered[usize::from(result != CommandResult::Accepted)] += 1;
     // A compound is many orders: report them once the last one is answered.
-    if client.village.pending_far_builds.is_empty() {
+    if client.village.pending_far_builds.is_empty() && client.village.unsent_camp.is_empty() {
         let [accepted, refused] = std::mem::take(answered);
         let refusal = map::feedback::order_message(result, None);
         far_build_result(&answer(accepted, refused, crew > 0, refusal));
@@ -45,6 +45,7 @@ fn answer(accepted: usize, refused: usize, crewed: bool, refusal: &str) -> Strin
 }
 
 pub(crate) fn connection_reset(client: &mut Client) {
+    client.village.unsent_camp.clear();
     if !client.village.pending_far_builds.is_empty() {
         client.village.pending_far_builds.clear();
         client.village.far_builds_answered = [0; 2];
@@ -65,8 +66,7 @@ pub(crate) fn preview(client: &Client) {
     if client.village.compound.is_some() {
         let plan = compound::plan(client, at);
         let valid = !plan.sites.is_empty();
-        let footprints = plan.sites.iter();
-        let footprints = footprints.map(|&(kind, tile)| footprint(client, kind, tile));
+        let footprints = plan.sites.iter().filter_map(compound::footprint);
         draw(client, valid, footprints, &compound::describe(&plan));
         return;
     }
@@ -125,15 +125,16 @@ pub(crate) fn chunks(client: &Client) -> Vec<(i32, i32)> {
     let Some(at) = client.pointer.and_then(|p| origin(client, p)) else {
         return Vec::new();
     };
-    let sites = if client.village.compound.is_some() {
-        compound::sites(client, at)
+    let footprints: Vec<_> = if client.village.compound.is_some() {
+        let sites = compound::sites(client, at);
+        sites.iter().filter_map(compound::footprint).collect()
     } else {
         let tiles = tiles(client, at).unwrap_or_default();
-        tiles.into_iter().map(|tile| (kind, tile)).collect()
+        let tiles = tiles.into_iter();
+        tiles.map(|tile| footprint(client, kind, tile)).collect()
     };
     let mut chunks = std::collections::BTreeSet::new();
-    for (kind, tile) in sites {
-        let r = footprint(client, kind, tile);
+    for r in footprints {
         for x in r.min.x..r.max.x {
             for y in r.min.y..r.max.y {
                 if x >= 0

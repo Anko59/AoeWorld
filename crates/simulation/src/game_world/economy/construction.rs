@@ -11,6 +11,7 @@ use aoe_map::ResourceKind;
 /// Builders give up after this many failed approaches to one foundation.
 const MAX_APPROACH_ATTEMPTS: u8 = 6;
 
+pub(crate) mod camps;
 mod clearance;
 /// Local automatic construction uses the same reach as gathering hand-offs.
 const AUTOMATIC_REACH: i32 = super::VILLAGE_RULES.replacement_radius_tiles;

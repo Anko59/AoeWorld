@@ -12,6 +12,7 @@ fn invalidates_preparation(action: &PendingAction) -> bool {
         PendingAction::Build { .. }
             | PendingAction::BuildBridge { .. }
             | PendingAction::BuildWall { .. }
+            | PendingAction::BuildGate { .. }
             | PendingAction::CancelConstruction { .. }
             | PendingAction::Delete { .. }
             | PendingAction::Load { .. }

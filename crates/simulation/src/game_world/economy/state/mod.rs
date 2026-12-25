@@ -33,6 +33,10 @@ pub(crate) struct TickWork {
     /// training buildings looked at when a player's population changed.
     pub(crate) housing_reads: usize,
     pub(crate) training_reads: usize,
+    /// Cumulative Steward domains asked whether they cover a new building.
+    pub(crate) steward_homes_read: usize,
+    /// Cumulative members rewritten because others left their group.
+    pub(crate) group_members_rewritten: usize,
 }
 
 /// Player, fish and the 32-tile area its ships start from.
@@ -40,6 +44,7 @@ pub(crate) type FishReachKey = (PlayerId, u64, (i32, i32));
 
 #[derive(Debug, Default)]
 pub(crate) struct Economy {
+    pub(crate) camps: super::SavedCamps,
     pub(crate) warship_purchases: u64,
     pub(crate) start_landmasses: u64,
     /// Independent movement domains. Water retains its navigation edges,
@@ -195,6 +200,22 @@ impl Economy {
         #[cfg(test)]
         {
             self.tick_work.training_reads += queues;
+        }
+    }
+
+    #[cfg_attr(not(test), allow(unused_variables))]
+    pub(super) fn note_steward_homes_read(&mut self, homes: usize) {
+        #[cfg(test)]
+        {
+            self.tick_work.steward_homes_read += homes;
+        }
+    }
+
+    #[cfg_attr(not(test), allow(unused_variables))]
+    pub(crate) fn note_group_rewrite(&mut self, members: usize) {
+        #[cfg(test)]
+        {
+            self.tick_work.group_members_rewritten += members;
         }
     }
 }
