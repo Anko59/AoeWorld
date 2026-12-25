@@ -18,6 +18,35 @@ export async function freshHud(page: Page) {
       }),
   );
 }
+/** Points an armed building at a spot, and says whether it fits there. The
+ * client answers when it draws the next frame, however late that is; before,
+ * `data-placement-valid` still speaks of the last spot. */
+export async function fitsAt(page: Page, x: number, y: number) {
+  await page.evaluate(() => {
+    const api = Reflect.get(window, "aoeBuildings") as {
+      preview(values: Float64Array, camp?: string): void;
+    };
+    const answer = new Promise<boolean>((resolve) => {
+      window.addEventListener(
+        "pointermove",
+        () => {
+          const original = api.preview;
+          api.preview = (values, camp) => {
+            api.preview = original;
+            original.call(api, values, camp);
+            resolve(values[0] === 1);
+          };
+        },
+        { once: true, capture: true },
+      );
+    });
+    Reflect.set(window, "placementAnswer", answer);
+  });
+  await page.mouse.move(x, y);
+  return page.evaluate(
+    () => Reflect.get(window, "placementAnswer") as Promise<boolean>,
+  );
+}
 export async function centerVillage(page: Page, select = false) {
   await page.keyboard.press("h");
   await freshHud(page);
