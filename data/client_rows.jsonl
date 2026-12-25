@@ -5767,3 +5767,5 @@
 {"id":"a77c9b01|Optimized WASM raw (bytes)","metric":"Optimized WASM raw (bytes)","sha":"a77c9b01","value":1517909,"when":"2026-12-25T09:05:40Z"}
 {"id":"5c75c933|Optimized WASM gzip (bytes)","metric":"Optimized WASM gzip (bytes)","sha":"5c75c933","value":654892,"when":"2026-12-25T09:15:37Z"}
 {"id":"5c75c933|Optimized WASM raw (bytes)","metric":"Optimized WASM raw (bytes)","sha":"5c75c933","value":1525089,"when":"2026-12-25T09:15:37Z"}
+{"id":"5c75c933|Pressure snapshot latency p50 (µs)","metric":"Pressure snapshot latency p50 (µs)","sha":"5c75c933","value":1416,"when":"2026-12-25T09:15:37Z"}
+{"id":"5c75c933|Pressure snapshot latency p95 (µs)","metric":"Pressure snapshot latency p95 (µs)","sha":"5c75c933","value":4864,"when":"2026-12-25T09:15:37Z"}
