@@ -152,8 +152,9 @@ export function initProvinces(changed, fog) {
     return data.lines.reduce((sum, { shown }) => sum + shown, 0);
   }
 
-  // Whether you ever saw this place, in tiles.
-  const known = (x, y, [worldWidth, worldHeight]) => fog.disabled || fog.explored(x / worldWidth, y / worldHeight);
+  // Whether you ever saw this place, in tiles. The far edges belong to the last tile.
+  const known = (x, y, [worldWidth, worldHeight]) => fog.disabled
+    || fog.explored(Math.min(x, worldWidth - 1) / worldWidth, Math.min(y, worldHeight - 1) / worldHeight);
 
   // The holder of the province at a place on the map, in tiles.
   function holderAt({ x, y }, side) {

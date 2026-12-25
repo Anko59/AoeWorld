@@ -114,9 +114,7 @@ test("province borders leave out blocks off the screen and nothing on it", async
   await page.goto("/borders-test");
   const result = await page.evaluate(async () => {
     const module = "/navigation/landscape/provinces/borders.js";
-    const { borderBlocks, exploreBorders, paintBorders } = await import(
-      module
-    );
+    const { borderBlocks, exploreBorders, paintBorders } = await import(module);
     // A grid of long and short lines, the longest across several blocks.
     const lines: number[][] = [];
     for (let at = 0; at < 300; at += 6) {

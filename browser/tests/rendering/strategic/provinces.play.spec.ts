@@ -198,7 +198,12 @@ test("borders and names show on explored ground only and follow the scouts", asy
     route.fulfill({
       json: {
         samples: 16,
-        borders: [[8, 0, 8, 16]],
+        // Between the two, and along the east and the south edge of the map.
+        borders: [
+          [8, 0, 8, 16],
+          [16, 0, 16, 16],
+          [0, 16, 16, 16],
+        ],
         cells: Array.from({ length: 32 }, (_, i) => [1 + (i % 2), 8]),
         labels: [
           { at: { x: 200, y: 500 }, area: 500000, name: "Westmark" },
@@ -261,12 +266,12 @@ test("borders and names show on explored ground only and follow the scouts", asy
       }),
     ];
   };
-  await expect.poll(() => show(0, 256, 2)).toEqual(["16", "2", true]);
+  await expect.poll(() => show(0, 256, 2)).toEqual(["48", "2", true]);
   expect(await show(0, 0, 2)).toEqual(["0", "0", false]);
-  // The west half alone: its name, and not yet the border.
-  expect(await show(0, 128, 2)).toEqual(["0", "1", false]);
-  expect(await show(0, 130, 2)).toEqual(["16", "1", true]);
+  // The west half alone: its name and its coast, and not yet the border.
+  expect(await show(0, 128, 2)).toEqual(["8", "1", false]);
+  expect(await show(0, 130, 2)).toEqual(["24", "1", true]);
   // Seen before and out of sight now is still explored.
-  expect(await show(0, 130, 1)).toEqual(["16", "1", true]);
-  expect(await show(0, 0, 2, true)).toEqual(["16", "2", true]);
+  expect(await show(0, 130, 1)).toEqual(["24", "1", true]);
+  expect(await show(0, 0, 2, true)).toEqual(["48", "2", true]);
 });
