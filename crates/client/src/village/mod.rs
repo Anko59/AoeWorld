@@ -106,8 +106,8 @@ pub(crate) struct Village {
     pub animal_revision: u64,
     pub sightings_owner: Option<(u64, aoe_core::EntityId)>,
     /// Set between a new connection to the same seat and its first picture:
-    /// the last tick seen and where the player's units stood.
-    pub groups_held: Option<(u64, Vec<(aoe_core::EntityId, [f64; 2])>)>,
+    /// the units the player had when the last connection ended.
+    pub groups_held: Option<Vec<aoe_core::EntityId>>,
     /// Every boar the server told of, and what his villagers hunted: the
     /// animals are told near the camera only. No id is used twice.
     pub game: std::collections::BTreeSet<aoe_core::EntityId>,

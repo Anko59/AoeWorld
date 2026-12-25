@@ -291,3 +291,25 @@ fn a_save_keeps_the_move_queued_behind_an_attack() {
     assert_eq!(restored.unit(id).unwrap().attack_target, Some(target));
     assert_eq!(restored.move_destinations(id), [at(70, 80)]);
 }
+
+/// The target can die late in a tick, after its attacker had his turn. A save
+/// made then still names it, and the loaded game has no attack left to end.
+#[test]
+fn a_save_made_as_the_target_dies_still_starts_the_queued_move() {
+    let mut w = world();
+    let id = w.spawn_militia(PlayerId(0), at(70, 100)).unwrap();
+    let target = w.spawn_villager(PlayerId(1), at(90, 100)).unwrap();
+    w.issue_player_attack(PlayerId(0), &[id], target).unwrap();
+    w.issue_queued_move(id, at(70, 90)).unwrap();
+    advance(&mut w, 5);
+    w.issue_delete(PlayerId(1), &[target]).unwrap();
+    let snapshot = w.snapshot([0; 32]).unwrap();
+    let mut restored = world();
+    restored
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    for w in [&mut w, &mut restored] {
+        advance(w, 600);
+        assert_eq!(w.unit(id).unwrap().position, at(70, 90));
+    }
+}

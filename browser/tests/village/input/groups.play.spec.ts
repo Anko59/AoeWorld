@@ -117,6 +117,14 @@ test("a reconnection keeps the control groups without the dead, another world st
   await reconnect(page);
   await page.waitForTimeout(500);
   expect(await members()).toEqual([2, 3]);
+  // He dies far from the camera: the first picture still tells of all others.
+  await page.evaluate(() => {
+    location.hash = "x=8400&y=8400&zoom=.6";
+  });
+  await expect(page.locator("#minimap")).toHaveAttribute(
+    "data-camera-x",
+    "8400",
+  );
   session.dead = [3];
   await reconnect(page);
   await expect.poll(members).toEqual([2]);

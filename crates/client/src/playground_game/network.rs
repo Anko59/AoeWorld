@@ -255,7 +255,6 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 }
                 client.units = resident;
                 subscription::received(&mut client, revision);
-                controls::groups::returned(&mut client, tick.0);
                 client.village.move_queues.clear();
                 client.village.players = players;
                 client.village.idle_villagers.clear();
@@ -268,6 +267,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 }
                 client.village.rubble.retain(|(_, life)| life.end > tick.0);
                 map::scene::replace_buildings(&mut client, buildings);
+                controls::groups::returned(&mut client);
                 client.village.tick = tick.0;
                 client.village.pending_training.observe(tick.0);
                 if !client.village.focused {
