@@ -19,7 +19,7 @@ pub const HERO_AFRICAN: u16 = 1035;
 /// The mounted envoy (`HENVOY`), drawing every civilisation's Ranger.
 pub const ENVOY: u16 = 1186;
 /// Three mounted heroes shared by region draw the Vassal: Bernard, Kushluk and Tariq.
-/// The art pack has room for these, not yet for a hero of each civilisation (#1584).
+/// A hero of each civilisation is not done yet (#1584).
 pub const VASSAL_EUROPE: u16 = 1687;
 pub const VASSAL_ASIA: u16 = 702;
 pub const VASSAL_SOUTH: u16 = 1036;
