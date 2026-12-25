@@ -50,6 +50,7 @@ impl GameWorld {
         &mut self,
         index: usize,
         order: &mut MovementOrder,
+        boxed: &mut bool,
     ) -> bool {
         let from = self.units[index].state.position;
         let start = from.tile_floor();
@@ -88,11 +89,8 @@ impl GameWorld {
                 goal = next;
             }
         }
-        let local = if (short_join || bypass) && pops == 0 {
-            self.local_free_arrival_route(index, goal)
-        } else {
-            self.local_unit_route(index, goal)
-        };
+        let free = (short_join || bypass) && pops == 0;
+        let local = self.local_search(index, goal, free, STEP, boxed);
         // A stationary job can seal a building lane without sealing the static
         // map. Try the same bounded node count on a wider lattice before giving
         // up; ordinary moving/idle traffic keeps its established refinement.
@@ -116,7 +114,7 @@ impl GameWorld {
                 .as_ref()
                 .and_then(|p| p.back())
                 .is_none_or(|&at| distance(at, goal).saturating_add(64) >= distance(from, goal))
-            && self.refine_lateral_escape(index, order)
+            && self.refine_lateral_escape(index, order, boxed)
         {
             return true;
         }
@@ -193,7 +191,12 @@ impl GameWorld {
     /// A bounded window can have no forward exit although the static route
     /// can go around the obstruction from another side. Remembered lateral
     /// yielding leaves that pocket before requesting a fresh coarse route.
-    fn refine_lateral_escape(&mut self, index: usize, order: &mut MovementOrder) -> bool {
+    fn refine_lateral_escape(
+        &mut self,
+        index: usize,
+        order: &mut MovementOrder,
+        boxed: &mut bool,
+    ) -> bool {
         let from = self.units[index].state.position;
         let dx = i64::from(order.waypoint.x) - i64::from(from.x);
         let dy = i64::from(order.waypoint.y) - i64::from(from.y);
@@ -205,7 +208,7 @@ impl GameWorld {
                 from.x.saturating_add((lateral.0 * 1536 / length) as i32),
                 from.y.saturating_add((lateral.1 * 1536 / length) as i32),
             );
-            let Some(mut path) = self.local_free_arrival_route(index, goal) else {
+            let Some(mut path) = self.local_free_arrival_route(index, goal, boxed) else {
                 continue;
             };
             let Some(end) = path.back().copied() else {
@@ -239,22 +242,18 @@ impl GameWorld {
     /// most five half-tile probes through the bounded fine collision cells.
     /// The exact goal can be reached from any adjacent cell,
     /// including a detour back into the start tile, without rounding a slot.
-    pub(crate) fn local_unit_route(
-        &mut self,
-        index: usize,
-        goal: WorldPosition,
-    ) -> Option<VecDeque<WorldPosition>> {
-        self.local_search(index, goal, false, STEP)
-    }
-
     pub(super) fn local_free_arrival_route(
         &mut self,
         index: usize,
         goal: WorldPosition,
+        boxed: &mut bool,
     ) -> Option<VecDeque<WorldPosition>> {
-        self.local_search(index, goal, true, STEP)
+        self.local_search(index, goal, true, STEP, boxed)
     }
 
+    /// `boxed` is whether the unit is known to have no first step on this
+    /// lattice, whatever the goal; the search sets it when it learns so. It
+    /// holds while nobody moves: for the searches of one unit's turn.
     #[inline(never)] // a symbol of its own for the Callgrind stage counters
     fn local_search(
         &self,
@@ -262,6 +261,7 @@ impl GameWorld {
         goal: WorldPosition,
         free_arrival: bool,
         step: i32,
+        boxed: &mut bool,
     ) -> Option<VecDeque<WorldPosition>> {
         let _span = self.fine_span("local_refinement");
         let unit = self.units[index].state;
@@ -356,6 +356,7 @@ impl GameWorld {
                 _ => 2,
             }
         };
+        let mut stepped = false;
         let mut frontier = BinaryHeap::from([Reverse((h, h, 0, 0u8, source))]);
         // A body can occupy a legal fractional pocket with no free lattice
         // point. Its exact source is a reachable arrival too, after the caller
@@ -400,6 +401,20 @@ impl GameWorld {
             {
                 return trace_path(at, source, &previous, &point, Some(goal));
             }
+            if *boxed && !stationary_only {
+                #[cfg(test)]
+                crate::game_world::route_scheduler::GroupWork::unmeasured(|| {
+                    for (dx, dy) in (-1..=1).flat_map(|y| (-1..=1).map(move |x| (x, y))) {
+                        let next = TileCoord::new(current.x + dx, current.y + dy);
+                        let to = WorldPosition::new(next.x * step, next.y * step);
+                        assert!(
+                            busy(next) || !clear(from, to),
+                            "a boxed-in unit has a first step"
+                        );
+                    }
+                });
+                break;
+            }
             for (dx, dy) in [
                 (0, 0),
                 (-1, 0),
@@ -422,6 +437,7 @@ impl GameWorld {
                 }
                 cost[n] = next_cost;
                 previous[n] = at;
+                stepped = true;
                 let h = distance(to, goal);
                 frontier.push(Reverse((next_cost + h, h, next_cost, lateral_rank(to), n)));
             }
@@ -447,6 +463,9 @@ impl GameWorld {
                 }
             }
         }
+        // A worker's own search passes moving bodies: it does not answer for
+        // the others.
+        *boxed = !stepped && !stationary_only;
         nearest.and_then(|(_, _, _, _, at)| {
             if at == source {
                 Some(VecDeque::from([unit.position]))

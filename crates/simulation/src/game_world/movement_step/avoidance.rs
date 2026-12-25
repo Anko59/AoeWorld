@@ -53,16 +53,16 @@ impl GameWorld {
         }
         self.record_unit_obstruction(index);
         let retry = self.take_local_retry(index);
+        let blocked = self.units[index].obstruction.map_or(0, |o| o.blocked);
+        let arrival_first = blocked >= 48;
+        let mut boxed = false;
+        // An arrival tried first and refused is not tried again: a refused
+        // refinement changes nothing it reads.
         if retry
-            && self.units[index]
-                .obstruction
-                .is_some_and(|o| o.blocked >= 8)
-            && (self.units[index]
-                .obstruction
-                .is_some_and(|o| o.blocked >= 48)
-                && self.refine_free_arrival(index, order)
-                || self.refine_unit_route(index, order)
-                || self.refine_free_arrival(index, order))
+            && blocked >= 8
+            && (arrival_first && self.refine_free_arrival(index, order, &mut boxed)
+                || self.refine_unit_route(index, order, &mut boxed)
+                || !arrival_first && self.refine_free_arrival(index, order, &mut boxed))
         {
             // Spend this tick's earned distance on the refined segment;
             // searching must not repeatedly turn a moving worker into a wait.
@@ -401,7 +401,12 @@ impl GameWorld {
         true
     }
 
-    fn refine_free_arrival(&mut self, index: usize, order: &mut MovementOrder) -> bool {
+    fn refine_free_arrival(
+        &mut self,
+        index: usize,
+        order: &mut MovementOrder,
+        boxed: &mut bool,
+    ) -> bool {
         let unit = self.units[index].state;
         let (x, y) = delta(unit.position, order.destination);
         if !self.can_adjust_arrival(index)
@@ -412,7 +417,8 @@ impl GameWorld {
         {
             return false;
         }
-        let Some(mut path) = self.local_free_arrival_route(index, order.destination) else {
+        let Some(mut path) = self.local_free_arrival_route(index, order.destination, boxed)
+        else {
             return false;
         };
         let Some(destination) = path.back().copied() else {
