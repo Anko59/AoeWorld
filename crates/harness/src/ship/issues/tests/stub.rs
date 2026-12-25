@@ -34,7 +34,13 @@ case "$1" in
         *) printf '%s' "${GH_COMPARE_P1:-${GH_COMPARE_JSON-}}" ;;
       esac ;;
     *'/actions/runs/'*'/jobs'*) printf '%s' "${GH_JOBS_JSON-}" ;;
-    *'/actions/jobs/'*'/logs'*) printf '%s' "${GH_JOB_LOG-}" ;;
+    *'/actions/jobs/'*'/logs'*)
+      # Like the real gh: a log with colours is printed only when the caller asks for it.
+      case " $* ${GH_JOB_LOG-}" in
+        *' --allow-escape-sequences '*) ;;
+        *"$(printf '\033')"*) echo 'the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway' >&2; exit 1 ;;
+      esac
+      printf '%s' "${GH_JOB_LOG-}" ;;
     *graphql*) request=$(cat)
       if [ -n "${GH_TRACE_PLACEMENT-}" ]; then printf '%s\n' "$request" >> "$GH_LOG"; fi
       case "$request" in

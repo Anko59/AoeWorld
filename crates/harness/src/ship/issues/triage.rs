@@ -141,21 +141,26 @@ pub(super) fn fetch_jobs(root: &Path, target: &Target, id: &str) -> Result<Vec<R
 }
 
 pub(super) fn api(root: &Path, target: &Target, path: &str) -> Result<String> {
+    api_with(root, target, &[], path)
+}
+
+/// The log of one job. Its programs colour their output, and `gh` refuses to print that unless
+/// told otherwise.
+fn job_log(root: &Path, target: &Target, id: u64) -> Result<String> {
+    let path = format!("actions/jobs/{id}/logs");
+    api_with(root, target, &["--allow-escape-sequences"], &path)
+}
+
+fn api_with(root: &Path, target: &Target, flags: &[&str], path: &str) -> Result<String> {
     let repository = target
         .repo
         .split_once('/')
         .map_or(target.repo.as_str(), |(_, rest)| rest);
-    super::gh_call(
-        root,
-        &target.host,
-        &[
-            "api",
-            "--hostname",
-            &target.host,
-            &format!("repos/{repository}/{path}"),
-        ],
-        None,
-    )
+    let endpoint = format!("repos/{repository}/{path}");
+    let mut args = vec!["api", "--hostname", &target.host];
+    args.extend(flags);
+    args.push(&endpoint);
+    super::gh_call(root, &target.host, &args, None)
 }
 
 /// One failed job: its first failed step linked to that step's log, then the
@@ -172,7 +177,7 @@ pub(super) fn describe(root: &Path, target: &Target, job: &RunJob) -> String {
         ),
         None => format!("- [ ] `{}` failed: {}\n", job.name, job.html_url),
     };
-    match api(root, target, &format!("actions/jobs/{}/logs", job.id)) {
+    match job_log(root, target, job.id) {
         Ok(log) => {
             for line in failure_lines(&log) {
                 text.push_str(&format!("  - `{line}`\n"));
@@ -185,11 +190,11 @@ pub(super) fn describe(root: &Path, target: &Target, job: &RunJob) -> String {
 
 /// The lines of a job log that name a failure: nextest `FAIL`, pytest
 /// `FAILED`, Playwright `1) [project]` and the harness's `error:`. Each is
-/// stripped of its timestamp and backticks, listed once, at most
+/// stripped of its timestamp, colours, control characters and backticks, listed once, at most
 /// `FAILURE_LINES` of `LINE_CHARS`.
 pub(super) fn failure_lines(log: &str) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
-    for raw in log.lines() {
+    for raw in crate::ship::run::strip_ansi(log).lines() {
         let line = match raw.split_once(' ') {
             Some((stamp, rest)) if stamp.contains('T') && stamp.ends_with('Z') => rest,
             _ => raw,
@@ -207,7 +212,7 @@ pub(super) fn failure_lines(log: &str) -> Vec<String> {
         }
         let line: String = line
             .chars()
-            .filter(|c| *c != '`')
+            .filter(|c| *c != '`' && !c.is_control())
             .take(LINE_CHARS)
             .collect();
         if !found.contains(&line) {
