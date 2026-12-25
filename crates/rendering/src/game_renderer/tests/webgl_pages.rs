@@ -269,7 +269,7 @@ fn grown_atlas_pages_preserve_owner_masks_and_report_actual_residency() {
 }
 
 #[wasm_bindgen_test]
-fn webgl_streaming_restores_only_written_layers_and_preserves_blank_pairs() {
+fn webgl_streams_and_grows_without_a_copy_in_the_page_and_restores_blank_pairs() {
     let canvas = canvas();
     let mut game = crate::GameRenderer::WebGl(WebGlRenderer::new(&canvas).unwrap());
     for invalid in [0, 7, 9, 14] {
@@ -294,10 +294,26 @@ fn webgl_streaming_restores_only_written_layers_and_preserves_blank_pairs() {
     let colour = [150, 80, 30, 255];
     gl.update(8, [0, 0], [1, 1], &colour).unwrap();
     gl.update(8, [1, 1], [1, 1], &colour).unwrap();
-    assert_eq!(gl.source_bytes(), initial + page);
     gl.grow(14).unwrap();
-    assert!((9 * page..10 * page).contains(&gl.source_bytes()));
+    assert_eq!(gl.texture_bytes(), 14 * page);
+    render(gl, &mut [body]);
+    assert_pixel(&canvas, 64, 64, colour);
+    // However many layers are filled, only the card holds their pixels.
+    for layer in 9..14 {
+        gl.update(layer, [0, 0], [1, 1], &colour).unwrap();
+    }
+    assert_eq!(gl.source_bytes(), initial);
+    assert_eq!(gl.restored_count(), 0);
     restore_shared_atlas_after_memory_growth(gl.test_bridge(), &wasm_bindgen::memory()).unwrap();
+    assert_eq!(
+        gl.restored_count(),
+        1,
+        "the client has to send its cells again"
+    );
+    assert_eq!(gl.atlas_pages(), 14);
+    render(gl, &mut [body]);
+    assert_pixel(&canvas, 64, 64, [255; 4]);
+    gl.update(8, [0, 0], [1, 1], &colour).unwrap();
     render(gl, &mut [body]);
     assert_pixel(&canvas, 64, 64, colour);
     body.pages[0] = 10;

@@ -116,8 +116,10 @@ async fn fixture(
             backend
         }
     );
-    let mut upload = renderer.begin_game_atlas(10).unwrap();
-    for layer in 0..10 {
+    // Layers 8 and 9 are streamed: with WebGL2 only the card holds them.
+    let filled = if backend == "webgl2" { 8 } else { 10 };
+    let mut upload = renderer.begin_streaming_atlas(10, filled).unwrap();
+    for layer in 0..filled {
         upload.page_buffer(layer).unwrap();
         renderer.write_game_atlas_page(&mut upload, layer).unwrap();
     }
@@ -318,6 +320,17 @@ async fn native_context_loss_during_patch_restores_resident_cells_and_presentati
     assert!(!native.failed());
     assert!(art.resident[1].is_some());
     restore_native_context(&canvas).await.unwrap();
+    // The page kept no copy of the streamed cells: the next turn sends what
+    // the view needs again, from the chunks it still holds.
+    let (changed, requests) = native
+        .update(&[1, 2], &[], &[], &mut art, &mut renderer)
+        .unwrap();
+    assert!(changed && requests.is_empty());
+    assert!(art.resident.iter().all(Option::is_some));
+    let (changed, _) = native
+        .update(&[1, 2], &[], &[], &mut art, &mut renderer)
+        .unwrap();
+    assert!(!changed, "one restoration sends the cells once");
     draw(&mut renderer, &mut art, 1);
     assert_eq!(
         recovery_pixel(&canvas, true),
