@@ -256,7 +256,7 @@ pub(super) fn run(
                 let text = fs::read_to_string(&path)?;
                 add(&mut counted, file, &text);
                 costs.add(&text);
-                fs::remove_file(&path)?;
+                // Experiment #2437: the raw profile stays, to read who calls what.
             }
         }
         counted.profile = costs.profile();

@@ -157,6 +157,34 @@ impl GameWorld {
                 return best;
             }
         }
+        // Experiment #2437: who finds no way out, and would water alone do?
+        let wet = (0..EXIT_RINGS).find(|margin| {
+            perimeter(TileRect::from_xywh(
+                footprint.min.x - margin,
+                footprint.min.y - margin,
+                footprint.width() + 2 * margin,
+                footprint.height() + 2 * margin,
+            ))
+            .into_iter()
+            .any(|tile| {
+                !taken.contains(&tile)
+                    && !self.economy.blocked_tiles.contains(&tile)
+                    && self.collisions.crowd(tile, true).len() == 0
+                    && self
+                        .unit_tile_passable(unit.kind, tile, &|| false)
+                        .unwrap_or(false)
+            })
+        });
+        let site = self
+            .economy
+            .buildings
+            .values()
+            .find(|b| b.footprint.contains(footprint.min) && !b.is_complete())
+            .map(|b| (b.kind, b.footprint.min));
+        eprintln!(
+            "noexit tick {} unit {} {:?} naval {} task {:?} site {:?} own ring {:?}",
+            self.tick.0, unit.id.0, unit.kind, unit.kind.is_naval(), unit.task, site, wet
+        );
         None
     }
 
