@@ -1,7 +1,10 @@
 import { expect } from "@playwright/test";
 import { test } from "../../server.js";
 
-test("actor updates retain minimap pixels without synchronous layout reads", async ({
+/** The records the minimap is drawn from. */
+type Shown = { records: ArrayLike<number>; stride: number };
+
+test("actor updates retain minimap marks without synchronous layout reads", async ({
   page,
 }) => {
   await page.goto("/diagnostics.html");
@@ -9,7 +12,7 @@ test("actor updates retain minimap pixels without synchronous layout reads", asy
     const { initMinimapView } = await import("/navigation/view.js" as string);
     const panel = document.createElement("div");
     panel.innerHTML =
-      '<svg width="256" height="256"><g id="minimap-view"><g id="minimap-entities"></g></g></svg><button id="minimap-zoom"></button>';
+      '<svg width="256" height="256"><g id="minimap-view"></g><g id="minimap-marks"></g></svg><button id="minimap-zoom"></button>';
     document.body.append(panel);
     const svg = panel.querySelector("svg");
     if (!svg) throw new Error("Minimap SVG missing");
@@ -26,22 +29,22 @@ test("actor updates retain minimap pixels without synchronous layout reads", asy
       return bounds();
     };
     view.actors([0, 256, 256, 1, 0xff0000]);
-    const first = panel.querySelector("#minimap-entities rect");
-    if (!first) throw new Error("Initial actor dot missing");
+    const first = panel.querySelector("#minimap-marks path");
+    if (!first) throw new Error("Initial actor mark missing");
     const before = first.outerHTML;
     view.actors([0, 320, 256, 1, 0xff0000]);
-    const second = panel.querySelector("#minimap-entities rect");
-    if (!second) throw new Error("Moved actor dot missing");
+    const second = panel.querySelector("#minimap-marks path");
+    if (!second) throw new Error("Moved actor mark missing");
     const moved = second.outerHTML;
     view.actors([0, 320, 256, 1, 0xff0000]);
-    const retained = panel.querySelector("#minimap-entities rect") === second;
+    const retained = panel.querySelector("#minimap-marks path") === second;
     view.actors([]);
     return {
       reads,
       before,
       moved,
       retained,
-      remaining: panel.querySelectorAll("rect").length,
+      remaining: panel.querySelectorAll("path").length,
     };
   });
   expect(result.moved).not.toBe(result.before);
@@ -58,7 +61,7 @@ test("dense typed actor streams are copied without per-value iterator work and s
     const { initMinimapView } = await import("/navigation/view.js" as string);
     const panel = document.createElement("div");
     panel.innerHTML =
-      '<svg width="256" height="256"><g id="minimap-view"><g id="minimap-entities"></g></g></svg><button id="minimap-zoom"></button>';
+      '<svg width="256" height="256"><g id="minimap-view"></g><g id="minimap-marks"></g></svg><button id="minimap-zoom"></button>';
     document.body.append(panel);
     const svg = panel.querySelector("svg");
     if (!svg) throw new Error("Minimap SVG missing");
@@ -86,13 +89,15 @@ test("dense typed actor streams are copied without per-value iterator work and s
       length: copied.length,
       first: Array.from(copied.slice(0, 5)),
       last: Array.from(copied.slice(-5)),
-      count: panel.querySelector("rect")?.getAttribute("data-count"),
+      given: view.shown().records.length,
+      drawn: panel.querySelectorAll("#minimap-marks path").length,
     };
   });
   expect(result.length).toBe(100_000);
   expect(result.first).toEqual([0, 256, 256, 1, 0xff0000]);
   expect(result.last).toEqual(result.first);
-  expect(result.count).toBe("20000");
+  expect(result.given).toBe(100_000);
+  expect(result.drawn).toBe(1);
   expect(result.iterations).toBe(0);
 });
 
@@ -175,16 +180,20 @@ test("a minimap zoomed in asks for buildings and keeps its cells until they come
     const { initMinimapView } = await import("/navigation/view.js" as string);
     const panel = document.createElement("div");
     panel.innerHTML =
-      '<svg width="256" height="256"><g id="minimap-view"><g id="minimap-entities"></g></g></svg><button id="minimap-zoom"></button>';
+      '<svg width="256" height="256"><g id="minimap-view"></g><g id="minimap-marks"></g></svg><button id="minimap-zoom"></button>';
     document.body.append(panel);
     const svg = panel.querySelector("svg");
     if (!svg) throw new Error("Minimap SVG missing");
     const view = initMinimapView(svg, panel, () => {});
-    const marks = () =>
-      [...panel.querySelectorAll("#minimap-entities rect")].map(
-        (mark) =>
-          `${mark.getAttribute("data-units")} ${mark.getAttribute("data-buildings")}`,
-      );
+    const marks = () => {
+      const { records, stride } = view.shown() as Shown;
+      const counted: string[] = [];
+      for (let at = 0; at < records.length; at += stride) {
+        const count = stride === 6 ? records[at + 5] : 1;
+        counted.push((records[at] ?? 0) & 1 ? `0 ${count}` : `${count} 0`);
+      }
+      return counted;
+    };
     view.update([512, 512], [256, 256]);
     view.minimap([1, 256, 256, 1, 0xff0000, 3]);
     const wide = view.wantsBuildings();
@@ -201,4 +210,35 @@ test("a minimap zoomed in asks for buildings and keeps its cells until they come
   expect(seen.cells).toEqual(["0 3"]);
   expect(seen.waiting).toEqual(seen.cells);
   expect(seen.arrived).toEqual(["0 1"]);
+});
+
+test("the minimap keeps a few marks for each player, however many units there are", async ({
+  page,
+}) => {
+  await page.goto("/diagnostics.html");
+  const nodes = await page.evaluate(async () => {
+    const { initMinimapView } = await import("/navigation/view.js" as string);
+    const panel = document.createElement("div");
+    panel.innerHTML =
+      '<svg width="256" height="256"><g id="minimap-view"></g><g id="minimap-marks"></g></svg><button id="minimap-zoom"></button>';
+    document.body.append(panel);
+    const svg = panel.querySelector("svg");
+    if (!svg) throw new Error("Minimap SVG missing");
+    const view = initMinimapView(svg, panel, () => {});
+    view.update([512, 512], [256, 256]);
+    const count = (units: number) => {
+      // Three players, spread over the whole map: nearly every place is taken.
+      const values = new Float64Array(units * 6);
+      for (let unit = 0; unit < units; unit++)
+        values.set(
+          [0, (unit * 37) % 512, (unit * 101) % 509, unit % 3, unit % 3, 1],
+          unit * 6,
+        );
+      view.minimap(values);
+      return panel.querySelectorAll("svg *").length;
+    };
+    return { few: count(30), many: count(30_000) };
+  });
+  expect(nodes.few).toBeGreaterThan(3);
+  expect(nodes.many).toBeLessThan(30);
 });
