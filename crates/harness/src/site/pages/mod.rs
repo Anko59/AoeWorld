@@ -3,43 +3,72 @@ pub(crate) mod delivery;
 mod game;
 pub(crate) mod layout;
 mod ops;
+mod today;
 
-use super::{Site, unseen};
+use super::{
+    Site,
+    game::{number, text},
+    look::Sheet,
+    unseen,
+};
+use std::collections::BTreeMap;
+
+/// The pull request of each commit of `dev`: number and title.
+pub(crate) fn pulls(site: &Site) -> BTreeMap<String, (u64, String)> {
+    let entry = |row| {
+        let sha = text(row, "sha").get(..8)?.to_owned();
+        Some((
+            sha,
+            (number(row, "number")? as u64, text(row, "title").to_owned()),
+        ))
+    };
+    site.pulls.iter().filter_map(entry).collect()
+}
 
 /// Every page: file name and HTML.
 pub(crate) fn render(site: &Site) -> Vec<(String, String)> {
-    let page = |file: &str, title: &str, body: String| {
+    let pulls = pulls(site);
+    let page = |file: &str, title: &str, body: &dyn Fn(&mut Sheet) -> String| {
+        let places = site.stretches.iter().map(|s| s.place.clone()).collect();
+        let mut sheet = Sheet::new(places);
+        let body = body(&mut sheet) + &sheet.block(&pulls);
         (file.to_owned(), layout::page(file, title, site, &body))
     };
-    let mut today = String::new();
-    game::today(site, &mut today);
-    let mut pages = vec![page("index.html", "AoeWorld: today", today)];
-    for index in 0..3 {
-        let (title, body) = game::stage(site, index);
-        pages.push(page(layout::NAV[index + 1].0, &title, body));
+    let mut pages = vec![page("index.html", "Are we getting better?", &|sheet| {
+        today::today(site, sheet)
+    })];
+    for (index, (file, title)) in [
+        ("stage-early.html", "Early game"),
+        ("stage-middle.html", "Middle game"),
+        ("stage-late.html", "Late game"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        pages.push(page(file, title, &|sheet| game::stage(site, index, sheet)));
     }
-    pages.push(page(
-        "cost.html",
-        "Instructions per tick, by part of the tick",
-        ops::cost(site),
-    ));
+    pages.push(page("cost.html", "Cost by part of the tick", &|sheet| {
+        ops::cost(site, sheet)
+    }));
     pages.push(page(
         "browser.html",
-        "Browser: bundle size and what it draws",
-        ops::browser(site),
+        "Browser: what is downloaded and drawn",
+        &|sheet| ops::browser(site, sheet),
     ));
-    pages.push(page("ci.html", "CI health on dev", ops::ci(site)));
-    pages.push(page("delivery.html", "Delivery", delivery::delivery(site)));
-    pages.push(page(
-        "contributors.html",
-        "Contributors",
-        delivery::contributors(site),
-    ));
+    pages.push(page("ci.html", "CI health on dev", &|sheet| {
+        ops::ci(site, sheet)
+    }));
+    pages.push(page("delivery.html", "Delivery", &|sheet| {
+        delivery::delivery(site, sheet)
+    }));
+    pages.push(page("contributors.html", "Contributors", &|_| {
+        delivery::contributors(site)
+    }));
     if !site.unseen.is_empty() {
         pages.push(page(
             layout::UNSEEN,
             "What unseen land costs us",
-            unseen::page::body(&site.unseen),
+            &|sheet| unseen::page::body(&site.unseen, sheet),
         ));
     }
     pages

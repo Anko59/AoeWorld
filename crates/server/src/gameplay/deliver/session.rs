@@ -27,8 +27,11 @@ pub(crate) struct Session {
     pub(crate) subscription_delivery: Option<fanout::subscription::Delivery>,
     pub(crate) subscription: Option<Subscription>,
     /// The newest camera asked for while the client was still taking an
-    /// earlier view: the first tick it has caught up answers it.
+    /// earlier view, or while a tick had the world: the first tick the client
+    /// can take answers it.
     pub(crate) asked: Option<Subscription>,
+    /// The client lost its place: the answer to `asked` is a snapshot.
+    pub(crate) asked_whole: bool,
     /// World tick covered by the latest subscription's retained snapshot.
     pub(crate) subscription_tick: Option<Tick>,
     pub(crate) last_sequence: Option<u64>,

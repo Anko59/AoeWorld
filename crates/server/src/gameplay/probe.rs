@@ -50,8 +50,6 @@ pub(super) struct FanoutProbe {
     /// and the numbering of frames.
     last_frame: std::sync::Mutex<Option<std::sync::Arc<super::frame::UnitFrame>>>,
     generations: AtomicU64,
-    /// Told when a tick's frame is kept.
-    kept: tokio::sync::Notify,
     /// The sessions pass runs as three passes, one per kind of session.
     split_kinds: std::sync::atomic::AtomicBool,
 }
@@ -106,7 +104,6 @@ impl FanoutProbe {
             .last_frame
             .lock()
             .unwrap_or_else(|error| error.into_inner()) = Some(frame);
-        self.kept.notify_waiters();
     }
 
     /// Reads the frame of the last tick, unless a broadcast is using it: the
@@ -122,15 +119,10 @@ impl FanoutProbe {
             .map(read)
     }
 
-    /// Waits for the frame of `tick`, the one the caller's guard on the world
-    /// holds in place; the broadcast that has it works under a guard of its own.
-    pub(super) async fn frame_of(&self, tick: aoe_core::Tick) {
-        // Listen before looking, so that a frame kept in between is not missed.
-        let kept = self.kept.notified();
-        if self.with_last_frame(|frame| frame.tick()) != Some(tick) {
-            // A failed pass keeps none: the camera then gets a snapshot.
-            let _ = tokio::time::timeout(Duration::from_millis(100), kept).await;
-        }
+    /// Whether a broadcast has the frame: taken, and not kept again yet. A
+    /// failed pass keeps none, so it stays out until the next tick's is kept.
+    pub(super) fn frame_is_out(&self) -> bool {
+        self.with_last_frame(|_| ()).is_none() && self.generations.load(Ordering::Relaxed) > 0
     }
 
     pub(super) fn record_unit_frame(&self, units: usize, (converted, changed): (usize, usize)) {
@@ -197,11 +189,14 @@ impl GameplayService {
             .iter()
             .filter(|world| world.strong_count() > 0)
             .count();
+        // Counted before the world is held: a delivery has the sessions for a
+        // while, and the next tick stands behind everyone who holds the world.
+        let sessions = self.sessions.lock().await.len();
         let world = self.world.read().await;
         let mut usage = MemoryUsage {
             worlds,
             world_references: std::sync::Arc::strong_count(&self.world),
-            sessions: self.sessions.lock().await.len(),
+            sessions,
             tick: world.tick().0,
             units: world.unit_count(),
             snapshot_bytes: 0,

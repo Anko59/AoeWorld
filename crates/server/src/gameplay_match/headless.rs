@@ -8,6 +8,7 @@
 //! slot 0 when the plan asks for a person (`human`). This driver schedules
 //! those seats explicitly so game-score histories can be compared.
 mod challenge;
+mod events;
 mod game_result;
 mod human;
 mod saved;
@@ -72,6 +73,8 @@ pub struct HeadlessMatch {
     seats: tokio::sync::Mutex<SteppedSeats>,
     gameplay: GameplayService,
     human: Option<tokio::sync::Mutex<human::Human>>,
+    /// Everything that happens, written down for the league's authors (`events.rs`).
+    events: tokio::sync::Mutex<Option<events::EventLog>>,
     /// Every tick phase drained so far, microseconds, plus `ai_seats`: the
     /// stepped seats' decisions before each tick (`take_phase_totals`).
     phase_totals: std::sync::Mutex<std::collections::BTreeMap<&'static str, u64>>,
@@ -356,6 +359,7 @@ impl HeadlessMatch {
             seats,
             gameplay,
             human,
+            events: Default::default(),
             phase_totals: Default::default(),
         }
     }
@@ -373,7 +377,7 @@ impl HeadlessMatch {
             .map_err(HeadlessError)?;
         self.add_phases([("ai_seats", deciding.elapsed().as_micros() as u64)]);
         self.gameplay.tick().await;
-        Ok(())
+        self.note_events().await
     }
 
     /// Simulate all units at watched detail for the headless reference benchmark.

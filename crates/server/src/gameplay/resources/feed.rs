@@ -70,10 +70,12 @@ impl Journal {
 
 impl GameplayService {
     /// Called after releasing the tick world lock. Snapshot and journal reads
-    /// share the world read lock with depletion's exclusive publication.
+    /// share the world read lock with depletion's exclusive publication. The
+    /// same locks answer the cameras that moved while the tick was broadcast.
     pub(in crate::gameplay) async fn publish_resources(&self) {
         let world = self.world.read().await;
         let mut sessions = self.sessions.lock().await;
+        self.answer_moved(&world, &mut sessions);
         let failed = self.publish_resources_to(&world, &mut sessions);
         drop(sessions);
         drop(world);

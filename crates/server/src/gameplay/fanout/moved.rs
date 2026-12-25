@@ -5,6 +5,7 @@ use super::super::{GameplayService, Session, Subscription, fog, frame, relics, w
 use super::subscription::{Delivery, View};
 use aoe_protocol::{GameplayServerMessage, GameplayUnitState};
 use aoe_simulation::GameWorld;
+use std::collections::BTreeMap;
 
 impl GameplayService {
     /// The messages that bring a client holding all of the last tick to the
@@ -73,12 +74,46 @@ impl GameplayService {
         Some(Box::new(messages.into_iter()))
     }
 
+    /// Whether a tick has to answer this camera: the client still takes an
+    /// earlier view and another would only put it further behind, or a
+    /// broadcast has the frame that says what a move changes, and without it
+    /// all would be sent again. No tick comes while the match is paused.
+    pub(in crate::gameplay) fn left_to_tick(&self, session: &Session) -> bool {
+        if session.ai || self.paused() {
+            return false;
+        }
+        let held = session.asked.or(session.subscription).is_some();
+        let moves = session.resident.frame.is_some();
+        held && session.behind() || moves && self.fanout_probe.frame_is_out()
+    }
+
+    /// Answers the cameras left to the tick while it was broadcast, now that
+    /// its frame is back: the next tick can be a whole period away. Where a
+    /// move cannot say it all, the next tick answers.
+    pub(in crate::gameplay) fn answer_moved(
+        &self,
+        world: &GameWorld,
+        sessions: &mut BTreeMap<u64, Session>,
+    ) {
+        for session in sessions.values_mut() {
+            let Some(asked) = session.asked.filter(|_| !session.asked_whole) else {
+                continue;
+            };
+            if let Some(view) = self.move_view(world, session, asked) {
+                session.asked = None;
+                // The next delivery finds a closed queue.
+                Delivery::offer(&mut session.subscription_delivery, &session.sender, view);
+            }
+        }
+    }
+
     /// Whether the client can take the coming tick. One that is behind gets
     /// nothing built for it: what it missed is one rebuild once it has room.
     /// Then the camera it asked for meanwhile becomes its view, and where it
     /// can follow there the tick itself says what comes into it and what
     /// leaves it. A match that stands (not `ticking`: paused, or a recorded
-    /// game at its end) has no such tick: the view comes whole.
+    /// game at its end) has no such tick: the view comes whole, as it does
+    /// for an AI seat and for a client that lost its place.
     pub(in crate::gameplay) fn catch_up(
         &self,
         world: &GameWorld,
@@ -92,11 +127,17 @@ impl GameplayService {
         let Some(asked) = session.asked.take() else {
             return true;
         };
-        let view = if ticking && session.can_follow(asked, session.sight(world).all) {
+        let lost = std::mem::take(&mut session.asked_whole);
+        let follows = ticking && !lost && !session.ai;
+        let view = if follows && session.can_follow(asked, session.sight(world).all) {
             session.follow(world, asked)
         } else {
             self.whole_view(world, session, asked)
         };
+        if lost {
+            // It may have lost resource amounts too.
+            session.resource_revision = None;
+        }
         let view = view.unwrap_or_else(|| {
             // Too many units there: the client keeps the view it has.
             if let Some(held) = session.subscription {
@@ -159,18 +200,19 @@ impl Session {
                 .is_some_and(|fog| fog.disabled == open)
     }
 
-    /// Takes up the view `asked` after missed ticks: the client keeps its
-    /// units until the coming tick corrects them. `None` when more units are
-    /// in view than a client may get.
+    /// Takes up the view `asked`, also after missed ticks: the client keeps
+    /// its units until the coming tick corrects them. `None` when more units
+    /// are in view than a client may get.
     fn follow(&mut self, world: &GameWorld, asked: Subscription) -> Option<View> {
         let Subscription {
             revision, region, ..
         } = asked;
         self.admitted(world, region)?;
         self.subscription = Some(asked);
-        // Fog and, with the fog off, buildings depend on the camera.
+        // Fog depends on the camera. The buildings of a client that can follow
+        // do not, and one that missed a tick was marked for a rebuild then: to
+        // rebuild for every step of a pan would compare each known building.
         self.vision_revision = None;
-        self.rebuild_buildings = true;
         if let Some(view) = &mut self.resident_diplomacy {
             view.revision = revision;
         }

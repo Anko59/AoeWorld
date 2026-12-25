@@ -47,6 +47,7 @@ fn a_monk_converts_an_enemy_unit_which_keeps_its_wound() {
         .filter(|id| !before.contains(id))
         .collect();
     assert_eq!(mine.len(), 1);
+    assert_eq!(w.converted_from(mine[0]), Some(villager));
     // The wound is kept (the Monk may already have healed some of it).
     let new = w.unit(mine[0]).unwrap();
     assert!(new.hp >= hp && new.hp < new.max_hp, "{} from {hp}", new.hp);

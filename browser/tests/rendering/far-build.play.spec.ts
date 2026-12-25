@@ -191,7 +191,20 @@ test("a camp the player laid out is kept by the match and stands as it was drawn
   const ground = editor.locator("canvas");
   const box = await ground.boundingBox();
   if (!box) throw new Error("the ground plan is not on the page");
-  const far = { x: box.width / 2, y: box.height - 6 };
+  // A building past the edge widens the plan, and the same point is then other
+  // ground: zoom out first, so both clicks mean one place below the camp.
+  await ground.evaluate((canvas) => {
+    const { x, y, width, height } = canvas.getBoundingClientRect();
+    canvas.dispatchEvent(
+      new WheelEvent("wheel", {
+        clientX: x + width / 2,
+        clientY: y + height / 2,
+        deltaY: 200,
+        cancelable: true,
+      }),
+    );
+  });
+  const far = { x: box.width / 2, y: box.height * 0.86 };
   await editor.locator('[data-kind="1"]').click();
   await ground.click({ position: far });
   await expect(editor.locator("li", { hasText: "House" })).toHaveText(
@@ -229,10 +242,18 @@ test("a camp the player laid out is kept by the match and stands as it was drawn
   await page.mouse.click(650, 380);
   await expect(status).toContainText(`Accepted ${sites} building orders`);
 
-  // The camps belong to that match: the next one starts without them.
+  // The camps belong to that match: the next one starts without them. This
+  // reset does not tell the pages of the old world, so visit the new one.
   expect(
     (await request.post("/maps/reset?scenario=feudal-military")).status(),
   ).toBe(204);
+  await page.goto("about:blank");
+  await page.goto(url);
+  await expect(page.locator("#connection")).toHaveText("connected");
+  await openTab(page, "build");
+  await expect(
+    page.getByRole("button", { name: "Edit war camp" }),
+  ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Front", includeHidden: true }),
   ).toHaveCount(0);
