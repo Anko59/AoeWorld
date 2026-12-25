@@ -77,7 +77,7 @@ impl GameWorld {
             } else {
                 self.issue_construct(s.player, &[boat.id], trap)
             };
-            if budget.order(work, result.is_ok()) {
+            if budget.order(work, Errand::Construct, result.is_ok()) {
                 return true;
             }
         }
@@ -137,7 +137,7 @@ impl GameWorld {
                 continue;
             }
             let placed = self.issue_build(s.player, &[boat.id], kind, tile, false);
-            budget.order(work, placed.is_ok());
+            budget.order(work, Errand::Build, placed.is_ok());
             if let Ok(id) = placed {
                 if let Some(building) = self.building(id) {
                     s.buildings.push(building.into_owned());

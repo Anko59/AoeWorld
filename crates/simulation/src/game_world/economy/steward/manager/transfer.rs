@@ -47,7 +47,7 @@ impl GameWorld {
                 continue;
             };
             let left = self.steward_start_transfer(worker, dest, center, incoming, changed);
-            if !budget.order(work, left) {
+            if !budget.order(work, Errand::Transfer, left) {
                 continue;
             }
             if openings.is_some() {

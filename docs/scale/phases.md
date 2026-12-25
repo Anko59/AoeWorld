@@ -62,6 +62,12 @@ offices' turn and of the marching columns (`STEWARD_SPANS`, `COLUMN_SPANS`) are
 timed in these headless games only. A part that runs on several workers sums
 their time.
 
+The Stewards' orders are counted by kind, sent and refused
+(`counters.steward_sent_*`, `counters.steward_refused_*`), and their refused
+gather orders by reason (`counters.steward_gather_*`). `steward_gather_check` is
+the time of the checks an order passes before its work starts,
+`steward_gather_start` that of finding a place at the node and a way to it.
+
 ## Where it runs
 
 Every pull request counts instructions on all three stages (#1109 step 12c); the

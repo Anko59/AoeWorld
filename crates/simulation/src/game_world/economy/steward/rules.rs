@@ -34,14 +34,39 @@ pub const STEWARD_RULES: StewardRules = StewardRules {
 };
 /// Counts for the most recent tick, including refused command attempts.
 /// Ordinary movement/pathfinding retains its own shared simulation budgets.
+/// What a Steward orders, as the counters name it (`ERRANDS`).
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Errand {
+    Gather,
+    Farm,
+    /// Work on a building that already stands.
+    Construct,
+    /// A new building.
+    Build,
+    /// A walk to another town.
+    Transfer,
+    /// Training, deliveries, reseeding and pulling down.
+    Other,
+}
+impl Errand {
+    pub(super) fn at(target: super::super::gathering::WorkTarget) -> Self {
+        match target {
+            super::super::gathering::WorkTarget::Farm(_) => Self::Farm,
+            _ => Self::Gather,
+        }
+    }
+}
+/// The names of `Errand`, in its order.
+pub(crate) const ERRANDS: [&str; 6] = ["gather", "farm", "construct", "build", "transfer", "other"];
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct StewardWork {
     pub domains: usize,
     pub unit_visits: usize,
     pub building_visits: usize,
     pub orders: usize,
-    /// The orders among them that the game refused.
-    pub refused: usize,
+    /// By errand (`ERRANDS`): the orders sent, and those the game refused.
+    pub errands: [[usize; 2]; ERRANDS.len()],
     pub resource_searches: usize,
     /// Candidate block lists inspected by the Steward's local queries/discovery.
     pub resource_blocks: usize,
@@ -55,9 +80,11 @@ pub struct StewardWork {
 }
 impl StewardWork {
     /// Counts an order and whether the game accepted it, which it returns.
-    pub(super) fn order(&mut self, accepted: bool) -> bool {
+    pub(super) fn order(&mut self, errand: Errand, accepted: bool) -> bool {
         self.orders += 1;
-        self.refused += usize::from(!accepted);
+        let [sent, refused] = &mut self.errands[errand as usize];
+        *sent += 1;
+        *refused += usize::from(!accepted);
         accepted
     }
 }
@@ -72,9 +99,9 @@ impl Budget {
     /// `StewardWork::order`, within a visit. A visit issues one per event it
     /// handles (an idle villager, a missing camp or farm), never up to a fixed
     /// count.
-    pub fn order(&mut self, work: &mut StewardWork, accepted: bool) -> bool {
+    pub fn order(&mut self, work: &mut StewardWork, errand: Errand, accepted: bool) -> bool {
         self.orders += 1;
-        work.order(accepted)
+        work.order(errand, accepted)
     }
     pub fn search(&mut self, work: &mut StewardWork) {
         self.searches += 1;
@@ -143,7 +170,7 @@ impl StewardSettings {
 /// Inclusive spans of the `steward_economy` phase, timed in a replay and a
 /// headless game and never on a live server: first each kind of office, then
 /// the parts of a Steward or Vassal pass.
-pub const STEWARD_SPANS: [&str; 44] = [
+pub const STEWARD_SPANS: [&str; 46] = [
     "generals_look",
     "office_safety",
     "vassals",
@@ -154,6 +181,8 @@ pub const STEWARD_SPANS: [&str; 44] = [
     "steward_hires",
     "steward_prepare",
     "steward_apply_view",
+    "steward_gather_check",
+    "steward_gather_start",
     "steward_walk",
     "steward_members",
     "steward_transfers",

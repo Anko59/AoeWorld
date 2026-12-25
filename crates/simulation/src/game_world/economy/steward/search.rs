@@ -1,6 +1,6 @@
 //! Incremental domain discovery. One block costs one ordinary search token.
 use super::super::gathering::{BLOCK_TILES, ResourceSearchWork};
-use super::{STEWARD_RULES, StewardWork, rules::Budget, snapshot::Snapshot};
+use super::{Errand, STEWARD_RULES, StewardWork, rules::Budget, snapshot::Snapshot};
 use crate::game_world::IdMap;
 use crate::{GameWorld, Terrain, TileVisibility};
 use aoe_core::{EntityId, WorldPosition};

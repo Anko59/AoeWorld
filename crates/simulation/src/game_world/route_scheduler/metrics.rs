@@ -90,8 +90,12 @@ pub struct RouteMetrics {
     pub(crate) fitted_farms: u64,
     pub(crate) reserve_rolls: u64,
     pub(crate) tree_refusals: u64,
-    /// Orders of the Stewards that the game refused.
-    pub(crate) steward_refusals: u64,
+    /// Orders of the Stewards by errand (`ERRANDS`): sent, and refused.
+    pub(crate) steward_errands: [[u64; 2]; 6],
+    /// Their refused gather orders by reason (`GATHER_REFUSALS`), and those
+    /// that repeat a refusal of the same villager at the same node.
+    pub(crate) gather_refusals: [u64; 5],
+    pub(crate) gather_repeats: u64,
     /// Full job searches for an idle villager, and those that found nothing.
     pub(crate) job_searches: u64,
     pub(crate) job_misses: u64,

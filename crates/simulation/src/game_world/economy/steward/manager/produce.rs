@@ -72,7 +72,7 @@ impl GameWorld {
                     return StewardWait::Paused;
                 }
                 let queued = self.issue_train(s.player, b.id, UnitKind::Villager);
-                if !budget.order(work, queued.is_ok()) {
+                if !budget.order(work, Errand::Other, queued.is_ok()) {
                     break;
                 }
                 places += 1;
@@ -115,7 +115,7 @@ impl GameWorld {
                 break;
             }
             let paid = self.issue_farm_reseed(s.player, b.id, true);
-            budget.order(work, paid.is_ok());
+            budget.order(work, Errand::Other, paid.is_ok());
         }
     }
     pub(super) fn steward_refresh_wood(

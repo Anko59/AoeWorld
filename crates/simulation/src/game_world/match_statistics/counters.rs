@@ -169,7 +169,20 @@ impl GameWorld {
         counters.insert("fitted_farms".to_owned(), routes.fitted_farms);
         counters.insert("reserve_rolls".to_owned(), routes.reserve_rolls);
         counters.insert("tree_refusals".to_owned(), routes.tree_refusals);
-        counters.insert("steward_refusals".to_owned(), routes.steward_refusals);
+        for (errand, [sent, refused]) in crate::game_world::economy::ERRANDS
+            .into_iter()
+            .zip(routes.steward_errands)
+        {
+            counters.insert(format!("steward_sent_{errand}"), sent);
+            counters.insert(format!("steward_refused_{errand}"), refused);
+        }
+        for (reason, count) in crate::game_world::economy::GATHER_REFUSALS
+            .into_iter()
+            .zip(routes.gather_refusals)
+        {
+            counters.insert(format!("steward_gather_{reason}"), count);
+        }
+        counters.insert("steward_gather_repeats".to_owned(), routes.gather_repeats);
         counters.insert("job_searches".to_owned(), routes.job_searches);
         counters.insert("job_misses".to_owned(), routes.job_misses);
         counters.insert("tree_hires".to_owned(), routes.tree_hires);

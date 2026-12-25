@@ -131,7 +131,7 @@ impl GameWorld {
                 return true;
             };
             let sent = self.steward_start_transfer(worker, dest, center, incoming, changed);
-            work.order(sent);
+            work.order(Errand::Transfer, sent);
             if sent {
                 // Moved once: it is not passed on again until it has worked.
                 self.economy.stewards.relocated.insert(worker);

@@ -174,7 +174,7 @@ impl GameWorld {
                 let accepted = self
                     .gather_order(s.player, worker, node.id, seeking)
                     .is_ok();
-                budget.order(work, accepted);
+                budget.order(work, Errand::Gather, accepted);
                 self.steward_resource_result(worker, kind, node.id, accepted, s);
                 if !accepted {
                     self.route_metrics.tree_refusals += 1;

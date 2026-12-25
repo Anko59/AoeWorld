@@ -19,6 +19,8 @@ mod snapshot;
 mod status;
 mod territory;
 mod watchdog;
+pub(crate) use rules::ERRANDS;
+use rules::Errand;
 pub use rules::{STEWARD_RULES, STEWARD_SPANS, StewardRules, StewardSettings, StewardWork};
 pub use status::{StewardStatus, StewardWait};
 pub use watchdog::STEWARD_STALL_SECONDS;
@@ -134,7 +136,7 @@ pub(crate) struct Manager {
     pub(crate) automatic: bool,
     /// Issuing domain before a new worker has a controller. Transient within
     /// one admitted domain pass, including ordinary resource replacements.
-    pub(super) ordering: Option<EntityId>,
+    pub(crate) ordering: Option<EntityId>,
     /// The domain this pass is visiting, already found active, and its Town
     /// Center's owner: `steward_controller` asks for every worker several
     /// times a visit and need not re-read the Town Center and its garrison.

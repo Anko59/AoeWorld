@@ -1,7 +1,7 @@
 //! Reuse every paid-for plot, then tile farms around nearby food drop-offs.
 mod plots;
 use super::{
-    StewardWork,
+    Errand, StewardWork,
     construction::{FARM_DROPOFF_DISTANCE_SQUARED, FarmRepairSite},
     rules::Budget,
     snapshot::Snapshot,
@@ -193,7 +193,11 @@ impl GameWorld {
         farms.truncate(8);
         farms.sort_by_key(|b| (self.steward_crosses_water(from, b.2), b.0, b.1));
         for (_, farm, _) in farms {
-            if budget.order(work, self.issue_farm(s.player, worker, farm).is_ok()) {
+            if budget.order(
+                work,
+                Errand::Farm,
+                self.issue_farm(s.player, worker, farm).is_ok(),
+            ) {
                 return true;
             }
         }

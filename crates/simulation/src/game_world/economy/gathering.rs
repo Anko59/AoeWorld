@@ -20,7 +20,7 @@ mod positions;
 mod steps;
 #[cfg(test)]
 pub(crate) use jobs::GOLD_MINERS_PER_TILE;
-pub(crate) use jobs::{Gatherers, WorkTarget};
+pub(crate) use jobs::{GATHER_REFUSALS, Gatherers, RefusedPairs, WorkTarget};
 pub(crate) use positions::WorkPositions;
 mod remote;
 mod replacement;

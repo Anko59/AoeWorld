@@ -11,7 +11,7 @@ mod transfers;
 
 pub(crate) use transfers::Transfers;
 
-use super::{StewardStatus, StewardWait, StewardWork, rules::Budget, snapshot::Snapshot};
+use super::{Errand, StewardStatus, StewardWait, StewardWork, rules::Budget, snapshot::Snapshot};
 use crate::game_world::IdList;
 use crate::{BuildingKind, GameWorld, UnitKind, VILLAGE_RULES};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, WorldPosition};
@@ -77,8 +77,7 @@ impl GameWorld {
             .collect();
         let ids: Vec<_> = seated.iter().map(|(_, holder)| *holder).collect();
         if ids.is_empty() {
-            self.route_metrics.steward_refusals += work.refused as u64;
-            self.economy.stewards.work = work;
+            self.steward_work_done(work);
             return;
         }
         // A departure reserves its slot until arrival, even when the destination
@@ -324,7 +323,13 @@ impl GameWorld {
             self.publish_prefect_report(id, (work.orders - orders_before) as u64);
         }
         self.record_order_decisions(work.orders as u64);
-        self.route_metrics.steward_refusals += work.refused as u64;
+        self.steward_work_done(work);
+    }
+    fn steward_work_done(&mut self, work: StewardWork) {
+        let totals = self.route_metrics.steward_errands.as_flattened_mut();
+        for (total, count) in totals.iter_mut().zip(work.errands.as_flattened()) {
+            *total += *count as u64;
+        }
         self.economy.stewards.work = work;
     }
     /// A transferred villager that stopped inside its destination belongs to

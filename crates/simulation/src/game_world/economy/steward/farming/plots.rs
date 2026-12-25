@@ -1,8 +1,8 @@
 //! Find a workable plot in irregular clearings. Farms can share ground with
 //! their owner's own units.
 use super::{
-    Budget, BuildingKind, EntityId, FARM_DROPOFF_DISTANCE_SQUARED, FarmSite, GameWorld, Snapshot,
-    StewardWork, TileCoord, TileRect, farm_centre,
+    Budget, BuildingKind, EntityId, Errand, FARM_DROPOFF_DISTANCE_SQUARED, FarmSite, GameWorld,
+    Snapshot, StewardWork, TileCoord, TileRect, farm_centre,
 };
 
 impl GameWorld {
@@ -169,7 +169,7 @@ impl GameWorld {
             return FarmSite::Later;
         }
         let placed = self.issue_build(s.player, &[worker], kind, tile, false);
-        budget.order(work, placed.is_ok());
+        budget.order(work, Errand::Build, placed.is_ok());
         if let Ok(id) = placed {
             if let Some(building) = self.building(id) {
                 s.buildings.push(building.into_owned());
