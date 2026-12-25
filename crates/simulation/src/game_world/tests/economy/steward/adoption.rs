@@ -2,7 +2,7 @@ use super::manager::{active, pass};
 use super::*;
 use crate::{STEWARD_RULES, StewardWait};
 
-fn farmers(w: &mut GameWorld, count: i32) -> Vec<EntityId> {
+pub(super) fn farmers(w: &mut GameWorld, count: i32) -> Vec<EntityId> {
     (0..count)
         .map(|i| {
             let at = TileCoord::new(100 + 4 * (i % 10), 100 + 4 * (i / 10));

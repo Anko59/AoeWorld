@@ -111,7 +111,7 @@ impl Economy {
             h.update(&(home.unemployed.len() as u64).to_le_bytes());
             for (id, u) in &home.unemployed {
                 h.update(&id.0.to_le_bytes());
-                h.update(&[u.tries]);
+                h.update(&[u.tries, u8::from(u.closed_in)]);
                 h.update(&u.retry_at.to_le_bytes());
                 h.update(&u.offer.to_le_bytes());
                 h.update(&u.tried_at.to_le_bytes());

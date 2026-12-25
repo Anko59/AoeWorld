@@ -37,7 +37,7 @@ pub(crate) struct Home {
     pub(super) worker_after: Option<EntityId>,
     /// Villagers and boats of the player whose last stop lies in this zone,
     /// kept by events (placed on the map, stopped on a new tile, zone change).
-    pub(super) members: IdList,
+    pub(in crate::game_world) members: IdList,
     /// The one census sweep after activation or a zone change has finished.
     pub(super) census_done: bool,
     pub(super) scan_chunk: usize,
@@ -47,7 +47,7 @@ pub(crate) struct Home {
     pub(super) farm_after: Option<usize>,
     /// The domain offer (`steward_offer`) at which every Farm and Mill slot
     /// was tried without a site: no slot is tried again until it changes.
-    pub(super) farms_full: Option<u64>,
+    pub(in crate::game_world) farms_full: Option<u64>,
     /// Earliest retry of the wider survey after a fruitless visit.
     pub(super) gaps_after: u64,
     pub(super) repair_after: Option<EntityId>,

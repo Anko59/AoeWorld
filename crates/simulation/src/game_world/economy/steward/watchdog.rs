@@ -69,6 +69,7 @@ impl GameWorld {
         let stale = match unit.task {
             UnitTask::Moving => {
                 !has_route()
+                    && !self.office_transfer_held(id)
                     && gather().is_none_or(|task| {
                         // A parked approach has a reserved work spot instead of
                         // a route until its first gathering visit starts the trip.
