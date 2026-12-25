@@ -135,7 +135,7 @@ fn real_naval_and_land_research_and_unit_icons_resolve() {
             "tech {id} keeps its icon"
         );
     }
-    for (role, id) in manager_icons().unwrap() {
+    for (role, id) in MANAGER_ICONS {
         assert!(
             icons.units.iter().any(|&(unit, _)| unit == id),
             "{role} has no icon in the install"
@@ -149,7 +149,16 @@ fn every_manager_and_seat_wears_an_icon_no_other_unit_wears() {
     let data = roster.split_once("export default ").unwrap().1;
     let rows: Vec<Vec<serde_json::Value>> =
         serde_json::from_str(data.trim_end().strip_suffix(';').unwrap()).unwrap();
-    let icons = manager_icons().unwrap();
+    let table = include_str!("../../../../../web/interface/menu/manager-icons.js");
+    let data = table.split_once("export default ").unwrap().1;
+    let icons: BTreeMap<String, i16> =
+        serde_json::from_str(data.trim_end().strip_suffix(';').unwrap()).unwrap();
+    let packed = MANAGER_ICONS.map(|(role, unit)| (role.to_owned(), unit));
+    assert_eq!(
+        icons,
+        BTreeMap::from(packed),
+        "the browser draws what is packed"
+    );
     // The roster leaves the portrait of exactly the managers to their table.
     let managers: BTreeSet<_> = rows
         .iter()

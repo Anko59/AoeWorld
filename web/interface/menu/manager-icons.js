@@ -1,7 +1,7 @@
 // The icon of every manager and council seat: unit kind to the DE unit whose portrait it
 // wears, the same for every civilisation. The drawn role medallions are separate. The DE
-// import reads this table as JSON to pack the portraits: run `make assets-import-de`
-// after a change.
+// import packs the portraits of the same table (crates/assets/src/de/icons.rs): change
+// both, then run `make assets-import-de`.
 export default {
   "Governor": 838,
   "Steward": 1040,

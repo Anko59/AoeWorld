@@ -76,14 +76,25 @@ fn source(icon: i16, technology: bool) -> String {
     )
 }
 
-/// The browser's table of manager and council seat icons: role to DE unit id.
-fn manager_icons() -> Result<BTreeMap<String, i16>, Error> {
-    include_str!("../../../../web/interface/menu/manager-icons.js")
-        .split_once("export default ")
-        .and_then(|(_, data)| data.trim_end().strip_suffix(';'))
-        .and_then(|data| serde_json::from_str(data).ok())
-        .ok_or_else(|| invalid("DE icons", 0, "manager icon table"))
-}
+/// Manager and council seat icons: role to DE unit id. The browser draws from the same
+/// table in `web/interface/menu/manager-icons.js`; a test keeps the two the same.
+const MANAGER_ICONS: [(&str, i16); 15] = [
+    ("Governor", 838),
+    ("Steward", 1040),
+    ("Vassal", 1037),
+    ("Ranger", 686),
+    ("Abbot", 1183),
+    ("General", 165),
+    ("Captain", 203),
+    ("Pioneer", 171),
+    ("Merchant", 706),
+    ("Chancellor", 167),
+    ("Marshal", 1269),
+    ("Admiral", 844),
+    ("Spymaster", 430),
+    ("HighChaplain", 781),
+    ("MasterOfCoin", 439),
+];
 
 pub(super) fn resolve(
     install: &Path,
@@ -105,7 +116,7 @@ pub(super) fn resolve(
     let dat = crate::dat::de_survey::inflate(&dat)?;
     // Squad cards and managers need hero portraits without loading unused actor timelines.
     let mut heroes = vec![432, 200, 198, 170];
-    heroes.extend(manager_icons()?.into_values());
+    heroes.extend(MANAGER_ICONS.map(|(_, unit)| unit));
     units.extend(
         crate::dat::de_units::find(&dat, &heroes)?
             .into_iter()
