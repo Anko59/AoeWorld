@@ -199,7 +199,7 @@
   #commands, #bottom-panel[data-frame=native] #commands { --command-tile:50px; }
   #command-grid { justify-content:space-between; }
   #commands h2, #bottom-panel[data-frame=native] #commands h2 {
-    height:auto; line-height:18px; margin:0 0 5px; gap:8px;
+    height:auto; line-height:18px; margin:0 12px 5px 0; gap:8px;
     font:750 13px/18px var(--font-body); justify-content:flex-start;
   }
   #command-context { font:650 13px/18px var(--font-body); color:#ffedc7; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

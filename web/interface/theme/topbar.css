@@ -91,7 +91,7 @@ html[data-theme-art=original] #top-bar .counter b {
   white-space: nowrap;
 }
 html[data-theme-art=original] #top-bar .counter small {
-  font-size: max(9px, var(--tb-unit) * 11);
+  font-size: calc(var(--tb-unit) * 11);
   line-height: 1.1;
   white-space: nowrap;
 }
@@ -101,7 +101,7 @@ html[data-theme-art=original] #top-bar .worker-count {
   align-items: center;
   gap: calc(var(--tb-unit) * 1);
   margin: 0 0 0 calc(var(--tb-unit) * 2);
-  font-size: max(9px, var(--tb-unit) * 10);
+  font-size: calc(var(--tb-unit) * 10);
   white-space: nowrap;
 }
 html[data-theme-art=original] #top-bar .worker-count :is(.icon, .art-icon) {
@@ -131,7 +131,7 @@ html[data-theme-art=original] #top-bar #counter-wood:has(#wood-upkeep[hidden]) .
 html[data-theme-art=original] #top-bar #food-upkeep,
 html[data-theme-art=original] #top-bar #wood-upkeep {
   grid-area: 2 / 3;
-  font-size: max(9px, var(--tb-unit) * 11);
+  font-size: calc(var(--tb-unit) * 11);
   white-space: nowrap;
 }
 /* The age name hangs below the shield; a transform keeps it out of the bar
@@ -233,6 +233,11 @@ html[data-theme-art=original] #top-bar #game-clock {
   color: var(--cream);
   text-shadow: var(--carved);
   font-variant-numeric: tabular-nums;
+}
+/* The words have room to spare in their slots; the figures beside a stock do
+   not, and shrink with them. */
+@media (min-width: 1300px) {
+  html[data-theme-art=original] #top-bar .counter small { font-size: max(9px, var(--tb-unit) * 11); }
 }
 @media (max-width: 950px) {
   html[data-theme-art=original] #top-bar .worker-count { display: none; }

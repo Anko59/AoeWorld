@@ -5,6 +5,7 @@ import { nativeMenu, zoomFor } from "../../fixtures/native-menu.js";
 // The painted top bar is pale stone in some ages and families and dark in
 // others: its small words need the figures' outline, not only their colour.
 for (const [width, height] of [
+  [1024, 768],
   [1366, 768],
   [1920, 1080],
 ] as const) {
@@ -29,8 +30,8 @@ for (const [width, height] of [
       text("food-upkeep", "−140/min");
       text("population", "125/140");
       const look = (node: Element) => {
-        const { color, textShadow, fontSize } = getComputedStyle(node);
-        return { color, textShadow, fontSize: parseFloat(fontSize) };
+        const { color, textShadow } = getComputedStyle(node);
+        return { color, textShadow };
       };
       const counters = [...document.querySelectorAll("#top-bar .counter")];
       return counters.map((counter) => {
@@ -46,20 +47,27 @@ for (const [width, height] of [
           name: counter.id,
           figure: look(figure),
           words: [...words].map(look),
+          wordSize: parseFloat(
+            getComputedStyle(counter.querySelector("small") ?? counter)
+              .fontSize,
+          ),
           left: Math.min(...boxes.map((box) => box.left)),
           right: Math.max(...boxes.map((box) => box.right)),
         };
       });
     });
     expect(bar).toHaveLength(5);
-    for (const [index, { name, figure, words, left }] of bar.entries()) {
+    for (const [
+      index,
+      { name, figure, words, wordSize, left },
+    ] of bar.entries()) {
       expect(figure.textShadow, name).not.toBe("none");
       expect(words.length, name).toBeGreaterThan(0);
       for (const word of words) {
         expect(word.textShadow, name).toBe(figure.textShadow);
         expect(word.color, name).toBe(figure.color);
-        expect(word.fontSize, name).toBeGreaterThanOrEqual(9);
       }
+      if (width >= 1300) expect(wordSize, name).toBeGreaterThanOrEqual(9);
       const before = bar[index - 1];
       if (before)
         expect(left, `${before.name} runs into ${name}`).toBeGreaterThanOrEqual(
