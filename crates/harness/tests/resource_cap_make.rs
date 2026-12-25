@@ -25,7 +25,7 @@ fn e2e_parallel_setup_is_hosted_only_and_follows_disk_admission() {
         for goal in [
             "npm ci --ignore-scripts",
             "cargo build --locked --release -p aoe-server",
-            "--target wasm32-unknown-unknown -p aoe-client",
+            " -- make --no-print-directory build-wasm-steps",
         ] {
             assert!(setup.contains(goal), "{goal}: {setup}");
         }
