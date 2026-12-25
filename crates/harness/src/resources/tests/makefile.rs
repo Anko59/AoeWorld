@@ -225,3 +225,58 @@ fn waste_callgrind_has_no_short_launch_path() {
     assert!(launch.starts_with("\t@$(RESOURCE_LONG) waste-bench -- $(RESOURCE_RUN)"));
     assert!(!profiling.contains("waste-count:"));
 }
+
+/// Two jobs compile aoe-simulation or aoe-harness beside its own test build, which passes the
+/// 4 GiB of the container (#1405, #2666, #2674).
+#[test]
+fn every_make_test_build_of_a_heavy_crate_compiles_one_crate_at_a_time() {
+    let mut found = 0;
+    for (path, text) in files() {
+        for line in text.lines().filter(|line| {
+            (line.contains("cargo test ") || line.contains("cargo nextest run "))
+                && [
+                    "-p aoe-simulation",
+                    "-p aoe-harness",
+                    "$$AOE_NATIVE_TEST_PACKAGE",
+                ]
+                .iter()
+                .any(|heavy| line.contains(heavy))
+        }) {
+            found += 1;
+            assert!(
+                line.contains(" --build-jobs 1 ") || line.contains(" --jobs 1 "),
+                "{}: {line}",
+                path.display()
+            );
+        }
+    }
+    assert!(found >= 10, "{found}");
+}
+
+/// Without the observer a build the kernel killed for memory ends in an error that says nothing.
+#[test]
+fn every_container_that_compiles_reports_a_memory_kill() {
+    for (path, text) in files() {
+        let text = text.replace("\\\n", " ");
+        for line in text.lines().filter(|line| line.contains("docker run")) {
+            let compiles = [
+                " cargo build ",
+                " cargo run ",
+                " cargo test ",
+                " cargo nextest ",
+            ]
+            .iter()
+            .any(|cargo| line.contains(cargo));
+            let runs_cargo = ["DOCKER_RUN :=", "GEODATA_RUN :=", "SOURCE_QUAL_RUN :="]
+                .iter()
+                .any(|name| line.starts_with(name));
+            assert!(
+                !(compiles || runs_cargo)
+                    || line.contains("$(RESOURCE_OBSERVER)")
+                    || line.contains("$(DOCKER_RUN)"),
+                "{}: {line}",
+                path.display()
+            );
+        }
+    }
+}

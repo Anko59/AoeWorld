@@ -181,7 +181,7 @@ test-unit-steps:
 # would first build the entire harness, even for one aoe-core test.
 .PHONY: test-game-focused
 test-game-focused:
-	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-core -p aoe-assets -p aoe-simulation --no-tests fail --no-fail-fast -E $(call MOUNT_QUOTE,$(AOE_GAME_TEST_FILTER))
+	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-core -p aoe-assets -p aoe-simulation --build-jobs 1 --no-tests fail --no-fail-fast -E $(call MOUNT_QUOTE,$(AOE_GAME_TEST_FILTER))
 
 .PHONY: test-assets-de
 test-assets-de:
@@ -229,7 +229,7 @@ geodata-test: resource-bootstrap
 	@$(RESOURCE_LONG) geodata-test -- $(DOCKER_RUN) cargo test --locked -p aoe-geodata
 
 test-geographic-visuals-unit: orchestrator-tools
-	@$(DOCKER_RUN) cargo test --locked -p aoe-harness e2e::visual::packages
+	@$(DOCKER_RUN) cargo test --jobs 1 --locked -p aoe-harness e2e::visual::packages
 	@$(DOCKER_RUN) cargo test --locked -p aoe-server explicit_map_package_directory_is_canonical_and_must_be_a_directory
 
 .PHONY: test-native-focused
@@ -404,7 +404,7 @@ test-economy-automation: disk-precheck job-bootstrap
 	@$(JOB_RUN) test-economy-automation -- make --no-print-directory test-economy-automation-steps
 
 test-economy-automation-steps: disk-precheck
-	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-simulation -p aoe-protocol -p aoe-sdk -p aoe-server -p aoe-harness --no-fail-fast --no-tests fail --failure-output final -E 'package(aoe-protocol) | package(aoe-sdk) | test(gathering) | test(farming) | test(scouting) | test(garrison) | test(pinned) | test(per_session_streams_cross_views_without_leaking_unseen_state)'
+	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-simulation -p aoe-protocol -p aoe-sdk -p aoe-server -p aoe-harness --build-jobs 1 --no-fail-fast --no-tests fail --failure-output final -E 'package(aoe-protocol) | package(aoe-sdk) | test(gathering) | test(farming) | test(scouting) | test(garrison) | test(pinned) | test(per_session_streams_cross_views_without_leaking_unseen_state)'
 
 .PHONY: test-navigation-perf
 test-navigation-perf: resource-bootstrap
