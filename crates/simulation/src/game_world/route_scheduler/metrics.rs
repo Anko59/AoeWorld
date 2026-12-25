@@ -49,6 +49,8 @@ pub struct RouteMetrics {
     pub(crate) commute_fallbacks: u64,
     pub(crate) strategic_legs: u64,
     pub(crate) crew_searches: u64,
+    /// Finished buildings deleted by their owner.
+    pub(crate) buildings_pulled_down: u64,
     pub(crate) builders_carried_on: u64,
     pub(crate) idle_hands_sent: u64,
     /// Sites with nobody free near them that the Vassal of the land took over.

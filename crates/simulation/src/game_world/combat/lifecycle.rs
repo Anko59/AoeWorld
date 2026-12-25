@@ -168,6 +168,7 @@ impl GameWorld {
                 .get(&id)
                 .is_some_and(|building| building.is_complete())
             {
+                self.route_metrics.buildings_pulled_down += 1;
                 self.destroy_building(id);
             } else {
                 self.issue_cancel_construction(player, id)?;
