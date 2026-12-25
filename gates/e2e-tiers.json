@@ -80,6 +80,7 @@
     "tests/village/hierarchy/manager-card.spec.ts"
   ],
   "post_merge": [
+    "tests/camera/alerts/reports-edges.spec.ts",
     "tests/camera/alerts/reports-model.spec.ts",
     "tests/camera/alerts/reports.play.spec.ts",
     "tests/village/interface/army/stacks.play.spec.ts",

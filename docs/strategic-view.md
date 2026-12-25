@@ -51,6 +51,10 @@ cover another moves beside it, and a line ties it to its ground when it moved
 far. Panning only moves the camera over that plane. Menus never move or hide a
 symbol; only names are kept out from under the panels that are really there.
 
+A report outside the screen has a marker on the line from the middle of the screen
+to its place, as far out as the panels leave room. Markers that would cover each
+other are one marker that names all of its reports, and so are pins (`web/navigation/reports/edges.js`).
+
 The far view draws one area per realm (`crates/client/src/strategic/areas.rs`): the
 land held by its buildings and, for the viewer, the walking zones of all Stewards
 and Vassals together. Gaps up to 32 tiles are joined, enclosed holes that

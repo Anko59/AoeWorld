@@ -76,8 +76,10 @@ export function createSpace() {
 // hidden controls that a zoom just revealed. The bottom menu is measured panel by
 // panel: its frame is a clear full-width strip that hides nothing. Re-observe at HUD cadence because
 // a fully visible panel can move without crossing an intersection threshold.
+// Every panel that can lie over the far view.
+export const PANELS = '#strategic-cockpit,#cockpit-details,#far-dock,#general-panel,#bottom-panel > section,#strategic-map-key,#strategic-label,#performance-overlay,#scoreboard,#kingdom-activity,#governor-panel,#manager-card,#minimap';
+
 export function observeHud(initialScene, changed) {
-  const selector = '#strategic-cockpit,#cockpit-details,#far-dock,#general-panel,#bottom-panel > section,#strategic-map-key,#strategic-label,#performance-overlay,#scoreboard,#kingdom-activity,#governor-panel,#manager-card,#minimap';
   let scene = initialScene, cssWidth = scene.clientWidth, rects = [];
   let measuredAt = -Infinity, pending = false;
   const observer = new IntersectionObserver(entries => {
@@ -99,7 +101,7 @@ export function observeHud(initialScene, changed) {
       if (pending || (current === scene && now - measuredAt < 250)) return;
       scene = current; measuredAt = now; pending = true;
       observer.observe(scene);
-      for (const panel of document.querySelectorAll(selector)) observer.observe(panel);
+      for (const panel of document.querySelectorAll(PANELS)) observer.observe(panel);
     },
     scale(width) { return (cssWidth || width) / width; },
     reserve(space) { for (const r of rects) space.take(...r, -1, 'hud'); },
