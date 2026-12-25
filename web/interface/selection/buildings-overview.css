@@ -28,7 +28,7 @@
 .bov-icon { flex:none; width:36px; height:36px; line-height:0; }
 .bov-icon :is(.art-icon,.icon) { width:100%; height:100%; }
 .bov-name {
-  flex:none; width:118px; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+  flex:none; width:118px; /* a long name takes the row's second line */
   font:600 13px/1.2 var(--font-heading); letter-spacing:.06em; color:var(--ink);
 }
 .bov-prods { display:flex; gap:4px; flex:none; min-width:0; }
@@ -48,6 +48,5 @@
   color:var(--ink); font:700 12.5px/1 var(--font-body); white-space:nowrap;
 }
 @media(max-width:1200px) {
-  .bov-name { width:92px; }
   .bov-row { gap:6px; }
 }
