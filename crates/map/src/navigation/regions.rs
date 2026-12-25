@@ -85,6 +85,11 @@ pub trait RegionGround {
     fn diagonal_override(&self, _from: TileCoord, _to: TileCoord) -> Option<bool> {
         None
     }
+    /// True only when no walk can join the two tiles, known without reading
+    /// the ground between them. False says nothing.
+    fn apart(&self, _from: TileCoord, _to: TileCoord) -> bool {
+        false
+    }
     /// The owner may pass an unlocked gate even while it is closed.
     fn gate_owner(&self, gate: u32) -> u32;
     /// An unlocked open gate admits every player. Invalidate its tiles when this changes.

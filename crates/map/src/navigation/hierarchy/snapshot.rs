@@ -1,3 +1,4 @@
+use super::lands::Lands;
 use super::packed::{NavigationStorage, PackedChunk, View};
 use super::water::{Bodies, WaterRun};
 use super::*;
@@ -21,6 +22,8 @@ pub struct NavigationSnapshot {
     decoded: super::decoded::Decoded,
     /// Water components joined across chunks, once at installation.
     bodies: Bodies,
+    /// Walkable ground joined across chunks, once at installation.
+    lands: Lands,
     /// Each packed chunk's component entrances, listed on first use.
     steps: Box<[std::sync::OnceLock<graph::Steps>]>,
 }
@@ -38,6 +41,7 @@ impl NavigationSnapshot {
             }
             + self.decoded.heap_bytes()
             + self.bodies.heap_bytes()
+            + self.lands.heap_bytes()
     }
     pub fn chunk_count(&self) -> usize {
         match &self.chunks {
@@ -81,10 +85,16 @@ impl NavigationSnapshot {
             },
             cancelled,
         )?;
+        let lands = Lands::build(
+            side as usize,
+            |at| View::new(&storage.bytes()[records[at].clone()]).walk_runs(),
+            cancelled,
+        )?;
         let bytes = size_of::<Self>()
             + storage.bytes().len().max(storage.heap_bytes())
             + records.capacity() * size_of::<Range<usize>>()
-            + bodies.heap_bytes();
+            + bodies.heap_bytes()
+            + lands.heap_bytes();
         Ok(Self {
             side,
             decoded: super::decoded::Decoded::new(records.len()),
@@ -92,6 +102,7 @@ impl NavigationSnapshot {
             chunks: Chunks::Packed { storage, records },
             bytes,
             bodies,
+            lands,
         })
     }
     fn index(&self, key: Key) -> Option<usize> {
@@ -162,6 +173,32 @@ impl NavigationSnapshot {
         let at = self.index(chunk_of(tile))?;
         let run = self.water(tile)?;
         Some(self.bodies.body(at, run.label))
+    }
+
+    /// The static land under `tile`, `None` where no walker can stand.
+    pub(super) fn land(&self, tile: TileCoord) -> Option<u32> {
+        let at = self.index(chunk_of(tile))?;
+        let index = grid::index(tile);
+        match &self.chunks {
+            Chunks::Owned(chunks) => {
+                let runs = chunks[at].walk_runs();
+                self.lands.land(at, runs.into_iter(), index)
+            }
+            Chunks::Packed { storage, records } => {
+                let view = View::new(&storage.bytes()[records[at].clone()]);
+                self.lands.land(at, view.walk_runs(), index)
+            }
+        }
+    }
+
+    pub(super) fn lands_apart(
+        &self,
+        overlay: &ResourceOverlay,
+        from: TileCoord,
+        to: TileCoord,
+    ) -> bool {
+        self.lands
+            .apart(overlay, [from, to], |tile| self.land(tile))
     }
 
     pub(super) fn packed_graph(
@@ -307,12 +344,18 @@ impl MapChunkGenerator {
             },
             &|| false,
         )?;
+        let lands = Lands::build(
+            side as usize,
+            |at| chunks[at].walk_runs().into_iter(),
+            &|| false,
+        )?;
         let bytes = size_of::<NavigationSnapshot>()
             + chunks
                 .iter()
                 .map(NavigationChunk::retained_bytes)
                 .sum::<usize>()
-            + bodies.heap_bytes();
+            + bodies.heap_bytes()
+            + lands.heap_bytes();
         self.install_navigation_snapshot(Arc::new(NavigationSnapshot {
             side,
             chunks: Chunks::Owned(chunks),
@@ -320,6 +363,7 @@ impl MapChunkGenerator {
             decoded: super::decoded::Decoded::new(0),
             steps: Box::default(),
             bodies,
+            lands,
         }))
     }
 }

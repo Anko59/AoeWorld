@@ -1,5 +1,6 @@
 //! Fixed-width, endian-stable navigation views. Validation happens once at
 //! installation; queries read records directly, without decoding or caching.
+use super::static_data::WalkRun;
 use super::water::{self, WaterRun};
 use super::*;
 use std::ops::Range;
@@ -153,6 +154,14 @@ impl<'a> View<'a> {
         (self.water..self.end)
             .step_by(WATER_RUN)
             .map(move |at| self.water_run(at))
+    }
+
+    pub(super) fn walk_runs(self) -> impl Iterator<Item = WalkRun> + 'a {
+        (self.runs..self.nodes).step_by(RUN).map(move |at| WalkRun {
+            end: u16_at(self.bytes, at),
+            flags: self.bytes[at + 4],
+            height: u16_at(self.bytes, at + 2) as i16,
+        })
     }
 
     pub(super) fn links(self) -> impl Iterator<Item = (u16, u16)> + 'a {
