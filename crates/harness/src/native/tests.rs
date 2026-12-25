@@ -163,6 +163,8 @@ fn real_assertion_canary_rejects_compiled_staged_mutation_and_retains_noisy_fail
         ("CARGO_NET_OFFLINE", "true"),
         ("NEXTEST_SUCCESS_OUTPUT", "immediate"),
         ("NEXTEST_FAILURE_OUTPUT", "never"),
+        // Inherited from the coverage run, whose profile the fixture's workspace does not have.
+        ("NEXTEST_PROFILE", "default"),
     ];
     let source = fs::read(root.join("src/lib.rs")).unwrap();
     let tests = fs::read(root.join("src/tests.rs")).unwrap();
@@ -440,6 +442,11 @@ fn a_hung_test_is_ended_by_a_per_test_limit_between_the_slowest_test_and_the_bud
         coverage.get("terminate-after").is_none(),
         "coverage has no per-test limit"
     );
+    assert_eq!(
+        value["profile"]["coverage"]["fail-fast"].as_bool(),
+        Some(false),
+        "one failure must not hide the others for a day"
+    );
 }
 
 #[test]
@@ -457,4 +464,6 @@ fn builds_including_the_harness_use_its_compiler_jobs() {
         .find(|line| line.contains("llvm-cov nextest --locked --profile coverage"))
         .unwrap();
     assert!(coverage_build.contains("$(RESOURCE_CAP) -e CARGO_BUILD_JOBS=1 "));
+    // `aoe-ai-runtime-bench` builds its guest for wasm32, which has no profiler library.
+    assert!(coverage_build.contains(" --coverage-host-only "));
 }
