@@ -60,6 +60,7 @@ impl GameWorld {
                     build: None,
                     garrison_in: Some(building.id),
                     move_to: None,
+                    trip: None,
                     route: None,
                     queue: Vec::new(),
                     hunt: None,
@@ -198,6 +199,11 @@ impl GameWorld {
                 .filter(|_| !self.relics.orders.contains_key(&stored.state.id))
                 .flatten()
                 .map(|o| o.destination),
+            trip: self
+                .economy
+                .commuting
+                .get(&stored.state.id)
+                .map(|&(due, _)| (stored.planning_since, due)),
             queue: self.snapshot_pending_moves(stored.state.id),
             route: stored
                 .formation

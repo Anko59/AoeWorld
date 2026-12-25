@@ -7,6 +7,11 @@ use crate::{GameUnit, GameWorld, MovementOrder, UnitKind};
 use aoe_core::{ChunkCoord, EntityId, TileRect, WorldPosition};
 use aoe_map::LandBucket;
 
+/// The longest trip, in tiles, timed instead of walked.
+const LONGEST_TRIP_TILES: u64 = 64;
+/// The slowest measured pace (`WalkPace`) over the one a loaded game starts with.
+const SLOWEST_PACE: u64 = 8;
+
 /// A booked trip and its walker as they were before an order ended it.
 pub(crate) struct BookedTrip {
     due: u64,
@@ -16,6 +21,35 @@ pub(crate) struct BookedTrip {
 }
 
 impl GameWorld {
+    /// Gives a loaded villager back the trip it was saved on: the way already
+    /// walked counts, whatever the reissued job made of it, also when the trip
+    /// ends early (`interrupt_commute`). A gatherer that chose another spot
+    /// keeps that choice, which its task holds too.
+    pub(crate) fn restore_commute(
+        &mut self,
+        id: EntityId,
+        (start, due): (u64, u64),
+        to: WorldPosition,
+    ) {
+        let Some(&index) = self.lookup.get(&id) else {
+            return;
+        };
+        let same = self.units[index].order.is_some_and(|o| o.destination == to);
+        if !same && self.economy.gatherers.contains_key(&id)
+            || !self.quiet_commute(index, to)
+            || self.issue_commute(id, to).is_err()
+        {
+            return;
+        }
+        let now = self.tick.0;
+        let unit = self.units[index].state;
+        let longest = self.office_walk_ticks(&unit, LONGEST_TRIP_TILES) * SLOWEST_PACE;
+        if let Some(trip) = self.economy.commuting.get_mut(&id) {
+            trip.0 = due.clamp(now + 1, now + longest.max(1));
+            self.units[index].planning_since = start.min(now);
+        }
+    }
+
     fn quiet_commute(&self, index: usize, to: WorldPosition) -> bool {
         let unit = &self.units[index].state;
         if unit.kind != UnitKind::Villager
@@ -79,7 +113,7 @@ impl GameWorld {
         let dy = i64::from(unit.position.y) - i64::from(to.y);
         let length = u64::from(crate::game_path::segment_length(dx, dy));
         let tiles = length.div_ceil(1024);
-        if !(2..=64).contains(&tiles) {
+        if !(2..=LONGEST_TRIP_TILES).contains(&tiles) {
             return None;
         }
         // The seat's pace holds the detours of its gatherers. A way with
@@ -111,8 +145,12 @@ impl GameWorld {
         // advance_movement publishes tick + 1 at the end of this phase.
         // Consume an appointment due then during this step.
         let landing = self.tick.0 + 1;
+        // A trip under way sleeps until its turn: an earlier wake ends it, but
+        // for the first one after its order or after a load.
+        let restored = self.order_diagnostics.restored_at;
+        let just_loaded = restored.is_some_and(|at| at + 1 >= self.tick.0);
         if landing < due
-            && actor.planning_since + 1 >= self.tick.0
+            && (actor.planning_since + 1 >= self.tick.0 || just_loaded)
             && !self.commute_is_visible(u.position, to)
             && !self.combat.chased.contains(id)
         {

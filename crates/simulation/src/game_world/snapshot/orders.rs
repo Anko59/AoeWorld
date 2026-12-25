@@ -162,10 +162,12 @@ impl GameWorld {
                     .get(&id)
                     .is_none_or(|army| army.owner_march.is_none())
             {
-                let result = self
-                    .issue_move(id, at)
-                    .map(|_| ())
-                    .map_err(crate::EconomyError::Movement);
+                let moved = if record.trip.is_some() {
+                    self.issue_trip_move(id, at)
+                } else {
+                    self.issue_move(id, at)
+                };
+                let result = moved.map(|_| ()).map_err(crate::EconomyError::Movement);
                 if result.is_err() {
                     failed_moves.insert(id);
                 }
@@ -180,6 +182,11 @@ impl GameWorld {
                 && let Some((load, _)) = record.gather.trip()
             {
                 self.resume_timed_load(id, load);
+            }
+            if result.is_ok()
+                && let Some((trip, to)) = record.trip.zip(record.move_to)
+            {
+                self.restore_commute(id, trip, to);
             }
             self.finish_saved_route(id, supplied);
             match result {
