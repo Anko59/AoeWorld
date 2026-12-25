@@ -96,6 +96,83 @@ fn a_remote_scout_or_dead_soldier_does_not_drag_the_economy_view_away() {
     );
 }
 
+/// The window as it was read before: one walk of the units for the box around
+/// them, and a second one for the middle of the living army.
+fn window_by_two_walks(world: &World, padding: i32, side: i32) -> Option<TileRect> {
+    let covered: Vec<TileCoord> = world
+        .units
+        .values()
+        .filter(|u| Some(u.player) == world.me && u.hp > 0 && u.kind != UnitKind::Scout)
+        .map(|u| u.position.tile_floor())
+        .collect();
+    let left = covered.iter().map(|t| t.x).min()?;
+    let right = covered.iter().map(|t| t.x).max()?;
+    let top = covered.iter().map(|t| t.y).min()?;
+    let bottom = covered.iter().map(|t| t.y).max()?;
+    let wide = right - left + 1 + 2 * padding;
+    let high = bottom - top + 1 + 2 * padding;
+    let mut center = ((left + right) / 2, (top + bottom) / 2);
+    let army: Vec<TileCoord> = world
+        .my_units(None)
+        .iter()
+        .filter(|u| u.is_military())
+        .map(|u| u.tile())
+        .collect();
+    if (wide > side || high > side) && !army.is_empty() {
+        let count = army.len() as i32;
+        center = (
+            army.iter().map(|t| t.x).sum::<i32>() / count,
+            army.iter().map(|t| t.y).sum::<i32>() / count,
+        );
+    }
+    let (width, height) = (wide.min(side), high.min(side));
+    let (x, y) = (center.0 - width / 2, center.1 - height / 2);
+    let window = TileRect::from_xywh(x, y, width, height);
+    Some(window.clamp(world.width, world.height))
+}
+
+#[test]
+fn one_walk_finds_the_window_with_dying_and_foreign_soldiers_about() {
+    // A fixed sequence: the cases must not change between runs.
+    let mut state = 5_u64;
+    let mut roll = |sides: u64| {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (state >> 33) % sides
+    };
+    let kinds = [
+        UnitKind::Villager,
+        UnitKind::Scout,
+        UnitKind::Spearman,
+        UnitKind::Steward,
+    ];
+    let (mut full, mut empty) = (0, 0);
+    for case in 0..400 {
+        let mut world = world();
+        world.units.clear();
+        let spread = [20, 90, 800][roll(3) as usize];
+        for id in 0..roll(10) as u32 {
+            let tile = TileCoord::new(50 + roll(spread) as i32, 50 + roll(spread) as i32);
+            let mut man = unit(id, kinds[roll(4) as usize], tile);
+            match roll(6) {
+                0 => man.player = PlayerId(1),
+                1 => man.task = UnitTask::Dying,
+                2 => man.death_tick = Some(Tick(1)),
+                3 => man.hp = 0,
+                _ => {}
+            }
+            world.units.insert(man.id, man);
+        }
+        let expected = window_by_two_walks(&world, 28, 128);
+        let window = desired_region(&world, ViewPolicy::default());
+        assert_eq!(window, expected, "case {case}: {:?}", world.units);
+        full += usize::from(window.is_some_and(|w| w.width() == 128));
+        empty += usize::from(window.is_none());
+    }
+    assert!(full > 40 && empty > 10, "{full} full, {empty} empty");
+}
+
 fn amounts(list: &[(u64, u16)]) -> Option<crate::ResourceObservation> {
     Some(crate::ResourceObservation::Changes(
         list.iter()

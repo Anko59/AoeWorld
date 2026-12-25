@@ -89,3 +89,37 @@ fn pruning_a_memory_by_one_walk_keeps_what_asking_a_set_about_each_entry_kept() 
     }
     assert!(pruned > 1000, "the cases must forget entries: {pruned}");
 }
+
+#[test]
+fn a_walk_along_a_memory_answers_every_id_as_a_search_of_it_does() {
+    use crate::play::combat::memory::Cursor;
+    use std::collections::BTreeMap;
+    let mut roll = super::rolls(17);
+    let (mut found, mut behind) = (0, 0);
+    for case in 0..300 {
+        let mut memory = BTreeMap::new();
+        for _ in 0..roll(40) {
+            memory.insert(roll(60) as u32, roll(9));
+        }
+        let mut asked: Vec<u32> = (0..roll(60)).map(|_| roll(65) as u32).collect();
+        // One list in three is in any order, one by id, one by id turned round.
+        if case % 3 > 0 {
+            asked.sort_unstable();
+        }
+        if case % 3 == 2 {
+            asked.reverse();
+        }
+        let start = roll(65) as u32;
+        let mut cursor = Cursor::new(&memory, start);
+        let mut last = start;
+        for &id in &asked {
+            let answer = cursor.get(id);
+            assert_eq!(answer, memory.get(&id), "case {case}: {id} of {asked:?}");
+            found += usize::from(answer.is_some());
+            behind += usize::from(id < last);
+            last = last.max(id);
+        }
+    }
+    assert!(found > 1000, "{found} ids were remembered");
+    assert!(behind > 1000, "{behind} ids lay behind the walk");
+}

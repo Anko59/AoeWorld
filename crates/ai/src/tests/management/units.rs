@@ -1,14 +1,15 @@
 //! `ai/tests/test_management.py`: Stewards, Vassals and Generals are trained,
 //! seated and led.
-use aoe_sdk::{BuildingKind, GeneralState, UnitKind};
+use aoe_sdk::{BuildingKind, GeneralState, Order, UnitKind};
 
 use super::{Sent, Tape, castle_base, castle_stock, world_of};
+use crate::blackboard::Blackboard;
 use crate::brain::Brain;
 use crate::config::Config;
 use crate::context::Context;
 use crate::play::combat::CombatManager;
 use crate::play::management::ManagementManager;
-use crate::tests::fake::{FakeWorld, building, foreign_building, unit_of};
+use crate::tests::fake::{FakeWorld, building, foreign_building, unit_of, with_context};
 use crate::tests::play::play;
 use crate::view::{Building, Economy, Unit};
 
@@ -165,4 +166,43 @@ fn test_a_general_recalls_by_attack_move_after_their_soldiers_finish_fighting() 
     assert_eq!(moves.len(), 1, "{moves:?}");
     assert_eq!(moves[0].0, vec![902]);
     assert!(moves[0].2, "the recall is an attack move");
+}
+
+#[test]
+fn only_idle_stewards_without_an_order_or_a_roof_walk_to_a_free_town_center() {
+    let mut buildings: Vec<Building> = [(500, 50), (501, 120), (502, 190)]
+        .map(|(id, x)| building(id, BuildingKind::TownCenter, (x, 50)))
+        .to_vec();
+    let mut barracks = building(600, BuildingKind::Barracks, (60, 80));
+    barracks.garrison = vec![(913, UnitKind::Steward, 50, 50)];
+    buildings.push(barracks);
+    let steward = |id: u32| unit_of(id, UnitKind::Steward, (118, 52));
+    // 911 has an order already, 912 is dead, 913 shelters and 914 walks.
+    let mut others: Vec<Unit> = (911..915).map(steward).collect();
+    others[1].alive = false;
+    others[3].idle = false;
+    let config = Config::default();
+    let nobody: Vec<(u32, u32)> = Vec::new();
+    for expected in [nobody, vec![(910, 501), (915, 500)]] {
+        let waiting = expected.iter().map(|&(id, _)| steward(id));
+        let units = others.iter().cloned().chain(waiting).collect();
+        let world = world_of(units, buildings.clone(), rich());
+        let mut board = Blackboard::default();
+        let (done, seat) = with_context(&world, &[], &mut board, &config, |ctx| {
+            ctx.busy.insert(911);
+            ManagementManager::default().seat(ctx, UnitKind::Steward, BuildingKind::TownCenter)
+        });
+        done.expect("the order budget holds");
+        let sent: Vec<(u32, u32)> = seat
+            .orders
+            .iter()
+            .filter_map(|order| match order {
+                Order::Garrison { unit, building } => Some((unit.0, building.0)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(sent, expected);
+        assert_eq!(seat.orders.len(), expected.len());
+        assert_eq!(board.seated.into_iter().collect::<Vec<_>>(), expected);
+    }
 }

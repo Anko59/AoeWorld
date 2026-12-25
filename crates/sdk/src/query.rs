@@ -81,13 +81,19 @@ impl World {
         self.units.get(&id).map(|state| self.wrap_unit(*state))
     }
 
-    /// Living units of the slot, optionally of one kind.
-    pub fn my_units(&self, kind: Option<UnitKind>) -> Vec<Unit> {
+    /// Living units of the slot by id, optionally of one kind. A caller that
+    /// keeps records of its own reads them one by one, without a list.
+    pub fn own_units(&self, kind: Option<UnitKind>) -> impl Iterator<Item = Unit> {
         self.units
             .values()
-            .map(|state| self.wrap_unit(*state))
-            .filter(|unit| unit.mine && unit.alive() && kind.is_none_or(|k| unit.kind() == k))
-            .collect()
+            .filter(move |u| Some(u.player) == self.me && kind.is_none_or(|k| u.kind == k))
+            .map(move |state| self.wrap_unit(*state))
+            .filter(Unit::alive)
+    }
+
+    /// `own_units` as a list.
+    pub fn my_units(&self, kind: Option<UnitKind>) -> Vec<Unit> {
+        self.own_units(kind).collect()
     }
 
     /// Living own units of `kind` that are doing nothing.
@@ -95,14 +101,18 @@ impl World {
         self.my_units(kind).into_iter().filter(Unit::idle).collect()
     }
 
-    /// Hostile units visible right now.
-    pub fn visible_enemies(&self) -> Vec<Unit> {
+    /// Hostile units visible right now, by id.
+    pub fn enemy_units(&self) -> impl Iterator<Item = Unit> {
         self.units
             .values()
-            .filter(|state| self.hostile(state.player))
-            .map(|state| self.wrap_unit(*state))
+            .filter(move |state| self.hostile(state.player))
+            .map(move |state| self.wrap_unit(*state))
             .filter(Unit::alive)
-            .collect()
+    }
+
+    /// `enemy_units` as a list.
+    pub fn visible_enemies(&self) -> Vec<Unit> {
+        self.enemy_units().collect()
     }
 
     /// Neutral contacts in the same fog-filtered view as enemy units. Combat
@@ -140,13 +150,17 @@ impl World {
         self.buildings.get(&id).map(|b| self.wrap_building(b))
     }
 
-    /// Own buildings, foundations included, optionally of one kind.
-    pub fn my_buildings(&self, kind: Option<BuildingKind>) -> Vec<Building> {
+    /// Own buildings by id, foundations included, optionally of one kind.
+    pub fn own_buildings(&self, kind: Option<BuildingKind>) -> impl Iterator<Item = Building> {
         self.buildings
             .values()
-            .filter(|b| Some(b.player) == self.me && kind.is_none_or(|k| b.kind == k))
-            .map(|b| self.wrap_building(b))
-            .collect()
+            .filter(move |b| Some(b.player) == self.me && kind.is_none_or(|k| b.kind == k))
+            .map(move |b| self.wrap_building(b))
+    }
+
+    /// `own_buildings` as a list.
+    pub fn my_buildings(&self, kind: Option<BuildingKind>) -> Vec<Building> {
+        self.own_buildings(kind).collect()
     }
 
     /// Own buildings that are finished.
@@ -157,13 +171,17 @@ impl World {
             .collect()
     }
 
-    /// Hostile buildings the slot has seen (fog memory, possibly stale).
-    pub fn known_enemy_buildings(&self) -> Vec<Building> {
+    /// Hostile buildings the slot has seen (fog memory, possibly stale), by id.
+    pub fn enemy_buildings(&self) -> impl Iterator<Item = Building> {
         self.buildings
             .values()
-            .filter(|b| self.hostile(b.player))
-            .map(|b| self.wrap_building(b))
-            .collect()
+            .filter(move |b| self.hostile(b.player))
+            .map(move |b| self.wrap_building(b))
+    }
+
+    /// `enemy_buildings` as a list.
+    pub fn known_enemy_buildings(&self) -> Vec<Building> {
+        self.enemy_buildings().collect()
     }
 
     /// The slot's first finished Town Center.

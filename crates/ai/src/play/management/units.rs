@@ -21,6 +21,15 @@ fn lower(kind: UnitKind) -> String {
 impl ManagementManager {
     /// Walk every idle `kind` into a completed `house` that has none.
     pub fn seat(&mut self, ctx: &mut Context<'_>, kind: UnitKind, house: BuildingKind) -> Done {
+        let waiting: Vec<Unit> = ctx
+            .units
+            .iter()
+            .filter(|u| u.kind == kind && u.alive && u.idle)
+            .cloned()
+            .collect();
+        if waiting.is_empty() {
+            return Ok(()); // as at nearly every decision: all are seated
+        }
         let inside: BTreeSet<u32> = ctx
             .buildings
             .iter()
@@ -42,14 +51,8 @@ impl ManagementManager {
             .filter(|(unit, _)| ctx.units.iter().any(|x| x.id == **unit))
             .map(|(_, target)| *target)
             .collect();
-        let units: Vec<Unit> = ctx.units.clone();
-        for unit in units {
-            if unit.kind != kind
-                || !unit.alive
-                || ctx.busy.contains(&unit.id)
-                || inside.contains(&unit.id)
-                || !unit.idle
-            {
+        for unit in waiting {
+            if ctx.busy.contains(&unit.id) || inside.contains(&unit.id) {
                 continue;
             }
             let mut sorted: Vec<&Building> = seats.iter().collect();
