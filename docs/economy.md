@@ -139,7 +139,9 @@ Synthetic evidence does not qualify finished RTS performance or hardware.
 
 ## Military food upkeep
 
-Each living military unit uses one food per game minute. Scouts, Monks,
+Each living military unit eats by its price, from one food per game minute up
+(`food_upkeep_weight`). A civilisation's own units eat like a Militia, its own
+ships like a Galley. Scouts, Monks,
 Generals and warships count, including troops in shelters or transports.
 Civilian and management units are exempt. Fractional food accrues each tick,
 carries through save and load, and is deducted when it reaches a whole food.
@@ -149,6 +151,11 @@ shortage until food returns. New military training is refused and prepaid
 queues continue. Attack cooldowns progress at half speed during a shortage
 and resume normal speed when food is credited. Missed whole-food payments
 are forgiven.
+
+A training button says what one unit eats a minute, and what the five of a
+Shift click eat. While the army eats more than came in during the last minute,
+the food in the top bar says how long the stock lasts (`food_lasts` in the
+client's `hud/header.rs`); it says nothing when that is a day or more.
 
 ## Dark Age buildings
 

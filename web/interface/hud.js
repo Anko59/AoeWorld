@@ -26,6 +26,8 @@ const icon = name => name === 'relic' ? packIcon('units',285,'gold') : packIcon(
 const byId = id => document.getElementById(id);
 const text = (id,value) => { const node = byId(id); if (node) set(node, 'textContent', String(value)); };
 
+const duration = minutes => minutes < 1 ? 'lasts under a minute' : minutes < 120 ? `lasts ${Math.floor(minutes)} min` : `lasts ${Math.floor(minutes / 60)} hours`;
+
 export function initInterface() {
   initPlayerCivilisations();
   initBuildings();
@@ -73,6 +75,7 @@ export function initInterface() {
   const update = state => {
     const amount = value => Number(value).toLocaleString('en-US');
     const gathererWord = resource => resource === 'food' ? 'gatherers' : 'villagers';
+    const falls = state.foodLasts >= 0 && state.stockpile[1] > 0, lasts = duration(state.foodLasts);
     ['wood','food','gold','stone'].forEach((resource,index) => {
       text(`stockpile-${resource}`,state.stockpile[index]); text(`workers-${resource}`,state.workers[index]);
       const name = resource[0].toUpperCase() + resource.slice(1);
@@ -80,12 +83,16 @@ export function initInterface() {
       const parts = [`${name}: ${amount(state.stockpile[index])}`, `${amount(state.workers[index])} ${gathererWord(resource)}`];
       if (income !== undefined) parts.push(`+${amount(income)}/min`);
       if (resource === 'food') parts.push(`Army upkeep −${amount(state.foodUpkeep)}/min`);
+      if (resource === 'food' && falls) parts.push(`At this rate the food ${lasts}`);
       if (resource === 'food' && state.foodUpkeepShortage) parts.push('Army food shortage: recruitment blocked, army attacks half as often');
       const counter = byId(`counter-${resource}`);
       if (counter) updateButtonTooltip(counter, parts.join(' · '), name);
     });
     text('food-upkeep',`−${state.foodUpkeep}/min`);
     set(byId('food-upkeep-shortage'), 'hidden', !state.foodUpkeepShortage);
+    text('food-lasts', lasts);
+    set(byId('food-lasts'), 'hidden', !falls || state.foodUpkeepShortage);
+    byId('food-lasts').classList.toggle('soon', state.foodLasts < 5);
     text('population',state.population.join('/'));
     const population = byId('counter-population');
     if (population) updateButtonTooltip(population, `Population: ${amount(state.population[0])}/${amount(state.population[1])} · ${amount(state.population[1] - state.population[0])} free`, 'Population');
@@ -123,8 +130,9 @@ export function initInterface() {
     state.foodUpkeepShortage=values[16]===1;
     // Income per minute: wood, food, gold, stone (the owner's last twelve five-second buckets).
     state.income={wood:values[17],food:values[18],gold:values[19],stone:values[20]};
-    const headerLength = 33;
-    const [speed,tickHz,baseAttack,reload,sight,...bonuses]=Array.from(values.subarray(21,headerLength));
+    state.foodLasts=values[33];
+    const headerLength = 34;
+    const [speed,tickHz,baseAttack,reload,sight,...bonuses]=Array.from(values.subarray(21,33));
     const details={speed,tickHz,baseAttack,reload,sight,bonuses};
     let at=headerLength;
     for (let index=0;index<values[12];index++,at+=19) {

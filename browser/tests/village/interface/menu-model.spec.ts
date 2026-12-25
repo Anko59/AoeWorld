@@ -134,3 +134,29 @@ test("stat seal reads a single enemy unit or building, never a group", async ({
     empty: null,
   });
 });
+
+test("a training button says what the unit and a batch of five eat", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const titles = await page.evaluate(async () => {
+    const source = "/interface/menu/render.js";
+    const { commandButtons } = (await import(source)) as {
+      commandButtons: () => (
+        entry: Record<string, unknown>,
+      ) => HTMLButtonElement;
+    };
+    const draw = commandButtons();
+    const train = { label: "Train Militia", cost: "50 food", key: "Q" };
+    return [
+      draw({ ...train, id: "a", eats: 2, batch: true }).title,
+      draw({ ...train, id: "b", eats: 9 }).title,
+      draw({ ...train, id: "c", eats: 0, batch: true }).title,
+    ];
+  });
+  expect(titles).toEqual([
+    "Train Militia · 50 food · eats 2 food a minute, five eat 10 · Q",
+    "Train Militia · 50 food · eats 9 food a minute · Q",
+    "Train Militia · 50 food · Q",
+  ]);
+});

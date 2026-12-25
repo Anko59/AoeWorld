@@ -133,14 +133,15 @@ export function commandButtons() {
     if (hasNote) set(button.lastElementChild, 'textContent', entry.note);
     set(button, 'className', entry.className ?? '');
     set(button, 'disabled', Boolean(entry.disabled));
-    const title = [entry.label, entry.cost, entry.reason, entry.key].filter(Boolean).join(' · ');
+    const eats = entry.eats ? `eats ${entry.eats} food a minute${entry.batch ? `, five eat ${5 * entry.eats}` : ''}` : '';
+    const title = [entry.label, entry.cost, eats, entry.reason, entry.key].filter(Boolean).join(' · ');
     attribute(button, 'aria-label', entry.name ?? entry.label);
     const detail = entry.tooltip
       ? [entry.label.replace(/^Research /, ''), entry.tooltip, entry.reason].filter(Boolean).join(' · ')
       : '';
     attribute(button, 'data-tooltip-cost', (entry.costData ?? []).map((n, i) => n ? ['food', 'wood', 'gold', 'stone'][i] + ':' + n : '').filter(Boolean).join(','));
     updateButtonTooltip(button, detail, entry.title ?? title);
-    if (!detail) attribute(button, 'aria-description', [entry.cost, entry.reason].filter(Boolean).join(' · '));
+    if (!detail) attribute(button, 'aria-description', [entry.cost, eats, entry.reason].filter(Boolean).join(' · '));
     if (entry.key !== undefined) attribute(button, 'aria-keyshortcuts', entry.escape ? entry.key + ' Escape' : entry.key);
     if (entry.pressed !== undefined) attribute(button, 'aria-pressed', entry.pressed);
     if (entry.price !== undefined) attribute(button, 'data-price', entry.price);
