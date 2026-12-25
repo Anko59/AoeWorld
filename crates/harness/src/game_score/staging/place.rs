@@ -35,7 +35,7 @@ pub(super) fn fill(
 }
 
 /// SplitMix64: a small generator with a fixed sequence for a seed, so a seed is a layout.
-pub(super) struct Mix(u64);
+pub(in crate::game_score) struct Mix(u64);
 
 impl Mix {
     pub fn new(seed: u64) -> Self {
@@ -52,7 +52,7 @@ impl Mix {
 }
 
 /// `0..len` in the order a seed gives (Fisher-Yates).
-pub(super) fn shuffled(len: usize, seed: u64) -> Vec<usize> {
+pub(in crate::game_score) fn shuffled(len: usize, seed: u64) -> Vec<usize> {
     let mut order: Vec<usize> = (0..len).collect();
     let mut mix = Mix::new(seed);
     for at in (1..len).rev() {

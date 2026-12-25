@@ -14,14 +14,14 @@ pub use game_world::civilisation;
 pub use game_world::parallel::meter as parallel_meter;
 pub use game_world::snapshot::{Captured, RestorePhase};
 pub use game_world::snapshot::{
-    STAGE_VERSION, StageApplied, StageBuilding, StageList, StagePlayer, StageUnit,
+    STAGE_VERSION, StageApplied, StageBuilding, StageList, StagePlayer, StageUnit, UnitRecord,
 };
 #[cfg(feature = "bench-fixtures")]
 pub use game_world::terrain_fixtures;
 pub use game_world::{ArmorClass, AttackBonus, BuildingGroup, ConversionTarget, RuleEffect};
 pub use game_world::{
     BattleSide, BattleStatistics, CombatRecord, EncounterStatistics, MatchStatistics,
-    RealmStatistics, SelectedCombatRecord, StatisticsCheckpoint,
+    RealmStatistics, SelectedCombatRecord, StatisticsCheckpoint, army_class,
 };
 pub use game_world::{BrowserBuilding, BrowserContent, BrowserTech, BrowserUnit};
 pub use game_world::{DIFFUSION_NEIGHBOURS, DIFFUSION_PERCENT_PER_NEIGHBOUR, diffused_price};

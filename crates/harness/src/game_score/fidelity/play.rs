@@ -1,0 +1,138 @@
+//! One run: a moment put back on a freshly loaded map, watched or not, ticked to its end on one
+//! thread, whose instructions and time are counted. No computer player thinks meanwhile: the
+//! units follow the orders they had, their Generals and Stewards go on leading.
+use super::super::BoxError;
+use super::moments::Moment;
+use super::scene::{Figures, Scene};
+use aoe_core::{PlayerId, TileCoord, TileRect};
+use aoe_server::{HeadlessMatch, replay::ThreadInstructions};
+use aoe_simulation::{GameWorld, HumanView, WorldSnapshot};
+use std::{borrow::Cow, path::Path};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Job {
+    /// Its number in `SCENARIOS`.
+    pub scenario: usize,
+    /// Its number among the scenario's moments.
+    pub moment: usize,
+    pub nudge: u64,
+    pub watched: bool,
+}
+
+/// Where everybody stands at the end: tiles from the corner of the place, and whose they are.
+pub(super) type Ends = Vec<(i32, i32, &'static str)>;
+
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
+pub(super) struct Run {
+    pub scenario: usize,
+    pub moment: usize,
+    pub nudge: u64,
+    pub watched: bool,
+    pub figures: Figures,
+    pub ticks: u64,
+    /// At the start.
+    pub units: u64,
+    /// Units alive, added up over the ticks.
+    pub unit_ticks: u64,
+    /// Of the ticks alone; `None` where the machine has no counter.
+    pub instructions: Option<u64>,
+    pub cpu_ns: u64,
+    /// Fights held as one battle and groups set along their route: none in a watched run.
+    pub shortcuts: u64,
+    #[serde(skip)]
+    pub ends: Ends,
+}
+
+/// The map as a match loads it, with nobody on it.
+pub(super) fn bare(directory: &Path, hash: &str) -> Result<GameWorld, BoxError> {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()?;
+    Ok(runtime.block_on(HeadlessMatch::bare_world(directory, hash))?)
+}
+
+/// Processor time of this thread.
+fn cpu() -> Result<u64, BoxError> {
+    let time = nix::time::clock_gettime(nix::time::ClockId::CLOCK_THREAD_CPUTIME_ID)?;
+    Ok(time.tv_sec() as u64 * 1_000_000_000 + time.tv_nsec() as u64)
+}
+
+/// What the person looks at: the whole map, single units drawn, or nothing.
+fn views(world: &GameWorld, watched: bool) -> Vec<HumanView> {
+    let config = world.config();
+    let everything = TileRect::new(
+        TileCoord::new(0, 0),
+        TileCoord::new(config.width_tiles, config.height_tiles),
+    );
+    let view = HumanView {
+        player: HumanView::SEES_ALL,
+        region: everything,
+        unit_zoom: true,
+    };
+    if watched { vec![view] } else { Vec::new() }
+}
+
+/// The person who looks, or does not: a seat above everybody's. One that owned an army would have
+/// that army played in full, watched or not.
+fn onlooker(start: &WorldSnapshot) -> PlayerId {
+    let seats = start.players.iter().map(|player| player.player.0);
+    let units = start.units.iter().map(|unit| unit.unit.player.0);
+    let last = seats.chain(units).max();
+    PlayerId(last.map_or(0, |last| last + 1))
+}
+
+/// Plays `moment` on the bare `world`, on the calling thread alone: call it on a pool of one.
+pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Run, BoxError> {
+    let start = moment.nudged(job.nudge);
+    world.set_human_seats(&[onlooker(&start)]);
+    let views = views(&world, job.watched);
+    world.set_human_views(&views);
+    let hash = moment.content_hash()?;
+    world.restore_snapshot_with_probe(Cow::Owned(start), hash, &|| false, &mut |_| {})?;
+    world.start_match_statistics(None);
+    let mut scene = Scene::new(&world, moment);
+    let hz = u64::from(world.config().tick_hz);
+    let mut run = Run {
+        scenario: job.scenario,
+        moment: job.moment,
+        nudge: job.nudge,
+        watched: job.watched,
+        units: world.units().count() as u64,
+        ..Run::default()
+    };
+    let mut counter = ThreadInstructions::open();
+    let mut counted = counter.is_some().then_some(0);
+    loop {
+        let units = world.units().count() as u64;
+        let from = (counter.as_mut().and_then(ThreadInstructions::read), cpu()?);
+        for _ in 0..hz {
+            world.set_human_views(&views);
+            world.advance();
+        }
+        let to = (counter.as_mut().and_then(ThreadInstructions::read), cpu()?);
+        run.ticks += hz;
+        run.unit_ticks += units * hz;
+        run.cpu_ns += to.1 - from.1;
+        counted = match (counted, from.0, to.0) {
+            (Some(sum), Some(from), Some(to)) => Some(sum + to - from),
+            _ => None,
+        };
+        if scene.look(&world, run.ticks / hz) {
+            break;
+        }
+    }
+    run.instructions = counted;
+    let counters = world.counters();
+    run.shortcuts = world.held_battle_totals().0
+        + [
+            "pass_rider_groups_placed_plain",
+            "pass_rider_groups_placed_attack",
+        ]
+        .iter()
+        .filter_map(|name| counters.get(*name))
+        .sum::<u64>();
+    run.ends = scene.ends(&world);
+    run.figures = scene.figures(&mut world);
+    Ok(run)
+}

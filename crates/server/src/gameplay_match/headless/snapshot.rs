@@ -9,16 +9,20 @@ use std::collections::BTreeMap;
 impl HeadlessMatch {
     /// The world now, as the bytes `from_snapshot` reads.
     pub async fn snapshot_bytes(&self) -> Result<Vec<u8>, HeadlessError> {
+        let snapshot = self.snapshot().await?;
+        postcard::to_allocvec(&snapshot).map_err(|error| HeadlessError(error.to_string()))
+    }
+
+    /// The world now.
+    pub async fn snapshot(&self) -> Result<WorldSnapshot, HeadlessError> {
         let hash = self
             .gameplay
             .map_hash()
             .ok_or_else(|| HeadlessError("this match has no map to snapshot".to_owned()))?;
-        let snapshot = self
-            .gameplay
+        self.gameplay
             .inspect_scale_world(|world| world.snapshot(hash))
             .await
-            .ok_or_else(|| HeadlessError("this world cannot be snapshotted".to_owned()))?;
-        postcard::to_allocvec(&snapshot).map_err(|error| HeadlessError(error.to_string()))
+            .ok_or_else(|| HeadlessError("this world cannot be snapshotted".to_owned()))
     }
 
     /// The match of a snapshot's `bytes` on the plan's map. Each player that owns a unit gets a

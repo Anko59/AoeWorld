@@ -367,6 +367,9 @@ heavy, so its slot and load wait come before its deadline. `make perf-wasm-size`
 alone only measures, so `make perf-baseline-propose` still works when the size
 grew.
 
+What the simpler rules of unwatched play cost in truth, rather than how fast they are, is measured by
+`make fidelity` ([what simplified play costs](scale/fidelity.md)).
+
 On every pull request, CI posts one informational performance comment and rewrites it in place on later
 runs; `make ci-report` charts its numbers over time ([CI report page](ci-report.md)). It starts with the
 [game score](scale/game-score.md#in-ci), written by the `game-score` job (`make game-score-ci`): the verdict

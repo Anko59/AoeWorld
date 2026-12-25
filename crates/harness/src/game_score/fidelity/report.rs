@@ -1,0 +1,253 @@
+//! The runs as numbers: per figure the watched and the unwatched mean, how far runs from the same
+//! start lie apart, the gap, and whether it is more than chance. `fidelity.json` is what the
+//! site's page reads (docs/site.md).
+use super::moments::Moment;
+use super::play::{Ends, Run};
+use super::scenarios::{Figure, SCENARIOS};
+use serde::Serialize;
+use std::collections::BTreeMap;
+use std::fmt::Write;
+
+#[derive(Clone, Copy, Debug, Serialize)]
+pub(super) struct Spread {
+    pub mean: f64,
+    /// Standard deviation between runs from the same start; none with one run a start.
+    pub spread: Option<f64>,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct Compared {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub unit: &'static str,
+    pub main: bool,
+    pub watched: Spread,
+    pub unwatched: Spread,
+    pub gap_percent: Option<f64>,
+    /// Whether the gap is more than chance; none where chance cannot be told.
+    pub real: Option<bool>,
+}
+
+/// Of one unit in one tick.
+#[derive(Debug, Serialize)]
+pub(super) struct Work {
+    pub instructions: Option<f64>,
+    pub cpu_ns: f64,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct Price {
+    pub watched: Work,
+    pub unwatched: Work,
+}
+
+/// Where the men stood after one watched and one unwatched run of one public moment.
+#[derive(Debug, Serialize)]
+struct Stood {
+    size: (i32, i32),
+    watched: Ends,
+    unwatched: Ends,
+}
+
+#[derive(Debug, Serialize)]
+struct Played {
+    watched: bool,
+    figures: BTreeMap<String, f64>,
+    ticks: u64,
+    unit_ticks: u64,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct Row {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub what: &'static str,
+    pub figures: Vec<Compared>,
+    pub price: Price,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ends: Option<Stood>,
+    runs: Vec<Played>,
+    /// The moments played, for the table a person reads.
+    #[serde(skip)]
+    pub moments: Vec<String>,
+}
+
+fn mean(values: impl ExactSizeIterator<Item = f64>) -> f64 {
+    let count = values.len().max(1) as f64;
+    values.sum::<f64>() / count
+}
+
+/// The variance of `values` around the mean of their own moment.
+fn within(values: &[(usize, f64)]) -> Option<f64> {
+    let mut moments: BTreeMap<usize, Vec<f64>> = BTreeMap::new();
+    for &(moment, value) in values {
+        moments.entry(moment).or_default().push(value);
+    }
+    let free = values.len().checked_sub(moments.len()).filter(|&n| n > 0)?;
+    let around = |here: &Vec<f64>| {
+        let middle = mean(here.iter().copied());
+        here.iter().map(|v| (v - middle).powi(2)).sum::<f64>()
+    };
+    Some(moments.values().map(around).sum::<f64>() / free as f64)
+}
+
+/// `figure` over `pairs` of a watched and an unwatched run from the same start. A pair of which
+/// one run has no such figure is left out.
+pub(super) fn compare(figure: &Figure, pairs: &[(&Run, &Run)]) -> Option<Compared> {
+    let both: Vec<[(usize, f64); 2]> = pairs
+        .iter()
+        .filter_map(|(watched, unwatched)| {
+            let of = |run: &Run| Some((run.moment, *run.figures.get(figure.id)?));
+            Some([of(watched)?, of(unwatched)?])
+        })
+        .collect();
+    if both.is_empty() {
+        return None;
+    }
+    let [watched, unwatched] = [0, 1].map(|way| {
+        let values: Vec<_> = both.iter().map(|pair| pair[way]).collect();
+        let of = Spread {
+            mean: mean(values.iter().map(|&(_, value)| value)),
+            spread: within(&values).map(f64::sqrt),
+        };
+        (of, within(&values))
+    });
+    let gap = unwatched.0.mean - watched.0.mean;
+    // Two standard errors of the difference of two means.
+    let chance = watched
+        .1
+        .zip(unwatched.1)
+        .map(|(a, b)| 2.0 * ((a + b) / both.len() as f64).sqrt());
+    Some(Compared {
+        id: figure.id,
+        label: figure.label,
+        unit: figure.unit,
+        main: figure.main,
+        gap_percent: (watched.0.mean != 0.0).then(|| 100.0 * gap / watched.0.mean.abs()),
+        real: chance.map(|chance| gap.abs() > chance + 1e-9),
+        watched: watched.0,
+        unwatched: unwatched.0,
+    })
+}
+
+/// The work of a unit in a tick over `runs`.
+fn work(runs: &[&Run]) -> Work {
+    let units = runs.iter().map(|run| run.unit_ticks).sum::<u64>().max(1) as f64;
+    let instructions: Option<u64> = runs.iter().map(|run| run.instructions).sum();
+    let time: u64 = runs.iter().map(|run| run.cpu_ns).sum();
+    Work {
+        instructions: instructions.map(|sum| (sum as f64 / units).round()),
+        cpu_ns: (time as f64 / units * 10.0).round() / 10.0,
+    }
+}
+
+/// One row per scenario played, in the order of `SCENARIOS`; `moments[scenario]` are those looked
+/// for.
+pub(super) fn rows(runs: &[Run], moments: &[Vec<Moment>]) -> Vec<Row> {
+    let mut rows = Vec::new();
+    for (number, scenario) in SCENARIOS.iter().enumerate() {
+        let of = |watched: bool| {
+            let mut runs: Vec<&Run> = runs
+                .iter()
+                .filter(|run| run.scenario == number && run.watched == watched)
+                .collect();
+            runs.sort_by_key(|run| (run.moment, run.nudge));
+            runs
+        };
+        let (watched, unwatched) = (of(true), of(false));
+        let pairs: Vec<(&Run, &Run)> = watched
+            .iter()
+            .copied()
+            .zip(unwatched.iter().copied())
+            .collect();
+        if pairs.is_empty() {
+            continue;
+        }
+        let shown = pairs
+            .iter()
+            .find_map(|&(a, b)| Some((a, b, moments[number].get(a.moment)?)))
+            .filter(|_| moments[number].iter().all(|moment| moment.public));
+        rows.push(Row {
+            id: scenario.id,
+            name: scenario.name,
+            what: scenario.what,
+            figures: scenario
+                .figures
+                .iter()
+                .filter_map(|figure| compare(figure, &pairs))
+                .collect(),
+            price: Price {
+                watched: work(&watched),
+                unwatched: work(&unwatched),
+            },
+            ends: shown.map(|(watched, unwatched, moment)| Stood {
+                size: (moment.place.width(), moment.place.height()),
+                watched: watched.ends.clone(),
+                unwatched: unwatched.ends.clone(),
+            }),
+            runs: watched
+                .iter()
+                .chain(&unwatched)
+                .map(|run| Played {
+                    watched: run.watched,
+                    figures: run.figures.clone(),
+                    ticks: run.ticks,
+                    unit_ticks: run.unit_ticks,
+                })
+                .collect(),
+            moments: moments[number].iter().map(Moment::told).collect(),
+        });
+    }
+    rows
+}
+
+/// The table a person reads.
+pub(super) fn table(rows: &[Row]) -> String {
+    let mut out = String::new();
+    for row in rows {
+        let (watched, unwatched) = (&row.price.watched, &row.price.unwatched);
+        let (a, b, of) = match (watched.instructions, unwatched.instructions) {
+            (Some(a), Some(b)) => (a, b, "instructions"),
+            _ => (watched.cpu_ns, unwatched.cpu_ns, "ns of a core"),
+        };
+        let _ = writeln!(
+            out,
+            "\n## {} {} ({} runs each way)\n",
+            row.id,
+            row.name,
+            row.runs.len() / 2
+        );
+        for moment in &row.moments {
+            let _ = writeln!(out, "- {moment}");
+        }
+        let _ = writeln!(
+            out,
+            "\nA unit costs {a:.0} {of} a tick watched, {b:.0} unwatched: {:.1} times less.\n\n| Figure | Watched | Unwatched | Gap | Spread of the watched | More than chance |\n|---|---:|---:|---:|---:|---|",
+            a / b.max(1e-9)
+        );
+        for figure in &row.figures {
+            let bold = if figure.main { "**" } else { "" };
+            let gap = figure
+                .gap_percent
+                .map_or("-".to_owned(), |gap| format!("{gap:+.1}%"));
+            let spread = figure
+                .watched
+                .spread
+                .map_or("-".to_owned(), |spread| format!("{spread:.1}"));
+            let _ = writeln!(
+                out,
+                "| {bold}{}{bold} ({}) | {:.1} | {:.1} | {gap} | {spread} | {} |",
+                figure.label,
+                figure.unit,
+                figure.watched.mean,
+                figure.unwatched.mean,
+                match figure.real {
+                    Some(true) => "yes",
+                    Some(false) => "no",
+                    None => "-",
+                },
+            );
+        }
+    }
+    out
+}
