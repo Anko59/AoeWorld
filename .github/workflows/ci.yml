@@ -7,8 +7,7 @@ on:
   push:
     branches: [dev, main]
   workflow_dispatch:
-  # The one run a day that is complete whatever the pushes did (04:13 UTC, after the nightly's long jobs): with no base,
-  # `select` selects everything. It has its own concurrency group: a push neither cancels nor waits for it, and it waits for no push.
+  # The one run a day that is complete whatever the pushes did (04:13 UTC, after the nightly's long jobs): with no base, `select` selects everything. It has its own concurrency group: a push neither cancels nor waits for it, and it waits for no push.
   schedule:
     - cron: '13 4 * * *'
 
@@ -92,16 +91,19 @@ jobs:
       - run: make browser-check
       - { if: "fromJSON(needs.select.outputs.scopes).browser == 'full'", run: make test-wasm }
       - { uses: ./.github/actions/rust-cache-save, with: { leg: browser } }
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: { name: browser-diagnostics, path: "reports/perf/browser.json\nreports/process/", retention-days: 7, if-no-files-found: ignore }
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: { name: wasm-browser-report, path: reports/wasm/, retention-days: 7, if-no-files-found: ignore }
+      - { if: always(), uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: browser-diagnostics, path: "reports/perf/browser.json\nreports/process/", retention-days: 7, if-no-files-found: ignore } }
+      - { if: always(), uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: wasm-browser-report, path: reports/wasm/, retention-days: 7, if-no-files-found: ignore } }
+
+  e2e-build:
+    needs: select # The client and the server the shards of `e2e` play, compiled once for all of them (docs/ci-cache.md). When it fails, `e2e` is skipped and `required` refuses that.
+    if: ${{ needs.select.outputs.e2e == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps: [{ uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262' }, { uses: ./.github/actions/docker-setup }, { uses: ./.github/actions/rust-cache-restore, with: { leg: e2e } }, { run: make e2e-build }, { uses: ./.github/actions/browser-share, with: { part: pack } }]
 
   e2e:
     # The Playwright suite in shards (#388): make test-e2e with AOE_E2E_SHARD naming one part. A pull request runs the tier `select` chose (scopes.e2e: its shards, its specs); a push to dev and the daily run, every spec on four. `required` checks the matrix result.
-    needs: select
+    needs: [select, e2e-build]
     if: ${{ needs.select.outputs.e2e == 'true' }}
     strategy: { fail-fast: false, matrix: { shard: '${{ fromJSON(needs.select.outputs.scopes).e2e.shards }}' } }
     runs-on: ubuntu-24.04
@@ -110,12 +112,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: ./.github/actions/docker-setup
       - { uses: ./.github/actions/rust-cache-restore, with: { leg: e2e } }
+      - { uses: ./.github/actions/browser-share, with: { part: unpack } }
       - run: make test-e2e
         env:
           AOE_E2E_SHARD: ${{ matrix.shard }}/${{ fromJSON(needs.select.outputs.scopes).e2e.count }}
           AOE_E2E_SCOPE: ${{ toJSON(fromJSON(needs.select.outputs.scopes).e2e) }}
-          # One worker on the 4-core runner: SwiftShader rendering is CPU-bound (#457).
-          AOE_E2E_WORKERS: '1'
+          AOE_E2E_WORKERS: '1' # One worker on the 4-core runner: SwiftShader rendering is CPU-bound (#457).
       - { if: "matrix.shard == 1", uses: ./.github/actions/rust-cache-save, with: { leg: e2e } }
       - { if: always(), uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: 'e2e-${{ matrix.shard }}-diagnostics', path: ".cache/playwright-results/\nreports/e2e/\nreports/process/", include-hidden-files: true, retention-days: 7, if-no-files-found: ignore } }
       # The tests this shard saw fail and then pass on their one retry; the nightly triage counts them (docs/flaky-tests.md).
@@ -178,9 +180,7 @@ jobs:
       - uses: ./.github/actions/docker-setup
       - { uses: ./.github/actions/rust-cache-restore, with: { leg: checks } }
       - run: make fuzz-smoke sdk-python-bindings
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: { name: parser-fuzz-smoke, path: "reports/fuzz/\nfuzz/artifacts/", retention-days: 7, if-no-files-found: ignore }
+      - { if: always(), uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: parser-fuzz-smoke, path: "reports/fuzz/\nfuzz/artifacts/", retention-days: 7, if-no-files-found: ignore } }
 
   # Post-merge tier (75 min covers test-source-qualification's 60 budgeted): the slow offline source-qualification tests plus the full-scale navigation and economy measurements that test-unit excludes. Pull requests into dev and feature-branch dispatches skip it; a pull request into main runs it (since #1217).
   qualification:

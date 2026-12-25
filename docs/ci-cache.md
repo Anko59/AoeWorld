@@ -11,7 +11,7 @@ full, so the Rust caches must stay far below the limit.
 
 | cache | key | written by | read by |
 |---|---|---|---|
-| Rust build, one per leg: `checks`, `unit` (the two `static` legs), `browser`, `e2e`, `perf` (the `game-stage` jobs read it too) | `rust-shared-<leg>-<Cargo.toml>-<Cargo.lock, toolchain, tools Dockerfile>` | the job of the leg on a push to dev, when its key is new (`e2e`: shard 1 only) | the same job and the readers below. A new lock file falls back to the newest entry of the leg |
+| Rust build, one per leg: `checks`, `unit` (the two `static` legs), `browser`, `e2e` (`e2e-build` reads it too), `perf` (the `game-stage` jobs read it too) | `rust-shared-<leg>-<Cargo.toml>-<Cargo.lock, toolchain, tools Dockerfile>` | the job of the leg on a push to dev, when its key is new (`e2e`: shard 1 only) | the same job and the readers below. A new lock file falls back to the newest entry of the leg |
 | Docker layers, one scope per Dockerfile | BuildKit `buildkit-blob-…`, `index-<scope>-…` | every job on a push to dev (`DOCKER_BUILD_CACHE_SAVE`) | every job |
 | the nightly benchmark game's lists while it plays | `benchmark-chain-<run>-<leg>` | each leg of `benchmark-nightly.yml` | the next leg and the summary job ([stages](scale/benchmark-stages.md)) |
 | the nightly benchmark game's stage lists and the map of their place | `benchmark-stages-<place>-<game key>-<stages>` | the summary job of `benchmark-nightly.yml`, when the game reached its last stage | the plan job, to skip a night; the `game-stage` jobs of `ci.yml`, newest entry first |
@@ -59,3 +59,13 @@ artifact is missing (an old run started again) or is of another tree, the job co
 
 `required` does not use it: it checks the selection with a harness it compiled. Nor does `game-stage`, which
 runs a release build.
+
+## One client and server build per run
+
+Each browser shard needs the release server and the browser client, and compiling them took 4.4 minutes in each
+of them (median of 75 shards, 2026-12-25). `e2e-build` compiles both once, with `make e2e-build`, and the action
+`browser-share` hands them to the shards the way `harness-share` does for the harness: cargo's own records, the
+Git tree they are of, one artifact kept one day. The shards run the same `make test-e2e` as before, and cargo finds
+both programs up to date. Both jobs restore the same leg, so the dependencies are the same files.
+When the artifact is missing, does not unpack or is of another tree, the shard compiles both itself. When
+`e2e-build` fails, `e2e` is skipped and `required` refuses a skipped job that was selected.

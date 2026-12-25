@@ -1,0 +1,60 @@
+name: Share the client and server the browser tests play
+description: >-
+  `pack` uploads the release server and the browser client this job compiled, with cargo's records of
+  them, for the browser shards of the same run (docs/ci-cache.md). `unpack` puts them in place after
+  `rust-cache-restore`. Only the workspace crates' own artifacts go in: the dependencies come from the
+  leg's cache, the same one for both jobs.
+inputs:
+  part:
+    description: pack or unpack.
+    required: true
+runs:
+  using: composite
+  steps:
+    - if: ${{ inputs.part == 'pack' }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        git rev-parse 'HEAD^{tree}' > target/release/aoe-browser-tree
+        # The dates keep their fraction of a second (posix): rounded down, a crate can look older than a
+        # library built in the same second, and cargo compiles it again.
+        find target/release target/wasm-release target/wasm32-unknown-unknown/wasm-release \
+          \( -name 'aoe_*' -o -name 'libaoe_*' -o -name 'aoe-*' \) -prune -print0 |
+          tar --format=posix --null --files-from=- --create --file - | zstd -q -T0 -3 -o "$RUNNER_TEMP/browser-build.tar.zst"
+        du -h "$RUNNER_TEMP/browser-build.tar.zst"
+    - if: ${{ inputs.part == 'pack' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        # One name, so a run started again replaces its build: two archives must never be unpacked together.
+        name: browser-build
+        overwrite: true
+        path: ${{ runner.temp }}/browser-build.tar.zst
+        retention-days: 1
+        compression-level: 0
+        if-no-files-found: error
+    - id: shared
+      if: ${{ inputs.part == 'unpack' }}
+      continue-on-error: true
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with: { name: browser-build, path: '${{ runner.temp }}/browser-build' }
+    - if: ${{ inputs.part == 'unpack' && steps.shared.outcome == 'success' }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        roots=(target/release target/wasm-release target/wasm32-unknown-unknown/wasm-release)
+        # No workspace artifact of another tree may stay beside sources that get an old date below.
+        prune() { for root in "${roots[@]}"; do [ ! -d "$root" ] || find "$root" -depth \( -name 'aoe_*' -o -name 'libaoe_*' -o -name 'aoe-*' \) -exec rm -rf {} +; done; }
+        prune || { echo '::warning::old artifacts remain: cargo compiles the client and the server'; exit 0; }
+        if ! zstd -dcq "$RUNNER_TEMP/browser-build/browser-build.tar.zst" | tar --extract --file -; then
+          echo '::warning::the shared browser build does not unpack: cargo compiles this one'
+          prune || true
+          exit 0
+        fi
+        if [ "$(cat target/release/aoe-browser-tree)" != "$(git rev-parse 'HEAD^{tree}')" ]; then
+          echo '::warning::the shared browser build is of another tree: cargo compiles this one'
+          prune || true
+          exit 0
+        fi
+        # Cargo compares dates, and a checkout dates every file now: the build is of exactly these sources.
+        git ls-files -z | xargs -0 touch --no-dereference --date=2001-01-01
+        git update-index -q --refresh

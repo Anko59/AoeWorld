@@ -143,10 +143,20 @@ test-e2e-repeat-admitted: job-bootstrap
 E2E_PACKAGES := $(if $(strip $(AOE_MAP_PACKAGE_DIRECTORY)),$(realpath $(AOE_MAP_PACKAGE_DIRECTORY)))
 E2E_PACKAGES_ENV := $(if $(E2E_PACKAGES),$(call BIND_MOUNT,$(E2E_PACKAGES),$(E2E_PACKAGES)) -e $(call MOUNT_QUOTE,AOE_MAP_PACKAGE_DIRECTORY=$(E2E_PACKAGES)))
 E2E_HARNESS_COMMAND ?= test-e2e
+# The two programs the browser suite plays. CI compiles them once (job e2e-build) and its shards find them built.
+.PHONY: e2e-build e2e-build-steps
+e2e-build: job-bootstrap
+	@$(JOB_RUN) e2e-build -- make --no-print-directory e2e-build-steps
+
+e2e-build-steps: disk-precheck
+	@$(MAKE) --no-print-directory build-wasm-steps
+	@$(E2E_SERVER_BUILD)
+
+E2E_SERVER_BUILD = $(DOCKER_RUN) cargo build --locked --release -p aoe-server
 # Hosted shards can fetch the browser image while Cargo compiles the client.
 test-e2e-steps: disk-precheck
 	@$(MAKE) --no-print-directory $(if $(filter true,$(GITHUB_ACTIONS)),-j2) build-wasm browser-deps orchestrator-tools
-	@$(DOCKER_RUN) cargo build --locked --release -p aoe-server
+	@$(E2E_SERVER_BUILD)
 	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -e AOE_ASSET_PACK -e AOE_E2E_SHARD -e AOE_E2E_SCOPE -e AOE_E2E_WORKERS -e AOE_E2E_PORT_RANGE -e AOE_E2E_SPECS -e AOE_E2E_REPEAT_SPECS -e AOE_E2E_REPEAT_PROJECTS -e AOE_E2E_REPEAT -e GITHUB_SHA -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT -e GITHUB_STEP_SUMMARY $(GITHUB_SUMMARY_MOUNT) $(E2E_PACKAGES_ENV) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- $(E2E_HARNESS_COMMAND)
 
 # Keep the focused memory investigation serial within this command, including nested builds.

@@ -93,6 +93,7 @@ help:
 	@echo '  make dev-server      Build and keep one dev server tracking origin/dev, with preset maps (-status, -stop; docs/dev-server.md)'
 	@echo '  make film            Video of a recorded game through the real client (FILM_GAME, FILM_FROM, FILM_TO, FILM_CAMERA; docs/spectator.md)'
 	@echo '  make compare         Screenshot bookmarked cameras on the build before and after the change (docs/showcase.md)'
+	@echo '  make e2e-build       Compile the client and server test-e2e plays; CI does it once for all shards'
 	@echo '  make test-e2e        Launch a disposable server and pinned Chromium'
 	@echo '  make test-e2e-repeat Repeat AOE_E2E_REPEAT_SPECS on AOE_E2E_REPEAT_PROJECTS AOE_E2E_REPEAT times; passes vs failures per test'
 	@echo '  make test-client-memory  Serial native, WASM and focused E2E (AOE_E2E_SPECS required)'

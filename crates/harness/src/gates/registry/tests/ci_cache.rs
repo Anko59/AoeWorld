@@ -140,6 +140,44 @@ fn the_run_shares_the_harness_build_of_select_only_for_the_same_tree() {
 }
 
 #[test]
+fn the_browser_shards_play_one_client_and_server_built_once() {
+    let workflow = read(".github/workflows/ci.yml");
+    let build = job(&workflow, "e2e-build");
+    let shards = job(&workflow, "e2e");
+    // The same leg in both: the crates are only up to date beside the libraries they were built on.
+    let leg = "rust-cache-restore, with: { leg: e2e }";
+    let place = |block: &str, part: &str| block.find(part).unwrap_or_else(|| panic!("{part}"));
+    assert!(place(build, leg) < place(build, "run: make e2e-build"));
+    assert!(place(build, "run: make e2e-build") < place(build, "with: { part: pack }"));
+    assert!(build.contains("needs.select.outputs.e2e == 'true'"));
+    assert!(shards.contains("needs: [select, e2e-build]"));
+    assert!(place(shards, leg) < place(shards, "with: { part: unpack }"));
+    assert!(place(shards, "with: { part: unpack }") < place(shards, "run: make test-e2e"));
+
+    // The build job and the suite compile with the same recipes.
+    let make = read("make/jobs.mk");
+    let recipe = |goal: &str| {
+        let text = make.split_once(&format!("\n{goal}: ")).expect("goal").1;
+        text.split_once("\n\n").expect("end").0.to_owned()
+    };
+    assert!(recipe("e2e-build-steps").contains("build-wasm-steps"));
+    for goal in ["e2e-build-steps", "test-e2e-steps"] {
+        assert!(recipe(goal).contains("@$(E2E_SERVER_BUILD)"), "{goal}");
+    }
+
+    let share = read(".github/actions/browser-share/action.yml");
+    // Whole seconds would make a crate look older than a library built in the same second.
+    assert!(share.contains("tar --format=posix"));
+    let unpack = place(&share, "tar --extract");
+    let tree = place(&share, r#""$(git rev-parse 'HEAD^{tree}')" ]"#);
+    assert!(place(&share, "prune || {") < unpack && unpack < tree);
+    assert!(tree < place(&share, "touch --no-dereference"));
+    assert!(share.contains("overwrite: true") && share.contains("retention-days: 1"));
+    // An archive that does not unpack makes the shard compile, not fail.
+    assert!(share.contains("if ! zstd -dcq"));
+}
+
+#[test]
 fn the_save_keeps_dependencies_only() {
     let save = read(".github/actions/rust-cache-save/action.yml");
     let prune = save
