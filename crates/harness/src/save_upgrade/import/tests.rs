@@ -9,6 +9,20 @@ fn encode(world: &WorldSnapshot) -> Vec<u8> {
     postcard::to_allocvec(&(62u16, Vec::<u8>::new(), world, None::<u8>)).unwrap()
 }
 
+/// A world of one standing unit as snapshot 87 wrote it: without the `trip` that
+/// follows the unit's `move_to`.
+fn before_trips(world: &WorldSnapshot) -> Vec<u8> {
+    let mut bytes = encode(world);
+    let mut walking = world.clone();
+    walking.units[0].move_to = Some(WorldPosition::new(1, 1));
+    let walking = encode(&walking);
+    let differs = bytes.iter().zip(&walking).position(|(a, b)| a != b);
+    let move_to = differs.unwrap();
+    assert_eq!(bytes[move_to..move_to + 2], [0, 0]);
+    bytes.remove(move_to + 1);
+    bytes
+}
+
 fn small_world(seed: u64) -> WorldSnapshot {
     GameWorld::new(WorldConfig::new(64, 64, Seed(seed)).unwrap())
         .unwrap()
@@ -41,7 +55,7 @@ fn an_older_snapshot_is_raised_to_the_current_version() {
     // Snapshot 87 changed only players and buildings, and this world has none.
     assert!(world.players.is_empty() && world.buildings.is_empty());
     world.version = 86;
-    let converted = super::convert(&encode(&world)).unwrap();
+    let converted = super::convert(&before_trips(&world)).unwrap();
     world.version = WORLD_SNAPSHOT_VERSION;
     assert_eq!(postcard::to_allocvec(&converted).unwrap(), encode(&world));
     for other in [78, 81, WORLD_SNAPSHOT_VERSION] {
@@ -169,7 +183,7 @@ fn a_save_with_soldiers_in_files_matches_its_listing() {
     world.units[0].management =
         postcard::from_bytes(&postcard::to_allocvec(&file).unwrap()).unwrap();
     assert_eq!((world.units.len(), world.all_unit_count()), (1, 3));
-    let bytes = encode(&world);
+    let bytes = before_trips(&world);
     fs::write(&source, &bytes).unwrap();
     // As the server lists it: every soldier counts.
     let mut listing = card(bytes.len() as u64);
@@ -222,6 +236,7 @@ fn every_listed_field_exists_in_the_saved_types() {
         shape::<WorldSnapshot>(),
         record(|world| &world.players),
         record(|world| &world.buildings),
+        record(|world| &world.units),
     ];
     for (_, owner, field, _) in super::older::NEW_FIELDS {
         let (owner, field) = (format!("{owner} ["), format!("{field:?}"));

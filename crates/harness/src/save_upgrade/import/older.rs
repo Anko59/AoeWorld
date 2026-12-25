@@ -12,7 +12,7 @@ use std::{cell::Cell, fmt};
 /// variant with fields goes by the name of its enum.
 type Field = (u16, &'static str, &'static str, &'static [u8]);
 
-pub(super) const NEW_FIELDS: [Field; 5] = [
+pub(super) const NEW_FIELDS: [Field; 6] = [
     (84, "WorldSnapshot", "camps", &[0]),
     // No order given yet, and none open.
     (86, "WorldSnapshot", "army_orders", &[0, 0]),
@@ -21,6 +21,8 @@ pub(super) const NEW_FIELDS: [Field; 5] = [
     // Nothing owed for old buildings yet, and no wood short.
     (87, "PlayerEconomy", "wood_remainder", &[0]),
     (87, "PlayerEconomy", "wood_short_seconds", &[0]),
+    // A villager walking unwatched starts its trip again.
+    (88, "UnitRecord", "trip", &[0]),
 ];
 
 /// What has to change in a save of one version, and the bytes that adds.
