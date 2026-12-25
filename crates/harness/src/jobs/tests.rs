@@ -19,15 +19,7 @@ fn registry() -> Registry {
 fn heavy_native_jobs_take_slots_while_focused_filters_stay_short() {
     let registry = registry();
     let env = JobEnv::default();
-    for name in [
-        "map-test",
-        "geodata-test",
-        "test-navigation",
-        "test-navigation-perf",
-        "test-bridges",
-        "test-formations",
-        "test-formations-perf",
-    ] {
+    for name in ["map-test", "geodata-test", "test-navigation-perf"] {
         assert!(guard::is_long(&registry, name, &env), "{name}");
     }
     for name in [
@@ -112,11 +104,6 @@ fn short_work_admission_never_contends_with_the_long_job_and_nested_long_work_in
     run_role("short");
 }
 
-#[test]
-fn aggregate_admission_uses_its_actual_plan_and_focused_e2e_exception() {
-    run_role("plan");
-}
-
 fn run_role(role: &str) {
     let output = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "jobs::tests::guard_role", "--nocapture"])
@@ -136,7 +123,7 @@ fn guard_role() {
     let Ok(role) = std::env::var("AOE_TEST_JOB_ROLE") else {
         return;
     };
-    assert!(matches!(role.as_str(), "short" | "plan"));
+    assert_eq!(role, "short");
 
     let _serial = SERIAL.lock().unwrap();
     let temp = tempfile::tempdir().unwrap();
@@ -159,40 +146,6 @@ fn guard_role() {
         dir: Some(root.join("locks").into_os_string()),
         ..JobEnv::default()
     };
-    if role == "plan" {
-        let registry = registry();
-        let find = |id: &str| registry.gates.iter().find(|gate| gate.id == id).unwrap();
-        let dir = guard::lock_dir(&root, &env).unwrap();
-        let foreign = (0..3)
-            .map(|slot| {
-                let path = super::lock::slot_path(&dir, slot);
-                super::lock::LongLock::acquire(&path, "other job", "other", None).unwrap()
-            })
-            .collect::<Vec<_>>();
-        let started = Instant::now();
-        let short =
-            guard::hold_plan(&root, "gate-run", &[find("lint"), find("build-wasm")], &env).unwrap();
-        assert!(short.env().is_empty());
-        let error = guard::hold_plan(&root, "gate-run", &[find("coverage")], &env).unwrap_err();
-        assert_eq!(super::lock::exit_code(error.as_ref()), 75);
-        assert!(started.elapsed() < Duration::from_secs(1));
-        let focused = JobEnv {
-            e2e_specs: Some("tests/focused.spec.ts".into()),
-            ..env.clone()
-        };
-        assert!(
-            guard::hold_plan(&root, "gate-run", &[find("test-e2e")], &focused)
-                .unwrap()
-                .env()
-                .is_empty()
-        );
-        assert!(guard::hold_plan(&root, "gate-run", &[find("coverage")], &focused).is_err());
-        drop(foreign);
-        let plan = guard::hold_plan(&root, "gate-run", &[find("coverage")], &env).unwrap();
-        let nested = guard::hold(&root, "perf-smoke", &env).unwrap();
-        assert_eq!(plan.env(), nested.env());
-        return;
-    }
     assert_ne!(
         guard::lock_dir(&root, &env).unwrap(),
         root.join("locks"),

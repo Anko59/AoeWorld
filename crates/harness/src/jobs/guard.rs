@@ -92,16 +92,7 @@ fn long_gate(gate: &Gate, env: &JobEnv) -> bool {
 
 pub(crate) fn is_long(registry: &Registry, gate: &str, env: &JobEnv) -> bool {
     // These standalone native jobs have no gate registry entry.
-    if matches!(
-        gate,
-        "map-test"
-            | "geodata-test"
-            | "test-navigation"
-            | "test-navigation-perf"
-            | "test-bridges"
-            | "test-formations"
-            | "test-formations-perf"
-    ) {
+    if matches!(gate, "map-test" | "geodata-test" | "test-navigation-perf") {
         return true;
     }
     let command = format!("make {gate}");
@@ -109,19 +100,6 @@ pub(crate) fn is_long(registry: &Registry, gate: &str, env: &JobEnv) -> bool {
         .gates
         .iter()
         .any(|g| (g.id == gate || g.command == command) && long_gate(g, env))
-}
-
-pub(crate) fn hold_plan(
-    source: &Path,
-    command: &str,
-    gates: &[&Gate],
-    env: &JobEnv,
-) -> Result<Guard> {
-    if gates.iter().any(|gate| long_gate(gate, env)) {
-        acquire_in(source, command, env)
-    } else {
-        Ok(Guard::none())
-    }
 }
 
 pub(crate) fn guard(gate: &str, env: &JobEnv) -> Result<Guard> {
@@ -142,16 +120,6 @@ pub(crate) fn hold_timed(from: &Path, gate: &str, env: &JobEnv) -> Result<Guard>
         serde_json::json!({"gate":gate}),
         || hold(from, gate, env),
     )
-}
-
-pub(crate) fn hold_snapshot(
-    root: &Path,
-    source: &Path,
-    gate: &str,
-    env: &JobEnv,
-    _cancellation: &crate::process::Cancellation,
-) -> Result<Guard> {
-    hold_in(root, source, gate, env)
 }
 
 fn hold_in(root: &Path, source: &Path, gate: &str, env: &JobEnv) -> Result<Guard> {

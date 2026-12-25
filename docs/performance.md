@@ -2,14 +2,14 @@
 
 ## Shared formation movement
 
-`make test-formations-perf` uses release optimization to compare 200 individually
+A release-build measurement, removed with its test in #1220, compared 200 individually
 ordered militia with the same army ordered as one Line formation on the same
 synthetic 4,096-tile map.
-Fog is disabled to isolate movement. Both armies remain in transit during the
+Fog was disabled to isolate movement. Both armies remained in transit during the
 200 sampled ticks after 800 warm-up ticks; order issuance and initial assembly
-are excluded. The output reports route requests, actual fresh route searches
+were excluded. The output reported route requests, actual fresh route searches
 (including scheduler restarts), and movement-phase mean, median and p95.
-`make test-formations` additionally covers one-tile obstruction squeeze/re-form,
+The formation tests in `make test-unit` cover one-tile obstruction squeeze/re-form,
 slowest-member speed, deterministic replay, queued turns and combat modes,
 posture changes, fog batching, and 4,096-member local-work bounds.
 

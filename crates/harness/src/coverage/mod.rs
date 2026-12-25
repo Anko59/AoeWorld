@@ -35,7 +35,6 @@ fn classify(path: &str) -> (bool, bool, bool) {
             | "crates/harness/src/gates.rs"
             | "crates/harness/src/perf_size.rs"
             | "crates/harness/src/policy.rs"
-            | "crates/harness/src/qa.rs"
             | "crates/harness/src/repo_policy.rs"
     );
     let protocol = path == "crates/protocol/src/lib.rs";

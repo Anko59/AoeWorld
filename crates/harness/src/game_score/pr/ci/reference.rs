@@ -58,45 +58,47 @@ pub(super) fn dev_run(listing: &str, name: &str) -> Result<Option<u64>, BoxError
 }
 
 /// The entry of `key` made by a run of `dev`, saved into the results cache at `results`. `false`
-/// when no such artifact exists (it expired, or `dev` has not played that game state yet).
+/// when no such artifact exists (it expired, or `dev` has not played that game state yet). With a
+/// `revision` only the entry that very commit made is taken. An error leaves the cache as it was.
 pub(super) fn fetch(
-    root: &Path,
+    gh: &dyn Fn(&[&str]) -> Result<String, BoxError>,
     repository: &str,
-    key: &str,
+    (key, revision): (&str, Option<&str>),
     results: &Path,
 ) -> Result<bool, BoxError> {
     let name = artifact_name(key);
-    let listing = crate::ship::gh(
-        root,
-        &[
-            "api",
-            &format!("repos/{repository}/actions/artifacts?name={name}&per_page=30"),
-        ],
-    )?;
+    let listing = gh(&[
+        "api",
+        &format!("repos/{repository}/actions/artifacts?name={name}&per_page=30"),
+    ])?;
     let Some(run) = dev_run(&listing, &name)? else {
         return Ok(false);
     };
     let directory = tempfile::tempdir()?;
-    crate::ship::gh(
-        root,
-        &[
-            "run",
-            "download",
-            &run.to_string(),
-            "--repo",
-            repository,
-            "--name",
-            &name,
-            "--dir",
-            &directory.path().display().to_string(),
-        ],
-    )?;
+    gh(&[
+        "run",
+        "download",
+        &run.to_string(),
+        "--repo",
+        repository,
+        "--name",
+        &name,
+        "--dir",
+        &directory.path().display().to_string(),
+    ])?;
     let entry: cache::Entry =
         serde_json::from_str(&fs::read_to_string(directory.path().join(FILE))?)?;
     if entry.key != key {
         return Err(format!(
             "the artifact {name} of run {run} holds the entry {}",
             entry.key
+        )
+        .into());
+    }
+    if let Some(revision) = revision.filter(|revision| *revision != entry.revision) {
+        return Err(format!(
+            "the artifact {name} of run {run} was made from {}, not {revision}",
+            entry.revision
         )
         .into());
     }

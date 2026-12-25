@@ -2,8 +2,8 @@
 mod agent_hook_cli;
 mod hooks_cli;
 mod release_cli;
-mod runner_cli;
 mod scopes_cli;
+mod suspend_cli;
 
 use std::{path::Path, process::Command};
 

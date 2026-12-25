@@ -163,6 +163,8 @@ fn real_assertion_canary_rejects_compiled_staged_mutation_and_retains_noisy_fail
         ("CARGO_NET_OFFLINE", "true"),
         ("NEXTEST_SUCCESS_OUTPUT", "immediate"),
         ("NEXTEST_FAILURE_OUTPUT", "never"),
+        // Inherited from the coverage run, whose profile the fixture's workspace does not have.
+        ("NEXTEST_PROFILE", "default"),
     ];
     let source = fs::read(root.join("src/lib.rs")).unwrap();
     let tests = fs::read(root.join("src/tests.rs")).unwrap();
@@ -189,7 +191,6 @@ fn real_assertion_canary_rejects_compiled_staged_mutation_and_retains_noisy_fail
     assert!(matches!(positive.exit, CaptureExit::Success));
     assert!(!String::from_utf8_lossy(&positive.stdout).contains(SUCCESS));
     assert!(!String::from_utf8_lossy(&positive.stderr).contains(SUCCESS));
-    baseline.content_witness().unwrap();
 
     fs::write(
         root.join("src/lib.rs"),
@@ -200,7 +201,6 @@ fn real_assertion_canary_rejects_compiled_staged_mutation_and_retains_noisy_fail
     fs::write(root.join("src/lib.rs"), &source).unwrap();
     let index = fs::read(root.join(".git/index")).unwrap();
     let snapshot = Snapshot::prepare(root, Kind::Index).unwrap();
-    let before = snapshot.content_witness().unwrap();
     // Distinct source projections must not borrow each other's build artifacts.
     let mutated_target = tempfile::tempdir().unwrap();
     environment[0].1 = mutated_target.path().to_str().unwrap();
@@ -255,7 +255,6 @@ fn real_assertion_canary_rejects_compiled_staged_mutation_and_retains_noisy_fail
     assert!(tail.contains(TOKEN));
     assert!(tail.contains(TEST_NAME));
     assert!(tail.contains("assertion `left == right` failed"));
-    assert_eq!(snapshot.content_witness().unwrap(), before);
     snapshot.verify_source().unwrap();
     assert_eq!(fs::read(root.join(".git/index")).unwrap(), index);
     assert_eq!(fs::read(root.join("src/lib.rs")).unwrap(), source);
@@ -264,7 +263,7 @@ fn real_assertion_canary_rejects_compiled_staged_mutation_and_retains_noisy_fail
     let working_target = tempfile::tempdir().unwrap();
     environment[0].1 = working_target.path().to_str().unwrap();
     run_in(root, &environment).expect("unmutated working source remains a passing control");
-    assert_eq!(snapshot.content_witness().unwrap(), before);
+    snapshot.verify_source().unwrap();
     drop(retained_log);
     assert!(!retained_path.exists());
 }
@@ -440,6 +439,11 @@ fn a_hung_test_is_ended_by_a_per_test_limit_between_the_slowest_test_and_the_bud
         coverage.get("terminate-after").is_none(),
         "coverage has no per-test limit"
     );
+    assert_eq!(
+        value["profile"]["coverage"]["fail-fast"].as_bool(),
+        Some(false),
+        "one failure must not hide the others for a day"
+    );
 }
 
 #[test]
@@ -448,6 +452,12 @@ fn builds_including_the_harness_use_its_compiler_jobs() {
     let harness = ["aoe-core".to_owned(), "aoe-harness".to_owned()];
     assert_eq!(selection_build_jobs(&harness), super::jobs_here(true));
     assert_eq!(super::whole_workspace_unit_jobs(), super::jobs_here(true));
+    // The daily qualification tier builds aoe-simulation twice, as a library and as a test.
+    assert!(super::tiers::SOURCE_QUALIFICATION_PACKAGES.contains(&"aoe-simulation"));
+    let tier = selection_build_jobs(super::tiers::SOURCE_QUALIFICATION_PACKAGES);
+    assert_eq!(tier, super::jobs_here(true));
+    let light = selection_build_jobs(super::tiers::EXHAUSTIVE_PACKAGES);
+    assert_eq!(light, super::jobs_here(false));
     let make = fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../make/jobs.mk"),
     )
@@ -457,4 +467,6 @@ fn builds_including_the_harness_use_its_compiler_jobs() {
         .find(|line| line.contains("llvm-cov nextest --locked --profile coverage"))
         .unwrap();
     assert!(coverage_build.contains("$(RESOURCE_CAP) -e CARGO_BUILD_JOBS=1 "));
+    // `aoe-ai-runtime-bench` builds its guest for wasm32, which has no profiler library.
+    assert!(coverage_build.contains(" --coverage-host-only "));
 }

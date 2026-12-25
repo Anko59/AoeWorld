@@ -56,20 +56,3 @@ pub(super) fn referenced_objects(source: &Path, kind: &Kind, observed: &Probe) -
     batch.finish()?;
     Ok(objects)
 }
-
-impl Snapshot {
-    pub fn fingerprints(&self) -> Result<(String, String)> {
-        self.run_checked(|_| Ok(()))?;
-        let source = serde_json::to_vec(&(
-            &self.identity,
-            &self.probe,
-            self.objects.iter().collect::<Vec<_>>(),
-        ))?;
-        let private =
-            serde_json::to_vec(&(&self.identity.tree, &self.metadata, &self.probe.working))?;
-        Ok((
-            blake3::hash(&source).to_hex().to_string(),
-            blake3::hash(&private).to_hex().to_string(),
-        ))
-    }
-}

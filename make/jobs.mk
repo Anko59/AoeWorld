@@ -37,11 +37,13 @@ coverage-admitted: job-bootstrap
 	@$(MAKE) --no-print-directory coverage-steps
 	@$(MAKE) --no-print-directory coverage-check
 
+# --coverage-host-only: a test that builds WebAssembly must not inherit the instrumentation, which that
+# target cannot link.
 coverage-steps:
 	@$(MAKE) --no-print-directory coverage-tools build-wasm
 	@mkdir -p reports/coverage
 	@$(DOCKER_RUN) cargo run --quiet --locked -p aoe-harness -- coverage-filter > reports/coverage/filter.txt
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) -e CARGO_BUILD_JOBS=1 --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT) $(COVERAGE_IMAGE) $(RESOURCE_OBSERVER) cargo llvm-cov nextest --locked --profile coverage --workspace -E "$$(cat reports/coverage/filter.txt)" --lcov --output-path reports/coverage/native.lcov
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) -e CARGO_BUILD_JOBS=1 --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT) $(COVERAGE_IMAGE) $(RESOURCE_OBSERVER) cargo llvm-cov nextest --locked --profile coverage --workspace --coverage-host-only -E "$$(cat reports/coverage/filter.txt)" --lcov --output-path reports/coverage/native.lcov
 	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT) $(COVERAGE_IMAGE) $(RESOURCE_OBSERVER) cargo llvm-cov report --json --output-path reports/coverage/native.json
 
 # Headless 100-player, 100,000-unit tick benchmark; PERF_SCALE_ARGS passes harness flags
@@ -397,13 +399,6 @@ perf-soak-30-steps:
   perf-comment \
   perf-hardware-check
 
-.PHONY: test-auto-scout test-auto-scout-steps
-test-auto-scout: disk-precheck job-bootstrap
-	@$(JOB_RUN) test-auto-scout -- make --no-print-directory test-auto-scout-steps
-
-test-auto-scout-steps:
-	@$(DOCKER_RUN) cargo test --locked -p aoe-simulation --lib game_world::economy::scouting::tests -- --show-output
-
 .PHONY: test-economy-automation test-economy-automation-steps
 test-economy-automation: disk-precheck job-bootstrap
 	@$(JOB_RUN) test-economy-automation -- make --no-print-directory test-economy-automation-steps
@@ -411,33 +406,6 @@ test-economy-automation: disk-precheck job-bootstrap
 test-economy-automation-steps: disk-precheck
 	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-simulation -p aoe-protocol -p aoe-sdk -p aoe-server -p aoe-harness --no-fail-fast --no-tests fail --failure-output final -E 'package(aoe-protocol) | package(aoe-sdk) | test(gathering) | test(farming) | test(scouting) | test(garrison) | test(pinned) | test(per_session_streams_cross_views_without_leaking_unseen_state)'
 
-.PHONY: test-navigation
-test-navigation: resource-bootstrap
-	@$(RESOURCE_LONG) test-navigation -- $(DOCKER_RUN) sh -ec 'cargo test --locked -p aoe-map navigation::hierarchy::prepared::tests && \
-	  cargo test --locked -p aoe-map navigation::hierarchy::static_data::tests && \
-	  cargo test --locked -p aoe-simulation game_cache::tests && \
-	  cargo test --locked -p aoe-map navigation::hierarchy::tests::static_data && \
-	  cargo test --locked -p aoe-map pocket && \
-	  cargo test --locked -p aoe-server map_store::navigation::tests && \
-	  cargo test --locked -p aoe-server map_store::navigation::shared::tests && \
-	  cargo test --locked -p aoe-server gameplay::probe::tests && \
-	  cargo test --locked -p aoe-server complete_static_navigation_never_queues_cold_move_preparation && \
-	  cargo test --locked -p aoe-server a_job_for_a_stored_preset_publishes_navigation_without_a_worker && \
-	  cargo test --locked -p aoe-simulation pinned'
-
 .PHONY: test-navigation-perf
 test-navigation-perf: resource-bootstrap
 	@$(RESOURCE_LONG) test-navigation-perf -- $(DOCKER_RUN) cargo test --release --locked -p aoe-server --lib large_navigation_ -- --nocapture --test-threads=1
-
-.PHONY: test-bridges
-test-bridges: resource-bootstrap
-	@$(RESOURCE_LONG) test-bridges -- $(DOCKER_RUN) cargo test --locked -p aoe-map -p aoe-simulation -p aoe-protocol -p aoe-sdk -p aoe-assets bridge
-
-.PHONY: test-formations
-test-formations: resource-bootstrap
-	@$(RESOURCE_LONG) test-formations -- $(DOCKER_RUN) sh -ec 'cargo test --locked -p aoe-simulation -p aoe-protocol -p aoe-sdk -p aoe-server --lib formation -- --nocapture && \
-	  cargo test --locked -p aoe-sdk --lib'
-
-.PHONY: test-formations-perf
-test-formations-perf: resource-bootstrap
-	@$(RESOURCE_LONG) test-formations-perf -- $(DOCKER_RUN) cargo test --locked --release -p aoe-simulation --lib formations_measure_warm -- --nocapture
