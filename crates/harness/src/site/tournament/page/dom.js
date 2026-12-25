@@ -1,6 +1,12 @@
 // Small helpers: elements, numbers, times. Text always goes in as text nodes:
 // names and ideas are written by coding agents.
 
+const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+/** Where the results of the tournament are. */
+export const SOURCE = LOCAL
+  ? 'results.json'
+  : 'https://raw.githubusercontent.com/Anko59/AoeWorld/ai-results/results.json';
+
 const SVG = 'http://www.w3.org/2000/svg';
 
 function fill(node, attributes, children) {
