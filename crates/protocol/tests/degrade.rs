@@ -258,3 +258,32 @@ fn a_steward_report_on_a_non_steward_is_cleared_not_the_building() {
     assert_eq!(garrison.len(), 1);
     assert!(garrison[0].steward.is_none());
 }
+
+#[test]
+fn a_steward_managing_more_villagers_than_are_in_his_territory_keeps_his_board() {
+    // One managed villager is out on a walk; over the cap, arrivals are taken too.
+    for (managed, residents) in [(5, 4), (101, 100)] {
+        let report = StewardReport {
+            weights: [45, 30, 15, 10],
+            cap: 100,
+            training: true,
+            managed,
+            residents,
+            wait: StewardWait::Full,
+        };
+        let mut tc = building(10);
+        tc.garrison = vec![GarrisonUnitState {
+            id: EntityId(1),
+            kind: UnitKind::Steward,
+            hp: 25,
+            max_hp: 25,
+            steward: Some(report),
+            vassal: None,
+            governor: None,
+        }];
+        let mut message = snapshot(vec![], vec![tc]);
+        assert!(sanitize_gameplay_server(&mut message).is_empty());
+        encode_gameplay_server(&message).unwrap();
+        assert_eq!(parts(&message).1[0].garrison[0].steward, Some(report));
+    }
+}
