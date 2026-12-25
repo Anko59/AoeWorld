@@ -16,15 +16,19 @@ fn e2e_parallel_setup_is_hosted_only_and_follows_disk_admission() {
         assert!(output.status.success(), "{output:?}");
         let plan = String::from_utf8(output.stdout).unwrap();
         let (before, after) = plan
-            .split_once(" build-wasm browser-deps orchestrator-tools")
+            .split_once(" build-wasm e2e-server browser-deps orchestrator-tools")
             .unwrap();
         assert!(before.contains("aoe-harness' disk-precheck"), "{before}");
-        assert_eq!(before.ends_with(" -j2"), hosted, "{before}");
-        let (setup, run) = after
-            .split_once("cargo build --locked --release -p aoe-server")
-            .unwrap();
-        assert!(setup.contains("npm ci --ignore-scripts"), "{setup}");
-        assert!(run.contains(" -- test-e2e"), "{run}");
+        assert_eq!(before.ends_with(" -j3"), hosted, "{before}");
+        // The goals of the setup may print in any order; the suite starts after all of them.
+        let (setup, _) = after.split_once(" -- test-e2e").unwrap();
+        for goal in [
+            "npm ci --ignore-scripts",
+            "cargo build --locked --release -p aoe-server",
+            "--target wasm32-unknown-unknown -p aoe-client",
+        ] {
+            assert!(setup.contains(goal), "{goal}: {setup}");
+        }
     }
 }
 
