@@ -89,7 +89,7 @@ test("Units here orders any number of a kept mix and shows and cancels what is u
     { id: 1, kind: 6, x: 8191, y: 8186 },
     { id: 2, kind: 10, x: 8197, y: 8186 },
   ]);
-  update(playerState(1, 0, 4, 100));
+  update(playerState(1, 2 ** 2, 4, 100));
   await page.evaluate(() => {
     location.hash = "x=8192.5&y=8192.5&zoom=.04";
   });

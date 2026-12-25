@@ -35,7 +35,7 @@ export function initProduction(changed = () => {}) {
   form.innerHTML = `<ul id="army-orders" aria-label="Armies being raised" hidden></ul>
     <div class="training-order">
     <button type="button" class="far-act" id="army-again" hidden>Raise another army</button>
-    <div class="far-row" role="group" aria-label="Number of men"><label>Men <input aria-label="Number of men" class="far-input" type="number" min="1" max="${MOST}" step="1"></label><span class="far-counts"></span></div>
+    <div class="far-row" role="group" aria-label="Size of the army"><label>Men <input aria-label="Number of men" class="far-input" type="number" min="1" max="${MOST}" step="1"></label><span class="far-counts"></span></div>
     <ul id="army-mix" aria-label="Units of the army"></ul>
     <dl id="army-price"><div><dt>Price</dt><dd data-cost></dd></div><div><dt>Food</dt><dd data-food></dd></div></dl>
     <div class="far-row"><button type="button" class="far-act" id="units-here-destination" aria-pressed="false">Set the place</button><button type="button" class="far-act" id="army-raise">Raise the army</button></div>
