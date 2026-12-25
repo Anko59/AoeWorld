@@ -225,3 +225,86 @@ fn waste_callgrind_has_no_short_launch_path() {
     assert!(launch.starts_with("\t@$(RESOURCE_LONG) waste-bench -- $(RESOURCE_RUN)"));
     assert!(!profiling.contains("waste-count:"));
 }
+
+/// Two jobs compile aoe-simulation or aoe-harness beside its own test build, which passes the
+/// 4 GiB of the container (#1405, #2666, #2674).
+#[test]
+fn every_make_test_build_of_a_heavy_crate_compiles_one_crate_at_a_time() {
+    let mut found = 0;
+    for (path, text) in files() {
+        for line in text.lines().filter(|line| {
+            (line.contains("cargo test ") || line.contains("cargo nextest run "))
+                && [
+                    "-p aoe-simulation",
+                    "-p aoe-harness",
+                    "$$AOE_NATIVE_TEST_PACKAGE",
+                ]
+                .iter()
+                .any(|heavy| line.contains(heavy))
+        }) {
+            found += 1;
+            assert!(
+                line.contains(" --build-jobs 1 ") || line.contains(" --jobs 1 "),
+                "{}: {line}",
+                path.display()
+            );
+        }
+    }
+    assert!(found >= 10, "{found}");
+}
+
+/// Without the observer a build the kernel killed for memory ends in an error that says nothing.
+/// Recipes start most containers through a variable, so each one is read with its variables.
+#[test]
+fn every_container_that_compiles_reports_a_memory_kill() {
+    let texts: Vec<_> = files()
+        .into_iter()
+        .map(|(path, text)| (path, text.replace("\\\n", " ")))
+        .collect();
+    let containers: Vec<(String, &str)> = texts
+        .iter()
+        .flat_map(|(_, text)| text.lines())
+        .filter(|line| !line.starts_with(['\t', '#']))
+        .filter_map(|line| line.split_once('='))
+        .map(|(name, value)| (name.trim_end_matches([' ', ':', '?']), value))
+        .filter(|(name, _)| *name != "RESOURCE_OBSERVER")
+        .map(|(name, value)| (format!("$({name})"), value))
+        .collect();
+    let expand = |line: &str| {
+        let mut line = line.to_owned();
+        // A container is at most a variable of a variable of a variable.
+        for _ in 0..4 {
+            for (name, value) in &containers {
+                if value.contains("docker run")
+                    || value.contains("_RUN)")
+                    || value.contains("_BASE)")
+                {
+                    line = line.replace(name, value);
+                }
+            }
+        }
+        line
+    };
+    let mut through_a_variable = 0;
+    for (path, text) in &texts {
+        for line in text.lines().filter(|line| line.starts_with('\t')) {
+            let compiles = [
+                "build", "run", "test", "nextest", "llvm-cov", "clippy", "check",
+            ]
+            .iter()
+            .any(|command| line.contains(&format!(" cargo {command} ")));
+            let whole = expand(line);
+            if !compiles || !whole.contains("docker run") {
+                continue;
+            }
+            through_a_variable += usize::from(!line.contains("docker run"));
+            assert_eq!(
+                whole.matches("$(RESOURCE_OBSERVER)").count(),
+                1,
+                "{}: {line}",
+                path.display()
+            );
+        }
+    }
+    assert!(through_a_variable >= 40, "{through_a_variable}");
+}

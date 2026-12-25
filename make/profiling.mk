@@ -111,7 +111,7 @@ ai-cost-admitted: job-bootstrap
 
 ai-cost-test-admitted: job-bootstrap
 	@$(MAKE) --no-print-directory analysis-tools
-	@$(AI_COST_RUN) cargo test --config profile.release.package.aoe-harness.opt-level=0 --release --locked -p aoe-harness --bin aoe-harness ai_games::cost::tests::private_work -- --ignored --nocapture
+	@$(AI_COST_RUN) cargo test --jobs 1 --config profile.release.package.aoe-harness.opt-level=0 --release --locked -p aoe-harness --bin aoe-harness ai_games::cost::tests::private_work -- --ignored --nocapture
 
 # What one game of each start costs (#2408): wall, peak memory, Callgrind multiplier, games in parallel.
 # One 11g container (the long-job cap is 4g): the late stage alone needs more. Inputs: AI_BUDGETS_ARGS,
@@ -174,7 +174,7 @@ game-score-ci: orchestrator-tools
 # section of the performance comment. Built without the token first, as above; it plays nothing.
 .PHONY: game-score-join
 game-score-join: orchestrator-tools
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) cargo build --locked -p aoe-harness
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo build --locked -p aoe-harness
 	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e GITHUB_TOKEN -e AOE_PR_NUMBER -e GITHUB_EVENT_NAME -e GITHUB_REF_NAME -e GITHUB_REPOSITORY -e GITHUB_RUN_ID -e GITHUB_JOB -e PERF_COMMENT_PRINT -e AOE_COMMENT_SETTLE_MS $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) target/debug/aoe-harness game-score-join
 
 # How much each judged number moves across seeds on the same code: the reports of `make game-score` at
@@ -193,7 +193,7 @@ movement-apply-census-admitted: job-bootstrap
 	@$(MAKE) --no-print-directory movement-apply-census-steps
 
 movement-apply-census-steps:
-	@$(DOCKER_RUN) cargo test --locked -p aoe-harness late_game_apply_census -- --ignored
+	@$(DOCKER_RUN) cargo test --jobs 1 --locked -p aoe-harness late_game_apply_census -- --ignored
 
 # Replays local saved-game commands; all work runs in the pinned tool container.
 .PHONY: client-frame-bench client-frame-bench-build client-frame-bench-steps

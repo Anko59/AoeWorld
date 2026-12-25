@@ -14,7 +14,7 @@ SDK_RUN = \
   -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) \
   $(ROOT_MOUNTS) \
   -w $(ROOT) \
-  $(SDK_IMAGE)
+  $(SDK_IMAGE) $(RESOURCE_OBSERVER)
 
 # Builds the aoeworld wheel into target/wheels.
 sdk-python: sdk-python-tools job-bootstrap
@@ -29,7 +29,7 @@ sdk-python-test: sdk-python-tools job-bootstrap
 	@$(JOB_RUN) sdk-python-test -- make --no-print-directory sdk-python-test-steps
 
 sdk-python-test-steps:
-	@$(SDK_RUN) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- sdk-python test $(SDK_PYTHON_TEST_ARGS)
+	@$(SDK_RUN) cargo run --locked -p aoe-harness -- sdk-python test $(SDK_PYTHON_TEST_ARGS)
 
 # The binding tests alone (about 90 s after the build), run on pull requests: on
 # 2026-11-13 they failed after merge for seven dev runs before anyone saw it.
