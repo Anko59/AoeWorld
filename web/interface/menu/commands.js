@@ -128,11 +128,15 @@ function buildingCommands(card, state, shelter, rules) {
     return tech?.site === state.kind ? [researchCommand(tech, code)] : [];
   });
   const links = site === 'University' || research.some(entry => !entry.hidden && entry.page) ? pageLinks('V') : [];
-  // A research on the cell of a unit being trained, or of a page arrow, moves to a free one.
-  const taken = new Set([...train, ...links].map(entry => entry.page + entry.cell));
+  // A research on the cell of a unit being trained, a page arrow or a command of the
+  // building (Back to Work, Town Bell, Delete) moves to a free one.
+  const actions = buildingActions(state);
+  const copies = links.length ? general.map(entry => ({ ...entry, page: 1 })) : [];
+  const taken = new Set([...train, ...links, ...actions, ...general, ...copies]
+    .map(entry => entry.page + entry.cell));
   const moves = entry => !entry.hidden && taken.has(entry.page + entry.cell);
-  const commands = [...train, ...research.filter(entry => !moves(entry)), ...buildingActions(state), ...general];
-  if (links.length) commands.push(...links, ...general.map(entry => ({ ...entry, page: 1 })));
+  const commands = [...train, ...research.filter(entry => !moves(entry)), ...actions, ...general];
+  if (links.length) commands.push(...links, ...copies);
   return appendNativeCommands(commands, [...research.filter(moves), ...nativeCommands(state, 0)]);
 }
 
