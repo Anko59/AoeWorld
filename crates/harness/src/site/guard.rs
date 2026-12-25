@@ -1,6 +1,7 @@
 //! What the public site may hold. The maps carry a CC BY-SA layer and the
 //! stage lists are where every unit of a game stands; neither is ever
-//! published (docs/scale/benchmark-locations.md). The build writes only the
+//! published (docs/scale/benchmark-locations.md); the film of the night shows water and heights
+//! only, which that layer has no part in. The build writes only the
 //! files of an allow-list, then this check reads every file of the output and
 //! fails on anything else, or on content shaped like a map package or a
 //! stage list, before anything is deployed.

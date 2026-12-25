@@ -23,7 +23,9 @@ mod height_bounds;
 pub(crate) use height_bounds::height_bounds;
 mod minimap;
 use minimap::minimap;
-pub(crate) use minimap::{Minimaps, package_minimap};
+pub(crate) use minimap::{
+    MINIMAP_HEADER_BYTES, MinimapClass, MinimapError, Minimaps, package_minimap,
+};
 mod provinces;
 mod reset;
 mod routes;

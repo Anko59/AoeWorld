@@ -1,5 +1,5 @@
 /* global document, fetch, atob, OffscreenCanvas, ImageData, FontFace */
-// Draws one picture of the film after the other: the land as the game's own
+// Draws one picture of the film after the other: the water and heights of the land as the game's own
 // small map shows it, who holds what, where soldiers stand and fight, a chart
 // and the five realms the story is about. Nothing here is original game art.
 import { decodeMinimap } from "/web/minimap.js";

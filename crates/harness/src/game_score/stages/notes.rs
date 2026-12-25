@@ -29,6 +29,7 @@ pub(super) struct Notes {
     columns: i32,
     /// Who held each square at the last note; a note says only what changed.
     held: BTreeMap<i32, u16>,
+    scores: Scores,
     spent: Duration,
     count: u64,
 }
@@ -56,6 +57,10 @@ impl Notes {
             .await;
         let columns = (width + SQUARE - 1) / SQUARE;
         let goes_on = resumed && path.is_file();
+        let scores = Scores {
+            before: goes_on.then(|| last_scores(&path)).transpose()?.flatten(),
+            lost: BTreeMap::new(),
+        };
         let file = if goes_on {
             OpenOptions::new().append(true).open(&path)?
         } else {
@@ -65,6 +70,7 @@ impl Notes {
             file: BufWriter::new(file),
             columns,
             held: BTreeMap::new(),
+            scores,
             spent: Duration::ZERO,
             count: 0,
         };
@@ -89,10 +95,11 @@ impl Notes {
             return Ok(());
         }
         let began = Instant::now();
-        let seen = game
+        let mut seen = game
             .gameplay()
             .inspect_scale_world(|world| Seen::of(world, self.columns))
             .await;
+        self.scores.go_on(&mut seen.realms);
         let note = seen.note(tick, self.count == 0, &self.held);
         self.held = seen.held;
         self.line(&note)?;
@@ -115,6 +122,51 @@ impl Notes {
         );
         Ok(())
     }
+}
+
+/// Keeps each realm's score in one line over all legs. A leg starts from a list, which knows no
+/// kills, no single technology and nobody's surrender, so the same realm scores less there.
+#[derive(Default)]
+struct Scores {
+    /// The scores of the last note of the leg before, until this leg's first note.
+    before: Option<BTreeMap<u16, u64>>,
+    /// What each realm's score lost between the legs; none for a realm that was gone.
+    lost: BTreeMap<u16, Option<i64>>,
+}
+
+impl Scores {
+    fn go_on(&mut self, realms: &mut BTreeMap<u16, [u64; 3]>) {
+        if let Some(before) = self.before.take() {
+            for (id, realm) in realms.iter() {
+                let lost = before.get(id).map(|&b| b as i64 - realm[2] as i64);
+                self.lost.insert(*id, lost);
+            }
+        }
+        realms.retain(|id, realm| match self.lost.get(id) {
+            Some(None) => false,
+            Some(Some(lost)) => {
+                realm[2] = (realm[2] as i64 + lost).max(1) as u64;
+                true
+            }
+            None => true,
+        });
+    }
+}
+
+/// Each realm's score in the last note of the file; none when there is no note yet.
+fn last_scores(path: &Path) -> Result<Option<BTreeMap<u16, u64>>> {
+    let text = std::fs::read_to_string(path)?;
+    let mut notes = text.lines().skip(1).collect::<Vec<_>>().into_iter().rev();
+    // A torn last line is passed over, as the film does.
+    let Some(note) = notes.find_map(|line| serde_json::from_str::<Value>(line).ok()) else {
+        return Ok(None);
+    };
+    let realms = note["realms"].as_array().into_iter().flatten();
+    Ok(Some(
+        realms
+            .filter_map(|realm| Some((realm[0].as_u64()? as u16, realm[3].as_u64()?)))
+            .collect(),
+    ))
 }
 
 fn head(name: &str, columns: i32, names: &BTreeMap<PlayerId, String>, land: &[u8]) -> Value {
@@ -164,10 +216,10 @@ fn base64(bytes: &[u8]) -> String {
     let mut text = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for three in bytes.chunks(3) {
         let at = |n: usize| u32::from(three.get(n).copied().unwrap_or(0));
-        let bits = at(0) << 16 | at(1) << 8 | at(2);
+        let bits = (at(0) << 16) | (at(1) << 8) | at(2);
         for n in 0..4 {
             text.push(if n <= three.len() {
-                char::from(LETTERS[(bits >> (18 - 6 * n) & 63) as usize])
+                char::from(LETTERS[((bits >> (18 - 6 * n)) & 63) as usize])
             } else {
                 '='
             });
@@ -223,7 +275,8 @@ impl Seen {
             if soldier(unit.kind) {
                 realm[1] += count as u64;
                 *seen.men.entry((at, unit.player.0)).or_default() += count;
-                if unit.task == UnitTask::Attacking {
+                // The task also covers the walk to the target; only who stands there fights.
+                if unit.task == UnitTask::Attacking && !unit.moving {
                     *seen.fights.entry(at).or_default() += count;
                 }
             }
@@ -294,6 +347,31 @@ mod tests {
         assert_eq!(note["men"], json!([[9, 5, 12]]), "two men are no army");
         let whole = seen.note(100, true, &before);
         assert_eq!(whole["land"], json!([[1, 0], [2, 5], [4, 7]]));
+    }
+
+    #[test]
+    fn a_new_leg_goes_on_with_the_scores_of_the_leg_before() {
+        let out = tempfile::tempdir().unwrap();
+        let path = out.path().join(FILE);
+        let note = json!({"tick": 100, "realms": [[0, 5, 2, 900], [1, 5, 2, 400]]});
+        std::fs::write(&path, format!("{{}}\n{note}\n")).unwrap();
+        let mut scores = Scores {
+            before: last_scores(&path).unwrap(),
+            ..Scores::default()
+        };
+        // Kills and technologies are not in the list the leg starts from; realm 2 had given up.
+        let mut realms = BTreeMap::from([(0, [5, 2, 300]), (1, [5, 2, 350]), (2, [1, 1, 80])]);
+        scores.go_on(&mut realms);
+        assert_eq!(realms, BTreeMap::from([(0, [5, 2, 900]), (1, [5, 2, 400])]));
+        let mut later = BTreeMap::from([(0, [6, 2, 340]), (2, [1, 1, 80])]);
+        scores.go_on(&mut later);
+        assert_eq!(
+            later,
+            BTreeMap::from([(0, [6, 2, 940])]),
+            "what it earns now counts on"
+        );
+        std::fs::write(&path, "{}\n").unwrap();
+        assert_eq!(last_scores(&path).unwrap(), None);
     }
 
     /// The film says who leads and who is left from these numbers, so they come from a real match.

@@ -190,10 +190,10 @@ film: build-wasm dev-build
 NIGHT_NOTES ?= $(ROOT)/.cache/benchmark/stages/notes.jsonl
 NIGHT_FILM_OUT ?= $(ROOT)/.cache/nightly-film
 nightly-film: browser-deps ship-tools
-	@rm -rf $(call MOUNT_QUOTE,$(NIGHT_FILM_OUT)/pictures)
-	@$(BROWSER_RUN) node night/film.mjs $(call MOUNT_QUOTE,$(NIGHT_NOTES)) $(call MOUNT_QUOTE,$(NIGHT_FILM_OUT)/pictures)
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) $(ROOT_MOUNTS) -w $(ROOT) $(SHIP_TOOLS_IMAGE) ffmpeg -v error -y -framerate 25 -i $(call MOUNT_QUOTE,$(NIGHT_FILM_OUT)/pictures/%05d.jpg) -c:v libx264 -preset medium -crf 25 -pix_fmt yuv420p -movflags +faststart $(call MOUNT_QUOTE,$(NIGHT_FILM_OUT)/film.mp4)
-	@rm -rf $(call MOUNT_QUOTE,$(NIGHT_FILM_OUT)/pictures)
+	@rm -rf $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/pictures)
+	@$(BROWSER_RUN) node night/film.mjs $(call MOUNT_QUOTE,$(abspath $(NIGHT_NOTES))) $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/pictures)
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) $(ROOT_MOUNTS) -w $(ROOT) $(SHIP_TOOLS_IMAGE) ffmpeg -v error -y -framerate 25 -i $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/pictures/%05d.jpg) -c:v libx264 -preset medium -crf 25 -pix_fmt yuv420p -movflags +faststart $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/film.mp4)
+	@rm -rf $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/pictures)
 
 # The shared dev server (docs/dev-server.md): built from origin/dev in a
 # harness-owned checkout, on a fixed port, with the preset maps prepared once.

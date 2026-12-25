@@ -126,8 +126,9 @@ jobs:
           key: benchmark-stages-${{ needs.plan.outputs.place }}-${{ needs.plan.outputs.key }}
   # The film of the night (docs/scale/nightly-film.md), drawn from the notes the game left. It holds no original
   # art, so it needs no key; only the film, one still and its caption leave the runner, for the site.
+  # After the browser jobs, beside `spread`: the night holds at most two runner slots at a time.
   film:
-    needs: [plan, leg-1, leg-2, leg-3, leg-4]
+    needs: [plan, leg-1, browser]
     if: ${{ !cancelled() && needs.leg-1.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30

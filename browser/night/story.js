@@ -115,7 +115,11 @@ export function story({ head, notes }) {
 
   const all = score.size;
   const lines = [{ at: 0, text: `${all} realms start with one town each.` }];
-  for (const [n, run] of lead.entries())
+  // Only of realms in the picture, and none twice in a row.
+  const told = lead
+    .filter((run) => cast.includes(run.realm))
+    .filter((run, n, runs) => n === 0 || runs[n - 1].realm !== run.realm);
+  for (const [n, run] of told.entries())
     lines.push({
       at: run.from,
       text:

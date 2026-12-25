@@ -78,3 +78,29 @@ test("a torn last note is left out and a torn one in the middle is an error", ()
 test("the clock shows hours and minutes of the game", () => {
   assert.equal(clock(600 * 65), "1:05");
 });
+
+test("sentences name only realms in the picture", () => {
+  // Seven realms lead for twenty minutes each, and the picture shows five.
+  const notes = Array.from({ length: 160 }, (_, minute) => ({
+    tick: minute * 600,
+    realms: Array.from({ length: 7 }, (_, realm) => [
+      realm,
+      10,
+      5,
+      Math.min(6, Math.floor(minute / 20)) === realm ? 500 : 400,
+    ]),
+    land: [],
+    men: [],
+    fights: [],
+  }));
+  const names = ["A", "B", "C", "D", "E", "F", "G"];
+  const told = story({
+    head: { name: "Umbria", day: "1 May", columns: 8, names },
+    notes,
+  });
+  assert.equal(told.cast.length, 5);
+  const leads = told.lines.filter((line) => /strongest|lead/.test(line.text));
+  assert.ok(leads.length > 1);
+  for (const { text } of leads)
+    assert.ok(told.cast.some((realm) => text.startsWith(`${names[realm]} `)));
+});
