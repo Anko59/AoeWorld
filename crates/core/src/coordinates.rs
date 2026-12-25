@@ -12,10 +12,6 @@ pub const DEFAULT_SIMULATION_HZ: u32 = 20;
 pub const REFERENCE_HZ: u32 = 20;
 pub const DEFAULT_MOVE_SPEED_SUBUNITS_PER_TICK: i32 = 128;
 
-fn default_move_speed_subunits_per_tick_denominator() -> u64 {
-    1
-}
-
 #[derive(
     Clone, Copy, Debug, Default, Eq, PartialEq, Ord, PartialOrd, Hash, Serialize, Deserialize,
 )]
@@ -189,7 +185,6 @@ pub struct WorldConfig {
     pub seed: Seed,
     pub tick_hz: u32,
     pub move_speed_subunits_per_tick: i32,
-    #[serde(default = "default_move_speed_subunits_per_tick_denominator")]
     pub move_speed_subunits_per_tick_denominator: u64,
 }
 
@@ -388,19 +383,11 @@ mod tests {
     }
 
     #[test]
-    fn world_config_reads_legacy_json_and_rejects_zero_speed_denominator() {
-        let legacy = r#"{
-            "width_tiles": 64,
-            "height_tiles": 64,
-            "seed": 7,
-            "tick_hz": 20,
-            "move_speed_subunits_per_tick": 128
-        }"#;
-        let config: WorldConfig = serde_json::from_str(legacy).expect("legacy config");
-        assert_eq!(config.move_speed_subunits_per_tick_denominator, 1);
-
-        let mut invalid = config;
-        invalid.move_speed_subunits_per_tick_denominator = 0;
+    fn world_config_rejects_zero_speed_denominator() {
+        let invalid = WorldConfig {
+            move_speed_subunits_per_tick_denominator: 0,
+            ..WorldConfig::default()
+        };
         assert_eq!(
             invalid.validate(),
             Err(CoordinateError::InvalidSimulationConfig)
