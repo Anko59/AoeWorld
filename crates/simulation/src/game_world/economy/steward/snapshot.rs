@@ -267,7 +267,7 @@ impl GameWorld {
     /// This tick's events: units placed on the map, and villagers and boats
     /// that movement stepped onto a new tile, join the domain owning it. The
     /// cost follows tile changes, never a scan of every changed unit.
-    pub(super) fn steward_track_members(&mut self) {
+    pub(in crate::game_world) fn steward_track_members(&mut self) {
         let moved = std::mem::take(&mut self.economy.walking.moved);
         if self.economy.stewards.by_player.is_empty() {
             // Without a domain there is nothing to join; activation sweeps.

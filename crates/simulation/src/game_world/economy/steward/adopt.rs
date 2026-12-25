@@ -25,7 +25,8 @@ impl GameWorld {
                 }
             })
     }
-    /// The managing Steward's unit ID, only while this worker is in its active domain.
+    /// The managing Steward's unit ID, only while this worker is in its active
+    /// domain or at work for it: the way there may cross a neighbour's ground.
     pub fn steward_controller(&self, id: EntityId) -> Option<EntityId> {
         // Frame construction asks for every visible unit. Most have no manager:
         // reject those before another world-unit lookup or shelter inspection.
@@ -41,7 +42,7 @@ impl GameWorld {
             .stewards
             .visiting
             .filter(|(visited, _)| *visited == steward);
-        (home.owns_resident(unit.kind, unit.position)
+        ((home.owns_resident(unit.kind, unit.position) || self.works_in(home, id))
             && match visiting {
                 Some((_, owner)) => owner == unit.player,
                 None => {
@@ -56,15 +57,29 @@ impl GameWorld {
         .then_some(steward)
     }
 
+    /// Whether what this villager gathers or builds lies in the domain.
+    fn works_in(&self, home: &super::Home, id: EntityId) -> bool {
+        if let Some(task) = self.economy.gatherers.get(&id) {
+            return WorldPosition::from_tile_center(task.tile).is_ok_and(|at| home.owns(at));
+        }
+        self.economy
+            .builders
+            .get(&id)
+            .and_then(|task| self.economy.buildings.get(&task.building))
+            .is_some_and(|site| home.covers(site.footprint, 0))
+    }
+
     /// Bookkeeping only (no orders, no search): bounded by the snapshot and the
     /// 100-worker cap. Idle villagers are adopted by the job pass instead, which
     /// also gives them work.
     pub(super) fn steward_adopt(&mut self, s: &Snapshot) {
         // Clean only entries seen by this bounded census, even at the cap.
         // A manual worker's load may remain, but no active owner job may remain.
+        // One this very visit sent to another domain still reads as idle here.
         if !self.economy.stewards.manual.is_empty() {
             for u in &s.units {
                 if self.economy.stewards.manual.contains(&u.id)
+                    && !self.economy.stewards.transfers.contains_key(&u.id)
                     && !u.moving
                     && !u.planning
                     && matches!(u.task, crate::UnitTask::Idle | crate::UnitTask::Carrying)

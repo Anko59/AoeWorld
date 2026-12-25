@@ -20,11 +20,11 @@ background service uses:
 | `probe` | records the fixed games, an hour of play each, that tell whether two AIs give the same orders; the league does it itself when there are none |
 | `start` | runs it in the background, also after a crash or the next login |
 | `status`, `table` | every mutator, candidate, game and cost now; all rated AIs, best first, with their best, typical and worst start |
-| `final N [games] [until]` | the N best AIs and today's play all ranked games, until `final.json` is taken away; fix its end before it starts, the page shows it (`final 4 75 2026-12-25T05:00:00Z`) |
-| `pause`, `resume` | ends all games at once and starts nothing; goes on |
+| `final N` | the N best AIs and today's play every second ranked game, until it is clear who is the strongest |
+| `pause`, `resume` | freezes the league games at once, ends all else and starts nothing; goes on. While less than 5 GB of memory is free in a pause, the frozen games are given up one by one |
 | `stop` | ends it for good |
 | `set leave=7500` | somebody needs that many MB: all games and builds are given up as soon as less is free, and nothing starts until `leave=0` |
-| `set workers=8 beside=2 mutators=3 minutes=60 plays=12` | games at once, games at once while a game server runs on the machine, mutators at once, their time and practice games |
+| `set workers=6 beside=2 mutators=3 minutes=60 plays=12` | games at once, games at once while a game server runs on the machine, mutators at once, their time and practice games |
 
 It keeps 3 GB of memory and 12 GB of disk free for others, gives each game one processor and a memory
 limit, and runs below everything else in priority. When it sees an `aoe-server` process, such as the
@@ -41,10 +41,11 @@ plays a civilisation drawn from the game's seed; without it all play the generic
 ## The mutators
 
 `roster.json` in the league's directory, else the one in `ai/league/template`, says who may write: a list of
-`{"name", "family", "cli", "model", "effort", "jobs", "on"}`. A round is over when all `jobs` are given out; the games go on.
+`{"name", "family", "cli", "model", "effort", "jobs", "on"}`. There are no rounds: `jobs` is a model's share of all jobs, the one
+furthest behind its share writes next, and the games go on beside them.
 One mutator of a family works at a time. With `"trial": true` a model first gets a small job; if that yields no working
-AI, its jobs go to the first model of its family. Of 24 jobs 14 improve an AI, five join two AIs, five start from
-scratch, and a model starts from different AIs each time.
+AI, its jobs go to the first model of its family. Half of the jobs start from
+scratch, a third improve an AI and a sixth join two, and a model starts from different AIs each time.
 
 - `claude` and `codex` run on the owner's subscriptions. When one runs out, its mutator hands in what it has
   once it has played a game, otherwise its brief comes back later, and the others go on.
@@ -59,9 +60,19 @@ scratch, and a model starts from different AIs each time.
   sandbox shows it the game's source, the other AIs and its own directory, the only one it may write.
 
 A mutator's `tool` can `check` (compiles, answers on recorded games, ten minutes of a real game, and says
-READY or not), `play` a whole practice game, tell the `losses` of any AI, and read (`notes`) and add to (`note`) the notebook. A model that costs money gets an equal part of what it
-has left for each job, $0.85 at most and $0.50 for a trial; it is told what is left and to finish at 60 %. A mutator the
+READY or not), `play` a practice game (8 realms against the strongest AIs of different styles; up to three with 20), tell
+the `losses` of any AI, and read (`notes`) and add to (`note`) the notebook. A job of a model that costs money may cost
+$0.85 at most and $0.50 for a trial; it is told what is left and to finish at 60 %. A mutator the
 league has to end hands in its last READY version.
+
+### Asking a game
+
+Every game writes its events (`ai-games --events`, `events/<id>.tsv.gz`): each order with its verdict, each unit and building won or
+lost with the one who did it, and every minute all units, buildings, stocks and what each realm sees of the others. Writing them
+changes nothing in the game. `games` lists the games, `query <game> "SELECT ..."` asks one anything in SQLite, and
+`state <game> <minute> <realm>` shows a realm at one moment. A question can only read, for 20 seconds and 200 rows. The first
+question makes the database; the six used last are kept, and 3 GB of event files; the oldest go. The tables are in
+`authors/briefs.py`, as the mutators read them.
 
 ## An AI is a program
 
@@ -87,51 +98,53 @@ hands requests to the league, lies outside it.
 1. Source and orders: the same code, or the same orders on the recorded games, as an earlier AI ends it.
 2. Trial: one duel against today's AI, which only shows that the program works; losing it ends nothing. Two failed games, two
    games over their time or memory limit, or more than 25 ms of computing per decision end an AI.
-3. Ranked games: all against all, 20 realms on the largest cuts. Nothing else counts for the ranking.
+3. Ranked games: all against all, 20 realms on the largest cuts. The ranking rests on them; the duel of the trial counts a little.
+
+**Fitness** is what a game gives an AI. Who conquers all the others has 1 and they have 0. In a game that ends before that, it is the
+square root of a realm's share of the strength of all realms: its soldiers by cost and health, and 50 for a Villager. A realm that
+is out, or whose program failed, has 0. Fitness told AIs apart 2.1 times as well for the same games as the realms outlasted, which counted before.
 
 **A formula picks every next game** (`pick.py`), whenever a place gets free. One model holds all finished games together: the
-score of a seat is the strength of its AI, less that of the others in the game, plus how good the start is, plus luck. It
-gives each AI a strength (the share of other realms it outlasts in a large game, against the average AI) and an
-uncertainty. From that the league draws what may be true, 400 times, and gives the seats of the next game in turn to AIs
+score of a seat, its fitness less that of the others, is the strength of its AI, less theirs, plus how good the start is, plus luck. It
+gives each AI a strength and an uncertainty. From that the league draws what may be true, 400 times, and gives the seats of the next game in turn to AIs
 about which two draws disagree: on who is the best, and on who is among the best five. So seats go where the answer is
 still open. Today's AI has one seat in every game, no AI more than five.
 
-- **Which size tells most** was measured on 122 large games and 107 duels (2026-12-23). For the same computing time a
-  duel tells about a seventeenth of what a large game does: the better AI won 22 of 38 duels. Sizes four and eight are estimated to lie between.
-  So after the one duel an AI plays large games only.
+- **Which size tells most** was measured on 211 large games and 136 duels (2026-12-24): how far apart AIs are, and how much luck there
+  is. The duel's numbers rest on 27 duels and are uncertain; sizes four and eight are estimated to lie between.
+  After its one duel an AI plays large games only.
 - **Same starts**: a start decides more of a result than the difference between two AIs. Eight games are played on one map
   and seed, and each AI gets starts there that it had least often, so the model can tell a good start from a good AI.
 - **Weak**: once it has played a large game, an AI goes when its chance to be among the best five falls under 1 %. The five
   with the most original styles among them stay as parents for the mutators, without games.
-- **A copy**: an AI that plays like another over large games goes unless it is clearly better. While it is ahead it
-  gets up to 100 starts to show it.
+- **A copy**: an AI goes when its style is near another's, single starts do not tell the two apart (after 20 starts of each), and
+  it is not clearly better. While it is ahead it gets up to 100 starts to show it.
 
-Before it was used the formula was simulated on 51 made-up tournaments of 36 AIs each, 24 of them handed in one by one, against the
+With realms outlasted instead of fitness, the formula was simulated before its use on 51 made-up tournaments of 36 AIs each, 24 of them handed in one by one, against the
 fixed groups and rules before it. After 20 core-hours the AI it held for the best was on average 0.5 points weaker than the
 true best (before: 1.8), the truly best AI had been thrown out in none (18 %), and 78 % of the weak half was gone (72 %). Most of
 the gain is early: with equal seats for all and only the 1 % rule it was 0.7 points after 20 core-hours, and after 36 all but the same.
 With all 36 AIs handed in at once the formula threw out the best in 2 of 51.
 
-Ranked games stop after 90 minutes of game time: in the first 120 games the ranking was nearly the same as after 150
-(rank correlation 0.97). Such picking favours lucky AIs, so that one is stronger than today's is proven only in a final:
-fixed AIs, a fixed end, 150 minutes, maps of its own (`final` in `arenas.json`; without them the ranked ones), and series in which every AI plays every start in turn. An AI made for the
-late game could look weak at 90, so `final` also takes every AI whose share of all realms' strength still clearly rises
-between minute 60 and 90 and whose rating with its uncertainty reaches the last finalist's, even one that left as not strong
-enough. An AI proven better than today's over 200 starts always competes for a place, also when it left as a near-copy.
+Ranked games stop after 90 minutes of game time. Such picking favours lucky AIs, so that one is the strongest is proven only in a
+**final** (`finals.py`): fixed AIs, 150 minutes, maps of its own (`final` in `arenas.json`; without them the ranked ones), and
+series in which every AI plays every start in turn. Its maps must have relief. It has at most half of the ranked games, so the league goes on. After each whole series it
+looks at the games of whole series only and, once each of its maps was played, ends when one AI is the strongest with a chance of 95 %, or after 75 games; the result is
+`results/final-round-N.json`, finals being counted on. Looking often makes a wrong end a little likelier than 5 %. An AI proven better than today's over 200
+starts always competes for a place, also when it left as a near-copy.
 
-The rating (`rating.py`) fits all ranked games together: a pair of seats of an n-seat game counts 2/n of a duel,
-today's AI stays at 1500, and each rating has its uncertainty. Only who lasted longer counts. Realms still
-standing at the time limit share the place.
+The rating is the same strength in points: today's AI stays at 1500, 100 points are 0.1 more fitness, and each has its uncertainty.
+So the order of the table is the order the formula works with.
 
 `python3 -m league compare` answers whether an AI is stronger than today's, also from bad starts: each AI against
-today's AI from the very same starts of the ranked games. The 95 % range counts maps, not starts, because the starts
-of one map hang together. Bad starts are the third of a map's starts where the other AIs did worst. Its second reading also
-puts a realm ahead that ends with twice the soldiers and twice the Villagers of another.
+today's AI from the very same starts of the ranked games, or of the final while there is one. The 95 % range counts maps, not starts, because the starts
+of one map hang together. Bad starts are the third of a map's starts where the other AIs did worst.
 
 Style (`style.py`) is a few numbers from the minute-by-minute census: army mix, build order, aggression,
 expansion, managers. The distance between two styles is 0 for the same play and about 1 for nothing in
 common. How much one AI's numbers change from map to map is measured and taken off, and only AIs with
-eight games are compared. The best AI of each style lives on; a near-copy must be better by more than both
+eight games are compared. `apart` looks finer, at 17 lines of units and seven kinds of buildings in three parts of the game: it asks
+how often a single start is put to the right one of two AIs, against the same with the names mixed. No AI of 13 was told from itself. The best AI of each style lives on; a near-copy must be better by more than both
 uncertainties.
 Computing per decision sorts AIs into light (up to 3 ms), middle (10 ms) and heavy (25 ms); waste counters are recorded for reading only.
 

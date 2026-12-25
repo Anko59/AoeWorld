@@ -2,6 +2,8 @@
 use super::*;
 
 const SPACING: i32 = 64;
+/// Villagers without a place, a quarter of a domain, are worth one more Steward.
+const SURPLUS: usize = 25;
 /// How far from its Castle a standing Vassal is found and sent in.
 const NEAR_VASSAL_TILES: i32 = 24;
 
@@ -41,16 +43,37 @@ impl GameWorld {
             .filter(|t| t.reserved)
             .map(|t| t.at)
             .collect();
+        // The villagers its Stewards have no place for get another one, at a
+        // Town Center that stands already, however near: the ground is split by
+        // the walk, so it takes over those around it. No town is founded for
+        // them, and only the Town Centers there are limit how many Stewards
+        // they get. One in training or walking in takes up its share before
+        // the next is asked.
+        let stewards = sites.towns.iter().filter_map(|t| t.steward);
+        let coming = sites
+            .towns
+            .iter()
+            .filter(|t| t.reserved && t.steward.is_none());
+        let most = crate::STEWARD_RULES.max_villagers;
+        let surplus = self
+            .steward_surplus(stewards)
+            .saturating_sub(coming.count() * most);
+        let crowded = surplus >= SURPLUS;
+        let staff = if crowded {
+            target.max(seats.len() + surplus.div_ceil(most))
+        } else {
+            target
+        };
         // Keep a busy queue or a foundation in the coverage plan. Neither
         // should cause a duplicate foundation next door.
-        while seats.len() < target {
+        while seats.len() < staff {
             plan.work += sites.towns.len() as u64;
             let Some(town) = sites
                 .towns
                 .iter()
                 .filter(|t| !t.reserved)
                 .map(|t| (separation(t.at, &seats), t))
-                .filter(|(gap, _)| *gap >= SPACING * SPACING)
+                .filter(|(gap, t)| *gap >= SPACING * SPACING || (crowded && t.complete))
                 .max_by_key(|&(gap, t)| {
                     (
                         gap,
@@ -67,7 +90,7 @@ impl GameWorld {
                     .push(Action::Train(town.id, UnitKind::Steward, false));
             }
         }
-        plan.report.needs = target.saturating_sub(plan.report.working as usize) as u32;
+        plan.report.needs = staff.saturating_sub(plan.report.working as usize) as u32;
         if seats.len() < target
             && sites.towns.iter().all(|t| t.complete)
             && self

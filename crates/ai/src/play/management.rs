@@ -13,9 +13,11 @@
 //! costs 800 food and 800 gold.
 //!
 //! The manager is split by concern: `building` (Town Centers and Castles),
-//! `units` (Stewards and Vassals) and `general` (Generals and their orders).
+//! `units` (Stewards and Vassals), `general` (Generals and their orders) and
+//! `pockets` (soldiers shut in between the realm's buildings).
 mod building;
 mod general;
+mod pockets;
 mod units;
 
 use aoe_sdk::rules::unit_train_seconds;
@@ -138,6 +140,7 @@ impl ManagementManager {
         // The Town Centers' offices take their intents whatever else is managed.
         self.staff(ctx)?;
         self.settings(ctx)?;
+        self.open_pockets(ctx)?;
         if cfg.castles == 0 && cfg.vassals == 0 && cfg.generals == 0 && cfg.town_centers <= 1 {
             return Ok(());
         }

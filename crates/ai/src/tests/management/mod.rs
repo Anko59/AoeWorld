@@ -19,6 +19,7 @@ mod lanes;
 mod muster;
 mod naval;
 mod offices;
+mod pockets;
 mod threat_budget;
 mod units;
 
