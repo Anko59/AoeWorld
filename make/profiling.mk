@@ -113,6 +113,15 @@ ai-cost-test-admitted: job-bootstrap
 	@$(MAKE) --no-print-directory analysis-tools
 	@$(AI_COST_RUN) cargo test --config profile.release.package.aoe-harness.opt-level=0 --release --locked -p aoe-harness --bin aoe-harness ai_games::cost::tests::private_work -- --ignored --nocapture
 
+# `make game-score` in the image that has Valgrind, for GAME_SCORE_ARGS with --count-slice (docs/scale/game-score.md).
+.PHONY: game-score-counted game-score-counted-admitted
+game-score-counted: resource-bootstrap
+	@$(RESOURCE_LONG) game-score-counted -- $(MAKE) --no-print-directory game-score-counted-admitted
+
+game-score-counted-admitted: job-bootstrap
+	@$(MAKE) --no-print-directory analysis-tools
+	@$(AI_COST_RUN) cargo run --release --locked -p aoe-harness -- game-score $(GAME_SCORE_ARGS)
+
 # What one game of each start costs (#2408): wall, peak memory, Callgrind multiplier, games in parallel.
 # One 11g container (the long-job cap is 4g): the late stage alone needs more. Inputs: AI_BUDGETS_ARGS,
 # e.g. "--budget-world <hash>.json --budget-stage late.json --packages <late map directory>" (docs/ai-sdk.md).
