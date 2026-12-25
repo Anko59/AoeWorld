@@ -104,6 +104,12 @@ impl RegionGround for Ground<'_> {
             .and_then(|ground| ground.diagonal_override(from, to))
     }
 
+    fn apart(&self, from: TileCoord, to: TileCoord) -> bool {
+        self.terrain
+            .as_ref()
+            .is_some_and(|ground| ground.apart(from, to))
+    }
+
     fn gate_owner(&self, gate: u32) -> u32 {
         self.world
             .economy

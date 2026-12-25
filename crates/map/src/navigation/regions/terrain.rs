@@ -122,6 +122,10 @@ impl RegionGround for MapRegionGround<'_> {
         self.overlay.bridge_edge(from, to)
     }
 
+    fn apart(&self, from: TileCoord, to: TileCoord) -> bool {
+        self.generator.lands_apart(self.overlay, from, to)
+    }
+
     fn gate_owner(&self, _: u32) -> u32 {
         super::super::ANY_PLAYER
     }
