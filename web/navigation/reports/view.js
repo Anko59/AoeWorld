@@ -2,9 +2,12 @@
 // for each that is off the screen and the feed at the top right. Plain DOM that
 // changes only when a report does, a camera frame moves or a second passes.
 import { KINDS, PINS, age } from '/navigation/reports/model.js';
+import { edgeMarkers, joinPins } from '/navigation/reports/edges.js';
 import { mark, pin } from '/navigation/reports/icons.js';
 
-const FEED_ROWS = 5, MARGIN = 26, EDGE_LABEL = { attacked: 'Under attack' };
+const FEED_ROWS = 5, EDGE_LABEL = { attacked: 'Under attack' };
+// What an edge marker keeps clear of, measured at most this often.
+const PANELS = '#top-bar, #age, #strategic-label, #side-rail > *, #far-dock, #strategic-cockpit, #cockpit-details, #scoreboard, #manager-card, #minimap, #strategic-map-key', PANELS_MS = 250;
 
 export function initReportsView(model, go) {
   const layer = document.createElement('div');
@@ -57,20 +60,29 @@ export function initReportsView(model, go) {
     return node;
   }
 
-  // A marker on a border the right-hand panels cover stands left of them.
-  function clear(x, y, panels) {
-    for (const panel of panels) {
-      if (y > panel.top - 12 && y < panel.bottom + 12 && x > panel.left - 16) x = panel.left - 16;
+  let panels = [], measured = -Infinity;
+  function clearOf(now) {
+    if (now - measured < PANELS_MS) return panels;
+    measured = now;
+    return panels = Array.from(document.querySelectorAll(PANELS), node => node.getBoundingClientRect())
+      .filter(box => box.width && box.height).map(box => [box.left, box.top, box.right, box.bottom]);
+  }
+  // The label's width on screen, its padding and border included.
+  const widths = new Map(), pen = document.createElement('canvas').getContext('2d');
+  function labelWidth(text) {
+    if (!widths.has(text)) {
+      if (widths.size > 200) widths.clear();
+      pen.font = "700 11px 'Linux Libertine', Georgia, serif";
+      widths.set(text, Math.ceil(pen.measureText(text).width) + 14);
     }
-    return x;
+    return widths.get(text);
   }
 
   // Pins and edge markers: only those of the newest PINS reports exist.
   function layout(now) {
     const reports = model.all(now).slice(0, PINS);
     const keep = new Set();
-    const panels = Array.from(document.querySelectorAll('#side-rail > *'), node => node.getBoundingClientRect())
-      .filter(box => box.width && box.height);
+    const inside = [], outside = [], [width, height, scale] = shape;
     reports.forEach((report, index) => {
       keep.add(report.id);
       let holder = pins.get(report.id);
@@ -80,28 +92,30 @@ export function initReportsView(model, go) {
         layer.append(holder.pin, holder.edge);
       }
       const rank = index + 1;
-      const number = holder.pin.querySelector('.pin-number');
-      if (number.textContent !== String(rank)) number.textContent = String(rank);
       const opacity = String(model.alpha(report, now));
       if (holder.pin.style.opacity !== opacity) holder.pin.style.opacity = holder.edge.style.opacity = opacity;
-      holder.edge.querySelector('span').textContent = `${rank}. ${EDGE_LABEL[report.kind] ?? KINDS[report.kind].short}`;
       if (!project) return;
-      const [width, height, scale] = shape;
       const [px, py] = project([report.x, report.y]);
       const x = px * scale, y = py * scale;
-      const inside = x >= 0 && x < width && y >= 0 && y < height;
-      holder.pin.hidden = !inside;
-      holder.edge.hidden = inside;
-      if (inside) return place(holder.pin, x, y);
-      // On the border, on the line from the middle of the screen to the report.
-      const dx = x - width / 2, dy = y - height / 2;
-      const reach = Math.min((width / 2 - MARGIN) / Math.abs(dx || 1e-6), (height / 2 - MARGIN) / Math.abs(dy || 1e-6));
-      const at = width / 2 + dx * reach, down = height / 2 + dy * reach;
-      const free = clear(at, down, panels);
-      place(holder.edge, free, down);
-      holder.edge.querySelector('i').style.transform = `rotate(${Math.atan2(dy, dx).toFixed(3)}rad)`;
-      holder.edge.classList.toggle('left', dx > 0 || free < at);
+      holder.pin.hidden = holder.edge.hidden = true;
+      if (x >= 0 && x < width && y >= 0 && y < height) inside.push({ id: report.id, rank, x, y });
+      else outside.push({ id: report.id, rank, words: EDGE_LABEL[report.kind] ?? KINDS[report.kind].short, x, y });
     });
+    for (const { id, x, y, ranks } of joinPins(inside)) {
+      const { pin: node } = pins.get(id), number = node.querySelector('.pin-number'), text = ranks.join(', ');
+      node.hidden = false;
+      if (number.textContent !== text) number.textContent = text;
+      place(node, x, y);
+    }
+    // The newest report of a marker lends it its colour.
+    for (const marker of outside.length ? edgeMarkers(outside, width, height, clearOf(now), labelWidth) : []) {
+      const { edge } = pins.get(marker.members[0].id), words = edge.querySelector('span');
+      edge.hidden = false;
+      if (words.textContent !== marker.text) words.textContent = marker.text;
+      place(edge, marker.x, marker.y);
+      edge.querySelector('i').style.transform = `rotate(${marker.angle.toFixed(3)}rad)`;
+      edge.classList.toggle('left', marker.left);
+    }
     for (const [id, holder] of pins) {
       if (keep.has(id)) continue;
       holder.pin.remove(); holder.edge.remove(); pins.delete(id);
