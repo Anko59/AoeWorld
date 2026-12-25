@@ -40,10 +40,10 @@ fn every_civilisation_streams_its_king_monk_and_merchant_with_the_roster() {
     for (civ, _) in HOMELANDS {
         let units = manager_art_units(civ);
         assert!(
-            units.is_superset(&[434, 125, 1572].into()),
+            units.is_superset(&[434, 125, 1572, 1186].into()),
             "{civ}: {units:?}"
         );
-        assert!(units.len() <= 4, "{civ}: {units:?}");
+        assert!(units.len() <= 6, "{civ}: {units:?}");
     }
     // The generic Asian and African hero cavalry draw only those groups' Generals.
     assert!(manager_art_units("Japanese").contains(&1180));

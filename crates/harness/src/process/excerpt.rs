@@ -166,8 +166,10 @@ fn trimmed<'a>(block: &[&'a str]) -> Vec<&'a str> {
 /// like a compiler error that says nothing.
 fn killed_by(line: &str) -> Option<&str> {
     let at = line.rfind("(signal: ")?;
+    // A report short enough to be shown whole names the program as well.
+    let long = line.chars().count() > MAX_LINE_CHARS;
     line.contains("process didn't exit successfully")
-        .then(|| &line[at..])
+        .then(|| if long { &line[at..] } else { line })
 }
 
 fn is_failure_line(line: &str) -> bool {

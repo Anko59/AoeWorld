@@ -61,6 +61,9 @@ fn a_killed_compiler_names_its_signal() {
         "{text}"
     );
     assert!(!text.contains("--crate-name"), "{text}");
+
+    let short = "error: process didn't exit successfully: `target/debug/aoe-server` (signal: 11, SIGSEGV: invalid memory reference)";
+    assert!(excerpt("", short).contains(short));
 }
 
 #[test]

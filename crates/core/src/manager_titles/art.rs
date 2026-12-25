@@ -16,14 +16,27 @@ pub const MERCHANT: u16 = 1572;
 pub const HERO_ASIAN: u16 = 1180;
 /// `HSUNDJATA`, drawn with the generic African hero cavalry.
 pub const HERO_AFRICAN: u16 = 1035;
+/// The mounted envoy (`HENVOY`), drawing every civilisation's Ranger.
+pub const ENVOY: u16 = 1186;
+/// Three mounted heroes shared by region draw the Vassal: Bernard, Kushluk and Tariq.
+/// A hero of each civilisation is not done yet (#1584).
+pub const VASSAL_EUROPE: u16 = 1687;
+pub const VASSAL_ASIA: u16 = 702;
+pub const VASSAL_SOUTH: u16 = 1036;
 
 /// Every role this module draws, with the DAT unit its civilisation record supplies for a
 /// civilisation of `group`. `None` keeps the role's stock pose (a gap).
 pub fn unit_for(group: &str, role: &str) -> Option<u16> {
     match role {
-        "Steward" | "Governor" | "Vassal" | "Captain" | "Pioneer" => Some(KING),
+        "Governor" | "Captain" | "Pioneer" => Some(KING),
+        "Steward" | "Merchant" => Some(MERCHANT),
         "Abbot" => Some(MONK),
-        "Merchant" => Some(MERCHANT),
+        "Ranger" => Some(ENVOY),
+        "Vassal" => Some(match group {
+            "steppe" | "south_asia" | "southeast_asia" | "east_asia" => VASSAL_ASIA,
+            "middle_east" | "africa" => VASSAL_SOUTH,
+            _ => VASSAL_EUROPE,
+        }),
         "General" => match group {
             "east_asia" | "southeast_asia" => Some(HERO_ASIAN),
             "africa" => Some(HERO_AFRICAN),
@@ -37,9 +50,11 @@ pub fn unit_for(group: &str, role: &str) -> Option<u16> {
 /// owner's civilisation has art for.
 pub fn candidates(role: &str) -> &'static [u16] {
     match role {
-        "Steward" | "Governor" | "Vassal" | "Captain" | "Pioneer" => &[KING],
+        "Governor" | "Captain" | "Pioneer" => &[KING],
+        "Steward" | "Merchant" => &[MERCHANT],
         "Abbot" => &[MONK],
-        "Merchant" => &[MERCHANT],
+        "Ranger" => &[ENVOY],
+        "Vassal" => &[VASSAL_EUROPE, VASSAL_ASIA, VASSAL_SOUTH],
         "General" => &[HERO_ASIAN, HERO_AFRICAN],
         _ => &[],
     }
@@ -83,8 +98,16 @@ mod tests {
 
     #[test]
     fn roles_without_art_keep_their_stock_pose() {
-        assert!(unit_for("west", "Ranger").is_none());
         assert!(unit_for("west", "General").is_none());
-        assert!(candidates("Ranger").is_empty());
+    }
+
+    #[test]
+    fn a_vassal_never_looks_like_a_governor_steward_general_or_ranger() {
+        for group in GROUPS {
+            let vassal = unit_for(group, "Vassal");
+            for role in ["Governor", "Steward", "General", "Ranger", "Abbot"] {
+                assert_ne!(vassal, unit_for(group, role), "{group} {role}");
+            }
+        }
     }
 }

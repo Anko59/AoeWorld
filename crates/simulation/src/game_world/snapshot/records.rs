@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 87;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 88;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -328,6 +328,10 @@ pub struct UnitRecord {
     pub garrison_in: Option<EntityId>,
     /// The scalar movement destination of a unit outside formations.
     pub move_to: Option<WorldPosition>,
+    /// When the trip of a villager nobody watches began and when it lands on
+    /// `move_to`; it stands at its start until then
+    /// (`route_scheduler/order/commute.rs`).
+    pub(crate) trip: Option<(u64, u64)>,
     pub(crate) route: Option<SavedRoute>,
     /// Pending personal waypoints, or the General's pending army waypoints.
     pub queue: Vec<(WorldPosition, bool)>,

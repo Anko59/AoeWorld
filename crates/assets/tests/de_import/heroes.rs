@@ -1,6 +1,6 @@
 //! The DAT units that draw the managers of every civilisation (#1977). Ids and file stems are
 //! pinned by `aoe_core::manager_art` (which this crate cannot read): KING 434, MONK 125,
-//! MERCHANT 1572, HERO_ASIAN 1180 and HERO_AFRICAN 1035.
+//! MERCHANT 1572, HERO_ASIAN 1180, HERO_AFRICAN 1035, ENVOY 1186 and the Vassals' 1687, 702, 1036.
 use std::{collections::BTreeSet, fs, path::Path};
 
 #[test]
@@ -27,6 +27,10 @@ fn real_all_unit_manager_art_follows_the_civilisation_records() {
             (1572, "merchant"),
             (1180, "hero"),
             (1035, "hero"),
+            (1186, "hero"),
+            (1687, "hero"),
+            (702, "hero"),
+            (1036, "hero"),
         ] {
             let unit = dat
                 .unit(index, id)

@@ -159,6 +159,7 @@
     "tests/rendering/recovery/drawing.spec.ts",
     "tests/rendering/recovery/backpressure.play.spec.ts",
     "tests/rendering/recovery/device.play.spec.ts",
+    "tests/rendering/recovery/menu.play.spec.ts",
     "tests/rendering/recovery/firefox.play.spec.ts",
     "tests/rendering/recovery/format.play.spec.ts",
     "tests/rendering/recovery/resize.play.spec.ts",
