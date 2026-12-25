@@ -112,7 +112,8 @@ always read from the checkout.
 
 After installing a judge, the build runs `aoe-harness agent-prune` in the tool
 image with the same `build.lock` still held. It keeps the installed judge and
-the newest other completed revision, removes `target/*/incremental`, and runs
+the newest other judge of each of the 15 newest sets of rules, which branches
+behind `dev` use ([local gates](local-gates.md)), removes `target/*/incremental`, and runs
 `cargo clean` if the remaining target exceeds 2 GiB. Hook events never prune
 while another session builds. The source export remains for inspection and is
 replaced on the next build.
