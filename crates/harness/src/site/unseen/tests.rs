@@ -112,9 +112,9 @@ fn a_figure_some_runs_never_reach_shows_the_means_its_gap_compares() {
         .remove("lost_a");
     let html = page::body(&rows(&file), &mut Sheet::default());
     assert!(html.contains("watched 279, unseen 253 men"));
-    assert!(html.contains("only 2 of 3 watched and 3 of 3 unseen runs got there"));
+    assert!(html.contains("only 2 of 3 watched and 3 of 3 unseen runs have this number"));
     // The other figure has a number from every run.
-    assert_eq!(html.matches("runs got there").count(), 1);
+    assert_eq!(html.matches("runs have this number").count(), 1);
 }
 
 #[test]

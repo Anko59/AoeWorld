@@ -157,14 +157,14 @@ fn dots(figure: &Figure) -> String {
     svg
 }
 
-/// Said where some run has no such number, for example men who never arrived.
+/// Said where some run has no such number: its men never arrived, or its army had no siege.
 fn missing(figure: &Figure, of: [usize; 2]) -> String {
     let (watched, unwatched) = (figure.watched.len(), figure.unwatched.len());
     if [watched, unwatched] == of {
         return String::new();
     }
     format!(
-        "<br><small>only {watched} of {} watched and {unwatched} of {} unseen runs got there; compared where both did</small>",
+        "<br><small>only {watched} of {} watched and {unwatched} of {} unseen runs have this number; compared are pairs that both have it</small>",
         of[0], of[1]
     )
 }
