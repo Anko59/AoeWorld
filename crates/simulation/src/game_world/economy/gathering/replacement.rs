@@ -197,6 +197,8 @@ impl GameWorld {
         let mut choices = candidates
             .into_iter()
             .filter(|node| self.walking_resource_reachable(id, node.tile))
+            // A blocked worker asks again every few seconds: it looks at eight.
+            .take(if direct { 8 } else { usize::MAX })
             .filter_map(|node| {
                 self.resource_work_spot(id, node.tile).map(|at| {
                     let key = (
@@ -211,7 +213,8 @@ impl GameWorld {
                     (key, node)
                 })
             })
-            // Counted after the free place: in a crowd the first trees have none.
+            // One without a tree tries eight that have a free place: in a
+            // crowd the first ones have none.
             .take(8)
             .collect::<Vec<_>>();
         choices.sort_unstable_by_key(|(key, _)| *key);

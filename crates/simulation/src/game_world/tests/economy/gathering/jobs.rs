@@ -212,7 +212,11 @@ fn tree_lines(watch: bool) {
         eprintln!("villager-jobs wood, map {seed}: {got:?}");
     }
     for (seed, got) in &got {
-        assert!(got.dropped <= 4, "map {seed}: {got:?}");
+        // On map 4 three start in a pocket the trees close: they fill up and
+        // find no way to deliver.
+        let closed_in = if *seed == 4 { 3 } else { 0 };
+        assert!(got.dropped <= closed_in, "map {seed}: {got:?}");
+        assert!(got.delivered >= 1_000, "map {seed}: {got:?}");
         assert!(got.idle_ticks <= 25_000, "map {seed}: {got:?}");
     }
 }
