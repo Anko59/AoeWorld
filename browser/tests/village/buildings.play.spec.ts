@@ -188,15 +188,12 @@ test("villager build menu places a House and watches authoritative completion", 
   await expect(page.locator("#population")).toHaveText("4/10");
   await expect(page.locator("#building-hp")).toHaveText("550 / 550 HP");
   await waitForCompletion("Mill");
+  // A Farm reaches five tiles down from the pointer: only the strip north-west
+  // of the Town Center is explored and clear of the House and the Mill.
   await place("farm", [
-    [300, 200],
-    [260, 180],
-    [340, 160],
-    [220, 230],
-    [300, 260],
-    [180, 180],
-    [380, 130],
-    [200, 320],
+    [320, 104],
+    [384, 88],
+    [256, 136],
   ]);
 
   // Keep the Mill builder on the east side for the wall. The House builder farms.
