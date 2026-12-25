@@ -10,7 +10,7 @@ export async function regressFarmCursorProof(page: Page, url: string) {
   const commands = await inputFixture(
     page,
     "webgpu",
-    [building(30, 5, 8197, 8188, 3, 900, true, 0, 175)],
+    [building(30, 5, 8197, 8188, 5, 900, true, 0, 175)],
     false,
     0,
     undefined,

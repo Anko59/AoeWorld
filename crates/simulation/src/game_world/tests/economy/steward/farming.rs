@@ -263,3 +263,32 @@ fn feudal_town_saves_market_timber_while_the_age_food_is_already_in_store() {
         );
     }
 }
+
+/// Fields of five tiles reach further from a Mill of two: every plot a Steward
+/// sows must still be a short walk from a depot, or it would pay for a Mill
+/// beside each of them.
+#[test]
+fn every_field_a_steward_sows_is_within_the_delivery_distance() {
+    let (mut w, _, workers) = farmland(16);
+    advance(&mut w, 3_000);
+    let player = PlayerId(0);
+    let depots: Vec<_> = [BuildingKind::Mill, BuildingKind::TownCenter]
+        .into_iter()
+        .flat_map(|kind| w.player_buildings_of(player, kind).map(|b| b.footprint))
+        .collect();
+    let fields: Vec<_> = w
+        .player_buildings_of(player, BuildingKind::Farm)
+        .map(|b| b.footprint)
+        .collect();
+    assert!(fields.len() >= 12, "{}", farming_diagnostics(&w, &workers));
+    for field in fields {
+        assert_eq!([field.width(), field.height()], [5, 5]);
+        let centre = TileCoord::new(field.min.x + 2, field.min.y + 2);
+        assert!(
+            depots
+                .iter()
+                .any(|depot| repair::ring_distance(*depot, centre) <= 36),
+            "{field:?} is far from every depot {depots:?}"
+        );
+    }
+}

@@ -60,8 +60,8 @@ fn settle(world: &mut GameWorld, player: PlayerId, ox: i32, oy: i32) -> usize {
     for i in 0..20 {
         placed.push((
             BuildingKind::Farm,
-            ox + 20 + 4 * (i % 10),
-            oy + 50 + 4 * (i / 10),
+            ox + 20 + 5 * (i % 10),
+            oy + 50 + 5 * (i / 10),
         ));
     }
     for i in 0..64 {

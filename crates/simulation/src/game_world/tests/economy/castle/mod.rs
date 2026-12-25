@@ -142,7 +142,7 @@ fn castle_economic_techs_stack_and_heavy_plow_adds_farmer_capacity() {
         .insert_building(
             PlayerId(0),
             BuildingKind::Farm,
-            aoe_core::TileRect::from_xywh(100, 100, 4, 4),
+            aoe_core::TileRect::from_xywh(100, 100, 5, 5),
             true,
         )
         .unwrap();
