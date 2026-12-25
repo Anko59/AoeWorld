@@ -452,6 +452,12 @@ fn builds_including_the_harness_use_its_compiler_jobs() {
     let harness = ["aoe-core".to_owned(), "aoe-harness".to_owned()];
     assert_eq!(selection_build_jobs(&harness), super::jobs_here(true));
     assert_eq!(super::whole_workspace_unit_jobs(), super::jobs_here(true));
+    // The daily qualification tier builds aoe-simulation twice, as a library and as a test.
+    assert!(super::tiers::SOURCE_QUALIFICATION_PACKAGES.contains(&"aoe-simulation"));
+    let tier = selection_build_jobs(super::tiers::SOURCE_QUALIFICATION_PACKAGES);
+    assert_eq!(tier, super::jobs_here(true));
+    let light = selection_build_jobs(super::tiers::EXHAUSTIVE_PACKAGES);
+    assert_eq!(light, super::jobs_here(false));
     let make = fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../make/jobs.mk"),
     )
