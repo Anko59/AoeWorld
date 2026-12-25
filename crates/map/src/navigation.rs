@@ -86,31 +86,6 @@ pub fn find_path_with_overlay(
     )
 }
 
-/// Finds either a complete route or the next deterministic fine-scale segment
-/// of a longer order. It preserves the same passability, diagonal, resource,
-/// and expansion rules as [`find_path_with_overlay`].
-pub fn find_path_segment_with_overlay(
-    terrain: &MapChunkGenerator,
-    overlay: &ResourceOverlay,
-    origin: TileCoord,
-    destination: TileCoord,
-    max_expansions: u32,
-) -> MovementOutcome {
-    let mut planner = RoutePlanner::new(origin, destination, max_expansions);
-    match planner.poll(terrain, overlay, max_expansions, &|| false) {
-        RoutePlannerPoll::Path(path) => MovementOutcome::Path(path),
-        RoutePlannerPoll::Complete => MovementOutcome::Path(Path {
-            tiles: vec![origin],
-            cost: 0,
-        }),
-        RoutePlannerPoll::InvalidDestination => MovementOutcome::InvalidDestination,
-        RoutePlannerPoll::Unreachable => MovementOutcome::Unreachable,
-        RoutePlannerPoll::Pending
-        | RoutePlannerPoll::SearchLimit
-        | RoutePlannerPoll::Environment(_) => MovementOutcome::BudgetExceeded,
-    }
-}
-
 fn find_path_with<F>(
     terrain: &MapChunkGenerator,
     origin: TileCoord,

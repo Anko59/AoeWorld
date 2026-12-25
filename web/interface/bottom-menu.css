@@ -213,7 +213,7 @@
   #command-grid .button-corner-key, #command-grid .train-batch { font-size:11px; }
   #bottom-panel #selection h1 { font:700 22px/1.1 var(--font-body); }
   #bottom-panel #selection .eyebrow { font:650 12px/1.6 var(--font-body); letter-spacing:0; }
-  #bottom-panel :is(#selection-task,#selection-load,#unit-hp,#unit-combat,#building-panel,.queue-heading),
+  #bottom-panel :is(#selection-task,#selection-load,#unit-hp,#unit-combat,#building-panel),
   #bottom-panel[data-frame=native] #garrison-panel>b {
     font:600 13px/1.25 var(--font-body);
   }

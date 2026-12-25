@@ -131,11 +131,6 @@ pub fn villager_capacity() -> u16 {
     sim::VILLAGE_RULES.villager_capacity
 }
 
-/// Population each house (or town centre) supports in the base rules.
-pub fn population_per_house() -> u16 {
-    sim::BuildingKind::House.rules().population_support
-}
-
 /// One entry of the current public technology tree, including prerequisites.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Technology {

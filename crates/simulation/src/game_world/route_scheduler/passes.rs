@@ -16,15 +16,6 @@ pub(crate) enum Pass {
     /// `collision_closed`, on each building placed or gate closed: visits
     /// only its subscribers (`resources.rs`), never every unit.
     CollisionClosed,
-    /// The per-tick `remember_visible_buildings`: every watched building
-    /// cloned. Replaced by changed-building events (`visibility/memory.rs`);
-    /// never recorded, so it reports 0.
-    #[allow(dead_code)]
-    RememberVisibleBuildings,
-    /// `advance_gates`: every building, every tick. Replaced by the gate
-    /// index (`Economy::gates`); never recorded, so it reports 0.
-    #[allow(dead_code)]
-    AdvanceGates,
     /// Unique animals due for a scheduled check, local wake or active step.
     WildlifeIds,
     /// `advance_transports`: every transport journey, every tick.
@@ -74,11 +65,9 @@ pub(crate) enum Pass {
     RoadsOffered,
 }
 
-pub const PASS_NAMES: [&str; 26] = [
+pub const PASS_NAMES: [&str; 24] = [
     "collision_opened",
     "collision_closed",
-    "remember_visible_buildings",
-    "advance_gates",
     "wildlife_ids",
     "advance_transports",
     "collect_changed",

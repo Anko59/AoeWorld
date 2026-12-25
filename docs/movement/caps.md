@@ -71,7 +71,7 @@ name-based false positives of the lint, not caps.
 
 ## 3. Forbidden per-tick passes
 
-Eight passes over every unit, building, animal, journey or session run each tick or each map
+Six passes over every unit, building, animal, journey or session run each tick or each map
 change. They are counted, not capped: cumulative `{calls, visited}` pairs that are diagnostics only
 (never hashed, never snapshotted, never read by behaviour; `GameWorld::pass_counts`,
 `simulation/src/game_world/route_scheduler/passes.rs`, server counter in
@@ -81,8 +81,6 @@ change. They are counted, not capped: cumulative `{calls, visited}` pairs that a
 |---|---|---|
 | `collision_opened` | `resources.rs:123`, every unit on each tree felled or building removed | units |
 | `collision_closed` | `resources.rs:150`, every unit on each building placed or gate closed | units |
-| `remember_visible_buildings` | the per-tick calls of `economy/tick.rs` (event-driven callers are not counted) | watched buildings cloned |
-| `advance_gates` | `economy/construction/gates.rs:36`, every building | buildings |
 | `wildlife_ids` | `wildlife/ai.rs:7`, every animal's id collected | animals |
 | `advance_transports` | `navy/journeys.rs:134`, every journey | journeys |
 | `collect_changed` | `economy/tick.rs`, every changed id sorted and fetched | ids |
