@@ -163,9 +163,9 @@ pub(super) const SCENARIOS: &[Scenario] = &[
         kind: Kind::Town,
         figures: TOWN,
     },
-    march("m1-100", "About 100 men on a long way", 100),
-    march("m1-500", "About 500 men on a long way", 500),
-    march("m1-2000", "About 2,000 men on a long way", 2_000),
+    march("m1-100", "55 to 180 men on a long way", 100),
+    march("m1-500", "275 to 900 men on a long way", 500),
+    march("m1-2000", "1,100 to 3,600 men on a long way", 2_000),
     battle(
         "f1-200",
         "Battle, 60 to 450 men in the smaller army",
